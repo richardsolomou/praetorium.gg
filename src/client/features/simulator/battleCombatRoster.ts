@@ -1,3 +1,4 @@
+import { standingAttachments } from '../../../core/attachedUnits'
 import type { BattleView } from '../../../core/battleView'
 import { frozenFaction } from '../../../shared/frozenArmyRules'
 import { sealedCombatRoster } from './rosterCombat'
@@ -7,8 +8,8 @@ import type { CombatRoster } from './useCombatant'
 export function battleCombatRoster(
   player: Pick<BattleView['players'][number], 'roster' | 'units' | 'name'> & { id?: string },
   finished = false,
-  /** The battle and the frame of it shown, whose freeze of the army the simulator reads. */
-  frame?: { token: string; seq?: number },
+  /** The battle, whose freeze of the army the attachment shown (`fieldedAt`) the simulator reads. */
+  battleToken?: string,
 ): CombatRoster | null {
   const sealed = sealedCombatRoster(player.roster)
   if (!sealed) return null
@@ -35,23 +36,13 @@ export function battleCombatRoster(
   if (pickIndex < 0) return null
   return {
     ...sealed,
-    picks: sealed.picks.map((pick, index) => ({
-      ...pick,
-      attachedTo:
-        units[index]!.available && pick.attachedTo !== undefined && units[pick.attachedTo]?.available ? pick.attachedTo : undefined,
-    })),
+    picks: standingAttachments(sealed.picks, (index) => Boolean(units[index]?.available)),
     pickIndex,
     battle: {
       units,
       ...(player.roster?.frozenRules ? { faction: frozenFaction(player.roster.frozenRules) } : {}),
-      ...(frame && player.id
-        ? {
-            army: {
-              ...frame,
-              playerId: player.id,
-              ...(player.roster?.fieldedAt === undefined ? {} : { fieldedAt: player.roster.fieldedAt }),
-            },
-          }
+      ...(battleToken && player.id && player.roster?.fieldedAt !== undefined
+        ? { army: { token: battleToken, playerId: player.id, fieldedAt: player.roster.fieldedAt } }
         : {}),
     },
   }

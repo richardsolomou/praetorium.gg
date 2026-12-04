@@ -1,26 +1,22 @@
 import { attachmentHost, standingAttachments } from '../core/attachedUnits'
-import { groupBy } from '../core/collections'
+import { byId, groupBy, uniqueBy } from '../core/collections'
+import type { CombatRule } from '../core/combatRules'
 import type { FrozenCombat } from '../core/commands'
 import type { Datasheet } from '../core/datasheet'
 import type { RosterPick } from '../core/roster'
 import type { LoadedCatalogue } from './catalogueIndex'
-import { datasheetCombatant, rosterProjectionCache } from './rosterCombatRules'
+import { datasheetCombatant, rosterProjectionCache, type RosterRecoveryRule } from './rosterCombatRules'
 import { rosterDatasheetSelections } from './rosterDatasheetContext'
 import type { LoadedRules } from './rules'
+import { FROZEN_ARMY_BYTES, frozenCombatBytes } from './frozenCombatBudget'
 
 /** A unit as the simulator reads it in a battle, without the catalogue-wide weapon ability rules its sheet explains. */
 export type FrozenCombatant = Omit<NonNullable<ReturnType<typeof datasheetCombatant>>, 'weaponAbilityRules'>
 type FieldedRoster = { catalogueId: string; detachmentIds: string[]; picks: RosterPick[] }
 
-/** What a battle's log may hold of frozen armies, serialized: one army's freeze, and every army's in one battle. */
-export const FROZEN_ARMY_BYTES = 400 * 1024
-export const FROZEN_BATTLE_BYTES = 800 * 1024
 /** A group past this many members, or a list past this many projections, is not frozen, which bounds the work fielding does. */
 const MOST_GROUP_MEMBERS = 4
 const MOST_PROJECTIONS = 1_000
-
-export const frozenCombatBytes = (frozen: FrozenCombat | undefined) =>
-  frozen ? new TextEncoder().encode(JSON.stringify(frozen)).length : 0
 
 /** Why a list takes no freeze, which fielding logs and fields the list without one. */
 export class FreezeRefused extends Error {}
@@ -131,33 +127,26 @@ export function frozenCombatIn(
   return frozen
 }
 
-/**
- * A fielded list as the battle's log may take it: without its freeze where it would take the battle's frozen armies,
- * `othersBytes` from every other seat's, past `FROZEN_BATTLE_BYTES`, which the battle read then takes from the catalogue.
- */
-export function withinBattleFreeze<T extends { frozenCombat?: FrozenCombat; built?: { catalogueId: string } }>(
-  roster: T,
-  othersBytes: number,
-): T {
-  const bytes = frozenCombatBytes(roster.frozenCombat)
-  if (!bytes || othersBytes + bytes <= FROZEN_BATTLE_BYTES) return roster
-  console.error({ event: 'combat_freeze_refused', catalogueId: roster.built?.catalogueId, error: 'the battle holds too much frozen' })
-  const { frozenCombat: _dropped, ...list } = roster
-  return list as T
-}
-
 type Sourced = { sourcePicks?: number[] }
-/** What only fallen units bring a member is left out, as a live read leaves their units out of its neighbours. */
-const withoutFallen = <T extends { rules: Sourced[]; recovery?: { rules: Sourced[] } }>(member: T, inactivePicks: readonly number[]): T => {
-  const settled = <R extends Sourced>(rules: readonly R[]) =>
-    rules
-      .filter((rule) => !rule.sourcePicks || rule.sourcePicks.some((index) => !inactivePicks.includes(index)))
-      .map(({ sourcePicks: _picks, ...rule }) => rule as R)
-  return {
-    ...member,
-    rules: settled(member.rules),
-    ...(member.recovery ? { recovery: { ...member.recovery, rules: settled(member.recovery.rules) } } : {}),
+const stands = (inactivePicks: readonly number[]) => (rule: Sourced) =>
+  !rule.sourcePicks || rule.sourcePicks.some((index) => !inactivePicks.includes(index))
+/**
+ * A member as a live read gives it while `inactivePicks` are gone: each copy of a rule only fallen units bring is left
+ * out, then one copy of each is kept as `rosterCombatRules` keeps it (the last by ID) and `rosterRecovery` keeps it (the
+ * first by its key), so a fallen unit's copy gives way to a standing one's.
+ */
+const withoutFallen = <T extends { rules: CombatRule[]; recovery?: { rules: RosterRecoveryRule[] } }>(
+  member: T,
+  inactivePicks: readonly number[],
+): T => {
+  const rules = [...byId(member.rules.filter(stands(inactivePicks))).values()].map(({ sourcePicks: _picks, ...rule }) => rule)
+  const recovery = member.recovery && {
+    ...member.recovery,
+    rules: uniqueBy(member.recovery.rules.filter(stands(inactivePicks)), (rule) => rule.dedupeKey ?? rule).map(
+      ({ sourcePicks: _picks, dedupeKey: _key, ...rule }) => rule,
+    ),
   }
+  return { ...member, rules, ...(recovery ? { recovery } : {}) }
 }
 
 /**

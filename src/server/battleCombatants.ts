@@ -13,7 +13,7 @@ type BattleRead = {
   picks: readonly RosterPick[]
   pickIndices: readonly number[]
   inactivePicks?: readonly number[]
-  battle?: { token: string; playerId: string; seq?: number; fieldedAt?: number }
+  battle?: { token: string; playerId: string; fieldedAt: number }
 }
 
 /**
@@ -22,9 +22,8 @@ type BattleRead = {
  */
 export async function frozenBattleCombatants(userId: string | null, data: BattleRead) {
   if (!data.battle) return null
-  const { token, playerId, seq, fieldedAt } = data.battle
-  const frame = { ...(seq === undefined ? {} : { seq }), ...(fieldedAt === undefined ? {} : { fieldedAt }) }
-  const fielded = await app().service.fieldedCombat(token, userId, playerId, frame)
+  const { token, playerId, fieldedAt } = data.battle
+  const fielded = await app().service.fieldedCombat(token, userId, playerId, fieldedAt)
   if (!fielded) return null
   // The request's picks carry today's IDs (`fieldedOrCurrentIds`), so the frozen list is matched on the same.
   const picks = currentRosterIds({ catalogueId: data.catalogueId, detachmentIds: [], picks: fielded.picks }).picks ?? []

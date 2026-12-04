@@ -469,8 +469,10 @@ export type RosterRecoveryRule = {
   /** A nearby unit's rule needs that unit in range, so it starts off, as an aura's does in combat. */
   active: boolean
   recovery: CombatRecovery[]
-  /** The other units that bring a nearby rule, as `CombatRule['sourcePicks']`, set only for a frozen projection. */
+  /** The other unit that brings a nearby rule, as `CombatRule['sourcePicks']`, set only for a frozen projection. */
   sourcePicks?: number[]
+  /** What a frozen projection, which keeps every unit's copy of a rule, keeps one of them by, as `rosterRecovery` does. */
+  dedupeKey?: string
 }
 
 /** The unit's recovery rules, and those of its own and its leaders' rules that restore wounds in a way no reader types yet. */
@@ -530,16 +532,21 @@ function rosterRecovery(
   const sameRule = (rule: (typeof rules)[number]) => rules.filter((other) => other.scope !== 'nearby' && keyOf(other) === keyOf(rule))
   // A rule one member of an attached unit brings lasts only while that member stands.
   const alone = (rule: (typeof rules)[number]) => attached.length > 0 && rule.scope !== 'nearby' && sameRule(rule).length === 1
+  const settled = (kept: (typeof rules)[number]) => {
+    const { pickIndex: _pickIndex, ...rule } = kept
+    if (!alone(kept)) return rule
+    return { ...rule, recovery: rule.recovery.map((effect) => ('heals' in effect ? { ...effect, source: rule.source } : effect)) }
+  }
   return {
-    rules: uniqueBy(rules, keyOf).map((kept) => {
-      const { pickIndex: _pickIndex, ...unmarked } = kept
-      // Every other unit that brings the same nearby rule, which lasts while any of them stands.
-      const bringers = rules.filter((other) => keyOf(other) === keyOf(kept)).map((other) => other.pickIndex)
-      const rule =
-        sourcePicks && kept.scope === 'nearby' && bringers.every((index) => index >= 0) ? { ...unmarked, sourcePicks: bringers } : unmarked
-      if (!alone(kept)) return rule
-      return { ...rule, recovery: rule.recovery.map((effect) => ('heals' in effect ? { ...effect, source: rule.source } : effect)) }
-    }),
+    // A freeze keeps every unit's copy, each marked with its unit and with the key it is kept once by, so a read leaves out
+    // the fallen units' copies before keeping one, as this does with them already left out (`frozenCombatants`).
+    rules: sourcePicks
+      ? rules.map((kept) => ({
+          ...settled(kept),
+          dedupeKey: keyOf(kept),
+          ...(kept.scope === 'nearby' ? { sourcePicks: [kept.pickIndex] } : {}),
+        }))
+      : uniqueBy(rules, keyOf).map(settled),
     unread: uniqueBy(unread, (rule) => rule.name),
   }
 }
@@ -800,17 +807,9 @@ function rosterCombatRules(
       }
     }
   }
-  if (!sourcePicks) return [...byId(candidates).values()]
-  // A rule several units bring is kept once, as the last of them, and lasts while any of them stands.
-  const kept = new Map<string, CombatRule>()
-  for (const rule of candidates) {
-    const earlier = kept.get(rule.id)
-    const bringers =
-      earlier && earlier.sourcePicks && rule.sourcePicks ? [...new Set([...earlier.sourcePicks, ...rule.sourcePicks])] : rule.sourcePicks
-    const { sourcePicks: _picks, ...unmarked } = rule
-    kept.set(rule.id, earlier && !earlier.sourcePicks ? unmarked : bringers ? { ...unmarked, sourcePicks: bringers } : unmarked)
-  }
-  return [...kept.values()]
+  // A freeze keeps each unit's judged copy of a rule several bring, which a read keeps one of by its ID once the fallen
+  // units' copies are left out, as this keeps the last (`frozenCombatants`).
+  return sourcePicks ? candidates : [...byId(candidates).values()]
 }
 
 /**

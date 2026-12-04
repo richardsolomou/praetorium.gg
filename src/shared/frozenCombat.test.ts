@@ -1,6 +1,7 @@
 import { expect, it } from 'vitest'
 import { standingAttachments } from '../core/attachedUnits'
 import { commandSchema } from '../core/commands'
+import { bookOf, categories } from '../server/catalogue.fixtures'
 import { preferenceBook } from '../server/combatPreferences.fixtures'
 import { FreezeRefused, frozenCombatants, frozenCombatIn } from './frozenCombat'
 import { rosterCombatants } from './rosterCombatants'
@@ -64,3 +65,54 @@ it('keeps reading what it froze once the catalogue changes', () => {
   expect(changed).not.toEqual(fielded)
   expect(frozenCombatants(frozen!, roster.picks, [2], [])?.map(combatRead)).toEqual(fielded)
 })
+
+// A Leader whose aura reaches the unit it leads as an attached rule and another unit as a nearby one.
+const auraBook = () => {
+  const profile = (id: string, name: string, typeName: string, values: Record<string, string>) => ({
+    id,
+    name,
+    typeName,
+    characteristics: Object.entries(values).map(([characteristic, $text]) => ({ name: characteristic, $text })),
+  })
+  const stats = (id: string, name: string) => profile(`${id}-stats`, name, 'Unit', { T: '4', Sv: '3+', W: '2' })
+  const rifle = (id: string) => profile(`${id}-weapon`, 'Rifle', 'Ranged Weapons', { A: '1', BS: '3+', S: '4', AP: '0', D: '1' })
+  return bookOf({
+    selectionEntries: [
+      { id: 'squad', name: 'Squad', type: 'model', profiles: [stats('squad', 'Squad'), rifle('squad')] },
+      {
+        id: 'leader',
+        name: 'Leader',
+        type: 'model',
+        categoryLinks: categories('Character'),
+        profiles: [
+          stats('leader', 'Leader'),
+          rifle('leader'),
+          profile('leader-attachment', 'Leader', 'Abilities', {
+            Description: 'This model can be attached to the following units:\n■ Squad',
+          }),
+          profile('leader-aura', 'Steady Aim', 'Abilities', {
+            Description:
+              'While a friendly unit is within 6" of this model, each time a model in that unit makes an attack, re-roll a Hit roll of 1.',
+          }),
+        ],
+      },
+    ],
+  })
+}
+
+it.each([{ inactivePicks: [] }, { inactivePicks: [2] }])(
+  'keeps the copy of a rule a standing unit brings once another copy’s unit falls, with $inactivePicks gone',
+  ({ inactivePicks }: { inactivePicks: number[] }) => {
+    const book = auraBook()
+    const fielded = {
+      catalogueId: 'cat',
+      detachmentIds: [],
+      picks: [{ entryId: 'squad' }, { entryId: 'leader', attachedTo: 0 }, { entryId: 'leader' }],
+    }
+    const frozen = logged(frozenCombatIn(book, null, fielded))
+    const picks = standingAttachments(fielded.picks, (index) => !inactivePicks.includes(index))
+    expect(frozenCombatants(frozen!, fielded.picks, [0], inactivePicks)?.map(combatRead)).toEqual(
+      rosterCombatants(book, null, { ...fielded, picks, pickIndices: [0], inactivePicks }).map(combatRead),
+    )
+  },
+)

@@ -101,18 +101,24 @@ const combatantRead =
       : { answer: answer as T, local: true }
   }
 const readCombatant = combatantRead('combatantDatasheet', (args) => server.combatantDatasheet(args))
-export const combatantDatasheet = async (args: Parameters<typeof readCombatant>[0]) => {
+/** A combatant read with whether it is a battle's army this device answered for the server, which a reader keeps only briefly. */
+export const combatantDatasheetRead = async (args: Parameters<typeof readCombatant>[0]) => {
   const { answer, local } = await readCombatant(args)
-  return local && answer ? withVsDataSaves(answer, await unitsFor(args.data.catalogueId)) : answer
+  return {
+    answer: local && answer ? withVsDataSaves(answer, await unitsFor(args.data.catalogueId)) : answer,
+    fallback: local && Boolean(args.data.battle),
+  }
 }
+export const combatantDatasheet = async (args: Parameters<typeof readCombatant>[0]) => (await combatantDatasheetRead(args)).answer
 // A roster comparison sends these together and a device without the army's rules has no answer of its own, so a short deadline blanks whole rows.
 const readCombatants = combatantRead('combatantDatasheets', (args) => server.combatantDatasheets(args), 16_000)
-export const combatantDatasheets = async (args: Parameters<typeof readCombatants>[0]) => {
+export const combatantDatasheetsRead = async (args: Parameters<typeof readCombatants>[0]) => {
   const { answer, local } = await readCombatants(args)
-  if (!local) return answer
+  if (!local) return { answer, fallback: false }
   const typed = await unitsFor(args.data.catalogueId)
-  return answer.map((combatant) => combatant && withVsDataSaves(combatant, typed))
+  return { answer: answer.map((combatant) => combatant && withVsDataSaves(combatant, typed)), fallback: Boolean(args.data.battle) }
 }
+export const combatantDatasheets = async (args: Parameters<typeof readCombatants>[0]) => (await combatantDatasheetsRead(args)).answer
 export const combatLoadouts = read('combatLoadouts', (args) => server.combatLoadouts(args))
 export const unitBattleDetails = read('unitBattleDetails', (args) => server.unitBattleDetails(args))
 export const reminderAbilities = read('reminderAbilities', (args) => server.reminderAbilities(args))

@@ -1,6 +1,6 @@
-import { queryOptions } from '@tanstack/react-query'
+import { hashKey, queryOptions, type QueryKey } from '@tanstack/react-query'
 import type { RosterPick } from '../../core/roster'
-import { combatantDatasheet, combatantDatasheets, combatLoadouts, combatUnits, recentMatchups } from '../functions'
+import { combatantDatasheetRead, combatantDatasheetsRead, combatLoadouts, combatUnits, recentMatchups } from '../functions'
 import { SSR_STALE_TIME } from './shared'
 import { type Fielded, fieldedRequest } from './rosters'
 import { combatUnitsKey, recentMatchupsKey } from './queryKeys'
@@ -10,6 +10,18 @@ export const combatUnitsQuery = () => queryOptions({ queryKey: combatUnitsKey(),
 export const recentMatchupsQuery = () =>
   queryOptions({ queryKey: recentMatchupsKey(), queryFn: () => recentMatchups(), staleTime: SSR_STALE_TIME })
 
+/**
+ * The combatant reads a device answered for a battle's army while the server could not, by query: the server answers it
+ * as the battle froze it, so such an answer goes stale at once and is read again once the device reconnects.
+ */
+const battleFallbacks = new Set<string>()
+const settled = <T>(queryKey: QueryKey, { answer, fallback }: { answer: T; fallback: boolean }) => {
+  if (fallback) battleFallbacks.add(hashKey(queryKey))
+  else battleFallbacks.delete(hashKey(queryKey))
+  return answer
+}
+const combatantStaleTime = (query: { queryHash: string }) => (battleFallbacks.has(query.queryHash) ? 0 : Infinity)
+
 export const combatantDatasheetQuery = (
   catalogueId: string,
   entryId: string,
@@ -18,35 +30,38 @@ export const combatantDatasheetQuery = (
   pickIndex: number,
   inactivePicks: readonly number[] = [],
   fielded: Fielded = false,
-  battle?: { token: string; playerId: string; seq?: number; fieldedAt?: number },
+  battle?: { token: string; playerId: string; fieldedAt: number },
 ) =>
   queryOptions({
     queryKey: ['combatant-datasheet', catalogueId, entryId, detachmentIds, picks, pickIndex, inactivePicks, fielded, battle ?? null],
-    queryFn: ({ signal }) =>
-      combatantDatasheet({
-        signal,
-        data: {
-          catalogueId,
-          entryId,
-          detachmentIds: [...detachmentIds],
-          picks: [...picks],
-          pickIndex,
-          inactivePicks: [...inactivePicks],
-          ...fieldedRequest(fielded),
-          ...(battle ? { battle } : {}),
-        },
-      }),
+    queryFn: async ({ signal, queryKey }) =>
+      settled(
+        queryKey,
+        await combatantDatasheetRead({
+          signal,
+          data: {
+            catalogueId,
+            entryId,
+            detachmentIds: [...detachmentIds],
+            picks: [...picks],
+            pickIndex,
+            inactivePicks: [...inactivePicks],
+            ...fieldedRequest(fielded),
+            ...(battle ? { battle } : {}),
+          },
+        }),
+      ),
     enabled: Boolean(catalogueId && entryId),
-    staleTime: Infinity,
+    staleTime: combatantStaleTime,
   })
 
 /** Several units of one list, read in a single request; `pickIndices` order the answer. */
-export const combatantDatasheetsQuery = (data: Parameters<typeof combatantDatasheets>[0]['data']) =>
+export const combatantDatasheetsQuery = (data: Parameters<typeof combatantDatasheetsRead>[0]['data']) =>
   queryOptions({
     queryKey: ['combatant-datasheets', data],
-    queryFn: ({ signal }) => combatantDatasheets({ signal, data }),
+    queryFn: async ({ signal, queryKey }) => settled(queryKey, await combatantDatasheetsRead({ signal, data })),
     enabled: data.pickIndices.length > 0,
-    staleTime: Infinity,
+    staleTime: combatantStaleTime,
   })
 
 export const combatLoadoutsQuery = ({

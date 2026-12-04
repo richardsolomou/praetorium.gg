@@ -12,7 +12,7 @@ import { hiddenFromViewer } from '../../core/group'
 import { GROUP_LEAGUE_PLAYERS_MAX, GROUP_LEAGUE_SEED_MAX } from '../../core/groupLeague'
 import { pointsBudgetError, pointsLabel, type Roster } from '../../core/battle'
 import { commandSchema, parseRosterSnapshot, rosterSnapshotOrNull } from '../../core/commands'
-import { frozenCombatBytes, withinBattleFreeze } from '../../shared/frozenCombat'
+import { frozenCombatBytes, withinBattleFreeze } from '../../shared/frozenCombatBudget'
 import {
   byTournamentDate,
   eventTableSides,

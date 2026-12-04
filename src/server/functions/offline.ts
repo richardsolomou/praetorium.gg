@@ -24,7 +24,6 @@ import { rosterRow } from '../rosterPersistence'
 import { withKeptTranslations } from '../savedPicks'
 import { keepServedTranslations } from '../services/rosterService'
 import { unheldRulesVersion, withFrozenCombat } from '../rosterUsage'
-import { withinBattleFreeze } from '../../shared/frozenCombat'
 import { RETIRED_RULES_VERSION } from '../../core/catalogueEdition'
 
 type SyncKind = OfflineActionKind | 'roster' | 'battle-command'
@@ -256,10 +255,8 @@ export const syncBattleCommand = createServerFn({ method: 'POST' })
               draft.picks.map((pick) => pick.entryId),
             ),
           )
-          const withFreeze = await withFrozenCombat(fielded, catalogue, rosterRules)
-          const frozen = withFreeze.frozenCombat
-            ? withinBattleFreeze(withFreeze, await instance.service.frozenCombatBytesBeside(data.token, command.playerId ?? player.id))
-            : withFreeze
+          // The append weighs its freeze against the battle's (`withinBattleFreeze`), once its place in the log is settled.
+          const frozen = await withFrozenCombat(fielded, catalogue, rosterRules)
           command = { ...command, roster: fieldedFor ? rosterWithoutUnitNotes(frozen) : frozen }
         }
         const fingerprint = hash('sha256', JSON.stringify(data))
