@@ -57,7 +57,7 @@ const summary = (id: string, catalogueId: string) => ({ id, catalogueId, detachm
 const entry = (id: string, catalogueId: string) => ({
   summary: summary(id, catalogueId),
   owner: { id: 'owner', name: 'Owner' },
-  priceable: { id, picks: [{ entryId: 'warriors', note: 'Hold the left flank.' }] },
+  priceable: { id, catalogueId, picks: [{ entryId: 'warriors', note: 'Hold the left flank.' }] },
 })
 
 beforeEach(() => {
@@ -139,7 +139,7 @@ it('prices a lent roster for its card without sending its unit notes', async () 
 describe('a legality filter', () => {
   const priced = (id: string) => ({
     ...entry(id, 'necrons'),
-    priceable: { id, name: id, limit: 2_000, createdAt: 1, updatedAt: 2, picks: [] },
+    priceable: { id, catalogueId: 'necrons', name: id, limit: 2_000, createdAt: 1, updatedAt: 2, picks: [] },
   })
   const page = (ids: string[], nextCursor: unknown) => ({ rosters: ids.map(priced), total: ids.length, nextCursor })
   const legal = { legality: { in: ['legal'], out: [] } }
