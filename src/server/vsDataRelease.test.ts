@@ -873,6 +873,20 @@ it('gives a Detachment each detachment rule naming it', () => {
   ).toEqual(['necrons.pantheon.woe'])
 })
 
+// VS Data files an army rule under its faction's id, as `necrons.reanimation-protocols`; its faction lists it, as a
+// Detachment lists its rules, so the rules reference reads a faction's army rules by VS Data id.
+it('gives a faction each army rule filed under its id', () => {
+  fs.rmSync(directory, { recursive: true })
+  const necrons = { kind: 'faction', id: 'necrons', name: 'Necrons', aliases: [], category: 'rosters', data: {} }
+  const armyRule = (id: string) => ({ kind: 'ability', id, name: id, aliases: [], data: { ruleType: 'army-rule' } })
+  writeFiles(directory, vsDataReleaseFiles([necrons, armyRule('necrons.reanimation-protocols'), armyRule('necrons.command-protocols')]))
+  const file = `${directory}.construction.json`
+  writeVsDataConstruction(directory, file)
+  expect(
+    vsDataConstructionSchema.parse(JSON.parse(fs.readFileSync(file, 'utf8'))).definitions.faction?.['necrons']?.data.armyRules,
+  ).toEqual(['necrons.command-protocols', 'necrons.reanimation-protocols'])
+})
+
 it('names the units the identity marks absent from the rules version as unavailable', () => {
   fs.rmSync(directory, { recursive: true })
   writeFiles(directory, vsDataReleaseFiles([record], 'MFM 1.6', [{ kind: 'unit', id: 'necrons.dropped', name: 'Dropped', absent: true }]))

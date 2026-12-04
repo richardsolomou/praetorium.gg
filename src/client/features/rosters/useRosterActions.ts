@@ -87,7 +87,9 @@ export function useRosterActions({
   })
 
   // A saved list is copied on the server, which records where the copy came from; a fielded army is copied as shown,
-  // and a visitor's copy becomes the one list their device keeps.
+  // and a visitor's copy becomes the one list their device keeps. The copy opens before the lists refresh: its page reads
+  // the new list itself, and refreshing first would wait on every read of the list being left. The refresh is not awaited,
+  // so this mutation leaves the autosave scope at once and the copy's first edit saves without waiting on it.
   const duplicateRoster = useMutation({
     scope: { id: 'roster-autosave' },
     mutationFn: async () => {
@@ -109,9 +111,9 @@ export function useRosterActions({
     },
     onSuccess: async ({ id }) => {
       posthog.capture('roster_duplicated', { unit_count: attachedUnitCount(picks), shared: true })
-      await invalidateSavedRosters(queryClient)
       await navigate({ to: '/rosters/$id', params: { id } })
       toast.success("You're editing the copy. The original is unchanged.")
+      void invalidateSavedRosters(queryClient)
     },
   })
 

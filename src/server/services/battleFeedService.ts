@@ -1,7 +1,7 @@
 import { byId, chunks } from '../../core/collections'
 import { battleFilterActive, matchesBattle, type BattleFilter, type BattleOrder } from '../../core/battleFilter'
 import { periodBounds } from '../../core/listFilter'
-import { playedArmies, type PlayedArmy } from '../../core/playedArmies'
+import { playedArmies, playedCopy, type PlayedArmy } from '../../core/playedArmies'
 import { battleDigest } from '../../core/battleDigest'
 import { sideDisposition } from '../../core/battleSides'
 import { isPracticeSeat } from '../../core/newBattle'
@@ -198,20 +198,33 @@ export class BattleFeedService {
   }
 
   private async walkPlayedArmies(factions: readonly BattleFaction[]) {
-    const factionsById = byId(factions)
     const armies: { seated: readonly string[]; army: FieldedArmy }[] = []
+    let pages = 0
+    for await (const { armies: page, more } of this.playedArmyPages(factions)) {
+      armies.push(...page)
+      if (more && ++pages === PLAYED_COUNT_PAGES) return null
+    }
+    return armies
+  }
+
+  /**
+   * Every army the public battles fielded, read from their digests a page of battles at a time with who sat in each, and
+   * whether another page follows; uncapped, for background work that must reach every battle.
+   */
+  async *playedArmyPages(factions: readonly BattleFaction[]) {
+    const factionsById = byId(factions)
     let before: BattlesCursor | undefined
-    for (let page = 0; page < PLAYED_COUNT_PAGES; page++) {
+    do {
       const { battles, nextCursor } = await this.repository.publicBattles({ limit: PLAYED_COUNT_BATTLES, before, viewerId: null })
+      const armies: { seated: readonly string[]; army: FieldedArmy }[] = []
       for (const card of battles) {
         const seated = card.players.map((player) => player.id)
         for (const army of playedArmies(card, card.digest, battleSummary(card, card.digest, null, null, factionsById)))
           armies.push({ seated, army: { ...army, battleId: card.battle.id, revision: card.digest.lastSeq } })
       }
-      if (!nextCursor) return armies
-      before = nextCursor
-    }
-    return null
+      yield { armies, more: Boolean(nextCursor) }
+      before = nextCursor ?? undefined
+    } while (before)
   }
 
   /** One army from a finished battle with the picks it fielded, or nothing. */
@@ -226,9 +239,9 @@ export class BattleFeedService {
       (played) => played.player.id === playerId,
     )
     const roster = state.players.find((player) => player.id === playerId)?.roster
-    const picks = roster?.built?.picks
+    const built = roster?.built
     // Copied as the rules version it was fielded under, not the one when the battle ended.
-    return army && picks ? { ...army, picks, fieldedAt: roster.fieldedAt } : null
+    return army && built?.picks ? { ...army, copy: playedCopy({ ...built, picks: built.picks }, roster?.fieldedAt ?? army.playedAt) } : null
   }
 
   /**
@@ -247,17 +260,17 @@ export class BattleFeedService {
       const lastAt = history.log.at(-1)?.at
       for (const player of state.players) {
         const built = player.roster?.built
+        const playedAt = player.roster?.fieldedAt ?? lastAt ?? history.battle.createdAt
         if (built?.picks)
           fielded.set(`${history.battle.token}:${player.id}`, {
-            catalogueId: built.catalogueId,
-            detachmentIds: built.detachmentIds ?? [],
+            // The Unit filter and pricing read the same copy of what the log fielded.
+            ...playedCopy({ ...built, picks: built.picks }, playedAt),
             // The card the side played, as the digest lists it.
             disposition: sideDisposition(state, player.side) ?? built.disposition,
             limit: built.limit,
             pointsBudget: built.pointsBudget ?? null,
             waivedRules: built.waivedRules ?? [],
-            picks: built.picks,
-            playedAt: player.roster?.fieldedAt ?? lastAt ?? history.battle.createdAt,
+            playedAt,
             revision,
           })
       }

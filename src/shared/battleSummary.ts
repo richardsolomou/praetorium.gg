@@ -5,6 +5,7 @@ import { matchupMission } from './battleRules'
 import type { BattleMissionRules } from './rules'
 import type { StandingFaction } from '../core/standings'
 import { currentCatalogueId } from '../core/retiredCatalogueIds'
+import { currentCopy } from '../core/rosterCopies'
 
 export type BattleFaction = {
   id: string
@@ -28,6 +29,29 @@ export function builtFaction(
 ): StandingFaction | null {
   const faction = built?.catalogueId ? battleFactionOf(built.catalogueId, factionsById) : undefined
   return faction ? { slug: faction.slug, displayName: faction.displayName, icon: faction.icon, edition: built?.edition ?? null } : null
+}
+
+type FieldedSeat = {
+  built: Pick<NonNullable<BattleDigest['seats'][number]['built']>, 'catalogueId' | 'edition'> | null
+  copied: BattleDigest['seats'][number]['copied']
+}
+
+/**
+ * The battle faction, with its Detachments, a digest seat fielded. A book on a rules version folded since names no
+ * faction, so it falls back to the seat's copy read through the history reader (`currentCopy`).
+ */
+export function seatBattleFaction<T>(seat: FieldedSeat, factionsById: ReadonlyMap<string, T>): T | undefined {
+  const book = seat.built?.catalogueId
+  if (!book) return undefined
+  return (
+    battleFactionOf(book, factionsById) ?? (seat.copied ? battleFactionOf(currentCopy(seat.copied).catalogueId, factionsById) : undefined)
+  )
+}
+
+/** The catalogue army a digest seat fielded (`seatBattleFaction`), under the edition the battle recorded. */
+export function seatFaction(seat: FieldedSeat, factionsById: ReadonlyMap<string, BattleFaction>): StandingFaction | null {
+  const faction = seatBattleFaction(seat, factionsById)
+  return faction ? { slug: faction.slug, displayName: faction.displayName, icon: faction.icon, edition: seat.built?.edition ?? null } : null
 }
 
 /** What every list shows of a battle, built from its digest so a list never replays a log. */
@@ -69,7 +93,7 @@ export function battleSummary(
     armies: digest.seats.map((seat) => seat.army),
     // The catalogue army each seat brought, so a battle can also be counted as a
     // result for the faction that fielded it. A pasted list has none.
-    factions: digest.seats.map((seat) => builtFaction(seat.built ?? undefined, factionsById)),
+    factions: digest.seats.map((seat) => seatFaction(seat, factionsById)),
     detachments: digest.seats.map((seat) => builtDetachments(seat.built ?? undefined).map((detachment) => detachment.name)),
     // Who took the first turn, and the two halves each seat's score is made of,
     // so a player's record can separate going first from going second and say

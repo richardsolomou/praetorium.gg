@@ -91,11 +91,14 @@ export const dropUnactionableExceptions: BeforeSendFn = (event) => {
   return unactionable ? null : event
 }
 
-/** Query parameters that hold a secret: reset and invite tokens, and an MCP consent request's OAuth state, PKCE challenge and signature. */
-const PRIVATE_URL_PARAMS = ['token', 'state', 'code_challenge', 'sig']
+/**
+ * Address parameters that hold a secret: reset and invite tokens, an MCP consent request's OAuth state, PKCE challenge
+ * and signature, and the session an app's link request puts in the fragment.
+ */
+const PRIVATE_URL_PARAMS = ['token', 'state', 'code_challenge', 'sig', 'session']
 
-// Stops at a quote or backslash so a value inside serialized JSON keeps the JSON valid.
-const PRIVATE_URL_PARAM = new RegExp(`([?&](?:${PRIVATE_URL_PARAMS.join('|')})=)[^&#\\s"'\\\\]+`, 'g')
+// Covers the fragment as well as the query. Stops at a quote or backslash so a value inside serialized JSON keeps the JSON valid.
+const PRIVATE_URL_PARAM = new RegExp(`([?&#](?:${PRIVATE_URL_PARAMS.join('|')})=)[^&#\\s"'\\\\]+`, 'g')
 
 /** Masks the private parameters of every address in `text` the way the SDK masks them in event URLs. */
 function maskPrivateUrlParams(text: string) {
@@ -127,6 +130,14 @@ export const maskPrivateUrls: BeforeSendFn = (event) => {
   return { ...event, properties: { ...event.properties, $snapshot_data } }
 }
 
+/** The page a native sign-in passes through, whose address fragment carries what the provider answered for the shell. */
+const NATIVE_AUTH = /^\/native-auth\/?$/
+
+/** The address a log record names: the native sign-in page's without its fragment, as the SDK drops it there. */
+function logPageAddress({ hash, href, pathname }: Pick<Location, 'hash' | 'href' | 'pathname'>) {
+  return NATIVE_AUTH.test(pathname) && hash ? href.slice(0, -hash.length) : href
+}
+
 /**
  * Captured console output can quote the page address in its body and attributes. The SDK adds `url.full` after this
  * hook, unmasked, unless the record already has one, so it is set here; a record buffered before the logs script
@@ -139,7 +150,7 @@ export const maskLogUrls = (record: CaptureLogOptions): CaptureLogOptions => ({
     ...Object.fromEntries(
       Object.entries(record.attributes ?? {}).map(([key, value]) => [key, typeof value === 'string' ? maskPrivateUrlParams(value) : value]),
     ),
-    ...(typeof window === 'undefined' ? {} : { 'url.full': maskPrivateUrlParams(window.location.href) }),
+    ...(typeof window === 'undefined' ? {} : { 'url.full': maskPrivateUrlParams(logPageAddress(window.location)) }),
   },
 })
 
@@ -184,8 +195,11 @@ export const STREAM_OVERLAY = /^\/battles\/[^/]+\/overlay\/?$/
 
 /**
  * The application's options over the recipe's. A stream overlay stays open for a whole game with nobody using it, so
- * there is no session worth replaying.
+ * there is no session worth replaying. Replay records the native sign-in page's address with its fragment before the
+ * page clears it, past `maskPrivateUrls`, so the SDK drops fragments there.
  */
 export function applicationPostHogOptions(pathname: string): Partial<PostHogConfig> {
-  return STREAM_OVERLAY.test(pathname) ? { ...POSTHOG_BROWSER_OPTIONS, disable_session_recording: true } : POSTHOG_BROWSER_OPTIONS
+  if (STREAM_OVERLAY.test(pathname)) return { ...POSTHOG_BROWSER_OPTIONS, disable_session_recording: true }
+  if (NATIVE_AUTH.test(pathname)) return { ...POSTHOG_BROWSER_OPTIONS, disable_capture_url_hashes: true }
+  return POSTHOG_BROWSER_OPTIONS
 }

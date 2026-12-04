@@ -7,6 +7,7 @@ import {
   isEmptyChangeSet,
   type RecordedChangeSet,
 } from './catalogueChanges'
+import { catalogueEditionId } from './catalogueEdition'
 import { compareText } from './text'
 
 /**
@@ -161,3 +162,47 @@ export function updateSummary(changes: CatalogueChangeSet) {
  */
 export const updateAnchor = (recordedAt: number, digest: string) =>
   `update-${new Date(recordedAt).toISOString().slice(0, 10)}-${digest.slice(0, 8)}`
+
+/** A faction whose points changed, and the latest time they did. */
+export type FactionPointsChange = { faction: string; recordedAt: number }
+
+/**
+ * Each faction `current` names whose points changed in an update recorded from `from` up to but not including `to`,
+ * with the latest such update, by name without its rules version, as a book's copies under each version share it.
+ * `incomplete` gives the time of each update in that span that left changes out over its size limit, which could hold
+ * a repricing this misses.
+ */
+export function factionPointsChanges(
+  history: readonly CatalogueHistoryEntry[],
+  { from, to = Number.POSITIVE_INFINITY, current }: { from: number; to?: number; current: (catalogueId: string) => boolean },
+): { factions: FactionPointsChange[]; incomplete: number[] } {
+  const latest = new Map<string, number>()
+  const incomplete: number[] = []
+  for (const entry of history) {
+    if (entry.recordedAt < from || entry.recordedAt >= to) continue
+    if (entry.changes.omitted) incomplete.push(entry.recordedAt)
+    for (const { catalogueId, faction, changes } of entry.changes.factions)
+      if (current(catalogueId) && changes.some((change) => change.kind.endsWith('-points'))) {
+        // A rules version's copy of a book names its version after the faction, as "Space Marines · MFM 1.6".
+        const name = catalogueEditionId(catalogueId) === null ? faction : faction.split(' · ')[0]!
+        latest.set(name, Math.max(latest.get(name) ?? 0, entry.recordedAt))
+      }
+  }
+  return {
+    factions: [...latest]
+      .map(([faction, recordedAt]) => ({ faction, recordedAt }))
+      .toSorted((left, right) => compareText(left.faction, right.faction)),
+    incomplete,
+  }
+}
+
+/**
+ * Whether a history entry's catalogue is current: a plain book, which the calibration build measures lists against, or
+ * a book of a default rules version, which the server grades lists against. Each faction can have its own default.
+ */
+export function currentCatalogueIn(defaults: readonly { id: string }[]) {
+  return (catalogueId: string) => {
+    const edition = catalogueEditionId(catalogueId)
+    return edition === null || defaults.some((entry) => entry.id === edition)
+  }
+}

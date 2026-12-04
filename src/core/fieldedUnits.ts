@@ -1,6 +1,5 @@
 import { attachmentHost } from './attachedUnits'
 import { facetMatches, type Facet } from './listFilter'
-import { currentEntryId } from './retiredCatalogueIds'
 import { routeSlug } from './slug'
 import { wargearKey } from './wargearNames'
 
@@ -103,10 +102,6 @@ export function parseUnitLike(text: string): UnitLike | null {
   return { entryId, ...own, ...like, ...(partnered ? { partner } : {}) }
 }
 
-/** A list's units read once for the loadout filters, as current datasheets whatever rules version it was built under. */
-export const readLoadout = (units: readonly FieldedUnit[], catalogueId: string): readonly FieldedUnit[] =>
-  units.map((unit) => ({ ...unit, entryId: currentEntryId(unit.entryId, catalogueId) }))
-
 const carries = (fielded: Fielded, unit: FieldedUnit) =>
   (fielded.models === undefined || unit.models === fielded.models) &&
   Object.entries(fielded.wargear).every(([key, count]) => (unit.wargear[key] ?? 0) >= count) &&
@@ -145,7 +140,7 @@ export const unitValues = (units: readonly FieldedUnit[], unit: Facet | undefine
 export const loadoutFilterActive = (filter: { unit?: Facet }) => loadoutsIn(filter.unit).length > 0
 
 /** Whether a list's units fit the loadouts the Unit filter asks for; its datasheets alone are `fieldsUnits`'. */
-export function fieldsLoadout(filter: { unit?: Facet }, catalogueId: string, units: readonly FieldedUnit[]) {
+export function fieldsLoadout(filter: { unit?: Facet }, units: readonly FieldedUnit[]) {
   if (!loadoutFilterActive(filter)) return true
-  return facetMatches(filter.unit, unitValues(readLoadout(units, catalogueId), filter.unit))
+  return facetMatches(filter.unit, unitValues(units, filter.unit))
 }
