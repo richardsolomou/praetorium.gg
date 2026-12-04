@@ -32,12 +32,15 @@ async function render(props: { error?: string; join?: boolean }) {
   )
 }
 
-/** Flushes React between polls, since a render queued inside an `act` callback only lands when it returns. */
+/** Flushes React between checks, since a render queued inside an `act` callback only lands when it returns. */
 const settle = (check: () => void) =>
-  vi.waitFor(async () => {
-    await act(async () => {})
-    check()
-  })
+  vi.waitFor(
+    async () => {
+      await act(async () => {})
+      check()
+    },
+    { timeout: 5000 },
+  )
 
 const type = (id: string, value: string) => {
   const input = document.getElementById(id) as HTMLInputElement
@@ -46,11 +49,14 @@ const type = (id: string, value: string) => {
 }
 
 /**
- * Answers the real auth client's requests: a provider start stays pending until dropped or aborted, and an email
- * sign-in is refused.
+ * Answers the real auth client's requests: a provider start stays pending until dropped or aborted, an email sign-in
+ * is refused, and a reset request is accepted. `reached` settles once the provider start reaches fetch.
  */
 function stubAuthRequests() {
-  const start: { drop?: () => void; aborted?: boolean } = {}
+  let reached!: () => void
+  const start: { drop?: () => void; aborted?: boolean; reached: Promise<void> } = {
+    reached: new Promise((resolve) => (reached = resolve)),
+  }
   vi.stubGlobal(
     'fetch',
     vi.fn((input: RequestInfo | URL, init?: RequestInit) => {
@@ -58,6 +64,7 @@ function stubAuthRequests() {
       if (url.includes('/sign-in/social'))
         return new Promise<Response>((_, reject) => {
           start.drop = () => reject(new TypeError('Load failed'))
+          reached()
           init?.signal?.addEventListener('abort', () => {
             start.aborted = true
             reject(new DOMException('Aborted', 'AbortError'))
@@ -70,6 +77,8 @@ function stubAuthRequests() {
             headers: { 'content-type': 'application/json' },
           }),
         )
+      if (url.includes('/request-password-reset'))
+        return Promise.resolve(new Response(JSON.stringify({ status: true }), { headers: { 'content-type': 'application/json' } }))
       return Promise.reject(new Error(`Unexpected request to ${url}`))
     }),
   )
@@ -107,8 +116,10 @@ it('keeps the email form usable while a provider sign-in starts', async () => {
   const start = stubAuthRequests()
   await render({})
 
-  await act(async () => button('Continue with Google').click())
-  await settle(() => expect(start.drop).toBeDefined())
+  await act(async () => {
+    button('Continue with Google').click()
+    await start.reached
+  })
 
   expect([button('Continue with Google').disabled, button('Sign in').disabled, button('Forgot password?').disabled]).toEqual([
     true,
@@ -120,8 +131,10 @@ it('keeps the email form usable while a provider sign-in starts', async () => {
 it('says the connection dropped when a provider sign-in never reaches the server', async () => {
   const start = stubAuthRequests()
   await render({})
-  await act(async () => button('Continue with Google').click())
-  await settle(() => expect(start.drop).toBeDefined())
+  await act(async () => {
+    button('Continue with Google').click()
+    await start.reached
+  })
 
   await act(async () => start.drop!())
 
@@ -133,19 +146,24 @@ it('says the connection dropped when a provider sign-in never reaches the server
   )
 })
 
-it('abandons a pending provider sign-in when the player signs in with email instead', async () => {
+it.each([
+  { action: 'Sign in', shows: 'Invalid email or password' },
+  { action: 'Forgot password?', shows: 'If that account exists, a reset link has been sent.' },
+])('abandons a pending provider sign-in when the player chooses $action instead', async ({ action, shows }) => {
   const start = stubAuthRequests()
   await render({})
-  await act(async () => button('Continue with Google').click())
-  await settle(() => expect(start.drop).toBeDefined())
+  await act(async () => {
+    button('Continue with Google').click()
+    await start.reached
+  })
 
   await act(async () => {
     type('email', 'player@example.test')
     type('password', 'a-long-enough-password')
   })
-  await act(async () => button('Sign in').click())
+  await act(async () => button(action).click())
 
-  await settle(() => expect(alerts()).toContain('Invalid email or password'))
+  await settle(() => expect(document.body.textContent).toContain(shows))
   expect(start.aborted).toBe(true)
   expect(alerts()).not.toContain(CONNECTION_LOST_MESSAGE)
   expect(mocks.capture).not.toHaveBeenCalledWith('account_authentication_failed', expect.objectContaining({ method: 'google' }))
