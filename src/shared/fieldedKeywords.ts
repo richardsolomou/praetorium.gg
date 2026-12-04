@@ -24,7 +24,7 @@ export function conditionalKeywordsUnmetIn(
   loaded: LoadedCatalogue,
   list: { catalogueId: string; detachmentIds: readonly string[] },
   units: readonly (FieldedUnit | undefined)[],
-  /** Read no list's units, as the picker doesn't: a grant on the Warlord may then be met, so it keeps its keyword. */
+  /** Read no list's units, as the picker doesn't: a grant's Warlord clause may then be met, though its others must be. */
   { warlordUnread = false }: { warlordUnread?: boolean } = {},
 ): (unit: { entryId: string; catalogueId: string }) => ReadonlySet<string> {
   const vs = loaded.vs
@@ -60,10 +60,9 @@ export function conditionalKeywordsUnmetIn(
       const holds =
         when.allegiance !== undefined ||
         when.wargear !== undefined ||
-        (warlordUnread && when.warlord !== undefined) ||
         ((when.faction === undefined || when.faction === conditions.faction) &&
           (when.detachment === undefined || conditions.detachments.has(when.detachment)) &&
-          (when.warlord === undefined || conditions.warlords.has(when.warlord)))
+          (when.warlord === undefined || warlordUnread || conditions.warlords.has(when.warlord)))
       for (const keyword of keywords.map(keywordKey).filter((name) => !own.has(name)))
         grants.set(keyword, [...(grants.get(keyword) ?? []), holds])
     }

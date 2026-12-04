@@ -280,13 +280,16 @@ export const datasheetQuery = (
   pickIndex: number | null = null,
   everyWeapon = false,
   fielded: Fielded = false,
+  /** The list's own book, where the pick is read with another, as an allied pick is. */
+  listCatalogueId?: string,
 ) =>
   queryOptions({
-    queryKey: ['datasheet', catalogueId, entryId, detachmentIds, picks, pickIndex, everyWeapon, fielded],
+    queryKey: ['datasheet', catalogueId, entryId, detachmentIds, picks, pickIndex, everyWeapon, fielded, listCatalogueId],
     queryFn: ({ signal }) =>
       datasheet({
         data: {
           catalogueId,
+          ...(listCatalogueId ? { listCatalogueId } : {}),
           entryId,
           detachmentIds: [...detachmentIds],
           picks: [...picks],
@@ -322,11 +325,13 @@ export const loadoutDatasheetsQuery = (
   pickIndex: number | null,
   persistedRoster?: { id: string },
   fielded: Fielded = false,
+  /** The list's own book, where the pick is read with another, as an allied pick is. */
+  listCatalogueId?: string,
 ) =>
   queryOptions({
     queryKey: persistedRoster
       ? ['saved-roster-loadout-datasheets', persistedRoster.id, pickIndex]
-      : ['loadout-datasheets', catalogueId, entryId, detachmentIds, picks, pickIndex, fielded],
+      : ['loadout-datasheets', catalogueId, entryId, detachmentIds, picks, pickIndex, fielded, listCatalogueId],
     queryFn: async ({ signal }) => {
       const startedAt = performance.now()
       const result =
@@ -338,6 +343,7 @@ export const loadoutDatasheetsQuery = (
           : await loadoutDatasheets({
               data: {
                 catalogueId,
+                ...(listCatalogueId ? { listCatalogueId } : {}),
                 entryId,
                 detachmentIds: [...detachmentIds],
                 picks: [...picks],

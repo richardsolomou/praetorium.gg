@@ -9,6 +9,9 @@ import { unmetKeywordsAt, withoutUnmetOnSheet } from './fieldedKeywords'
 
 type FieldedSheet = { keywords: string[]; modelKeywords?: { models: string[]; keywords: string[] }[] }
 
+/** A book's ID without its rules version's prefix, as a list and its picks may name one book either way. */
+const bookOf = (catalogueId: string) => catalogueId.slice(catalogueId.indexOf('~') + 1)
+
 export function rosterLoadoutDatasheets(
   loaded: LoadedCatalogue,
   data: {
@@ -41,7 +44,14 @@ export function rosterLoadoutDatasheets(
 
 export function rosterDatasheet(
   loaded: LoadedCatalogue,
-  data: { catalogueId: string; entryId: string; detachmentIds?: string[]; picks?: RosterPick[]; pickIndex?: number | null },
+  data: {
+    catalogueId: string
+    listCatalogueId?: string
+    entryId: string
+    detachmentIds?: string[]
+    picks?: RosterPick[]
+    pickIndex?: number | null
+  },
   context: ReturnType<typeof rosterDatasheetContext>,
   everyWeapon: boolean,
   rules: LoadedRules | null,
@@ -62,14 +72,23 @@ export function rosterDatasheet(
  */
 function fieldedSheets<Views extends Record<string, FieldedSheet | null | undefined>>(
   loaded: LoadedCatalogue,
-  data: { catalogueId: string; detachmentIds: readonly string[]; picks: readonly RosterPick[]; pickIndex: number },
+  data: {
+    catalogueId: string
+    listCatalogueId?: string
+    detachmentIds: readonly string[]
+    picks: readonly RosterPick[]
+    pickIndex: number
+  },
   context: NonNullable<ReturnType<typeof rosterDatasheetContext>>,
   views: Views,
 ): Views {
-  // A pick another army's book allies in is read with its own book (`pick.catalogueId`), as the builder and the print pack
-  // ask, not its list's, so its list's Detachments can't be judged here: its sheet stays as the catalogue reads it.
-  if (context.vsUnits[data.pickIndex] || data.picks[data.pickIndex]?.catalogueId !== undefined) return views
-  const unmet = unmetKeywordsAt(loaded, data, context, data.pickIndex)
+  // The builder and the print pack read a pick with its own book (`catalogueId`) and name the list's beside it, which a
+  // pick the builder adds also carries. A pick of another book than its list's, an ally, is read with its own book, which
+  // can't judge its list's Detachments: its sheet stays as the catalogue reads it.
+  const listBook = data.listCatalogueId ?? data.catalogueId
+  const pickBook = data.picks[data.pickIndex]?.catalogueId ?? listBook
+  if (context.vsUnits[data.pickIndex] || bookOf(pickBook) !== bookOf(listBook)) return views
+  const unmet = unmetKeywordsAt(loaded, { ...data, catalogueId: listBook }, context, data.pickIndex)
   if (!unmet.size) return views
   return Object.fromEntries(Object.entries(views).map(([key, sheet]) => [key, sheet && withoutUnmetOnSheet(sheet, unmet)])) as Views
 }

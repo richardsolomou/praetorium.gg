@@ -1,8 +1,9 @@
-import { cachedIn } from '../core/collections'
+import { cachedIn, remember } from '../core/collections'
 import { attachmentPartyOf } from '../core/attach'
 import type { Selection } from '../core/evaluate'
 import { defaultSelection } from '../core/expand'
 import type { PickerUnit, UnitSummary } from '../contracts/catalogue'
+import { searchDatasheetEntries } from '../core/datasheetSearch'
 import { detachmentUnitFacts, searchFieldsOf, seedUnitSummaries, type UnitListOptions, unitSummaries, unitsIn } from './cataloguePicker'
 import { factionDisplayName } from './factionNames'
 import type { LoadedCatalogue } from './catalogueIndex'
@@ -62,14 +63,23 @@ export function pickerUnitsFor(
   const detachments = rosterDetachments(loaded, catalogueId, detachmentIds).selections
   // The picker reads no list's units, so a keyword granted with a Warlord may yet be met and stays searchable.
   const unmetIn = conditionalKeywordsUnmetIn(loaded, { catalogueId, detachmentIds }, [], { warlordUnread: true })
-  const units = unitsIn(loaded, catalogueId, query, { battleSize, waivedRules, detachmentIds, nonMatchedPlay: true })
+  const searched = new Map<string, ReturnType<typeof pickerSearchFields>>()
+  const searchFor = (entryId: string) =>
+    remember(searched, entryId, () => pickerSearchFields(loaded, catalogueId, entryId, detachments, unmetIn({ entryId, catalogueId })))
+  const listed = unitSummaries(loaded, catalogueId, { battleSize, waivedRules, detachmentIds, nonMatchedPlay: true }).get()
+  // A query matches the keywords the list leaves a datasheet (`searchFor`), and its abilities' descriptions as before.
+  const units = searchDatasheetEntries(listed, query.trim().toLowerCase(), (unit) => {
+    const fields = searchFieldsOf(loaded, catalogueId, unit.id, true)
+    const listAware = searchFor(unit.id)
+    return fields && listAware ? { ...fields, keywords: listAware.keywords } : fields
+  })
   return units
     .filter((unit) => isOfferedToLists(loaded, catalogueId, unit.id))
     .map((unit) => ({
       ...unit,
       ...pickerAttachments(loaded, catalogueId, unit.id),
       alliedFaction: unit.alliedFaction ? factionDisplayName(unit.alliedFaction, names) : null,
-      search: pickerSearchFields(loaded, catalogueId, unit.id, detachments, unmetIn({ entryId: unit.id, catalogueId })),
+      search: searchFor(unit.id),
     }))
 }
 
