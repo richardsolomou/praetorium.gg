@@ -4,6 +4,21 @@ import { routeSlug } from '../../src/core/slug'
 import { constructionCardKey, datacardsFactionKeys } from '../../src/shared/datacards'
 import { joinKey } from '../../src/core/text'
 import { catalogueDataDirectory } from './catalogueFiles'
+import { combatKeyword, combatKeywordKind } from '../../src/core/combatKeywords'
+
+/**
+ * A weapon keyword as combat reads it, so two spellings of one ability are one fact: a Legends line's PISTOL is the
+ * catalogue's Close-quarters, BLAST is Blast 1, Twin Linked is Twin-linked. One combat can't parse keeps its words.
+ */
+const weaponKeywordKey = (keyword: string) => {
+  const parsed = combatKeyword(keyword)
+  return parsed ? `ability:${JSON.stringify(parsed)}` : keyword.toLowerCase()
+}
+const SEARCH_KEYWORD = 'weapon keyword:'
+const searchKey = (item: string) =>
+  item.startsWith(SEARCH_KEYWORD) ? `${SEARCH_KEYWORD}${weaponKeywordKey(item.slice(SEARCH_KEYWORD.length))}` : item.toLowerCase()
+/** A keyword's rule, by the ability combat reads its name as: the Pistol rule is the Close-quarters one. */
+const keywordRuleKey = (name: string) => combatKeywordKind(name) ?? name.toLowerCase()
 
 type Described = { name: string; described: boolean }
 type DetachmentAbilities = { name: string; abilities: Described[] }
@@ -237,13 +252,14 @@ export function compareCatalogueCoverage(
         const later = current.detachmentAbilities?.find((detachment) => detachment.name === name)
         compareDescribed(`${where} / ${name} detachment abilities`, earlier?.abilities ?? [], later?.abilities ?? [])
       }
-      compareLists(`${where} keyword rules`, sheet.keywordRules, current.keywordRules)
+      compareLists(`${where} keyword rules`, sheet.keywordRules, current.keywordRules, keywordRuleKey)
       // A host a Leader ability prints in capitals is the same datasheet as one named as the datasheet spells it.
       const host = (name: string) => name.toLowerCase()
       compareLists(`${where} attachments`, sheet.attachments, current.attachments, host)
       compareLists(`${where} ability names`, sheet.abilityNames ?? [], current.abilityNames ?? [])
-      // Search folds case on both sides, so VS Data's "Anti-INFANTRY 4+" is still found by "Anti-Infantry 4+".
-      compareLists(`${where} search`, sheet.search ?? [], current.search ?? [], (item) => item.toLowerCase())
+      // Search folds case on both sides, so VS Data's "Anti-INFANTRY 4+" is still found by "Anti-Infantry 4+", and reads a
+      // weapon keyword as combat does (`weaponKeywordKey`).
+      compareLists(`${where} search`, sheet.search ?? [], current.search ?? [], searchKey)
       compareLists(`${where} leaders`, sheet.leaders, current.leaders, host)
       for (const field of ['composition', 'wargearOptions', 'keywords'] as const) {
         if (sheet[field] > current[field]) lost.push(`${where}: ${field} ${sheet[field]} → ${current[field]}`)

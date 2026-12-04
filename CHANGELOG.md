@@ -1,5 +1,27 @@
 # praetorium
 
+## 0.291.31 (2026-12-04)
+
+### Patch Changes
+
+- 29e1c67: [battles] The army picker shows a roster's new points right after you edit it, instead of the total from before the edit.
+- f7ac29e: [reference] Warhammer Legends datasheets now print and play the profiles of their Legends PDFs.
+- 915f828: [assistant] An assistant that asks for many best-loadout searches at once now has up to 18 of them wait their turn, instead of being told the searches are busy from the seventh on.
+
+## 0.291.30 (2026-12-04)
+
+### Patch Changes
+
+- fa8c2e8: [battles] A battle started from a roster opens with that army already chosen, instead of showing "No army yet" until the page catches up.
+- e27a79e: [app] Pages that show a date, such as a datasheet's points changes, no longer redraw themselves as they open in Safari.
+
+## 0.291.29 (2026-12-04)
+
+### Patch Changes
+
+- bc4b3eb: [rosters] Allied units are named by their faction and come in the order the app lists your faction's allies. The picker no longer offers allies the app doesn't allow, such as Legends daemons in a Titanicus Traitoris list, and a list holding one says so on its card. Adepta Sororitas and Astra Militarum lists can now take the Agents of the Imperium Ministorum Priest, and Adepta Sororitas lists its Sanctifiers.
+- 2637572: [rosters] A unit's chosen wargear now reaches the combat simulator, grades and weapon counts even when one of its choices can't be matched, instead of falling back to its default loadout.
+
 ## 0.291.28 (2026-12-04)
 
 ### Patch Changes

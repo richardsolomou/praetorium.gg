@@ -65,7 +65,7 @@ import {
 } from './textFacts'
 import type { AbilityKind, Datasheet } from '../contracts/catalogue'
 import { baseSizeOf } from './vsDataBaseSizes'
-import { type VsStatValues, vsStatLineModelsOf, vsStatLinesOf } from './vsDataProfiles'
+import { readsVsUnit, type VsStatValues, vsStatLineModelsOf, vsStatLinesOf } from './vsDataProfiles'
 import { vsDefinitionsOf, vsUnitIdOf } from './vsDataBuild'
 import { vsCoreAbilitiesOf, withVsCoreValues } from './vsDataCoreAbilities'
 import { vsShellIn } from './vsDataShell'
@@ -553,7 +553,10 @@ function assemble(loaded: LoadedCatalogue, catalogueId: string, entryId: string,
       ? details.wargear
       : catalogueOptions.map(({ name: optionName, options }) => `**${optionName}:** ${options}.`),
     ...(details?.wargearGroups?.length ? { wargearGroups: details.wargearGroups } : {}),
-    baseSize: baseSizeOf(loaded, entryId),
+    // A Legends datasheet takes its own Legends unit's base alone, as it does its stat lines (`readsVsUnit`).
+    baseSize: readsVsUnit(name, vsDefinitionsOf(loaded)?.get('unit', vsUnitIdOf(loaded, catalogueId, entryId) ?? ''))
+      ? baseSizeOf(loaded, entryId)
+      : null,
     transport: details?.transport ?? null,
     ...transportCapacityOf(loaded, entryId, details),
     costs: details?.points ?? [],
