@@ -171,19 +171,19 @@ it('reports arguments the client sent as a string as its own bad request, not a 
   ])
 })
 
-it('names the field a validation failure inside a tool rejected, never the value, message or a chosen key', async () => {
+it('locates a validation failure inside a tool by codes and depth, never a value, message, field or record key', async () => {
   const events = await capturedFor(async () => {
     z.object({
       params: z.object({ note: z.string().refine(() => false, 'private note text'), scores: z.record(z.string(), z.number()) }),
-    }).parse({ params: { note: 'secret-note', scores: { Alice: 'x', a3f09c1d2e4b5f67: 'y', 'player@example.com': 'z' } } })
+    }).parse({ params: { note: 'secret-note', scores: { alice: 'w', Alice: 'x', a3f09c1d2e4b5f67: 'y', 'player@example.com': 'z' } } })
     return { content: [] }
   })
-  const issues = ['custom at params.note', ...Array.from({ length: 3 }, () => 'invalid_type at params.scores.*')]
+  const issues = ['custom at params.*', ...Array.from({ length: 4 }, () => 'invalid_type at params.*.*')]
   expect(events.map(({ event: name, properties }) => [name, properties.$mcp_error_type, properties.$mcp_error_issues])).toEqual([
     ['$mcp_tool_call', 'internal', issues],
     ['$exception', undefined, issues],
   ])
-  expect(JSON.stringify(events)).not.toMatch(/private note text|secret-note|Alice|a3f09c1d2e4b5f67|player@example\.com/)
+  expect(JSON.stringify(events)).not.toMatch(/private note text|secret-note|alice|a3f09c1d2e4b5f67|player@example\.com/i)
 })
 
 it('names the issues that arrived whole when `@posthog/mcp` cut a long ZodError message', async () => {
@@ -191,7 +191,7 @@ it('names the issues that arrived whole when `@posthog/mcp` cut a long ZodError 
     z.array(z.object({ points: z.number() })).parse(Array.from({ length: 40 }, () => ({ points: 'private' })))
     return { content: [] }
   })
-  expect(call?.properties.$mcp_error_issues).toEqual([0, 1, 2, 3, 4].map((index) => `invalid_type at ${index}.points`))
+  expect(call?.properties.$mcp_error_issues).toEqual([0, 1, 2, 3, 4].map((index) => `invalid_type at ${index}.*`))
 })
 
 it('reads issues only from a thrown ZodError, never from other failures whose text looks like one', async () => {
