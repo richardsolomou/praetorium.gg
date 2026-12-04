@@ -35,8 +35,8 @@ import { loadSnapshot } from './lib/catalogueSnapshotLoad'
  * The write stores a summary only while its list is still public, its owner's and at the revision priced, so a list
  * changed or deleted meanwhile is left out. `--check` stores nothing and prints, per rules version, how many stored
  * summaries differ from today's, are missing or were priced at an older revision, and how many stored rows no list read
- * here owns (extra), exiting non-zero unless the first three are 0, and, with `--all`, extra too. Both print counts only,
- * never a list, player or ID.
+ * here owns (extra), exiting non-zero unless the first three are 0, and, with `--all`, extra and lists it could not store
+ * (a battle that changed while it was read) too. Both print counts only, never a list, player or ID.
  *
  * `--all` takes every list whatever its version, to verify the backfill and check on a throwaway copy of production
  * while every list is on the current version. Never run it against production: the current version's rows would go
@@ -120,7 +120,12 @@ for (const batch of chunks(
   100,
 )) {
   const picked = await battles.playedArmyPicks(batch)
-  for (const [index, army] of batch.entries()) add(playedListing(army), playedPriceable(army, picked[index]!))
+  for (const [index, army] of batch.entries()) {
+    const fielded = picked[index]
+    if (fielded) add(playedListing(army), playedPriceable(army, fielded))
+    // A seat removed between its battle's digest and its log being read.
+    else count(versionOf(army.copied.catalogueId), 'not storable')
+  }
 }
 
 let matched = 0
@@ -152,9 +157,7 @@ for (const [version, byLabel] of [...counts].sort(([left], [right]) => left.loca
 // Rows for no list read here: lists made private or edited since, or, after `--all` on a copy, anything the copy's server wrote.
 const extra = values.check ? Number(await repository.armySummaryCount()) - matched : 0
 if (values.check) console.log(`${extra} extra`)
-if (
-  values.check &&
-  ((values.all && extra > 0) || [...counts.values()].some((byLabel) => byLabel.missing || byLabel['older revision'] || byLabel.differs))
-)
-  process.exitCode = 1
+const failed = (byLabel: Record<string, number>) =>
+  byLabel.missing || byLabel['older revision'] || byLabel.differs || (values.all && byLabel['not storable'])
+if (values.check && ((values.all && extra > 0) || [...counts.values()].some(failed))) process.exitCode = 1
 await database.$client.end({ timeout: 5 })

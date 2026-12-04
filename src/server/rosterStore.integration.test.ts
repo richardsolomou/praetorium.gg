@@ -110,14 +110,18 @@ describe.skipIf(!process.env.DATABASE_URL)('roster store', () => {
       problem: null,
       fielded: [],
     }
+    const stored = async () => (await store.armySummaries([{ key: id, userId }])).length
     await store.storeArmySummaries([row])
+    expect(await stored()).toBe(1)
     await store.setRosterVisibility(id, userId, 'private', now + 1)
-    expect(await store.armySummaries([{ key: id, userId }])).toEqual([])
+    await store.storeArmySummaries([{ ...row, revision: now + 1 }])
+    expect(await stored()).toBe(0)
     await store.setRosterVisibility(id, userId, 'public', now + 2)
     await store.storeArmySummaries([{ ...row, revision: now + 2 }])
+    expect(await stored()).toBe(1)
     await store.deleteRoster(id, userId)
     await store.storeArmySummaries([{ ...row, revision: now + 2 }])
-    expect(await store.armySummaries([{ key: id, userId }])).toEqual([])
+    expect(await stored()).toBe(0)
   })
 
   it('lists a roster for discovery only while its owner keeps it public', async () => {

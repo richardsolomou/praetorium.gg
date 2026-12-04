@@ -112,6 +112,8 @@ export const submitBattle = procedure(
     await touchBattle(tx, input.battleId)
     // A result can change only on a finished battle or one this command finishes; an undo is not refolded here, so it always counts.
     const wasFinished = state.status === 'finished'
+    // Reopening, or any other command on a finished battle, unfinishes the summaries stored for it.
+    if (wasFinished) await dropBattleSummaries(tx, input.battleId)
     if (!wasFinished && parsed.data.kind !== 'undo') applyEntry(state, { seq, by: input.userId, at: safeNumber(at), command: parsed.data })
     if (wasFinished || parsed.data.kind === 'undo' || state.status === 'finished') await touchPublic(tx, 'standings')
     if (parsed.data.kind === 'set-battle-group' || parsed.data.kind === 'undo') await indexGroupBattle(tx, input.battleId)

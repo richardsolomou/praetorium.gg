@@ -149,6 +149,7 @@ export async function appendOrganizerCommand(
   for (const seat of seats) await touchProduct(ctx, seat.id, 'battles')
   await touchBattle(ctx, battleId)
   await dropScoringDrafts(ctx, battleId)
+  if (state.status === 'finished') await dropBattleSummaries(ctx, battleId)
 }
 
 /** Brings a battle still in setup to its event's chess clock limit; one already begun keeps the clock it started with. */

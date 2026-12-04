@@ -66,3 +66,14 @@ it('neither serves nor stores a summary when the battle moved past the revision 
   const summaries = await armySummariesFor([list(OLD, 3)], pricedAs(OLD, 4))
   expect({ summaries, stored: reads.repository.storeArmySummaries.mock.calls.length }).toEqual({ summaries: [priced], stored: 0 })
 })
+
+it('prices a list whose earlier version now folds into another earlier one rather than serve the row priced before the fold', async () => {
+  reads.factionIndexFor.mockResolvedValue({
+    factions: [
+      { id: CURRENT, isDefault: false, edition: { id: 'mfm-1-6' } },
+      { id: 'next~book', isDefault: true, edition: { id: 'next' } },
+    ],
+  })
+  reads.repository.armySummaries.mockResolvedValue([storedRow(FOLDED)])
+  expect(await armySummariesFor([list(FOLDED)], pricedAs(CURRENT))).toEqual([priced])
+})

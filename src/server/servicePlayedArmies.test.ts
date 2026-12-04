@@ -54,7 +54,7 @@ it('reads one log when pricing both sides’ played armies', async () => {
   const { service, repository } = fixture()
   const { armies } = await service.battleFeedService.playedArmies(null)
   const picks = await service.battleFeedService.playedArmyPicks(armies)
-  expect({ reads: vi.mocked(repository.battlesByIds).mock.calls, entries: picks.map((army) => army.picks[0]?.entryId) }).toEqual({
+  expect({ reads: vi.mocked(repository.battlesByIds).mock.calls, entries: picks.map((army) => army?.picks[0]?.entryId) }).toEqual({
     reads: [[['battle']]],
     entries: ['immortals', 'immortals'],
   })

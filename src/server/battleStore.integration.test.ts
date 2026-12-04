@@ -62,6 +62,32 @@ describe.skipIf(!process.env.DATABASE_URL)('battle store', () => {
     }).toEqual({ selections: 1, seq: 7, group: ['u0', 'u1'], status: 'battlefield' })
   })
 
+  it('stores no army summary for a battle once a seat in it is registered as a practice opponent', async () => {
+    const operator = new ProductOperator(fresh.database)
+    const battleId = randomUUID()
+    const token = randomUUID()
+    const creatorId = randomUUID()
+    const opponentId = randomUUID()
+    await operator.createBattle({ id: battleId, token, userId: creatorId, opponentIds: [opponentId], now: Date.now() })
+    for (const [seq, [by, command]] of (
+      [
+        [creatorId, builtRoster('Friendly', ['Squad'])],
+        [opponentId, builtRoster('Enemy', ['Squad'])],
+        [creatorId, { kind: 'begin-battle', firstPlayerId: creatorId }],
+        [creatorId, { kind: 'end-battle', reason: 'conceded', concededBy: opponentId }],
+      ] as [string, Command][]
+    ).entries())
+      expect((await operator.submit({ battleId, userId: by, expectedSeq: seq, command, now: Date.now() })).result.outcome).toBe('appended')
+    const key = `${token}:${creatorId}`
+    const row = { key, userId: creatorId, battleId, revision: 4, catalogueId: 'old~proof', points: 0, problem: null, fielded: [] }
+    const stored = async () => (await operator.armySummaries([{ key, userId: creatorId }])).length
+    await operator.storeArmySummaries([row])
+    expect(await stored()).toBe(1)
+    await operator.registerPracticeOpponent(opponentId)
+    await operator.storeArmySummaries([row])
+    expect(await stored()).toBe(0)
+  })
+
   it('serializes concurrent battle commands and keeps refusal paths read only', async () => {
     const operator = new ProductOperator(fresh.database)
     const battleId = randomUUID()

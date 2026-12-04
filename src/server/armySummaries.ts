@@ -19,6 +19,9 @@ type PlayedArmies = Parameters<ReturnType<typeof app>['service']['battleFeedServ
 /** Armies whose battle logs one read fetches, well under the product database's cap on battles per read. */
 const PICKS_BATCH = 100
 
+/** An army whose seat its battle's log no longer holds: there is nothing to price, so nothing is cached or stored. */
+const ABSENT: ArmySummary = { points: null, problem: null, fielded: [] }
+
 const summaryOf = ({ points, verdict, fielded }: Awaited<ReturnType<typeof cachedRosterAssessmentsFor>>[number]): ArmySummary => ({
   points,
   problem: verdict.problem,
@@ -28,11 +31,12 @@ const summaryOf = ({ points, verdict, fielded }: Awaited<ReturnType<typeof cache
 /**
  * Each list's summary, by position. A list on the current rules version is priced, since a points update reprices it;
  * one on an earlier version reads the summary stored for its revision, so showing it never loads that version, and is
- * priced and stored only when none is. `priceable` reads what pricing needs for the lists that come to it.
+ * priced and stored only when none is. `priceable` reads what pricing needs for the lists that come to it, or null for one
+ * no longer there to price.
  */
 export async function armySummariesFor<T extends ArmyListing>(
   lists: readonly T[],
-  priceable: (lists: T[]) => Promise<Priceable[]>,
+  priceable: (lists: T[]) => Promise<(Priceable | null)[]>,
 ): Promise<ArmySummary[]> {
   if (!lists.length) return []
   const summaries = (await heldRosterAssessments(lists)).map((held) => held && summaryOf(held))
@@ -49,11 +53,13 @@ export async function armySummariesFor<T extends ArmyListing>(
   }
   const missing = lists.flatMap((_, index) => (summaries[index] ? [] : [index]))
   if (!missing.length) return summaries as ArmySummary[]
-  const priced = await priceable(missing.map((index) => lists[index]!))
-  const assessed = await cachedRosterAssessmentsFor(priced)
-  for (const [at, index] of missing.entries()) summaries[index] = summaryOf(assessed[at]!)
-  const rows = missing.flatMap((index, at) => {
-    const row = summaryRow(lists[index]!, { ...priced[at]!, updatedAt: Number(priced[at]!.updatedAt) }, summaries[index]!, earlier)
+  const found = await priceable(missing.map((index) => lists[index]!))
+  const present = missing.flatMap((index, at) => (found[at] ? [{ index, priced: found[at] }] : []))
+  const assessed = await cachedRosterAssessmentsFor(present.map(({ priced }) => priced))
+  for (const index of missing) summaries[index] = ABSENT
+  for (const [at, { index }] of present.entries()) summaries[index] = summaryOf(assessed[at]!)
+  const rows = present.flatMap(({ index, priced }) => {
+    const row = summaryRow(lists[index]!, { ...priced, updatedAt: Number(priced.updatedAt) }, summaries[index]!, earlier)
     return row ? [row] : []
   })
   // A read writing is a deliberate exception: the rows are derived on the server from stored lists, with nothing taken from
@@ -78,6 +84,9 @@ export const playedSummariesFor = (armies: PlayedArmies) =>
     armies.map((army) => ({ ...playedListing(army), army })),
     async (missed) => {
       const picked = await playedPicks(missed.map(({ army }) => army))
-      return missed.map(({ army }, index) => playedPriceable(army, picked[index]!))
+      return missed.map(({ army }, index) => {
+        const fielded = picked[index]
+        return fielded ? playedPriceable(army, fielded) : null
+      })
     },
   )

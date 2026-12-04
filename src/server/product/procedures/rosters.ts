@@ -17,6 +17,7 @@ import {
   activeLoan,
   addToCollectionIn,
   adoptRosterReminders,
+  battleSummary,
   decodePayload,
   endLoan,
   endLoans,
@@ -388,6 +389,8 @@ export const keepRosterTranslations = procedure(
     const current = await ownedRoster(tx, id, userId)
     if (!current || current.updatedAt !== updatedAt || current.picks !== read) return false
     await tx.db.rosters.id.update({ ...current, picks })
+    // The picks priced differently at the same version, so the summary priced at it no longer holds.
+    await tx.db.armySummaries.key.delete(id)
     await touchProduct(tx, userId, 'rosters')
     return true
   },
@@ -907,9 +910,14 @@ async function summarySourceHolds(tx: Context, row: StoredArmySummary) {
   }
   const battle = await tx.db.battles.id.find(row.battleId)
   if (row.key !== `${battle?.token}:${row.userId}`) return false
-  if (!(await tx.db.battleUsers.battleId.filter(row.battleId)).some((seat) => seat.userId === row.userId)) return false
-  const commands = await tx.db.commands.battleId.filter(row.battleId)
-  return commands.reduce((last, command) => Math.max(last, command.seq), 0) === row.revision
+  const seats = await tx.db.battleUsers.battleId.filter(row.battleId)
+  if (!seats.some((seat) => seat.userId === row.userId)) return false
+  // Public as the feed reads it: finished at this revision, not a draft, and no practice opponent seated.
+  const { digest } = await battleSummary(tx, row.battleId)
+  if (digest.status !== 'finished' || digest.lastSeq !== row.revision) return false
+  if (await tx.db.battleDrafts.battleId.find(row.battleId)) return false
+  for (const seat of seats) if (await tx.db.practiceOpponents.userId.find(seat.userId)) return false
+  return true
 }
 
 /** Stores each summary whose list still holds as it was priced; one deleted, hidden or changed since is left out. */

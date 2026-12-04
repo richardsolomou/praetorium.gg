@@ -31,7 +31,7 @@ export type ArmySummaryLookup = z.infer<typeof armySummaryLookupSchema>
 /**
  * A summary as stored: under a roster's ID, or `<battle token>:<player ID>` with its battle's ID for a battle's army;
  * with whose it is, the revision it was priced for (a roster's `updated_at`, a battle's last command sequence) and the
- * catalogue it priced on.
+ * catalogue it priced on, after any fold.
  */
 export const storedArmySummarySchema = armySummarySchema.extend({
   ...armySummaryLookupSchema.shape,
@@ -41,15 +41,17 @@ export const storedArmySummarySchema = armySummarySchema.extend({
 })
 export type StoredArmySummary = z.infer<typeof storedArmySummarySchema>
 
+/** The catalogue a list on this one prices on, after any fold of a retired rules version into another. */
+export const pricingCatalogueId = (catalogueId: string) => currentRosterIds({ catalogueId, detachmentIds: [] }).catalogueId
+
 /**
- * Whether a list priced on this catalogue is on a rules version before the current one, read after any fold of a retired
- * version into another, as pricing reads it. Only those lists' summaries are stored: a points update reprices the current
- * version in place.
+ * Whether a list priced on this catalogue is on a rules version before the current one, read after any fold, as pricing
+ * reads it. Only those lists' summaries are stored: a points update reprices the current version in place.
  */
 export function onEarlierRulesVersion(factions: readonly { isDefault: boolean; edition?: { id: string } | null }[]) {
   const current = new Set(factions.flatMap((faction) => (faction.isDefault && faction.edition ? [faction.edition.id] : [])))
   return (catalogueId: string) => {
-    const version = catalogueEditionId(currentRosterIds({ catalogueId, detachmentIds: [] }).catalogueId)
+    const version = catalogueEditionId(pricingCatalogueId(catalogueId))
     return version !== null && !current.has(version)
   }
 }
@@ -75,9 +77,12 @@ export const playedListing = (army: {
   catalogueId: army.copied.catalogueId,
 })
 
-/** Whether a stored summary answers for this listing: priced at its revision, on a version still before the current one. */
+/**
+ * Whether a stored summary answers for this listing: priced at its revision, on the catalogue the listing prices on today,
+ * so a fold added since it was stored sends it to be priced again, and on a version still before the current one.
+ */
 export const servesListing = (listing: ArmyListing, row: StoredArmySummary, earlier: (catalogueId: string) => boolean) =>
-  row.revision === listing.updatedAt && earlier(row.catalogueId)
+  row.revision === listing.updatedAt && row.catalogueId === pricingCatalogueId(listing.catalogueId) && earlier(row.catalogueId)
 
 /**
  * The row to store for a listing priced as `priced`, or null: one priced from a later revision than it was listed at, or
@@ -91,5 +96,5 @@ export function summaryRow(
 ): StoredArmySummary | null {
   if (priced.updatedAt !== listing.updatedAt || !earlier(listing.catalogueId) || !earlier(priced.catalogueId)) return null
   const { id: key, userId, battleId, updatedAt: revision } = listing
-  return { key, userId, battleId, revision, catalogueId: priced.catalogueId, ...summary }
+  return { key, userId, battleId, revision, catalogueId: pricingCatalogueId(priced.catalogueId), ...summary }
 }

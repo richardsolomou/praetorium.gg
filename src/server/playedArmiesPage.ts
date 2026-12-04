@@ -43,7 +43,7 @@ export async function playedArmiesPage(
                 fieldsUnits(
                   filter.unit,
                   army.copied.catalogueId,
-                  fielded[index]!.picks.map((pick) => pick.entryId),
+                  (fielded[index]?.picks ?? []).map((pick) => pick.entryId),
                 ),
               )
             : scoped

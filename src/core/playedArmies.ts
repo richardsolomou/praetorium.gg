@@ -136,25 +136,29 @@ function matchesArmySearch(army: PlayedArmy, q: string, faction: string | undefi
 }
 
 /**
- * A played army as a saved roster prices, under the ID its assessment and stored summary are kept by and the revision of
- * the log its picks were read from; an army whose seat that log no longer holds keeps the revision its digest was read at.
+ * A played army as a saved roster prices, under the ID its assessment and stored summary are kept by, built entirely from
+ * the log its picks were read from: its catalogue, detachments and revision too, so a log that moved past the army's
+ * digest never prices one's catalogue with the other's picks.
  */
 export const playedPriceable = <
   T extends {
-    catalogueId: string
-    detachmentIds: readonly string[]
     playedAt: number
     battle: string
     player: { id: string }
-    revision: number
   },
 >(
   army: T,
-  fielded: { picks: readonly RosterPick[]; fieldedAt?: number; revision?: number },
+  fielded: { catalogueId: string; detachmentIds: readonly string[]; picks: readonly RosterPick[]; fieldedAt?: number; revision: number },
 ) => ({
-  ...copiedArmy({ ...army, picks: fielded.picks, playedAt: fielded.fieldedAt ?? army.playedAt }),
+  ...copiedArmy({
+    ...army,
+    catalogueId: fielded.catalogueId,
+    detachmentIds: fielded.detachmentIds,
+    picks: fielded.picks,
+    playedAt: fielded.fieldedAt ?? army.playedAt,
+  }),
   id: `${army.battle}:${army.player.id}`,
-  updatedAt: fielded.revision ?? army.revision,
+  updatedAt: fielded.revision,
   optionalRules: [],
   borrowedDetachmentId: null,
 })
