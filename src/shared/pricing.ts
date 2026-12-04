@@ -151,7 +151,7 @@ function rosterForces(
     const cacheKey = rosterKey && `${rosterKey}${JSON.stringify(wanted)}`
     let built = cacheKey ? unitCache?.get(cacheKey) : undefined
     if (built === undefined) {
-      built = buildPick(loaded, wanted, data, { primaryCatalogueId: data.catalogueId, mustering: true, roster })
+      built = buildPick(loaded, wanted, data, { primaryCatalogueId: data.catalogueId, mustering: true, roster }, 'priced')
       if (cacheKey) unitCache?.set(cacheKey, built)
     }
     if (!built) return []
@@ -179,7 +179,7 @@ function rosterForces(
       roster: [...roster, ...others.flatMap((other) => (other.selection ? [other.selection] : []))],
       warlordElsewhere: true as const,
     }
-    const beside = buildPick(loaded, data.units[unit.key]!, data, context)?.toggles
+    const beside = buildPick(loaded, data.units[unit.key]!, data, context, 'priced')?.toggles
     unit.toggles = unit.toggles.map((toggle) => {
       if (toggle.name !== 'Warlord' || beside?.some((other) => other.key === toggle.key && other.required)) return toggle
       const { required: _met, ...free } = toggle
@@ -1084,7 +1084,7 @@ function calculateRoster(
     const { models: _saved, ...rest } = saved
     const { [choice.key]: _spread, ...spreads } = saved.spreads ?? {}
     const sized = { ...rest, choices: { ...saved.choices, [choice.key]: optionId }, spreads }
-    const built = buildPick(loaded, sized, data, { primaryCatalogueId: data.catalogueId, mustering: true, roster })
+    const built = buildPick(loaded, sized, data, { primaryCatalogueId: data.catalogueId, mustering: true, roster }, 'priced')
     if (!built || built.vs) return 0
     const taken = vsDataUnitPrice(loaded, data.catalogueId, saved.entryId, costs.detachmentIds, mfmDetachments, built, was.copy)
     return taken ? Math.max(0, taken.points - was.points) : 0
