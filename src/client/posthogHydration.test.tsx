@@ -5,7 +5,8 @@ import { renderToString } from 'react-dom/server'
 import { expect, it, vi } from 'vitest'
 import { hydrate } from './posthog'
 
-// A production build carries a project token, which sets PostHog up as the page loads; nothing here listens on its host.
+// A production build carries a project token, which sets PostHog up as the page loads. Its requests go to `/t` on the
+// test page's own origin, where nothing answers, and the test reads events as PostHog captures them instead.
 vi.mock('../contracts/posthog', async (importOriginal) => {
   const contracts = await importOriginal<typeof import('../contracts/posthog')>()
   return {
