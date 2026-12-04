@@ -1,5 +1,5 @@
 import { expect, test } from './test'
-import { renameRoster, seededRoster, setRosterAccess, signIn, signUp, uniqueName } from './account'
+import { discoverableRoster, renameRoster, seededRoster, setRosterAccess, signIn, signUp, uniqueName } from './account'
 import { listen } from './realtime'
 
 // Neither page polls while its connection is up, so each change below reaches the other page only as a publication.
@@ -8,7 +8,7 @@ test('a list leaves a visitor’s discovery page as its owner makes it private',
   const owner = await (await browser.newContext()).newPage()
   await signUp(owner, uniqueName('Live publisher'))
   const name = uniqueName('Live list')
-  await seededRoster(owner, { faction: 'Necrons', detachment: 'Awakened Dynasty', name })
+  await discoverableRoster(owner, name)
 
   const visitor = await (await browser.newContext()).newPage()
   const socket = listen(visitor)

@@ -15,7 +15,8 @@ import { attachedUnit } from '../core/attachedUnits'
 import { rosterCombatant, rosterProjectionCache } from './rosterCombatRules'
 import type { LoadedRules } from './rules'
 import { nextTask } from './nextTask'
-import { vsDefinitionsOf, vsUnitIdOf } from './vsDataBuild'
+import { buildPick, vsDefinitionsOf, vsUnitIdOf } from './vsDataBuild'
+import { vsShellIn, vsShellUnmapped } from './vsDataShell'
 import { vsCarriersFiring, vsDataFiring } from './vsCarrierProfiles'
 
 type LoadoutRequest = {
@@ -54,6 +55,26 @@ export const freeWargear = (unit: { choices: UnitChoice[]; vs?: unknown }, defin
       ? choice.options
       : [],
   )
+/**
+ * The pick with one of its free wargear options (`freeWargear`) taken by as many models as may take it, as the
+ * builder sets it.
+ */
+export function withFreeWargear(
+  loaded: LoadedCatalogue,
+  catalogueId: string,
+  pick: RosterPick,
+  models: number,
+  choice: UnitChoice,
+  option: UnitChoice['options'][number],
+): RosterPick {
+  const edit = { choice, counts: { [option.id]: option.max } }
+  const definitions = vsDefinitionsOf(loaded)
+  const vsUnit = pick.vs && definitions ? vsUnitIdOf(loaded, pick.catalogueId ?? catalogueId, pick.entryId) : undefined
+  return pick.vs && vsUnit && definitions
+    ? withVsEdit(definitions, vsUnit, { ...pick, vs: pick.vs }, edit)
+    : withCatalogueEdit(pick, edit, models)
+}
+
 /** Each weapon choice's taken options and counts, so loadouts compare by what is taken rather than how picks spell it. */
 const takenWargear = (choices: UnitChoice[], vs: boolean) =>
   weaponChoices(choices, vs).map((choice): [string, string] => [
@@ -258,24 +279,36 @@ export async function* combatLoadoutCandidates(
     (_, selectionIndex) =>
       !context.unitSelections.some((unit) => indexes.includes(unit.pickIndex) && unit.selectionIndex === selectionIndex),
   )
-  const errors = (built: BuiltUnit[]) =>
+  // Legality is the catalogue's verdict on the tree pricing builds (`'priced'`), which follows a VS pick only where every
+  // choice it takes maps; the tree a candidate fights with takes each mapped choice on its own, so it is never judged.
+  const pricedTree = (member: RosterPick, built: BuiltUnit) =>
+    member.vs && vsShellUnmapped(vsShellIn(loaded, member.entryId), member.vs.options).length
+      ? buildPick(
+          loaded,
+          member,
+          { catalogueId: data.catalogueId, detachmentIds: data.detachmentIds },
+          { primaryCatalogueId: data.catalogueId, roster: detachments },
+          'priced',
+        )?.selection
+      : built.selection
+  const errors = (members: readonly RosterPick[], built: BuiltUnit[]) =>
     evaluate(
-      built.flatMap((unit) => unit.selection ?? []),
+      built.flatMap((unit, at) => pricedTree(members[at]!, unit) ?? []),
       loaded.index,
       {
         primaryCatalogueId: data.catalogueId,
         roster: outside,
       },
     ).errors.map((error) => `${error.entryId}:${error.message}`)
-  const known = new Set(errors(units))
+  const known = new Set(errors(picks, units))
   // A VS pick's wargear is VS Data's to check; what its requested loadout already breaks does not rule a candidate out.
   const definitions = vsDefinitionsOf(loaded)
   const vsUnits = picks.map((pick) => (pick.vs && definitions ? vsUnitIdOf(loaded, data.catalogueId, pick.entryId) : undefined))
   const vsProblems = (unit: BuiltUnit) =>
     unit.vs && definitions ? vsUnitProblems(definitions, unit.vs.unit).map((problem) => problem.message) : []
   const knownVs = units.map((unit) => new Set(vsProblems(unit)))
-  const legal = (built: BuiltUnit[]) =>
-    errors(built).every((error) => known.has(error)) &&
+  const legal = (members: readonly RosterPick[], built: BuiltUnit[]) =>
+    errors(members, built).every((error) => known.has(error)) &&
     built.every((unit, at) => vsProblems(unit).every((problem) => knownVs[at]!.has(problem)))
   const freeAdditionsOf = (unit: BuiltUnit) => freeWargear(unit, definitions).reduce((total, option) => total + option.count, 0)
   const editsOf = function* (at: number, resolved: RosterPick, built: BuiltUnit) {
@@ -359,7 +392,7 @@ export async function* combatLoadoutCandidates(
     retain(key)
     seen.add(key)
     const resolved = members.map((candidate, index) => resolvedPick(candidate, built[index]!))
-    const isLegal = legal(built)
+    const isLegal = legal(members, built)
     queue.push({ units: built, resolved, depth, legal: isLegal })
     if (!isLegal) return
     const updates = new Map(indexes.map((pickIndex, at) => [pickIndex, resolved[at]!]))
@@ -471,7 +504,7 @@ export async function* combatLoadoutCandidates(
     let state = seed
     const random = () => (state = (state * 1103515245 + 12345) % 2147483648) / 2147483648
     let here = { picks, units }
-    for (let move = 0; move < steps || (move < steps * 3 && !legal(here.units)); move++) {
+    for (let move = 0; move < steps || (move < steps * 3 && !legal(here.picks, here.units)); move++) {
       const edits = indexes.flatMap((_, at) => [...editsOf(at, here.picks[at]!, here.units[at]!)].map((candidate) => ({ at, candidate })))
       if (!edits.length) break
       const { at, candidate } = edits[Math.floor(random() * edits.length)]!
@@ -482,7 +515,7 @@ export async function* combatLoadoutCandidates(
         units: here.units.map((unit, index) => (index === at ? built : unit)),
       }
     }
-    return legal(here.units) ? here : { picks, units }
+    return legal(here.picks, here.units) ? here : { picks, units }
   }
 }
 

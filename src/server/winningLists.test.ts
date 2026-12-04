@@ -1,10 +1,11 @@
 import fs from 'node:fs/promises'
 import os from 'node:os'
 import path from 'node:path'
-import { expect, it, vi } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import type { CatalogueIndex } from '../core/catalogue'
 import type { LoadedCatalogue } from '../shared/catalogueIndex'
 import {
+  cohortUnitCounts,
   fieldedDatasheets,
   finishedLists,
   importableLists,
@@ -324,6 +325,35 @@ it('serves an older verdict shape as a stand-in until the current shape finishes
   await vi.waitFor(async () => expect((await finishedLists(directory))?.current).toBe(true))
 })
 
+it('serves a cached verdict on a rules version folded since with the current book and datasheets', async () => {
+  // Marneus Calgar on the early MFM 1.5 Ultramarines book: edition-migrations.json folds the book into the current one,
+  // and retired-ids.json replaces the book and datasheet IDs with the current ones.
+  const directory = await fs.mkdtemp(path.join(os.tmpdir(), 'winning-lists-'))
+  const id = '79bd96d67c746de718c92002c798f0ce'
+  const calgar = 'profile-unit-a603-5039-f08d-e841-5302-e1f9-0338-76f9'
+  const { id: _, placing: __, record: ___, event: ____, ...verdict } = list(id, 'legacy-profiles~a603-5039-f08d-e841', [calgar])
+  await fs.writeFile(
+    path.join(directory, 'events.json'),
+    JSON.stringify([{ eventId: 'gt', name: 'gt', date: '2026-11-14', players: [{ ranking: 1, record: 'W5 L0 D0', list: id }] }]),
+  )
+  await fs.writeFile(path.join(directory, 'verdicts.json'), JSON.stringify({ revision: 'r', lists: { [id]: verdict } }))
+
+  const store = winningListsStore(
+    directory,
+    () => loadedCatalogue('r'),
+    (error) => {
+      throw error
+    },
+  )
+  await store.prepare()
+  const [served] = store.lists().lists ?? []
+  expect({
+    catalogueId: served?.catalogueId,
+    datasheets: served?.datasheets.map((datasheet) => datasheet.id),
+    fielded: served?.fielded.map((unit) => unit.entryId),
+  }).toEqual({ catalogueId: '4029-9237-e8db-af55', datasheets: ['984d-c25b-86dd-9970'], fielded: ['984d-c25b-86dd-9970'] })
+})
+
 it('surfaces partial lists already saved in verdicts-checking before importing more', async () => {
   const directory = await fs.mkdtemp(path.join(os.tmpdir(), 'winning-lists-'))
   const id = '79bd96d67c746de718c92002c798f0ce'
@@ -337,4 +367,31 @@ it('surfaces partial lists already saved in verdicts-checking before importing m
   const progress: WinningList[][] = []
   await importableLists(directory, 'r', (found) => progress.push(found.lists))
   expect(progress.map((found) => found.map((entry) => entry.id))).toEqual([[id]])
+})
+
+describe('staple cohort', () => {
+  const faction = '470a-6daa-9014-12df'
+  const lists = (count: number, detachmentIds: string[], datasheet: string) =>
+    Array.from({ length: count }, (_, at) => list(`${detachmentIds.join('+')}-${at}`, faction, [datasheet], { detachmentIds }))
+
+  it('counts the lists fielding exactly the roster’s detachments when there are enough of them', () =>
+    expect(cohortUnitCounts([...lists(10, ['a', 'b'], 'exact'), ...lists(5, ['a'], 'one')], faction, 2000, ['b', 'a'])).toEqual({
+      lists: 10,
+      units: { exact: 10 },
+      cohort: 'detachments',
+    }))
+
+  it('counts the lists sharing one of its detachments when too few field the same set', () =>
+    expect(
+      cohortUnitCounts([...lists(3, ['a', 'b'], 'exact'), ...lists(8, ['a'], 'one'), ...lists(4, ['c'], 'other')], faction, 2000, [
+        'a',
+        'b',
+      ]),
+    ).toEqual({ lists: 11, units: { exact: 3, one: 8 }, cohort: 'detachment' }))
+
+  it('counts the whole faction when too few lists share a detachment', () =>
+    expect(cohortUnitCounts([...lists(3, ['a'], 'one'), ...lists(8, ['c'], 'other')], faction, 2000, ['a'])).toMatchObject({
+      lists: 11,
+      cohort: 'faction',
+    }))
 })

@@ -59,6 +59,10 @@ export function withBattles<B extends ProductBase>(Base: B) {
       return this.read('battles_for_operator', [battleIds], z.array(battleSnapshot))
     }
 
+    async playedBattlesForOperator(battleIds: readonly string[], viewerId: string | null) {
+      return this.read('played_battles_for_operator', [battleIds, viewerId ?? ''], z.array(battleSnapshot))
+    }
+
     async createBattle(input: {
       id: string
       token: string

@@ -1,10 +1,7 @@
 import { z } from 'zod'
-import { editionCatalogueId, picksForCatalogueEdition } from './catalogueEdition'
 import { migratedEditionId, migratedEditionPick, onFoldedEdition } from './editionMigrations'
-import { retainedRulesEdition } from './retainedRosterRules'
 import { flooredPicks } from './printedDefaults'
 import type { RosterPick } from './roster'
-import { migrateSavedRoster } from './retiredRosterFields'
 
 export function migrateStoredRoster<
   T extends {
@@ -31,26 +28,11 @@ export function migrateStoredRoster<
       : [row.detachmentId]
     : []
   const picks = row.printedDefaults ? savedPicks : flooredPicks(savedPicks)
+  // A list on a folded rules version reads on the version it folded into. Stored rows carry no retired field (the
+  // device still reads them, `migrateSavedRoster`), and no rules version is dated by when a list was saved.
   const folded = onFoldedEdition(row.catalogueId)
-  // Any later write bumps `updatedAt`, so the rules version its current date selects is stored before one can move it.
-  const retained = folded
-    ? null
-    : retainedRulesEdition({
-        catalogueId: row.catalogueId,
-        detachmentIds: detachments,
-        borrowedDetachmentId: row.borrowedDetachmentId,
-        picks,
-        updatedAt: row.updatedAt === undefined ? undefined : Number(row.updatedAt),
-      })
-  const catalogueId = retained ? editionCatalogueId(retained, row.catalogueId) : migratedEditionId(row.catalogueId)
-  const migrated = migrateSavedRoster({
-    picks: folded
-      ? picks.map((pick) => migratedEditionPick(pick, row.catalogueId))
-      : retained
-        ? picksForCatalogueEdition(picks, catalogueId)
-        : picks,
-    prep,
-  }) as { picks: unknown; prep: unknown }
+  const catalogueId = migratedEditionId(row.catalogueId)
+  const migrated = { picks: folded ? picks.map((pick) => migratedEditionPick(pick, row.catalogueId)) : picks, prep }
   return {
     ...row,
     printedDefaults: true,

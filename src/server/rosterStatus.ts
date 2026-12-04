@@ -1,6 +1,7 @@
 import { changesTouching, type ListContents, type RecordedChangeSet } from '../core/catalogueChanges'
 import { uniqueNames } from '../shared/pricing'
 import { rosterUseProblem } from '../core/rosterLegality'
+import { fieldedUnits } from '../core/fieldedUnits'
 
 type PricedList = Parameters<typeof rosterUseProblem>[0] & {
   units: readonly { key: number; size: { models: number }; enhancements: readonly string[]; upgrades: readonly string[] }[]
@@ -39,6 +40,23 @@ export function rosterVerdict(
       enhancements: uniqueNames(priced?.units.flatMap((unit) => unit.enhancements) ?? []),
       upgrades: uniqueNames(priced?.units.flatMap((unit) => unit.upgrades) ?? []),
     },
+  }
+}
+
+type AssessedList = Omit<PricedList, 'units'> & {
+  units: readonly (PricedList['units'][number] & { wargear: readonly { name: string; count: number }[] })[]
+}
+
+/** A list's verdict, total and each unit's loadout, from its price; null when it could not be priced. */
+export function rosterAssessment(
+  roster: Parameters<typeof rosterVerdict>[0] & { picks: readonly { entryId: string; attachedTo?: number }[] },
+  priced: AssessedList | null,
+) {
+  const builtAt = new Map(priced?.units.map((unit) => [unit.key, unit]))
+  return {
+    verdict: rosterVerdict(roster, priced),
+    points: priced?.points ?? null,
+    fielded: fieldedUnits(roster.picks, (at) => builtAt.get(at)),
   }
 }
 

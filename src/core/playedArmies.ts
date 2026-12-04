@@ -1,9 +1,11 @@
 import { builtDetachments, type Roster } from './battle'
 import type { BattleDigest } from './battleDigest'
 import { byId } from './collections'
-import { currentCatalogueFamilyId } from './retiredCatalogueIds'
+import { editionFamilyId } from './catalogueEdition'
 import { facetActive, facetMatches, periodBounds, withinPeriod } from './listFilter'
 import type { PlayedArmyFilter } from './rosterDiscovery'
+import type { RosterPick } from './roster'
+import { copiedArmy, currentCopy } from './rosterCopies'
 import { matchesSearch } from './text'
 import { battleOutcome, type BattleOutcome, opponentScore, sideScore, type StandingBattle, type StandingFaction } from './standings'
 
@@ -58,7 +60,8 @@ export function playedArmies(
   return digest.seats.flatMap((seat) => {
     const { built } = seat
     const player = seated.get(seat.id)
-    if (seat.automated || !built || !seat.copied || !seat.unitCount || player === undefined) return []
+    const copied = seat.copied && currentCopy(seat.copied)
+    if (seat.automated || !built || !copied || !seat.unitCount || player === undefined) return []
     return [
       {
         battle: history.battle.token,
@@ -73,11 +76,11 @@ export function playedArmies(
         limit: built.limit,
         pointsBudget: built.pointsBudget ?? null,
         waivedRules: built.waivedRules ?? [],
-        copied: seat.copied,
+        copied,
         against: [
           ...new Set(
             digest.seats.flatMap((other) =>
-              other.side !== seat.side && other.copied ? [currentCatalogueFamilyId(other.copied.catalogueId)] : [],
+              other.side !== seat.side && other.copied ? [editionFamilyId(currentCopy(other.copied).catalogueId)] : [],
             ),
           ),
         ],
@@ -131,4 +134,52 @@ function matchesArmySearch(army: PlayedArmy, q: string, faction: string | undefi
   const ownText = [army.name, army.player.name, faction ?? '', ...army.detachments].join(' ')
   if (against === undefined) return matchesSearch([ownText, ...opponents].join(' '), q)
   return matchesSearch(ownText, own) && (!against.trim() || opponents.some((opponent) => matchesSearch(opponent, against)))
+}
+
+/**
+ * A played army as a saved roster prices, under the ID its assessment and stored summary are kept by, with every input
+ * pricing reads taken from the one fold of its battle's log its picks were read from, so a log that moved past the army's
+ * digest never mixes the two. `fielded` is already that fold's copy (`playedCopy`), which the Unit filter read too.
+ */
+export const playedPriceable = (
+  army: { battle: string; player: { id: string } },
+  fielded: {
+    catalogueId: string
+    detachmentIds: readonly string[]
+    disposition: string | null
+    limit: number
+    pointsBudget: number | null
+    waivedRules: PlayedArmy['waivedRules']
+    picks: readonly RosterPick[]
+    playedAt: number
+    revision: number
+  },
+) => {
+  const { revision, ...input } = fielded
+  return {
+    ...input,
+    detachmentIds: [...input.detachmentIds],
+    picks: [...input.picks],
+    id: `${army.battle}:${army.player.id}`,
+    updatedAt: revision,
+    optionalRules: [],
+    borrowedDetachmentId: null,
+  }
+}
+
+/**
+ * What a battle seat fielded, as a copy of it reads today (`copiedArmy`, the history reader): its book, Detachments and
+ * picks. The Unit and loadout filters and pricing all read this one copy, never the IDs the log stored.
+ */
+export function playedCopy(
+  built: { catalogueId: string; detachmentIds?: readonly string[]; picks: readonly RosterPick[] },
+  playedAt: number,
+) {
+  const { catalogueId, detachmentIds, picks } = copiedArmy({
+    catalogueId: built.catalogueId,
+    detachmentIds: built.detachmentIds ?? [],
+    picks: built.picks,
+    playedAt,
+  })
+  return { catalogueId, detachmentIds: [...detachmentIds], picks }
 }

@@ -22,7 +22,7 @@ import type { PointsSnapshot, VsDataConstruction } from '../core/vsDataConstruct
 import { type LoadedCatalogue, vsOnlyBooks } from '../shared/catalogueIndex'
 import type { LoadedDatacards } from '../shared/datacards'
 import type { VsLoaded } from '../shared/vsLoaded'
-import { CATALOGUE_COMPOSITION_FILE } from './catalogueComposition'
+import { CATALOGUE_COMPOSITION_FILE } from './pricesRevisions'
 import { frozenNameIn, vsPointsIn, vsRosterDefinitionsIn } from './vsDataPoints'
 
 /** The current rules version, the base of `catalogue/composition.json`, whose release the fixture stands in for. */

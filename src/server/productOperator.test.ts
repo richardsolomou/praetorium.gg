@@ -10,6 +10,8 @@ vi.mock('./product/dispatch', () => ({ callProduct: vi.fn() }))
 /** An operator whose procedure calls reach `request`, which answers with the procedure's result. */
 function operatorFor(request: (name: string, args: unknown[]) => Promise<unknown>) {
   vi.mocked(callProduct).mockImplementation((_database, _publish, name, args) => request(name, args))
+  // A stand-in the operator only hands to `callProduct`, which is mocked above, so no database method is ever reached.
+  // eslint-disable-next-line typescript/no-unsafe-class-instance-assignment
   return new ProductOperator({} as AppDatabase)
 }
 

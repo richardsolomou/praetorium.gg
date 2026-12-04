@@ -1,10 +1,13 @@
 import { useCallback, useRef, useState } from 'react'
 import { authFailureMessage } from './authFailures'
+import { CONNECTION_LOST_MESSAGE, isFetchNetworkFailure } from './networkErrors'
 import { useHydrated } from './useClientValue'
 
 export type AuthActionResult<T, Failure = unknown> = { data?: T | null; error?: Failure | null }
 
-const defaultFailureMessage = (failure: unknown) => authFailureMessage(failure, 'That did not work. Try again.')
+// A dropped connection rejects with the engine's own words, such as "Load failed", which mean nothing to a player.
+const defaultFailureMessage = (failure: unknown) =>
+  isFetchNetworkFailure(failure) ? CONNECTION_LOST_MESSAGE : authFailureMessage(failure, 'That did not work. Try again.')
 
 /**
  * Pending and error state for one Better Auth client call, such as a sign-in form. `busy` is also true before hydration,

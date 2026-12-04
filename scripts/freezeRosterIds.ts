@@ -5,7 +5,6 @@ import { type Definition, nameOf, targetOf } from '../src/core/catalogue'
 import { readCatalogueComposition, editionDirectory } from '../src/server/catalogueComposition'
 import { groupBy } from '../src/core/collections'
 import { loadCatalogue } from '../src/server/catalogueIndex'
-import { retainedRules } from '../src/core/retainedRosterRules'
 import { buildUnit } from '../src/core/roster'
 import { currentCatalogueId, currentDetachmentId, currentEntryId, migratedCatalogueIds } from '../src/core/retiredCatalogueIds'
 import { ownUnitInBook, sameName as same } from './lib/bookUnits'
@@ -460,23 +459,18 @@ for (const entry of composition.editions.toSorted((left, right) => Number(Boolea
   for (const detachment of new Set(read.detachments.values()))
     for (const enhancement of vs.detachments.find((candidate) => candidate.id === detachment)?.enhancements ?? [])
       if (!mapped.has(enhancement)) missing.add(`${entry.edition.id} enhancement ${enhancement} has no entry`)
-  // A saved ID the catalogue retired reads as its replacement: in the base through the retired-ID and migration maps,
-  // in a retained rules version through its own aliases.
-  const aliases = retainedRules.find((rule) => rule.editionId === entry.edition.id)?.aliases
+  // A saved ID the catalogue retired reads as its replacement, through the retired-ID and migration maps.
   const replaced = (section: 'books' | 'detachments' | 'units', id: string) =>
-    aliases
-      ? { books: aliases.catalogues, detachments: aliases.detachments, units: aliases.datasheets }[section][id]?.id
-      : { books: currentCatalogueId, detachments: currentDetachmentId, units: currentEntryId }[section](id)
-  const saved = aliases
-    ? { books: Object.keys(aliases.catalogues), detachments: Object.keys(aliases.detachments), units: Object.keys(aliases.datasheets) }
-    : { books: [...migratedCatalogueIds()], detachments: [...migratedCatalogueIds()], units: [...migratedCatalogueIds()] }
+    ({ books: currentCatalogueId, detachments: currentDetachmentId, units: currentEntryId })[section](id)
+  const retired = [...migratedCatalogueIds()]
+  const saved = { books: retired, detachments: retired, units: retired }
   for (const section of ['books', 'detachments', 'units'] as const)
     for (const id of saved[section]) {
       const replacement = replaced(section, id)
       const current = replacement && replacement !== id ? read[section].get(replacement.slice(replacement.indexOf('~') + 1)) : undefined
       if (current && !read[section].has(id)) {
         read[section].set(id, current)
-        const allegiance = section === 'units' && allegiances.get(replacement!.slice(replacement!.indexOf('~') + 1))
+        const allegiance = section === 'units' && allegiances.get(replacement.slice(replacement.indexOf('~') + 1))
         if (allegiance) allegiances.set(id, allegiance)
       }
     }

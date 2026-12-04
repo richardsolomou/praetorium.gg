@@ -173,12 +173,13 @@ export const discoveredRostersQuery = (
   filter: RosterDiscoveryFilter,
   audience: RosterAudience,
   sort: RosterSort,
-  includeEngagement?: true,
+  /** The Discover tab's read: with engagement counts, and only lists that spend their points. */
+  discover?: true,
 ) =>
   infiniteQueryOptions({
-    queryKey: ['discovered-rosters', audience, sort, filter, ...(includeEngagement ? ['engagement'] : [])],
+    queryKey: ['discovered-rosters', audience, sort, filter, ...(discover ? ['discover'] : [])],
     queryFn: ({ pageParam }) =>
-      discoverRosters({ data: { ...filter, audience, sort, before: pageParam, includeEngagement } }).then(
+      discoverRosters({ data: { ...filter, audience, sort, before: pageParam, includeEngagement: discover, discover } }).then(
         requirePage('roster discovery read'),
       ),
     initialPageParam: null as RosterDiscoveryCursor | null,

@@ -7,6 +7,7 @@ import { byId } from '../../core/collections'
 import { lockedRosterRefusal } from '../../core/rosterLock'
 import { ROSTER_BATCH_CHANGES } from '../../core/rosterLibrary'
 import { rosterDifferences } from '../../core/rosterDifferences'
+import { currentRosterIds } from '../../core/retiredCatalogueIds'
 import { convertedSetup } from '../../core/rosterSetup'
 import { datasheetSchema, picksSchema, saveRosterSchema, type PriceInput } from '../../contracts/schemas'
 import { withHeldVs } from '../../core/savedPicks'
@@ -64,7 +65,8 @@ function accessFor(roster: LocalRoster, state?: LocalState) {
     baseId,
   ).map(summaryFor)
   const base = members.find((entry) => entry.id === roster.baseRosterId)
-  const raw = base ? rosterDifferences(base, roster) : null
+  // Device documents keep the IDs they were saved with, so both sides read as the server reads a stored roster.
+  const raw = base ? rosterDifferences(currentRosterIds(base), currentRosterIds(roster)) : null
   const catalogue = raw ? builtConstruction(roster.catalogueId)?.catalogue : undefined
   const named = (changes: NonNullable<typeof raw>['added']) =>
     changes.map((unit) => ({ count: unit.count, name: catalogue?.index.definitions.get(unit.entryId)?.name ?? unit.entryId }))
@@ -384,7 +386,8 @@ export function projectLocalState(state: LocalState) {
       continue
     }
     if (!resource.startsWith('roster:')) continue
-    if (navigator.onLine && !state.operations.some((operation) => operation.resource === resource)) continue
+    const queued = state.operations.some((operation) => operation.resource === resource)
+    if (navigator.onLine && !queued) continue
     const id = resource.slice(7)
     const roster = document.data as LocalRoster | null
     const previous = client.getQueryData<Awaited<ReturnType<typeof server.rosterBootstrap>>>(rosterBootstrapKey(id))
@@ -402,6 +405,11 @@ export function projectLocalState(state: LocalState) {
     const access = roster ? accessFor(roster, state) : null
     client.setQueryData(rosterAccessKey(id), access)
     client.setQueryData(sharedRosterKey(id), roster)
+    // The army picker's row holds this roster's points; the server's acknowledgement refreshes it with the other roster
+    // reads, so until then only a device edit still queued makes it old. Offline without this list's rules built the
+    // device cannot price the edit, so the row is left as it is rather than refreshed into an error or a blank total;
+    // a roster open in the editor is projected again once its rules are built.
+    if (queued && built) void client.invalidateQueries({ queryKey: savedRosterPageKey(id), exact: true })
     client.setQueryData(
       rosterBootstrapKey(id),
       roster ? { ...previous, ...access, price: pricedRoster(roster), changes: previous?.changes ?? [] } : null,

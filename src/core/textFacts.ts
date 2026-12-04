@@ -1,8 +1,10 @@
 import type { AttachmentClaim } from './attach'
 import type { StatedAllowance } from './battleChoices'
 import type { CombatFacts } from './combatReading'
+import type { RecoveryReading } from './combatRecovery'
 import type { ReminderSuggestion } from './reminders'
 import type { UnitGeneration } from './rosterGrades'
+import type { FixedAdvance } from './unitReach'
 import { hasTextTokens, textKey, textTokensIn, withoutText } from './sourceText'
 
 /**
@@ -127,11 +129,15 @@ export type TextFacts = {
   /** The units the text adds to its army, and the movement it allows, as the roster grades read them. */
   unitGeneration?: UnitGeneration[]
   movementTools?: string[]
+  /** The distance the text always Advances its own unit, or its one model, in place of the roll. */
+  fixedAdvance?: FixedAdvance
   /** What the text allows a unit's battle choices, as a second Order, and the options it offers by their plural, as Orders. */
   battleChoiceAllowances?: StatedAllowance[]
   offeredOptions?: string[]
   /** Wargear the text says the unit has rather than one of its models, as a Plasmacyte, which marks out no model as its bearer. */
   unitHeldWargear?: string[]
+  /** The wounds and models the text restores between attacks, or that it restores them in a way no reader types yet. */
+  recovery?: RecoveryReading
   /** Null where the words take no part in combat. */
   combat?: CombatFacts | null
 }

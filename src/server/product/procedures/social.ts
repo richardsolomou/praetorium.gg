@@ -1,3 +1,4 @@
+import { loggedFrozenBytes, withinBattleFreeze } from '../../../shared/frozenCombatBudget'
 import { z } from 'zod'
 import { pointsBudgetError, customPointsBudget, applyEntry, validate } from '../../../core/battle'
 import { ROSTER_SOURCES, ROSTER_VISIBILITIES } from '../../../core/savedRoster'
@@ -12,6 +13,7 @@ import { PROFILE_NAME_MAX_LENGTH } from '../../../core/profileName'
 import { SenderError, t, type Context, type RowOf, procedure, readProcedure } from '../runtime'
 import type * as schema from '../../../db/schema'
 import {
+  dropBattleSummaries,
   signalBattle,
   acceptFriendInviteIn,
   acceptFriendIn,
@@ -96,6 +98,11 @@ export const submitBattle = procedure(
       if (input.externalRefusal.length > 1_000) throw new SenderError('Invalid battle refusal')
       return { result: { outcome: 'refused', reason: input.externalRefusal }, log, ...appliedReport }
     }
+    // A list's freeze is weighed against every freeze the log already holds here, where the sequence is settled.
+    const appended =
+      parsed.data.kind === 'attach-roster' && parsed.data.roster.frozenCombat
+        ? { ...parsed.data, roster: withinBattleFreeze(parsed.data.roster, loggedFrozenBytes(log)) }
+        : parsed.data
     const seq = state.seq + 1
     const at = sync ? BigInt(Math.max(log.at(-1)?.at ?? 0, Math.min(sync.at, safeNumber(input.now)))) : input.now
     await tx.db.commands.insert({
@@ -104,14 +111,16 @@ export const submitBattle = procedure(
       seq,
       userId: input.userId,
       at,
-      body: JSON.stringify({ ...parsed.data, ...(sync ? { $sync: sync } : {}) }),
+      body: JSON.stringify({ ...appended, ...(sync ? { $sync: sync } : {}) }),
     })
     signalBattle(tx, input.battleId, 'log', seq)
     for (const seat of seats) await touchProduct(tx, seat.id, 'battles')
     await touchBattle(tx, input.battleId)
     // A result can change only on a finished battle or one this command finishes; an undo is not refolded here, so it always counts.
     const wasFinished = state.status === 'finished'
-    if (!wasFinished && parsed.data.kind !== 'undo') applyEntry(state, { seq, by: input.userId, at: safeNumber(at), command: parsed.data })
+    // Reopening, or any other command on a finished battle, unfinishes the summaries stored for it.
+    if (wasFinished) await dropBattleSummaries(tx, input.battleId)
+    if (!wasFinished && parsed.data.kind !== 'undo') applyEntry(state, { seq, by: input.userId, at: safeNumber(at), command: appended })
     if (wasFinished || parsed.data.kind === 'undo' || state.status === 'finished') await touchPublic(tx, 'standings')
     if (parsed.data.kind === 'set-battle-group' || parsed.data.kind === 'undo') await indexGroupBattle(tx, input.battleId)
     if (await hasScoringDrafts(tx, input.battleId)) {
@@ -136,7 +145,7 @@ export const submitBattle = procedure(
           seq,
           by: input.userId,
           at: safeNumber(at),
-          command: parsed.data,
+          command: appended,
           ...(sync ? { operationId: sync.operationId } : {}),
         },
       ],
@@ -249,6 +258,7 @@ export const claimGuestSeat = procedure(
 /** Puts an account on a guest seat for good: the log keeps the seat, which every read names as the account. */
 export async function claimSeat(ctx: Context, seat: RowOf<typeof schema.battleUsers>, userId: string, seats: readonly { id: string }[]) {
   await ctx.db.battleUsers.key.delete(seat.key)
+  await dropBattleSummaries(ctx, seat.battleId, seat.userId)
   await ctx.db.battleUsers.insert({
     ...seat,
     key: JSON.stringify([seat.battleId, userId]),

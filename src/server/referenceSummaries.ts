@@ -53,15 +53,28 @@ export function ruleSummaryFinder(
 ) {
   let abilities: Record<string, RuleSummary> | undefined
   let coreRules: Record<string, RuleSummary> | undefined
-  // Each book's view of its rules version's units (`unitsInBook`), kept for the corpus that reads every book in turn.
-  const books = new Map<string, VsDataUnits>()
-  const unitsOf = (owner: SummaryOwner | undefined) =>
-    summaries && owner
-      ? remember(books, owner.catalogueId, () => unitsInBook(summaries.unitsIn(catalogueEditionId(owner.catalogueId)), owner.catalogueId))
-      : null
-  // A corpus reads every faction's file in turn, more than the summaries keep recently used.
-  const files = new Map<string, RuleSummaries>()
-  const summariesIn = (file: string) => (summaries ? remember(files, file, () => summaries.summariesIn(file)) : NO_RULE_SUMMARIES)
+  // Each book's view of its rules version's units (`unitsInBook`), and each file's summaries, kept for the corpus that reads
+  // every book and faction file in turn, more than the summaries keep recently used. Each is kept under the rules version
+  // it was read from, so it goes once that version is forgotten.
+  const books = new WeakMap<object, Map<string, VsDataUnits>>()
+  const files = new WeakMap<object, Map<string, RuleSummaries>>()
+  const within = <T>(cache: WeakMap<object, Map<string, T>>, holder: object | null, key: string, compute: () => T) =>
+    holder
+      ? remember(
+          remember(cache, holder, () => new Map<string, T>()),
+          key,
+          compute,
+        )
+      : compute()
+  const unitsOf = (owner: SummaryOwner | undefined) => {
+    if (!summaries || !owner) return null
+    const edition = catalogueEditionId(owner.catalogueId)
+    return within(books, summaries.holderOf(edition), owner.catalogueId, () => unitsInBook(summaries.unitsIn(edition), owner.catalogueId))
+  }
+  const summariesIn = (file: string) =>
+    summaries
+      ? within(files, summaries.holderOf(summaries.editionOfFile(file)), file, () => summaries.summariesIn(file))
+      : NO_RULE_SUMMARIES
 
   /** `useRuleSummaries`' records of a printed text. */
   const printed = (text: string) => {
@@ -92,7 +105,7 @@ export function ruleSummaryFinder(
       null
     )
   }
-  /** `useDatasheetAbilitySummary`. */
+  /** `useSourcedRuleSummaries`: the record its id is, one its words print, or its owner's record of its name. */
   const owned = (text: string, name: string | undefined, id: string | undefined, owner: SummaryOwner | undefined) =>
     datasheetAbilitySummary(unitsOf(owner), owner?.subject ?? '', id, text ? printed(text) : [], name)
 

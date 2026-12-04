@@ -12,7 +12,7 @@ const { entryId } = intercessorSquad
 
 /** The pick built, priced and checked the way its list does, with nothing but VS Data to read. */
 function fielded(vs: VsPick) {
-  const built = buildPick(loaded, { entryId, vs }, gladiusList, {}) as BuiltUnit & { vs: NonNullable<BuiltUnit['vs']> }
+  const built = buildPick(loaded, { entryId, vs }, gladiusList, {}, 'priced') as BuiltUnit & { vs: NonNullable<BuiltUnit['vs']> }
   const points = vsPickPrices(loaded, gladiusList, [{ entryId, vs: built.vs }]).get(0)
   const checked: CheckedUnit = {
     key: 0,
@@ -71,7 +71,7 @@ describe('a native VS pick with no BSData definitions', () => {
       }),
     )
     const vs = vsFirstPickOf(priced, gladiusList, entryId)!
-    const built = buildPick(priced, { entryId, vs }, gladiusList, {})!
+    const built = buildPick(priced, { entryId, vs }, gladiusList, {}, 'priced')!
     expect(vsPickPrices(priced, gladiusList, [{ entryId, vs: built.vs }]).get(0)).toBe(90)
   })
 })

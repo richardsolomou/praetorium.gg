@@ -36,9 +36,19 @@ const NO_FACTS: TextFacts = { combat: null }
 
 /**
  * What list building reads of a text, and a datasheet characteristic a catalogue prints as an ability's bare value, as
- * an Invulnerable Save of "4+": read from the catalogue until lists and datasheets are built from VS Data (#2007).
+ * an Invulnerable Save of "4+": read from the catalogue until lists and datasheets are built from VS Data (#2007). What a
+ * text restores between attacks is read from the catalogue too, until VS Data types healing, and so is a fixed Advance,
+ * until the snapshot keeps VS Data's movement readings.
  */
-const CATALOGUE_FIELDS = ['attachment', 'substitutes', 'reserveExemption', 'bareValue', 'unitHeldWargear'] as const
+const CATALOGUE_FIELDS = [
+  'attachment',
+  'substitutes',
+  'reserveExemption',
+  'bareValue',
+  'unitHeldWargear',
+  'recovery',
+  'fixedAdvance',
+] as const
 const withLegality = (facts: TextFacts, words: TextFacts | undefined): TextFacts => {
   const kept = Object.fromEntries(CATALOGUE_FIELDS.flatMap((field) => (words?.[field] === undefined ? [] : [[field, words[field]]])))
   const {

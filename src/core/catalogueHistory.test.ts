@@ -5,6 +5,8 @@ import {
   type CatalogueHistoryEntry,
   decodeHistoryCursor,
   encodeHistoryCursor,
+  currentCatalogueIn,
+  factionPointsChanges,
   historyKey,
   historyPage,
   historySince,
@@ -150,5 +152,78 @@ describe('the anchors an update is addressed by', () => {
 
   it('reads the day it was recorded and the start of its digest', () => {
     expect(updateAnchor(day, '0123abcd4567ef89')).toBe('update-2026-07-22-0123abcd')
+  })
+})
+
+describe('the factions whose points changed', () => {
+  const update = (recordedAt: number, factions: CatalogueChangeSet['factions']): CatalogueHistoryEntry => ({
+    from: `before-${recordedAt}`,
+    revisions: { points: String(recordedAt) },
+    recordedAt,
+    changes: { factions, omitted: 0 },
+  })
+  const repriced = (catalogueId: string, faction: string) => ({
+    catalogueId,
+    faction,
+    changes: [
+      { kind: 'datasheet-points' as const, id: 'unit', name: 'Unit', rows: [{ models: null, condition: null, from: '80', to: '90' }] },
+    ],
+  })
+  const added = (catalogueId: string, faction: string) => ({
+    catalogueId,
+    faction,
+    changes: [{ kind: 'datasheet-added' as const, id: 'new', name: 'New unit' }],
+  })
+
+  const plainBooks = currentCatalogueIn([])
+
+  it('names each current faction repriced in the span, with its latest update', () => {
+    const history = [
+      update(10, [repriced('necrons', 'Necrons')]),
+      update(20, [repriced('orks', 'Orks'), repriced('necrons', 'Necrons')]),
+      update(30, [repriced('orks', 'Orks')]),
+    ]
+
+    expect(factionPointsChanges(history, { from: 15, current: plainBooks })).toEqual({
+      factions: [
+        { faction: 'Necrons', recordedAt: 20 },
+        { faction: 'Orks', recordedAt: 30 },
+      ],
+      incomplete: [],
+    })
+  })
+
+  it('counts an update at the start of the span and leaves out one at its end', () => {
+    const history = [update(10, [repriced('necrons', 'Necrons')]), update(30, [repriced('orks', 'Orks')])]
+
+    expect(factionPointsChanges(history, { from: 10, to: 30, current: plainBooks }).factions).toEqual([
+      { faction: 'Necrons', recordedAt: 10 },
+    ])
+  })
+
+  it('leaves out other rules versions and changes that price nothing', () => {
+    const history = [update(20, [repriced('mfm-1-4~orks', 'Orks · MFM 1.4 · Archived'), added('custodes', 'Adeptus Custodes')])]
+
+    expect(factionPointsChanges(history, { from: 0, current: plainBooks }).factions).toEqual([])
+  })
+
+  it("names a default rules version's books once, by the faction's own name, whichever faction it serves", () => {
+    const current = currentCatalogueIn([{ id: 'mfm-1-6' }, { id: 'codex' }])
+    const history = [
+      update(20, [repriced('marines', 'Space Marines'), repriced('mfm-1-6~marines', 'Space Marines · MFM 1.6')]),
+      update(30, [repriced('codex~custodes', 'Adeptus Custodes · Codex')]),
+      update(40, [repriced('legacy~orks', 'Orks · Legacy · Archived')]),
+    ]
+
+    expect(factionPointsChanges(history, { from: 0, current }).factions).toEqual([
+      { faction: 'Adeptus Custodes', recordedAt: 30 },
+      { faction: 'Space Marines', recordedAt: 20 },
+    ])
+  })
+
+  it('names an update that left changes out, which could hide a repricing', () => {
+    const truncated = { ...update(20, []), changes: { factions: [], omitted: 3 } }
+
+    expect(factionPointsChanges([truncated], { from: 0, current: plainBooks }).incomplete).toEqual([20])
   })
 })

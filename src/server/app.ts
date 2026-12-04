@@ -1,4 +1,4 @@
-import { randomInt } from 'node:crypto'
+import { randomInt, randomUUID } from 'node:crypto'
 import { globalSingleton } from '../lib/globalSingleton'
 import os from 'node:os'
 import path from 'node:path'
@@ -41,8 +41,9 @@ import { pushSenderFromEnvironment } from './push'
 import { webPushSenderFromEnvironment } from './webPush'
 import { pushNotifier, silentNotifier, storingNotifier } from './pushNotifier'
 import { noticeRosterPointsChanges } from './rosterPointsNotices'
+import { earlierArmySummariesJob } from './armySummaries'
 import { productionCatalogueRuntime } from './catalogueRuntime'
-import { referenceCatalogue } from './canonicalCatalogue'
+import { completeStepsCooperatively, referenceCatalogue } from './canonicalCatalogue'
 import { loadCatalogueHistory } from './catalogueHistory'
 import type { CanonicalCatalogue } from '../contracts/catalogue'
 import type { CatalogueHistoryEntry } from '../core/catalogueHistory'
@@ -56,9 +57,12 @@ import { githubSponsorRefresh, type GithubSponsorRefresh } from './githubSponsor
 import { winningListsStore, type WinningListsStore } from './winningLists'
 import { winningListsObjects } from './winningListsR2'
 import type { compiledGlobalSearchIndex } from './globalSearch'
-import { catalogueEditionLoaders, type ConstructionScope } from './catalogueEditions'
+import { catalogueEditionLoaders, ON_DEMAND_VERSIONS } from './catalogueEditions'
+import { type VsDataSummaries, vsDataSummariesSteps } from './vsDataSummaries'
+import { textLocationsIn } from './publishedTextFiles'
+import type { ScannableTextLocations } from './referenceCorpus'
 import { catalogueEditionId } from '../core/catalogueEdition'
-import { unheldRulesVersion } from './rosterUsage'
+import { freezeFieldedRoster, unheldRulesVersion } from './rosterUsage'
 import { reportRuntimeMetrics } from './runtimeMetrics'
 import type { BattleFaction } from '../shared/battleSummary'
 import { type Steps, stepThrough, stepwise } from '../shared/steps'
@@ -94,11 +98,23 @@ export type App = {
   catalogueRemovals: () => RemovedNames
   /** The simulator's all-factions picker, prepared once for the active snapshot. */
   combatUnits: () => ReturnType<typeof combatUnitsFor>
+  /** The pinned VS Data releases this catalogue serves, read once. */
+  vsDataSummaries: () => Promise<VsDataSummaries | null>
+  /** Where each file a rules-text token names lives upstream, for this catalogue. */
+  textLocations: () => Promise<ScannableTextLocations>
+  /** Which catalogue directory's loaders the catalogue fields read, replaced with them by a refresh. */
+  catalogueGeneration: object
   combatUnitsFor: () => Promise<ReturnType<typeof combatUnitsFor>>
   factionIndexFor: () => Promise<ReturnType<typeof factionIndexFor> | null>
   factionsFor: () => Promise<ReturnType<typeof factionsFor> | null>
   factionFor: (catalogueId: string) => Promise<ReturnType<typeof factionsFor>['factions'][number] | null>
   factionIconFor: (id: string) => Promise<string | null>
+  /** Whether a list on `catalogueId` reads a rules version that loads only when read. */
+  loadsOnDemand: (catalogueId: string) => boolean
+  /** What a list on `catalogueId` prices from, as a revision read without loading its rules version (`pricesRevision`). */
+  pricesRevision: (catalogueId: string) => string | null
+  /** One catalogue directory's reads, for work that must not mix two when a live refresh swaps them mid-way. */
+  catalogueSnapshot: () => CatalogueSnapshot
   searchIndexFor: () => Promise<ReturnType<typeof compiledGlobalSearchIndex> | null>
   /** How the community data is doing, so the interface can say rather than guess. */
   sync: () => SyncState
@@ -116,7 +132,15 @@ export type App = {
   /** Resolves after installed catalogue data has paid its one-time preparation cost. */
   ready: () => Promise<void>
   /** Builds what a faction's first request would otherwise build, a step at a time. */
-  construction: (scope: ConstructionScope) => Steps<void>
+  construction: () => Steps<void>
+}
+
+export type CatalogueSnapshot = {
+  /** The base catalogue and its rules. */
+  catalogue: () => LoadedCatalogue | null
+  rules: () => LoadedRules | null
+  /** A book's catalogue and rules, together from its rules version. */
+  forRequest: (catalogueId: string) => Promise<{ catalogue: LoadedCatalogue | null; rules: LoadedRules | null }>
 }
 
 /** Parsing the whole catalogue takes seconds, so it happens once and only if asked for. */
@@ -193,17 +217,15 @@ const nextTurn = () => yieldToEventLoop(0, undefined, { ref: false })
  * index. A faction costs seconds on a production replica, so the build runs in slices that let
  * requests in between, until a sync swap replaces these loaders.
  *
- * With `untilBuilt`, the returned promise also waits for the serving build, every edition's loading, the reference
- * corpus, and the reads `afterEditions` warms, so a replica takes traffic only once nothing a player opens is cold;
- * `readiness` decides when. A faction list or battle index that reads an edition still loading finishes the load
- * at once, holding every other request. Pricing the other editions takes minutes and few requests read them, so that
- * stays in the background.
+ * With `untilBuilt`, the returned promise also waits for the serving build, the reference corpus, and the reads
+ * `afterServing` warms, so a replica takes traffic only once nothing most players open is cold; `readiness` decides
+ * when. A rules version that is not the default loads only when a request reads it.
  */
 export async function warm(
   instance: Pick<App, 'searchIndexFor' | 'canonicalCatalogue' | 'combatUnits' | 'catalogue' | 'construction'>,
   untilBuilt = false,
-  /** Reads that are slow cold and want every edition loaded, started once they are; they never reject. */
-  afterEditions: () => Promise<unknown> = async () => undefined,
+  /** Reads that are slow cold and want the serving build, started once it is built; they never reject. */
+  afterServing: () => Promise<unknown> = async () => undefined,
 ) {
   await nextTurn()
   let loaded: LoadedCatalogue | null
@@ -224,11 +246,9 @@ export async function warm(
   const shells = loaded ? inBackground(vsShellDecisions(loaded), current).catch(failed) : Promise.resolve()
   // A browser-test stack opens a few factions, and building all of them starves the browsers sharing its runner.
   if (process.env.LOCAL_TEST_MODE === 'true') return
-  const serving = inBackground(construction('serving'), current).catch(failed)
-  const editionsLoaded = serving.then(() => inBackground(construction('editions-loaded'), current)).catch(failed)
-  const prepared = untilBuilt ? editionsLoaded.then(prepareReference) : editionsLoaded
-  void prepared.then(() => inBackground(construction('others'), current)).catch(failed)
-  const warmed = editionsLoaded.then(afterEditions)
+  const serving = inBackground(construction(), current).catch(failed)
+  const prepared = untilBuilt ? serving.then(prepareReference) : serving
+  const warmed = serving.then(afterServing)
   if (untilBuilt) await Promise.all([prepared, warmed, shells])
 }
 
@@ -236,13 +256,13 @@ export async function warm(
 // seconds cold, so the first reader after a start or catalogue swap finds it held instead.
 const warmPlayedArmies = () =>
   import('./playedArmiesPage')
-    .then(({ playedArmiesPage }) => playedArmiesPage(null, { before: null }))
+    .then(({ playedArmiesPage }) => playedArmiesPage(null, { before: null }, { warm: true }))
     .catch((error: unknown) => reportServerFailure({ event: 'played_armies_warm_failed', error }, 'warn'))
 
 // Discover's counts price every public list and read every public battle's picks, which takes seconds cold.
 const warmDiscoverCounts = () =>
   Promise.all([import('./discoverIndex'), import('../core/discoverCounts')])
-    .then(([{ discoverCountsFor }, { discoverCountsSchema }]) => discoverCountsFor(discoverCountsSchema.parse({}), null))
+    .then(([{ discoverCountsFor }, { discoverCountsSchema }]) => discoverCountsFor(discoverCountsSchema.parse({}), null, { warm: true }))
     .catch((error: unknown) => reportServerFailure({ event: 'discover_counts_warm_failed', error }, 'warn'))
 
 const warmGradeReferences = () =>
@@ -307,16 +327,33 @@ function catalogueLoaders(directory: string) {
   const catalogue = memoize(() => loadCatalogue(directory))
   const baseRules = stepwise(() => loadRulesSteps(directory, { catalogue: catalogue() ?? undefined }))
   const rules = baseRules.get
-  const editions = catalogueEditionLoaders(directory, catalogue, rules, runtime)
-  function* construction(scope: ConstructionScope) {
+  // This snapshot's VS Data summaries: what they read of an older version goes when that version unloads, and reading
+  // them keeps the version for another idle period.
+  let summaries: Promise<VsDataSummaries | null> | undefined
+  const editions = catalogueEditionLoaders(directory, catalogue, rules, runtime, {
+    ...ON_DEMAND_VERSIONS,
+    unloaded: (editionId) => void summaries?.then((held) => held?.forget(editionId)).catch(() => undefined),
+  })
+  function* construction() {
     yield* stepThrough(baseRules)
-    yield* editions.construction(scope)
+    yield* editions.construction()
+  }
+  const canonical = memoize(() => editions.canonicalCatalogue(runtime ? null : referenceCatalogue(directory, catalogue, rules)))
+  const vsDataSummaries = () => {
+    const documents = canonical()?.ruleDocuments ?? rules()?.ruleDocuments ?? []
+    summaries ??= completeStepsCooperatively(vsDataSummariesSteps(directory, documents, editions.touch)).catch((error: unknown) => {
+      summaries = undefined
+      throw error
+    })
+    return summaries
   }
   return {
     catalogue,
     editions,
     construction,
-    canonical: memoize(() => editions.canonicalCatalogue(runtime ? null : referenceCatalogue(directory, catalogue, rules))),
+    canonical,
+    vsDataSummaries,
+    textLocations: memoize(() => textLocationsIn(directory)),
     rules,
     history: memoize(() => loadCatalogueHistory(directory)),
     removals: memoize(() => removedNamesOf(loadCatalogueHistory(directory) ?? [])),
@@ -329,23 +366,15 @@ function catalogueLoaders(directory: string) {
 function catalogueReads(getInstance: () => App, loaded: ReturnType<typeof catalogueLoaders>) {
   const { editions } = loaded
   return {
-    catalogueFor: async (catalogueId: string) => {
-      await editions.loadForRequest(catalogueId)
-      return editions.catalogueFor(catalogueId)
-    },
+    catalogueFor: async (catalogueId: string) => (await editions.forRequest(catalogueId)).catalogue,
     canonicalCatalogueFor: async (catalogueId?: string) =>
       catalogueId
-        ? editions.pageCanonical(catalogueId, await editions.canonicalForRequest(catalogueId), () => getInstance().canonicalCatalogue())
-        : getInstance().canonicalCatalogue(),
-    rulesFor: async (catalogueId?: string) => {
-      if (catalogueId) await editions.loadForRequest(catalogueId)
-      return editions.rulesFor(catalogueId)
-    },
+        ? editions.pageCanonical(catalogueId, await editions.canonicalForRequest(catalogueId), loaded.canonical)
+        : loaded.canonical(),
+    rulesFor: async (catalogueId?: string) => (catalogueId ? (await editions.forRequest(catalogueId)).rules : loaded.rules()),
     battleFactionsFor: async () => editions.battleFactions(),
     battleDetachmentDataFor: async (catalogueId: string) => {
-      await editions.loadForRequest(catalogueId)
-      const catalogue = editions.catalogueFor(catalogueId)
-      const rules = editions.rulesFor(catalogueId)
+      const { catalogue, rules } = await editions.forRequest(catalogueId)
       return catalogue && rules ? battleDetachmentData(catalogue, rules, catalogueId) : null
     },
     catalogueHistoryFor: async () => getInstance().catalogueHistory(),
@@ -372,10 +401,10 @@ function catalogueReads(getInstance: () => App, loaded: ReturnType<typeof catalo
         : null
     },
     factionsFor: async () => editions.factions(),
-    factionFor: async (catalogueId: string) => {
-      await editions.loadForRequest(catalogueId)
-      return editions.factionFor(catalogueId) ?? null
-    },
+    factionFor: async (catalogueId: string) => (await editions.factionForRequest(catalogueId)) ?? null,
+    loadsOnDemand: (catalogueId: string) => editions.loadsOnDemand(catalogueId),
+    pricesRevision: (catalogueId: string) => editions.pricesRevision(catalogueId),
+    catalogueSnapshot: (): CatalogueSnapshot => ({ catalogue: loaded.catalogue, rules: loaded.rules, forRequest: editions.forRequest }),
     factionIconFor: async (id: string) => getInstance().rules()?.factionIcons.get(id) ?? null,
     searchIndexFor: async () => loaded.searchIndex(),
   }
@@ -383,6 +412,7 @@ function catalogueReads(getInstance: () => App, loaded: ReturnType<typeof catalo
 
 /** Everything an instance reads from one catalogue directory, replaced together when the directory changes. */
 const catalogueFields = (getInstance: () => App, loaded: ReturnType<typeof catalogueLoaders>) => ({
+  catalogueGeneration: loaded,
   catalogue: loaded.catalogue,
   canonicalCatalogue: loaded.canonical,
   rules: loaded.rules,
@@ -390,6 +420,8 @@ const catalogueFields = (getInstance: () => App, loaded: ReturnType<typeof catal
   catalogueRemovals: loaded.removals,
   catalogueTranslations: loaded.translations,
   combatUnits: loaded.combatUnits,
+  vsDataSummaries: loaded.vsDataSummaries,
+  textLocations: async () => loaded.textLocations(),
   construction: loaded.construction,
   ...catalogueReads(getInstance, loaded),
 })
@@ -472,6 +504,13 @@ export function app(): App {
         telemetry.posthog.capture({ distinctId: userId, event: 'sign_in_method_added', properties: { provider, delivery: 'direct' } }),
       captureMcpConnection: (userId: string, event: string, properties: { client: string; write: boolean }) =>
         telemetry.posthog.capture({ distinctId: userId, event: event, properties: properties }),
+      // A callback carries no account, so each one is its own anonymous event and makes no person.
+      captureOAuthStateMissing: (answered: boolean) =>
+        telemetry.posthog.capture({
+          distinctId: `oauth_callback_${randomUUID()}`,
+          event: 'oauth_callback_state_missing',
+          properties: { answered, $process_person_profile: false },
+        }),
     }
     const auth = createAuth(database, process.env.AUTH_SECRET ?? '', authOptions)
     const instance: App = {
@@ -501,6 +540,7 @@ export function app(): App {
           return catalogue ? catalogue.edition?.status === 'retired' : Boolean(catalogueEditionId(catalogueId))
         },
         unheldRulesVersion,
+        freezeFieldedRoster,
       ),
       auth,
       email,
@@ -639,6 +679,14 @@ export function app(): App {
       noticePointsChanges()
       setInterval(noticePointsChanges, 60 * 60 * 1000).unref()
     }
+    const storeSummaries = earlierArmySummariesJob()
+    const storeEarlierArmySummaries = () =>
+      void startup
+        .ready()
+        .then(storeSummaries)
+        .catch((error: unknown) => reportServerFailure({ event: 'army_summaries_job_failed', error }))
+    storeEarlierArmySummaries()
+    setInterval(storeEarlierArmySummaries, 60 * 60 * 1000).unref()
     return instance
   }
   const instance = globalSingleton('praetorium.app', createApp)
