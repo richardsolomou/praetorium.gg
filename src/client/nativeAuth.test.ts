@@ -62,7 +62,7 @@ describe('native auth web bridge', () => {
     await expect(requestNativeAuth({ action: 'link', provider: 'google', next: '/profile' })).resolves.toBe(true)
     const message = JSON.parse(postMessage.mock.calls[0]![0]) as { action: string; sessionToken?: unknown }
     expect(message.action).toBe('link')
-    expect(typeof message.sessionToken).toBe('string')
-    expect(String(message.sessionToken).length).toBeGreaterThanOrEqual(16)
+    // A public value, never a secret: the shell copies it into the address it opens.
+    expect(message.sessionToken).toBe('not-a-session-token')
   })
 })
