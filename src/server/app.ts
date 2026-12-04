@@ -57,6 +57,8 @@ import { winningListsStore, type WinningListsStore } from './winningLists'
 import { winningListsObjects } from './winningListsR2'
 import type { compiledGlobalSearchIndex } from './globalSearch'
 import { catalogueEditionLoaders, type ConstructionScope } from './catalogueEditions'
+import { catalogueEditionId } from '../core/catalogueEdition'
+import { unheldRulesVersion } from './rosterUsage'
 import { reportRuntimeMetrics } from './runtimeMetrics'
 import type { BattleFaction } from '../shared/battleSummary'
 import { type Steps, stepThrough, stepwise } from '../shared/steps'
@@ -494,7 +496,11 @@ export function app(): App {
         randomInt,
         notifier,
         () => instance.battleFactionsFor(),
-        async (catalogueId) => (await instance.catalogueFor(catalogueId))?.edition?.status === 'retired',
+        async (catalogueId) => {
+          const catalogue = await instance.catalogueFor(catalogueId)
+          return catalogue ? catalogue.edition?.status === 'retired' : Boolean(catalogueEditionId(catalogueId))
+        },
+        unheldRulesVersion,
       ),
       auth,
       email,
