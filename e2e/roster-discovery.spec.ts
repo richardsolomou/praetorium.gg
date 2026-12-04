@@ -250,6 +250,8 @@ test('Discover offers a retry when reading more lists fails, and holds it while 
   await expect(retry).toBeDisabled()
   release()
   await expect(retry).toHaveCount(0)
+  // The loading rows stand in while the read runs, so the height counts only once they go.
+  await expect(page.locator('[aria-busy="true"]')).toHaveCount(0)
   await expect.poll(height).toBeGreaterThan(before)
 })
 
