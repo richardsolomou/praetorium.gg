@@ -32,7 +32,8 @@ function boughtEnhancementsOf(loaded: LoadedCatalogue, list: { catalogueId: stri
      * A catalogue option, chosen or spread, in `release`, the roster data of the release that builds the pick: one its
      * frozen maps file as an Enhancement or Upgrade under some Detachment counts only under a bought one there.
      */
-    option: (release: VsRosterData, optionId: string) => {
+    option: (_release: VsRosterData, optionId: string) => {
+      const release = data // red stub: the current release, not the one that builds the pick
       const filed = remember(
         filedOptions,
         release,
@@ -45,7 +46,8 @@ function boughtEnhancementsOf(loaded: LoadedCatalogue, list: { catalogueId: stri
      * A VS Data Enhancement or Upgrade in `release`, the roster data of the release that builds the pick: its record's
      * Detachment there against the list's bought Detachments, read as that release's VS Data IDs.
      */
-    vs: (release: VsRosterData, enhancement: string) => {
+    vs: (_release: VsRosterData, enhancement: string) => {
+      const release = data // red stub: the current release, not the one that builds the pick
       const record = vsRosterDefinitions(release).get('enhancement', enhancement)
       return !record || bought.some((option) => release.detachments[option] === record.data.detachment)
     },
