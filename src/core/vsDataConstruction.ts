@@ -110,6 +110,8 @@ export type UnitData = {
   perRoster?: number
   limits?: Limit[]
   legends?: true
+  /** A Crucible copy, which matched-play lists leave out as they do Legends. */
+  crucible?: true
   enhancements?: false
   allegiances?: AllegianceOffer[]
   wargear?: Counts
@@ -119,8 +121,11 @@ export type UnitData = {
   coreAbilities?: CoreAbility[]
 }
 /** `keywords` are those the model has beyond its unit's, as when a squad's leader is a Character. */
-/** `warlord: false` keeps the model from the Warlord role unless a Detachment's or the faction's `warlords` grants it. */
-export type ModelData = ModelCountBounds & { unit: string; wargear: Counts; keywords?: string[]; warlord?: false }
+/**
+ * `warlord: false` keeps the model from the Warlord role unless a Detachment's or the faction's `warlords` grants it;
+ * `warlord: 'required'` makes it the Warlord whenever it is in the army.
+ */
+export type ModelData = ModelCountBounds & { unit: string; wargear: Counts; keywords?: string[]; warlord?: false | 'required' }
 export type Requirement = { option: string; choices: string[] }
 export type OptionData = {
   unit: string
@@ -134,6 +139,8 @@ export type OptionData = {
   choices: string[]
   caps?: { choices: string[]; max: number; per?: Per; bySize?: SizeMaximum[] }[]
   requires?: Requirement | Requirement[]
+  /** The place on the model, or the role in the squad, every choice of the option fills, as Sponsons or Special weapons. */
+  slotLabel?: string
 }
 /**
  * A piece of wargear, or a bundle of the wargear in `includes`; `rules` are the unit abilities a unit gains while it
@@ -179,7 +186,17 @@ export type ConditionalAttachment = {
   units?: string[]
   keywords?: string[]
   excludedKeywords?: string[]
-  when?: { faction?: string; detachment?: string; withoutDetachment?: string; withUnit?: string; withoutUnit?: string }
+  when?: {
+    faction?: string
+    detachment?: string
+    withoutDetachment?: string
+    withUnit?: string
+    withoutUnit?: string
+    /** Wargear the joining unit must carry one of, by ID. */
+    withWargear?: string[]
+    /** Wargear the joining unit must carry none of, by ID. */
+    withoutWargear?: string[]
+  }
   shared?: string
 }
 /**
@@ -290,14 +307,17 @@ export type VsDataDefinitions = {
   points: PointsSnapshot[]
   /** The keywords an ability takes away and gives, by its id, from VS Data's effect blocks. */
   keywordChangesOf(ability: string): VsKeywordChanges | undefined
-  /** Whether any ability removes a keyword, so a rules version without one reads every unit's keywords as they are. */
-  removesKeywords: boolean
+  /** Whether any ability gives or takes away a keyword, so a rules version without one reads every unit's keywords as they are. */
+  changesKeywords: boolean
 }
 
-/** The keywords one ability takes away and gives, each to its `recipient`; the removals apply first. */
+/**
+ * The keywords one ability takes away and gives, each to its `recipient`; the removals apply first. A grant `held` is a
+ * keyword the holder always has; any other only keeps a removal off, as an ability of that name or one held under a condition.
+ */
 export type VsKeywordChanges = {
   removed: readonly { keyword: string; recipient: string }[]
-  granted: readonly { keyword: string; recipient: string }[]
+  granted: readonly { keyword: string; recipient: string; held?: true }[]
 }
 
 export function vsDataDefinitions(
@@ -334,6 +354,6 @@ export function vsDataDefinitions(
     current: (unit) => construction.replacements?.[unit] ?? unit,
     points: construction.points as PointsSnapshot[],
     keywordChangesOf: (ability) => keywordChanges.get(ability),
-    removesKeywords: [...keywordChanges.values()].some((changes) => changes.removed.length > 0),
+    changesKeywords: keywordChanges.size > 0,
   }
 }

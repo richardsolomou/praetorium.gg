@@ -55,7 +55,7 @@ export function useSealDisposition(playsAlone: boolean, seal: (rosterId: string,
                 type="button"
                 aria-pressed={chosen}
                 onClick={() => setPicked(card.id)}
-                className={`flex min-h-12 items-center gap-3 rounded-lg border px-3 text-left transition-colors ${chosen ? 'border-parchment bg-parchment/6 inset-ring-1 inset-ring-parchment' : 'border-edge bg-sunken hover:border-runner-hi'}`}
+                className={`flex min-h-12 items-center gap-3 rounded-lg border px-3 text-left transition-colors ${chosen ? 'border-parchment bg-parchment/6 inset-ring-1 inset-ring-parchment' : 'border-edge hover:border-runner-hi'}`}
               >
                 <ChoiceMark chosen={chosen} />
                 <span className={dispositionTag(card.id)}>{card.name}</span>

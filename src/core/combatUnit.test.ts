@@ -84,6 +84,33 @@ describe('shooting type', () => {
   })
 })
 
+it('rolls each per-model mortal wound effect the whole attached unit shares as one pool under one cap', () => {
+  const pooled = (): NonNullable<CombatMember['rules']>[number] => ({
+    name: 'Pooled',
+    effects: (['before', 'after'] as const).map((timing) => ({
+      role: 'attacker',
+      phases: ['ranged'],
+      mortalWounds: {
+        timing,
+        rolls: 1,
+        perModel: true,
+        limit: 3,
+        outcomes: [{ min: 3, max: 6, damage: { dice: 0, sides: 6, bonus: 1 } }],
+      },
+    })),
+  })
+  const squad = member('Squad', 5)
+  const leader = member('Leader')
+  squad.rules = [pooled()]
+  leader.rules = [pooled()]
+  squad.companions = [leader]
+  const { base } = combatAttacks(squad, { keywords: [], rules: [] }, {}, { ranged: [], melee: [] }).ranged
+  expect(base?.mortalWounds.map(({ timing, rolls, limit }) => [timing, rolls, limit])).toEqual([
+    ['before', 6, 3],
+    ['after', 6, 3],
+  ])
+})
+
 const sacrifice = (unit: CombatMember) => {
   unit.rules = [
     {

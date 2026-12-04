@@ -1,4 +1,5 @@
 import { Calculator, Crown, Plus } from 'lucide-react'
+import type { ReactNode } from 'react'
 import { Button } from '@/components/ui/button'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import type { Datasheet } from '../../../contracts/catalogue'
@@ -113,6 +114,7 @@ export function LoadoutPaneTools({
   onCombat,
   showReference,
   referenceRoute,
+  extra,
 }: {
   frozen: boolean
   preview: { entryId: string } | null
@@ -121,9 +123,12 @@ export function LoadoutPaneTools({
   onCombat: (pickIndex: number) => void
   showReference: boolean
   referenceRoute: Datasheet['referenceRoute'] | undefined | null
+  /** A tool about how the pane draws the unit, first among them. */
+  extra?: ReactNode
 }) {
   return (
     <>
+      {extra}
       {!frozen && !preview && selected !== null ? (
         <Tooltip>
           <TooltipTrigger

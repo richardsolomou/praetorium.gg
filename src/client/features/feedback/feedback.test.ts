@@ -7,35 +7,7 @@ import {
   ticketSubject,
 } from '../../../contracts/feedback'
 import { version } from '../../../../package.json'
-import { FEEDBACK_SURVEY, feedbackSurveyEvent, importFailureReport } from './feedback'
-
-const { kind, message } = FEEDBACK_SURVEY.questions
-
-describe('feedbackSurveyEvent', () => {
-  it('sends a survey response PostHog attributes to the feedback survey', () => {
-    expect(feedbackSurveyEvent({ kind: 'Problem', message: 'Import failed' })).toEqual({
-      event: 'survey sent',
-      properties: {
-        $survey_id: FEEDBACK_SURVEY.id,
-        $survey_name: 'App feedback',
-        $survey_completed: true,
-        $survey_questions: [
-          { id: kind.id, question: kind.question, response: 'Problem' },
-          { id: message.id, question: message.question, response: 'Import failed' },
-        ],
-        [`$survey_response_${kind.id}`]: 'Problem',
-        [`$survey_response_${message.id}`]: 'Import failed',
-      },
-    })
-  })
-
-  it('trims the message', () => {
-    expect(feedbackSurveyEvent({ kind: 'Problem', message: '  Broken  ' }).properties).toHaveProperty(
-      `$survey_response_${message.id}`,
-      'Broken',
-    )
-  })
-})
+import { importFailureReport, importReportEntries } from './feedback'
 
 describe('feedbackTicketMessage', () => {
   it('follows the trimmed message with its kind and the running version', () => {
@@ -154,9 +126,9 @@ describe('importFailureReport', () => {
       unknown: [{ name: 'Gretchin', reason: 'no such datasheet' }],
       unplaced: [{ unit: 'Boyz', choices: [{ name: 'Big shoota', reason: 'no slot left' }] }],
       input,
-    }).properties.$survey_questions[1]!.response
+    })
 
-  it('files a problem led by what went wrong and followed by the exact input', () => {
+  it('leads the report with what went wrong and follows it with the exact input', () => {
     expect(report('++ Orks ++\nBoyz')).toBe(
       [
         'Automatic report: roster import needed review from pasted text.',
@@ -170,21 +142,45 @@ describe('importFailureReport', () => {
     )
   })
 
-  it('says how many characters of a long input were left out', () => {
+  it('keeps room for the input when the importer echoes a huge unread line into the details', () => {
+    const unread = 'x'.repeat(IMPORT_REPORT_MAX_LENGTH)
+    const sent = importFailureReport({
+      reason: 'review_required',
+      inputKind: 'text',
+      unknown: Array.from({ length: 200 }, () => ({ name: unread, reason: unread })),
+      unplaced: [],
+      input: '++ Orks ++',
+    })
+    expect(sent.endsWith('Input:\n++ Orks ++')).toBe(true)
+  })
+
+  it('never splits an emoji where it cuts the input, which PostHog would refuse', () => {
+    const header = report('').length
+    // Slides the emoji across every place the cut can fall.
+    const reports = Array.from({ length: 40 }, (_, at) =>
+      report(`${'x'.repeat(IMPORT_REPORT_MAX_LENGTH - header - at)}🙂${'x'.repeat(100)}`),
+    )
+    // encodeURIComponent throws on half an emoji, as PostHog's JSON decoder refuses one.
+    expect(() => reports.map((sent) => encodeURIComponent(sent))).not.toThrow()
+  })
+
+  it('cuts a long input to fit the limit and says how many characters were left out', () => {
     const input = 'x'.repeat(IMPORT_REPORT_MAX_LENGTH)
     const sent = report(input)
-    const kept = sent.slice(sent.indexOf('Input:\n') + 'Input:\n'.length, sent.lastIndexOf('\n[truncated'))
-    expect(sent.endsWith(`\n[truncated ${input.length - kept.length} characters]`)).toBe(true)
+    const marker = /\n\[truncated (\d+) characters\]$/.exec(sent)!
+    expect(sent.length).toBeLessThanOrEqual(IMPORT_REPORT_MAX_LENGTH)
+    expect(marker.index + Number(marker[1])).toBe(report('').length + input.length)
   })
+})
 
-  it('fills the report up to its limit before the truncation marker', () => {
-    const sent = report('x'.repeat(IMPORT_REPORT_MAX_LENGTH))
-    expect(sent.lastIndexOf('\n[truncated')).toBe(IMPORT_REPORT_MAX_LENGTH)
-  })
-
-  it('marks the response as automatic', () => {
-    expect(
-      importFailureReport({ reason: 'request', inputKind: 'exchange-code', unknown: [], unplaced: [], input: 'CODE' }).properties,
-    ).toMatchObject({ automatic: true, source: 'import_failure', [`$survey_response_${kind.id}`]: 'Problem' })
+describe('importReportEntries', () => {
+  it('names the same gap the same way wherever its units sit in the list', () => {
+    const gap = (unit: string) =>
+      importReportEntries({
+        unknown: [{ name: 'Gretchin', reason: 'no such datasheet' }],
+        unplaced: [{ unit, choices: [{ name: 'Big shoota', reason: 'no slot left' }] }],
+      })
+    // The importer numbers a unit only when its name repeats in the list.
+    expect([gap('Boyz (entry 2)'), gap('Boyz (entry 3)')]).toEqual([gap('Boyz'), gap('Boyz')])
   })
 })

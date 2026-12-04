@@ -9,8 +9,8 @@ import { rosterWaivers, WaiverChip } from '../../components/FormatWaivers'
 import { useBattleSizes } from '../../components/battleSizes'
 import { dispositionTag, OUTLINE_TAG } from '../../components/rosterSetup'
 import type { NamedRosterDifferences } from '../../../core/rosterDifferences'
-import { CornerDownRight, Lock } from 'lucide-react'
-import { RosterDifferenceChips, type VariantSetup } from './RosterDifferences'
+import { CornerDownRight, Folder, Lock } from 'lucide-react'
+import { RosterDifferenceChips, RosterDifferenceLine, type VariantSetup } from './RosterDifferences'
 import type { SavedRoster } from './rosterLibrary'
 import { VISIBILITY_NAME } from './visibility'
 import type { CatalogueEdition } from '../../../core/catalogueEdition'
@@ -82,6 +82,7 @@ export function RosterSummary({
   showLegality = false,
   updates,
   dateLabel = 'updated',
+  folder,
 }: {
   roster: RosterCardFacts
   faction?: RosterSummaryFaction
@@ -101,6 +102,8 @@ export function RosterSummary({
   updates?: RosterUpdates
   /** What the date in the details line marks; a sealed copy names when it was sealed. */
   dateLabel?: string
+  /** The library's folder the list is in, named while the library shows more than that folder. */
+  folder?: string
   /** The owner's own battles with this list; absent where only the owner could know them. */
 }) {
   const { date } = useDateFormatting()
@@ -138,6 +141,7 @@ export function RosterSummary({
         <WaiverChip rules={waivers} />
         {showLock && roster.locked ? <LockedChip /> : null}
         <RosterUpdateChips updates={updates} />
+        {folder ? <FolderChip name={folder} /> : null}
       </span>
       <span data-slot="roster-details" className={SUMMARY_DETAILS}>
         {battleSizeLabel(roster.limit, roster.pointsBudget)} · {countLabel(roster.unitCount, 'unit')} ·{' '}
@@ -151,9 +155,9 @@ export function RosterSummary({
       </span>
       {differences ? (
         <span className={SUMMARY_CHIPS}>
-          <span className="flex shrink-0 items-center gap-1">
-            <CornerDownRight className="size-3.5 text-faint" aria-hidden />
-            Variant of {differences.baseName}
+          <span className="flex min-w-0 items-center gap-1">
+            <CornerDownRight className="size-3.5 shrink-0 text-faint" aria-hidden />
+            <span className="truncate">Variant of {differences.baseName}</span>
           </span>
           <RosterDifferenceChips differences={differences} setup={variantSetup(roster, faction, dispositionName)} />
         </span>
@@ -221,6 +225,20 @@ function RosterUpdateChips({ updates }: { updates?: RosterUpdates }) {
   )
 }
 
+function FolderChip({ name }: { name: string }) {
+  return (
+    <span
+      data-slot="roster-folder"
+      title={name}
+      className={`${OUTLINE_TAG} inline-flex max-w-40 items-center gap-1 border-runner-hi text-dim`}
+    >
+      <Folder className="size-3 shrink-0" aria-hidden />
+      <span className="sr-only">In folder </span>
+      <span className="truncate">{name}</span>
+    </span>
+  )
+}
+
 function LockedChip() {
   return (
     <span className={`${OUTLINE_TAG} inline-flex items-center gap-1 border-runner-hi text-dim`}>
@@ -240,6 +258,7 @@ function RosterStanding({
   showVisibility = true,
   visibilityInDetails = false,
   legal = false,
+  detail = true,
   className = '',
 }: {
   roster: RosterCardFacts
@@ -251,10 +270,12 @@ function RosterStanding({
   legal?: boolean
   /** A phone reads the legality and visibility in the details line instead, so the points take one line. */
   visibilityInDetails?: boolean
+  /** Whether the line under the points says why the list can't be fielded and who can read it; without it the points alone go red. */
+  detail?: boolean
   className?: string
 }) {
   const wideOnly = visibilityInDetails ? 'hidden sm:inline' : ''
-  const visibility = showVisibility ? roster.visibility : undefined
+  const visibility = showVisibility && detail ? roster.visibility : undefined
   return (
     // Wide enough for a warning beside the visibility, so one arriving late moves nothing; a phone's row cannot spare it.
     <span className={cn('ml-auto shrink-0 text-right sm:min-w-28', className)}>
@@ -266,12 +287,14 @@ function RosterStanding({
         >
           {points ?? '—'}
           <span className={`font-bold text-faint ${compact ? 'text-xs' : 'text-base'}`}>/{pointsBudgetOf(roster)}</span>
+          {/* Without its line, the problem is still read out, beside the points rather than in a line cut short. */}
+          {problem && !detail ? <span className="sr-only">, {PROBLEM_LABEL[problem]}</span> : null}
         </span>
       )}
       {legal ? (
         <span className={`mt-1 text-2xs whitespace-nowrap text-faint ${visibilityInDetails ? 'hidden sm:block' : 'block'}`}>Legal</span>
       ) : null}
-      {problem || visibility ? (
+      {(problem && detail) || visibility ? (
         <span className={`mt-1 text-2xs whitespace-nowrap text-faint ${visibilityInDetails ? 'hidden sm:block' : 'block'}`}>
           {problem ? <span className="font-semibold text-destructive">{PROBLEM_LABEL[problem]}</span> : null}
           {problem && visibility ? <span className={wideOnly}> · </span> : null}
@@ -297,6 +320,7 @@ export function RosterVariantSummary({
   differences,
   showVisibility,
   updates,
+  heading,
 }: {
   roster: RosterCardFacts
   faction?: RosterSummaryFaction
@@ -309,17 +333,44 @@ export function RosterVariantSummary({
   /** Only when it differs from the base's, which the card already shows. */
   showVisibility: boolean
   updates?: RosterUpdates
+  /**
+   * In the library, the variant's place in its group as the Variants panel names it, such as "Variant 2", or its own name
+   * once renamed; its changes then read as the panel's one line rather than chips.
+   */
+  heading?: string
 }) {
+  const title = rosterTitle(roster, faction, label)
   return (
     // A phone gives the chips their own line beneath the name and points; a wider screen keeps the row to one.
-    <span className="grid min-w-0 flex-1 grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-x-2 gap-y-1.5 text-left sm:grid-cols-[auto_auto_minmax(0,1fr)_auto]">
-      <CornerDownRight className="size-4 text-faint" aria-hidden />
-      <span className="min-w-0 truncate text-[0.9375rem] font-bold text-bone sm:max-w-64">{rosterTitle(roster, faction, label)}</span>
-      <span className="col-span-2 col-start-2 row-start-2 flex min-h-[1.125rem] min-w-0 items-center gap-1.5 sm:col-span-1 sm:col-start-3 sm:row-start-1">
+    // In the library the base's line leads to the variant instead of an arrow, its tick level with the variant's name as a
+    // nested unit's is in the editor, so the name sits at the top rather than centred on its points.
+    <span
+      className={cn(
+        'grid min-w-0 flex-1 gap-x-2 gap-y-1.5 text-left',
+        heading
+          ? 'grid-cols-[minmax(0,1fr)_auto] items-start sm:grid-cols-[auto_minmax(0,1fr)_auto]'
+          : 'grid-cols-[auto_minmax(0,1fr)_auto] items-center sm:grid-cols-[auto_auto_minmax(0,1fr)_auto]',
+      )}
+    >
+      {heading ? null : <CornerDownRight className="size-4 text-faint" aria-hidden />}
+      <span className={cn('min-w-0 truncate text-[0.9375rem] font-bold text-bone sm:max-w-64', heading && 'mt-0.75')}>
+        <span data-slot="variant-heading">{heading ?? title}</span>
+        {heading && heading !== title ? <span className="sr-only">, {title}</span> : null}
+      </span>
+      <span
+        className={cn(
+          'flex min-h-[1.125rem] min-w-0 items-center gap-1.5 sm:col-span-1 sm:row-start-1',
+          heading ? 'col-span-2 col-start-1 row-start-2 sm:col-start-2 sm:mt-1.25' : 'col-span-2 col-start-2 row-start-2 sm:col-start-3',
+        )}
+      >
         {roster.locked ? <LockedChip /> : null}
         <RosterUpdateChips updates={updates} />
         {differences ? (
-          <RosterDifferenceChips differences={differences} setup={variantSetup(roster, faction, dispositionName)} />
+          heading ? (
+            <RosterDifferenceLine differences={differences} setup={variantSetup(roster, faction, dispositionName)} />
+          ) : (
+            <RosterDifferenceChips differences={differences} setup={variantSetup(roster, faction, dispositionName)} />
+          )
         ) : pointsLoading ? (
           <Skeleton className="h-4 w-40" aria-label="Loading changes from base" />
         ) : null}
@@ -331,7 +382,9 @@ export function RosterVariantSummary({
         problem={problem}
         compact
         showVisibility={showVisibility}
-        className="col-start-3 row-start-1 sm:col-start-4"
+        // A library variant row keeps to one line, so only its points' colour says it is over the limit.
+        detail={!heading}
+        className={heading ? 'col-start-2 row-start-1 sm:col-start-3' : 'col-start-3 row-start-1 sm:col-start-4'}
       />
     </span>
   )

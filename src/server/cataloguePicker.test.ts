@@ -4,6 +4,12 @@ import { calculateRosterPrice } from '../shared/pricing'
 import { pickerConstruction, pickerUnitsFor } from '../shared/pickerUnits'
 import { groupOfEntry, unitIdsIn, unitsIn } from '../shared/cataloguePicker'
 import { ability, bookOf, categories, offered, points, PTS, shelfOf, withCards } from './catalogue.fixtures'
+import { vsRosterData } from '../shared/vsDataLegality'
+import { vsCurrentOf } from '../shared/vsCurrent'
+import type { LoadedRules } from '../shared/rules'
+import { rosterSnapshot } from '../core/rosterSnapshot'
+import { rosterSnapshotOrNull } from '../core/commands'
+import { sealedEventAllowanceRefusal } from '../core/sealedEvent'
 
 describe('the shelf a datasheet is filed under', () => {
   const shelfOfTitan = (links: { id: string; targetId: string; name: string; primary?: boolean }[]) =>
@@ -497,6 +503,139 @@ describe('the picker', () => {
       'Plague Walker',
       'Tomb Stalker [Legends]',
     ])
+  })
+
+  describe('a faction page where VS Data places the book', () => {
+    const record = (name: string, data: Record<string, unknown>) => ({ name, data: { formatVersion: 2, ...data } })
+    const unit = (faction: string) => ({ faction, keywords: ['INFANTRY'], sizes: [1] })
+    const names: Record<string, string> = { walker: 'Plague Walker', sentinel: 'Tomb Sentinel', friend: 'Friend' }
+    const vsRoster = vsRosterData(
+      {
+        release: 'test',
+        rulesVersion: { edition: '11th', update: 'test' },
+        unavailable: [],
+        points: [],
+        definitions: {
+          faction: { host: record('Host', { allies: [{ units: ['other.friend'] }] }), other: record('Other', {}) },
+          detachment: { 'host.guard': record('Guard', { faction: 'host' }) },
+          unit: {
+            'host.walker': record('Plague Walker', unit('host')),
+            'host.sentinel': record('Tomb Sentinel', unit('host')),
+            'other.friend': record('Friend', unit('other')),
+          },
+        },
+      },
+      {
+        books: { cat: 'host' },
+        detachments: {},
+        units: { walker: 'host.walker', sentinel: 'host.sentinel', friend: 'other.friend' },
+        enhancements: {},
+      },
+      null,
+      (id) => names[id],
+    )
+    const shelf = shelfOf(
+      {
+        selectionEntries: [
+          { id: 'walker', name: 'Plague Walker', type: 'unit', costs: points(100), categoryLinks: categories('Faction: Test catalogue') },
+          { id: 'sentinel', name: 'Tomb Sentinel', type: 'unit', costs: points(120), categoryLinks: categories('Faction: Test catalogue') },
+        ],
+        catalogueLinks: [{ targetId: 'cat-1', importRootEntries: true }],
+      },
+      {
+        selectionEntries: [{ id: 'friend', name: 'Friend', type: 'unit', costs: points(30), categoryLinks: categories('Faction: Book 1') }],
+      },
+    )
+    shelf.factionContents.set('test-catalogue', withCards('Test catalogue', ['Plague Walkers']))
+    shelf.factionContents.set('book-1', withCards('Book 1', ['Friend']))
+    const page = () => unitsIn({ ...shelf, vsRoster }, 'cat', '', { factionCards: true }).map((listed) => listed.name)
+
+    it('leaves out an allied datasheet whose card is in the ally’s file', () => {
+      expect(page()).not.toContain('Friend')
+    })
+
+    it('lists a datasheet VS Data files under the book’s faction though no card prints it', () => {
+      expect(page()).toContain('Tomb Sentinel')
+    })
+  })
+
+  describe('a picker where VS Data marks a datasheet Legends', () => {
+    // The record and the catalogue's name disagree both ways, for Legends and for Crucible; a stray has no record at all,
+    // so its name still says what it is.
+    const entries = [
+      { id: 'old', name: 'Old Guard', type: 'unit' as const, costs: points(100) },
+      { id: 'new', name: 'New Guard [Legends]', type: 'unit' as const, costs: points(100) },
+      { id: 'champion', name: 'Champion', type: 'unit' as const, costs: points(100) },
+      { id: 'cousin', name: 'Cousin [Crucible]', type: 'unit' as const, costs: points(100) },
+      { id: 'stray', name: 'Stray [Legends]', type: 'unit' as const, costs: points(100) },
+    ]
+    const record = (name: string, data: Record<string, unknown>) => ({ name, data: { formatVersion: 2, ...data } })
+    const unit = (extra: Record<string, unknown> = {}) => ({ faction: 'host', keywords: ['INFANTRY'], sizes: [1], ...extra })
+    const vsRoster = vsRosterData(
+      {
+        release: 'test',
+        rulesVersion: { edition: '11th', update: 'test' },
+        unavailable: [],
+        points: [],
+        definitions: {
+          faction: { host: record('Host', {}) },
+          detachment: {},
+          unit: {
+            'host.old': record('Old Guard', unit({ legends: true })),
+            'host.new': record('New Guard', unit()),
+            'host.champion': record('Champion', unit({ crucible: true })),
+            'host.cousin': record('Cousin', unit()),
+          },
+        },
+      },
+      {
+        books: { cat: 'host' },
+        detachments: {},
+        units: { old: 'host.old', new: 'host.new', champion: 'host.champion', cousin: 'host.cousin' },
+        enhancements: {},
+      },
+      null,
+      // The catalogue's names, which say the frozen map's entries are datasheets.
+      (id) => entries.find((entry) => entry.id === id)?.name,
+    )
+    const book = bookOf({ selectionEntries: entries })
+    const units = (nonMatchedPlay: boolean) =>
+      unitsIn({ ...book, vsRoster, vs: vsCurrentOf(vsRoster, 'test') }, 'cat', '', { nonMatchedPlay })
+    const listed = (nonMatchedPlay: boolean) => units(nonMatchedPlay).map((found) => found.id)
+
+    it('reads Legends and Crucible from the record where VS Data places the datasheet, not its name', () => {
+      expect([listed(false).toSorted(), listed(true).toSorted()]).toEqual([
+        ['cousin', 'new'],
+        ['champion', 'cousin', 'new', 'old', 'stray'],
+      ])
+    })
+
+    it('refuses a sealed matched-play list a Crucible copy whose name says nothing, from its price to its seal', () => {
+      const loaded = { ...book, vsRoster, vs: vsCurrentOf(vsRoster, 'test') }
+      const rules = {
+        factionKeys: new Map(),
+        detachmentReferences: new Map(),
+        detachmentDetails: new Map(),
+      } as Partial<LoadedRules> as LoadedRules
+      const list = {
+        catalogueId: 'cat',
+        detachmentIds: [],
+        disposition: null,
+        limit: 2_000,
+        waivedRules: [],
+        picks: [{ entryId: 'champion' }],
+      }
+      const priced = calculateRosterPrice({ ...list, units: list.picks }, loaded, rules)!
+      const sealed = rosterSnapshotOrNull(JSON.stringify(rosterSnapshot({ id: 'list', name: 'Army', ...list }, priced, [])))!
+      expect(sealedEventAllowanceRefusal(sealed, [])).toBe(
+        'This event doesn’t allow Crucible datasheets, such as Champion. Remove them, then seal again.',
+      )
+    })
+
+    it('tells the builder’s and reference pages’ filters the kind the record gives', () => {
+      const kinds = Object.fromEntries(units(true).map((found) => [found.id, found.nonMatchedPlay ?? null]))
+      expect(kinds).toEqual({ old: 'legends', new: null, champion: 'crucible', cousin: null, stray: 'legends' })
+    })
   })
 
   it('lists the whole book when the faction has no cards', () => {

@@ -1,0 +1,548 @@
+import type { ReactNode } from 'react'
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
+import type { Datasheet } from '../../../../contracts/catalogue'
+import type { LoadoutChoice, LoadoutModel, LoadoutOption, SpreadUpdate, WeaponProfileData } from './loadoutModel'
+import { modelCount, weaponProfilesFor } from './loadoutModel'
+import { AbilityNotes, type OptionNote, optionAbilities, PoolStepper, WargearRow } from './LoadoutControls'
+import {
+  bare,
+  type CapLine,
+  type ChoiceBox,
+  type ChoiceGroup,
+  choiceCard,
+  type CountedRow,
+  listed,
+  moveTo,
+  oneAdded,
+  oneLess,
+  oneMore,
+  putBackSteps,
+  type Special,
+  type SquadLoadout,
+  squadLoadout,
+  type Standing,
+  stepsFor,
+  twinNotes,
+  wholeSquad,
+  wholeSquadDown,
+} from './loadoutChoices'
+
+const takesAll = () => true
+
+/**
+ * A VS Data card as its choices: each in a box headed by what it allows, the weapons the model starts with among its
+ * rows, so a press never needs to say what it takes away. The reasoning lives in `loadoutChoices.ts`.
+ */
+export function ChoiceCard({
+  model,
+  choices,
+  weapons,
+  abilities,
+  rules,
+  onChoose,
+  onSpread,
+  takesSpread = takesAll,
+  takesSteps = takesAll,
+  editable,
+  controlsDisabled = false,
+  optionNote,
+  named,
+}: {
+  model: LoadoutModel
+  choices: LoadoutChoice[]
+  weapons: WeaponProfileData[]
+  abilities: Datasheet['abilities']
+  rules: Datasheet['keywordRules']
+  onChoose: (key: string, optionId: string) => void
+  onSpread: (key: string, update: SpreadUpdate) => void
+  /** Whether the unit takes changes to its groups' counts, made in turn, so a press it would refuse is not offered. */
+  takesSpread?: (updates: readonly (readonly [string, SpreadUpdate])[]) => boolean
+  /** Whether the unit takes these answers, given in order, so a press it would refuse part of is not offered. */
+  takesSteps?: (steps: [string, string][]) => boolean
+  editable: boolean
+  controlsDisabled?: boolean
+  /** Something to say beside an option, as the simulator's odds for it. */
+  optionNote?: OptionNote
+  /** Whether the card names its kind of model and how many there are, which only a unit of several kinds needs. */
+  named: boolean
+}) {
+  const bodies = modelCount(model, choices)
+  const card = choiceCard(model, choices)
+  const twins = twinNotes(card)
+  const squad = squadLoadout(card, bodies, (option) => optionAbilities(option, abilities).length > 0)
+  const described = { weapons, abilities, rules }
+
+  /** Presses of `update` on groups, made in turn, where each group's counts change and the unit takes every change. */
+  const pressAll = (updates: readonly (readonly [LoadoutChoice, SpreadUpdate])[]) =>
+    !controlsDisabled &&
+    updates.every(([choice, update]) => update(Object.fromEntries(choice.options.map((candidate) => [candidate.id, candidate.count])))) &&
+    takesSpread(updates.map(([choice, update]) => [choice.key, update] as const))
+      ? () => {
+          for (const [choice, update] of updates) onSpread(choice.key, update)
+        }
+      : undefined
+
+  /** A press of `update` on a group, where its counts change and the unit takes the change. */
+  const press = (choice: LoadoutChoice, update: SpreadUpdate) => pressAll([[choice, update]])
+
+  /** Answers given in order, where the unit takes them all. */
+  const give = (steps: [string, string][]) =>
+    !controlsDisabled && steps.length && takesSteps(steps)
+      ? () => {
+          for (const [key, optionId] of steps) onChoose(key, optionId)
+        }
+      : undefined
+
+  const row = (group: ChoiceGroup, { option, mode }: CountedRow, lone: boolean, shared: readonly string[]) => {
+    const { choice } = group
+    const taken = option.count > 0
+    const add = mode === 'step' || mode === 'toggle' ? press(choice, oneMore(choice, option)) : undefined
+    const remove = mode === 'step' || mode === 'toggle' ? press(choice, oneLess(option)) : undefined
+    // Like a radio button, a taken answer does nothing when pressed again, unless nothing has to stand in its place.
+    const select =
+      mode === 'whole'
+        ? taken
+          ? undefined
+          : press(choice, wholeSquad(choice, option))
+        : mode === 'pick'
+          ? taken
+            ? choice.optional && !standsIn(group)
+              ? give([[choice.key, '']])
+              : undefined
+            : give(stepsFor(group, option.id, card))
+          : mode === 'toggle'
+            ? taken
+              ? remove
+              : add
+            : undefined
+    const twin = twins.get(`${choice.key}/${option.id}`)
+    const open = mode === 'step' || mode === 'toggle' ? add : select
+    const note = optionNote?.(choice.key, option.id)
+    return (
+      <WargearRow
+        key={`${choice.key}/${option.id}`}
+        name={option.name}
+        pieces={option.pieces}
+        split
+        skipAbilities={twin && !twin.rules ? [...shared, ...optionAbilities(option, abilities).map((ability) => ability.id)] : shared}
+        count={option.count}
+        points={option.points || undefined}
+        each={bodies > 1}
+        optional={lone || mode === 'toggle'}
+        muted={!taken && mode !== 'pick' && mode !== 'whole' && !add}
+        annotation={
+          twin ? (
+            <>
+              <span className="block font-rules text-2xs text-faint">{!taken && !open && twin.taken ? twin.taken : twin.form}</span>
+              {note}
+            </>
+          ) : (
+            note
+          )
+        }
+        onSelect={editable && mode !== 'step' ? select : undefined}
+        control={
+          mode === 'step' ? (
+            <PoolStepper
+              name={option.name}
+              count={option.count}
+              editable={editable}
+              disabled={controlsDisabled}
+              onAdd={add}
+              onRemove={remove}
+            />
+          ) : (
+            // One of several is marked round; wargear taken or not on its own is ticked in a square.
+            <TakenMark optional={lone || mode === 'toggle'} taken={taken} count={option.count} />
+          )
+        }
+        {...described}
+      />
+    )
+  }
+
+  // Whether a group's box holds the weapons it replaces, so putting its answer down means pressing one of them.
+  const standsIn = (group: ChoiceGroup) =>
+    card.some(
+      (entry) => entry.kind === 'box' && entry.box.standing.length > 0 && entry.box.groups.some(({ choice }) => choice === group.choice),
+    )
+
+  const standingRow = (standing: Standing, inBox: boolean, shared: readonly string[] = []) => {
+    const wholeAnswer = standing.answers.find(({ rows }) => rows.some((counted) => counted.mode === 'whole' && counted.option.count > 0))
+    // A lone model gives its weapon back by putting down what replaced it; a whole squad by putting its swap down.
+    const back = standing.count
+      ? undefined
+      : wholeAnswer
+        ? press(wholeAnswer.choice, wholeSquadDown(wholeAnswer.choice))
+        : bodies === 1
+          ? give(putBackSteps(standing))
+          : undefined
+    // Outside a box a weapon is carried until a set takes it, and only then is there anything to press.
+    const pressable =
+      (bodies === 1 || standing.answers.some(({ rows }) => rows.some((counted) => counted.mode === 'whole'))) && (inBox || !standing.count)
+    return (
+      <WargearRow
+        key={`held/${standing.name}`}
+        name={standing.name}
+        pieces={standing.pieces}
+        split
+        skipAbilities={shared}
+        count={standing.count}
+        highlightSelection={inBox}
+        onSelect={editable ? back : undefined}
+        control={
+          pressable ? (
+            <TakenMark optional={false} taken={standing.count > 0} count={standing.count} />
+          ) : (
+            <span className="chip readout" aria-label={`${standing.name} count`}>
+              {standing.of === null ? standing.count : `${standing.count} of ${standing.of}`}
+            </span>
+          )
+        }
+        {...described}
+      />
+    )
+  }
+
+  const box = ({ key, line, standing, groups: inside, replacedBy }: ChoiceBox) => {
+    const lone = key === 'optional'
+    const whole = inside.some(({ rows }) => rows.some((counted) => counted.mode === 'whole'))
+    // A rule several rows carry, as a Lieutenant's Storm Shield, is said once under them rather than under each.
+    const answers = [...standing, ...inside.flatMap(({ rows }) => rows.map(({ option }) => option))]
+    const found = answers.flatMap((one) => optionAbilities(one, abilities))
+    const shared = found.filter((ability, at) => found.findIndex((other) => other.id === ability.id) !== at)
+    const sharedIds = [...new Set(shared.map((ability) => ability.id))]
+    return (
+      <OneOf
+        key={key}
+        id={key}
+        header={
+          <>
+            <Cap line={line} tag={whole ? 'Whole squad' : undefined} />
+            {replacedBy.length ? <p className="px-0.5 font-rules text-2xs text-faint">Replaced by {replacedBy.join(', ')}</p> : null}
+          </>
+        }
+      >
+        {standing.map((one) => standingRow(one, true, sharedIds))}
+        {inside.flatMap((group) => [
+          ...group.rows.filter((counted) => !counts(counted)).map((counted) => row(group, counted, lone, sharedIds)),
+          ...(group.line ? [<li key={`${group.choice.key}/line`}>{<Cap line={group.line} />}</li>] : []),
+          ...group.rows.filter(counts).map((counted) => row(group, counted, lone, sharedIds)),
+        ])}
+        {sharedIds.length ? (
+          <li key="abilities" className="space-y-2 rounded-lg border border-edge px-2.5 pb-2">
+            <AbilityNotes matching={sharedIds.map((id) => shared.find((ability) => ability.id === id)!)} rules={rules} />
+          </li>
+        ) : null}
+      </OneOf>
+    )
+  }
+
+  const pieces = (option: Pick<LoadoutOption, 'name' | 'pieces'>) => option.pieces ?? option.name.split(' and ')
+  const armed = (piece: string) => weaponProfilesFor({ name: piece }, weapons).length > 0
+
+  /** The squad's weapon swap model by model: those keeping the weapon, then each group holding another. */
+  const squadWeapons = ({ key, swap, weapon, weapons: offered, header }: SquadLoadout) => {
+    const { choice } = swap
+    const adds = offered.map(({ option }) => ({ option, take: press(choice, oneMore(choice, option)) }))
+    return (
+      <OneOf key={key} id={key} header={<Cap line={header} />}>
+        <WargearRow key="kept" name={weapon.name} count={weapon.count} highlightSelection={false} {...described} />
+        {offered
+          .filter(({ option }) => option.count > 0)
+          .map(({ option }) => (
+            <WargearRow
+              key={option.id}
+              name={option.name}
+              pieces={option.pieces}
+              split
+              count={option.count}
+              points={option.points || undefined}
+              each
+              title={
+                <WeaponPick
+                  label={`${option.name} swap`}
+                  value={option.id}
+                  disabled={!editable || controlsDisabled}
+                  items={offered.map(({ option: candidate }) => ({
+                    option: candidate,
+                    take: candidate.id === option.id ? undefined : press(choice, moveTo(option.id, candidate.id)),
+                  }))}
+                />
+              }
+              control={
+                <PoolStepper
+                  name={option.name}
+                  count={option.count}
+                  editable={editable}
+                  disabled={controlsDisabled}
+                  onAdd={press(choice, oneMore(choice, option))}
+                  onRemove={press(choice, oneLess(option))}
+                />
+              }
+              {...described}
+            />
+          ))}
+        {editable ? (
+          <li key="add">
+            <WeaponPick
+              label={`Swap a ${weapon.name}`}
+              placeholder={`+ Swap a ${weapon.name}`}
+              value={null}
+              disabled={controlsDisabled || !adds.some(({ take }) => take)}
+              items={adds}
+            />
+          </li>
+        ) : null}
+      </OneOf>
+    )
+  }
+
+  /**
+   * A specialist's row: what it holds beyond weapons, and whether it keeps the squad's weapon. `label` names the place of
+   * the choices offering it, where its box names none.
+   */
+  const specialRow = (special: Special, weapon: string, label: string | undefined) => {
+    const { option, swap, addOn, form, most } = special
+    const own = (group: ChoiceGroup) => group.rows.find((counted) => counted.option.id === option.id)!.option
+    const held = form === 'swap' ? swap : form === 'addOn' ? addOn : undefined
+    const count = held ? own(held).count : 0
+    // Taking a specialist offered both ways gives it the add-on, which keeps the weapon as well.
+    const offered = addOn ?? swap!
+    const toggle = held ? press(held.choice, oneLess(own(held))) : press(offered.choice, oneMore(offered.choice, own(offered)))
+    const other = form === 'swap' ? addOn : form === 'addOn' ? swap : undefined
+    const switchForm =
+      held && other
+        ? pressAll([
+            [held.choice, oneLess(own(held))],
+            [other.choice, oneAdded(option.id)],
+          ])
+        : undefined
+    const gear = pieces(option).filter((piece) => !armed(piece))
+    const both = Boolean(swap && addOn)
+    // A specialist with nothing but its weapon is titled by that weapon, so its note need not name it again.
+    const arms = gear.length ? listed(pieces(option).filter(armed)) : ''
+    const swapped = `${arms ? `${arms} in place` : 'In place'} of ${weapon}`
+    const note = both
+      ? form === 'swap'
+        ? swapped
+        : form === 'addOn'
+          ? arms
+          : `${arms ? `${arms}, with` : 'With'} or without ${weapon}`
+      : swap
+        ? swapped
+        : `Keeps ${weapon}${arms ? `, with ${arms}` : ''}`
+    return (
+      <WargearRow
+        key={option.id}
+        name={option.name}
+        pieces={option.pieces}
+        title={<span>{gear.length ? listed(gear) : option.name}</span>}
+        count={count}
+        points={own(held ?? offered).points || undefined}
+        each
+        optional
+        muted={!held && !toggle}
+        annotation={
+          <>
+            {note || label ? (
+              <span className="block font-rules text-2xs text-faint">
+                {label ? <span className="font-semibold text-bone">{label}</span> : null}
+                {label && note ? ' · ' : null}
+                {note}
+              </span>
+            ) : null}
+            {both && held ? (
+              // `relative` holds the hidden checkbox inside the scrolled panel: positioned against the scroll area's
+              // clipped root instead, focusing it scrolls that root and hides the whole loadout.
+              <label className="relative mt-1 flex w-fit cursor-pointer items-center gap-1.5 text-xs text-bone has-disabled:cursor-default has-disabled:text-dim has-focus-visible:outline-2 has-focus-visible:outline-primary">
+                <input
+                  type="checkbox"
+                  className="sr-only"
+                  checked={form === 'addOn'}
+                  disabled={!editable || !switchForm}
+                  onChange={switchForm}
+                />
+                <TakenMark optional taken={form === 'addOn'} count={1} />
+                Keeps {weapon}
+              </label>
+            ) : null}
+          </>
+        }
+        onSelect={editable && most <= 1 ? toggle : undefined}
+        control={
+          most > 1 ? (
+            <PoolStepper
+              name={option.name}
+              count={count}
+              editable={editable}
+              disabled={controlsDisabled}
+              onAdd={press(offered.choice, oneMore(offered.choice, own(offered)))}
+              onRemove={held ? press(held.choice, oneLess(own(held))) : undefined}
+            />
+          ) : (
+            <TakenMark optional taken={Boolean(held)} count={1} />
+          )
+        }
+        {...described}
+      />
+    )
+  }
+
+  const specialists = ({ key, specials, weapon, specialsLabel }: SquadLoadout) => (
+    <OneOf
+      key={`${key}/specialists`}
+      id={`${key}/specialists`}
+      header={<Cap line={{ ...bare('Specialists, one model each'), ...(specialsLabel ? { label: specialsLabel } : {}) }} />}
+    >
+      {specials.map((special) => specialRow(special, weapon.name, specialsLabel ? undefined : special.label))}
+    </OneOf>
+  )
+
+  return (
+    <section>
+      {named ? (
+        <p className="eyebrow mb-2 flex items-center justify-between gap-2 text-bone">
+          <span className="min-w-0">{model.name}</span>
+          <span className="readout normal-case text-dim" aria-label={`${model.name} models`}>
+            {bodies}
+          </span>
+        </p>
+      ) : null}
+      <ul className="space-y-3">
+        {card.map((entry) =>
+          entry.kind === 'box' ? (
+            squad && entry.box.key === squad.key ? (
+              [squadWeapons(squad), specialists(squad)]
+            ) : squad?.addOns.includes(entry.box.key) ? null : (
+              box(entry.box)
+            )
+          ) : entry.kind === 'standing' ? (
+            standingRow(entry.standing, false)
+          ) : (
+            <WargearRow
+              key={`carried/${entry.name}`}
+              name={entry.name}
+              count={entry.count}
+              // A weapon nothing replaces is carried, not chosen, so it is not drawn as a selection.
+              highlightSelection={false}
+              {...described}
+            />
+          ),
+        )}
+      </ul>
+    </section>
+  )
+}
+
+const counts = ({ mode }: CountedRow) => mode === 'step' || mode === 'toggle'
+
+/** One choice: the line saying what it allows, then its rows. */
+function OneOf({ id, header, children }: { id: string; header: ReactNode; children: ReactNode }) {
+  return (
+    <li className="space-y-1 rounded-xl border border-edge p-1.5" data-one-of={id}>
+      {header}
+      <ul className="space-y-1.5">{children}</ul>
+    </li>
+  )
+}
+
+/** Taken or not: round for one of several, square for wargear taken on its own. */
+function TakenMark({ optional, taken, count }: { optional: boolean; taken: boolean; count: number }) {
+  return (
+    <span className="flex shrink-0 items-center gap-1.5">
+      {count > 1 ? <span className="readout text-xs text-parchment">{count}×</span> : null}
+      <span
+        aria-hidden
+        className={`flex size-4 items-center justify-center border-[1.5px] text-[10px] leading-none ${optional ? 'rounded-sm' : 'rounded-full'} ${
+          taken ? `border-parchment bg-parchment text-panel` : 'border-faint'
+        }`}
+      >
+        {taken ? '✓' : ''}
+      </span>
+    </span>
+  )
+}
+
+/** What a choice allows, a meter of what is taken where it has a limit, and what to remove once it is exceeded. */
+function Cap({ line, tag }: { line: CapLine; tag?: string }) {
+  const over = line.taken > line.of
+  const full = line.taken === line.of && line.of > 0
+  // A full cap needs no words: the meter reads it and the rows it closes are disabled. Over it, as after a smaller size, it does.
+  const note = over ? `${line.taken - line.of} over the limit: remove ${line.taken - line.of}.` : null
+  return (
+    <div className="space-y-0.5 px-0.5 font-rules text-xs" data-cap>
+      <span className="flex items-center justify-between gap-2">
+        <span className={`flex min-w-0 flex-wrap items-center gap-2 ${over ? 'text-destructive' : 'text-dim'}`}>
+          {line.label ? (
+            <span>
+              <span className="font-semibold text-bone">{line.label}</span>
+              {line.text ? ` · ${line.text}` : null}
+            </span>
+          ) : (
+            line.text
+          )}
+          {tag ? <span className="rounded-sm border border-runner px-1.5 text-2xs font-medium">{tag}</span> : null}
+        </span>
+        {line.bare ? null : (
+          <span className={`readout flex shrink-0 items-center gap-1 ${over ? 'text-destructive' : full ? 'text-bone' : 'text-dim'}`}>
+            {line.of <= 6
+              ? Array.from({ length: line.of }, (_, at) => (
+                  <span
+                    key={at}
+                    aria-hidden
+                    className={`h-[3px] w-3.5 rounded-full ${at < line.taken ? (over ? 'bg-destructive' : 'bg-bone') : 'bg-runner'}`}
+                  />
+                ))
+              : null}
+            <span>
+              {line.taken} of {line.of}
+            </span>
+          </span>
+        )}
+      </span>
+      {note ? <span className={`block text-2xs ${over ? 'text-destructive' : 'text-dim'}`}>{note}</span> : null}
+    </div>
+  )
+}
+
+/** A choice among weapons from a list, each taken by its press where the unit allows it. */
+function WeaponPick({
+  label,
+  placeholder,
+  value,
+  disabled,
+  items,
+}: {
+  label: string
+  placeholder?: string
+  value: string | null
+  disabled: boolean
+  items: readonly { option: LoadoutOption; take: (() => void) | undefined }[]
+}) {
+  return (
+    <Select
+      items={items.map(({ option }) => ({ value: option.id, label: option.name }))}
+      value={value}
+      disabled={disabled}
+      onValueChange={(chosen) => items.find(({ option }) => option.id === chosen)?.take?.()}
+    >
+      <SelectTrigger
+        aria-label={label}
+        className={`h-8 min-w-0 rounded-md border-runner bg-panel text-sm font-semibold text-bone ${
+          placeholder ? 'w-full justify-center border-dashed font-normal text-dim' : 'w-fit max-w-full'
+        }`}
+      >
+        <SelectValue placeholder={placeholder} />
+      </SelectTrigger>
+      <SelectContent align="start" alignItemWithTrigger={false} className="min-w-56">
+        {items.map(({ option, take }) => (
+          <SelectItem key={option.id} value={option.id} disabled={option.id !== value && !take}>
+            {option.name}
+            {option.id !== value && !take ? <span className="ml-auto shrink-0 font-rules text-2xs">At its limit</span> : null}
+          </SelectItem>
+        ))}
+      </SelectContent>
+    </Select>
+  )
+}

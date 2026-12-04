@@ -64,6 +64,23 @@ describe('battle roster snapshot', () => {
     }
   })
 
+  it('names a retired army’s faction without linking to its rules version’s pages, which are gone', async () => {
+    const roster = {
+      name: 'Retired',
+      text: 'Plague Marines',
+      built: built({ catalogueId: FROZEN_RULES.faction.id }),
+      frozenRules: FROZEN_RULES,
+    }
+    const routeTree = createRootRoute({ component: () => createElement(BattleRosterSnapshot, { roster }) })
+    const router = createRouter({ routeTree, history: createMemoryHistory({ initialEntries: ['/'] }) })
+    await router.load()
+    const markup = renderToStaticMarkup(
+      createElement(QueryClientProvider, { client: new QueryClient() }, createElement(RouterProvider, { router })),
+    )
+
+    expect([markup.includes('Death Guard'), markup.includes('href="/factions')]).toEqual([true, false])
+  })
+
   it('shows a text-only roster without a faction loader', () => {
     const queryClient = new QueryClient()
     const markup = renderToStaticMarkup(
@@ -78,6 +95,20 @@ describe('battle roster snapshot', () => {
     expect(markup).not.toContain('Loading faction')
   })
 })
+
+const FROZEN_RULES: NonNullable<Roster['frozenRules']> = {
+  faction: {
+    id: 'retired~death-guard',
+    slug: 'retired~death-guard',
+    name: 'Death Guard',
+    displayName: 'Death Guard',
+    icon: null,
+    detachments: [{ id: 'd1', slug: 'shamblerot-vectorium', name: 'Shamblerot Vectorium', points: null, dispositions: [] }],
+  },
+  stratagems: [],
+  keywordRules: [],
+  dataslate: null,
+}
 
 describe('which reading a fielded roster gets', () => {
   it('reads a list fielded from a saved roster at the total it was fielded with', () => {
@@ -101,6 +132,12 @@ describe('which reading a fielded roster gets', () => {
         detachments: [{ name: 'Shamblerot Vectorium', points: null, id: undefined }],
       },
     })
+  })
+
+  it('reads an army whose rules version retired as text, since its catalogue is gone', () => {
+    const reading = rosterReading({ name: 'Retired', text: 'Plague Marines', built: built(), frozenRules: FROZEN_RULES })
+
+    expect(reading).toEqual({ kind: 'text' })
   })
 
   it('reads a list whose frozen units name no shelf as text', () => {

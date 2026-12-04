@@ -12,8 +12,11 @@ export type TextRoster = {
   defaultLoadouts?: boolean
   /** The official app's data version the export was made from, as its footer's "Data Version: v995". */
   dataVersion?: number
-  /** Whose names the list spells its wargear in: the official app's, as a list dated by its data version or Praetorium's does, else unknown. */
-  spelling?: 'app'
+  /**
+   * Whose names the list spells its wargear in: the official app's, as a list dated by its data version or Praetorium's
+   * does; BSData's, as NewRecruit's does; else unknown.
+   */
+  spelling?: 'app' | 'newrecruit'
   unread?: string[]
   units: TextRosterUnit[]
 }
@@ -25,6 +28,8 @@ export type TextRosterUnit = {
   leading: string | null
   leader?: string | null
   models?: number | null
+  /** The points the list prints for the unit. */
+  points?: number
   /** The list prints no size, which means the datasheet's own rather than one read from its wargear. */
   defaultSize?: boolean
   entry?: number
@@ -94,6 +99,43 @@ export const WTC_SECTION =
  * can be a unit, as ". 10x Necron Warriors (110 pts)".
  */
 export const strayBullet = (line: string) => line.replace(/^(\s*)(?:\*\s*|[.·]\s+)(?=[^:*]+:\s*\S)/, '$1• ')
+
+/**
+ * The model line each line of the official app's unit layout sits under, read in order over `raw`, the lines as printed.
+ * A model's wargear sits under its line on "◦" or more deeply indented bullets, with further pieces on unbulleted lines;
+ * without nesting, as in a paste that lost its indentation, a counted bullet over another heads a model.
+ */
+export function modelNesting(raw: readonly string[]) {
+  const nesting = raw.some((line) => /^\s*◦|^\s+•/.test(line))
+  const indentOf = (at: number) => raw[at]!.search(/\S/)
+  const headsModel = (at: number) => {
+    const after = raw.findIndex((line, index) => index > at && line.trim())
+    const following = raw[after]?.trim() ?? ''
+    if (following.startsWith('◦')) return true
+    if (!following.startsWith('•')) return false
+    return nesting ? indentOf(after) > indentOf(at) : /^•\s*\d+x?\s/.test(following)
+  }
+  let modelLine: { name: string; indent: number } | undefined
+  let model: string | undefined
+  return {
+    /** A new unit starts. */
+    unit: () => {
+      modelLine = model = undefined
+    },
+    /** The model line `at` sits under, for a line naming `name`, after a count when `counted`. */
+    modelAt: (at: number, name: string, counted: boolean) => {
+      const line = raw[at]!.trim()
+      if (line.startsWith('•')) {
+        if (counted && headsModel(at)) {
+          modelLine = { name, indent: indentOf(at) }
+          model = undefined
+        } else if (nesting && (!modelLine || indentOf(at) <= modelLine.indent)) modelLine = model = undefined
+        else model = modelLine?.name
+      } else if (line.startsWith('◦')) model = modelLine?.name
+      return model
+    },
+  }
+}
 
 /**
  * The pieces a model's wargear line lists, split at each comma and at each "and" that starts a new, capitalised piece,

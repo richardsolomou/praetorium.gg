@@ -1,16 +1,17 @@
 import { useQuery } from '@tanstack/react-query'
 import { Link } from '@tanstack/react-router'
-import { Crosshair, Flag, Footprints, Shield, TriangleAlert, type LucideIcon } from 'lucide-react'
+import { Bot, Crosshair, Flag, Footprints, Gauge as GaugeIcon, GitBranch, Globe, LoaderCircle, Shield } from 'lucide-react'
+import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
-import { Dialog, DialogBody, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '../../components/Dialog'
+import { buttonClass } from '../../components/buttonClass'
+import { Dialog, DialogBody, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '../../components/Dialog'
+import { PageState } from '../../components/PageState'
 import { Problem } from '../../components/Problem'
-import { countBy } from '../../../core/collections'
-import type { RosterPick } from '../../../core/roster'
-import type { Grade, GradeCategory, GradeRow, RosterGrades, TournamentComparison } from '../../../core/rosterGrades'
-import { formatList, percentLabel } from '../../text'
-import { rosterGradesQuery, sharedRosterQuery } from '../../queries'
-import { claimInput, type GuestDraft } from './guestDraft'
-import { positionedPicks } from './rosterPicks'
+import { gradeOf, type Grade } from '../../../core/rosterGrades'
+import { sharedRosterQuery } from '../../queries'
+import type { GuestDraft } from './guestDraft'
+import { AssessmentStatus, RosterAssessment } from './RosterAssessment'
+import type { AssessmentTarget, RosterReview } from '../../../contracts/rosterAssessment'
 
 /**
  * Colour and line form both carry the grade, solid for A and B and dashed for C and D, so it reads without colour
@@ -23,157 +24,200 @@ const GRADE_TONE: Record<Grade, { text: string; border: string; stroke: string; 
   D: { text: 'text-rust', border: 'border-dashed border-rust', stroke: 'stroke-rust', dashed: true },
 }
 
-/** What each category is about, at a glance; the grade, not the icon, carries the colour. */
-const CATEGORY_ICON: Record<string, LucideIcon> = { control: Flag, mobility: Footprints, damage: Crosshair, durability: Shield }
+const CATEGORIES = [
+  { key: 'control', label: 'Board control', icon: Flag, area: 'md:[grid-area:control]' },
+  { key: 'mobility', label: 'Mobility', icon: Footprints, area: 'md:[grid-area:mobility]' },
+  { key: 'damage', label: 'Damage', icon: Crosshair, area: 'md:[grid-area:damage]' },
+  { key: 'durability', label: 'Durability', icon: Shield, area: 'md:[grid-area:durability]' },
+  { key: 'resilience', label: 'Plan resilience', icon: GitBranch, area: 'md:[grid-area:resilience]' },
+] as const
 
-/** Where each category sits in the two desktop columns; written out whole so Tailwind finds the classes. */
-const CATEGORY_AREA: Record<string, string> = {
-  control: 'md:[grid-area:control]',
-  mobility: 'md:[grid-area:mobility]',
-  damage: 'md:[grid-area:damage]',
-  durability: 'md:[grid-area:durability]',
-}
+/** Sharing the owner's private roster publicly, offered where built-in grades need it. */
+export type MakePublic = { start: () => void; pending: boolean; error?: unknown }
 
-/** What the roster can do on the table, scored the way Lighthouse scores a page; it asks the server only while open. */
 export function RosterGradesDialog({
   open,
   onClose,
-  name,
-  setup,
-  picks,
+  loading = false,
   failed = false,
+  assessment,
+  assessmentReady = true,
+  makePublic,
 }: {
   open: boolean
   onClose: () => void
-  name: string
-  setup: Parameters<typeof rosterGradesQuery>[0]
-  picks: readonly RosterPick[]
-  /** The list itself could not be loaded, so there is nothing to grade. */
+  loading?: boolean
   failed?: boolean
+  assessment?: AssessmentTarget
+  assessmentReady?: boolean
+  makePublic?: MakePublic
 }) {
-  const grades = useQuery(rosterGradesQuery(setup, picks, open))
   return (
     <Dialog open={open} onOpenChange={(next) => !next && onClose()}>
       <DialogContent size="md">
         <DialogHeader>
           <DialogTitle>Roster grades</DialogTitle>
-          <DialogDescription>
-            What {name || 'this roster'} can do on the table, scored against tournament lists of the same size and centred on your
-            faction's. Scores describe the list, not your odds of winning.
-          </DialogDescription>
         </DialogHeader>
         <DialogBody className="gap-5">
-          {grades.data ? (
+          {loading ? (
             <>
-              <Scores grades={grades.data} />
-              <Gaps grades={grades.data} />
-              {grades.data.tournament ? <Tournament comparison={grades.data.tournament} /> : null}
-              {/* Damage has the most measures, so it takes the right column alone beside the other three; the last row
-                  takes the slack so the left ones stay together. */}
-              <div className="grid gap-5 md:grid-cols-2 md:grid-rows-[auto_auto_1fr] md:items-start md:[grid-template-areas:'control_damage'_'mobility_damage'_'durability_damage']">
-                {grades.data.categories.map((category) => (
-                  <Category key={category.key} category={category} />
-                ))}
-              </div>
+              <AssessmentStatus>Loading this roster…</AssessmentStatus>
+              <AssessmentLoading />
             </>
-          ) : grades.isError || failed ? (
-            <Problem>Grades could not be worked out right now. They need a connection to Praetorium; try again in a moment.</Problem>
+          ) : failed ? (
+            <Problem>Could not load this roster for assessment.</Problem>
+          ) : assessment ? (
+            <RosterAssessment source={assessment} ready={open && assessmentReady}>
+              {(review, waiting) => (review ? <AssessmentResults review={review} /> : waiting ? <AssessmentLoading /> : null)}
+            </RosterAssessment>
           ) : (
-            <output className="grid gap-5" aria-label="Grading this roster">
-              <span className="sr-only">Grading this roster…</span>
-              <Skeleton className="h-40 rounded-xl" />
-              <div className="grid gap-5 md:grid-cols-2">
-                {[0, 1, 2, 3].map((key) => (
-                  <Skeleton key={key} className="h-48 rounded-xl" />
-                ))}
-              </div>
-            </output>
+            <PageState
+              headingLevel={2}
+              icon={GaugeIcon}
+              title={makePublic ? 'Make this roster public to grade it?' : 'No built-in grades for this roster'}
+              explanation={
+                makePublic
+                  ? 'Built-in AI grades cover public and unlisted rosters and tournament examples. A public roster is listed on your profile, and anyone can open and copy it.'
+                  : 'Built-in AI grades cover public and unlisted rosters and tournament examples. Your own assistant can grade any roster you can open.'
+              }
+              action={
+                <div className="grid justify-items-center gap-3">
+                  <div className="flex flex-wrap justify-center gap-3">
+                    {makePublic ? (
+                      <Button disabled={makePublic.pending} onClick={makePublic.start}>
+                        {makePublic.pending ? <LoaderCircle className="animate-spin" /> : <Globe />}
+                        Make public and grade
+                      </Button>
+                    ) : null}
+                    <Link
+                      to="/docs/$docId"
+                      params={{ docId: 'connect-an-assistant' }}
+                      className={buttonClass({ variant: 'outline' })}
+                      onClick={onClose}
+                    >
+                      <Bot /> Use your own assistant
+                    </Link>
+                  </div>
+                  {makePublic?.error ? <Problem error={makePublic.error} /> : null}
+                </div>
+              }
+            />
           )}
         </DialogBody>
         <DialogFooter className="border-t border-edge bg-sunken px-4 py-3 text-xs text-dim sm:justify-start">
-          <p>
-            Each unit fights at full strength with its saved wargear and passive rules. Nearby units’ auras, returning models and stratagems
-            are not included. Unit generation is listed separately without a score.{' '}
-            <Link
-              to="/docs/$docId"
-              params={{ docId: 'roster-grades' }}
-              className="text-info underline-offset-4 hover:underline"
-              onClick={onClose}
-            >
-              How scores work
-            </Link>
-          </p>
+          <Link
+            to="/docs/$docId"
+            params={{ docId: 'roster-grades' }}
+            className="text-info underline-offset-4 hover:underline"
+            onClick={onClose}
+          >
+            How scores work
+          </Link>
         </DialogFooter>
       </DialogContent>
     </Dialog>
   )
 }
 
-/** A library roster's grades, loading the whole list first; a visitor's list is already on the device. */
 export function SavedRosterGradesDialog({
   id,
   guest,
-  name,
   onClose,
+  makePublic,
 }: {
   id: string
   guest: GuestDraft | null
-  name: string
   onClose: () => void
+  /** The owner's way to share the roster publicly; offered only while it is private. */
+  makePublic?: MakePublic
 }) {
   const saved = useQuery({ ...sharedRosterQuery(id), enabled: !guest })
-  const roster = guest ? claimInput(guest) : saved.data
-  const picks = roster ? positionedPicks(roster.picks.map((pick, key) => ({ ...pick, key }))) : []
   return (
     <RosterGradesDialog
       open
       onClose={onClose}
-      name={name}
-      setup={roster ?? { catalogueId: '', detachmentIds: [], disposition: null, limit: 0 }}
-      picks={picks}
+      loading={!guest && saved.isPending}
       failed={!guest && (saved.isError || saved.data === null)}
+      assessment={!guest && saved.data && saved.data.visibility !== 'private' ? { source: 'public', id, roster: saved.data } : undefined}
+      makePublic={saved.data?.visibility === 'private' ? makePublic : undefined}
     />
   )
 }
 
-/** The overall score beside each category's, then one line on what the list does best and worst. */
-function Scores({ grades }: { grades: RosterGrades }) {
-  const rows = grades.categories.flatMap((category) => category.rows)
-  const strongest = rows.filter((row) => row.grade === 'A').map((row) => row.label.toLowerCase())
-  const lowest = rows.reduce<Grade | null>((worst, row) => (row.grade && (!worst || row.grade > worst) ? row.grade : worst), null)
-  const thinnest = lowest === 'C' || lowest === 'D' ? rows.filter((row) => row.grade === lowest).map((row) => row.label.toLowerCase()) : []
+function AssessmentLoading() {
   return (
-    <section aria-label="Scores" className="grid gap-4 border-b border-edge pb-4">
-      <div className="grid items-center gap-4 sm:grid-cols-[auto_1fr] sm:gap-6">
-        <div className="grid justify-items-center gap-1.5">
-          <Gauge score={grades.score} grade={grades.grade} large />
-          <span className="grid justify-items-center text-center">
-            <span className="text-sm font-semibold text-bone">Overall</span>
-            <span className="text-xs text-dim">
-              {grades.comparedWith ? `Centred on ${grades.comparedWith} lists` : 'Among all factions'}
-            </span>
-          </span>
-        </div>
-        <ol aria-label="Categories" className="grid grid-cols-4 items-start gap-2">
-          {grades.categories.map((category) => (
-            <li key={category.key} className="grid content-start justify-items-center gap-1.5 text-center">
-              <Gauge score={category.score} grade={category.grade} />
-              <CategoryLabel category={category} className="text-xs leading-tight text-dim" icon="hidden" />
-            </li>
-          ))}
-        </ol>
+    <div className="grid gap-5" aria-hidden>
+      <Skeleton className="h-40 rounded-xl" />
+      <div className="grid gap-5 md:grid-cols-2">
+        {CATEGORIES.map(({ key }) => (
+          <Skeleton key={key} className="h-48 rounded-xl" />
+        ))}
       </div>
-      <p className="border-t border-edge pt-3 text-sm text-dim">
-        <span className="font-semibold text-bone">Strongest at</span>{' '}
-        {strongest.length ? `${formatList(strongest)}.` : 'nothing yet: no measure reaches an A.'}
-        {thinnest.length ? (
-          <>
-            {' '}
-            <span className="font-semibold text-bone">Thinnest at</span> {formatList(thinnest)}.
-          </>
-        ) : null}
-      </p>
-    </section>
+    </div>
+  )
+}
+
+function AssessmentResults({ review }: { review: RosterReview }) {
+  return (
+    <>
+      <section aria-label="Scores" className="grid gap-4 border-b border-edge pb-4">
+        <div className="grid items-center gap-4 sm:grid-cols-[auto_1fr] sm:gap-6">
+          <div className="grid justify-items-center gap-1.5">
+            <Gauge score={review.overall} grade={gradeOf(review.overall)} large />
+            <span className="grid justify-items-center text-center">
+              <span className="text-sm font-semibold text-bone">Overall</span>
+              <span className="text-xs text-dim">Game plan · AI</span>
+            </span>
+          </div>
+          <ol aria-label="Categories" className="grid grid-cols-3 items-start gap-2 min-[480px]:grid-cols-5">
+            {CATEGORIES.map(({ key, label }) => {
+              const { score } = review.categories[key]
+              return (
+                <li key={key} className="grid content-start justify-items-center gap-1.5 text-center">
+                  <Gauge score={score} grade={gradeOf(score)} />
+                  <span className="text-xs leading-tight text-dim">{label}</span>
+                </li>
+              )
+            })}
+          </ol>
+        </div>
+        <div className="grid gap-3 border-t border-edge pt-3 text-sm">
+          <p className="text-dim">{review.plan}</p>
+          {review.improvement ? (
+            <section className="grid gap-1" aria-label="What to work on">
+              <h3 className="font-semibold text-bone">What to work on</h3>
+              <p className="text-dim">{review.improvement}</p>
+            </section>
+          ) : null}
+        </div>
+      </section>
+      <div className="grid gap-5 md:grid-cols-2 md:grid-rows-[auto_auto_1fr] md:items-start md:[grid-template-areas:'control_damage'_'mobility_resilience'_'durability_resilience']">
+        {CATEGORIES.map(({ key, label, icon: Icon, area }) => {
+          const { score, insight, measures } = review.categories[key]
+          const grade = gradeOf(score)
+          return (
+            <section key={key} aria-label={label} className={`grid gap-2 ${area}`}>
+              <h3 className="flex items-baseline justify-between gap-3">
+                <span className="rubric inline-flex items-center gap-1.5">
+                  <Icon className="size-3.5 shrink-0 text-faint" aria-hidden />
+                  {label}
+                </span>
+                <span className={`figure text-sm ${grade ? GRADE_TONE[grade].text : 'text-faint'}`}>
+                  {score ?? '–'}
+                  <span className="text-faint">/100</span>
+                </span>
+              </h3>
+              <p className="text-sm text-bone">{insight}</p>
+              <ul className="divide-y divide-edge border-y border-edge">
+                {measures.map((row) => (
+                  <Measure key={row.label} row={row} />
+                ))}
+              </ul>
+            </section>
+          )
+        })}
+      </div>
+    </>
   )
 }
 
@@ -216,80 +260,17 @@ function dashedArc(score: number) {
   return `${Array.from({ length: count }, () => `${(step * 0.6).toFixed(2)} ${(step * 0.4).toFixed(2)}`).join(' ')} 0 100`
 }
 
-function Gaps({ grades }: { grades: RosterGrades }) {
-  if (grades.missing.length)
-    return (
-      <section aria-label="Gaps" className="grid gap-1.5 rounded-xl border border-discarded/40 bg-discarded/5 px-3 py-2.5">
-        <h3 className="flex items-center gap-1.5 text-sm font-semibold text-discarded">
-          <TriangleAlert className="size-4 shrink-0" aria-hidden />
-          Worth knowing
-        </h3>
-        <p className="text-sm text-bone">
-          Nothing in this list can take half the wounds of {new Intl.ListFormat('en-GB', { type: 'disjunction' }).format(grades.missing)} on
-          its own, something nearly every tournament list this size can do.
-        </p>
-      </section>
-    )
-  const damage = grades.categories.find((category) => category.key === 'damage')?.rows ?? []
-  if (damage.every((row) => row.grade && !row.notCalculated?.length))
-    return <p className="text-sm text-achieved">No common damage gaps found. Check the individual measures for weaker matchups.</p>
-  return null
-}
-
-/** The list beside its faction's winning lists: how much of it is in their staples, and the staples it leaves out. */
-function Tournament({ comparison }: { comparison: TournamentComparison }) {
+function Measure({ row }: { row: RosterReview['categories']['control']['measures'][number] }) {
+  const grade = gradeOf(row.score)
   return (
-    <section aria-label="Winning lists" className="grid gap-1.5 border-y border-edge py-3">
-      <h3 className="rubric">Beside winning lists</h3>
-      <p className="text-sm text-dim">
-        <span className="figure text-bone">{percentLabel(comparison.stapleShare)}</span> of your points are in units that at least 3 in 10
-        of this army’s {comparison.lists} winning tournament lists field.
-        {comparison.leftOut.length ? ` They also often field ${formatList(comparison.leftOut.slice(0, 4))}.` : ''}
-      </p>
-    </section>
-  )
-}
-
-/** A category's name with its icon; `icon` hides the icon where a label can wrap, as under the narrow gauges. */
-function CategoryLabel({ category, className, icon = '' }: { category: GradeCategory; className: string; icon?: string }) {
-  const Icon = CATEGORY_ICON[category.key]
-  return (
-    <span className={`inline-flex items-center gap-1.5 ${className}`}>
-      {Icon ? <Icon className={`size-3.5 shrink-0 text-faint ${icon}`} aria-hidden /> : null}
-      {category.label}
-    </span>
-  )
-}
-
-function Category({ category }: { category: GradeCategory }) {
-  return (
-    <section aria-label={category.label} className={`grid gap-2 ${CATEGORY_AREA[category.key] ?? ''}`}>
-      <h3 className="flex items-baseline justify-between gap-3">
-        <CategoryLabel category={category} className="rubric" />
-        <span className={`figure text-sm ${category.grade ? GRADE_TONE[category.grade].text : 'text-faint'}`}>
-          {category.score ?? '–'}
-          <span className="text-faint">/100</span>
-        </span>
-      </h3>
-      <ul className="divide-y divide-edge border-y border-edge">
-        {category.rows.map((row) => (
-          <Measure key={row.key} row={row} />
-        ))}
-      </ul>
-    </section>
-  )
-}
-
-function Measure({ row }: { row: GradeRow }) {
-  return (
-    <li data-grade-row={row.key} className="flex items-start gap-3 px-1 py-2.5">
+    <li className="flex items-start gap-3 px-1 py-2.5">
       <span
         aria-hidden
         className={`grid size-9 shrink-0 place-items-center rounded-lg border-[1.5px] font-display text-lg leading-none font-semibold ${
-          row.grade ? `${GRADE_TONE[row.grade].border} ${GRADE_TONE[row.grade].text}` : 'border-dotted border-runner text-faint'
+          grade ? `${GRADE_TONE[grade].border} ${GRADE_TONE[grade].text}` : 'border-dotted border-runner text-faint'
         }`}
       >
-        {row.grade ?? '–'}
+        {grade ?? '–'}
       </span>
       <span className="grid min-w-0 flex-1 gap-0.5">
         <span className="flex items-baseline justify-between gap-3">
@@ -298,20 +279,8 @@ function Measure({ row }: { row: GradeRow }) {
             {row.score ?? '–'}
           </span>
         </span>
-        <span className="sr-only">{row.grade ? `Grade ${row.grade}, ${row.score} out of 100` : 'Not graded'}</span>
+        <span className="sr-only">{grade ? `Grade ${grade}, ${row.score} out of 100` : 'Not graded'}</span>
         <span className="text-sm text-dim">{row.detail}</span>
-        {row.units?.length ? (
-          <span className="flex flex-wrap gap-1 pt-1">
-            {[...countBy(row.units, (unit) => unit)].map(([unit, copies]) => (
-              <span key={unit} className="rounded-sm border border-edge px-1.5 text-xs leading-5 text-dim">
-                {copies > 1 ? `${unit} ×${copies}` : unit}
-              </span>
-            ))}
-          </span>
-        ) : null}
-        {row.notCalculated?.length ? (
-          <span className="text-xs text-discarded">Not calculated for {formatList(row.notCalculated)}</span>
-        ) : null}
       </span>
     </li>
   )

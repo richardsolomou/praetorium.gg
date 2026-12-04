@@ -617,7 +617,8 @@ export function sealedEventAllowanceRefusal(roster: Roster, allowances: readonly
   if (waived.length)
     return `This event keeps ${formatList(waived.map((rule) => rule.label))} on. Switch ${waived.length === 1 ? 'it' : 'them'} back on in the picker’s Format restrictions, then seal again.`
   for (const unit of built.units) {
-    const kind = nonMatchedPlayKind(unit.name)
+    // What pricing read it as when the list was frozen, record first; a list frozen before is read by its name's suffix.
+    const kind = unit.nonMatchedPlay !== undefined ? unit.nonMatchedPlay : nonMatchedPlayKind(unit.name)
     if (kind && !allowances.includes(kind))
       return `This event doesn’t allow ${NON_MATCHED_PLAY_LABELS[kind]} datasheets, such as ${matchedPlayName(unit.name)}. Remove them, then seal again.`
   }

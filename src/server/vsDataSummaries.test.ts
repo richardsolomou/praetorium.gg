@@ -5,12 +5,15 @@ import { afterEach, expect, it } from 'vitest'
 import composition from '../../catalogue/composition.json' with { type: 'json' }
 import { completeSteps } from '../shared/steps'
 import { readCatalogueComposition } from './catalogueComposition'
+import { catalogueSources } from './catalogueSources'
 import { textFileId, textHash, textSourcePaths } from './sourceTexts'
 import { vsDataReleaseFiles, writeFiles } from './vsData.fixtures'
 import { checkVsDataRelease, compactVsDataRelease } from './vsDataRelease'
 import { MISSION_SUMMARIES, RULE_SUMMARIES, type RuleDocument } from '../contracts/rules'
 import { abilitySummaryIn } from '../shared/vsDataAbilities'
 import { summaryPlainText } from '../shared/ruleSummaries'
+import { textToken } from '../core/sourceText'
+import { ruleSummaryFinder } from './referenceSummaries'
 import {
   NO_RULE_SUMMARIES,
   abilityAliases,
@@ -30,7 +33,19 @@ const record = (summary: string) => ({
   aliases: ['gdc.stratagem.f06fa0ef.917a.57c2.955d.325a082d942c'],
   summary,
 })
-const { summaries: folded, ...codex } = composition.editions.find((entry) => entry.edition.id === 'custodes-11e')!
+const codex = {
+  edition: {
+    id: 'codex',
+    name: 'Custodes codex',
+    status: 'retired',
+    default: false,
+    catalogueIds: ['1f19-6509-d906-ca10'],
+    releases: [{ at: 1, status: 'retired' }],
+  },
+  sources: { datacards: { ...catalogueSources.datacards, revision: '0'.repeat(40) } },
+  overlays: [],
+}
+const folded = 'mfm-1-6'
 
 /** A snapshot of the base rules and the Custodes codex, each printing the stratagem, with a release per summary given. */
 function snapshot(
@@ -47,7 +62,7 @@ function snapshot(
   writeFiles(directory, [
     ['composition.json', JSON.stringify({ ...composition, editions: [...base, readsBase ? { ...codex, summaries: folded } : codex] })],
     ['datacards/11th/gdc/necrons.json', JSON.stringify({ id: 'necrons', stratagems: [stratagem] })],
-    ['editions/custodes-11e/datacards/11th/gdc/necrons.json', JSON.stringify({ id: 'necrons', stratagems: [stratagem] })],
+    ['editions/codex/datacards/11th/gdc/necrons.json', JSON.stringify({ id: 'necrons', stratagems: [stratagem] })],
     ...cards.map(([file, card]): [string, string] => [`datacards/11th/gdc/${file}`, JSON.stringify(card)]),
   ])
   fs.mkdirSync(path.join(directory, 'summaries'))
@@ -249,6 +264,70 @@ it('links a bracketed weapon ability to the core rule that prints it', () => {
       { text: ' this phase.' },
     ],
   })
+})
+
+it('serves summaries by record key with the official source and citations they name, and null for one it lacks', () => {
+  const { summaries } = snapshot([{ update: 'MFM 1.6', summary: 'Pick one of your units.', data: { provisional: true } }])
+  const served = summaries!.summariesByKey(null, ['ability:necrons.test.focused-fire', 'ability:necrons.test.missing'])
+  expect({
+    found: served['ability:necrons.test.focused-fire'] && {
+      source: served['ability:necrons.test.focused-fire'].source,
+      citations: served['ability:necrons.test.focused-fire'].citations,
+      provisional: served['ability:necrons.test.focused-fire'].provisional,
+    },
+    missing: served['ability:necrons.test.missing'],
+  }).toEqual({
+    found: {
+      source: { title: 'An app build' },
+      citations: [{ type: 'publisher', title: 'A faction pack', url: 'https://example.com/pack.pdf', page: '3' }],
+      provisional: true,
+    },
+    missing: null,
+  })
+})
+
+it('serves a retained rules version’s summaries by record key from its own release, and none for one it has no release of', () => {
+  const { summaries } = snapshot([
+    { update: 'MFM 1.6', summary: 'Pick one of your units to hit more often.' },
+    { update: codex.edition.name, summary: 'Under the codex, pick a unit to hit more often.' },
+  ])
+  const key = 'ability:necrons.test.focused-fire'
+  expect({
+    codex: summaries!.summariesByKey(codex.edition.id, [key])[key]?.blocks,
+    unknown: summaries!.summariesByKey('no-such-rules-version', [key]),
+  }).toEqual({ codex: [{ paragraph: [{ text: 'Under the codex, pick a unit to hit more often.' }] }], unknown: { [key]: null } })
+})
+
+it('keeps nothing read of a rules version once it is forgotten', () => {
+  const { summaries, custodes } = snapshot([
+    { update: 'MFM 1.6', summary: 'Pick one of your units to hit more often.' },
+    { update: codex.edition.name, summary: 'Under the codex, pick a unit to hit more often.' },
+  ])
+  const reads: string[] = []
+  const counted: VsDataSummaries = {
+    ...summaries!,
+    summariesIn: (file) => {
+      reads.push(file)
+      return summaries!.summariesIn(file)
+    },
+    unitsIn: (edition) => {
+      reads.push(`units of ${edition}`)
+      return summaries!.unitsIn(edition)
+    },
+  }
+  // A corpus's finder, which keeps each book's units and each file's summaries.
+  const finder = ruleSummaryFinder(counted)
+  const owner = { catalogueId: `${codex.edition.id}~${codex.edition.catalogueIds[0]}`, subject: 'sheet' }
+  const readCodex = () => {
+    finder.printed(textToken({ file: custodes, transform: 'plain', hash: textHash(effect) }))
+    finder.rule(null, { name: 'Focused Fire', owner })
+  }
+  readCodex()
+  const answer = summaries!.summariesIn(custodes)
+  summaries!.forget(codex.edition.id)
+  reads.length = 0
+  readCodex()
+  expect({ reads, kept: summaries!.summariesIn(custodes) === answer }).toEqual({ reads: [custodes, 'units of codex'], kept: false })
 })
 
 it('serves the rules documents’ summaries by their own ids, apart from every other record', () => {

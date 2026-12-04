@@ -2,7 +2,7 @@ import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { expect, it } from 'vitest'
-import { SpecialChoice } from './LoadoutControls'
+import { EitherChoice, OptionAbilities, SpecialChoice, SpreadChoice } from './LoadoutControls'
 import { ruleSummariesQuery, ruleUnitsQuery } from '../../../queries/references'
 import type { VsDataUnits } from '../../../../shared/vsData'
 
@@ -57,3 +57,41 @@ it('explains an enhancement by the record of the list’s detachment it belongs 
 
 it('explains an enhancement the catalogue prints no text for by its detachment’s record', () =>
   expect(shown({})).toContain('Black Spear beacon.'))
+
+it('gives a wargear rule no heading when it only repeats its option’s name, spelt with the other apostrophe', () =>
+  expect(
+    renderToStaticMarkup(
+      createElement(
+        QueryClientProvider,
+        { client: new QueryClient() },
+        createElement(OptionAbilities, {
+          option: { name: 'Pech’ra' },
+          abilities: [{ id: 'pechra', name: "Pech'ra", description: 'Rule text.', kind: 'wargear' }],
+          rules: [],
+        }),
+      ),
+    ),
+  ).not.toContain('Pech'))
+
+it('says a unit-wide choice’s place before its name, picked or counted', () => {
+  const grapnels = {
+    key: 'grapnels',
+    name: 'Grapnel launchers',
+    chosen: '',
+    optional: true,
+    carried: false,
+    room: 1,
+    uniform: false,
+    owner: null,
+    slotLabel: 'Back',
+    options: [{ id: 'grapnel', name: 'Grapnel launcher', points: 0, count: 0, min: 0, max: 1 }],
+  }
+  const described = { weapons: [], abilities: [], rules: [] }
+  const text = (element: Parameters<typeof renderToStaticMarkup>[0]) =>
+    renderToStaticMarkup(createElement(QueryClientProvider, { client: new QueryClient() }, element)).replace(/<[^>]+>/g, '')
+
+  expect([
+    text(createElement(EitherChoice, { choice: grapnels, unitName: 'Reivers', editable: false, onChoose: () => {}, ...described })),
+    text(createElement(SpreadChoice, { choice: { ...grapnels, room: 5 }, editable: false, onSpread: () => {}, ...described })),
+  ]).toEqual([expect.stringContaining('Back · Grapnel launchers'), expect.stringContaining('Back · Grapnel launchers')])
+})

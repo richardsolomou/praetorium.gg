@@ -1,17 +1,50 @@
-import { beforeEach, expect, it, vi } from 'vitest'
-import type { Command } from '../core/battle'
-import type { BattleView } from '../core/battleView'
+import { createServer } from 'node:http'
+import type { AddressInfo } from 'node:net'
+import { gunzipSync } from 'node:zlib'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { hostVariable, projectTokenVariable } from '../contracts/posthog'
+import { type Command, reduceBattle } from '../core/battle'
+import { ALICE, log, NAMES, PLAYERS, started as beganLog } from '../core/battle.fixtures'
+import { type BattleView, battleView } from '../core/battleView'
 import { captureBattleCommand } from './battleTelemetry'
+import { createTelemetry } from './telemetry'
 
-const mocks = vi.hoisted(() => ({ capture: vi.fn() }))
+type CaptureMessage = { distinctId: string; event: string; properties?: object }
+
+const mocks = vi.hoisted(() => ({
+  capture: vi.fn(),
+  // The capture spy, or for one test the real SDK.
+  telemetry: null as unknown,
+  // Bases with one variant each, a list standing alone, and a variant whose base was deleted, leaving it alone in its group.
+  rosters: new Map([
+    ['base', { id: 'base', userId: 'player', baseRosterId: null }],
+    ['their-base', { id: 'their-base', userId: 'opponent', baseRosterId: null }],
+    ['alone', { id: 'alone', userId: 'player', baseRosterId: null }],
+    ['orphan', { id: 'orphan', userId: 'opponent', baseRosterId: 'deleted-base' }],
+  ]),
+  groups: new Map([
+    ['player/base', ['base', 'base-variant']],
+    ['opponent/their-base', ['their-base', 'their-variant']],
+    ['player/alone', ['alone']],
+    ['opponent/deleted-base', ['orphan']],
+  ]),
+}))
 vi.mock('./app', () => ({
   app: () => ({
-    telemetry: {
-      posthog: {
-        capture: (message: { distinctId: string; event: string; properties?: object }) =>
-          mocks.capture(message.distinctId, message.event, message.properties),
+    repository: {
+      roster: async (id: string) => {
+        if (id === 'unreadable') throw new Error('read failed')
+        return mocks.rosters.get(id)
       },
     },
+    service: {
+      rosterService: {
+        // Like the real read, a group comes back only from its owner's library.
+        rosterGroup: async (userId: string, roster: { id: string; baseRosterId: string | null }) =>
+          (mocks.groups.get(`${userId}/${roster.baseRosterId ?? roster.id}`) ?? []).map((id) => ({ id })),
+      },
+    },
+    telemetry: mocks.telemetry,
   }),
 }))
 
@@ -19,7 +52,12 @@ const appended = { result: { outcome: 'appended', seq: 1 } } as const
 const submitted = () => mocks.capture.mock.calls.find(([, event]) => event === 'battle_command_submitted')?.[2]
 const finishes = () => mocks.capture.mock.calls.filter(([, event]) => event === 'battle_finished').map(([, , properties]) => properties)
 
-beforeEach(() => mocks.capture.mockReset())
+beforeEach(() => {
+  mocks.capture.mockReset()
+  mocks.telemetry = {
+    posthog: { capture: (message: CaptureMessage) => mocks.capture(message.distinctId, message.event, message.properties) },
+  }
+})
 
 it('reports the formation a unit was set to', async () => {
   await captureBattleCommand(
@@ -32,6 +70,99 @@ it('reports the formation a unit was set to', async () => {
   )
 
   expect(submitted()).toMatchObject({ formation: 'deep-strike' })
+})
+
+it.each([90, null])('reports the chess clock limit a battle is set up with: %s', async (clockLimitMinutes) => {
+  const command: Command = {
+    kind: 'configure-battle',
+    limit: 2000,
+    missionPackId: null,
+    terrainLayoutId: null,
+    twistId: null,
+    clockLimitMinutes,
+  }
+
+  await captureBattleCommand('player', 'battle-id', command, appended, 1, 'direct')
+
+  expect(submitted()).toMatchObject({ clock_limit_minutes: clockLimitMinutes })
+})
+
+describe('the chess clock a battle holds', () => {
+  const configure = (clockLimitMinutes: number | null): Command => ({
+    kind: 'configure-battle',
+    limit: 2000,
+    missionPackId: null,
+    terrainLayoutId: null,
+    twistId: null,
+    clockLimitMinutes,
+  })
+  const startedView = (...setup: [string, Command][]) =>
+    battleView({ token: 'abc' }, NAMES, reduceBattle(PLAYERS, log(...setup, ...beganLog())), ALICE)
+  const start = (view: BattleView) =>
+    captureBattleCommand(ALICE, 'battle-id', { kind: 'begin-battle', firstPlayerId: ALICE }, { ...appended, screen: { view } }, 1, 'direct')
+
+  it.each([
+    ['a player set', [[ALICE, configure(60)]], { clock_limit_minutes: 60, clock_fixed: false }],
+    ['an organizer fixed', [['organizer', { kind: 'fix-clock', minutes: 90 }]], { clock_limit_minutes: 90, clock_fixed: true }],
+  ] satisfies [string, [string, Command][], object][])('reports a limit %s', async (_, setup, clock) => {
+    await start(startedView(...setup))
+
+    expect(mocks.capture.mock.calls.find(([, event]) => event === 'battle_started')?.[2]).toMatchObject(clock)
+  })
+
+  it('reports it on a draft filling and on a finish too', async () => {
+    const view = startedView(['organizer', { kind: 'fix-clock', minutes: 90 }])
+    const lastArmy: Command = { kind: 'attach-roster', roster: { name: 'Death Guard', text: '10 Plague Marines' } }
+
+    await captureBattleCommand(ALICE, 'battle-id', lastArmy, { ...appended, filled: true, screen: { view } }, 1, 'direct')
+    await captureBattleCommand(
+      ALICE,
+      'battle-id',
+      { kind: 'end-battle' },
+      { ...appended, finished: 'completed', screen: { view } },
+      1,
+      'direct',
+    )
+
+    const sent = (name: string) => mocks.capture.mock.calls.find(([, event]) => event === name)?.[2]
+    for (const name of ['battle_created', 'battle_finished'])
+      expect(sent(name)).toMatchObject({ clock_limit_minutes: 90, clock_fixed: true })
+  })
+
+  // Through the real SDK, so an untimed battle reaches PostHog as an explicit null and false, not as a missing property
+  // that reads as unknown.
+  it('sends an untimed battle as no limit, not as unknown', async () => {
+    const received: { path: string; batch?: { event: string; properties: Record<string, unknown> }[] }[] = []
+    const server = createServer((request, response) => {
+      const chunks: Buffer[] = []
+      request.on('data', (chunk: Buffer) => chunks.push(chunk))
+      request.on('end', () => {
+        const raw = Buffer.concat(chunks)
+        const body = JSON.parse((request.headers['content-encoding'] === 'gzip' ? gunzipSync(raw) : raw).toString() || '{}')
+        received.push({ path: request.url!.split('?')[0]!, ...body })
+        // posthog-node treats a batch that is not answered event by event as failed.
+        const results = Object.fromEntries((body.batch ?? []).map(({ uuid }: { uuid: string }) => [uuid, { result: 'ok' }]))
+        response.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify(body.batch ? { results } : {}))
+      })
+    })
+    await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve))
+    const host = `http://127.0.0.1:${(server.address() as AddressInfo).port}`
+    const telemetry = createTelemetry({ [projectTokenVariable]: 'phc_test', [hostVariable]: host, NODE_ENV: 'production' })
+    mocks.telemetry = telemetry
+    try {
+      await start(startedView())
+    } finally {
+      await telemetry.shutdown()
+      server.closeAllConnections()
+      await new Promise((resolve) => server.close(resolve))
+    }
+
+    const sent = received
+      .filter(({ path }) => path === '/i/v1/analytics/events')
+      .flatMap((body) => body.batch ?? [])
+      .find(({ event }) => event === 'battle_started')
+    expect(sent?.properties).toMatchObject({ clock_limit_minutes: null, clock_fixed: false })
+  })
 })
 
 it('marks an action recorded against an earlier phase', async () => {
@@ -95,4 +226,102 @@ it('reports no finish for an ending command the battle did not finish on', async
   await captureBattleCommand('player', 'battle-id', { kind: 'end-battle', reason: 'conceded', concededBy: 'player' }, appended, 1, 'sync')
 
   expect(finishes()).toEqual([])
+})
+
+it('counts the armies a battle begins with by the saved lists they were fielded from, without naming a list', async () => {
+  // The opponent's base with variants, an orphaned variant, a list since deleted, and a pasted list naming a saved id.
+  const rosters = [
+    { name: 'List', text: '', id: 'their-base', built: {} },
+    { name: 'List', text: '', id: 'orphan', built: {} },
+    { name: 'List', text: '', id: 'deleted', built: {} },
+    { name: 'List', text: '', id: 'alone' },
+  ]
+  const view = {
+    settings: { playerCount: 4, limit: 2000, manual: false },
+    players: rosters.map((roster, at) => ({ id: `player-${at}`, automated: false, roster })),
+    sealedEventToken: null,
+    clockFixed: false,
+    round: 1,
+  } as unknown as BattleView
+
+  await captureBattleCommand(
+    'player',
+    'battle-id',
+    { kind: 'begin-battle', firstPlayerId: 'player' },
+    { ...appended, screen: { view } },
+    1,
+    'direct',
+  )
+
+  expect(mocks.capture.mock.calls.find(([, event]) => event === 'battle_started')?.[2]).toEqual({
+    battle_id: 'battle-id',
+    player_count: 4,
+    automated_seats: 0,
+    guest_seats: 0,
+    limit: 2000,
+    manual: false,
+    sealed_event: false,
+    refereed: false,
+    round: 1,
+    clock_limit_minutes: null,
+    clock_fixed: false,
+    saved_armies: 2,
+    variant_armies: 1,
+    armies_with_variants: 1,
+    delivery: 'direct',
+  })
+})
+
+it('sends no army counts when any saved list cannot be read, so a failed read never looks like none', async () => {
+  const view = {
+    settings: { playerCount: 2, limit: 2000, manual: false },
+    players: ['their-base', 'unreadable'].map((id, at) => ({
+      id: `player-${at}`,
+      automated: false,
+      roster: { name: 'List', text: '', id, built: {} },
+    })),
+    sealedEventToken: null,
+    round: 1,
+  } as unknown as BattleView
+
+  await captureBattleCommand(
+    'player',
+    'battle-id',
+    { kind: 'begin-battle', firstPlayerId: 'player' },
+    { ...appended, screen: { view } },
+    1,
+    'direct',
+  )
+
+  const started = mocks.capture.mock.calls.find(([, event]) => event === 'battle_started')?.[2]
+  for (const count of ['saved_armies', 'variant_armies', 'armies_with_variants']) expect(started).not.toHaveProperty(count)
+})
+
+it('says whether an attached list is a variant and how big its group is, without naming it', async () => {
+  const command = { kind: 'attach-roster', roster: { name: 'List', text: '', id: 'base', built: { units: [] } } } as unknown as Command
+
+  await captureBattleCommand('player', 'battle-id', command, appended, 1, 'direct')
+
+  expect(mocks.capture.mock.calls.find(([, event]) => event === 'battle_roster_attached')?.[2]).toEqual({
+    battle_id: 'battle-id',
+    variant: false,
+    has_variants: true,
+    variant_group_size: 2,
+    delivery: 'direct',
+  })
+})
+
+it('says nothing of the variants of a list a friend lent', async () => {
+  const lentBy = { id: 'opponent', name: 'Opponent' }
+  const command = {
+    kind: 'attach-roster',
+    roster: { name: 'List', text: '', id: 'their-base', built: { units: [] }, lentBy },
+  } as unknown as Command
+
+  await captureBattleCommand('player', 'battle-id', command, appended, 1, 'direct')
+
+  expect(mocks.capture.mock.calls.find(([, event]) => event === 'battle_roster_attached')?.[2]).toEqual({
+    battle_id: 'battle-id',
+    delivery: 'direct',
+  })
 })

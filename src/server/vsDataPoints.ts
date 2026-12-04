@@ -12,6 +12,7 @@ import { vsRosterData } from '../shared/vsDataLegality'
 import { type VsProfilesIndex, vsProfilesIndex } from '../shared/vsDataProfiles'
 import { vsTransportsIndex } from '../shared/vsDataAttachments'
 import { type VsRosterWithShell, vsShellOf, vsSwornDatasheets } from '../shared/vsDataShell'
+import { type VsCurrent, vsCurrentOf } from '../shared/vsCurrent'
 import { type CatalogueComposition, readCatalogueComposition } from './catalogueComposition'
 import { definedEntries, legacyImportIds } from './legacyNames'
 import { shareRecords } from './sharedJson'
@@ -33,7 +34,7 @@ const ids: VsDataIds = {
 export function vsPointsIn(directory: string, nameOf: EntryName, editionId?: string): VsPointsIndex | null {
   const found = constructionIn(directory, editionId)
   if (found) return vsPointsIndex(vsDataDefinitions(found.construction), ids, found.entry.base ? null : found.entry.edition.id, nameOf)
-  // A rules version VS Data folded into another's release, as the retired Custodes codex, keeps its own unit prices,
+  // A rules version VS Data folded into another's release keeps its own unit prices,
   // which that release's differ from, but its Detachments cost what that release's do.
   const folded = constructionIn(directory, editionId, true)
   if (!folded) return null
@@ -62,6 +63,31 @@ export function vsProfilesIn(
     ...vsProfilesIndex(definitions, ids.units, edition, glossary, nameOf),
     transports: vsTransportsIndex(definitions, ids.units, edition),
   }
+}
+
+/**
+ * The current rules version's VS Data by VS Data's own IDs, from the base release's construction file in the snapshot
+ * `directory` and the frozen ID and name maps alone, building no catalogue; null where the snapshot has none.
+ */
+export function vsCurrentIn(directory: string): VsCurrent | null {
+  const rulesVersion = releasedBaseIn(directory)
+  const roster = rulesVersion ? vsRosterDefinitionsIn(directory, frozenNameIn(rulesVersion)) : null
+  return roster && rulesVersion ? vsCurrentOf(roster, rulesVersion) : null
+}
+
+/**
+ * Whether a rules version the loader reads is the current one, the snapshot's released base: a load naming no rules
+ * version, or one naming the base, as a list's book ID prefixed with it does. A base still in preview is no current one.
+ */
+export function isCurrentRulesVersion(snapshotDirectory: string, edition?: { id: string }): boolean {
+  const base = releasedBaseIn(snapshotDirectory)
+  return base !== undefined && (!edition || edition.id === base)
+}
+
+/** The ID of the snapshot's base rules version where it is released; undefined while it is in preview, or has none. */
+const releasedBaseIn = (directory: string) => {
+  const base = readCatalogueComposition(directory)?.editions.find((entry) => entry.base)
+  return base?.edition.status === 'released' ? base.edition.id : undefined
 }
 
 /** A BSData entry's name in a rules version, or undefined where it names none. */
@@ -108,7 +134,7 @@ function constructionIn(
   return { entry, construction }
 }
 
-let shell: VsRosterWithShell['shell']
+let shell: ReturnType<typeof vsShellOf> | undefined
 const legacyAllegiances = legacyIdsSchema.parse(rawUnits).allegiances ?? {}
 
 /**
@@ -126,7 +152,7 @@ export function vsRosterDefinitionsIn(directory: string, nameOf: EntryName, edit
   return {
     ...data,
     rulesVersion: found.entry.edition.id,
-    ...(found.entry.base ? { shell } : {}),
+    ...(found.entry.base ? shell : {}),
     ...(Object.keys(allegiances).length ? { allegiances } : {}),
   }
 }

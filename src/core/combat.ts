@@ -371,11 +371,11 @@ export function halfRangeMatters(input: CombatInput) {
 }
 
 /** Probabilities indexed by a count or a total. */
-type Weights = number[]
+export type Weights = number[]
 
 const MAX_COMBAT_WORK = 2_000_000_000
 
-function convolve(left: Weights, right: Weights) {
+export function convolve(left: Weights, right: Weights) {
   const result: Weights = Array.from({ length: left.length + right.length - 1 }, () => 0)
   left.forEach((first, i) => {
     if (first) right.forEach((second, j) => (result[i + j]! += first * second))
@@ -383,7 +383,7 @@ function convolve(left: Weights, right: Weights) {
   return result
 }
 
-function diceWeights(expression: DiceExpression | number): Weights {
+export function diceWeights(expression: DiceExpression | number): Weights {
   if (typeof expression === 'number') return [...Array.from({ length: expression }, () => 0), 1]
   const face = [0, ...Array.from({ length: expression.sides }, () => 1 / expression.sides)]
   let weights: Weights = [1]
@@ -488,7 +488,7 @@ const keptBy = (prevention: number) => (prevention > 6 ? 1 : (prevention - 1) / 
  * Allocation order and the no-spill rule make that total enough to know which model is current,
  * how many wounds it has left, and which models are destroyed.
  */
-function allocation(target: CombatInput['target']) {
+export function allocation(target: CombatInput['target']) {
   const total = targetWounds(target)
   const group = new Int32Array(total + 1).fill(-1)
   const remaining = new Int32Array(total + 1)
@@ -1182,8 +1182,11 @@ function resolveCombat(input: CombatInput, layout: Allocation, initial: State, m
       // Mortal wounds spill one at a time, so spilling the capped total of every roll at once resolves the same.
       let total: Weights = [1]
       for (let i = 0; i < ability.rolls; i++) total = convolve(total, attempt)
-      const capped = total.slice(0, ability.limit + 1)
-      capped[ability.limit] = total.slice(ability.limit).reduce((left, weight) => left + weight, 0)
+      // Rolls that cannot reach the cap need no capping; padding them to it would leave holes `spill` reads as certain.
+      const capped =
+        total.length > ability.limit + 1
+          ? [...total.slice(0, ability.limit), total.slice(ability.limit).reduce((left, weight) => left + weight, 0)]
+          : total
       state = spill(state, capped, layout, prevention)
     }
   }

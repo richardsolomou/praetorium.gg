@@ -3,15 +3,17 @@ import { MAX_LOCAL_OPERATIONS, type LocalOperation } from '../contracts/localSta
 import type { OfflineActionKind } from '../contracts/offlineActions'
 import { adminKey, battleKey, reportKey } from './queries/queryKeys'
 
-/** Keyed by the scopes the module publishes. */
+/** Keyed by the scopes the server publishes. */
 const queryFamilies = {
   rosters: [
     'roster-bootstrap',
     'roster-access',
     'shared-roster',
+    'roster-assessment',
     'saved-roster-summaries',
     'home-rosters',
     'saved-roster-page',
+    'roster-variant-comparison',
     'saved-roster-changed-ids',
     'roster-changes',
     'saved-roster-loadout-datasheets',

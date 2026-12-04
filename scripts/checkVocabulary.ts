@@ -6,9 +6,9 @@ import { readFileSync } from 'node:fs'
  * lists. "League" is a current word, so this cannot catch its old sense.
  */
 const EXEMPT = [
-  // Generated from the module, so it repeats the names below.
-  /^src\/spacetime\/generated\//,
   /^catalogue\//,
+  // Real lists as imported, whose catalogue ids and event names are not ours to word.
+  /^scripts\/seedPreviewTournamentLists\.json$/,
   /^CHANGELOG\.md$/,
   /^changelog\//,
   /^\.changeset\//,

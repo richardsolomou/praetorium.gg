@@ -1,21 +1,18 @@
 import { spawn, execFile as execFileCallback } from 'node:child_process'
-import { randomUUID } from 'node:crypto'
-import { createServer, type IncomingMessage, type ServerResponse } from 'node:http'
-import { existsSync } from 'node:fs'
-import { rm } from 'node:fs/promises'
+import { createServer, get, type IncomingMessage, type ServerResponse } from 'node:http'
 import { isIP, type Socket } from 'node:net'
 import path from 'node:path'
 import { setTimeout as delay } from 'node:timers/promises'
 import { fileURLToPath } from 'node:url'
 import { promisify } from 'node:util'
 import httpProxy from 'http-proxy'
-import { backupAuthSqlite, importAuthSqlite, migrateAuthSqlite } from './nodeAuthSqlite.ts'
+import { sql } from 'drizzle-orm'
+import { databaseUrl, openDatabase } from '../src/db/database.ts'
 import { localPublicObject } from '../src/server/localPublicObject.ts'
 import { localObjectStore } from '../src/server/localObjectStore.ts'
 import { nodeLifecycle } from './lib/nodeLifecycle.ts'
 import { publicAssetsR2Client } from '../src/server/r2Client.ts'
 import { isEntryPoint } from './lib/entryPoint.ts'
-import { isSpacetimeInternalHost } from './lib/spacetimeInternalHost.ts'
 import { startCatalogueRefresh } from './lib/catalogueRefreshProcess.ts'
 import { serveLiveCatalogueAsset } from './lib/liveCatalogueAssets.ts'
 import { bucketAssets } from './lib/bucketAssets.ts'
@@ -23,43 +20,21 @@ import { startupRemainingMs } from './lib/startupBudget.ts'
 
 const execFile = promisify(execFileCallback)
 
+/**
+ * The status of one health request. Not `fetch`: it gives up on response headers after 300 s, and production
+ * readiness can hold the first health request longer, which logged a server failure on every start.
+ */
+function healthStatus(url: string, signal: AbortSignal) {
+  return new Promise<number | undefined>((resolve, reject) => {
+    get(url, { signal }, (response) => {
+      response.resume()
+      resolve(response.statusCode)
+    }).on('error', reject)
+  })
+}
+
 function nodeBuildDirectory(environment: NodeJS.ProcessEnv = process.env) {
   return environment.LOCAL_BUILD_DIR ? path.resolve(environment.LOCAL_BUILD_DIR) : fileURLToPath(new URL('../.output', import.meta.url))
-}
-
-type SpacetimeRoute = 'identity' | 'exchange' | 'subscribe' | 'method-not-allowed' | null
-
-export function spacetimeRoute(request: Pick<IncomingMessage, 'url' | 'method' | 'headers'>, database: string): SpacetimeRoute {
-  if (!request.url?.startsWith('/') || request.url.startsWith('//') || request.url.length > 4_096) return null
-  const pathname = new URL(request.url, 'http://localhost').pathname
-  if (pathname === '/spacetime/v1/identity' && request.method === 'POST') return 'identity'
-  if (pathname === '/spacetime/v1/identity/websocket-token' && request.method === 'POST') return 'exchange'
-  // Some crawler renderers resend the token POST as a GET; a distinct status keeps that apart from an upstream 403 or 404.
-  if (pathname === '/spacetime/v1/identity' || pathname === '/spacetime/v1/identity/websocket-token') return 'method-not-allowed'
-  if (
-    pathname === `/spacetime/v1/database/${database}/subscribe` &&
-    request.method === 'GET' &&
-    request.headers.upgrade?.toLowerCase() === 'websocket'
-  )
-    return 'subscribe'
-  return null
-}
-
-export function spacetimeOrigin(environment: NodeJS.ProcessEnv) {
-  const upstream = new URL(environment.SPACETIME_URL ?? '')
-  const internal =
-    isSpacetimeInternalHost(environment.SPACETIME_INTERNAL_HOST ?? '') && upstream.hostname === environment.SPACETIME_INTERNAL_HOST
-  const loopback = ['localhost', '127.0.0.1'].includes(upstream.hostname)
-  if (
-    (upstream.protocol !== 'https:' && !(upstream.protocol === 'http:' && (internal || loopback))) ||
-    upstream.pathname !== '/' ||
-    upstream.username ||
-    upstream.password ||
-    upstream.search ||
-    upstream.hash
-  )
-    throw new Error('Invalid SpacetimeDB proxy origin')
-  return upstream
 }
 
 export function cacheAssetResponse(
@@ -91,18 +66,6 @@ export function forwardVisitor(request: Pick<IncomingMessage, 'headers'>) {
   if (typeof visitor === 'string' && isIP(visitor)) request.headers['x-forwarded-for'] = visitor
 }
 
-async function requestBody(request: IncomingMessage) {
-  const chunks: Buffer[] = []
-  let size = 0
-  for await (const chunk of request) {
-    const bytes = Buffer.from(chunk)
-    size += bytes.length
-    if (size > 4_096) return null
-    chunks.push(bytes)
-  }
-  return Buffer.concat(chunks)
-}
-
 function send(response: ServerResponse, status: number, body?: Uint8Array) {
   response.writeHead(status, { 'cache-control': 'no-store', ...(body ? { 'content-type': 'application/json' } : {}) })
   response.end(body)
@@ -120,24 +83,26 @@ async function serveLocalObject(request: IncomingMessage, response: ServerRespon
   return true
 }
 
-async function proxySpacetimeHttp(request: IncomingMessage, response: ServerResponse, route: 'identity' | 'exchange', upstream: URL) {
-  if (route === 'exchange' && !request.headers.authorization?.startsWith('Bearer ')) return send(response, 401)
-  if (Number(request.headers['content-length'] ?? 0) > 4_096) return send(response, 413)
-  const body = await requestBody(request)
-  if (!body) return send(response, 413)
-  const target = new URL(request.url!.slice('/spacetime'.length), upstream)
-  const headers = new Headers()
-  if (route === 'exchange') headers.set('authorization', request.headers.authorization!)
-  headers.set('content-type', request.headers['content-type'] ?? 'application/json')
-  if (process.env.SPACETIME_ACCESS_CLIENT_ID && process.env.SPACETIME_ACCESS_CLIENT_SECRET) {
-    headers.set('CF-Access-Client-Id', process.env.SPACETIME_ACCESS_CLIENT_ID)
-    headers.set('CF-Access-Client-Secret', process.env.SPACETIME_ACCESS_CLIENT_SECRET)
-  }
+/**
+ * Applies pending migrations before the application serves anything, so `app()` can open its pool synchronously. A
+ * preview seeds its own empty database once.
+ */
+async function migrateAndSeed() {
+  const started = performance.now()
+  const database = await openDatabase(databaseUrl())
   try {
-    const result = await fetch(target, { method: 'POST', headers, body, signal: AbortSignal.timeout(10_000), redirect: 'manual' })
-    send(response, result.status, new Uint8Array(await result.arrayBuffer()))
-  } catch {
-    send(response, 502)
+    if (process.env.PRAETORIUM_SEED_PREVIEW !== 'true') return
+    const [counted] = await database.execute<{ players: number }>(sql`select count(*) as players from "user"`)
+    if (counted && counted.players > 0) return
+    const seed = await execFile(process.execPath, [path.join(nodeBuildDirectory(), 'server/seed-preview.mjs')], {
+      env: process.env,
+      maxBuffer: 4_000_000,
+      timeout: 300_000,
+    })
+    if (seed.stderr) process.stderr.write(seed.stderr)
+    console.error(`Node startup: preview seed completed in ${Math.round(performance.now() - started)}ms`)
+  } finally {
+    await database.$client.end({ timeout: 5 })
   }
 }
 
@@ -146,8 +111,6 @@ async function startNodeServer(lifecycle: ReturnType<typeof nodeLifecycle>) {
     if (process.env.APPLE_PRIVATE_KEY) throw new Error('Configure one Apple private key source')
     process.env.APPLE_PRIVATE_KEY = Buffer.from(process.env.APPLE_PRIVATE_KEY_BASE64, 'base64').toString('utf8')
   }
-  const authPath = process.env.AUTH_SQLITE_PATH
-  if (!authPath || !path.isAbsolute(authPath)) throw new Error('AUTH_SQLITE_PATH must be absolute')
   if (!process.env.LOCAL_VITE_ORIGIN && process.env.CATALOGUE_RUNTIME_FETCH === 'true') {
     process.env.CATALOGUE_LIVE_DIR = await startCatalogueRefresh(
       nodeBuildDirectory(),
@@ -158,29 +121,7 @@ async function startNodeServer(lifecycle: ReturnType<typeof nodeLifecycle>) {
       { followUpstream: process.env.PRAETORIUM_SEED_PREVIEW !== 'true' },
     )
   }
-  if (!existsSync(authPath) && process.env.AUTH_INITIALIZE_EMPTY === 'true') {
-    const migration = fileURLToPath(new URL('../drizzle-auth/0000_curly_gambit.sql', import.meta.url))
-    if (process.env.PRAETORIUM_SEED_PREVIEW === 'true') {
-      const started = performance.now()
-      const temporary = `${authPath}.${randomUUID()}.seed`
-      try {
-        await importAuthSqlite(migration, temporary)
-        await execFile(process.execPath, [path.join(nodeBuildDirectory(), 'server/seed-preview.mjs')], {
-          env: { ...process.env, AUTH_SQLITE_PATH: temporary },
-          maxBuffer: 4_000_000,
-          timeout: 180_000,
-        })
-        await backupAuthSqlite(temporary, authPath)
-        console.error(`Node startup: preview seed completed in ${Math.round(performance.now() - started)}ms`)
-      } finally {
-        await Promise.all([temporary, `${temporary}-wal`, `${temporary}-shm`].map((file) => rm(file, { force: true })))
-      }
-    } else {
-      await importAuthSqlite(migration, authPath)
-    }
-  }
-  if (!existsSync(authPath)) throw new Error('Auth SQLite file is missing')
-  migrateAuthSqlite(authPath)
+  await migrateAndSeed()
   if (!publicAssetsR2Client() && process.env.PRAETORIUM_LOCAL_DEV !== 'true' && process.env.PRAETORIUM_SEED_PREVIEW !== 'true') {
     throw new Error('Object storage is required')
   }
@@ -196,9 +137,7 @@ async function startNodeServer(lifecycle: ReturnType<typeof nodeLifecycle>) {
     publicPort === internalPort
   )
     throw new Error('Invalid Node server ports')
-  const database = process.env.SPACETIME_DATABASE ?? ''
-  if (!/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(database)) throw new Error('Invalid SpacetimeDB database')
-  const upstream = spacetimeOrigin(process.env)
+  const realtime = process.env.CENTRIFUGO_ORIGIN ? new URL(process.env.CENTRIFUGO_ORIGIN) : null
   const viteOrigin = process.env.PRAETORIUM_LOCAL_DEV === 'true' ? process.env.LOCAL_VITE_ORIGIN : undefined
   if (process.env.PRAETORIUM_LOCAL_DEV === 'true' && process.env.LOCAL_TEST_MODE !== 'true' && !viteOrigin) {
     throw new Error('Interactive local development requires Vite. Start it with just dev.')
@@ -231,8 +170,7 @@ async function startNodeServer(lifecycle: ReturnType<typeof nodeLifecycle>) {
   let ready = false
   while (!readinessSignal.aborted) {
     try {
-      const response = await fetch(`${appOrigin}/api/health`, { signal: readinessSignal })
-      if (response.ok) {
+      if ((await healthStatus(`${appOrigin}/api/health`, readinessSignal)) === 200) {
         ready = true
         break
       }
@@ -247,13 +185,6 @@ async function startNodeServer(lifecycle: ReturnType<typeof nodeLifecycle>) {
   console.error(`Node startup: application readiness completed in ${Math.round(performance.now() - started)}ms`)
   const proxy = httpProxy.createProxyServer({ changeOrigin: false, xfwd: true })
   proxy.on('proxyRes', (proxyResponse, request) => cacheAssetResponse(request, proxyResponse))
-  proxy.on('proxyReqWs', (upstreamRequest, request) => {
-    if (!request.url?.startsWith(`/v1/database/${database}/subscribe`)) return
-    if (process.env.SPACETIME_ACCESS_CLIENT_ID && process.env.SPACETIME_ACCESS_CLIENT_SECRET) {
-      upstreamRequest.setHeader('CF-Access-Client-Id', process.env.SPACETIME_ACCESS_CLIENT_ID)
-      upstreamRequest.setHeader('CF-Access-Client-Secret', process.env.SPACETIME_ACCESS_CLIENT_SECRET)
-    }
-  })
   const appError = (_error: Error, _request: IncomingMessage, response: ServerResponse | Socket) => {
     if ('writeHead' in response && !response.headersSent) send(response, 502)
     else response.destroy()
@@ -278,26 +209,15 @@ async function startNodeServer(lifecycle: ReturnType<typeof nodeLifecycle>) {
         .catch((error: unknown) => appError(error as Error, request, response))
       return
     }
-    if (request.url?.startsWith('/spacetime/')) {
-      const route = spacetimeRoute(request, database)
-      if (route === 'identity' || route === 'exchange') {
-        void proxySpacetimeHttp(request, response, route, upstream)
-        return
-      }
-      send(response, route === 'method-not-allowed' ? 405 : 404)
-      return
-    }
     proxy.web(request, response, { target: appOrigin }, appError)
   })
   lifecycle.ownServer(server, proxy)
   lifecycle.signal.throwIfAborted()
   server.on('upgrade', (request, socket, head) => {
-    if (spacetimeRoute(request, database) === 'subscribe') {
+    // Production routes /connection/ to Centrifugo at the edge; local stacks have no edge, so this server forwards it.
+    if (realtime && request.url?.startsWith('/connection/')) {
       delete request.headers.cookie
-      delete request.headers['cf-access-client-id']
-      delete request.headers['cf-access-client-secret']
-      request.url = request.url!.slice('/spacetime'.length)
-      proxy.ws(request, socket, head, { target: upstream.origin.replace(/^http/, 'ws'), changeOrigin: true }, appError)
+      proxy.ws(request, socket, head, { target: realtime.origin.replace(/^http/, 'ws'), changeOrigin: true }, appError)
     } else if (
       viteOrigin &&
       ['vite-hmr', 'vite-ping'].some((protocol) => request.headers['sec-websocket-protocol']?.split(',').includes(protocol))

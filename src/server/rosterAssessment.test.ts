@@ -1,0 +1,489 @@
+import { afterEach, expect, it, vi } from 'vitest'
+import { assessmentRequest } from '../contracts/rosterAssessment'
+import { bookOf } from './catalogue.fixtures'
+import type { RosterGrades } from '../core/rosterGrades'
+
+const { sharedRoster, simulateRosterMatchup, calculateRosterGrades, army } = vi.hoisted(() => ({
+  sharedRoster: vi.fn(),
+  simulateRosterMatchup: vi.fn(),
+  calculateRosterGrades: vi.fn(),
+  army: { rule: 'Army tactic' },
+}))
+vi.mock('./app', () => ({
+  app: () => ({
+    catalogue: () => ({ index: { revision: 'test-snapshot' } }),
+    catalogueFor: async () => catalogue,
+    canonicalCatalogueFor: async () => null,
+    rulesFor: async () => null,
+    vsDataSummaries: async () => null,
+    textLocations: async () => ({ files: {}, holds: () => false, recordsHolding: () => [], scanFilesNamedIn: async () => {} }),
+    factionsFor: async () => ({ factions: [] }),
+    factionFor: async () => ({
+      displayName: 'Army',
+      armyRules: [{ name: army.rule, description: 'Unpublished army rule wording.' }],
+    }),
+    service: { rosterService: { sharedRoster } },
+  }),
+}))
+
+vi.mock('./referenceApi', () => ({
+  activeReferenceCorpus: async () => ({
+    catalogue: { detachments: [] },
+    summaries: {
+      rule: (_text: string, { name }: { name: string }) => ({
+        blocks: [{ paragraph: [{ text: `Summary of ${name}.` }] }],
+        questions: [],
+      }),
+    },
+  }),
+  referenceRecordFor: async () => ({ record: { data: { ruleSummary: 'A Scout squad can make a Scouts move.' } } }),
+  referenceDocumentFor: vi.fn(),
+  referenceMissionMatchupFor: vi.fn(),
+  referenceUnitsFor: vi.fn(),
+}))
+vi.mock('./referenceService', () => ({
+  referenceDetachment: () => undefined,
+  referenceFactions: vi.fn(),
+  referenceIndex: vi.fn(),
+}))
+vi.mock('./servedVsData', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('./servedVsData')>()),
+  servedVsDataUnits: async () => null,
+}))
+vi.mock('./combatTools', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('./combatTools')>()),
+  simulateRosterMatchup,
+}))
+vi.mock('./rosterGrades', () => ({ calculateRosterGrades }))
+vi.mock('./rosterTools', () => ({
+  rosterSummary: async () => ({
+    faction: 'Army',
+    detachments: [],
+    problems: ['Unknown unit: player-entered text'],
+    unchecked: [],
+    units: [{ name: 'Scouts', entry: 1, models: 1, wargear: [{ name: 'Scout rifle', count: 1 }], enhancements: [], upgrades: [] }],
+  }),
+}))
+
+import { generateRosterAssessment, rosterAssessmentStatus } from './rosterAssessment'
+
+const profile = (id: string, name: string, typeName: string, values: Record<string, string>) => ({
+  id,
+  name,
+  typeName,
+  characteristics: Object.entries(values).map(([label, $text]) => ({ name: label, $text })),
+})
+const catalogue = bookOf({
+  id: 'army',
+  selectionEntries: [
+    {
+      id: 'scouts',
+      name: 'Scouts',
+      type: 'model',
+      profiles: [
+        profile('scout-stats', 'Scouts', 'Unit', { M: '6"', T: '4', Sv: '4+', W: '2', OC: '1' }),
+        profile('scout-rifle', 'Scout rifle', 'Ranged Weapons', { Range: '24"', A: '1', BS: '3+', S: '4', AP: '0', D: '1' }),
+        profile('scout-shield', 'Test shield', 'Abilities', { Description: 'Unpublished unit rule wording.' }),
+      ],
+    },
+  ],
+})
+
+const roster = {
+  name: 'My list',
+  visibility: 'public',
+  updatedAt: 1,
+  catalogueId: 'army',
+  detachmentIds: ['detachment'],
+  disposition: null,
+  limit: 2000,
+  picks: [{ entryId: 'unit', models: 5 }],
+}
+
+const source = await assessmentRequest({ source: 'public', id: 'public-roster', roster })
+
+afterEach(() => {
+  sharedRoster.mockReset()
+  simulateRosterMatchup.mockReset()
+  calculateRosterGrades.mockReset()
+  vi.unstubAllEnvs()
+  vi.unstubAllGlobals()
+})
+
+it('distinguishes a server with the pilot switched off from a roster that is not shared', async () => {
+  vi.stubEnv('ROSTER_AI_ACCOUNT_ID', '')
+  vi.stubEnv('ROSTER_AI_TOKEN', '')
+  await expect(rosterAssessmentStatus(source)).resolves.toMatchObject({ disabled: true, review: null })
+})
+
+it('offers a review for an unlisted roster and stops when it becomes private', async () => {
+  vi.stubEnv('ROSTER_AI_ACCOUNT_ID', 'test-account')
+  vi.stubEnv('ROSTER_AI_TOKEN', 'test-token')
+  sharedRoster.mockResolvedValueOnce({ ...roster, visibility: 'unlisted' })
+  await expect(rosterAssessmentStatus(source)).resolves.toEqual({ review: null, current: false, waitingForSave: false, quotaSpent: false })
+
+  sharedRoster.mockResolvedValue({ ...roster, visibility: 'private' })
+  await expect(rosterAssessmentStatus(source)).resolves.toBeNull()
+  await expect(generateRosterAssessment(source, new Request('https://praetorium.gg'))).rejects.toMatchObject({ status: 404 })
+})
+
+it('accepts a synced import with the same contents and a different saved timestamp', async () => {
+  vi.stubEnv('ROSTER_AI_ACCOUNT_ID', 'test-account')
+  vi.stubEnv('ROSTER_AI_TOKEN', 'test-token')
+  sharedRoster.mockResolvedValue({ ...roster, updatedAt: 2 })
+
+  await expect(rosterAssessmentStatus(source)).resolves.toEqual({
+    review: null,
+    current: false,
+    waitingForSave: false,
+    quotaSpent: false,
+  })
+})
+
+it('waits for the displayed roster contents before allowing an assessment', async () => {
+  vi.stubEnv('ROSTER_AI_ACCOUNT_ID', 'test-account')
+  vi.stubEnv('ROSTER_AI_TOKEN', 'test-token')
+  sharedRoster.mockResolvedValue({ ...roster, picks: [{ entryId: 'other-unit' }] })
+
+  await expect(rosterAssessmentStatus(source)).resolves.toMatchObject({ review: null, waitingForSave: true })
+  await expect(generateRosterAssessment(source, new Request('https://praetorium.gg'))).rejects.toMatchObject({ status: 409 })
+})
+
+it('blocks a third new assessment from one address while returning its cached review', async () => {
+  vi.stubEnv('ROSTER_AI_ACCOUNT_ID', 'test-account')
+  vi.stubEnv('ROSTER_AI_TOKEN', 'test-token')
+  const category = {
+    score: 70,
+    insight: 'Scouts can screen a lane.',
+    evidence: 'roster',
+    label: 'Screening',
+    detail: 'Keep a unit in reserve.',
+  }
+  const modeled = {
+    overall: 70,
+    plan: 'Screen with Scouts.',
+    improvement: 'Leave room for the Scouts to reposition.',
+    categories: { control: category, mobility: category, damage: category, durability: category, resilience: category },
+  }
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async () => Response.json({ choices: [{ message: { content: JSON.stringify(modeled) } }] })),
+  )
+  const request = new Request('https://praetorium.gg', { headers: { 'X-Forwarded-For': '192.0.2.25' } })
+  const timestamp = Date.UTC(2026, 11, 2, 1)
+  const now = vi.spyOn(Date, 'now').mockReturnValue(timestamp)
+  try {
+    const first = { ...roster, pointsBudget: 1910, picks: [{ entryId: 'scouts', models: 1 }] }
+    const firstSource = await assessmentRequest({ source: 'public', id: 'public-roster', roster: first })
+    sharedRoster.mockResolvedValue(first)
+    const initial = await generateRosterAssessment(firstSource, request)
+    expect(initial).toMatchObject({ current: true, quotaSpent: false })
+
+    const second = { ...first, pointsBudget: 1920 }
+    const secondSource = await assessmentRequest({ source: 'public', id: 'public-roster', roster: second })
+    sharedRoster.mockResolvedValue(second)
+    await expect(generateRosterAssessment(secondSource, request)).resolves.toMatchObject({ current: true, quotaSpent: true })
+
+    // Let the per-minute request window expire within the same UTC day.
+    now.mockReturnValue(timestamp + 61_000)
+    const third = { ...first, pointsBudget: 1930 }
+    const thirdSource = await assessmentRequest({ source: 'public', id: 'public-roster', roster: third })
+    sharedRoster.mockResolvedValue(third)
+    await expect(rosterAssessmentStatus(thirdSource, request)).resolves.toMatchObject({ current: false, quotaSpent: true })
+    await expect(generateRosterAssessment(thirdSource, request)).rejects.toMatchObject({ status: 429 })
+
+    sharedRoster.mockResolvedValue(first)
+    await expect(generateRosterAssessment(firstSource, request)).resolves.toMatchObject({
+      review: initial.review,
+      current: true,
+      quotaSpent: true,
+    })
+  } finally {
+    now.mockRestore()
+  }
+})
+
+it('retries an invalid score, shares the result with simultaneous requests past the rate limit and restores it after undo', async () => {
+  vi.stubEnv('ROSTER_AI_ACCOUNT_ID', 'test-account')
+  vi.stubEnv('ROSTER_AI_TOKEN', 'test-token')
+  const category = {
+    score: 85,
+    insight: 'Scouts cover the home objective.',
+    evidence: 'mcp1',
+    measures: [{ label: 'Home coverage', score: 85, detail: 'Keep Scouts available for the home objective.', evidence: 'mcp1' }],
+  }
+  const expected = {
+    overall: 75,
+    plan: 'Hold home with Scouts.',
+    improvement: 'The Scouts have no backup for holding home. Keep them out of early fights so they can stay on that job.',
+    categories: {
+      control: category,
+      mobility: category,
+      damage: {
+        ...category,
+        insight: 'Scouts average two wounds against a Rhino in cover at 18 inches.',
+        evidence: 'mcp2',
+        measures: [{ label: 'Shooting at a Rhino', score: 60, detail: 'Two wounds on average into cover at 18 inches.', evidence: 'mcp2' }],
+      },
+      durability: category,
+      resilience: {
+        ...category,
+        score: 45,
+        insight: 'If the Scouts are lost, this roster has no other unit to cover their job.',
+        evidence: 'roster',
+        measures: [{ label: 'Backup home unit', score: 45, detail: 'No replacement for the Scouts is listed.', evidence: 'roster' }],
+      },
+    },
+  }
+  const scenario = {
+    entry: 1,
+    role: 'attacker',
+    opponentFaction: 'Space Marines',
+    opponentUnit: 'Rhino',
+    phase: 'shooting',
+    cover: true,
+    distance: 18,
+  }
+  simulateRosterMatchup.mockResolvedValue({
+    content: [],
+    structuredContent: { status: 'estimated', expectedWoundsLost: 2, conditions: { cover: true, distance: 18 } },
+  })
+  const assess = vi.fn(async (_url: string, requestInit: RequestInit) => {
+    const { body } = requestInit
+    if (typeof body !== 'string') throw new Error('Expected a JSON request body')
+    if (!body.includes('A Scout squad can make a Scouts move.'))
+      return Response.json({
+        choices: [
+          {
+            message: {
+              content: null,
+              tool_calls: [
+                {
+                  id: 'tool-call',
+                  type: 'function',
+                  function: { name: 'get_reference_record', arguments: JSON.stringify({ id: 'datasheet:scouts' }) },
+                },
+                {
+                  id: 'matchup-call',
+                  type: 'function',
+                  function: { name: 'simulate_roster_matchup', arguments: JSON.stringify(scenario) },
+                },
+              ],
+            },
+          },
+        ],
+      })
+    const firstScore = !body.includes('Use an evidence key exactly as listed.')
+    const categories = Object.fromEntries(
+      Object.entries(expected.categories).map(([key, { measures, ...grade }]) => {
+        const { label, detail, score: measureScore } = measures[0]!
+        return [key, { ...grade, label, detail, measureScore, evidence: firstScore && key === 'resilience' ? 'mcp4' : grade.evidence }]
+      }),
+    )
+    return Response.json({
+      choices: [
+        {
+          message: { content: JSON.stringify({ ...expected, categories }) },
+        },
+      ],
+    })
+  })
+  vi.stubGlobal('fetch', assess)
+  const list = { ...roster, picks: [{ entryId: 'scouts', models: 1 }] }
+  sharedRoster.mockResolvedValue(list)
+  const request = new Request('https://praetorium.gg')
+  const listSource = await assessmentRequest({ source: 'public', id: 'public-roster', roster: list })
+
+  // More waiting requests than the per-minute limit, as when the dialog is reopened during a slow assessment.
+  const [result, ...simultaneous] = await Promise.all([
+    generateRosterAssessment(listSource, request),
+    generateRosterAssessment(listSource, request),
+    generateRosterAssessment(listSource, request),
+  ])
+  const { review } = result
+  expect(review).toEqual(expected)
+  expect(simultaneous).toEqual([result, result])
+
+  sharedRoster.mockResolvedValue({ ...list, name: 'Renamed', picks: [{ ...list.picks[0], nickname: 'New nickname' }] })
+  await expect(rosterAssessmentStatus(listSource)).resolves.toEqual({ review, current: true, waitingForSave: false, quotaSpent: false })
+  await expect(generateRosterAssessment(listSource, request)).resolves.toEqual(result)
+
+  sharedRoster.mockResolvedValue({ ...list, picks: [{ entryId: 'scouts', models: 10 }] })
+  await expect(rosterAssessmentStatus(listSource)).resolves.toEqual({
+    review: null,
+    current: false,
+    waitingForSave: true,
+    quotaSpent: false,
+  })
+
+  sharedRoster.mockResolvedValue(list)
+  await expect(rosterAssessmentStatus(listSource)).resolves.toEqual({ review, current: true, waitingForSave: false, quotaSpent: false })
+  expect(assess).toHaveBeenCalledTimes(3)
+  expect(assess.mock.calls[0]?.[1].body).not.toContain('player-entered text')
+  const scoringPrompt = assess.mock.calls[1]?.[1].body
+  expect(scoringPrompt).toContain('expectedWoundsLost')
+  expect(scoringPrompt).toContain('Summary of Army tactic.')
+  expect(scoringPrompt).toContain('Summary of Test shield.')
+  expect(scoringPrompt).toContain('Scout rifle')
+  expect(scoringPrompt).toContain('3+')
+  expect(scoringPrompt).not.toContain('Unpublished')
+})
+
+const grades: RosterGrades = {
+  kind: 'coverage',
+  weights: { categories: { damage: 1 }, measures: { horde: 1 }, overall: 'Each category counts equally.' },
+  score: 76,
+  grade: 'B',
+  categories: [
+    {
+      key: 'damage',
+      label: 'Damage',
+      score: 76,
+      grade: 'B',
+      rows: [{ key: 'horde', label: 'Horde', score: 72, grade: 'C', detail: 'Scouts take a third of a horde unit.' }],
+    },
+  ],
+  missing: ['a Rhino'],
+  units: [
+    {
+      name: 'Scouts',
+      entries: [{ entry: 1, name: 'Scouts', wargear: ['Scout rifle'] }],
+      points: 70,
+      models: 1,
+      jobs: ['Screens and actions'],
+      shares: { horde: 0.34 },
+      rules: { applied: ['Scout rifle'], off: ['Test shield (once per battle)'], unsupported: [] },
+    },
+  ],
+  comparedWith: 'Army',
+  calibration: { lists: 'tournament', since: '2026-10-02', until: '2026-12-01' },
+  tournament: {
+    lists: 13,
+    cohort: 'detachments',
+    stapleShare: 0.5,
+    staples: [{ name: 'Scouts', lists: 9 }],
+    leftOut: ['Rhino'],
+    unproven: [],
+  },
+}
+const gradedCategory = { score: 70, insight: 'Scouts screen a lane.', evidence: 'roster', label: 'Screening', detail: 'Keep a lane.' }
+const gradedReview = (evidence: string) => ({
+  overall: 70,
+  plan: 'Screen with Scouts.',
+  improvement: 'Keep the Scouts back.',
+  categories: {
+    control: gradedCategory,
+    mobility: gradedCategory,
+    damage: { ...gradedCategory, evidence },
+    durability: gradedCategory,
+    resilience: gradedCategory,
+  },
+})
+const scoring = (call: unknown[]) => {
+  const body = JSON.parse((call[1] as { body: string }).body) as { tools?: unknown; messages: { content: string }[] }
+  return body.tools
+    ? null
+    : { system: body.messages[0]!.content, evidence: body.messages[1]!.content.split('\nPraetorium MCP evidence:')[0]! }
+}
+
+it('gives the review the roster’s measured grade as evidence under its own key', async () => {
+  vi.stubEnv('ROSTER_AI_ACCOUNT_ID', 'test-account')
+  vi.stubEnv('ROSTER_AI_TOKEN', 'test-token')
+
+  const graded = vi.fn(async () => Response.json({ choices: [{ message: { content: JSON.stringify(gradedReview('grade')) } }] }))
+  vi.stubGlobal('fetch', graded)
+  calculateRosterGrades.mockResolvedValueOnce(grades)
+  const list = { ...roster, pointsBudget: 1990, picks: [{ entryId: 'scouts', models: 1 }] }
+  sharedRoster.mockResolvedValue(list)
+  // The measured grade is cited under its own key.
+  await expect(
+    generateRosterAssessment(
+      await assessmentRequest({ source: 'public', id: 'public-roster', roster: list }),
+      new Request('https://praetorium.gg', { headers: { 'X-Forwarded-For': '192.0.2.39' } }),
+    ),
+  ).resolves.toMatchObject({ review: { categories: { damage: { evidence: 'grade' } } } })
+  const withGrade = graded.mock.calls.map(scoring).find(Boolean)!
+  expect(JSON.parse(withGrade.evidence).grade).toMatchObject({
+    score: 76,
+    comparedWith: 'Army',
+    peerLists: 'tournament',
+    categories: [{ key: 'damage', score: 76, rows: [{ key: 'horde', score: 72 }] }],
+    units: [
+      {
+        name: 'Scouts',
+        entries: [1],
+        jobs: ['Screens and actions'],
+        shares: { horde: 0.34 },
+        rules: { off: ['Test shield (once per battle)'] },
+      },
+    ],
+    tournament: { cohort: 'detachments', staples: [{ name: 'Scouts', lists: 9 }], leftOut: ['Rhino'] },
+  })
+})
+
+it('reviews the roster without the grade when grading fails', async () => {
+  vi.stubEnv('ROSTER_AI_ACCOUNT_ID', 'test-account')
+  vi.stubEnv('ROSTER_AI_TOKEN', 'test-token')
+  const ungraded = vi.fn(async () => Response.json({ choices: [{ message: { content: JSON.stringify(gradedReview('roster')) } }] }))
+  vi.stubGlobal('fetch', ungraded)
+  calculateRosterGrades.mockRejectedValueOnce(new Error('The calculation service is busy.'))
+  const changed = { ...roster, pointsBudget: 1995, picks: [{ entryId: 'scouts', models: 1 }] }
+  sharedRoster.mockResolvedValue(changed)
+  await expect(
+    generateRosterAssessment(
+      await assessmentRequest({ source: 'public', id: 'public-roster', roster: changed }),
+      new Request('https://praetorium.gg', { headers: { 'X-Forwarded-For': '192.0.2.40' } }),
+    ),
+  ).resolves.toMatchObject({ current: true })
+  const withoutGrade = ungraded.mock.calls.map(scoring).find(Boolean)!
+  expect(JSON.parse(withoutGrade.evidence)).not.toHaveProperty('grade')
+  expect(JSON.parse(withoutGrade.evidence)).toHaveProperty('unitRules')
+})
+
+it('fits the grade beside the roster evidence that fitted without it, compacting it before leaving it out', async () => {
+  vi.stubEnv('ROSTER_AI_ACCOUNT_ID', 'test-account')
+  vi.stubEnv('ROSTER_AI_TOKEN', 'test-token')
+  const replies = vi.fn(async () => Response.json({ choices: [{ message: { content: JSON.stringify(gradedReview('roster')) } }] }))
+  vi.stubGlobal('fetch', replies)
+  const lastEvidence = () => replies.mock.calls.flatMap((call) => scoring(call) ?? []).at(-1)!.evidence
+  let run = 0
+  // Each run is a new roster version from a new address, so neither the cache nor the daily limit answers it.
+  const review = async (grade: () => void) => {
+    run++
+    grade()
+    const list = { ...roster, pointsBudget: 1980 - run, picks: [{ entryId: 'scouts', models: 1 }] }
+    sharedRoster.mockResolvedValue(list)
+    await generateRosterAssessment(
+      await assessmentRequest({ source: 'public', id: 'public-roster', roster: list }),
+      new Request('https://praetorium.gg', { headers: { 'X-Forwarded-For': `192.0.2.${50 + run}` } }),
+    )
+    return lastEvidence()
+  }
+  const fails = () => calculateRosterGrades.mockRejectedValueOnce(new Error('The calculation service is busy.'))
+  const succeeds = () => calculateRosterGrades.mockResolvedValueOnce(grades)
+  // The roster's evidence alone, and with the full grade beside it, to size the padding below.
+  const alone = Buffer.byteLength(await review(fails))
+  const fullGrade = Buffer.byteLength(await review(succeeds)) - alone
+  // Lengthen an army rule so the evidence leaves `room` bytes. Its name appears twice: as its name and in its summary.
+  const padded = async (room: number) => {
+    army.rule = `Army tactic ${'x'.repeat(Math.floor((36_000 - room - alone) / 2))}`
+    try {
+      return JSON.parse(await review(succeeds))
+    } finally {
+      army.rule = 'Army tactic'
+    }
+  }
+
+  // Too little room for the full grade, enough for the compact one.
+  const compacted = await padded(fullGrade - 40)
+  expect(compacted.armyRules[0].name.length).toBeGreaterThan(1_000)
+  expect(compacted).not.toHaveProperty('omitted')
+  expect(compacted.grade.units[0]).toMatchObject({ name: 'Scouts', jobs: ['Screens and actions'] })
+  expect(compacted.grade.units[0]).not.toHaveProperty('rules')
+
+  // Too little room for either: the roster keeps everything it had, and the grade gives way.
+  const ungraded = await padded(40)
+  expect(ungraded).not.toHaveProperty('grade')
+  expect(ungraded).not.toHaveProperty('omitted')
+  expect(ungraded.unitRules[0]).toHaveProperty('weapons')
+})

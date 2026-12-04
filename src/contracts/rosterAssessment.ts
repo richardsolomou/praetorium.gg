@@ -1,0 +1,93 @@
+import { z } from 'zod'
+import type { PriceInput } from './schemas'
+import type { RosterPick } from '../core/roster'
+import { withHeldVs } from '../core/savedPicks'
+import { canonicalJson } from '../core/text'
+
+const id = z.string().min(1).max(128)
+export const assessmentSourceSchema = z.discriminatedUnion('source', [
+  z.object({ source: z.literal('public'), id, contentKey: z.string().regex(/^[a-f0-9]{64}$/) }),
+  z.object({ source: z.literal('winning-list'), id }),
+])
+
+export type AssessmentSource = z.infer<typeof assessmentSourceSchema>
+
+type AssessmentRoster = Pick<
+  PriceInput,
+  'catalogueId' | 'detachmentIds' | 'disposition' | 'limit' | 'waivedRules' | 'optionalRules' | 'borrowedDetachmentId'
+> & {
+  picks: readonly RosterPick[]
+  pointsBudget?: number | null
+}
+
+export type AssessmentTarget =
+  | { source: 'public'; id: string; roster: AssessmentRoster }
+  | Extract<AssessmentSource, { source: 'winning-list' }>
+
+/** Device and server timestamps can differ for the same import. Compare the facts the assessment uses. */
+export async function rosterAssessmentContentKey(roster: AssessmentRoster) {
+  const contents = canonicalJson({
+    catalogueId: roster.catalogueId,
+    detachmentIds: roster.detachmentIds,
+    disposition: roster.disposition,
+    borrowedDetachmentId: roster.borrowedDetachmentId ?? null,
+    limit: roster.limit,
+    pointsBudget: roster.pointsBudget ?? null,
+    waivedRules: roster.waivedRules ?? [],
+    optionalRules: roster.optionalRules ?? [],
+    picks: roster.picks.map((pick) => {
+      const { nickname: _nickname, note: _note, ...selection } = withHeldVs(pick)
+      return selection
+    }),
+  })
+  const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(contents))
+  return Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, '0')).join('')
+}
+
+export async function assessmentRequest(target: AssessmentTarget): Promise<AssessmentSource> {
+  if (target.source === 'winning-list') return target
+  return { source: 'public', id: target.id, contentKey: await rosterAssessmentContentKey(target.roster) }
+}
+
+const score = z.number().int().min(0).max(100).nullable()
+const insight = z.string().trim().min(1).max(220)
+const evidence = z.enum([
+  'roster',
+  'simulation',
+  'attachments',
+  'armyRules',
+  'detachments',
+  'unitRules',
+  'grade',
+  'mcp1',
+  'mcp2',
+  'mcp3',
+  'mcp4',
+])
+const measure = z.strictObject({
+  label: z.string().trim().min(1).max(55),
+  score,
+  detail: insight,
+  evidence,
+})
+const category = z.strictObject({
+  score,
+  insight,
+  evidence,
+  measures: z.array(measure).min(1).max(2),
+})
+
+export const rosterReviewSchema = z.strictObject({
+  overall: score,
+  plan: insight,
+  improvement: z.string().trim().min(1).max(360),
+  categories: z.strictObject({
+    control: category,
+    mobility: category,
+    damage: category,
+    durability: category,
+    resilience: category,
+  }),
+})
+
+export type RosterReview = z.infer<typeof rosterReviewSchema>

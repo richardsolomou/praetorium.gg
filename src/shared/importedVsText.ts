@@ -1,5 +1,5 @@
 import type { LegacyOptions } from '../core/legacyIds'
-import type { VsPick } from '../core/roster'
+import type { RosterPick, VsPick } from '../core/roster'
 import type { TextRosterUnit } from '../core/textRoster'
 import type { Counts, VsDataDefinitions } from '../core/vsDataConstruction'
 import { checkVsRoster, type VsRosterUnit } from '../core/vsDataRoster'
@@ -7,12 +7,27 @@ import { vsUnitProblems } from '../core/vsDataUnit'
 import { wargearKey } from '../core/wargearNames'
 import type { VsLoaded } from './vsLoaded'
 import { type ImportVsMaps, vsModels, vsWarlordOf } from './importedVsPicks'
+import { carrierGuess } from './carrierGuess'
+import type { UnplacedChoice } from './importMismatch'
 import { vsDefinitionsOf, vsUnitIdOf } from './vsDataBuild'
 import { same } from './vsDataModelNames'
 import { isVsNative } from './vsDataPicks'
 import { vsSwornIn } from './vsDataShell'
-import { add, type Bag, joined, KEPT, type Move, movesOf, partsOf, type Selections, sorted, vsBag } from './vsDataSolver'
-import { leaves, vsKeySpelling } from './wargearSpellings'
+import {
+  add,
+  alikeFirst,
+  type Bag,
+  joined,
+  KEPT,
+  type Move,
+  movesOf,
+  partsOf,
+  type Selections,
+  sorted,
+  vsBag,
+  vsByKind,
+} from './vsDataSolver'
+import { ARTICLE, CARRIED, leaves, vsKeySpelling, vsModelCount, withoutBsdataExtras, withoutCarried } from './wargearSpellings'
 import { inBook } from './vsDataPoints'
 
 type List = { catalogueId: string; detachmentIds: readonly string[] }
@@ -22,16 +37,21 @@ const ENHANCEMENT_LINE = /^(?:Enhancements?|Upgrade):\s*(.+)$/i
 /** An Enhancement's name without the marks lists print beside it; official-app data before v995 spells one "(Upgarde)". */
 export const upgradeName = (name: string) => name.replace(/(?:\s+\((?:one per army|Upgrade|Upgarde)\))+$/i, '')
 
-/** Each name a VS Data unit's wargear goes by, combined wargear's own included, as the items `leaves` gives it. */
-function piecesOf(definitions: VsDataDefinitions, unit: string) {
+/** Every wargear ID a VS Data unit can carry, the parts of combined wargear included. */
+function wargearIdsOf(definitions: VsDataDefinitions, unit: string) {
   const ids = new Set([
     ...definitions.modelsOf(unit).flatMap((model) => Object.keys(model.data.wargear)),
     ...Object.keys(definitions.get('unit', unit)?.data.wargear ?? {}),
     ...definitions.optionsOf(unit).flatMap((option) => [...option.data.choices, ...Object.keys(option.data.replaces ?? {})]),
   ])
   for (const id of ids) for (const part of Object.keys(definitions.get('wargear', id)?.data.includes ?? {})) ids.add(part)
+  return ids
+}
+
+/** Each name a VS Data unit's wargear goes by, combined wargear's own included, as the items `leaves` gives it. */
+function piecesOf(definitions: VsDataDefinitions, unit: string) {
   const pieces = new Map<string, Bag | null>()
-  for (const id of ids) {
+  for (const id of wargearIdsOf(definitions, unit)) {
     const name = definitions.get('wargear', id)?.name
     if (!name) continue
     const bag: Bag = new Map()
@@ -45,25 +65,6 @@ function piecesOf(definitions: VsDataDefinitions, unit: string) {
     )
   }
   return pieces
-}
-
-/** Each item a VS Data unit carries by the kind of model carrying it, models named alike as one kind, `''` for the unit. */
-function vsByKind(definitions: VsDataDefinitions, unit: string, models: Counts, selections: Selections) {
-  const kinds = new Map<string, Bag>()
-  const into = (kind: string) => kinds.get(kind) ?? kinds.set(kind, new Map()).get(kind)!
-  const kindOf = (model: string | undefined) => (model ? same(definitions.get('model', model)?.name ?? model) : '')
-  for (const model of definitions.modelsOf(unit))
-    for (const [id, n] of Object.entries(model.data.wargear)) leaves(definitions, id, n * (models[model.id] ?? 0), into(kindOf(model.id)))
-  for (const [id, n] of Object.entries(definitions.get('unit', unit)?.data.wargear ?? {})) leaves(definitions, id, n, into(''))
-  for (const [optionId, chosen] of Object.entries(selections)) {
-    const option = definitions.get('roster-option', optionId)
-    const bag = into(kindOf(option?.data.carrier))
-    for (const [choice, n] of Object.entries(chosen)) {
-      leaves(definitions, choice, n, bag)
-      for (const [id, m] of Object.entries(option?.data.replaces ?? {})) leaves(definitions, id, -m * n, bag)
-    }
-  }
-  return kinds
 }
 
 const isCharacter = (keywords: readonly string[] | undefined) => keywords?.some((keyword) => keyword.toUpperCase() === 'CHARACTER')
@@ -81,6 +82,9 @@ export function vsCharacterOf(loaded: VsLoaded, catalogueId: string, entryId: st
     (isCharacter(definitions.get('unit', id)?.data.keywords) || definitions.modelsOf(id).some((model) => isCharacter(model.data.keywords)))
   return character ? vsWarlordOf(loaded, catalogueId, entryId) : undefined
 }
+
+/** A model a list spelled in BSData's names prints by another name than VS Data's, reviewed one by one. */
+const MODEL_SPELLINGS: Readonly<Record<string, string>> = { 'chaos-space-marines.chaos-bikers.chaos-biker': 'Biker' }
 
 /** What a list spelled in BSData's names is read through: the frozen per-choice map and every entry's frozen names. */
 export type BsDataNames = { maps: ImportVsMaps; entryNames: ReadonlyMap<string, readonly string[]> }
@@ -119,7 +123,8 @@ function mappedSelections(entry: LegacyOptions[string], entryNames: BsDataNames[
 /**
  * The one fewest set of selections giving a unit `delta` from its defaults that VS Data's checker accepts, or where none
  * is accepted, the one set a size larger; a tie goes to the set placing each piece on the model the list prints it under
- * (`under`). Undefined where none is accepted, a tie stays or the search was cut short.
+ * (`under`), and then to a reviewed unit's guessed carrier for an item printed under no model, with the guess. Undefined
+ * where none is accepted, a tie stays or the search was cut short.
  */
 function fewestSelections(
   definitions: VsDataDefinitions,
@@ -129,7 +134,7 @@ function fewestSelections(
   moves: Move[],
   valid: (selections: Selections) => boolean,
   under: ReadonlyMap<string, Bag>,
-) {
+): { selections: Selections; guessed?: VsPick['carrierGuessed'] } | undefined {
   const parts = delta.size ? partsOf(moves, delta) : []
   if (parts.some((part) => !part?.levels.length)) return undefined
   const placed = (selections: Selections) => {
@@ -155,44 +160,47 @@ function fewestSelections(
     // A capped search may have left out an answer as good as the ones it kept.
     if (cut) return undefined
     const kept = accepted.size > 1 ? [...accepted.values()].filter(placed) : [...accepted.values()]
-    return kept.length === 1 ? kept[0] : undefined
+    if (kept.length < 2) return kept[0] && { selections: kept[0] }
+    const alike = alikeFirst(definitions, read.unit, read.models, defaults, kept)
+    if (alike) return { selections: alike }
+    const each = kept.map((selections) => vsByKind(definitions, read.unit, read.models, joined(defaults, selections)))
+    return carrierGuess(definitions, read.unit, read.models, kept, each, under)
   }
   return undefined
 }
 
 /**
- * A text unit of a datasheet the builder adds by VS Data in the current rules version, read straight into a VS pick: its
- * models by their lines, its wargear by VS Data's names and the reviewed spellings. A list spelled in BSData's names
- * (`bsData`) takes the selections the frozen per-choice map gives its lines where they give the unit exactly what the
- * list states; any other takes the fewest selections VS Data's checker accepts that do, ties going to the one placing
- * each piece on the model the list prints it under. Undefined where a line names nothing of the unit's or the wargear
- * reads more than one way.
+ * What a text unit of a VS Data datasheet prints, in VS Data's terms: its models by their lines, its wargear by VS Data's
+ * names and the reviewed spellings, and that wargear's distance from the datasheet's defaults. A pick's own models
+ * (`fielding`) stand in for the ones the lines name where they number the same, since a list names alike models VS Data
+ * keeps apart, as a Brôkhyr Iron-master's three E-COGs. Undefined in an earlier rules version, where a line names
+ * nothing of the unit's, the print counts its models two ways, or `fielding` numbers others.
  */
-export function vsTextPick(loaded: VsLoaded, list: List, entryId: string, unit: TextRosterUnit, bsData?: BsDataNames): VsPick | undefined {
+export function vsPrintReading(
+  loaded: VsLoaded,
+  list: List,
+  entryId: string,
+  unit: TextRosterUnit,
+  bsData?: BsDataNames,
+  fielding?: Counts,
+) {
   const definitions = vsDefinitionsOf(loaded)
   const id = vsUnitIdOf(loaded, list.catalogueId, entryId)
   // An earlier rules version keeps reading through the catalogue until BSData leaves.
-  if ((loaded.edition && !loaded.edition.default) || !definitions || !id || !isVsNative(loaded, id) || unit.unread?.length) return undefined
+  if ((loaded.edition && !loaded.edition.default) || !definitions || !id || unit.unread?.length) return undefined
   const datasheet = definitions.get('unit', id)!
   const entry = bsData && inBook(bsData.maps.options, list.catalogueId, entryId)
   const map = entry?.unit === id ? entry : undefined
   const bsDataNamed = (bsDataId: string, name: string) => (bsData?.entryNames.get(bsDataId) ?? []).some((own) => same(own) === same(name))
   const kinds = definitions.modelsOf(id)
-  const modelNamed = (name: string) => kinds.find((model) => same(model.name) === same(name))
+  // A model without a reviewed spelling matches none: a name in another script reads as no letters at all.
+  const modelNamed = (name: string) =>
+    kinds.find((model) => {
+      const spelling = bsData && MODEL_SPELLINGS[model.id]
+      return same(model.name) === same(name) || (!!spelling && same(spelling) === same(name))
+    })
   const pieces = piecesOf(definitions, id)
   const keys = new Set([...pieces.keys()])
-  const vsDetachments = new Set(list.detachmentIds.flatMap((detachment) => loaded.vsRoster?.detachments[detachment] ?? []))
-  // A list spelled in BSData's names names an Enhancement by the catalogue option VS Data files it under.
-  const enhancementsNamed = (name: string) => [
-    ...new Set(
-      Object.entries(loaded.vsRoster?.enhancements ?? {}).flatMap(([key, enhancement]) =>
-        vsDetachments.has(key.slice(0, key.indexOf('/'))) &&
-        (same(definitions.get('enhancement', enhancement)?.name ?? '') === same(name) || bsDataNamed(key.slice(key.indexOf('/') + 1), name))
-          ? [enhancement]
-          : [],
-      ),
-    ),
-  ]
   // A model a list spelled in BSData's names prints by its loadout, as a Terminator with Ancient's Banner, is one of the
   // datasheet's frozen model entries the per-choice map translates.
   const mapModels = new Set(
@@ -212,15 +220,14 @@ export function vsTextPick(loaded: VsLoaded, list: List, entryId: string, unit: 
   const lines: Line[] = []
   const target: Bag = new Map()
   const under = new Map<string, Bag>()
-  let enhancement: string | undefined
+  const carried = new Set<string>()
+  const enhancements: string[] = []
   let allegiance: string | undefined
   let warlord = unit.warlord
   for (const selection of unit.selections) {
     const [, special] = selection.name.match(ENHANCEMENT_LINE) ?? []
     if (special) {
-      const found = enhancementsNamed(upgradeName(special).trim())
-      if (found.length !== 1 || enhancement) return undefined
-      enhancement = found[0]
+      enhancements.push(upgradeName(special).trim())
       continue
     }
     if (same(selection.name) === 'warlord') {
@@ -233,7 +240,13 @@ export function vsTextPick(loaded: VsLoaded, list: List, entryId: string, unit: 
       lines.push(selection)
       continue
     }
-    const piece = pieces.get(vsKeySpelling(wargearKey(selection.name), keys))
+    const key = vsKeySpelling(wargearKey(selection.name), keys)
+    const piece = pieces.get(key)
+    if (!piece && Object.hasOwn(CARRIED, key)) {
+      carried.add(key)
+      add(target, key, selection.count)
+      continue
+    }
     const sworn = piece ? undefined : allegianceNamed(selection.name)
     if (sworn) {
       if (allegiance && allegiance !== sworn) return undefined
@@ -255,6 +268,10 @@ export function vsTextPick(loaded: VsLoaded, list: List, entryId: string, unit: 
     }
   }
 
+  // A weapon VS Data files as a profile of its carrier reads only beside as many of its carrier.
+  withoutCarried(target, keys)
+  if ([...carried].some((weapon) => target.has(weapon))) return undefined
+
   // A list that names none of the unit's models fields the one size its datasheet has; a stated count of one counts an
   // entry of any size, not its models.
   const listed = [...named.values()].reduce((sum, n) => sum + n, mapListed)
@@ -262,8 +279,11 @@ export function vsTextPick(loaded: VsLoaded, list: List, entryId: string, unit: 
   const fixed = kinds.every((model) => model.data.min === model.data.max && !model.data.bySize)
   if (listed && sized && listed !== sized) return undefined
   const total = listed || sized || (fixed ? kinds.reduce((sum, model) => sum + model.data.min, 0) : 0)
-  const models = total ? vsModels(definitions, id, named, total) : null
-  if (!models) return undefined
+  const models = total ? (fielding ?? vsModels(definitions, id, named, total)) : null
+  if (!models || (fielding && Object.values(fielding).reduce((sum, n) => sum + n, 0) !== total)) return undefined
+  const fielded = vsModelCount(definitions, id, models)
+  const extra = withoutBsdataExtras(target, id, fielded.total, fielded.count)
+  if (extra) for (const model of extra.models) under.get(same(model))?.delete(extra.item)
   const defaults = (datasheet.data.defaults ?? {}) as Selections
   // A unit whose list prints no wargear for it takes its datasheet's default wargear.
   const delta = new Map(target)
@@ -272,24 +292,76 @@ export function vsTextPick(loaded: VsLoaded, list: List, entryId: string, unit: 
   // What VS Data's unit carries that no option takes away stays, whether or not the list prints it.
   const removable = new Set(moves.flatMap(({ change }) => [...change].flatMap(([item, n]) => (n < 0 ? [item] : []))))
   for (const [item, n] of [...delta]) if (n < 0 && !removable.has(item)) delta.delete(item)
+  const unchanged = vsBag(definitions, id, models, defaults)
+  return {
+    definitions,
+    id,
+    map,
+    bsDataNamed,
+    models,
+    lines,
+    under,
+    mapListed,
+    defaults,
+    delta,
+    moves,
+    enhancements,
+    warlord,
+    allegiance,
+    printsWargear: target.size > 0,
+    /** What the list prints beyond `bag`, as positive counts, and what `bag` holds beyond the print, as negative ones. */
+    apart: (bag: ReadonlyMap<string, number>) => {
+      const left = new Map(delta)
+      for (const [item, n] of bag) add(left, item, -n)
+      for (const [item, n] of unchanged) add(left, item, n)
+      return left
+    },
+  }
+}
+
+/**
+ * A text unit of a datasheet the builder adds by VS Data in the current rules version, read straight into a VS pick: the
+ * print as `vsPrintReading` reads it. A list spelled in BSData's names (`bsData`) takes the selections the frozen
+ * per-choice map gives its lines where they give the unit exactly what the list states; any other takes the fewest
+ * selections VS Data's checker accepts that do, ties going to the one placing each piece on the model the list prints it
+ * under. Undefined where the print does not read or the wargear reads more than one way.
+ */
+export function vsTextPick(loaded: VsLoaded, list: List, entryId: string, unit: TextRosterUnit, bsData?: BsDataNames): VsPick | undefined {
+  const id = vsUnitIdOf(loaded, list.catalogueId, entryId)
+  if (!id || !isVsNative(loaded, id)) return undefined
+  const reading = vsPrintReading(loaded, list, entryId, unit, bsData)
+  if (!reading || reading.enhancements.length > 1) return undefined
+  const { definitions, map, bsDataNamed, models, lines, under, mapListed, defaults, delta, moves, warlord } = reading
+  let { allegiance } = reading
+  const vsDetachments = new Set(list.detachmentIds.flatMap((detachment) => loaded.vsRoster?.detachments[detachment] ?? []))
+  // A list spelled in BSData's names names an Enhancement by the catalogue option VS Data files it under.
+  const enhancementsNamed = (name: string) => [
+    ...new Set(
+      Object.entries(loaded.vsRoster?.enhancements ?? {}).flatMap(([key, enhancement]) =>
+        vsDetachments.has(key.slice(0, key.indexOf('/'))) &&
+        (same(definitions.get('enhancement', enhancement)?.name ?? '') === same(name) || bsDataNamed(key.slice(key.indexOf('/') + 1), name))
+          ? [enhancement]
+          : [],
+      ),
+    ),
+  ]
+  const [special] = reading.enhancements
+  const found = special === undefined ? [] : enhancementsNamed(special)
+  if (special !== undefined && found.length !== 1) return undefined
+  const enhancement = found[0]
 
   const read = { unit: id, models }
   const valid = (selections: Selections) => !vsUnitProblems(definitions, { ...read, options: joined(defaults, selections) }).length
   // A list spelled in BSData's names reads through the per-choice map first, where the map gives the unit exactly what
   // the list states; the fewest selections are found only where it does not.
   const mapped = map && bsData ? mappedSelections(map, bsData.entryNames, lines) : null
-  const unchanged = vsBag(definitions, id, models, defaults)
-  const gives = (selections: Selections) => {
-    const left = new Map(delta)
-    for (const [item, n] of vsBag(definitions, id, models, joined(defaults, selections))) add(left, item, -n)
-    for (const [item, n] of unchanged) add(left, item, n)
-    return !left.size
-  }
+  const gives = (selections: Selections) => !reading.apart(vsBag(definitions, id, models, joined(defaults, selections))).size
   const byMap = mapped && gives(mapped.selections) && valid(mapped.selections) ? mapped : undefined
   // A model printed by its loadout states that wargear only through the map, so only the map reads it.
   if (mapListed && !byMap) return undefined
   if (byMap) allegiance ??= byMap.allegiance
-  const chosen = byMap?.selections ?? fewestSelections(definitions, read, defaults, delta, moves, valid, under)
+  const fewest = byMap ? undefined : fewestSelections(definitions, read, defaults, delta, moves, valid, under)
+  const chosen = byMap?.selections ?? fewest?.selections
   if (!chosen) return undefined
 
   const options: VsPick['options'] = {}
@@ -306,6 +378,7 @@ export function vsTextPick(loaded: VsLoaded, list: List, entryId: string, unit: 
     ...(enhancement ? { enhancement } : {}),
     ...(allegiance ? { allegiance } : {}),
     ...(warlordModel ? { warlord: warlordModel } : {}),
+    ...(fewest?.guessed ? { carrierGuessed: fewest.guessed } : {}),
   }
   // VS Data's checker must accept its Enhancement, allegiance and Warlord in the list's Detachments.
   const faction = loaded.vsRoster?.books[list.catalogueId.slice(list.catalogueId.indexOf('~') + 1)] ?? ''
@@ -318,4 +391,48 @@ export function vsTextPick(loaded: VsLoaded, list: List, entryId: string, unit: 
   const bare = said({ unit: id, models, options })
   if ([...said({ unit: id, ...vs })].some((message) => !bare.has(message))) return undefined
   return vs
+}
+
+/**
+ * Where a VS pick parts from what a list spelled in the app's names prints, in VS Data's names: the printed pieces it
+ * lacks, and what it holds of every piece the two differ on. A NewRecruit list, read in BSData's names (`bsData`), leaves
+ * out wargear a model always carries, so of it only the printed pieces the pick lacks are said. Undefined where they
+ * agree, the print does not read or prints no wargear, or the pick fields another number of models than the list prints.
+ */
+export function printedWargearNote(
+  loaded: VsLoaded,
+  list: List,
+  unit: TextRosterUnit,
+  pick: RosterPick,
+  bsData?: BsDataNames,
+): UnplacedChoice | undefined {
+  if (!pick.vs) return undefined
+  const reading = vsPrintReading(loaded, list, pick.entryId, unit, bsData, pick.vs.models)
+  if (!reading?.printsWargear) return undefined
+  const { definitions, id, models } = reading
+  const held = vsBag(definitions, id, models, pick.vs.options)
+  const apart = reading.apart(held)
+  if (!apart.size) return undefined
+  const names = new Map<string, string>()
+  for (const wargear of wargearIdsOf(definitions, id)) {
+    const name = definitions.get('wargear', wargear)?.name
+    if (name) names.set(wargearKey(name).replace(ARTICLE, ''), name)
+  }
+  const counted = (items: readonly string[], count: (item: string) => number) =>
+    items
+      .map((item) => [count(item), names.get(item) ?? item] as const)
+      .toSorted(([, a], [, b]) => a.localeCompare(b))
+      .map(([n, name]) => `${n}x ${name}`)
+      .join(', ')
+  const lacking = [...apart].flatMap(([item, n]) => (n > 0 ? [item] : []))
+  if (bsData && !lacking.length) return undefined
+  const holding = counted(
+    (bsData ? lacking : [...apart.keys()]).filter((item) => held.has(item)),
+    (item) => held.get(item)!,
+  )
+  if (!lacking.length) return { name: 'Wargear', reason: `it came in with ${holding}, which the list does not print` }
+  return {
+    name: counted(lacking, (item) => (held.get(item) ?? 0) + apart.get(item)!),
+    reason: holding ? `it came in as ${holding}` : 'it came in without it',
+  }
 }

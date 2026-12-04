@@ -14,6 +14,7 @@ import { factionByVsName, factionDisplayName } from '../shared/factionNames'
 import { dispositionMatchups, gameReferencesFor, matchupMission } from '../shared/gameReferences'
 import { detachmentsOffering, type DispositionFaction } from '../shared/factionReferences'
 import { offeredDetachments } from '../shared/vsDataOffers'
+import { isOfferedToLists } from '../shared/vsDataPicks'
 import { terrainMatchupIds } from '../contracts/terrainReference'
 import { datasheetRoute, referenceDocument, type ReferenceCorpus } from './referenceCorpus'
 import type { LoadedRules } from '../shared/rules'
@@ -80,7 +81,10 @@ export function referenceUnits(
   if (detachment && !selectedDetachment) return null
   const detachmentIds = selectedDetachment ? [selectedDetachment.id] : []
   const wanted = query?.trim().toLocaleLowerCase()
-  const offered = factionUnits(loaded, foundFaction, { battleSize, detachmentIds, nonMatchedPlay })
+  // Roster planning lists only what a list may take; the simulator's `factionUnits` keeps every datasheet.
+  const offered = factionUnits(loaded, foundFaction, { battleSize, detachmentIds, nonMatchedPlay }).filter((unit) =>
+    isOfferedToLists(loaded, foundFaction.id, unit.id),
+  )
   const offeredIds = new Set(offered.map((unit) => unit.id))
   const all = offered.map((unit) => unitReference(corpus, unit, sheets.get(unit.id), offeredIds))
   const units = wanted ? queriedUnits(all, wanted) : all
@@ -196,7 +200,7 @@ export function referenceFaction(corpus: ReferenceCorpus, faction: string) {
  * chapter. Every rules version keeps its own copy under the same id: a versioned faction takes its
  * version's, and a current faction takes the codex's current one, which may itself be versioned.
  */
-function referenceDetachment(
+export function referenceDetachment(
   corpus: ReferenceCorpus,
   loaded: LoadedCatalogue,
   factionId: string,
@@ -248,10 +252,11 @@ export function datasheetCitation(corpus: ReferenceCorpus, sheet: CanonicalDatas
 }
 
 function unitReference(corpus: ReferenceCorpus, unit: UnitSummary, sheet: CanonicalDatasheet | undefined, offered: ReadonlySet<string>) {
-  // A relationship names only a unit this list can take, so a Legends leader stays out of a matched play list.
+  // A relationship names only a unit this list can take, so a Legends leader stays out of a matched play list, and so
+  // does a target no datasheet the list may take answers to.
   const names = (relationships: readonly DatasheetRelationship[]) =>
     relationships
-      .filter((relationship) => !relationship.entryId || offered.has(relationship.entryId))
+      .filter((relationship) => relationship.entryId !== null && offered.has(relationship.entryId))
       .map((relationship) => relationship.name)
   return {
     ...unit,

@@ -4,8 +4,9 @@ import { withoutBucketAssetRoute } from './lib/webAssetRouting.ts'
 import { isEntryPoint } from './lib/entryPoint.ts'
 import { type DokployApi, dokployWebApplication } from './lib/dokployWeb.ts'
 import { requiredEnv } from './lib/requiredEnv.ts'
-import { isSpacetimeInternalHost } from './lib/spacetimeInternalHost.ts'
 import { STARTUP_BUDGET_MS } from './lib/startupBudget.ts'
+import { centrifugoEnvironment, centrifugoImage, centrifugoPort } from './realtime.ts'
+import { ensureValkey } from './valkey.ts'
 
 type Application = {
   env: string | null
@@ -18,18 +19,15 @@ const webHost = (target: 'staging' | 'production') => (target === 'production' ?
 
 export function nodeEnvironment(environment: NodeJS.ProcessEnv, target: 'staging' | 'production') {
   const url = `https://${webHost(target)}`
-  const database = `praetorium-${target}`
-  const internalHost = requiredEnv('SPACETIME_INTERNAL_HOST', environment)
-  if (!isSpacetimeInternalHost(internalHost)) throw new Error('Invalid SpacetimeDB internal host')
+  const database = new URL(requiredEnv('DATABASE_URL', environment))
+  if (!['postgres:', 'postgresql:'].includes(database.protocol)) throw new Error('DATABASE_URL must be a Postgres URL')
   const entries: Record<string, string> = {
     APP_URL: url,
     AUTH_SECRET: requiredEnv('AUTH_SECRET', environment),
-    AUTH_SQLITE_PATH: '/data/auth.sqlite',
-    SPACETIME_URL: `http://${internalHost}:3000/`,
-    SPACETIME_INTERNAL_HOST: internalHost,
-    SPACETIME_DATABASE: database,
-    SPACETIME_AUDIENCE: database,
-    SPACETIME_OPERATOR_TOKEN: requiredEnv('SPACETIME_OPERATOR_TOKEN', environment),
+    DATABASE_URL: database.href,
+    REALTIME_SECRET: requiredEnv('REALTIME_SECRET', environment),
+    REALTIME_API_URL: requiredEnv('REALTIME_API_URL', environment),
+    VALKEY_URL: requiredEnv('VALKEY_URL', environment),
     R2_ACCOUNT_ID: requiredEnv('R2_ACCOUNT_ID', environment),
     ASSETS_R2_ACCESS_KEY_ID: requiredEnv('ASSETS_R2_ACCESS_KEY_ID', environment),
     ASSETS_R2_SECRET_ACCESS_KEY: requiredEnv('ASSETS_R2_SECRET_ACCESS_KEY', environment),
@@ -53,6 +51,10 @@ export function nodeEnvironment(environment: NodeJS.ProcessEnv, target: 'staging
     if (environment[name]) entries[name] = requiredEnv(name, environment)
   }
   if (target === 'production') {
+    if (environment.ROSTER_AI_ACCOUNT_ID && environment.ROSTER_AI_TOKEN) {
+      entries.ROSTER_AI_ACCOUNT_ID = requiredEnv('ROSTER_AI_ACCOUNT_ID', environment)
+      entries.ROSTER_AI_TOKEN = requiredEnv('ROSTER_AI_TOKEN', environment)
+    }
     entries.R2_ACCESS_KEY_ID = requiredEnv('R2_ACCESS_KEY_ID', environment)
     entries.R2_SECRET_ACCESS_KEY = requiredEnv('R2_SECRET_ACCESS_KEY', environment)
     // The private bucket's key reaches nothing else, so snapshots and the live archive it publishes need their own.
@@ -192,6 +194,104 @@ export async function configureWebAssetRoute(
   }
 }
 
+type Centrifugo = {
+  applicationId: string
+  environmentId: string
+  name: string
+  appName: string
+  env: string | null
+  dockerImage: string | null
+}
+
+/**
+ * Keeps the Centrifugo service on the pinned image with the web server's secret and origin, and returns the address the web
+ * server publishes to. It restarts only when either changed, so a web deploy leaves live connections alone.
+ */
+export async function ensureCentrifugo(api: DokployApi, applicationId: string, environmentId: string, secret: string, host: string) {
+  const read = () => api<Centrifugo>('application.one', { query: { applicationId } })
+  const current = await read()
+  if (current?.applicationId !== applicationId || current.environmentId !== environmentId || current.name !== 'centrifugo')
+    throw new Error('Unexpected Dokploy Centrifugo application')
+  const env = Object.entries(centrifugoEnvironment(secret, `https://${host}`))
+    .map(([name, value]) => `${name}=${value}`)
+    .join('\n')
+  if (current.dockerImage !== centrifugoImage || current.env !== env) {
+    await api('application.saveDockerProvider', {
+      body: { applicationId, dockerImage: centrifugoImage, username: null, password: null, registryUrl: null },
+    })
+    // The client's error quotes Dokploy's answer, which may echo the secret sent.
+    await api('application.saveEnvironment', {
+      body: { applicationId, env, buildArgs: null, buildSecrets: null, createEnvFile: false },
+    }).catch(() => {
+      throw new Error('Dokploy Centrifugo environment save failed')
+    })
+    const saved = await read()
+    if (saved.dockerImage !== centrifugoImage || saved.env !== env) throw new Error('Dokploy Centrifugo configuration did not persist')
+    await api('application.deploy', { body: { applicationId } })
+  }
+  const domains = await api<Domain[]>('domain.byApplicationId', { query: { applicationId } })
+  if (!Array.isArray(domains)) throw new Error('Dokploy returned invalid domains')
+  // Traefik ranks the longer path first, so `/connection` reaches Centrifugo on the web server's own origin.
+  if (!domains.some((domain) => domain.host === host && domain.path === '/connection' && domain.port === centrifugoPort && domain.https))
+    await api('domain.create', {
+      body: {
+        applicationId,
+        host,
+        path: '/connection',
+        port: centrifugoPort,
+        https: true,
+        certificateType: 'letsencrypt',
+        domainType: 'application',
+      },
+    })
+  return `http://${current.appName}:${centrifugoPort}/api`
+}
+
+// Every six hours, as the retention in `scripts/databaseBackupRetention.ts` expects; Dokploy keeps every dump it makes.
+export const DATABASE_BACKUP = { schedule: '0 */6 * * *', prefix: 'backups', customName: 'praetorium', bucket: 'praetorium-private' }
+
+type Backup = {
+  backupId: string
+  schedule: string
+  enabled: boolean | null
+  database: string
+  prefix: string
+  customName: string | null
+  destinationId: string
+  keepLatestCount: number | null
+  databaseType: string
+}
+
+/** Creates production's Dokploy Postgres backup to the private bucket, or refuses one that differs from it. */
+export async function ensureDatabaseBackup(api: DokployApi, postgresId: string, database: string) {
+  const destinations = await api<{ destinationId: string; bucket: string }[]>('destination.all')
+  const matching = Array.isArray(destinations) ? destinations.filter((destination) => destination.bucket === DATABASE_BACKUP.bucket) : []
+  if (matching.length !== 1) throw new Error(`Expected one Dokploy backup destination for ${DATABASE_BACKUP.bucket}`)
+  const { destinationId } = matching[0]!
+  const postgres = await api<{ postgresId: string; backups?: Backup[] }>('postgres.one', { query: { postgresId } })
+  if (postgres?.postgresId !== postgresId) throw new Error('Unexpected Dokploy Postgres service')
+  const expected = {
+    schedule: DATABASE_BACKUP.schedule,
+    enabled: true,
+    database,
+    prefix: DATABASE_BACKUP.prefix,
+    customName: DATABASE_BACKUP.customName,
+    destinationId,
+    databaseType: 'postgres',
+  }
+  const backups = postgres.backups ?? []
+  if (backups.length === 0) {
+    await api('backup.create', { body: { ...expected, postgresId, backupType: 'database' } })
+    return
+  }
+  if (
+    backups.length !== 1 ||
+    Object.entries(expected).some(([key, value]) => backups[0]![key as keyof Backup] !== value) ||
+    backups[0]!.keepLatestCount
+  )
+    throw new Error('Dokploy Postgres backup differs from the verified configuration')
+}
+
 async function run() {
   const [command, target] = process.argv.slice(2)
   if (!['configure', 'image', 'assets'].includes(command ?? '') || (target !== 'staging' && target !== 'production')) {
@@ -210,6 +310,14 @@ async function run() {
     console.log(`Configured ${target} shared web assets`)
     return
   }
+  process.env.REALTIME_API_URL = await ensureCentrifugo(
+    api,
+    requiredEnv('DOKPLOY_CENTRIFUGO_APP_ID'),
+    requiredEnv('DOKPLOY_ENVIRONMENT_ID'),
+    requiredEnv('REALTIME_SECRET'),
+    webHost(target),
+  )
+  process.env.VALKEY_URL = await ensureValkey(api, requiredEnv('DOKPLOY_VALKEY_ID'), requiredEnv('DOKPLOY_ENVIRONMENT_ID'))
   const env = nodeEnvironment(process.env, target)
   // The client's error quotes Dokploy's answer, which may echo the secrets sent.
   await api('application.saveEnvironment', {
@@ -220,6 +328,8 @@ async function run() {
   if ((await inspect()).env !== env) throw new Error('Dokploy environment did not persist')
   await ensureWebHealthCheck(api, applicationId)
   await ensureWebDomain(api, applicationId, webHost(target))
+  if (target === 'production')
+    await ensureDatabaseBackup(api, requiredEnv('DOKPLOY_POSTGRES_ID'), new URL(requiredEnv('DATABASE_URL')).pathname.slice(1))
   console.log(`Configured ${target} web environment`)
 }
 

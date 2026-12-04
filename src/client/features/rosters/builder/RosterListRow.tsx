@@ -9,6 +9,10 @@ export type ListMember = {
   warlord?: boolean
   /** Enhancements and upgrades, which change what the unit costs and does. */
   specials: string[]
+  /** An item whose carrier the owner should check. */
+  check?: string
+  /** Built, but its army may not take it. */
+  refused?: boolean
 }
 
 /**
@@ -88,6 +92,8 @@ function Member({ member, selected, onSelect }: { member: ListMember; selected: 
         <span className={selected ? 'text-parchment' : undefined}>{label}</span>
       )}
       {member.specials.length ? <span className="text-xs text-achieved"> ({member.specials.join(', ')})</span> : null}
+      {member.check ? <span className="text-xs text-discarded"> · check who carries the {member.check}</span> : null}
+      {member.refused ? <span className="text-xs text-discarded"> · cannot be taken by this army</span> : null}
     </>
   )
 }

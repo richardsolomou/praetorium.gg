@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
-import type { RepositoryPort } from '../spacetimeRepository'
+import type { RepositoryPort } from '../productRepository'
 import { RosterService } from './rosterService'
 import { LOCKED_ROSTER_MESSAGE } from '../../core/rosterLock'
 
@@ -64,13 +64,6 @@ it('reports the persisted version when the database advances it beyond the clock
   const { updatedAt } = await service.saveRoster('user-1', roster)
 
   expect(updatedAt).toBe(1_235)
-})
-
-it('retains the original Marine codex for a library summary saved against it', async () => {
-  const { picks: _picks, prep: _prep, tags: _tags, userId: _userId, ...fields } = row
-  const rosterSummariesByUser = vi.fn().mockResolvedValue([{ ...fields, catalogueId: 'a603-5039-f08d-e841', unitCount: 1 }])
-  const service = new RosterService({ rosterSummariesByUser } as unknown as RepositoryPort, () => 0)
-  expect(await service.savedRosterSummaries('user-1')).toMatchObject([{ catalogueId: 'legacy-profiles~a603-5039-f08d-e841' }])
 })
 
 describe('unit notes on a shared roster', () => {
@@ -277,38 +270,8 @@ describe('the roster a copy came from', () => {
     })
   })
 
-  it('names a public source and its owner for another reader', async () => {
-    expect((await source('public').rosterAccessAndSource('copy', 'user-2'))?.copiedFrom).toEqual({
-      id: 'source',
-      name: 'Original army',
-      ownerId: 'user-1',
-      ownerName: 'Original owner',
-    })
-  })
-
-  it('names nothing once the source is private to another reader', async () => {
-    expect((await source('private').rosterAccessAndSource('copy', 'user-2'))?.copiedFrom).toBeNull()
-  })
-
-  it('names a private source to its own owner', async () => {
-    expect((await source('private').rosterAccessAndSource('copy', 'user-1'))?.copiedFrom?.name).toBe('Original army')
-  })
-
-  it('names an unlisted source to whoever copied it, and to no other reader of the copy', async () => {
-    const unlisted = source('unlisted')
-    const named = async (reader: string) => (await unlisted.rosterAccessAndSource('copy', reader))?.copiedFrom?.id ?? null
-    expect([await named('user-3'), await named('user-2')]).toEqual(['source', null])
-  })
-
   it('keeps the id of the list a roster was copied from away from its readers', async () => {
     expect((await source('public').rosterAccess('copy', 'user-2'))?.roster.copiedFromRosterId).toBeNull()
-  })
-
-  it('names nothing when the source was deleted', async () => {
-    const copy = { ...row, id: 'copy', prep: null, visibility: 'public', copiedFromRosterId: 'source' }
-    const roster = vi.fn(async (id: string) => (id === 'copy' ? copy : undefined))
-    const service = new RosterService({ roster } as unknown as RepositoryPort, () => 0)
-    expect((await service.rosterAccessAndSource('copy', 'user-2'))?.copiedFrom).toBeNull()
   })
 })
 
@@ -354,4 +317,15 @@ describe('saved unit loadouts', () => {
     const error = await service.renameUnitLoadout('user-1', loadout.id, 'Melta Captain').catch((caught: unknown) => caught)
     expect(error instanceof Response && error.status).toBe(404)
   })
+})
+
+it('refuses to save a unit loadout on an archived rules version', async () => {
+  const saveUnitLoadout = vi.fn()
+  const service = new RosterService(
+    { saveUnitLoadout } as unknown as RepositoryPort,
+    () => 0,
+    async () => true,
+  )
+  const loadout = { id: 'loadout-1', name: 'Spear', catalogueId: 'retired~faction', pick: { entryId: 'captain' } }
+  await expect(service.saveUnitLoadout('user-1', loadout)).rejects.toMatchObject({ status: 409 })
 })

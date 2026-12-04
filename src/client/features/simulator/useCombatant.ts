@@ -7,9 +7,11 @@ import { combatAtHealth, lineSurvivors } from '../../../core/combatSurvivors'
 import type { CombatCarrier } from '../../../core/combatLoadout'
 import { combatDamageStateSelections, combatRuleSelections } from '../../../core/combatRules'
 import { hasUnloadedMember } from './attachmentProblems'
+import { RetiredRulesVersion } from '../../offline/offlineRefusal'
 import { combatLoadoutsQuery, combatantDatasheetQuery, factionQuery, priceQuery } from '../../queries'
 import type { SimulatorRosterSource, SimulatorSide } from '../../../contracts/simulatorState'
 import type { RosterOwner } from './rosterOwners'
+import type { frozenFaction } from '../../../shared/frozenArmyRules'
 import { useSettled } from '../../useSettled'
 import { useStableValue } from '../../useStableValue'
 import { survivingUnits } from '../rosters/builder/pricePlaceholder'
@@ -47,6 +49,8 @@ export type CombatRoster = {
       lines?: { name: string; models: number; alive: number }[]
       wargear?: { name: string; count: number }[]
     }[]
+    /** A retired rules version's army names the faction its battle froze, which the catalogue no longer answers for. */
+    faction?: ReturnType<typeof frozenFaction>
   }
 }
 
@@ -97,8 +101,9 @@ export function useCombatant(roster?: CombatRoster, initial?: SimulatorSide | nu
   })
   // Detachments belong to a faction; picking another faction's unit leaves them behind.
   const detachmentIds = roster?.detachmentIds ?? (chosenDetachments.catalogueId === catalogueId ? chosenDetachments.ids : NO_DETACHMENTS)
-  const factionDetail = useQuery({ ...factionQuery(catalogueId), enabled: Boolean(catalogueId) })
-  const detachmentOptions = factionDetail.data?.detachments
+  const frozenFaction = roster?.battle?.faction
+  const factionDetail = useQuery({ ...factionQuery(catalogueId), enabled: Boolean(catalogueId) && !frozenFaction })
+  const detachmentOptions = frozenFaction?.detachments ?? factionDetail.data?.detachments
   // A lone unit has no list to set a battle size, so it is priced and limited as Strike Force.
   const limit = roster?.limit ?? 2000
   const settled = useSettled(picks.positioned)
@@ -303,6 +308,9 @@ export function useCombatant(roster?: CombatRoster, initial?: SimulatorSide | nu
       setHealth((current) => ({ ...current, [healthKey(pickIndex)]: { models, damage, ...update } })),
     roster: Boolean(roster),
     rosterName: roster?.saved?.name,
+    frozenFaction,
+    /** The battle's rules version retired and this device no longer holds it, so the unit cannot be shown. */
+    retired: price.error instanceof RetiredRulesVersion || sheets.error instanceof RetiredRulesVersion,
     detachmentIds,
     /** Undefined while the faction is loading. */
     detachmentOptions,

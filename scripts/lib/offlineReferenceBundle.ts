@@ -3,7 +3,7 @@ import { textSourceFiles } from '../../src/server/sourceTexts'
 import { MISSION_SUMMARIES, RULE_OUTLINE, RULE_SUMMARIES } from '../../src/contracts/rules'
 import { publishedSearchIndex } from '../../src/server/globalSearch'
 import { downloadedDefinitionFacts } from '../../src/server/definitionTexts'
-import { downloadedTextFacts } from '../../src/contracts/offlineReference'
+import { downloadedTextFacts, offlineSummaries } from '../../src/contracts/offlineReference'
 import { hash } from 'node:crypto'
 import { gzipSync } from 'node:zlib'
 import { writeFile } from 'node:fs/promises'
@@ -24,7 +24,8 @@ import { readCatalogueComposition } from '../../src/server/catalogueComposition'
 import { editionCatalogueId, type CatalogueEdition } from '../../src/core/catalogueEdition'
 import { catalogueEditionLoaders } from '../../src/server/catalogueEditions'
 import { routeSlug } from '../../src/core/slug'
-import { groupBy } from '../../src/core/collections'
+import { groupBy, remember } from '../../src/core/collections'
+import type { FactionContent, LoadedDatacards } from '../../src/shared/datacards'
 import { terrainMatchupIds, TERRAIN_GEOMETRY_VERSION } from '../../src/contracts/terrainReference'
 import { loadCatalogueHistory } from '../../src/server/catalogueHistory'
 import { recentReferenceChanges } from '../../src/server/catalogueChangeLog'
@@ -45,6 +46,7 @@ import { legacyImportIds } from '../../src/server/legacyNames'
 import { readVsDataRelease, vsDataSummariesSteps } from '../../src/server/vsDataSummaries'
 import { spellingGroups } from '../../src/shared/importNames'
 import { completeSteps } from '../../src/shared/steps'
+import { vsDecidedRoster } from '../../src/shared/vsDataShell'
 import type { CatalogueRuntime } from '../../src/server/catalogueRuntime'
 
 export function constructionFilesForEdition(files: CatalogueFile[], edition?: CatalogueEdition): CatalogueFile[] {
@@ -58,6 +60,22 @@ export function constructionFilesForEdition(files: CatalogueFile[], edition?: Ca
     for (const link of file.catalogue?.catalogueLinks ?? []) required.add(link.targetId)
   }
   return files.filter((file) => required.has((file.catalogue ?? file.gameSystem)!.id))
+}
+
+/**
+ * The cards as a device reads them: without their own facts, which `definitionFacts` already holds for every card text,
+ * or the loadout items only the server's reference API gate reads (`vsLoadoutOf`). A faction several names share stays
+ * one object.
+ */
+function deviceDatacards(datacards: LoadedDatacards) {
+  const copies = new Map<FactionContent, FactionContent>()
+  const deviceFaction = (faction: FactionContent) =>
+    remember(copies, faction, () => ({
+      ...faction,
+      datasheetDetails: new Map([...faction.datasheetDetails].map(([name, { loadoutItems: _serverOnly, ...details }]) => [name, details])),
+    }))
+  const factions = new Map([...datacards.factions].map(([key, faction]) => [key, deviceFaction(faction)]))
+  return { ...datacards, factions, textFacts: undefined }
 }
 
 /** Gzips one part of the offline download, named by its content, refusing one a device should not decode at once. */
@@ -115,7 +133,7 @@ export async function writeReferenceBundle(outDir: string, directory: string, ru
   const queries: ReferenceQuery[] = []
   const put = (key: readonly unknown[], data: unknown) => {
     if (data == null) throw new Error(`Offline reference is incomplete: ${key.join('/')}`)
-    queries.push({ key, data })
+    queries.push({ key, data: offlineSummaries(data) })
   }
   const versioned = versions.factions()!
   const factions = versioned.factions.map((faction) => ({
@@ -169,6 +187,11 @@ export async function writeReferenceBundle(outDir: string, directory: string, ru
         )
     }
   }
+  // A battle's army may name its book by an ID no offered faction carries, as a plain ID the current rules version
+  // offers under its own; the service answers it, so the download holds its answer too.
+  for (const faction of versions.battleFactions())
+    if (!queued.has(faction.id))
+      put(['faction', faction.id], { ...faction, icon: rules.factionIcons.get(routeSlug(faction.displayName)) ?? null })
   const textFiles = textSourceFiles(directory, readCatalogueComposition(directory))
   const summaries = completeSteps(vsDataSummariesSteps(directory, canonical.ruleDocuments))
   put(['rule-summary-credits'], summaries?.attributions() ?? [])
@@ -243,13 +266,13 @@ export async function writeReferenceBundle(outDir: string, directory: string, ru
       selectedCatalogue.edition,
     ),
     definitionFacts: packRuntimeData(downloadedTextFacts(downloadedDefinitionFacts(selectedCatalogue))),
-    // The facts above hold every card text's too, so the cards' own facts would only repeat them.
-    datacards: packRuntimeData({ ...selectedCatalogue.datacards, textFacts: undefined }),
+    datacards: packRuntimeData(deviceDatacards(selectedCatalogue.datacards)),
     ...(selectedCatalogue.keywords ? { keywords: [...selectedCatalogue.keywords] } : {}),
     ...(selectedCatalogue.baseSizes ? { baseSizes: { ...selectedCatalogue.baseSizes } } : {}),
     mfm: packRuntimeData(selectedCatalogue.mfm ?? null),
     ...(selectedCatalogue.vsPoints ? { vsPoints: packRuntimeData(selectedCatalogue.vsPoints) } : {}),
-    ...(selectedCatalogue.vsRoster ? { vsRoster: packRuntimeData(selectedCatalogue.vsRoster) } : {}),
+    // A device reads the shells already decided, so it never decides one itself.
+    ...(selectedCatalogue.vsRoster ? { vsRoster: packRuntimeData(vsDecidedRoster(selectedCatalogue)) } : {}),
     ...(selectedCatalogue.vsProfiles ? { vsProfiles: packRuntimeData(selectedCatalogue.vsProfiles) } : {}),
     // The frozen entry names would take the rules part past its size limit, so they travel in their own part.
     rules: packRuntimeData({

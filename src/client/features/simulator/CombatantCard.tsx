@@ -75,9 +75,10 @@ export function CombatantCard({
   // Exact root catalogue IDs are absent from the faction index, so a roster saved with one reads its own faction.
   const rosterFaction = useQuery({
     ...factionQuery(combatant.faction),
-    enabled: combatant.roster && factions.isSuccess && !indexedFaction,
+    enabled: combatant.roster && factions.isSuccess && !indexedFaction && !combatant.frozenFaction,
   })
-  const selectedFaction = indexedFaction ?? (combatant.roster ? rosterFaction.data : undefined)
+  // A frozen army is named as its battle played it, ahead of whatever the index now files under its ID.
+  const selectedFaction = combatant.frozenFaction ?? indexedFaction ?? (combatant.roster ? rosterFaction.data : undefined)
   const battleSizes = useBattleSizes(combatant.faction)
   const factionIcon = (catalogueId: string | undefined) => {
     const faction =
@@ -85,7 +86,7 @@ export function CombatantCard({
       (catalogueId === combatant.faction ? selectedFaction : undefined)
     return faction ? <FactionMark faction={faction} size="sm" /> : undefined
   }
-  const failed = factions.isError || catalogueUnits.isError || combatant.price.isError || combatant.sheets.isError
+  const failed = !combatant.retired && (factions.isError || catalogueUnits.isError || combatant.price.isError || combatant.sheets.isError)
   const unavailable =
     picks.positioned.length > 0 &&
     ((combatant.price.isSuccess && !unit) || (combatant.sheets.isSuccess && !combatant.sheets.data?.selected))
@@ -474,6 +475,9 @@ export function CombatantCard({
             onChoose={(left) => battleUnit.wounds && combatant.setHealth({ damage: battleUnit.wounds - left })}
           />
         </div>
+      ) : null}
+      {combatant.retired ? (
+        <p className="mt-2 text-sm text-faint">The datasheet for the rules version this unit was played under is no longer available.</p>
       ) : null}
       {failed ? (
         <Problem className="mt-2">

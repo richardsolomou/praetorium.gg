@@ -2,6 +2,7 @@ import type { BattleEndReason, Command, SubmitResult } from '../core/battle'
 import type { BattleView } from '../core/battleView'
 import { isGuestSeat } from '../core/newBattle'
 import { captureWrite } from './mutationTelemetry'
+import { armyVariantCounts, rosterVariantProperties } from './rosterTelemetry'
 
 const lifecycleEvents: Partial<Record<Command['kind'], string>> = {
   'attach-roster': 'battle_roster_attached',
@@ -20,7 +21,24 @@ function gameKind(view: BattleView) {
     sealed_event: view.sealedEventToken !== null,
     refereed: Boolean(view.referee),
     round: view.round,
+    // Minutes each side has on its chess clock, null for none; fixed when an organizer set it, which no player command records.
+    clock_limit_minutes: view.settings.clockLimitMinutes ?? null,
+    clock_fixed: view.clockFixed,
   }
+}
+
+/**
+ * The saved list behind a fielded army, or behind every army once the battle begins. Only a built list's id names its
+ * source, since the server fielded it from that saved list; a pasted list's id is whatever the client sent. A sealed list
+ * drops its id when sealed, so it counts as unsaved.
+ */
+const savedSource = (roster: { id?: string; built?: unknown } | null | undefined) => (roster?.built ? roster.id : undefined)
+
+async function variantProperties(command: Command, view: BattleView | undefined) {
+  // A friend's loan reports nothing, so it does not credit its borrower with the lender's variants.
+  if (command.kind === 'attach-roster') return rosterVariantProperties(command.roster.lentBy ? undefined : savedSource(command.roster))
+  if (command.kind === 'begin-battle' && view) return armyVariantCounts(view.players.map((player) => savedSource(player.roster)))
+  return {}
 }
 
 export async function captureBattleCommand(
@@ -38,6 +56,7 @@ export async function captureBattleCommand(
     ...(result.outcome === 'refused' ? { reason: result.code } : {}),
     ...(command.kind === 'set-setup-step' || command.kind === 'set-setup-checked' ? { setup_step: command.step } : {}),
     ...(command.kind === 'set-unit-formation' ? { formation: command.formation } : {}),
+    ...(command.kind === 'configure-battle' ? { clock_limit_minutes: command.clockLimitMinutes } : {}),
     ...('missed' in command && command.missed ? { missed: true } : {}),
     // The embarks the list asked for; setup can still drop one that no longer fits.
     ...(command.kind === 'attach-roster'
@@ -51,6 +70,6 @@ export async function captureBattleCommand(
   const kind = screen ? gameKind(screen.view) : {}
   // A draft becomes a battle once its last army is chosen, which is when it counts as created.
   if (filled) captureWrite(userId, 'battle_created', delivery, { battle_id: battleId, draft: true, ...kind })
-  if (event) captureWrite(userId, event, delivery, { battle_id: battleId, ...kind })
+  if (event) captureWrite(userId, event, delivery, { battle_id: battleId, ...kind, ...(await variantProperties(command, screen?.view)) })
   if (finished) captureWrite(userId, 'battle_finished', delivery, { battle_id: battleId, reason: finished, ...kind })
 }

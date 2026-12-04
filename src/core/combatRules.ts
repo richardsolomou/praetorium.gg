@@ -1,5 +1,6 @@
 import { splitWeaponKeywords } from './ruleReference'
 import { uniqueBy } from './collections'
+import { hasTextTokens } from './sourceText'
 import { plainQuotes } from './text'
 import { markedBullets, printedPhrasing, printedRule } from './combatPhrasing'
 import type { Datasheet, DatasheetCharacteristicKind } from './datasheet'
@@ -230,6 +231,57 @@ function effectsTogether(options: readonly CombatRuleChoice[], at: number, names
 /** A defence another attached member shares that the roster already counts in this unit's characteristics, so no estimate can remove it. */
 export const combatRuleHasAppliedSharedDefence = (rule: CombatRule) => rule.scope === 'attached' && Boolean(rule.appliedDefences?.length)
 
+/**
+ * What a measurement did with a unit's rules: those it applied, those it left off with why (a stratagem, another
+ * unit's ability or a condition), and those the simulator recognises but cannot model.
+ */
+export type CombatRuleRecord = { applied: string[]; off: string[]; unsupported: string[] }
+
+/**
+ * Whether a rule does something for one of `roles` that the simulator recognises but cannot apply: nothing counts it in
+ * the profile, and it offers no choice to apply.
+ */
+export const combatRuleNotCalculated = (rule: CombatRule, roles: readonly CombatRuleEffect['role'][]) =>
+  !rule.included &&
+  !rule.appliedDefences?.length &&
+  !combatRuleChoices(rule).length &&
+  (ruleRoles(rule).some((role) => roles.includes(role)) ||
+    // A token rule with no reading recorded does something unknown; a stratagem stays off anyway.
+    (rule.scope !== 'stratagem' && !rule.reading && hasTextTokens(rule.description)))
+
+/**
+ * The record of a unit's rules, one list per member, measured with `choices`, as `combatRuleSelections` makes them, for a unit that attacks and
+ * defends. A rule is applied where the measured unit's active rules carry it, as another rule's option can make it
+ * active with nothing chosen, or where its profile already counts it.
+ */
+export function combatRuleRecord(members: readonly (readonly CombatRule[])[], choices: Readonly<Record<string, number>>): CombatRuleRecord {
+  const applied = new Set<string>()
+  const unsupported = new Set<string>()
+  // Each name left off with its reason, so a name another member applies can be dropped.
+  const off = new Map<string, string>()
+  const rules = uniqueBy(members.flat(), combatRuleKey)
+  // Each member's rules are active as the measured snapshot makes them, so two members' same-named rules both count.
+  const active = new Map<string, CombatRuleEffect[]>()
+  for (const member of members)
+    for (const rule of activeCombatRules(member, choices)) active.set(rule.name, [...(active.get(rule.name) ?? []), ...rule.effects])
+  for (const rule of rules) {
+    const effects = active.get(rule.name)
+    const leaveOff = (why: string) => off.set(`${rule.name} (${why})`, rule.name)
+    if (rule.included || rule.appliedDefences?.length || effects) applied.add(rule.name)
+    else if (combatRuleChoices(rule).length) leaveOff(offBecause(rule))
+    else if (combatRuleNotCalculated(rule, ['attacker', 'defender'])) unsupported.add(rule.name)
+  }
+  // A name one member's rule applies, as a bodyguard's profile counting it, is applied however a namesake fares.
+  return {
+    applied: [...applied],
+    off: [...off].filter(([, name]) => !applied.has(name)).map(([entry]) => entry),
+    unsupported: [...unsupported],
+  }
+}
+
+const offBecause = (rule: CombatRule) =>
+  rule.scope === 'stratagem' ? 'stratagem' : rule.scope === 'nearby' ? `from ${rule.source}` : 'conditional'
+
 /** Each rule once by source, with the player's choice by rule id or its default, as the matchup applies it. */
 export function combatRuleSelections(rules: readonly CombatRule[], selections: Readonly<Record<string, number>>) {
   const all = uniqueBy(rules, combatRuleKey)
@@ -240,6 +292,12 @@ export function combatRuleSelections(rules: readonly CombatRule[], selections: R
     active: (subset: readonly CombatRule[]) => activeCombatRules(subset, choices),
     appliedDefenceSources: (subset: readonly CombatRule[]) => subset.filter(combatRuleHasAppliedSharedDefence).map((rule) => rule.source),
   }
+}
+
+/** The wounds a choice labelled "1–6 wounds remaining" holds for, as its range. */
+export function woundsRemainingRange(label: string) {
+  const range = /^(?:This model has )?(\d+)[-–](\d+) wounds remaining$/.exec(label)
+  return range ? { min: Number(range[1]), max: Number(range[2]) } : null
 }
 
 /**
@@ -255,8 +313,8 @@ export function combatDamageStateSelections(
   return Object.fromEntries(
     rules.flatMap((rule) => {
       const states = combatRuleChoices(rule).flatMap(({ label }, index) => {
-        const range = /^(?:This model has )?(\d+)[-–](\d+) wounds remaining$/.exec(label)
-        return range ? [{ selection: index + 1, min: Number(range[1]), max: Number(range[2]) }] : []
+        const range = woundsRemainingRange(label)
+        return range ? [{ selection: index + 1, ...range }] : []
       })
       return states.length ? [[rule.id, states.find(({ min, max }) => left >= min && left <= max)?.selection ?? 0]] : []
     }),
@@ -993,7 +1051,15 @@ export const combatRuleSacrifices = (rules: readonly ActiveCombatRule[], phase: 
     .filter((effect) => effect.role === 'attacker' && effect.phases.includes(phase) && matchesEffectTarget(effect, targetKeywords))
     .reduce((total, effect) => total + (effect.mortalWounds?.sacrifice ?? 0), 0)
 
-export function combatRuleMortals(
+export function combatRuleMortals(...args: Parameters<typeof combatRuleMortalSources>) {
+  return combatRuleMortalSources(...args).map(({ ability }) => ability)
+}
+
+/**
+ * Each separate mortal wound ability the rules give an attack. A per-model one also names its pool: the rule, the weapon
+ * it needs and its terms, which another member of an attached unit shares when it rolls the same effect.
+ */
+export function combatRuleMortalSources(
   rules: readonly ActiveCombatRule[],
   phase: CombatPhase,
   targetKeywords: readonly string[],
@@ -1013,9 +1079,19 @@ export function combatRuleMortals(
         (mortals.perToughness && !toughness)
       )
         return []
-      return [{ ...mortals, rolls: mortals.perToughness ? toughness! : mortals.perModel ? models : mortals.rolls }]
+      const ability = { ...mortals, rolls: mortals.perToughness ? toughness! : mortals.perModel ? models : mortals.rolls }
+      return [{ pool: mortals.perModel ? mortalPool(rule.name, effect.weapon, mortals) : null, ability }]
     }),
   )
+}
+
+/** The rule, the weapon it needs as weapon matching reads it, and the terms of a per-model mortal wound effect. */
+function mortalPool(rule: string, weapon: string | undefined, mortals: NonNullable<CombatRuleEffect['mortalWounds']>) {
+  const { timing, limit, psychic, sacrifice } = mortals
+  const outcomes = mortals.outcomes
+    .map(({ min, max, damage }) => [min, max, damage.dice, damage.sides, damage.bonus])
+    .toSorted(([left], [right]) => left! - right!)
+  return `${rule}\0${JSON.stringify({ weapon: weapon && weaponKey(weapon), timing, limit, psychic, sacrifice, outcomes })}`
 }
 
 type RuledMember = { sheet: Datasheet; rules?: readonly ActiveCombatRule[] }

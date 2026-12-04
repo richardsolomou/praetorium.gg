@@ -9,22 +9,25 @@ import type { LoadedCatalogue } from './catalogueIndex'
 import { rosterDetachments } from './rosterDetachments'
 import type { LoadedRules } from './rules'
 import { type Steps, stepThrough } from './steps'
+import { isOfferedToLists } from './vsDataPicks'
+import { attachmentIndexFor } from './vsBookAttachments'
 
 const attachmentCache = new WeakMap<
   LoadedCatalogue,
-  Map<string, Pick<PickerUnit, 'attachment' | 'attachmentLimits' | 'attachmentCategories' | 'unattachable'>>
+  Map<string, Pick<PickerUnit, 'attachment' | 'attachmentLimits' | 'attachmentCategories' | 'unattachable' | 'vsUnit'>>
 >()
 
 function pickerAttachments(loaded: LoadedCatalogue, catalogueId: string, entryId: string) {
   return cachedIn(attachmentCache, loaded, `${catalogueId}:${entryId}`, () => {
     const definition = loaded.index.definitions.get(entryId)
-    // A unit only VS Data defines joins no other unit until attachments are read by VS Data ID.
-    if (!definition) return {}
-    return attachmentPartyOf(
-      definition,
-      loaded.index,
-      defaultSelection(entryId, loaded.index, { primaryCatalogueId: catalogueId }) ?? undefined,
-    )
+    // Read as a list of this book reads it (`attachmentIndexFor`), a unit only VS Data defines by its record alone.
+    const index = attachmentIndexFor(loaded, catalogueId)
+    // Its VS Data unit, as the book names it, so a host name standing for another unit doesn't admit it (`hostUnits`).
+    const vsUnit = loaded.vs?.saved.unit(catalogueId, entryId)
+    const party = definition
+      ? attachmentPartyOf(definition, index, defaultSelection(entryId, loaded.index, { primaryCatalogueId: catalogueId }) ?? undefined)
+      : attachmentPartyOf({ id: entryId }, index)
+    return { ...party, ...(vsUnit ? { vsUnit } : {}) }
   })
 }
 
@@ -46,12 +49,15 @@ export function pickerUnitsFor(
 ): PickerUnit[] {
   const names = rules?.factionNames
   const detachments = rosterDetachments(loaded, catalogueId, detachmentIds).selections
-  return unitsIn(loaded, catalogueId, query, { battleSize, waivedRules, detachmentIds, nonMatchedPlay: true }).map((unit) => ({
-    ...unit,
-    ...pickerAttachments(loaded, catalogueId, unit.id),
-    alliedFaction: unit.alliedFaction ? factionDisplayName(unit.alliedFaction, names) : null,
-    search: pickerSearchFields(loaded, catalogueId, unit.id, detachments),
-  }))
+  const units = unitsIn(loaded, catalogueId, query, { battleSize, waivedRules, detachmentIds, nonMatchedPlay: true })
+  return units
+    .filter((unit) => isOfferedToLists(loaded, catalogueId, unit.id))
+    .map((unit) => ({
+      ...unit,
+      ...pickerAttachments(loaded, catalogueId, unit.id),
+      alliedFaction: unit.alliedFaction ? factionDisplayName(unit.alliedFaction, names) : null,
+      search: pickerSearchFields(loaded, catalogueId, unit.id, detachments),
+    }))
 }
 
 /** The lists a faction's reference list and unpriced picker read. */
@@ -100,7 +106,9 @@ export function* pickerSteps(
 
 /** The books whose picker lists a datasheet, which are the rosters a reference page can add it to. */
 export function booksOffering(loaded: LoadedCatalogue, entryId: string, catalogueIds: readonly string[]) {
-  return catalogueIds.filter((catalogueId) =>
-    unitsIn(loaded, catalogueId, '', { nonMatchedPlay: true }).some((unit) => unit.id === entryId),
+  return catalogueIds.filter(
+    (catalogueId) =>
+      isOfferedToLists(loaded, catalogueId, entryId) &&
+      unitsIn(loaded, catalogueId, '', { nonMatchedPlay: true }).some((unit) => unit.id === entryId),
   )
 }

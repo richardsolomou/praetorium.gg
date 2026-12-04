@@ -1,11 +1,12 @@
 import { cachedIn, remember } from '../core/collections'
-import { attachmentRoles, referenceAttachmentOf } from '../core/attach'
+import { attachmentRoles } from '../core/attach'
 import { nameOf } from '../core/catalogue'
 import { normalizedName } from '../core/name'
 import { sameText } from '../core/text'
 import type { DatasheetRelationship } from '../core/datasheet'
-import { datasheetsOf, referenceDatasheetRoute, type LoadedCatalogue } from './catalogueIndex'
-import { isOfferedDatasheet } from './catalogueUnit'
+import { datasheetsOf, isReferenceDatasheet, referenceDatasheetRoute, type LoadedCatalogue } from './catalogueIndex'
+import { isOfferedDatasheetIn } from './catalogueUnit'
+import { datasheetAttachmentOf } from './vsDatasheetReference'
 
 type RelatedDatasheet = { entryId: string; name: string }
 type Relationships = { leaders: RelatedDatasheet[]; supporters: RelatedDatasheet[] }
@@ -23,7 +24,11 @@ export function relationshipFor(
     ? [knownEntryId]
     : [...datasheetsOf(loaded.index, catalogueId)].filter((entryId) => {
         const entry = loaded.index.definitions.get(entryId)
-        return entry && isOfferedDatasheet(loaded.index, entry, true) && sameText(nameOf(entry, loaded.index.definitions), name)
+        return (
+          entry &&
+          isOfferedDatasheetIn(loaded, catalogueId, entryId, entry, true) &&
+          sameText(nameOf(entry, loaded.index.definitions), name)
+        )
       })
   const resolved = matches.length === 1 ? matches[0]! : null
   const entry = resolved ? loaded.index.definitions.get(resolved) : undefined
@@ -46,17 +51,29 @@ export function relationshipsFor(loaded: LoadedCatalogue, catalogueId: string, e
 
 function relationshipsByHost(loaded: LoadedCatalogue, catalogueId: string) {
   const byHost = new Map<string, Relationships>()
+  const ownOf = (member: RelatedDatasheet) => isReferenceDatasheet(loaded, catalogueId, member.entryId)
   for (const candidateId of datasheetsOf(loaded.index, catalogueId)) {
     const candidate = loaded.index.definitions.get(candidateId)
-    if (!candidate || !isOfferedDatasheet(loaded.index, candidate, true)) continue
-    const attachment = referenceAttachmentOf(candidate, loaded.index)
+    if (!candidate || !isOfferedDatasheetIn(loaded, catalogueId, candidateId, candidate, true)) continue
+    const attachment = datasheetAttachmentOf(loaded, catalogueId, candidateId, candidate)
     if (!attachment?.targets.length) continue
     const related = { entryId: candidateId, name: nameOf(candidate, loaded.index.definitions) }
+    const own = isReferenceDatasheet(loaded, catalogueId, candidateId)
     const roles = attachmentRoles(attachment)
     for (const target of attachment.targets) {
       const { leaders, supporters } = remember(byHost, normalizedName(target), () => ({ leaders: [], supporters: [] }))
-      for (const role of roles) (role === 'leader' ? leaders : supporters).push(related)
+      for (const role of roles) addRelated(role === 'leader' ? leaders : supporters, related, own, ownOf)
     }
   }
   return byHost
+}
+
+/**
+ * A unit joining a host, once per name: a datasheet another book shares, as a library's Ministorum Priest, gives way to
+ * the book's own datasheet of that name, which the page links, and is left out beside it.
+ */
+function addRelated(members: RelatedDatasheet[], related: RelatedDatasheet, own: boolean, ownOf: (member: RelatedDatasheet) => boolean) {
+  const same = members.findIndex((member) => sameText(member.name, related.name) && ownOf(member) !== own)
+  if (same < 0) members.push(related)
+  else if (own) members[same] = related
 }

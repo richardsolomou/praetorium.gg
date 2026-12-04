@@ -1,13 +1,15 @@
 import { execFileSync } from 'node:child_process'
 import fs from 'node:fs'
 import { realpath } from 'node:fs/promises'
+import path from 'node:path'
 import { setTimeout as delay } from 'node:timers/promises'
+import { removeServices } from './lib/localServices.ts'
 import { abandonedTestStacks } from './lib/testStacks.ts'
 
 const worktree = await realpath(process.cwd())
 execFileSync(process.execPath, ['--import', 'tsx', 'scripts/dev.ts', 'stop'], { stdio: 'inherit' })
 
-/** Every process whose command line names the stack directory: its runner, server, SpacetimeDB and proxy. */
+/** Every process whose command line names the stack directory: its runner, server and proxy. */
 function processesOf(directory: string) {
   try {
     return execFileSync('pgrep', ['-f', directory], { encoding: 'utf8' })
@@ -29,7 +31,8 @@ function alive(pid: number) {
   }
 }
 
-for (const directory of abandonedTestStacks(worktree)) {
+const abandoned = abandonedTestStacks(worktree)
+for (const directory of abandoned) {
   const pids = processesOf(directory)
   for (const pid of pids) process.kill(pid, 'SIGTERM')
   const deadline = Date.now() + 10_000
@@ -38,4 +41,6 @@ for (const directory of abandonedTestStacks(worktree)) {
   fs.rmSync(directory, { recursive: true, force: true })
   console.log(`Removed ${directory}${pids.length ? ` and stopped ${pids.length} process${pids.length === 1 ? '' : 'es'}` : ''}`)
 }
-console.log('Browser-test stacks cleared for this worktree')
+// Also the containers and volumes of any stack whose directory is gone, such as a worktree removed without a teardown.
+await removeServices((owner) => owner.startsWith(`${worktree}${path.sep}`) || abandoned.includes(owner) || !fs.existsSync(owner))
+console.log("Browser-test stacks and this worktree's Postgres, Centrifugo and Valkey containers cleared")

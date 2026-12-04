@@ -4,9 +4,10 @@ import { useEffect, useMemo, useRef } from 'react'
 import type { BattleView } from '../../../core/battleView'
 import { captureWhenLoaded } from '../../../posthog'
 import { battleResult } from '../../battleOutcome'
-import { battleQuery, factionQuery } from '../../queries'
+import { battleQuery } from '../../queries'
+import { useArmyFaction } from './sideRules'
 import { formatName, sideName, sides, type Army, type Side, type SideMission } from '../../sides'
-import { useSpacetimeLiveBattle } from '../../spacetimeLive'
+import { useLiveBattle } from '../../liveUpdates'
 import { tint } from './battleTints'
 import { PaintedBattle, PlayerTint } from './battleColours'
 
@@ -15,7 +16,7 @@ import { PaintedBattle, PlayerTint } from './battleColours'
  */
 export function StreamOverlay({ token }: { token: string }) {
   const { data: screen, isPending } = useQuery(battleQuery(token))
-  useSpacetimeLiveBattle(token)
+  useLiveBattle(token)
   if (isPending) return null
   if (!screen || screen.kind === 'unavailable')
     return (
@@ -145,7 +146,5 @@ function OverlaySide({ view, side, align }: { view: BattleView; side: Side; alig
 }
 
 function FactionName({ army }: { army: Army }) {
-  const catalogueId = army.roster?.built?.catalogueId ?? ''
-  const { data } = useQuery({ ...factionQuery(catalogueId), enabled: Boolean(catalogueId) })
-  return <>{data?.displayName ?? 'No army yet'}</>
+  return <>{useArmyFaction(army.roster)?.displayName ?? 'No army yet'}</>
 }

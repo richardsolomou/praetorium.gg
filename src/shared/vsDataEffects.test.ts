@@ -1,7 +1,7 @@
-import { expect, it } from 'vitest'
+import { describe, expect, it } from 'vitest'
 import type { CombatRule } from '../core/combatRules'
 import { combatReadingFor } from '../core/combatReading'
-import { combatOfVsDataOrWords, textFactsOfVsData, vsDataEffectBlocksSchema } from './vsDataEffects'
+import { combatOfVsDataOrWords, heldRecordCombat, textFactsOfVsData, vsDataEffectBlocksSchema } from './vsDataEffects'
 
 const reroll = { role: 'attacker', attacks: ['melee'], rolls: { hitReroll: 'ones' } }
 /** A combat block whose one reading holds in an own and an aura context. */
@@ -177,6 +177,28 @@ it("reads an attachment list that replaces its bearer's and holds only for some 
   expect(facts.attachment).toEqual({ names: ['RAVENERS'], replaces: true, bearerKeywords: ['INFANTRY'] })
 })
 
+it('reads the role an attachment list names', () => {
+  const role = (given: string) => textFactsOfVsData({ attachment: { units: ['DESTROYERS'], role: given } }).attachment?.kind
+  expect([role('supports'), role('leads')]).toEqual(['support', 'leader'])
+})
+
+it('refuses a role VS Data does not name, or one without units', () => {
+  const read = (attachment: Record<string, unknown>) => textFactsOfVsData({ attachment })
+  expect([
+    read({ units: ['DESTROYERS'], role: 'support' }).attachment,
+    read({ substitutes: ['TACTICAL SQUAD'], role: 'supports' }).substitutes,
+  ]).toEqual([undefined, undefined])
+})
+
+it('refuses a role beside a replacing or bearer-limited list, which attachment legality cannot place yet', () => {
+  const read = (attachment: Record<string, unknown>) => textFactsOfVsData({ attachment }).attachment
+  expect([
+    read({ units: ['DESTROYERS'], role: 'supports', replaces: true }),
+    read({ units: ['DESTROYERS'], role: 'supports', bearerKeywords: ['INFANTRY'] }),
+    read({ units: ['DESTROYERS'], role: 'supports' })?.names,
+  ]).toEqual([undefined, undefined, ['DESTROYERS']])
+})
+
 it('reads an Order allowance that holds only while leading', () => {
   const facts = textFactsOfVsData({ options: { allowances: [{ options: 'Orders', limit: 2, whileLeading: true }] } })
   expect(facts.battleChoiceAllowances).toEqual([{ options: 'Orders', limit: 2, leading: true }])
@@ -206,7 +228,7 @@ it('gives the defender its single save re-roll', () => {
 
 it('gives a keyword a rule grants as an ability of that name', () => {
   const facts = textFactsOfVsData({ grants: { keywords: [{ keyword: 'MOBILE', to: 'unit' }] } })
-  expect(facts.abilityGrants!.grants).toEqual([{ written: 'Mobile', recipient: 'unit' }])
+  expect(facts.abilityGrants!.grants).toEqual([{ written: 'Mobile', recipient: 'unit', keyword: true }])
 })
 
 it('leaves out a deployment ability VS Data grants conditionally, as after a return from Strategic Reserves', () => {
@@ -374,4 +396,186 @@ it('keeps a save only units with some keywords have apart from one the whole uni
 
 it('shows no invulnerable save on the datasheet when it holds against ranged attacks alone', () => {
   expect(textFactsOfVsData({ invulnerableSave: { roll: 4, against: 'ranged' } }).invulnerableSave).toBeUndefined()
+})
+
+const ignoresCover = { role: 'attacker', attacks: ['ranged'], weaponAbility: 'IGNORES COVER', excludedModelKeywords: ['CHARACTER'] }
+
+it('keeps a weapon ability a rule always gives its own unit’s weapons, with the models it leaves out', () => {
+  const facts = textFactsOfVsData(combat({ choices: [{ conditions: [], effects: [ignoresCover] }], default: 1 }))
+  expect(facts.weaponChanges).toEqual([
+    { scope: 'own', excludedModelKeywords: ['CHARACTER'], profileTypes: ['Ranged Weapons'], keyword: 'Ignores Cover' },
+  ])
+})
+
+it('keeps a named weapon’s characteristic a rule changes for its bearer under one of its options', () => {
+  const stronger = {
+    role: 'attacker',
+    attacks: ['melee'],
+    bearerOnly: true,
+    characteristic: { name: 'strength', add: 2 },
+    weapon: 'hellforged weapons',
+  }
+  const facts = textFactsOfVsData(
+    combat({ choices: [{ option: 'KHORNE', conditions: [{ kind: 'option' }], effects: [stronger] }], default: 0 }),
+  )
+  expect(facts.weaponChanges).toEqual([
+    {
+      scope: 'own',
+      option: 'KHORNE',
+      bearerOnly: true,
+      profileTypes: ['Melee Weapons'],
+      characteristic: { kind: 'strength', add: 2 },
+      weapon: 'hellforged weapons',
+    },
+  ])
+})
+
+it('keeps the characteristics a shown reading changes, under an option, and marks one the simulator makes itself', () => {
+  const option = (name: string, effect: Record<string, unknown>) => ({ option: name, conditions: [{ kind: 'option' }], effects: [effect] })
+  const tougher = { role: 'defender', attacks: ['ranged', 'melee'], toughness: 1 }
+  const faster = { role: 'defender', attacks: ['ranged', 'melee'], unitStat: { kind: 'movement', add: 2 } }
+  const facts = textFactsOfVsData(
+    combat({
+      choices: [option('NURGLE', tougher)],
+      default: 0,
+      shown: { choices: [option('NURGLE', tougher), option('SLAANESH', faster)], default: 0 },
+    }),
+  )
+  expect(facts.statChanges).toEqual([
+    { scope: 'own', option: 'NURGLE', kind: 'toughness', add: 1, inCombat: true },
+    { scope: 'own', option: 'SLAANESH', kind: 'movement', add: 2 },
+  ])
+})
+
+it('keeps the units a Detachment rule’s weapon change reaches, by the keywords its tree asks', () => {
+  const longer = { role: 'attacker', attacks: ['ranged'], characteristic: { name: 'range', add: 6 } }
+  const facts = textFactsOfVsData({
+    combat: {
+      readings: [
+        { choices: [{ conditions: [], effects: [longer] }], default: 1 },
+        { choices: [], default: 0 },
+      ],
+      trees: [[{ ask: { unitHas: 'BATTLESUIT CHARACTER' }, yes: 1, no: 2 }, { reading: 0 }, { reading: 1 }]],
+      contexts: { 'army.many.known': 0 },
+    },
+  })
+  expect(facts.weaponChanges).toEqual([
+    {
+      scope: 'army',
+      profileTypes: ['Ranged Weapons'],
+      characteristic: { kind: 'range', add: 6 },
+      units: [{ has: ['BATTLESUIT CHARACTER'], lacks: [] }],
+    },
+  ])
+})
+
+it('keeps a weapon ability against some targets as one naming them, but no characteristic changed against them alone', () => {
+  const excluded = { role: 'attacker', attacks: ['ranged'], weaponAbility: 'LETHAL HITS', excludedTargetKeywords: ['MONSTER', 'VEHICLE'] }
+  const stronger = { role: 'attacker', attacks: ['ranged'], characteristic: { name: 'strength', add: 1 }, targetKeywords: ['VEHICLE'] }
+  expect(textFactsOfVsData(combat({ choices: [{ conditions: [], effects: [excluded, stronger] }], default: 1 })).weaponChanges).toEqual([
+    { scope: 'own', profileTypes: ['Ranged Weapons'], keyword: 'Lethal Hits: Non-Monster/Vehicle' },
+  ])
+})
+
+it('keeps the Save a rule always sets on its own unit, which the simulator makes itself', () => {
+  const armoured = { role: 'defender', attacks: ['ranged', 'melee'], save: 3 }
+  expect(textFactsOfVsData(combat({ choices: [{ conditions: [], effects: [armoured] }], default: 1 })).statChanges).toEqual([
+    { scope: 'own', kind: 'save', set: 3, inCombat: true },
+  ])
+})
+
+it('keeps an invulnerable save a reading shows against every attack, and a change held only while leading', () => {
+  const blessed = { role: 'defender', attacks: ['ranged', 'melee'], invulnerable: 4 }
+  const vector = { role: 'attacker', attacks: ['melee'], weaponAbility: 'LANCE' }
+  const facts = textFactsOfVsData(combat({ choices: [{ conditions: [{ kind: 'leading' }], effects: [blessed, vector] }], default: 0 }))
+  expect({ weapons: facts.weaponChanges, stats: facts.statChanges }).toEqual({
+    weapons: [{ scope: 'own', whileLeading: true, profileTypes: ['Melee Weapons'], keyword: 'Lance' }],
+    stats: [{ scope: 'own', whileLeading: true, kind: 'invulnerable-save', set: 4, inCombat: true }],
+  })
+})
+
+it('reminds a player of the Battle-shock tests and moves a rule gives, where it names no moment of its own', () => {
+  expect(
+    textFactsOfVsData({
+      battleShock: { tests: [{ battleShockStep: 'opponent', to: 'within', withinInches: 6 }] },
+      movement: [
+        { kind: 'extra-move', to: 'unit', move: 'normal', distance: 6, when: 'after-shooting' },
+        { kind: 'extra-move', to: 'unit', move: 'normal', when: 'enemy-ended-move-within', enemyWithinInches: 9 },
+      ],
+    }).reminder,
+  ).toEqual({
+    timings: [
+      { moment: 'phase-start', phase: 'command', turn: 'opponent-turn' },
+      { moment: 'phase-end', phase: 'shooting', turn: 'your-turn' },
+    ],
+  })
+})
+
+it('keeps the moment a rule names over those its moves imply', () => {
+  expect(
+    textFactsOfVsData({
+      reminder: { timings: [{ at: 'turn-start', turn: 'own' }] },
+      movement: [{ kind: 'extra-move', to: 'unit', move: 'normal', when: 'after-shooting' }],
+    }).reminder,
+  ).toEqual({ timings: [{ moment: 'turn-start', phase: null, turn: 'your-turn' }] })
+})
+
+it('holds back a Battle-shock test or clear that names no trigger, or more than one', () => {
+  expect(
+    [
+      { tests: [{ to: 'engaged' }] },
+      { tests: [{ to: 'within', withinInches: 6, battleShockStep: 'own', after: 'shooting' }] },
+      { clears: [{ to: 'unit' }] },
+    ].map((battleShock) => textFactsOfVsData({ battleShock }).reminder),
+  ).toEqual([undefined, undefined, undefined])
+})
+
+it('keeps a save limited to some targets, models or weapons as a rule, not as every model’s save', () => {
+  const limited = [
+    { role: 'defender', attacks: ['ranged', 'melee'], invulnerable: 4, targetKeywords: ['MONSTER'] },
+    { role: 'defender', attacks: ['ranged', 'melee'], invulnerable: 4, modelKeywords: ['CHARACTER'] },
+    { role: 'defender', attacks: ['ranged', 'melee'], invulnerable: 4, weapon: 'lance' },
+    { role: 'defender', attacks: ['ranged', 'melee'], invulnerable: 4, weaponHas: 'PSYCHIC' },
+    { role: 'defender', attacks: ['ranged', 'melee'], invulnerable: 4, weaponLacks: 'PSYCHIC' },
+  ]
+  expect(
+    limited.map((effect) => textFactsOfVsData(combat({ choices: [{ conditions: [], effects: [effect] }], default: 1 })).statChanges),
+  ).toEqual([undefined, undefined, undefined, undefined, undefined])
+})
+
+it('keeps a question about every model apart from one about any model', () => {
+  const faster = { role: 'defender', attacks: ['ranged', 'melee'], unitStat: { kind: 'movement', add: 1 } }
+  const facts = textFactsOfVsData({
+    combat: {
+      readings: [
+        { choices: [{ conditions: [], effects: [faster] }], default: 1 },
+        { choices: [], default: 0 },
+      ],
+      trees: [[{ ask: { everyModelHas: 'CHARACTER' }, yes: 1, no: 2 }, { reading: 0 }, { reading: 1 }]],
+      contexts: { 'own.many.known': 0 },
+    },
+  })
+  expect(facts.statChanges).toEqual([{ scope: 'own', kind: 'movement', add: 1, units: [{ has: [], lacks: [], every: ['CHARACTER'] }] }])
+})
+
+describe('heldRecordCombat', () => {
+  const calculated = () => textFactsOfVsData(combat({ choices: [{ conditions: [], effects: [reroll] }], default: 1 })).combat!
+
+  // Words two records print alike join one of them; a rule whose own record states no combat block must not take the other's calculation.
+  it('reads a rule its own record states no combat block for as not calculated, though the words it shares with another record calculate', () => {
+    const held = heldRecordCombat(textFactsOfVsData({ references: ['Save Rolls'] }), calculated())!
+    expect(held.leaves.map((leaf) => ({ compiled: leaf.compiled, legacy: leaf.legacy, roles: leaf.roles.length > 0 }))).toEqual(
+      calculated().leaves.map(() => ({ compiled: null, legacy: [], roles: true })),
+    )
+  })
+
+  it("reads a rule by its own record's combat block, whatever its words join", () => {
+    const own = textFactsOfVsData(combat({ choices: [{ conditions: [], effects: [reroll] }], default: 1 }))
+    expect(heldRecordCombat(own, null)).toBe(own.combat)
+  })
+
+  it('reads a rule with no record of its own by its words', () => {
+    const read = calculated()
+    expect(heldRecordCombat(undefined, read)).toBe(read)
+  })
 })

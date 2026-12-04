@@ -1093,6 +1093,12 @@ html[data-native-app='true'] [data-battle-sticky-header] {
   opacity: 1;
 }
 
+/* A dialog sits on the page's own ground so panels and cards inside it read as they do on a page. */
+[data-slot='dialog-content'],
+[data-slot='alert-dialog-content'] {
+  background-color: var(--color-void);
+}
+
 /* The footer is the sunken strip a dialog's actions stand on. */
 [data-slot='dialog-footer'],
 [data-slot='alert-dialog-footer'] {

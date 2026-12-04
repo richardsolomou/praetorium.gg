@@ -16,7 +16,7 @@ import {
 } from '../../../../core/unitChoices'
 import type { VsDataDefinitions } from '../../../../core/vsDataConstruction'
 import type { VsRosterUnit } from '../../../../core/vsDataRoster'
-import { vsResized, vsUnitDefinitions, vsUnitProblems, vsUnitSize, type VsUnitRecords } from '../../../../core/vsDataUnit'
+import { vsRegrouped, vsResized, vsUnitDefinitions, vsUnitProblems, vsUnitSize, type VsUnitRecords } from '../../../../core/vsDataUnit'
 import { type KeyedPick, positionedAnnotatedPicks, positionedPicks } from '../rosterPicks'
 import { pressedCounts, type SpreadUpdate } from './loadoutModel'
 
@@ -91,7 +91,9 @@ function vsEdited<T extends RosterPick>(
   // A translated pick's own catalogue choices arm its tree only while its VS Data choices are still the ones they stand for.
   const { choices: _choices, spreads: _spreads, ...rest } = pick
   const kept = takenOf(options) === takenOf(pick.vs.options) ? pick : (rest as T)
-  return { ...kept, vs: { ...pick.vs, models: next.models ?? pick.vs.models, options } }
+  // The player arming the unit themselves settles a carrier a translation guessed.
+  const { carrierGuessed: _guessed, ...vs } = pick.vs
+  return { ...kept, vs: { ...vs, models: next.models ?? pick.vs.models, options } }
 }
 
 /** A VS Data pick with one of its option groups answered, as a press makes it: unchanged where VS Data's checker refuses it. */
@@ -101,6 +103,46 @@ function vsChosen<T extends RosterPick>(pick: T, unit: Pick<SizedUnit, 'choices'
     const current = Object.fromEntries(ids.map((id) => [id, held.options[key]?.[id] ?? 0]))
     return vsWithSpread(definitions, picked, key, current, Object.fromEntries(ids.map((id) => [id, id === optionId ? 1 : 0])))
   })
+}
+
+/** A VS Data pick with one group's counts changed by `update`, as a press makes it: unchanged where VS Data's checker refuses it. */
+function vsSpread<T extends RosterPick>(
+  pick: T,
+  unit: Pick<SizedUnit, 'choices' | 'vs'> | undefined,
+  key: string,
+  update: SpreadUpdate,
+): T {
+  const ids = unit?.choices.find((choice) => choice.key === key)?.options.map((option) => option.id) ?? []
+  return vsEdited(pick, unit?.vs, (definitions, picked, vs) => {
+    const held = key === VS_MODELS ? vs.models : (vs.options[key] ?? {})
+    const current = Object.fromEntries(ids.map((id) => [id, held[id] ?? 0]))
+    const counts = update(current)
+    if (!counts) return null
+    if (key !== VS_MODELS) return vsWithSpread(definitions, picked, key, current, counts)
+    const regrouped = { ...picked, models: { ...vs.models, ...counts } }
+    // A model given up takes its options with it, so the unit is refitted at the size it keeps. Counts none of its
+    // compositions field are refused, never moved into one the player did not ask for, even where the refit cures
+    // another problem beside it, as wargear past its cap.
+    const next = vsRegrouped(definitions, regrouped, vsUnitSize(definitions, picked))
+    return vsUnitProblems(definitions, next).some((problem) => problem.code === 'unit-composition') ? null : next
+  })
+}
+
+/** Whether a VS Data pick takes changes to its groups' counts, each pressed in turn as `spread` presses it. */
+export function vsTakesSpread(
+  pick: RosterPick,
+  unit: Pick<SizedUnit, 'choices' | 'vs'> | undefined,
+  updates: readonly (readonly [string, SpreadUpdate])[],
+): boolean {
+  if (!unit?.vs) return true
+  let current: RosterPick = withHeldVs(pick)
+  if (!current.vs) return true
+  for (const [key, update] of updates) {
+    const next = vsSpread(current, unit, key, update)
+    if (next === current) return false
+    current = next
+  }
+  return true
 }
 
 /**
@@ -248,6 +290,8 @@ export const batchFits = (
 /** What each capped datasheet's limit grows with, such as "Khorne Battleline". */
 export type LimitUnlocks = ReadonlyMap<string, string>
 
+const NOT_OFFERED = 'This roster’s army does not include that unit.'
+
 export function unitLimitMessage(
   entryId: string,
   held: number,
@@ -255,7 +299,8 @@ export function unitLimitMessage(
   unlocks: LimitUnlocks = new Map(),
 ) {
   const limit = limits.get(entryId)
-  if (limit === undefined) return 'Checking unit limits…'
+  // Known limits that leave a unit out mean the list may not take it, as a saved unit its army no longer offers.
+  if (limit === undefined) return limits.size ? NOT_OFFERED : 'Checking unit limits…'
   if (limit === null || held < limit) return null
   const unlockedBy = unlocks.get(entryId)
   if (limit === 0)
@@ -285,9 +330,7 @@ export function requestedUnit(
   if (!limits) return { kind: 'pending' }
   if (canAddCopy(entryId, held, limits)) return { kind: 'add' }
   const message = limits.has(entryId) ? unitLimitMessage(entryId, held, limits, unlocks) : null
-  return message
-    ? { kind: 'refused', reason: 'limit', message }
-    : { kind: 'refused', reason: 'not_offered', message: 'This roster’s army does not include that unit.' }
+  return message ? { kind: 'refused', reason: 'limit', message } : { kind: 'refused', reason: 'not_offered', message: NOT_OFFERED }
 }
 
 /**
@@ -303,9 +346,12 @@ export function usePicks(initial: readonly RosterPick[]) {
   const [picks, setPicks] = useState<KeyedPick[]>(() => initial.map((pick, key) => ({ ...pick, key })))
   const nextKey = useRef(initial.length)
   const allocateKey = useCallback(() => nextKey.current++, [])
+  // A list taken in whole numbers its units afresh, so a key may then name another unit; this counts each time it happens.
+  const [takenIn, setTakenIn] = useState(0)
   const resetPicks = useCallback((saved: readonly RosterPick[]) => {
     nextKey.current = saved.length
     setPicks(saved.map((pick, key) => ({ ...pick, key })))
+    setTakenIn((count) => count + 1)
   }, [])
   const positioned = useMemo(() => positionedPicks(picks), [picks])
   const annotated = useMemo(() => positionedAnnotatedPicks(picks), [picks])
@@ -316,7 +362,7 @@ export function usePicks(initial: readonly RosterPick[]) {
     return counts
   }, [picks])
 
-  return { picks, setPicks, resetPicks, positioned, annotated, held, allocateKey }
+  return { picks, setPicks, resetPicks, positioned, annotated, held, allocateKey, takenIn }
 }
 
 /**
@@ -517,19 +563,7 @@ export function pickEditor(
     spread: (index: number, key: string, update: SpreadUpdate) =>
       editAt(index, (pick) => {
         const unit = context.units[index]
-        if (editsVs(pick, unit)) {
-          const ids = unit?.choices.find((choice) => choice.key === key)?.options.map((option) => option.id) ?? []
-          return vsEdited(pick, unit?.vs, (definitions, picked, vs) => {
-            const held = key === VS_MODELS ? vs.models : (vs.options[key] ?? {})
-            const current = Object.fromEntries(ids.map((id) => [id, held[id] ?? 0]))
-            const counts = update(current)
-            if (!counts) return null
-            if (key !== VS_MODELS) return vsWithSpread(definitions, picked, key, current, counts)
-            const regrouped = { ...picked, models: { ...vs.models, ...counts } }
-            // A model given up takes its options with it, so the unit is refitted at the size it keeps.
-            return vsResized(definitions, regrouped, vsUnitSize(definitions, picked))
-          })
-        }
+        if (editsVs(pick, unit)) return vsSpread(pick, unit, key, update)
         const current = pressedCounts(unit?.choices.find((choice) => choice.key === key) ?? { options: [] }, pick.spreads?.[key])
         const counts = update(current)
         if (!counts) return pick
@@ -583,6 +617,14 @@ export function pickEditor(
       editAt(index, (pick) => {
         const { [field]: _previous, ...rest } = pick
         return value.trim() ? { ...rest, [field]: value } : rest
+      }),
+
+    /** The player confirming the model a translation put an item on. */
+    keepCarrier: (index: number) =>
+      editAt(index, (pick) => {
+        if (!pick.vs?.carrierGuessed) return pick
+        const { carrierGuessed: _kept, ...vs } = pick.vs
+        return { ...pick, vs }
       }),
 
     /** Selections pricing reported unavailable, which the editor offers no option to clear. */

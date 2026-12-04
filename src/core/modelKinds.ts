@@ -30,6 +30,8 @@ export type ModelRow = ModelRowSource & {
   name: string
   alternatives?: ModelRowSource[]
   pieces?: string[]
+  /** How many of a piece one of this row holds, by piece, where more than one: a pair of sponsons holds two heavy flamers. */
+  each?: Record<string, number>
   separatePieces?: boolean
 }
 
@@ -62,6 +64,8 @@ export const modelFixedCount = (
   )
 
 export const modelRowSources = (row: ModelRow): readonly ModelRowSource[] => [row, ...(row.alternatives ?? [])]
+
+export const modelRowPieceCount = (row: Pick<ModelRow, 'each'>, piece: string) => row.each?.[piece] ?? 1
 
 export const modelRowCount = (row: ModelRow, countOf: (source: ModelRowSource) => number) =>
   modelRowSources(row).reduce((total, source) => total + countOf(source), 0)

@@ -952,13 +952,14 @@ test('a player can enter through the roster library and browse the product', asy
     .getByRole('button', { name: /^Lokhust Destroyers/ })
     .first()
     .click()
+  // VS Data credits the Detachment rule that makes the change, Cold Fervour, rather than the Detachment.
   const modifiedStrength = page.getByRole('button', {
-    name: 'S 7, modified from 5 by Cursed Legion',
+    name: 'S 7, modified from 5 by Cold Fervour',
   })
   await expect(modifiedStrength).toBeVisible()
   await modifiedStrength.hover()
   await expect(page.getByRole('tooltip')).toContainText('5 → 7')
-  await expect(page.getByRole('tooltip')).toContainText('Cursed Legion')
+  await expect(page.getByRole('tooltip')).toContainText('Cold Fervour')
   await screenshot(page, 'contextual-datasheet-modifier.png', { fullPage: true })
   await add(page, 'Skorpekh Lord')
   await add(page, 'Immortals')
@@ -966,7 +967,7 @@ test('a player can enter through the roster library and browse the product', asy
   const immortalsWeapons = page.locator('aside[aria-label="Loadout"]')
   const gauss = immortalsWeapons.getByRole('listitem', { name: 'Gauss blaster', exact: true })
   await expect(gauss.getByText('5', { exact: true }).first()).toBeVisible()
-  await expect(page.getByRole('button', { name: /modified from 5 by Cursed Legion/ })).toHaveCount(0)
+  await expect(page.getByRole('button', { name: /modified from 5 by (Cursed Legion|Cold Fervour)/ })).toHaveCount(0)
   await screenshot(page, 'cursed-immortals-base-strength.png', { fullPage: true })
   // An unnamed list goes by the name its placeholder shows.
   const listName = page.getByLabel('List name')
@@ -1316,10 +1317,11 @@ test.describe('data update anchors', () => {
   }
 
   test("an army's page lists only that army's changes", async ({ page }) => {
-    const { row } = await closedRow(page)
-    await row.locator('summary').click()
-    // An archived rules version's block names no army page, so the first block that does is followed.
-    const slug = (await row.locator('[data-factions]:not([data-factions=""])').first().getAttribute('data-factions'))!.split(' ')[0]
+    await page.goto('/data-updates')
+    // A retired rules version's block names no army page, so the first block that does is followed.
+    const named = page.locator('main [data-factions]:not([data-factions=""])').first()
+    await expect(named).toBeAttached()
+    const slug = (await named.getAttribute('data-factions'))!.split(' ')[0]
     const href = `/data-updates/${slug}`
     await page.goto(href)
 
@@ -1357,4 +1359,29 @@ test('a tab forgets a page that no longer exists', async ({ page }) => {
   await expect(page).toHaveURL('/factions')
   await sections.getByRole('link', { name: 'Rosters' }).click()
   await expect(page).toHaveURL('/rosters')
+})
+
+test('a roster that no longer exists stays missing when the reader returns to it', async ({ page }) => {
+  await page.setViewportSize(PHONE)
+  await page.goto('/')
+  await page.evaluate(() => {
+    sessionStorage.setItem('praetorium.native-tab:rosters', JSON.stringify({ href: '/rosters/deleted-roster', scrollY: 0, regions: {} }))
+    // The page recovers to the right heading, so the error page it flashed on the way back shows only while it lasts.
+    document.documentElement.dataset.routeErrorSeen = 'false'
+    new MutationObserver((mutations) => {
+      const changed = mutations.flatMap((mutation) => [mutation.target, ...mutation.addedNodes])
+      if (changed.some((node) => node.textContent?.includes('Something went wrong'))) {
+        document.documentElement.dataset.routeErrorSeen = 'true'
+      }
+    }).observe(document.body, { characterData: true, childList: true, subtree: true })
+  })
+  const sections = page.getByRole('navigation', { name: 'Application sections' })
+  await sections.getByRole('link', { name: 'Rosters' }).click()
+  await expect(page.getByRole('heading', { name: 'No such roster' })).toBeVisible()
+  await sections.getByRole('link', { name: 'Factions' }).click()
+  await expect(page.getByRole('heading', { name: 'Factions', exact: true })).toBeVisible()
+  await page.goBack()
+  await expect(page).toHaveURL('/rosters/deleted-roster')
+  await expect(page.getByRole('heading', { name: 'No such roster' })).toBeVisible()
+  await expect(page.locator('html')).toHaveAttribute('data-route-error-seen', 'false')
 })

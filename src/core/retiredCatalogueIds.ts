@@ -2,9 +2,32 @@ import { z } from 'zod'
 import rawRetired from '../../catalogue/retired-ids.json' with { type: 'json' }
 import rawMigrations from '../../catalogue/roster-migrations.json' with { type: 'json' }
 import type { RosterPick } from './roster'
-import { catalogueEditionId, editionCatalogueId, editionFamilyId, picksForCatalogueEdition } from './catalogueEdition'
-import { editionMigrationDatasheets, foldedEditionIds, migratedEditionId, migratedEditionPick, onFoldedEdition } from './editionMigrations'
-import { retainedRules, retainedRulesEdition, retainedRulesFor as retainedFor, retiredSourceSchema } from './retainedRosterRules'
+import { catalogueEditionId, editionFamilyId, picksForCatalogueEdition } from './catalogueEdition'
+import { foldedEditionIds, migratedEditionId, migratedEditionPick, onFoldedEdition } from './editionMigrations'
+
+const replacementSchema = z.object({ id: z.string() })
+/**
+ * `count` turns a saved single choice into that many of the option, for a group that now holds several;
+ * `with` holds the choices a saved single choice's new key sits under, which the saved pick never made.
+ */
+const optionSchema = z.object({
+  key: z.string(),
+  id: z.string(),
+  count: z.number().int().positive().optional(),
+  with: z.record(z.string(), z.string()).optional(),
+})
+const retiredSourceSchema = z.object({
+  catalogues: z.record(z.string(), replacementSchema),
+  detachments: z.record(z.string(), replacementSchema),
+  datasheets: z.record(
+    z.string(),
+    replacementSchema.extend({
+      choices: z.record(z.string(), z.record(z.string(), optionSchema)).optional(),
+      toggles: z.record(z.string(), z.string()).optional(),
+      fixedChoices: z.record(z.string(), z.array(z.string())).optional(),
+    }),
+  ),
+})
 
 const retired = Object.values(z.record(z.string(), retiredSourceSchema).parse(rawRetired))
 const migrations = Object.values(
@@ -30,15 +53,11 @@ const migrationDetachments = migrations.map((migration) => new Map(Object.entrie
 export function migratedCatalogueIds() {
   const ids = new Set<string>()
   const addPath = (key: string) => key.split('/').forEach((segment) => ids.add(segment))
-  const sources = [...retired, ...migrations, ...retainedRules.map((rule) => rule.aliases)]
+  const sources = [...retired, ...migrations]
   for (const source of sources) {
     for (const id of [...Object.keys(source.catalogues), ...Object.keys(source.detachments)]) ids.add(id)
   }
-  const sheets: [string, Partial<z.infer<typeof retiredSourceSchema>['datasheets'][string]>][] = [
-    ...sources.flatMap((source) => Object.entries(source.datasheets)),
-    ...editionMigrationDatasheets.flatMap((datasheets) => Object.entries(datasheets)),
-  ]
-  for (const [entryId, sheet] of sheets) {
+  for (const [entryId, sheet] of sources.flatMap((source) => Object.entries(source.datasheets))) {
     ids.add(entryId)
     for (const [key, options] of Object.entries(sheet.choices ?? {})) {
       addPath(key)
@@ -65,8 +84,8 @@ export const currentCatalogueFamilyId = (id: string) => currentCatalogueId(editi
 /**
  * Picks moved to the rules version of `catalogueId` from the list of `from`. A pick's `vs` moves with it: whoever reads
  * the list checks it against that version's VS Data (`vsPickIn`), and a pick it no longer holds reads as its catalogue
- * choices. One moved from a retained rules version keeps that version as its `rulesVersion`, which its new list's book
- * ID no longer says.
+ * choices. One moved from another rules version keeps that version as its `rulesVersion`, which its new list's book ID
+ * no longer says.
  */
 export function picksForRulesVersion<T extends RosterPick>(picks: readonly T[], catalogueId: string, from?: string): T[] {
   const saved = from ? catalogueEditionId(from) : null
@@ -78,7 +97,6 @@ export function picksForRulesVersion<T extends RosterPick>(picks: readonly T[], 
 }
 
 function movedPicks<T extends RosterPick>(picks: readonly T[], catalogueId: string): T[] {
-  if (retainedFor(catalogueId)) return picksForCatalogueEdition(picks, catalogueId)
   const current = picks.map((pick) => ({
     ...pick,
     ...currentPick({
@@ -90,12 +108,9 @@ function movedPicks<T extends RosterPick>(picks: readonly T[], catalogueId: stri
 }
 export const currentDetachmentId = (id: string, catalogueId = '') =>
   catalogueEditionId(catalogueId)
-    ? (retainedFor(catalogueId)?.aliases.detachments[id]?.id ?? id)
+    ? id
     : migrationDetachments.reduce((current, map) => map.get(current)?.id ?? current, detachments.get(id)?.id ?? id)
-/**
- * These IDs and every retired one `currentCatalogueId` replaces with one of them. A roster that
- * `currentRosterIds` moves to a retained rules version by its contents is not found here.
- */
+/** These IDs, every retired one `currentCatalogueId` replaces with one of them, and those a fold reads as them. */
 export function savedCatalogueIds(current: readonly string[]) {
   const wanted = new Set(current)
   const saved = new Set(current)
@@ -111,8 +126,6 @@ export function savedDetachmentIds(current: readonly string[]) {
   const saved = new Set(current)
   for (const id of [...detachments.keys(), ...migrationDetachments.flatMap((map) => [...map.keys()])])
     if (wanted.has(currentDetachmentId(id))) saved.add(id)
-  for (const rule of retainedRules)
-    for (const [id, replacement] of Object.entries(rule.aliases.detachments)) if (wanted.has(replacement.id)) saved.add(id)
   return [...saved]
 }
 export const currentEntryId = (id: string, catalogueId = '') =>
@@ -122,10 +135,8 @@ export const currentEntryId = (id: string, catalogueId = '') =>
 
 /** A saved option moves only with a one-to-one match on its datasheet; the rest keep their keys for pricing to report. */
 export function currentPick(pick: RosterPick, catalogueId = ''): RosterPick {
-  if (catalogueEditionId(catalogueId) || (pick.catalogueId && catalogueEditionId(pick.catalogueId))) {
-    const aliases = retainedFor(catalogueId)?.aliases.datasheets
-    return aliases ? mappedPick(pick, new Map(Object.entries(aliases))) : pick
-  }
+  // An ID qualified by its rules version is that version's own, which no retired source replaced.
+  if (catalogueEditionId(catalogueId) || (pick.catalogueId && catalogueEditionId(pick.catalogueId))) return pick
   return migrationDatasheets.reduce((current, sheets) => mappedPick(current, sheets), mappedPick(pick, datasheets))
 }
 
@@ -173,7 +184,7 @@ function mappedPick(pick: RosterPick, sheets: typeof datasheets): RosterPick {
   }
 }
 
-/** A saved list read against current ids. */
+/** A saved list read against current IDs: a list on a folded rules version reads on the version it folded into. */
 export function currentRosterIds<
   T extends {
     catalogueId: string
@@ -183,43 +194,30 @@ export function currentRosterIds<
     units?: readonly RosterPick[]
     updatedAt?: number
   },
->(roster: T, folded = false): T {
-  // A fold bypasses historical-rule detection for this pass; its unqualified target no longer carries that provenance.
-  if (onFoldedEdition(roster.catalogueId))
-    return currentRosterIds(
-      {
-        ...roster,
-        catalogueId: migratedEditionId(roster.catalogueId),
-        ...(roster.picks ? { picks: roster.picks.map((pick) => migratedEditionPick(pick, roster.catalogueId)) } : {}),
-        ...(roster.units ? { units: roster.units.map((pick) => migratedEditionPick(pick, roster.catalogueId)) } : {}),
-      },
-      true,
-    )
-  const retained = folded ? null : retainedRulesEdition(roster)
-  if (retained) {
-    const catalogueId = editionCatalogueId(retained, roster.catalogueId)
-    return currentRosterIds({
-      ...roster,
-      catalogueId,
-      ...(roster.picks ? { picks: picksForCatalogueEdition(roster.picks, catalogueId) } : {}),
-      ...(roster.units ? { units: picksForCatalogueEdition(roster.units, catalogueId) } : {}),
-    })
-  }
-  return idsWithinRulesVersion(roster)
+>(roster: T): T {
+  if (!onFoldedEdition(roster.catalogueId)) return idsWithinRulesVersion(roster)
+  return idsWithinRulesVersion({
+    ...roster,
+    catalogueId: migratedEditionId(roster.catalogueId),
+    ...(roster.picks ? { picks: roster.picks.map((pick) => migratedEditionPick(pick, roster.catalogueId)) } : {}),
+    ...(roster.units ? { units: roster.units.map((pick) => migratedEditionPick(pick, roster.catalogueId)) } : {}),
+  })
 }
 
 type RosterIds = Parameters<typeof currentRosterIds>[0]
 
 /**
- * A list a battle or sealed event froze, read on the rules version it was fielded under: retired ids still
- * resolve, but a version that later folded into another is not moved onto it. A plain book ID is dated by
- * `fieldedAt`, as a roster saved then would be; without it, it means the current rules.
+ * A list sent to the server or shared by code, read against current IDs. One on a rules version that folded into
+ * another keeps its ID, which nothing serves now, so its reader refuses it rather than guess where its picks moved.
  */
-export function fieldedRosterIds<T extends RosterIds>(roster: T, fieldedAt?: number): T {
-  if (catalogueEditionId(roster.catalogueId)) return idsWithinRulesVersion(roster)
-  const { updatedAt: _fieldedAt, ...read } = currentRosterIds({ ...roster, updatedAt: fieldedAt })
-  return { ...read, ...(roster.updatedAt === undefined ? {} : { updatedAt: roster.updatedAt }) } as T
-}
+export const sentRosterIds = <T extends RosterIds>(roster: T): T =>
+  onFoldedEdition(roster.catalogueId) ? roster : currentRosterIds(roster)
+
+/**
+ * A list a battle or sealed event froze, read as any saved list is (`currentRosterIds`): no rules version is dated, so
+ * when it was fielded (`_fieldedAt`, which callers still pass) no longer decides where it reads.
+ */
+export const fieldedRosterIds = <T extends RosterIds>(roster: T, _fieldedAt?: number): T => currentRosterIds(roster)
 
 function idsWithinRulesVersion<T extends RosterIds>(roster: T): T {
   return {

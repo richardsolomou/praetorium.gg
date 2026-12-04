@@ -32,6 +32,11 @@ import {
   withDraftSpreadCounts,
 } from './loadoutModel'
 import { sameWargear } from '../../../../core/wargearNames'
+import { vsModelKinds, vsUnitChoices } from '../../../../core/unitChoices'
+import type { VsRosterUnit } from '../../../../core/vsDataRoster'
+import { choiceCard } from './loadoutChoices'
+import { vsFirstFielding, vsWithChoice } from '../../../../core/vsDataUnit'
+import { definitions } from '../../../../core/vsUnit.fixtures'
 
 const option = (id: string, count: number, max: number) => ({ id, name: id, points: 0, count, min: 0, max })
 
@@ -127,6 +132,276 @@ describe('melee weapons by kind of model', () => {
     const profiles = [melee('Power fist'), melee('Power weapon')]
 
     expect(viewedWeapons({ ...unit(alpha()), models: [] }, profiles, profiles).melee[0]?.choose).toBe(true)
+  })
+})
+
+it('counts each weapon a bundle holds, as a tank with a flamer and a pair of flamer sponsons holds three', () => {
+  const hull = vsWithChoice(definitions, vsFirstFielding(definitions, 'host.tank'), 'host.tank.hull', { 'host.flamer': 1 })
+  const tank = vsWithChoice(definitions, hull, 'host.tank.sponsons', { 'host.flamers': 1 })
+  const taken = (key: string, id: string) => ({ ...choice([option(id, 1, 1)], 1, true), key })
+  const unit = {
+    models: vsModelKinds(definitions, tank),
+    choices: [taken('host.tank.hull', 'host.flamer'), taken('host.tank.sponsons', 'host.flamers')],
+    size: { min: 1, max: 1, models: 1, resizable: false },
+  }
+  const profiles = [weapon('Flamer', 'Ranged Weapons')]
+
+  expect(viewedWeapons(unit, profiles, profiles).ranged.map((profile) => profile.count)).toEqual([3])
+})
+
+it('leaves out a default its card replaced though the equipped profiles still hold it', () => {
+  // A VS pick whose choices can't arm its catalogue tree equips the tree's default loadout.
+  const tempestor: LoadoutModel = {
+    name: 'Tempestor Aquilon',
+    fixed: [{ name: 'Sentry flamer', count: 0 }],
+    members: [{ id: 'tempestor', choiceKey: null, baseCount: 1 }],
+    rows: [{ choiceKey: 'sentry', optionId: 'volley-gun', name: 'Sentry hot‐shot volley gun' }],
+  }
+  const unit = {
+    models: [tempestor],
+    choices: [{ ...choice([option('volley-gun', 1, 1)], 1, true), key: 'sentry' }],
+    size: { min: 1, max: 1, models: 1, resizable: false },
+  }
+  const flamer = weapon('Sentry flamer', 'Ranged Weapons')
+
+  expect(
+    viewedWeapons(unit, [flamer, weapon('Sentry hot-shot volley gun', 'Ranged Weapons')], [flamer]).ranged.map(({ name }) => name),
+  ).toEqual(['Sentry hot-shot volley gun'])
+})
+
+it('leaves out a replaced default the equipped profiles spell the datasheet way', () => {
+  const captain: LoadoutModel = {
+    name: 'Captain',
+    fixed: [{ name: 'Chainsword', count: 0 }],
+    members: [{ id: 'captain', choiceKey: null, baseCount: 1 }],
+    rows: [{ choiceKey: 'melee', optionId: 'fist', name: 'Power fist' }],
+  }
+  const unit = {
+    models: [captain],
+    choices: [{ ...choice([option('fist', 1, 1)], 1, true), key: 'melee' }],
+    size: { min: 1, max: 1, models: 1, resizable: false },
+  }
+  const fist = weapon('Power fist', 'Melee Weapons')
+  const chainsword = weapon('Astartes Chainsword', 'Melee Weapons')
+
+  expect(
+    viewedWeapons(unit, [fist, chainsword], [chainsword])
+      .melee.flatMap((group) => group.weapons)
+      .map(({ name }) => name),
+  ).toEqual(['Power fist'])
+})
+
+it('keeps a replaced default a taken option holds again, under the datasheet spelling', () => {
+  // The Chaplain Venerable Dreadnought swaps its storm bolter and combat weapon for a heavy flamer and a combat weapon.
+  const dreadnought: LoadoutModel = {
+    name: 'Dreadnought',
+    fixed: [{ name: 'Dreadnought combat weapon', count: 0 }],
+    members: [{ id: 'dreadnought', choiceKey: null, baseCount: 1 }],
+    rows: [
+      {
+        choiceKey: 'arm',
+        optionId: 'flamer',
+        name: 'Heavy flamer and Dreadnought combat weapon',
+        pieces: ['Heavy flamer', 'Dreadnought combat weapon'],
+      },
+    ],
+  }
+  const unit = {
+    models: [dreadnought],
+    choices: [{ ...choice([option('flamer', 1, 1)], 1, true), key: 'arm' }],
+    size: { min: 1, max: 1, models: 1, resizable: false },
+  }
+  const fist = weapon('Dreadnought Fist', 'Melee Weapons')
+
+  expect(
+    viewedWeapons(unit, [weapon('Heavy flamer', 'Ranged Weapons'), fist], [fist])
+      .melee.flatMap((group) => group.weapons)
+      .map(({ name }) => name),
+  ).toEqual(['Dreadnought Fist'])
+})
+
+it('keeps an equipped weapon no card holds though another card offers it as an untaken option', () => {
+  const veteran: LoadoutModel = {
+    name: 'Veteran',
+    fixed: [{ name: 'Bolt pistol' }],
+    members: [{ id: 'veteran', choiceKey: null, baseCount: 4 }],
+    rows: [{ choiceKey: 'melee', optionId: 'chainsword', name: 'Chainsword' }],
+  }
+  const unit = {
+    models: [veteran],
+    choices: [{ ...choice([option('chainsword', 0, 1)], 1, true), key: 'melee' }],
+    size: { min: 5, max: 5, models: 5, resizable: false },
+  }
+  const pistol = weapon('Bolt pistol', 'Ranged Weapons')
+  const chainsword = { ...weapon('Chainsword', 'Melee Weapons'), count: 1 }
+
+  expect(
+    viewedWeapons(unit, [pistol, chainsword], [pistol, chainsword])
+      .melee.flatMap((group) => group.weapons)
+      .map(({ name }) => name),
+  ).toEqual(['Chainsword'])
+})
+
+describe('a choice labelled with its place on the model', () => {
+  const read = (picked: VsRosterUnit, models: number) => {
+    const unit = {
+      models: vsModelKinds(definitions, picked),
+      choices: vsUnitChoices(definitions, picked),
+      size: { min: models, max: models, models, resizable: false },
+    }
+    const captions = unit.models
+      .flatMap((model) => choiceCard(model, unit.choices))
+      .flatMap((entry) => (entry.kind === 'box' ? [entry.box.line] : []))
+      .map((line) => [line.label, line.text])
+    return { unit, captions }
+  }
+  const profiles = ['Cannon', 'Flamer', 'Rifle', 'Sword', 'Pistol'].map((name) => weapon(name, 'Ranged Weapons'))
+  const equipped = (...names: string[]) => profiles.filter((profile) => names.includes(profile.name))
+
+  it('says the place beside the caption when built, and before each weapon a choice holds when read', () => {
+    const hull = vsWithChoice(definitions, vsFirstFielding(definitions, 'host.tank'), 'host.tank.hull', { 'host.flamer': 1 })
+    const { unit, captions } = read(vsWithChoice(definitions, hull, 'host.tank.sponsons', { 'host.flamers': 1 }), 1)
+
+    expect(captions).toEqual([
+      ['Hull weapon', 'One of these'],
+      ['Sponsons', 'Optional'],
+    ])
+    expect(viewedWeapons(unit, profiles, equipped('Flamer')).slotOf('Flamer')).toBe('Hull weapon, Sponsons')
+  })
+
+  it('says no place before a weapon only some of which a labelled choice holds', () => {
+    const hull = vsWithChoice(definitions, vsFirstFielding(definitions, 'host.tank'), 'host.tank.hull', { 'host.flamer': 1 })
+    const { unit } = read(vsWithChoice(definitions, hull, 'host.tank.sponsons', { 'host.flamers': 1 }), 1)
+    // The hull's flamer comes through a choice without a label, the sponsons' two through one with it.
+    const choices = unit.choices.map(({ slotLabel, ...rest }) => (rest.key === 'host.tank.hull' ? rest : { ...rest, slotLabel }))
+    const viewed = viewedWeapons({ ...unit, choices }, profiles, equipped('Flamer'))
+
+    expect([viewed.ranged.find(({ name }) => name === 'Flamer')?.count, viewed.slotOf('Flamer')]).toEqual([3, undefined])
+  })
+
+  it('says no place before a weapon the model also carries where no box touches it', () => {
+    const { unit } = read(
+      vsWithChoice(definitions, vsFirstFielding(definitions, 'host.tank'), 'host.tank.sponsons', { 'host.flamers': 1 }),
+      1,
+    )
+    // The sponsons' two flamers come through a labelled choice, and the tank carries a third of its own.
+    const models = unit.models.map((model) => ({ ...model, fixed: [...model.fixed, { name: 'Flamer' }] }))
+
+    expect(viewedWeapons({ ...unit, models }, profiles, equipped('Cannon', 'Flamer')).slotOf('Flamer')).toBeUndefined()
+  })
+
+  it('says each kind of model only its own places for a melee weapon both hold', () => {
+    const hammer: LoadoutChoice = {
+      ...choice([option('Hammer', 1, 1)], 1, true),
+      key: 'champion',
+      ownSlot: true,
+      replaces: [{ name: 'Sword', count: 1, points: 0 }],
+      slotLabel: "Champion's weapon",
+    }
+    // The champion took a hammer through a labelled choice; the warriors carry hammers of their own.
+    const champion: LoadoutModel = {
+      name: 'Champion',
+      fixed: [{ name: 'Sword', count: 0 }, { name: 'Axe' }],
+      members: [{ id: 'champion', choiceKey: null, baseCount: 1 }],
+      rows: [{ name: 'Hammer', choiceKey: 'champion', optionId: 'Hammer' }],
+    }
+    const warrior: LoadoutModel = {
+      name: 'Warrior',
+      fixed: [{ name: 'Hammer', count: 4 }],
+      members: [{ id: 'warrior', choiceKey: null, baseCount: 4 }],
+      rows: [],
+    }
+    const melee = ['Axe', 'Hammer'].map((name) => weapon(name, 'Melee Weapons'))
+    const viewed = viewedWeapons(
+      { models: [champion, warrior], choices: [hammer], size: { min: 5, max: 5, models: 5, resizable: false } },
+      melee,
+      melee,
+    )
+
+    expect([...viewed.melee.map((group) => [group.name, group.slotOf('Hammer')]), viewed.slotOf('Hammer')]).toEqual([
+      ['Champion', "Champion's weapon"],
+      ['Warrior', undefined],
+      undefined,
+    ])
+  })
+  it('says no place at all where the loadout is read without places, as in a battle', () => {
+    const hull = vsWithChoice(definitions, vsFirstFielding(definitions, 'host.tank'), 'host.tank.hull', { 'host.flamer': 1 })
+    const { unit } = read(vsWithChoice(definitions, hull, 'host.tank.sponsons', { 'host.flamers': 1 }), 1)
+    const viewed = viewedWeapons(unit, profiles, equipped('Flamer'), { slotLabels: false })
+
+    expect([viewed.slotOf('Flamer'), ...viewed.melee.map((group) => group.slotOf('Flamer'))]).toEqual([undefined, undefined])
+  })
+
+  it('says no place before weapons of one model whose names read alike', () => {
+    // Two labelled choices give a plasma pistol and a plasma gun, whose profiles both read as a plasma weapon.
+    const taken = (key: string, name: string, slotLabel: string): LoadoutChoice => ({
+      ...choice([{ ...option(name, 1, 1), name }], 1, true),
+      key,
+      ownSlot: true,
+      addsOnly: true,
+      slotLabel,
+    })
+    const choices = [taken('pistol', 'Plasma pistol', 'Holster'), taken('gun', 'Plasma gun', 'Arm')]
+    const model: LoadoutModel = {
+      name: 'Gunner',
+      fixed: [],
+      members: [{ id: 'gunner', choiceKey: null, baseCount: 1 }],
+      rows: choices.map((one) => ({ name: one.options[0]!.name, choiceKey: one.key, optionId: one.options[0]!.id })),
+    }
+    const plasma = [
+      { ...weapon('Plasma weapon (Pistol)', 'Ranged Weapons'), equipmentName: 'Plasma pistol' },
+      { ...weapon('Plasma weapon (Gun)', 'Ranged Weapons'), equipmentName: 'Plasma gun' },
+    ]
+    const viewed = viewedWeapons({ models: [model], choices, size: { min: 1, max: 1, models: 1, resizable: false } }, plasma, plasma)
+
+    expect([viewed.slotOf('Plasma weapon (Pistol)'), viewed.slotOf('Plasma weapon (Gun)')]).toEqual([undefined, undefined])
+  })
+
+  it('says no place before weapons whose pieces differ only by a mode-like suffix', () => {
+    // As a hull cannon and a turret cannon, whose piece names read alike once shortened.
+    const taken = (key: string, name: string, slotLabel: string): LoadoutChoice => ({
+      ...choice([{ ...option(name, 1, 1), name }], 1, true),
+      key,
+      ownSlot: true,
+      addsOnly: true,
+      slotLabel,
+    })
+    const choices = [taken('hull', 'Hull - Cannon', 'Hull'), taken('turret', 'Turret - Cannon', 'Turret')]
+    const model: LoadoutModel = {
+      name: 'Tank',
+      fixed: [],
+      members: [{ id: 'tank', choiceKey: null, baseCount: 1 }],
+      rows: choices.map((one) => ({ name: one.options[0]!.name, choiceKey: one.key, optionId: one.options[0]!.id })),
+    }
+    const cannons = ['Hull - Cannon', 'Turret - Cannon'].map((name) => ({ ...weapon(name, 'Ranged Weapons'), equipmentName: name }))
+    const viewed = viewedWeapons({ models: [model], choices, size: { min: 1, max: 1, models: 1, resizable: false } }, cannons, cannons)
+
+    expect([viewed.slotOf('Hull - Cannon'), viewed.slotOf('Turret - Cannon')]).toEqual([undefined, undefined])
+  })
+
+  it('says no place before a weapon no box touches', () => {
+    const { unit } = read(vsFirstFielding(definitions, 'host.tank'), 1)
+    const models = unit.models.map((model) => ({ ...model, fixed: [...model.fixed, { name: 'Rifle' }] }))
+
+    expect(viewedWeapons({ ...unit, models }, profiles, equipped('Cannon', 'Rifle')).slotOf('Rifle')).toBeUndefined()
+  })
+
+  it('says no place before a weapon the model starts with, even one a labelled box can replace', () => {
+    const { unit } = read(vsFirstFielding(definitions, 'host.tank'), 1)
+
+    expect(viewedWeapons(unit, profiles, equipped('Cannon')).slotOf('Cannon')).toBeUndefined()
+  })
+  it('says nothing more for a choice without a label', () => {
+    const { unit, captions } = read(
+      vsWithChoice(definitions, vsFirstFielding(definitions, 'host.squad'), 'host.squad.sergeant-rifle', { 'host.sword': 1 }),
+      5,
+    )
+
+    expect(captions).toEqual([
+      [undefined, 'One of these'],
+      [undefined, 'One of these each · up to 1'],
+    ])
+    expect(viewedWeapons(unit, profiles, equipped('Rifle', 'Sword')).slotOf('Sword')).toBeUndefined()
   })
 })
 
@@ -316,6 +591,20 @@ describe('matching a wargear name to what describes it', () => {
         profiles,
       ).map((profile) => profile.name),
     ).toEqual(['Bolt pistol', 'Master-crafted bolter', 'Close combat weapon'])
+  })
+
+  it('finds the profile of wargear VS Data spells apart from the datasheet', () => {
+    expect(
+      weaponProfilesFor({ name: 'Astareus Las-ripper' }, [weapon('Astraeus las-ripper', 'Ranged Weapons')]).map((profile) => profile.name),
+    ).toEqual(['Astraeus las-ripper'])
+  })
+
+  it('finds the profile of wargear VS Data spells with a Unicode hyphen', () => {
+    expect(
+      weaponProfilesFor({ name: 'Sentry hot\u2010shot volley gun' }, [weapon('Sentry hot-shot volley gun', 'Ranged Weapons')]).map(
+        (profile) => profile.name,
+      ),
+    ).toEqual(['Sentry hot-shot volley gun'])
   })
 
   it('keeps the single fist profile out of a bundle containing dual fists', () => {

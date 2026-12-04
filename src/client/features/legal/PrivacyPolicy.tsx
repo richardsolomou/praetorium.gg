@@ -3,7 +3,7 @@ import { LegalLinks, LegalPage, LegalSection, PrivacyEmail } from './LegalPage'
 
 export function PrivacyPolicy() {
   return (
-    <LegalPage title="Privacy policy" updated="30 November 2026">
+    <LegalPage title="Privacy policy" updated="3 December 2026">
       <LegalSection title="Scope">
         <p>
           Praetorium builds Warhammer 40,000 army lists and tracks battles between the players seated at them. This policy covers the
@@ -86,8 +86,9 @@ export function PrivacyPolicy() {
         <p>
           Feedback you send, and our replies to it, are stored in PostHog with any email address you add, and the page and replay of the
           visit you sent it from. The conversation belongs to the browser you sent it from or, when you are signed in, to your account. A
-          screenshot you attach is stored privately and only administrators can open it. When a list fails to import, its text is sent to us
-          in an automatic report so we can fix the importer.
+          screenshot you attach is stored privately and only administrators can open it. When a list fails to import or needs review, its
+          text is kept in PostHog's error tracking with your visit or, when you are signed in, your account, and emailed to our
+          administrators, so we can fix the importer.
         </p>
       </LegalSection>
 
@@ -137,6 +138,10 @@ export function PrivacyPolicy() {
         <LegalLinks>
           <li>Our hosting provider, to run the service.</li>
           <li>PostHog, for the usage measurement described above.</li>
+          <li>
+            Cloudflare Workers AI, when a visitor opens Roster grades for a public or unlisted roster or a tournament example in the pilot.
+            It receives unit selections, loadouts, rules and simulation evidence.
+          </li>
           <li>An email delivery provider, to send account email.</li>
           <li>Apple, Google, Discord or GitHub, when you use one of them to sign in.</li>
           <li>BattleBase, which receives the BattleBase username you enter when you import your games from it.</li>

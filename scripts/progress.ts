@@ -400,7 +400,6 @@ const ROOTS: Record<Source, string[]> = {
     'src/server/definitionTexts.ts',
     'src/core/retiredCatalogueIds.ts',
     'src/core/editionMigrations.ts',
-    'src/core/retainedRosterRules.ts',
     ...CANONICAL,
     ...PIPELINE,
   ],
@@ -430,10 +429,7 @@ const VS_DATA_SIDE = new Set([
 
 const tracked = execFileSync('git', ['ls-files'], { encoding: 'utf8' }).split('\n').filter(Boolean)
 const code = tracked.filter(
-  (file) =>
-    /^(src|scripts|spacetimedb\/src|mobile\/src|e2e)\//.test(file) &&
-    /\.(ts|tsx|mts)$/.test(file) &&
-    !/\.(test|fixtures)\.|\.d\.ts$/.test(file),
+  (file) => /^(src|scripts|mobile\/src|e2e)\//.test(file) && /\.(ts|tsx|mts)$/.test(file) && !/\.(test|fixtures)\.|\.d\.ts$/.test(file),
 )
 const resolveImport = (importer: string, specifier: string) => {
   if (!specifier.startsWith('.')) return null

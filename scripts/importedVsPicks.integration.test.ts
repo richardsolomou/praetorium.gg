@@ -3,6 +3,7 @@ import path from 'node:path'
 import { beforeAll, describe, expect, it } from 'vitest'
 import { importVsMaps } from '../src/server/importVsMaps'
 import type { LoadedCatalogue } from '../src/shared/catalogueIndex'
+import { calculateRosterPrice } from '../src/shared/pricing'
 import { importRosterFile } from '../src/shared/rosterFiles'
 import type { LoadedRules } from '../src/shared/rules'
 import { sharedSnapshot } from './lib/catalogueSnapshotLoad'
@@ -47,5 +48,206 @@ describe.skipIf(!fs.existsSync(path.join(directory, 'definitions')))('an importe
 
   it('stays a catalogue pick where the frozen maps are not held, as on a device', () => {
     expect(imported().units[0]!.vs).toBeUndefined()
+  })
+
+  // BSData lists a drone's weapon beside the drone, where VS Data files it as a profile of the drone.
+  const carried = (unit: string) =>
+    importRosterFile(
+      { file: `Test (2,000 Points)\n\nT'au Empire\nKauyon\nStrike Force (2,000 Points)\n\nOTHER DATASHEETS\n\n${unit}\n` },
+      loaded,
+      undefined,
+      rules,
+      undefined,
+      undefined,
+      importVsMaps(),
+    ).units[0]!.vs
+
+  it("comes in as a VS pick where the list prints a Recon Drone's burst cannon", () => {
+    const team = 'tau-empire.pathfinder-team'
+    const unit = [
+      'Pathfinder Team (85 Points)',
+      "  • 1x Pathfinder Shas'ui",
+      '     ◦ 1x Close combat weapon',
+      '     ◦ 1x Pulse carbine',
+      '     ◦ 1x Pulse pistol',
+      '     ◦ 1x Recon Drone',
+      '     ◦ 1x Drone burst cannon',
+      '  • 9x Pathfinder',
+      '     ◦ 9x Close combat weapon',
+      '     ◦ 6x Pulse carbine',
+      '     ◦ 9x Pulse pistol',
+      '     ◦ 3x Rail rifle',
+    ]
+    expect(carried(unit.join('\n'))?.options[`${team}.pathfinder-shasui-wargear-3`]).toEqual({ [`${team}.recon-drone`]: 1 })
+  })
+
+  it('comes in as a VS pick where a NewRecruit list names a Chaos Biker "Biker"', () => {
+    const list = [
+      '+ FACTION KEYWORD: Chaos - Chaos Space Marines',
+      '',
+      'OTHER DATASHEETS',
+      '',
+      'Chaos Bikers (70 pts)',
+      '• 1x Biker Champion',
+      '    • 1x Close combat weapon',
+      '    • 1x Combi-bolter',
+      '    • 1x Power fist',
+      '    • Chaos icon',
+      '• 2x Biker',
+      '    • 2x Close combat weapon',
+      '    • 2x Combi-bolter',
+      '    • 2x Meltagun',
+      '    • 2x Astartes chainsword',
+      '',
+      'Created with newrecruit.eu v35.79',
+    ].join('\n')
+    const bikers = 'chaos-space-marines.chaos-bikers'
+    const pick = importRosterFile({ file: list }, loaded, undefined, rules, undefined, undefined, importVsMaps()).units[0]!.vs
+    expect(pick?.options[`${bikers}.biker-champion-wargear`]).toEqual({ [`${bikers}.chaos-icon`]: 1 })
+  })
+
+  // A translated name keeps no Latin letters, so it must not match a model that has no reviewed spelling.
+  it('stays a catalogue pick where a NewRecruit list names a model in another script', () => {
+    const list = [
+      '+ FACTION KEYWORD: Chaos - Chaos Space Marines',
+      '',
+      'OTHER DATASHEETS',
+      '',
+      'Chaos Bikers (70 pts)',
+      '• 1x Чемпион',
+      '    • 1x Close combat weapon',
+      '    • 1x Combi-bolter',
+      '    • 1x Power fist',
+      '    • Chaos icon',
+      '• 2x Biker',
+      '    • 2x Close combat weapon',
+      '    • 2x Combi-bolter',
+      '    • 2x Meltagun',
+      '    • 2x Astartes chainsword',
+      '',
+      'Created with newrecruit.eu v35.79',
+    ].join('\n')
+    expect(importRosterFile({ file: list }, loaded, undefined, rules, undefined, undefined, importVsMaps()).units[0]!.vs).toBeUndefined()
+  })
+
+  it('guesses the Champion carries the Chaos Icon a Chosen list prints on no model', () => {
+    const unit = [
+      'Chosen (140 Points)',
+      '  • 1x Chosen Champion',
+      '     ◦ 1x Boltgun',
+      '     ◦ 1x Plasma pistol',
+      '     ◦ 1x Power fist',
+      '  • 4x Chosen',
+      '     ◦ 3x Accursed weapon',
+      '     ◦ 3x Bolt pistol',
+      '     ◦ 1x Boltgun',
+      '     ◦ 2x Combi-weapon',
+      '     ◦ 1x Paired accursed weapons',
+      '     ◦ 1x Plasma pistol',
+      '  • 1x Chaos icon',
+    ]
+    const list = `Test (2,000 Points)\n\nChaos Space Marines\nVeterans of the Long War\nStrike Force (2,000 Points)\n\nOTHER DATASHEETS\n\n${unit.join('\n')}\n`
+    const chosen = 'chaos-space-marines.chosen'
+    const pick = importRosterFile({ file: list }, loaded, undefined, rules, undefined, undefined, importVsMaps()).units[0]!.vs
+    expect(pick?.carrierGuessed).toEqual({ item: `${chosen}.chaos-icon`, kind: `${chosen}.chosen-champion` })
+  })
+
+  it('guesses the Aspiring Champion carries the Chaos Icon a Legionaries list prints on no model', () => {
+    const unit = [
+      'Legionaries (90 Points)',
+      '  • 1x Aspiring Champion',
+      '     ◦ 1x Astartes chainsword',
+      '     ◦ 1x Bolt pistol',
+      '  • 4x Legionary',
+      '     ◦ 4x Bolt pistol',
+      '     ◦ 4x Boltgun',
+      '     ◦ 4x Close combat weapon',
+      '  • 1x Chaos icon',
+    ]
+    const list = `Test (2,000 Points)\n\nChaos Space Marines\nVeterans of the Long War\nStrike Force (2,000 Points)\n\nOTHER DATASHEETS\n\n${unit.join('\n')}\n`
+    const legionaries = 'chaos-space-marines.legionaries'
+    const pick = importRosterFile({ file: list }, loaded, undefined, rules, undefined, undefined, importVsMaps()).units[0]!.vs
+    expect(pick?.carrierGuessed).toEqual({ item: `${legionaries}.chaos-icon`, kind: `${legionaries}.aspiring-champion` })
+  })
+
+  it("comes in as a VS pick where the list prints each MV15 Gun Drone's twin pulse blaster", () => {
+    const lance = 'tau-empire.the-twin-lance'
+    const rider = (name: string, gun: string) => [
+      `  • 1x ${name}`,
+      `     ◦ 1x ${gun}`,
+      '     ◦ 1x MV15 Gun Drone',
+      '     ◦ 1x Twin pulse blaster',
+      '     ◦ 1x Shardstorm burst system',
+      '     ◦ 1x XV pulse pistol',
+    ]
+    const unit = ['The Twin Lance (240 Points)', ...rider("Ri'Lantar", 'Fusion eliminator'), ...rider("Ri'Locai", 'Ion scattercannon')]
+    const pick = carried(unit.join('\n'))
+    expect({ models: pick?.models, options: pick?.options }).toEqual({
+      models: { [`${lance}.rilantar`]: 1, [`${lance}.rilocai`]: 1 },
+      options: {},
+    })
+  })
+
+  // Spellings only a datasheet's profiles read (`PROFILE_SPELLINGS`) never reach an import, which reads `SPELLINGS` alone.
+  const listed = (army: string, detachment: string, unit: string) =>
+    importRosterFile(
+      {
+        file: `Test (2,000 Points)\n\n${army}\n${detachment}\nPriority Assets\nStrike Force (2,000 Points)\n\nOTHER DATASHEETS\n\n${unit}\n`,
+      },
+      loaded,
+      undefined,
+      rules,
+      undefined,
+      undefined,
+      importVsMaps(),
+    )
+
+  it('stays a catalogue pick where the list prints a spelling only profiles read, as a Defiler’s Pyraflux magma cutter or a Knight’s Icarus autocannons', () => {
+    const defiler = listed(
+      'Thousand Sons',
+      'Grand Coven (3 Detachment Points)',
+      [
+        'Defiler (310 Points)',
+        '  • 1x Ectoplasma destructor',
+        '  • 2x Pyraflux magma cutter',
+        '  • 1x Heavy reaper autocannon',
+        '  • 1x Heavy reaper autocannon',
+        '  • 1x Shearing claws',
+      ].join('\n'),
+    )
+    const preceptor = listed(
+      'Imperial Knights',
+      'Valourstrike Lance (3 Detachment Points)',
+      [
+        'Knight Preceptor (365 Points)',
+        '  • 1x Icarus autocannons',
+        '  • 1x Las-impulsor',
+        '  • 1x Meltagun',
+        '  • 1x Thunderstrike gauntlet',
+      ].join('\n'),
+    )
+    const cutters = calculateRosterPrice(
+      { catalogueId: defiler.catalogueId!, detachmentIds: [], disposition: null, limit: 2000, units: defiler.units },
+      loaded,
+      rules,
+    )?.units[0]?.wargear.find((piece) => piece.name === 'Pyraflux magma cutter')
+    expect([defiler.units[0]!.vs, preceptor.units[0]!.vs, cutters?.count]).toEqual([undefined, undefined, 2])
+  })
+
+  it('still reports a piece only a profile spelling names, as a Cultist Champion’s Novitiate autopistol', () => {
+    const mob = listed(
+      'Chaos Space Marines',
+      'Chaos Cult (3 Detachment Points)',
+      [
+        'Cultist Mob (50 Points)',
+        '  • 1x Cultist Champion',
+        '     ◦ 1x Novitiate autopistol',
+        '     ◦ 1x Brutal assault weapon',
+        '  • 9x Chaos Cultist',
+        '     ◦ 9x Autopistol',
+        '     ◦ 9x Brutal assault weapon',
+      ].join('\n'),
+    )
+    expect(mob.unplaced.flatMap((unit) => unit.choices.map((choice) => choice.name))).toEqual(['Novitiate autopistol'])
   })
 })

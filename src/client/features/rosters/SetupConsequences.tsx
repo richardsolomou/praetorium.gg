@@ -2,6 +2,7 @@ import { useQuery } from '@tanstack/react-query'
 import { factionQuery } from '../../queries'
 import { rulesVersionLabel } from '../../../core/catalogueEdition'
 import type { RosterSetupReview as Review } from './rosterSetupReview'
+import { RETIRED_DATASHEET_NAME, SAVED_DATASHEET_UNAVAILABLE } from '../../../shared/pricing'
 import {
   battleSizeName,
   detachmentLimit,
@@ -68,18 +69,32 @@ export function SetupConsequences({ review, guest }: { review: Review; guest: bo
     ...after.errors.map((entry) => `${entry.entryName}: ${entry.message}`),
   ].filter(Boolean)
   const keptUnits = new Map(after.units.map((unit) => [unit.key, unit]))
+  // An unbuilt datasheet's error says which picks it stands for, as copies of one datasheet can differ in name and state.
+  const unbuiltAt = (error: { entryId: string; message: string; picks?: readonly number[] }, key: number, entryId: string) =>
+    error.message === SAVED_DATASHEET_UNAVAILABLE && (error.picks ? error.picks.includes(key) : error.entryId === entryId)
+  // A pick neither price could build is named as pricing names it, never by its ID.
+  const unavailableName = (key: number, entryId: string) =>
+    [...after.errors, ...before.errors].find((error) => unbuiltAt(error, key, entryId))?.entryName ?? RETIRED_DATASHEET_NAME
   const sourceUnits = new Map(before.units.map((unit) => [unit.key, unit]))
   const units = source.picks.map((prior, key) => {
     const unit = sourceUnits.get(key)
     const next = candidate.picks[key]
     const savedUnit = keptUnits.get(key)
+    // Read from the priced units rather than the picks, which keep a VS Data pick's Enhancement under `vs`, not `choices`.
     const removed =
-      unit?.choices.flatMap((choice) => {
-        const selected = prior.choices?.[choice.key]
-        if (!selected || next?.choices?.[choice.key] === selected) return []
-        return [choice.options.find((option) => option.id === selected)?.name ?? selected]
-      }) ?? []
-    const illegal = after.errors.some((error) => error.entryId === prior.entryId || error.entryName === unit?.name)
+      next && !savedUnit
+        ? []
+        : (unit?.choices.flatMap((choice) => {
+            if (!choice.chosen || savedUnit?.choices.find((kept) => kept.key === choice.key)?.chosen === choice.chosen) return []
+            return [choice.options.find((option) => option.id === choice.chosen)?.name ?? choice.chosen]
+          }) ?? [])
+    // A pick the data no longer builds is matched by its own position: a built copy may share its ID, and the name recovered
+    // for it may be another built unit's. The catalogue's other errors keep matching by ID or name.
+    const illegal = after.errors.some((error) =>
+      error.message === SAVED_DATASHEET_UNAVAILABLE
+        ? unbuiltAt(error, key, prior.entryId)
+        : error.entryId === prior.entryId || error.entryName === unit?.name,
+    )
     const status = !next
       ? 'Removed'
       : illegal
@@ -107,7 +122,7 @@ export function SetupConsequences({ review, guest }: { review: Review; guest: bo
                 </span>
               </>
             ) : (
-              `Unavailable entry ${prior.entryId}`
+              `${unavailableName(key, prior.entryId)} (no longer available)`
             )}
           </p>
           {removed.length ? <p className="mt-1">Removed choices: {removed.join(', ')}</p> : null}

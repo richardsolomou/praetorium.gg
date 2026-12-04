@@ -8,11 +8,13 @@ import { collectionCountsAsQuery, collectionPhotoShowsQuery, collectionPhotosQue
 import { PhotoDropZone } from './PhotoDropZone'
 import { PhotoViewer } from './PhotoViewer'
 import { usePhotoSteps } from './PhotoLightbox'
+import { countLabel } from '../../text'
 
 const noSheets: readonly { id: string; name: string }[] = []
 
 /**
- * A collection row's photo: its first thumbnail, or a camera when there is none, opening the player's photos of that datasheet.
+ * A collection row's photo, opening the player's photos of that datasheet: its first thumbnail or a camera beside the name,
+ * or, `large`, the first photo across the row's width with a short strip to add one when there is none.
  *
  * A row whose models count as other datasheets lists each of them apart, so a photo of a magnetised build is filed as that build.
  * A datasheet the row no longer counts as keeps its section while photos are filed under it, without space to add more.
@@ -21,10 +23,12 @@ export function CollectionPhoto({
   entryId,
   name,
   army = noSheets,
+  large = false,
 }: {
   entryId: string
   name: string
   army?: readonly { id: string; name: string }[]
+  large?: boolean
 }) {
   const [open, setOpen] = useState(false)
   const { data: photos } = useQuery(collectionPhotosQuery())
@@ -34,23 +38,55 @@ export function CollectionPhoto({
   const links = new Set(countsAs?.[entryId] ?? [])
   const filed = new Set(own.flatMap((photoId) => shows?.[photoId] ?? []))
   const variants = army.filter((sheet) => sheet.id !== entryId && (links.has(sheet.id) || filed.has(sheet.id)))
+  const label = own.length ? `Photos of your ${name}` : `Add photos of your ${name}`
   return (
     <>
-      <button
-        type="button"
-        className="relative grid size-8 shrink-0 place-items-center overflow-hidden rounded-lg border border-edge bg-sunken text-faint hover:border-info hover:text-info"
-        aria-label={own.length ? `Photos of your ${name}` : `Add photos of your ${name}`}
-        onClick={() => setOpen(true)}
-      >
-        {own[0] ? (
-          <img src={collectionPhotoPath(own[0], 'thumbnail')} alt="" className="size-full object-cover" />
-        ) : (
-          <Camera className="size-5" />
-        )}
-        {own.length > 1 ? (
-          <span className="readout absolute right-0 bottom-0 bg-sunken/90 px-1 text-xs text-bone">{own.length}</span>
-        ) : null}
-      </button>
+      {!large ? (
+        <button
+          type="button"
+          className="relative grid size-8 shrink-0 place-items-center overflow-hidden rounded-lg border border-edge bg-sunken text-faint hover:border-info hover:text-info"
+          aria-label={label}
+          onClick={() => setOpen(true)}
+        >
+          {own[0] ? (
+            <img src={collectionPhotoPath(own[0], 'thumbnail')} alt="" className="size-full object-cover" />
+          ) : (
+            <Camera className="size-5" />
+          )}
+          {own.length > 1 ? (
+            <span className="readout absolute right-0 bottom-0 bg-sunken/90 px-1 text-xs text-bone">{own.length}</span>
+          ) : null}
+        </button>
+      ) : own[0] ? (
+        <button
+          type="button"
+          className="relative block aspect-[3/2] w-full overflow-hidden rounded-xl border border-edge bg-sunken hover:border-info"
+          aria-label={label}
+          onClick={() => setOpen(true)}
+        >
+          {/* The original, not the 240px thumbnail, which blurs at this width. */}
+          <img src={collectionPhotoPath(own[0])} alt="" loading="lazy" className="size-full object-cover" />
+          {own.length > 1 ? (
+            <span className="readout absolute right-2 bottom-2 rounded-md bg-void/80 px-1.5 py-0.5 text-xs text-bone">
+              {countLabel(own.length, 'photo')}
+            </span>
+          ) : null}
+        </button>
+      ) : (
+        // A short strip while each datasheet has its own row; photo-sized once the army shelf sets them side by side,
+        // so names and counters line up with their neighbours'.
+        <button
+          type="button"
+          className="flex h-24 w-full items-center justify-center gap-2 rounded-xl border border-dashed border-runner bg-sunken/60 text-sm text-dim hover:border-info hover:text-info @xl/army:aspect-[3/2] @xl/army:h-auto"
+          onClick={() => setOpen(true)}
+        >
+          {/* The visible words start the button's name, so a player can say what they see to press it. */}
+          <Camera className="size-5" aria-hidden />
+          <span>
+            Add photos<span className="sr-only"> of your {name}</span>
+          </span>
+        </button>
+      )}
       <Dialog open={open} onOpenChange={setOpen}>
         <DialogContent>
           <DialogHeader>

@@ -1,15 +1,16 @@
 import { byId, chunks } from '../../core/collections'
 import { battleFilterActive, matchesBattle, type BattleFilter, type BattleOrder } from '../../core/battleFilter'
 import { periodBounds } from '../../core/listFilter'
-import { playedArmies, type PlayedArmy } from '../../core/playedArmies'
+import { playedArmies, playedCopy, type PlayedArmy } from '../../core/playedArmies'
 import { battleDigest } from '../../core/battleDigest'
+import { sideDisposition } from '../../core/battleSides'
 import { isPracticeSeat } from '../../core/newBattle'
 import type { RosterPick } from '../../core/roster'
 import type { BattlesCursor } from '../../contracts/battles'
 import { battleSummary, type BattleFaction } from '../../shared/battleSummary'
 import type { BattleMissionRules } from '../../shared/rules'
 import type { StandingsRefresh } from '../standingsRefresh'
-import type { BattleCard, RepositoryPort } from '../spacetimeRepository'
+import type { BattleCard, RepositoryPort } from '../productRepository'
 import { foldHistory, mayWatch } from './battleHistory'
 
 /** A page of the battle list. History grows for an account's lifetime; a page does not. */
@@ -20,19 +21,28 @@ const PLAYED_ARMY_BATTLES = 12
 /** How far one filtered read walks a feed: enough to fill a page for most filters without tying up the product database. */
 const FILTER_SCAN_BATTLES = 50
 const FILTER_SCAN_PAGES = 6
-/** How long one public feed page serves repeated reads, such as a burst of tabs refetching after the same signal. */
-const PUBLIC_FEED_HOLD_MS = 5_000
-const PUBLIC_FEED_HELD_PAGES = 200
 /** How long one walk of the played armies serves every reader's counts; they move only as battles finish. */
 const PLAYED_COUNTS_HOLD_MS = 60_000
 /** The most public battles Played counts walk, in the feed's largest pages; past it the counts are left out rather than undercounted. */
 const PLAYED_COUNT_BATTLES = 500
 const PLAYED_COUNT_PAGES = 20
-type FieldedArmy = PlayedArmy & { battleId: string }
+/** `revision` is the last command sequence of the log the army was read from. */
+type FieldedArmy = PlayedArmy & { battleId: string; revision: number }
+/** Everything pricing reads of a seat's army, from one fold of its battle's log, with the revision of that log. */
+export type FieldedPicks = {
+  catalogueId: string
+  detachmentIds: string[]
+  disposition: string | null
+  limit: number
+  pointsBudget: number | null
+  waivedRules: NonNullable<PlayedArmy['waivedRules']>
+  picks: RosterPick[]
+  playedAt: number
+  revision: number
+}
 type ListedArmy = FieldedArmy & { activityAt: number }
 
 export class BattleFeedService {
-  private readonly publicFeedHeld = new Map<string, { until: number; page: Promise<unknown> }>()
   private playedArmiesHeld: { until: number; armies: Promise<{ seated: readonly string[]; army: FieldedArmy }[] | null> } | null = null
 
   constructor(
@@ -76,24 +86,20 @@ export class BattleFeedService {
   ) {
     const limit = page?.limit ?? PUBLIC_BATTLES_PAGE
     if (battleFilterActive(page?.filter))
-      return this.filteredFeed((read) => this.heldPublicFeed(viewerId, read), { ...page, limit }, viewerId, rules, factions)
-    const { battles: histories, nextCursor } = await this.heldPublicFeed(viewerId, { limit, before: page?.before, order: page?.order })
+      return this.filteredFeed(
+        (read) => this.repository.publicBattles({ ...read, viewerId }),
+        { ...page, limit },
+        viewerId,
+        rules,
+        factions,
+      )
+    const { battles: histories, nextCursor } = await this.repository.publicBattles({
+      limit,
+      before: page?.before,
+      order: page?.order,
+      viewerId,
+    })
     return { battles: this.battleSummaries(histories, viewerId, rules, factions), nextCursor }
-  }
-
-  /** Anyone can ask for this signed out and with any search text, so every reader's scan shares the one held read of each page. */
-  private heldPublicFeed(viewerId: string | null, page: { limit: number; before?: BattlesCursor | null; order?: BattleOrder }) {
-    const now = this.clock()
-    const key = JSON.stringify([viewerId, page.limit, page.before ?? null, page.order ?? null])
-    const read = () => this.repository.publicBattles({ ...page, viewerId })
-    const held = this.publicFeedHeld.get(key)
-    if (held && held.until > now) return held.page as ReturnType<typeof read>
-    const pending = read()
-    this.publicFeedHeld.set(key, { until: now + PUBLIC_FEED_HOLD_MS, page: pending })
-    pending.catch(() => this.publicFeedHeld.delete(key))
-    for (const [heldKey, entry] of this.publicFeedHeld)
-      if (entry.until <= now || this.publicFeedHeld.size > PUBLIC_FEED_HELD_PAGES) this.publicFeedHeld.delete(heldKey)
-    return pending
   }
 
   /**
@@ -162,6 +168,7 @@ export class BattleFeedService {
         playedArmies(card, card.digest, battleSummary(card, card.digest, null, null, factionsById)).map((army) => ({
           ...army,
           battleId: card.battle.id,
+          revision: card.digest.lastSeq,
           activityAt: card.at,
         })),
       )
@@ -199,7 +206,7 @@ export class BattleFeedService {
       for (const card of battles) {
         const seated = card.players.map((player) => player.id)
         for (const army of playedArmies(card, card.digest, battleSummary(card, card.digest, null, null, factionsById)))
-          armies.push({ seated, army: { ...army, battleId: card.battle.id } })
+          armies.push({ seated, army: { ...army, battleId: card.battle.id, revision: card.digest.lastSeq } })
       }
       if (!nextCursor) return armies
       before = nextCursor
@@ -219,23 +226,43 @@ export class BattleFeedService {
       (played) => played.player.id === playerId,
     )
     const roster = state.players.find((player) => player.id === playerId)?.roster
-    const picks = roster?.built?.picks
+    const built = roster?.built
     // Copied as the rules version it was fielded under, not the one when the battle ended.
-    return army && picks ? { ...army, picks, fieldedAt: roster.fieldedAt } : null
+    return army && built?.picks ? { ...army, copy: playedCopy({ ...built, picks: built.picks }, roster?.fieldedAt ?? army.playedAt) } : null
   }
 
-  /** The picks each army fielded, read from its battle's log; only the armies a page prices need them. */
-  async playedArmyPicks(armies: readonly FieldedArmy[]) {
+  /**
+   * Each army as its battle's log builds it now, or null when the public feed no longer shows `viewerId` that battle as
+   * played or its log no longer seats the player; a caller drops those armies. The revision differs from the army's own
+   * when the battle changed since its digest was read.
+   */
+  async playedArmyPicks(armies: readonly FieldedArmy[], viewerId: string | null) {
     if (!armies.length) return []
     const ids = [...new Set(armies.map((army) => army.battleId))]
-    const histories = await this.repository.battlesByIds(ids)
-    const fielded = new Map<string, { picks: RosterPick[]; fieldedAt?: number }>()
+    const histories = await this.repository.playedBattlesByIds(ids, viewerId)
+    const fielded = new Map<string, FieldedPicks>()
     for (const history of histories) {
-      for (const player of foldHistory(history).players)
-        if (player.roster?.built?.picks)
-          fielded.set(`${history.battle.token}:${player.id}`, { picks: player.roster.built.picks, fieldedAt: player.roster.fieldedAt })
+      const state = foldHistory(history)
+      const revision = history.log.at(-1)?.seq ?? 0
+      const lastAt = history.log.at(-1)?.at
+      for (const player of state.players) {
+        const built = player.roster?.built
+        const playedAt = player.roster?.fieldedAt ?? lastAt ?? history.battle.createdAt
+        if (built?.picks)
+          fielded.set(`${history.battle.token}:${player.id}`, {
+            // The Unit filter and pricing read the same copy of what the log fielded.
+            ...playedCopy({ ...built, picks: built.picks }, playedAt),
+            // The card the side played, as the digest lists it.
+            disposition: sideDisposition(state, player.side) ?? built.disposition,
+            limit: built.limit,
+            pointsBudget: built.pointsBudget ?? null,
+            waivedRules: built.waivedRules ?? [],
+            playedAt,
+            revision,
+          })
+      }
     }
-    return armies.map((army) => fielded.get(`${army.battle}:${army.player.id}`) ?? { picks: [] })
+    return armies.map((army) => fielded.get(`${army.battle}:${army.player.id}`) ?? null)
   }
 
   /** The battles this player's friends are in and they are not. */

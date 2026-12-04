@@ -43,13 +43,14 @@ import { isResizable, modelCountOf, sizeOf } from './unitSize'
 import type { VsDataDefinitions } from './vsDataConstruction'
 import { pointsAt } from './vsDataPoints'
 import {
+  beforeEnhancement,
   enhancementAdmits,
   keywordsOf,
   modelBounds,
   modelCounts,
+  musteredCharacter,
   type VsRoster,
   type VsRosterUnit,
-  withoutRemovedKeywords,
 } from './vsDataRoster'
 import { vsFirstFielding, vsUnitOptions, vsUnitSize, vsWithChoice } from './vsDataUnit'
 
@@ -90,6 +91,16 @@ export type UnitChoice = {
   ownSlot?: true
   /** Its option replaces nothing, as VS Data's "wargear" options do: what it gives comes on top of what the model holds. */
   addsOnly?: true
+  /** The other choices each model may answer only one of with this one, as a Tempestus Scion's swap and its add-ons. */
+  oneWith?: string[]
+  /** The place on the model, or the role in the squad, a VS Data option's every choice fills, as Sponsons. */
+  slotLabel?: string
+  /** What each choice of a VS Data option takes away from its carrier, and what each piece of it costs. */
+  replaces?: { name: string; count: number; points: number }[]
+  /** A VS Data option's caps at the unit's size, by choice ID, with what one block allows where a cap grows with the unit. */
+  caps?: { choices: string[]; max: number; each: number; perModels?: number }[]
+  /** A VS Data option's limits on named wargear it shares with other options, at the unit's size. */
+  joint?: { choices: string[]; max: number }[]
   /** Whether each option brings its own required models, so taking one also sets the squad's size, as Jakhals' "8 chainblades" and "17 chainblades" do. */
   bundlesModels?: true
   /** For such a choice, the option to hold at each size: the one closest to the weapons held now. */
@@ -139,7 +150,8 @@ export type UnitToggle = { key: string; name: string; selected: boolean; require
 export const hasWarlordToggle = (toggles: readonly Pick<UnitToggle, 'name' | 'selected'>[]) =>
   toggles.some((toggle) => toggle.name === 'Warlord' && toggle.selected)
 
-export type ChoiceOptions = EvaluateOptions & { depth?: number }
+/** `warlordElsewhere`: another unit of the list holds the Warlord, which a VS pick's model that must hold it then yields. */
+export type ChoiceOptions = EvaluateOptions & { depth?: number; warlordElsewhere?: true }
 
 const MODEL_COUNT = /^\d+\s+models?$/i
 const CACHE_LIMIT = 4096
@@ -786,8 +798,16 @@ export const VS_ENHANCEMENT = 'enhancement'
 export const VS_UPGRADE = 'upgrade'
 export const VS_ALLEGIANCE = 'allegiance'
 
-/** The roster a VS Data unit is offered in: its book and Detachments, and its units for the conditions that name a Warlord. */
-export type VsChoiceContext = { roster?: Pick<VsRoster, 'faction' | 'detachments'> & { units?: VsRoster['units'] } }
+/**
+ * The roster a VS Data unit is offered in: its book and Detachments, and its units for the conditions that name a Warlord;
+ * `warlordElsewhere` where another of its units, VS pick or not, holds the Warlord.
+ */
+export type VsChoiceContext = {
+  roster?: Pick<VsRoster, 'faction' | 'detachments'> & { units?: VsRoster['units'] }
+  warlordElsewhere?: boolean
+  /** Whether the list buys an Enhancement or Upgrade, where it decides that apart from the Detachments it holds. */
+  offered?: (enhancement: string) => boolean
+}
 
 const rosterOf = (context: VsChoiceContext): VsRoster => ({
   faction: context.roster?.faction ?? '',
@@ -863,6 +883,10 @@ export function vsUnitChoices(definitions: VsDataDefinitions, picked: VsRosterUn
     const found = pointsAt(definitions.points, { kind: 'wargear', faction: unit.data.faction, unit: unit.id, item })
     return found.ok ? found.points : 0
   }
+  // Options whose every choice each model takes at most one of together, as a Tempestus Scion's swap and its add-ons.
+  const perModel = (unit.data.optionGroups ?? [])
+    .filter((group) => group.per === 'carrier' && group.max === 1 && group.options.every((member) => !member.choices && !member.weight))
+    .map((group) => group.options.map((member) => member.option))
   for (const option of vsUnitOptions(definitions, picked)) {
     if (!option.open || (option.bounds.max === 0 && option.taken === 0)) continue
     const full = option.taken >= option.bounds.max
@@ -874,6 +898,7 @@ export function vsUnitChoices(definitions: VsDataDefinitions, picked: VsRosterUn
     }
     const definition = definitions.get('roster-option', option.id)!
     const perCarrier = definition.data.per === 'carrier' ? definition.data.choose.max : option.bounds.max
+    const oneWith = [...new Set(perModel.filter((group) => group.includes(option.id)).flat())].filter((id) => id !== option.id)
     choices.push({
       key: option.id,
       name: option.name,
@@ -885,6 +910,11 @@ export function vsUnitChoices(definitions: VsDataDefinitions, picked: VsRosterUn
       ...(option.carrier && perCarrier > 1 ? { multiplePerModel: true as const } : {}),
       ownSlot: true,
       ...(!Object.keys(definition.data.replaces ?? {}).length ? { addsOnly: true as const } : {}),
+      ...(oneWith.length ? { oneWith } : {}),
+      ...(definition.data.slotLabel ? { slotLabel: definition.data.slotLabel } : {}),
+      replaces: Object.entries(option.replaces).map(([id, count]) => ({ name: wargearName(definitions, id), count, points: priceOf(id) })),
+      caps: option.caps,
+      ...(option.joint.length ? { joint: option.joint } : {}),
       uniform: option.uniform && !option.substitutes.length,
       owner: null,
       options: option.choices.map((choice) => ({
@@ -900,14 +930,16 @@ export function vsUnitChoices(definitions: VsDataDefinitions, picked: VsRosterUn
     })
   }
   const roster = rosterOf(context)
-  const keywords = keywordsOf(definitions, roster, picked)
+  const keywords = keywordsOf(definitions, roster, beforeEnhancement(picked))
   const held = new Set(picked.enhancement ? [picked.enhancement] : [])
   const admitted = definitions
     .all('enhancement')
     .filter(
       (enhancement) =>
         held.has(enhancement.id) ||
-        (roster.detachments.includes(enhancement.data.detachment) && enhancementAdmits(definitions, enhancement, picked, keywords)),
+        (roster.detachments.includes(enhancement.data.detachment) &&
+          (context.offered?.(enhancement.id) ?? true) &&
+          enhancementAdmits(definitions, enhancement, picked, keywords)),
     )
   // The builder asks for a unit's Enhancement and its Detachment upgrade separately, as each Detachment prints them, though
   // a unit holds one of either.
@@ -1058,15 +1090,13 @@ export function vsUnitToggles(definitions: VsDataDefinitions, picked: VsRosterUn
   const warlord = picked.warlord ?? vsWarlordModel(definitions, unit.id, roster)
   if (!warlord) return []
   // The Warlord's model holds the unit's keywords and its own, as a Command Squad's Commander is its one CHARACTER.
-  const held = withoutRemovedKeywords(definitions, picked, [
-    ...keywordsOf(definitions, roster, picked),
-    ...(definitions.get('model', warlord)?.data.keywords ?? []),
-  ])
-  const character = held.some((keyword) => keyword.toUpperCase() === 'CHARACTER')
+  const character = musteredCharacter(definitions, roster, picked, warlord)
   const allied = definitions.get('faction', roster.faction)?.data.allies?.some((ally) => ally.units.includes(unit.id))
   const { granted, required } = warlordModels(definitions, roster)
   if (!models.some((id) => granted.has(id)) && (!able || !character || allied || !own.includes(unit.data.faction))) return []
-  const must = models.some((id) => required.has(id))
+  // A model that must be the Warlord yields it to another unit already holding it, as one of two such models must.
+  const flagged = !context.warlordElsewhere && definitions.modelsOf(unit.id).some((model) => model.data.warlord === 'required')
+  const must = models.some((id) => required.has(id)) || flagged
   return [{ key: warlord, name: 'Warlord', selected: picked.warlord !== undefined, ...(must ? { required: true as const } : {}) }]
 }
 
@@ -1121,12 +1151,16 @@ export function vsModelKinds(definitions: VsDataDefinitions, picked: VsRosterUni
         .filter((option) => (option.carrier ?? lone) === model.id)
         .flatMap((option) =>
           option.choices.map((choice) => {
-            const inside = Object.keys(definitions.get('wargear', choice.id)?.data.includes ?? {})
+            const inside = new Map<string, number>()
+            if (definitions.get('wargear', choice.id)?.data.includes) carry(inside, choice.id, 1)
+            const pieces = [...inside].map(([id, n]) => [wargearName(definitions, id), n] as const)
+            const many = pieces.filter(([, n]) => n > 1)
             return {
               choiceKey: option.id,
               optionId: choice.id,
               name: choice.name,
-              ...(inside.length ? { pieces: inside.map((id) => wargearName(definitions, id)) } : {}),
+              ...(pieces.length ? { pieces: pieces.map(([name]) => name) } : {}),
+              ...(many.length ? { each: Object.fromEntries(many) } : {}),
             }
           }),
         ),

@@ -1,12 +1,17 @@
 import { z } from 'zod'
-import { saveRosterSchema } from '../contracts/schemas'
 import type { RosterPick, VsPick } from '../core/roster'
 import { isUnitCompositionChoice, VS_ALLEGIANCE, VS_ENHANCEMENT, VS_MODELS, VS_UPGRADE } from '../core/unitChoices'
 import { vsResized } from '../core/vsDataUnit'
 import { vsDefinitionsOf, vsUnitIdOf } from '../shared/vsDataBuild'
-import { vsFirstPickOf } from '../shared/vsDataPicks'
+import { isOfferedToLists, vsFirstPickOf } from '../shared/vsDataPicks'
 import { rosterProblems } from '../core/rosterLegality'
 import { freeWargear } from '../shared/combatLoadouts'
+import type { LoadedCatalogue } from '../shared/catalogueIndex'
+import { freeWargearChangesIn } from '../shared/rosterGradeMeasures'
+import type { LoadedRules } from '../shared/rules'
+import { attachedUnit, attachmentHost } from '../core/attachedUnits'
+import { remember, uniqueBy } from '../core/collections'
+import { patchedPicks } from '../core/rosterPatch'
 import { calculateRosterPrice, savedRosterPriceInput } from '../shared/pricing'
 import { pricedDispositionNames, readableRoster } from '../shared/rosterFiles'
 import { vsDatasheetName } from '../shared/vsDataNames'
@@ -16,6 +21,7 @@ import { agentPoolWork } from './agentPoolWork'
 import { calculateRosterGrades } from './rosterGrades'
 import { CombatRefusal, detachmentId, namedUnit } from './combatTools'
 import { activeReferenceCorpus } from './referenceApi'
+import { NO_PRIVATE_READER, rosterFromSource, rosterPatchSchema, rosterSourceSchema, type PrivateRosterReader } from './rosterSources'
 
 // Grading runs dozens of exact simulations on the workers simulate_combat shares, so one request may not hold them for long.
 const GRADE_TIMEOUT_MS = 60_000
@@ -45,15 +51,63 @@ export async function rosterSummary(roster: SummarisedRoster) {
     ],
     // What the builder warns under "Could not check every rule": not proven illegal, so not a problem.
     unchecked: priced.unhandled,
-    freeWargearLeftOut: priced.units.flatMap((unit) =>
-      freeWargear(unit, vsDefinitionsOf(loaded))
-        .filter((option) => !option.count)
-        .map((option) => ({
-          unit: vsDatasheetName(loaded, roster.catalogueId, unit.entryId, rules?.importNames?.datasheetNames) ?? unit.name,
-          entry: unit.key + 1,
-          wargear: option.name,
-        })),
-    ),
+    ...wargearLeftOff(roster, loaded, rules, priced.units),
+  }
+}
+
+/**
+ * Optional wargear a list's units leave off that costs no points and replaces nothing: freely, where taking it would
+ * leave no model worse off, or as a trade-off with the changes it makes, such as Shieldvanes' better save for less Move.
+ */
+function wargearLeftOff(
+  roster: SummarisedRoster,
+  loaded: LoadedCatalogue,
+  rules: LoadedRules | null,
+  units: NonNullable<ReturnType<typeof calculateRosterPrice>>['units'],
+) {
+  const picks = roster.picks.map(({ embarkedIn: _transport, ...pick }) => ({ catalogueId: roster.catalogueId, ...pick }))
+  // Wargear on one unit changes only the unit it fields in, so each is fielded with just its leaders and support units,
+  // not with the whole list behind it, which keeps a summary quick.
+  const alone = new Map<number, { position: (key: number) => number; changes: ReturnType<typeof freeWargearChangesIn> } | null>()
+  const freeWargearChanges = (
+    unit: (typeof units)[number],
+    choice: (typeof unit.choices)[number],
+    option: (typeof choice.options)[number],
+  ) => {
+    const host = attachmentHost(picks, unit.key)
+    const group = remember(alone, host, () => {
+      const members = [host, ...attachedUnit(picks, host)].toSorted((left, right) => left - right)
+      const others = [...picks.keys()].filter((at) => !members.includes(at)).map((at) => at + 1)
+      const kept = patchedPicks(picks, { remove: others })
+      if ('refused' in kept) return null
+      const fielded = { catalogueId: roster.catalogueId, detachmentIds: [...roster.detachmentIds], picks: kept.picks }
+      return { position: (key: number) => members.indexOf(key), changes: freeWargearChangesIn(loaded, rules, fielded) }
+    })
+    return group ? group.changes({ ...unit, key: group.position(unit.key) }, choice, option) : null
+  }
+  const leftOff = units.flatMap((unit) => {
+    // Options can share a limit on one item, as a Legionaries unit's champion and legionaries do on its one Chaos Icon,
+    // so an item is named once, and not where its limit leaves no room.
+    const open = new Set(freeWargear(unit, vsDefinitionsOf(loaded)).filter((option) => !option.count && option.max > 0))
+    const offered = unit.choices.flatMap((choice) =>
+      choice.options.filter((option) => open.has(option)).map((option) => ({ choice, option })),
+    )
+    return uniqueBy(offered, ({ option }) => option.id).map(({ choice, option }) => ({
+      unit: vsDatasheetName(loaded, roster.catalogueId, unit.entryId, rules?.importNames?.datasheetNames) ?? unit.name,
+      entry: unit.key + 1,
+      wargear: option.name,
+      changes: freeWargearChanges(unit, choice, option),
+    }))
+  })
+  const tradesOff = (changes: (typeof leftOff)[number]['changes']) => changes?.some(({ worse }) => worse) ?? false
+  return {
+    // An option whose unit can't be fielded to tell what it changes says so, rather than passing for a free one.
+    freeWargearLeftOut: leftOff
+      .filter(({ changes }) => !tradesOff(changes))
+      .map(({ changes, ...left }) => ({ ...left, ...(changes ? {} : { unmeasured: true as const }) })),
+    wargearTradeOffs: leftOff
+      .filter(({ changes }) => tradesOff(changes))
+      .map((left) => ({ ...left, changes: left.changes!.map(({ change }) => change) })),
   }
 }
 
@@ -62,9 +116,10 @@ export const reusableRoster = <T extends { name: string; automaticName: boolean 
   roster.automaticName ? { ...roster, name: '' } : roster
 
 const rosterInput = {
-  roster: saveRosterSchema.describe(
+  roster: rosterSourceSchema(
     'A complete roster in the shape save_roster takes, such as the roster get_my_roster returns or a draft built from list_units and get_unit_options ids.',
   ),
+  patch: rosterPatchSchema.optional(),
 }
 
 const unavailable = () => toolError('unavailable', 'Praetorium army data is temporarily unavailable.')
@@ -179,6 +234,13 @@ export async function unitOptionsFor({ faction, units, battleSize, detachment }:
   try {
     const named = await Promise.all(units.map((wanted) => namedUnit(corpus, faction, wanted.unit)))
     const { faction: found, loaded, rules } = named[0]!
+    // list_units leaves out what this rules version offers no list, so its options aren't given either.
+    const unoffered = named.filter((entry) => !isOfferedToLists(loaded, found.id, entry.unit.id)).map((entry) => entry.unit.name)
+    if (unoffered.length)
+      return toolError(
+        'refused',
+        `${unoffered.join(', ')} ${unoffered.length > 1 ? 'are' : 'is'} not offered to lists in this rules version; list_units leaves ${unoffered.length > 1 ? 'them' : 'it'} out. A list that already holds one shows it as no longer available.`,
+      )
     const detachmentIds = detachment ? [detachmentId(loaded, found.id, detachment)] : []
     const list = { catalogueId: found.id, detachmentIds }
     const definitions = vsDefinitionsOf(loaded)
@@ -215,18 +277,20 @@ export async function unitOptionsFor({ faction, units, battleSize, detachment }:
   }
 }
 
-export function registerRosterTools(server: AgentTools) {
+export function registerRosterTools(server: AgentTools, reader: PrivateRosterReader = NO_PRIVATE_READER) {
   server.registerTool(
     'check_roster',
     {
       title: 'Check a roster',
       description:
-        'Prices a roster and lists every problem that stops it being fielded, without saving it or needing an account: the same summary get_my_roster gives a saved list. summary names each unit with its points, models, wargear, enhancements, Warlord and attachments, and gives the total; problems is empty when the list is legal. unchecked names restrictions Praetorium could not evaluate, which the player must check in the source rules before playing. freeWargearLeftOut names optional wargear that costs no points and replaces nothing but is not taken; take it with get_unit_options unless the player left it out on purpose.',
+        'Prices a roster and lists every problem that stops it being fielded, without saving it or needing an account: the same summary get_my_roster gives a saved list. summary names each unit with its points, models, wargear, enhancements, Warlord and attachments, and gives the total; problems is empty when the list is legal. unchecked names restrictions Praetorium could not evaluate, which the player must check in the source rules before playing. freeWargearLeftOut names optional wargear that costs no points and replaces nothing but is not taken; take it with get_unit_options unless the player left it out on purpose, and where it is unmeasured, which a list that can’t be fielded leaves, check what it changes first. wargearTradeOffs names such wargear that would also leave a model worse off, with what it changes, such as a better save for less Move: a choice, not an oversight. Pass a saved roster’s id or link instead of the roster, and a patch to try a change without rebuilding the list.',
       inputSchema: rosterInput,
       annotations: READ_ONLY_TOOL,
     },
-    async ({ roster }) => {
-      const summary = await rosterSummary(roster)
+    async ({ roster: source, patch }) => {
+      const read = await rosterFromSource(source, patch, reader)
+      if ('refusal' in read) return read.refusal
+      const summary = await rosterSummary(read.roster)
       return summary ? structured({ summary }, { problems: summary.problems.length }) : unavailable()
     },
   )
@@ -235,11 +299,14 @@ export function registerRosterTools(server: AgentTools) {
     {
       title: 'Grade a roster',
       description:
-        "Grades which jobs a roster can do on the table, as the roster builder's grades do: score 0 to 100 and grade A to D overall and per category (board control, mobility, damage against reference targets, durability), placed among tournament lists of the same battle size and centred on comparedWith's armies, so a list's distance from its army's typical list reads on every army's spread. A typical tournament list scores about 70. It measures coverage, not strength: in tournament games the players' skill decided far more than any list measure, the overall grade went with winning only slightly, and more units with an even spread of points went with winning most. So never call a list competitive from its grade, and never present it as a win rate. missing names the reference targets nothing in the list can take half of alone. units gives each unit the jobs it is credited with; a leader or support character counts inside the unit it joins, so its buffs never show as its own job, and cutting it for another unit always raises board presence. A unit with one joined to it lists it under attached, with each target whose share of wounds the unit takes changes without it: with and without, where 1 is one whole target. Weigh that before cutting it. tournament, when the army has enough top-four lists, gives stapleShare (the share of its points in datasheets at least 3 in 10 of those lists field, which went with winning slightly), the staples it leaves out and its unproven datasheets that no winning list fields. calibration.lists is 'drawn' when the battle size was compared with lists drawn from 2,000-point tournament lists rather than real lists of its size, a rougher comparison, and there nothing shows that more units or an even spread go with winning. It measures units at full strength with passive rules only, from the exact simulator, so it rarely tells detachments apart; compare detachments with simulate_combat. Each row's notCalculated names units or rules it could not measure. Takes a few seconds; check the list with check_roster first, since a list that cannot be fielded still grades.",
+        "Returns a coverage grade: deterministic benchmarks for the jobs a roster can do on the table, scored 0 to 100 and graded A to D overall and per category (board control, mobility, damage against reference targets, durability), placed among tournament lists of the same battle size and centred on comparedWith's armies, so a list's distance from its army's typical list reads on every army's spread. A typical tournament list scores about 70. weights says how scores combine: every scored measure counts the same within its category and every category the same overall, kept between the weakest and strongest category; they apply to percentiles before the shown scores, so averaging shown scores won't give the overall. Use these benchmarks as evidence for your own assessment. This tool does not call the hosted AI pilot. It measures coverage, not strength: in tournament games the players' skill decided far more than any list measure, and the overall grade went with winning only slightly. So never call a list competitive from its grade, and never present it as a win rate. Judge a list against its own army's shape: an elite army fields few units and a horde many, and no number of units or objectives is a goal. missing names the reference targets nothing in the list can take half of alone. units gives each unit its jobs, including 'Helps with' a target it takes a fifth of, its deployment and charge jobs, shares (each target's share it takes in a turn, 1 being one whole target), per100Points (that damage per 100 points, and durability, the reciprocal of a reference volley's share of its wounds per 100 points: durability for the points, not how hard the unit is to remove), rules (applied; off with why, such as a stratagem, another unit's ability or a condition; unsupported, which the simulator cannot model), entries (each roster entry with the wargear graded, defaultLoadout where the pick chose nothing) and wargearLeftOut (free wargear left off and what it would change, which may be a trade-off rather than a mistake). A leader or support character counts inside the unit it joins: attached gives, per attached unit, each target whose share changes without it, and volley: the share of the unit's wounds a reference volley takes with it (lostWith) and without it (lostWithout); a lower share with it can come from the leader's own wounds rather than protection, so simulate the unit as the defender before crediting the leader. Weigh that before cutting it. notGraded names entries no unit could be graded for. disposition names the list's disposition; mission fit is not scored. tournament, when the army has enough top-four lists, gives stapleShare (the share of its points in datasheets at least 3 in 10 of those lists field, which went with winning slightly), the staples it leaves out and its unproven datasheets (none of these lists fields them), from the lists cohort names: those with the list's exact detachments, those sharing one, or the whole faction. calibration.lists is 'drawn' when the battle size was compared with lists drawn from 2,000-point tournament lists rather than real lists of its size, a rougher comparison. It measures units at full strength with passive rules only, from the exact simulator, so it rarely tells detachments apart; compare detachments with simulate_combat. Each row's notCalculated names units it could not measure. Takes a few seconds; check the list with check_roster first, since a list that cannot be fielded still grades. Pass a saved roster's id or link instead of the roster, and a patch to grade a swap without rebuilding the list.",
       inputSchema: rosterInput,
       annotations: READ_ONLY_TOOL,
     },
-    async ({ roster }) => {
+    async ({ roster: source, patch }) => {
+      const read = await rosterFromSource(source, patch, reader)
+      if ('refusal' in read) return read.refusal
+      const { roster } = read
       if (!(await app().catalogueFor(roster.catalogueId))) return unavailable()
       try {
         const grades = await agentPoolWork(() =>

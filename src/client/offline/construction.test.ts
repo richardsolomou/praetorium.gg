@@ -6,6 +6,7 @@ import type { OfflineConstructionBase, OfflineConstructionSource } from '../../c
 import { calculateRosterAssessment } from '../../shared/pricing'
 import { battleRules, constructionRead, loadLocalRules, localConstruction } from './construction'
 import { buildConstruction } from './constructionSource'
+import { RetiredRulesVersion } from './offlineRefusal'
 import { NO_IMPORT_NAMES } from '../../shared/importNames'
 import { datacardOf } from '../../shared/datasheetJoin'
 import { datasheetIn } from '../../shared/catalogue'
@@ -225,7 +226,7 @@ it('refuses unavailable codexes offline instead of reading base rules or request
   vi.stubGlobal('navigator', { onLine: false })
   const online = vi.fn()
   await expect(constructionRead('unitBattleDetails', { catalogueId: 'missing~cat', entryIds: [] }, online, 'missing~cat')).rejects.toThrow(
-    'Download this army',
+    RetiredRulesVersion,
   )
   expect(online).not.toHaveBeenCalled()
 })
@@ -362,6 +363,52 @@ it('lets a unit join the hosts VS Data gives it, as the server does', () => {
   )
   const { catalogue } = buildConstruction({ ...saved, vsRoster: packRuntimeData(vsRoster) })
   expect(attachmentErrors([{ entryId: 'lord', attachedTo: 1 }, { entryId: 'squad' }], catalogue.index)).toEqual([])
+})
+
+it('reads the current rules version by VS Data IDs, as the server does', () => {
+  const vsRoster = vsRosterData(
+    {
+      release: 'test',
+      rulesVersion: { edition: '11th', update: 'test' },
+      unavailable: [],
+      points: [],
+      definitions: { faction: { host: { name: 'Host', data: { formatVersion: 2 } } } },
+    },
+    { books: { cat: 'host' }, detachments: {}, units: {}, enhancements: {} },
+    null,
+    () => undefined,
+  )
+  const edition = (id: string, status: 'released' | 'preview' = 'released') => ({
+    id,
+    name: id,
+    status,
+    default: false,
+    catalogueIds: [],
+    releases: [],
+  })
+  const marked = (status: 'released' | 'preview') =>
+    ({ editions: [{ base: true, version: 1, revision: 'base', edition: edition('mfm-1-6', status) }] }) as never
+  const data = marked('released')
+  const { catalogue } = buildConstruction({ ...source(80), vsRoster: packRuntimeData({ ...vsRoster, rulesVersion: 'mfm-1-6' }) }, data)
+  expect([catalogue.vs?.rulesVersion, catalogue.vs?.saved.faction('cat'), catalogue.vs?.definitions.get('faction', 'host')?.name]).toEqual([
+    'mfm-1-6',
+    'host',
+    'Host',
+  ])
+
+  // A list that names the base rules version reads it as its own download; an earlier rules version has no read model,
+  // and neither has a base still in preview, named or not.
+  const read = (id: string | null, base = data) =>
+    buildConstruction(
+      { ...source(80), ...(id ? { edition: edition(id) } : {}), vsRoster: packRuntimeData({ ...vsRoster, rulesVersion: id ?? 'mfm-1-6' }) },
+      base,
+    ).catalogue.vs?.rulesVersion
+  expect([read('mfm-1-6'), read('earlier'), read('mfm-1-6', marked('preview')), read(null, marked('preview'))]).toEqual([
+    'mfm-1-6',
+    undefined,
+    undefined,
+    undefined,
+  ])
 })
 
 it('names imported entries from the frozen import names part', () => {

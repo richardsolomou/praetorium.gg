@@ -1,10 +1,13 @@
 import type { Worker } from 'node:worker_threads'
 import { servedVsDataUnits } from './servedVsData'
 import { withVsDataSaves } from '../shared/vsDataSaves'
-import { workSlots } from './agentPoolWork'
+import { deadlineWorkSlots } from './agentPoolWork'
 import { z } from 'zod'
 import { inRange, type CombatResult, type CombatPhase } from '../core/combat'
-import { combatAdjustmentsSchema } from '../core/combatAdjustments'
+import { combatAdjustmentsSchema, type CombatAdjustments } from '../core/combatAdjustments'
+import { attachmentHost } from '../core/attachedUnits'
+import { catalogueEditionId } from '../core/catalogueEdition'
+import type { PriceInput } from '../contracts/schemas'
 import {
   combatMatchup,
   noExclusions,
@@ -18,7 +21,7 @@ import {
   combatDamageStateSelections,
   combatRuleChoices,
   combatRuleKey,
-  ruleRoles,
+  combatRuleNotCalculated,
   combatRuleSelections,
   type CombatRule,
 } from '../core/combatRules'
@@ -35,7 +38,6 @@ import { combatTarget } from '../core/combatProfiles'
 import { encodeSimulatorState } from '../contracts/simulatorState'
 import { joinKey } from '../core/text'
 import { fuzzyNameScore } from '../core/datasheetSearch'
-import { hasTextTokens } from '../core/sourceText'
 import type { ToolErrorType } from '../contracts/agentTools'
 import { READ_ONLY_TOOL, structured, toolError, type AgentTools } from './agentTools'
 import { app, type App } from './app'
@@ -58,7 +60,7 @@ import type { ReferenceCorpus } from './referenceCorpus'
 import { datasheetCitation, factionDatasheets, factionUnits, referenceFaction } from './referenceService'
 import type { LoadedCatalogue } from '../shared/catalogueIndex'
 import type { LoadedRules } from '../shared/rules'
-import { rosterDatasheetSelections } from '../shared/rosterDatasheetContext'
+import { placedUnits, rosterDatasheetSelections } from '../shared/rosterDatasheetContext'
 import { calculateRosterPrice } from '../shared/pricing'
 
 /**
@@ -202,6 +204,7 @@ function outcome(result: CombatResult) {
 /** Where the simulator reads catalogues: the server's, or a snapshot a script loaded. */
 export type CombatCatalogues = Pick<App, 'catalogueFor' | 'rulesFor' | 'combatUnitsFor'> & {
   currentFactionIds: () => Promise<ReadonlySet<string>>
+  vsDataUnits: typeof servedVsDataUnits
 }
 
 function serverCatalogues(): CombatCatalogues {
@@ -211,6 +214,7 @@ function serverCatalogues(): CombatCatalogues {
     rulesFor: (catalogueId) => instance.rulesFor(catalogueId),
     combatUnitsFor: () => instance.combatUnitsFor(),
     currentFactionIds: () => currentFactionIds(),
+    vsDataUnits: servedVsDataUnits,
   }
 }
 
@@ -308,7 +312,7 @@ function joinedPicks(loaded: LoadedCatalogue, catalogueId: string, detachmentIds
   const built = rosterDatasheetSelections(loaded, { catalogueId, detachmentIds, picks: [...picks] })
   const admits = (member: number, host: number) => {
     const definition = loaded.index.definitions.get(picks[member]!.entryId)
-    const unit = built.unitSelections.find((candidate) => candidate.pickIndex === member)
+    const unit = placedUnits(built.unitSelections).find((candidate) => candidate.pickIndex === member)
     const attachment = definition && attachmentOf(definition, loaded.index, unit && built.selections[unit.selectionIndex])
     const hostName = loaded.index.definitions.get(picks[host]!.entryId)?.name ?? picks[host]!.entryId
     return Boolean(attachment && admitsHost(attachment, hostName))
@@ -425,7 +429,7 @@ async function combatant(corpus: ReferenceCorpus, side: SideInput, role: Role, c
   }
   const fielded = rosterCombatant(loaded, rules, { catalogueId: resolved.catalogueId, detachmentIds, picks: resolved.picks, pickIndex: 0 })
   if (!fielded) throw new CombatRefusal([`${side.unit} could not be loaded.`])
-  const projection = withVsDataSaves(fielded, await servedVsDataUnits(resolved.catalogueId))
+  const projection = withVsDataSaves(fielded, await catalogues.vsDataUnits(resolved.catalogueId))
   const requested = [side, ...(side.attached ?? [])]
   const members = [{ ...projection, pickIndex: 0 }, ...projection.companions]
   const health = members.map((member) => {
@@ -483,13 +487,15 @@ async function combatant(corpus: ReferenceCorpus, side: SideInput, role: Role, c
     const at = members.findIndex((candidate) => candidate.pickIndex === index)
     const member = members[at]!
     const { models, startingModels, damage } = health[at]!
-    const enhancement = named.enhancements[index]
+    const priced = price?.units.find((unit) => unit.key === index)
+    // A pick can hold its Enhancement in its own choices or VS Data selections rather than the side's `enhancement`.
+    const enhancement = named.enhancements[index] ?? priced?.enhancements[0]
     return {
       name: member.selected.name,
       models,
       ...(models < startingModels ? { startingModels } : {}),
       ...(damage ? { woundsLost: damage } : {}),
-      wargear: price?.units.find((unit) => unit.key === index)?.wargear.map(({ name: piece, count }) => ({ name: piece, count })) ?? [],
+      wargear: priced?.wargear.map(({ name: piece, count }) => ({ name: piece, count })) ?? [],
       ...(enhancement ? { enhancement } : {}),
       ...datasheetCitation(corpus, sheet),
     }
@@ -525,7 +531,7 @@ export async function namedCombatant(
 }
 
 /** The rules a side can change and the recognised rules the calculation cannot apply. */
-function ruleSummary(side: Combatant, opponent: Combatant) {
+function ruleSummary(side: Pick<Combatant, 'rules' | 'choices' | 'role'>, opponent: { snapshot: CombatantSnapshot }) {
   const keywords = combatUnitKeywords(opponent.snapshot)
   const options = (rule: CombatRule) =>
     combatRuleChoices(rule)
@@ -545,15 +551,7 @@ function ruleSummary(side: Combatant, opponent: Combatant) {
         ...(rule.included ? { appliedInProfile: true } : {}),
       })),
     notCalculated: side.rules
-      .filter(
-        (rule) =>
-          !rule.included &&
-          !rule.appliedDefences?.length &&
-          !combatRuleChoices(rule).length &&
-          (ruleRoles(rule).includes(side.role) ||
-            // A token rule with no reading recorded does something unknown; a stratagem stays off anyway.
-            (rule.scope !== 'stratagem' && !rule.reading && hasTextTokens(rule.description))),
-      )
+      .filter((rule) => combatRuleNotCalculated(rule, [side.role]))
       .map((rule) => ({ id: rule.id, name: rule.name, source: rule.source, scope: rule.scope })),
   }
 }
@@ -586,22 +584,20 @@ export async function simulateCombat(input: SimulateCombatInput) {
   })
 }
 
-/** A simulate_combat answer, or the tool error that stops it. */
-async function combatSimulation(input: SimulateCombatInput) {
-  const corpus = await activeReferenceCorpus()
-  if (!corpus) return { error: refused([REFERENCE_UNAVAILABLE], 'unavailable') }
-  const built = await combatSides(corpus, input)
-  if (!built.sides) return { error: built.error }
-  const [attacker, defender] = built.sides
-  const adjustments = input.modifiers ?? {}
+async function calculateMatchup(
+  attacker: CombatantSnapshot,
+  defender: CombatantSnapshot,
+  adjustments: CombatAdjustments,
+  weaponModes: Record<string, string> = {},
+) {
   const preferences = await strongestWeaponPreferences(
-    attacker.snapshot,
-    defender.snapshot,
-    { preferences: input.weaponModes ?? {}, excluded: noExclusions(), allocation: [] },
+    attacker,
+    defender,
+    { preferences: weaponModes, excluded: noExclusions(), allocation: [] },
     adjustments,
     async (requests) => requests.map((request) => resolveCombatRequest(request, COMBAT_TOOL_MAX_WORK)),
   )
-  const matchup = combatMatchup(attacker.snapshot, defender.snapshot, { preferences, excluded: noExclusions(), allocation: [] })
+  const matchup = combatMatchup(attacker, defender, { preferences, excluded: noExclusions(), allocation: [] })
   const request = matchup.request(adjustments)
   const answer = resolveCombatRequest(request, COMBAT_TOOL_MAX_WORK)
   const phase = (key: CombatPhase) => {
@@ -623,6 +619,23 @@ async function combatSimulation(input: SimulateCombatInput) {
       return { status: 'no attacks' as const }
     return { status: 'estimated' as const, ...outcome(result.result!), weapons, weaponModes: modes }
   }
+  return { matchup, answer, phase, preferences }
+}
+
+/** A simulate_combat answer, or the tool error that stops it. */
+async function combatSimulation(input: SimulateCombatInput) {
+  const corpus = await activeReferenceCorpus()
+  if (!corpus) return { error: refused([REFERENCE_UNAVAILABLE], 'unavailable') }
+  const built = await combatSides(corpus, input)
+  if (!built.sides) return { error: built.error }
+  const [attacker, defender] = built.sides
+  const adjustments = input.modifiers ?? {}
+  const { matchup, answer, phase, preferences } = await calculateMatchup(
+    attacker.snapshot,
+    defender.snapshot,
+    adjustments,
+    input.weaponModes,
+  )
   const shooting = phase('ranged')
   const fight = phase('melee')
   const phaseRefusals = [...new Set([shooting, fight].flatMap((part) => (part.status === 'refused' ? part.reasons : [])))]
@@ -657,6 +670,84 @@ async function combatSimulation(input: SimulateCombatInput) {
   return { result }
 }
 
+export const rosterMatchupSchema = z.object({
+  entry: z.int().min(1).describe('The numbered roster entry to test. Use the main unit entry; its saved attachments come with it.'),
+  role: z.enum(['attacker', 'defender']).describe('Whether the roster unit attacks or receives the attack.'),
+  opponentFaction: sideSchema.shape.faction,
+  opponentUnit: memberShape.unit,
+  opponentModels: memberShape.models,
+  phase: z.enum(['shooting', 'melee']),
+  distance: z.int().min(1).max(200).optional().describe('Inches to the target in a shooting example.'),
+  cover: z.boolean().optional().describe('Whether the defender has cover in a shooting example.'),
+  charged: z.boolean().optional().describe('Whether the attacker charged in a melee example.'),
+})
+
+/** Test one saved unit and its attachments without translating any of its selections into tool arguments. */
+export async function simulateRosterMatchup(data: PriceInput, scenario: z.infer<typeof rosterMatchupSchema>) {
+  const { catalogueId, detachmentIds, units: picks } = data
+  const { entry, role, phase, opponentFaction, opponentUnit, opponentModels } = scenario
+  const pickIndex = entry - 1
+  if (!picks[pickIndex] || attachmentHost(picks, pickIndex) !== pickIndex)
+    return structured({ status: 'refused', entry, reason: 'Choose the numbered entry of a main roster unit.' })
+
+  const [corpus, loaded, rules, defence] = await Promise.all([
+    activeReferenceCorpus(catalogueId),
+    app().catalogueFor(catalogueId),
+    app().rulesFor(catalogueId),
+    servedVsDataUnits(catalogueId),
+  ])
+  if (!corpus || !loaded) return structured({ status: 'refused', entry, reason: REFERENCE_UNAVAILABLE })
+  const fielded = rosterCombatant(loaded, rules, { catalogueId, detachmentIds, picks, pickIndex }, undefined, { attachmentChoices: false })
+  if (!fielded || fielded.attachmentErrors.length || fielded.refusedModels)
+    return structured({ status: 'refused', entry, reason: 'The roster unit could not be fielded with its saved size and attachments.' })
+
+  try {
+    const opponentRole = role === 'attacker' ? 'defender' : 'attacker'
+    const opponent = await combatant(corpus, { faction: opponentFaction, unit: opponentUnit, models: opponentModels }, opponentRole)
+    if (catalogueEditionId(opponent.resolved.catalogueId) !== catalogueEditionId(catalogueId))
+      return structured({ status: 'refused', entry, reason: 'The selected opponent uses a different rules version.' })
+
+    const projection = withVsDataSaves(fielded, defence)
+    const selection = combatRuleSelections([...projection.rules, ...projection.companions.flatMap((member) => member.rules)], {})
+    const roster = { ...selection, role, snapshot: combatantSnapshot(projection, selection) }
+    const [attacker, defender] = role === 'attacker' ? [roster, opponent] : [opponent, roster]
+    const conditions =
+      phase === 'shooting' ? { distance: scenario.distance, cover: scenario.cover ?? false } : { charged: scenario.charged ?? false }
+    const adjustments = phase === 'shooting' ? { ranged: conditions } : { melee: conditions }
+    const calculated = (await calculateMatchup(attacker.snapshot, defender.snapshot, adjustments)).phase(
+      phase === 'shooting' ? 'ranged' : 'melee',
+    )
+    const matchup = {
+      entry,
+      role,
+      phase,
+      conditions,
+      rosterUnit: [projection, ...projection.companions].map(({ selected, models }) => ({ name: selected.name, models })),
+      opponent: opponent.units.map(({ name: unitName, models }) => ({ name: unitName, models })),
+    }
+    if (calculated.status !== 'estimated')
+      return structured({
+        ...matchup,
+        status: calculated.status,
+        ...('reasons' in calculated ? { reasons: calculated.reasons } : {}),
+      })
+    return structured({
+      ...matchup,
+      status: calculated.status,
+      expectedModelsDestroyed: calculated.expectedModelsDestroyed,
+      expectedWoundsLost: calculated.expectedWoundsLost,
+      destroyedChance: calculated.destroyedChance,
+      notCalculated: [
+        ...ruleSummary(attacker, defender).notCalculated.map((rule) => rule.name),
+        ...ruleSummary(defender, attacker).notCalculated.map((rule) => rule.name),
+      ],
+    })
+  } catch (error) {
+    if (!(error instanceof CombatRefusal)) throw error
+    return structured({ status: 'refused', entry, reasons: error.reasons })
+  }
+}
+
 const optimizeLoadoutInputSchema = simulateCombatInputSchema.omit({ weaponModes: true }).extend({
   mode: z
     .enum(['combined', 'ranged', 'melee'])
@@ -667,15 +758,24 @@ type OptimizeLoadoutInput = z.infer<typeof optimizeLoadoutInputSchema>
 
 /** How long one search may run before it reports the best loadout found as unproven. */
 const OPTIMIZE_MS = 20_000
-/** Of that, how long climbs from random starts may keep looking once the unit has too many loadouts to visit them all. */
-const LOCAL_SEARCH_MS = 10_000
+/** Of a search's time, the share climbs from random starts may keep looking once the unit has too many loadouts to visit them all. */
+const LOCAL_SEARCH_SHARE = 0.5
 /** Loadouts sent to the worker in one message, which share its cache of results for weapons they field alike. */
 const SCORED_TOGETHER = 32
 const RESTARTS = 20
 const STALE_RESTARTS = 4
 const WALK_STEPS = 8
-/** Searches the shared server runs at once; each holds a worker's worth of calculation on its event loop. */
-const optimizationSlots = workSlots(2)
+/**
+ * How long after a call its search must end: inside the 30 seconds the site's browser assistant waits for a tool, with
+ * time left to price, describe and send the result. A search that waits for a slot runs only until then.
+ */
+const ANSWER_MS = 25_000
+/**
+ * Searches the shared server runs at once; each holds a worker's worth of calculation on its event loop. A burst waits
+ * its turn rather than being refused, and a search that could no longer run 5 seconds before its caller's deadline is.
+ */
+const SHORTEST_SEARCH_MS = 5_000
+export const optimizationSlots = deadlineWorkSlots({ running: 2, queued: 16, longestMs: OPTIMIZE_MS, shortestMs: SHORTEST_SEARCH_MS })
 
 /** Workers one search scores on at once, started as it needs them; two searches at most run together. */
 const SCORING_WORKERS = 3
@@ -745,6 +845,7 @@ function loadoutScorer(signal: AbortSignal) {
  * never claim an optimum.
  */
 export async function optimizeCombatLoadout(input: OptimizeLoadoutInput) {
+  const answerBy = performance.now() + ANSWER_MS
   const damaged = [input.attacker, ...(input.attacker.attached ?? [])].some((member) => member.modelsLost || member.woundsLost)
   if (damaged)
     return refused(['Optimization compares loadouts at full strength; leave out modelsLost and woundsLost for the attacker.'], 'validation')
@@ -779,9 +880,18 @@ export async function optimizeCombatLoadout(input: OptimizeLoadoutInput) {
       phases: { ranged: after.phaseSetup('ranged', adjustments), melee: after.phaseSetup('melee', adjustments) },
     })),
   }
-  if (!(await optimizationSlots.acquire())) return toolError('unavailable', 'Loadout searches are busy just now. Try again shortly.')
+  const busy = () => toolError('unavailable', 'Loadout searches are busy just now. Try again in a minute, or send fewer searches at once.')
+  const granted = await optimizationSlots.acquire(answerBy)
+  if (granted === null) return busy()
   const started = performance.now()
-  const signal = AbortSignal.timeout(OPTIMIZE_MS)
+  // A queued search resumes a moment after its slot frees, so it still stops by the caller's deadline, and one left
+  // with less than the shortest search answers busy as the queue would have.
+  const searchMs = Math.min(granted, Math.floor(answerBy - started))
+  if (searchMs < SHORTEST_SEARCH_MS) {
+    optimizationSlots.release()
+    return busy()
+  }
+  const signal = AbortSignal.timeout(searchMs)
   const score = loadoutScorer(signal)
   let current: OptimizedLoadout | undefined
   // The first search's first candidate is the unit's own loadout, which every tie is kept closest to.
@@ -854,10 +964,11 @@ export async function optimizeCombatLoadout(input: OptimizeLoadoutInput) {
   const notes: string[] = []
   let exhaustive = false
   try {
-    if (await climb()) {
+    const local = await climb()
+    if (local) {
       for (
         let seed = 1, stale = 0;
-        seed <= RESTARTS && stale < STALE_RESTARTS && !signal.aborted && performance.now() - started < LOCAL_SEARCH_MS;
+        seed <= RESTARTS && stale < STALE_RESTARTS && !signal.aborted && performance.now() - started < searchMs * LOCAL_SEARCH_SHARE;
         seed++
       ) {
         const before = best
@@ -870,6 +981,13 @@ export async function optimizeCombatLoadout(input: OptimizeLoadoutInput) {
     } else if (cutShort) notes.push('The search could not finish in time, so a better loadout may exist.')
     // A loadout skipped for its rules or this server's work limit was never scored, so the best of the rest is not proven best.
     else exhaustive = skipped === 0
+    // Only time ending an unfinished search makes a longer one worth asking for; restarts that stopped finding better,
+    // or the work limit, do not.
+    const outOfTime = !exhaustive && (signal.aborted || (local && performance.now() - started >= searchMs * LOCAL_SEARCH_SHARE))
+    if (outOfTime && searchMs < OPTIMIZE_MS)
+      notes.push(
+        `This search had ${Math.floor(searchMs / 1000)} of its usual ${OPTIMIZE_MS / 1000} seconds, so a longer search may find a better loadout; run it again when fewer searches are running.`,
+      )
   } catch (error) {
     if (error instanceof CombatRefusal) return refused(error.reasons, error.type)
     throw error
@@ -1047,7 +1165,7 @@ export function registerCombatTools(tools: AgentTools) {
     {
       title: 'Find the best loadout against a unit',
       description:
-        "Searches the attacking unit's legal wargear, with any attached leaders, for the loadout most likely to destroy the defender, then the most models destroyed, then the most wounds, then the most optional wargear that costs no points and replaces nothing, then the fewest choices changed from the start, as the simulator's Optimize does. Takes the same sides as simulate_combat; the attacker's choices and spreads, or a unit's vs, are where the search starts, and model counts, enhancements and detachment upgrades stay fixed. mode ranks shooting followed by melee (combined), or one phase. Returns best and current, each with every attacking unit's choices and spreads, or its vs for a unit saved by VS Data IDs, ready for a roster pick or simulate_combat (a group left out keeps its default), its wargear by name, the weapon modes it used, and its odds; better says whether best beats current, or ties it while adding free wargear. exhaustive is true only when every legal loadout was checked; otherwise notes say why a better one may exist. Loadouts with rules the simulator cannot estimate are left out and named in notes. Takes up to about 20 seconds.",
+        "Searches the attacking unit's legal wargear, with any attached leaders, for the loadout most likely to destroy the defender, then the most models destroyed, then the most wounds, then the most optional wargear that costs no points and replaces nothing, then the fewest choices changed from the start, as the simulator's Optimize does. Takes the same sides as simulate_combat; the attacker's choices and spreads, or a unit's vs, are where the search starts, and model counts, enhancements and detachment upgrades stay fixed. mode ranks shooting followed by melee (combined), or one phase. Returns best and current, each with every attacking unit's choices and spreads, or its vs for a unit saved by VS Data IDs, ready for a roster pick or simulate_combat (a group left out keeps its default), its wargear by name, the weapon modes it used, and its odds; better says whether best beats current, or ties it while adding free wargear. exhaustive is true only when every legal loadout was checked; otherwise notes say why a better one may exist. Loadouts with rules the simulator cannot estimate are left out and named in notes. Takes up to about 20 seconds. Searches sent together wait their turn and answer within about 25 seconds, searching for less time when they waited, which notes say; one that cannot start in time answers that searches are busy.",
       inputSchema: optimizeLoadoutInputSchema,
       annotations: READ_ONLY_TOOL,
     },

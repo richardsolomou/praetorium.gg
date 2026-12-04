@@ -7,13 +7,16 @@ import { evaluate, type Selection } from '../src/core/evaluate'
 import { buildUnit, type CatalogueUnit } from '../src/core/roster'
 import { isUnitCompositionChoice, type UnitChoice } from '../src/core/unitChoices'
 import { wargearOf } from '../src/core/wargear'
-import { legacyOptionsSchema } from '../src/core/legacyIds'
+import { legacyModelsSchema, legacyOptionsSchema } from '../src/core/legacyIds'
 import { datasheetOf } from '../src/shared/vsDataPoints'
 import { vsDataDefinitions } from '../src/core/vsDataConstruction'
 import { checkVsUnit } from '../src/core/vsDataRoster'
 import { wargearKey } from '../src/core/wargearNames'
-import { ARTICLE, vsSpelling } from '../src/shared/wargearSpellings'
+import { ARTICLE, vsSpelling, withoutBsdataExtras, withoutCarried } from '../src/shared/wargearSpellings'
+import { selectionModelCount } from './lib/vsDataRosters'
+import { takenTogether } from './lib/optionKeyPaths'
 import { groupRoom } from './lib/groupRoom'
+import { sorted, writeAllowlisted } from './lib/allowlistWrite'
 import { keepWithdrawn } from './lib/keepWithdrawn'
 import { modelsNamed as modelsNamedIn, same, words } from '../src/shared/vsDataModelNames'
 import { editionDirectory, readCatalogueComposition } from '../src/server/catalogueComposition'
@@ -22,14 +25,18 @@ import { loadCatalogue } from '../src/server/catalogueIndex'
 /**
  * Writes `catalogue/legacy-ids/options.json`: for each datasheet of the current rules version, the VS Data selections
  * each of its BSData choices stands for. `docs/development/catalogue-data.md` ("Saved IDs in VS Data") describes the
- * reading and `legacyOptionsSchema` how to apply it. Fails rather than change a frozen choice, base or floor, except
- * where `legacyOptionsSchema` lets an entry be derived afresh, and lists the entries it leaves out: retained rules versions' `~` IDs and IDs the current catalogue no longer holds.
+ * reading and `legacyOptionsSchema` how to apply it. Never changes a frozen choice, floor or mapped base,
+ * and lists the entries it leaves out: retained rules versions' `~` IDs and IDs the current catalogue no longer holds.
  *
- *   pnpm exec tsx scripts/freezeRosterOptions.ts <catalogue directory> <directory of unpacked releases, one per rules version>
+ * A run writes nothing unless given `--write`, and then only the frozen map with the reviewed fills listed in
+ * `catalogue/legacy-ids/options-allowlist.json` (`allowlisted`). It prints every other derived change, with its value, as
+ * pending, and refuses to write while any listed fill is refused.
+ *
+ *   pnpm exec tsx scripts/freezeRosterOptions.ts <catalogue directory> <directory of unpacked releases, one per rules version> [--write]
  */
-const [catalogueDirectory, releases] = process.argv.slice(2)
+const [catalogueDirectory, releases] = process.argv.slice(2).filter((arg) => arg !== '--write')
 if (!catalogueDirectory || !releases)
-  throw new Error('Usage: tsx scripts/freezeRosterOptions.ts <catalogue directory> <releases directory>')
+  throw new Error('Usage: tsx scripts/freezeRosterOptions.ts <catalogue directory> <releases directory> [--write]')
 
 const entrySchema = z.object({ id: z.string(), kind: z.string(), name: z.string().optional(), retired: z.unknown().optional() })
 const recordSchema = z.object({ kind: z.string(), id: z.string(), data: z.record(z.string(), z.unknown()) })
@@ -288,7 +295,13 @@ const reach = (changes: readonly ReadonlyMap<string, number>[], sign: number) =>
 }
 
 /** What a BSData-built unit carries, as named items in VS Data's spelling, leaving out Enhancements it holds. */
-function bsdataBag(built: CatalogueUnit, index: CatalogueIndex, vsKeys: ReadonlySet<string>, enhancementIds: ReadonlySet<string>) {
+function bsdataBag(
+  built: CatalogueUnit,
+  index: CatalogueIndex,
+  vsKeys: ReadonlySet<string>,
+  enhancementIds: ReadonlySet<string>,
+  unit: string,
+) {
   const enhancement = (id: string) => {
     const definition = enhancementIds.has(id) ? index.definitions.get(id) : undefined
     return Boolean(definition) && !vsKeys.has(vsSpelling(nameOf(definition!, index.definitions), vsKeys))
@@ -299,6 +312,9 @@ function bsdataBag(built: CatalogueUnit, index: CatalogueIndex, vsKeys: Readonly
   })
   const bag: Bag = new Map()
   for (const { name, count } of wargearOf(kept(built.selection), index)) add(bag, vsSpelling(name, vsKeys), count)
+  const fielded = selectionModelCount(built.selection, index)
+  withoutCarried(bag, vsKeys)
+  withoutBsdataExtras(bag, unit, fielded.total, fielded.count)
   return bag
 }
 
@@ -316,16 +332,6 @@ const difference = (after: ReadonlyMap<string, number>, before: ReadonlyMap<stri
   for (const [key, n] of before) add(delta, key, -n)
   return delta
 }
-
-/** An object with its keys sorted at every depth, so equal maps serialise alike. */
-const sorted = (value: unknown): unknown =>
-  value && typeof value === 'object' && !Array.isArray(value)
-    ? Object.fromEntries(
-        Object.entries(value)
-          .toSorted(([a], [b]) => byId(a, b))
-          .map(([key, inner]) => [key, sorted(inner)]),
-      )
-    : value
 
 const readIds = (file: string) =>
   z
@@ -376,7 +382,7 @@ for (const entry of composition.editions.filter((candidate) => candidate.base)) 
     }
     tally.datasheets++
     const vsKeys = vsKeysOf(release, unit)
-    const bagOf = (built: CatalogueUnit) => bsdataBag(built, index, vsKeys, enhancementIds)
+    const bagOf = (built: CatalogueUnit) => bsdataBag(built, index, vsKeys, enhancementIds, unitId)
     /** Whether an option is a model, named for the loadout it carries, as Plague Marine w/ meltagun. */
     const isModel = (id: string) => {
       const definition = index.definitions.get(id)
@@ -668,10 +674,17 @@ for (const entry of composition.editions.filter((candidate) => candidate.base)) 
         }
       }
       // Two keys of different choices made together must still make a unit VS Data's checker accepts.
+      // Two keys no one build takes together, as an option and one beneath another option of the same pick-one choice, are
+      // never checked together.
+      const built = new Map(
+        from.choices.map((choice) => [choice.key, { room: choice.room, options: new Set(choice.options.map(({ id }) => id)) }]),
+      )
+      const choiceOf = (choice: string) => built.get(choice)
       const refusedTogether = new Set<string>()
       for (const [at, one] of together.entries())
         for (const other of together.slice(at + 1)) {
           if (one.choice === other.choice || refusedTogether.has(one.key) || refusedTogether.has(other.key)) continue
+          if (!takenTogether(one.key, other.key, choiceOf)) continue
           const selections = joined(
             (result.choices[one.key] as { options: Record<string, Counts> }).options,
             (result.choices[other.key] as { options: Record<string, Counts> }).options,
@@ -733,50 +746,56 @@ for (const entry of composition.editions.filter((candidate) => candidate.base)) 
 console.log({ ...tally, choices: tally.mapped + tally.noChange + tally.allegiances + tally.unmatched })
 console.log(`Read for the current rules version only; not covered (${uncovered.length}):\n  ${uncovered.join('\n  ')}`)
 if (process.env.OPTIONS_DEBUG) fs.writeFileSync(process.env.OPTIONS_DEBUG, debug.join('\n'))
-// Frozen like the other maps: a choice keeps the selections it was first given, a unit its base and floor, and this run
-// only adds, never a key a reviewed change withdrew. An entry is derived afresh, keeping every key it held, when `units.json` moves its datasheet to another unit,
-// or when a base frozen as unmatched now maps, since no pick translated before; where a moved datasheet's new unit cannot
-// be read, none of its picks translate.
+// Frozen like the other maps: `writeAllowlisted` takes only reviewed fills and never changes a held value. A key a reviewed
+// change withdrew stays unmatched, and a datasheet `units.json` moves to a unit this run cannot read derives as one whose
+// picks don't translate.
 const file = path.join(import.meta.dirname, '../catalogue/legacy-ids/options.json')
 const frozen = fs.existsSync(file) ? legacyOptionsSchema.parse(JSON.parse(fs.readFileSync(file, 'utf8'))).units : {}
 const withdrawn = z
   .object({ format: z.literal('praetorium.legacy-options-withdrawn.v1'), units: z.record(z.string(), z.array(z.string())) })
   .parse(JSON.parse(fs.readFileSync(path.join(import.meta.dirname, '../catalogue/legacy-ids/options-withdrawn.json'), 'utf8'))).units
-const differ = (one: unknown, other: unknown) => JSON.stringify(sorted(one)) !== JSON.stringify(sorted(other))
 for (const [entryId, held] of Object.entries(frozen)) {
-  const found = out[entryId] && keepWithdrawn(out[entryId], held, withdrawn[entryId] ?? [])
-  const keys = [...Object.keys(held.choices), ...held.unmatched]
   const unit = unitsMap[entryId]
-  const opened = found && held.base === 'unmatched' && found.base !== 'unmatched'
+  const found = out[entryId]
+    ? keepWithdrawn(out[entryId], held, withdrawn[entryId] ?? [])
+    : unit && unit !== held.unit
+      ? { unit, base: 'unmatched' as const, ...(held.floor ? { floor: held.floor } : {}), choices: {}, unmatched: [] }
+      : undefined
+  if (!found) continue
   // The floor is BSData's alone, so a moved or opened entry keeps it.
-  if (found && differ(held.floor, found.floor))
+  if (JSON.stringify(sorted(held.floor)) !== JSON.stringify(sorted(found.floor)))
     throw new Error(`options: ${entryId} floor is frozen as ${JSON.stringify(held.floor)}; this run names ${JSON.stringify(found.floor)}`)
-  if ((unit && unit !== held.unit) || opened) {
-    const fresh = found ?? {
-      unit: unit!,
-      base: 'unmatched' as const,
-      ...(held.floor ? { floor: held.floor } : {}),
-      choices: {},
-      unmatched: [],
-    }
-    out[entryId] = {
-      ...fresh,
-      unmatched: [...new Set([...fresh.unmatched, ...keys])].filter((key) => !(key in fresh.choices)).toSorted(byId),
-    }
-    continue
-  }
-  if (found && differ(held.base, found.base))
-    throw new Error(`options: ${entryId} base is frozen as ${JSON.stringify(held.base)}; this run names ${JSON.stringify(found.base)}`)
-  const choices = { ...held.choices }
-  for (const [key, selections] of Object.entries(found?.choices ?? {})) {
-    if (key in choices && differ(choices[key], selections))
-      throw new Error(
-        `options: ${entryId} ${key} is frozen as ${JSON.stringify(choices[key])}; this run names ${JSON.stringify(selections)}`,
-      )
-    choices[key] = selections
-  }
-  const unmatched = [...new Set([...held.unmatched, ...(found?.unmatched ?? [])])].filter((key) => !(key in choices)).toSorted(byId)
-  out[entryId] = { ...held, choices, unmatched }
+  out[entryId] = found
 }
-fs.writeFileSync(file, `${JSON.stringify({ format: 'praetorium.legacy-options.v1', units: sorted(out) }, null, 2)}\n`)
-execFileSync('pnpm', ['exec', 'oxfmt', file], { stdio: 'inherit' })
+// `models.json` places a datasheet's model kinds on its unit's models, so a move of a datasheet it holds rows for stops the run.
+const models = legacyModelsSchema.parse(
+  JSON.parse(fs.readFileSync(path.join(import.meta.dirname, '../catalogue/legacy-ids/models.json'), 'utf8')),
+).units
+const orphaned = Object.entries(models).flatMap(([entryId, held]) =>
+  out[entryId] && out[entryId].unit !== held.unit
+    ? [`${entryId} holds model kinds of ${held.unit}; units.json moves it to ${out[entryId].unit}`]
+    : [],
+)
+if (orphaned.length) throw new Error(`models: ${orphaned.join('; ')}`)
+const { pending, kept, errors, conflicts, written } = writeAllowlisted({
+  file,
+  allowlistFile: path.join(import.meta.dirname, '../catalogue/legacy-ids/options-allowlist.json'),
+  frozen,
+  derived: out,
+  write: process.argv.includes('--write'),
+})
+console.log(`${pending.length} derived changes pending review, not written:`)
+for (const line of pending) console.log(`  ${line}`)
+console.log(`${kept.length} held values this run does not derive, kept:`)
+for (const line of kept) console.log(`  ${line}`)
+if (conflicts.length) {
+  console.error(`${conflicts.length} held values this run derives otherwise; options.json is unchanged:`)
+  for (const line of conflicts) console.error(`  ${line}`)
+}
+if (errors.length) {
+  console.error(`${errors.length} listed fills refused; options.json is unchanged:`)
+  for (const line of errors) console.error(`  ${line}`)
+}
+if (conflicts.length || errors.length) process.exitCode = 1
+else if (written) execFileSync('pnpm', ['exec', 'oxfmt', file], { stdio: 'inherit' })
+else console.log('Dry run: options.json is unchanged. Pass --write to write the allowlisted fills.')

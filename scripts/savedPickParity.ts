@@ -2,6 +2,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { battleSizeSelection } from '../src/core/evaluate'
 import { buildUnit } from '../src/core/roster'
+import { vsPickedUnit } from '../src/core/vsDataBuild'
 import { withVsLoadout, withVsPicks } from '../src/core/savedPicks'
 import { wargearOf } from '../src/core/wargear'
 import { wargearKey } from '../src/core/wargearNames'
@@ -13,10 +14,18 @@ import { calculateRosterPrice, savedRosterPriceInput } from '../src/shared/prici
 import { rosterDetachments } from '../src/shared/rosterDetachments'
 import { loadSnapshot } from './lib/catalogueSnapshotLoad'
 import { type SavedList, savedLists, savedLoadouts } from './lib/vsDataRosterParity'
-import { catalogueUnitErrors, legacyIds, specialOf } from './lib/vsDataRosters'
+import { catalogueUnitErrors, combinedWargear, legacyIds, specialOf } from './lib/vsDataRosters'
 import { runTranslations, SAVED_PICKS_RUN } from './lib/savedPicksRun'
 import { same } from '../src/shared/vsDataModelNames'
-import { leaves, vsKnownWargear, vsSpelling, vsWargear } from '../src/shared/wargearSpellings'
+import {
+  leaves,
+  vsKnownWargear,
+  vsModelCount,
+  vsSpelling,
+  vsWargear,
+  withoutBsdataExtras,
+  withoutCarried,
+} from '../src/shared/wargearSpellings'
 
 /**
  * The saved-pick gate, report-only: every list and unit loadout in a local production copy priced and checked as Praetorium does today
@@ -94,21 +103,13 @@ function compare(saved: Listed, loadout: boolean) {
     const pick = read.picks[priced.key]!
     const unit = key(ids.units, pick.entryId)
     if (!unit || !definitions.get('unit', unit)) return []
-    const vs = pick.vs
-    const vsUnit: VsRosterUnit = vs
-      ? {
-          unit,
-          models: vs.models,
-          options: vs.options,
-          ...(vs.enhancement ? { enhancement: vs.enhancement } : {}),
-          ...(vs.allegiance ? { allegiance: vs.allegiance } : {}),
-          ...(vs.warlord ? { warlord: vs.warlord } : {}),
-        }
-      : { unit, size: priced.size.models }
-    return [{ priced, pick, vsUnit }]
+    const vsUnit: VsRosterUnit = pick.vs ? vsPickedUnit(unit, pick.vs) : { unit, size: priced.size.models }
+    return [{ priced, pick, vsUnit, native: Boolean(saved.picks[priced.key]!.vs) }]
   })
   const vsPrice = priceVsRoster(definitions, { faction: faction ?? '', detachments, units: units.map(({ vsUnit }) => vsUnit) })
-  const translated = units.flatMap((entry, at) => (entry.pick.vs ? [{ ...entry, points: vsPrice.units[at]!.points }] : []))
+  // A pick the builder saved as VS Data has no catalogue choices to compare against; it only shares the roster translated units price in.
+  count('native units', units.filter(({ native }) => native).length)
+  const translated = units.flatMap((entry, at) => (entry.pick.vs && !entry.native ? [{ ...entry, points: vsPrice.units[at]!.points }] : []))
   if (translated.length) count('lists with translated units')
   let bsData = 0
   let vsData = 0
@@ -130,13 +131,21 @@ function compare(saved: Listed, loadout: boolean) {
     const isMark = (name: string) => marks.some((mark) => same(name) === mark || same(name).endsWith(mark))
     const vsBag = vsWargear(definitions, vsUnit)
     const known = vsKnownWargear(definitions, vsUnit.unit)
+    const combined = combinedWargear(definitions, vsUnit.unit)
     const bsBag = new Map<string, number>()
     for (const { name, count: n } of built ? wargearOf(built.selection, loaded.index) : [])
       if (!specials.has(wargearKey(name)) && !isMark(name)) {
-        const item = vsSpelling(name, known)
-        bsBag.set(item, (bsBag.get(item) ?? 0) + n)
+        const id = combined.get(wargearKey(name))
+        if (id) leaves(definitions, id, n, bsBag)
+        else {
+          const item = vsSpelling(name, known)
+          bsBag.set(item, (bsBag.get(item) ?? 0) + n)
+        }
       }
     for (const [item, n] of [...bsBag]) if (!n) bsBag.delete(item)
+    withoutCarried(bsBag, known)
+    const fielded = vsModelCount(definitions, vsUnit.unit, vsUnit.models)
+    withoutBsdataExtras(bsBag, vsUnit.unit, fielded.total, fielded.count)
     const problems: string[] = []
     checkVsUnit(definitions, vsUnit, (code) => problems.push(code))
     const refused = built ? catalogueUnitErrors(loaded.index, roster, input.catalogueId, built.selection) : ['does not build']

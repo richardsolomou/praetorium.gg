@@ -2,18 +2,18 @@ import { expect, it } from 'vitest'
 import { factionReferenceHref, referenceFactionId } from './factionReferenceRoute'
 
 const base = { id: 'book', displayName: 'Adeptus Custodes', isDefault: true }
-const preview = { ...base, id: 'custodes-11e~book', edition: { id: 'custodes-11e' }, isDefault: false }
+const preview = { ...base, id: 'custodes-preview~book', edition: { id: 'custodes-preview' }, isDefault: false }
 
 it('gives each selected rules version a readable faction path', () => {
   expect([factionReferenceHref(base), factionReferenceHref(preview)]).toEqual([
     '/factions/adeptus-custodes',
-    '/factions/adeptus-custodes/rules/custodes-11e',
+    '/factions/adeptus-custodes/rules/custodes-preview',
   ])
 })
 
 it('keeps the rules version in nested datasheet paths', () => {
   expect(factionReferenceHref(preview, '/datasheets/allarus-custodians')).toBe(
-    '/factions/adeptus-custodes/rules/custodes-11e/datasheets/allarus-custodians',
+    '/factions/adeptus-custodes/rules/custodes-preview/datasheets/allarus-custodians',
   )
 })
 
@@ -22,7 +22,7 @@ it('preserves the original rules after another version becomes the default', () 
 })
 
 it('resolves a readable versioned route to the exact catalogue identity', () => {
-  expect(referenceFactionId([base, preview], 'adeptus-custodes', 'custodes-11e')).toBe(preview.id)
+  expect(referenceFactionId([base, preview], 'adeptus-custodes', 'custodes-preview')).toBe(preview.id)
 })
 
 it('keeps an explicit original version separate from a promoted default', () => {
@@ -30,7 +30,7 @@ it('keeps an explicit original version separate from a promoted default', () => 
 })
 
 it('does not select another faction for an unknown path', () => {
-  expect(referenceFactionId([base, preview], 'necrons', 'custodes-11e')).toBeNull()
+  expect(referenceFactionId([base, preview], 'necrons', 'custodes-preview')).toBeNull()
 })
 
 it('resolves an archived faction whose current catalogue has a different identity', () => {
@@ -38,12 +38,12 @@ it('resolves an archived faction whose current catalogue has a different identit
     referenceFactionId(
       [
         { id: 'current', displayName: 'Ultramarines', isDefault: true },
-        { id: 'legacy-profiles~previous', displayName: 'Ultramarines', edition: { id: 'legacy-profiles' } },
+        { id: 'earlier~previous', displayName: 'Ultramarines', edition: { id: 'earlier' } },
       ],
       'ultramarines',
-      'legacy-profiles',
+      'earlier',
     ),
-  ).toBe('legacy-profiles~previous')
+  ).toBe('earlier~previous')
 })
 
 it('resolves old exact links and support books when a named base hides its duplicate', () => {
@@ -55,24 +55,24 @@ it('resolves old exact links and support books when a named base hides its dupli
 })
 
 it('uses the published rules slug without changing saved catalogue identities', () => {
-  const named = { ...preview, edition: { id: 'custodes-11e', slug: 'custodes-codex-2026-10-17' } }
+  const named = { ...preview, edition: { id: 'custodes-preview', slug: 'custodes-codex-2026-10-17' } }
   expect(factionReferenceHref(named)).toBe('/factions/adeptus-custodes/rules/custodes-codex-2026-10-17')
 })
 
 it('resolves dated rules slugs to their original saved catalogue identities', () => {
-  const named = { ...preview, edition: { id: 'custodes-11e', slug: 'custodes-codex-2026-10-17' } }
+  const named = { ...preview, edition: { id: 'custodes-preview', slug: 'custodes-codex-2026-10-17' } }
   expect(referenceFactionId([base, named], 'adeptus-custodes', 'custodes-codex-2026-10-17')).toBe(preview.id)
 })
 
 it('retains old edition links after a readable rules slug is published', () => {
-  const named = { ...preview, edition: { id: 'custodes-11e', slug: 'custodes-codex-2026-10-17' } }
-  expect(referenceFactionId([base, named], 'adeptus-custodes', 'custodes-11e')).toBe(preview.id)
+  const named = { ...preview, edition: { id: 'custodes-preview', slug: 'custodes-codex-2026-10-17' } }
+  expect(referenceFactionId([base, named], 'adeptus-custodes', 'custodes-preview')).toBe(preview.id)
 })
 
 it('resolves dated edition slugs for imported support books', () => {
-  const named = { ...preview, edition: { id: 'custodes-11e', slug: 'custodes-codex-2026-10-17' } }
+  const named = { ...preview, edition: { id: 'custodes-preview', slug: 'custodes-codex-2026-10-17' } }
   expect(referenceFactionId([{ ...base, displayName: 'Space Marines' }, named], 'space-marines', 'custodes-codex-2026-10-17')).toBe(
-    'custodes-11e~book',
+    'custodes-preview~book',
   )
 })
 
@@ -95,4 +95,8 @@ it('opens the archived rules version named for a superseded root MFM path', () =
 
 it('finds no rules for a superseded root MFM path of another faction', () => {
   expect(referenceFactionId([{ ...base, rulesSlug: 'mfm-1-6' }], 'necrons', 'mfm-1-5')).toBeNull()
+})
+
+it('opens the current rules from a rules version that folded into them', () => {
+  expect(referenceFactionId([base], 'adeptus-custodes', 'custodes-codex-2026-10-17')).toBe(base.id)
 })

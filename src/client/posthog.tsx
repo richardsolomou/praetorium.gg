@@ -1,6 +1,7 @@
-import { PostHogErrorBoundary, PostHogProvider } from '@posthog/react'
+import { PostHogErrorBoundary, PostHogProvider, setupReactErrorHandler } from '@posthog/react'
 import { posthog } from 'posthog-js'
 import type { ReactNode } from 'react'
+import { hydrateRoot } from 'react-dom/client'
 import { bundledPostHog } from '../contracts/posthog'
 import { applicationPostHogOptions } from '../posthog'
 import { postHogOptions } from './posthogOptions'
@@ -11,6 +12,16 @@ if (bundledPostHog && typeof window !== 'undefined' && !posthog.__loaded) {
     ...postHogOptions(bundledPostHog, window.location.hostname),
     ...applicationPostHogOptions(window.location.pathname),
   })
+}
+
+/**
+ * Hydrates the server's page once PostHog is set up, which importing this module does. Each error React recovers from,
+ * such as a hydration mismatch, goes to PostHog with the component stack that names where it happened. React's default
+ * reporting raises it on `window` too, where exception autocapture would send it a second time, so it is only logged.
+ */
+export function hydrate(container: Document | Element, children: ReactNode) {
+  if (!bundledPostHog) return hydrateRoot(container, children)
+  return hydrateRoot(container, children, { onRecoverableError: setupReactErrorHandler(posthog, (_event, error) => console.error(error)) })
 }
 
 /**

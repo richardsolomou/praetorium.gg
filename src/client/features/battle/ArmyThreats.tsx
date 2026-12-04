@@ -12,6 +12,7 @@ import { armyThreats, survivingUnits, threatReach } from './threats'
 import { formationLabel } from './setup/chrome'
 import { tint } from './battleTints'
 import { OUTLINE_TAG } from '../../components/rosterSetup'
+import { RetiredRulesVersion } from '../../offline/offlineRefusal'
 
 /** The opponent's surviving units by how far they reach, so a player need not open each datasheet in turn. */
 export function ArmyThreats({ army, side }: { army: Army; side: Side }) {
@@ -26,7 +27,7 @@ export function ArmyThreats({ army, side }: { army: Army; side: Side }) {
     fieldedAt: army.roster?.fieldedAt,
   })
   const reads = request.pickIndices.length > 0
-  const { data, isError, isPending } = useQuery({ ...query, enabled: open && reads })
+  const { data, error, isPending } = useQuery({ ...query, enabled: open && reads })
   if (!rows.length) return null
   const threats = armyThreats(rows, data)
   const loading = reads && isPending
@@ -54,12 +55,19 @@ export function ArmyThreats({ army, side }: { army: Army; side: Side }) {
           <DialogHeader>
             <DialogTitle>Threats</DialogTitle>
             <DialogDescription>
-              {army.playerName}'s surviving units, sorted by Move plus their longest ranged weapon. Advance, charges, terrain and abilities
-              are not counted, and a unit in reserves or a transport has no total until it is on the battlefield.
+              {army.playerName}'s surviving units, sorted by Move plus their longest ranged weapon. Range includes what a rule that always
+              applies adds, such as a leader's. Advance, charges, terrain and abilities used during play are not counted, and a unit in
+              reserves or a transport has no total until it is on the battlefield.
             </DialogDescription>
           </DialogHeader>
           <DialogBody>
-            {isError ? <Problem className="mb-2 text-xs">The datasheets could not be loaded. Try again shortly.</Problem> : null}
+            {error instanceof RetiredRulesVersion ? (
+              <p className="mb-2 text-xs text-faint">
+                The datasheets for the rules version this army was played under are no longer available.
+              </p>
+            ) : error ? (
+              <Problem className="mb-2 text-xs">The datasheets could not be loaded. Try again shortly.</Problem>
+            ) : null}
             <table className="w-full border-collapse border-y border-edge text-sm">
               <thead>
                 <tr className="border-b border-edge text-left text-xs text-dim">

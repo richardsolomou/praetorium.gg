@@ -1,12 +1,12 @@
 import type { BattleDigest } from '../../core/battleDigest'
 import type { BattleOrder } from '../../core/battleFilter'
 import type { BattlesCursor } from '../../contracts/battles'
-import type { SqliteAccountRepository } from '../accountRepository'
-import type { SpacetimeOperator } from '../spacetimeOperator'
+import type { AccountRepository } from '../accountRepository'
+import type { ProductOperator } from '../productOperator'
 import { forwarding, profileOf, type RepositoryBase } from './area'
 
-type Snapshot = NonNullable<Awaited<ReturnType<SpacetimeOperator['battleByToken']>>>
-type BattlePlayer = NonNullable<Awaited<ReturnType<SqliteAccountRepository['profileByUserId']>>> & { side: number; automated: boolean }
+type Snapshot = NonNullable<Awaited<ReturnType<ProductOperator['battleByToken']>>>
+type BattlePlayer = NonNullable<Awaited<ReturnType<AccountRepository['profileByUserId']>>> & { side: number; automated: boolean }
 
 export type BattleSeats = { battle: Snapshot['battle']; players: BattlePlayer[] }
 export type BattleHistory = BattleSeats & { log: Snapshot['log'] }
@@ -44,7 +44,7 @@ export function withBattles<B extends RepositoryBase>(Base: B) {
     'submit',
   ])(Base) {
     /** The battle as created, which for a draft may be the untouched one its creator already had. */
-    async createBattle(...args: Parameters<SpacetimeOperator['createBattle']>) {
+    async createBattle(...args: Parameters<ProductOperator['createBattle']>) {
       return (await this.product.createBattle(...args)).battle
     }
 
@@ -90,7 +90,7 @@ export function withBattles<B extends RepositoryBase>(Base: B) {
       return { ...(await this.battleSeats(snapshot)), log: snapshot.log }
     }
 
-    private async feed(input: Parameters<SpacetimeOperator['battleFeed']>[0]) {
+    private async feed(input: Parameters<ProductOperator['battleFeed']>[0]) {
       const page = await this.product.battleFeed(input)
       const profiles = await this.seatProfiles(page.battles)
       const battles: BattleCard[] = page.battles.map((row) => ({
@@ -151,6 +151,13 @@ export function withBattles<B extends RepositoryBase>(Base: B) {
     /** The battles still held among these ids, at most 500. */
     async battlesByIds(battleIds: readonly string[]): Promise<BattleHistory[]> {
       const snapshots = await this.product.battlesForOperator(battleIds)
+      const profiles = await this.seatProfiles(snapshots)
+      return snapshots.map((row) => ({ battle: row.battle, players: row.seats.map((seat) => seatPlayer(profiles, seat)), log: row.log }))
+    }
+
+    /** Those of these battles the public feed still shows `viewerId` as played, rechecked as their logs are read, at most 500. */
+    async playedBattlesByIds(battleIds: readonly string[], viewerId: string | null): Promise<BattleHistory[]> {
+      const snapshots = await this.product.playedBattlesForOperator(battleIds, viewerId)
       const profiles = await this.seatProfiles(snapshots)
       return snapshots.map((row) => ({ battle: row.battle, players: row.seats.map((seat) => seatPlayer(profiles, seat)), log: row.log }))
     }

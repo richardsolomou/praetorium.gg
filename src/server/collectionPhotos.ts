@@ -5,7 +5,7 @@ import { ifNoneMatch } from './ifNoneMatch'
 import { notFound } from './notFound'
 import { parseImageDataUrl, privateImageResponse, type PrivateObjects } from './privateImages'
 import { collectionPhotoThumbnail, collectionPhotoThumbnailKey } from './collectionPhotoThumbnail'
-import type { SpacetimeRepository } from './spacetimeRepository'
+import type { ProductRepository } from './productRepository'
 import { reportServerFailure } from './serverTelemetry'
 
 const PREFIX = 'collection-photos/'
@@ -16,7 +16,7 @@ const HELD_LIST_SIZE = 100
 const ADMIN_PAGE_SIZE = 24
 
 type PhotoRepository = Pick<
-  SpacetimeRepository,
+  ProductRepository,
   | 'setCollectionPhoto'
   | 'removeCollectionPhoto'
   | 'removeCollectionPhotoById'
@@ -37,7 +37,7 @@ type PhotoRepository = Pick<
 
 /**
  * Collection photos live in the private bucket and are served through the app, so revoking one takes effect on the next read.
- * The product module records every dropped photo in the same transaction as its row; `drainDeletions` removes those objects.
+ * The product database records every dropped photo in the same transaction as its row; `drainDeletions` removes those objects.
  */
 export function collectionPhotoStore(
   repository: PhotoRepository,

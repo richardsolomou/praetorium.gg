@@ -1,5 +1,14 @@
 import { countBy } from './collections'
-import { attachGroups, bodyguardLast, strayBullet, textNickname, WTC_SECTION, type TextRoster, type TextRosterUnit } from './textRoster'
+import {
+  attachGroups,
+  bodyguardLast,
+  modelNesting,
+  strayBullet,
+  textNickname,
+  WTC_SECTION,
+  type TextRoster,
+  type TextRosterUnit,
+} from './textRoster'
 
 /**
  * A points figure grouped in any locale's style, read as "(1 995 Punkte)", "(1'995 Punkte)" or "(2 Detachment Points)":
@@ -150,20 +159,8 @@ export function fromBattleBaseText(input: string, { setupOptional = false } = {}
   const bare: { unit: TextRosterUnit; selection: TextRosterUnit['selections'][number] }[] = []
   let group: TextRosterUnit[] | null = null
   let current: TextRosterUnit | null = null
-  // A model's wargear sits under its line on "◦" or more deeply indented bullets, with further pieces on unbulleted lines.
-  const nesting = raw.some((line) => /^\s*◦|^\s+•/.test(line))
-  const indentOf = (at: number) => raw[setupEnd + at]!.search(/\S/)
-  let modelLine: { name: string; indent: number } | undefined
-  let model: string | undefined
+  const nesting = modelNesting(raw)
   const next = (from: number) => body.findIndex((line, at) => at > from && line)
-  // Without nesting, as in a paste that lost its indentation, a counted bullet over another heads a model.
-  const headsModel = (at: number) => {
-    const after = next(at)
-    const following = body[after] ?? ''
-    if (following.startsWith('◦')) return true
-    if (!following.startsWith('•')) return false
-    return nesting ? indentOf(after) > indentOf(at) : /^•\s*\d+x?\s/.test(following)
-  }
   const isUnitAt = (at: number) => at >= 0 && isUnit(body[at]!)
   // French puts the number before a last word, as "Unité 1 Attachée". Under the "ATTACHED UNITS" heading, a player can name a group.
   let attachedSection = false
@@ -178,9 +175,17 @@ export function fromBattleBaseText(input: string, { setupOptional = false } = {}
     }
     if (isUnit(line)) {
       // BattleBase prints a unit's size after its name, as "Intercessor Squad x5".
-      const [, name, models] = price(line)!.name.match(/^(.*?)(?:\s+x(\d+))?$/)!
-      current = { name: name!, selections: [], leading: null, warlord: false, ...(models ? { models: Number(models) } : {}) }
-      modelLine = model = undefined
+      const priced = price(line)!
+      const [, name, models] = priced.name.match(/^(.*?)(?:\s+x(\d+))?$/)!
+      current = {
+        name: name!,
+        selections: [],
+        leading: null,
+        warlord: false,
+        ...(models ? { models: Number(models) } : {}),
+        points: priced.points,
+      }
+      nesting.unit()
       units.push(current)
       group?.push(current)
       continue
@@ -209,13 +214,7 @@ export function fromBattleBaseText(input: string, { setupOptional = false } = {}
       continue
     }
     const name = picked[2]!
-    if (line.startsWith('•')) {
-      if (picked[1] && headsModel(at)) {
-        modelLine = { name, indent: indentOf(at) }
-        model = undefined
-      } else if (nesting && (!modelLine || indentOf(at) <= modelLine.indent)) modelLine = model = undefined
-      else model = modelLine?.name
-    } else if (line.startsWith('◦')) model = modelLine?.name
+    const model = nesting.modelAt(setupEnd + at, name, Boolean(picked[1]))
     const numeric = name.match(/^(Models|Roster entry|Attached to entry):\s*(\d+)$/i)
     const label = picked[1] ? null : name.match(labelled)
     if (numeric) {

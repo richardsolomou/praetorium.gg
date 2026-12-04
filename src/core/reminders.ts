@@ -83,6 +83,7 @@ const reminderKind = (key: string) => key.slice(0, key.indexOf(':'))
 export const armyReminderKey = (key: string) => armyReminder({ kind: reminderKind(key), name: '' })
 
 type ChosenOption = { kind?: 'enhancement' | 'upgrade'; chosen: string }
+type FixedEnhancement = { id: string }
 
 /**
  * The alerts a battle fields from a player's settings: one per unit holding each unit ability, one per army rule the
@@ -90,17 +91,21 @@ type ChosenOption = { kind?: 'enhancement' | 'upgrade'; chosen: string }
  */
 export function fieldedReminders(
   settings: readonly AbilityReminder[],
-  roster: { detachmentIds: readonly string[]; units: readonly { key: number; name: string; choices: readonly ChosenOption[] }[] },
+  roster: {
+    detachmentIds: readonly string[]
+    units: readonly { key: number; name: string; choices: readonly ChosenOption[]; fixedEnhancements?: readonly FixedEnhancement[] }[]
+  },
   shown: readonly (readonly [number, readonly string[]])[],
 ): RosterReminder[] {
   const sheets = new Map(shown)
   const units = roster.units.map((unit) => ({
     ...unit,
-    abilities: [...(sheets.get(unit.key) ?? []), ...chosenReminderAbilities(unit.choices)],
+    abilities: [...(sheets.get(unit.key) ?? []), ...chosenReminderAbilities(unit.choices, unit.fixedEnhancements)],
   }))
   return remindersForDetachments(settings, roster.detachmentIds)
     .flatMap((setting) => {
-      const holders = units.filter((unit) => unit.abilities.includes(setting.key))
+      // A unit holds the alert's ability where the alert is the one saved for an ability it shows (`savedAbilityReminder`).
+      const holders = units.filter((unit) => unit.abilities.some((key) => savedAbilityReminder(settings, key)?.key === setting.key))
       const kind = reminderKind(setting.key)
       if (kind === 'detachment' || (kind === 'faction' && holders.length)) return [{ ...setting, key: `${setting.key}:army` }]
       if (kind === 'faction') return []
@@ -115,13 +120,31 @@ export const ABILITY_REMINDERS_FULL = `You can keep up to ${ABILITY_REMINDERS_MA
 export const abilityReminderFits = (settings: readonly { key: string }[], key: string) =>
   settings.length < ABILITY_REMINDERS_MAX || settings.some((setting) => setting.key === key)
 
+/**
+ * A core ability's alert key without the value its name prints, as `core:feel-no-pain` for "Feel No Pain 5+": VS Data's
+ * typed values can rename a datasheet's core ability, as Deadly Demise D3 that reads D6, and an alert set under the value
+ * it showed before still means that rule.
+ */
+const coreRuleKey = (key: string) => key.replace(/(?:-(?:\d*d\d+|\d+))+$/, '')
+const sameCoreRule = (saved: string, shown: string) =>
+  reminderKind(saved) === 'core' && reminderKind(shown) === 'core' && coreRuleKey(saved) === coreRuleKey(shown)
+
+/** The alert a player saved for an ability's key: the one set for it, else one set for the same core rule under another value. */
+export const savedAbilityReminder = <Setting extends { key: string }>(settings: readonly Setting[], key: string) =>
+  settings.find((setting) => setting.key === key) ?? settings.find((setting) => sameCoreRule(setting.key, key))
+
 /** A player's alerts with one set for its ability, in the order the account lists them. */
 export const withAbilityReminder = (settings: readonly AbilityReminder[], reminder: AbilityReminder) =>
   [...settings.filter((setting) => setting.key !== reminder.key), reminder].toSorted((left, right) => left.key.localeCompare(right.key))
 
-/** The enhancement and upgrade alerts a unit's chosen options carry, keyed as their loadout offers them. */
-export const chosenReminderAbilities = (choices: readonly ChosenOption[]) =>
-  choices.flatMap((choice) => (choice.kind && choice.chosen ? [`${choice.kind}:${choice.chosen}`] : []))
+/**
+ * The enhancement and upgrade alerts a unit's chosen options carry, and those of the Enhancements its Detachment gives it,
+ * keyed as its loadout offers them.
+ */
+export const chosenReminderAbilities = (choices: readonly ChosenOption[], fixed: readonly FixedEnhancement[] = []) => [
+  ...choices.flatMap((choice) => (choice.kind && choice.chosen ? [`${choice.kind}:${choice.chosen}`] : [])),
+  ...fixed.map((enhancement) => `enhancement:${enhancement.id}`),
+]
 
 /** An alert set while a detachment upgrade printed as "X (Upgrade)" was still listed among a datasheet's wargear, keyed as it is listed now. */
 export function currentAbilityReminder(reminder: AbilityReminder): AbilityReminder {

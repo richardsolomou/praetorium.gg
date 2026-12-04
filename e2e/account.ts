@@ -3,7 +3,7 @@ import type { BrowserContextOptions, Locator, Page, Request, Response } from '@p
 import { expect } from '@playwright/test'
 import { PHASES } from '../src/core/battle'
 import type { RosterPick } from '../src/core/roster'
-import type { SpacetimeOperator } from '../src/server/spacetimeOperator'
+import type { ProductOperator } from '../src/server/productOperator'
 import { PREVIEW_EMAIL, PREVIEW_PASSWORD } from '../scripts/seedPreview'
 import { lastPathSegment, productOperator, savedWork, seedRoster, userIdFor } from './storage'
 import { baseURL } from './stackEnv'
@@ -67,7 +67,7 @@ export async function signInAsPreview(page: Page) {
 export async function savedArmy(
   page: Page,
   label: string,
-  roster: { name: string } & Partial<Parameters<SpacetimeOperator['saveRoster']>[0]>,
+  roster: { name: string } & Partial<Parameters<ProductOperator['saveRoster']>[0]>,
 ) {
   const account = await signUp(page, uniqueName(label))
   const operator = await productOperator()
@@ -389,7 +389,7 @@ async function openedInBuilder(page: Page, name: string) {
 }
 
 /**
- * Each army's book and the id and first offered Force Disposition of each Detachment tests seed, as the current
+ * Each army's book and the id of each Detachment tests seed, with a Force Disposition it offers, as the current
  * rules version stores them: a book the default rules version reprints is stored under that version's id.
  */
 const ARMIES = {
@@ -1108,18 +1108,6 @@ export async function chooseOption(page: Page, control: string, name: string | R
   })
   await option.click()
   await expect(option).toBeHidden()
-}
-
-/** Moves an open roster setup to another rules version on the given detachment, removing whatever that version lacks. */
-export async function chooseRulesVersion(setup: Locator, rules: string, detachment: string) {
-  await chooseOption(setup.page(), 'Rules version', rules)
-  const select = setup.getByRole('button', { name: `Select ${detachment}`, exact: true })
-  await expect(select).toBeVisible()
-  const unavailable = setup.getByRole('button', { name: 'Remove unavailable', exact: true })
-  if (await unavailable.isVisible()) await unavailable.click()
-  if (!(await setup.getByRole('button', { name: `Select ${detachment}`, exact: true, pressed: true }).isVisible())) await select.click()
-  const dispositions = setup.getByRole('group', { name: 'Force disposition' }).getByRole('button')
-  if ((await dispositions.count()) > 1) await dispositions.first().click()
 }
 
 export async function openRosterSetup(page: Page) {

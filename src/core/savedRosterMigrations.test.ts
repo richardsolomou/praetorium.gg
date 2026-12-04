@@ -12,7 +12,9 @@ const row = {
   updatedAt: 2n,
 }
 
-it('upgrades stored roster fields without changing selections, nicknames, private notes or timestamps', () => {
+it('upgrades stored roster fields without changing selections, nicknames, private notes, preparation or timestamps', () => {
+  // A stored row keeps a field only a device's retired documents carry (`shareNotes`): no stored row holds one now, and
+  // the device still drops them (`migrateSavedRoster`).
   expect(migrateStoredRoster(row)).toEqual({
     ...row,
     automaticName: true,
@@ -20,7 +22,6 @@ it('upgrades stored roster fields without changing selections, nicknames, privat
     detachmentId: '["awakened-dynasty"]',
     printedDefaults: true,
     picks: '[{"entryId":"overlord","nickname":"Leader","note":"Hold home","choices":{"weapon":"staff"},"floor":true}]',
-    prep: '{"stratagems":[],"secondaries":[],"remindersEnabled":false}',
   })
 })
 
@@ -50,11 +51,6 @@ it('moves a stored roster on a folded rules version, and its allied picks, to th
     picks: '[{"entryId":"captain","catalogueId":"e0af-67df-9d63-8fb7","floor":true}]',
     again: migrated,
   })
-})
-
-it('stores the rules version a roster was last saved on, so a later timestamp bump cannot move it', () => {
-  const stored = { ...row, catalogueId: '470a-6daa-9014-12df', detachmentId: '["3caf-c168-c372-51b1"]', updatedAt: 1n }
-  expect(migrateStoredRoster(stored).catalogueId).toBe('legacy-rosters~470a-6daa-9014-12df')
 })
 
 it('refuses malformed picks instead of replacing a saved army', () => {

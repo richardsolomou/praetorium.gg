@@ -4,8 +4,15 @@ import { setTimeout as sleep } from 'node:timers/promises'
 import { z } from 'zod'
 import { listUnitCount } from '../core/attachedUnits'
 import { fieldedUnits } from '../core/fieldedUnits'
-import { currentCatalogueFamilyId } from '../core/retiredCatalogueIds'
+import { currentCatalogueFamilyId, fieldedRosterIds } from '../core/retiredCatalogueIds'
+import { MIN_WINNING_LISTS, type StapleCohort } from '../core/rosterGrades'
 import { rosterUseProblem } from '../core/rosterLegality'
+import {
+  TOP_FOUR_MIN_PLAYERS,
+  TOP_TOURNAMENT_PLACING,
+  TOURNAMENT_LIST_WINDOW_DAYS,
+  tournamentPlacingLimit,
+} from '../core/tournamentDiscovery'
 import { saveRosterSchema } from '../contracts/schemas'
 import { version as release } from '../../package.json'
 import { calculateRosterPrice } from '../shared/pricing'
@@ -13,6 +20,7 @@ import type { LoadedCatalogue } from '../shared/catalogueIndex'
 import { fetchWithRetry } from './fetch'
 import { replaceFile } from './replaceFile'
 import { miniHeadquartersEvents } from './miniHeadquartersLists'
+import { importListhammerSnapshot, LISTHAMMER_INPUT_PREFIX, listhammerSnapshot } from './listhammerLists'
 import { importedRosterDraft, importRosterInput } from './rosterImport'
 import type { RosterPick } from '../core/roster'
 import { vsWarlordOf } from '../shared/importedVsPicks'
@@ -44,12 +52,20 @@ const events = z.array(
     date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
     rounds: z.number().int().nullish(),
     player_count: z.number().int().nullish(),
-    players: z.array(z.object({ ranking: z.number().int(), record: z.string(), list: z.string().regex(LIST_ID) })),
+    players: z.array(
+      z.object({
+        ranking: z.number().int(),
+        record: z.string(),
+        list: z.string().regex(LIST_ID),
+        duplicateOf: z.string().regex(LIST_ID).optional(),
+      }),
+    ),
     /** The site that published the placing; 40k Stats' own index does not say, so it is the default. */
-    source: z.enum(['40kstats', 'miniheadquarters']).catch('40kstats'),
+    source: z.enum(['40kstats', 'miniheadquarters', 'listhammer']).catch('40kstats'),
   }),
 )
 type Events = z.infer<typeof events>
+const listhammerCache = z.object({ events, imports: z.array(z.string()) })
 
 /** What importing one list found under one catalogue revision; null for a list with anything to fix. */
 const fieldedUnitSchema = z.object({
@@ -101,22 +117,55 @@ export type WinningList = NonNullable<Verdict> & {
 }
 export type WinningListSource = Events[number]['source']
 
+/**
+ * A served list's IDs as the history reader reads them, once per import that serves it: a verdict an earlier catalogue
+ * revision imported stands in while the current one re-imports, and can hold an ID a map moves now. Every reader of a
+ * served list, tournament rows, counts and filters alike, reads these.
+ */
+function currentListIds(list: WinningList): WinningList {
+  // Datasheets read with the book, through one fold-aware read: a book on a folded rules version is first read as the
+  // plain one, under which the maps move its datasheets, where its own qualified ID would skip them.
+  const datasheets = list.datasheets.map(({ id }) => ({ entryId: id }))
+  const read = fieldedRosterIds({
+    catalogueId: list.catalogueId,
+    detachmentIds: list.detachmentIds,
+    picks: [...datasheets, ...list.fielded.map(({ entryId }) => ({ entryId }))],
+  })
+  const entryId = (at: number) => read.picks[at]!.entryId
+  return {
+    ...list,
+    catalogueId: read.catalogueId,
+    detachmentIds: read.detachmentIds,
+    datasheets: list.datasheets.map((datasheet, at) => ({ ...datasheet, id: entryId(at) })),
+    fielded: list.fielded.map((unit, at) => ({ ...unit, entryId: entryId(datasheets.length + at) })),
+  }
+}
+
 /** Deploys start the new server before stopping the old one on the same volume, so a file is never left half-written. */
 const writeWhole = (file: string, text: string) => replaceFile(file, (temporary) => fs.writeFile(temporary, text))
 
 const listFile = (directory: string, id: string) => path.join(directory, 'lists', `${id}.txt`)
 const eventsFile = (directory: string) => path.join(directory, 'events.json')
+const discoverEventsFile = (directory: string) => path.join(directory, 'discover-events.json')
+const listhammerFile = (directory: string) => path.join(directory, 'listhammer.json')
 const verdictsFile = (directory: string) => path.join(directory, 'verdicts.json')
 const checkingFile = (directory: string) => path.join(directory, 'verdicts-checking.json')
 const importedFile = (directory: string, id: string) => path.join(directory, 'imported', `${id}.json`)
 
 /**
- * Brings the cache up to date with the top-four placings 40k Stats and Mini Headquarters publish: 40k Stats' event
- * index each time, Mini Headquarters' events the cache does not hold, and only the lists the cache does not hold, one
- * at a time. A Mini Headquarters failure still keeps 40k Stats' placings and the events it already cached.
+ * Refreshes the 40k Stats index and uncached Mini Headquarters lists, and incorporates any supplied Listhammer export.
  */
-export async function refreshWinningLists(directory: string, objects?: WinningListsObjects | null, options: { publish?: boolean } = {}) {
-  if (objects) await pullWinningListsSource(directory, objects).catch(() => undefined)
+export async function refreshWinningLists(
+  directory: string,
+  objects?: WinningListsObjects | null,
+  options: { publish?: boolean; listhammer?: string } = {},
+) {
+  const local = options.listhammer ? listhammerSnapshot.parse(JSON.parse(await fs.readFile(options.listhammer, 'utf8'))) : null
+  if (objects) {
+    const pulling = pullWinningListsSource(directory, objects)
+    if (options.publish) await pulling
+    else await pulling.catch(() => undefined)
+  }
   const response = await fetchWithRetry(`${SOURCE}/data/reports/topfour.json`, { headers: HEADERS })
   if (!response.ok) throw new Error(`40k Stats placings answered ${response.status}`)
   const placings = events.parse(await response.json())
@@ -130,11 +179,93 @@ export async function refreshWinningLists(directory: string, objects?: WinningLi
     }
     await sleep(FETCH_PAUSE_MS)
   }
-  const french = await miniHeadquartersEvents(directory, (id, text) => writeWhole(listFile(directory, id), text))
-  const all = [...placings, ...events.parse(french.events)].toSorted((left, right) => right.date.localeCompare(left.date))
-  await writeWhole(eventsFile(directory), JSON.stringify(all))
-  if (objects && options.publish) await publishWinningListsSource(directory, objects).catch(() => undefined)
+  const writeList = (id: string, text: string) => writeWhole(listFile(directory, id), text)
+  const french = await miniHeadquartersEvents(directory, writeList)
+  const cached = (await readJson(listhammerFile(directory), listhammerCache)) ?? { events: [], imports: [] }
+  const byId = new Map(cached.events.map((event) => [event.eventId, event]))
+  const imports = new Set(cached.imports)
+  const now = new Date()
+  const today = now.toISOString().slice(0, 10)
+  const since = new Date(now.getTime() - TOURNAMENT_LIST_WINDOW_DAYS * 86_400_000).toISOString().slice(0, 10)
+  const inWindow = ({ date }: { date: string }) => date >= since && date <= today
+  const addListhammer = async (input: unknown) => {
+    const incoming = await importListhammerSnapshot(listhammerSnapshot.parse(input).filter(inWindow), async (id, text) => {
+      if (!(await fs.stat(listFile(directory, id)).catch(() => null))) await writeList(id, text)
+    })
+    for (const event of incoming) {
+      const entries = new Map(byId.get(event.eventId)?.players.map((player) => [player.list, player]))
+      for (const player of event.players) entries.set(player.list, player)
+      byId.set(event.eventId, { ...event, players: [...entries.values()] })
+    }
+  }
+  if (local) await addListhammer(local)
+  if (objects && options.publish) {
+    // An interrupted R2 publish can expose the import marker with an older manifest that omits its roster files.
+    let replay = false
+    for (const { list } of cached.events.filter(inWindow).flatMap((event) => event.players)) {
+      if (!(await fs.stat(listFile(directory, list)).catch(() => null))) {
+        replay = true
+        break
+      }
+    }
+    for (const key of await objects.list(LISTHAMMER_INPUT_PREFIX)) {
+      if (!replay && imports.has(key)) continue
+      const input = await objects.get(key)
+      if (!input) throw new Error('Listhammer snapshot is missing')
+      await addListhammer(JSON.parse(new TextDecoder().decode(input)))
+      imports.add(key)
+    }
+  }
+  const listhammer = [...byId.values()]
+  if (local || imports.size !== cached.imports.length) {
+    await writeWhole(listhammerFile(directory), JSON.stringify({ events: listhammer, imports: [...imports] }))
+  }
+  const miniEvents = events.parse(french.events)
+  const supported = [...placings, ...miniEvents]
+  const recent = listhammer.filter(inWindow)
+  const all = [...supported, ...(await supplementalPlacings(directory, supported, recent))].toSorted((left, right) =>
+    right.date.localeCompare(left.date),
+  )
+  // The old web process can still read the shared cache while its replacement starts.
+  const legacy = [
+    ...placings,
+    ...miniEvents.map((event) => ({ ...event, players: event.players.filter(({ ranking }) => ranking <= TOP_TOURNAMENT_PLACING) })),
+  ].toSorted((left, right) => right.date.localeCompare(left.date))
+  await writeWhole(eventsFile(directory), JSON.stringify(legacy))
+  await writeWhole(discoverEventsFile(directory), JSON.stringify(all))
+  if (objects && options.publish) await publishWinningListsSource(directory, objects)
   if (french.failure) throw french.failure
+}
+
+/** Keep the existing public ID when a source already supplies a list for the same event and placing. */
+async function supplementalPlacings(directory: string, supported: Events, supplemental: Events): Promise<Events> {
+  const keyOf = (url: string) => {
+    const { hostname, pathname } = new URL(url)
+    return hostname.replace(/^www\./, '') + pathname.replace(/\/$/, '')
+  }
+  const byUrl = new Map(supported.flatMap((event) => (event.url ? [[keyOf(event.url), event] as const] : [])))
+  const result: Events = []
+  for (const event of supplemental) {
+    const existing = event.url ? byUrl.get(keyOf(event.url)) : undefined
+    const players = []
+    for (const player of event.players) {
+      const published = existing?.players.filter(({ ranking }) => ranking === player.ranking)
+      const counterpart = published?.length === 1 ? published[0] : undefined
+      if (
+        counterpart &&
+        player.ranking <= tournamentPlacingLimit(existing?.player_count) &&
+        event.players.filter(({ ranking }) => ranking === player.ranking).length === 1 &&
+        (await fs.stat(listFile(directory, counterpart.list)).catch(() => null))?.size
+      ) {
+        // The Listhammer URL may already have been shared if the other source filled this slot later.
+        players.push({ ...player, duplicateOf: counterpart.list })
+      } else {
+        players.push(player)
+      }
+    }
+    if (players.length) result.push({ ...event, players })
+  }
+  return result
 }
 
 /** A list's import, kept only when it has nothing to review: its verdict, whether it is legal today, and the draft it was read as. */
@@ -220,28 +351,49 @@ const readJson = async <T>(file: string, schema: z.ZodType<T>) => {
   }
 }
 
+const readTournamentEvents = async (directory: string) =>
+  (await readJson(discoverEventsFile(directory), events)) ?? readJson(eventsFile(directory), events)
+
 /** Each cached placing with a clean verdict, newest first; a list taken to several events is shown once, at its newest placing, as its own page does. */
 function placedLists(cached: Events, known: Record<string, Verdict>) {
-  const found: WinningList[] = []
-  const shown = new Set<string>()
+  const found = new Map<string, WinningList>()
+  const topFour = new Map<string, WinningList>()
   for (const event of cached)
     for (const player of event.players) {
       const list = known[player.list]
-      if (!list || shown.has(player.list)) continue
-      shown.add(player.list)
-      found.push(placed(list, player.list, event, player))
+      if (
+        !list ||
+        (player.duplicateOf && known[player.duplicateOf]) ||
+        player.ranking < 1 ||
+        player.ranking > tournamentPlacingLimit(event.player_count)
+      )
+        continue
+      const alreadyShown = found.has(player.list)
+      const inTopFour = isTopFour(player.ranking, event.player_count) && !topFour.has(player.list)
+      if (alreadyShown && !inTopFour) continue
+      const entry = placed(list, player.list, event, player)
+      if (!alreadyShown) found.set(player.list, entry)
+      // A tenth-place finish of the same roster must not hide an earlier top-four finish from the stats.
+      if (inTopFour) topFour.set(player.list, entry)
     }
-  return found.toSorted((left, right) => right.event.date.localeCompare(left.event.date) || left.placing - right.placing)
+  const sorted = (entries: Map<string, WinningList>) =>
+    [...entries.values()].sort((left, right) => right.event.date.localeCompare(left.event.date) || left.placing - right.placing)
+  return { lists: sorted(found), topFour: sorted(topFour) }
 }
+
+type PlacedLists = ReturnType<typeof placedLists>
+
+const isTopFour = (placing: number, players: number | null | undefined) =>
+  placing >= 1 && placing <= TOP_TOURNAMENT_PLACING && (players == null || players >= TOP_FOUR_MIN_PLAYERS)
 
 /** The lists the last finished import found and the revision it ran under, read without importing anything. */
 export async function finishedLists(directory: string) {
-  const cached = await readJson(eventsFile(directory), events)
+  const cached = await readTournamentEvents(directory)
   if (!cached) return null
   const strict = await readJson(verdictsFile(directory), verdicts)
-  if (strict) return { revision: strict.revision, lists: placedLists(cached, strict.lists), current: true }
+  if (strict) return { revision: strict.revision, ...placedLists(cached, strict.lists), current: true }
   const standIn = await readJson(verdictsFile(directory), standInVerdicts)
-  return standIn ? { revision: standIn.revision, lists: placedLists(cached, standIn.lists), current: false } : null
+  return standIn ? { revision: standIn.revision, ...placedLists(cached, standIn.lists), current: false } : null
 }
 
 /**
@@ -254,9 +406,9 @@ export async function finishedLists(directory: string) {
 export async function importableLists(
   directory: string,
   revision: string,
-  progress: (found: WinningList[]) => void = () => undefined,
-): Promise<WinningList[] | null> {
-  const cached = await readJson(eventsFile(directory), events)
+  progress: (found: PlacedLists) => void = () => undefined,
+): Promise<PlacedLists | null> {
+  const cached = await readTournamentEvents(directory)
   if (!cached) return null
   // A cache written in an older shape fails the strict schema and is read as empty, so every list is imported again.
   const finished = await readJson(verdictsFile(directory), verdicts)
@@ -265,8 +417,8 @@ export async function importableLists(
     finished?.revision === revision ? finished.lists : checking?.revision === revision ? checking.lists : {}
   if (finished?.revision !== revision && Object.keys(known).length) progress(placedLists(cached, known))
   let imported = 0
-  for (const { list } of cached.flatMap((event) => event.players)) {
-    if (list in known) continue
+  for (const { list, duplicateOf } of cached.flatMap((event) => event.players)) {
+    if ((duplicateOf && known[duplicateOf]) || list in known) continue
     const text = await fs.readFile(listFile(directory, list), 'utf8').catch(() => null)
     if (text === null) continue
     const started = performance.now()
@@ -292,16 +444,49 @@ export async function importableLists(
  */
 const factionLists = (lists: readonly WinningList[], catalogueId: string, includeNoLongerLegal = false) => {
   const family = currentCatalogueFamilyId(catalogueId)
-  return lists.filter((list) => (includeNoLongerLegal || !list.problem) && currentCatalogueFamilyId(list.catalogueId) === family)
+  return lists.filter(
+    (list) =>
+      isTopFour(list.placing, list.event.players) &&
+      (includeNoLongerLegal || !list.problem) &&
+      currentCatalogueFamilyId(list.catalogueId) === family,
+  )
 }
 
 /** How many of a faction's lists legal today field each datasheet, counting a list once however many copies it takes. */
 
 export function unitCounts(lists: readonly WinningList[], catalogueId: string, battleSize?: number) {
-  const faction = factionLists(lists, catalogueId).filter((list) => !battleSize || list.limit === battleSize)
+  return countedUnits(factionLists(lists, catalogueId).filter((list) => !battleSize || list.limit === battleSize))
+}
+
+function countedUnits(lists: readonly WinningList[]) {
   const units: Record<string, number> = {}
-  for (const list of faction) for (const { id } of list.datasheets) units[id] = (units[id] ?? 0) + 1
-  return { lists: faction.length, units }
+  for (const list of lists) for (const { id } of list.datasheets) units[id] = (units[id] ?? 0) + 1
+  return { lists: lists.length, units }
+}
+
+/**
+ * `unitCounts` for the lists a roster with `detachmentIds` is compared with, and which lists those are: those fielding
+ * exactly its detachments when there are enough to compare with, else those fielding any of them, else the faction's.
+ */
+export function cohortUnitCounts(
+  lists: readonly WinningList[],
+  catalogueId: string,
+  battleSize: number | undefined,
+  detachmentIds: readonly string[],
+): ReturnType<typeof unitCounts> & { cohort: StapleCohort } {
+  const faction = factionLists(lists, catalogueId).filter((list) => !battleSize || list.limit === battleSize)
+  // Detachments compare by the IDs stored, as datasheets are counted by theirs: mapping one but not the other would
+  // split a datasheet's count between its retired and current IDs.
+  const wanted = new Set(detachmentIds)
+  const detachmentsOf = (list: WinningList) => new Set(list.detachmentIds)
+  const exact = faction.filter((list) => {
+    const ids = detachmentsOf(list)
+    return ids.size === wanted.size && [...ids].every((id) => wanted.has(id))
+  })
+  if (wanted.size && exact.length >= MIN_WINNING_LISTS) return { ...countedUnits(exact), cohort: 'detachments' }
+  const sharing = faction.filter((list) => [...detachmentsOf(list)].some((id) => wanted.has(id)))
+  if (sharing.length >= MIN_WINNING_LISTS) return { ...countedUnits(sharing), cohort: 'detachment' }
+  return { ...countedUnits(faction), cohort: 'faction' }
 }
 
 /** A faction's lists, counted by family as unitCounts counts them, narrowed to one detachment and one battle size when given. */
@@ -357,13 +542,13 @@ export function winningListsStore(
   onError: (error: unknown) => void,
   objects: WinningListsObjects | null = null,
 ) {
-  let shown: { lists: WinningList[]; revision: string; version: number; complete: boolean; current: boolean } | null = null
+  let shown: (PlacedLists & { revision: string; version: number; complete: boolean; current: boolean }) | null = null
   let version = 0
   let running: Promise<void> | null = null
   let active: { revision: string; version: number } | null = null
   let pendingRead = false
   let loadingFinished: Promise<void> | null = null
-  const readEvents = () => readJson(eventsFile(directory), events)
+  const readEvents = () => readTournamentEvents(directory)
   // Only a refresh rewrites the events, so they are read once per refresh rather than per list read.
   let placings: { version: number; events: ReturnType<typeof readEvents> } | null = null
   const cachedEvents = () => {
@@ -371,7 +556,8 @@ export function winningListsStore(
     return placings.events
   }
   // Datasheets are named on read, as VS Data names them; one the current data no longer has keeps the name its verdict stored.
-  const named = (list: WinningList): WinningList => {
+  const named = (stored: WinningList): WinningList => {
+    const list = currentListIds(stored)
     const loaded = catalogue()
     if (!loaded) return list
     return {
@@ -382,6 +568,10 @@ export function winningListsStore(
       })),
     }
   }
+  const namePlacings = ({ lists, topFour }: PlacedLists): PlacedLists => {
+    const names = new Map(lists.map((list) => [list, named(list)]))
+    return { lists: [...names.values()], topFour: topFour.map((list) => names.get(list) ?? named(list)) }
+  }
   const loadFinished = () => {
     if (shown) return Promise.resolve()
     const reading = version
@@ -391,7 +581,7 @@ export function winningListsStore(
         await pullWinningListsSource(directory, objects).catch(onError)
         finished = await finishedLists(directory)
       }
-      if (finished && !shown) shown = { ...finished, lists: finished.lists.map(named), version: reading, complete: true }
+      if (finished && !shown) shown = { ...finished, ...namePlacings(finished), version: reading, complete: true }
     })()
       .catch(onError)
       .finally(() => {
@@ -409,14 +599,14 @@ export function winningListsStore(
     const reading = version
     active = { revision, version: reading }
     // Lists found so far stand in only for none or for an earlier partial read, never for a finished one.
-    const partial = (lists: WinningList[]) => {
-      if (!shown?.complete) shown = { lists: lists.map(named), revision, version: reading, complete: false, current: true }
+    const partial = (found: PlacedLists) => {
+      if (!shown?.complete) shown = { ...namePlacings(found), revision, version: reading, complete: false, current: true }
     }
     running = (async () => {
       // After a restart, the last finished lists stand in while a new revision or schema is checked, rather than a partial set.
       await loadFinished()
-      const lists = await importableLists(directory, revision, partial)
-      if (lists) shown = { lists: lists.map(named), revision, version: reading, complete: true, current: true }
+      const found = await importableLists(directory, revision, partial)
+      if (found) shown = { ...namePlacings(found), revision, version: reading, complete: true, current: true }
     })()
       .catch(onError)
       .finally(() => {
@@ -432,18 +622,23 @@ export function winningListsStore(
     /** Loads the last finished import from disk without importing, so startup reads see cached lists straight away. */
     prepare: loadFinished,
     /** The lists found so far, null before any, and whether the first import is still checking more. */
-    lists: () => {
+    lists: (topFour = false) => {
       read()
-      return { lists: shown?.lists ?? null, checking: !shown?.complete }
+      return { lists: (topFour ? shown?.topFour : shown?.lists) ?? null, checking: !shown?.complete }
     },
     /** Null until the first import finishes, since a count out of part of the lists would mark the wrong units. */
     unitCounts: (catalogueId: string, battleSize?: number) => {
       read()
-      return shown?.complete ? unitCounts(shown.lists, catalogueId, battleSize) : null
+      return shown?.complete ? unitCounts(shown.topFour, catalogueId, battleSize) : null
+    },
+    /** As `unitCounts`, from the lists a roster with these detachments is compared with (`cohortUnitCounts`). */
+    cohortUnitCounts: (catalogueId: string, battleSize: number, detachmentIds: readonly string[]) => {
+      read()
+      return shown?.complete ? cohortUnitCounts(shown.topFour, catalogueId, battleSize, detachmentIds) : null
     },
     unitLists: (catalogueId: string, entryId: string) => {
       read()
-      return shown?.complete ? unitLists(shown.lists, catalogueId, entryId) : null
+      return shown?.complete ? unitLists(shown.topFour, catalogueId, entryId) : null
     },
     refresh: async () => {
       await refreshWinningLists(directory, objects)

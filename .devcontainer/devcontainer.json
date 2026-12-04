@@ -1,6 +1,7 @@
 {
   "name": "Praetorium",
   "build": { "dockerfile": "Dockerfile" },
+  "features": { "ghcr.io/devcontainers/features/docker-in-docker:2": {} },
   "remoteUser": "node",
   "containerEnv": { "COREPACK_ENABLE_DOWNLOAD_PROMPT": "0" },
   "postCreateCommand": "just install",

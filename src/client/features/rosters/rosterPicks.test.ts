@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { RosterPick } from '../../../core/roster'
+import { rosterAssessmentContentKey } from '../../../contracts/rosterAssessment'
+import { saveRosterSchema } from '../../../contracts/schemas'
 import { picksAfterDetachmentChange, picksAfterSetupChange } from '../../../core/rosterSetup'
 import { annotatedPicks, normalisePicks } from './rosterPicks'
 
@@ -48,6 +50,16 @@ describe('changing roster detachments', () => {
     expect(moved[0]?.vs).toEqual({ models: vs.models, options: {} })
   })
 
+  it('keeps enhancements and upgrades when a retired detachment ID moves to its current one', () => {
+    const moved = picksAfterSetupChange(
+      picks,
+      units,
+      { catalogueId: 'sm', detachmentIds: ['profile-detachment-option-14f0-2e5f-1ef8-7d6a-f261-3980-2765-e3be'] },
+      { catalogueId: 'sm', detachmentIds: ['549e-86b2-b786-c802'] },
+    )
+    expect(moved).toEqual(picks)
+  })
+
   it('keeps enhancements and upgrades when another detachment is added', () => {
     expect(picksAfterDetachmentChange(picks, units, ['awakened'], ['awakened', 'obeisance'])).toEqual(picks)
   })
@@ -87,4 +99,17 @@ it('sends a VS Data pick its loadout', () => {
 it('saves a translation a pick was served as its own with the list’s content', () => {
   const translatedVs = { models: { 'host.squad.trooper': 4 }, options: {} }
   expect(annotatedPicks([{ entryId: 'squad', translatedVs }])[0]?.vs).toBe(translatedVs)
+})
+
+it('matches the saved assessment key when a pick retains an earlier rules version', async () => {
+  const saved = {
+    catalogueId: 'army',
+    detachmentIds: [],
+    disposition: null,
+    limit: 2000,
+    picks: [{ entryId: 'squad', vs: { models: { trooper: 4 }, options: {} }, rulesVersion: 'earlier' }],
+  }
+  const draft = saveRosterSchema.parse({ ...saved, name: 'Converted roster', prep: null, picks: annotatedPicks(saved.picks) })
+  expect(draft.picks[0]?.rulesVersion).toBe('earlier')
+  expect(await rosterAssessmentContentKey(draft)).toBe(await rosterAssessmentContentKey(saved))
 })

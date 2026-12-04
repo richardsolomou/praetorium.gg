@@ -49,7 +49,7 @@ test('an exchange code carries a roster to another account and to a visitor', as
     await expect(sender.getByLabel('Immortals models')).toHaveText(String(models))
   }
   await waitForRosterSave(sender, () =>
-    sender.locator('aside[aria-label="Loadout"]').getByRole('button', { name: 'Select Tesla carbine' }).click(),
+    sender.locator('aside[aria-label="Loadout"]').locator('li[role="button"][aria-label="Tesla carbine"]').click(),
   )
   // The save response above can belong to an earlier queued edit; a reload before the last one leaves would export the server's older list.
   await expectWorkSynced(sender)

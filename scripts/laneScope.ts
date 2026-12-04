@@ -20,13 +20,15 @@ const everything = [
   /^\.github\/(?:workflows\/ci(?:-[a-z0-9-]+)?\.yml|actions\/)/,
 ]
 const catalogueData = /^catalogue(?:\.json|\/)/
+// The revisions the catalogue lanes compare, which they run from disk.
+const comparisonRevisions = /^scripts\/ciComparisonRevisions\.sh$/
 // The browser stack reads these by path or through tools other than the bundler: route files, styles, the database module, migrations, bundled skills.
-const browserInputs = [/^(?:src|e2e|public|spacetimedb|drizzle-auth|plugin\/skills)\//, /^CHANGELOG\.md$/, catalogueData]
+const browserInputs = [/^(?:src|e2e|public|drizzle|plugin\/skills)\//, /^CHANGELOG\.md$/, catalogueData]
 
 const lanes = {
   coverage: {
     entries: () => ['scripts/catalogueCoverage.ts', 'scripts/parallelCatalogueCoverage.ts', 'scripts/compareCatalogueCoverage.ts'],
-    inputs: [catalogueData],
+    inputs: [catalogueData, comparisonRevisions],
   },
   points: {
     entries: () => [
@@ -36,7 +38,7 @@ const lanes = {
       'scripts/checkJoins.ts',
       'scripts/checkVsDataCoverage.ts',
     ],
-    inputs: [catalogueData],
+    inputs: [catalogueData, comparisonRevisions],
   },
   e2e: {
     // Every application file is an entry, since only some are reached through imports, plus what the build and the test stack run.

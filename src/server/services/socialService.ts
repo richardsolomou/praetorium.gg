@@ -1,5 +1,5 @@
 import { offlineIdentifier } from '../offlineContext'
-import type { RepositoryPort } from '../spacetimeRepository'
+import type { RepositoryPort } from '../productRepository'
 import { PLAYER_SEARCH_MIN_LENGTH } from '../../core/playerSearch'
 import { randomToken } from '../random'
 import type { Notifier } from '../pushNotifier'

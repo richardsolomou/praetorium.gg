@@ -43,6 +43,15 @@ export function lookupPoints(snapshot: PointsSnapshot, ref: PointsRef): PointsLo
   return unitCost(unit, ref.models, ref.copy ?? 1, ref.composition)
 }
 
+// VS Data prices an item for every one a unit carries, but the app prices these per option row: free as the
+// datasheet's own, charged only where another option adds one. vs-data-tools#308 removes this table.
+const FREE_WARGEAR: Readonly<Record<string, Readonly<Record<string, number>>>> = {
+  'black-templars.gladiator-valiant': { 'black-templars.gladiator-valiant.multi-melta': 2 },
+}
+
+/** How many of the item `unit` carries free, which its VS Data wargear price leaves out. */
+export const freeDefaultWargear = (unit: string, item: string) => FREE_WARGEAR[unit]?.[item] ?? 0
+
 /** The first snapshot that prices the reference: the update's own, then its Legends companion. */
 export function pointsAt(snapshots: readonly PointsSnapshot[], ref: PointsRef): PointsLookup {
   let first: PointsLookup = miss('unknown-faction')
@@ -62,6 +71,18 @@ export function unitCostRows(snapshots: readonly PointsSnapshot[], faction: stri
     if (found) return tierOf(found, copy)?.costs ?? null
   }
   return null
+}
+
+/**
+ * The items VS Data prices on the unit, from the first snapshot that holds it, as `pointsAt` reads them. One whose price
+ * is not settled is left out, so it never makes a name match ambiguous.
+ */
+export function unitWargearItems(snapshots: readonly PointsSnapshot[], faction: string, unit: string): string[] {
+  for (const snapshot of snapshots) {
+    const found = snapshot.factions.find((candidate) => candidate.id === faction)?.units.find((candidate) => candidate.id === unit)
+    if (found) return (found.wargear ?? []).flatMap((item) => (typeof item.points === 'number' ? [item.item] : []))
+  }
+  return []
 }
 
 const tierOf = (unit: PointsUnit, copy: number) => unit.tiers.find(({ copies }) => copy >= copies.from && copy <= (copies.to ?? Infinity))

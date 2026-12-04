@@ -12,6 +12,7 @@ import {
   detachmentRuleSubject,
   reminderKey,
   remindersForDetachments,
+  savedAbilityReminder,
   remindersDueAt,
   ROSTER_REMINDERS_MAX,
   withAbilityReminder,
@@ -188,6 +189,13 @@ describe('fieldedReminders', () => {
   const field = (settings: ReturnType<typeof setting>[], shown: [number, string[]][], detachmentIds: string[] = []) =>
     fieldedReminders(settings, { detachmentIds, units: shown.map(([key]) => unit(key)) }, shown)
 
+  it('alerts for an Enhancement its Detachment gives the unit', () => {
+    const units = [{ ...unit(0), fixedEnhancements: [{ id: 'pantheon.animus-damper' }] }]
+    expect(
+      fieldedReminders([setting('enhancement:pantheon.animus-damper')], { detachmentIds: [], units }, []).map(({ key }) => key),
+    ).toEqual(['enhancement:pantheon.animus-damper:0'])
+  })
+
   it('alerts once for each unit holding the ability', () => {
     expect(
       field(
@@ -201,6 +209,20 @@ describe('fieldedReminders', () => {
       { ...setting('datasheet:shared'), key: 'datasheet:shared:0', unit: { index: 0, name: 'Unit 0' } },
       { ...setting('datasheet:shared'), key: 'datasheet:shared:3', unit: { index: 3, name: 'Unit 3' } },
     ])
+  })
+
+  // VS Data's typed values rename a core ability, as Deadly Demise D3 that reads D6, so an alert set under the old value still means it.
+  it.each([
+    ['Scouts 6"', 'Scouts 8"'],
+    ['Deadly Demise D3', 'Deadly Demise D6'],
+  ])('still alerts for a core ability saved as %s on a unit now showing %s', (saved, shown) => {
+    const key = reminderKey({ kind: 'core', name: saved })
+    expect(field([setting(key)], [[0, [reminderKey({ kind: 'core', name: shown })]]]).map((reminder) => reminder.key)).toEqual([`${key}:0`])
+  })
+
+  it('alerts a unit once for a core ability, by the alert saved for the value it shows where there is one', () => {
+    const [five, six] = ['Feel No Pain 5+', 'Feel No Pain 6+'].map((name) => reminderKey({ kind: 'core', name }))
+    expect(field([setting(five!), setting(six!)], [[0, [six!]]]).map((reminder) => reminder.key)).toEqual([`${six}:0`])
   })
 
   it('leaves out a unit ability no unit holds', () => {
@@ -485,6 +507,22 @@ describe('restricted and broad reminders', () => {
     expect(suggestReminderWhileDestroyed('At the end of each phase, if this model has lost wounds but is not destroyed, heal it.')).toBe(
       false,
     )
+  })
+})
+
+describe('savedAbilityReminder', () => {
+  const setting = (name: string) => ({ key: reminderKey({ kind: 'core', name }), ability: name, description: '', timings: [] })
+
+  it('finds the alert saved for a core ability under the value its name showed before', () => {
+    expect(savedAbilityReminder([setting('Deadly Demise D3')], reminderKey({ kind: 'core', name: 'Deadly Demise D6' }))).toEqual(
+      setting('Deadly Demise D3'),
+    )
+  })
+
+  it('prefers the alert saved for the value shown, and finds none for another core ability', () => {
+    const saved = [setting('Feel No Pain 5+'), setting('Feel No Pain 6+')]
+    expect(savedAbilityReminder(saved, reminderKey({ kind: 'core', name: 'Feel No Pain 6+' }))).toEqual(setting('Feel No Pain 6+'))
+    expect(savedAbilityReminder(saved, reminderKey({ kind: 'core', name: 'Scouts 6"' }))).toBeUndefined()
   })
 })
 

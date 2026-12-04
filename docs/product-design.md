@@ -6,7 +6,7 @@ Publication is named sharing; there is no anonymous archive of private game stat
 
 - Battles (screen, replay, feed, metadata) and profiles are public. Spectators read a battle but get no controls to change it.
 - Rosters start public. Sharing a private roster makes it unlisted; private revokes every shared read.
-- Discover shows public saved rosters, frozen armies from finished public non-practice battles, and top-four lists from external tournaments. It drops saved rosters on the next read after a privacy change or deletion.
+- Discover shows public saved rosters, frozen armies from finished public non-practice battles, and lists from external tournaments. It drops saved rosters on the next read after a privacy change or deletion.
 - Discover shows 14 days of opens and completed copies and imports. Each account counts once per action and list, a first-party cookie lets each signed-out browser count once per list it opens, and a keyed hash of the network address counts a signed-out copy once per list, so a discarded cookie cannot add copies. Trending halves the weight of copies and imports every three days and uses opens to break ties. The server keeps keyed hashes to deduplicate activity and removes account activity on deletion. Ranking records stay in Praetorium.
 - Lent rosters go to chosen friends, read-only, without notes or preparation; revoking, unfriending, or deletion ends the loan.
 - Seated players read each other's battle rosters without personal reminders.
@@ -20,7 +20,7 @@ Publication is named sharing; there is no anonymous archive of private game stat
 - Frozen saved-pick translations (`src/server/savedPicks.ts`) are a server-only cache of how a stored pick reads by VS Data IDs, keyed by the pick's content. They hold no personal data (no owner, list, battle or event, no counts): a deduplicated mapping from pick content to VS Data IDs, not an archive of private game statistics. They are read only to attach to a pick the reader is already served, never for a key a request names, and outlive deletion. They attach only to roster, loadout and sealed-entry records saved before the backup they were made from captured the database (the pin's `copiedAt`) and unchanged since, never to battle reads, and a sealed entry is checked for reveal on every read.
 - Revocable player-content images are `no-store`. Screenshots with roster or battle data stay out of Git.
 
-Authorities: [`rosterAccess`](../src/server/services/rosterService.ts), [`rosterDiscovery.ts`](../src/core/rosterDiscovery.ts), [`PraetoriumService`](../src/server/service.ts) with its watch rule [`mayWatch`](../src/server/services/battleHistory.ts), [`sealedEvent.ts`](../src/core/sealedEvent.ts), and deletion in [`spacetimedb/src/index.ts`](../spacetimedb/src/index.ts).
+Authorities: [`rosterAccess`](../src/server/services/rosterService.ts), [`rosterDiscovery.ts`](../src/core/rosterDiscovery.ts), [`PraetoriumService`](../src/server/service.ts) with its watch rule [`mayWatch`](../src/server/services/battleHistory.ts), [`sealedEvent.ts`](../src/core/sealedEvent.ts), and deletion in [`deleteUserData`](../src/server/product/procedures/core.ts).
 
 ## Compatibility contract
 

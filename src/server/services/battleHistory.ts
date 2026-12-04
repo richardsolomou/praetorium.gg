@@ -1,6 +1,6 @@
 import { reduceBattle, refereeSeat } from '../../core/battle'
 import { battleFoldArgs } from '../../core/offlineBattle'
-import type { BattleHistory, BattleSeats, RepositoryPort } from '../spacetimeRepository'
+import type { BattleHistory, BattleSeats, RepositoryPort } from '../productRepository'
 
 /** Every battle with a seated player is open to watch; a table nobody sits at is not. */
 export function mayWatch(history: BattleSeats) {

@@ -26,6 +26,7 @@ import {
   type Roster,
 } from './battle'
 import { UNIT_GROUPS } from './unitGroups'
+import { NON_MATCHED_PLAY_KINDS } from './name'
 import { rosterReminderSchema, ROSTER_REMINDERS_MAX } from './reminders'
 import { MISSION_SELECTION_KINDS } from './missionSelections'
 import { UNIT_NICKNAME_MAX_LENGTH, UNIT_NOTE_MAX_LENGTH } from './unitNotes'
@@ -54,6 +55,12 @@ export const vsPickSchema = z.object({
   enhancement: vsId.optional(),
   allegiance: vsId.optional(),
   warlord: vsId.optional(),
+  carrierGuessed: z
+    .strictObject({ item: vsId, kind: vsId })
+    .optional()
+    .describe(
+      "Where a translation placed an item its list named no carrier for, for the owner to check. Pass it back unchanged unless you change this unit's models or options, then leave it out; never set it.",
+    ),
 })
 // Descriptions are for agents, who build picks from get_unit_options without seeing the builder.
 const grantPickSchema = z.object({
@@ -187,6 +194,55 @@ export const stratagemSchema = z.object({
     .optional(),
 })
 const stratagem = stratagemSchema.extend({ detachment: z.string().min(1).max(STRATAGEM_SOURCE_MAX_LENGTH).optional() })
+const label = z.string().min(1).max(200)
+const choice = z.object({ id: label, name: label })
+/**
+ * What a battle on a retired rules version keeps of its army's rules, so it opens as played once that version's
+ * catalogue is gone. Only the freeze writes it, and it holds names and identifiers, never the words of a card.
+ */
+export const frozenArmyRulesSchema = z.object({
+  faction: z.object({
+    id,
+    slug: label,
+    name: label,
+    displayName: label,
+    icon: z.string().max(256).nullable(),
+    edition: catalogueEditionSummarySchema.omit({ description: true }).nullish(),
+    withoutDetachments: z.object({ dispositions: z.array(choice).max(32) }).optional(),
+    battleSizes: z
+      .array(
+        z.object({
+          points: z.number().int().min(0).max(POINTS_BUDGET_MAX),
+          detachmentPoints: z.number().int().min(0).max(100).optional(),
+          enhancements: z.number().int().min(0).max(100).optional(),
+        }),
+      )
+      .max(16)
+      .optional(),
+    rulesName: label.optional(),
+    isDefault: z.boolean().optional(),
+    detachments: z
+      .array(
+        z.object({
+          id: detachmentIdSchema,
+          slug: label,
+          name: label,
+          points: z.number().int().min(0).max(100).nullable(),
+          dispositions: z.array(choice).max(32),
+          exclusiveWith: z
+            .array(z.object({ id: detachmentIdSchema, limit: label }))
+            .max(256)
+            .optional(),
+          vsDataId: vsId.optional(),
+        }),
+      )
+      .max(256),
+  }),
+  stratagems: z.array(stratagem.extend({ type: label.nullable(), core: z.boolean(), vsDataId: ruleId.optional() })).max(STRATAGEMS_MAX * 4),
+  keywordRules: z.array(z.object({ name: label })).max(512),
+  dataslate: label.nullable(),
+})
+export type FrozenArmyRules = z.infer<typeof frozenArmyRulesSchema>
 const battlePrep = z.object({
   stratagems: z.array(stratagem).max(STRATAGEMS_MAX),
   secondaries: z.array(secondary).max(SECONDARIES_MAX),
@@ -260,6 +316,7 @@ export const commandSchema: z.ZodType<Command> = z.discriminatedUnion('kind', [
       lentBy: z.object({ id, name: z.string().max(PROFILE_NAME_MAX_LENGTH) }).optional(),
       reminders: z.array(rosterReminderSchema).max(ROSTER_REMINDERS_MAX).optional(),
       remindersEnabled: z.boolean().optional(),
+      frozenRules: frozenArmyRulesSchema.optional(),
       built: z
         .object({
           catalogueId: id,
@@ -307,6 +364,9 @@ export const commandSchema: z.ZodType<Command> = z.discriminatedUnion('kind', [
                 group: z.enum(UNIT_GROUPS).optional(),
                 warlord: z.boolean().optional(),
                 warlordEligible: z.boolean().optional(),
+                // Whether it was a Legends or Crucible copy as pricing read it, record first, null for a matched-play one.
+                // A list frozen before carries none, and is read by its name's suffix.
+                nonMatchedPlay: z.enum(NON_MATCHED_PLAY_KINDS).nullable().optional(),
                 wargear: z
                   .array(z.object({ name: name, count: z.number().int().min(1).max(100) }))
                   .max(200)

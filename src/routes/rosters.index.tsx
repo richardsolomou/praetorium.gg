@@ -52,7 +52,7 @@ function rostersSearch(search: Record<string, unknown>): RostersSearch {
   const folder = searchText(search.folder, 64)
   return {
     ...text,
-    ...(folder ? { folder } : {}),
+    ...(folder ? { folder } : search.unfiled === true || search.unfiled === 'true' ? { unfiled: true as const } : {}),
     ...facetSearch(search, LIBRARY_FACETS),
     ...periodSearch(search),
     ...rosterStartSearch(search),
@@ -124,14 +124,14 @@ export const Route = createFileRoute('/rosters/')({
       match.search.view === 'discover'
         ? {
             title: 'Discover Warhammer 40,000 army lists',
-            description: 'Browse community rosters, armies from finished Praetorium battles, and top-four tournament lists in one place.',
+            description: 'Browse community rosters, armies from finished Praetorium battles, and tournament lists in one place.',
             path: '/rosters?view=discover',
           }
         : match.search.view === 'tournament-lists'
           ? {
-              title: 'Top-four Warhammer 40,000 tournament lists',
+              title: 'Warhammer 40,000 tournament lists',
               description:
-                'Browse Warhammer 40,000 lists that finished in the top four at tournaments outside Praetorium and are still legal under today’s points, and import one as your own roster.',
+                'Browse published Warhammer 40,000 tournament lists by placing, event, and faction, and import one as your own roster.',
               path: '/rosters?view=tournament-lists',
             }
           : match.search.view === 'played'

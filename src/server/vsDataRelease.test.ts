@@ -1,7 +1,7 @@
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
-import { afterEach, beforeEach, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { missionPack, vsDataReleaseFiles, writeFiles } from './vsData.fixtures'
 import { checkVsDataRelease, compactVsDataRelease, vsDataReleaseErrors, writeVsDataConstruction } from './vsDataRelease'
 import { vsDataConstructionSchema, vsDataDefinitions } from '../core/vsDataConstruction'
@@ -60,6 +60,33 @@ it('keeps the credit each adapted record names, once', () => {
   const file = `${directory}.json`
   compactVsDataRelease(directory, file)
   expect(JSON.parse(fs.readFileSync(file, 'utf8')).attributions).toEqual([credit])
+})
+
+it('keeps the official source and citations each record names, and whether it is provisional', () => {
+  fs.rmSync(directory, { recursive: true })
+  writeFiles(directory, vsDataReleaseFiles([record, { ...record, id: 'necrons.test.copied', data: { provisional: true } }]))
+  const file = `${directory}.json`
+  compactVsDataRelease(directory, file)
+  const kept = (JSON.parse(fs.readFileSync(file, 'utf8')) as { records: Record<string, unknown>[] }).records.map(
+    ({ id, source, citations, provisional }) => ({ id, source, citations, provisional }),
+  )
+  kept.sort((left, right) => String(left.id).localeCompare(String(right.id)))
+  const citations = [{ type: 'publisher', title: 'A faction pack', url: 'https://example.com/pack.pdf', page: '3' }]
+  expect(kept).toEqual([
+    { id: 'necrons.test.copied', source: { title: 'An app build' }, citations, provisional: true },
+    { id: 'necrons.test.phase-shift', source: { title: 'An app build' }, citations, provisional: undefined },
+  ])
+})
+
+// Praetorium never credits BattleBase, BSData or Wahapedia for a summary, so a release whose provenance names one is refused.
+it.each([
+  ['citations', { data: { citations: [{ type: 'publisher', title: 'Rules from Wahapedia', url: 'https://wahapedia.ru/wh40k10ed' }] } }],
+  ['attribution', { attribution: { credit: 'BSData', url: 'https://github.com/BSData/wh40k-10e', licence: 'https://example.com' } }],
+  ['citation page', { data: { citations: [{ type: 'publisher', title: 'A faction pack', page: 'as Wahapedia prints it' }] } }],
+])('refuses a summary whose %s credits a source Praetorium never credits', (_field, extra) => {
+  fs.rmSync(directory, { recursive: true })
+  writeFiles(directory, vsDataReleaseFiles([{ ...record, ...extra }]))
+  expect(() => compactVsDataRelease(directory, `${directory}.json`)).toThrow('ability:necrons.test.phase-shift')
 })
 
 it('keeps each Stratagem’s typed facts, naming the Detachment it references', () => {
@@ -513,10 +540,13 @@ it('keeps each invulnerable save a unit’s profiles print, a model’s own by i
     compact.units['drukhari.wyches'].invulnerableSaves,
     compact.units['adepta-sororitas.repentia-squad'].invulnerableSaves,
     compact.records.find((kept: { kind: string }) => kept.kind === 'unit-profile')?.summary,
+    // A condition's summary keeps the official source its profile was checked against.
+    compact.records.find((kept: { kind: string }) => kept.kind === 'unit-profile')?.source,
   ]).toEqual([
     [{ profile: 'drukhari.wyches', roll: 6, against: 'ranged', conditional: true, condition: 'drukhari.wyches' }],
     [{ profile: 'adepta-sororitas.repentia-squad.repentia-superior', model: 'Repentia Superior', roll: 6 }],
     'Against melee attacks, this save is 4+.',
+    { title: 'An app build' },
   ])
 })
 
@@ -674,6 +704,37 @@ it('holds back an effect block Praetorium cannot read as unresolved', () => {
   compactVsDataRelease(directory, file)
   expect(JSON.parse(fs.readFileSync(vsDataEffectsPath(file), 'utf8')).effects['ability:necrons.test.phase-shift'].reminder).toEqual({
     unresolved: 'Praetorium cannot read this reminder block',
+  })
+})
+
+describe('an attachment block that gives a role', () => {
+  // Attachment legality places a role only on a list of units alone, so any other role must stop the release.
+  const compacted = (attachment: Record<string, unknown>) => {
+    fs.rmSync(directory, { recursive: true, force: true })
+    const fields = { attachment }
+    writeFiles(directory, vsDataReleaseFiles([{ ...record, data: { facts: { format: 'vs-data-facts', version: '1', fields } } }]))
+    const file = `${directory}.json`
+    compactVsDataRelease(directory, file)
+    return JSON.parse(fs.readFileSync(vsDataEffectsPath(file), 'utf8')).effects['ability:necrons.test.phase-shift'].attachment
+  }
+
+  it('stops the release for a role beside anything but its units, or one VS Data does not name', () => {
+    for (const attachment of [
+      { units: ['DESTROYERS'], role: 'supports', substitutes: ['TACTICAL SQUAD'] },
+      { units: ['DESTROYERS'], role: 'supports', requiresLeader: true },
+      { units: ['DESTROYERS'], role: 'support' },
+    ])
+      expect(() => compacted(attachment)).toThrow(/ability:necrons\.test\.phase-shift.*role/)
+  })
+
+  it('keeps a role beside only its units', () => {
+    expect(compacted({ units: ['DESTROYERS'], role: 'supports' })).toEqual({ units: ['DESTROYERS'], role: 'supports' })
+  })
+
+  it('still holds back an attachment block it cannot read that gives no role', () => {
+    expect(compacted({ units: ['DESTROYERS'], during: 'the battle' })).toEqual({
+      unresolved: 'Praetorium cannot read this attachment block',
+    })
   })
 })
 
@@ -892,4 +953,24 @@ it('keeps the actions a mission pack says when each can start, leaving out one i
   const compact = JSON.parse(fs.readFileSync(file, 'utf8'))
   fs.rmSync(file)
   expect(compact.missionPacks[0].actions).toEqual([{ ...action, aliases: [] }])
+})
+
+it('names a model’s wargear by its own record where another kind of record shares its ID', () => {
+  const roster = (kind: string, id: string, data: unknown, name = id) => ({ kind, id, name, aliases: [], category: 'rosters', data })
+  const unit = 'chaos-daemons.pink-horrors'
+  const flames = `${unit}.coruscating-pink-flames`
+  const files = vsDataReleaseFiles([
+    roster('unit', unit, { sizes: [10] }),
+    roster('model', `${unit}.pink-horror`, { unit, min: 10, max: 10, wargear: { [flames]: 1 } }, 'Pink Horror'),
+    roster('wargear', flames, {}, 'Coruscating pink flames'),
+    // An ability whose ID is the wargear's, spelled otherwise, listed after it.
+    { ...record, id: flames, name: 'Coruscating Pink Flames' },
+  ])
+  fs.rmSync(directory, { recursive: true })
+  writeFiles(directory, files)
+  const file = `${directory}.json`
+  compactVsDataRelease(directory, file)
+  const compact = JSON.parse(fs.readFileSync(file, 'utf8'))
+  fs.rmSync(file)
+  expect(compact.units[unit].models[0].wargear).toEqual([['Coruscating pink flames', 1]])
 })

@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { buildIndex } from '../core/catalogue'
 import type { LoadedCatalogue } from './catalogueIndex'
 import type { RosterPick } from '../core/roster'
-import { buildPick, vsPickKeywords, vsPickModelKeywords } from './vsDataBuild'
+import { buildPick, vsOwnSelections, vsPickKeywords, vsPickModelKeywords } from './vsDataBuild'
 import { rosterDatasheetSelections } from './rosterDatasheetContext'
 import { textFactsOfVsData } from './vsDataEffects'
 import { vsRosterData } from './vsDataLegality'
@@ -57,6 +57,7 @@ const built = (models?: number, vs?: RosterPick['vs']) =>
     { entryId: 'bs-mob', models, ...(vs ? { vs } : {}) },
     { catalogueId: 'bs-host', detachmentIds: [] },
     {},
+    'priced',
   )
 
 describe('a catalogue pick of a datasheet VS Data sizes', () => {
@@ -131,6 +132,7 @@ describe('a VS pick holding an upgrade that removes a keyword', () => {
     { entryId: 'bs-mob', vs: { models: { 'host.mob.grunt': 10 }, options: {} } },
     { catalogueId: 'bs-host', detachmentIds: [] },
     {},
+    'priced',
   )!.vs
 
   it('loses it on its models too', () => expect(vsPickModelKeywords(loaded, vs!)).toEqual([]))
@@ -139,6 +141,55 @@ describe('a VS pick holding an upgrade that removes a keyword', () => {
     expect(
       vsPickKeywords(loaded, { catalogueId: 'bs-host', detachmentIds: [], limit: 2000 }, [{ entryId: 'bs-mob', vs }], 0),
     ).not.toContain('Infantry'))
+})
+
+describe('a VS pick holding a rule that lets it join units', () => {
+  // The Mob's Steed gives the rule; a release's facts name the units it joins and, as Murdermind does, the role.
+  const holding = (attachment: Record<string, unknown>) => {
+    const loaded = {
+      index,
+      vsRoster: {
+        ...vsRosterData(
+          {
+            release: 'test',
+            rulesVersion: { edition: '11th', update: 'test' },
+            unavailable: [],
+            points: [],
+            definitions: {
+              faction: { host: record('Host', {}) },
+              unit: {
+                'host.mob': record('Mob', { faction: 'host', keywords: ['INFANTRY'], sizes: [10, 20], wargear: { 'host.mob.steed': 1 } }),
+              },
+              model: { 'host.mob.grunt': record('Grunt', { unit: 'host.mob', min: 10, max: 20, wargear: {}, keywords: ['INFANTRY'] }) },
+              wargear: { 'host.mob.steed': record('Steed', { rules: ['host.mob.ride'] }) },
+            },
+          },
+          { books: { 'bs-host': 'host' }, detachments: {}, units: { 'bs-mob': 'host.mob' }, enhancements: {} },
+          null,
+          () => 'Mob',
+        ),
+        facts: { 'ability:host.mob.ride': textFactsOfVsData({ attachment }) },
+      },
+    } as unknown as LoadedCatalogue
+    const vs = buildPick(
+      loaded,
+      { entryId: 'bs-mob', vs: { models: { 'host.mob.grunt': 10 }, options: {} } },
+      { catalogueId: 'bs-host', detachmentIds: [] },
+      {},
+      'priced',
+    )!.vs!
+    return vsOwnSelections(loaded, 'bs-mob', vs)?.claims?.()
+  }
+
+  it('claims the units a supports rule names in the support role', () =>
+    expect(holding({ units: ['Ember Drones'], role: 'supports' })).toEqual([
+      { kind: 'support', claim: { names: ['Ember Drones'], kind: 'support' } },
+    ]))
+
+  it('claims the units a leads rule names as their Leader', () =>
+    expect(holding({ units: ['Ember Drones'], role: 'leads' })).toEqual([
+      { kind: 'leader', claim: { names: ['Ember Drones'], kind: 'leader' } },
+    ]))
 })
 
 describe('a roster unit asked for a size', () => {
@@ -156,4 +207,31 @@ describe('a roster unit asked for a size', () => {
 
   it('refuses a size its catalogue build does not field', () =>
     expect(fielded({ entryId: 'bs-mob', models: 15, vs: { models: { 'host.mob.ghost': 15 }, options: {} } })?.refusedModels).toBe(15))
+})
+
+describe('a roster unit only VS Data defines', () => {
+  const beasts = vsRosterData(
+    {
+      release: 'test',
+      rulesVersion: { edition: '11th', update: 'test' },
+      unavailable: [],
+      points: [],
+      definitions: {
+        faction: { host: record('Host', {}) },
+        unit: { 'host.beast': record('Beast', { faction: 'host', keywords: ['MONSTER'], sizes: [1] }) },
+        model: { 'host.beast.beast': record('Beast', { unit: 'host.beast', min: 1, max: 1, wargear: {} }) },
+      },
+    },
+    { books: { 'bs-host': 'host' }, detachments: {}, units: {}, enhancements: {} },
+    null,
+    () => 'Beast',
+  )
+  const fielded = rosterDatasheetSelections({ index, vsRoster: beasts, detachments: new Map() } as unknown as LoadedCatalogue, {
+    catalogueId: 'bs-host',
+    detachmentIds: [],
+    picks: [{ entryId: 'vs:host.beast', vs: { models: { 'host.beast.beast': 1 }, options: {} } }],
+  })
+
+  it('keeps its place in the list with no catalogue tree', () =>
+    expect(fielded.unitSelections.map((unit) => [unit.pickIndex, unit.selectionIndex])).toEqual([[0, undefined]]))
 })

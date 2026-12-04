@@ -11,7 +11,7 @@ import { flooredPicks } from '../../src/core/printedDefaults'
 import { currentRosterIds, fieldedRosterIds } from '../../src/core/retiredCatalogueIds'
 import type { RosterPick } from '../../src/core/roster'
 import type { FormatRuleId } from '../../src/core/battle'
-import { deployedRosterIds, productionRosterSnapshotSchema } from './productionRosters'
+import { deployedRosterIds, productionRosterSnapshotSchema, u64 } from './productionRosters'
 import { legacyIds, vsRosterOf } from './vsDataRosters'
 
 /** A list as Praetorium keeps it: a saved roster, or one fielded into a battle or a sealed event. */
@@ -94,23 +94,23 @@ export async function savedLists(file: string): Promise<SavedList[]> {
           picks: JSON.parse(row.picks as string) as RosterPick[],
           waivedRules: JSON.parse((row.waivedRules as string | null) ?? '[]') as FormatRuleId[],
           optionalRules: JSON.parse((row.optionalRules as string | null) ?? '[]') as never[],
-          borrowedDetachmentId: null,
+          borrowedDetachmentId: (row.borrowedDetachmentId as string | null | undefined) ?? null,
           printedDefaults: row.printedDefaults === true,
           baseRosterId: null,
           source: 'praetorium' as const,
-          createdAt: Number(row.createdAt),
-          updatedAt: Number(row.updatedAt),
+          createdAt: u64(row.createdAt),
+          updatedAt: u64(row.updatedAt),
         }
         lists.push({ kind: 'roster', ...deployedRosterIds(stored) })
       }
       if (entry.product === 'commands') {
         const body = JSON.parse(row.body as string) as { kind?: string; roster?: { built?: Record<string, unknown> } }
         if (body.kind === 'attach-roster' && body.roster?.built?.catalogueId)
-          fielded('battle', `${row.battleId as string}/${row.seq as number}`, body.roster.built, Number(row.at))
+          fielded('battle', `${row.battleId as string}/${row.seq as number}`, body.roster.built, u64(row.at))
       }
       if (entry.product === 'sealedEventEntries' && row.rosterSnapshot) {
         const snapshot = JSON.parse(row.rosterSnapshot as string) as { built?: Record<string, unknown> }
-        if (snapshot.built?.catalogueId) fielded('sealed', row.key as string, snapshot.built, Number(row.submittedAt ?? row.joinedAt))
+        if (snapshot.built?.catalogueId) fielded('sealed', row.key as string, snapshot.built, u64(row.submittedAt ?? row.joinedAt))
       }
     }
   }
@@ -143,7 +143,7 @@ export async function savedLoadouts(file: string): Promise<SavedLoadout[]> {
     if (entry.product !== 'unitLoadouts') continue
     for (const row of entry.rows ?? []) {
       const picks = [JSON.parse(row.pick as string) as RosterPick, ...(JSON.parse((row.joined as string | null) ?? '[]') as RosterPick[])]
-      const read = currentRosterIds({ catalogueId: row.catalogueId as string, detachmentIds: [], picks, updatedAt: Number(row.createdAt) })
+      const read = currentRosterIds({ catalogueId: row.catalogueId as string, detachmentIds: [], picks, updatedAt: u64(row.createdAt) })
       loadouts.push({ id: row.id as string, catalogueId: read.catalogueId, picks: [...read.picks] })
     }
   }

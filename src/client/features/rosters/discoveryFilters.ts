@@ -3,7 +3,7 @@ import type { TrendingFilters } from '../../../core/rosterTrending'
 import type { DiscoverCountsFilter } from '../../../core/discoverCounts'
 import type { TournamentDiscoveryFilter } from '../../../core/tournamentDiscovery'
 import { facetActive, facetMatches } from '../../../core/listFilter'
-import { currentCatalogueFamilyId } from '../../../core/retiredCatalogueIds'
+import { editionFamilyId } from '../../../core/catalogueEdition'
 import { rulesVersionStatus } from '../../../core/rosterDiscoveryScope'
 import type { factionIndexQuery, QueryData } from '../../queries'
 import { facetsOf, periodSearch } from '../../searchParams'
@@ -16,7 +16,7 @@ type IndexedFactions = NonNullable<QueryData<typeof factionIndexQuery>>['faction
 export const DISCOVER_SOURCES = [
   { value: 'community', label: 'Community' },
   { value: 'played', label: 'Battle' },
-  { value: 'tournament', label: 'Tournament top four' },
+  { value: 'tournament', label: 'Tournament lists' },
 ] as const
 
 export function discoverSources(search: DiscoverSearch) {
@@ -49,7 +49,7 @@ export function discoveryFilter(search: RosterDiscoverySearch, factions: Indexed
   const { faction, detachment, rules, size, disposition, legality, points, unit, owner } = facetsOf(search, DISCOVERY_FACETS)
   const familyOf = (slug: string) => {
     const named = factions.find((entry) => entry.slug === slug)
-    return named ? [currentCatalogueFamilyId(named.id)] : []
+    return named ? [editionFamilyId(named.id)] : []
   }
   const family = faction && { in: faction.in.flatMap(familyOf), out: faction.out.flatMap(familyOf) }
   return {
@@ -70,7 +70,7 @@ export function discoveryFilter(search: RosterDiscoverySearch, factions: Indexed
 export const chosenFactionsOf = (filter: RosterDiscoveryFilter, factions: IndexedFactions) => {
   const families = new Set(filter.faction?.in ?? [])
   return factions.filter(
-    (faction) => families.has(currentCatalogueFamilyId(faction.id)) && facetMatches(filter.rules, [rulesVersionStatus(faction) ?? '']),
+    (faction) => families.has(editionFamilyId(faction.id)) && facetMatches(filter.rules, [rulesVersionStatus(faction) ?? '']),
   )
 }
 

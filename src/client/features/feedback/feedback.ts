@@ -1,30 +1,4 @@
-import { SurveyEventName, SurveyEventProperties } from 'posthog-js'
-import { IMPORT_REPORT_MAX_LENGTH, type FeedbackKind } from '../../../contracts/feedback'
-
-/** The launched API survey “App feedback” in PostHog, which keeps automatic import reports; question ids key its stored responses. */
-export const FEEDBACK_SURVEY = {
-  id: '01a14042-306c-0000-f070-c4fc0aadccf2',
-  name: 'App feedback',
-  questions: {
-    kind: { id: '38c2962f-d6ad-4daf-95b9-1a7b540d24ed', question: 'What kind of feedback?' },
-    message: { id: '1e9261de-1a9e-4465-b2a6-cc43acd873f4', question: 'Message' },
-  },
-} as const
-
-export function feedbackSurveyEvent({ kind, message }: { kind: FeedbackKind; message: string }) {
-  const answers = { kind, message: message.trim() }
-  const questions = Object.entries(FEEDBACK_SURVEY.questions) as [keyof typeof answers, { id: string; question: string }][]
-  return {
-    event: SurveyEventName.SENT,
-    properties: {
-      [SurveyEventProperties.SURVEY_ID]: FEEDBACK_SURVEY.id,
-      [SurveyEventProperties.SURVEY_NAME]: FEEDBACK_SURVEY.name,
-      [SurveyEventProperties.SURVEY_COMPLETED]: true,
-      [SurveyEventProperties.SURVEY_QUESTIONS]: questions.map(([key, { id, question }]) => ({ id, question, response: answers[key] })),
-      ...Object.fromEntries(questions.map(([key, { id }]) => [`${SurveyEventProperties.SURVEY_RESPONSE}_${id}`, answers[key]])),
-    },
-  }
-}
+import { IMPORT_REPORT_MAX_LENGTH } from '../../../contracts/feedback'
 
 const IMPORT_FAILURES = {
   request: 'roster import failed (the request did not complete)',
@@ -32,8 +6,14 @@ const IMPORT_FAILURES = {
   review_required: 'roster import needed review',
 } as const
 const INPUT_KINDS = { text: 'pasted text', 'exchange-code': 'exchange code', 'newrecruit-link': 'a New Recruit share link' } as const
+// An importer echoes unread lines into names and reasons, so the details are bounded to leave room for the input itself.
+const DETAIL_LENGTH = 300
+const DETAIL_LINES = 50
+/** The first `end` characters, one fewer where `end` would split an emoji's surrogate pair, which PostHog refuses as JSON. */
+const cut = (text: string, end: number) => text.slice(0, /[\uD800-\uDBFF]/.test(text[end - 1] ?? '') ? end - 1 : end)
+const clip = (text: string) => (text.length > DETAIL_LENGTH ? `${cut(text, DETAIL_LENGTH - 1)}…` : text)
 
-/** A feedback response the import files by itself, carrying the exact input so the failure can be reproduced. */
+/** The report an import emails the administrators by itself, carrying the exact input so the failure can be reproduced. */
 export function importFailureReport({
   reason,
   inputKind,
@@ -53,14 +33,45 @@ export function importFailureReport({
     `Automatic report: ${IMPORT_FAILURES[reason]} from ${INPUT_KINDS[inputKind]}.`,
     ...(olderData ? [`Exported from app data v${olderData.exported}; Praetorium reads v${olderData.current}.`] : []),
     `Unmatched: ${unknown.length}. Units with unplaced choices: ${unplaced.length}.`,
-    ...unknown.map(({ name, reason: why }) => `- Could not match ${name}: ${why}`),
-    ...unplaced.flatMap(({ unit, choices }) => choices.map(({ name, reason: why }) => `- ${unit}: could not place ${name}: ${why}`)),
+    ...detailLines([
+      ...unknown.map(({ name, reason: why }) => `- Could not match ${clip(name)}: ${clip(why)}`),
+      ...unplaced.flatMap(({ unit, choices }) =>
+        choices.map(({ name, reason: why }) => `- ${clip(unit)}: could not place ${clip(name)}: ${clip(why)}`),
+      ),
+    ]),
     '',
     'Input:',
     '',
   ].join('\n')
-  const room = Math.max(0, IMPORT_REPORT_MAX_LENGTH - header.length)
-  const message = header + (input.length > room ? `${input.slice(0, room)}\n[truncated ${input.length - room} characters]` : input)
-  const { event, properties } = feedbackSurveyEvent({ kind: 'Problem', message })
-  return { event, properties: { ...properties, automatic: true, source: 'import_failure' }, message }
+  const report = header + input
+  if (report.length <= IMPORT_REPORT_MAX_LENGTH) return report
+  // The count left out has no more digits than the whole report's length, so the marker always fits.
+  const kept = IMPORT_REPORT_MAX_LENGTH - `\n[truncated ${report.length} characters]`.length
+  const shown = cut(report, kept)
+  return `${shown}\n[truncated ${report.length - shown.length} characters]`
+}
+
+const detailLines = (lines: string[]) =>
+  lines.length > DETAIL_LINES ? [...lines.slice(0, DETAIL_LINES), `- and ${lines.length - DETAIL_LINES} more`] : lines
+
+/** What a report could not match or place, at most as many as the server takes, which groups repeats of one gap into one issue. */
+export function importReportEntries({ unknown, unplaced }: Pick<Parameters<typeof importFailureReport>[0], 'unknown' | 'unplaced'>) {
+  const entries = [
+    ...unknown.map(({ name }) => name),
+    ...unplaced.flatMap(({ unit, choices }) => choices.map(({ name }) => `${unit}: ${name}`)),
+  ]
+  // Without roster positions, which the importer adds as " (entry 3)" only to a repeated unit name, or in "Attached to
+  // entry 3", and sorted before the cap, so the same gap keeps the same entries, and the same issue, wherever its units sit.
+  const gaps = entries
+    .map((entry) =>
+      cut(
+        entry
+          .replace(/ \(entry \d+\)/g, '')
+          .replace(/\bentry \d+\b/g, 'entry')
+          .trim(),
+        DETAIL_LENGTH,
+      ),
+    )
+    .filter(Boolean)
+  return [...new Set(gaps)].sort().slice(0, 100)
 }

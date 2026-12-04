@@ -5,7 +5,7 @@ import { vsDetachmentRules } from './catalogue'
 import { DATACARDS_ATTRIBUTION, descriptionKey } from './datacards'
 import type { LoadedCatalogue } from './catalogueIndex'
 import { type LoadedRules, rulesFaction } from './rules'
-import { detachmentNamed } from './factionReferences'
+import { detachmentDispositions, detachmentNamed } from './factionReferences'
 import { vsMfmDetachment } from './vsDataPoints'
 import {
   enhancementKey,
@@ -26,7 +26,7 @@ export function detachmentReference(loaded: LoadedCatalogue, rules: LoadedRules,
   if (!option) return null
   const rulesId = rulesFaction(rules, routeSlug(faction.name))
   const detail = detachmentNamed(rules.detachmentDetails.get(rulesId), option.name)
-  const mfm = mfmDetachmentFor(loaded, catalogueId, option.name)
+  const mfm = mfmDetachmentFor(loaded, catalogueId, option)
   const attribution = factionContentOf(loaded, faction.name)?.attribution
   const cardEnhancements = detail?.enhancements ?? []
   const cardUpgrades = detail?.upgrades ?? []
@@ -103,9 +103,7 @@ export function detachmentReference(loaded: LoadedCatalogue, rules: LoadedRules,
     name: option.name,
     ...(vsDataId ? { vsDataId } : {}),
     points: vsMfmDetachment(loaded.vsPoints, option.id)?.dp ?? null,
-    dispositions: (detail?.dispositions ?? (option.disposition ? [option.disposition] : [])).map(
-      (disposition) => rules.dispositions?.get(disposition) ?? disposition,
-    ),
+    dispositions: detachmentDispositions(loaded, detail, option).map((disposition) => rules.dispositions?.get(disposition) ?? disposition),
     // An alert for a rule suggests when the rule's VS Data record says it acts, else when its card's words do.
     rules: detachmentRuleCards.map((rule) => {
       const vs = vsRules?.find((candidate) => (rule.vsDataId ? rule.vsDataId === candidate.id : sameRuleName(rule.name, candidate.name)))

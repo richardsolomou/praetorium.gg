@@ -12,6 +12,19 @@ export function variantName(stem: string, taken: readonly string[]) {
   }
 }
 
+/**
+ * Whether a list of a group, in the group's order, carries the player's own name rather than the one it was made with; the
+ * base's name is the group's, so the base is never renamed.
+ */
+export const renamedVariant = (group: readonly { name: string; automaticName?: boolean | null }[], index: number) =>
+  index > 0 &&
+  !group[index]!.automaticName &&
+  group[index]!.name !==
+    variantName(
+      group[0]!.name,
+      group.slice(0, index).map((member) => member.name),
+    )
+
 /** A variant group in the order it is offered: its base, then every other list in the order it was made. */
 export function orderVariantGroup<T extends { id: string; createdAt: number | bigint }>(members: readonly T[], baseId: string) {
   return members.toSorted(

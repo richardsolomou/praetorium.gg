@@ -1,6 +1,9 @@
 import { vsDataDefinitions } from './vsDataConstruction'
 
-/** A small book: a squad whose sergeant and troopers swap rifles, a Character, a band of two freely counted models. */
+/**
+ * A small book: a squad whose sergeant and troopers swap rifles, a Character, a band of two freely counted models, and a
+ * tank whose sponsons come as one pair of flamers.
+ */
 const record = (name: string, data: Record<string, unknown>) => ({ name, data: { formatVersion: 2, ...data } })
 export const definitions = vsDataDefinitions({
   release: 'test',
@@ -33,6 +36,7 @@ export const definitions = vsDataDefinitions({
         ],
       }),
       'host.captain': record('Captain', { faction: 'host', keywords: ['INFANTRY', 'CHARACTER'], sizes: [1] }),
+      'host.primarch': record('Primarch', { faction: 'host', keywords: ['MONSTER', 'CHARACTER'], sizes: [1] }),
       // Two caps of one sword that share the rifle's swap, as a Space Marines Captain's do.
       'host.knight': record('Knight', {
         faction: 'host',
@@ -53,6 +57,7 @@ export const definitions = vsDataDefinitions({
       }),
       'titans.walker': record('Walker', { faction: 'titans', keywords: ['TITANIC'], sizes: [1] }),
       'host.band': record('Band', { faction: 'host', keywords: [], sizes: [4], defaultModels: { 'host.band.archer': 4 } }),
+      'host.tank': record('Tank', { faction: 'host', keywords: ['VEHICLE'], sizes: [1] }),
     },
     model: {
       'host.squad.sergeant': record('Sergeant', { unit: 'host.squad', min: 1, max: 1, wargear: { 'host.rifle': 1 } }),
@@ -69,6 +74,13 @@ export const definitions = vsDataDefinitions({
         },
       }),
       'host.captain.captain': record('Captain', { unit: 'host.captain', min: 1, max: 1, wargear: { 'host.rifle': 1 } }),
+      'host.primarch.primarch': record('Primarch', {
+        unit: 'host.primarch',
+        min: 1,
+        max: 1,
+        wargear: { 'host.sword': 1 },
+        warlord: 'required',
+      }),
       'host.knight.knight': record('Knight', {
         unit: 'host.knight',
         min: 1,
@@ -96,6 +108,7 @@ export const definitions = vsDataDefinitions({
       'titans.walker.walker': record('Walker', { unit: 'titans.walker', min: 1, max: 1, wargear: {} }),
       'host.band.archer': record('Archer', { unit: 'host.band', min: 0, max: 4, wargear: {} }),
       'host.band.spear': record('Spear', { unit: 'host.band', min: 0, max: 4, wargear: {} }),
+      'host.tank.tank': record('Tank', { unit: 'host.tank', min: 1, max: 1, wargear: { 'host.cannon': 1 } }),
     },
     'roster-option': {
       'host.veterans.sergeant-pistol': record('Sergeant pistol', {
@@ -164,6 +177,23 @@ export const definitions = vsDataDefinitions({
         choices: ['host.cannon'],
         caps: [{ choices: ['host.cannon'], max: 1 }],
       }),
+      'host.tank.hull': record('Tank hull', {
+        unit: 'host.tank',
+        carrier: 'host.tank.tank',
+        per: 'carrier',
+        choose: { min: 0, max: 1 },
+        replaces: { 'host.cannon': 1 },
+        choices: ['host.flamer'],
+        slotLabel: 'Hull weapon',
+      }),
+      'host.tank.sponsons': record('Tank sponsons', {
+        unit: 'host.tank',
+        carrier: 'host.tank.tank',
+        per: 'carrier',
+        choose: { min: 0, max: 1 },
+        choices: ['host.flamers'],
+        slotLabel: 'Sponsons',
+      }),
     },
     wargear: {
       'host.fleshborer': record('Fleshborer', {}),
@@ -175,6 +205,8 @@ export const definitions = vsDataDefinitions({
       'host.cannon': record('Cannon', {}),
       'host.orb': record('Orb', {}),
       'host.amulet': record('Amulet', {}),
+      'host.flamer': record('Flamer', {}),
+      'host.flamers': record('2× Flamer', { includes: { 'host.flamer': 2 } }),
     },
   },
 })

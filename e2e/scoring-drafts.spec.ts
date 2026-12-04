@@ -1,10 +1,12 @@
 import { expect, test } from './test'
 import { advance, seededRoster, desktopContext, PHONE, setupBattle, signUp, uniqueName } from './account'
 import { screenshot } from './screenshots'
+import { listen } from './realtime'
 
 test('both phones press the same scoring prompt, and the presses survive leaving the battle', async ({ page, browser }) => {
   test.setTimeout(180_000)
   const opponent = await (await browser.newContext(desktopContext)).newPage()
+  const socket = listen(opponent)
   await signUp(opponent, uniqueName('Draft opponent'))
   const theirs = await seededRoster(opponent, { faction: 'Necrons', detachment: 'Awakened Dynasty', name: 'Watching army' })
   await signUp(page, uniqueName('Draft host'))
@@ -29,6 +31,7 @@ test('both phones press the same scoring prompt, and the presses survive leaving
   await first.click()
   await expect(total(scoring)).toHaveAccessibleName(`Scoring ${scored} VP`)
   await expect(payout(watching, 0)).toHaveAttribute('aria-pressed', 'true')
+  expect(socket.heard(/^battle:/).flatMap(({ data }) => data.changes as string[])).toContain('drafts')
   await expect(total(watching)).toHaveAccessibleName(`Scoring ${scored} VP`)
 
   // Every card can be answered as not scored, whatever its payouts look like.

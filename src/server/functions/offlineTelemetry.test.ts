@@ -1,6 +1,9 @@
 import { beforeEach, expect, it, vi } from 'vitest'
 import { saveRosterSchema } from '../../contracts/schemas'
 import { syncRoster } from './offline'
+import { emptyLocalState } from '../../contracts/localState'
+import { RETIRED_RULES_VERSION } from '../../core/catalogueEdition'
+import { SyncEngine } from '../../client/offline/syncEngine'
 
 const mocks = vi.hoisted(() => ({
   capture: vi.fn(),
@@ -27,6 +30,7 @@ vi.mock('../app', () => ({
     },
     catalogueFor: async () => null,
     rulesFor: async () => null,
+    catalogueSnapshot: () => ({ forRequest: async () => ({ catalogue: null, rules: null }) }),
   }),
 }))
 
@@ -129,4 +133,27 @@ it.each([{ owner: 'another-account' }, {}])('rejects unauthorized sync before to
   if (!override.owner) mocks.player.impersonatedBy = 'admin'
   await invoke({ data: { ...input(), ...override } }).catch(() => {})
   expect([mocks.syncRoster.mock.calls, mocks.capture.mock.calls]).toEqual([[], []])
+})
+
+it('keeps an offline edit on a rules version the snapshot no longer holds for review', async () => {
+  const data = input()
+  data.roster.catalogueId = 'retired~cat'
+  let state = emptyLocalState('actor')
+  const engine = new SyncEngine(
+    { read: async () => state, change: async (update) => (state = update(state)) },
+    async () => (await invoke({ data })) as { outcome: 'refused'; message: string },
+    () => {},
+  )
+  await engine.enqueue({
+    id: data.operationId,
+    kind: 'saveRoster',
+    resource: 'roster:private-roster',
+    input: {},
+    createdAt: 1,
+    status: 'pending',
+  })
+  await engine.sync()
+  expect(state.operations.map(({ status, message }) => ({ status, message }))).toEqual([
+    { status: 'refused', message: RETIRED_RULES_VERSION },
+  ])
 })

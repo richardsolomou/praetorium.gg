@@ -157,7 +157,8 @@ test('a detachment rule marks the weapon abilities it grants', async ({ page }) 
   const assault = loadout.getByRole('button', { name: 'Assault', exact: true }).first()
   await expect(assault).toHaveClass(/text-info/)
   await assault.hover()
-  await expect(page.getByRole('tooltip')).toContainText('Added by Starshatter Arsenal')
+  // VS Data credits the Detachment rule that grants it, Relentless Onslaught, rather than the Detachment.
+  await expect(page.getByRole('tooltip')).toContainText('Added by Relentless Onslaught')
   await page.mouse.move(0, 0)
   await page.setViewportSize(PHONE)
   await expect(assault).toBeVisible()
@@ -263,7 +264,7 @@ test('wargear abilities are explained beside their choices', async ({ page }) =>
   await loadout.getByRole('button', { name: 'More Particle beamer' }).click()
   await loadout.getByRole('button', { name: 'More Particle beamer' }).click()
   await expect(loadout.getByLabel('Particle beamer count')).toHaveText('2')
-  await expect(loadout.getByLabel('Twin gauss blaster count')).toHaveText('1')
+  await expect(loadout.getByLabel('Twin gauss blaster count')).toHaveText('1 of 3')
   await expect(loadout.getByLabel('Twin tesla carbine count')).toHaveText('0')
 
   await expect(loadout.getByLabel('Shieldvanes count')).toHaveText('0')
@@ -304,9 +305,10 @@ test('an enhancement changes the weapons of the model bearing it', async ({ page
   await screenshot(page, 'destroyer-ankh.png', { fullPage: true })
 
   // A weapon the Overlord could take rather than the one it holds says what it would
-  // do in this list, which is the point of showing it before the choice is made.
+  // do in this list, which is the point of showing it before the choice is made: the
+  // ankh makes it DESTROYER CULT, which Cold Fervour gives +2 Strength.
   await expect(loadout.getByText('Staff of light')).not.toHaveCount(0)
-  await expect(page.getByRole('button', { name: /S 7, modified from 5 by Destroyer Ankh/ }).first()).toBeVisible()
+  await expect(page.getByRole('button', { name: /S 7, modified from 5 by Cold Fervour/ }).first()).toBeVisible()
 
   // Cursed Legion does not modify Immortals without an eligible leader.
   await page.getByLabel('Add a unit').fill('Immortals')
@@ -321,7 +323,7 @@ test('an enhancement changes the weapons of the model bearing it', async ({ page
   await page.locator('[data-unit="Immortals"]').getByRole('button', { name: 'Immortals', exact: true }).click()
   const gauss = loadout.getByRole('listitem', { name: 'Gauss blaster', exact: true })
   await expect(gauss.getByText('5', { exact: true }).first()).toBeVisible()
-  await expect(page.getByRole('button', { name: /modified from 5 by Cursed Legion/ })).toHaveCount(0)
+  await expect(page.getByRole('button', { name: /modified from 5 by (Cursed Legion|Cold Fervour)/ })).toHaveCount(0)
 
   // Attached, the two are one unit: the ankh moves the models it has joined, and
   // leaves their weapons alone.
@@ -429,9 +431,9 @@ test('a weapon both sources name is drawn once', async ({ page }) => {
   const loadout = page.locator('aside[aria-label="Loadout"]')
   const staff = loadout.getByRole('listitem', { name: 'Staff of light', exact: true })
   await expect(staff).toHaveCount(1)
-  // One weapon with two profiles: one to shoot with, one to fight with, each read at
+  // One weapon with two profiles under its one name: one to shoot with, one to fight with, each read at
   // the profile so the fighting one has no range or ballistic skill.
-  await expect(staff.getByRole('heading', { name: 'Staff of light', exact: true })).toHaveCount(2)
+  await expect(staff.getByText('Range', { exact: true })).toHaveCount(2)
   await expect(loadout.getByRole('heading', { name: /Staff of light \(/ })).toHaveCount(0)
   await expect(staff.getByText('Melee"')).toHaveCount(0)
   await expect(staff.getByText('WS', { exact: true })).toHaveCount(1)
@@ -452,16 +454,16 @@ test('a squad keeps the weapons it was given while a specialist is armed', async
   await expect(loadout.getByLabel('Sternguard Veteran Squad models')).toHaveText('10')
   // The sergeant carries his own weapons, so every count here is the squad's.
   const veterans = loadout.locator('section').filter({ has: page.getByLabel('Sternguard Veteran models', { exact: true }) })
-  await expect(veterans.getByLabel('Artificer Firearm count')).toHaveText('9')
+  await expect(veterans.getByLabel('Artificer Firearm count')).toHaveText('9 of 9')
 
   await veterans.getByRole('button', { name: 'More Pyrecannon' }).click()
   await expect(veterans.getByLabel('Pyrecannon count')).toHaveText('1')
-  await expect(veterans.getByLabel('Artificer Firearm count')).toHaveText('8')
+  await expect(veterans.getByLabel('Artificer Firearm count')).toHaveText('8 of 9')
   await expect(page.locator('[data-roster-builder]')).toHaveAttribute('data-saving', 'false')
 
   await veterans.getByRole('button', { name: 'More Heavy Bolter' }).click()
   await expect(veterans.getByLabel('Heavy Bolter count')).toHaveText('1')
-  await expect(veterans.getByLabel('Artificer Firearm count')).toHaveText('7')
+  await expect(veterans.getByLabel('Artificer Firearm count')).toHaveText('7 of 9')
   await expect(veterans.getByLabel('Pyrecannon count')).toHaveText('1')
   await expect(page.locator('[data-roster-builder]')).toHaveAttribute('data-saving', 'false')
   await expect(page.locator('[data-unit="Sternguard Veteran Squad"]')).toContainText('Pyrecannon')
@@ -470,7 +472,7 @@ test('a squad keeps the weapons it was given while a specialist is armed', async
   // Putting the pyrecannon down hands its body back rather than shrinking the squad.
   await veterans.getByRole('button', { name: 'Fewer Pyrecannon' }).click()
   await expect(veterans.getByLabel('Pyrecannon count')).toHaveText('0')
-  await expect(veterans.getByLabel('Artificer Firearm count')).toHaveText('8')
+  await expect(veterans.getByLabel('Artificer Firearm count')).toHaveText('8 of 9')
   await expect(veterans.getByLabel('Sternguard Veteran models')).toHaveText('9')
   await expect(loadout.getByLabel('Sternguard Veteran Squad models')).toHaveText('10')
 })

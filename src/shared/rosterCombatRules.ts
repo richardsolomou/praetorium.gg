@@ -2,29 +2,43 @@ import { attachmentErrors } from '../core/attach'
 import { uniqueBy } from '../core/collections'
 import { attachedUnit, attachmentHost } from '../core/attachedUnits'
 import { hasTextTokens } from '../core/sourceText'
-import type { TextFacts, TextFactsByKey } from '../core/textFacts'
-import { vsRecordFactsOf } from './vsDataLegality'
+import { readText, type TextFacts, type TextFactsByKey } from '../core/textFacts'
+import { recoveryIn, type CombatRecovery } from '../core/combatRecovery'
+import { heldRecordCombat } from './vsDataEffects'
+import { vsHeldRuleFactsOf, vsRecordFactsOf, vsRuleCombatOf } from './vsDataLegality'
 import { titleCaseAbility } from './catalogueAbilityGrants'
 import { abilityGrantsIn, allowancesIn, combatFactsIn, offeredOptionsOf } from './textFacts'
 import { recordedCombatText } from '../core/combatReading'
-import { type CombatRule, type CombatRuleJudge, combatRuleProjected, judgedCombatRule } from '../core/combatRules'
+import {
+  type CombatRule,
+  type CombatRuleJudge,
+  combatRuleChoices,
+  combatRuleProjected,
+  combatTargetAdmits,
+  judgedCombatRule,
+  woundsRemainingRange,
+} from '../core/combatRules'
 import { allowancesWhile, type BattleChoiceAllowance } from '../core/battleChoices'
 import { datasheetCharacteristicKind, datasheetProfileKind } from '../core/datasheetStructure'
 import { routeSlug } from '../core/slug'
 import type { RosterPick } from '../core/roster'
 import { datasheetIn, datasheetAbilitiesIn, vsDetachmentRules, vsPrintedBearerLines } from './catalogue'
 import { detachmentRulesRead } from './detachmentRulesRead'
-import { combatCarriers, type CombatCarrier } from '../core/combatLoadout'
-import { vsCarriersFiring, vsCarriersOnBearerLines, vsDataFiring } from './vsCarrierProfiles'
+import { combatCarriers, type CombatCarrier, weaponProfiles } from '../core/combatLoadout'
+import { normalizedName, normalizedNameVariants } from '../core/name'
+import { onVsLines, vsCarriersFiring, vsCarriersOnBearerLines, vsCharacteristicGrants, vsDataFiring } from './vsCarrierProfiles'
 import type { Datasheet } from '../contracts/catalogue'
 import type { LoadedCatalogue } from './catalogueIndex'
 import { describeDatasheetAbilities } from './datasheetDescriptions'
 import { detachmentReference } from './detachmentReference'
 import { detachmentCatalogueDetail, detachmentEnhancementNames, sameRuleName } from './catalogueDescriptions'
-import { buildRosterPick, rosterDatasheetContext } from './rosterDatasheetContext'
-import { vsPickKeywords, vsPickModelKeywords } from './vsDataBuild'
+import { buildRosterPick, placedUnits, rosterDatasheetContext } from './rosterDatasheetContext'
+import { vsOwnSelections, vsPickKeywords, vsPickModelKeywords } from './vsDataBuild'
+import { attachmentIndexFor } from './vsBookAttachments'
+import { rosterAttachmentErrors } from './pricing'
 import { type LoadedRules, rulesFaction } from './rules'
 import { selectedDetachmentRules } from './selectedDetachmentRules'
+import { vsSpelledKey, vsWeaponKey } from './wargearSpellings'
 import { keywordIdsBySelection, keywordNames } from '../core/evaluate'
 import { isWeaponProfile, loadoutSheet, namespaceCarriers } from '../core/combatLoadouts'
 import { attachedProfilePrefix } from '../core/combatScenario'
@@ -36,6 +50,8 @@ import { rulesNamed } from './catalogueRules'
  * What projections of one built roster can share: each unit's support abilities by its place in that roster, so share
  * it only between projections of the same `prepared` roster.
  */
+/** A datasheet rule or profile by its ID, on the datasheet `sheet` holding it. */
+type Holder = { id: string; sheet: string }
 type RosterProjectionCache = { supportSources: Map<number, ReturnType<typeof datasheetAbilitiesIn>> }
 
 export const rosterProjectionCache = (): RosterProjectionCache => ({ supportSources: new Map() })
@@ -100,6 +116,53 @@ function battleChoiceAllowancesFor(
 }
 
 /**
+ * A VS pick armed with the weapons its Enhancement gives, held by the model the catalogue gives them to, at the
+ * catalogue's profiles. VS Data's Enhancement records carry no wargear, so its carriers never hold them; a bearer whose
+ * VS Data carrier already holds the weapon, by name since VS Data fires its own line IDs, is not given it twice.
+ */
+export function withEnhancementWeapons(
+  loaded: Pick<LoadedCatalogue, 'index' | 'vsRoster'>,
+  pick: RosterPick,
+  sheet: Datasheet,
+  catalogue: readonly CombatCarrier[],
+  armed: { sheet: Datasheet; carriers: CombatCarrier[] },
+): { sheet: Datasheet; carriers: CombatCarrier[] } {
+  const enhancement = pick.vs?.enhancement
+  if (!enhancement) return armed
+  // The map files an Enhancement under every rules version's option ID; only this catalogue's resolve to a definition.
+  const granted = new Set(
+    Object.entries(loaded.vsRoster?.enhancements ?? {}).flatMap(([key, id]) => {
+      const definition = id === enhancement ? loaded.index.definitions.get(key.slice(key.indexOf('/') + 1)) : undefined
+      return definition ? weaponProfiles(definition, loaded.index).map((profile) => profile.id) : []
+    }),
+  )
+  // The bearer is VS Data's model of the catalogue carrier's name, else the unit's first model.
+  const first = armed.carriers.findIndex((carrier) => !carrier.unitWide)
+  const bearerOf = (model: string) => {
+    const named = armed.carriers.findIndex((carrier) => !carrier.unitWide && normalizedNameVariants(carrier.name).includes(model))
+    return named < 0 ? first : named
+  }
+  // VS Data may spell a weapon it arms the bearer with otherwise, as Thief of Secrets for BSData's The Thief of Secrets.
+  const holds = (at: number, name: string) => {
+    const held = new Set(armed.carriers[at]?.weapons.map((weapon) => vsWeaponKey(weapon.name)))
+    return held.has(vsSpelledKey(name, held))
+  }
+  const given = catalogue.flatMap((carrier) => {
+    const at = bearerOf(normalizedName(carrier.name))
+    return carrier.weapons
+      .filter((weapon) => weapon.profileIds?.some((id) => granted.has(id)) && !holds(at, weapon.name))
+      .map((weapon) => ({ at, weapon }))
+  })
+  if (!given.length) return armed
+  const carriers = armed.carriers.map((carrier, at) => {
+    const borne = given.filter((entry) => entry.at === at).map(({ weapon }) => weapon)
+    return borne.length ? { ...carrier, weapons: [...carrier.weapons, ...borne] } : carrier
+  })
+  const profiles = sheet.profiles.filter((profile) => given.some(({ weapon }) => weapon.profileIds?.includes(profile.id)))
+  return { sheet: loadoutSheet(armed.sheet, [...armed.sheet.profiles.filter(isWeaponProfile), ...profiles], carriers), carriers }
+}
+
+/**
  * A VS pick's datasheet and carriers as the simulator fields them: its catalogue tree follows its VS Data choices only
  * where the options map places them (`vsShellSpreads`), so each carried weapon names the profiles it fires and the
  * datasheet counts each weapon from the carriers VS Data fields.
@@ -116,16 +179,28 @@ function vsFielding(
   const { entryId } = pick
   const printed = vsPrintedBearerLines(loaded, entryId, pick.vs)
   const weapons = (datasheetIn(loaded, catalogueId, entryId)?.profiles ?? []).filter(isWeaponProfile)
-  const firing = vsCarriersFiring(carriers, [...sheet.profiles.filter(isWeaponProfile), ...weapons], catalogue())
+  const catalogueCarriers = catalogue()
+  const firing = vsCarriersFiring(carriers, [...sheet.profiles.filter(isWeaponProfile), ...weapons], catalogueCarriers)
   const fielded = loadoutSheet(sheet, weapons, firing)
   // The weapons VS Data prints stand in for the catalogue's, which a weapon VS Data has none for keeps.
   const vs = vsDataFiring(loaded.vsProfiles, catalogueId, entryId, firing, fielded.profiles.filter(isWeaponProfile))
-  if (vs)
-    return {
-      sheet: loadoutSheet({ ...sheet, profiles: sheet.profiles.filter((profile) => !isWeaponProfile(profile)) }, vs.weapons, vs.carriers),
-      carriers: vsCarriersOnBearerLines(vs.carriers, sheet.profiles, printed),
-    }
-  return { sheet: fielded, carriers: vsCarriersOnBearerLines(firing, sheet.profiles, printed) }
+  const armed = withEnhancementWeapons(
+    loaded,
+    pick,
+    sheet,
+    catalogueCarriers,
+    vs
+      ? {
+          sheet: loadoutSheet(
+            { ...sheet, profiles: sheet.profiles.filter((profile) => !isWeaponProfile(profile)) },
+            vs.weapons,
+            vs.carriers,
+          ),
+          carriers: vsCarriersOnBearerLines(vs.carriers, sheet.profiles, printed),
+        }
+      : { sheet: fielded, carriers: vsCarriersOnBearerLines(firing, sheet.profiles, printed) },
+  )
+  return onVsLines(loaded.vsProfiles, catalogueId, entryId, armed, vsCharacteristicGrants(loaded))
 }
 
 /**
@@ -139,7 +214,7 @@ function withVsKeywords(
   pickIndex: number,
   sheet: Datasheet,
 ): Datasheet {
-  const built = context.unitSelections.find((unit) => unit.pickIndex === pickIndex)?.vs
+  const built = placedUnits(context.unitSelections).find((unit) => unit.pickIndex === pickIndex)?.vs
   const keywords = vsKeywordsAt(loaded, data, context, pickIndex)
   if (!built || !keywords) return sheet
   const { modelKeywords: _catalogue, ...rest } = sheet
@@ -154,7 +229,8 @@ function vsKeywordsAt(
   context: Pick<Projection, 'unitSelections'>,
   pickIndex: number,
 ) {
-  const vsOf = (index: number) => context.unitSelections.find((unit) => unit.pickIndex === index)?.vs
+  const placed = placedUnits(context.unitSelections)
+  const vsOf = (index: number) => placed.find((unit) => unit.pickIndex === index)?.vs
   if (!vsOf(pickIndex)) return null
   // A list's keywords hang on its Detachments and units, never on its points, so the battle size is not read.
   const list = { catalogueId: data.catalogueId, detachmentIds: data.detachmentIds, limit: 0 }
@@ -205,13 +281,14 @@ export function rosterCombatant(
     loaded,
     data.catalogueId,
     selectedPick,
-    datasheetIn(loaded, data.catalogueId, selectedPick.entryId, context),
+    datasheetIn(loaded, data.catalogueId, selectedPick.entryId, { ...context, forCombat: true }),
     selectedUnit?.carriers,
     () => catalogueCarriers(context.unitSelectionIndex),
   )
   const described = describeDatasheetAbilities(loaded, selectedPick.catalogueId ?? data.catalogueId, fielded.sheet, rules)
   if (!described) return null
   const sheet = withVsKeywords(loaded, data, context, data.pickIndex, described)
+  const neighbours = rosterNeighbours(loaded, data, context, sheet)
   const members = [data.pickIndex, ...attachedUnit(data.picks, data.pickIndex)].filter((index) => !data.inactivePicks?.includes(index))
   // `unloaded` marks a member whose datasheet is missing, which no estimate can stand in for; a rule the pairing breaks
   // still leaves every member's datasheet readable.
@@ -220,7 +297,7 @@ export function rosterCombatant(
     .filter((index) => index !== data.pickIndex)
     .flatMap((pickIndex) => {
       const pick = data.picks[pickIndex]!
-      const unit = context.unitSelections.find((candidate) => candidate.pickIndex === pickIndex)
+      const unit = placedUnits(context.unitSelections).find((candidate) => candidate.pickIndex === pickIndex)
       const unavailable = () => {
         projectionErrors.push({
           entryId: pick.entryId,
@@ -234,7 +311,7 @@ export function rosterCombatant(
       const memberContext = {
         ...context,
         unitSelectionIndex: unit.selectionIndex,
-        companions: context.unitSelections
+        companions: placedUnits(context.unitSelections)
           .filter((candidate) => members.includes(candidate.pickIndex) && candidate.pickIndex !== pickIndex)
           .map((candidate) => candidate.selectionIndex),
       }
@@ -242,7 +319,7 @@ export function rosterCombatant(
         loaded,
         data.catalogueId,
         pick,
-        datasheetIn(loaded, data.catalogueId, pick.entryId, memberContext),
+        datasheetIn(loaded, data.catalogueId, pick.entryId, { ...memberContext, forCombat: true }),
         unit.carriers,
         () => catalogueCarriers(unit.selectionIndex),
       )
@@ -255,20 +332,29 @@ export function rosterCombatant(
         {
           pickIndex,
           models: unit.models,
-          selected: { ...selected, profiles: selected.profiles.map((profile) => ({ ...profile, id: `${prefix}${profile.id}` })) },
+          selected: {
+            ...selected,
+            profiles: selected.profiles.map((profile) => ({ ...profile, id: `${prefix}${profile.id}` })),
+            ...(selected.defence ? { defence: selected.defence.map((profile) => ({ ...profile, id: `${prefix}${profile.id}` })) } : {}),
+          },
           carriers: namespaceCarriers(carriers, prefix),
           rules: rosterCombatRules(loaded, rules, { ...data, pickIndex }, memberContext, selected),
         },
       ]
     })
-  const selections = data.picks.map((_, index) => {
-    const unit = context.unitSelections.find((candidate) => candidate.pickIndex === index)
+  // A VS pick as VS Data builds it, with the wargear it carries, as the list's price check reads it; its catalogue tree
+  // holds only the choices a catalogue entry mirrors. Any other pick by its tree.
+  const selections = data.picks.map((pick, index) => {
+    const vs = context.vsUnits[index]
+    const own = vs && vsOwnSelections(loaded, pick.entryId, vs)
+    if (own) return own
+    const unit = placedUnits(context.unitSelections).find((candidate) => candidate.pickIndex === index)
     return unit ? context.selections[unit.selectionIndex] : undefined
   })
   const keywordIds = new Map<string, string[][]>()
   // A unit can take an attachment by a keyword the list gives it, as Bridgehead Strike makes Tempestus Scions Battleline.
   const keywords = data.picks.map((pick, index) => {
-    const unit = context.unitSelections.find((candidate) => candidate.pickIndex === index)
+    const unit = placedUnits(context.unitSelections).find((candidate) => candidate.pickIndex === index)
     if (!unit) return undefined
     const catalogueId = pick.catalogueId ?? data.catalogueId
     const ids = remember(keywordIds, catalogueId, () =>
@@ -276,6 +362,8 @@ export function rosterCombatant(
     )
     return keywordNames(ids[unit.selectionIndex] ?? [], loaded.index)
   })
+  // Each pick's VS Data unit as the list's book names it, which its attachments are matched by (`AttachmentParty.vsUnit`).
+  const unitIdsOf = (picks: readonly { entryId: string }[]) => picks.map((pick) => loaded.vs?.saved.unit(data.catalogueId, pick.entryId))
   const hostIndex = attachmentHost(data.picks, data.pickIndex)
   const hostPick = data.picks[hostIndex]!
   const hostSheet = hostIndex === data.pickIndex ? sheet : companions.find((member) => member.pickIndex === hostIndex)?.selected
@@ -294,12 +382,7 @@ export function rosterCombatant(
         catalogueId: hostPick.catalogueId ?? data.catalogueId,
         attachedTo: hostIndex,
       }
-      const built = buildRosterPick(
-        loaded,
-        data.catalogueId,
-        context.selections.slice(0, context.unitSelections[0]?.selectionIndex ?? 0),
-        candidate,
-      )
+      const built = buildRosterPick(loaded, data.catalogueId, context.detachments, candidate)
       if (!built) return []
       const proposed =
         replaceIndex === undefined
@@ -311,9 +394,15 @@ export function rosterCombatant(
           : selections.map((selection, index) => (index === replaceIndex ? built.selection : selection))
       const groupIds = new Set(proposed.flatMap((pick, index) => (attachmentHost(proposed, index) === hostIndex ? [pick.entryId] : [])))
       if (
-        attachmentErrors(proposed, loaded.index, proposedSelections, keywords, data.detachmentIds).some((error) =>
-          groupIds.has(error.entryId),
-        )
+        attachmentErrors(
+          proposed,
+          attachmentIndexFor(loaded, data.catalogueId),
+          proposedSelections,
+          keywords,
+          data.detachmentIds,
+          [],
+          unitIdsOf(proposed),
+        ).some((error) => groupIds.has(error.entryId))
       )
         return []
       return [
@@ -331,20 +420,17 @@ export function rosterCombatant(
       ? uniqueBy(sheet.attachments, (member) => member.entryId ?? member.name).flatMap((member) => {
           if (!member.entryId) return []
           const candidate = { entryId: member.entryId, catalogueId: hostPick.catalogueId ?? data.catalogueId }
-          const built = buildRosterPick(
-            loaded,
-            data.catalogueId,
-            context.selections.slice(0, context.unitSelections[0]?.selectionIndex ?? 0),
-            candidate,
-          )
+          const built = buildRosterPick(loaded, data.catalogueId, context.detachments, candidate)
           if (
             !built ||
             attachmentErrors(
               [candidate, { ...selectedPick, attachedTo: 0 }],
-              loaded.index,
+              attachmentIndexFor(loaded, data.catalogueId),
               [built.selection, selections[0]],
               [],
               data.detachmentIds,
+              [],
+              unitIdsOf([candidate, selectedPick]),
             ).length
           )
             return []
@@ -358,21 +444,152 @@ export function rosterCombatant(
     : {}
   return {
     selected: sheet,
+    /**
+     * Whether the unit and every unit standing with it are VS picks, whose sheets leave to their rules what those rules
+     * change; a unit the catalogue builds in whole or part prints it on its sheet, as main did.
+     */
+    vsOnly: members.every((index) => placedUnits(context.unitSelections).some((unit) => unit.pickIndex === index && unit.vs)),
     models: selectedUnit!.models,
     /** The size the pick asked for that its rules do not field, when they moved it. */
     refusedModels: selectedUnit!.refusedModels,
     carriers: fielded.carriers ?? catalogueCarriers(context.unitSelectionIndex),
-    rules: rosterCombatRules(loaded, rules, data, context, sheet),
+    rules: rosterCombatRules(loaded, rules, data, context, sheet, neighbours),
+    recovery: rosterRecovery(loaded, sheet, neighbours),
     companions,
     attachmentOptions,
     attachmentReplacements,
     attachmentErrors: [
       ...projectionErrors,
-      ...attachmentErrors(data.picks, loaded.index, selections, keywords, data.detachmentIds).filter((error) =>
-        members.some((index) => data.picks[index]?.entryId === error.entryId),
-      ),
+      // The list's own check, as pricing reads it, with the names, VS Data units and fielded keywords it gives each unit.
+      ...rosterAttachmentErrors(
+        {
+          catalogueId: data.catalogueId,
+          detachmentIds: data.detachmentIds,
+          disposition: null,
+          waivedRules: ['warlord'],
+          limit: 2000,
+          units: data.picks,
+        },
+        loaded,
+      )
+        // The errors about this unit and those standing with it, by their place in the list, as copies of a datasheet differ.
+        .filter((error) => members.includes(error.position))
+        .map(({ position: _position, kind: _kind, ...error }) => error),
     ],
   }
+}
+
+/** A rule that restores this unit's wounds or models between attacks: its own, a character's leading it, or another unit's nearby. */
+export type RosterRecoveryRule = {
+  name: string
+  source: string
+  scope: 'unit' | 'attached' | 'nearby'
+  /** A nearby unit's rule needs that unit in range, so it starts off, as an aura's does in combat. */
+  active: boolean
+  recovery: CombatRecovery[]
+}
+
+/** The unit's recovery rules, and those of its own and its leaders' rules that restore wounds in a way no reader types yet. */
+export type RosterRecovery = { rules: RosterRecoveryRule[]; unread: { name: string; source: string }[] }
+
+function rosterRecovery(
+  loaded: LoadedCatalogue,
+  sheet: Datasheet,
+  { attached, others, unitKeywords }: ReturnType<typeof rosterNeighbours>,
+): RosterRecovery {
+  const scopeOf = (pickIndex: number) => (attached.includes(pickIndex) ? ('attached' as const) : ('nearby' as const))
+  // The unit's own rules, then its leaders', then other units', so a leader's copy of a rule stands ahead of a nearby one's.
+  const holders = [
+    { scope: 'unit' as const, pickIndex: -1, name: sheet.name, abilities: [...sheet.abilities, ...(sheet.enhancements ?? [])] },
+    ...others
+      .flatMap(({ unit, source }) =>
+        source
+          ? [
+              {
+                scope: scopeOf(unit.pickIndex),
+                pickIndex: unit.pickIndex,
+                name: source.name,
+                abilities: [...source.abilities, ...(source.enhancements ?? [])],
+              },
+            ]
+          : [],
+      )
+      .toSorted((left, right) => Number(left.scope === 'nearby') - Number(right.scope === 'nearby')),
+  ]
+  const rules: (RosterRecoveryRule & { pickIndex: number })[] = []
+  const unread: RosterRecovery['unread'] = []
+  for (const holder of holders)
+    for (const ability of holder.abilities) {
+      if (!ability.description) continue
+      const reading = readText(ability.description, loaded.index.textFacts, recoveryIn, (facts) => facts.recovery ?? null)
+      if (!reading) continue
+      const own = holder.scope !== 'nearby'
+      if ('unread' in reading) {
+        if (own) unread.push({ name: ability.name, source: holder.name })
+        continue
+      }
+      // Another unit's heal, as a nearby Technomancer's repair or a Command Barge's Orb, is left out: only its auras, which
+      // add to the unit's own heals, are offered.
+      const recovery = reading.recovery.filter((effect) =>
+        effect.reach.to === 'own' ? own : (own || 'extra' in effect) && combatTargetAdmits(effect.reach.target, unitKeywords),
+      )
+      if (recovery.length)
+        rules.push({ name: ability.name, source: holder.name, pickIndex: holder.pickIndex, scope: holder.scope, active: own, recovery })
+    }
+  // A rule every member holds, as the army's rule, is the unit's alone, and an aura several units bring applies once
+  // (22.01). A once-per-battle heal is a use of each member that brings one.
+  const keyOf = (rule: (typeof rules)[number]) =>
+    JSON.stringify(
+      rule.recovery.some((effect) => 'heals' in effect && effect.oncePerBattle) ? [rule.pickIndex, rule.name] : [rule.name, rule.recovery],
+    )
+  const sameRule = (rule: (typeof rules)[number]) => rules.filter((other) => other.scope !== 'nearby' && keyOf(other) === keyOf(rule))
+  // A rule one member of an attached unit brings lasts only while that member stands.
+  const alone = (rule: (typeof rules)[number]) => attached.length > 0 && rule.scope !== 'nearby' && sameRule(rule).length === 1
+  return {
+    rules: uniqueBy(rules, keyOf).map((kept) => {
+      const { pickIndex: _pickIndex, ...rule } = kept
+      if (!alone(kept)) return rule
+      return { ...rule, recovery: rule.recovery.map((effect) => ('heals' in effect ? { ...effect, source: rule.source } : effect)) }
+    }),
+    unread: uniqueBy(unread, (rule) => rule.name),
+  }
+}
+
+/** The other units of the roster, by their support abilities, which of them stand in this unit, and the keywords of all it holds. */
+function rosterNeighbours(
+  loaded: LoadedCatalogue,
+  data: Parameters<typeof rosterDatasheetContext>[1] & { inactivePicks?: number[] },
+  context: Projection,
+  sheet: Datasheet,
+) {
+  const attached = attachedUnit(data.picks, data.pickIndex!).filter((index) => !data.inactivePicks?.includes(index))
+  const fielded = placedUnits(context.unitSelections)
+  // A unit every member of which is a VS pick reads as VS Data fields it; one with a pick the catalogue builds reads as
+  // the catalogue does, whole, as its sheets do (`vsOnlyAt`).
+  const vsOnly = (pickIndex: number) =>
+    [pickIndex, ...attachedUnit(data.picks, pickIndex)].every((index) => fielded.some((unit) => unit.pickIndex === index && unit.vs))
+  const others = fielded.flatMap((unit) => {
+    if (unit.pickIndex === data.pickIndex || data.inactivePicks?.includes(unit.pickIndex)) return []
+    const pick = data.picks[unit.pickIndex]!
+    const vs = vsOnly(unit.pickIndex)
+    const source = remember(context.supportSources, unit.selectionIndex, () =>
+      datasheetAbilitiesIn(loaded, pick.catalogueId ?? data.catalogueId, pick.entryId, {
+        selections: context.selections,
+        unitSelectionIndex: unit.selectionIndex,
+        ...(vs ? { vsAtSelection: context.vsAtSelection, vsRoster: context.vsRoster } : {}),
+      }),
+    )
+    // A VS pick's keywords are VS Data's, as its own sheet's are.
+    const keywords = vsKeywordsAt(loaded, data, context, unit.pickIndex)
+    return [{ unit, vs, source: source && keywords ? { ...source, keywords } : source }]
+  })
+  const unitKeywords = [
+    ...new Set([
+      ...sheet.keywords,
+      ...others.flatMap(({ unit, source }) => (attached.includes(unit.pickIndex) ? (source?.keywords ?? []) : [])),
+    ]),
+  ]
+  return { attached, others, unitKeywords }
 }
 
 function rosterCombatRules(
@@ -381,38 +598,34 @@ function rosterCombatRules(
   data: Parameters<typeof rosterDatasheetContext>[1] & { inactivePicks?: number[] },
   context: Projection,
   sheet: Datasheet,
+  neighbours = rosterNeighbours(loaded, data, context, sheet),
 ) {
   const selectedPick = data.picks[data.pickIndex!]!
   const modelProfiles = sheet.profiles.filter((profile) => datasheetProfileKind(profile.type) === 'unit')
   const candidates: CombatRule[] = []
-  const attached = attachedUnit(data.picks, data.pickIndex!)
-  const others = context.unitSelections.flatMap((unit) => {
-    if (unit.pickIndex === data.pickIndex || data.inactivePicks?.includes(unit.pickIndex)) return []
-    const pick = data.picks[unit.pickIndex]!
-    const source = remember(context.supportSources, unit.selectionIndex, () =>
-      datasheetAbilitiesIn(loaded, pick.catalogueId ?? data.catalogueId, pick.entryId, {
-        selections: context.selections,
-        unitSelectionIndex: unit.selectionIndex,
-      }),
-    )
-    // A VS pick's keywords are VS Data's, as its own sheet's are.
-    const keywords = vsKeywordsAt(loaded, data, context, unit.pickIndex)
-    return [{ unit, source: source && keywords ? { ...source, keywords } : source }]
-  })
-  const unitKeywords = [
-    ...new Set([
-      ...sheet.keywords,
-      ...others.flatMap(({ unit, source }) => (attached.includes(unit.pickIndex) ? (source?.keywords ?? []) : [])),
-    ]),
-  ]
+  const { attached, others, unitKeywords } = neighbours
   const supportKeywords = [sheet.keywords]
   const models = context.unitSelections.find((unit) => unit.pickIndex === data.pickIndex)?.models
-  const recordedCombat = (description: string, holder?: string) => combatFactsIn(description, loaded.index.textFacts, holder)
+  /**
+   * A rule's combat by its own VS Data record, by the ID of the rule or profile `holder` on its datasheet
+   * (`heldRecordCombat`). A record stating no combat block, as an Enhancement's conditional save, is no word that the
+   * rule takes no part, so the simulator keeps listing it as not calculated.
+   */
+  const recordedCombat = (description: string, holder?: Holder) =>
+    heldRecordCombat(
+      holder && vsHeldRuleFactsOf(loaded, holder.id, holder.sheet),
+      combatFactsIn(description, loaded.index.textFacts, holder?.id),
+    )
   /**
    * `holder` is the datasheet rule or profile the description is, which identical words on another datasheet may not read
    * alike; `vsFacts` are the facts of a VS Data ability the catalogue prints no text for, read in place of its words.
    */
-  const add = (rule: CombatRule, judge: Pick<CombatRuleJudge, 'origin' | 'attached'>, holder?: string, vsFacts?: TextFacts) => {
+  const add = (
+    rule: CombatRule,
+    judge: Pick<CombatRuleJudge, 'origin' | 'attached'> & { keywords?: readonly string[] },
+    holder?: Holder,
+    vsFacts?: TextFacts,
+  ) => {
     const placed: CombatRule = {
       ...rule,
       appliedDefences: (['save', 'invulnerable-save', 'toughness'] as const).filter(
@@ -426,7 +639,7 @@ function rosterCombatRules(
       ...(sheet.modelKeywords?.length ? { partialKeywords: sheet.modelKeywords.flatMap((group) => group.keywords) } : {}),
     }
     // Every unit's keywords are known only once the roster is read; `supportKeywords` fills as it is.
-    const placement: CombatRuleJudge = { ...judge, keywords: sheet.keywords, unitKeywords, supportKeywords }
+    const placement: CombatRuleJudge = { ...judge, keywords: judge.keywords ?? sheet.keywords, unitKeywords, supportKeywords }
     const recorded = vsFacts ? vsFacts.combat : recordedCombat(rule.description, holder)
     // A token or VS Data ability without combat facts does something unknown, which the simulator lists as not calculated.
     if (recorded === undefined && (vsFacts || hasTextTokens(rule.description))) {
@@ -434,7 +647,7 @@ function rosterCombatRules(
       return
     }
     const judged = judgedCombatRule(placed, placement, recorded === undefined ? undefined : recordedCombatText(recorded))
-    if (judged) candidates.push(judged)
+    if (judged) candidates.push(namedForItsRange(judged))
   }
   for (const ability of [...sheet.abilities, ...(sheet.enhancements ?? [])]) {
     // A VS pick's carriers hold the abilities their wargear brings by this id, so an effect only its bearer gains reaches them alone.
@@ -463,25 +676,33 @@ function rosterCombatRules(
           ),
       },
       { origin: 'own', attached: selectedPick.attachedTo !== undefined },
-      ability.id,
+      { id: ability.id, sheet: selectedPick.entryId },
       vsFacts,
     )
   }
-  for (const { unit, source } of others) {
+  for (const { unit, vs, source } of others) {
     if (source) supportKeywords.push(source.keywords)
+    const leads = attached.includes(unit.pickIndex)
     for (const ability of [...(source?.abilities ?? []), ...(source?.enhancements ?? [])]) {
-      if (!ability.description || ability.kind === 'core' || ability.kind === 'faction') continue
+      if (ability.kind === 'core' || ability.kind === 'faction') continue
+      // A VS unit's abilities read as VS Data's combat reading states them, where it has one, as its own do.
+      const stated = vs && ability.vsDataId ? vsRecordFactsOf(loaded, `ability:${ability.vsDataId}`) : undefined
+      const vsFacts = stated?.combat ? stated : undefined
+      if (!ability.description && !vsFacts) continue
       add(
         {
           id: `roster:${ability.id}`,
           name: ability.name,
           source: source!.name,
-          description: ability.description,
+          description: ability.description ?? '',
           scope: 'nearby',
           ...(ability.kind === 'upgrade' && ability.source ? { appliedAs: [ability.source] } : {}),
         },
-        { origin: 'support', attached: attached.includes(unit.pickIndex) },
-        ability.id,
+        // A rule of a character leading a VS unit asks of the unit they make, as whether it holds a Cult Demagogue,
+        // which the sheet of the unit it leads holds no keyword for.
+        { origin: 'support', attached: leads, ...(leads && vs ? { keywords: unitKeywords } : {}) },
+        { id: ability.id, sheet: data.picks[unit.pickIndex]!.entryId },
+        vsFacts,
       )
     }
   }
@@ -529,7 +750,8 @@ function rosterCombatRules(
       // The catalogue projects a detachment rule's always-on part under the detachment's name, or under the enhancement that brings a model into it.
       const appliedAs = [option.name, ...detachmentEnhancementNames(loaded, option.name)]
       const cards = detachmentReference(loaded, rules, data.catalogueId, routeSlug(option.name))?.rules ?? []
-      const { read, unread } = detachmentRulesRead(cards, vsDetachmentRules(loaded, option.id) ?? [])
+      const named = vsDetachmentRules(loaded, option.id) ?? []
+      const { read, unread } = detachmentRulesRead(cards, named)
       // A rule read from VS Data shows as its card, or as the card whose rule grants it, by that card's VS Data id where it
       // has one; one no card names or grants shows VS Data's summary by its own id.
       for (const { rule, card } of read) {
@@ -565,6 +787,10 @@ function rosterCombatRules(
             )?.description
           : undefined
         const description = judgeable ?? rule.description
+        // A card the rules know by its VS Data record, by its id or as the rule of its name, reads its combat through that
+        // record (`vsRuleCombatOf`), never another record its words join; one known by none reads its words.
+        const known = rule.vsDataId ?? named.find((candidate) => sameRuleName(rule.name, candidate.name))?.id
+        const combat = known && description ? vsRuleCombatOf(loaded, `ability:${known}`, description) : undefined
         if (description)
           add(
             {
@@ -577,9 +803,29 @@ function rosterCombatRules(
               ...(rule.vsDataId ? { vsDataId: rule.vsDataId } : {}),
             },
             { origin: 'listed' },
+            undefined,
+            combat === undefined ? undefined : { combat },
           )
       }
     }
   }
   return [...byId(candidates).values()]
+}
+
+/**
+ * A Damaged bracket named for the wounds its calculated choice holds for, where the printed name gives another range, as
+ * Be'lakor's record reads its "1-6 wounds remaining" for 1-7: the simulator names a rule as it calculates it.
+ */
+function namedForItsRange(rule: CombatRule): CombatRule {
+  const printed = /(\d+)[-–](\d+)( wounds remaining)$/i.exec(rule.name)
+  if (!printed) return rule
+  const ranges = new Set(
+    combatRuleChoices(rule).flatMap(({ label }) => {
+      const range = woundsRemainingRange(label)
+      return range ? [`${range.min}-${range.max}`] : []
+    }),
+  )
+  const [range] = ranges
+  if (ranges.size !== 1 || range === `${printed[1]}-${printed[2]}`) return rule
+  return { ...rule, name: `${rule.name.slice(0, printed.index)}${range}${printed[3]}` }
 }

@@ -3,7 +3,12 @@ import { Worker } from 'node:worker_threads'
 import { globalSingleton } from '../lib/globalSingleton'
 import type { CombatAnswer, CombatRequest } from '../core/combatMatchup'
 import type { LoadoutCandidates, LoadoutOptimization, LoadoutOptimizationMode, LoadoutScoring } from '../core/combatLoadouts'
-import { CombatAnswerCache } from '../shared/combatAnswerCache'
+import { CombatAnswerCache, completeAnswer } from '../shared/combatAnswerCache'
+import { combatAnswerStore, type CombatAnswerStore } from './combatAnswerStore'
+
+const CACHE_BYTES = 32 * 1024 * 1024
+// An answer is about 3 KB, so the byte budget, not the count, bounds the cache.
+const CACHE_ENTRIES = 16_384
 
 type Task = {
   request: CombatRequest
@@ -18,14 +23,20 @@ export class CombatCalculationPool {
   private slots: Slot[] = []
   private queue: Task[] = []
   private closed = false
-  private cache = new CombatAnswerCache(32 * 1024 * 1024)
+  private cache = new CombatAnswerCache(CACHE_BYTES, CACHE_ENTRIES)
 
   constructor(
     private readonly createWorker: () => Worker,
     private readonly concurrency = 2,
     private readonly maxPending = 64,
     private readonly timeout = 15_000,
-  ) {}
+    private readonly store: CombatAnswerStore | null = null,
+  ) {
+    // The cache counts each character as two bytes, so half its budget of saved text fills it.
+    void store?.load(CACHE_BYTES / 2).then((saved) => {
+      for (const [request, answer] of saved) this.cache.write(request, answer)
+    })
+  }
 
   calculate(request: CombatRequest, signal: AbortSignal): Promise<CombatAnswer> {
     signal.throwIfAborted()
@@ -92,6 +103,7 @@ export class CombatCalculationPool {
             created.task = undefined
             task.stop()
             this.cache.write(task.request, answer)
+            if (completeAnswer(answer)) this.store?.save(task.request, answer)
             task.resolve(answer)
             created.worker.unref()
             this.dispatch()
@@ -134,7 +146,7 @@ export class CombatCalculationPool {
     }
     this.queue = []
     this.cache.clear()
-    await Promise.all(this.slots.map((slot) => this.remove(slot)))
+    await Promise.all([...this.slots.map((slot) => this.remove(slot)), this.store?.close()])
   }
 }
 
@@ -147,19 +159,30 @@ export type OptimizeLoadoutMessage = {
 }
 export type OptimizeLoadoutReply = { optimized: LoadoutOptimization } | { error: string }
 
-/** A calculation worker of the build this server runs. */
-export function createCombatWorker() {
-  const production = process.env.NODE_ENV === 'production'
-  const filename = production
+const production = () => process.env.NODE_ENV === 'production'
+const workerFile = () =>
+  production()
     ? path.resolve(process.env.LOCAL_BUILD_DIR ?? '.output', 'server/combat-calculation-worker.mjs')
     : path.resolve('src/server/combatCalculation.worker.ts')
-  return new Worker(filename, {
-    execArgv: production ? [] : ['--import', 'tsx'],
+
+/** A calculation worker of the build this server runs. */
+export function createCombatWorker() {
+  return new Worker(workerFile(), {
+    execArgv: production() ? [] : ['--import', 'tsx'],
     resourceLimits: { maxOldGenerationSizeMb: 128 },
   })
 }
 
+// Only a built worker is one file, so only production can name its engine by a hash of its code. Failures go to the
+// server log alone, since the warm plugin's bundle imports this file and must not hold a second telemetry client.
+const answerStore = () =>
+  production()
+    ? combatAnswerStore(path.join(path.resolve(process.env.DATA_DIR ?? '/data'), 'combat-answers'), workerFile(), (error) =>
+        console.warn({ event: 'combat_answer_store_failed', error }),
+      )
+    : null
+
 export const combatCalculationPool = globalSingleton(
   'praetorium.combatCalculationPool',
-  () => new CombatCalculationPool(createCombatWorker),
+  () => new CombatCalculationPool(createCombatWorker, 2, 64, 15_000, answerStore()),
 )

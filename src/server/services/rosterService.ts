@@ -6,13 +6,14 @@ import type { FormatRuleId, OptionalRuleId, Secondary, Stratagem } from '../../c
 import type { CollectionImportRow, CollectionProgress } from '../../core/collection'
 import type { RosterPick } from '../../core/roster'
 import type { RosterSource, RosterVisibility } from '../../core/savedRoster'
-import type { RepositoryPort } from '../spacetimeRepository'
+import type { RepositoryPort } from '../productRepository'
 import { picksSchema } from '../../contracts/schemas'
 import { optionalRulesFrom, readerRosterFromRow, rosterFromRow, rosterRow, waivedRulesFrom } from '../rosterPersistence'
 import { servedLoadout, servedRoster, storedWithTranslations, withKeptTranslations } from '../savedPicks'
 import { detachmentIds } from '../../core/savedRoster'
 import { LOCKED_ROSTER_MESSAGE } from '../../core/rosterLock'
 import { currentRosterIds } from '../../core/retiredCatalogueIds'
+import { RETIRED_RULES_VERSION } from '../../core/catalogueEdition'
 import type { RosterAudience, RosterDiscoveryQuery } from '../../core/rosterDiscovery'
 import { UNIT_LOADOUTS_MAX, type UnitLoadout } from '../../core/unitLoadouts'
 
@@ -83,6 +84,8 @@ export class RosterService {
   constructor(
     private readonly repository: RepositoryPort,
     private readonly clock: () => number,
+    /** Whether a book ID names a retired rules version, or one the snapshot no longer holds, whose lists are only read. */
+    private readonly archived: (catalogueId: string) => Promise<boolean> = async () => false,
   ) {}
 
   async saveRoster(
@@ -107,10 +110,11 @@ export class RosterService {
       copiedFromRosterId?: string | null
       visibility: RosterVisibility
       source: RosterSource
-      /** Sent by code that starts a choice on its printed default; without it the module keeps each unit on its cheapest. */
+      /** Sent by code that starts a choice on its printed default; without it the product database keeps each unit on its cheapest. */
       printedDefaults?: true
     },
   ) {
+    if (await this.archived(roster.catalogueId)) throw new Response(RETIRED_RULES_VERSION, { status: 409 })
     const id = roster.id ?? randomUUID()
     const held = roster.id ? await keepServedTranslations(this.repository, id, userId) : null
     const now = this.clock()
@@ -182,7 +186,7 @@ export class RosterService {
     return owner ? { owner, summary: readerSummaries([row])[0]!, priceable: rosterFromRow(row) } : null
   }
 
-  /** Every list an audience holds, grouped by the facts its filters count. A module older than counts refuses the read. */
+  /** Every list an audience holds, grouped by the facts its filters count. */
   async discoveryGroups(audience: RosterAudience, viewerId: string | null) {
     const { groups } = await this.repository.discoverRosters({
       audience,
@@ -212,26 +216,6 @@ export class RosterService {
       return { roster: servedRoster(readerRosterFromRow(row)), editable: false }
     const lender = userId ? await this.lender(row.id, userId) : null
     return lender ? { roster: servedRoster(readerRosterFromRow(row)), editable: false, lentBy: lender } : null
-  }
-
-  /** A reader's access to a roster, with the roster it was copied from when this reader may be told. */
-  async rosterAccessAndSource(id: string, userId: string | null) {
-    const row = await this.repository.roster(id)
-    const access = row && (await this.accessToRow(row, userId))
-    return access ? { ...access, copiedFrom: await this.copySource(row, userId) } : null
-  }
-
-  /**
-   * The roster a copy was made from, named only while this reader may still open it. An unlisted one is named only to
-   * its owner and the copy's, because its id is its link.
-   */
-  private async copySource(copy: NonNullable<Awaited<ReturnType<RepositoryPort['roster']>>>, userId: string | null) {
-    const id = copy.copiedFromRosterId
-    const row = id ? await this.repository.roster(id) : undefined
-    if (!id || !row || !(await this.accessToRow(row, userId))) return null
-    if (row.visibility === 'unlisted' && userId !== row.userId && userId !== copy.userId) return null
-    const owner = (await this.repository.namesByIds([row.userId])).get(row.userId)
-    return owner ? { id, name: row.name, ownerId: row.userId, ownerName: owner.name } : null
   }
 
   async sharedRoster(id: string, userId: string | null = null) {
@@ -423,6 +407,9 @@ export class RosterService {
   }
 
   async saveUnitLoadout(userId: string, { id, ...loadout }: UnitLoadout & { id: string }) {
+    // A retired rules version's lists move to the current one by script, which converts no loadout.
+    if (await this.archived(loadout.catalogueId))
+      throw new Response('That rules version is archived. Save this unit on the current rules.', { status: 409 })
     const outcome = await this.repository.saveUnitLoadout(id, userId, loadout, this.clock())
     if (outcome === 'full') throw new Response(`You can keep up to ${UNIT_LOADOUTS_MAX} saved loadouts. Delete one first.`, { status: 409 })
     if (outcome === 'refused') throw new Response('you do not own this loadout', { status: 403 })

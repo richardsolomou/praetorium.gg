@@ -18,14 +18,13 @@ import { LISTFORGE_SIMPLE_LOADOUT_NOTICE } from '../../../core/listForge'
 import { structuredRosterFile, type StructuredRosterFile } from '../../../core/structuredRosterFile'
 import { importRosterFormat, UNSUPPORTED_ARMY_TEXT } from '../../../shared/rosterFiles'
 import { battleSizeLabel, ROSTER_NAME_MAX_LENGTH } from '../../../core/battle'
-import { importFailureReport } from '../feedback/feedback'
-import { sendFeedback } from '../feedback/sendFeedback'
 import { openFeedback } from '../feedback/support'
 import { Problem } from '../../components/Problem'
 import { Choice } from '../../components/Choice'
 import { toast } from 'sonner'
 import { countLabel } from '../../text'
 import { RosterAppImport } from './RosterAppImport'
+import { reportImportFailure } from './importReport'
 
 import { importedSetup, isMatchedImport, type MatchedImport } from './importedSetup'
 
@@ -45,12 +44,6 @@ const LINK_SITES = new Map([
 ])
 
 type Submission = { file: string; link?: { name: string | null; site: string | null; winningId?: string } }
-
-/** Files the failure as an automatic feedback response carrying the exact input, so it can be reproduced. */
-export function reportImportFailure(report: Parameters<typeof importFailureReport>[0]) {
-  const { message, ...response } = importFailureReport(report)
-  sendFeedback(response, { message })
-}
 
 /** Counts a structured roster file without its contents, so demand for reading one is measured before it is built. */
 function refuseRosterFile(format: StructuredRosterFile, input: 'text' | 'file') {
@@ -493,7 +486,7 @@ export function RosterImport({
                       setRefusal(refuseRosterFile(format, 'file'))
                     }}
                     placeholder={PASTE_EXAMPLES}
-                    className="min-h-24 flex-1 field-sizing-fixed resize-none overflow-y-auto bg-sunken px-4 py-3 font-mono text-xs leading-relaxed md:text-2xs pointer-coarse:text-[13px]! dark:bg-sunken"
+                    className="min-h-24 flex-1 field-sizing-fixed resize-none overflow-y-auto px-4 py-3 font-mono text-xs leading-relaxed md:text-2xs pointer-coarse:text-[13px]!"
                     disabled={working}
                     maxLength={200_000}
                   />

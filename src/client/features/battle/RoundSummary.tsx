@@ -1,5 +1,5 @@
 import { Dialog as DialogPrimitive } from '@base-ui/react/dialog'
-import { useQuery } from '@tanstack/react-query'
+import { useArmyFaction } from './sideRules'
 import { useEffect, useState } from 'react'
 import { setRoundSummaryShowing } from './roundSummaryShowing'
 import { Button } from '@/components/ui/button'
@@ -7,7 +7,6 @@ import { cn } from '@/lib/utils'
 import type { BattleView } from '../../../core/battleView'
 import { battleResult } from '../../battleOutcome'
 import { FactionMark } from '../../components/FactionMark'
-import { factionQuery } from '../../queries'
 import { sideName, type Army, type Side } from '../../sides'
 import { readStoredValue, writeStoredValue } from '../../storedValue'
 import { useHydrated } from '../../useClientValue'
@@ -234,8 +233,7 @@ function SideTotals({ side, round, end, battleReady }: { side: Side; round: numb
 
 /** The army's faction, which takes one small read of its own. */
 function useFaction(army: Army | undefined) {
-  const catalogueId = army?.roster?.built?.catalogueId ?? ''
-  return useQuery({ ...factionQuery(catalogueId), enabled: Boolean(catalogueId) }).data
+  return useArmyFaction(army?.roster)
 }
 
 function FactionName({ army }: { army: Army }) {

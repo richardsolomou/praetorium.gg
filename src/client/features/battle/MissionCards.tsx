@@ -21,11 +21,9 @@ import { countLabel } from '../../text'
 export type ReferenceCard = ComponentProps<typeof MissionCardReference>['card'] & { actions: MissionAction[] }
 export type MissionDetails = { name: string; card: ReferenceCard; type: string; mode?: string }
 
-/** What a stratagem actually says, as the detachment page prints it. */
+/** What a stratagem's card adds to its row: its type, and where its summary is read. */
 export type StratagemText = {
   type: string | null
-  description: string | null
-  keywordRules: { name: string; description: string }[]
   /** The rules version it is written for, whose release summarizes a card the build has only in its app. */
   catalogueId?: string
 }

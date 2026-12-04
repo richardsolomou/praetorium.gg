@@ -180,11 +180,8 @@ it('lists weapons a chosen bundle replaced among the equipped weapons of a unit 
     ],
   }
   const markup = loadoutMarkup(unit, [gun('Missile launcher', 1), gun('Excruciator cannon', 2)])
-  const equipped = markup.slice(
-    markup.indexOf('Equipped ranged weapons'),
-    markup.indexOf('</section>', markup.indexOf('Equipped ranged weapons')),
-  )
-  expect(equipped).toContain('Excruciator cannon')
+  // Carried, it has a row of its own beside the choice that named it.
+  expect(markup).toContain('aria-label="Excruciator cannon"')
 })
 
 describe('a unit read in battle', () => {

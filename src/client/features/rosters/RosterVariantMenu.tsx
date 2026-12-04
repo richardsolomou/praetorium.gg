@@ -1,71 +1,114 @@
 import { Link } from '@tanstack/react-router'
-import { Check, Layers } from 'lucide-react'
+import { ArrowLeftRight, Check, Layers } from 'lucide-react'
 import { Button } from '@/components/ui/button'
-import { Popover, PopoverContent, PopoverTitle, PopoverTrigger } from '@/components/ui/popover'
-import type { NamedRosterDifferences } from '../../../core/rosterDifferences'
-import { RosterDifferenceChips, RosterDifferenceList, type VariantSetup } from './RosterDifferences'
+import { Skeleton } from '@/components/ui/skeleton'
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu'
+import { cn } from '@/lib/utils'
+import { type CompareStatus, compareFor as compareWith } from './useVariantCompare'
+import { type Comparison, variantLabels } from './variantCompare'
+import { Points, Summary } from './VariantsPanel'
 
-export type RosterVariant = { id: string; name: string }
+/** A list of the group, and whether its name is one the app gave it rather than the player's own. */
+export type RosterVariant = { id: string; name: string; automaticName?: boolean | null }
 
 /**
- * An owned list's place in its variant group, as one control beside the header's
- * actions: what this variant changes from its base, and every list to move to.
+ * An owned list's variant group, as one labelled menu beside the header's actions: every list of the group with its points
+ * and what it changes from the base, to open it, then a way to start or stop comparing the open list with the others.
  */
 export function RosterVariantMenu({
-  current,
+  open,
   variants,
-  differences,
-  setup,
-  disabled,
+  comparison,
+  status,
+  comparing,
+  against,
+  hold,
+  onOpenChange,
+  onToggle,
+  onOpenOther,
 }: {
-  current: string
+  open: string
   /** The group, base first; a list with no variants has only itself. */
   variants: readonly RosterVariant[]
-  differences: NamedRosterDifferences | null
-  setup: VariantSetup
-  /** Held while an edit is unsaved, so leaving cannot drop it. */
-  disabled: boolean
+  /** The group with the open list as the player is editing it; null until it is read, or when it cannot be. */
+  comparison: Comparison | null
+  status: CompareStatus
+  comparing: boolean
+  /** The list the open one is compared with, carried to the list the player opens while comparing. */
+  against: string
+  /** Held while an edit saves, so leaving cannot drop it. */
+  hold: boolean
+  /** The group is read while the menu is open, for each list's points and changes. */
+  onOpenChange: (open: boolean) => void
+  onToggle: () => void
+  /** As another list opens while comparing, so the editor can carry its comparison across. */
+  onOpenOther: (id: string, against: string) => void
 }) {
   if (variants.length < 2) return null
-  const position = variants.findIndex((variant) => variant.id === current) + 1
-
+  const labels = variantLabels(variants)
+  const compareFor = (id: string) => compareWith(variants, against, id)
   return (
-    <Popover>
-      <PopoverTrigger
-        disabled={disabled}
-        render={<Button variant="ghost" size="icon-sm" aria-label={`Variant ${position} of ${variants.length}`} />}
-      >
-        <Layers />
-      </PopoverTrigger>
-      <PopoverContent align="end" className="max-h-[min(32rem,75dvh)] w-[min(22rem,calc(100vw-2rem))] gap-0 overflow-y-auto p-0">
-        {differences ? (
-          <section className="space-y-2 border-b border-edge p-3">
-            <PopoverTitle className="text-xs text-dim">
-              Changes from{' '}
-              <Link to="/rosters/$id" params={{ id: differences.baseId }} className="font-semibold text-info hover:text-bone">
-                {differences.baseName}
-              </Link>
-            </PopoverTitle>
-            <RosterDifferenceChips differences={differences} setup={setup} />
-            {differences.added.length || differences.removed.length ? <RosterDifferenceList differences={differences} /> : null}
-          </section>
-        ) : null}
-        <nav aria-label="Variants" className="p-1">
-          {variants.map((variant, index) => (
-            <Link
+    <DropdownMenu onOpenChange={onOpenChange}>
+      <DropdownMenuTrigger render={<Button variant={comparing ? 'secondary' : 'ghost'} size="sm" />}>
+        <Layers aria-hidden />
+        <span className="hidden sm:inline">Variants</span>
+        <span className="readout text-dim">
+          <span className="sr-only sm:hidden">Variants </span>({variants.length})
+        </span>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="end" className="w-[min(20rem,calc(100vw-1rem))]">
+        {variants.map((variant, index) => {
+          const member = comparison?.members.find((candidate) => candidate.id === variant.id)
+          const current = variant.id === open
+          return (
+            <DropdownMenuItem
               key={variant.id}
-              to="/rosters/$id"
-              params={{ id: variant.id }}
-              aria-current={variant.id === current ? 'page' : undefined}
-              className="flex items-center gap-2 rounded-md px-2 py-1.5 text-sm hover:bg-raised aria-[current=page]:text-bone"
+              // Opening another list keeps comparing, with the same list unless it is the one opened.
+              render={
+                <Link
+                  to="/rosters/$id"
+                  params={{ id: variant.id }}
+                  search={comparing ? { compare: compareFor(variant.id) } : {}}
+                  aria-current={current ? 'page' : undefined}
+                />
+              }
+              disabled={hold && !current}
+              onClick={(event) => {
+                if (current) event.preventDefault()
+                else if (comparing) onOpenOther(variant.id, compareFor(variant.id))
+              }}
+              className={cn('items-start', current && 'text-bone')}
             >
-              <Check className={`size-3.5 shrink-0 ${variant.id === current ? '' : 'invisible'}`} aria-hidden />
-              <span className="min-w-0 flex-1 truncate">{variant.name || 'Unnamed roster'}</span>
-              {index === 0 ? <span className="eyebrow">Base</span> : null}
-            </Link>
-          ))}
-        </nav>
-      </PopoverContent>
-    </Popover>
+              <Check aria-hidden className={cn('mt-0.5', current ? '' : 'invisible')} />
+              <span className="min-w-0 flex-1">
+                <span className="flex items-baseline gap-2">
+                  <span className="min-w-0 flex-1 truncate">{labels[index]}</span>
+                  <Points member={member} />
+                </span>
+                {/* Every row keeps one line's room whatever the read does, so no row moves under a tap while the menu is open. */}
+                <span className="mt-0.5 block min-h-5 text-xs">
+                  {comparison && member ? (
+                    <Summary comparison={comparison} member={member} />
+                  ) : !comparison && status === 'loading' ? (
+                    <Skeleton className="mt-0.5 h-4 w-3/4" />
+                  ) : null}
+                </span>
+              </span>
+            </DropdownMenuItem>
+          )
+        })}
+        <DropdownMenuSeparator />
+        <DropdownMenuItem onClick={onToggle}>
+          <ArrowLeftRight aria-hidden />
+          {comparing ? 'Stop comparing' : 'Compare changes'}
+        </DropdownMenuItem>
+      </DropdownMenuContent>
+    </DropdownMenu>
   )
 }

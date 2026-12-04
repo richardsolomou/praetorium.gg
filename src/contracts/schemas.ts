@@ -10,7 +10,7 @@ import { PLAYER_SEARCH_MAX_LENGTH } from '../core/playerSearch'
 import { MAX_COLLECTION_DATASHEETS, MAX_COUNTS_AS } from '../core/collection'
 import { collectionCount, collectionModels } from './collection'
 import { PUSH_PLATFORMS } from '../core/notificationConfig'
-import { unitLoadoutNameSchema, unitLoadoutSchema } from '../core/unitLoadouts'
+import { sentLoadoutIds, unitLoadoutNameSchema, unitLoadoutSchema } from '../core/unitLoadouts'
 import { pushTokenSchema, webPushSubscriptionSchema } from '../core/notifications'
 import {
   customPointsBudget,
@@ -38,7 +38,7 @@ import {
   rosterPickSchema,
   stratagemSchema,
 } from '../core/commands'
-import { currentCatalogueId, currentEntryId, currentRosterIds, fieldedRosterIds } from '../core/retiredCatalogueIds'
+import { currentCatalogueId, currentEntryId, currentRosterIds, fieldedRosterIds, sentRosterIds } from '../core/retiredCatalogueIds'
 import { ROSTER_SOURCES, ROSTER_VISIBILITIES } from '../core/savedRoster'
 import { ROSTER_BATCH_ACTIONS, ROSTER_BATCH_MAX, ROSTER_LIBRARY_BATCH_SIZE } from '../core/rosterLibrary'
 import { playedArmyFilterSchema, ROSTER_AUDIENCES, rosterDiscoveryCursorSchema, rosterDiscoveryFilterSchema } from '../core/rosterDiscovery'
@@ -524,7 +524,7 @@ export const unitWoundsSchema = z
 const prepSchema = z.object({
   stratagems: z.array(stratagemSchema).max(STRATAGEMS_MAX),
   secondaries: z.array(z.object({ key: id, name: nameSchema })).max(SECONDARIES_MAX),
-  /** Per-unit alerts from older builds, which the product module moves to the owner's account on save; none is no field. */
+  /** Per-unit alerts from older builds, which the server moves to the owner's account on save; none is no field. */
   reminders: z
     .array(rosterReminderSchema)
     .max(ROSTER_REMINDERS_MAX)
@@ -574,7 +574,7 @@ export const saveRosterSchema = rosterContentSchema
       .optional()
       .describe('Sent by code that starts a choice on its printed default; a save without it keeps each unit on its cheapest.'),
   })
-  .overwrite(currentRosterIds)
+  .overwrite(sentRosterIds)
 
 const attachSavedRosterSchema = z.object({ kind: z.literal('attach-saved-roster'), rosterId: id, playerId: id.optional() }).strict()
 /**
@@ -614,6 +614,8 @@ export const textFileSchema = z.object({
 })
 
 export const rosterIdSchema = z.object({ id })
+/** A roster whose variant group is compared, and the list of the group it is compared with, always among those read. */
+export const rosterComparisonSchema = z.object({ id, against: id.optional() })
 /** `setup` saves a reviewed rules-version conversion as a variant, leaving the original as it was. */
 export const copyRosterSchema = z
   .object({ id, variant: z.boolean(), setup: saveRosterSchema.optional() })
@@ -650,7 +652,7 @@ export const playedArmiesSchema = playedArmyFilterSchema.extend({
   includeEngagement: z.boolean().optional(),
 })
 export const playedArmySchema = z.object({ token, playerId: id })
-export const saveUnitLoadoutSchema = unitLoadoutSchema.extend({ id: z.uuid() })
+export const saveUnitLoadoutSchema = unitLoadoutSchema.extend({ id: z.uuid() }).overwrite(sentLoadoutIds)
 export const unitLoadoutIdSchema = z.object({ id: z.uuid() })
 export const renameUnitLoadoutSchema = unitLoadoutIdSchema.extend({ name: unitLoadoutNameSchema })
 

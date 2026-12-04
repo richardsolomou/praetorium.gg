@@ -1,4 +1,5 @@
 import { sameMissionId } from '../../core/legacyIds'
+import { RETIRED_RULES_VERSION } from '../../core/catalogueEdition'
 import { buildSealedEventBattle, SealedEventBattleSetupError } from '../../shared/sealedEventBattle'
 import { tableBattlefields } from '../../shared/tableBattlefields'
 import type { LoadedRules } from '../../shared/rules'
@@ -33,7 +34,7 @@ import type { TableShape } from '../../core/tableShape'
 import type { SquadRule } from '../../core/squad'
 import { teamDisposition } from '../../core/teamDisposition'
 import type { SealedEventSide } from '../../contracts/schemas'
-import type { SealedEventSchedule, RepositoryPort } from '../spacetimeRepository'
+import type { SealedEventSchedule, RepositoryPort } from '../productRepository'
 import { battleFactionOf, type BattleFaction } from '../../shared/battleSummary'
 import type { Notifier } from '../pushNotifier'
 import { rosterFromRow } from '../rosterPersistence'
@@ -46,6 +47,8 @@ export class SealedEventService {
     private readonly repository: RepositoryPort,
     private readonly clock: () => number,
     private readonly notifier: Notifier,
+    /** Whether a list's catalogue ID names a rules version the snapshot no longer holds, whose battle would read no rules. */
+    private readonly unheldRulesVersion: (catalogueId: string) => Promise<boolean> = async () => false,
   ) {}
 
   async createTournament(
@@ -726,11 +729,12 @@ export class SealedEventService {
           throw error
         }
         const initialCommands = await Promise.all(
-          prepared.initialCommands.map(async (command) =>
-            command.kind === 'attach-roster'
-              ? { ...command, roster: await fieldList(command.roster, command.playerId ?? userId) }
-              : command,
-          ),
+          prepared.initialCommands.map(async (command) => {
+            if (command.kind !== 'attach-roster') return command
+            if (command.roster.built && (await this.unheldRulesVersion(command.roster.built.catalogueId)))
+              throw new Response(RETIRED_RULES_VERSION, { status: 409 })
+            return { ...command, roster: await fieldList(command.roster, command.playerId ?? userId) }
+          }),
         )
         return { ...prepared, initialCommands }
       },

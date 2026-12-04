@@ -3,17 +3,14 @@ import { waitForOfflineApp } from './offline'
 import { expect, test } from './test'
 import {
   createRoster,
-  confirmRosterSetup,
   signUp,
   uniqueName,
   startBattle,
   advance,
-  openRosterSetup,
   practiceBattle,
   chooseFaction,
   visitorSetup,
   signOut,
-  chooseRulesVersion,
   PHONE,
   savedArmy,
 } from './account'
@@ -101,9 +98,12 @@ test('a roster still waiting to sync opens in a new tab and a missing one shows 
 
 test('an offline practice battle and its commands survive reopening and sync together', async ({ page, context }) => {
   test.setTimeout(240_000)
-  const { id: rosterId, operator } = await savedArmy(page, 'Offline battle', { name: 'Flight army' })
+  const { id: rosterId, userId, operator } = await savedArmy(page, 'Offline battle', { name: 'Flight army' })
+  // A list on the current rules may name its book by the plain ID, which the download keeps under the rules version's own.
+  const marines = (await operator.roster('preview-space-marines-gladius'))!
+  await operator.saveRoster({ ...marines, id: crypto.randomUUID(), userId, automaticName: false, name: 'Plain marines', now: Date.now() })
   // A battle starts on the server as a draft, so only its setup and play happen offline.
-  const url = await practiceBattle(page, 'Flight army')
+  const url = await practiceBattle(page, 'Flight army', { opponentRoster: 'Plain marines' })
   const token = lastPathSegment(url)
   await waitForOfflineApp(page)
   // Offline play refuses to continue from a saved history older than the screen, so it must catch up first.
@@ -129,6 +129,7 @@ test('an offline practice battle and its commands survive reopening and sync tog
   await reopened.goto(url)
   await expect(reopened.getByRole('heading', { name: 'movement phase' })).toBeVisible()
   await expect(reopened.getByRole('button', { name: 'Units: Flight army' }).first()).toBeVisible()
+  await expect(reopened.getByRole('button', { name: 'Units: Plain marines' }).first()).toBeVisible()
   expect((await operator.battleByToken(token))!.log).toHaveLength(served)
   await context.setOffline(false)
   await reopened.evaluate(() => window.dispatchEvent(new Event('online')))
@@ -215,32 +216,4 @@ test('conflicting roster edits stay saved and export before choosing the server 
   await page.keyboard.press('Escape')
   await page.reload()
   await expect(page.getByLabel('List name')).toHaveValue('Other device edit')
-})
-
-test('a roster on another rules version saves that version for offline edits', async ({ page, context, request }) => {
-  test.setTimeout(300_000)
-  const { construction } = await (await request.get('/offline-reference-version.json')).json()
-  await signUp(page, uniqueName('Older rules'))
-  await createRoster(page, { faction: 'Adeptus Custodes', detachment: /Aquilan Shield/, name: 'Archived army' })
-  await waitForOfflineApp(page)
-  // A device without rosters on other versions saves construction data for the current rules alone.
-  expect(await page.evaluate(() => window.PraetoriumReferenceCache?.version === 2 && window.PraetoriumReferenceCache.editions)).toEqual([])
-  const dialog = await openRosterSetup(page)
-  await chooseRulesVersion(dialog, 'MFM 1.5 · Archived', 'Shield Host')
-  await confirmRosterSetup(dialog)
-  await expect(page.locator('[data-rules-version]')).toHaveAttribute('aria-label', 'Rules version: MFM 1.5 · Archived')
-  // Saving the roster names its rules version, which the device then saves construction data for alone.
-  await expect
-    .poll(() => page.evaluate(() => window.PraetoriumReferenceCache?.version === 2 && window.PraetoriumReferenceCache.editions.length), {
-      timeout: 180_000,
-    })
-    .toBe(1)
-  const [edition] = await page.evaluate(() =>
-    window.PraetoriumReferenceCache?.version === 2 ? window.PraetoriumReferenceCache.editions : [],
-  )
-  expect(Object.keys(construction.editions)).toContain(edition)
-  await context.setOffline(true)
-  await add(page, 'Allarus Custodians')
-  await expect(page.locator('[data-unit="Allarus Custodians"]')).toHaveCount(1)
-  await expect.poll(async () => (await savedWork(page))?.operations.length).toBe(1)
 })

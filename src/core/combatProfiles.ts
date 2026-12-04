@@ -1,7 +1,7 @@
 import { groupBy, RecentlyUsed, remember, uniqueBy } from './collections'
 import type { Datasheet, DatasheetCharacteristicKind } from './datasheet'
-import { datasheetCharacteristicKind, datasheetProfileKind, datasheetProfilesByKind } from './datasheetStructure'
-import { carrierModelProfiles, combatEquipmentMatches, type CombatCarrier } from './combatLoadout'
+import { datasheetCharacteristicKind, datasheetProfileKind, datasheetProfilesByKind, defendingSheet } from './datasheetStructure'
+import { carrierModelProfiles, combatEquipmentMatches, defendingCarrier, type CombatCarrier } from './combatLoadout'
 import { hunterTargets, wargearBaseName, wargearKey } from './wargearNames'
 import { combatSchema, diceExpression, type CombatInput, type CombatWeapon, type CombatPhase } from './combat'
 import { combatKeyword, combatKeywordApplies, normalizeCombatKeyword as normalized } from './combatKeywords'
@@ -11,6 +11,8 @@ import { joinKey } from './text'
 type Profile = ReturnType<typeof datasheetProfilesByKind>['profiles'][number]
 const value = (profile: Profile, kind: DatasheetCharacteristicKind) => profile.values.find((entry) => entry.kind === kind)?.value.trim()
 const integer = (text: string | undefined) => (text !== undefined && /^-?\d+\+?$/.test(text) ? Number(text.replace('+', '')) : null)
+/** A characteristic as combat reads it, or null for one it can't, which a VS Data line must not hand it (`vsStatLinesOf`). */
+export const combatInteger = integer
 /** The highest Toughness any of the datasheet's models has, or null when none prints a number. */
 export function highestToughness(sheet: Datasheet) {
   const values = datasheetProfilesByKind(sheet).unit.flatMap((profile) => integer(value(profile, 'toughness')) ?? [])
@@ -30,7 +32,7 @@ export function combatTarget(
   splitKeywords: readonly string[] = [],
 ): { target: CombatInput['target'] | null; labels: string[]; keywords: string[][]; error: string | null } {
   const refuse = (error: string) => ({ target: null, labels: [], keywords: [], error })
-  const profiles = datasheetProfilesByKind(sheet).unit
+  const profiles = datasheetProfilesByKind(defendingSheet(sheet)).unit
   const feelNoPain = sheet.abilities.flatMap((ability) => {
     if (ability.kind !== 'core' || ability.models || (ability.source && startingModels !== 1)) return []
     const match = /^feel\s+no\s+pain\s+([2-6])\+$/.exec(normalized(ability.name))
@@ -44,11 +46,16 @@ export function combatTarget(
   )
     return refuse('This unit has an unsupported invulnerable save.')
   if (!profiles.length) return refuse('This unit has no model profiles.')
-  const carried = carriers.map((carrier) => carrierModelProfiles(carrier, profiles))
+  const carried = carriers.map((carrier) => carrierModelProfiles(sheet.defence ? defendingCarrier(carrier) : carrier, profiles))
+  // A model whose profile prints no Toughness, Save or Wounds, as a Tidewall's Defence Platform, is no target.
+  const defends = (at: number) => (['toughness', 'save', 'wounds'] as const).some((kind) => integer(value(profiles[at]!, kind)) !== null)
+  const bystander = carriers.map((carrier, at) => !carrier.unitWide && carried[at]!.length > 0 && !carried[at]!.some(defends))
+  const targets = models - carriers.reduce((total, carrier, at) => total + (bystander[at] ? carrier.models : 0), 0)
   const held = (carrier: CombatCarrier) =>
     splitKeywords.filter((keyword) => carrier.keywords?.some((own) => normalized(own) === normalized(keyword)))
   // A profile's models holding different split keywords defend apart.
   const defences = profiles.flatMap((profile, index) => {
+    if (!defends(index)) return []
     const sets = uniqueBy(
       carriers.flatMap((carrier, at) => (!carrier.unitWide && carried[at]!.includes(index) ? [held(carrier)] : [])),
       (keywords) => keywords.join('\n'),
@@ -65,17 +72,18 @@ export function combatTarget(
   })
   const key = ({ name: _name, index: _index, ...stats }: (typeof defences)[number]) => JSON.stringify(stats)
   let counted: { defence: (typeof defences)[number]; models: number }[]
-  if (defences.every((defence) => key(defence) === key(defences[0]!))) counted = [{ defence: defences[0]!, models }]
+  if (!defences.length) return refuse('This unit has missing or unsupported defensive characteristics.')
+  if (defences.every((defence) => key(defence) === key(defences[0]!))) counted = [{ defence: defences[0]!, models: targets }]
   else {
     const counts = defences.map(() => 0)
     for (const [at, carrier] of carriers.entries()) {
-      if (carrier.unitWide) continue
+      if (carrier.unitWide || bystander[at]) continue
       const matching = carried[at]!
       if (matching.length !== 1) return refuse(`${carrier.name} could not be matched to a model profile.`)
       const keywords = held(carrier).join('\n')
       counts[defences.findIndex((defence) => defence.index === matching[0] && defence.keywords.join('\n') === keywords)]! += carrier.models
     }
-    if (counts.reduce((total, count) => total + count, 0) !== models) return refuse("Choose the defender's surviving models.")
+    if (counts.reduce((total, count) => total + count, 0) !== targets) return refuse("Choose the defender's surviving models.")
     counted = defences.map((defence, index) => ({ defence, models: counts[index]! }))
   }
   const groups = new Map<string, { labels: string[]; keywords: string[]; group: Record<string, number | null> }>()

@@ -1,8 +1,10 @@
 import type { RosterPick, VsPick } from '../core/roster'
 import { removedNamesOf, unmatchedDetachmentReason, unplacedChoiceReason } from '../shared/importMismatch'
+import { Window } from 'happy-dom'
 import { describe, expect, it } from 'vitest'
 import { buildIndex, type CatalogueFile } from '../core/catalogue'
 import { buildUnit } from '../core/roster'
+import { structuredRosterFile } from '../core/structuredRosterFile'
 import { wargearOf } from '../core/wargear'
 import {
   exportRosterFile,
@@ -10,15 +12,19 @@ import {
   importParsedRoster,
   importRosterFile,
   importRosterCatalogueId,
+  type ImportFallbackListener,
   matchesImportFaction,
   assumeWarlord,
   groupHosts,
   importReachOf,
 } from '../shared/rosterFiles'
 import type { LoadedCatalogue } from '../shared/catalogueIndex'
+import type { ImportFallback, ImportVsMaps } from '../shared/importedVsPicks'
 import type { LoadedRules } from '../shared/rules'
 import { importNamesOf, NO_IMPORT_NAMES, type ImportNames } from '../shared/importNames'
 import { calculateRosterPrice } from '../shared/pricing'
+import { vsCurrentOf } from '../shared/vsCurrent'
+import { vsRosterData } from '../shared/vsDataLegality'
 
 const system: CatalogueFile = { gameSystem: { id: 'gs', name: 'Test', costTypes: [{ id: 'pts', name: 'pts' }] } }
 const faction: CatalogueFile = {
@@ -2321,6 +2327,11 @@ describe('Praetorium roster import', () => {
     expect(() => importRosterFile({ file: text }, loaded)).toThrow('at most 100 entries')
   })
 
+  it('imports a list of exactly the largest entry set it accepts', () => {
+    const text = setup + 'Tomb Blades (70 Points)\n'.repeat(100) + footer
+    expect(importRosterFile({ file: text }, loaded).units).toHaveLength(100)
+  })
+
   it('refuses oversized text before attempting format recognition', () => {
     expect(() => importRosterFile({ file: 'x'.repeat(200_001) }, loaded)).toThrow('200000')
   })
@@ -2857,6 +2868,40 @@ Created with newrecruit.eu v35.79`,
   })
 })
 
+describe('the tool an imported text names', () => {
+  it('reads a New Recruit Markdown export as New Recruit', () => {
+    const file = `Xenos - Necrons - Lord - [70 pts]
+
+# ++ Army Roster ++ [70 pts, 1 Detachment Points]
+## Configuration
+Battle Size: Strike Force (2000 Point limit)
+Detachment [1 Detachment Points]: Pantheon of Woe [1 Detachment Points]
+
+## Battleline [70 pts]
+Immortals [70 pts]
+• 5x Immortal: Tesla carbine`
+    expect(importRosterFile({ file }, loaded)).toMatchObject({ format: 'newrecruit', source: 'newrecruit' })
+  })
+
+  it('names text no importer reads as unsupported and imports nothing from it', () => {
+    expect(importRosterFile({ file: 'Shopping list\nmilk\neggs' }, loaded)).toEqual({
+      name: 'Imported list',
+      catalogueId: null,
+      catalogueName: null,
+      detachmentIds: [],
+      units: [],
+      // The import screen shows its unsupported-export help for an error that includes this reason.
+      unknown: [{ name: 'the pasted text', reason: 'it is not a supported army-text export' }],
+      unplaced: [],
+      source: null,
+      format: null,
+      reportedPoints: null,
+      currentPoints: null,
+      sourceUnitCount: 0,
+    })
+  })
+})
+
 describe('readable roster export', () => {
   const data = {
     catalogueId: 'necrons',
@@ -2890,6 +2935,29 @@ describe('readable roster export', () => {
   })
   it('counts a saved option the text leaves out', () => {
     expect(exportOf({ units: [{ entryId: 'immortals', models: 6, choices: { retired: 'option' } }] }).omittedSelectionCount).toBe(1)
+  })
+  it('counts an entry the rules version cannot price as a left-out unit, not a left-out option', () => {
+    expect(exportOf({ units: [...data.units, { entryId: 'retired-unit' }] })).toMatchObject({
+      omittedUnitCount: 1,
+      omittedSelectionCount: 0,
+    })
+  })
+  it('writes a well-formed roster file for Tabletop Simulator with a selection for each unit', () => {
+    const file = exportRosterFile({ ...data, format: 'ros' }, loaded, { ...priced, disposition: priced.disposition ?? null }, [
+      'Disruption',
+    ])
+    const roster = new new Window().DOMParser().parseFromString(file.text, 'application/xml')
+    expect({
+      format: structuredRosterFile(file.text),
+      error: roster.querySelector('parsererror')?.textContent ?? null,
+      units: [...roster.querySelectorAll('roster > forces > force > selections > selection')].map((unit) => unit.getAttribute('entryId')),
+      leftOutOfFile: file.leftOutOfFile,
+    }).toEqual({ format: 'ros', error: null, units: data.units.map((unit) => unit.entryId), leftOutOfFile: [] })
+  })
+  it('exports under rules a download from an earlier release saved without the official app’s names', () => {
+    const rules = { dispositions: new Map() } as Partial<LoadedRules> as LoadedRules
+    const earlier = exportRosterFile(data, loaded, { ...priced, disposition: priced.disposition ?? null }, ['Disruption'], rules)
+    expect(earlier.text).toBe(exported.text)
   })
   const { source: _source, format: _format, ...readable } = importRosterFile({ file: exported.text }, loaded)
   it('round-trips every supported field', () => {
@@ -3043,6 +3111,72 @@ describe('a list another app read into army text', () => {
     const pick = list('Pantheon of Woe', { name: 'Tomb Blades', selections: [{ name: 'Tomb Blade particle beamer', count: 3 }] }).units[0]!
     const built = buildUnit(pick.entryId, loaded.index, pick.models, pick.choices, { spreads: pick.spreads })!
     expect(wargearOf(built.selection, loaded.index)).toEqual([{ name: 'Particle beamer', count: 3 }])
+  })
+})
+
+describe('why an import keeps each catalogue pick', () => {
+  // The import corpus tools read a list as the server does, through importRosterFile, and count what its listener hears.
+  const tombWorld = `Tomb World (205 Points)
+
+Necrons
+Pantheon of Woe (2 Detachment Points)
+Strike Force (2,000 Points)
+
+OTHER DATASHEETS
+
+Tomb Blades (70 Points)
+    • 3x Twin gauss blaster
+
+Piranhas (65 Points)
+
+Tomb Blades (70 Points)
+    • 3x Twin gauss blaster
+
+Exported with BattleBase, Data Version: v20260812`
+  /** The frozen maps the server passes, with no datasheet in them. */
+  const emptyMaps: ImportVsMaps = { options: {}, allegiances: {}, models: new Set() }
+  const read = (catalogue: LoadedCatalogue, vsMaps?: ImportVsMaps, fellBack?: ImportFallbackListener) =>
+    importRosterFile({ file: tombWorld }, catalogue, undefined, null, undefined, undefined, vsMaps, fellBack)
+
+  /** The datasheet of each pick the list comes in with, and each (datasheet, reason) pair the import's listener hears. */
+  function heard(catalogue: LoadedCatalogue, vsMaps?: ImportVsMaps) {
+    const fallbacks: [string, ImportFallback][] = []
+    const imported = read(catalogue, vsMaps, (entryId, fallback) => fallbacks.push([entryId, fallback]))
+    return { units: imported.units.map((unit) => [unit.entryId, Boolean(unit.vs)]), fallbacks }
+  }
+
+  const each = (fallback: ImportFallback) => [
+    ['tomb-blades', fallback],
+    ['piranhas', fallback],
+    ['tomb-blades', fallback],
+  ]
+  const catalogueUnits = [
+    ['tomb-blades', false],
+    ['piranhas', false],
+    ['tomb-blades', false],
+  ]
+
+  it.each([
+    ['without', undefined],
+    ['with', emptyMaps],
+  ])("hears each pick once as having no VS Data where the catalogue has none, %s the server's maps", (_, vsMaps) => {
+    expect(heard(loaded, vsMaps)).toEqual({ units: catalogueUnits, fallbacks: each('no-vs-data') })
+  })
+
+  it('tries VS Data only with the maps, which only the server holds', () => {
+    expect([heard(withVsEnhancements), heard(withVsEnhancements, emptyMaps)]).toEqual([
+      { units: catalogueUnits, fallbacks: each('no-vs-data') },
+      { units: catalogueUnits, fallbacks: each('not-native') },
+    ])
+  })
+
+  it('comes in the same when its listener fails', () => {
+    const tried: string[] = []
+    const failing = (entryId: string) => {
+      tried.push(entryId)
+      throw new Error('the listener failed')
+    }
+    expect([read(loaded, undefined, failing), tried]).toEqual([read(loaded), ['tomb-blades', 'piranhas', 'tomb-blades']])
   })
 })
 
@@ -3334,6 +3468,161 @@ Exported with BattleBase`,
   })
 })
 
+describe('loadouts a New Recruit list prints only in part', () => {
+  const one = (id: string, name: string, count = 1) => ({
+    id,
+    name,
+    type: 'upgrade' as const,
+    constraints: [
+      { id: `${id}-min`, type: 'min' as const, value: count, field: 'selections', scope: 'parent' },
+      { id: `${id}-max`, type: 'max' as const, value: count, field: 'selections', scope: 'parent' },
+    ],
+  })
+  const model = (id: string, name: string, pieces: ReturnType<typeof one>[], max?: number) => ({
+    id,
+    name,
+    type: 'model' as const,
+    constraints: max === undefined ? [] : [{ id: `${id}-max`, type: 'max' as const, value: max, field: 'selections', scope: 'parent' }],
+    selectionEntries: pieces,
+  })
+  const bounded = (id: string, min: number, max: number) => [
+    { id: `${id}-min`, type: 'min' as const, value: min, field: 'selections', scope: 'parent' },
+    { id: `${id}-max`, type: 'max' as const, value: max, field: 'selections', scope: 'parent' },
+  ]
+  /** Imports a New Recruit tournament list of one unit from a one-unit faction, and lists the wargear it came in with. */
+  const imported = (factionName: string, unit: object, line: string) => {
+    const catalogue: LoadedCatalogue = {
+      ...loaded,
+      index: buildIndex([system, { catalogue: { id: 'book', name: factionName, selectionEntries: [unit as never] } }], 'test-revision'),
+      factions: [{ id: 'book', name: factionName, references: [] }],
+      detachments: new Map(),
+    }
+    const file = `+++++++++++++++++++++++++++++++++++++++++++++++
++ FACTION KEYWORD: ${factionName}
++ TOTAL ARMY POINTS: 200pts
++++++++++++++++++++++++++++++++++++++++++++++++
+
+${line}
+
+Created with newrecruit.eu v36.47`
+    const result = importRosterFile({ file }, catalogue)
+    const [pick] = result.units
+    const built = buildUnit(pick!.entryId, catalogue.index, pick!.models, pick!.choices, { spreads: pick!.spreads })!
+    const wargear = wargearOf(built.selection, catalogue.index)
+    return {
+      unplaced: result.unplaced,
+      wargear: Object.fromEntries(wargear.map((piece) => [piece.name, piece.count])),
+    }
+  }
+
+  it('gives a Boyz mob printed as 1 Boss Nob and 19 Boys no special weapon the list does not print', () => {
+    // The datasheet fields 18 Boys and 2 Nobs at 20 models, as BSData's does, so the 19th Boy's choppa and slugga are
+    // left over, and every special weapon Boy also carries both.
+    const boy = (id: string, name: string, weapon: string, max: number) =>
+      model(id, name, [one(`${id}-weapon`, weapon), one(`${id}-choppa`, 'Choppa'), one(`${id}-slugga`, 'Slugga')], max)
+    const boyz = {
+      id: 'boyz',
+      name: 'Boyz',
+      type: 'unit',
+      selectionEntryGroups: [
+        {
+          id: 'boys',
+          name: '9-18 Boyz',
+          defaultSelectionEntryId: 'boy',
+          constraints: bounded('boys', 9, 18),
+          selectionEntries: [boy('boy', 'Boy', 'Shoota', 18)],
+          selectionEntryGroups: [
+            {
+              id: 'special',
+              name: 'Special Weapons',
+              constraints: [{ id: 'special-max', type: 'max', value: 3, field: 'selections', scope: 'parent' }],
+              selectionEntries: [
+                boy('big-shoota-boy', 'Boy w/ Big shoota', 'Big shoota', 2),
+                boy('rokkit-boy', 'Boy w/ Rokkit launcha', 'Rokkit launcha', 2),
+                boy('burna-boy', 'Boy w/ Burna', 'Burna', 2),
+              ],
+            },
+          ],
+        },
+        {
+          id: 'nobz',
+          name: '1-2 Nobz',
+          selectionEntries: [{ ...model('nob', 'Nob', [one('power-klaw', 'Power klaw')]), constraints: bounded('nob', 1, 2) }],
+        },
+      ],
+    }
+    const result = imported(
+      'Xenos - Orks',
+      boyz,
+      '20x Boyz (150 pts)\n• 1x Boss Nob: Power klaw, Slugga\n• 19x Boy: 19 with Choppa, Shoota, Slugga',
+    )
+    expect(result.wargear).toEqual({ Shoota: 18, Choppa: 18, Slugga: 18, 'Power klaw': 2 })
+  })
+
+  it("keeps a squad's default loadouts beside the one its printed weapon marks", () => {
+    // Only the plasma culverin and the close combat weapons are printed, so the arms and grav cannons say nothing; the
+    // defaults stay as the squad was first fielded.
+    const destroyer = (id: string, gun: string, arm: string) =>
+      model(id, `Kataphron Destroyer (${gun} & ${arm})`, [
+        one(`${id}-gun`, gun),
+        one(`${id}-arm`, arm),
+        one(`${id}-ccw`, 'Close combat weapon'),
+      ])
+    const destroyers = {
+      id: 'destroyers',
+      name: 'Kataphron Destroyers',
+      type: 'unit',
+      selectionEntryGroups: [
+        {
+          id: 'squad',
+          name: 'Kataphron Destroyers',
+          defaultSelectionEntryId: 'grav-blaster',
+          constraints: bounded('squad', 3, 6),
+          selectionEntries: [
+            destroyer('grav-flamer', 'Heavy grav cannon', 'Cognis flamer'),
+            destroyer('grav-blaster', 'Heavy grav cannon', 'Phosphor blaster'),
+            destroyer('culverin-blaster', 'Plasma culverin', 'Phosphor blaster'),
+            destroyer('culverin-flamer', 'Plasma culverin', 'Cognis flamer'),
+          ],
+        },
+      ],
+    }
+    const result = imported(
+      'Imperium - Adeptus Mechanicus',
+      destroyers,
+      '3x Kataphron Destroyers (105 pts): 1x Plasma culverin, 3x Close combat weapon',
+    )
+    expect([result.unplaced, result.wargear['Plasma culverin'], result.wargear['Heavy grav cannon']]).toEqual([[], 1, 2])
+  })
+
+  it('reads a loadout by how many of a shared piece it holds', () => {
+    // Both loadouts hold a phosphor pistol, so three printed pistols mark the carbine loadout, not the one with two each.
+    const hounds = {
+      id: 'hounds',
+      name: 'Sulphurhounds',
+      type: 'unit',
+      selectionEntryGroups: [
+        {
+          id: 'pack',
+          name: 'Sulphurhounds',
+          defaultSelectionEntryId: 'pistols',
+          constraints: bounded('pack', 3, 3),
+          selectionEntries: [
+            model('pistols', 'Sulphurhound w/ pistols', [one('p-pistol', 'Phosphor pistol', 2), one('p-claws', 'Claws')]),
+            model('carbine', 'Sulphurhound w/ carbine', [
+              one('c-pistol', 'Phosphor pistol'),
+              one('c-carbine', 'Blast carbine'),
+              one('c-claws', 'Claws'),
+            ]),
+          ],
+        },
+      ],
+    }
+    const result = imported('Imperium - Adeptus Mechanicus', hounds, '3x Sulphurhounds (55 pts): 3x Phosphor pistol, 3x Claws')
+    expect(result.wargear['Phosphor pistol']).toBe(3)
+  })
+})
+
 it('attaches a group listed without its bodyguard to the one unit its others can join', () => {
   const necrons: LoadedCatalogue = {
     ...loaded,
@@ -3393,6 +3682,411 @@ Created with WarOrgan ()`,
     necrons,
   )
   expect(imported.units.map((unit) => unit.attachedTo)).toEqual([undefined, 0, undefined])
+  expect([imported.format, imported.source]).toEqual(['warorgan', 'roster-file'])
+})
+
+it("doesn't count a group's unit as joining another of its own datasheet when it infers the group's bodyguard", () => {
+  // A Daemonic Herald leads INFANTRY DAEMON units, which it is itself. Counted as able to join each other, its two copies
+  // would loop and leave the whole group unattached; as VS Data reads it, a unit never joins its own datasheet, so the
+  // group's one bodyguard is the Riders the Rider Lord leads. The Heralds lead no MOUNTED unit, so as the list fields them
+  // they join no unit in the group: they stay unattached, and the import says so.
+  const record = (name: string, data: Record<string, unknown>) => ({ name, data: { formatVersion: 2, ...data } })
+  const entries: Record<string, [string, string]> = {
+    riders: ['test.riders', 'Riders'],
+    'rider-lord': ['test.rider-lord', 'Rider Lord'],
+    herald: ['test.herald', 'Daemonic Herald'],
+  }
+  const keywords: Record<string, string[]> = {
+    riders: ['MOUNTED', 'DAEMON'],
+    'rider-lord': ['MOUNTED', 'CHARACTER', 'DAEMON'],
+    herald: ['INFANTRY', 'CHARACTER', 'DAEMON'],
+  }
+  const vsRoster = vsRosterData(
+    {
+      release: 'test',
+      rulesVersion: { edition: '11th', update: 'MFM 1.6' },
+      unavailable: [],
+      points: [],
+      definitions: {
+        faction: { test: record('Daemons', {}) },
+        unit: Object.fromEntries(
+          Object.entries(entries).map(([key, [id, name]]) => [id, record(name, { faction: 'test', keywords: keywords[key], sizes: [1] })]),
+        ),
+        model: Object.fromEntries(
+          Object.values(entries).map(([id, name]) => [`${id}.model`, record(name, { unit: id, min: 1, max: 1, wargear: {} })]),
+        ),
+        attachment: {
+          'test.rider-lord': { name: 'Rider Lord', data: { unit: 'test.rider-lord', leads: ['test.riders'] } },
+          'test.herald': {
+            name: 'Daemonic Herald',
+            data: { unit: 'test.herald', conditional: [{ role: 'leads', keywords: ['INFANTRY', 'DAEMON'] }] },
+          },
+        },
+      },
+    },
+    {
+      books: { daemons: 'test' },
+      detachments: {},
+      units: Object.fromEntries(Object.entries(entries).map(([key, [id]]) => [key, id])),
+      enhancements: {},
+    },
+    null,
+    (id) => entries[id]?.[1],
+  )
+  const daemons: LoadedCatalogue = {
+    ...loaded,
+    index: buildIndex(
+      [
+        system,
+        {
+          catalogue: {
+            id: 'daemons',
+            name: 'Chaos - Chaos Daemons',
+            selectionEntries: Object.entries(entries).map(([key, [, name]]) => ({ id: key, name: name, type: 'unit' as const })),
+          },
+        },
+      ],
+      'test-revision',
+    ),
+    factions: [{ id: 'daemons', name: 'Chaos - Chaos Daemons', references: [] }],
+    detachments: new Map(),
+    vsRoster,
+    vs: vsCurrentOf(vsRoster, 'mfm-1-6'),
+  }
+  const imported = importRosterFile(
+    {
+      file: `Daemons [0 points]
+Chaos Daemons
+Battle Size: Strike Force (2000 point limit)
+
+Detachments: Daemonic Incursion (1/3 Detachment Points)
+
+Attached Unit
+
+  Riders (0 points)
+    • 3 Riders
+
+  Rider Lord (0 points)
+    • Warlord
+
+  Daemonic Herald (0 points)
+    • 1 Daemonic Herald
+
+  Daemonic Herald (0 points)
+    • 1 Daemonic Herald
+
+Created with WarOrgan ()`,
+    },
+    daemons,
+  )
+  expect({
+    attachedTo: imported.units.map((unit) => unit.attachedTo),
+    noted: imported.unplaced.filter(({ choices }) => choices.some((choice) => choice.name === 'Attached to Riders')).length,
+  }).toEqual({ attachedTo: [undefined, 0, undefined, undefined], noted: 2 })
+})
+
+it("leaves a grouped unit unattached, and says so, where its list's loadout lets it join no unit in the group", () => {
+  // A Champion leads Paladin Squads only in Terminator Armour, which this one doesn't carry, so the group gives it no host
+  // its list admits; the import infers no attachment pricing would refuse.
+  const record = (name: string, data: Record<string, unknown>) => ({ name, data: { formatVersion: 2, ...data } })
+  const entries: Record<string, [string, string]> = {
+    champion: ['host.champion', 'Champion of Titan'],
+    paladins: ['host.paladins', 'Paladin Squad'],
+  }
+  const vsRoster = vsRosterData(
+    {
+      release: 'test',
+      rulesVersion: { edition: '11th', update: 'MFM 1.6' },
+      unavailable: [],
+      points: [],
+      definitions: {
+        faction: { test: record('Knights', {}) },
+        unit: {
+          'host.champion': record('Champion of Titan', { faction: 'test', keywords: ['INFANTRY', 'CHARACTER'], sizes: [1] }),
+          'host.paladins': record('Paladin Squad', { faction: 'test', keywords: ['INFANTRY'], sizes: [5] }),
+        },
+        model: {
+          'host.champion.model': record('Champion of Titan', { unit: 'host.champion', min: 1, max: 1, wargear: {} }),
+          'host.paladins.model': record('Paladin', { unit: 'host.paladins', min: 5, max: 5, wargear: {} }),
+        },
+        wargear: { 'host.champion.armour': record('Terminator Armour', {}) },
+        attachment: {
+          'host.champion': {
+            name: 'Champion of Titan',
+            data: {
+              unit: 'host.champion',
+              conditional: [{ role: 'leads', units: ['host.paladins'], when: { withWargear: ['host.champion.armour'] } }],
+            },
+          },
+        },
+      },
+    },
+    {
+      books: { knights: 'test' },
+      detachments: {},
+      units: Object.fromEntries(Object.entries(entries).map(([key, [id]]) => [key, id])),
+      enhancements: {},
+    },
+    null,
+    (id) => entries[id]?.[1],
+  )
+  const knights: LoadedCatalogue = {
+    ...loaded,
+    index: buildIndex(
+      [
+        system,
+        {
+          catalogue: {
+            id: 'knights',
+            name: 'Imperium - Grey Knights',
+            selectionEntries: Object.entries(entries).map(([key, [, name]]) => ({ id: key, name, type: 'unit' as const })),
+          },
+        },
+      ],
+      'test-revision',
+    ),
+    factions: [{ id: 'knights', name: 'Imperium - Grey Knights', references: [] }],
+    detachments: new Map(),
+    vsRoster,
+    vs: vsCurrentOf(vsRoster, 'mfm-1-6'),
+  }
+  const imported = importRosterFile(
+    {
+      file: `Knights [0 points]
+Grey Knights
+Battle Size: Strike Force (2000 point limit)
+
+Detachments: Teleport Strike Force (1/3 Detachment Points)
+
+Attached Unit
+
+  Paladin Squad (0 points)
+    • 5 Paladins
+
+  Champion of Titan (0 points)
+    • Warlord
+
+Created with WarOrgan ()`,
+    },
+    knights,
+  )
+  expect({
+    attachedTo: imported.units.map((unit) => unit.attachedTo),
+    noted: imported.unplaced.some(({ choices }) => choices.some((choice) => /Paladin Squad/.test(choice.name))),
+  }).toEqual({ attachedTo: [undefined, undefined], noted: true })
+})
+
+describe('a group a list fields, judged together', () => {
+  // A one-book list whose catalogue datasheets VS Data defines, each as `units` names it, imported from WarOrgan's text.
+  const groupedImport = (
+    units: Record<string, [id: string, name: string, keywords: string[]]>,
+    attachment: Record<string, Record<string, unknown>>,
+    group: string,
+  ) => {
+    const record = (name: string, data: Record<string, unknown>) => ({ name, data: { formatVersion: 2, ...data } })
+    const vsRoster = vsRosterData(
+      {
+        release: 'test',
+        rulesVersion: { edition: '11th', update: 'MFM 1.6' },
+        unavailable: [],
+        points: [],
+        definitions: {
+          faction: { test: record('Necrons', {}) },
+          unit: Object.fromEntries(
+            Object.values(units).map(([id, name, keywords]) => [id, record(name, { faction: 'test', keywords, sizes: [1] })]),
+          ),
+          model: Object.fromEntries(
+            Object.values(units).map(([id, name]) => [`${id}.model`, record(name, { unit: id, min: 1, max: 1, wargear: {} })]),
+          ),
+          attachment: Object.fromEntries(Object.entries(attachment).map(([id, data]) => [id, { name: id, data: { unit: id, ...data } }])),
+        },
+      },
+      {
+        books: { necrons: 'test' },
+        detachments: {},
+        units: Object.fromEntries(Object.entries(units).map(([key, [id]]) => [key, id])),
+        enhancements: {},
+      },
+      null,
+      (id) => units[id]?.[1],
+    )
+    const necrons: LoadedCatalogue = {
+      ...loaded,
+      index: buildIndex(
+        [
+          system,
+          {
+            catalogue: {
+              id: 'necrons',
+              name: 'Xenos - Necrons',
+              // Each datasheet carries its keywords as the catalogue's categories too, as a list built from it reads them.
+              categoryEntries: [...new Set(Object.values(units).flatMap(([, , keywords]) => keywords))].map((keyword) => ({
+                id: `keyword-${keyword}`,
+                name: keyword,
+              })),
+              selectionEntries: Object.entries(units).map(([key, [, name, keywords]]) => ({
+                id: key,
+                name,
+                type: 'unit' as const,
+                categoryLinks: keywords.map((keyword, at) => ({
+                  id: `${key}-${keyword}`,
+                  targetId: `keyword-${keyword}`,
+                  name: keyword,
+                  primary: at === 0,
+                })),
+              })),
+            },
+          },
+        ],
+        'test-revision',
+      ),
+      factions: [{ id: 'necrons', name: 'Xenos - Necrons', references: [] }],
+      detachments: new Map(),
+      vsRoster,
+      vs: vsCurrentOf(vsRoster, 'mfm-1-6'),
+    }
+    const imported = importRosterFile(
+      {
+        file: `Necrons [0 points]
+Necrons
+Battle Size: Strike Force (2000 point limit)
+
+Detachments: Awakened Dynasty (1/3 Detachment Points)
+
+Attached Unit
+${group}
+Created with WarOrgan ()`,
+      },
+      necrons,
+    )
+    return {
+      attachedTo: imported.units.map((unit) => unit.attachedTo),
+      notes: imported.unplaced.flatMap(({ choices }) =>
+        choices.flatMap((choice) => (choice.name.startsWith('Attached to') ? [`${choice.name}: ${choice.reason}`] : [])),
+      ),
+    }
+  }
+
+  it('keeps the first of two Leaders a bodyguard takes one of, and says why the second stays unattached', () => {
+    const units: Record<string, [string, string, string[]]> = {
+      immortals: ['test.immortals', 'Immortals', ['INFANTRY']],
+      overlord: ['test.overlord', 'Overlord', ['INFANTRY', 'CHARACTER']],
+      lord: ['test.lord', 'Lord', ['INFANTRY', 'CHARACTER']],
+    }
+    expect(
+      groupedImport(
+        units,
+        { 'test.overlord': { leads: ['test.immortals'] }, 'test.lord': { leads: ['test.immortals'] } },
+        `
+  Immortals (0 points)
+    • 1 Immortal
+
+  Overlord (0 points)
+    • Warlord
+
+  Lord (0 points)
+    • 1 Lord
+`,
+      ),
+    ).toEqual({
+      attachedTo: [undefined, 0, undefined],
+      notes: ['Attached to Immortals: as the list fields it, it cannot lead Immortals, which is already led by Overlord'],
+    })
+  })
+
+  it('attaches a unit that could join two units of its group to the one its loadout lets it join', () => {
+    // Without its armour, a Champion leads the Strike Squad, not the Paladin Squad its armour would let it lead.
+    const units: Record<string, [string, string, string[]]> = {
+      strike: ['test.strike', 'Strike Squad', ['INFANTRY']],
+      paladins: ['test.paladins', 'Paladin Squad', ['INFANTRY']],
+      champion: ['test.champion', 'Champion', ['INFANTRY', 'CHARACTER']],
+    }
+    expect(
+      groupedImport(
+        units,
+        {
+          'test.champion': {
+            leads: ['test.strike'],
+            conditional: [{ role: 'leads', units: ['test.paladins'], when: { withWargear: ['test.champion.armour'] } }],
+          },
+        },
+        `
+  Strike Squad (0 points)
+    • 1 Strike Squad
+
+  Paladin Squad (0 points)
+    • 1 Paladin Squad
+
+  Champion (0 points)
+    • Warlord
+`,
+      ),
+    ).toEqual({ attachedTo: [undefined, undefined, 0], notes: [] })
+  })
+
+  it('judges each copy of a Leader at its own place, in each group that fields one', () => {
+    const units: Record<string, [string, string, string[]]> = {
+      immortals: ['test.immortals', 'Immortals', ['INFANTRY']],
+      overlord: ['test.overlord', 'Overlord', ['INFANTRY', 'CHARACTER']],
+      lord: ['test.lord', 'Lord', ['INFANTRY', 'CHARACTER']],
+    }
+    const group = `
+  Immortals (0 points)
+    • 1 Immortal
+
+  Lord (0 points)
+    • 1 Lord
+`
+    // The first group's Lord leads its Immortals; the second's would be a second Leader beside its Overlord.
+    expect(
+      groupedImport(
+        units,
+        { 'test.overlord': { leads: ['test.immortals'] }, 'test.lord': { leads: ['test.immortals'] } },
+        `${group}
+Attached Unit
+
+  Immortals (0 points)
+    • 1 Immortal
+
+  Overlord (0 points)
+    • Warlord
+
+  Lord (0 points)
+    • 1 Lord
+`,
+      ),
+    ).toEqual({
+      attachedTo: [undefined, 0, undefined, 2, undefined],
+      notes: ['Attached to Immortals: as the list fields it, it cannot lead Immortals, which is already led by Overlord'],
+    })
+  })
+
+  it('attaches Cryptothralls, which join only beside a Cryptek, with the Technomancer their group fields', () => {
+    const units: Record<string, [string, string, string[]]> = {
+      immortals: ['test.immortals', 'Immortals', ['INFANTRY']],
+      cryptothralls: ['test.cryptothralls', 'Cryptothralls', ['INFANTRY', 'CRYPTOTHRALLS']],
+      technomancer: ['test.technomancer', 'Technomancer', ['INFANTRY', 'CHARACTER', 'CRYPTEK']],
+    }
+    expect(
+      groupedImport(
+        units,
+        {
+          'test.technomancer': { supports: ['test.immortals'] },
+          'test.cryptothralls': { joins: [{ ledBy: ['CRYPTEK'], exclusive: ['CRYPTOTHRALLS'] }] },
+        },
+        `
+  Immortals (0 points)
+    • 1 Immortal
+
+  Cryptothralls (0 points)
+    • 1 Cryptothrall
+
+  Technomancer (0 points)
+    • Warlord
+`,
+      ),
+    ).toEqual({ attachedTo: [undefined, 0, 0], notes: [] })
+  })
 })
 
 describe('a Warlord a list leaves unnamed', () => {

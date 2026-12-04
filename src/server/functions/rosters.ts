@@ -20,13 +20,13 @@ import { discoveryCounts, discoveryScope, inDiscoveryScope, type DiscoveryCounts
 import { detachmentIds } from '../../core/savedRoster'
 import { rosterFaction } from '../../shared/rosterFaction'
 import { variantDifferences } from '../rosterDifferences'
+import { variantGroupComparison } from '../variantComparison'
 import type { RosterService } from '../services/rosterService'
 import { discoverRosterPage } from '../rosterDiscoveryPage'
 import { discoverCountsFor } from '../discoverIndex'
 import { discoverCountsSchema } from '../../core/discoverCounts'
 import { saveOwnedRoster } from '../saveOwnedRoster'
 import { rosterActions } from '../rosterActions'
-import { copiedArmy } from '../../core/rosterCopies'
 import { currentCatalogueFamilyId, currentEntryId, currentRosterIds } from '../../core/retiredCatalogueIds'
 import { byId, groupBy, chunks } from '../../core/collections'
 import type { RosterPick } from '../../core/roster'
@@ -43,6 +43,7 @@ import {
   importRosterSchema,
   priceSchema,
   rosterIdSchema,
+  rosterComparisonSchema,
   rosterDiscoverySchema,
   rosterIdsSchema,
   rosterArchiveSchema,
@@ -251,10 +252,7 @@ export const sharedRoster = createServerFn({ method: 'GET' })
   .handler(({ data }) => rpc(async () => app().service.rosterService.sharedRoster(data.id, await currentUserId())))
 
 /** A reader's access to a roster, with the variant group its owner can switch between. */
-async function rosterAccessDetails(
-  access: NonNullable<Awaited<ReturnType<RosterService['rosterAccessAndSource']>>>,
-  userId: string | null,
-) {
+async function rosterAccessDetails(access: NonNullable<Awaited<ReturnType<RosterService['rosterAccess']>>>, userId: string | null) {
   const owned = access.editable && userId
   const [variants, differences] = await Promise.all([
     owned ? app().service.rosterService.rosterGroup(owned, access.roster) : [],
@@ -265,7 +263,7 @@ async function rosterAccessDetails(
 
 async function accessibleRoster(data: { id: string }) {
   const userId = await currentUserId()
-  const access = await app().service.rosterService.rosterAccessAndSource(data.id, userId)
+  const access = await app().service.rosterService.rosterAccess(data.id, userId)
   if (!access) return null
   const [details, faction] = await Promise.all([rosterAccessDetails(access, userId), app().factionFor(access.roster.catalogueId)])
   return { ...details, faction }
@@ -274,6 +272,11 @@ async function accessibleRoster(data: { id: string }) {
 export const rosterAccess = createServerFn({ method: 'GET' })
   .validator(rosterIdSchema)
   .handler(({ data }) => rpc(() => accessibleRoster(data)))
+
+/** Every list in the reader's own variant group of a roster, priced, with one row per datasheet across them; null for anyone else's. */
+export const rosterVariantComparison = createServerFn({ method: 'GET' })
+  .validator(rosterComparisonSchema)
+  .handler(({ data }) => rpc(() => forSignedIn(null, (userId) => variantGroupComparison(userId, data.id, data.against))))
 
 /**
  * How many recorded data updates a saved list is compared against, newest first. A list
@@ -380,7 +383,7 @@ export const rosterBootstrap = createServerFn({ method: 'GET' })
   .handler(({ data }) =>
     rpc(async () => {
       const userId = await currentUserId()
-      const access = await app().service.rosterService.rosterAccessAndSource(data.id, userId)
+      const access = await app().service.rosterService.rosterAccess(data.id, userId)
       if (!access) return null
       // The faction index omits exact root IDs a saved roster may still carry, so resolve the book as the builder would.
       const [details, faction, price] = await Promise.all([
@@ -400,6 +403,11 @@ export const rosterChanges = createServerFn({ method: 'GET' })
       return roster ? changesSinceSaved(roster, await cachedRosterPrice(roster)) : []
     }),
   )
+
+/** What moving this list from a retired rules version changed, for its owner; nothing for anyone else or a list never moved. */
+export const rosterConversion = createServerFn({ method: 'GET' })
+  .validator(rosterIdSchema)
+  .handler(({ data }) => rpc(() => forSignedIn(null, (userId) => app().repository.rosterConversion(data.id, userId))))
 
 export const saveRoster = createServerFn({ method: 'POST' })
   .validator(saveRosterSchema)
@@ -425,7 +433,7 @@ export const discoverPlayedArmies = createServerFn({ method: 'GET' })
 async function playedArmyCopy(data: { token: string; playerId: string }) {
   const army = await app().service.battleFeedService.playedArmy(data.token, data.playerId)
   if (!army) throw new Response('That army is no longer available to copy.', { status: 404 })
-  const copy = copiedArmy({ ...army, playedAt: army.fieldedAt ?? army.playedAt })
+  const { copy } = army
   return rosterContentSchema.parse({
     name: `Copy of ${army.name}`.slice(0, ROSTER_NAME_MAX_LENGTH),
     catalogueId: copy.catalogueId,

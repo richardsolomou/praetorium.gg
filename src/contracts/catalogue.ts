@@ -40,6 +40,8 @@ export type PickerUnit = UnitSummary & {
   attachmentLimits?: AttachmentLimits
   attachmentCategories?: string[]
   unattachable?: true
+  /** Its VS Data unit, as its book names it, which an attach menu matches a host name against (`Attachment.hostUnits`). */
+  vsUnit?: string
 }
 
 export type CanonicalSourceName = 'definitions' | 'points' | 'rules' | 'datacards' | 'battlemaster' | 'summaries'
@@ -183,6 +185,9 @@ export type CanonicalCatalogue = {
     | 55
     | 56
     | 57
+    | 58
+    | 59
+    | 60
   revisions: Record<string, string>
   datasheets: CanonicalDatasheet[]
   detachments: CanonicalDetachment[]

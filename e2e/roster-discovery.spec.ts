@@ -96,7 +96,6 @@ test('a published army is found, duplicated and edited without changing it, and 
   const copyId = lastPathSegment(reader.url())
   expect(copyId).not.toBe(sourceId)
   await expect(reader.getByLabel('List name')).toHaveValue(`Copy of ${armyName}`)
-  await expect(reader.locator('[data-roster-copied-from]')).toHaveText(`Copied from ${armyName} by ${ownerName}`)
   expect((await product.roster(copyId))?.copiedFromRosterId).toBe(sourceId)
   await renameRoster(reader, 'Edited copy')
   await expect.poll(async () => (await product.roster(copyId))?.name).toBe('Edited copy')
@@ -118,7 +117,6 @@ test('a published army is found, duplicated and edited without changing it, and 
   await expect(card).toHaveCount(0)
   await reader.goto(`/rosters/${copyId}`)
   await expect(reader.getByLabel('List name')).toHaveValue('Edited copy')
-  await expect(reader.locator('[data-roster-copied-from]')).toHaveCount(0)
 })
 
 test('a faction page leads to Discover and the public roster filter sheet still narrows armies (phone)', async ({ browser }) => {
@@ -180,8 +178,9 @@ test('Trending keeps unranked rosters and loads more of them on scroll', async (
   // A visitor, since a player's own rosters stay off the public list.
   const page = await (await browser.newContext({ viewport })).newPage()
   await page.goto(`/rosters?${new URLSearchParams({ view: 'discover', source: 'community', q: prefix })}`)
-  await page.getByRole('button', { name: 'Sort: Recent activity' }).click()
-  await page.getByRole('menuitemradio', { name: 'Trending' }).click()
+  const trending = page.getByRole('menuitemradio', { name: 'Trending' })
+  await retryUntilVisible(trending, () => page.getByRole('button', { name: 'Sort: Recent activity' }).click())
+  await trending.click()
   await expect(page.getByRole('heading', { name: 'Trending', exact: true })).toBeVisible()
   const first = page.locator(`[data-discovered-roster="${prefix} 24"]`)
   const last = page.locator(`[data-discovered-roster="${prefix} 0"]`)

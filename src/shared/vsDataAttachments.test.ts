@@ -1,8 +1,11 @@
 import { describe, expect, it } from 'vitest'
+import { attachmentErrors } from '../core/attach'
+import { buildIndex, type CatalogueFile } from '../core/catalogue'
 import { vsDataDefinitions } from '../core/vsDataConstruction'
 import { vsAttachmentsIndex, vsTransportsIndex } from './vsDataAttachments'
 import { vsRosterData } from './vsDataLegality'
 
+const system: CatalogueFile = { gameSystem: { id: 'gs', name: 'Test', costTypes: [{ id: 'pts', name: 'pts' }] } }
 const record = (name: string, data: Record<string, unknown>) => ({ name, data })
 const unit = (name: string) => record(name, { faction: 'test', keywords: [], sizes: [1] })
 const linksOf = (...[definitions, ids, edition, nameOf]: Parameters<typeof vsAttachmentsIndex>) => ({
@@ -25,6 +28,7 @@ const links = linksOf(
         'test.sorcerer': unit('Sorcerer'),
         'test.judiciar': unit('Judiciar'),
         'test.chaplain': unit('Chaplain'),
+        'test.commissar': unit('Commissar'),
       },
       attachment: {
         'test.lord': record('Lord', {
@@ -41,6 +45,11 @@ const links = linksOf(
           unit: 'test.chaplain',
           leads: ['test.chosen'],
           gaps: [{ field: 'leads', reason: 'no-target' }],
+        }),
+        'test.commissar': record('Commissar', {
+          unit: 'test.commissar',
+          leads: ['test.chosen'],
+          gaps: [{ field: 'withAnotherLeader', reason: 'no-target' }],
         }),
       },
       'transport-profile': {
@@ -60,6 +69,7 @@ const links = linksOf(
       sorcerer: 'test.sorcerer',
       judiciar: 'test.judiciar',
       chaplain: 'test.chaplain',
+      commissar: 'test.commissar',
     },
     detachments: { zealots: 'test.zealots' },
   },
@@ -88,8 +98,46 @@ describe('VS Data attachments joined to the catalogue', () => {
     expect(links.attachments.chaplain?.catalogueHosts).toBe(true)
   })
 
+  it("keeps the catalogue's second Leaders for a joiner VS Data could not type who it leads beside", () => {
+    expect(links.attachments.commissar?.catalogueRaises).toBe(true)
+  })
+
   it('reads a transport capacity as a printed rule is read', () => {
     expect(links.transports.rhino?.main).toEqual({ capacity: 12, carries: 'INFANTRY' })
+  })
+})
+
+describe("VS Data's hosts that depend on a Leader's own wargear", () => {
+  const gated = linksOf(
+    vsDataDefinitions({
+      release: 'test',
+      rulesVersion: { edition: '11th', update: 'MFM 1.6' },
+      unavailable: [],
+      points: [],
+      definitions: {
+        unit: { 'test.champion': unit('Champion'), 'test.strike': unit('Strike Squad'), 'test.paladins': unit('Paladin Squad') },
+        wargear: { 'test.champion.armour': record('Terminator Armour', {}) },
+        attachment: {
+          'test.champion': record('Champion', {
+            unit: 'test.champion',
+            conditional: [
+              { role: 'leads', units: ['test.strike'], when: { withoutWargear: ['test.champion.armour'] } },
+              { role: 'leads', units: ['test.paladins'], when: { withWargear: ['test.champion.armour'] } },
+            ],
+          }),
+        },
+      },
+    }),
+    { units: { champion: 'test.champion', strike: 'test.strike', paladins: 'test.paladins' }, detachments: {} },
+    null,
+    (entryId) => ({ strike: 'Strike Squad', paladins: 'Paladin Squad' })[entryId],
+  )
+
+  it('reads the wargear a host needs or excludes by the names the catalogue gives it', () => {
+    expect(gated.attachments.champion?.conditional).toEqual([
+      { kind: 'leader', targets: ['Strike Squad'], withoutWargear: ['Terminator Armour'] },
+      { kind: 'leader', targets: ['Paladin Squad'], wargear: ['Terminator Armour'] },
+    ])
   })
 })
 
@@ -142,7 +190,7 @@ describe("VS Data's attachment rules joined to the catalogue", () => {
             unit: 'test.hastarii',
             insteadOf: [{ units: ['test.rangers'], role: 'leads', keywords: ['CHARACTER'] }],
           }),
-          'test.ogryns': record('Ogryns', { unit: 'test.ogryns', joins: [{ keywords: ['COMMAND SQUAD'] }] }),
+          'test.ogryns': record('Ogryns', { unit: 'test.ogryns', joins: [{ keywords: ['COMMAND SQUAD'], required: true }] }),
           'test.shocks': record('Shock Troops', {
             unit: 'test.shocks',
             capacity: { leads: 2, limits: [{ keywords: ['COMMAND SQUAD'], max: 1 }] },
@@ -215,6 +263,21 @@ describe("VS Data's attachment rules joined to the catalogue", () => {
 
   it('leaves out a unit one of whose models holds a keyword the condition excludes', () => {
     expect(rules.attachments.inquisitor?.conditional?.[0]?.targets).not.toContain('Chaplain')
+  })
+
+  // VS Data's documentation: a `required` join with nothing to join leaves the unit out of the battle and the roster legal, unchecked.
+  it('lets a unit whose join VS Data marks required stand alone', () => {
+    const index = {
+      ...buildIndex(
+        [
+          system,
+          { catalogue: { id: 'cat', name: 'Test', sharedSelectionEntries: [{ id: 'ogryns', name: 'Ogryns', type: 'unit' } as const] } },
+        ],
+        'test',
+      ),
+      attachments: rules.attachments,
+    }
+    expect(attachmentErrors([{ entryId: 'ogryns' }], index)).toEqual([])
   })
 
   it("names the units holding a join's keywords as its hosts", () => {

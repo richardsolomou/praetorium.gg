@@ -1,8 +1,12 @@
 import { describe, expect, it } from 'vitest'
-import type { KeyedPick } from '../rosterPicks'
+import { type KeyedPick, unitsByPick } from '../rosterPicks'
 import { draftModels, pickEditor, requestedUnit, settledWarlord, unitLimitMessage, vsTakesSteps } from './usePicks'
 import { definitions } from '../../../../core/vsUnit.fixtures'
 import { vsFirstFielding, vsUnitRecords } from '../../../../core/vsDataUnit'
+import { withHeldVs } from '../../../../core/savedPicks'
+import { VS_ENHANCEMENT, VS_MODELS } from '../../../../core/unitChoices'
+import { grenadierRecords, grenadierSquad } from '../../../../core/vsCompositions.fixtures'
+import { vsDataDefinitions } from '../../../../core/vsDataConstruction'
 
 /** The group a model's heavy weapon is chosen from, and a choice nested under it. */
 const group = 'members/heavy-terminator/heavy-weapon'
@@ -432,6 +436,10 @@ it('names the unit that unlocks a datasheet the roster cannot take yet', () => {
   )
 })
 
+it('explains a copy of a unit the roster’s army no longer offers', () => {
+  expect(unitLimitMessage('stranger', 1, new Map([['squad', 3]]))).toBe('This roster’s army does not include that unit.')
+})
+
 describe('unit nicknames and notes', () => {
   function annotated(run: (edit: Edit) => void) {
     const { edit, picks } = editor([{ key: 0, entryId: 'squad', catalogueId: 'imperium', nickname: 'Alpha', note: 'Hold home.' }], {
@@ -660,6 +668,45 @@ describe('a VS Data pick', () => {
     expect(picks()[0]?.vs?.models['host.squad.trooper']).toBe(9)
   })
 
+  describe('whose carrier a translation guessed', () => {
+    const carrierGuessed = { item: 'host.squad.icon', kind: 'host.squad.trooper' }
+    const guessedEditor = (choices: { key: string; options: { id: string; count: number }[] }[] = []) =>
+      editor([{ key: 0, entryId: 'squad', catalogueId: 'host', translatedVs: { ...squad, carrierGuessed } }], {
+        catalogueId: 'host',
+        units: [{ ...unit, choices }],
+      })
+
+    it('drops the guess once the player rearms the unit', () => {
+      const { edit, picks } = guessedEditor()
+      edit.resize(0, (models) => models + 1)
+      expect(picks()[0]?.vs?.carrierGuessed).toBeUndefined()
+    })
+
+    it('keeps the guess through a press its caps refuse', () => {
+      const { edit, picks } = guessedEditor([{ key: 'host.squad.trooper-rifle', options: [{ id: 'host.cannon', count: 0 }] }])
+      edit.spread(0, 'host.squad.trooper-rifle', () => ({ 'host.cannon': 2 }))
+      expect(withHeldVs(picks()[0]!).vs?.carrierGuessed).toEqual(carrierGuessed)
+    })
+
+    it('keeps the guess when the player only names the unit', () => {
+      const { edit, picks } = guessedEditor()
+      edit.annotate(0, 'nickname', 'Gore Hounds')
+      expect(picks()[0]?.vs?.carrierGuessed).toEqual(carrierGuessed)
+    })
+
+    it('keeps the guess when the player gives the unit an Enhancement', () => {
+      const { edit, picks } = guessedEditor([{ key: VS_ENHANCEMENT, options: [{ id: 'host.vanguard.banner', count: 0 }] }])
+      edit.choose(0, VS_ENHANCEMENT, 'host.vanguard.banner')
+      expect(picks()[0]?.vs?.carrierGuessed).toEqual(carrierGuessed)
+    })
+
+    it('drops the guess and keeps the loadout once the player keeps the item where it went', () => {
+      const { edit, picks } = guessedEditor()
+      edit.keepCarrier(0)
+      expect(picks()[0]?.vs).toEqual(squad)
+    })
+  })
+
   it('keeps reading a served translation while another pick is edited', () => {
     const { edit, picks } = editor(
       [
@@ -682,6 +729,61 @@ describe('a VS Data pick', () => {
     )
     edit.toggle(1, 'host.squad.sergeant', 'Warlord', true)
     expect(picks().map((pick) => pick.vs?.warlord)).toEqual([undefined, 'host.squad.sergeant'])
+  })
+})
+
+describe('a VS Data pick its compositions size', () => {
+  const { unit: id, sergeant, grenadiers, team, specials, plasmaGun } = grenadierSquad
+  const grenadierDefinitions = vsDataDefinitions({
+    release: 'test',
+    rulesVersion: { edition: '11th', update: 'test' },
+    unavailable: [],
+    points: [],
+    definitions: grenadierRecords,
+  })
+  const nine = { models: { [sergeant]: 1, [grenadiers]: 7, [team]: 1 }, options: {} }
+  const unit = {
+    size: { models: 9, min: 9, max: 10, options: [9, 10] },
+    toggles: [],
+    choices: [
+      {
+        key: VS_MODELS,
+        options: [
+          { id: grenadiers, count: 7 },
+          { id: team, count: 1 },
+        ],
+      },
+    ],
+    vs: vsUnitRecords(grenadierDefinitions, id)!,
+  }
+  const served = { key: 0, entryId: 'grenadiers', catalogueId: 'astra-militarum', translatedVs: nine }
+
+  it('refuses a models press none of its compositions fields, and keeps reading the translation it was served', () => {
+    const { edit, picks } = editor([served], { catalogueId: 'astra-militarum', units: [unit] })
+    edit.spread(0, VS_MODELS, () => ({ [grenadiers]: 8, [team]: 0 }))
+    expect(picks()[0]).toEqual(served)
+  })
+
+  it('refuses a models press none of its compositions fields even where it trims wargear past its cap', () => {
+    // Three plasma guns where two are allowed, as a list saved through the API may hold: the press would trade that problem
+    // for the composition's, leaving as many problems as before.
+    const overCap = {
+      ...served,
+      translatedVs: {
+        ...nine,
+        options: { [specials]: { [plasmaGun]: 3 } },
+        carrierGuessed: { item: plasmaGun, kind: grenadiers },
+      },
+    }
+    const { edit, picks } = editor([overCap], { catalogueId: 'astra-militarum', units: [unit] })
+    edit.spread(0, VS_MODELS, () => ({ [grenadiers]: 8, [team]: 0 }))
+    expect(picks()[0]).toEqual(overCap)
+  })
+
+  it('resizes into the composition the new size fields', () => {
+    const { edit, picks } = editor([served], { catalogueId: 'astra-militarum', units: [unit] })
+    edit.resize(0, (models) => models + 1)
+    expect(picks()[0]?.vs?.models).toEqual({ [sergeant]: 1, [grenadiers]: 9, [team]: 0 })
   })
 })
 
@@ -737,5 +839,23 @@ describe('a VS Data swap pressed step by step', () => {
         ],
       ),
     ).toBe(true)
+  })
+})
+
+describe('a saved pick the price could not build', () => {
+  const picks = [
+    { key: 10, entryId: 'retired' },
+    { key: 11, entryId: 'lord' },
+  ]
+  const lord = { key: 1, size: { models: 1, min: 1, max: 3 }, choices: [], toggles: [{ key: 'warlord', name: 'Warlord' }] }
+
+  it('leaves each priced unit to the edits of its own pick', () => {
+    const { edit, picks: after } = editor(picks, { catalogueId: 'cat', units: unitsByPick([lord], picks.length) })
+    edit.resize(1, (models) => models + 1)
+    expect(after()[1]?.models).toBe(2)
+  })
+
+  it('settles the Warlord on the pick its unit stands for', () => {
+    expect(settledWarlord(picks, unitsByPick([lord], picks.length), true)?.index).toBe(1)
   })
 })

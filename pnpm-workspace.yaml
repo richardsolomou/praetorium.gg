@@ -1,7 +1,6 @@
 packages:
   - .
   - mobile
-  - spacetimedb
 
 allowBuilds:
   '@posthog/cli': true
@@ -22,3 +21,8 @@ packageExtensions:
 overrides:
   'fflate@0.7.3': 0.7.5
   '@expo/fingerprint>minimatch': 11.0.8
+  # Patched releases of transitive dependencies whose parents still allow the vulnerable ones (pnpm audit --prod).
+  'ws@>=7.0.0 <7.5.14': ^7.5.14
+  'ws@>=8.0.0 <8.23.0': ^8.23.0
+  'terser@>=5.0.0 <5.51.3': ^5.51.3
+  'node-forge@<1.4.4': ^1.4.4

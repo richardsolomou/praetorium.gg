@@ -1,5 +1,5 @@
-import { rulesVersionDetails, type CatalogueEdition } from './catalogueEdition'
-import { currentCatalogueFamilyId, savedCatalogueIds, savedDetachmentIds } from './retiredCatalogueIds'
+import { editionFamilyId, rulesVersionDetails, type CatalogueEdition } from './catalogueEdition'
+import { savedCatalogueIds, savedDetachmentIds } from './retiredCatalogueIds'
 import { facetActive, facetMatches, type Facet } from './listFilter'
 import { ROSTER_DISCOVERY_MAX_SCOPE_IDS, type RosterDiscoveryFilter, type RulesVersionStatus } from './rosterDiscovery'
 import { matchesSearch } from './text'
@@ -22,7 +22,7 @@ type ArmyFilter = Pick<RosterDiscoveryFilter, 'faction' | 'detachment' | 'rules'
 /** The saved IDs a page can hold for this filter, or null when no rules version in the index matches it. */
 export function discoveryScope(filter: ArmyFilter, factions: readonly IndexedFaction[]) {
   const inScope = (faction: IndexedFaction) =>
-    facetMatches(filter.faction, [currentCatalogueFamilyId(faction.id)]) && facetMatches(filter.rules, [rulesVersionStatus(faction) ?? ''])
+    facetMatches(filter.faction, [editionFamilyId(faction.id)]) && facetMatches(filter.rules, [rulesVersionStatus(faction) ?? ''])
   const catalogueIds =
     facetActive(filter.faction) || facetActive(filter.rules) ? factions.filter(inScope).map((faction) => faction.id) : null
   if (catalogueIds && !catalogueIds.length) return null
@@ -36,7 +36,6 @@ export function discoveryScope(filter: ArmyFilter, factions: readonly IndexedFac
 /**
  * The saved IDs of every faction and detachment whose name holds the whole search, for the product database, which
  * holds no names. A faction named under one rules version is found under all of them, as the Faction filter finds it.
- * Only a non-empty list is set, so a module published before these fields still reads the query.
  */
 export function namedArmyIds(
   q: string,
@@ -45,10 +44,8 @@ export function namedArmyIds(
     detachments: readonly { id: string; name: string }[]
   })[],
 ) {
-  const families = new Set(
-    factions.filter((faction) => matchesSearch(faction.displayName, q)).map(({ id }) => currentCatalogueFamilyId(id)),
-  )
-  const catalogueIds = savedCatalogueIds(factions.filter(({ id }) => families.has(currentCatalogueFamilyId(id))).map(({ id }) => id))
+  const families = new Set(factions.filter((faction) => matchesSearch(faction.displayName, q)).map(({ id }) => editionFamilyId(id)))
+  const catalogueIds = savedCatalogueIds(factions.filter(({ id }) => families.has(editionFamilyId(id))).map(({ id }) => id))
   const detachmentIds = savedDetachmentIds([
     ...new Set(factions.flatMap((faction) => faction.detachments.filter(({ name }) => matchesSearch(name, q)).map(({ id }) => id))),
   ])
@@ -65,7 +62,7 @@ export function namedArmyIds(
 export function againstFamilies(facet: Facet, factions: readonly (IndexedFaction & { slug: string })[]): Facet {
   const family = (slug: string) => {
     const named = factions.find((faction) => faction.slug === slug)
-    return named ? currentCatalogueFamilyId(named.id) : slug
+    return named ? editionFamilyId(named.id) : slug
   }
   return { in: facet.in.map(family), out: facet.out.map(family) }
 }
@@ -93,7 +90,7 @@ export function inDiscoveryScope(
 ) {
   const faction = factions.get(roster.catalogueId)
   return (
-    facetMatches(filter.faction, [currentCatalogueFamilyId(roster.catalogueId)]) &&
+    facetMatches(filter.faction, [editionFamilyId(roster.catalogueId)]) &&
     facetMatches(filter.rules, faction ? [rulesVersionStatus(faction) ?? ''] : []) &&
     takesDetachments(filter.detachment, roster, factions)
   )
@@ -139,7 +136,7 @@ export function discoveryCounts(
   for (const list of lists) {
     const count = list.count ?? 1
     const faction = factions.get(list.catalogueId)
-    add('faction', [currentCatalogueFamilyId(list.catalogueId)], count)
+    add('faction', [editionFamilyId(list.catalogueId)], count)
     add('detachment', list.detachmentIds, count)
     add('rules', faction ? [rulesVersionStatus(faction) ?? ''].filter(Boolean) : [], count)
     add('size', [String(list.limit)], count)

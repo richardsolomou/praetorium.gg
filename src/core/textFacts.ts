@@ -1,6 +1,7 @@
 import type { AttachmentClaim } from './attach'
 import type { StatedAllowance } from './battleChoices'
 import type { CombatFacts } from './combatReading'
+import type { RecoveryReading } from './combatRecovery'
 import type { ReminderSuggestion } from './reminders'
 import type { UnitGeneration } from './rosterGrades'
 import { hasTextTokens, textKey, textTokensIn, withoutText } from './sourceText'
@@ -21,10 +22,67 @@ export type VsRecordFacts = Readonly<Record<string, TextFacts>>
  * Both travel with the data, so both sides answer from the same facts.
  */
 export type CharacteristicChange = {
-  kind: 'movement' | 'toughness' | 'wounds' | 'leadership' | 'objective-control'
+  /** The Save only a shown reading sets (`statChanges`), as a datasheet prints it. */
+  kind: 'movement' | 'toughness' | 'save' | 'wounds' | 'leadership' | 'objective-control'
   set?: number
   add?: number
   bearerOnly?: true
+}
+
+/**
+ * The units a placement's reading reaches, as one of its tree's paths answers its questions: those with every `has`
+ * keyword and none of the `lacks` ones.
+ */
+export type UnitKeywordPath = {
+  has: string[]
+  lacks: string[]
+  /** Keywords every model of the unit has, and ones not every model has. */
+  every?: string[]
+  notEvery?: string[]
+}
+
+/** Where a shown change holds: on the rule's own unit, on the unit its model leads, or on the army's units it reaches. */
+type ShownChangeScope = {
+  /** The rule's own unit, the unit its model leads, or, from a Detachment rule, the army's units it reaches. */
+  scope: 'own' | 'leading' | 'army'
+  /** The rule's named option the change holds under, as its combat choices name it; none where it always holds. */
+  option?: string
+  /** Holds only while the rule's model leads a unit. */
+  whileLeading?: true
+  /** Only models with one of these keywords, or none of the excluded ones, take the change. */
+  modelKeywords?: string[]
+  excludedModelKeywords?: string[]
+  bearerOnly?: true
+  /** The units the change reaches, any one path of which a unit must answer; none where every unit does. */
+  units?: UnitKeywordPath[]
+}
+
+/**
+ * A change a rule makes to the weapons of the models it reaches, as the reading VS Data shows on a datasheet states it:
+ * a weapon ability gained, a characteristic added to or set, or both, on the weapons of these profile types, only on
+ * the weapon named, and only where the weapon has, or lacks, an ability.
+ */
+export type WeaponChange = ShownChangeScope & {
+  profileTypes: string[]
+  keyword?: string
+  characteristic?: {
+    kind: 'range' | 'attacks' | 'ballistic-skill' | 'weapon-skill' | 'strength' | 'armour-penetration' | 'damage'
+    add?: number
+    set?: number
+  }
+  weapon?: string
+  weaponHas?: string
+  weaponLacks?: string
+}
+
+/** A change a rule makes to a characteristic of the models it reaches, as the reading VS Data shows on a datasheet states it. */
+export type StatChange = ShownChangeScope & {
+  /** An invulnerable save is the one a line prints, which the sheet places as it places a granted save. */
+  kind: CharacteristicChange['kind'] | 'invulnerable-save'
+  add?: number
+  set?: number
+  /** A change the simulator makes from the rule's combat reading, as a Toughness the attack is rolled against. */
+  inCombat?: true
 }
 
 export type TextFacts = {
@@ -55,6 +113,13 @@ export type TextFacts = {
   invulnerableSaveFor?: { value: string; keywords: string[] }
   /** The characteristics a rule always changes on its own unit, or on its bearer alone, as a Relic Shield's extra wound. */
   characteristics?: CharacteristicChange[]
+  /**
+   * The weapon and characteristic changes the readings VS Data shows on a datasheet state, which a VS pick's datasheet
+   * prints in place of the catalogue's profile modifiers: those always made and those made under one of the rule's
+   * options, on the rule's own unit and, for a Detachment rule, on the army's units it reaches.
+   */
+  weaponChanges?: WeaponChange[]
+  statChanges?: StatChange[]
   /** A text that is a value alone, as the save an ability named for an invulnerable save holds. */
   bareValue?: string
   /** An enhancement that upgrades a weapon it names after "following weapon:". */
@@ -68,6 +133,8 @@ export type TextFacts = {
   offeredOptions?: string[]
   /** Wargear the text says the unit has rather than one of its models, as a Plasmacyte, which marks out no model as its bearer. */
   unitHeldWargear?: string[]
+  /** The wounds and models the text restores between attacks, or that it restores them in a way no reader types yet. */
+  recovery?: RecoveryReading
   /** Null where the words take no part in combat. */
   combat?: CombatFacts | null
 }
@@ -96,9 +163,24 @@ export type WrittenAbilityGrant =
       option?: string
       /** The keywords of the units it reaches, as a Detachment rule names them. */
       recipients?: string[]
+      /** A keyword the rule grants, as Markerlight, rather than an ability; VS Data's effect blocks tell the two apart. */
+      keyword?: true
     }
   | { name: string; recipient: 'models'; models: string; condition?: string; conditional?: true; option?: string; recipients?: string[] }
 export type AbilityGrantStatement = { matched: boolean; grants: WrittenAbilityGrant[] }
+
+/** Whether a grant reaches its holder's own unit always, with no leader, attachment, target, condition or option to it. */
+export const grantedOutright = (grant: WrittenAbilityGrant): grant is Extract<WrittenAbilityGrant, { written: string }> =>
+  'written' in grant &&
+  grant.recipient !== 'leader' &&
+  !grant.attached &&
+  !grant.target &&
+  !grant.linked &&
+  !grant.condition &&
+  !grant.conditional &&
+  !grant.option &&
+  !grant.recipients
+
 /**
  * An ability a rule gives up to `count` units the player picks as the battle begins, each matching one of `recipients`
  * (any unit where it names none), within `withinInches` of the bearer where the rule says so; `limited` where the rule

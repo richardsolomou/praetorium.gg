@@ -5,6 +5,7 @@ import {
   attachGroups,
   defaultListName,
   listedPieces,
+  modelNesting,
   strayBullet,
   type AttachedGroup,
   type TextRoster,
@@ -93,8 +94,10 @@ function officialUnits(lines: readonly string[]) {
     group = null
   }
 
-  for (const line of lines) {
-    const trimmed = strayBullet(line.trim())
+  const raw = lines.map(strayBullet)
+  const nesting = modelNesting(raw)
+  for (const [at, line] of raw.entries()) {
+    const trimmed = line.trim()
     if (!trimmed || /^(?:Created with|Exported (?:with|from)) /i.test(trimmed)) continue
     if (attachedHeading.test(trimmed) || WTC_SECTION.test(trimmed)) {
       close()
@@ -107,6 +110,8 @@ function officialUnits(lines: readonly string[]) {
     const header = trimmed.match(unitHeader)
     const item = (trimmed.match(/^[•◦]\s*(.+)$/) ?? (header ? null : trimmed.match(/^(\d+x\s.+)$/)))?.[1]
     if (item && current) {
+      const counted = item.match(/^\d+x?\s+(.+)$/)
+      const under = nesting.modelAt(at, counted?.[1] ?? item, Boolean(counted))
       if (/^Attached as:\s*Bodyguard\b/i.test(item)) {
         if (group) group.bodyguard = current
       } else if (/^Warlord$/i.test(item)) current.warlord = true
@@ -117,7 +122,7 @@ function officialUnits(lines: readonly string[]) {
           const [count, name] = [Number(model[1]), model[2]!.trim()]
           current.selections.push({ name, count })
           for (const piece of listedPieces(model[3]!)) current.selections.push({ name: piece.trim(), count, model: name })
-        } else addItems(current, item)
+        } else addItems(current, item, under)
       }
       continue
     }
@@ -130,6 +135,7 @@ function officialUnits(lines: readonly string[]) {
         warlord: false,
         ...(sized ? { models: Number(sized[1]) } : {}),
       }
+      nesting.unit()
       units.push(current)
       group?.members.push(current)
       continue
@@ -144,10 +150,10 @@ function officialUnits(lines: readonly string[]) {
 }
 
 /** One bullet can name several items, as "2x Gun Drone, 2x Shield Drone". */
-export function addItems(unit: TextRosterUnit, text: string) {
+export function addItems(unit: TextRosterUnit, text: string, model?: string) {
   for (const part of text.split(/,\s+(?![^()]*\))/)) {
     const item = part.replace(/\s*\(\+\d[\d,]*\s*pts?\)$/i, '').trim()
     const counted = item.match(/^(\d+)x\s+(.+)$/i)
-    unit.selections.push({ name: counted?.[2] ?? item, count: Number(counted?.[1] ?? 1) })
+    unit.selections.push({ name: counted?.[2] ?? item, count: Number(counted?.[1] ?? 1), ...(model ? { model } : {}) })
   }
 }

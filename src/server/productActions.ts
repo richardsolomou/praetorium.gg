@@ -8,6 +8,7 @@ import { rosterForUse, fieldedSealedList } from './rosterUsage'
 import { captureMutation, captureBattleCreated, captureSealedEventCreated, captureSealedEventBattleCreated } from './mutationTelemetry'
 import { requireUserId } from './playerSession'
 import { mutationRpc } from './rpc'
+import { rosterVariantProperties } from './rosterTelemetry'
 
 function action<S extends z.ZodType, R>(schema: S, work: (owner: string, data: z.output<S>) => Promise<R>) {
   return (owner: string, input: unknown) => work(owner, schema.parse(input))
@@ -48,6 +49,7 @@ export async function submitSealedEventRoster(owner: string, data: z.output<type
   captureMutation(owner, 'sealed_event_roster_submitted', {
     format: result.format,
     required_limit: result.requiredLimit,
+    ...(await rosterVariantProperties(saved.id, { owner })),
   })
   return null
 }

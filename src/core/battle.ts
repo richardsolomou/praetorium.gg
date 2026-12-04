@@ -9,6 +9,7 @@
  * No IO and no framework imports belong in this file.
  */
 
+import type { NonMatchedPlayKind } from './name'
 import { attachedHost, attachedUnits } from './attachedUnits'
 import { refuse, sameSide, sidePlayers } from './battlePrimitives'
 import { isGuestSeat, isPracticeSeat } from './newBattle'
@@ -19,6 +20,7 @@ import type { RosterReminder } from './reminders'
 import { correctStratagemTiming } from './stratagemCorrections'
 import type { PrintedTransport } from './transport'
 import type { CatalogueEdition } from './catalogueEdition'
+import type { FrozenArmyRules } from './commands'
 import type { MissionSelection, MissionSelectionKind } from './missionSelections'
 import {
   applyMissionSelection,
@@ -203,6 +205,8 @@ export type Roster = {
   reminders?: RosterReminder[]
   remindersEnabled?: boolean
   built?: BuiltRoster
+  /** What its rules version said once that version retired, which the battle reads instead of the catalogue. */
+  frozenRules?: FrozenArmyRules
   /** When the battle took the list, set by the fold rather than sent: it dates a list on a plain book ID to its rules version. */
   fieldedAt?: number
 }
@@ -288,6 +292,8 @@ export type SubmittedUnit = {
   group?: UnitGroup
   warlord?: boolean
   warlordEligible?: boolean
+  /** Whether it was a Legends or Crucible copy as pricing read it, record first, or null for a matched-play one; absent on a list frozen before. */
+  nonMatchedPlay?: NonMatchedPlayKind | null
   wargear?: { name: string; count: number }[]
   enhancements?: string[]
   upgrades?: string[]
@@ -1318,6 +1324,7 @@ export function commandRefusal(state: BattleState, by: PlayerId, command: Comman
       if (!name) return refuse('invalid-roster', 'name your army')
       if (name.length > ROSTER_NAME_MAX_LENGTH) return refuse('invalid-roster', 'that name is too long')
       if (!command.roster.text.trim()) return refuse('invalid-roster', 'paste your list')
+      if (command.roster.frozenRules) return refuse('invalid-roster', 'only a retiring rules version freezes an army')
       if (command.roster.text.length > ROSTER_MAX_LENGTH) return refuse('invalid-roster', 'that list is too long')
       const built = command.roster.built
       if ((state.status !== 'setup' || !state.settings.sizeFromRosters) && built && !fitsBattleSize(state.settings, built))

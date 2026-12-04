@@ -17,10 +17,8 @@ import {
   Trash2,
   Unlink,
 } from 'lucide-react'
-import { useState } from 'react'
+import type { ComponentProps } from 'react'
 import { Button } from '@/components/ui/button'
-import { ContextMenu, ContextMenuContent, ContextMenuSeparator, ContextMenuTrigger } from '@/components/ui/context-menu'
-import { DropdownMenu, DropdownMenuContent, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import type { NamedRosterDifferences } from '../../../core/rosterDifferences'
 import { VisibilityTag } from './VisibilityTag'
 import { TRACKER_HINT, useFirstBattle } from '../battles/firstBattle'
@@ -34,7 +32,8 @@ import {
   RosterVariantSummary,
   rosterTitle,
 } from './RosterSummary'
-import { ContextMenuItem, DropdownMenuItem, MenuSection } from '../../components/Menu'
+import { MenuSection } from '../../components/Menu'
+import { createRowMenus, type RowMenuParts } from '../../components/RowMenus'
 import { ROSTER_DRAG_TYPE, VARIANT_DRAG_TYPE } from './RosterFolders'
 
 export type RosterRowLayout = 'card' | 'base' | 'variant'
@@ -49,12 +48,21 @@ export const rosterRowFrame: Record<RosterRowLayout, string> = {
   variant: 'border-t border-edge py-1.5 pl-3 hover:bg-raised',
 }
 
-/** The library rules its lists apart with hairlines, so a row is only its hover, and a variant sits indented under its base's name. */
+/** The library rules its lists apart with hairlines, so a row is only its hover; a variant hangs off its base's line. */
 const libraryRowFrame: Record<RosterRowLayout, string> = {
   card: 'py-1.5 hover:bg-raised',
   base: 'py-1.5 hover:bg-raised',
-  variant: 'py-0.5 pl-12 hover:bg-raised',
+  variant: 'py-0.5 hover:bg-raised',
 }
+
+/** What a row's menus act on, drawn by `RosterActionItems` in whichever menu opened. */
+type RosterActionRow = Omit<ComponentProps<typeof RosterActionItems>, 'Item' | 'Separator'>
+
+/** The menus of a list of library rows, which each run of rows sits in. */
+export const rosterMenus = createRowMenus<RosterActionRow>(
+  ({ row, Item, Separator }) => <RosterActionItems Item={Item} Separator={Separator} {...row} />,
+  'w-max',
+)
 
 /**
  * One saved list in the library: what it is, what it costs, and what can be done to it.
@@ -87,6 +95,8 @@ export function RosterRow({
   onMove,
   dragId,
   variantOf,
+  variantHeading,
+  folder,
 }: {
   roster: SavedRoster
   layout?: RosterRowLayout
@@ -121,10 +131,13 @@ export function RosterRow({
   dragId?: string
   /** The base a variant row belongs to, so dragging it out takes the variant alone. */
   variantOf?: string
+  /** A variant row's name as the Variants panel gives it: "Variant 2", or the list's own name once renamed. */
+  variantHeading?: string
+  /** The folder the list is in, while the library shows more than that folder. */
+  folder?: string
 }) {
-  const [menuOpen, setMenuOpen] = useState(false)
   const title = rosterTitle(roster, faction, label)
-  const items = {
+  const items: RosterActionRow = {
     roster,
     title,
     grouped: layout !== 'card',
@@ -141,88 +154,82 @@ export function RosterRow({
   }
 
   return (
-    <ContextMenu>
-      <ContextMenuTrigger
-        render={
-          <article
-            data-roster={title}
-            data-variant={layout === 'variant' || undefined}
-            data-selected={selection?.checked || undefined}
-            className={`relative flex items-center gap-1 px-1 ${libraryRowFrame[layout]} data-selected:bg-raised`}
+    <rosterMenus.Row
+      row={items}
+      render={
+        <article
+          data-roster={title}
+          data-variant={layout === 'variant' || undefined}
+          data-selected={selection?.checked || undefined}
+          className={`relative flex items-center gap-1 px-1 ${libraryRowFrame[layout]} data-selected:bg-raised`}
+        />
+      }
+    >
+      <Link
+        to="/rosters/$id"
+        params={{ id: roster.id }}
+        className="flex min-w-0 flex-1 flex-wrap items-center gap-2 p-1"
+        // The card's link is what a pointer grabs, so it carries the roster to a folder.
+        onDragStart={(event) => {
+          if (!dragId || selection) return
+          // A variant on its own leaves its base behind; anything else carries its whole set.
+          if (variantOf) event.dataTransfer.setData(VARIANT_DRAG_TYPE, JSON.stringify({ id: roster.id, baseId: variantOf }))
+          else event.dataTransfer.setData(ROSTER_DRAG_TYPE, dragId)
+          event.dataTransfer.effectAllowed = 'copyMove'
+        }}
+      >
+        {layout === 'variant' ? (
+          <RosterVariantSummary
+            roster={roster}
+            faction={faction}
+            points={points}
+            label={label}
+            dispositionName={dispositionName}
+            pointsLoading={pointsLoading}
+            problem={problem}
+            differences={differences}
+            showVisibility={showVisibility}
+            updates={updates}
+            heading={variantHeading}
           />
+        ) : (
+          <RosterSummary
+            roster={roster}
+            faction={faction}
+            points={points}
+            label={label}
+            dispositionName={dispositionName}
+            factionLoading={factionLoading}
+            pointsLoading={pointsLoading}
+            problem={problem}
+            differences={differences}
+            updates={updates}
+            folder={folder}
+          />
+        )}
+      </Link>
+      <rosterMenus.Trigger
+        row={items}
+        render={
+          <Button variant="ghost" size="icon-sm" aria-label={`Actions for ${title}`} className={selection ? 'invisible' : undefined} />
         }
       >
-        <Link
-          to="/rosters/$id"
-          params={{ id: roster.id }}
-          className="flex min-w-0 flex-1 flex-wrap items-center gap-2 p-1"
-          // The card's link is what a pointer grabs, so it carries the roster to a folder.
-          onDragStart={(event) => {
-            if (!dragId || selection) return
-            // A variant on its own leaves its base behind; anything else carries its whole set.
-            if (variantOf) event.dataTransfer.setData(VARIANT_DRAG_TYPE, JSON.stringify({ id: roster.id, baseId: variantOf }))
-            else event.dataTransfer.setData(ROSTER_DRAG_TYPE, dragId)
-            event.dataTransfer.effectAllowed = 'copyMove'
-          }}
-        >
-          {layout === 'variant' ? (
-            <RosterVariantSummary
-              roster={roster}
-              faction={faction}
-              points={points}
-              label={label}
-              dispositionName={dispositionName}
-              pointsLoading={pointsLoading}
-              problem={problem}
-              differences={differences}
-              showVisibility={showVisibility}
-              updates={updates}
-            />
-          ) : (
-            <RosterSummary
-              roster={roster}
-              faction={faction}
-              points={points}
-              label={label}
-              dispositionName={dispositionName}
-              factionLoading={factionLoading}
-              pointsLoading={pointsLoading}
-              problem={problem}
-              differences={differences}
-              updates={updates}
-            />
-          )}
-        </Link>
-        <DropdownMenu open={menuOpen} onOpenChange={setMenuOpen}>
-          <DropdownMenuTrigger
-            render={
-              <Button variant="ghost" size="icon-sm" aria-label={`Actions for ${title}`} className={selection ? 'invisible' : undefined} />
-            }
-          >
-            <EllipsisVertical />
-          </DropdownMenuTrigger>
-          <DropdownMenuContent align="end" className="w-max">
-            <RosterActionItems Item={DropdownMenuItem} Separator={DropdownMenuSeparator} {...items} />
-          </DropdownMenuContent>
-        </DropdownMenu>
-        {selection ? (
-          // Covers the whole row so a tap selects rather than opens it, with the box where the menu sat so nothing moves.
-          <label className="absolute inset-0 flex cursor-pointer items-center justify-end pr-3 has-disabled:cursor-not-allowed">
-            <input
-              type="checkbox"
-              className="size-5 accent-parchment"
-              aria-label={`Select ${title}`}
-              checked={selection.checked}
-              disabled={selection.disabled}
-              onChange={(event) => selection.onCheckedChange(event.target.checked)}
-            />
-          </label>
-        ) : null}
-      </ContextMenuTrigger>
-      <ContextMenuContent className="w-max">
-        <RosterActionItems Item={ContextMenuItem} Separator={ContextMenuSeparator} {...items} />
-      </ContextMenuContent>
-    </ContextMenu>
+        <EllipsisVertical />
+      </rosterMenus.Trigger>
+      {selection ? (
+        // Covers the whole row so a tap selects rather than opens it, with the box where the menu sat so nothing moves.
+        <label className="absolute inset-0 flex cursor-pointer items-center justify-end pr-3 has-disabled:cursor-not-allowed">
+          <input
+            type="checkbox"
+            className="size-5 accent-parchment"
+            aria-label={`Select ${title}`}
+            checked={selection.checked}
+            disabled={selection.disabled}
+            onChange={(event) => selection.onCheckedChange(event.target.checked)}
+          />
+        </label>
+      ) : null}
+    </rosterMenus.Row>
   )
 }
 
@@ -244,8 +251,8 @@ function RosterActionItems({
   onMove,
   legal,
 }: {
-  Item: typeof DropdownMenuItem | typeof ContextMenuItem
-  Separator: typeof DropdownMenuSeparator | typeof ContextMenuSeparator
+  Item: RowMenuParts['Item']
+  Separator: RowMenuParts['Separator']
   roster: SavedRoster
   title: string
   /** Whether the list shares a card with its variants, so it can be taken out to stand on its own. */

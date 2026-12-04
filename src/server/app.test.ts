@@ -70,42 +70,22 @@ it('answers startup readiness once the construction indexes are built', async ()
   expect(progress.steps).toBe(1_000)
 })
 
-it('answers startup readiness before the other editions are built', async () => {
-  const serving = construction(10)
-  const others = construction(1_000)
-  await warm(
-    { ...projections(), construction: (scope) => (scope === 'others' ? others : scope === 'serving' ? serving : construction(0)).steps() },
-    true,
-  )
-  expect({ serving: serving.progress.steps, others: others.progress.steps < 1_000 }).toEqual({ serving: 10, others: true })
-})
-
-it('holds startup readiness until the other editions are loaded', async () => {
-  const loaded = construction(1_000)
-  await warm({ ...projections(), construction: (scope) => (scope === 'editions-loaded' ? loaded : construction(0)).steps() }, true)
-  expect(loaded.progress.steps).toBe(1_000)
-})
-
-it('prepares the reference after the editions load and before answering startup readiness', async () => {
-  const loaded = construction(1_000)
+it('prepares the reference after the serving build and before answering startup readiness', async () => {
+  const serving = construction(1_000)
   let stepsAtPrepare = 0
   vi.mocked(prepareReference).mockImplementationOnce(async () => {
-    stepsAtPrepare = loaded.progress.steps
+    stepsAtPrepare = serving.progress.steps
   })
-  await warm({ ...projections(), construction: (scope) => (scope === 'editions-loaded' ? loaded : construction(0)).steps() }, true)
+  await warm({ ...projections(), construction: serving.steps }, true)
   expect(stepsAtPrepare).toBe(1_000)
 })
 
-it('starts the slow cold reads once every edition is loaded', async () => {
-  const loaded = construction(1_000)
+it('starts the slow cold reads once the serving build is done', async () => {
+  const serving = construction(1_000)
   let stepsAtStart = 0
-  await warm(
-    { ...projections(), construction: (scope) => (scope === 'editions-loaded' ? loaded : construction(0)).steps() },
-    true,
-    async () => {
-      stepsAtStart = loaded.progress.steps
-    },
-  )
+  await warm({ ...projections(), construction: serving.steps }, true, async () => {
+    stepsAtStart = serving.progress.steps
+  })
   expect(stepsAtStart).toBe(1_000)
 })
 
@@ -123,27 +103,9 @@ it('holds startup readiness until the slow cold reads finish', async () => {
   expect({ beforeReads, answered }).toEqual({ beforeReads: false, answered: true })
 })
 
-it('leaves pricing the other editions until the reference is prepared', async () => {
-  const others = construction(1_000)
-  let pricedDuringPrepare = 0
-  vi.mocked(prepareReference).mockImplementationOnce(async () => {
-    await turns(10)
-    pricedDuringPrepare = others.progress.steps
-  })
-  await warm({ ...projections(), construction: (scope) => (scope === 'others' ? others : construction(0)).steps() }, true)
-  expect(pricedDuringPrepare).toBe(0)
-})
-
 it('still answers startup readiness when the reference cannot be prepared', async () => {
   vi.mocked(prepareReference).mockRejectedValueOnce(new Error('no reference'))
   await expect(warm({ ...projections(), construction: construction(0).steps }, true)).resolves.toBeUndefined()
-})
-
-it('builds the other editions once startup readiness is answered', async () => {
-  const others = construction(10)
-  await warm({ ...projections(), construction: (scope) => (scope === 'others' ? others : construction(0)).steps() }, true)
-  await turns(20)
-  expect(others.progress.steps).toBe(10)
 })
 
 it('serves other work while startup readiness waits for construction', async () => {

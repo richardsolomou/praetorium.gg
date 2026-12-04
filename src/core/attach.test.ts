@@ -338,6 +338,13 @@ describe('a character that can join a unit', () => {
     ])
   })
 
+  it('gives a host its catalogue association and a VS Data rule both give once, unchanged', () => {
+    const index = murdermindIndex()
+    const chronomancer = index.definitions.get('chronomancer')!
+    const held = ownByName(chronomancer, index, ['Murdermind'], 1, [{ claim: { names: ['Lokhust Heavy Destroyers'] } }])
+    expect(attachmentOf(chronomancer, index, held)?.targets).toEqual(['IMMORTALS', 'Lokhust Heavy Destroyers'])
+  })
+
   it("keeps a host its own selection unlocks where VS Data's record says nothing of that selection", () => {
     const index = {
       ...murdermindIndex(),
@@ -401,6 +408,32 @@ describe('a character that can join a unit', () => {
     }
 
     expect(referenceAttachmentOf(index.definitions.get('agent')!, index)?.targets).toEqual(['Tactical Squad', 'Crusaders'])
+  })
+
+  it('leaves a host ruled out of a datasheet off its page, however the catalogue spells it', () => {
+    const index = {
+      ...indexOf({
+        sharedSelectionEntries: [
+          {
+            id: 'champion',
+            name: 'Exalted Champion',
+            type: 'model',
+            profiles: [ability('Leader', 'This model can be attached to the following units:\n■ CHOSEN\n■ RAIDERS')],
+          },
+          { id: 'chosen', name: 'Chosen', type: 'unit' },
+          { id: 'raider', name: 'Raider', type: 'unit' },
+        ],
+        entryLinks: [
+          { id: 'chosen-link', name: 'Chosen', type: 'selectionEntry', targetId: 'chosen' },
+          { id: 'raider-link', name: 'Raider', type: 'selectionEntry', targetId: 'raider' },
+        ],
+      }),
+      attachments: {
+        champion: { kind: 'leader' as const, targets: ['Chosen'], named: ['Chosen'], catalogueHosts: true as const, refused: ['Raider'] },
+      },
+    }
+
+    expect(referenceAttachmentOf(index.definitions.get('champion')!, index)?.targets).toEqual(['Chosen'])
   })
 
   it('names each host on a datasheet page as its datasheet is named', () => {
@@ -1250,6 +1283,147 @@ describe('a datasheet VS Data records the hosts of', () => {
   })
 })
 
+describe('a Leader whose own wargear VS Data says changes its hosts', () => {
+  // As the Champion of Titan: Strike Squads without Terminator Armour, Paladin Squads with it.
+  const index = {
+    ...indexOf({
+      sharedSelectionEntries: [
+        {
+          id: 'champion',
+          name: 'Champion of Titan',
+          type: 'model',
+          profiles: [ability('Leader', 'This model can be attached to the following unit:\n■ STRIKE SQUAD')],
+        },
+        { id: 'strike', name: 'Strike Squad', type: 'unit' },
+        { id: 'paladins', name: 'Paladin Squad', type: 'unit' },
+        { id: 'armour', name: 'Terminator Armour', type: 'upgrade' },
+      ],
+    }),
+    attachments: {
+      champion: {
+        targets: [],
+        conditional: [
+          { kind: 'leader' as const, targets: ['Strike Squad'], withoutWargear: ['Terminator Armour'] },
+          { kind: 'leader' as const, targets: ['Paladin Squad'], wargear: ['Terminator Armour'] },
+        ],
+        named: ['Strike Squad', 'Paladin Squad'],
+      },
+    },
+  }
+  const armoured = { id: 'champion', selections: [{ id: 'armour' }] }
+  const bare = { id: 'champion' }
+  const messages = (host: string, champion?: NonNullable<Parameters<typeof attachmentErrors>[2]>[number]) =>
+    attachmentErrors([{ entryId: 'champion', attachedTo: 1 }, { entryId: host }], index, [champion, undefined]).map(
+      (error) => error.message,
+    )
+
+  it('joins a host its wargear gives only while it carries that wargear', () => {
+    expect([messages('paladins', bare), messages('paladins', armoured)]).toEqual([['cannot be attached to Paladin Squad'], []])
+  })
+
+  it('no longer joins a host its wargear takes away', () => {
+    expect([messages('strike', bare), messages('strike', armoured)]).toEqual([[], ['cannot be attached to Strike Squad']])
+  })
+
+  it("reads a VS pick's own carried wargear", () => {
+    const carrying = (names: string[]) => ownByName(index.definitions.get('champion')!, index, [], 1, [], names)
+    expect([messages('paladins', carrying(['Terminator Armour'])), messages('strike', carrying(['Terminator Armour']))]).toEqual([
+      [],
+      ['cannot be attached to Strike Squad'],
+    ])
+  })
+
+  it('does not refuse a host for wargear no one knows', () => {
+    expect(inArmy(attachmentOf(index.definitions.get('champion')!, index), new Set())?.targets).toEqual(['Strike Squad', 'Paladin Squad'])
+  })
+})
+
+describe('the hosts a VS Data rule a unit holds adds, with no catalogue association to give them', () => {
+  // Each bearer's VS Data attachment record names its role and hosts, as v0.18.29's do: the Warboss leads Boyz, the
+  // Technomancer supports Necron Warriors and the Lokhust Lord leads Lokhust Destroyers. No catalogue association gives the
+  // hosts an Enhancement adds, as once the catalogue is gone.
+  const index = {
+    ...indexOf({
+      sharedSelectionEntries: [
+        { id: 'warboss', name: 'Warboss', type: 'model' },
+        { id: 'det-warboss', name: 'Kult Warboss', type: 'model' },
+        { id: 'technomancer', name: 'Technomancer', type: 'model' },
+        { id: 'lokhust-lord', name: 'Lokhust Lord', type: 'model' },
+        { id: 'boyz', name: 'Boyz', type: 'unit' },
+        { id: 'gitz', name: 'Flash Gitz', type: 'unit' },
+        { id: 'warriors', name: 'Necron Warriors', type: 'unit' },
+        { id: 'destroyers', name: 'Lokhust Destroyers', type: 'unit' },
+      ],
+    }),
+    attachments: {
+      warboss: { kind: 'leader' as const, targets: ['Boyz'], named: ['Boyz'] },
+      technomancer: { kind: 'support' as const, targets: ['Necron Warriors'], named: ['Necron Warriors'] },
+      'lokhust-lord': { kind: 'leader' as const, targets: ['Lokhust Destroyers'], named: ['Lokhust Destroyers'] },
+      // A Warboss that leads Boyz anywhere and Flash Gitz only in one Detachment, to which an Enhancement adds Flash Gitz too.
+      'det-warboss': {
+        kind: 'leader' as const,
+        targets: ['Boyz'],
+        conditional: [{ kind: 'leader' as const, targets: ['Flash Gitz'], requires: [['kult']] }],
+        named: ['Boyz', 'Flash Gitz'],
+      },
+    },
+    attachmentHosts: ['Boyz', 'Flash Gitz', 'Necron Warriors', 'Lokhust Destroyers'],
+  }
+  const holding = (entryId: string, claims: Parameters<typeof ownByName>[4]) =>
+    ownByName(index.definitions.get(entryId)!, index, [], 1, claims)
+  const errors = (units: Parameters<typeof attachmentErrors>[0], held: Parameters<typeof attachmentErrors>[2]) =>
+    attachmentErrors(units, index, held).map((error) => error.message)
+
+  it("leads the units a held Enhancement's rule adds, beside those its record gives (Kaptin's Hat)", () => {
+    const hat = holding('warboss', [{ claim: { names: ['Flash Gitz'] }, enhancement: true }])
+    expect([
+      errors([{ entryId: 'warboss', attachedTo: 1 }, { entryId: 'gitz' }], [hat]),
+      errors([{ entryId: 'warboss', attachedTo: 1 }, { entryId: 'boyz' }], [hat]),
+      errors([{ entryId: 'warboss', attachedTo: 1 }, { entryId: 'gitz' }], [holding('warboss', [])]),
+    ]).toEqual([[], [], ['cannot be attached to Flash Gitz']])
+  })
+
+  it("adds no host for a held rule that isn't the unit's selected Enhancement's", () => {
+    // A unit ability adding hosts its attachment record allows only in some armies leaves them to that record.
+    const unitRule = holding('warboss', [{ claim: { names: ['Flash Gitz'] } }])
+    expect(errors([{ entryId: 'warboss', attachedTo: 1 }, { entryId: 'gitz' }], [unitRule])).toEqual(['cannot be attached to Flash Gitz'])
+  })
+
+  it("keeps the condition on a host the bearer's record names only in some armies, though its Enhancement adds it", () => {
+    const hat = holding('det-warboss', [{ claim: { names: ['Flash Gitz'] }, enhancement: true }])
+    expect(errors([{ entryId: 'det-warboss', attachedTo: 1 }, { entryId: 'gitz' }], [hat])).toEqual(['cannot be attached to Flash Gitz'])
+  })
+
+  it("keeps that condition though a replacing rule clears the bearer's hosts first", () => {
+    // A replacing rule (Boyz only) sets aside the record's conditional Flash Gitz; the Enhancement's Flash Gitz is still
+    // checked against the record's own conditions, so it can't make them a host outside the Detachment.
+    const replacedWithHat = holding('det-warboss', [
+      { claim: { names: ['Boyz'], replaces: true } },
+      { claim: { names: ['Flash Gitz'] }, enhancement: true },
+    ])
+    expect([
+      errors([{ entryId: 'det-warboss', attachedTo: 1 }, { entryId: 'gitz' }], [replacedWithHat]),
+      errors([{ entryId: 'det-warboss', attachedTo: 1 }, { entryId: 'boyz' }], [replacedWithHat]),
+    ]).toEqual([['cannot be attached to Flash Gitz'], []])
+  })
+
+  it("joins them in the role the bearer's record gives it, whatever role the rule names (Murdermind)", () => {
+    // The Technomancer's record makes it a support unit, so Murdermind's Destroyers take it in a support place, beside the
+    // Lokhust Lord leading them; the rule's own role is not applied yet (#2700). Support is the catalogue's role today too.
+    const mind = holding('technomancer', [
+      { kind: 'support', claim: { names: ['Lokhust Destroyers'], kind: 'support' }, enhancement: true },
+    ])
+    expect([
+      errors([{ entryId: 'technomancer', attachedTo: 1 }, { entryId: 'destroyers' }], [mind]),
+      errors(
+        [{ entryId: 'lokhust-lord', attachedTo: 2 }, { entryId: 'technomancer', attachedTo: 2 }, { entryId: 'destroyers' }],
+        [undefined, mind],
+      ),
+      errors([{ entryId: 'technomancer', attachedTo: 1 }, { entryId: 'destroyers' }], [holding('technomancer', [])]),
+    ]).toEqual([[], [], ['cannot be attached to Lokhust Destroyers']])
+  })
+})
+
 describe('a datasheet VS Data gives a role only in some armies', () => {
   const index = {
     ...indexOf({
@@ -1464,6 +1638,83 @@ describe("VS Data's attachment rules", () => {
     expect(messages([at('carnivores'), at('shaper', 0), at('shaper', 0)])).toEqual([
       'Trail Shaper: cannot lead Kroot Carnivores, which is already led by Trail Shaper',
     ])
+  })
+})
+
+describe('a bodyguard VS Data defines', () => {
+  const joiner = (id: string, name: string) => ({
+    id,
+    name,
+    type: 'unit' as const,
+    categoryLinks: [{ id: `${id}-link`, targetId: `${id}-category`, name }],
+  })
+  const raisedBy = (id: string, name: string, ...childIds: string[]) => ({
+    id,
+    name,
+    type: 'unit' as const,
+    constraints: [{ id: `${id}-limit`, childName: 'Leader', field: 'associations', scope: 'self', type: 'max' as const, value: 1 }],
+    modifiers: [
+      {
+        field: `${id}-limit`,
+        type: 'set' as const,
+        value: 2,
+        conditions: childIds.map((childId) => ({ childId, field: 'associations', scope: 'self', type: 'atLeast' as const, value: 1 })),
+      },
+    ],
+  })
+  const leads = (...targets: string[]) => ({ kind: 'leader' as const, targets, named: targets })
+  const index = {
+    ...indexOf({
+      selectionEntries: [
+        joiner('farseer', 'Farseer'),
+        joiner('autarch', 'Autarch'),
+        joiner('conclave', 'Warlock Conclave'),
+        joiner('commissar', 'Death Rider Commissar'),
+        joiner('dreir', 'Lord Marshal Dreir'),
+        joiner('judiciar', 'Judiciar'),
+        raisedBy('guardians', 'Guardian Defenders', 'conclave-category'),
+        raisedBy('riders', 'Death Riders', 'commissar-category', 'dreir-category'),
+      ],
+    }),
+    attachments: {
+      farseer: leads('Guardian Defenders'),
+      autarch: leads('Guardian Defenders'),
+      conclave: { kind: 'support' as const, targets: ['Guardian Defenders'], named: ['Guardian Defenders'] },
+      commissar: { ...leads('Death Riders'), catalogueRaises: true as const },
+      dreir: leads('Death Riders'),
+      judiciar: leads('Guardian Defenders'),
+    },
+    attachmentHosts: ['Death Riders', 'Guardian Defenders'],
+  }
+  const messages = (units: { entryId: string; attachedTo?: number }[]) =>
+    attachmentErrors(units, index).map((error) => `${error.entryName}: ${error.message}`)
+
+  it('takes no second Leader that only the catalogue allows', () => {
+    expect(
+      messages([
+        { entryId: 'guardians' },
+        { entryId: 'farseer', attachedTo: 0 },
+        { entryId: 'autarch', attachedTo: 0 },
+        { entryId: 'conclave', attachedTo: 0 },
+      ]),
+    ).toEqual(['Autarch: cannot lead Guardian Defenders, which is already led by Farseer'])
+  })
+
+  it("keeps the catalogue's second Leader beside a joiner whose record could not type it", () => {
+    expect(messages([{ entryId: 'riders' }, { entryId: 'commissar', attachedTo: 0 }, { entryId: 'dreir', attachedTo: 0 }])).toEqual([])
+  })
+
+  it('lets a unit VS Data records as a Leader stand alone, whatever the catalogue requires', () => {
+    const required = {
+      ...index,
+      definitions: new Map(index.definitions).set('judiciar', {
+        ...index.definitions.get('judiciar')!,
+        constraints: [
+          { id: 'joined', type: 'min' as const, value: 1, field: 'associations', scope: 'self', message: '{this} must be attached.' },
+        ],
+      }),
+    }
+    expect(attachmentErrors([{ entryId: 'judiciar' }, { entryId: 'guardians' }], required)).toEqual([])
   })
 })
 
