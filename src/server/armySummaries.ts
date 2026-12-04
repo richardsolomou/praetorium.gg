@@ -2,7 +2,6 @@ import { ARMY_SUMMARIES_MAX, type ArmySummary } from '../core/armySummaries'
 import { catalogueEditionId } from '../core/catalogueEdition'
 import { chunks } from '../core/collections'
 import { playedPriceable } from '../core/playedArmies'
-import type { RosterPick } from '../core/roster'
 import { app } from './app'
 import { cachedRosterAssessmentsFor, heldRosterAssessments } from './rosterPrices'
 import { reportServerFailure } from './serverTelemetry'
@@ -14,9 +13,6 @@ type PlayedArmies = Parameters<ReturnType<typeof app>['service']['battleFeedServ
 
 /** Armies whose battle logs one read fetches, well under the product database's cap on battles per read. */
 const PICKS_BATCH = 100
-
-/** What each finished battle fielded, which never changes, by `battle:player`. */
-const fieldedPicks = new Map<string, { picks: readonly RosterPick[]; fieldedAt?: number }>()
 
 const summaryOf = ({ points, verdict, fielded }: Awaited<ReturnType<typeof cachedRosterAssessmentsFor>>[number]): ArmySummary => ({
   points,
@@ -68,15 +64,11 @@ export async function armySummariesFor<T extends Listed>(
   return summaries as ArmySummary[]
 }
 
-/** The picks each army fielded, read from its battle's log the first time it is asked for. */
+/** The picks each army fielded, read from its battle's log. */
 export async function playedPicks(armies: PlayedArmies) {
-  const keyOf = (army: PlayedArmies[number]) => `${army.battle}:${army.player.id}`
-  const unread = armies.filter((army) => !fieldedPicks.has(keyOf(army)))
-  for (const batch of chunks(unread, PICKS_BATCH)) {
-    const read = await app().service.battleFeedService.playedArmyPicks(batch)
-    for (const [index, army] of batch.entries()) fieldedPicks.set(keyOf(army), read[index]!)
-  }
-  return armies.map((army) => fieldedPicks.get(keyOf(army))!)
+  const picks = []
+  for (const batch of chunks(armies, PICKS_BATCH)) picks.push(...(await app().service.battleFeedService.playedArmyPicks(batch)))
+  return picks
 }
 
 /** Each finished battle's army's summary, by position; only an army priced now has its battle's log read. */
