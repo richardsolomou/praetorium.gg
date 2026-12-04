@@ -20,7 +20,7 @@ import {
   targetOf,
 } from '../core/catalogue'
 import { comparableText, withoutText } from '../core/sourceText'
-import { attachmentRoles, referenceAttachmentOf } from '../core/attach'
+import { attachmentRoles } from '../core/attach'
 import { type PrintedTransport, withPrintedWargear } from '../core/transport'
 import {
   flattenedModifiers,
@@ -86,6 +86,7 @@ import { bearerOnlyIn } from '../core/combatReading'
 import { plainQuotes } from '../core/text'
 import { compositionLines } from './vsDataUnitLines'
 import { rulesNamed } from './catalogueRules'
+import { datasheetAttachmentOf, vsDatasheetTransportOf } from './vsDatasheetReference'
 
 export function toughnessOf(profiles: readonly { type: string; values: readonly { name: string; value: string }[] }[]): number | null {
   const values = profiles
@@ -505,9 +506,17 @@ export function datasheetAbilitiesIn(loaded: LoadedCatalogue, catalogueId: strin
   return walked ? { name: walked.name, abilities: walked.abilities, enhancements: walked.enhancements, keywords: walked.keywords } : null
 }
 
-/** What the datasheet's transport carries: VS Data's typed capacity, or failing that what its printed rule reads as. */
-function transportCapacityOf(loaded: LoadedCatalogue, entryId: string, details: { transportCapacity?: PrintedTransport } | null) {
-  const vsData = loaded.vsProfiles?.transports?.[entryId]
+/**
+ * What the datasheet's transport carries: VS Data's typed capacity, by the VS Data unit its book names in the current
+ * rules version and by its datasheet in an earlier one, or failing that what its printed rule reads as.
+ */
+function transportCapacityOf(
+  loaded: LoadedCatalogue,
+  catalogueId: string,
+  entryId: string,
+  details: { transportCapacity?: PrintedTransport } | null,
+) {
+  const vsData = vsDatasheetTransportOf(loaded, catalogueId, entryId) ?? loaded.vsProfiles?.transports?.[entryId]
   const capacity = vsData ? withPrintedWargear(vsData, details?.transportCapacity) : details?.transportCapacity
   return capacity ? { transportCapacity: capacity } : {}
 }
@@ -532,7 +541,7 @@ function assemble(loaded: LoadedCatalogue, catalogueId: string, entryId: string,
   if (!walked) return null
   const { root, name, catalogueOptions } = walked
   const details = datacardOf(loaded, catalogueId, entryId)?.details ?? null
-  const attachment = referenceAttachmentOf(root, loaded.index)
+  const attachment = datasheetAttachmentOf(loaded, catalogueId, entryId, root)
   const relationships = relationshipsFor(loaded, catalogueId, root.id, name)
   return {
     id: root.id,
@@ -555,7 +564,7 @@ function assemble(loaded: LoadedCatalogue, catalogueId: string, entryId: string,
     ...(details?.wargearGroups?.length ? { wargearGroups: details.wargearGroups } : {}),
     baseSize: baseSizeOf(loaded, entryId),
     transport: details?.transport ?? null,
-    ...transportCapacityOf(loaded, entryId, details),
+    ...transportCapacityOf(loaded, catalogueId, entryId, details),
     costs: details?.points ?? [],
     attachments: attachment
       ? attachmentRoles(attachment).flatMap((kind) =>
