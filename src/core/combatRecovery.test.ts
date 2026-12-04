@@ -47,6 +47,13 @@ describe('recovery between turns', () => {
     }
     // D3 + D3 is 4 on average, which four lost models take in full but for a roll of 5 or 6.
     expect(recoverBetweenTurns(warriors, lostExactly(4, 10), [unitHeal(1, 3), beam]).meanModels).toBeCloseTo(6 + 32 / 9)
+    // Two distinct auras each adding 1 both count: 3 wounds return of the 4 lost.
+    const plusOne = (withinInches: number): CombatRecovery => ({
+      extra: 'Reanimation Protocols',
+      wounds: { dice: 0, sides: 3, bonus: 1 },
+      reach: { to: 'aura', withinInches, target: { excluded: [], allowed: [['NECRONS']] } },
+    })
+    expect(recoverBetweenTurns(warriors, lostExactly(4, 10), [unitHeal(0, 3, 1), plusOne(3), plusOne(6)]).meanModels).toBe(9)
   })
 
   it('returns Bodyguard models while one stands, and none once only its Leader is left', () => {
