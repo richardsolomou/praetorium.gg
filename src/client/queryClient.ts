@@ -33,7 +33,7 @@ export function createQueryClient() {
       queries: { staleTime: 1000, gcTime: UNUSED_DATA_KEPT_MS, networkMode: 'always' },
       mutations: { networkMode: 'always' },
     },
-    queryCache: new QueryCache({ onError: reportQueryFailure }),
+    queryCache: new QueryCache({ onError: reportQueryFailure, onSuccess: (_data, query) => void failing.delete(query) }),
     // Onboarding progress is folded from rows anything can write, so any successful write may have finished a task.
     mutationCache: new MutationCache({
       onSuccess: () => void client.invalidateQueries({ queryKey: onboardingKey() }),
@@ -77,14 +77,24 @@ const SELF_REPORTED = new Set(['rules-text'])
 /** The release check polls unseen and retries within a minute, and the app shell cuts its connection whenever the system sign-in sheet opens. */
 const UNREPORTED_WHEN_DISCONNECTED = new Set(['release'])
 
-/** Counts each read that failed, by the static name its key starts with; a signed-out or offline refusal is an answer, not a failure. */
+/**
+ * Reads whose failure PostHog accepted and that have not loaded since. While realtime is down every page refetches all
+ * its product reads every 20 seconds, so an outage would otherwise count each read once per refetch, in every open tab.
+ */
+const failing = new WeakSet<Pick<Query, 'queryKey'>>()
+
+/**
+ * Counts each read that started failing, by the static name its key starts with, and its repeats only after it loads
+ * again; a signed-out or offline refusal is an answer, not a failure.
+ */
 function reportQueryFailure(error: unknown, query: Pick<Query, 'queryKey'>) {
   if (typeof window === 'undefined' || isSignedOut(error) || error instanceof OfflineRefusal) return
   const [name] = query.queryKey
   if (typeof name === 'string' && SELF_REPORTED.has(name)) return
   const reason = isFetchNetworkFailure(error) ? 'network' : isTimeout(error) ? 'timeout' : 'error'
   if (reason === 'network' && typeof name === 'string' && UNREPORTED_WHEN_DISCONNECTED.has(name)) return
-  posthog.capture('query_load_failed', {
+  if (failing.has(query)) return
+  const captured = posthog.capture('query_load_failed', {
     query: queryEventName(query.queryKey),
     reason,
     // Without a status, the class tells a malformed answer (SyntaxError, ZodError) from an unrecognised engine failure (TypeError); the message could carry data.
@@ -95,4 +105,7 @@ function reportQueryFailure(error: unknown, query: Pick<Query, 'queryKey'>) {
         : {}),
     offline: !navigator.onLine,
   })
+  // A drop that makes capture return nothing, such as the SDK's rate limit or a filter, leaves the next failure to try
+  // again. An event the SDK accepts and later discards while sending still marks the read, so that streak goes uncounted.
+  if (captured) failing.add(query)
 }

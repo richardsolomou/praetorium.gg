@@ -46,9 +46,12 @@ describe.skipIf(!fs.existsSync(directory))('roster grade facts read from the cat
     expect(parasite?.unitGeneration).toEqual([{ unit: 'Ripper Swarms', trigger: 'kill', shared: false }])
   })
 
-  it('gathers the movement tools of a leader and the unit it leads', async () => {
+  it('gathers the movement tools of a leader and the unit it leads, counting its Advance and charge', async () => {
     const [unit] = await measured(primeLeading())
-    expect(unit?.movementTools).toEqual(['Advance and charge', 'Up to D6″ surge after enemy shooting destroys a model'])
+    expect([unit?.movementTools, unit?.advanceAndCharge]).toEqual([
+      ['Advance and charge', 'Up to D6″ surge after enemy shooting destroys a model'],
+      true,
+    ])
   })
 
   it.each([
@@ -88,8 +91,8 @@ describe.skipIf(!fs.existsSync(directory))('what a roster grade says it graded',
       '',
     )
   const graded = async (data: PriceInput) => (await grades(data)).units
-  const movementRows = async (data: PriceInput) =>
-    (await grades(data)).categories.flatMap((category) => category.rows).find((row) => row.key === 'movement')?.units ?? []
+  const reachRows = async (data: PriceInput) =>
+    (await grades(data)).categories.flatMap((category) => category.rows).find((row) => row.key === 'reach')?.units ?? []
   const unitNamed = async (data: PriceInput, name: string) => (await graded(data)).find((unit) => unit.name === name)!
 
   it('lists the detachment rule and the leader’s rule a Destroyer unit is measured with as applied', async () => {
@@ -118,10 +121,42 @@ describe.skipIf(!fs.existsSync(directory))('what a roster grade says it graded',
     expect(rules?.unsupported).toContain('Technomancer')
   })
 
-  it('gives the Lychguard’s Move as their printed 5″ changed by the Destroyer Ankh', async () =>
-    expect(await movementRows(NECRON_DESTROYER_LIST)).toContain(
-      'Lychguard + Overlord with Translocation Shroud: 7″ normal move (Lychguard 5″, changed by Destroyer Ankh)',
-    ))
+  it('gives the Lychguard’s Move as their printed 5″ changed by the Destroyer Ankh, and the Translocation Shroud’s 6″ Advance', async () => {
+    const lychguard = (await reachRows(NECRON_DESTROYER_LIST)).find((row) =>
+      row.startsWith('Lychguard + Overlord with Translocation Shroud:'),
+    )
+    expect(lychguard).toMatch(/% by round two; 7″ normal move \(Lychguard 5″, changed by Destroyer Ankh\); 6″ Advance$/)
+  })
+
+  it('gives Jain Zar’s fixed Advance to the Howling Banshees she leads, and none to her alone', async () => {
+    const aeldari = [...snapshot.catalogue.index.datasheets].find(([, ids]) =>
+      [...ids].some((id) => nameOf(snapshot.catalogue.index.definitions.get(id)!, snapshot.catalogue.index.definitions) === 'Jain Zar'),
+    )!
+    const named = (name: string) =>
+      [...aeldari[1]].find((id) => nameOf(snapshot.catalogue.index.definitions.get(id)!, snapshot.catalogue.index.definitions) === name)!
+    const measuredWith = (units: PriceInput['units']) =>
+      measureRosterUnits({
+        loaded: snapshot.catalogue,
+        rules: snapshot.rules,
+        data: { catalogueId: aeldari[0], detachmentIds: [], disposition: null, limit: 2000, units },
+        references: { targets: {}, attackers: [] },
+        calculate: async () => [],
+      })
+    const [alone] = await measuredWith([{ entryId: named('Jain Zar') }])
+    const [leading] = await measuredWith([{ entryId: named('Jain Zar'), attachedTo: 1 }, { entryId: named('Howling Banshees') }])
+    expect([alone?.name, alone?.fixedAdvance, leading?.name, leading?.fixedAdvance]).toEqual([
+      'Jain Zar',
+      undefined,
+      'Howling Banshees + Jain Zar',
+      6,
+    ])
+  })
+
+  it('counts the Ophydians and the Hexmark Destroyer as screens at 100 points or less', async () => {
+    const units = await graded(NECRON_SKORPEKH_LIST)
+    const jobsOf = (name: string) => units.filter((unit) => unit.name === name).map((unit) => unit.jobs.includes('Screens and actions'))
+    expect([...jobsOf('Ophydian Destroyers'), ...jobsOf('Hexmark Destroyer')]).toEqual([true, true, true])
+  })
 
   it('notes the Shieldvanes the Tomb Blades leave off, with the Move and save they trade', async () => {
     const { wargearLeftOut } = await unitNamed(NECRON_DESTROYER_LIST, 'Tomb Blades')
@@ -157,7 +192,7 @@ describe.skipIf(!fs.existsSync(directory))('what a roster grade says it graded',
   })
 
   it('reads the surge the Cursed Circlet gives the Skorpekh Lord who carries it', async () => {
-    const skorpekhs = (await movementRows(NECRON_SKORPEKH_LIST)).filter((row) => row.startsWith('Skorpekh Destroyers + Skorpekh Lord:'))
+    const skorpekhs = (await reachRows(NECRON_SKORPEKH_LIST)).filter((row) => row.startsWith('Skorpekh Destroyers + Skorpekh Lord:'))
     expect(skorpekhs.map((row) => /surge/i.test(row))).toEqual([true, false])
   })
 

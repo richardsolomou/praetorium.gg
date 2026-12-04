@@ -41,6 +41,7 @@ import { pushSenderFromEnvironment } from './push'
 import { webPushSenderFromEnvironment } from './webPush'
 import { pushNotifier, silentNotifier, storingNotifier } from './pushNotifier'
 import { noticeRosterPointsChanges } from './rosterPointsNotices'
+import { earlierArmySummariesJob } from './armySummaries'
 import { productionCatalogueRuntime } from './catalogueRuntime'
 import { completeStepsCooperatively, referenceCatalogue } from './canonicalCatalogue'
 import { loadCatalogueHistory } from './catalogueHistory'
@@ -61,7 +62,7 @@ import { type VsDataSummaries, vsDataSummariesSteps } from './vsDataSummaries'
 import { textLocationsIn } from './publishedTextFiles'
 import type { ScannableTextLocations } from './referenceCorpus'
 import { catalogueEditionId } from '../core/catalogueEdition'
-import { unheldRulesVersion } from './rosterUsage'
+import { freezeFieldedRoster, unheldRulesVersion } from './rosterUsage'
 import { reportRuntimeMetrics } from './runtimeMetrics'
 import type { BattleFaction } from '../shared/battleSummary'
 import { type Steps, stepThrough, stepwise } from '../shared/steps'
@@ -539,6 +540,7 @@ export function app(): App {
           return catalogue ? catalogue.edition?.status === 'retired' : Boolean(catalogueEditionId(catalogueId))
         },
         unheldRulesVersion,
+        freezeFieldedRoster,
       ),
       auth,
       email,
@@ -677,6 +679,14 @@ export function app(): App {
       noticePointsChanges()
       setInterval(noticePointsChanges, 60 * 60 * 1000).unref()
     }
+    const storeSummaries = earlierArmySummariesJob()
+    const storeEarlierArmySummaries = () =>
+      void startup
+        .ready()
+        .then(storeSummaries)
+        .catch((error: unknown) => reportServerFailure({ event: 'army_summaries_job_failed', error }))
+    storeEarlierArmySummaries()
+    setInterval(storeEarlierArmySummaries, 60 * 60 * 1000).unref()
     return instance
   }
   const instance = globalSingleton('praetorium.app', createApp)
