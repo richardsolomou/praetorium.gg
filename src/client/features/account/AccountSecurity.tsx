@@ -11,7 +11,7 @@ import { Skeleton } from '@/components/ui/skeleton'
 import { PASSWORD_MIN_LENGTH, SOCIAL_AUTH_PROVIDER_NAMES, SOCIAL_PROVIDERS, type SocialAuthProvider } from '../../../authConfig'
 import { revokeMcpConnection, setOwnPassword, unlinkOwnAccount } from '../../functions'
 import { authClient } from '../../authClient'
-import { hasNativeAuthBridge, requestNativeAuth, useGithubAuthAvailability } from '../../nativeAuth'
+import { requestNativeAuth, useGithubAuthAvailability } from '../../nativeAuth'
 import { accountMethodsQuery, mcpConnectionsQuery, meQuery } from '../../queries'
 import { AuthMethodIcon } from './AuthMethodIcon'
 import { captureAuthFailure } from './authFailureReason'
@@ -175,16 +175,7 @@ export function AccountSecurity({ me, preferences }: { me: AccountIdentity; pref
                         onClick={async () => {
                           posthog.capture('sign_in_method_linking_started', { provider })
                           setLinkError(false)
-                          if (hasNativeAuthBridge()) {
-                            const token = await authClient.oneTimeToken.generate()
-                            if (token.error || !token.data?.token) {
-                              if (token.error) posthog.captureException(token.error, { operation: 'native_auth_link_start' })
-                              setLinkError(true)
-                              return
-                            }
-                            if (await requestNativeAuth({ action: 'link', provider, next: '/profile', sessionToken: token.data.token }))
-                              return
-                          }
+                          if (await requestNativeAuth({ action: 'link', provider, next: '/profile' })) return
                           const started = await authClient.linkSocial({ provider, callbackURL: '/profile', errorCallbackURL: '/profile' })
                           if (started.error) {
                             captureAuthFailure(started.error, { action: 'link', method: provider })

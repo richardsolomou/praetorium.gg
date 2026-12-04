@@ -15,6 +15,7 @@
 ## Authentication
 
 - Tokens and verifiers stay in request bodies; only the non-secret exchange ID may appear in a query.
+- Installed shells drop a link request without a `sessionToken` of 16 or more characters and put it in the address they open, so the web sends a placeholder there, never a session.
 - Only the proof-bound exchange and consume endpoints accept a missing or null `Origin`; every other mutation keeps its origin check.
 - Remounting clears `sessionStorage`; keep the visitor roster in `localStorage`.
 - The browser the shell opens for a provider is never signed in to Praetorium and links nothing: anyone can send an address that opens it. `answerShell` in `src/server/nativeAuthToken.ts` takes the provider's answer itself, ahead of Better Auth's callback, and keeps a session (sign-in) or a proof of identity (link) under the shell's challenge; only the shell's verifier collects it, in its own WebView. The endpoints that sign a caller in or link to them from a token alone refuse a request from any other site.

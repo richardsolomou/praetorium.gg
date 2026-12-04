@@ -173,6 +173,8 @@ export type GradeRow = {
   detail: string
   units?: string[]
   notCalculated?: string[]
+  /** The roster entries of the units in `notCalculated`, so two same-named units with different loadouts stay apart. */
+  notCalculatedEntries?: number[]
 }
 
 export type GradeCategory = { key: string; label: string; score: number | null; grade: Grade | null; rows: GradeRow[] }
@@ -520,8 +522,14 @@ export function rosterGrades(
     return { key, label, score: shown, grade: gradeOf(shown), detail, ...extra }
   }
   const named = (chosen: readonly GradedUnit[]) => chosen.map((unit) => unit.name)
+  // A row's unmeasured units by name, with their roster entries, since two same-named units can carry different loadouts.
+  const unmeasured = (chosen: readonly GradedUnit[]): Partial<GradeRow> => {
+    if (!chosen.length) return {}
+    const atEntries = chosen.flatMap((unit) => unit.entries?.map(({ entry }) => entry) ?? [])
+    return { notCalculated: named(chosen), ...(atEntries.length ? { notCalculatedEntries: atEntries } : {}) }
+  }
   const holders = units.filter(holds)
-  const unknownControl = named(units.filter((unit) => unit.objectiveControl === null))
+  const unknownControl = units.filter((unit) => unit.objectiveControl === null)
   const cheap = units.filter((unit) => isCheap(unit, limit))
   const early = units.filter(deploysEarly)
   const generation = units.flatMap((unit) =>
@@ -543,7 +551,7 @@ export function rosterGrades(
       measures.hold === null
         ? "No unit's objective control could be counted"
         : `${countLabel(holders.length, 'unit')} with OC ${SQUAD_OC} or more, enough to contest a five-model squad`,
-      { units: named(holders), ...(unknownControl.length ? { notCalculated: unknownControl } : {}) },
+      { units: named(holders), ...unmeasured(unknownControl) },
     ),
     row(
       'screens',
@@ -585,19 +593,19 @@ export function rosterGrades(
     const counted = measures[target.key] ?? 0
     const capped = colosseumCapped(limit, target.key) && counted.toFixed(1) !== removed.toFixed(1)
     const alone = units.filter((unit) => takesHalf(unit, target.key))
-    const notCalculated = named(units.filter((unit) => unit.removes[target.key] === null))
+    const notCalculated = units.filter((unit) => unit.removes[target.key] === null)
     rows.push(
       row(
         target.key,
         target.label,
         score(target.key),
         `Your units together remove ${removed.toFixed(1)} ${target.many} a turn, counting what they take in a fight by their chance to charge by round two${capped ? `; ${counted.toFixed(1)} count, at most one a unit and two in all` : ''}${alone.length ? '. These take half of one alone:' : ''}`,
-        { units: named(alone), ...(notCalculated.length ? { notCalculated } : {}) },
+        { units: named(alone), ...unmeasured(notCalculated) },
       ),
     )
     if (!alone.length && !notCalculated.length && EXPECTED_TOOLS[size].includes(target.key)) missing.push(target.target)
   }
-  const unknown = named(units.filter((unit) => unit.volleyLoss === null))
+  const unknown = units.filter((unit) => unit.volleyLoss === null)
   rows.push(
     row(
       'survive',
@@ -606,7 +614,7 @@ export function rosterGrades(
       measures.survive === null
         ? 'No unit could be measured against a volley'
         : `A volley from ${formatAttackers()} takes ${percent(1 - measures.survive)} of a unit's wounds, on average by points`,
-      unknown.length ? { notCalculated: unknown } : {},
+      unmeasured(unknown),
     ),
     row('spread', 'Even spread', score('spread'), `Your two costliest units are ${percent(1 - (measures.spread ?? 1))} of the points`),
   )

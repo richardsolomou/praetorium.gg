@@ -1,5 +1,18 @@
 # praetorium
 
+## 0.295.3 (2026-12-04)
+
+### Patch Changes
+
+- 27f2702: [rosters] Daemonic Charioteer, Immortal Champion, Martial Agent, Ghost Warrior and Hyperscientist now show their base size.
+- 3e3aa27: [rosters] The Legends Captain on Bike is its own unit again, at 95 points with its own wargear, and saved lists that hold it show it instead of the regular Captain on Bike.
+
+## 0.295.2 (2026-12-04)
+
+### Patch Changes
+
+- 6556d36: [rosters] A busy simulator no longer holds up the AI roster assessment, which picks up the coverage grade the next time you open it, and roster grades say which roster entry a measure couldn't cover when two units share a name.
+
 ## 0.295.1 (2026-12-04)
 
 ### Patch Changes

@@ -120,6 +120,8 @@ export function Prep({ view, side, send, pending }: Props) {
     // and a pool an arriving ally changes is rewritten exactly once.
     const wrongStratagems = pooled && wanted.length > 0 && wanted !== recorded
     const wrongPrimary = primary?.key !== captain.primaryCard?.key
+    // The deck follows the references the trigger list below holds; that list is chosen on purpose, as it says.
+    // eslint-disable-next-line react/exhaustive-effect-dependencies
     const missingDeck = deck.length > 0 && !captain.secondaryDeckReady
     const invalidMode = tacticalOnly && storedMode !== 'tactical'
     if (!wrongStratagems && !wrongPrimary && !missingDeck && !invalidMode) return

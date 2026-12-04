@@ -29,6 +29,7 @@ import { normalizedName, normalizedNameVariants } from '../core/name'
 import { onVsLines, vsCarriersFiring, vsCarriersOnBearerLines, vsCharacteristicGrants, vsDataFiring } from './vsCarrierProfiles'
 import type { Datasheet } from '../contracts/catalogue'
 import type { LoadedCatalogue } from './catalogueIndex'
+import { conditionalKeywordsUnmetIn, withoutUnmet } from './fieldedKeywords'
 import { describeDatasheetAbilities } from './datasheetDescriptions'
 import { detachmentReference } from './detachmentReference'
 import { detachmentCatalogueDetail, detachmentEnhancementNames, sameRuleName } from './catalogueDescriptions'
@@ -219,10 +220,43 @@ function withVsKeywords(
 ): Datasheet {
   const built = placedUnits(context.unitSelections).find((unit) => unit.pickIndex === pickIndex)?.vs
   const keywords = vsKeywordsAt(loaded, data, context, pickIndex)
-  if (!built || !keywords) return sheet
+  if (!built) {
+    // A catalogue pick's sheet without a keyword its VS Data unit grants only under a condition the list doesn't meet.
+    const unmet = unmetKeywordsAt(loaded, data, context, pickIndex)
+    return unmet.size ? { ...sheet, keywords: withoutUnmet(sheet.keywords, unmet) } : sheet
+  }
+  if (!keywords) return sheet
   const { modelKeywords: _catalogue, ...rest } = sheet
   const modelKeywords = vsPickModelKeywords(loaded, built)
   return { ...rest, keywords, ...(modelKeywords.length ? { modelKeywords } : {}) }
+}
+
+const unmetByProjection = new WeakMap<object, ReturnType<typeof conditionalKeywordsUnmetIn>>()
+
+/**
+ * The keywords the pick at `pickIndex` holds by its catalogue tree that its VS Data unit grants only under a condition the
+ * list doesn't meet, as pricing reads them (`conditionalKeywordsUnmetIn`).
+ */
+function unmetKeywordsAt(
+  loaded: LoadedCatalogue,
+  data: Parameters<typeof rosterDatasheetContext>[1],
+  context: Pick<Projection, 'unitSelections'>,
+  pickIndex: number,
+): ReadonlySet<string> {
+  const unmetIn = remember(unmetByProjection, context.unitSelections, () =>
+    conditionalKeywordsUnmetIn(
+      loaded,
+      data,
+      data.picks.map((pick, index) => {
+        const unit = context.unitSelections.find((candidate) => candidate.pickIndex === index)
+        return (
+          unit && { entryId: pick.entryId, catalogueId: pick.catalogueId ?? data.catalogueId, vs: unit.vs, warlord: Boolean(unit.warlord) }
+        )
+      }),
+    ),
+  )
+  const pick = data.picks[pickIndex]
+  return pick ? unmetIn({ entryId: pick.entryId, catalogueId: pick.catalogueId ?? data.catalogueId }) : new Set()
 }
 
 /** A VS pick's keywords in its list, as `vsPickKeywords` reads them; null for any other pick. */
@@ -366,7 +400,7 @@ export function rosterCombatant(
     const ids = remember(keywordIds, catalogueId, () =>
       keywordIdsBySelection(context.selections, loaded.index, { primaryCatalogueId: catalogueId }),
     )
-    return keywordNames(ids[unit.selectionIndex] ?? [], loaded.index)
+    return withoutUnmet(keywordNames(ids[unit.selectionIndex] ?? [], loaded.index), unmetKeywordsAt(loaded, data, context, index))
   })
   // Each pick's VS Data unit as the list's book names it, which its attachments are matched by (`AttachmentParty.vsUnit`).
   const unitIdsOf = (picks: readonly { entryId: string }[]) => picks.map((pick) => loaded.vs?.saved.unit(data.catalogueId, pick.entryId))

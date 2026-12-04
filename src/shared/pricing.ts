@@ -76,6 +76,7 @@ import { factionDisplayName } from './factionNames'
 import { detachmentDispositions, detachmentNamed } from './factionReferences'
 import type { VsDataDefinitions } from '../core/vsDataConstruction'
 import { contextualUnitLimit, detachmentsUnlocking, shelfIn, shelfOfNames, unitIdsIn, vsShelfOf } from './cataloguePicker'
+import { conditionalKeywordsUnmetIn, withoutUnmet } from './fieldedKeywords'
 import { boughtDetachmentIds, isDetachmentWrapperLimit, rosterDetachments } from './rosterDetachments'
 import { boughtEnhancements, unboughtEnhancementNeeds, withBoughtChoices } from './boughtEnhancements'
 import {
@@ -1029,7 +1030,7 @@ function calculateRoster(
   const selections = forces.flat()
   // The fielded reads a list's attachments ask about, which the simulator's check shares (`rosterAttachmentErrors`).
   const reads = fieldedReadsOf(loaded, data, picked, selections)
-  const { selectionIndex, rosterKeywordsFor, vsKeywordsAt, ownSelectionsOf } = reads
+  const { selectionIndex, rosterKeywordsFor, vsKeywordsAt, ownSelectionsOf, unmetOf } = reads
   const unitKeywordsOf = reads.keywordsOf
   const keywordMatrixFor = (catalogueId: string) => rosterKeywordsFor(catalogueId).map(({ keywords }) => keywords)
   const keywordsFor = (catalogueId: string, at: number) => rosterKeywordsFor(catalogueId)[at]?.keywords ?? []
@@ -1130,7 +1131,8 @@ function calculateRoster(
         return {
           entryId: unit.entryId,
           name: unit.name,
-          keywords: vsKeywords ?? sheet?.keywords ?? [],
+          // A catalogue pick without the keywords its VS Data unit grants only under a condition the list doesn't meet.
+          keywords: vsKeywords ?? withoutUnmet(sheet?.keywords ?? [], unmetOf(unit)),
           toughness: sheet?.toughness ?? null,
           warlord: hasWarlordToggle(unit.toggles),
         }
@@ -1714,17 +1716,28 @@ function fieldedReadsOf(loaded: LoadedCatalogue, data: PriceInput, picked: reado
     remember(keywordsByCatalogue, catalogueId, () => keywordsBySelection(selections, loaded.index, { primaryCatalogueId: catalogueId }))
   let vsKeywords: ReturnType<typeof vsPickKeywordsFor> | undefined
   const vsKeywordsAt = (key: number) => (vsKeywords ??= vsPickKeywordsFor(loaded, data, vsUnitsOf(data, picked)))(key)
+  // Each pick as the conditions on its keywords read it, at its place in the list.
+  const byKey = new Map(picked.map((unit) => [unit.key, unit]))
+  const fielded = data.units.map((_, key) => {
+    const unit = byKey.get(key)
+    return unit && { entryId: unit.entryId, catalogueId: unitCatalogueId(data, unit), vs: unit.vs, warlord: hasWarlordToggle(unit.toggles) }
+  })
+  const unmetIn = conditionalKeywordsUnmetIn(loaded, data, fielded)
+  const unmetOf = (unit: PricedPick) => unmetIn({ entryId: unit.entryId, catalogueId: unitCatalogueId(data, unit) })
   const keywordsOf = (unit: PricedPick) => {
     const catalogueId = unitCatalogueId(data, unit)
     if (!unit.vs) {
       const at = unit.selection ? selectionIndex.get(unit.selection) : undefined
-      return keywordNames(at === undefined ? [] : (rosterKeywordsFor(catalogueId)[at]?.keywords ?? []), loaded.index)
+      const names = keywordNames(at === undefined ? [] : (rosterKeywordsFor(catalogueId)[at]?.keywords ?? []), loaded.index)
+      // A keyword the pick's VS Data unit grants only under a condition this list doesn't meet isn't the pick's here,
+      // though the catalogue holds it whatever the list, as Tempestus Scions' BATTLELINE outside Bridgehead Strike.
+      return withoutUnmet(names, unmetOf(unit))
     }
     const printed = datasheetsOf(loaded.index, catalogueId).has(unit.entryId) ? keywordsIn(loaded, catalogueId, unit.entryId) : []
     return vsKeywordsWithName(unit, vsKeywordsAt(unit.key), printed)
   }
   const ownSelectionsOf = (unit: PricedPick) => (unit.vs && vsOwnSelections(loaded, unit.entryId, unit.vs)) || unit.selection
-  return { selectionIndex, rosterKeywordsFor, vsKeywordsAt, keywordsOf, ownSelectionsOf }
+  return { selectionIndex, rosterKeywordsFor, vsKeywordsAt, keywordsOf, ownSelectionsOf, unmetOf }
 }
 
 /**

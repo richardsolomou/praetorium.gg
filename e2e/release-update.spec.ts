@@ -205,6 +205,19 @@ test('try again reloads a stale page that has stopped reloading itself', async (
   expect(staleBuildMarker.exec(page.url())?.[1]).toBe('3')
 })
 
+test('a stale page reloading into the roster library draws no filter for its recovery key', async ({ browser }) => {
+  // Without scripts the page is the server render. The recovery drops its key before the library hydrates, so a filter
+  // drawn from the key would not be there for the client and the page would fail to hydrate.
+  const context = await browser.newContext({ javaScriptEnabled: false })
+  const page = await context.newPage()
+  const clear = page.getByRole('button', { name: 'Clear filters', exact: true })
+  await page.goto('/rosters?__build_retry=1234.1.99.0.0')
+  await expect(page.getByRole('group', { name: 'Roster filters' }).getByRole('button', { name: 'Battle size' })).toBeVisible()
+  await expect(clear).toHaveCount(0)
+  await page.goto('/rosters?limit=2000&__build_retry=1234.1.99.0.0')
+  await expect(clear).toBeVisible()
+})
+
 test('a stale page sends a queued battle command before a route change reloads it', async ({ page }) => {
   await signUp(page, uniqueName('Stale commander'))
   await createBattle(page, { practice: true })
