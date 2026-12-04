@@ -32,6 +32,7 @@ import { discoverCountsQuery, factionIndexQuery, priceQuery, type QueryData } fr
 import { Loadout } from './builder/Loadout'
 import { UnitSizeStepper } from './builder/UnitSizeStepper'
 import { pickEditor, usePicks } from './builder/usePicks'
+import { useStartOver } from './unitLikeStart'
 import { unitOf, type OfferedUnit } from './loadoutDimensions'
 
 /** A lone unit has no list to set a battle size, so it is priced as Strike Force, as the simulator prices one. */
@@ -140,16 +141,17 @@ function UnitLikeBuilder({
     setShown(0)
   }
   const startable = Boolean(empty.data)
-  useEffect(() => {
-    resetPicks(startable ? [{ entryId: base, catalogueId, ...(firstPicks.has(base) ? { vs: firstPicks.get(base)! } : {}) }] : [])
-    // Reset as the unit's first picks arrive from the empty list's query, beside the picks' own store, which render can't
-    // reset; keying the dialog instead would remount it.
-    // eslint-disable-next-line react/set-state-in-effect
-    setDropped(new Set())
-    setSizeAsked({})
-    setAlone(false)
-    setShown(0)
-  }, [base, catalogueId, firstPicks, startable, resetPicks])
+  // Once per unit and catalogue, and as their pricing first arrives; a refetch that rebuilds the first picks keeps the
+  // player's edits, and only units added after it take the refreshed defaults (`firstOf`).
+  useStartOver(
+    () => {
+      resetPicks(startable ? [{ entryId: base, catalogueId, ...(firstPicks.has(base) ? { vs: firstPicks.get(base)! } : {}) }] : [])
+      restart()
+    },
+    base,
+    catalogueId,
+    startable,
+  )
   const price = useQuery({
     ...priceQuery(catalogueId, detachmentIds, null, LIMIT, picks.positioned),
     enabled: picks.picks.length > 0,
