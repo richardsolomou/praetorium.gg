@@ -1,6 +1,7 @@
 import { z } from 'zod'
 import { attachedUnits } from './attachedUnits'
 import { idSchema, rosterPickSchema, vsPickSchema } from './commands'
+import { sentRosterIds } from './retiredCatalogueIds'
 import type { RosterPick } from './roster'
 
 export const UNIT_LOADOUT_NAME_MAX_LENGTH = 80
@@ -39,6 +40,20 @@ export const unitLoadoutSchema = z.object({
     .optional(),
 })
 export type UnitLoadout = z.infer<typeof unitLoadoutSchema>
+
+/**
+ * A loadout sent to the server, its book, datasheets and selections read against current IDs as a sent list's are
+ * (`sentRosterIds`), so it stores no ID a read of it would still move.
+ */
+export function sentLoadoutIds<T extends UnitLoadout>(loadout: T): T {
+  const read = sentRosterIds({
+    catalogueId: loadout.catalogueId,
+    detachmentIds: [],
+    picks: [loadout.pick, ...(loadout.joined ?? [])],
+  })
+  const [pick, ...joined] = read.picks as [T['pick'], ...NonNullable<T['joined']>]
+  return { ...loadout, catalogueId: read.catalogueId, pick, ...(loadout.joined ? { joined } : {}) }
+}
 type UnitLoadoutPick = z.infer<typeof unitLoadoutPickSchema>
 
 type PricedUnit = { choices: readonly { key: string; kind?: 'enhancement' | 'upgrade' }[] }

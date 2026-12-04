@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest'
-import { saveRosterSchema } from './schemas'
+import { saveRosterSchema, saveUnitLoadoutSchema } from './schemas'
 
 const roster = { name: 'Army', catalogueId: 'necrons', detachmentIds: [], disposition: null, limit: 2000, picks: [], prep: null }
 
@@ -32,4 +32,21 @@ it('keeps a save on a rules version that folded into the current one on its own 
   expect(saveRosterSchema.parse({ ...roster, catalogueId: 'current-rosters~2261-79a5-19d9-1668' }).catalogueId).toBe(
     'current-rosters~2261-79a5-19d9-1668',
   )
+})
+
+it('stores a loadout sent with a retired datasheet ID as its replacement, keeping the rest as sent', () => {
+  // A Marine codex datasheet ID retired-ids.json replaces, and its replacement: an older client still sends the first.
+  const retired = 'profile-unit-4eef-e313-1eea-94a6-d358-df4a-1c2f-4bff'
+  const replacement = '287a-5c60-5a7e-80a8'
+  const sent = saveUnitLoadoutSchema.parse({
+    id: '00000000-0000-4000-8000-000000000000',
+    name: 'Vanguard',
+    catalogueId: 'book',
+    pick: { entryId: retired, nickname: 'Kept' },
+    joined: [{ entryId: retired, attachedTo: 0 }],
+  })
+  expect({ pick: sent.pick, joined: sent.joined }).toEqual({
+    pick: { entryId: replacement, nickname: 'Kept' },
+    joined: [{ entryId: replacement, attachedTo: 0 }],
+  })
 })
