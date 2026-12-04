@@ -1,5 +1,11 @@
 # praetorium
 
+## 0.293.2 (2026-12-04)
+
+### Patch Changes
+
+- 0d55208: [app] Signing in with Google in the Android app no longer fails when the sign-in page sends its answer twice.
+
 ## 0.293.1 (2026-12-04)
 
 ### Patch Changes
