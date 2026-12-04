@@ -881,10 +881,37 @@ function importTextRoster(
       : vsDecidesHost(loaded.index, member.entryId, hostName, hostKeywords)
     return decided ?? Boolean(attachment && admitsHost(attachment, hostName, hostKeywords))
   }
+  // Whether the list, as it was imported, admits the unit joining the host: pricing's own check of the two, each with the
+  // loadout it came in with, as a Leader's own wargear gives or takes away hosts (`withWargear`, `withoutWargear`).
+  const fieldedJoins = (member: RosterPick, host: RosterPick) => {
+    const { attachedTo: _host, ...bodyguard } = host
+    const price = calculateRosterPrice(
+      {
+        catalogueId: faction.id,
+        detachmentIds,
+        disposition: null,
+        waivedRules: ['warlord'],
+        limit: 2000,
+        units: [bodyguard, { ...member, attachedTo: 0 }],
+      },
+      loaded,
+      null,
+    )
+    return !(price?.attachmentErrors ?? []).some((error) => error.entryId === member.entryId)
+  }
   const grouped = [...sourceToImported].filter(([source]) => parsed.units[source]!.group !== undefined)
   for (const members of groupBy(grouped, ([source]) => parsed.units[source]!.group).values()) {
     const picks = members.map(([, imported]) => units[imported]!)
-    for (const [member, host] of groupHosts(picks, joins)) if (member.attachedTo === undefined) member.attachedTo = units.indexOf(host)
+    // A unit joins the host the group's units admit as the list fields them, and only one pricing then admits it to.
+    for (const [member, host] of groupHosts(picks, fieldedJoins))
+      if (member.attachedTo === undefined && fieldedJoins(member, host)) member.attachedTo = units.indexOf(host)
+    // A unit the group would have join a host in some army, which its loadout here doesn't let it join, stays unattached.
+    for (const [member, host] of groupHosts(picks, joins)) {
+      if (member.attachedTo !== undefined) continue
+      const source = members[picks.indexOf(member)]![0]
+      const hostName = nameOf(loaded.index.definitions.get(host.entryId) ?? { id: host.entryId }, loaded.index.definitions)
+      note(unplaced, source, [{ name: `Attached to ${hostName}`, reason: 'as the list fields it, it can join no unit in its group' }])
+    }
   }
   // Omitted units shift saved positions, so attachments are resolved after matching.
   const importedNames = new Set([...sourceToImported.keys()].map((source) => normalized(parsed.units[source]!.name)))

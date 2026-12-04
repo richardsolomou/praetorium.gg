@@ -125,7 +125,8 @@ const sharedBuiltUnitsFor = (loaded: LoadedCatalogue) =>
 
 /** Projections of one built unit, kept for as long as the unit itself is. */
 const builtModelKinds = new WeakMap<BuiltUnit, ModelKind[]>()
-const builtAttachments = new WeakMap<BuiltUnit, ReturnType<typeof attachmentPartyOf>>()
+// By the attachment index it was read against, as one built unit can stand in lists of different books.
+const builtAttachments = new WeakMap<CatalogueIndex, WeakMap<BuiltUnit, ReturnType<typeof attachmentPartyOf>>>()
 const builtModelLines = new WeakMap<BuiltUnit, { modelLines: ModelLine[] | undefined; wounds?: number | null }>()
 
 /**
@@ -1068,6 +1069,8 @@ function calculateRoster(
   }
   const selfContradictory = new Set(whole.errors.filter((error) => isCatalogueSelfContradiction(error, composedByCatalogue)))
   const pickedByKey = new Map(picked.map((unit) => [unit.key, unit]))
+  // The one attachment index a list reads, its card and its check alike: the roster's book's (`attachmentIndexFor`).
+  const attachmentIndex = attachmentIndexFor(loaded, data.catalogueId)
   // What each pick holds of its own, which its attachments ask about: a VS pick's from VS Data, with no catalogue tree.
   const ownSelectionsOf = (unit: (typeof picked)[number]) => (unit.vs && vsOwnSelections(loaded, unit.entryId, unit.vs)) || unit.selection
   // A VS pick's keywords are VS Data's, with the keyword naming its datasheet from the printed datasheet.
@@ -1186,20 +1189,12 @@ function calculateRoster(
     ...savedSelectionErrors(data, picked, loaded, rules?.importNames?.datasheetNames),
     ...changedCountErrors(data, picked, loaded, roster, unitCache ?? sharedBuiltUnitsFor(loaded)),
   ]
-  const reported = [
-    ...savedChanges,
-    ...whole.errors.filter(
-      (error) =>
-        !isDetachmentWrapperLimit(error, chosen.length) &&
-        !selfContradictory.has(error) &&
-        !rosterLimitReplaced(error) &&
-        !warlordMet(error),
-    ),
-    // Each attachment is checked against the VS Data record its book names (`attachmentIndexFor`), and a unit only VS Data
-    // defines by its record and its name in the list.
-    ...attachmentErrors(
+  // Each attachment is checked against the VS Data record the roster's book names (`attachmentIndex`), with each unit's
+  // name, VS Data unit and fielded keywords in this list; the simulator reads these same errors (`attachmentErrors`).
+  const listAttachmentErrors = uniqueBy(
+    attachmentErrors(
       data.units,
-      attachmentIndexFor(loaded, data.catalogueId),
+      attachmentIndex,
       pickedSelections,
       data.units.map((_, key) => {
         const unit = pickedByKey.get(key)
@@ -1209,6 +1204,18 @@ function calculateRoster(
       data.units.map((_, key) => pickedByKey.get(key)?.name),
       data.units.map((unit) => loaded.vs?.saved.unit(data.catalogueId, unit.entryId)),
     ),
+    (error) => JSON.stringify([error.entryId, error.entryName, error.message]),
+  )
+  const reported = [
+    ...savedChanges,
+    ...whole.errors.filter(
+      (error) =>
+        !isDetachmentWrapperLimit(error, chosen.length) &&
+        !selfContradictory.has(error) &&
+        !rosterLimitReplaced(error) &&
+        !warlordMet(error),
+    ),
+    ...listAttachmentErrors,
     // King of the Colosseum's own Detachment count, which the player can waive, stands for VS Data's.
     ...(vsData?.filter((error) => !(isKotcLimit(data.limit) && error.message === 'needs one to three Detachments')) ??
       vsDataRefusedUnits(loaded, data, picked)),
@@ -1331,6 +1338,8 @@ function calculateRoster(
     borrowedError,
     /** Whether every unit was built as saved, rather than with something the data no longer offers set aside. */
     builtAsSaved: !savedChanges.length,
+    /** The list's attachment errors alone, as its check reads them, which the simulator reads too. */
+    attachmentErrors: listAttachmentErrors,
     strategicReserveFactsComplete,
     points,
     errors,
@@ -1502,8 +1511,11 @@ function calculateRoster(
         )
       // A VS pick's allegiance is no wargear, but the roster names it beside its wargear as it names a catalogue mark.
       const allegiance = unit.vs?.unit.allegiance && vsDefinitions?.get('allegiance', unit.vs.unit.allegiance)?.name
-      const built = remember(builtAttachments, unit.source, () =>
-        attachmentPartyOf(definition, attachmentIndexFor(loaded, catalogueId), ownSelectionsOf(unit)),
+      // The card reads the party the list's check does: the roster's book's index (`attachmentIndex`), its own selections.
+      const built = remember(
+        remember(builtAttachments, attachmentIndex, () => new WeakMap<BuiltUnit, ReturnType<typeof attachmentPartyOf>>()),
+        unit.source,
+        () => attachmentPartyOf(definition, attachmentIndex, ownSelectionsOf(unit)),
       )
       const held = allegiance ? [...carriedWargear(unit), { name: allegiance, count: 1 }] : carriedWargear(unit)
       const { modelLines, wounds } = remember(builtModelLines, unit.source, () => {

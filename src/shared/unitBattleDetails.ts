@@ -16,10 +16,13 @@ type BattleDetails = {
 }
 
 /**
- * The VS Data unit a fielded datasheet is, by its own book's key where it has one; a unit only VS Data defines, held as
- * `vs:<unit>`, by its own ID.
+ * The VS Data unit a fielded datasheet is: by the roster's book's own key first, as a datasheet another book defines and
+ * this one shares (a Deathwatch Corvus Blackstar) is this book's unit; then by its defining book's key where it has one;
+ * and a unit only VS Data defines, held as `vs:<unit>`, by its own ID.
  */
 function fieldedVsUnitOf(loaded: LoadedCatalogue, catalogueId: string, entryId: string) {
+  const rosterKey = `${catalogueId.slice(catalogueId.indexOf('~') + 1)}/${entryId}`
+  if (loaded.vsProfiles && rosterKey in loaded.vsProfiles.units) return vsUnitOf(loaded.vsProfiles, catalogueId, entryId)
   const owner = loaded.index.catalogueOf.get(entryId) ?? catalogueId
   return (
     vsUnitOf(loaded.vsProfiles, owner, entryId) ??
@@ -46,8 +49,13 @@ function transportOf(loaded: LoadedCatalogue, unit: string): PrintedTransport | 
 function vsDetailsOf(loaded: LoadedCatalogue, catalogueId: string, entryId: string): VsDetails | undefined {
   const unit = fieldedVsUnitOf(loaded, catalogueId, entryId)
   const lines = unit ? loaded.vsProfiles?.lines[unit] : undefined
-  if (!unit || !lines?.unit.length) return undefined
-  const wounds = new Set(lines.unit.map((line) => Number.parseInt(line.values.wounds ?? '', 10)).filter((value) => value > 0))
+  // A unit only VS Data defines has no catalogue datasheet the loader joins stat lines to, so its own profiles stand.
+  const vsOnly = unit && !lines?.unit.length && isVsOnlyEntry(entryId) ? vsDefinitionsOf(loaded)?.unitProfilesOf(unit) : undefined
+  const woundsRead = lines?.unit.length
+    ? lines.unit.map((line) => Number.parseInt(line.values.wounds ?? '', 10))
+    : (vsOnly ?? []).map((profile) => profile.data.wounds ?? 0)
+  if (!unit || !woundsRead.length) return undefined
+  const wounds = new Set(woundsRead.filter((value) => value > 0))
   const details = { wounds: wounds.size === 1 ? [...wounds][0]! : null }
   const data = vsDefinitionsOf(loaded)?.get('unit', unit)?.data
   if (!data?.keywords?.includes('TRANSPORT')) return details
