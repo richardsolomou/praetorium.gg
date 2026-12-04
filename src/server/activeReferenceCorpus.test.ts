@@ -3,9 +3,11 @@ import type { ReferenceSources } from './referenceCorpus'
 
 type Generation = ReturnType<typeof generation>
 
-const { state } = vi.hoisted(() => ({
-  state: { current: null as unknown, swaps: [] as Array<{ during: string; to: unknown }> },
-}))
+const { state } = vi.hoisted(() => {
+  const swaps: Array<{ during: string; to: unknown }> = []
+  const current: unknown = null
+  return { state: { current, swaps } }
+})
 
 // A refresh replaces the app's readers while the corpus waits on one of them.
 const swapDuring = (read: string) => {

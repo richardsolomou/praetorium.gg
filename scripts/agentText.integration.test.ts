@@ -10,6 +10,8 @@ import { compiledGlobalSearchIndex } from '../src/server/globalSearch'
 import { combatUnitsFor } from '../src/shared/combatUnits'
 import { factionsFor } from '../src/shared/factionReferences'
 import { hasTextTokens, type TextPointer } from '../src/core/sourceText'
+import { completeSteps } from '../src/shared/steps'
+import { vsDataSummariesSteps } from '../src/server/vsDataSummaries'
 import { namesIn, normal, sourceProse, stringsIn } from './lib/sourceProse.fixtures'
 
 const source = process.env.CATALOGUE_DIR ?? 'catalogue-data'
@@ -24,6 +26,7 @@ vi.stubEnv('CATALOGUE_DIR', root)
 const { createAgentTools } = await import('../src/server/createAgentTools')
 const { referenceRecordResponse, referenceSearchResponse } = await import('../src/server/referenceApi')
 const { TEXT_NOT_PUBLISHED } = await import('../src/server/referenceCorpus')
+const { textLocationsIn } = await import('../src/server/publishedTextFiles')
 
 function pointersIn(value: unknown, found: TextPointer[] = []): TextPointer[] {
   if (Array.isArray(value)) for (const entry of value) pointersIn(entry, found)
@@ -55,6 +58,8 @@ describe.skipIf(!exists)('what agents get from Praetorium', () => {
       canonicalCatalogueFor: async () => canonical,
       combatUnitsFor: async () => combatUnitsFor(catalogue, rules),
       searchIndexFor: async () => compiledGlobalSearchIndex(catalogue, rules),
+      vsDataSummaries: async () => completeSteps(vsDataSummariesSteps(root, canonical?.ruleDocuments ?? rules?.ruleDocuments ?? [])),
+      textLocations: async () => textLocationsIn(root),
     }
     prose = sourceProse(root, ['definitions', 'datacards'])
     localFile = new Map(textSourcePaths(root, readCatalogueComposition(root)).map((file) => [file.url, file.path]))

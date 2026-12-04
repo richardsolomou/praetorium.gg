@@ -282,20 +282,21 @@ it('unloads the least recently read version once more versions are loaded than t
   })
 })
 
-it('retains prepared reference versions after other versions are read', () => {
+it('retains a recently read reference version after another version is read', () => {
   const versions = withEditions()
   const first = versions.canonicalFor('version-1~army')
   versions.canonicalFor('version-2~army')
+  versions.canonicalFor('version-1~army')
   versions.canonicalFor('version-3~army')
   fs.unlinkSync(path.join(output, 'version-1.canonical.json'))
   expect(versions.canonicalFor('version-1~army')).toBe(first)
 })
 
-it('prepares every advertised reference version before requests arrive', () => {
+it('keeps the most recently prepared reference versions up to the cap', () => {
   const versions = withEditions()
   versions.prepare()
   fs.rmSync(output, { recursive: true })
-  expect([1, 2, 3].map((number) => versions.canonicalFor(`version-${number}~army`)?.datasheets.length)).toEqual([1, 1, 1])
+  expect([2, 3].map((number) => versions.canonicalFor(`version-${number}~army`)?.datasheets.length)).toEqual([1, 1])
 })
 
 it('restores the previous runtime when replacement publication fails', () => {

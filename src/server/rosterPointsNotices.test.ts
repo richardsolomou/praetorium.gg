@@ -29,6 +29,6 @@ it('leaves lists on an earlier released rules version unpriced and prices a prev
     { id: 'next', catalogueId: 'next~marines', userId: 'u' },
   ]
   const repository = { pushRosters: async () => ({ rosters: rows, next: null }), replaceRosterPointsMarks: async () => [] }
-  await noticeRosterPointsChanges(repository as never, { notify: () => {} } as never)
+  await noticeRosterPointsChanges(repository as never, { notify: () => {} })
   expect(priced).toEqual(['marines', 'next~marines'])
 })
