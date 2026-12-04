@@ -73,6 +73,8 @@ export function RosterHeaderNotices({
       {!editable && duplicateRoster.isError ? (
         <Problem className="mt-1 text-xs">That roster could not be duplicated. Try again.</Problem>
       ) : null}
+      {/* The menu closes on the click, and the copy can wait behind an autosave, so this says the click took. */}
+      <output className="mt-1 block text-xs text-dim empty:hidden">{duplicateRoster.isPending ? 'Duplicating roster…' : null}</output>
       {createVariant.isError ? <Problem className="mt-1 text-xs">The variant could not be created. Try again.</Problem> : null}
       {splitVariant.isError ? <Problem error={splitVariant.error} className="mt-1 text-xs" /> : null}
       {share.isError ? (
