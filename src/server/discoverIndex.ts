@@ -21,7 +21,7 @@ const COMMUNITY_PAGES = 400
 const PICKS_BATCH = 100
 
 type Faction = NonNullable<Awaited<ReturnType<ReturnType<typeof app>['factionIndexFor']>>>['factions'][number]
-type CommunityRow = DiscoverRow & { ownerId: string }
+type CommunityRow = DiscoverRow & { id: string; ownerId: string; inRange: boolean }
 
 let communityHeld: { until: number; rows: Promise<CommunityRow[] | null> } | null = null
 let communityRead: CommunityRow[] | null = null
@@ -51,12 +51,12 @@ async function readCommunity(indexed: ReadonlyMap<string, Faction>): Promise<Com
     const assessments = await cachedRosterAssessmentsFor(rosters.map(({ priceable }) => priceable))
     for (const [index, { summary, owner }] of rosters.entries()) {
       const { points, verdict, fielded: built } = assessments[index]!
-      // Counted as Discover shows them: only lists that spend their points.
-      if (!spendsItsPoints(points, summary)) continue
       const words = [summary.name, owner.name, ...named(indexed.get(summary.catalogueId), summary.detachmentIds)]
       rows.push({
         source: 'community',
+        id: summary.id,
         ownerId: owner.id,
+        inRange: spendsItsPoints(points, summary),
         catalogueId: summary.catalogueId,
         detachmentIds: summary.detachmentIds,
         units: readLoadout(built, summary.catalogueId),
@@ -150,7 +150,19 @@ export async function discoverCountsFor(filter: DiscoverCountsFilter, viewerId: 
   const now = Date.now()
   const [community, played] = await Promise.all([communityRows(indexed), playedRows(viewerId, indexed, now)])
   if (!community || !played) return null
-  const rows = [...community.filter((row) => row.ownerId !== viewerId), ...played, ...tournamentRows(indexed)]
+  // Counted as Discover shows them: only community lists that spend their points.
+  const rows = [...community.filter((row) => row.inRange && row.ownerId !== viewerId), ...played, ...tournamentRows(indexed)]
   const read = filter.against ? { ...filter, against: againstFamilies(filter.against, factions) } : filter
   return discoverCounts(rows, read, indexed, now)
+}
+
+/**
+ * The public rosters the last read of every one found outside their points range, which Discover leaves out by id so a
+ * page fills from one read and its counts agree; null while there are too many public rosters to read whole. A roster
+ * saved since that read is not here, so a page still checks each of its own rows.
+ */
+export async function rostersOutsidePointsRange(): Promise<ReadonlySet<string> | null> {
+  const factions = (await app().factionIndexFor())?.factions ?? []
+  const community = await communityRows(byId(factions))
+  return community && new Set(community.flatMap((row) => (row.inRange ? [] : [row.id])))
 }

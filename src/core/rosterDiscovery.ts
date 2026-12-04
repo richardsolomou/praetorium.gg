@@ -10,6 +10,8 @@ import { pointsBudgetOf } from './battleFormat'
 export const ROSTER_DISCOVERY_PAGE_SIZE = 24
 export const ROSTER_DISCOVERY_MAX_PAGE_SIZE = 50
 export const ROSTER_DISCOVERY_MAX_SCOPE_IDS = 1_000
+/** The most rosters one Discover read leaves out by id; past it the page reads on and checks each roster instead. */
+export const ROSTER_DISCOVERY_MAX_EXCLUDED_IDS = 2_000
 
 /**
  * Whether a community roster spends its points closely enough to show on Discover: from 90% of its points cap, so
@@ -126,6 +128,8 @@ export const rosterDiscoveryQuerySchema = z.strictObject({
   namedOwnerIds: z.array(id).max(ROSTER_DISCOVERY_MAX_SCOPE_IDS).optional(),
   namedCatalogueIds: z.array(id).max(ROSTER_DISCOVERY_MAX_SCOPE_IDS).optional(),
   namedDetachmentIds: z.array(id).max(ROSTER_DISCOVERY_MAX_SCOPE_IDS).optional(),
+  /** Rosters left out as though they were not public, such as the lists Discover found outside their points range. */
+  excludedIds: z.array(id).max(ROSTER_DISCOVERY_MAX_EXCLUDED_IDS).optional(),
   before: rosterDiscoveryCursorSchema.nullable(),
   limit: z.number().int().min(1).max(ROSTER_DISCOVERY_MAX_PAGE_SIZE),
   /** Also tally the whole audience, which a tab's filter counts read; a web build older than counts leaves it out. */
@@ -170,6 +174,7 @@ export function discoveryPage<
   const namedOwners = new Set(query.namedOwnerIds)
   const namedCatalogues = new Set(query.namedCatalogueIds)
   const namedDetachments = new Set(query.namedDetachmentIds)
+  const excluded = new Set(query.excludedIds)
   const named = (row: T) =>
     namedOwners.has(row.userId) ||
     namedCatalogues.has(row.catalogueId) ||
@@ -181,7 +186,7 @@ export function discoveryPage<
   const tally = new Map<string, DiscoveryGroup>()
   let total = 0
   for (const row of rows) {
-    if (row.visibility !== 'public') continue
+    if (row.visibility !== 'public' || excluded.has(row.id)) continue
     if (query.audience === 'friends' ? !friendIds.has(row.userId) : row.userId === query.viewerId) continue
     if (query.tally) {
       const group = {

@@ -6,6 +6,7 @@ import {
   fieldsUnits,
   matchesRosterAssessment,
   rosterAssessmentFilterActive,
+  ROSTER_DISCOVERY_MAX_EXCLUDED_IDS,
   ROSTER_DISCOVERY_MAX_PAGE_SIZE,
   ROSTER_DISCOVERY_PAGE_SIZE,
   spendsItsPoints,
@@ -15,6 +16,7 @@ import { fieldsLoadout, loadoutFilterActive } from '../core/fieldedUnits'
 import { app } from './app'
 import { cachedRosterAssessmentsFor } from './rosterPrices'
 import { withRosterEngagement } from './rosterEngagement'
+import { rostersOutsidePointsRange } from './discoverIndex'
 
 /** How many full pages a filter the database cannot answer reads at most in one go; a legality or points filter prices every roster the first time. */
 const NARROWED_DISCOVERY_READS = 4
@@ -33,7 +35,11 @@ export async function discoverRosterPage(
   const assessed = rosterAssessmentFilterActive(filter) || loadoutFilterActive(filter)
   // The Discover tab shows only lists that spend their points; every other reader of public rosters sees them all.
   const pointsKept = audience === 'public' && discover === true
-  const narrowed = assessed || pointsKept || facetActive(filter.unit) || filter.detachment?.all === true
+  // The lists the last read of every public roster found outside the range are left out by the database, so a page fills
+  // from one read; only when there are too many to name does the page read on, checking each roster as it goes.
+  const outside = pointsKept ? await rostersOutsidePointsRange() : null
+  const excludedIds = outside && outside.size <= ROSTER_DISCOVERY_MAX_EXCLUDED_IDS ? [...outside].sort() : null
+  const narrowed = assessed || (pointsKept && !excludedIds) || facetActive(filter.unit) || filter.detachment?.all === true
   const found = []
   let total: number | null = null
   let cursor = before
@@ -51,6 +57,7 @@ export async function discoverRosterPage(
       sort,
       before: cursor,
       limit: narrowed ? ROSTER_DISCOVERY_MAX_PAGE_SIZE : ROSTER_DISCOVERY_PAGE_SIZE,
+      ...(excludedIds ? { excludedIds } : {}),
     })
     const shown = page.rosters.filter(
       ({ summary, priceable }) =>
@@ -62,17 +69,19 @@ export async function discoverRosterPage(
         ),
     )
     const assessments = await cachedRosterAssessmentsFor(shown.map(({ priceable }) => priceable))
+    // A roster saved since the last read of every public one is checked here, and a page that drops one cannot be counted.
+    let dropped = false
     for (const [index, { summary, owner, priceable }] of shown.entries()) {
       const { points, verdict, fielded } = assessments[index]!
-      if (
-        (!pointsKept || spendsItsPoints(points, summary)) &&
-        matchesRosterAssessment(filter, { points, problem: verdict.problem }) &&
-        fieldsLoadout(filter, priceable.catalogueId, fielded)
-      )
+      if (pointsKept && !spendsItsPoints(points, summary)) {
+        dropped = true
+        continue
+      }
+      if (matchesRosterAssessment(filter, { points, problem: verdict.problem }) && fieldsLoadout(filter, priceable.catalogueId, fielded))
         found.push({ priceable, entry: { roster: summary, owner, points, problem: verdict.problem } })
     }
     // A count of what the database found would include rosters this filter then drops.
-    total = narrowed ? null : page.total
+    total = narrowed || dropped ? null : page.total
     cursor = page.nextCursor
     if (!cursor || found.length >= ROSTER_DISCOVERY_PAGE_SIZE) break
   }

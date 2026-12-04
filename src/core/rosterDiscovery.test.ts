@@ -157,6 +157,13 @@ describe('roster discovery pages', () => {
     expect(discoveryPage(rows, query({ catalogueIds: ['necrons'], limit: 24 })).total).toBe(30)
   })
 
+  it('leaves out the rosters it is told to, from the page and the count alike', () => {
+    const rows = [row('a', 1), row('b', 2), row('c', 3)]
+    const page = discoveryPage(rows, query({ excludedIds: ['b'], limit: 24 }))
+    expect(page.rows.map((kept) => kept.id)).toEqual(['c', 'a'])
+    expect(page.total).toBe(2)
+  })
+
   it('lists the most recently saved roster first', () => {
     expect(ids([row('older', 1), row('newest', 3), row('newer', 2)])).toEqual(['newest', 'newer', 'older'])
   })
