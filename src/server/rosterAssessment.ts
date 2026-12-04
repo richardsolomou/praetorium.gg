@@ -301,15 +301,14 @@ async function assessmentEvidence(input: NonNullable<Awaited<ReturnType<typeof a
     unitRules: essential.unitRules.map(({ weapons: _weapons, ...rest }) => rest),
     omitted: `${omitted} Weapon profiles also exceed the budget. Use simulations for numeric combat claims.`,
   }
-  const graded = (compact: boolean) => (grades ? { grade: gradeEvidence(grades, compact) } : {})
+  const fullGrade = grades && { grade: gradeEvidence(grades, false) }
+  const compactGrade = grades && { grade: gradeEvidence(grades, true) }
   const compacted = { ...essential, omitted }
   // Each step of roster evidence tries the full grade, then the compact one, then none, before dropping any of that
   // evidence: the grade never takes the place of roster evidence that fitted before it.
-  const candidates = [evidence, compacted, withoutWeapons].flatMap((step) => [
-    { ...step, ...graded(false) },
-    { ...step, ...graded(true) },
-    step,
-  ])
+  const candidates = [evidence, compacted, withoutWeapons].flatMap((step) =>
+    fullGrade && compactGrade ? [{ ...step, ...fullGrade }, { ...step, ...compactGrade }, step] : [step],
+  )
   for (const candidate of candidates) {
     const text = canonicalJson(candidate)
     if (Buffer.byteLength(text) <= PROMPT_BYTES) return { text, context, keys: Object.keys(candidate) }
