@@ -36,7 +36,8 @@ import { defaultSelection } from '../core/expand'
 import { unitChoices } from '../core/unitChoices'
 import { wargearOf } from '../core/wargear'
 import { wargearKey } from '../core/wargearNames'
-import { carrierModelProfiles, type CombatCarrier, combatCarriers, referenceOnlyWeapon } from '../core/combatLoadout'
+import { carrierModelProfiles, type CombatCarrier, combatCarriers, referenceOnlyWeapon, weaponProfiles } from '../core/combatLoadout'
+import { eachDefinition } from '../core/definitions'
 import type { ModelLine } from '../core/battle'
 import { modelLineDrafts, unitHeldWargearIn } from '../core/modelLines'
 import { grantedOutright, readText, type TextFactsByKey } from '../core/textFacts'
@@ -1187,10 +1188,23 @@ function withProfileModifiers(loaded: LoadedCatalogue, catalogueId: string, entr
 export const selectedDatasheetIn = (loaded: LoadedCatalogue, catalogueId: string, entryId: string, context: RosterContext) =>
   datasheetIn(loaded, catalogueId, entryId, withProfileModifiers(loaded, catalogueId, entryId, context))
 
+const weaponEntryCache = new WeakMap<LoadedCatalogue, Map<string, ReadonlyMap<string, ReadonlySet<string>>>>()
+
+/** The entries of a datasheet that hold each weapon profile, by the profile's ID. */
+const weaponEntriesOf = (loaded: LoadedCatalogue, entryId: string) =>
+  cachedIn(weaponEntryCache, loaded, entryId, () => {
+    const held = new Map<string, Set<string>>()
+    eachDefinition([entryId], loaded.index, (definition, target) => {
+      for (const profile of weaponProfiles(definition, loaded.index))
+        held.set(profile.id, (held.get(profile.id) ?? new Set()).add(target.id))
+    })
+    return held
+  })
+
 /**
  * A VS pick's carriers as VS Data fields them, each weapon naming the profiles it fires, with its Enhancement's weapons,
  * as the simulator arms them (`vsFielding`). Undefined where a weapon names no profile the datasheet prints, as a Legends
- * datasheet VS Data arms otherwise, or one read by name alone reaches several, which leaves the sheet to its tree's weapons.
+ * datasheet VS Data arms otherwise, or several no one entry holds, which leaves the sheet to its tree's weapons.
  */
 function vsFiredCarriers(loaded: LoadedCatalogue, catalogueId: string, entryId: string, vs: VsBuiltUnit, catalogue: CombatCarrier[]) {
   const weapons = (datasheetIn(loaded, catalogueId, entryId)?.profiles ?? []).filter(isWeaponProfile)
@@ -1201,16 +1215,14 @@ function vsFiredCarriers(loaded: LoadedCatalogue, catalogueId: string, entryId: 
   const weaponWargear = lines?.length && lines.every((line) => line.wargear) ? new Set(lines.map((line) => line.wargear!)) : undefined
   const isWeapon = (weapon: CombatCarrier['weapons'][number]) =>
     !weaponWargear || !weapon.wargear?.length || weapon.wargear.some((id) => weaponWargear.has(id))
-  // A VS model the tree names otherwise, as Space Marine Bikers for Space Marine Bikers w/ Bolt Pistol, has its weapons
-  // read by name alone; a name reaching several profiles may then be another model's, as Bike Squad's Close combat weapon
-  // is its bikers' and its Attack Bike's, as much as a weapon's modes, and nothing says which.
-  const treeModels = new Set(catalogue.map((carrier) => normalizedName(carrier.name)))
-  const unread = (carrier: CombatCarrier) => {
-    const byNameAlone = !normalizedNameVariants(carrier.name).some((name) => treeModels.has(name))
-    return (weapon: CombatCarrier['weapons'][number]) =>
-      weapon.profileIds?.length ? byNameAlone && weapon.profileIds.length > 1 : isWeapon(weapon)
-  }
-  if (firing.some((carrier) => carrier.weapons.some(unread(carrier)))) return undefined
+  // A weapon's modes are profiles of one entry, as a plasma blastgun's standard and supercharge; a name the datasheet
+  // prints once for each kind of model is one entry's profile per model, as a Terminator Sergeant's Power weapon and his
+  // squad's. A VS weapon read by name may reach several such, and nothing says which model's it is.
+  const holders = weaponEntriesOf(loaded, entryId)
+  const oneEntry = ([first, ...rest]: readonly string[]) =>
+    [...(holders.get(first!) ?? [])].some((entry) => rest.every((id) => holders.get(id)?.has(entry)))
+  const unread = (weapon: CombatCarrier['weapons'][number]) => (weapon.profileIds?.length ? !oneEntry(weapon.profileIds) : isWeapon(weapon))
+  if (firing.some((carrier) => carrier.weapons.some(unread))) return undefined
   return vsCarriersWithEnhancement(loaded, vs.unit.enhancement, catalogue, firing).carriers
 }
 
