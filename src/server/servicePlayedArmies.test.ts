@@ -115,12 +115,12 @@ it('names the opposing army’s faction from the catalogue', async () => {
 
 it('counts every public army except those of battles the reader sat in, which their feed leaves out', async () => {
   const { service } = fixture()
-  expect(await service.battleFeedService.everyPlayedArmy(ALICE)).toEqual([])
+  expect(await service.battleFeedService.playedCountLists(ALICE)).toEqual([])
 })
 
 it('counts every army of a public battle for a reader who did not sit in it', async () => {
   const { service } = fixture()
-  expect((await service.battleFeedService.everyPlayedArmy('reader'))?.map((army) => army.name)).toEqual(['Alice army', 'Bob army'])
+  expect((await service.battleFeedService.playedCountLists('reader')).map((list) => list.result)).toEqual(['won', 'lost'])
 })
 
 /** A public feed of `pages` pages of one battle each, the last unfinished when asked, past the 20 a priced read takes. */
@@ -140,7 +140,7 @@ async function feed(pages: number, { lastUnfinished = false } = {}) {
 
 it('counts the armies of every public battle, past the pages a priced read takes', async () => {
   const { service } = await feed(21)
-  expect((await service.battleFeedService.everyPlayedArmy('reader'))?.length).toBe(42)
+  expect((await service.battleFeedService.playedCountLists('reader')).length).toBe(42)
 })
 
 it('reads no further than the newest 20 pages for a priced read, and says from the cursor that older battles follow', async () => {

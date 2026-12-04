@@ -8,6 +8,7 @@ import { tournamentEventSize } from '../core/tournamentDiscovery'
 import { app } from './app'
 import { armySummariesFor, playedSummariesFor, type SummaryReading } from './armySummaries'
 import { matchesTournamentSearch } from './tournamentDiscoveryPage'
+import { HeldRead } from './heldRead'
 import { reportServerFailure } from './serverTelemetry'
 
 /** How long one read of every public roster serves every reader's counts; a roster saved meanwhile counts after it. */
@@ -21,12 +22,9 @@ type PlayedRow = DiscoverRow & { seated: readonly string[] }
 
 /** How long one priced read of the newest battles' armies serves every reader's counts, as the community read does. */
 const PLAYED_HOLD_MS = 60_000
-type PlayedRead = { rows: PlayedRow[]; partial: boolean }
-let playedHeld: { until: number; rows: Promise<PlayedRead> } | null = null
-/** The last finished played read, which answers while the next is made, so only the first read keeps a reader waiting. */
-let playedRead: PlayedRead | null = null
-/** When `playedRead` started, so a slower earlier read never replaces a newer one. */
-let playedReadAt = 0
+/** `warmGaps`: a warm-up read priced only the loaded rules versions and left some armies out. */
+type PlayedRead = { rows: PlayedRow[]; partial: boolean; warmGaps: boolean }
+const playedHeld = new HeldRead<PlayedRead>(PLAYED_HOLD_MS)
 
 let communityHeld: { until: number; rows: Promise<CommunityRow[] | null> } | null = null
 let communityRead: CommunityRow[] | null = null
@@ -116,27 +114,15 @@ function communityRows(indexed: ReadonlyMap<string, Faction>, reading: SummaryRe
 
 /**
  * The newest public battles' armies as Discover counts them, less those of battles this reader sat in, and whether older
- * battles were left out. Pricing reads every army's battle log, so one read serves every reader for a minute, and the
- * last finished one answers while the next is made.
+ * battles were left out. Pricing reads every army's battle log, so one read serves every reader for a minute and never
+ * after: a deleted or reopened battle, or a seat claimed since, counts as it is now once the hold is over, and a failed
+ * read leaves nothing behind. A reader's read replaces a warm-up's that left armies unpriced.
  */
 async function playedRows(viewerId: string | null, indexed: ReadonlyMap<string, Faction>, now: number, reading: SummaryReading) {
-  if (!playedHeld || playedHeld.until <= now) {
-    const rows = readPlayed(indexed, now, reading)
-    playedHeld = { until: now + PLAYED_HOLD_MS, rows }
-    rows.then(
-      (read) => {
-        if (now < playedReadAt) return
-        playedRead = read
-        playedReadAt = now
-      },
-      (error: unknown) => {
-        if (playedHeld?.rows === rows) playedHeld = null
-        // Readers go on with the last finished read meanwhile, so a failed one must still reach error tracking.
-        reportServerFailure({ event: 'discover_index_failed', error })
-      },
-    )
-  }
-  const { rows, partial } = playedRead ?? (await playedHeld.rows)
+  const { rows, partial } = await playedHeld.read(
+    () => readPlayed(indexed, now, reading),
+    (held) => Boolean(reading.warm) || !held.warmGaps,
+  )
   return { rows: rows.filter(({ seated }) => !(viewerId && seated.includes(viewerId))), partial }
 }
 
@@ -169,7 +155,7 @@ async function readPlayed(indexed: ReadonlyMap<string, Faction>, now: number, re
       },
     ]
   })
-  return { rows, partial }
+  return { rows, partial, warmGaps: Boolean(reading.warm) && rows.length < armies.length }
 }
 
 function tournamentRows(indexed: ReadonlyMap<string, Faction>) {

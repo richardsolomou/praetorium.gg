@@ -202,20 +202,8 @@ export const rosterDiscoveryCounts = createServerFn({ method: 'GET' })
       const [viewerId, factionIndex] = await Promise.all([currentUserId(), instance.factionIndexFor()])
       const indexed = byId(factionIndex?.factions ?? [])
       if (view === 'played') {
-        const armies = await instance.service.battleFeedService.everyPlayedArmy(viewerId, await instance.battleFactionsFor())
-        return (
-          armies &&
-          discoveryCounts(
-            armies.map((army) => ({
-              ...army.copied,
-              limit: army.limit,
-              disposition: army.disposition,
-              result: army.outcome.result,
-              against: army.against,
-            })),
-            indexed,
-          )
-        )
+        const lists = await instance.service.battleFeedService.playedCountLists(viewerId, await instance.battleFactionsFor())
+        return discoveryCounts(lists, indexed)
       }
       if (view === 'friends' && !viewerId) return {}
       const groups = await instance.service.rosterService.discoveryGroups(view, viewerId)
