@@ -6,7 +6,6 @@ import { heldRecordCombat } from './vsDataEffects'
 import { vsDataRecordOfBsdata, type BsdataRecords } from './vsData'
 import { hasWarlordToggle, type UnitChoice, type UnitToggle } from '../core/unitChoices'
 import { remember } from '../core/collections'
-import { isNonMatchedPlayName } from '../core/name'
 import type { VsAttachment } from '../core/attach'
 import { vsAttachmentHosts, vsAttachmentsIndex } from './vsDataAttachments'
 import { datasheetOf, idsIn, inBook, VS_ONLY_ENTRY, type VsDataIds } from './vsDataPoints'
@@ -655,8 +654,8 @@ export function vsDataChecks(
     allies.some((ally) => ally.units.some((allied) => definitions.get('unit', allied)?.data.faction === filed.faction)) &&
     (alliedBy(definitions).get(id) ?? []).some((other) => other !== faction)
   const unnamed =
-    ((filed.legends || isNonMatchedPlayName(unit.name)) && !left()) ||
-    Boolean(definitions.get('faction', filed.faction)?.data.withoutDetachments)
+    // The record says whether it is a Legends or Crucible copy, as everywhere else a record exists.
+    ((filed.legends || filed.crucible) && !left()) || Boolean(definitions.get('faction', filed.faction)?.data.withoutDetachments)
   const offered = own.has(filed.faction) || allies.some((ally) => ally.units.includes(id))
   return unnamed && !offered ? undefined : id
 }

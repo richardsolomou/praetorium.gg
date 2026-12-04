@@ -222,6 +222,58 @@ describe('catalogue coverage comparison', () => {
     expect(compareCatalogueCoverage(base, head, [], catalogue).lost).toEqual(lost)
   })
 
+  it.each([
+    {
+      scenario: 'keeps a weapon keyword search finds in any case, as VS Data capitalizes an Anti keyword',
+      after: ['weapon keyword:Anti-INFANTRY 4+'],
+      lost: [],
+    },
+    {
+      scenario: 'reports a weapon keyword search no longer finds',
+      after: [],
+      lost: ['example-faction / Example Unit search: weapon keyword:Anti-Infantry 4+'],
+    },
+  ])('$scenario', ({ after, lost }) => {
+    vi.spyOn(console, 'log').mockImplementation(() => {})
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), 'praetorium-search-coverage-'))
+    temporaryDirectories.push(root)
+    const catalogue = path.join(root, 'catalogue')
+    fs.mkdirSync(path.join(catalogue, 'datacards', '11th', 'gdc'), { recursive: true })
+    fs.mkdirSync(path.join(catalogue, 'rules', 'data', 'core'), { recursive: true })
+    const snapshot = (search: string[]) => [
+      {
+        name: 'Example Faction',
+        slug: 'example-faction',
+        armyRules: [],
+        detachments: [],
+        datasheets: [
+          {
+            name: 'Example Unit',
+            points: 100,
+            profiles: [],
+            abilities: [],
+            keywordRules: [],
+            attachments: [],
+            leaders: [],
+            keywords: 0,
+            composition: 0,
+            wargearOptions: 0,
+            loadout: false,
+            baseSize: false,
+            search,
+            roster: null,
+          },
+        ],
+      },
+    ]
+    const base = path.join(root, 'base.json')
+    const head = path.join(root, 'head.json')
+    fs.writeFileSync(base, JSON.stringify(snapshot(['weapon keyword:Anti-Infantry 4+'])))
+    fs.writeFileSync(head, JSON.stringify(snapshot(after)))
+
+    expect(compareCatalogueCoverage(base, head, [], catalogue).lost).toEqual(lost)
+  })
+
   it('reports a field removed from the head snapshot', () => {
     vi.spyOn(console, 'log').mockImplementation(() => {})
     const root = fs.mkdtempSync(path.join(os.tmpdir(), 'praetorium-coverage-comparison-'))

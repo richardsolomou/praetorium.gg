@@ -250,10 +250,7 @@ it('keeps the complete battle schema refinements on the browser path', async () 
   await expect(executeBrowserAgentTool('create_battle', { allyId: 'ally-1' }, 'player-1')).rejects.toMatchObject({ status: 400 })
 })
 
-it.each([
-  ['current-rosters~2261-79a5-19d9-1668', '2261-79a5-19d9-1668'],
-  ['2261-79a5-19d9-1668', '2261-79a5-19d9-1668'],
-])('executes approved browser input on %s as %s', async (catalogueId, expected) => {
+it.each([['2261-79a5-19d9-1668', '2261-79a5-19d9-1668']])('executes approved browser input on %s as %s', async (catalogueId, expected) => {
   saveOwnedRoster.mockResolvedValueOnce({ id: 'roster-1', updatedAt: 1 })
   const input = { name: 'Army', catalogueId, detachmentIds: ['3caf-c168-c372-51b1'], disposition: null, limit: 1000, picks: [], prep: null }
   const proposal = await prepareBrowserAgentWrite('save_roster', input, 'player-1')

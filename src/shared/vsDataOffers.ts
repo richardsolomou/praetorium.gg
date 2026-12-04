@@ -5,6 +5,8 @@ import type { Definition } from '../core/vsDataConstruction'
 import { unitCostRows } from '../core/vsDataPoints'
 import { vsDataBook, vsDataChecks, vsDataWithoutDetachments } from './vsDataLegality'
 import { isVsOnlyEntry } from './vsDataPoints'
+import { compareText } from '../core/text'
+import type { VsCurrent } from './vsCurrent'
 
 /**
  * What a book's lists may take under its rules version's VS Data release, as the app has it. The catalogue still
@@ -67,8 +69,9 @@ function offerOf(loaded: LoadedCatalogue, catalogueId: string): VsDataOffer | nu
   return { refused, allies, units, refusedDetachments }
 }
 
-/** A VS Data unit's name as a list shows it, a Warhammer Legends unit's marked as the catalogue marks one. */
-export const vsUnitName = (unit: Definition<'unit'>) => (unit.data.legends ? `${unit.name} [Legends]` : unit.name)
+/** A VS Data unit's name as a list shows it, a Warhammer Legends or Crucible unit's marked as the catalogue marks one. */
+export const vsUnitName = (unit: Definition<'unit'>) =>
+  unit.data.legends ? `${unit.name} [Legends]` : unit.data.crucible ? `${unit.name} [Crucible]` : unit.name
 
 /**
  * The units VS Data defines and prices for a book's own faction that no catalogue datasheet stands for, each by the `vs:`
@@ -125,13 +128,55 @@ export function alliedSource(loaded: LoadedCatalogue, catalogueId: string, entry
 }
 
 /**
- * The Detachments a book's lists may take: the catalogue's, but those VS Data refuses them, and none for a Titan army,
- * even one whose book VS Data cannot otherwise place, as Titanicus Traitoris's.
+ * The Detachments a book's lists may take, and none for a Titan army, even one whose book VS Data cannot otherwise
+ * place, as Titanicus Traitoris's. A current book whose lists VS Data places lists its own and its parent faction's
+ * Detachments from the release's records, less those the faction excludes, each by the option ID its lists store with
+ * the record's first force disposition, sorted by name as the catalogue sorts its own. Any other book, as one on a
+ * retained rules version until those leave, offers the catalogue's options but those VS Data refuses it.
  */
 export function offeredDetachments(loaded: LoadedCatalogue, catalogueId: string) {
   if (vsDataWithoutDetachments(loaded.vsRoster, catalogueId)) return []
-  const refused = vsDataOffer(loaded, catalogueId)?.refusedDetachments
-  return (loaded.detachments.get(catalogueId)?.options ?? []).filter((option) => !refused?.has(option.id))
+  const offer = vsDataOffer(loaded, catalogueId)
+  const recorded = loaded.vs && offer ? recordedDetachments(loaded, loaded.vs, catalogueId) : undefined
+  if (recorded) return recorded
+  return (loaded.detachments.get(catalogueId)?.options ?? []).filter((option) => !offer?.refusedDetachments.has(option.id))
+}
+
+function recordedDetachments(loaded: LoadedCatalogue, vs: VsCurrent, catalogueId: string) {
+  // Names stay the catalogue's until the switch: a record's spelling can differ, and pages, links, search and battles
+  // still find a Detachment by the name lists were built with (P12 adds the aliases a rename needs).
+  const catalogue = new Map((loaded.detachments.get(catalogueId)?.options ?? []).map((option) => [option.id, option]))
+  const faction = vs.saved.faction(catalogueId)
+  const record = faction ? vs.definitions.get('faction', faction)?.data : undefined
+  if (!faction || !record) return undefined
+  const own = new Set([faction, record.parent])
+  const excluded = new Set(record.excludedDetachments ?? [])
+  return vs.definitions
+    .all('detachment')
+    .flatMap((detachment) => {
+      if (!own.has(detachment.data.faction) || excluded.has(detachment.id)) return []
+      const id = vs.saved.detachmentOption(catalogueId, detachment.id)
+      if (!id) return []
+      const listed = catalogue.get(id)
+      const disposition = detachment.data.dispositions?.[0]
+      return [
+        {
+          id,
+          name: listed?.name ?? detachment.name,
+          disposition: disposition ? disposition.slice(disposition.lastIndexOf('.') + 1) : (listed?.disposition ?? null),
+        },
+      ]
+    })
+    .toSorted((left, right) => compareText(left.name, right.name))
+}
+
+const offeredIds = new WeakMap<LoadedCatalogue, Map<string, ReadonlySet<string>>>()
+
+/** The option IDs of the Detachments a book's lists may take (`offeredDetachments`), read once per book. */
+export function offeredDetachmentIds(loaded: LoadedCatalogue, catalogueId: string): ReadonlySet<string> {
+  const byBook = remember(offeredIds, loaded, () => new Map<string, ReadonlySet<string>>())
+  if (!byBook.has(catalogueId)) byBook.set(catalogueId, new Set(offeredDetachments(loaded, catalogueId).map((option) => option.id)))
+  return byBook.get(catalogueId)!
 }
 
 /**
