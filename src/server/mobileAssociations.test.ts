@@ -3,7 +3,12 @@ import { androidAssetLinks, appleAppSiteAssociation, mobileAssociationResponse }
 
 const fingerprint = Array.from({ length: 32 }, (_, index) => index.toString(16).padStart(2, '0')).join(':')
 // The system browser finishes a provider sign-in only if these pages stay in it; every other page opens the app.
-const leftToTheBrowser = [{ '/': '/native-auth*', exclude: true }, { '/': '/api/auth/callback/*', exclude: true }, { '/': '*' }]
+const leftToTheBrowser = [
+  { '/': '/native-auth', exclude: true },
+  { '/': '/native-auth/', exclude: true },
+  { '/': '/api/auth/callback/*', exclude: true },
+  { '/': '*' },
+]
 
 describe('mobile application associations', () => {
   it('builds the Apple association from a real release identifier', () => {

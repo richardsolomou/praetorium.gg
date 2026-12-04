@@ -7,7 +7,12 @@ const ANDROID_PACKAGE = 'gg.praetorium'
  * Which pages open the app instead of the browser, first match wins. A provider sign-in the app starts runs in the system
  * browser and only finishes there: opened in the app, the sign-in page and the provider's callback strand the player.
  */
-const APP_LINK_COMPONENTS = [{ '/': '/native-auth*', exclude: true }, { '/': '/api/auth/callback/*', exclude: true }, { '/': '*' }]
+const APP_LINK_COMPONENTS = [
+  { '/': '/native-auth', exclude: true },
+  { '/': '/native-auth/', exclude: true },
+  { '/': '/api/auth/callback/*', exclude: true },
+  { '/': '*' },
+]
 
 export function appleAppSiteAssociation(teamId: string | undefined) {
   if (!teamId?.trim()) return null
