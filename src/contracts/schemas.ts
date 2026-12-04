@@ -452,6 +452,11 @@ export const picksSchema = z.array(rosterPickSchema).max(100)
 export const fielded = z.boolean().optional()
 /** When a battle took a fielded list, which dates one on a plain book ID to the rules version it was played on. */
 export const fieldedAt = z.number().int().nonnegative().optional()
+/**
+ * The battle and seat whose fielded army a simulator read is for, and the attachment the reader shows (`rosterSeq`, the
+ * seq of the command that fielded it), which the server answers from what the battle froze of it.
+ */
+export const battleArmy = z.object({ token, playerId: id, rosterSeq: z.int().positive() }).optional()
 export const fieldedOrCurrentIds = <T extends Parameters<typeof currentRosterIds>[0] & { fielded?: boolean; fieldedAt?: number }>(
   roster: T,
 ): T => (roster.fielded ? fieldedRosterIds(roster, roster.fieldedAt) : currentRosterIds(roster))
@@ -488,6 +493,7 @@ export const datasheetSchema = z
     everyWeapon: z.boolean().default(false),
     fielded,
     fieldedAt,
+    battle: battleArmy,
   })
   .overwrite((data) => {
     const roster = fieldedOrCurrentIds(data)

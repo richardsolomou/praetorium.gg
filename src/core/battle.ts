@@ -20,7 +20,7 @@ import type { RosterReminder } from './reminders'
 import { correctStratagemTiming } from './stratagemCorrections'
 import type { PrintedTransport } from './transport'
 import type { CatalogueEdition } from './catalogueEdition'
-import type { FrozenArmyRules } from './commands'
+import type { FrozenArmyRules, FrozenCombat } from './commands'
 import type { MissionSelection, MissionSelectionKind } from './missionSelections'
 import {
   applyMissionSelection,
@@ -207,6 +207,8 @@ export type Roster = {
   built?: BuiltRoster
   /** What its rules version said once that version retired, which the battle reads instead of the catalogue. */
   frozenRules?: FrozenArmyRules
+  /** What the simulator reads of the army's units as fielded, which the server alone writes and reads. */
+  frozenCombat?: FrozenCombat
   /** When the battle took the list, set by the fold rather than sent: it dates a list on a plain book ID to its rules version. */
   fieldedAt?: number
 }
@@ -973,6 +975,13 @@ export type BattleState = {
 }
 
 /**
+ * The picks a fielded list plays with, as the fold and the freeze both read them: one fielded before choices started on
+ * their printed default keeps the cheapest of each it never made.
+ */
+export const fieldedPicks = (built: Pick<BuiltRoster, 'picks' | 'printedDefaults'>) =>
+  built.picks && !built.printedDefaults ? flooredPicks(built.picks) : built.picks
+
+/**
  * Folds the log into current state. Undo is itself a command, so history is only
  * ever appended to; a command it names is skipped by the fold rather than removed.
  */
@@ -1325,6 +1334,7 @@ export function commandRefusal(state: BattleState, by: PlayerId, command: Comman
       if (name.length > ROSTER_NAME_MAX_LENGTH) return refuse('invalid-roster', 'that name is too long')
       if (!command.roster.text.trim()) return refuse('invalid-roster', 'paste your list')
       if (command.roster.frozenRules) return refuse('invalid-roster', 'only a retiring rules version freezes an army')
+      if (command.roster.frozenCombat && !command.roster.built) return refuse('invalid-roster', 'only a built list freezes its units')
       if (command.roster.text.length > ROSTER_MAX_LENGTH) return refuse('invalid-roster', 'that list is too long')
       const built = command.roster.built
       if ((state.status !== 'setup' || !state.settings.sizeFromRosters) && built && !fitsBattleSize(state.settings, built))
@@ -1890,8 +1900,8 @@ function apply(state: BattleState, by: PlayerId, command: Command, seq: number, 
     case 'attach-roster': {
       if (state.status === 'setup') state.firstPlayerId = null
       const { built } = command.roster
-      // A list fielded before choices started on their printed default keeps the cheapest of each it never made.
-      const fieldedBuilt = built?.picks && !built.printedDefaults ? { ...built, picks: flooredPicks(built.picks) } : built
+      const picks = built && fieldedPicks(built)
+      const fieldedBuilt = built && picks ? { ...built, picks } : built
       player.roster = {
         ...command.roster,
         ...(fieldedBuilt ? { built: fieldedBuilt } : {}),

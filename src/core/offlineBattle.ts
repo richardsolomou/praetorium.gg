@@ -16,8 +16,11 @@ export function battleFoldArgs(seats: readonly { id: string; side: number; autom
 export function visibleBattleLog(players: Players, log: readonly LoggedCommand[], viewerId: string): LoggedCommand[] {
   const state = localBattleState(players, log)
   return log.map((entry) => {
-    if (entry.command.kind !== 'attach-roster' || commandArmy(state, entry.by, entry.command)?.id === viewerId) return entry
-    const command = structuredClone(entry.command)
+    if (entry.command.kind !== 'attach-roster') return entry
+    // What the simulator froze of an army stays on the server, which answers it through the battle read.
+    const { frozenCombat: _combat, ...roster } = entry.command.roster
+    if (commandArmy(state, entry.by, entry.command)?.id === viewerId) return { ...entry, command: { ...entry.command, roster } }
+    const command = structuredClone({ ...entry.command, roster })
     delete command.roster.reminders
     delete command.roster.remindersEnabled
     command.roster = rosterWithoutUnitNotes(command.roster)
