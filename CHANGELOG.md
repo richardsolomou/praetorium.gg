@@ -1,5 +1,11 @@
 # praetorium
 
+## 0.291.26 (2026-12-04)
+
+### Patch Changes
+
+- 28f82e3: [rosters] Variants in the roster editor opens a menu of the lists in the group again, with each list's points and what it changes from the base, so you can open one with a tap; comparing starts only when you choose Compare changes.
+
 ## 0.291.25 (2026-12-04)
 
 ### Patch Changes

@@ -233,8 +233,15 @@ test('a roster variant is numbered and grouped under its base without renaming',
   await expect(page.locator('[data-unit="Immortals"]')).toBeVisible()
   const variants = page.getByRole('button', { name: 'Variants (2)' })
   const entries = page.getByRole('navigation', { name: 'Variants' }).getByRole('link')
-  await variants.click()
-  await expect(variants).toHaveAttribute('aria-pressed', 'true')
+  const strip = page.locator('[data-compare-strip]')
+  // The Variants menu lists the group to open a list from; comparing starts only when it is chosen there.
+  const compareChanges = page.getByRole('menuitem', { name: 'Compare changes' })
+  await retryUntilVisible(compareChanges, () => variants.click())
+  await expect(page.getByRole('menuitem', { name: /^Variant 2/ })).toContainText('The same as the base')
+  await screenshot(page, 'roster-variants-menu.png')
+  await expect(strip).toBeHidden()
+  await compareChanges.click()
+  await expect(strip).toBeVisible()
   await expect(entries.nth(1)).toContainText('The same as the base')
   // Comparing stays open while the player edits, and the roster marks the unit as it is added, before it saves.
   await waitForRosterSave(page, async () => {
@@ -246,7 +253,7 @@ test('a roster variant is numbered and grouped under its base without renaming',
   })
   await expect(entries.nth(1)).toContainText('+ Lychguard')
   await page.getByRole('button', { name: 'Done' }).click()
-  await expect(variants).toHaveAttribute('aria-pressed', 'false')
+  await expect(strip).toBeHidden()
 
   await page.goto('/rosters')
   const second = page.locator('[data-roster="Dynasty 2k · 2"]')
@@ -297,7 +304,19 @@ test('a roster variant is numbered and grouped under its base without renaming',
 
   const header = page.getByLabel('List name').locator('xpath=ancestor::header[1]')
   const variantHeight = (await header.boundingBox())!.height
-  await page.getByRole('button', { name: 'Variants (3)' }).click()
+  // Choosing a list in the Variants menu opens it without comparing.
+  const menuEntry = (name: RegExp) => page.getByRole('menuitem', { name })
+  await retryUntilVisible(menuEntry(/^Variant 2/), () => page.getByRole('button', { name: 'Variants (3)' }).click())
+  await expect(menuEntry(/^Variant 3/)).toContainText('+ Lychguard')
+  await screenshot(page, 'roster-variants-menu-group.png')
+  await menuEntry(/^Variant 2/).click()
+  await expect(page.getByLabel('List name')).toHaveValue('Dynasty 2k · 2')
+  await expect(strip).toBeHidden()
+  await retryUntilVisible(menuEntry(/^Variant 3/), () => page.getByRole('button', { name: 'Variants (3)' }).click())
+  await menuEntry(/^Variant 3/).click()
+  await expect(page.getByLabel('List name')).toHaveValue('Dynasty 2k · 3')
+  await retryUntilVisible(compareChanges, () => page.getByRole('button', { name: 'Variants (3)' }).click())
+  await compareChanges.click()
   await expect(entries).toHaveText([/^Base\s*\d+\/2000/, /^Variant 2\s*\d+\/2000/, /^Variant 3 · open\s*\d+\/2000/])
   await expect(entries.nth(2)).toHaveAttribute('aria-current', 'page')
   await expect(entries.nth(2)).toContainText('+ Lychguard')
@@ -317,8 +336,21 @@ test('a roster variant is numbered and grouped under its base without renaming',
   // Opening another list of the group keeps comparing.
   await entries.first().click()
   await expect(page.getByLabel('List name')).toHaveValue('Dynasty 2k')
-  await expect(page.getByRole('button', { name: 'Variants (3)' })).toHaveAttribute('aria-pressed', 'true')
-  await page.getByRole('button', { name: 'Done' }).click()
+  await expect(strip).toBeVisible()
+  // So does opening one from the Variants menu, still against the list chosen in the strip.
+  await retryUntilVisible(menuEntry(/^Variant 3/), () => page.getByRole('button', { name: 'Variants (3)' }).click())
+  await menuEntry(/^Variant 3/).click()
+  await expect(page.getByLabel('List name')).toHaveValue('Dynasty 2k · 3')
+  await expect(against).toContainText('Variant 2')
+  // Stop comparing in the menu ends comparing and stays on the open list.
+  const stopComparing = page.getByRole('menuitem', { name: 'Stop comparing' })
+  await retryUntilVisible(stopComparing, () => page.getByRole('button', { name: 'Variants (3)' }).click())
+  await stopComparing.click()
+  await expect(strip).toBeHidden()
+  await expect(page.getByLabel('List name')).toHaveValue('Dynasty 2k · 3')
+  await retryUntilVisible(menuEntry(/^Base/), () => page.getByRole('button', { name: 'Variants (3)' }).click())
+  await menuEntry(/^Base/).click()
+  await expect(page.getByLabel('List name')).toHaveValue('Dynasty 2k')
   await screenshot(page, 'roster-base-refreshed.png')
 
   await page.goto('/rosters')
