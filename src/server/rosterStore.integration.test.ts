@@ -5,6 +5,10 @@ import { freshDatabase } from '../db/testDatabase'
 import { ProductOperator } from './productOperator'
 import { callProduct } from './product/dispatch'
 import { LOCKED_ROSTER_MESSAGE } from '../core/rosterLock'
+import { eq } from 'drizzle-orm'
+import { rosterPrices, rosters } from '../db/schema'
+import { pricingFingerprint } from './pricingFingerprint'
+import { rosterFromRow } from './rosterPersistence'
 
 describe.skipIf(!process.env.DATABASE_URL)('roster store', () => {
   let fresh: Awaited<ReturnType<typeof freshDatabase>>
@@ -172,6 +176,160 @@ describe.skipIf(!process.env.DATABASE_URL)('roster store', () => {
     await store.setRosterVisibility(id, userId, 'public', now + 4)
     await store.deleteRoster(id, userId)
     expect(await discovered()).toEqual([])
+  })
+
+  /** One player's lists on a catalogue of their own, saved at `now`, and the stored prices to write for them. */
+  const pricedLists = () => {
+    const store = new ProductOperator(fresh.database)
+    const userId = randomUUID()
+    const catalogueId = `catalogue-${randomUUID()}`
+    const now = Date.now()
+    // What each saved list prices from, which a stored price must carry to be kept.
+    const inputs = new Map<string, string>()
+    const save = async (id: string, at = now, rest: { limit?: number; pointsBudget?: number; visibility?: 'public' | 'private' } = {}) => {
+      await store.saveRoster({
+        id,
+        userId,
+        name: id,
+        catalogueId,
+        detachmentId: null,
+        disposition: null,
+        limit: rest.limit ?? 1_000,
+        pointsBudget: rest.pointsBudget,
+        picks: '[]',
+        prep: null,
+        tags: '[]',
+        waivedRules: '[]',
+        optionalRules: '[]',
+        borrowedDetachmentId: null,
+        visibility: rest.visibility ?? 'public',
+        source: 'editable',
+        now: at,
+      })
+      inputs.set(id, pricingFingerprint(rosterFromRow((await store.roster(id))!), null))
+      return id
+    }
+    const price = (rosterId: string, points: number | null, revision = 'current') => ({
+      rosterId,
+      userId,
+      updatedAt: now,
+      catalogueId,
+      input: inputs.get(rosterId) ?? 'never saved',
+      revision,
+      points,
+      problem: null,
+    })
+    return { store, userId, catalogueId, now, save, price }
+  }
+
+  it('leaves a public list out of the points range only by a stored price at its version under its catalogue revision', async () => {
+    const { store, catalogueId, now, save, price } = pricedLists()
+    const suffix = randomUUID()
+    const named = (name: string) => `${name}-${suffix}`
+    for (const name of ['short', 'floor', 'ceiling', 'over', 'unpriceable', 'budget', 'stale', 'unpriced', 'resaved', 'repicked'].map(
+      named,
+    ))
+      await save(name, now, name === named('budget') ? { limit: 2_000, pointsBudget: 1_500 } : {})
+    await store.storeRosterPrices([
+      price(named('short'), 899),
+      price(named('floor'), 900),
+      price(named('ceiling'), 1_100),
+      price(named('over'), 1_101),
+      price(named('unpriceable'), null),
+      // In range of its 2,000-point size, but not of the 1,500 points it may spend.
+      price(named('budget'), 2_000),
+      price(named('stale'), 10, 'earlier'),
+      price(named('resaved'), 10),
+      price(named('repicked'), 10),
+    ])
+    await save(named('resaved'), now + 1)
+    // A release without this table rewrites a roster's picks at the same version, as its translations do.
+    await fresh.database
+      .update(rosters)
+      .set({ picks: JSON.stringify([{ entryId: 'translated-entry' }]) })
+      .where(eq(rosters.id, named('repicked')))
+    const discovered = async (inPointsRangeUnder?: Record<string, string>) =>
+      (
+        await store.discoverRosters({
+          audience: 'public',
+          viewerId: null,
+          sort: 'updated-desc',
+          catalogueIds: [catalogueId],
+          detachmentIds: null,
+          before: null,
+          limit: 50,
+          inPointsRangeUnder,
+        })
+      ).rows
+        .map((row) => row.id)
+        .sort()
+    expect(await discovered({ [catalogueId]: 'current' })).toEqual(
+      ['ceiling', 'floor', 'repicked', 'resaved', 'stale', 'unpriced'].map(named).sort(),
+    )
+    expect(await discovered({})).toHaveLength(10)
+    expect(await discovered()).toHaveLength(10)
+  })
+
+  it("reads a stored price only at its roster's version, and a private roster's only for its owner", async () => {
+    const { store, userId, now, save, price } = pricedLists()
+    const [open, hidden, resaved] = await Promise.all([
+      save(randomUUID()),
+      save(randomUUID(), now, { visibility: 'private' }),
+      save(randomUUID()),
+    ])
+    await store.storeRosterPrices([price(open, 1_000), price(hidden, 1_000), price(resaved, 1_000)])
+    await save(resaved, now + 1)
+    const read = async (viewerId: string | null) =>
+      (await store.rosterPrices({ ids: [open, hidden, resaved], viewerId })).map((row) => row.rosterId).sort()
+    expect(await read(null)).toEqual([open])
+    expect(await read(randomUUID())).toEqual([open])
+    expect(await read(userId)).toEqual([open, hidden].sort())
+  })
+
+  it("stores no price for another player's roster, other picks, or a deleted roster, and deletes a roster's price with it", async () => {
+    const { store, save, price } = pricedLists()
+    const id = await save(randomUUID())
+    const kept = async () => (await fresh.database.select().from(rosterPrices).where(eq(rosterPrices.rosterId, id))).length
+    await store.storeRosterPrices([{ ...price(id, 1_000), userId: randomUUID() }])
+    expect(await kept()).toBe(0)
+    // As a price of the picks before keepRosterTranslations rewrote them at the same version would arrive.
+    await store.storeRosterPrices([{ ...price(id, 1_000), input: 'picks before their translations' }])
+    expect(await kept()).toBe(0)
+    await store.storeRosterPrices([price(id, 1_000)])
+    expect(await kept()).toBe(1)
+    await store.deleteRoster(id, price(id, 0).userId)
+    expect(await kept()).toBe(0)
+    await store.storeRosterPrices([price(id, 1_000)])
+    expect(await kept()).toBe(0)
+  })
+
+  it('deletes only the stored prices whose roster is gone', async () => {
+    const { store, save, price } = pricedLists()
+    const id = await save(randomUUID())
+    const orphan = randomUUID()
+    await store.storeRosterPrices([price(id, 1_000)])
+    // As a release without this table's cleanup leaves a row when it deletes the roster.
+    await fresh.database.insert(rosterPrices).values({ ...price(orphan, 1_000), updatedAt: 1n })
+    const held = async (rosterId: string) =>
+      (await fresh.database.select().from(rosterPrices).where(eq(rosterPrices.rosterId, rosterId))).length
+    expect(await store.deleteOrphanRosterPrices()).toBeGreaterThanOrEqual(1)
+    expect([await held(id), await held(orphan)]).toEqual([1, 0])
+  })
+
+  it('walks the rosters whose stored price is missing, moved, or on a catalogue the revisions no longer name', async () => {
+    const { store, catalogueId, save, price } = pricedLists()
+    // Sorted after every other test's roster, so one walk from the prefix reads only these.
+    const prefix = `zzzz-${randomUUID()}`
+    const named = (name: string) => `${prefix}-${name}`
+    for (const name of ['current', 'missing', 'moved', 'folded']) await save(named(name))
+    await store.storeRosterPrices([
+      price(named('current'), 1_000),
+      price(named('moved'), 1_000, 'older'),
+      { ...price(named('folded'), 1_000), catalogueId: 'folded-book' },
+    ])
+    const walked = await store.unpricedRosters({ revisions: { [catalogueId]: 'current' }, publicOnly: true, after: prefix, limit: 100 })
+    // Walked in ID order.
+    expect(walked.rows.map((row) => row.id)).toEqual(['folded', 'missing', 'moved'].map(named))
   })
 
   it('keeps roster variants in one flat group owned by one player', async () => {
@@ -445,11 +603,18 @@ describe.skipIf(!process.env.DATABASE_URL)('roster store', () => {
       now: Date.now(),
     }
     const saved = await store.saveRoster(input)
-    const afterSave = published.splice(0).map((signals) => signals.public.has('rosters'))
+    // Read before the counts are taken, since a read publishes its own empty signals.
+    const read = (await store.roster(id))!
+    const afterSave = published.splice(0).flatMap((signals) => (signals.public.size ? [signals.public.has('rosters')] : []))
+    // Keeping translations can move a public list into Discover's points range at the same version.
+    const translated = [{ entryId: 'unit-proof', vs: { models: { 'host.unit-proof': 1 }, options: {} } }]
+    await store.keepRosterTranslations(id, userId, translated, read)
+    const afterTranslations = published.splice(0).map((signals) => signals.public.has('rosters'))
     await store.deleteRoster(id, userId)
-    expect({ saved, afterSave, afterDelete: published.map((signals) => signals.public.has('rosters')) }).toEqual({
+    expect({ saved, afterSave, afterTranslations, afterDelete: published.map((signals) => signals.public.has('rosters')) }).toEqual({
       saved: 'inserted',
       afterSave: [true],
+      afterTranslations: [true],
       afterDelete: [true],
     })
   })
