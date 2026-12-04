@@ -6,6 +6,7 @@ import type { OfflineConstructionBase, OfflineConstructionSource } from '../../c
 import { calculateRosterAssessment } from '../../shared/pricing'
 import { battleRules, constructionRead, loadLocalRules, localConstruction } from './construction'
 import { buildConstruction } from './constructionSource'
+import { RetiredRulesVersion } from './offlineRefusal'
 import { NO_IMPORT_NAMES } from '../../shared/importNames'
 import { datacardOf } from '../../shared/datasheetJoin'
 import { datasheetIn } from '../../shared/catalogue'
@@ -225,7 +226,7 @@ it('refuses unavailable codexes offline instead of reading base rules or request
   vi.stubGlobal('navigator', { onLine: false })
   const online = vi.fn()
   await expect(constructionRead('unitBattleDetails', { catalogueId: 'missing~cat', entryIds: [] }, online, 'missing~cat')).rejects.toThrow(
-    'Download this army',
+    RetiredRulesVersion,
   )
   expect(online).not.toHaveBeenCalled()
 })
@@ -402,7 +403,7 @@ it('reads the current rules version by VS Data IDs, as the server does', () => {
       { ...source(80), ...(id ? { edition: edition(id) } : {}), vsRoster: packRuntimeData({ ...vsRoster, rulesVersion: id ?? 'mfm-1-6' }) },
       base,
     ).catalogue.vs?.rulesVersion
-  expect([read('mfm-1-6'), read('marine-main'), read('mfm-1-6', marked('preview')), read(null, marked('preview'))]).toEqual([
+  expect([read('mfm-1-6'), read('earlier'), read('mfm-1-6', marked('preview')), read(null, marked('preview'))]).toEqual([
     'mfm-1-6',
     undefined,
     undefined,
