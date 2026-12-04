@@ -188,6 +188,20 @@ function vsBase(release: Release, unit: VsUnit, total: number) {
 /** The most selections a choice may stand for. */
 const MOST = 4
 
+/** How many keys a bundle may take at most, counting each one more of a group's option, and how many units it reads. */
+const BUNDLE_DEPTH = Number(process.env.BUNDLE_DEPTH ?? 6)
+const BUNDLE_STATES = Number(process.env.BUNDLE_STATES ?? 4000)
+
+/** Whether one key stands for a VS Data choice alone, as the shell reads a key: its one gain, taken once. */
+const standsAlone = (choices: Readonly<Record<string, { options: Record<string, Counts> } | { allegiance: string }>>, target: string) =>
+  Object.values(choices).some((translation) => {
+    if (!('options' in translation)) return false
+    const gains = Object.entries(translation.options).flatMap(([option, chosen]) =>
+      Object.entries(chosen).flatMap(([choice, n]) => (n > 0 ? [{ key: `${option}|${choice}`, n }] : [])),
+    )
+    return gains.length === 1 && gains[0]!.n === 1 && gains[0]!.key === target
+  })
+
 type Move = { option: string; choice: string; sign: number; most: number; change: Bag }
 
 /**
@@ -349,6 +363,8 @@ type UnitOptions = {
   base?: { options: Record<string, Counts> } | 'unmatched'
   floor?: Record<string, string | Counts>
   choices: Record<string, Translation>
+  /** VS Data option → choice → the keys several BSData choices set together to build it, each group's counts. */
+  bundles?: Record<string, Record<string, Record<string, Counts>>>
   unmatched: string[]
 }
 /** The choices and spreads a unit is built with. */
@@ -373,6 +389,7 @@ for (const entry of composition.editions.filter((candidate) => candidate.base)) 
   const { index } = loaded
   // A datasheet `units.json` reads as another unit in a book is read under that book's key too.
   for (const [mapKey, unitId] of Object.entries(unitsMap)) {
+    if (process.env.BUNDLE_ONLY && !process.env.BUNDLE_ONLY.split(',').includes(unitId)) continue
     const entryId = datasheetOf(mapKey)
     const unit = release.units.get(unitId)
     const base = !mapKey.includes('~') && unit && index.definitions.has(entryId) ? buildUnit(entryId, index) : null
@@ -456,6 +473,73 @@ for (const entry of composition.editions.filter((candidate) => candidate.base)) 
           [choice.key]: { ...held, ...(given ? { [given.id]: given.count - 1 } : {}), [option.id]: option.count + 1 },
         },
       }
+    }
+    /** The keys a bundle sets, each group's counts as the unit the bundle builds holds them, a single pick's as one. */
+    const bundleOf = (from: CatalogueUnit, state: State): Record<string, Counts> => ({
+      ...Object.fromEntries(Object.entries(state.choices).map(([key, id]) => [key, { [id]: 1 }])),
+      ...Object.fromEntries(
+        Object.keys(state.spreads).map((key) => [
+          key,
+          Object.fromEntries((from.choices.find((choice) => choice.key === key)?.options ?? []).map(({ id, count }) => [id, count])),
+        ]),
+      ),
+    })
+    const bundlesFor = (
+      from: CatalogueUnit,
+      mapped: (choice: string) => boolean,
+    ): Record<string, Record<string, Record<string, Counts>>> => {
+      const wanted = new Map<string, { option: string; choice: string }[]>()
+      for (const option of unit.options)
+        for (const choice of option.choices) {
+          if (mapped(`${option.id}|${choice}`)) continue
+          const change: Bag = new Map()
+          release.leaves(choice, 1, change)
+          for (const [id, n] of Object.entries(option.replaces)) release.leaves(id, -n, change)
+          if (!change.size) continue
+          const key = JSON.stringify(sorted(Object.fromEntries(change)))
+          wanted.set(key, [...(wanted.get(key) ?? []), { option: option.id, choice }])
+        }
+      const found: Record<string, Record<string, Record<string, Counts>>> = {}
+      if (!wanted.size) return found
+      if (process.env.BUNDLE_TRACE === unitId) for (const [key, hits] of wanted) debug.push(`TARGET\t${key}\t${hits.map((hit) => hit.choice).join(',')}`)
+      const first = bagOf(from)
+      const empty: State = { choices: {}, spreads: {} }
+      const queue: { state: State; built: CatalogueUnit; depth: number }[] = [{ state: empty, built: from, depth: 0 }]
+      const visited = new Set([JSON.stringify(sorted(empty))])
+      for (let at = 0; at < queue.length && wanted.size && visited.size < BUNDLE_STATES; at++) {
+        const { state, built, depth } = queue[at]!
+        if (process.env.BUNDLE_TRACE === unitId && depth <= 2) debug.push(`STATE\t${depth}\t${JSON.stringify(sorted(Object.fromEntries(difference(bagOf(built), bagOf(from)))))}\t${JSON.stringify(state)}`)
+        if (depth >= 2) {
+          const key = JSON.stringify(sorted(Object.fromEntries(difference(bagOf(built), first))))
+          const hits = wanted.get(key)
+          if (hits) {
+            wanted.delete(key)
+            const bundle = bundleOf(built, state)
+            // The shell applies a bundle as spreads alone, so it must build the same wargear that way.
+            const spread = buildUnit(entryId, index, undefined, {}, { spreads: bundle })
+            if (spread && JSON.stringify(sorted(Object.fromEntries(difference(bagOf(spread), first)))) === key)
+              for (const { option, choice } of hits) ((found[option] ??= {})[choice] = bundle)
+            else if (process.env.OPTIONS_DEBUG) debug.push(`${unitId}\tbundle not spread-built\t${JSON.stringify(hits)}`)
+          }
+        }
+        if (depth >= BUNDLE_DEPTH) continue
+        for (const choice of built.choices) {
+          if (isUnitCompositionChoice(choice)) continue
+          for (const option of choice.options) {
+            if (enhancementIds.has(option.id) || ordinary(built, choice, option) || option.count >= option.max) continue
+            const next = taking(built, state, choice, option)
+            const seenKey = JSON.stringify(sorted(next))
+            if (visited.has(seenKey)) continue
+            visited.add(seenKey)
+            const made = build(next)
+            if (made && made.size.models === from.size.models) queue.push({ state: next, built: made, depth: depth + 1 })
+          }
+        }
+      }
+      if (process.env.OPTIONS_DEBUG)
+        for (const hits of wanted.values())
+          debug.push(`${unitId}\tbundle unfound\t${visited.size >= BUNDLE_STATES ? 'state cap' : 'exhausted'}\t${JSON.stringify(hits)}`)
+      return found
     }
     const modelsNamed = (name: string | null | undefined, profile?: string | null) => modelsNamedIn(unit.models, unit.words, name, profile)
     /**
@@ -739,6 +823,12 @@ for (const entry of composition.editions.filter((candidate) => candidate.base)) 
       if ('allegiance' in translation) tally.allegiances++
       else if (Object.keys(translation.options).length) tally.mapped++
       else tally.noChange++
+    // A VS Data choice no one key stands for can be what several keys build together, as a Kill Tank's Deff rolla and
+    // three Kannons are its Deff rolla option and three Kannons beneath it: the fewest keys, two or more, each one more
+    // choice made on the unit the last made, whose wargear changes equal exactly the choice's. Read on the first fielding
+    // only, as the shell arms the tree the readers take with it (`bundles` in `legacyOptionsSchema`).
+    const bundles = bundlesFor(base, (choice) => standsAlone(result.choices, choice))
+    if (Object.keys(bundles).length) result.bundles = bundles
     out[mapKey] = result
   }
 }
@@ -746,6 +836,8 @@ for (const entry of composition.editions.filter((candidate) => candidate.base)) 
 console.log({ ...tally, choices: tally.mapped + tally.noChange + tally.allegiances + tally.unmatched })
 console.log(`Read for the current rules version only; not covered (${uncovered.length}):\n  ${uncovered.join('\n  ')}`)
 if (process.env.OPTIONS_DEBUG) fs.writeFileSync(process.env.OPTIONS_DEBUG, debug.join('\n'))
+if (process.env.BUNDLES_OUT)
+  fs.writeFileSync(process.env.BUNDLES_OUT, JSON.stringify(Object.fromEntries(Object.entries(out).flatMap(([key, found]) => (found.bundles ? [[key, { unit: found.unit, bundles: found.bundles }]] : [])))))
 // Frozen like the other maps: `writeAllowlisted` takes only reviewed fills and never changes a held value. A key a reviewed
 // change withdrew stays unmatched, and a datasheet `units.json` moves to a unit this run cannot read derives as one whose
 // picks don't translate.
