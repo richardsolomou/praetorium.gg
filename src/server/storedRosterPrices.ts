@@ -131,8 +131,8 @@ const REFILL_PAUSE_MS = 100
  * Prices and stores every saved roster with no stored price at its version, or one whose rules version's prices have
  * moved since: public ones first, which Discover's points range reads, then the rest, a batch at a time. A start or
  * swap that leaves every version's prices alone prices nothing. Only rosters on a rules version the server already
- * holds are priced (`rulesVersionLoaded`): one on a version not loaded now waits for whatever displays it, since loading a
- * version takes seconds. It stops once a revision moves under it, since the run
+ * holds are priced: one on a version that loads on demand, as the warm-ups leave it (`armySummariesFor`), waits for
+ * whatever displays it, since loading a version takes seconds. It stops once a revision moves under it, since the run
  * that change starts begins again, and logs what it priced, what it skipped and how long it took.
  */
 export async function refillRosterPrices() {
@@ -150,7 +150,7 @@ export async function refillRosterPrices() {
         const roster = { ...rosterFromRow(row), userId: row.userId }
         const revision = priceRevisionFor(roster.catalogueId)
         if (!revision) return []
-        if (!app().rulesVersionLoaded(pricingCatalogueId(roster.catalogueId))) {
+        if (app().loadsOnDemand(pricingCatalogueId(roster.catalogueId))) {
           skipped++
           return []
         }

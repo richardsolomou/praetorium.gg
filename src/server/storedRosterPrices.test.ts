@@ -5,7 +5,7 @@ import { refillRosterPrices, rosterPricesFor } from './storedRosterPrices'
 
 const reads = vi.hoisted(() => ({
   pricesRevision: vi.fn(),
-  rulesVersionLoaded: vi.fn(),
+  loadsOnDemand: vi.fn(),
   factionIndexFor: vi.fn(),
   catalogue: vi.fn(),
   repository: { rosterPrices: vi.fn(), storeRosterPrices: vi.fn(), deleteOrphanRosterPrices: vi.fn(), unpricedRosters: vi.fn() },
@@ -45,7 +45,7 @@ const row = {
 beforeEach(() => {
   vi.clearAllMocks()
   reads.pricesRevision.mockReturnValue('prices')
-  reads.rulesVersionLoaded.mockImplementation((catalogueId: string) => !catalogueId.includes('older'))
+  reads.loadsOnDemand.mockImplementation((catalogueId: string) => catalogueId.includes('older'))
   reads.factionIndexFor.mockResolvedValue({ factions: [{ id: BOOK }, { id: OLDER }] })
   reads.catalogue.mockReturnValue(null)
   reads.repository.deleteOrphanRosterPrices.mockResolvedValue(0)
@@ -72,7 +72,7 @@ it.each([
   expect(await rosterPricesFor([roster], 'owner')).toEqual([expect.objectContaining({ points: 2_000, problem: null })])
 })
 
-it('never loads a rules version to backfill: a roster on one not loaded now is left for its first reader', async () => {
+it('never loads a rules version to backfill: a roster on one that loads on demand is left for its first reader', async () => {
   const stored = (id: string, catalogueId: string) => ({
     ...roster,
     id,
