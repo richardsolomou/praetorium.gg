@@ -2,7 +2,7 @@ import type { RosterPick } from '../core/roster'
 import type { LoadedCatalogue } from './catalogueIndex'
 import type { LoadedRules } from './rules'
 import { rosterDatasheetContext } from './rosterDatasheetContext'
-import { datasheetViewsIn, datasheetIn, rosterCarriersIn } from './catalogue'
+import { datasheetViewsIn, datasheetIn } from './catalogue'
 import { describeDatasheetAbilities } from './datasheetDescriptions'
 import { datacardOf } from './datasheetJoin'
 
@@ -36,17 +36,10 @@ export function rosterDatasheet(
   everyWeapon: boolean,
   rules: LoadedRules | null,
 ) {
-  // A VS pick's weapons are VS Data's, as on its loadout views (`datasheetViewsIn`).
-  const carriers = context ? rosterCarriersIn(loaded, data.catalogueId, data.entryId, context).carriers : undefined
   return describeDatasheetAbilities(
     loaded,
     data.catalogueId,
-    datasheetIn(
-      loaded,
-      data.catalogueId,
-      data.entryId,
-      context ? { ...context, everyWeapon, ...(carriers ? { carriers } : {}) } : undefined,
-    ),
+    datasheetIn(loaded, data.catalogueId, data.entryId, context ? { ...context, everyWeapon } : undefined),
     rules,
   )
 }

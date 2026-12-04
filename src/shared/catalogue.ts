@@ -1236,7 +1236,7 @@ type VsRosterContext = RosterContext & { unitSelections?: readonly { selectionIn
  * the tree then stays at its default loadout; undefined for any other unit, whose tree holds what it takes. `catalogue`
  * is the tree's own carriers.
  */
-export function rosterCarriersIn(loaded: LoadedCatalogue, catalogueId: string, entryId: string, context: VsRosterContext) {
+function rosterCarriersIn(loaded: LoadedCatalogue, catalogueId: string, entryId: string, context: VsRosterContext) {
   const selection = context.unitSelectionIndex === undefined ? undefined : context.selections[context.unitSelectionIndex]
   const options = { primaryCatalogueId: catalogueId, roster: context.selections.filter((entry) => entry !== selection) }
   const catalogue = selection ? combatCarriers(selection, loaded.index, options) : []

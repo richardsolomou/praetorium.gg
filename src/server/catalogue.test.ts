@@ -2,7 +2,6 @@ import { describe, expect, it } from 'vitest'
 import { abilityNamesIn, datasheetIn, datasheetSearchFieldsIn, datasheetViewsIn, unitBattleDetailsIn, woundsOf } from '../shared/catalogue'
 import type { SelectionEntry } from '../core/catalogue'
 import { ability, bookOf, card, categories, shelfOf, withCards } from './catalogue.fixtures'
-import { rosterDatasheet } from '../shared/rosterReads'
 import type { LoadedCatalogue } from '../shared/catalogueIndex'
 
 describe('a datasheet', () => {
@@ -775,13 +774,6 @@ describe('a datasheet', () => {
         ['➤ Blastgun - standard', ['S 8']],
         ['➤ Blastgun - supercharge', ['S 9']],
       ])
-    })
-
-    it('shows the VS weapons on the standalone datasheet a battle and offline reads use', () => {
-      const book = bookOf({ selectionEntries: [captain()] })
-      const context = fielding([{ name: 'Volley gun', count: 1 }]) as unknown as Parameters<typeof rosterDatasheet>[2]
-      const sheet = rosterDatasheet(book, { catalogueId: 'cat', entryId: 'captain' }, context, false, null)
-      expect(sheet?.profiles.map((profile) => profile.name)).toEqual(['Volley gun'])
     })
   })
 
