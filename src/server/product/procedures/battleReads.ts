@@ -10,6 +10,7 @@ import { standingsViewQuery, compareStandings, currentRating } from '../../../co
 import { isGuestSeat } from '../../../core/newBattle'
 import { claimedLog } from '../../../core/guestSession'
 import { groupBy } from '../../../core/collections'
+import { currentCopy } from '../../../core/rosterCopies'
 import { IMPORT_SOURCES } from '../../../core/importSources'
 import type * as schema from '../../../db/schema'
 import { user } from '../../../db/authSchema'
@@ -187,10 +188,16 @@ async function foldSummary(ctx: Context, seated: BattleSeats): Promise<BattleSum
   }
 }
 
-/** A stored summary, unless this transaction changed the battle or another digest version folded it. */
+/**
+ * A stored summary, unless this transaction changed the battle or another digest version folded it. Each seat's copy is
+ * read through the history reader (`currentCopy`), since a digest stored before a fold or retired-ID map holds the IDs it
+ * read then, and refolding every stored digest for one would cost more than reading them.
+ */
 function storedSummary(ctx: Context, row: RowOf<typeof schema.battleSummaries> | null | undefined): BattleSummary | undefined {
   if (!row || row.version !== BATTLE_DIGEST_VERSION || ctx.beforeCommit.has(summaryKey(row.battleId))) return undefined
-  return { at: row.at, begun: row.begun, finishedAt: row.finishedAt, digest: JSON.parse(row.digest) as BattleDigest }
+  const digest = JSON.parse(row.digest) as BattleDigest
+  const seats = digest.seats.map((seat) => (seat.copied ? { ...seat, copied: currentCopy(seat.copied) } : seat))
+  return { at: row.at, begun: row.begun, finishedAt: row.finishedAt, digest: { ...digest, seats } }
 }
 
 /**
