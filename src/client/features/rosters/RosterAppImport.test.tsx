@@ -5,10 +5,9 @@ import { createRoot } from 'react-dom/client'
 import { expect, it, vi } from 'vitest'
 import { RosterAppImport } from './RosterAppImport'
 
-const { capture, find, report } = vi.hoisted(() => ({ capture: vi.fn(), find: vi.fn(), report: vi.fn() }))
-vi.mock('posthog-js', () => ({ posthog: { capture } }))
-vi.mock('../../functions', () => ({ findImportableRosters: find }))
-vi.mock('./RosterImport', () => ({ reportImportFailure: report }))
+const { capture, find, send } = vi.hoisted(() => ({ capture: vi.fn(), find: vi.fn(), send: vi.fn(async () => null) }))
+vi.mock('posthog-js', () => ({ posthog: { capture, get_session_id: () => 'session' } }))
+vi.mock('../../functions', () => ({ findImportableRosters: find, sendImportReport: send }))
 
 ;(globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true
 
@@ -16,7 +15,7 @@ const imported = (name: string, matchedFaction: boolean, unknown: { name: string
   name,
   catalogueId: matchedFaction ? 'faction' : null,
   catalogueName: 'Faction',
-  source: matchedFaction ? 'newrecruit' : null,
+  source: 'newrecruit',
   units: [],
   sourceUnitCount: 1,
   currentPoints: null,
@@ -77,7 +76,7 @@ it('counts every New Recruit list it cannot import whole when found, once, and r
 
   await search()
   expect(diagnostics()).toEqual([needsReview, failed('catalogue_unmatched'), failed('share_link'), failed('share_link')])
-  expect(report).not.toHaveBeenCalled()
+  expect(send).not.toHaveBeenCalled()
 
   await search()
   expect(capture.mock.calls.filter(([event]) => event === 'roster_app_import_found')).toHaveLength(2)
@@ -85,15 +84,24 @@ it('counts every New Recruit list it cannot import whole when found, once, and r
   // Only the link that now opens a list counts again, under its new outcome.
   expect(diagnostics()).toHaveLength(5)
   expect(diagnostics()[4]).toEqual(needsReview)
-  expect(report).not.toHaveBeenCalled()
+  expect(send).not.toHaveBeenCalled()
 
   await reviewList('Short')
   await reviewList('Short')
   expect(onReview).toHaveBeenCalledTimes(2)
   expect(diagnostics()).toHaveLength(5)
-  expect(report.mock.calls.map(([{ reason, input, unknown }]) => [reason, input, unknown.length])).toEqual([
-    ['review_required', share('short'), 1],
-  ])
+  expect(send).toHaveBeenCalledTimes(1)
+  expect(send).toHaveBeenCalledWith({
+    data: {
+      message: expect.stringMatching(
+        /^Automatic report: roster import needed review from a New Recruit share link\.[\s\S]*Could not match Unit: not in the army[\s\S]*https:\/\/www\.newrecruit\.eu\/app\/list\/short$/,
+      ),
+      pageUrl: expect.any(String),
+      reason: 'review_required',
+      entries: ['Unit'],
+      sessionId: 'session',
+    },
+  })
 
   await act(async () => root.unmount())
   vi.useRealTimers()
