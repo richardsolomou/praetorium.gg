@@ -322,12 +322,12 @@ function Battle({ card }: { card: BattleCard }) {
         <Side side={right} index={1} />
       </div>
       {/* The score has a row of its own, so neither a long name nor a three-digit score can run into the other. */}
-      <div style={{ display: 'flex', justifyContent: 'center', alignItems: 'center', height: pair ? 110 : 140 }}>
+      <div style={{ display: 'flex', justifyContent: 'center', alignItems: 'center', height: pair ? 110 : 124 }}>
         {scored ? (
           <>
-            <span style={{ ...heading, fontSize: pair ? 110 : 140, lineHeight: 1, color: sideAccent(left, 0) }}>{left?.score ?? 0}</span>
+            <span style={{ ...heading, fontSize: pair ? 110 : 124, lineHeight: 1, color: sideAccent(left, 0) }}>{left?.score ?? 0}</span>
             <span style={{ fontSize: 70, fontWeight: 700, lineHeight: 1, color: COLOR.faint, padding: '0 24px' }}>–</span>
-            <span style={{ ...heading, fontSize: pair ? 110 : 140, lineHeight: 1, color: sideAccent(right, 1) }}>{right?.score ?? 0}</span>
+            <span style={{ ...heading, fontSize: pair ? 110 : 124, lineHeight: 1, color: sideAccent(right, 1) }}>{right?.score ?? 0}</span>
           </>
         ) : (
           <span style={{ ...heading, fontSize: 80, lineHeight: 1, color: COLOR.faint }}>vs</span>
@@ -365,12 +365,13 @@ function Side({ side, index }: { side: BattleCard['sides'][number] | undefined; 
     >
       {armies.map((army) => (
         <div key={army.player} style={{ display: 'flex', flexDirection: 'column', alignItems: align }}>
+          {/* A pair shares the height one player has, so each of them keeps to a line. */}
           <span
             style={{
-              ...clip,
+              ...(pair ? clip : { display: 'block', lineClamp: 2, textAlign: index === 0 ? 'left' : 'right' }),
               maxWidth: SIDE_WIDTH,
               ...heading,
-              fontSize: pair ? 36 : 54,
+              fontSize: pair ? 36 : 50,
               lineHeight: 1.05,
               color: army.colour ?? COLOR.sides[index],
             }}
