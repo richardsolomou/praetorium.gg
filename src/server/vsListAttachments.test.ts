@@ -5,6 +5,7 @@ import type { LoadedCatalogue } from '../shared/catalogueIndex'
 import { calculateRosterPrice } from '../shared/pricing'
 import { unitBattleDetailsIn } from '../shared/unitBattleDetails'
 import { vsCurrentOf } from '../shared/vsCurrent'
+import { textFactsOfVsData } from '../shared/vsDataEffects'
 import { vsRosterData } from '../shared/vsDataLegality'
 import { bookOf } from './catalogue.fixtures'
 
@@ -16,6 +17,10 @@ const units: Record<string, [name: string, keywords: string[]]> = {
   'host.second-lord': ['Second Lord', ['CHARACTER', 'INFANTRY']],
   'host.apothecary': ['Apothecary', ['CHARACTER', 'INFANTRY']],
   'host.guard': ['Guard', ['INFANTRY']],
+  'host.squad': ['Squad', ['INFANTRY']],
+  'host.technomancer': ['Technomancer', ['CHARACTER', 'INFANTRY', 'CRYPTEK']],
+  'host.warriors': ['Warriors', ['INFANTRY']],
+  'host.destroyers': ['Lokhust Destroyers', ['INFANTRY', 'DESTROYER CULT']],
   'host.tank': ['Tank', ['VEHICLE']],
   'host.rhino': ['Rhino', ['VEHICLE', 'TRANSPORT']],
 }
@@ -39,13 +44,22 @@ const vsRoster = vsRosterData(
       ),
       'transport-profile': { 'host.rhino': record('Rhino', { unit: 'host.rhino', capacity: rhinoCapacity }) },
       attachment: {
-        'host.lord': { name: 'Lord', data: { unit: 'host.lord', leads: ['host.guard'] } },
-        'host.second-lord': { name: 'Second Lord', data: { unit: 'host.second-lord', leads: ['host.guard'] } },
-        'host.apothecary': { name: 'Apothecary', data: { unit: 'host.apothecary', supports: ['host.guard'] } },
+        'host.lord': { name: 'Lord', data: { unit: 'host.lord', leads: ['host.guard', 'host.squad'] } },
+        'host.second-lord': { name: 'Second Lord', data: { unit: 'host.second-lord', leads: ['host.guard', 'host.squad'] } },
+        'host.apothecary': { name: 'Apothecary', data: { unit: 'host.apothecary', supports: ['host.guard', 'host.squad'] } },
+        'host.technomancer': { name: 'Technomancer', data: { unit: 'host.technomancer', supports: ['host.warriors'] } },
+      },
+      // A VS pick keeps only an Enhancement the release defines (`vsPickIn`), here its v0.18.29 record's eligibility.
+      enhancement: {
+        'host.cursed-legion.murdermind': record('Murdermind', {
+          detachment: 'host.cursed-legion',
+          type: 'model',
+          eligibility: { anyOf: [{ keywords: ['CRYPTEK'] }] },
+        }),
       },
     },
   },
-  // The Guard alone has a catalogue datasheet, so a VS-only Leader can join a catalogue pick too.
+  // The Guard alone has a catalogue datasheet, so a VS-only Leader can join a catalogue pick too; the Squad is VS-only.
   { books: { cat: 'host' }, detachments: {}, units: { guard: 'host.guard' }, enhancements: {} },
   null,
   (id) => (id === 'guard' ? 'Guard' : undefined),
@@ -54,7 +68,14 @@ const book = bookOf({ selectionEntries: [{ id: 'guard', name: 'Guard', type: 'un
 const loaded = {
   ...book,
   index: { ...book.index, attachments: vsRoster.attachments, attachmentHosts: vsRoster.attachmentHosts },
-  vsRoster: { ...vsRoster, abilities: { records: {}, names: { 'host.rhino.transport': 'Transport' } } },
+  vsRoster: {
+    ...vsRoster,
+    abilities: { records: {}, names: { 'host.rhino.transport': 'Transport' } },
+    // Murdermind's rule lets its bearer join Lokhust Destroyers, as its v0.18.29 record's `attachment` fact says.
+    facts: {
+      'ability:host.cursed-legion.murdermind': textFactsOfVsData({ attachment: { units: ['Lokhust Destroyers'], role: 'supports' } }),
+    },
+  },
   vs: vsCurrentOf(vsRoster, 'mfm-1-6'),
   // The loader's stat lines and transports, keyed by the catalogue's datasheets, as only the Guard has one.
   vsProfiles: {
@@ -77,10 +98,10 @@ const loaded = {
     transports: {},
   },
 } as unknown as LoadedCatalogue
-const picked = (unit: string, attachedTo?: number): RosterPick => ({
+const picked = (unit: string, attachedTo?: number, enhancement?: string): RosterPick => ({
   entryId: `vs:${unit}`,
   ...(attachedTo === undefined ? {} : { attachedTo }),
-  vs: { models: { [`${unit}.model`]: 1 }, options: {} },
+  vs: { models: { [`${unit}.model`]: 1 }, options: {}, ...(enhancement ? { enhancement } : {}) },
 })
 const problems = (picks: RosterPick[]) =>
   (
@@ -95,23 +116,30 @@ const problems = (picks: RosterPick[]) =>
 
 describe("a VS-only unit's attachments, as a list checks them", () => {
   it('lets a Leader join the bodyguard its record names, and no other unit', () => {
-    expect([problems([picked('host.guard'), picked('host.lord', 0)]), problems([picked('host.tank'), picked('host.lord', 0)])]).toEqual([
+    expect([problems([picked('host.squad'), picked('host.lord', 0)]), problems([picked('host.tank'), picked('host.lord', 0)])]).toEqual([
       [],
       ['cannot be attached to Tank'],
     ])
   })
 
   it('names the Leader already leading a bodyguard by its VS Data name', () => {
-    expect(problems([picked('host.guard'), picked('host.lord', 0), picked('host.second-lord', 0)])).toEqual([
-      'cannot lead Guard, which is already led by Lord',
+    expect(problems([picked('host.squad'), picked('host.lord', 0), picked('host.second-lord', 0)])).toEqual([
+      'cannot lead Squad, which is already led by Lord',
     ])
   })
 
   it('needs a Support unit to be attached', () => {
-    expect([problems([picked('host.apothecary')]), problems([picked('host.guard'), picked('host.apothecary', 0)])]).toEqual([
+    expect([problems([picked('host.apothecary')]), problems([picked('host.squad'), picked('host.apothecary', 0)])]).toEqual([
       ['must be attached to a Bodyguard unit'],
       [],
     ])
+  })
+
+  it("lets a Cryptek holding Murdermind support Lokhust Destroyers, as its rule's fact says, and not without it", () => {
+    expect([
+      problems([picked('host.destroyers'), picked('host.technomancer', 0, 'host.cursed-legion.murdermind')]),
+      problems([picked('host.destroyers'), picked('host.technomancer', 0)]),
+    ]).toEqual([[], ['cannot be attached to Lokhust Destroyers']])
   })
 
   it('lets a VS-only Leader join a bodyguard picked from its catalogue datasheet', () => {
