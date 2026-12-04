@@ -129,8 +129,10 @@ async function awaitAnswer(context: GenericEndpointContext, key: string, deadlin
     // The answer may have been kept while that read was on its way back, so the wait ends only on a read that started
     // after the deadline, and a copy that joined meanwhile has moved the deadline on.
     if (answer || Date.now() >= deadline()) {
+      const askedAt = Date.now()
       const last = answer ?? (await keptAnswer(context, key))
-      if (last || Date.now() >= deadline()) return last
+      // Only a read asked after the latest deadline may end the wait empty, so no copy's last moment is skipped.
+      if (last || askedAt >= deadline()) return last
       continue
     }
     const marker = await context.context.internalAdapter.findVerificationValue(answeringIdentifier(key))
@@ -159,9 +161,12 @@ async function waitForAnswer(context: GenericEndpointContext, key: string) {
   try {
     const answer = await Promise.race([wait.answer, ownDeadline])
     if (answer !== 'deadline') return answer
-    // A read of this copy's own that fails or comes back empty never hides an answer the shared poll already has.
-    const own = await keptAnswer(context, key).catch(() => null)
-    return own ?? (await Promise.race([wait.answer, Promise.resolve(null)]))
+    // This copy's own last read races the shared poll: whichever finds the answer first ends it, and a read that fails,
+    // stalls or comes back empty never hides an answer the poll already has.
+    const own = keptAnswer(context, key).catch(() => null)
+    const shared = wait.answer.catch(() => null)
+    const first = await Promise.race([own, shared.then((found) => found ?? own)])
+    return first ?? (await Promise.race([shared, Promise.resolve(null)]))
   } finally {
     clearTimeout(timer)
   }
