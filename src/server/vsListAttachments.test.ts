@@ -86,7 +86,8 @@ const vsRoster = vsRosterData(
     },
   },
   // The Guard alone has a catalogue datasheet, so a VS-only Leader can join a catalogue pick too; the Squad is VS-only.
-  // Both of this book's Sanctifiers datasheets are its own unit; keyed without a book, the second is another army's.
+  // This book fields both Sanctifiers units under the one name: its own, and another army's, as the Sisters' book fields
+  // the Imperial Agents' Sanctifiers beside its own.
   {
     books: { cat: 'host' },
     detachments: { bridgehead: 'host.bridgehead' },
@@ -94,7 +95,6 @@ const vsRoster = vsRosterData(
       guard: 'host.guard',
       sanctifiers: 'host.sanctifiers',
       'agents-sanctifiers': 'other.sanctifiers',
-      'cat/agents-sanctifiers': 'host.sanctifiers',
     },
     enhancements: {},
   },
@@ -194,9 +194,13 @@ describe("a VS-only unit's attachments, as a list checks them", () => {
     ]).toEqual([[], ['cannot be attached to Scions']])
   })
 
-  it('refuses a Leader the bodyguard of its book that only shares a name with the unit its record names', () => {
-    const sanctifiers = { entryId: 'sanctifiers', vs: { models: { 'host.sanctifiers.model': 1 }, options: {} } }
-    expect(problems([sanctifiers, picked('host.agent', 0)])).toEqual(['cannot be attached to Sanctifiers'])
+  it('admits a Leader to the unit its record names, and not to another of that name the book fields', () => {
+    const own = { entryId: 'sanctifiers', vs: { models: { 'host.sanctifiers.model': 1 }, options: {} } }
+    const agents = { entryId: 'agents-sanctifiers', vs: { models: { 'other.sanctifiers.model': 1 }, options: {} } }
+    expect([problems([own, picked('host.agent', 0)]), problems([agents, picked('host.agent', 0)])]).toEqual([
+      ['cannot be attached to Sanctifiers'],
+      [],
+    ])
   })
 
   it('lets a VS-only Leader join a bodyguard picked from its catalogue datasheet', () => {
