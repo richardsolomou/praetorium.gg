@@ -408,16 +408,20 @@ export function catalogueEditionLoaders(
     },
     /**
      * One revision of what every rules version in this snapshot prices from, which moves with a correction to any of them
-     * and with how each is set up: its status, whether it is default or the base, and which books it holds, since those
-     * decide how a version's picks are read and checked. A list can price a pick in the earlier rules version it was
-     * saved in, so a price stored for it answers under this too. A version's name or description moves nothing.
+     * and with how each is set up: its status, whether it is default or the base, which VS Data release it reads, and
+     * which books it holds, since those decide how a version's picks are read and checked. A list can price a pick in
+     * the earlier rules version it was saved in, so a price stored for it answers under this too. A version's name or
+     * description moves nothing.
      */
     everyPricesRevision: () => {
       prices ??= readPricesRevisions(directory)
       if (!prices) return null
       const byId = Object.entries(prices).toSorted(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
       const setUp = (composition?.editions ?? [])
-        .map(({ edition, base }) => [edition.id, edition.status, edition.default, Boolean(base), edition.catalogueIds] as const)
+        .map(
+          ({ edition, base, summaries }) =>
+            [edition.id, edition.status, edition.default, Boolean(base), summaries ?? null, edition.catalogueIds] as const,
+        )
         .toSorted(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
       every ??= hash('sha256', JSON.stringify([byId, setUp]), 'base64url')
       return every

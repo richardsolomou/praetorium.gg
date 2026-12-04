@@ -112,7 +112,9 @@ const currentRevision = (revisions: PriceRevisions) =>
  * version, as its translations do, and only the fingerprint the price was stored with shows that.
  */
 async function outsidePointsRange(tx: Context, revisions: PriceRevisions) {
-  const cap = sql`coalesce(${rosters.pointsBudget}, ${rosters.limit})`
+  // In bigint, as ten times a price or eleven times a cap can pass the integer columns' range.
+  const cap = sql`coalesce(${rosters.pointsBudget}, ${rosters.limit})::bigint`
+  const points = sql`${rosterPrices.points}::bigint`
   const found = await tx.sql
     .select({ roster: rosters, input: rosterPrices.input })
     .from(rosterPrices)
@@ -121,7 +123,7 @@ async function outsidePointsRange(tx: Context, revisions: PriceRevisions) {
       and(
         eq(rosters.visibility, 'public'),
         currentRevision(revisions),
-        or(isNull(rosterPrices.points), sql`${rosterPrices.points} * 10 < ${cap} * 9`, sql`${rosterPrices.points} * 10 > ${cap} * 11`),
+        or(isNull(rosterPrices.points), sql`${points} * 10 < ${cap} * 9`, sql`${points} * 10 > ${cap} * 11`),
       ),
     )
   return new Set(found.flatMap(({ roster, input }) => (pricedInput(roster) === input ? [roster.id] : [])))
