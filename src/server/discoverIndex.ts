@@ -50,9 +50,9 @@ async function readCommunity(indexed: ReadonlyMap<string, Faction>): Promise<Com
     })
     const assessments = await cachedRosterAssessmentsFor(rosters.map(({ priceable }) => priceable))
     for (const [index, { summary, owner }] of rosters.entries()) {
-      const { points, whole, verdict, fielded: built } = assessments[index]!
+      const { points, verdict, fielded: built } = assessments[index]!
       // Counted as Discover shows them: only lists that spend their points.
-      if (!spendsItsPoints(whole ? points : null, summary)) continue
+      if (!spendsItsPoints(points, summary)) continue
       const words = [summary.name, owner.name, ...named(indexed.get(summary.catalogueId), summary.detachmentIds)]
       rows.push({
         source: 'community',
