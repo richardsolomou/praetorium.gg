@@ -7,10 +7,10 @@ import { cn } from '@/lib/utils'
 import type { NamedRosterDifferences } from '../../../core/rosterDifferences'
 import { ChangeSummary, RosterDifferenceChips, type VariantSetup } from './RosterDifferences'
 import type { RosterVariant } from './RosterVariantMenu'
-import { type CompareStatus, defaultAgainst } from './useVariantCompare'
+import { type CompareStatus, compareFor as compareWith } from './useVariantCompare'
 import { type Comparison, type Member, summaryOf, variantLabels } from './variantCompare'
 
-function Summary({ comparison, member }: { comparison: Comparison; member: Member }) {
+export function Summary({ comparison, member }: { comparison: Comparison; member: Member }) {
   const base = comparison.members[0]!
   if (member === base) return <span className="block truncate text-faint">The list the others were made from</span>
   if (!member.units || !base.units) return <span className="block truncate text-faint">Can't be compared with the current army data</span>
@@ -19,7 +19,7 @@ function Summary({ comparison, member }: { comparison: Comparison; member: Membe
   return <ChangeSummary parts={parts} />
 }
 
-function Points({ member }: { member: Member | undefined }) {
+export function Points({ member }: { member: Member | undefined }) {
   if (!member) return null
   const over = member.points !== null && member.points > member.budget
   return (
@@ -66,7 +66,7 @@ export function VariantsPanel({
 }) {
   const [notice, setNotice] = useState(false)
   const labels = variantLabels(variants)
-  const compareFor = (id: string) => (id === against ? defaultAgainst(variants, id) : against)
+  const compareFor = (id: string) => compareWith(variants, against, id)
   // One line: a long name is cut short before the points rather than pushing them onto a line of their own.
   const heading = (variant: RosterVariant, index: number) => (
     <span className="flex min-w-0 items-baseline gap-2">
