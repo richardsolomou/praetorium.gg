@@ -6,7 +6,6 @@ import { missionPack, vsDataReleaseFiles, writeFiles } from './vsData.fixtures'
 import { checkVsDataRelease, compactVsDataRelease, vsDataReleaseErrors, writeVsDataConstruction } from './vsDataRelease'
 import { vsDataConstructionSchema, vsDataDefinitions } from '../core/vsDataConstruction'
 import { vsDataEffectsPath } from '../shared/vsDataEffects'
-import { vsDataIndex } from '../shared/vsData'
 
 const record = { kind: 'ability', id: 'necrons.test.phase-shift', aliases: [], summary: 'Move one unit.' }
 let directory: string
@@ -225,8 +224,9 @@ it('keeps what each Detachment’s build prints, by the Detachment’s name', ()
 })
 
 // VS Data retires a record into its successor, as Pactbound Zealots' four per-god Detachment rules retire into Marks of
-// Chaos: a key stored by the retired id or one of its aliases reads the successor's summary.
-it('reads a retired record by its id and aliases as the one record that replaces it', () => {
+// Chaos. The retired id, key and aliases redirect to it in a map of their own, never among the entries effects, the offline
+// bundle and card joins read.
+it('keeps a redirect from a retired record’s key, id and aliases to the one record replacing it, apart from the entries', () => {
   fs.rmSync(directory, { recursive: true, force: true })
   const marks = {
     kind: 'ability',
@@ -244,10 +244,15 @@ it('reads a retired record by its id and aliases as the one record that replaces
   writeFiles(directory, vsDataReleaseFiles([marks], 'MFM 1.6', [khorne]))
   const file = `${directory}.json`
   compactVsDataRelease(directory, file)
-  const index = vsDataIndex(JSON.parse(fs.readFileSync(file, 'utf8')).entries)
-  expect([`ability:${khorne.id}`, khorne.id, 'gdc.detachment-rule.b7c5bcb7.khorne'].map((name) => index.entry([name]))).toEqual(
-    Array.from({ length: 3 }, () => ({ kind: 'ability', id: marks.id })),
-  )
+  const compact = JSON.parse(fs.readFileSync(file, 'utf8'))
+  expect({ entries: compact.entries[`ability:${marks.id}`], redirects: compact.redirects }).toEqual({
+    entries: [],
+    redirects: {
+      [`ability:${khorne.id}`]: `ability:${marks.id}`,
+      [khorne.id]: `ability:${marks.id}`,
+      'gdc.detachment-rule.b7c5bcb7.khorne': `ability:${marks.id}`,
+    },
+  })
 })
 
 it('keeps a Detachment the identity marks absent from the build as absent', () => {
