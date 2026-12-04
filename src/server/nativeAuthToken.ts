@@ -113,8 +113,11 @@ const answerKey = (state: string, code: unknown) =>
 const answeredIdentifier = (key: string) => `native-auth-answer:${key}`
 /** Marks a callback still asking the provider, so only a repeat of one waits for its answer. */
 const answeringIdentifier = (key: string) => `native-auth-answering:${key}`
-/** One wait per callback on this server, however many times the browser repeats it. */
-const waits = new Map<string, Promise<string | null>>()
+/**
+ * One wait per callback on this server, however many times the browser repeats it. Each copy that joins moves the
+ * deadline to its own five seconds, so a late copy is never cut short by an earlier one's wait.
+ */
+const waits = new Map<string, { answer: Promise<string | null>; deadline: number }>()
 
 async function keptAnswer(context: GenericEndpointContext, key: string) {
   const kept = await context.context.internalAdapter.findVerificationValue(answeredIdentifier(key))
@@ -123,13 +126,16 @@ async function keptAnswer(context: GenericEndpointContext, key: string) {
 }
 
 /** Waits while the callback that holds the marker is still asking the provider, and ends once it clears it. */
-async function awaitAnswer(context: GenericEndpointContext, key: string) {
-  const deadline = Date.now() + ANSWER_WAIT_MS
+async function awaitAnswer(context: GenericEndpointContext, key: string, deadline: () => number) {
   for (;;) {
     const answer = await keptAnswer(context, key)
-    if (answer) return answer
-    // The answer may have been kept while that read was on its way back, so the wait ends on one fresh read.
-    if (Date.now() >= deadline) return keptAnswer(context, key)
+    // The answer may have been kept while that read was on its way back, so the wait ends only on a read that started
+    // after the deadline, and a copy that joined meanwhile has moved the deadline on.
+    if (answer || Date.now() >= deadline()) {
+      const last = answer ?? (await keptAnswer(context, key))
+      if (last || Date.now() >= deadline()) return last
+      continue
+    }
     const marker = await context.context.internalAdapter.findVerificationValue(answeringIdentifier(key))
     // The answer is kept before the marker is cleared, so one more read after the marker is gone cannot miss it.
     if (!marker || marker.expiresAt <= new Date()) return keptAnswer(context, key)
@@ -137,13 +143,24 @@ async function awaitAnswer(context: GenericEndpointContext, key: string) {
   }
 }
 
+function sharedWait(context: GenericEndpointContext, key: string) {
+  const deadline = Date.now() + ANSWER_WAIT_MS
+  const current = waits.get(key)
+  if (current) {
+    current.deadline = Math.max(current.deadline, deadline)
+    return current.answer
+  }
+  const wait = { deadline, answer: Promise.resolve<string | null>(null) }
+  wait.answer = awaitAnswer(context, key, () => wait.deadline).finally(() => waits.delete(key))
+  waits.set(key, wait)
+  return wait.answer
+}
+
 /** The answer kept for a callback whose state is gone, or null when there is none, after waiting for one in flight. */
 async function repeatedAnswer(context: GenericEndpointContext, key: string | null, options: Options) {
   let answer: string | null = null
   if (key) {
-    const wait = waits.get(key) ?? awaitAnswer(context, key).finally(() => waits.delete(key))
-    waits.set(key, wait)
-    answer = await wait
+    answer = await sharedWait(context, key)
   }
   try {
     await options.stateMissing?.(Boolean(answer))
