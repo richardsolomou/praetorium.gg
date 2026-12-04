@@ -863,7 +863,7 @@ function DiscoverResults({
       ) : null}
       {/* A read that failed offers a retry whether or not the screen filled, so an empty page never waits on it forever. */}
       {canFetch && next.isFetchNextPageError ? (
-        <Button variant="outline" onClick={loadMore} disabled={next.isFetchingNextPage}>
+        <Button variant="outline" onClick={loadMore}>
           Retry loading more lists
         </Button>
       ) : filled && canFetch ? (
