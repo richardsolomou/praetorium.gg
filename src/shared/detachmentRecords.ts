@@ -112,15 +112,28 @@ function writtenStratagems(rules: Pick<LoadedRules, 'detachmentDetails'>) {
   return written
 }
 
-/** A Detachment's Stratagems as its VS Data record lists them, each as the rules version's written card for it, by its VS Data id. */
+/**
+ * A Detachment's Stratagems as its VS Data record lists them, by VS Data id, each shown as the rules version's written
+ * card for it. One the rules version writes no card for keeps the name, cost and timing its record gives, and no words.
+ */
 export function vsDetachmentStratagems(
   loaded: Loaded,
   rules: Pick<LoadedRules, 'byDetachment' | 'detachmentDetails'>,
   optionId: string,
 ): (WrittenStratagem & { vsDataId: string })[] {
   const written = writtenStratagems(rules)
-  return (vsDetachmentRecord(loaded, rules, optionId)?.stratagems ?? []).flatMap((stratagem) => {
+  return (vsDetachmentRecord(loaded, rules, optionId)?.stratagems ?? []).map((stratagem) => {
     const card = written.get(stratagem.id)
-    return card ? [{ ...card, vsDataId: stratagem.id }] : []
+    if (card) return { ...card, vsDataId: stratagem.id }
+    return {
+      id: stratagem.id,
+      name: stratagem.name,
+      cp: stratagem.cp ?? null,
+      type: null,
+      phases: stratagem.phases ?? [],
+      turn: stratagem.turn ?? null,
+      description: null,
+      vsDataId: stratagem.id,
+    }
   })
 }

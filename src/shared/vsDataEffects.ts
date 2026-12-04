@@ -1316,8 +1316,9 @@ const isUnresolvedBlock = (value: unknown) => Boolean(value) && typeof value ===
  * this set does not know, keeps the rule listed as not calculated.
  */
 export function actsOutsideCombat(facts: TextFacts): boolean {
-  if (facts.unreadEffects) return false
+  // VS Data's word that the rule takes no part stands over any field of it Praetorium cannot read.
   if (facts.noCombat) return true
+  if (facts.unreadEffects) return false
   if (facts.combat) return false
   const kinds = (Object.keys(facts) as (keyof TextFacts)[]).filter((kind) => facts[kind] !== undefined && !NO_EFFECT.has(kind))
   return kinds.length > 0 && kinds.every((kind) => OUTSIDE_COMBAT.has(kind))

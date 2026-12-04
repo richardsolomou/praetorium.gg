@@ -174,6 +174,8 @@ export type CombatRuleChoice = {
 /** `source` names the unit whose ability it is, so a combined estimate can end it when that unit is destroyed (19.04). */
 export type ActiveCombatRule = {
   name: string
+  /** The VS Data record the rule is, which keeps it apart from a namesake that is another record or none. */
+  vsDataId?: string
   source?: string
   appliedAs?: readonly string[]
   heldBy?: string
@@ -190,7 +192,16 @@ export const combatRuleProjected = (rule: Pick<ActiveCombatRule, 'name' | 'appli
 }
 const creditKey = (name: string) => plainQuotes(name).toLowerCase()
 
-export const combatRuleKey = (rule: CombatRule) => `${rule.source}:${rule.name}`
+/**
+ * A rule once by its source and name, and by its VS Data record where it is one: two Detachments' Stratagems of one
+ * name and cost are two records, chosen apart.
+ */
+export const combatRuleKey = (rule: CombatRule) => `${rule.source}:${rule.name}${rule.vsDataId ? `:${rule.vsDataId}` : ''}`
+/**
+ * A rule active once by its name, and by its VS Data record where it is one, so an active namesake, as a unit's own copy
+ * of an army rule, never stands for the army's record of it.
+ */
+const activeKey = (rule: Pick<ActiveCombatRule, 'name' | 'vsDataId'>) => (rule.vsDataId ? `${rule.name}:${rule.vsDataId}` : rule.name)
 
 export function activeCombatRules(rules: readonly CombatRule[], choices: Readonly<Record<string, number>>) {
   const chosen = rules.map((rule) => ({
@@ -208,7 +219,19 @@ export function activeCombatRules(rules: readonly CombatRule[], choices: Readonl
       chosen.flatMap(({ rule, options, at }) => {
         const effects = (together.length ? effectsTogether(options, at, together) : undefined) ?? options[at]?.effects
         return effects
-          ? [[rule.name, { name: rule.name, source: rule.source, appliedAs: rule.appliedAs, heldBy: rule.heldBy, effects }] as const]
+          ? [
+              [
+                activeKey(rule),
+                {
+                  name: rule.name,
+                  ...(rule.vsDataId ? { vsDataId: rule.vsDataId } : {}),
+                  source: rule.source,
+                  appliedAs: rule.appliedAs,
+                  heldBy: rule.heldBy,
+                  effects,
+                },
+              ] as const,
+            ]
           : []
       }),
     ).values(),
@@ -268,9 +291,10 @@ export function combatRuleRecord(members: readonly (readonly CombatRule[])[], ch
   // Each member's rules are active as the measured snapshot makes them, so two members' same-named rules both count.
   const active = new Map<string, CombatRuleEffect[]>()
   for (const member of members)
-    for (const rule of activeCombatRules(member, choices)) active.set(rule.name, [...(active.get(rule.name) ?? []), ...rule.effects])
+    for (const rule of activeCombatRules(member, choices))
+      active.set(activeKey(rule), [...(active.get(activeKey(rule)) ?? []), ...rule.effects])
   for (const rule of rules) {
-    const effects = active.get(rule.name)
+    const effects = active.get(activeKey(rule))
     const leaveOff = (why: string) => off.set(`${rule.name} (${why})`, rule.name)
     if (rule.included || rule.appliedDefences?.length || effects) applied.add(rule.name)
     else if (combatRuleChoices(rule).length) leaveOff(offBecause(rule))

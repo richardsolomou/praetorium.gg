@@ -18,12 +18,18 @@ describe.skipIf(!fs.existsSync(path.join(directory, 'definitions')))('the rules 
   const book = (name: string) => [...loaded.index.catalogues.values()].find((catalogue) => catalogue.name === name)!.id
   const option = (catalogueId: string, name: string) => loaded.detachments.get(catalogueId)!.options.find((each) => each.name === name)!.id
   /** The first unit the book's picker offers, or the one named, as the simulator projects it under these Detachments. */
-  const combatantOf = (catalogueId: string, detachmentIds: string[], unit?: string, from: LoadedCatalogue = loaded) => {
+  const combatantOf = (
+    catalogueId: string,
+    detachmentIds: string[],
+    unit?: string,
+    from: LoadedCatalogue = loaded,
+    fighting: LoadedRules | null = rules,
+  ) => {
     const units = pickerUnitsFor(from, rules, catalogueId, '')
     const entryId = (unit ? units.find((candidate) => candidate.name === unit) : units[0])!.id
     const vs = vsFirstPickOf(from, { catalogueId, detachmentIds }, entryId)
     const picks = [{ entryId, ...(vs ? { vs } : {}) }]
-    return rosterCombatants(from, rules, { catalogueId, detachmentIds, picks, pickIndices: [0], inactivePicks: [] })[0]
+    return rosterCombatants(from, fighting, { catalogueId, detachmentIds, picks, pickIndices: [0], inactivePicks: [] })[0]
   }
   const rulesOf = (catalogueId: string, detachmentIds: string[], unit?: string) =>
     combatantOf(catalogueId, detachmentIds, unit)?.rules ?? []
@@ -75,6 +81,27 @@ describe.skipIf(!fs.existsSync(path.join(directory, 'definitions')))('the rules 
       ['stratagem', true],
       ['stratagem', true],
     ])
+  })
+
+  // A Stratagem a Detachment's record lists is read by its record, with or without a card the rules version writes for it.
+  it('reads a Detachment’s Stratagem the rules version writes no card for', { timeout: 60_000 }, () => {
+    const marines = book('Chaos - Chaos Space Marines')
+    const cardless: LoadedRules = {
+      ...rules!,
+      detachmentDetails: new Map(
+        [...rules!.detachmentDetails].map(([faction, details]) => [
+          faction,
+          new Map(
+            [...details].map(([key, detail]) => [
+              key,
+              { ...detail, stratagems: detail.stratagems.filter((stratagem) => stratagem.name !== 'Contemptuous Disregard') },
+            ]),
+          ),
+        ]),
+      ),
+    }
+    const read = combatantOf(marines, [option(marines, 'Veterans of the Long War')], undefined, loaded, cardless)?.rules ?? []
+    expect(readOf(read, 'Contemptuous Disregard')).toEqual(['stratagem', true])
   })
 
   // A Trap Well Laid's record reads its effects for its unit, and nothing for a Stratagem placement.

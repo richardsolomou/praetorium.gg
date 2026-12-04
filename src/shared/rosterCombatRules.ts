@@ -835,7 +835,7 @@ function rosterCombatRules(
         {
           id: `stratagem:${stratagem.id}`,
           name: stratagem.name,
-          source: `${stratagem.cp} CP`,
+          source: stratagem.cp === null ? 'Stratagem' : `${stratagem.cp} CP`,
           description: stratagem.description ?? '',
           scope: 'stratagem',
           phases,

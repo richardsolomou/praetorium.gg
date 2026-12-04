@@ -584,11 +584,14 @@ describe('heldRecordCombat', () => {
 it('reads a null combat block as taking no part in combat, and a missing one as unstated', () => {
   const stated = textFactsOfVsData({ references: ['tau-empire.auxiliary-cadre'], combat: null })
   const unstated = textFactsOfVsData({ references: ['tau-empire.auxiliary-cadre'] })
+  // VS Data's word that a rule takes no part stands over a field Praetorium cannot read.
+  const statedBeside = textFactsOfVsData({ combat: null, unread: ['givenWeapon'] })
   expect([
     vsDataEffectBlocksSchema.safeParse({ combat: null }).success,
     [stated.combat, stated.noCombat, actsOutsideCombat(stated)],
     [unstated.combat, unstated.noCombat, actsOutsideCombat(unstated)],
-  ]).toEqual([true, [null, true, true], [null, undefined, false]])
+    actsOutsideCombat(statedBeside),
+  ]).toEqual([true, [null, true, true], [null, undefined, false], true])
 })
 
 // A record Praetorium cannot read all of may act in a fight, however much of it it can read.
