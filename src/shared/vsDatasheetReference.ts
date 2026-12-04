@@ -108,7 +108,9 @@ export function datasheetAttachmentOf(loaded: LoadedCatalogue, catalogueId: stri
   // defines no unit for and those its record grants, then the hosts only VS Data gives, then those only some armies give.
   // Each catalogue host is judged by the name the catalogue's reading gives it, before the page names it as its datasheet
   // is: VANGUARD VETERAN SQUAD, printed for a Vanguard Veteran Squad [Legends], is no host VS Data defines, so the page
-  // keeps it, as the served reading does.
+  // keeps it, as the served reading does. So a catalogue host the unit's complete VS Data record leaves out stays while
+  // the served reading keeps it, as Ferren Areios [Legends] keeps Vanguard Veteran Squad [Legends], until list legality
+  // reads hosts by VS Data ID (P08 PR 3, #2801), which drops such a host from the page and the list together.
   const kept = own
     ? referenceTargetsOf(
         own,
