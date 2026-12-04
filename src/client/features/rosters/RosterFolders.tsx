@@ -25,6 +25,7 @@ import {
 } from '../../../core/rosterFolders'
 import { Dialog, DialogBody, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '../../components/Dialog'
 import { changeRosterFolders } from '../../functions'
+import { OfflineRefusal } from '../../offline/offlineRefusal'
 import { rosterFoldersQuery } from '../../queries'
 import { countLabel } from '../../text'
 
@@ -53,8 +54,11 @@ export function useRosterFolders(signedIn: boolean) {
   return {
     folders,
     pending: signedIn && query.isPending,
-    /** No folders were ever read, so no scope can say which rosters are filed where. A failed refresh keeps the last read. */
-    failed: signedIn && query.isError && query.data === undefined,
+    /**
+     * No folders were ever read, so no scope can say which rosters are filed where. A failed refresh keeps the last read,
+     * and offline with no saved folders the library still opens, every list under All as before folders.
+     */
+    failed: signedIn && query.isError && query.data === undefined && !(query.error instanceof OfflineRefusal),
     retry: () => query.refetch(),
     full: folders.folders.length >= ROSTER_FOLDERS_MAX,
     error: save.error,

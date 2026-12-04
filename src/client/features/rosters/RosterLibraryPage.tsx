@@ -808,7 +808,7 @@ export function RosterLibraryPage({
               <rosterMenus.List render={<div className="mt-2 divide-y divide-edge border-y border-edge" />}>
                 {archivedGroups.map(renderCard)}
               </rosterMenus.List>
-              {archivedGrouped.length > archivedCount ? (
+              {archivedGrouped.length > archivedVisible.length ? (
                 <Button
                   variant="outline"
                   className="mt-3"
