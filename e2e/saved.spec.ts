@@ -227,6 +227,13 @@ test('folders nest, move through their menu, and stay once every roster is delet
   const account = await signUp(page, 'Folder tree')
   await seededRoster(page, { faction: 'Necrons', detachment: 'Awakened Dynasty', name: 'Dynasty 2k' })
   await seededRoster(page, { faction: 'Necrons', detachment: 'Awakened Dynasty', name: 'Another list' })
+  // A folder saved with the id `unfiled`, as the assistant's folder tool may choose, before the library first reads folders.
+  const product = await productOperator()
+  await product.changeRosterFolders(
+    await userIdFor(account.email),
+    { kind: 'add', id: 'unfiled', name: 'Odd id', parentId: null },
+    Date.now(),
+  )
 
   await page.goto('/rosters')
   const strip = page.getByRole('navigation', { name: 'Folders' })
@@ -239,14 +246,7 @@ test('folders nest, move through their menu, and stay once every roster is delet
   await folder.click()
   await expect(page.getByRole('heading', { level: 2, name: 'GT' })).toBeVisible()
 
-  // A folder saved with the id `unfiled`, as the assistant's folder tool may choose, opens as itself, not as Not in a folder.
-  const product = await productOperator()
-  await product.changeRosterFolders(
-    await userIdFor(account.email),
-    { kind: 'add', id: 'unfiled', name: 'Odd id', parentId: null },
-    Date.now(),
-  )
-  await page.reload()
+  // The folder with the id `unfiled` opens as itself, not as Not in a folder.
   await strip.getByRole('link', { name: 'Folder Odd id, 0 rosters', exact: true }).click()
   await expect(page.getByRole('heading', { level: 2, name: 'Odd id' })).toBeVisible()
   await expect(page.locator('[data-roster="Another list"]')).toHaveCount(0)
