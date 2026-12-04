@@ -105,6 +105,7 @@ function reportQueryFailure(error: unknown, query: Pick<Query, 'queryKey'>) {
         : {}),
     offline: !navigator.onLine,
   })
-  // The SDK drops an event it rate-limits or filters, and the next failure tries again.
+  // A drop that makes capture return nothing, such as the SDK's rate limit or a filter, leaves the next failure to try
+  // again. An event the SDK accepts and later discards while sending still marks the read, so that streak goes uncounted.
   if (captured) failing.add(query)
 }
