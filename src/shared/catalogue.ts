@@ -69,7 +69,7 @@ import { baseSizeOf } from './vsDataBaseSizes'
 import { type VsStatValues, vsStatLineModelsOf, vsStatLinesOf } from './vsDataProfiles'
 import { vsDefinitionsOf, vsUnitIdOf } from './vsDataBuild'
 import { vsCoreAbilitiesOf, withVsCoreValues } from './vsDataCoreAbilities'
-import { vsShellIn } from './vsDataShell'
+import { vsShellIn, vsShellSpreads } from './vsDataShell'
 import { vsRecordFactsOf } from './vsDataLegality'
 import { vsDataRecordOfBsdata } from './vsData'
 import type { VsDataDefinitions } from '../core/vsDataConstruction'
@@ -1222,7 +1222,8 @@ function vsFiredCarriers(loaded: LoadedCatalogue, catalogueId: string, entryId: 
   const holders = weaponEntriesOf(loaded, entryId)
   const oneEntry = ([first, ...rest]: readonly string[]) =>
     [...(holders.get(first!) ?? [])].some((entry) => rest.every((id) => holders.get(id)?.has(entry)))
-  const unread = (weapon: CombatCarrier['weapons'][number]) => (weapon.profileIds?.length ? !oneEntry(weapon.profileIds) : isWeapon(weapon))
+  const unread = (weapon: CombatCarrier['weapons'][number]) =>
+    weapon.profileIds?.length ? weapon.profileIds.length > 1 && !oneEntry(weapon.profileIds) : isWeapon(weapon)
   if (firing.some((carrier) => carrier.weapons.some(unread))) return undefined
   return vsCarriersWithEnhancement(loaded, vs.unit.enhancement, catalogue, firing).carriers
 }
@@ -1230,17 +1231,19 @@ function vsFiredCarriers(loaded: LoadedCatalogue, catalogueId: string, entryId: 
 type VsRosterContext = RosterContext & { unitSelections?: readonly { selectionIndex?: number; vs?: VsBuiltUnit }[] }
 
 /**
- * The carriers a roster's unit counts its weapons from: a VS pick's VS Data carriers (`vsFiredCarriers`), since its tree
- * follows its choices only where the options map places them (`vsShellSpreads`) and stays at its default loadout where
- * the map is rejected; undefined for any other unit. `catalogue` is the tree's own, which name the model profiles a VS
- * carrier doesn't.
+ * The carriers a roster's unit counts its weapons from: VS Data's (`vsFiredCarriers`) for a VS pick whose choices its
+ * tree can't follow, since the options map places none of them (`vsShellSpreads`), as where the map is rejected, and
+ * the tree then stays at its default loadout; undefined for any other unit, whose tree holds what it takes. `catalogue`
+ * is the tree's own carriers.
  */
 export function rosterCarriersIn(loaded: LoadedCatalogue, catalogueId: string, entryId: string, context: VsRosterContext) {
   const selection = context.unitSelectionIndex === undefined ? undefined : context.selections[context.unitSelectionIndex]
   const options = { primaryCatalogueId: catalogueId, roster: context.selections.filter((entry) => entry !== selection) }
   const catalogue = selection ? combatCarriers(selection, loaded.index, options) : []
   const vs = selection && context.unitSelections?.find((unit) => unit.selectionIndex === context.unitSelectionIndex)?.vs
-  return { catalogue, carriers: vs && vsFiredCarriers(loaded, catalogueId, entryId, vs, catalogue) }
+  const choices = vs?.unit.options ?? {}
+  const unfollowed = Object.keys(choices).length > 0 && !vsShellSpreads(vsShellIn(loaded, entryId), choices)
+  return { catalogue, carriers: vs && unfollowed ? vsFiredCarriers(loaded, catalogueId, entryId, vs, catalogue) : undefined }
 }
 
 export function datasheetViewsIn(loaded: LoadedCatalogue, catalogueId: string, entryId: string, context: VsRosterContext) {
