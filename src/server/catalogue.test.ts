@@ -706,6 +706,37 @@ describe('a datasheet', () => {
     const characteristics = (views: ReturnType<typeof datasheetViewsIn>) =>
       views.selected?.profiles.map((profile) => [profile.name, profile.values.map((value) => `${value.name} ${value.value}`)])
 
+    it("returns the pick's VS carriers, not the tree's default models", () => {
+      const book = bookOf({ selectionEntries: [captain()] })
+      const views = datasheetViewsIn(book, 'cat', 'captain', fielding([{ name: 'Volley gun', count: 1 }]))
+      expect(views.carriers.map((carrier) => [carrier.name, carrier.models, carrier.weapons.map((weapon) => weapon.name)])).toEqual([
+        ['Captain', 1, ['Volley gun']],
+      ])
+    })
+
+    it("keeps the tree's weapons where the pick is read in an earlier rules version than VS Data's weapon lines", () => {
+      const book = {
+        ...bookOf({ selectionEntries: [captain()] }),
+        vsProfiles: {
+          units: {},
+          lines: {
+            'vs-captain': {
+              models: [],
+              unit: [],
+              weapons: [{ keys: ['volley gun'], melee: false, values: {}, id: 'vs-volley', name: 'Volley gun', wargear: 'vs-volley-gun' }],
+            },
+          },
+        },
+      }
+      const context = fielding([
+        { name: 'Volley gun', count: 1, wargear: ['vs-volley-gun'] },
+        { name: 'Gun stock', count: 1, wargear: ['earlier-gun-stock'] },
+      ])
+      // An earlier release's wargear IDs aren't in the current lines, so nothing says the Gun stock is no weapon.
+      Object.assign(context.unitSelections[0]!.vs, { rulesVersion: 'earlier' })
+      expect(datasheetViewsIn(book, 'cat', 'captain', context).selected?.profiles.map((profile) => profile.name)).toEqual(['Flamer'])
+    })
+
     it("keeps the tree's weapons where a VS weapon's name reaches profiles of two entries", () => {
       // Each kind of model prints its own Blade, as a Terminator Sergeant's Power weapon and his squad's; the tree's
       // Captain carries none, so even a model it names alike reads its Blade by name, and reaches both.
