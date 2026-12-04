@@ -53,6 +53,7 @@ export function ArmyLoadout({ army, unit, seek }: { army: Army; unit: UnitState;
         <div className="min-w-0">
           <Loadout
             catalogueId={catalogueId}
+            listCatalogueId={built.catalogueId}
             unit={matches ? selected! : null}
             loading={!priced}
             detachmentIds={detachmentIds}
@@ -74,6 +75,7 @@ export function ArmyLoadout({ army, unit, seek }: { army: Army; unit: UnitState;
             reference={
               <DatasheetPanel
                 catalogueId={catalogueId}
+                listCatalogueId={built.catalogueId}
                 entryId={unit.entryId ?? null}
                 detachmentIds={detachmentIds}
                 picks={picks}
