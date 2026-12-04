@@ -10,9 +10,9 @@ import { vsUnitProblems } from '../core/vsDataUnit'
 import { datasheetViewsIn } from './catalogue'
 import type { LoadedCatalogue } from './catalogueIndex'
 import { buildRosterPick, placedUnits, rosterDatasheetContext } from './rosterDatasheetContext'
-import { rosterDetachments } from './rosterDetachments'
+import { foughtList, rosterDetachments } from './rosterDetachments'
 import { attachedUnit } from '../core/attachedUnits'
-import { rosterCombatant, rosterProjectionCache } from './rosterCombatRules'
+import { foughtCombatant, rosterProjectionCache } from './rosterCombatRules'
 import type { LoadedRules } from './rules'
 import { nextTask } from './nextTask'
 import { buildPick, vsDefinitionsOf, vsUnitIdOf } from './vsDataBuild'
@@ -95,7 +95,9 @@ const wargearPoints = (choices: UnitChoice[], vs: boolean) =>
  * is left out, so every estimate is of a legal loadout with its real carriers. A VS pick's options are VS Data's,
  * checked and fielded by VS Data, as its catalogue tree stays at the default loadout.
  */
-export function combatLoadoutSpace(loaded: LoadedCatalogue, data: LoadoutRequest): LoadoutSpace | null {
+export function combatLoadoutSpace(loaded: LoadedCatalogue, request: LoadoutRequest): LoadoutSpace | null {
+  // A loadout is built and fought under the Detachments the list buys (`foughtList`), as the simulator projects it.
+  const data = foughtList(loaded, request)
   const pick = data.picks[data.pickIndex]
   const context = rosterDatasheetContext(loaded, data)
   const detachments = rosterDetachments(loaded, data.catalogueId, data.detachmentIds).selections
@@ -260,11 +262,14 @@ const SEARCH_LIMITS = { retainedBytes: 64 * 1024 * 1024, queued: 50_000, equipme
 
 export async function* combatLoadoutCandidates(
   loaded: LoadedCatalogue,
-  data: LoadoutRequest,
+  request: LoadoutRequest,
   signal: AbortSignal,
   rules: LoadedRules | null = null,
 ): AsyncGenerator<LoadoutBatch> {
   if (signal.aborted) return
+  // Every candidate is built, prepared and projected under the Detachments the list buys (`foughtList`), so the selection
+  // indexes its support cache is keyed by are the ones the simulator's projection reads.
+  const data = foughtList(loaded, request)
   const indexes = [data.pickIndex, ...attachedUnit(data.picks, data.pickIndex)]
   if (indexes.length > 8) throw new Error('This unit has too many attached members to optimize.')
   const context = rosterDatasheetContext(loaded, data)
@@ -398,7 +403,7 @@ export async function* combatLoadoutCandidates(
     const updates = new Map(indexes.map((pickIndex, at) => [pickIndex, resolved[at]!]))
     const roster = data.picks.map((pick, pickIndex) => updates.get(pickIndex) ?? pick)
     const cache = { supportSources: new Map(outsideSupport) }
-    const projected = rosterCombatant(loaded, rules, { ...data, picks: roster }, prepared(built), { attachmentChoices: false, cache })
+    const projected = foughtCombatant(loaded, rules, { ...data, picks: roster }, prepared(built), { attachmentChoices: false, cache })
     for (const [selectionIndex, source] of cache.supportSources)
       if (!memberSelectionIndexes.has(selectionIndex)) outsideSupport.set(selectionIndex, source)
     if (!projected) throw new Error('The attached unit could not be loaded.')

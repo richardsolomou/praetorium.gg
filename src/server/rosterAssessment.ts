@@ -11,7 +11,8 @@ import { canonicalJson } from '../core/text'
 import type { PriceInput } from '../contracts/schemas'
 import { savedRosterPriceInput } from '../shared/pricing'
 import { currentFactionIdsOf } from '../shared/factionReferences'
-import { rosterCombatant, rosterProjectionCache } from '../shared/rosterCombatRules'
+import { foughtCombatant, rosterProjectionCache } from '../shared/rosterCombatRules'
+import { foughtList } from '../shared/rosterDetachments'
 import { rosterDatasheetSelections } from '../shared/rosterDatasheetContext'
 import { withVsDataSaves } from '../shared/vsDataSaves'
 import { app } from './app'
@@ -220,13 +221,14 @@ async function assessmentEvidence(input: NonNullable<Awaited<ReturnType<typeof a
     name,
     summary: summaryText(corpus.summaries.rule(description, { name, owner: factionOwner ?? undefined })),
   }))
-  const fielded = { catalogueId: input.catalogueId, detachmentIds: input.detachmentIds, picks: units }
+  // Filtered to the Detachments the list buys once, so each unit's projection reuses the selections prepared from it.
+  const fielded = foughtList(loaded, { catalogueId: input.catalogueId, detachmentIds: input.detachmentIds, picks: units })
   const prepared = rosterDatasheetSelections(loaded, fielded)
   const cache = rosterProjectionCache()
   const entriesByLoadout = new Map<string, number[]>()
   const missingLoadouts: number[] = []
   const unitRules = units.flatMap((pick, pickIndex) => {
-    const combatant = rosterCombatant(loaded, rules, { ...fielded, pickIndex }, prepared, { attachmentChoices: false, cache })
+    const combatant = foughtCombatant(loaded, rules, { ...fielded, pickIndex }, prepared, { attachmentChoices: false, cache })
     if (!combatant || combatant.refusedModels) {
       missingLoadouts.push(pickIndex + 1)
       return []
