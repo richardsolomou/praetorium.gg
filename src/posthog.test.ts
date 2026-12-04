@@ -239,12 +239,22 @@ it.each([
   ['https://praetorium.gg/leagues/synthetic-group', 'https://praetorium.gg/leagues/<MASKED>'],
   ['https://praetorium.gg/tournaments/synthetic-event?view=list', 'https://praetorium.gg/tournaments/<MASKED>?view=list'],
   ['https://praetorium.gg/invite/%73ynthetic-invite', 'https://praetorium.gg/invite/<MASKED>'],
+  ['https://praetorium.gg/sign-in?next=/invite%2Fsynthetic-invite', 'https://praetorium.gg/sign-in?next=/invite%2F<MASKED>'],
+  [
+    'https://praetorium.gg/rosters/list?sealedEvent=synthetic-group&event=synthetic-event',
+    'https://praetorium.gg/rosters/list?sealedEvent=<MASKED>&event=<MASKED>',
+  ],
   [
     'https://praetorium.gg/sign-in?next=%2Fsign-in%3Fnext%3D%252Finvite%252Fsynthetic-invite%2526join%253Dtrue',
     'https://praetorium.gg/sign-in?next=%2Fsign-in%3Fnext%3D%252Finvite%252F<MASKED>%2526join%253Dtrue',
   ],
 ])('masks the invite in %s', (address, masked) => {
   expect(maskPrivateUrls(event({ $current_url: address }))?.properties.$current_url).toBe(masked)
+})
+
+it('keeps the public sample tournament address', () => {
+  const sample = 'https://praetorium.gg/tournaments/sample'
+  expect(maskPrivateUrls(event({ $current_url: sample }))?.properties.$current_url).toBe(sample)
 })
 
 it('masks a friend invite in the page addresses and navigation records of a replay', () => {

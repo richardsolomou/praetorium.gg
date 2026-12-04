@@ -93,10 +93,11 @@ export const dropUnactionableExceptions: BeforeSendFn = (event) => {
 
 /**
  * Address parameters that hold a secret: reset and invite tokens, an MCP consent request's OAuth state, PKCE challenge
- * and signature, the session an app's link request puts in the fragment, and a server function's arguments, which a
- * read sends in the query and which name the invite it opens.
+ * and signature, the session an app's link request puts in the fragment, a server function's arguments, which a read
+ * sends in the query and which name the invite it opens, and the tournament or group (`sealedEvent`, once `league`) and
+ * event a list page or an old link names, which lead to a private tournament or group as its address does.
  */
-const PRIVATE_URL_PARAMS = ['token', 'state', 'code_challenge', 'sig', 'session', 'payload']
+const PRIVATE_URL_PARAMS = ['token', 'state', 'code_challenge', 'sig', 'session', 'payload', 'sealedEvent', 'league', 'event']
 
 /**
  * Address paths whose next segment is an invite: a friend's, a battle's join link, a group's address, which is a private
@@ -105,10 +106,10 @@ const PRIVATE_URL_PARAMS = ['token', 'state', 'code_challenge', 'sig', 'session'
 const PRIVATE_URL_PATHS = ['invite', 'battles/join', 'groups', 'leagues', 'tournaments']
 
 /**
- * A delimiter as it reads in an address encoded `depth` times inside another, such as the sign-in page's `next` (1) or
- * a `next` inside that (2).
+ * A delimiter as it reads in an address encoded up to `depth` times inside another, such as the sign-in page's `next`
+ * (1) or a `next` inside that (2). An address may mix depths, as `/invite%2F…` does, and still route.
  */
-const delimiter = (depth: number, plain: string, codes: string) => (depth ? `%(?:25){${depth - 1}}(?:${codes})` : plain)
+const delimiter = (depth: number, plain: string, codes: string) => (depth ? `(?:${plain}|%(?:25){0,${depth - 1}}(?:${codes}))` : plain)
 
 /**
  * A value at `depth`, which ends at its own address's delimiters or an enclosing one's, so an escaped `&` inside a
@@ -117,6 +118,9 @@ const delimiter = (depth: number, plain: string, codes: string) => (depth ? `%(?
 const valueAt = (depth: number, plain: string, codes: string) =>
   depth ? `(?:[^%${plain}\\s"'\\\\]|%(?!(?:25){0,${depth - 1}}(?:${codes}))[0-9A-F]{2})+` : `[^${plain}\\s"'\\\\]+`
 
+/** The public sample tournament's address, which names no invite. */
+const PUBLIC_SEGMENT = `(?!sample(?:$|[/?#&%"'\\s]))`
+
 const PRIVATE_URL_PART = new RegExp(
   [0, 1, 2]
     .flatMap((depth) => {
@@ -124,7 +128,7 @@ const PRIVATE_URL_PART = new RegExp(
       const paths = PRIVATE_URL_PATHS.map((path) => path.replace('/', slash)).join('|')
       return [
         `(${delimiter(depth, '[?&#]', '3F|26|23')}(?:${PRIVATE_URL_PARAMS.join('|')})${delimiter(depth, '=', '3D')})${valueAt(depth, '&#', '26|23')}`,
-        `(${slash}(?:${paths})${slash})${valueAt(depth, '/?#&', '2F|3F|23|26')}`,
+        `(${slash}(?:${paths})${slash})${PUBLIC_SEGMENT}${valueAt(depth, '/?#&', '2F|3F|23|26')}`,
       ]
     })
     .join('|'),
