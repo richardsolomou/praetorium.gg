@@ -419,8 +419,15 @@ export function catalogueEditionLoaders(
       const byId = Object.entries(prices).toSorted(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
       const setUp = (composition?.editions ?? [])
         .map(
-          ({ edition, base, summaries }) =>
-            [edition.id, edition.status, edition.default, Boolean(base), summaries ?? null, edition.catalogueIds] as const,
+          (entry) =>
+            [
+              entry.edition.id,
+              entry.edition.status,
+              entry.edition.default,
+              Boolean(entry.base),
+              entry.summaries ?? null,
+              entry.edition.catalogueIds,
+            ] as const,
         )
         .toSorted(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
       every ??= hash('sha256', JSON.stringify([byId, setUp]), 'base64url')
