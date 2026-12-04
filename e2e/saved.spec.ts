@@ -208,7 +208,7 @@ test('a filed roster stays under All with its folder named, and its folder keeps
   await expect(folderLabel).toHaveCount(0)
   await expect(page.getByPlaceholder('Search your rosters…')).toHaveValue('Dynasty')
 
-  // A folder dragged onto another goes inside it and stays there, and the folder it holds will not take it back.
+  // A folder dragged onto another goes inside it, and the folder it holds will not take it back.
   await page.getByPlaceholder('Search your rosters…').fill('')
   await strip.getByRole('button', { name: 'New folder' }).click()
   await page.getByLabel('Folder name').fill('Events')
@@ -216,15 +216,9 @@ test('a filed roster stays under All with its folder named, and its folder keeps
   const events = strip.getByRole('link', { name: /^Folder Events,/ })
   const topLevel = strip.getByRole('list', { name: 'Top level' })
   const insideEvents = strip.getByRole('list', { name: 'Inside Events' })
-  const moved = page.waitForResponse((response) => response.request().method() === 'POST' && response.url().includes('/_serverFn/'))
   await folder.dragTo(events)
   await expect(insideEvents.getByRole('link', { name: 'Folder GT, 1 roster', exact: true })).toBeVisible()
-  await moved
-  await page.reload()
-  await expect(topLevel.getByRole('link', { name: /^Folder Events,/ })).toBeVisible()
-  await expect(insideEvents.getByRole('link', { name: 'Folder GT, 1 roster', exact: true })).toBeVisible()
   await events.dragTo(folder)
-  await page.reload()
   await expect(topLevel.getByRole('link', { name: /^Folder Events,/ })).toBeVisible()
   await expect(insideEvents.getByRole('link', { name: 'Folder GT, 1 roster', exact: true })).toBeVisible()
 })

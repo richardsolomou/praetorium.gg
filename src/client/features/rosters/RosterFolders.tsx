@@ -511,13 +511,9 @@ export function FolderStrip({
   actions: FolderActions
 }) {
   const path = scope.kind === 'folder' ? [...folderPath(folders, scope.folder.id), scope.folder] : []
-  /**
-   * A dropped folder that cannot move here, such as onto a folder inside it, changes nothing. One this tab has not loaded
-   * yet, such as one made in another tab, goes to the save, which applies it to the folders the server holds.
-   */
-  const dropInto = (parentId: string | null) => (item: DroppedItem) =>
-    (item.kind !== 'folder' || !folders.some((entry) => entry.id === item.id) || folderMoveTargets(folders, item.id)(parentId)) &&
-    onDrop(item, parentId)
+  // A folder dropped where it cannot go, such as onto a folder inside it, goes to the save like any move, which keeps the
+  // folders unchanged; the save judges it against the newest folders, which this tab may not have yet.
+  const dropInto = (parentId: string | null) => (item: DroppedItem) => onDrop(item, parentId)
   const stateOf = (folder: RosterFolder) => (folder === path.at(-1) ? 'open' : path.includes(folder) ? 'above' : null)
   const folderChip = (folder: RosterFolder) => (
     <li key={folder.id} className="flex shrink-0">
