@@ -3,6 +3,7 @@ import { vsTransport } from '../core/transport'
 import type { LoadedCatalogue } from '../shared/catalogueIndex'
 import { calculateRosterPrice } from '../shared/pricing'
 import { unitBattleDetailsIn } from '../shared/unitBattleDetails'
+import { attachmentIndexFor } from '../shared/vsBookAttachments'
 import { vsCurrentOf } from '../shared/vsCurrent'
 import { vsTransportsIndex } from '../shared/vsDataAttachments'
 import { vsRosterData, vsRosterDefinitions } from '../shared/vsDataLegality'
@@ -124,5 +125,12 @@ describe("a datasheet another army's book defines, as this book's list reads it"
       card: [price?.units[1]?.attachment?.kind, price?.units[1]?.attachment?.targets],
       check: (price?.errors ?? []).filter((error) => error.message.startsWith('cannot')).map((error) => error.message),
     }).toEqual({ card: ['leader', ['Squad']], check: [] })
+  })
+
+  it("reads the served index for a book the catalogue doesn't hold, and one index for a book however its ID is prefixed", () => {
+    expect([
+      attachmentIndexFor(loaded, 'made-up') === loaded.index,
+      attachmentIndexFor(loaded, 'mfm-1-6~cat') === attachmentIndexFor(loaded, 'cat'),
+    ]).toEqual([true, true])
   })
 })

@@ -629,6 +629,27 @@ type Spellings = {
  * several, the one that joins nothing itself, as an Ogryn Bodyguard joins its Command Squad while the squad leads its
  * regiment's troops. A unit that can join none joins the group's one bodyguard, and legality then judges it.
  */
+/**
+ * The largest set of `links` that `admitted` accepts together, the earliest links first among sets of one size, so an
+ * import keeps the same links each time. A group larger than any list fields is judged whole, then one link at a time.
+ */
+export function largestAdmitted<T>(links: readonly T[], admitted: (chosen: readonly T[]) => boolean): readonly T[] {
+  if (links.length > 6) {
+    if (admitted(links)) return links
+    const kept: T[] = []
+    for (const candidate of links) if (admitted([...kept, candidate])) kept.push(candidate)
+    return kept
+  }
+  // Each size from the whole group down, its sets in import order: the first admitted set of the largest size wins.
+  const choose = (from: number, size: number): T[][] =>
+    size === 0 ? [[]] : links.slice(from).flatMap((first, at) => choose(from + at + 1, size - 1).map((rest) => [first, ...rest]))
+  for (let size = links.length; size > 0; size -= 1) {
+    const found = choose(0, size).find(admitted)
+    if (found) return found
+  }
+  return []
+}
+
 export function groupHosts<T>(members: readonly T[], joins: (member: T, host: T) => boolean): Map<T, T> {
   const candidates = new Map(members.map((member) => [member, members.filter((host) => host !== member && joins(member, host))]))
   const roots = members.filter((member) => !candidates.get(member)!.length)
@@ -881,36 +902,59 @@ function importTextRoster(
       : vsDecidesHost(loaded.index, member.entryId, hostName, hostKeywords)
     return decided ?? Boolean(attachment && admitsHost(attachment, hostName, hostKeywords))
   }
-  // Whether the list, as it was imported, admits the unit joining the host: pricing's own check of the two, each with the
+  // The attachment errors pricing gives the units `linked` joins, in the whole list as imported so far, each with the
   // loadout it came in with, as a Leader's own wargear gives or takes away hosts (`withWargear`, `withoutWargear`).
-  const fieldedJoins = (member: RosterPick, host: RosterPick) => {
-    const { attachedTo: _host, ...bodyguard } = host
+  const refusalsOf = (linked: readonly RosterPick[]) => {
+    const joining = new Set(linked.map((member) => member.entryId))
     const price = calculateRosterPrice(
-      {
-        catalogueId: faction.id,
-        detachmentIds,
-        disposition: null,
-        waivedRules: ['warlord'],
-        limit: 2000,
-        units: [bodyguard, { ...member, attachedTo: 0 }],
-      },
+      { catalogueId: faction.id, detachmentIds, disposition: null, waivedRules: ['warlord'], limit: 2000, units },
       loaded,
       null,
     )
-    return !(price?.attachmentErrors ?? []).some((error) => error.entryId === member.entryId)
+    // A unit left unattached may be told to attach, which is no refusal of a link made.
+    return (price?.attachmentErrors ?? []).filter((error) => joining.has(error.entryId) && !error.message.startsWith('must be attached'))
   }
   const grouped = [...sourceToImported].filter(([source]) => parsed.units[source]!.group !== undefined)
-  for (const members of groupBy(grouped, ([source]) => parsed.units[source]!.group).values()) {
+  const groups = [...groupBy(grouped, ([source]) => parsed.units[source]!.group).values()].map((members) => {
     const picks = members.map(([, imported]) => units[imported]!)
-    // A unit joins the host the group's units admit as the list fields them, and only one pricing then admits it to.
-    for (const [member, host] of groupHosts(picks, fieldedJoins))
-      if (member.attachedTo === undefined && fieldedJoins(member, host)) member.attachedTo = units.indexOf(host)
-    // A unit the group would have join a host in some army, which its loadout here doesn't let it join, stays unattached.
-    for (const [member, host] of groupHosts(picks, joins)) {
-      if (member.attachedTo !== undefined) continue
-      const source = members[picks.indexOf(member)]![0]
-      const hostName = nameOf(loaded.index.definitions.get(host.entryId) ?? { id: host.entryId }, loaded.index.definitions)
-      note(unplaced, source, [{ name: `Attached to ${hostName}`, reason: 'as the list fields it, it can join no unit in its group' }])
+    // The links the group's units admit in some army, in import order: each unit to the host the group infers for it.
+    const links = [...groupHosts(picks, joins)]
+      .filter(([member]) => member.attachedTo === undefined)
+      .map(([member, host]) => ({ member, host, source: members[picks.indexOf(member)]![0] }))
+      .toSorted((left, right) => units.indexOf(left.member) - units.indexOf(right.member))
+    return links
+  })
+  type Link = (typeof groups)[number][number]
+  const link = (links: readonly Link[], attach: boolean) => {
+    for (const { member, host } of links) member.attachedTo = attach ? units.indexOf(host) : undefined
+  }
+  // Every group's links as the list fields them, judged together in the whole list, as a Technomancer's Cryptothralls
+  // join only beside it; where that list refuses one, each group keeps the most links pricing admits together.
+  link(groups.flat(), true)
+  const refused = refusalsOf(groups.flat().map(({ member }) => member))
+  link(groups.flat(), false)
+  for (const links of groups) {
+    const kept = refused.length
+      ? largestAdmitted(links, (chosen) => {
+          link(chosen, true)
+          const refusals = refusalsOf(chosen.map(({ member }) => member))
+          link(chosen, false)
+          return !refusals.length
+        })
+      : links
+    link(kept, true)
+    // A link the list refuses, as a second Leader of a bodyguard one already leads, stays unmade, and the import says why.
+    for (const left of links.filter((candidate) => !kept.includes(candidate))) {
+      link([left], true)
+      const reason = refusalsOf([left.member]).find((error) => error.entryId === left.member.entryId)?.message
+      link([left], false)
+      const hostName = nameOf(loaded.index.definitions.get(left.host.entryId) ?? { id: left.host.entryId }, loaded.index.definitions)
+      note(unplaced, left.source, [
+        {
+          name: `Attached to ${hostName}`,
+          reason: reason ? `as the list fields it, it ${reason}` : 'as the list fields it, it can join no unit in its group',
+        },
+      ])
     }
   }
   // Omitted units shift saved positions, so attachments are resolved after matching.

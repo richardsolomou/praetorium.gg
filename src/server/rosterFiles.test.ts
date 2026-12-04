@@ -3721,6 +3721,137 @@ Created with WarOrgan ()`,
   }).toEqual({ attachedTo: [undefined, undefined], noted: true })
 })
 
+describe('a group a list fields, judged together', () => {
+  // A one-book list whose catalogue datasheets VS Data defines, each as `units` names it, imported from WarOrgan's text.
+  const groupedImport = (
+    units: Record<string, [id: string, name: string, keywords: string[]]>,
+    attachment: Record<string, Record<string, unknown>>,
+    group: string,
+  ) => {
+    const record = (name: string, data: Record<string, unknown>) => ({ name, data: { formatVersion: 2, ...data } })
+    const vsRoster = vsRosterData(
+      {
+        release: 'test',
+        rulesVersion: { edition: '11th', update: 'MFM 1.6' },
+        unavailable: [],
+        points: [],
+        definitions: {
+          faction: { test: record('Necrons', {}) },
+          unit: Object.fromEntries(
+            Object.values(units).map(([id, name, keywords]) => [id, record(name, { faction: 'test', keywords, sizes: [1] })]),
+          ),
+          model: Object.fromEntries(
+            Object.values(units).map(([id, name]) => [`${id}.model`, record(name, { unit: id, min: 1, max: 1, wargear: {} })]),
+          ),
+          attachment: Object.fromEntries(Object.entries(attachment).map(([id, data]) => [id, { name: id, data: { unit: id, ...data } }])),
+        },
+      },
+      {
+        books: { necrons: 'test' },
+        detachments: {},
+        units: Object.fromEntries(Object.entries(units).map(([key, [id]]) => [key, id])),
+        enhancements: {},
+      },
+      null,
+      (id) => units[id]?.[1],
+    )
+    const necrons: LoadedCatalogue = {
+      ...loaded,
+      index: buildIndex(
+        [
+          system,
+          {
+            catalogue: {
+              id: 'necrons',
+              name: 'Xenos - Necrons',
+              selectionEntries: Object.entries(units).map(([key, [, name]]) => ({ id: key, name, type: 'unit' as const })),
+            },
+          },
+        ],
+        'test-revision',
+      ),
+      factions: [{ id: 'necrons', name: 'Xenos - Necrons', references: [] }],
+      detachments: new Map(),
+      vsRoster,
+      vs: vsCurrentOf(vsRoster, 'mfm-1-6'),
+    }
+    const imported = importRosterFile(
+      {
+        file: `Necrons [0 points]
+Necrons
+Battle Size: Strike Force (2000 point limit)
+
+Detachments: Awakened Dynasty (1/3 Detachment Points)
+
+Attached Unit
+${group}
+Created with WarOrgan ()`,
+      },
+      necrons,
+    )
+    return {
+      attachedTo: imported.units.map((unit) => unit.attachedTo),
+      notes: imported.unplaced.flatMap(({ choices }) =>
+        choices.flatMap((choice) => (choice.name.startsWith('Attached to') ? [`${choice.name}: ${choice.reason}`] : [])),
+      ),
+    }
+  }
+
+  it('keeps the first of two Leaders a bodyguard takes one of, and says why the second stays unattached', () => {
+    const units: Record<string, [string, string, string[]]> = {
+      immortals: ['test.immortals', 'Immortals', ['INFANTRY']],
+      overlord: ['test.overlord', 'Overlord', ['INFANTRY', 'CHARACTER']],
+      lord: ['test.lord', 'Lord', ['INFANTRY', 'CHARACTER']],
+    }
+    expect(
+      groupedImport(
+        units,
+        { 'test.overlord': { leads: ['test.immortals'] }, 'test.lord': { leads: ['test.immortals'] } },
+        `
+  Immortals (0 points)
+    • 1 Immortal
+
+  Overlord (0 points)
+    • Warlord
+
+  Lord (0 points)
+    • 1 Lord
+`,
+      ),
+    ).toEqual({
+      attachedTo: [undefined, 0, undefined],
+      notes: ['Attached to Immortals: as the list fields it, it cannot lead Immortals, which is already led by Overlord'],
+    })
+  })
+
+  it('attaches Cryptothralls, which join only beside a Cryptek, with the Technomancer their group fields', () => {
+    const units: Record<string, [string, string, string[]]> = {
+      immortals: ['test.immortals', 'Immortals', ['INFANTRY']],
+      cryptothralls: ['test.cryptothralls', 'Cryptothralls', ['INFANTRY', 'CRYPTOTHRALLS']],
+      technomancer: ['test.technomancer', 'Technomancer', ['INFANTRY', 'CHARACTER', 'CRYPTEK']],
+    }
+    expect(
+      groupedImport(
+        units,
+        {
+          'test.technomancer': { supports: ['test.immortals'] },
+          'test.cryptothralls': { joins: [{ ledBy: ['CRYPTEK'], exclusive: ['CRYPTOTHRALLS'] }] },
+        },
+        `
+  Immortals (0 points)
+    • 1 Immortal
+
+  Cryptothralls (0 points)
+    • 1 Cryptothrall
+
+  Technomancer (0 points)
+    • Warlord
+`,
+      ),
+    ).toEqual({ attachedTo: [undefined, 0, 0], notes: [] })
+  })
+})
+
 describe('a Warlord a list leaves unnamed', () => {
   const picks = (): { toggles: Record<string, number> }[] => [{ toggles: {} }, { toggles: { crown: 0 } }, { toggles: { crown: 0 } }]
 

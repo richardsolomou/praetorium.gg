@@ -17,9 +17,11 @@ const bookIndexes = new WeakMap<LoadedCatalogue, Map<string, CatalogueIndex>>()
 export function attachmentIndexFor(loaded: LoadedCatalogue, catalogueId: string): CatalogueIndex {
   const roster = loaded.vsRoster
   const definitions = loaded.vs?.definitions
-  if (!roster || !definitions) return loaded.index
-  return cachedIn(bookIndexes, loaded, catalogueId, () => {
-    const book = `${catalogueId.slice(catalogueId.indexOf('~') + 1)}/`
+  const bookId = catalogueId.slice(catalogueId.indexOf('~') + 1)
+  // A book the catalogue doesn't hold reads the served index, built for no ID a request makes up, so none is cached.
+  if (!roster || !definitions || !loaded.index.catalogues.has(bookId)) return loaded.index
+  return cachedIn(bookIndexes, loaded, bookId, () => {
+    const book = `${bookId}/`
     const held = Object.entries(roster.units)
     // The datasheets, and the units only VS Data defines, by the keys every book shares; a book's own key comes after.
     const shared = new Map(held.flatMap(([key, unit]) => (unit && !key.includes('/') ? [[key, unit] as const] : [])))

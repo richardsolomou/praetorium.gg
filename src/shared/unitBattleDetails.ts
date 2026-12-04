@@ -1,7 +1,7 @@
 import { type PrintedTransport, vsTransport } from '../core/transport'
 import { unitBattleDetailsIn as catalogueBattleDetailsIn } from './catalogue'
 import type { LoadedCatalogue } from './catalogueIndex'
-import { vsDefinitionsOf } from './vsDataBuild'
+import { vsDefinitionsOf, vsUnitIdOf } from './vsDataBuild'
 import { vsUnitOf } from './vsDataProfiles'
 import { isVsOnlyEntry } from './vsDataPoints'
 
@@ -27,13 +27,13 @@ function fieldedVsUnitOf(loaded: LoadedCatalogue, catalogueId: string, entryId: 
   return (
     vsUnitOf(loaded.vsProfiles, owner, entryId) ??
     vsUnitOf(loaded.vsProfiles, catalogueId, entryId) ??
-    (isVsOnlyEntry(entryId) ? loaded.vs?.saved.unit(catalogueId, entryId) : undefined)
+    (isVsOnlyEntry(entryId) ? vsUnitIdOf(loaded, catalogueId, entryId) : undefined)
   )
 }
 
 /** What the VS Data unit `unit` carries, from its transport profile, its wargear and models named as VS Data names them. */
 function transportOf(loaded: LoadedCatalogue, unit: string): PrintedTransport | undefined {
-  const definitions = loaded.vs?.definitions
+  const definitions = vsDefinitionsOf(loaded)
   const capacity = definitions?.get('transport-profile', unit)?.data.capacity
   if (!definitions || !capacity) return undefined
   const named = ({ wargear, model }: { wargear?: string; model?: string }) =>
@@ -44,7 +44,8 @@ function transportOf(loaded: LoadedCatalogue, unit: string): PrintedTransport | 
 /**
  * A fielded datasheet's details from VS Data: every model's wounds on its unit's stat lines, null where they differ, and a
  * transport's typed capacity and the Transport ability whose summary stands for its rule; undefined where VS Data prints
- * no stat lines for it, or it is a transport VS Data has no capacity or Transport ability for.
+ * no stat lines for it, or it is a catalogue datasheet's transport VS Data has no capacity or Transport ability for, whose
+ * catalogue reading then stands.
  */
 function vsDetailsOf(loaded: LoadedCatalogue, catalogueId: string, entryId: string): VsDetails | undefined {
   const unit = fieldedVsUnitOf(loaded, catalogueId, entryId)
@@ -64,7 +65,10 @@ function vsDetailsOf(loaded: LoadedCatalogue, catalogueId: string, entryId: stri
   const names = loaded.vsRoster?.abilities?.names
   // VS Data names the ability Transport on some units and TRANSPORT on others.
   const transportAbility = data.abilities?.find((id) => names?.[id]?.toLowerCase() === 'transport')
-  return transportCapacity && transportAbility ? { ...details, transportCapacity, transportAbility } : undefined
+  if (transportCapacity && transportAbility) return { ...details, transportCapacity, transportAbility }
+  // A unit only VS Data defines has no catalogue datasheet whose reading could stand for it, so its wounds and capacity
+  // freeze without the Transport ability summary, which its record need not link, as the Squiggoth's doesn't.
+  return isVsOnlyEntry(entryId) ? { ...details, ...(transportCapacity ? { transportCapacity } : {}) } : undefined
 }
 
 /**
