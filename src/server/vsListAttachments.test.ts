@@ -23,6 +23,9 @@ const units: Record<string, [name: string, keywords: string[]]> = {
   'host.destroyers': ['Lokhust Destroyers', ['INFANTRY', 'DESTROYER CULT']],
   'host.inquisitor': ['Inquisitor', ['CHARACTER', 'INFANTRY']],
   'host.prime': ['Prime', ['CHARACTER', 'INFANTRY']],
+  'host.sanctifiers': ['Sanctifiers', ['INFANTRY']],
+  'other.sanctifiers': ['Sanctifiers', ['INFANTRY', 'RETINUE']],
+  'host.agent': ['Agent', ['CHARACTER', 'INFANTRY']],
   'host.tank': ['Tank', ['VEHICLE']],
   'host.rhino': ['Rhino', ['VEHICLE', 'TRANSPORT']],
 }
@@ -64,6 +67,8 @@ const vsRoster = vsRosterData(
         'host.second-lord': { name: 'Second Lord', data: { unit: 'host.second-lord', leads: ['host.guard', 'host.squad'] } },
         'host.apothecary': { name: 'Apothecary', data: { unit: 'host.apothecary', supports: ['host.guard', 'host.squad'] } },
         'host.technomancer': { name: 'Technomancer', data: { unit: 'host.technomancer', supports: ['host.warriors'] } },
+        // An Agent leads another army's Sanctifiers, not this book's, as Inquisitors lead the Agents' and not the Sisters'.
+        'host.agent': { name: 'Agent', data: { unit: 'host.agent', leads: ['other.sanctifiers'] } },
         // An Inquisitor leads BATTLELINE INFANTRY units, as Inquisitor Greyfax does.
         'host.inquisitor': {
           name: 'Inquisitor',
@@ -81,11 +86,28 @@ const vsRoster = vsRosterData(
     },
   },
   // The Guard alone has a catalogue datasheet, so a VS-only Leader can join a catalogue pick too; the Squad is VS-only.
-  { books: { cat: 'host' }, detachments: { bridgehead: 'host.bridgehead' }, units: { guard: 'host.guard' }, enhancements: {} },
+  // Both of this book's Sanctifiers datasheets are its own unit; keyed without a book, the second is another army's.
+  {
+    books: { cat: 'host' },
+    detachments: { bridgehead: 'host.bridgehead' },
+    units: {
+      guard: 'host.guard',
+      sanctifiers: 'host.sanctifiers',
+      'agents-sanctifiers': 'other.sanctifiers',
+      'cat/agents-sanctifiers': 'host.sanctifiers',
+    },
+    enhancements: {},
+  },
   null,
-  (id) => (id === 'guard' ? 'Guard' : undefined),
+  (id) => ({ guard: 'Guard', sanctifiers: 'Sanctifiers', 'agents-sanctifiers': 'Sanctifiers' })[id],
 )
-const book = bookOf({ selectionEntries: [{ id: 'guard', name: 'Guard', type: 'unit' as const }] })
+const book = bookOf({
+  selectionEntries: [
+    { id: 'guard', name: 'Guard', type: 'unit' as const },
+    { id: 'sanctifiers', name: 'Sanctifiers', type: 'unit' as const },
+    { id: 'agents-sanctifiers', name: 'Sanctifiers', type: 'unit' as const },
+  ],
+})
 const loaded = {
   ...book,
   index: { ...book.index, attachments: vsRoster.attachments, attachmentHosts: vsRoster.attachmentHosts },
@@ -170,6 +192,11 @@ describe("a VS-only unit's attachments, as a list checks them", () => {
       problems([picked('host.scions'), picked('host.inquisitor', 0), prime], ['bridgehead']),
       problems([picked('host.scions'), picked('host.inquisitor', 0), prime]),
     ]).toEqual([[], ['cannot be attached to Scions']])
+  })
+
+  it('refuses a Leader the bodyguard of its book that only shares a name with the unit its record names', () => {
+    const sanctifiers = { entryId: 'sanctifiers', vs: { models: { 'host.sanctifiers.model': 1 }, options: {} } }
+    expect(problems([sanctifiers, picked('host.agent', 0)])).toEqual(['cannot be attached to Sanctifiers'])
   })
 
   it('lets a VS-only Leader join a bodyguard picked from its catalogue datasheet', () => {
