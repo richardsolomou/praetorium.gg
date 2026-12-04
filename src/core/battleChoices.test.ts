@@ -1,6 +1,13 @@
 import { describe, expect, it } from 'vitest'
-import { allowancesWhile, battleChoiceActive, battleChoices, battleChoiceSheet, type StatedAllowance } from './battleChoices'
-import type { CombatRule, CombatRuleEffect } from './combatRules'
+import {
+  allowancesWhile,
+  battleChoiceActive,
+  battleChoices,
+  battleChoiceSheet,
+  savedBattleChoice,
+  type StatedAllowance,
+} from './battleChoices'
+import type { CombatRule, CombatRuleChoice, CombatRuleEffect } from './combatRules'
 import { datasheetFixture } from './datasheet.fixtures'
 
 const rule = (description: string, extra: Partial<CombatRule> = {}): CombatRule => ({
@@ -277,27 +284,66 @@ describe('a rule that holds only while its condition is met', () => {
     })
   })
 
-  it('keeps one switch for the whole army when the rule is the Detachment’s', () =>
-    expect(battleChoices([{ ...guidance, scope: 'detachment' }])[0]!.armyWide).toBe(true))
-
-  const read = (label: string): CombatRule => ({
+  const strength = attack({ characteristic: { kind: 'strength', add: 1 } })
+  const read = (label: string, fields: Partial<CombatRuleChoice> = {}, effects: CombatRuleEffect[] = [strength]): CombatRule => ({
     ...guidance,
     reading: {
-      compiled: { choices: [{ label, effects: [attack({ characteristic: { kind: 'strength', add: 1 } })] }], defaultChoice: 0 },
+      compiled: { choices: [{ label, effects, ...fields }], defaultChoice: 0 },
       legacy: [],
       legacyDefault: 0,
       roles: ['attacker'],
     },
   })
 
+  it('switches a Detachment rule for each unit when its condition is the unit’s own', () =>
+    expect(battleChoices([{ ...guidance, scope: 'detachment' }])[0]!.armyWide).toBe(false))
+
+  it('keeps one switch for the whole army when a Detachment rule states nothing about the unit', () =>
+    expect(battleChoices([{ ...read('Condition the rule states'), scope: 'detachment' }])[0]!.armyWide).toBe(true))
+
+  it('counts any saved pick for a switch as on, whatever the label it was saved under', () => {
+    const choice = battleChoices([read('Condition the rule states')])[0]!
+    expect(savedBattleChoice(choice, ['For VEHICLE models'])).toEqual(['Active'])
+  })
+
+  it('leaves out an effect the datasheet cannot hold to its targets or models', () => {
+    const effects = [
+      strength,
+      attack({ characteristic: { kind: 'armour-penetration', add: -1 }, excludedTargetKeywords: ['Vehicle'] }),
+      attack({ characteristic: { kind: 'attacks', add: 1 }, modelKeywords: ['Leader'] }),
+    ]
+    const choice = battleChoices([read('Remained stationary', {}, effects)])[0]!
+    const shown = battleChoiceSheet(brute, [{ name: 'Guidance', effects: battleChoiceActive(choice, ['Remained stationary'])! }])
+    expect(shown.profiles[0]!.values.map(({ value }) => value)).toEqual(['2', '4+', '5', '0', '1'])
+  })
+
+  it('offers no switch for a rule the datasheet already shows in force', () =>
+    expect(
+      battleChoices([
+        {
+          ...guidance,
+          reading: {
+            compiled: null,
+            shown: { choices: [{ label: 'Active', effects: [strength] }], defaultChoice: 1 },
+            legacy: [],
+            legacyDefault: 0,
+            roles: ['attacker'],
+          },
+        },
+      ]),
+    ).toEqual([]))
+
   it('names a switch whose condition the reader keeps to itself Active', () =>
     expect(battleChoices([read('Condition the rule states')])[0]!.options[0]!.label).toBe('Active'))
 
-  it('names a switch by the conditions it states, without one the reader keeps to itself', () =>
-    expect(battleChoices([read('Condition the rule states · Remained stationary')])[0]!.options[0]!.label).toBe('Remained stationary'))
+  it('names a switch Active when part of its condition is one the reader keeps to itself', () =>
+    expect(battleChoices([read('Condition the rule states · Remained stationary')])[0]!.options[0]!.label).toBe('Active'))
 
   it('offers no switch for leading a unit, which the list’s attachments decide', () =>
     expect(battleChoices([read('While leading a unit')])).toEqual([]))
+
+  it('offers no switch for a named option that holds only while leading a unit', () =>
+    expect(battleChoices([read('Strike · While leading a unit', { option: 'Strike' })])).toEqual([]))
 
   it('offers no switch for wounds remaining, which the battle tracks', () =>
     expect(battleChoices([read('1–10 wounds remaining')])).toEqual([]))
