@@ -476,7 +476,7 @@ it.each([
   try {
     const response = await handleReferenceMcp(await signedRequest(toolRequest('check_roster', { roster: 'collectors-roster' }), scope))
     const text = ((await response.json()) as { result: { content: { text: string }[] } }).result.content[0]!.text
-    expect(text.startsWith('No roster you can read')).toBe(!read)
+    expect(text.startsWith(read ? 'Praetorium army data is temporarily unavailable.' : 'No roster you can read')).toBe(true)
   } finally {
     vi.unstubAllGlobals()
   }

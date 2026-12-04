@@ -7,9 +7,11 @@ import { isOfferedToLists, vsFirstPickOf } from '../shared/vsDataPicks'
 import { rosterProblems } from '../core/rosterLegality'
 import { freeWargear } from '../shared/combatLoadouts'
 import type { LoadedCatalogue } from '../shared/catalogueIndex'
-import { freeWargearChanges } from '../shared/rosterGradeMeasures'
+import { freeWargearChangesIn } from '../shared/rosterGradeMeasures'
 import type { LoadedRules } from '../shared/rules'
-import { uniqueBy } from '../core/collections'
+import { attachedUnit, attachmentHost } from '../core/attachedUnits'
+import { remember, uniqueBy } from '../core/collections'
+import { patchedPicks } from '../core/rosterPatch'
 import { calculateRosterPrice, savedRosterPriceInput } from '../shared/pricing'
 import { pricedDispositionNames, readableRoster } from '../shared/rosterFiles'
 import { vsDatasheetName } from '../shared/vsDataNames'
@@ -63,10 +65,25 @@ function wargearLeftOff(
   rules: LoadedRules | null,
   units: NonNullable<ReturnType<typeof calculateRosterPrice>>['units'],
 ) {
-  const fielded = {
-    catalogueId: roster.catalogueId,
-    detachmentIds: [...roster.detachmentIds],
-    picks: roster.picks.map((pick) => ({ catalogueId: roster.catalogueId, ...pick })),
+  const picks = roster.picks.map(({ embarkedIn: _transport, ...pick }) => ({ catalogueId: roster.catalogueId, ...pick }))
+  // Wargear on one unit changes only the unit it fields in, so each is fielded with just its leaders and support units,
+  // not with the whole list behind it, which keeps a summary quick.
+  const alone = new Map<number, { position: (key: number) => number; changes: ReturnType<typeof freeWargearChangesIn> } | null>()
+  const freeWargearChanges = (
+    unit: (typeof units)[number],
+    choice: (typeof unit.choices)[number],
+    option: (typeof choice.options)[number],
+  ) => {
+    const host = attachmentHost(picks, unit.key)
+    const group = remember(alone, host, () => {
+      const members = [host, ...attachedUnit(picks, host)].toSorted((left, right) => left - right)
+      const others = [...picks.keys()].filter((at) => !members.includes(at)).map((at) => at + 1)
+      const kept = patchedPicks(picks, { remove: others })
+      if ('refused' in kept) return null
+      const fielded = { catalogueId: roster.catalogueId, detachmentIds: [...roster.detachmentIds], picks: kept.picks }
+      return { position: (key: number) => members.indexOf(key), changes: freeWargearChangesIn(loaded, rules, fielded) }
+    })
+    return group ? group.changes({ ...unit, key: group.position(unit.key) }, choice, option) : []
   }
   const leftOff = units.flatMap((unit) => {
     // Options can share a limit on one item, as a Legionaries unit's champion and legionaries do on its one Chaos Icon,
@@ -79,7 +96,7 @@ function wargearLeftOff(
       unit: vsDatasheetName(loaded, roster.catalogueId, unit.entryId, rules?.importNames?.datasheetNames) ?? unit.name,
       entry: unit.key + 1,
       wargear: option.name,
-      changes: freeWargearChanges(loaded, rules, fielded, unit, choice, option),
+      changes: freeWargearChanges(unit, choice, option),
     }))
   })
   return {

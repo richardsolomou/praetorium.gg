@@ -4,6 +4,7 @@ import { idSchema, rosterPickSchema } from '../core/commands'
 import { patchedPicks } from '../core/rosterPatch'
 import { toolError } from './agentTools'
 import { app } from './app'
+import { configuredOrigin, loopback } from './origins'
 
 /**
  * Who may read their own private rosters by id: the signed-in player when their grant includes reading their
@@ -52,10 +53,22 @@ const NOT_FOUND =
 
 const ROSTER_PATH = /^\/rosters\/([^/]+)(?:\/edit)?\/?$/
 
-/** The roster id a link or bare id names, or null for a link that names no roster. */
+/** Praetorium's own addresses: the site, its previews, this deployment's `APP_URL`, and a local server. */
+function isPraetoriumHost(hostname: string) {
+  const configured = configuredOrigin()
+  return (
+    hostname === 'praetorium.gg' ||
+    hostname.endsWith('.praetorium.gg') ||
+    loopback(hostname) ||
+    (configured !== undefined && hostname === new URL(configured).hostname)
+  )
+}
+
+/** The roster id a link or bare id names, or null for a link that names no Praetorium roster. */
 function rosterIdOf(reference: string) {
   if (!/^https?:\/\//i.test(reference)) return reference
-  const path = URL.parse(reference)?.pathname.match(ROSTER_PATH)?.[1]
+  const link = URL.parse(reference)
+  const path = link && isPraetoriumHost(link.hostname) ? link.pathname.match(ROSTER_PATH)?.[1] : undefined
   if (!path) return null
   try {
     return decodeURIComponent(path)
@@ -64,9 +77,12 @@ function rosterIdOf(reference: string) {
   }
 }
 
+// Ids are printable; a control character, which Postgres text can't hold, names no roster.
+const isRosterId = (id: string) => idSchema.safeParse(id).success && !/\p{Cc}/u.test(id)
+
 /** A saved roster anyone with its id may read, or the reader's own; null for any other id, so both answer alike. */
 async function savedRoster(id: string, reader: PrivateRosterReader) {
-  if (!idSchema.safeParse(id).success) return null
+  if (!isRosterId(id)) return null
   const { rosterService, sealedEventService } = app().service
   const shared = await rosterService.rosterAccess(id, null)
   if (shared) return shared.roster
@@ -84,7 +100,9 @@ export async function rosterFromSource(
   if (typeof roster === 'string') {
     const id = rosterIdOf(roster)
     if (id === null)
-      return { refusal: toolError('validation', 'This link is not a roster link; use one like https://praetorium.gg/rosters/<id>.') }
+      return {
+        refusal: toolError('validation', 'This link is not a Praetorium roster link; use one like https://praetorium.gg/rosters/<id>.'),
+      }
     const saved = await savedRoster(id, reader)
     if (!saved) return { refusal: toolError('not_found', NOT_FOUND) }
     const read = saveRosterSchema.safeParse(saved)

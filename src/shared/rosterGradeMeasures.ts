@@ -221,32 +221,36 @@ type PricedUnit = NonNullable<ReturnType<typeof calculateRosterPrice>>['units'][
 
 /**
  * What taking one free wargear option (`freeWargear`) on a pick would change on the unit the pick fields in, from that
- * unit fielded again with it taken; `measured` is that unit as the list fields it, when already at hand. Every pick
- * carries its catalogue.
+ * unit fielded again with it taken. Each unit is fielded as the list has it once, unless `measured` gives it already.
+ * Every pick carries its catalogue.
  */
-export function freeWargearChanges(
-  loaded: LoadedCatalogue,
-  rules: LoadedRules | null,
-  roster: FieldedRoster,
-  unit: PricedUnit,
-  choice: PricedUnit['choices'][number],
-  option: PricedUnit['choices'][number]['options'][number],
-  measured?: CombatantSnapshot,
-): CharacteristicChange[] {
+export function freeWargearChangesIn(loaded: LoadedCatalogue, rules: LoadedRules | null, roster: FieldedRoster) {
   const project = fielding(loaded, rules, roster)
-  const host = attachmentHost(roster.picks, unit.key)
-  let before = measured
-  if (!before) {
-    const fielded = project(roster.picks, host)
-    if (!fielded) return []
-    before = defaultSnapshot(fielded)
+  // Built on first use, so a list leaving no free wargear off fields nothing again.
+  let listed: { prepared: ReturnType<typeof rosterDatasheetSelections>; cache: ReturnType<typeof rosterProjectionCache> } | undefined
+  const fielded = new Map<number, CombatantSnapshot | null>()
+  const asListed = (host: number) =>
+    remember(fielded, host, () => {
+      listed ??= { prepared: rosterDatasheetSelections(loaded, roster), cache: rosterProjectionCache() }
+      const projection = project(roster.picks, host, listed.prepared, listed.cache)
+      return projection && defaultSnapshot(projection)
+    })
+  return (
+    unit: PricedUnit,
+    choice: PricedUnit['choices'][number],
+    option: PricedUnit['choices'][number]['options'][number],
+    measured?: CombatantSnapshot,
+  ): CharacteristicChange[] => {
+    const host = attachmentHost(roster.picks, unit.key)
+    const before = measured ?? asListed(host)
+    if (!before) return []
+    const taken = withFreeWargear(loaded, roster.catalogueId, roster.picks[unit.key]!, unit.size.models, choice, option)
+    const projected = project(
+      roster.picks.map((pick, at) => (at === unit.key ? { ...pick, ...taken } : pick)),
+      host,
+    )
+    return projected ? characteristicChanges(before, defaultSnapshot(projected)) : []
   }
-  const taken = withFreeWargear(loaded, roster.catalogueId, roster.picks[unit.key]!, unit.size.models, choice, option)
-  const projected = project(
-    roster.picks.map((pick, at) => (at === unit.key ? { ...pick, ...taken } : pick)),
-    host,
-  )
-  return projected ? characteristicChanges(before, defaultSnapshot(projected)) : []
 }
 
 /** Every model's characteristic, summed over the unit and everything attached to it. */
@@ -353,6 +357,7 @@ export async function measureRosterUnits({
   const fielded = { catalogueId: data.catalogueId, detachmentIds: data.detachmentIds, picks }
   const project = fielding(loaded, rules, fielded)
   const vsDefinitions = vsDefinitionsOf(loaded)
+  const freeWargearChanges = freeWargearChangesIn(loaded, rules, fielded)
   // What each free option a member leaves off would change, from the unit fielded again with it taken.
   const leftOutBy = (pickIndex: number, measured: CombatantSnapshot): WargearLeftOut[] => {
     const unit = priced.get(pickIndex)
@@ -362,7 +367,7 @@ export async function measureRosterUnits({
     return unit.choices.flatMap((choice) =>
       choice.options.flatMap((option) => {
         if (!open.has(option)) return []
-        const changes = freeWargearChanges(loaded, rules, fielded, unit, choice, option, measured)
+        const changes = freeWargearChanges(unit, choice, option, measured)
         return changes.length ? [{ wargear: option.name, changes: changes.map(({ change }) => change) }] : []
       }),
     )
