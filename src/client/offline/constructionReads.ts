@@ -1,6 +1,12 @@
 import type * as server from '../../server/functions'
-import { priceSchema, datasheetSchema, combatLoadoutSchema, reminderAbilitiesSchema } from '../../contracts/schemas'
-import { datasheetReminderAbilities } from '../../shared/reminderAbilities'
+import {
+  priceSchema,
+  datasheetSchema,
+  combatLoadoutSchema,
+  detachmentRuleSubjectsSchema,
+  reminderAbilitiesSchema,
+} from '../../contracts/schemas'
+import { datasheetReminderAbilities, listDetachmentRuleSubjects } from '../../shared/reminderAbilities'
 import { calculateRosterPrice } from '../../shared/pricing'
 import { pickerUnitsFor, booksOffering } from '../../shared/pickerUnits'
 import { rosterDatasheetContext } from '../../shared/rosterDatasheetContext'
@@ -43,6 +49,9 @@ export const constructionReads = {
     combatLoadoutSpace(catalogue, combatLoadoutSchema.parse(data)),
   reminderAbilities: ({ catalogue, rules }: Construction, data: Data<typeof server.reminderAbilities>) =>
     datasheetReminderAbilities(catalogue, rules, reminderAbilitiesSchema.parse(data)),
+  // A download's own construction data answers, whatever reference detail it saved, so an older download lists every rule.
+  detachmentRuleSubjects: ({ catalogue, rules }: Construction, data: Data<typeof server.detachmentRuleSubjects>) =>
+    listDetachmentRuleSubjects(catalogue, rules, detachmentRuleSubjectsSchema.parse(data)),
   unitBattleDetails: ({ catalogue }: Construction, data: Data<typeof server.unitBattleDetails>) =>
     unitBattleDetailsIn(catalogue, data.catalogueId, data.entryIds),
   detachmentRules: ({ catalogue, rules }: Construction, data: Data<typeof server.detachmentRules>) => {
@@ -123,6 +132,7 @@ type ServerAnswers = {
   combatantDatasheets: Awaited<ReturnType<typeof server.combatantDatasheets>>
   combatLoadouts: Awaited<ReturnType<typeof server.combatLoadouts>>
   reminderAbilities: Awaited<ReturnType<typeof server.reminderAbilities>>
+  detachmentRuleSubjects: Awaited<ReturnType<typeof server.detachmentRuleSubjects>>
   unitBattleDetails: Awaited<ReturnType<typeof server.unitBattleDetails>>
   detachmentRules: Awaited<ReturnType<typeof server.detachmentRules>>
   exportRoster: Awaited<ReturnType<typeof server.exportRoster>>

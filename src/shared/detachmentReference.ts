@@ -137,3 +137,7 @@ function upgradeDescription(catalogue: string | null, card: string | null) {
 }
 
 const vsDataIdOf = (vsDataId: string | undefined): { vsDataId?: string } => (vsDataId ? { vsDataId } : {})
+
+/** Red-first stub: replaced by the implementation. */
+export const printedDetachmentRules = (loaded: LoadedCatalogue, rules: LoadedRules, catalogueId: string, detachmentSlug: string) =>
+  detachmentReference(loaded, rules, catalogueId, detachmentSlug)?.rules ?? []

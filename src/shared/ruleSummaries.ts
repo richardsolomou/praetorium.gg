@@ -78,3 +78,10 @@ export function abilityKeysNamed(name: string): string[] {
     : []
   return [...new Set([slug, plain, ...unqualified])].flatMap((key) => [`weapon-ability:${key}`, `core-ability:${key}`, `core-rule:${key}`])
 }
+
+/** Red-first stub: replaced by the implementation. */
+export const idFirstSummary = (
+  _rule: { text: string; vsDataId?: string },
+  _byId: (id: string) => RuleSummary | null | undefined,
+  owned: () => RuleSummary | null | undefined,
+): RuleSummary | null | undefined => owned()

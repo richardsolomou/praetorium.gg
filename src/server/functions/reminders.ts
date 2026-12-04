@@ -1,6 +1,11 @@
 import { createServerFn } from '@tanstack/react-start'
-import { reminderAbilitiesSchema, removeAbilityReminderSchema, setAbilityReminderSchema } from '../../contracts/schemas'
-import { datasheetReminderAbilities } from '../../shared/reminderAbilities'
+import {
+  detachmentRuleSubjectsSchema,
+  reminderAbilitiesSchema,
+  removeAbilityReminderSchema,
+  setAbilityReminderSchema,
+} from '../../contracts/schemas'
+import { datasheetReminderAbilities, listDetachmentRuleSubjects } from '../../shared/reminderAbilities'
 import { app } from '../app'
 import { forSignedIn } from '../playerSession'
 import { productActions, signedInAction } from '../productActions'
@@ -26,5 +31,15 @@ export const reminderAbilities = createServerFn({ method: 'POST' })
     mutationRpc(async () => {
       const loaded = await app().catalogueFor(data.catalogueId)
       return loaded ? datasheetReminderAbilities(loaded, await app().rulesFor(data.catalogueId), data) : []
+    }),
+  )
+
+/** The rules of a list's Detachments as alerts read them, from the resolver fielding uses, so a device answers alike. */
+export const detachmentRuleSubjects = createServerFn({ method: 'POST' })
+  .validator(detachmentRuleSubjectsSchema)
+  .handler(({ data }) =>
+    mutationRpc(async () => {
+      const loaded = await app().catalogueFor(data.catalogueId)
+      return loaded ? listDetachmentRuleSubjects(loaded, await app().rulesFor(data.catalogueId), data) : []
     }),
   )

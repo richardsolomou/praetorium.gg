@@ -88,6 +88,7 @@ export const combatantDatasheets = async (args: Parameters<typeof readCombatants
 export const combatLoadouts = read('combatLoadouts', (args) => server.combatLoadouts(args))
 export const unitBattleDetails = read('unitBattleDetails', (args) => server.unitBattleDetails(args))
 export const reminderAbilities = read('reminderAbilities', (args) => server.reminderAbilities(args))
+export const detachmentRuleSubjects = read('detachmentRuleSubjects', (args) => server.detachmentRuleSubjects(args))
 export const detachmentRules = read('detachmentRules', (args) => server.detachmentRules(args))
 export const exportRoster = read('exportRoster', (args) => server.exportRoster(args))
 export const importRoster = async (args: Parameters<typeof server.importRoster>[0]) => {
