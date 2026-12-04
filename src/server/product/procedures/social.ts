@@ -12,6 +12,7 @@ import { PROFILE_NAME_MAX_LENGTH } from '../../../core/profileName'
 import { SenderError, t, type Context, type RowOf, procedure, readProcedure } from '../runtime'
 import type * as schema from '../../../db/schema'
 import {
+  dropBattleSummaries,
   signalBattle,
   acceptFriendInviteIn,
   acceptFriendIn,
@@ -249,6 +250,7 @@ export const claimGuestSeat = procedure(
 /** Puts an account on a guest seat for good: the log keeps the seat, which every read names as the account. */
 export async function claimSeat(ctx: Context, seat: RowOf<typeof schema.battleUsers>, userId: string, seats: readonly { id: string }[]) {
   await ctx.db.battleUsers.key.delete(seat.key)
+  await dropBattleSummaries(ctx, seat.battleId, seat.userId)
   await ctx.db.battleUsers.insert({
     ...seat,
     key: JSON.stringify([seat.battleId, userId]),

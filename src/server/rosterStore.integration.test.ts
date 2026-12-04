@@ -77,7 +77,7 @@ describe.skipIf(!process.env.DATABASE_URL)('roster store', () => {
     expect(await store.roster(id)).toBeUndefined()
   })
 
-  it('deletes the army summary of a deleted roster and keeps a racing write from bringing it back', async () => {
+  it('deletes the army summary of a roster made private or deleted, and keeps a racing write from bringing it back', async () => {
     const store = new ProductOperator(fresh.database)
     const id = randomUUID()
     const userId = randomUUID()
@@ -111,8 +111,12 @@ describe.skipIf(!process.env.DATABASE_URL)('roster store', () => {
       fielded: [],
     }
     await store.storeArmySummaries([row])
+    await store.setRosterVisibility(id, userId, 'private', now + 1)
+    expect(await store.armySummaries([{ key: id, userId }])).toEqual([])
+    await store.setRosterVisibility(id, userId, 'public', now + 2)
+    await store.storeArmySummaries([{ ...row, revision: now + 2 }])
     await store.deleteRoster(id, userId)
-    await store.storeArmySummaries([row])
+    await store.storeArmySummaries([{ ...row, revision: now + 2 }])
     expect(await store.armySummaries([{ key: id, userId }])).toEqual([])
   })
 

@@ -24,6 +24,7 @@ import {
 } from '../../../db/schema'
 import { SenderError, t, type Context, type RowOf, procedure, readProcedure } from '../runtime'
 import {
+  dropBattleSummaries,
   signalBattle,
   acceptedFriendIds,
   battleInviteIn,
@@ -640,6 +641,8 @@ export async function practiceChanged(ctx: Context, userId: string) {
   for (const seat of await ctx.db.battleUsers.userId.filter(userId)) {
     // Whether the table plays a seat is in each digest.
     resummarize(ctx, seat.battleId)
+    // A battle with a practice opponent seated is nobody else's to watch.
+    await dropBattleSummaries(ctx, seat.battleId)
     for (const other of await ctx.db.battleUsers.battleId.filter(seat.battleId)) await recheckAchievements(ctx, other.userId, true)
   }
 }

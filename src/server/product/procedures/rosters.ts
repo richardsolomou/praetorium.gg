@@ -200,6 +200,7 @@ export async function updateOwnedRoster(
   if (!current) return false
   const next = { ...current, ...patch, updatedAt: nextVersion(current, now) }
   await ctx.db.rosters.id.update(next)
+  if (next.visibility !== 'public') await ctx.db.armySummaries.key.delete(id)
   await touchProduct(ctx, userId, 'rosters')
   if (current.visibility !== 'private' || next.visibility !== 'private') await touchPublic(ctx, 'rosters')
   return true
@@ -257,6 +258,7 @@ export async function saveRosterIn(tx: Context, input: ReturnType<typeof parseRo
   }
   if (current) {
     await tx.db.rosters.id.update({ ...current, ...fields })
+    if (input.visibility !== 'public') await tx.db.armySummaries.key.delete(input.id)
     await touchProduct(tx, input.userId, 'rosters', 'onboarding')
     await touchBorrowers(tx, input.id)
     if (current.visibility !== 'private' || input.visibility !== 'private') await touchPublic(tx, 'rosters')
