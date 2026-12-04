@@ -15,9 +15,9 @@ const PLAYERS_PER_PAGE = 100
  * Tells each player a notice can reach which of their active lists the current army data repriced.
  *
  * A data update arrives with a new server as often as with a sync, so the totals it is compared with are
- * stored rather than held: each run records the totals this revision gives, and a run on a later revision
- * compares with them. Replacing the record and reading the old one is one transaction, so a restart or
- * a second run on the same revision finds nothing left to say.
+ * stored rather than held: each run records the totals each list's prices revision gives, and a run on a
+ * later revision compares with them. Replacing the record and reading the old one is one transaction, so
+ * a restart or a second run on the same revision finds nothing left to say.
  */
 export async function noticeRosterPointsChanges(
   repository: Pick<ProductRepository, 'pushRosters' | 'replaceRosterPointsMarks'>,
@@ -26,20 +26,26 @@ export async function noticeRosterPointsChanges(
   const factionIndex = await app().factionIndexFor()
   const revision = factionIndex?.revision
   if (!revision) return
-  // A list on an earlier released rules version keeps its points, and pricing it would load that version for nobody; a
-  // preview still changes, so its lists are priced as the current version's are.
+  // A list on an earlier released rules version is priced only once its version's prices revision moved past its mark,
+  // as a correction moves it, since pricing it loads that version; a preview still changes, so its lists are priced as
+  // the current version's are. Without a prices revision an earlier version's lists are left unpriced.
   const earlier = onEarlierRulesVersion(factionIndex.factions)
   let after: string | null = ''
   while (after !== null) {
     const page = await repository.pushRosters(after, PLAYERS_PER_PAGE)
-    const rosters = page.rosters
-      .map((row) => ({ ...rosterFromRow(row), userId: row.userId }))
-      .filter((roster) => !earlier(roster.catalogueId))
-    const assessments = await cachedRosterAssessmentsFor(rosters)
-    const priced = rosters.flatMap((roster, index) => {
+    const marked = new Map(page.marks.map((mark) => [mark.rosterId, mark.revision]))
+    const lists = page.rosters.flatMap((row) => {
+      const roster = { ...rosterFromRow(row), userId: row.userId }
+      const prices = app().pricesRevision(roster.catalogueId)
+      if (earlier(roster.catalogueId) && (prices === null || marked.get(roster.id) === prices)) return []
+      return [{ roster, revision: prices ?? revision }]
+    })
+    const assessments = await cachedRosterAssessmentsFor(lists.map(({ roster }) => roster))
+    const priced = lists.flatMap(({ roster, revision: pricedAt }, index) => {
       const { points } = assessments[index]!
       if (points === null) return []
-      return [{ rosterId: roster.id, userId: roster.userId, updatedAt: roster.updatedAt, points, name: roster.name || 'Unnamed roster' }]
+      const { id: rosterId, userId, updatedAt, name } = roster
+      return [{ rosterId, userId, revision: pricedAt, updatedAt, points, name: name || 'Unnamed roster' }]
     })
     const previous = []
     for (const part of chunks(priced, ROSTER_POINTS_MARKS_MAX))
@@ -50,7 +56,7 @@ export async function noticeRosterPointsChanges(
         )),
       )
     notifier.notify(
-      [...rosterPointsChanges(previous, priced, revision)].map(([userId, changed]): Notice => ({
+      [...rosterPointsChanges(previous, priced)].map(([userId, changed]): Notice => ({
         kind: 'roster-points-changed',
         // No player caused it, so no recipient is left out as its sender.
         actorId: '',

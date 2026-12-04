@@ -8,6 +8,8 @@ import {
   type CatalogueOverlay,
   CATALOGUE_COMPOSITION_FILE,
   catalogueCompositionSchema,
+  PRICES_FILE,
+  pricesRevisionOf,
   readCatalogueComposition,
 } from '../../src/server/catalogueComposition'
 import { isSnapshotSourceName, type CatalogueSourceConfig, type SnapshotSourceName } from '../../src/server/catalogueSources'
@@ -128,6 +130,11 @@ export async function composeCatalogue(
       })
     }
     fs.writeFileSync(path.join(directory, 'revision.json'), `${JSON.stringify(rootRevisions, null, 2)}\n`)
+    const prices = composition.editions.map((entry) => [
+      entry.edition.id,
+      pricesRevisionOf(directory, entry, editionRevisionsById[entry.edition.id]!),
+    ])
+    fs.writeFileSync(path.join(directory, PRICES_FILE), `${JSON.stringify(Object.fromEntries(prices), null, 2)}\n`)
     fs.writeFileSync(
       path.join(directory, CATALOGUE_COMPOSITION_FILE),
       `${JSON.stringify({ ...composition, baseSources: sources }, null, 2)}\n`,

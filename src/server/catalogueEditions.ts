@@ -4,7 +4,8 @@ import { hash } from 'node:crypto'
 import { catalogueEditionId, editionCatalogueId, editionLabel, rulesVersionLabel } from '../core/catalogueEdition'
 import { loadCatalogue, loadCatalogueSteps } from './catalogueIndex'
 import { type LoadedCatalogue } from '../shared/catalogueIndex'
-import { editionDirectory, readCatalogueComposition } from './catalogueComposition'
+import { editionDirectory, readCatalogueComposition, readPricesRevisions } from './catalogueComposition'
+import { pricingCatalogueId } from '../core/armySummaries'
 import { loadRules, loadRulesSteps } from './rules'
 import { type LoadedRules } from '../shared/rules'
 import { factionsFor } from '../shared/factionReferences'
@@ -67,6 +68,7 @@ export function catalogueEditionLoaders(
   const packagedCanonical = (key: string) => loadEditionCanonicalCatalogue(directory, key)
   let factions: ReturnType<typeof factionsFor> | null | undefined
   const loading = new Map<string, Stepwise<EditionContext>>()
+  let prices: Record<string, string> | null | undefined
   const configured = (editionId: string | null) => composition?.editions.find(({ edition }) => edition.id === editionId)
   function* editionSteps(configuration: NonNullable<ReturnType<typeof configured>>): Steps<EditionContext> {
     const editionId = configuration.edition.id
@@ -376,6 +378,16 @@ export function catalogueEditionLoaders(
     loadsOnDemand: (catalogueId: string) => {
       const configuration = configured(catalogueEditionId(resolve(catalogueId)))
       return Boolean(configuration && !configuration.edition.default)
+    },
+    /**
+     * The prices revision of the rules version a list on `catalogueId` prices on, after any fold, read from the snapshot
+     * without loading that version: it changes only with what that version prices from. Null for a version this
+     * snapshot names no prices revision for.
+     */
+    pricesRevision: (catalogueId: string) => {
+      prices ??= readPricesRevisions(directory)
+      const editionId = catalogueEditionId(pricingCatalogueId(catalogueId)) ?? composition?.editions.find((entry) => entry.base)?.edition.id
+      return (editionId && prices?.[editionId]) || null
     },
     battleFactions: () => {
       const advertised = allFactions()?.factions ?? []

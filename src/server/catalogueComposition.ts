@@ -1,3 +1,4 @@
+import { hash } from 'node:crypto'
 import fs from 'node:fs'
 import path from 'node:path'
 import { z } from 'zod'
@@ -75,6 +76,33 @@ export const catalogueCompositionSchema = z
 export type CatalogueComposition = z.infer<typeof catalogueCompositionSchema>
 export type CatalogueOverlay = CatalogueComposition['overlays'][number]
 export const CATALOGUE_COMPOSITION_FILE = 'composition.json'
+/**
+ * Each rules version's prices revision by its ID: a hash of only what it prices from, so it moves with a correction to
+ * that version and with nothing else. A snapshot written before the file has none.
+ */
+export const PRICES_FILE = 'prices.json'
+
+/**
+ * What a rules version prices from: its definitions and points pins, and its own VS Data release files or those of the
+ * release it reads under `summaries`, in the snapshot's root `directory`, where every version's release lives.
+ */
+export function pricesRevisionOf(directory: string, entry: CatalogueComposition['editions'][number], revisions: Record<string, string>) {
+  const releases = [...new Set([entry.edition.id, entry.summaries ?? entry.edition.id])].flatMap((name) => [
+    `${name}.json`,
+    `${name}.construction.json`,
+  ])
+  const files = releases.map((file) => {
+    const target = path.join(directory, 'summaries', file)
+    return [file, fs.existsSync(target) ? hash('sha256', fs.readFileSync(target)) : null]
+  })
+  return hash('sha256', JSON.stringify({ definitions: revisions.definitions ?? null, points: revisions.points ?? null, files }))
+}
+
+export function readPricesRevisions(directory: string): Record<string, string> | null {
+  const file = path.join(directory, PRICES_FILE)
+  if (!fs.existsSync(file)) return null
+  return z.record(z.string().min(1).max(80), z.string().regex(/^[a-f0-9]{64}$/)).parse(JSON.parse(fs.readFileSync(file, 'utf8')))
+}
 
 export function readCatalogueComposition(directory: string): CatalogueComposition | null {
   const file = path.join(directory, CATALOGUE_COMPOSITION_FILE)

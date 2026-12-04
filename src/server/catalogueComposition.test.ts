@@ -1,6 +1,9 @@
+import fs from 'node:fs'
+import os from 'node:os'
+import path from 'node:path'
 import { expect, it } from 'vitest'
 import { catalogueSources } from './catalogueSources'
-import { catalogueCompositionSchema, validateEditionContinuity } from './catalogueComposition'
+import { catalogueCompositionSchema, pricesRevisionOf, validateEditionContinuity } from './catalogueComposition'
 
 const edition = {
   id: 'custodes-codex',
@@ -235,4 +238,31 @@ it('keeps a historical snapshot independent of current source pins', () => {
   const next = structuredClone(previous)
   next.baseSources!.points.revision = 'a'.repeat(40)
   expect(() => validateEditionContinuity(previous, next)).not.toThrow()
+})
+
+/** A snapshot root holding two rules versions' VS Data releases, and the revisions an older one was built from. */
+function pricedSnapshot() {
+  const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'prices-revision-'))
+  fs.mkdirSync(path.join(directory, 'summaries'))
+  const release = (name: string, points: number) =>
+    fs.writeFileSync(path.join(directory, 'summaries', `${name}.construction.json`), JSON.stringify({ points }))
+  release('custodes-codex', 100)
+  release('mfm-1-6', 200)
+  const revisions = { definitions: 'd', points: 'p', datacards: 'c', icons: 'i', translations: 't', summaries: 's' }
+  return { directory, release, revisions, entry: composition().editions[0]! }
+}
+
+it("moves a rules version's prices revision with a correction to its own release", () => {
+  const { directory, release, revisions, entry } = pricedSnapshot()
+  const before = pricesRevisionOf(directory, entry, revisions)
+  release('custodes-codex', 110)
+  expect(pricesRevisionOf(directory, entry, revisions)).not.toBe(before)
+})
+
+it("keeps a rules version's prices revision through an icons, translations or other version's release", () => {
+  const { directory, release, revisions, entry } = pricedSnapshot()
+  const before = pricesRevisionOf(directory, entry, revisions)
+  release('mfm-1-6', 210)
+  const after = { ...revisions, icons: 'i2', translations: 't2', datacards: 'c2', summaries: 's2' }
+  expect(pricesRevisionOf(directory, entry, after)).toBe(before)
 })

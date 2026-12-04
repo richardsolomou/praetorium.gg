@@ -15,6 +15,7 @@ const reads = vi.hoisted(() => ({
   factionIndexFor: vi.fn(),
   catalogueFor: vi.fn(),
   rulesFor: vi.fn(),
+  pricesRevision: () => 'prices',
   repository: { armySummaries: vi.fn(), storeArmySummaries: vi.fn() },
 }))
 
@@ -138,7 +139,7 @@ it('serves neither a stored summary nor a held assessment priced from other inpu
       key: before.id,
       userId: 'owner',
       battleId: null,
-      fingerprint: pricingFingerprint(before),
+      fingerprint: pricingFingerprint(before, 'prices'),
       catalogueId: 'old~cat',
       points: 5,
       problem: null,
