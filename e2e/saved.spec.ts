@@ -207,6 +207,16 @@ test('a filed roster stays under All with its folder named, and its folder keeps
   await expect(page.locator('[data-roster="Dynasty 2k"]')).toBeVisible()
   await expect(folderLabel).toHaveCount(0)
   await expect(page.getByPlaceholder('Search your rosters…')).toHaveValue('Dynasty')
+
+  // With every roster deleted, the folders stay in reach.
+  await page.getByPlaceholder('Search your rosters…').fill('')
+  await strip.getByRole('link', { name: /^All,/ }).click()
+  for (const name of ['Dynasty 2k', 'Another list']) {
+    await chooseLibraryAction(page, name, 'Delete')
+    await page.getByRole('button', { name: 'Delete roster' }).click()
+    await expect(page.locator(`[data-roster="${name}"]`)).toHaveCount(0)
+  }
+  await expect(strip.getByRole('link', { name: 'Folder GT, 0 rosters', exact: true })).toBeVisible()
 })
 
 test('a roster variant is numbered and grouped under its base without renaming', async ({ browser, page }) => {
