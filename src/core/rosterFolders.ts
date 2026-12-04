@@ -132,9 +132,13 @@ function fileRosters(current: RosterFolders, rosterIds: readonly string[], folde
 
 const rosterIds = z.array(id).min(1).max(100)
 
+/** What the library's address calls the lists in no folder, so no new folder may take it as its id. */
+export const UNFILED_FOLDER_SCOPE = 'unfiled'
+const newFolderId = id.refine((value) => value !== UNFILED_FOLDER_SCOPE, 'that id names the lists in no folder')
+
 /** One change a player makes to their folders, saved on its own so it applies to whatever the server holds by then. */
 export const rosterFolderChangeSchema = z.discriminatedUnion('kind', [
-  z.strictObject({ kind: z.literal('add'), id, name: folderName, parentId: id.nullable(), rosterIds: rosterIds.optional() }),
+  z.strictObject({ kind: z.literal('add'), id: newFolderId, name: folderName, parentId: id.nullable(), rosterIds: rosterIds.optional() }),
   z.strictObject({ kind: z.literal('rename'), id, name: folderName }),
   z.strictObject({ kind: z.literal('move'), id, parentId: id.nullable() }),
   z.strictObject({ kind: z.literal('remove'), id }),

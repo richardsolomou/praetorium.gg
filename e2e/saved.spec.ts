@@ -208,6 +208,22 @@ test('a filed roster stays under All with its folder named, and its folder keeps
   await expect(folderLabel).toHaveCount(0)
   await expect(page.getByPlaceholder('Search your rosters…')).toHaveValue('Dynasty')
 
+  // A roster in a folder inside GT still counts toward GT and names its own folder, and a search narrows the counts.
+  await page.getByPlaceholder('Search your rosters…').fill('')
+  await page.getByRole('button', { name: 'Actions for GT', exact: true }).click()
+  await page.getByRole('menuitem', { name: 'New folder inside…' }).click()
+  await page.getByLabel('Folder name').fill('Round 1')
+  await page.getByRole('button', { name: 'Create folder' }).click()
+  await chooseLibraryAction(page, 'Dynasty 2k', 'Move to folder…')
+  await page.getByRole('dialog').getByRole('button', { name: 'Round 1' }).click()
+  await expect(
+    strip.getByRole('list', { name: 'Inside GT' }).getByRole('link', { name: 'Folder Round 1, 1 roster', exact: true }),
+  ).toBeVisible()
+  await expect(folder).toBeVisible()
+  await expect(page.locator('[data-roster="Dynasty 2k"]').getByText('Round 1', { exact: true })).toBeVisible()
+  await page.getByPlaceholder('Search your rosters…').fill('Another')
+  await expect(strip.getByRole('link', { name: 'Folder GT, 0 rosters', exact: true })).toBeVisible()
+
   // With every roster deleted, the folders stay in reach.
   await page.getByPlaceholder('Search your rosters…').fill('')
   await strip.getByRole('link', { name: /^All,/ }).click()

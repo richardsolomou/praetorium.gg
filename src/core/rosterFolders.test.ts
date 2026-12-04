@@ -1,5 +1,12 @@
 import { expect, it } from 'vitest'
-import { applyRosterFolderChange, folderMoveTargets, rosterFoldersSchema, type RosterFolders } from './rosterFolders'
+import {
+  applyRosterFolderChange,
+  folderMoveTargets,
+  rosterFolderChangeSchema,
+  rosterFoldersSchema,
+  type RosterFolders,
+  UNFILED_FOLDER_SCOPE,
+} from './rosterFolders'
 
 const nested: RosterFolders = {
   folders: [
@@ -37,6 +44,10 @@ it('offers a folder exactly the moves a save keeps, and not the one where it alr
       expect(canMove(parentId), `${folder.id} into ${parentId}`).toBe(movedTo === parentId)
     }
   }
+})
+
+it('refuses a new folder whose id is the one the library uses for lists in no folder', () => {
+  expect(rosterFolderChangeSchema.safeParse({ kind: 'add', id: UNFILED_FOLDER_SCOPE, name: 'Unfiled', parentId: null }).success).toBe(false)
 })
 
 it('refuses a saved document whose folders loop', () => {

@@ -22,6 +22,7 @@ import {
   type RosterFolder,
   type RosterFolderChange,
   type RosterFolders,
+  UNFILED_FOLDER_SCOPE,
 } from '../../../core/rosterFolders'
 import { Dialog, DialogBody, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '../../components/Dialog'
 import { changeRosterFolders } from '../../functions'
@@ -393,8 +394,8 @@ export function FolderMenu({ folder, actions }: { folder: RosterFolder; actions:
   )
 }
 
-/** The `folder` search value for the lists in no folder. */
-export const UNFILED = 'unfiled'
+/** The `folder` search value for the lists in no folder, which no folder can take as its id. */
+export const UNFILED = UNFILED_FOLDER_SCOPE
 
 /** Where the library is: every list, one folder with everything inside it, or the lists in no folder. */
 export type FolderScope = { kind: 'all' } | { kind: 'unfiled' } | { kind: 'folder'; folder: RosterFolder }
