@@ -81,7 +81,7 @@ import {
   vsHeldAbilities,
   vsLinkedAbilities,
 } from '../core/vsDataRoster'
-import { vsAbilityId, vsBearerLineId } from '../core/vsDataBuild'
+import { vsAbilityId, vsBearerLineId, type VsBuiltUnit } from '../core/vsDataBuild'
 import { bearerOnlyIn } from '../core/combatReading'
 import { plainQuotes } from '../core/text'
 import { compositionLines } from './vsDataUnitLines'
@@ -197,6 +197,8 @@ type DatasheetContext = {
   vsAtSelection?: Readonly<Record<number, VsRosterUnit>>
   /** The roster those picks stand in, whose faction, Detachments and Warlord decide the keywords each takes. */
   vsRoster?: VsRoster
+  /** Each pick as its roster builds it (`rosterDatasheetSelections`): a VS pick's carriers, as VS Data fields them. */
+  unitSelections?: readonly { selectionIndex?: number; vs?: VsBuiltUnit }[]
   /**
    * A sheet the simulator fields, which leaves off the changes VS Data's shown readings make that it applies from the
    * same rules' combat readings (`vsShownChanges`), so a profile printing them would count them twice: every weapon

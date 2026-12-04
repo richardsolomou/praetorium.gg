@@ -18,6 +18,11 @@ export type VsBuiltUnit = {
   wargear: { name: string; count: number }[]
   /** The earlier rules version whose VS Data the unit is read in, where its list's own no longer holds the pick. */
   rulesVersion?: string
+  /**
+   * The pick takes a choice the options map files under no catalogue option (`vsShellUnmapped`), so its catalogue tree
+   * doesn't hold its loadout and its datasheet counts weapons from `carriers` (`vsCarriedWeapons`).
+   */
+  offTree?: true
 }
 
 type Line = { model: string; models: number; each: Map<string, number>; extra: Map<string, number> }

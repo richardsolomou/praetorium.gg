@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import { abilityNamesIn, datasheetIn, datasheetSearchFieldsIn, datasheetViewsIn, unitBattleDetailsIn, woundsOf } from '../shared/catalogue'
 import { ability, bookOf, card, categories, shelfOf, withCards } from './catalogue.fixtures'
+import type { SelectionEntry } from '../core/catalogue'
+import type { Selection } from '../core/evaluate'
 
 describe('a datasheet', () => {
   it('reads the printed transport rule for a battle snapshot', () => {
@@ -586,6 +588,117 @@ describe('a datasheet', () => {
       unitSelectionIndex: 0,
     }
     expect(datasheetViewsIn(book, 'cat', 'captain', context).selected?.profiles.map((profile) => profile.name)).toEqual(['Blade', 'Pistol'])
+  })
+
+  describe('a VS pick whose loadout its catalogue tree does not hold', () => {
+    type Weapon = { name: string; count: number }
+    const weapon = (id: string, name: string, strength = '4', typeName = 'Ranged Weapons'): SelectionEntry => ({
+      id: `${id}-entry`,
+      name,
+      type: 'upgrade',
+      profiles: [{ id, name, typeName, characteristics: [{ name: 'S', $text: strength }] }],
+    })
+    const model = (id: string, name: string, wargear: SelectionEntry[]): SelectionEntry => ({
+      id,
+      name,
+      type: 'model',
+      selectionEntries: wargear,
+    })
+    // The tree stays at `tree`, as it does where the options map files none of the pick's choices; VS Data fields `carriers`.
+    const read = (unit: SelectionEntry, tree: Selection['selections'], carriers: { name: string; models: number; weapons: Weapon[] }[]) =>
+      weapons(
+        datasheetIn(bookOf({ selectionEntries: [unit] }), 'cat', unit.id, {
+          selections: [{ id: unit.id, selections: tree }],
+          unitSelectionIndex: 0,
+          unitSelections: [
+            {
+              selectionIndex: 0,
+              vs: {
+                unit: { unit: `vs-${unit.id}`, options: {} },
+                size: { min: 1, max: 1, models: 1 },
+                carriers,
+                models: [],
+                wargear: [],
+                offTree: true,
+              },
+            },
+          ],
+        }),
+      )
+    const weapons = (sheet: ReturnType<typeof datasheetIn>) =>
+      sheet?.profiles.filter((profile) => profile.type.endsWith('Weapons')).map((profile) => [profile.name, profile.count])
+
+    // Tempestus Aquilons: the options map is rejected, so the tree keeps the Tempestor's default sentry flamer.
+    const aquilons = (extra: SelectionEntry[] = []): SelectionEntry => ({
+      id: 'aquilons',
+      name: 'Tempestus Aquilons',
+      type: 'unit',
+      selectionEntries: [
+        model('tempestor', 'Tempestor', [
+          weapon('flamer', 'Sentry flamer'),
+          weapon('volley', 'Volley gun', '5'),
+          { id: 'vox-entry', name: 'Vox-caster', type: 'upgrade' },
+          ...extra,
+        ]),
+      ],
+    })
+    const flamer = [{ id: 'tempestor', count: 1, selections: [{ id: 'flamer-entry', count: 1 }] }]
+
+    it('shows the weapons VS Data fields, beside wargear that is no weapon', () => {
+      const tempestor = {
+        name: 'Tempestor',
+        models: 1,
+        weapons: [
+          { name: 'Volley gun', count: 1 },
+          { name: 'Vox-caster', count: 1 },
+        ],
+      }
+      expect(read(aquilons(), flamer, [tempestor])).toEqual([['Volley gun', 1]])
+    })
+
+    it("keeps the tree's weapons where a VS weapon is none the datasheet holds", () => {
+      const tempestor = { name: 'Tempestor', models: 1, weapons: [{ name: 'Hot-shot lascarbine', count: 1 }] }
+      expect(read(aquilons(), flamer, [tempestor])).toEqual([['Sentry flamer', 1]])
+    })
+
+    it("keeps the tree's weapons where a VS weapon's name is pieces that print otherwise, none of its model", () => {
+      const unit: SelectionEntry = {
+        id: 'squad',
+        name: 'Squad',
+        type: 'unit',
+        selectionEntries: [
+          model('sergeant', 'Sergeant', [weapon('blade', 'Blade', '4'), weapon('sergeant-sword', 'Power sword', '5', 'Melee Weapons')]),
+          model('trooper', 'Trooper', [weapon('trooper-sword', 'Power sword', '4', 'Melee Weapons')]),
+        ],
+      }
+      const tree = [{ id: 'sergeant', count: 1, selections: [{ id: 'blade-entry', count: 1 }] }]
+      const veteran = { name: 'Veteran', models: 1, weapons: [{ name: 'Power sword', count: 1 }] }
+      expect(read(unit, tree, [veteran])).toEqual([['Blade', 1]])
+    })
+
+    // Reavers: the Arena Champion's splinter rifle and a Reaver's are two profiles the datasheet prints alike.
+    it('counts a weapon every model carries once for each, where each model has its own profile of it', () => {
+      const reavers: SelectionEntry = {
+        id: 'reavers',
+        name: 'Reavers',
+        type: 'unit',
+        selectionEntries: [
+          model('champion', 'Arena Champion', [weapon('champion-rifle', 'Splinter rifle')]),
+          model('reaver', 'Reaver', [weapon('reaver-rifle', 'Splinter rifle'), weapon('lance', 'Heat lance', '14')]),
+        ],
+      }
+      const tree = [
+        { id: 'champion', count: 1, selections: [{ id: 'champion-rifle-entry', count: 1 }] },
+        { id: 'reaver', count: 1, selections: [{ id: 'lance-entry', count: 1 }] },
+      ]
+      const rifle = [{ name: 'Splinter rifle', count: 1 }]
+      expect(
+        read(reavers, tree, [
+          { name: 'Arena Champion', models: 1, weapons: rifle },
+          { name: 'Reaver', models: 1, weapons: rifle },
+        ]),
+      ).toEqual([['Splinter rifle', 2]])
+    })
   })
 
   /**
