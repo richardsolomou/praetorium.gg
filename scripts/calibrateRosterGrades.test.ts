@@ -12,19 +12,42 @@ const windowEnd = Date.parse(CALIBRATED.until) + DAY
 const directories: string[] = []
 afterEach(() => directories.splice(0).forEach((directory) => fs.rmSync(directory, { recursive: true, force: true })))
 
-/** `check` against a snapshot whose history holds one Necron repricing at `recordedAt`, with no age limit to hit. */
-function check(recordedAt: number) {
+/** A rules version, the default one or not, that serves the Necron book under `<id>~necrons`. */
+const edition = (id: string, isDefault: boolean) => ({
+  edition: {
+    id,
+    name: id,
+    status: 'released',
+    default: isDefault,
+    catalogueIds: ['necrons'],
+    releases: [{ at: 1, status: 'released' }],
+  },
+  sources: {},
+  overlays: [],
+})
+
+/**
+ * `check`, with no age limit to hit, against a snapshot whose history reprices the Necron book under `catalogueId` at
+ * `recordedAt`, where the `current` rules version is the default and the `archived` one is not.
+ */
+function check(recordedAt: number, catalogueId = 'necrons') {
   const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'calibration-check-'))
   directories.push(directory)
   fs.mkdirSync(path.join(directory, 'changes'))
   const repriced = { kind: 'datasheet-points', id: 'unit', name: 'Unit', rows: [{ models: null, condition: null, from: '80', to: '90' }] }
-  const entry = {
-    from: 'before',
-    revisions: { points: 'next' },
-    recordedAt,
-    changes: { factions: [{ catalogueId: 'necrons', faction: 'Necrons', changes: [repriced] }], omitted: 0 },
-  }
-  fs.writeFileSync(path.join(directory, 'changes', 'history.json'), JSON.stringify({ format: CATALOGUE_HISTORY_FORMAT, entries: [entry] }))
+  const changes = { factions: [{ catalogueId, faction: 'Necrons', changes: [repriced] }], omitted: 0 }
+  fs.writeFileSync(
+    path.join(directory, 'changes', 'history.json'),
+    JSON.stringify({ format: CATALOGUE_HISTORY_FORMAT, entries: [{ from: 'before', revisions: { points: 'next' }, recordedAt, changes }] }),
+  )
+  fs.writeFileSync(
+    path.join(directory, 'composition.json'),
+    JSON.stringify({
+      format: 'praetorium.catalogue-composition.v1',
+      overlays: [],
+      editions: [edition('current', true), edition('archived', false)],
+    }),
+  )
   return spawnSync(process.execPath, ['--import', 'tsx', 'scripts/calibrateRosterGrades.ts', 'check', '--max-age', '100000'], {
     encoding: 'utf8',
     env: { PATH: process.env.PATH, CATALOGUE_DIR: directory },
@@ -34,4 +57,8 @@ function check(recordedAt: number) {
 it('fails on a repricing at the midnight after the window, and not on one late on its last day', () => {
   const [inside, after] = [check(windowEnd - 1), check(windowEnd)]
   expect([inside.status, after.status, /Necrons/.test(after.stderr)]).toEqual([0, 1, true])
+}, 60_000)
+
+it("fails on a repricing of the default rules version's book, and not on another version's", () => {
+  expect([check(windowEnd, 'current~necrons').status, check(windowEnd, 'archived~necrons').status]).toEqual([1, 0])
 }, 60_000)
