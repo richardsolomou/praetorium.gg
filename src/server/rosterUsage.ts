@@ -72,15 +72,21 @@ async function frozenRoster(saved: UsableRoster, settings: readonly AbilityRemin
 export async function withFrozenCombat<T extends Roster>(snapshot: T, catalogue: LoadedCatalogue, rules: LoadedRules | null): Promise<T> {
   const built = snapshot.built
   if (!built?.picks?.length) return snapshot
-  const units = await servedVsDataUnits(built.catalogueId)
-  const roster = currentRosterIds({ catalogueId: built.catalogueId, detachmentIds: built.detachmentIds ?? [], picks: built.picks })
-  const frozenCombat = frozenCombatIn(
-    catalogue,
-    rules,
-    { catalogueId: roster.catalogueId, detachmentIds: [...roster.detachmentIds], picks: roster.picks ?? [] },
-    (combatant) => withVsDataSaves(combatant, units),
-  )
-  return { ...snapshot, frozenCombat }
+  // The simulator's battle read falls back on the catalogue, so a list the freeze can't project still fields.
+  try {
+    const units = await servedVsDataUnits(built.catalogueId)
+    const roster = currentRosterIds({ catalogueId: built.catalogueId, detachmentIds: built.detachmentIds ?? [], picks: built.picks })
+    const frozenCombat = frozenCombatIn(
+      catalogue,
+      rules,
+      { catalogueId: roster.catalogueId, detachmentIds: [...roster.detachmentIds], picks: roster.picks ?? [] },
+      (combatant) => withVsDataSaves(combatant, units),
+    )
+    return { ...snapshot, frozenCombat }
+  } catch (error) {
+    console.error({ event: 'combat_freeze_failed', catalogueId: built.catalogueId, error })
+    return snapshot
+  }
 }
 
 /** Whether a list's catalogue ID names a rules version the snapshot no longer holds. */

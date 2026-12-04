@@ -6,11 +6,6 @@ import { rosterUseError, rosterUseProblem } from '../core/rosterLegality'
 import { rosterForUse, fieldedSealedList } from './rosterUsage'
 import { vsRosterData } from '../shared/vsDataLegality'
 
-// Fielding freezes a list's units with VS Data's saves, which these fixtures hold none of.
-vi.mock('./servedVsData', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('./servedVsData')>()),
-  servedVsDataUnits: async () => null,
-}))
 vi.mock('./app', () => ({ app: vi.fn() }))
 
 it.each(['preview', 'released', 'retired'] as const)('snapshots a %s sealed event roster with its rules identity', async (status) => {

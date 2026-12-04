@@ -16,7 +16,7 @@ const fielded = (name: string): Command => {
       // As every list fielded since choices start on their printed default, which the fold reads as it was fielded.
       built: { ...command.roster.built!, printedDefaults: true, picks: [{ entryId: 'immortals' }] },
     },
-  } as Command
+  }
 }
 
 function fixture() {
