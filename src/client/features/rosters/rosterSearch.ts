@@ -19,7 +19,7 @@ export const LIBRARY_FACETS = [
   'state',
   'played',
 ] as const
-/** `folder` is the folder being browsed; without it the library shows its folders and the lists in none. */
+/** `folder` is the folder being browsed, with everything inside it, or `unfiled` for the lists in none; without it the library shows every list. */
 export type RosterLibrarySearch = PeriodFilter & { q?: string; folder?: string } & Partial<
     Record<(typeof LIBRARY_FACETS)[number], FacetAddress>
   >

@@ -227,7 +227,11 @@ function RosterUpdateChips({ updates }: { updates?: RosterUpdates }) {
 
 function FolderChip({ name }: { name: string }) {
   return (
-    <span data-slot="roster-folder" className={`${OUTLINE_TAG} inline-flex max-w-40 items-center gap-1 border-runner-hi text-dim`}>
+    <span
+      data-slot="roster-folder"
+      title={name}
+      className={`${OUTLINE_TAG} inline-flex max-w-40 items-center gap-1 border-runner-hi text-dim`}
+    >
       <Folder className="size-3 shrink-0" aria-hidden />
       <span className="sr-only">In folder </span>
       <span className="truncate">{name}</span>

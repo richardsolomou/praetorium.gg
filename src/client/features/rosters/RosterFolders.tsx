@@ -220,6 +220,20 @@ export function MoveToFolderDialog({
   )
 }
 
+/**
+ * Whether `folderId` can move into `parentId`, or to the top level when it is null: never into itself or a folder inside it,
+ * never where it already is, and never so deep that a folder inside it would pass the limit.
+ */
+function canMoveFolder(all: readonly RosterFolder[], folderId: string, parentId: string | null) {
+  const folder = all.find((entry) => entry.id === folderId)
+  if (!folder || folder.parentId === parentId) return false
+  if (parentId === null) return true
+  const inside = folderAndInside(all, folderId)
+  if (inside.has(parentId)) return false
+  const height = Math.max(...[...inside].map((id) => folderPath(all, id).length - folderPath(all, folderId).length)) + 1
+  return folderPath(all, parentId).length + 1 + height <= ROSTER_FOLDER_DEPTH_MAX
+}
+
 /** Moves a folder, with everything in it, into another folder or to the top level, never into itself. */
 export function MoveFolderDialog({
   folder,
@@ -231,10 +245,6 @@ export function MoveFolderDialog({
   onClose: () => void
 }) {
   const all = folders.folders.folders
-  const inside = folder ? folderAndInside(all, folder.id) : new Set<string>()
-  // A folder whose own depth plus the moved folder's depth would pass the limit cannot take it.
-  const height = folder ? Math.max(...[...inside].map((id) => folderPath(all, id).length - folderPath(all, folder.id).length)) + 1 : 0
-  const tooDeep = (id: string) => folderPath(all, id).length + 1 + height > ROSTER_FOLDER_DEPTH_MAX
   return (
     <Dialog open={Boolean(folder)} onOpenChange={(next) => !next && onClose()}>
       <DialogContent fit>
@@ -245,8 +255,8 @@ export function MoveFolderDialog({
         <DialogBody className="grid gap-1">
           <FolderPicker
             folders={all}
-            topLabel="All rosters"
-            disabled={(id) => (id === null ? !folder?.parentId : inside.has(id) || id === folder?.parentId || tooDeep(id))}
+            topLabel="Top level"
+            disabled={(id) => !folder || !canMoveFolder(all, folder.id, id)}
             onPick={(parentId) => {
               if (folder) folders.move(folder.id, parentId)
               onClose()
@@ -267,10 +277,21 @@ const DRAG_TYPES = { roster: ROSTER_DRAG_TYPE, variant: VARIANT_DRAG_TYPE, folde
 /** A dropped variant names the base it came from, so dropping it back on its own card does nothing. */
 export type DroppedItem = { kind: 'roster' | 'folder'; id: string } | { kind: 'variant'; id: string; baseId: string }
 
-/** Makes an element take a dragged item of `kinds`: highlighted while one is over it, and handing it over when dropped. */
-function useDrop(onDrop: (item: DroppedItem) => void, kinds: readonly DroppedItem['kind'][]) {
+/** The folder being dragged, which a drag's data cannot tell a target until it drops. */
+let draggedFolder: string | null = null
+
+/**
+ * Makes an element take a dragged item of `kinds`: highlighted while one is over it, and handing it over when dropped. A
+ * folder `takesFolder` refuses is neither highlighted nor dropped.
+ */
+function useDrop(onDrop: (item: DroppedItem) => void, kinds: readonly DroppedItem['kind'][], takesFolder?: (folderId: string) => boolean) {
   const [over, setOver] = useState(false)
-  const kind = (event: DragEvent) => kinds.find((candidate) => event.dataTransfer.types.includes(DRAG_TYPES[candidate])) ?? null
+  const kind = (event: DragEvent) =>
+    kinds.find(
+      (candidate) =>
+        event.dataTransfer.types.includes(DRAG_TYPES[candidate]) &&
+        !(candidate === 'folder' && draggedFolder && takesFolder && !takesFolder(draggedFolder)),
+    ) ?? null
   return {
     over,
     props: {
@@ -411,7 +432,11 @@ const CHIP_ABOVE = 'bg-raised text-bone'
 const CHIP_DROP = 'outline-2 outline-offset-1 outline-parchment'
 
 function ChipCount({ count }: { count: number }) {
-  return <span className="readout text-xs font-semibold text-faint">{count}</span>
+  return (
+    <span aria-hidden className="readout text-xs font-semibold text-faint">
+      {count}
+    </span>
+  )
 }
 
 /** A chip that opens a scope; a folder's also takes dropped rosters and folders, and opens the folder's menu on right-click. */
@@ -422,6 +447,7 @@ function ScopeChip({
   search,
   state,
   onDrop,
+  takesFolder,
   actions,
 }: {
   label: string
@@ -430,26 +456,34 @@ function ScopeChip({
   search: string | undefined
   state: 'open' | 'above' | null
   onDrop?: (item: DroppedItem) => void
+  takesFolder?: (folderId: string) => boolean
   actions: FolderActions
 }) {
-  const drop = useDrop((item) => onDrop?.(item), onDrop ? ['roster', 'variant', 'folder'] : [])
+  const drop = useDrop((item) => onDrop?.(item), onDrop ? ['roster', 'variant', 'folder'] : [], takesFolder)
   const chip = (
     <Link
       from="/rosters/"
       to="/rosters"
       // Opening a folder keeps the search and filters, which then reach into it.
       search={(previous) => ({ ...previous, folder: search })}
+      // Every chip's address shares the open one's search, so only an exact match is the current scope.
+      activeOptions={{ exact: true }}
       aria-current={state === 'open' ? 'page' : undefined}
+      // A folder named like a scope, such as "All", still reads as a folder.
+      aria-label={`${folder ? 'Folder ' : ''}${label}, ${countLabel(count, 'roster')}`}
+      title={label}
       data-folder={folder?.name}
       {...drop.props}
       onDragStart={
         folder
           ? (event) => {
+              draggedFolder = folder.id
               event.dataTransfer.setData(FOLDER_DRAG_TYPE, folder.id)
               event.dataTransfer.effectAllowed = 'copyMove'
             }
           : undefined
       }
+      onDragEnd={() => (draggedFolder = null)}
       className={cn(
         buttonClass({ variant: 'outline', size: 'sm' }),
         CHIP,
@@ -506,6 +540,7 @@ export function FolderStrip({
   actions: FolderActions
 }) {
   const path = scope.kind === 'folder' ? [...folderPath(folders, scope.folder.id), scope.folder] : []
+  const takesFolderInto = (parentId: string | null) => (folderId: string) => canMoveFolder(folders, folderId, parentId)
   const stateOf = (folder: RosterFolder) => (folder === path.at(-1) ? 'open' : path.includes(folder) ? 'above' : null)
   const folderChip = (folder: RosterFolder) => (
     <ScopeChip
@@ -515,7 +550,8 @@ export function FolderStrip({
       folder={folder}
       search={folder.id}
       state={stateOf(folder)}
-      onDrop={(item) => item.id !== folder.id && onDrop(item, folder.id)}
+      onDrop={(item) => onDrop(item, folder.id)}
+      takesFolder={takesFolderInto(folder.id)}
       actions={actions}
     />
   )
@@ -529,13 +565,14 @@ export function FolderStrip({
       <div className={row}>
         <ScopeChip label="All" count={count(null)} search={undefined} state={scope.kind === 'all' ? 'open' : null} actions={actions} />
         {childFolders(folders, null).map(folderChip)}
-        {folders.length ? (
+        {folders.length || scope.kind === 'unfiled' ? (
           <ScopeChip
             label="Not in a folder"
             count={count(UNFILED)}
             search={UNFILED}
             state={scope.kind === 'unfiled' ? 'open' : null}
             onDrop={(item) => onDrop(item, null)}
+            takesFolder={takesFolderInto(null)}
             actions={actions}
           />
         ) : null}

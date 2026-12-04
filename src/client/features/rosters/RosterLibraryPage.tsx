@@ -656,7 +656,10 @@ export function RosterLibraryPage({
           ) : null}
           {/* Only areas that render take part in the gap, so an empty folder or roster area leaves no space behind. */}
           <div className="mt-2 flex flex-col gap-6">
-            {me && !libraryPending && !libraryError && saved.length ? (
+            {/* Its row is held while the library loads, so the strip arriving with the rosters moves nothing below it. */}
+            {me && libraryPending ? (
+              <Skeleton className="h-8 w-60 rounded-full" aria-hidden />
+            ) : me && !libraryError && (saved.length || folders.folders.length) ? (
               <FolderStrip
                 folders={folders.folders}
                 scope={scope}
@@ -742,11 +745,11 @@ export function RosterLibraryPage({
                 </>
               ) : saved.length && !filtering && scope.kind !== 'all' ? (
                 <p className="border-y border-edge px-4 py-6 text-center text-sm text-dim">
-                  {scope.kind === 'unfiled'
-                    ? 'Every roster is in a folder.'
-                    : archived.length
-                      ? 'Every roster in this folder is archived. Archived rosters are listed below.'
-                      : 'This folder is empty. Drag a roster onto it, or choose Move to folder in a roster’s menu.'}
+                  {archived.length
+                    ? 'Every roster here is archived. Archived rosters are listed below.'
+                    : scope.kind === 'unfiled'
+                      ? 'Every roster is in a folder.'
+                      : 'No rosters in this folder yet. Drag a roster onto its chip, or choose Move to folder in a roster’s menu.'}
                 </p>
               ) : saved.length ? (
                 <NoFilterMatches>
@@ -835,7 +838,7 @@ export function RosterLibraryPage({
               {deletingFolder && childFolders(folders.folders, deletingFolder.id).length
                 ? 'The folders inside it are deleted too, and all their rosters and its own'
                 : 'Its rosters'}{' '}
-              {deletingFolder?.parentId ? 'move up to the folder it is in' : 'move to All rosters'}. No roster is deleted.
+              {deletingFolder?.parentId ? 'move up to the folder it is in' : 'are no longer in a folder'}. No roster is deleted.
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
