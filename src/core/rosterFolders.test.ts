@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest'
-import { applyRosterFolderChange, rosterFoldersSchema, type RosterFolders } from './rosterFolders'
+import { applyRosterFolderChange, folderMoveTargets, rosterFoldersSchema, type RosterFolders } from './rosterFolders'
 
 const nested: RosterFolders = {
   folders: [
@@ -12,6 +12,29 @@ const nested: RosterFolders = {
 
 it('refuses to move a folder inside one of its own folders', () => {
   expect(applyRosterFolderChange(nested, { kind: 'move', id: 'events', parentId: 'rtt' })).toBe(nested)
+})
+
+it('offers a folder exactly the moves a save keeps, and not the one where it already is', () => {
+  // Four deep beside two deep, so some moves would pass the five-level limit.
+  const deep: RosterFolders = {
+    folders: [
+      { id: 'a1', name: 'A1', parentId: null },
+      { id: 'a2', name: 'A2', parentId: 'a1' },
+      { id: 'a3', name: 'A3', parentId: 'a2' },
+      { id: 'a4', name: 'A4', parentId: 'a3' },
+      { id: 'b1', name: 'B1', parentId: null },
+      { id: 'b2', name: 'B2', parentId: 'b1' },
+    ],
+    filed: {},
+  }
+  for (const folder of deep.folders) {
+    const canMove = folderMoveTargets(deep.folders, folder.id)
+    expect(canMove(folder.parentId)).toBe(false)
+    for (const parentId of [null, ...deep.folders.map((target) => target.id)].filter((target) => target !== folder.parentId))
+      expect(canMove(parentId), `${folder.id} into ${parentId}`).toBe(
+        applyRosterFolderChange(deep, { kind: 'move', id: folder.id, parentId }) !== deep,
+      )
+  }
 })
 
 it('refuses a saved document whose folders loop', () => {

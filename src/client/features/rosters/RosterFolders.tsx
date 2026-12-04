@@ -13,11 +13,10 @@ import { Label } from '@/components/ui/label'
 import {
   applyRosterFolderChange,
   childFolders,
-  folderAndInside,
+  folderMoveTargets,
   folderPath,
   folderTree,
   NO_ROSTER_FOLDERS,
-  ROSTER_FOLDER_DEPTH_MAX,
   ROSTER_FOLDER_NAME_MAX_LENGTH,
   ROSTER_FOLDERS_MAX,
   type RosterFolder,
@@ -220,20 +219,6 @@ export function MoveToFolderDialog({
   )
 }
 
-/**
- * Whether `folderId` can move into `parentId`, or to the top level when it is null: never into itself or a folder inside it,
- * never where it already is, and never so deep that a folder inside it would pass the limit.
- */
-function canMoveFolder(all: readonly RosterFolder[], folderId: string, parentId: string | null) {
-  const folder = all.find((entry) => entry.id === folderId)
-  if (!folder || folder.parentId === parentId) return false
-  if (parentId === null) return true
-  const inside = folderAndInside(all, folderId)
-  if (inside.has(parentId)) return false
-  const height = Math.max(...[...inside].map((id) => folderPath(all, id).length - folderPath(all, folderId).length)) + 1
-  return folderPath(all, parentId).length + 1 + height <= ROSTER_FOLDER_DEPTH_MAX
-}
-
 /** Moves a folder, with everything in it, into another folder or to the top level, never into itself. */
 export function MoveFolderDialog({
   folder,
@@ -245,6 +230,7 @@ export function MoveFolderDialog({
   onClose: () => void
 }) {
   const all = folders.folders.folders
+  const canMove = folder ? folderMoveTargets(all, folder.id) : () => false
   return (
     <Dialog open={Boolean(folder)} onOpenChange={(next) => !next && onClose()}>
       <DialogContent fit>
@@ -256,7 +242,7 @@ export function MoveFolderDialog({
           <FolderPicker
             folders={all}
             topLabel="Top level"
-            disabled={(id) => !folder || !canMoveFolder(all, folder.id, id)}
+            disabled={(id) => !canMove(id)}
             onPick={(parentId) => {
               if (folder) folders.move(folder.id, parentId)
               onClose()
@@ -540,7 +526,10 @@ export function FolderStrip({
   actions: FolderActions
 }) {
   const path = scope.kind === 'folder' ? [...folderPath(folders, scope.folder.id), scope.folder] : []
-  const takesFolderInto = (parentId: string | null) => (folderId: string) => canMoveFolder(folders, folderId, parentId)
+  const takesFolderInto = (parentId: string | null) => (folderId: string) => folderMoveTargets(folders, folderId)(parentId)
+  // A folder dragged from another tab is not known until it drops, so the drop checks it again.
+  const dropInto = (parentId: string | null) => (item: DroppedItem) =>
+    (item.kind !== 'folder' || takesFolderInto(parentId)(item.id)) && onDrop(item, parentId)
   const stateOf = (folder: RosterFolder) => (folder === path.at(-1) ? 'open' : path.includes(folder) ? 'above' : null)
   const folderChip = (folder: RosterFolder) => (
     <ScopeChip
@@ -550,7 +539,7 @@ export function FolderStrip({
       folder={folder}
       search={folder.id}
       state={stateOf(folder)}
-      onDrop={(item) => onDrop(item, folder.id)}
+      onDrop={dropInto(folder.id)}
       takesFolder={takesFolderInto(folder.id)}
       actions={actions}
     />
@@ -571,7 +560,7 @@ export function FolderStrip({
             count={count(UNFILED)}
             search={UNFILED}
             state={scope.kind === 'unfiled' ? 'open' : null}
-            onDrop={(item) => onDrop(item, null)}
+            onDrop={dropInto(null)}
             takesFolder={takesFolderInto(null)}
             actions={actions}
           />

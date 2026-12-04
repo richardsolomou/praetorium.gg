@@ -190,7 +190,7 @@ test('a filed roster stays under All with its folder named, and its folder keeps
   await expect(folder).toBeVisible()
   const folderLabel = page.locator('[data-roster="Dynasty 2k"]').getByText('GT', { exact: true })
   await expect(folderLabel).toBeVisible()
-  await expect(page.locator('main section').last().locator('.rubric .readout')).toHaveText('2')
+  await expect(strip.getByRole('link', { name: 'All, 2 rosters', exact: true })).toHaveAttribute('aria-current', 'page')
 
   await strip.getByRole('link', { name: 'Not in a folder, 1 roster', exact: true }).click()
   await expect(page.locator('[data-roster="Another list"]')).toBeVisible()
@@ -201,6 +201,9 @@ test('a filed roster stays under All with its folder named, and its folder keeps
   await expect(folder).toBeVisible()
   await folder.click()
   await expect(page.getByRole('heading', { level: 2, name: 'GT' })).toBeVisible()
+  // Only the open folder is the current scope, though every chip's address shares its search.
+  await expect(strip.locator('[aria-current="page"]')).toHaveCount(1)
+  await expect(folder).toHaveAttribute('aria-current', 'page')
   await expect(page.locator('[data-roster="Dynasty 2k"]')).toBeVisible()
   await expect(folderLabel).toHaveCount(0)
   await expect(page.getByPlaceholder('Search your rosters…')).toHaveValue('Dynasty')
