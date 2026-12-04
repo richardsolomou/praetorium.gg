@@ -45,8 +45,13 @@ const corpus: ReferenceCorpus = {
   summaries: ruleSummaryFinder(null),
 }
 
-const { hasMcpConsent, importCollection, rateLimit } = vi.hoisted(() => ({
+const { hasMcpConsent, importCollection, ownRoster, rateLimit } = vi.hoisted(() => ({
   importCollection: vi.fn(),
+  // The signed-in collector's one saved roster, which is private.
+  ownRoster: async (userId: string, id: string) =>
+    userId === 'collector' && id === 'collectors-roster'
+      ? { name: 'Army', catalogueId: 'cat', detachmentIds: [], disposition: null, limit: 2000, prep: null, picks: [{ entryId: 'unit' }] }
+      : null,
   hasMcpConsent: vi.fn(async () => true),
   rateLimit: vi.fn(() => null as Response | null),
 }))
@@ -69,7 +74,7 @@ vi.mock('./app', () => ({
     searchIndexFor: async () => null,
     catalogueFor: async () => null,
     rulesFor: async () => null,
-    service: { rosterService: { importCollection } },
+    service: { rosterService: { importCollection, rosterAccess: async () => null }, sealedEventService: { ownRoster } },
     telemetry: { posthog: { capture: vi.fn() } },
     auth: {
       $context: Promise.resolve({ baseURL: 'https://praetorium.gg/api/auth', internalAdapter: {}, getPlugin: () => undefined }),
@@ -456,6 +461,22 @@ it('accepts a large collection replacement in one management call', async () => 
     const response = await handleReferenceMcp(await signedRequest(toolRequest('import_collection', { rows, replace: true }), 'mcp:manage'))
     expect(response.status).toBe(200)
     expect(importCollection).toHaveBeenCalledWith('collector', rows, true)
+  } finally {
+    vi.unstubAllGlobals()
+  }
+})
+
+// The roster's army data is unavailable here, so a roster that was read answers with that instead.
+it.each([
+  { scope: 'mcp:read', consent: true, read: true },
+  { scope: 'mcp:write', consent: true, read: false },
+  { scope: 'mcp:read', consent: false, read: false },
+])("reads the caller's own private roster by id only under a read grant: $scope, consent $consent", async ({ scope, consent, read }) => {
+  hasMcpConsent.mockImplementation(async (...args: unknown[]) => consent || args[2] !== 'mcp:read')
+  try {
+    const response = await handleReferenceMcp(await signedRequest(toolRequest('check_roster', { roster: 'collectors-roster' }), scope))
+    const text = ((await response.json()) as { result: { content: { text: string }[] } }).result.content[0]!.text
+    expect(text.startsWith('No roster you can read')).toBe(!read)
   } finally {
     vi.unstubAllGlobals()
   }
