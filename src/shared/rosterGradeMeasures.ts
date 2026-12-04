@@ -22,7 +22,7 @@ import { rosterCombatant, rosterProjectionCache } from './rosterCombatRules'
 import { rosterDatasheetSelections } from './rosterDatasheetContext'
 import type { LoadedRules } from './rules'
 import { gradeReadingsIn } from './textFacts'
-import { unitMove, unitMoveFrom } from '../core/unitReach'
+import { ADVANCE_AND_CHARGE, unitMove, unitMoveFrom } from '../core/unitReach'
 import { vsCoreAbilitiesOf } from './vsDataCoreAbilities'
 import { vsDefinitionsOf } from './vsDataBuild'
 import { vsRecordFactsOf } from './vsDataLegality'
@@ -284,16 +284,20 @@ export function unitTotal(snapshot: CombatantSnapshot, kind: 'wounds' | 'objecti
 const numberIn = (names: readonly string[], pattern: RegExp) => Math.max(0, ...names.map((name) => Number(pattern.exec(name)?.[1] ?? 0)))
 
 /**
- * How many of the target one unit's shooting, fighting, or shooting then fighting removes in a turn: its expected
- * damage to the stacked reference over one copy's wounds, so a unit that takes two Rhinos counts 2.
+ * How many of the target one unit's shooting, fighting, or shooting then fighting removes in a turn (`best`), and its
+ * shooting alone: its expected damage to the stacked reference over one copy's wounds, so a unit that takes two Rhinos
+ * counts 2. The grades count the fighting it adds by its chance to charge.
  *
  * A phase the simulator refuses could have done more, so a shortfall beside a refusal is not calculated rather than a guess.
  */
-function removed({ answer, refused }: Attack, wounds: number): number | null {
+function removed({ answer, refused }: Attack, wounds: number): { best: number | null; shooting: number | null } {
   const phases = [answer.ranged, answer.melee, answer.combined]
   const share = Math.max(0, ...phases.map((phase) => phase?.result?.meanDamage ?? 0)) / wounds
-  if (share >= 1) return share
-  return refused.ranged || refused.melee || phases.some((phase) => phase?.error && !phase.result) ? null : share
+  const best = share < 1 && (refused.ranged || refused.melee || phases.some((phase) => phase?.error && !phase.result)) ? null : share
+  // A shooting phase refused or failed leaves the split unknown, which the grades read as all shooting, as before the split.
+  const unknown = refused.ranged || Boolean(answer.ranged?.error && !answer.ranged.result)
+  const shooting = best === null || unknown ? null : Math.min(best, (answer.ranged?.result?.meanDamage ?? 0) / wounds)
+  return { best, shooting }
 }
 
 /** The share of the unit's wounds a turn of the attacker's shooting takes on average; null when it cannot be calculated. */
@@ -444,22 +448,25 @@ export async function measureRosterUnits({
   })
   const removedFrom = (answered: readonly Attack[]) => {
     const removes: Partial<Record<ReferenceTargetKey, number | null>> = {}
+    const shooting: Partial<Record<ReferenceTargetKey, number | null>> = {}
     for (const target of gradedTargets(data.limit)) {
       const at = targets.findIndex((built) => built.key === target.key)
       // A reference unit the data cannot field leaves its row uncalculated for every unit.
-      removes[target.key] = at === -1 ? null : removed(answered[at]!, targets[at]!.wounds)
+      const share = at === -1 ? { best: null, shooting: null } : removed(answered[at]!, targets[at]!.wounds)
+      removes[target.key] = share.best
+      shooting[target.key] = share.shooting
     }
-    return removes
+    return { removes, shooting }
   }
   let offset = 0
   return hosts.map((host) => {
     const answered = answers.slice(offset, (offset += targets.length + references.attackers.length))
-    const removes = removedFrom(answered)
+    const { removes, shooting } = removedFrom(answered)
     const without = host.without.map((alone) => {
       const answeredAlone = answers.slice(offset, (offset += targets.length + references.attackers.length))
       return {
         name: alone.name,
-        removes: removedFrom(answeredAlone),
+        removes: removedFrom(answeredAlone).removes,
         volleyLoss: volleyLossOf(alone.snapshot, answeredAlone.slice(targets.length)),
       }
     })
@@ -498,6 +505,15 @@ export async function measureRosterUnits({
         }
       }
     const moveFrom = unitMoveFrom(host.snapshot)
+    const movementTools = [...new Set(readings.flatMap((reading) => reading.movementTools))]
+    const models = host.snapshot.models + (host.snapshot.companions ?? []).reduce((total, member) => total + member.models, 0)
+    // A rule fixing one model's Advance moves a unit only when that model is the whole unit, and a leader's only while it
+    // leads, which a unit of one member never is.
+    const fixedAdvances = readings.flatMap(({ fixedAdvance }) =>
+      fixedAdvance && (fixedAdvance.of === 'model' ? models === 1 : !fixedAdvance.leading || members.length > 1)
+        ? [fixedAdvance.inches]
+        : [],
+    )
     const entries = members.map(({ pickIndex, sheet }): GradedEntry => {
       const unit = priced.get(pickIndex)
       return {
@@ -510,7 +526,7 @@ export async function measureRosterUnits({
     return {
       name: [host.projection.selected.name, ...host.projection.companions.map((member) => member.selected.name)].join(' + '),
       points: host.points,
-      models: host.snapshot.models + (host.snapshot.companions ?? []).reduce((total, member) => total + member.models, 0),
+      models,
       transport: host.projection.selected.keywords.some((keyword) => keyword.toLowerCase() === 'transport'),
       move: unitMove(host.snapshot),
       objectiveControl: unitTotal(host.snapshot, 'objective-control'),
@@ -519,6 +535,7 @@ export async function measureRosterUnits({
       scouts: Number.isFinite(scouts) ? scouts : 0,
       chargeBonus: numberIn(abilities.flat(), /\+(\d+) to charge/i),
       removes,
+      shooting,
       ...(without.length ? { without } : {}),
       // An all-VS unit reads a held ability both by its profile and by its record, so it keeps each added unit once; any
       // other unit reads as it did.
@@ -528,7 +545,9 @@ export async function measureRosterUnits({
             (spawn) => JSON.stringify(spawn),
           )
         : readings.flatMap((reading) => reading.unitGeneration),
-      movementTools: [...new Set(readings.flatMap((reading) => reading.movementTools))],
+      movementTools,
+      ...(movementTools.includes(ADVANCE_AND_CHARGE) ? { advanceAndCharge: true } : {}),
+      ...(fixedAdvances.length ? { fixedAdvance: Math.max(...fixedAdvances) } : {}),
       volleyLoss: volleyLossOf(host.snapshot, answered.slice(targets.length)),
       rules: ruleRecordOf(host.projection),
       ...(moveFrom ? { moveFrom } : {}),
