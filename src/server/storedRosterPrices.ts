@@ -27,7 +27,7 @@ const inputOf = (roster: OwnedPriceable) => pricingFingerprint(roster, null)
  */
 export function priceRevisionFor(catalogueId: string) {
   const prices = app().pricesRevision(pricingCatalogueId(catalogueId))
-  const every = app().everyPricesRevision()
+  const every = prices && app().everyPricesRevision()
   return prices && every ? `${ASSESSMENT_VERSION}:${prices}:${every}` : null
 }
 
