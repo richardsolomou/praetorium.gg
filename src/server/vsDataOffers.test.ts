@@ -8,6 +8,7 @@ import { vsCurrentOf } from '../shared/vsCurrent'
 import { vsDataErrors, vsRosterData } from '../shared/vsDataLegality'
 import { vsFirstPickOf } from '../shared/vsDataPicks'
 import { offeredDetachments, vsDataRefusedUnits, vsUnitName } from '../shared/vsDataOffers'
+import type { RosterPick } from '../core/roster'
 import { categories, points, shelfOf, system } from './catalogue.fixtures'
 
 const record = (name: string, data: Record<string, unknown>) => ({ name, data: { formatVersion: 2, ...data } })
@@ -405,4 +406,92 @@ it('marks a unit only VS Data defines as a Crucible copy where its record says s
     'Relic [Legends]',
     'Relic',
   ])
+})
+
+describe('a pick kept from a retired rules version, read in the release that builds it', () => {
+  // The list holds Guard, which the current release reads as `host.guard` and the retired one as `host.old-guard`. Both
+  // releases know the Relic and option `opt-relic`, but file them under different Detachments: the current one under
+  // `host.other`, which the list doesn't buy, the retired one under `host.old-guard`, which it does. The Lord's veteran
+  // model is the retired release's alone, so a pick holding it is built, and must be read, there.
+  const release = (id: string, guard: string) =>
+    vsRosterData(
+      {
+        release: id,
+        rulesVersion: { edition: '11th', update: id },
+        unavailable: [],
+        points: [],
+        definitions: {
+          faction: { host: record('Host', {}) },
+          detachment: {
+            [guard]: record('Guard', { faction: 'host' }),
+            'host.other': record('Other', { faction: 'host' }),
+          },
+          unit: { 'host.lord': record('Lord', { faction: 'host', keywords: ['CHARACTER'], sizes: [1] }) },
+          model: {
+            'host.lord.lord': record('Lord', { unit: 'host.lord', min: 0, max: 1, wargear: {} }),
+            ...(id === 'old' ? { 'host.lord.veteran': record('Veteran', { unit: 'host.lord', min: 0, max: 1, wargear: {} }) } : {}),
+          },
+          enhancement: {
+            'host.relic': record('Relic', {
+              detachment: id === 'old' ? guard : 'host.other',
+              type: 'model',
+              eligibility: { anyOf: [{ keywords: ['CHARACTER'] }] },
+            }),
+          },
+        },
+      },
+      {
+        books: { cat: 'host' },
+        detachments: { guard },
+        units: { lord: 'host.lord' },
+        enhancements: { [`${id === 'old' ? guard : 'host.other'}/opt-relic`]: 'host.relic' },
+      },
+      null,
+      (entry) => ({ lord: 'Lord', 'opt-relic': 'Relic' })[entry],
+    )
+  const current = release('test', 'host.guard')
+  const retired = release('old', 'host.old-guard')
+  const lords: Partial<Catalogue> = {
+    selectionEntries: [datasheet('lord', 'Lord')],
+    sharedSelectionEntries: [
+      {
+        id: 'lord-wrapper',
+        name: 'Detachment',
+        type: 'upgrade',
+        selectionEntryGroups: [
+          { id: 'lord-choices', name: 'Detachment', selectionEntries: [{ id: 'guard', name: 'Guard', type: 'upgrade' }] },
+        ],
+      },
+    ],
+  }
+  const loadedLords = {
+    ...shelfOf(lords),
+    vsRoster: current,
+    vs: vsCurrentOf(current, 'test'),
+    vsRosterIn: (rulesVersion: string) => (rulesVersion === 'old' ? retired : null),
+  }
+  const veteran = { models: { 'host.lord.veteran': 1 }, options: {} }
+  const priced = (pick: Omit<RosterPick, 'entryId'>) =>
+    calculateRosterPrice(
+      {
+        catalogueId: 'cat',
+        detachmentIds: ['guard'],
+        disposition: null,
+        limit: 2000,
+        units: [{ entryId: 'lord', rulesVersion: 'old', ...pick }],
+      },
+      loadedLords,
+      null,
+    )!
+  const needs = (price: ReturnType<typeof priced>) =>
+    price.errors.flatMap((error) => (error.message.includes(' needs the ') ? [error.message] : []))
+
+  it('keeps an Enhancement its release files under a Detachment the list buys', () => {
+    const price = priced({ vs: { ...veteran, enhancement: 'host.relic' } })
+    expect([price.units[0]?.enhancements, needs(price)]).toEqual([['Relic'], []])
+  })
+
+  it('keeps a catalogue choice its release files under a Detachment the list buys', () => {
+    expect(needs(priced({ vs: veteran, choices: { relic: 'opt-relic' } }))).toEqual([])
+  })
 })
