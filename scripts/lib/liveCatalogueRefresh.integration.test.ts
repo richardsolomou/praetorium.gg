@@ -18,11 +18,19 @@ const upstream = {
 }
 
 vi.mock('./catalogueUpstream', () => ({ resolveCatalogueUpstream: async () => upstream }))
-vi.mock('./catalogueMaterialize', () => ({
-  materializeCatalogue: async () => {
+const materializeCatalogue = vi.hoisted(() =>
+  vi.fn(async (_directory: string): Promise<void> => {
     throw new Error('unchanged sources must not be materialized')
-  },
-}))
+  }),
+)
+vi.mock('./catalogueMaterialize', () => ({ materializeCatalogue }))
+/** Writes what `composeCatalogue` records of each rules version's prices, unless a test leaves it out. */
+const published = vi.hoisted(() => ({ prices: true }))
+const writePrices = (directory: string) =>
+  fs.writeFileSync(
+    path.join(directory, 'prices.json'),
+    JSON.stringify(Object.fromEntries(configured.editions.map(({ edition }) => [edition.id, 'e'.repeat(64)]))),
+  )
 const fetchPinnedSnapshot = vi.hoisted(() =>
   vi.fn(async (_directory: string): Promise<void> => {
     throw new Error('a published catalogue must not need the pinned snapshot')
@@ -41,6 +49,7 @@ vi.mock('./liveCatalogueArchive', () => ({
       path.join(directory, 'composition.json'),
       `${JSON.stringify({ ...upstream.composition, baseSources: upstream.sources }, null, 2)}\n`,
     )
+    if (published.prices) writePrices(directory)
     return { authoring, sources: 'published' }
   },
 }))
@@ -62,6 +71,7 @@ vi.mock('./catalogueOutputs', () => ({
 const directories: string[] = []
 afterEach(() => {
   vi.unstubAllEnvs()
+  published.prices = true
   for (const directory of directories.splice(0)) fs.rmSync(directory, { recursive: true, force: true })
 })
 
@@ -87,10 +97,35 @@ it('starts a preview from the pinned snapshot with only the read-only snapshot k
     fs.mkdirSync(directory, { recursive: true })
     fs.writeFileSync(path.join(directory, 'revision.json'), JSON.stringify({ definitions: catalogueSources.definitions.revision }))
     fs.writeFileSync(path.join(directory, 'composition.json'), JSON.stringify({ ...configured, baseSources: catalogueSources }))
+    writePrices(directory)
   })
   const parent = fs.mkdtempSync(path.join(os.tmpdir(), 'praetorium-live-refresh-'))
   directories.push(parent)
   const root = path.join(parent, compiler)
 
   expect(await refreshLiveCatalogue(root, prepareLiveRevision(root, compiler, { bootstrap: true }))).toBe(true)
+})
+
+it('composes a published catalogue again when it records no prices revisions', async () => {
+  vi.stubEnv('R2_ACCOUNT_ID', '0'.repeat(32))
+  vi.stubEnv('R2_ACCESS_KEY_ID', 'key')
+  vi.stubEnv('R2_SECRET_ACCESS_KEY', 'secret')
+  vi.stubEnv('CATALOGUE_DIR', undefined)
+  published.prices = false
+  fetchPinnedSnapshot.mockImplementationOnce(async (directory) => {
+    fs.mkdirSync(directory, { recursive: true })
+    fs.writeFileSync(path.join(directory, 'revision.json'), JSON.stringify({ definitions: catalogueSources.definitions.revision }))
+    fs.writeFileSync(path.join(directory, 'composition.json'), JSON.stringify({ ...configured, baseSources: catalogueSources }))
+  })
+  materializeCatalogue.mockImplementationOnce(async (directory) => {
+    fs.mkdirSync(directory, { recursive: true })
+    fs.writeFileSync(path.join(directory, 'revision.json'), JSON.stringify({ definitions: catalogueSources.definitions.revision }))
+    fs.writeFileSync(path.join(directory, 'composition.json'), JSON.stringify({ ...configured, baseSources: catalogueSources }))
+    writePrices(directory)
+  })
+  const parent = fs.mkdtempSync(path.join(os.tmpdir(), 'praetorium-live-refresh-'))
+  directories.push(parent)
+  const root = path.join(parent, compiler)
+  await refreshLiveCatalogue(root, prepareLiveRevision(root, compiler, { bootstrap: true, archive: { target: 'production', authoring } }))
+  expect(materializeCatalogue).toHaveBeenCalledOnce()
 })

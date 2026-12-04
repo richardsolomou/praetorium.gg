@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { ROSTER_DISCOVERY_PAGE_SIZE, type RosterAudience, type RosterDiscoveryFilter } from '../../core/rosterDiscovery'
 import type { RosterSort } from '../../core/rosterSort'
 import { discoverRosters, playedArmyDraft, rosterAccess, rostersLentToMe } from './rosters'
+import { playedCopy } from '../../core/playedArmies'
 
 const mocks = vi.hoisted(() => ({
   playedArmy: vi.fn(),
@@ -166,15 +167,17 @@ describe('a legality filter', () => {
 it.each([['current-rosters~2261-79a5-19d9-1668', '2261-79a5-19d9-1668']])(
   'copies a played army from %s on its resolved rules',
   async (catalogueId, expected) => {
+    const detachmentIds = ['3caf-c168-c372-51b1']
+    // The service gives the copy of what the battle fielded (`playedCopy`), which the draft takes its IDs from.
     mocks.playedArmy.mockResolvedValue({
       name: 'Army',
       playedAt: 0,
       catalogueId,
-      detachmentIds: ['3caf-c168-c372-51b1'],
+      detachmentIds,
       disposition: null,
       limit: 1000,
-      picks: [],
       waivedRules: [],
+      copy: playedCopy({ catalogueId, detachmentIds, picks: [] }, 0),
     })
     const invokePlayedArmy = playedArmyDraft as unknown as (input: {
       data: { token: string; playerId: string }

@@ -325,6 +325,35 @@ it('serves an older verdict shape as a stand-in until the current shape finishes
   await vi.waitFor(async () => expect((await finishedLists(directory))?.current).toBe(true))
 })
 
+it('serves a cached verdict on a rules version folded since with the current book and datasheets', async () => {
+  // Marneus Calgar on the early MFM 1.5 Ultramarines book: edition-migrations.json folds the book into the current one,
+  // and retired-ids.json replaces the book and datasheet IDs with the current ones.
+  const directory = await fs.mkdtemp(path.join(os.tmpdir(), 'winning-lists-'))
+  const id = '79bd96d67c746de718c92002c798f0ce'
+  const calgar = 'profile-unit-a603-5039-f08d-e841-5302-e1f9-0338-76f9'
+  const { id: _, placing: __, record: ___, event: ____, ...verdict } = list(id, 'legacy-profiles~a603-5039-f08d-e841', [calgar])
+  await fs.writeFile(
+    path.join(directory, 'events.json'),
+    JSON.stringify([{ eventId: 'gt', name: 'gt', date: '2026-11-14', players: [{ ranking: 1, record: 'W5 L0 D0', list: id }] }]),
+  )
+  await fs.writeFile(path.join(directory, 'verdicts.json'), JSON.stringify({ revision: 'r', lists: { [id]: verdict } }))
+
+  const store = winningListsStore(
+    directory,
+    () => loadedCatalogue('r'),
+    (error) => {
+      throw error
+    },
+  )
+  await store.prepare()
+  const [served] = store.lists().lists ?? []
+  expect({
+    catalogueId: served?.catalogueId,
+    datasheets: served?.datasheets.map((datasheet) => datasheet.id),
+    fielded: served?.fielded.map((unit) => unit.entryId),
+  }).toEqual({ catalogueId: '4029-9237-e8db-af55', datasheets: ['984d-c25b-86dd-9970'], fielded: ['984d-c25b-86dd-9970'] })
+})
+
 it('surfaces partial lists already saved in verdicts-checking before importing more', async () => {
   const directory = await fs.mkdtemp(path.join(os.tmpdir(), 'winning-lists-'))
   const id = '79bd96d67c746de718c92002c798f0ce'
