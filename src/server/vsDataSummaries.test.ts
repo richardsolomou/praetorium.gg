@@ -12,6 +12,8 @@ import { checkVsDataRelease, compactVsDataRelease } from './vsDataRelease'
 import { MISSION_SUMMARIES, RULE_SUMMARIES, type RuleDocument } from '../contracts/rules'
 import { abilitySummaryIn } from '../shared/vsDataAbilities'
 import { summaryPlainText } from '../shared/ruleSummaries'
+import { textToken } from '../core/sourceText'
+import { ruleSummaryFinder } from './referenceSummaries'
 import {
   NO_RULE_SUMMARIES,
   abilityAliases,
@@ -294,6 +296,38 @@ it('serves a retained rules version’s summaries by record key from its own rel
     codex: summaries!.summariesByKey(codex.edition.id, [key])[key]?.blocks,
     unknown: summaries!.summariesByKey('no-such-rules-version', [key]),
   }).toEqual({ codex: [{ paragraph: [{ text: 'Under the codex, pick a unit to hit more often.' }] }], unknown: { [key]: null } })
+})
+
+it('keeps nothing read of a rules version once it is forgotten', () => {
+  const { summaries, custodes } = snapshot([
+    { update: 'MFM 1.6', summary: 'Pick one of your units to hit more often.' },
+    { update: codex.edition.name, summary: 'Under the codex, pick a unit to hit more often.' },
+  ])
+  const reads: string[] = []
+  const counted: VsDataSummaries = {
+    ...summaries!,
+    summariesIn: (file) => {
+      reads.push(file)
+      return summaries!.summariesIn(file)
+    },
+    unitsIn: (edition) => {
+      reads.push(`units of ${edition}`)
+      return summaries!.unitsIn(edition)
+    },
+  }
+  // A corpus's finder, which keeps each book's units and each file's summaries.
+  const finder = ruleSummaryFinder(counted)
+  const owner = { catalogueId: `${codex.edition.id}~${codex.edition.catalogueIds[0]}`, subject: 'sheet' }
+  const readCodex = () => {
+    finder.printed(textToken({ file: custodes, transform: 'plain', hash: textHash(effect) }))
+    finder.rule(null, { name: 'Focused Fire', owner })
+  }
+  readCodex()
+  const answer = summaries!.summariesIn(custodes)
+  summaries!.forget(codex.edition.id)
+  reads.length = 0
+  readCodex()
+  expect({ reads, kept: summaries!.summariesIn(custodes) === answer }).toEqual({ reads: [custodes, 'units of codex'], kept: false })
 })
 
 it('serves the rules documents’ summaries by their own ids, apart from every other record', () => {

@@ -16,7 +16,9 @@ const mocks = vi.hoisted(() => ({
   battleWorkspace: vi.fn(),
   catalogueFor: vi.fn(),
   catalogue: vi.fn(),
-  rulesFor: vi.fn(),
+  rules: vi.fn(),
+  /** The rules a live catalogue refresh swapped in, which only reads after the swap see. */
+  swapped: null as { rules: unknown } | null,
   syncReceipt: vi.fn(),
   createAction: vi.fn(),
   capture: vi.fn(),
@@ -115,9 +117,17 @@ vi.mock('../app', () => ({
     },
     service: { ...mocks, sealedEventService: { ownRoster: mocks.ownRoster } },
     repository: mocks,
-    catalogueFor: mocks.catalogueFor,
-    catalogue: mocks.catalogue,
-    rulesFor: mocks.rulesFor,
+    rulesFor: async () => (mocks.swapped ? mocks.swapped.rules : mocks.rules()),
+    catalogueSnapshot: () => {
+      const swapped = mocks.swapped
+      return swapped
+        ? { catalogue: () => ({ index: { revision: 'swapped' } }), rules: () => swapped.rules, forRequest: async () => swapped }
+        : {
+            catalogue: mocks.catalogue,
+            rules: mocks.rules,
+            forRequest: async (catalogueId: string) => ({ catalogue: await mocks.catalogueFor(catalogueId), rules: mocks.rules() }),
+          }
+    },
   }),
 }))
 
@@ -140,11 +150,26 @@ function input() {
 beforeEach(() => {
   vi.resetAllMocks()
   mocks.user = { id: 'actor', impersonatedBy: null }
+  mocks.swapped = null
   mocks.hasBattleOperation.mockResolvedValue(false)
   mocks.submitWithWorkspace.mockResolvedValue({ result: { outcome: 'appended', seq: 2 } })
   mocks.battleWorkspace.mockResolvedValue({ workspace: { serverSeq: 2 } })
   mocks.catalogue.mockReturnValue({ index: { revision: 'rev' } })
-  mocks.rulesFor.mockResolvedValue({})
+  mocks.rules.mockReturnValue({})
+})
+
+it('submits and reads back a synced command with the rules it started on when the catalogue is swapped mid-way', async () => {
+  const started = { name: 'started' }
+  mocks.rules.mockReturnValue(started)
+  mocks.hasBattleOperation.mockImplementation(async () => {
+    mocks.swapped = { rules: { name: 'swapped' } }
+    return false
+  })
+  await invoke({ data: { ...input(), command: { kind: 'score', category: 'primary', delta: 5 } } })
+  expect({ submitted: mocks.submitWithWorkspace.mock.calls[0]?.[4], readBack: mocks.battleWorkspace.mock.calls[0]?.[2] }).toEqual({
+    submitted: started,
+    readBack: started,
+  })
 })
 
 it('captures a newly applied synced battle command and lifecycle without its contents', async () => {
@@ -275,7 +300,7 @@ it('retains offline scoring for review when the downloaded rules changed before 
 })
 
 it('keeps a new offline command pending when authoritative rules are unavailable', async () => {
-  mocks.rulesFor.mockResolvedValue(null)
+  mocks.rules.mockReturnValue(null)
   await expect(invoke({ data: { ...input(), command: { kind: 'score', category: 'primary', delta: 5 } } })).rejects.toMatchObject({
     status: 503,
   })
@@ -293,7 +318,7 @@ it('keeps a new offline command pending when the authoritative catalogue is unav
 it('acknowledges an accepted command after a rules update without replaying its validation', async () => {
   mocks.hasBattleOperation.mockResolvedValue(true)
   mocks.catalogue.mockReturnValue({ index: { revision: 'updated-rules' } })
-  mocks.rulesFor.mockResolvedValue(null)
+  mocks.rules.mockReturnValue(null)
   expect(await invoke({ data: { ...input(), command: { kind: 'score', category: 'primary', delta: 5 } } })).toEqual({
     outcome: 'applied',
     workspace: { serverSeq: 2 },
@@ -306,7 +331,7 @@ it('rejects an over-points captured roster even when its submitted snapshot clai
   mocks.catalogue.mockReturnValue(catalogue)
   mocks.catalogueFor.mockResolvedValue(catalogue)
   mocks.ownRoster.mockResolvedValue({ id: 'roster' })
-  mocks.rulesFor.mockResolvedValue({
+  mocks.rules.mockReturnValue({
     factionKeys: new Map(),
     detachmentReferences: new Map(),
     detachmentDetails: new Map(),
@@ -340,7 +365,7 @@ it('fields the syncing player’s alert on the captured roster’s unit holding 
   mocks.catalogue.mockReturnValue(catalogue)
   mocks.catalogueFor.mockResolvedValue(catalogue)
   mocks.ownRoster.mockResolvedValue({ id: 'roster' })
-  mocks.rulesFor.mockResolvedValue({
+  mocks.rules.mockReturnValue({
     factionKeys: new Map(),
     detachmentReferences: new Map(),
     detachmentDetails: new Map(),

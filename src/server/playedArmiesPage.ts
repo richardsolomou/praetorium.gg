@@ -1,6 +1,6 @@
 import type { z } from 'zod'
 import { app } from './app'
-import { pickedSummariesFor, playedPicks } from './armySummaries'
+import { pickedSummariesFor, playedPicks, type SummaryReading } from './armySummaries'
 import type { playedArmiesSchema } from '../contracts/schemas'
 import { fieldsUnits, matchesRosterAssessment, rosterAssessmentFilterActive } from '../core/rosterDiscovery'
 import { facetActive } from '../core/listFilter'
@@ -17,6 +17,7 @@ import { withRosterEngagement } from './rosterEngagement'
 export async function playedArmiesPage(
   viewerId: string | null,
   { before, includeEngagement, ...filter }: z.infer<typeof playedArmiesSchema>,
+  reading?: SummaryReading,
 ) {
   const instance = app()
   const [factionIndex, battleFactions] = await Promise.all([instance.factionIndexFor(), instance.battleFactionsFor()])
@@ -56,20 +57,27 @@ export async function playedArmiesPage(
     const summaries = await pickedSummariesFor(
       fit,
       fit.map((army) => picked.get(army)!),
+      reading,
     )
     return fit.filter((army, index) => {
-      const summary = summaries[index]!
-      return matchesRosterAssessment(filter, summary) && fieldsLoadout(filter, army.copied.catalogueId, summary.fielded)
+      const summary = summaries[index]
+      return (
+        summary !== null &&
+        summary !== undefined &&
+        matchesRosterAssessment(filter, summary) &&
+        fieldsLoadout(filter, army.copied.catalogueId, summary.fielded)
+      )
     })
   })
   const summaries = await pickedSummariesFor(
     page.armies,
     page.armies.map((army) => picked.get(army)!),
+    reading,
   )
   const armies = page.armies.map(({ copied: _copied, battleId: _battleId, revision: _revision, ...army }, index) => ({
     ...army,
-    points: summaries[index]!.points,
-    problem: summaries[index]!.problem,
+    points: summaries[index]?.points ?? null,
+    problem: summaries[index]?.problem ?? null,
   }))
   return {
     armies: await withRosterEngagement(

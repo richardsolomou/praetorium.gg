@@ -7,7 +7,7 @@ import { againstFamilies } from '../core/rosterDiscoveryScope'
 import { matchesSearch } from '../core/text'
 import { tournamentEventSize } from '../core/tournamentDiscovery'
 import { app } from './app'
-import { armySummariesFor, playedSummariesFor } from './armySummaries'
+import { armySummariesFor, playedSummariesFor, type SummaryReading } from './armySummaries'
 import { matchesTournamentSearch } from './tournamentDiscoveryPage'
 
 /** How long one read of every public roster serves every reader's counts; a roster saved meanwhile counts after it. */
@@ -28,7 +28,7 @@ const named = (faction: Faction | undefined, detachmentIds: readonly string[]) =
   ...(faction?.detachments.filter(({ id }) => detachmentIds.includes(id)).map(({ name }) => name) ?? []),
 ]
 
-async function readCommunity(indexed: ReadonlyMap<string, Faction>): Promise<CommunityRow[] | null> {
+async function readCommunity(indexed: ReadonlyMap<string, Faction>, reading: SummaryReading): Promise<CommunityRow[] | null> {
   const rows: CommunityRow[] = []
   let before: RosterDiscoveryCursor | null = null
   for (let page = 0; page < COMMUNITY_PAGES; page++) {
@@ -47,9 +47,13 @@ async function readCommunity(indexed: ReadonlyMap<string, Faction>): Promise<Com
         priceable,
         whole: true,
       })),
+      reading,
     )
     for (const [index, { summary, owner }] of rosters.entries()) {
-      const { points, problem, fielded: built } = summaries[index]!
+      // A list a warm-up left unpriced counts from the first read a reader makes.
+      const priced = summaries[index]
+      if (!priced) continue
+      const { points, problem, fielded: built } = priced
       const words = [summary.name, owner.name, ...named(indexed.get(summary.catalogueId), summary.detachmentIds)]
       rows.push({
         source: 'community',
@@ -70,10 +74,10 @@ async function readCommunity(indexed: ReadonlyMap<string, Faction>): Promise<Com
   return null
 }
 
-function communityRows(indexed: ReadonlyMap<string, Faction>) {
+function communityRows(indexed: ReadonlyMap<string, Faction>, reading: SummaryReading) {
   const now = Date.now()
   if (!communityHeld || communityHeld.until <= now) {
-    const rows = readCommunity(indexed)
+    const rows = readCommunity(indexed, reading)
     communityHeld = { until: now + COMMUNITY_HOLD_MS, rows }
     rows.then(
       (read) => {
@@ -88,11 +92,11 @@ function communityRows(indexed: ReadonlyMap<string, Faction>) {
   return communityRead ?? communityHeld.rows
 }
 
-async function playedRows(viewerId: string | null, indexed: ReadonlyMap<string, Faction>, now: number) {
+async function playedRows(viewerId: string | null, indexed: ReadonlyMap<string, Faction>, now: number, reading: SummaryReading) {
   const instance = app()
   const armies = await instance.service.battleFeedService.everyPlayedArmy(viewerId, await instance.battleFactionsFor())
   if (!armies) return null
-  const summaries = await playedSummariesFor(armies, viewerId)
+  const summaries = await playedSummariesFor(armies, viewerId, reading)
   return armies.flatMap((army, index): DiscoverRow[] => {
     const summary = summaries[index]
     if (!summary) return []
@@ -138,11 +142,11 @@ function tournamentRows(indexed: ReadonlyMap<string, Faction>) {
  * this reader: other players' public rosters, battles they did not sit in, and tournament lists. Null while a feed is too
  * large to count whole.
  */
-export async function discoverCountsFor(filter: DiscoverCountsFilter, viewerId: string | null) {
+export async function discoverCountsFor(filter: DiscoverCountsFilter, viewerId: string | null, reading: SummaryReading = {}) {
   const factions = (await app().factionIndexFor())?.factions ?? []
   const indexed = byId(factions)
   const now = Date.now()
-  const [community, played] = await Promise.all([communityRows(indexed), playedRows(viewerId, indexed, now)])
+  const [community, played] = await Promise.all([communityRows(indexed, reading), playedRows(viewerId, indexed, now, reading)])
   if (!community || !played) return null
   const rows = [...community.filter((row) => row.ownerId !== viewerId), ...played, ...tournamentRows(indexed)]
   const read = filter.against ? { ...filter, against: againstFamilies(filter.against, factions) } : filter

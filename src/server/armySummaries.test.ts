@@ -5,6 +5,7 @@ import { rosterAssessment } from './rosterStatus'
 
 const reads = vi.hoisted(() => ({
   factionIndexFor: vi.fn(),
+  loadsOnDemand: vi.fn(),
   repository: { armySummaries: vi.fn(), storeArmySummaries: vi.fn() },
   service: { battleFeedService: { playedArmyPicks: vi.fn() } },
 }))
@@ -82,6 +83,13 @@ it('prices and stores a list on an earlier rules version whose input changed sin
   expect(reads.repository.storeArmySummaries).toHaveBeenCalledWith([
     { ...storedRow(OLD, pricingFingerprint(priceable(OLD, 1_000))), ...priced },
   ])
+})
+
+it('prices in a warm-up no list whose rules version loads on demand and has nothing stored', async () => {
+  reads.repository.armySummaries.mockResolvedValue([])
+  reads.loadsOnDemand.mockImplementation((catalogueId: string) => catalogueId !== CURRENT)
+  const summaries = await armySummariesFor([pricing(OLD), pricing(PREVIEW), pricing(CURRENT)], { warm: true })
+  expect({ summaries, priced: pricedLists() }).toEqual({ summaries: [null, null, priced], priced: 1 })
 })
 
 it('prices a list on the current rules version whatever is stored', async () => {

@@ -1,3 +1,4 @@
+import { onEarlierRulesVersion } from '../core/armySummaries'
 import { chunks } from '../core/collections'
 import { ROSTER_POINTS_MARKS_MAX, rosterPointsChanges } from '../core/rosterPointsMarks'
 import { NAMED_ROSTERS, type Notice } from '../core/notifications'
@@ -22,12 +23,18 @@ export async function noticeRosterPointsChanges(
   repository: Pick<ProductRepository, 'pushRosters' | 'replaceRosterPointsMarks'>,
   notifier: Notifier,
 ) {
-  const revision = (await app().factionIndexFor())?.revision
+  const factionIndex = await app().factionIndexFor()
+  const revision = factionIndex?.revision
   if (!revision) return
+  // A list on an earlier released rules version keeps its points, and pricing it would load that version for nobody; a
+  // preview still changes, so its lists are priced as the current version's are.
+  const earlier = onEarlierRulesVersion(factionIndex.factions)
   let after: string | null = ''
   while (after !== null) {
     const page = await repository.pushRosters(after, PLAYERS_PER_PAGE)
-    const rosters = page.rosters.map((row) => ({ ...rosterFromRow(row), userId: row.userId }))
+    const rosters = page.rosters
+      .map((row) => ({ ...rosterFromRow(row), userId: row.userId }))
+      .filter((roster) => !earlier(roster.catalogueId))
     const assessments = await cachedRosterAssessmentsFor(rosters)
     const priced = rosters.flatMap((roster, index) => {
       const { points } = assessments[index]!
