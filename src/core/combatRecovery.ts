@@ -8,7 +8,6 @@ import {
   type CombatInput,
   type DiceExpression,
 } from './combat'
-import { uniqueBy } from './collections'
 import { combatTextKey, normalizeCombatText } from './combatRuleCompiler'
 import { combatRuleTarget, type CombatTarget } from './combatRules'
 
@@ -153,8 +152,8 @@ export type CombatRecovered = {
  * the one it returns are the ones attacks reach next. A destroyed unit recovers nothing, and nor does a Bodyguard unit
  * whose last model is destroyed while its Leader stands, as they are separate units from then on (19.01.01). A heal at
  * the end of any phase resolves first, as the enemy's turn ends, before the unit's own turn can take more from it.
- * Each heal given resolves once, so a caller passes one copy of each rule and only the once-per-battle heals it spends
- * in this gap; an extra given twice adds once, as an aura applies once (22.01).
+ * Each heal and extra given resolves once, so a caller passes one copy of each rule, as the roster's recovery lists
+ * them, and only the once-per-battle heals it spends in this gap.
  */
 export function recoverBetweenTurns(
   target: CombatInput['target'],
@@ -165,10 +164,7 @@ export function recoverBetweenTurns(
   const heals = recovery
     .filter((effect): effect is CombatHeal => 'heals' in effect)
     .toSorted((left, right) => MOMENTS.indexOf(left.moment.phase) - MOMENTS.indexOf(right.moment.phase))
-  const extras = uniqueBy(
-    recovery.filter((effect): effect is Exclude<CombatRecovery, CombatHeal> => 'extra' in effect),
-    ({ extra, wounds }) => JSON.stringify([combatTextKey(extra), wounds.dice, wounds.sides, wounds.bonus]),
-  )
+  const extras = recovery.filter((effect): effect is Exclude<CombatRecovery, CombatHeal> => 'extra' in effect)
   const groupAt = (at: number) => target.groups[layout.group[at]!]!
   // Where one model's wounds end and the next's begin, as allocation counts them, whatever wounds either started with.
   const sameModel = (at: number) => layout.killed[at - 1] === layout.killed[at]
