@@ -1,6 +1,7 @@
 import { z } from 'zod'
 import { saveRosterSchema } from '../contracts/schemas'
 import { idSchema, rosterPickSchema } from '../core/commands'
+import { remember } from '../core/collections'
 import { patchedPicks } from '../core/rosterPatch'
 import { toolError } from './agentTools'
 import { app } from './app'
@@ -77,9 +78,10 @@ function isPraetoriumHost(hostname: string) {
 
 /** The roster id a link or bare id names, or null for a link that names no Praetorium roster. */
 function rosterIdOf(reference: string) {
-  // Only a reference with its scheme is a link: a saved id may hold anything else a link would.
-  if (!/^https?:\/\//i.test(reference)) return reference
-  const link = URL.parse(reference)
+  // Only a reference with its scheme is a link: a saved id may hold anything else a link would. A pasted link can carry
+  // spaces around it, which an id keeps.
+  if (!/^https?:\/\//i.test(reference.trim())) return reference
+  const link = URL.parse(reference.trim())
   const path = link && isPraetoriumHost(link.hostname) ? link.pathname.match(ROSTER_PATH)?.[1] : undefined
   if (!path) return null
   try {
@@ -119,6 +121,20 @@ export async function rosterOfSource(source: string | Roster, reader: PrivateRos
   if (!read.success)
     return { refusal: toolError('refused', 'This saved roster can no longer be read as a roster; open it on Praetorium to fix it.') }
   return { roster: read.data }
+}
+
+/**
+ * Each source's roster, a saved roster named by more than one read once, however each names it, so a roster compared
+ * with a patched copy of itself starts from one save on both sides.
+ */
+export function rostersOfSources(sources: readonly (string | Roster)[], reader: PrivateRosterReader): Promise<Read[]> {
+  const reads = new Map<string, Promise<Read>>()
+  return Promise.all(
+    sources.map((source) => {
+      const id = typeof source === 'string' ? rosterIdOf(source) : null
+      return id === null ? rosterOfSource(source, reader) : remember(reads, id, () => rosterOfSource(source, reader))
+    }),
+  )
 }
 
 /** A read roster with the patch applied in one step, or why it can't apply. */

@@ -22,7 +22,7 @@ import { combatCalculationPool } from './combatCalculationPool'
 import {
   NO_PRIVATE_READER,
   patchedRoster,
-  rosterOfSource,
+  rostersOfSources,
   rosterPatchSchema,
   rosterSourceSchema,
   type PrivateRosterReader,
@@ -303,11 +303,9 @@ export function registerRosterComparisonTools(tools: AgentTools, reader: Private
       annotations: READ_ONLY_TOOL,
     },
     async ({ attacker, attackerPatch, defender, defenderPatch, ...input }) => {
-      // One saved roster compared with a patched copy of itself is read once, so both sides start from one save.
-      const attackerRead = rosterOfSource(attacker, reader)
-      const defenderRead = defender === attacker ? attackerRead : rosterOfSource(defender, reader)
-      const attacking = patchedRoster(await attackerRead, attackerPatch)
-      const defending = patchedRoster(await defenderRead, defenderPatch)
+      const [attackerRead, defenderRead] = await rostersOfSources([attacker, defender], reader)
+      const attacking = patchedRoster(attackerRead!, attackerPatch)
+      const defending = patchedRoster(defenderRead!, defenderPatch)
       if ('refusal' in attacking) return refusedSide('Attacking', attacking.refusal)
       if ('refusal' in defending) return refusedSide('Defending', defending.refusal)
       const rosters = { ...input, attacker: attacking.roster, defender: defending.roster }

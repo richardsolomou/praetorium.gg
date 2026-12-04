@@ -14,15 +14,16 @@ const roster = (picks: object[] = [{ entryId: 'gunner' }]) => ({
   prep: null,
   picks,
 })
-// Saved rosters as the services hold them: rosterAccess with no reader serves public and unlisted ones, and ownRoster
-// serves the owner's.
+// Saved rosters as the services hold them: rosterAccess serves public and unlisted ones, and with a reader the owner's
+// and those lent to them; ownRoster serves the owner's alone.
 const saved = vi.hoisted(
   () =>
-    new Map<string, { userId: string; visibility: 'public' | 'unlisted' | 'private'; roster: object }>([
+    new Map<string, { userId: string; visibility: 'public' | 'unlisted' | 'private'; lentTo?: string; roster: object }>([
       ['public-roster', { userId: 'player-2', visibility: 'public', roster: {} }],
       ['unlisted-roster', { userId: 'player-2', visibility: 'unlisted', roster: {} }],
       ['their-private-roster', { userId: 'player-2', visibility: 'private', roster: {} }],
       ['my-private-roster', { userId: 'player-1', visibility: 'private', roster: {} }],
+      ['lent-private-roster', { userId: 'player-2', visibility: 'private', lentTo: 'player-1', roster: {} }],
     ]),
 )
 for (const row of saved.values()) row.roster = roster()
@@ -35,7 +36,8 @@ vi.mock('./app', () => ({
       rosterService: {
         rosterAccess: async (id: string, userId: string | null) => {
           const row = saved.get(id)
-          return row && (row.visibility !== 'private' || row.userId === userId) ? { roster: row.roster } : null
+          const readable = row && (row.visibility !== 'private' || (userId !== null && [row.userId, row.lentTo].includes(userId)))
+          return readable ? { roster: row.roster } : null
         },
       },
       sealedEventService: {
@@ -71,13 +73,16 @@ it.each(['public-roster', 'https://praetorium.gg/rosters/unlisted-roster/edit'])
   expect([byId, byId.isError]).toEqual([byJson, undefined])
 })
 
-it("refuses another player's private roster with the answer a missing one gets", async () => {
-  const [theirs, missing] = await Promise.all([
-    signedIn.execute('check_roster', { roster: 'their-private-roster' }),
-    signedIn.execute('check_roster', { roster: 'no-such-roster' }),
-  ])
-  expect([theirs, missing.isError]).toEqual([missing, true])
-})
+it.each(['their-private-roster', 'lent-private-roster'])(
+  "refuses another player's private roster, %s, with the answer a missing one gets",
+  async (id) => {
+    const [theirs, missing] = await Promise.all([
+      signedIn.execute('check_roster', { roster: id }),
+      signedIn.execute('check_roster', { roster: 'no-such-roster' }),
+    ])
+    expect([theirs, missing.isError]).toEqual([missing, true])
+  },
+)
 
 it("reads the player's own private roster only for a signed-in reader", async () => {
   const [mine, anonymous] = await Promise.all([
@@ -119,4 +124,18 @@ it('refuses a patch that leaves a pick joined to an entry it removes', async () 
 it('names the side whose roster compare_rosters cannot read', async () => {
   const answer = await signedIn.execute('compare_rosters', { attacker: 'public-roster', defender: 'their-private-roster' })
   expect(answer).toMatchObject({ isError: true, content: [{ text: expect.stringMatching(/^Defending roster: No roster you can read/) }] })
+})
+
+it('renumbers a pick that joins an added entry past the 100th position before removal', async () => {
+  const full = Array.from({ length: 100 }, () => ({ entryId: 'trooper' }))
+  const answer = await tools().execute('check_roster', {
+    roster: roster(full),
+    patch: { remove: [1, 2], add: [{ entryId: 'beast' }, { entryId: 'leader', attachedTo: 100 }] },
+  })
+  const { units } = (answer.structuredContent as { summary: { units: { name: string; entry: number; attachedToEntry?: number }[] } })
+    .summary
+  expect(units.slice(-2).map(({ name, entry, attachedToEntry }) => ({ name, entry, attachedToEntry }))).toEqual([
+    { name: 'Beast', entry: 99, attachedToEntry: undefined },
+    { name: 'Leader', entry: 100, attachedToEntry: 99 },
+  ])
 })
