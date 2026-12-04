@@ -135,8 +135,12 @@ describe('served saved records', () => {
     expect(servedLoadout({ catalogueId: fixture.catalogueId, pick: fixture.pick, createdAt: before }).pick.translatedVs).toEqual(fixture.vs)
   })
 
-  it('read a loadout as stored, so a retired ID it holds takes no translation of its replacement', () => {
-    expect(servedLoadout({ catalogueId: 'cat', pick: fixture.retired, createdAt: before }).pick).toEqual(fixture.retired)
+  it('give a loadout holding a retired ID the translation of the current ID it reads as', () => {
+    // An old client can still save a retired datasheet ID under a current book, and translations key the current one.
+    expect(servedLoadout({ catalogueId: 'cat', pick: fixture.retired, createdAt: before }).pick).toEqual({
+      ...fixture.retired,
+      translatedVs: fixture.vs,
+    })
   })
 
   it('give a loadout created since the copy none', () => {
