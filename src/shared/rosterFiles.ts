@@ -86,7 +86,7 @@ import {
 } from './importMismatch'
 import { DISPOSITIONS, type LoadedCatalogue } from './catalogueIndex'
 import { ARTICLE, SPELLINGS } from './wargearSpellings'
-import { type ImportVsMaps, vsFixedWargearNames, withImportedVsPicks } from './importedVsPicks'
+import { type ImportFallback, type ImportVsMaps, vsFixedWargearNames, withImportedVsPicks } from './importedVsPicks'
 import { type BsDataNames, printedWargearNote, upgradeName, vsCharacterOf, vsTextPick } from './importedVsText'
 import { datacardOf } from './datasheetJoin'
 import { vsDefinitionsOf, vsUnitIdOf } from './vsDataBuild'
@@ -281,6 +281,9 @@ const unaccented = (value: string) => normalized(value).normalize('NFD').replace
 
 export const UNSUPPORTED_ARMY_TEXT = 'it is not a supported army-text export'
 
+/** Hears why each imported pick stays a catalogue pick rather than coming in as a VS pick (`ImportFallback`). */
+export type ImportFallbackListener = (entryId: string, fallback: ImportFallback) => void
+
 export function importRosterFile(
   data: ImportRosterInput,
   loaded: LoadedCatalogue | null,
@@ -289,10 +292,11 @@ export function importRosterFile(
   translations: CatalogueTranslations = NO_TRANSLATIONS,
   removed: RemovedNames = NO_REMOVALS,
   vsMaps?: ImportVsMaps,
+  fellBack?: ImportFallbackListener,
 ) {
   importRosterSchema.parse(data)
   const found = parsedImport(data.file)
-  if (found) return importParsedRoster(found.parsed, found.format, loaded, factionNames, rules, translations, removed, vsMaps)
+  if (found) return importParsedRoster(found.parsed, found.format, loaded, factionNames, rules, translations, removed, vsMaps, fellBack)
   return {
     name: 'Imported list',
     catalogueId: null,
@@ -356,6 +360,7 @@ export function importParsedRoster(
   translations: CatalogueTranslations = NO_TRANSLATIONS,
   removed: RemovedNames = NO_REMOVALS,
   vsMaps?: ImportVsMaps,
+  fellBack?: ImportFallbackListener,
 ) {
   const { prints, keptSizes, ...result } = matchParsedRoster(parsed, loaded, {
     factionNames,
@@ -382,19 +387,32 @@ export function importParsedRoster(
       : null
   const priced = price(result.units)
   const built = priced ? asBuilt(result.units, priced, price, keptSizes) : result.units
-  const units: ((typeof built)[number] & { vs?: VsPick })[] =
-    priced && vsMaps && loaded && result.catalogueId
-      ? withImportedVsPicks(
-          built,
-          { catalogueId: result.catalogueId, detachmentIds: result.detachmentIds },
-          loaded,
-          (entryId) => buildUnit(entryId, loaded.index),
-          vsMaps,
-          priced,
-          price,
-          keptSizes,
-        )
-      : built
+  // Each pick that stays a catalogue pick is heard once, with why; a listener that fails can't change what is read.
+  const heard = (key: number, fallback: ImportFallback) => {
+    try {
+      fellBack?.(built[key]?.entryId ?? '', fallback)
+    } catch {
+      // ignored: see above
+    }
+  }
+  const translating = priced && vsMaps && loaded && result.catalogueId
+  if (!translating)
+    built.forEach((pick, key) => {
+      if (!(pick as { vs?: VsPick }).vs) heard(key, priced ? 'no-vs-data' : 'unbuilt')
+    })
+  const units: ((typeof built)[number] & { vs?: VsPick })[] = translating
+    ? withImportedVsPicks(
+        built,
+        { catalogueId: result.catalogueId, detachmentIds: result.detachmentIds },
+        loaded,
+        (entryId) => buildUnit(entryId, loaded.index),
+        vsMaps,
+        priced,
+        price,
+        keptSizes,
+        heard,
+      )
+    : built
   const final = units === built ? priced : price(units)
   // An export from other app data prints that data's points, so only one from the build the pinned VS Data release was
   // converted from (`appDataBuild`, which moves with each pin) is checked.
@@ -2402,6 +2420,20 @@ function combinedCounts(
   const unexplained = target.reduce((total, count) => total + count, 0)
   if (!unexplained) return null
   const full = options.reduce((total, option) => total + option.count, 0) >= room
+  // A loadout the list prints nothing of its own for, marked by a piece it prints none of that nothing else in the unit
+  // carries, is taken no more often than it already was: a Boyz list's 19th Boy, past the 18 the datasheet fields, leaves
+  // a choppa and slugga that a Boy w/ Burna also holds, yet he is no Burna Boy. A Meganob's printed killsaw still marks
+  // the loadout whose kustom shoota the official app leaves off, a piece some loadouts hold more of marks them too, and
+  // a piece every loadout holds alike tells none apart.
+  const tellsApart = (name: string) => new Set(wargear.map((pieces) => spelled(pieces, name))).size > 1
+  const outside = (name: string) =>
+    spelled(held, name) - options.reduce((total, option, at) => total + option.count * spelled(wargear[at]!, name), 0)
+  const unprinted = (name: string) => spelled(stated, name) === 0 && outside(name) <= 0 && tellsApart(name)
+  const printedOwn = (name: string) => spelled(stated, name) > 0 && tellsApart(name)
+  const most = options.map((option, at) => {
+    const pieces = [...wargear[at]!.keys()]
+    return pieces.some(unprinted) && !pieces.some(printedOwn) ? Math.max(option.min, option.count) : option.max
+  })
   const cost = (counts: readonly number[]) =>
     weighed.reduce(
       (total, name, at) =>
@@ -2421,7 +2453,7 @@ function combinedCounts(
       return
     }
     const option = options[at]!
-    for (let count = option.min; count <= Math.min(option.max, left); count++) {
+    for (let count = option.min; count <= Math.min(most[at]!, left); count++) {
       counts[at] = count
       visit(at + 1, left - count)
     }

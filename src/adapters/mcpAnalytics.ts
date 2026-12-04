@@ -25,7 +25,6 @@ const EVENT_PROPERTIES = [
   '$mcp_tool_name',
   '$mcp_tool_category',
   '$mcp_tool_description',
-  '$mcp_listed_tool_names',
   '$mcp_input_keys',
   '$mcp_duration_ms',
   '$mcp_is_error',
@@ -45,16 +44,19 @@ const EXCEPTION_PROPERTIES = [
 
 const OUTCOME_KEY = /^[a-z_]{1,40}$/
 
+const UNREAD_EVENTS = new Set(['$mcp_tools_list', '$mcp_resources_list'])
+
 type McpEvent = Parameters<BeforeSendFn>[0]
 type McpProperties = McpEvent['properties']
 
 /**
  * Bounded MCP usage without request or result content: argument names but not their values, and the counts a
  * result declares as its outcome. A call to a tool the server never registered, such as a directory's health
- * probe, is not a tool failure and is dropped.
+ * probe, is not a tool failure and is dropped. So are the events for tool and resource listing requests, which
+ * clients repeat on every connection and nothing reads.
  */
 export function privateMcpEvent(event: McpEvent, toolNames: ReadonlySet<string>) {
-  if (!event.event.startsWith('$mcp_')) return null
+  if (!event.event.startsWith('$mcp_') || UNREAD_EVENTS.has(event.event)) return null
   const tool = event.properties.$mcp_tool_name
   if (event.event === '$mcp_tool_call' && !(typeof tool === 'string' && toolNames.has(tool))) return null
   event.properties = {

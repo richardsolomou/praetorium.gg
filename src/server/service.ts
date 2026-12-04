@@ -144,9 +144,10 @@ export class PraetoriumService {
     private readonly notifier: Notifier = silentNotifier,
     battleFactions: () => Promise<readonly BattleFaction[]> = async () => [],
     archived: (catalogueId: string) => Promise<boolean> = async () => false,
+    unheldRulesVersion: (catalogueId: string) => Promise<boolean> = async () => false,
   ) {
     const standingsRefresh = new StandingsRefresh(repository, battleFactions)
-    this.sealedEventService = new SealedEventService(repository, clock, notifier)
+    this.sealedEventService = new SealedEventService(repository, clock, notifier, unheldRulesVersion)
     this.groupService = new GroupService(repository, clock, notifier)
     this.rosterService = new RosterService(repository, clock, archived)
     this.socialService = new SocialService(repository, clock, notifier)

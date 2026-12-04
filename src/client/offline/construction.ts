@@ -3,7 +3,8 @@ import { readPart } from './referenceStore'
 import { calculationRead, SERVER_ONLY_TIMEOUT_MS } from './calculationRead'
 import { deviceConstructionRead } from './constructionWorker'
 import { SERVER_READS, type ConstructionReadData, type ConstructionReadName } from './constructionReads'
-import { buildConstruction, constructionSource, loadConstructionData, runConstructionRead } from './constructionSource'
+import { buildConstruction, constructionSource, loadConstructionData, retiredFromDownload, runConstructionRead } from './constructionSource'
+import { RetiredRulesVersion } from './offlineRefusal'
 import { MAX_REFERENCE_PART_BYTES, type OfflineConstructionRules, type OfflineReferenceData } from '../../contracts/offlineReference'
 import { unpackRuntimeData } from '../../contracts/runtimeData'
 import { TERRAIN_GEOMETRY_VERSION, terrainMatchupIds } from '../../contracts/terrainReference'
@@ -81,10 +82,12 @@ export async function battleRules(state: BattleState): Promise<LocalRules | null
 }
 
 type Built = ReturnType<typeof buildConstruction>
+const editionKey = (catalogueId?: string) => (catalogueId && catalogueEditionId(catalogueId)) ?? ''
 let local: {
   download: OfflineReferenceData['download']
   parts: Map<string, Promise<unknown>>
   built: Map<string, { value: Promise<Built | null>; loaded?: Built | null }>
+  retired: Set<string>
 } | null = null
 
 /**
@@ -94,9 +97,9 @@ let local: {
 export function localConstruction(catalogueId?: string): Promise<Built | null> {
   const saved = referenceData()
   if (!saved) return Promise.resolve(null)
-  if (local?.download !== saved.download) local = { download: saved.download, parts: new Map(), built: new Map() }
-  const { parts, built } = local
-  const key = (catalogueId && catalogueEditionId(catalogueId)) ?? ''
+  if (local?.download !== saved.download) local = { download: saved.download, parts: new Map(), built: new Map(), retired: new Set() }
+  const { parts, built, retired } = local
+  const key = editionKey(catalogueId)
   const existing = built.get(key)
   if (existing) return existing.value
   const read = (asset: string, limit: number) => {
@@ -111,7 +114,9 @@ export function localConstruction(catalogueId?: string): Promise<Built | null> {
     value: loadConstructionData(saved.download.construction, catalogueId, read)
       .then((data) => {
         const source = constructionSource(data, catalogueId)
-        return source ? buildConstruction(source, data) : null
+        if (source) return buildConstruction(source, data)
+        if (catalogueId && retiredFromDownload(data, catalogueId)) retired.add(key)
+        return null
       })
       .catch(() => null),
   }
@@ -126,9 +131,7 @@ export function localConstruction(catalogueId?: string): Promise<Built | null> {
 /** `localConstruction(catalogueId)` once it has built, never building it. */
 export function builtConstruction(catalogueId?: string) {
   const saved = referenceData()
-  return (
-    (saved && local?.download === saved.download && local.built.get((catalogueId && catalogueEditionId(catalogueId)) ?? '')?.loaded) || null
-  )
+  return (saved && local?.download === saved.download && local.built.get(editionKey(catalogueId))?.loaded) || null
 }
 
 /**
@@ -150,6 +153,8 @@ export function constructionRead<K extends ConstructionReadName, T>(
       async (error) => {
         const construction = await localConstruction(catalogueId)
         if (construction) return runConstructionRead(name, construction, data) as T
+        if (local?.retired.has(editionKey(catalogueId)))
+          throw new RetiredRulesVersion('The rules version this army was played under is no longer available on this device.')
         throw error ?? new Error('Download this army’s rules online before using them offline.')
       },
       signal,

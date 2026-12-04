@@ -48,6 +48,10 @@ export const catalogueEditionSchema = catalogueEditionSummarySchema
 
 export type CatalogueEdition = z.infer<typeof catalogueEditionSchema>
 
+/** How the server refuses a list whose rules version it no longer serves. */
+export const RETIRED_RULES_VERSION =
+  'This list uses a rules version that is no longer available. Choose its army again on the current rules version.'
+
 export const editionCatalogueId = (editionId: string, catalogueId: string) => `${editionId}~${catalogueId}`
 
 export function catalogueEditionId(catalogueId: string) {
