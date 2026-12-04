@@ -2,12 +2,13 @@ import { describe, expect, it } from 'vitest'
 import { buildIndex, type Catalogue, type CatalogueFile } from '../core/catalogue'
 import { unitsIn } from '../shared/cataloguePicker'
 import { detachmentsOf } from '../shared/catalogueIndex'
-import { vsDataErrors, vsRosterData } from '../shared/vsDataLegality'
 import { calculateRosterPrice } from '../shared/pricing'
 import { boughtDetachmentIds } from '../shared/rosterDetachments'
-import { offeredDetachments, vsDataRefusedUnits, vsUnitName } from '../shared/vsDataOffers'
 import { vsCurrentOf } from '../shared/vsCurrent'
-import { points, shelfOf, system } from './catalogue.fixtures'
+import { vsDataErrors, vsRosterData } from '../shared/vsDataLegality'
+import { vsFirstPickOf } from '../shared/vsDataPicks'
+import { offeredDetachments, vsDataRefusedUnits, vsUnitName } from '../shared/vsDataOffers'
+import { categories, points, shelfOf, system } from './catalogue.fixtures'
 
 const record = (name: string, data: Record<string, unknown>) => ({ name, data: { formatVersion: 2, ...data } })
 const unitIn = (faction: string) => ({ faction, keywords: ['INFANTRY'], sizes: [1] })
@@ -236,6 +237,162 @@ describe('the units a list with a Detachment may take under VS Data', () => {
   it('refuses a held datasheet the Detachment excludes', () => {
     expect(vsDataRefusedUnits(loaded, { catalogueId: 'cat', detachmentIds: ['guard'] }, [{ entryId: 'mob', name: 'Mob' }])).toEqual([
       { entryId: 'mob', entryName: 'Mob', message: 'cannot be taken by this army' },
+    ])
+  })
+})
+
+describe('the allies a current book offers under VS Data', () => {
+  // The faction record lists Alpha's ally entry before Beta's, and its Beta entry leaves out the Crucible Charioteer,
+  // which the catalogue still borrows from Beta's library, ahead of Alpha's. Its Alpha entry names Alpha's Priest, whose
+  // datasheet the book's own key reads as the army's own Priest, as Adepta Sororitas reads the Ministorum Priest, unless
+  // `direct`, when the book reads that datasheet as Alpha's Priest.
+  const alliedWith = (direct: boolean) =>
+    vsRosterData(
+      {
+        release: 'test',
+        rulesVersion: { edition: '11th', update: 'test' },
+        unavailable: [],
+        definitions: {
+          faction: {
+            host: record('Host', { allies: [{ units: ['alpha.lancer', 'alpha.priest'] }, { units: ['beta.brute'] }] }),
+            alpha: record('Alpha', {}),
+            beta: record('Beta', {}),
+          },
+          detachment: { 'host.guard': record('Guard', { faction: 'host' }) },
+          unit: {
+            'host.mob': record('Mob', unitIn('host')),
+            'alpha.lancer': record('Lancer', unitIn('alpha')),
+            'beta.brute': record('Brute', unitIn('beta')),
+            'beta.charioteer': record('Charioteer', unitIn('beta')),
+            'host.priest': record('Priest', unitIn('host')),
+            'alpha.priest': record('Priest', unitIn('alpha')),
+          },
+          model: { 'alpha.priest.priest': record('Priest', { unit: 'alpha.priest', min: 1, max: 1, wargear: {} }) },
+        },
+        points: [
+          {
+            id: 'test',
+            factions: [
+              {
+                id: 'alpha',
+                detachments: [],
+                units: [{ id: 'alpha.priest', name: 'Priest', tiers: [{ copies: { from: 1 }, costs: [{ models: 1, points: 40 }] }] }],
+              },
+            ],
+          },
+        ],
+      },
+      {
+        books: { cat: 'host', 'cat-3': 'alpha' },
+        detachments: { guard: 'host.guard' },
+        units: {
+          mob: 'host.mob',
+          lancer: 'alpha.lancer',
+          brute: 'beta.brute',
+          charioteer: 'beta.charioteer',
+          priest: 'alpha.priest',
+          ...(direct ? {} : { 'cat/priest': 'host.priest' }),
+        },
+        enhancements: {},
+      },
+      null,
+      (id) => ({ mob: 'Mob', lancer: 'Lancer', brute: 'Brute', charioteer: 'Charioteer [Crucible]', priest: 'Priest' })[id],
+    )
+  const allied = alliedWith(false)
+  const sheet = (id: string, name: string, faction: string) => ({
+    id,
+    name,
+    type: 'unit' as const,
+    costs: points(10),
+    categoryLinks: categories(`Faction: ${faction}`),
+  })
+  const shelf = shelfOf(
+    {
+      name: 'Host',
+      selectionEntries: [sheet('mob', 'Mob', 'Host'), sheet('priest', 'Priest', 'Host')],
+      sharedSelectionEntries: [
+        {
+          id: 'wrapper',
+          name: 'Detachment',
+          type: 'upgrade',
+          selectionEntryGroups: [
+            { id: 'choices', name: 'Detachment', selectionEntries: [{ id: 'guard', name: 'Guard', type: 'upgrade' }] },
+          ],
+        },
+      ],
+      catalogueLinks: [
+        { targetId: 'cat-1', importRootEntries: true },
+        { targetId: 'cat-2', importRootEntries: true },
+      ],
+    },
+    {
+      name: 'Beta Library',
+      library: true,
+      selectionEntries: [sheet('brute', 'Brute', 'Beta'), sheet('charioteer', 'Charioteer [Crucible]', 'Beta')],
+    },
+    { name: 'Alpha Library', library: true, selectionEntries: [sheet('lancer', 'Lancer', 'Alpha')] },
+    { name: 'Alpha', catalogueLinks: [{ targetId: 'cat-2', importRootEntries: true }] },
+  )
+  const current = { ...shelf, vsRoster: allied, vs: vsCurrentOf(allied, 'test') }
+  const listed = (from: typeof shelf) => unitsIn(from, 'cat', '', { nonMatchedPlay: true }).map((unit) => [unit.name, unit.alliedFaction])
+
+  it('lists allies in the order the faction record lists them, named by the book of the faction each is filed under', () => {
+    expect(listed(current)).toEqual([
+      ['Mob', null],
+      ['Priest', null],
+      ['Lancer', 'Alpha'],
+      ['Priest', 'Alpha'],
+      ['Brute', 'Beta'],
+    ])
+  })
+
+  it('offers and prices an ally the record names whose datasheet the book reads as a unit of its own', () => {
+    const list = { catalogueId: 'cat', detachmentIds: ['guard'] }
+    const entryId = 'vs:alpha.priest'
+    const price = calculateRosterPrice(
+      { ...list, disposition: null, limit: 2000, units: [{ entryId, vs: vsFirstPickOf(current, list, entryId) }] },
+      current,
+      null,
+    )!
+    expect([
+      unitsIn(current, 'cat', '').find((unit) => unit.id === entryId)?.alliedFaction,
+      price.units.map((unit) => [unit.name, unit.points]),
+      price.errors.filter((error) => error.entryId === entryId).map((error) => error.message),
+    ]).toEqual(['Alpha', [['Priest', 40]], []])
+  })
+
+  it('refuses a held allied datasheet the record’s ally entries leave out', () => {
+    const errors = calculateRosterPrice(
+      { catalogueId: 'cat', detachmentIds: ['guard'], disposition: null, limit: 2000, units: [{ entryId: 'charioteer' }] },
+      current,
+      null,
+    )!.errors.map((error) => `${error.entryName}: ${error.message}`)
+    expect(errors).toContain('Charioteer [Crucible]: cannot be taken by this army')
+  })
+
+  it('builds a saved ally held by its own ID where a datasheet of the book now reads as it, and offers it once', () => {
+    const direct = alliedWith(true)
+    const reading = { ...shelf, vsRoster: direct, vs: vsCurrentOf(direct, 'test') }
+    const list = { catalogueId: 'cat', detachmentIds: ['guard'] }
+    const entryId = 'vs:alpha.priest'
+    const price = calculateRosterPrice(
+      { ...list, disposition: null, limit: 2000, units: [{ entryId, vs: vsFirstPickOf(reading, list, entryId) }] },
+      reading,
+      null,
+    )!
+    expect([
+      unitsIn(reading, 'cat', '').flatMap((unit) => (unit.name === 'Priest' ? [[unit.id, unit.alliedFaction]] : [])),
+      price.units.map((unit) => [unit.name, unit.points]),
+    ]).toEqual([[['priest', 'Alpha']], [['Priest', 40]]])
+  })
+
+  it('keeps the catalogue’s allies on an earlier rules version', () => {
+    expect(listed({ ...shelf, vsRoster: allied })).toEqual([
+      ['Mob', null],
+      ['Priest', null],
+      ['Brute', 'Beta Library'],
+      ['Charioteer [Crucible]', 'Beta Library'],
+      ['Lancer', 'Alpha Library'],
     ])
   })
 })
