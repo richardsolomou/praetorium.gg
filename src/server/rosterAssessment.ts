@@ -14,6 +14,7 @@ import { currentFactionIdsOf } from '../shared/factionReferences'
 import { rosterCombatant, rosterProjectionCache } from '../shared/rosterCombatRules'
 import { rosterDatasheetSelections } from '../shared/rosterDatasheetContext'
 import { withVsDataSaves } from '../shared/vsDataSaves'
+import { untilAborted } from '../lib/untilAborted'
 import { app } from './app'
 import { clientAddress } from './crawlerRequests'
 import { fixedWindowRateLimit } from './rateLimit'
@@ -28,7 +29,7 @@ import { ASSESSMENT_MODEL, ASSESSMENT_RUBRIC, assessWithModel } from './rosterAs
 
 const PROMPT_BYTES = 36_000
 // The grade shares the simulator's workers with every other caller; a review waits this long for it, then goes on without it.
-// A measurement still running then finishes into the shared memo, so the next review of the list reads it at once.
+// A measurement still running then finishes into the shared memo, which the next grade of the list reads at once.
 const GRADE_TIMEOUT_MS = 30_000
 const DAILY_RUNS = 50
 const DAILY_RUNS_PER_ADDRESS = 2
@@ -118,7 +119,9 @@ const profileFacts = ({ name, values }: Datasheet['profiles'][number]) => ({
  */
 async function measuredGrade({ pointsBudget: _pointsBudget, ...input }: PriceInput & { pointsBudget: number | null }) {
   try {
-    return await calculateRosterGrades(input, AbortSignal.timeout(GRADE_TIMEOUT_MS))
+    const signal = AbortSignal.timeout(GRADE_TIMEOUT_MS)
+    // The deadline covers the grader's catalogue and reference loading too, not just its measurement.
+    return await untilAborted(calculateRosterGrades(input, signal), signal)
   } catch (error) {
     console.warn({ event: 'roster_assessment_grade_failed', reason: error instanceof Error ? error.name : 'unknown' })
     return null
@@ -300,16 +303,13 @@ async function assessmentEvidence(input: NonNullable<Awaited<ReturnType<typeof a
   }
   const graded = (compact: boolean) => (grades ? { grade: gradeEvidence(grades, compact) } : {})
   const compacted = { ...essential, omitted }
-  // The grade fits beside whatever roster evidence fitted before it, and never takes that evidence's place.
-  const candidates = [
-    { ...evidence, ...graded(false) },
-    { ...evidence, ...graded(true) },
-    evidence,
-    { ...compacted, ...graded(true) },
-    compacted,
-    { ...withoutWeapons, ...graded(true) },
-    withoutWeapons,
-  ]
+  // Each step of roster evidence tries the full grade, then the compact one, then none, before dropping any of that
+  // evidence: the grade never takes the place of roster evidence that fitted before it.
+  const candidates = [evidence, compacted, withoutWeapons].flatMap((step) => [
+    { ...step, ...graded(false) },
+    { ...step, ...graded(true) },
+    step,
+  ])
   for (const candidate of candidates) {
     const text = canonicalJson(candidate)
     if (Buffer.byteLength(text) <= PROMPT_BYTES) return { text, context, keys: Object.keys(candidate) }

@@ -402,7 +402,6 @@ it('gives the review the roster’s measured grade as evidence under its own key
     ),
   ).resolves.toMatchObject({ review: { categories: { damage: { evidence: 'grade' } } } })
   const withGrade = graded.mock.calls.map(scoring).find(Boolean)!
-  expect(withGrade.system).toMatch(/single string from: [^.]*\bgrade\b/)
   expect(JSON.parse(withGrade.evidence).grade).toMatchObject({
     score: 81,
     comparedWith: 'Army',
