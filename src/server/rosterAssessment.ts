@@ -27,6 +27,8 @@ import { snapshotRevision } from './snapshotMemo'
 import { ASSESSMENT_MODEL, ASSESSMENT_RUBRIC, assessWithModel } from './rosterAssessmentModel'
 
 const PROMPT_BYTES = 36_000
+// A warm replica grades a 2,000-point list in about a second, so a few seconds covers it with room for a busy pool.
+const GRADE_BUDGET_MS = 5_000
 const DAILY_RUNS = 50
 const DAILY_RUNS_PER_ADDRESS = 2
 const CACHE_SIZE = 256
@@ -109,16 +111,26 @@ const profileFacts = ({ name, values }: Datasheet['profiles'][number]) => ({
 })
 
 /**
- * The roster's measured grade, or null when the simulator is busy or fails, so the review never fails on it. The review
- * waits for it as it waits for its catalogue reads, bounded by the pool's own per-calculation timeouts and queue limit,
- * and reviews run two at a time; with no deadline of its own, no measurement is left running after its review.
+ * The roster's measured grade, or null when it fails or takes longer than its budget, so the grade never fails or
+ * holds up the review: a busy pool can take far longer than the review should wait. The measurement itself keeps
+ * running into the shared cache, so the next review of the list reads it at once.
  */
 async function measuredGrade({ pointsBudget: _pointsBudget, ...input }: PriceInput & { pointsBudget: number | null }) {
-  try {
-    return await calculateRosterGrades(input, new AbortController().signal)
-  } catch (error) {
+  const measured = (async () => calculateRosterGrades(input, new AbortController().signal))().catch((error: unknown) => {
     console.warn({ event: 'roster_assessment_grade_failed', reason: error instanceof Error ? error.name : 'unknown' })
     return null
+  })
+  let timer: ReturnType<typeof setTimeout> | undefined
+  const outOfTime = new Promise<null>((resolve) => {
+    timer = setTimeout(() => {
+      console.warn({ event: 'roster_assessment_grade_failed', reason: 'budget' })
+      resolve(null)
+    }, GRADE_BUDGET_MS)
+  })
+  try {
+    return await Promise.race([measured, outOfTime])
+  } finally {
+    clearTimeout(timer)
   }
 }
 
@@ -136,12 +148,13 @@ function gradeEvidence(grades: RosterGrades, compact: boolean) {
       key,
       label,
       score,
-      rows: rows.map(({ key: row, label: name, score: measured, detail, notCalculated }) => ({
+      rows: rows.map(({ key: row, label: name, score: measured, detail, notCalculated, notCalculatedEntries }) => ({
         key: row,
         label: name,
         score: measured,
         ...(compact ? {} : { detail }),
         ...(notCalculated?.length ? { notCalculated } : {}),
+        ...(notCalculatedEntries?.length ? { notCalculatedEntries } : {}),
       })),
     })),
     missing: grades.missing,
