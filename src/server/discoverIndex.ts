@@ -115,15 +115,17 @@ function communityRows(indexed: ReadonlyMap<string, Faction>, reading: SummaryRe
 /**
  * The newest public battles' armies as Discover counts them, less those of battles this reader sat in, and whether older
  * battles were left out. Pricing reads every army's battle log, so one read serves every reader for a minute and never
- * after: a deleted or reopened battle, or a seat claimed since, counts as it is now once the hold is over, and a failed
- * read leaves nothing behind. A reader's read replaces a warm-up's that left armies unpriced.
+ * after: a deleted or reopened battle, or a seat claimed since, counts as it is now once the minute is over, a read that
+ * finishes after its minute counts no Played army (`partial`), and a failed read leaves nothing behind. A reader who
+ * joined a warm-up that left armies unpriced waits for one shared read of their own.
  */
 async function playedRows(viewerId: string | null, indexed: ReadonlyMap<string, Faction>, now: number, reading: SummaryReading) {
-  const { rows, partial } = await playedHeld.read(
-    () => readPlayed(indexed, now, reading),
-    (held) => Boolean(reading.warm) || !held.warmGaps,
-  )
-  return { rows: rows.filter(({ seated }) => !(viewerId && seated.includes(viewerId))), partial }
+  const make = () => readPlayed(indexed, now, reading)
+  const keep = (held: PlayedRead) => Boolean(reading.warm) || !held.warmGaps
+  let read = await playedHeld.read(make, keep)
+  if (read && !keep(read)) read = await playedHeld.read(make, keep)
+  if (!read) return { rows: [], partial: true }
+  return { rows: read.rows.filter(({ seated }) => !(viewerId && seated.includes(viewerId))), partial: read.partial }
 }
 
 async function readPlayed(indexed: ReadonlyMap<string, Faction>, now: number, reading: SummaryReading) {

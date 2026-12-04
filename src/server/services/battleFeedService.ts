@@ -196,11 +196,11 @@ export class BattleFeedService {
   /**
    * What the Played tab counts of every army the public battles fielded, less the battles this reader sat in, which their
    * own feed leaves out. One walk of the whole feed keeps only these few fields of each army and serves every reader for a
-   * minute.
+   * minute; null when the walk this reader joined finished after its minute.
    */
   async playedCountLists(viewerId: string | null, factions: readonly BattleFaction[] = []) {
     const lists = await this.playedCounted.read(() => this.countPlayedArmies(factions))
-    return lists.flatMap(({ seated, list }) => (viewerId && seated.includes(viewerId) ? [] : [list]))
+    return lists && lists.flatMap(({ seated, list }) => (viewerId && seated.includes(viewerId) ? [] : [list]))
   }
 
   private async countPlayedArmies(factions: readonly BattleFaction[]) {

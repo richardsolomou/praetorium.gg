@@ -203,7 +203,7 @@ export const rosterDiscoveryCounts = createServerFn({ method: 'GET' })
       const indexed = byId(factionIndex?.factions ?? [])
       if (view === 'played') {
         const lists = await instance.service.battleFeedService.playedCountLists(viewerId, await instance.battleFactionsFor())
-        return discoveryCounts(lists, indexed)
+        return lists && discoveryCounts(lists, indexed)
       }
       if (view === 'friends' && !viewerId) return {}
       const groups = await instance.service.rosterService.discoveryGroups(view, viewerId)
