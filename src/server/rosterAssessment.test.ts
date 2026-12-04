@@ -3,10 +3,11 @@ import { assessmentRequest } from '../contracts/rosterAssessment'
 import { bookOf } from './catalogue.fixtures'
 import type { RosterGrades } from '../core/rosterGrades'
 
-const { sharedRoster, simulateRosterMatchup, calculateRosterGrades } = vi.hoisted(() => ({
+const { sharedRoster, simulateRosterMatchup, calculateRosterGrades, army } = vi.hoisted(() => ({
   sharedRoster: vi.fn(),
   simulateRosterMatchup: vi.fn(),
   calculateRosterGrades: vi.fn(),
+  army: { rule: 'Army tactic' },
 }))
 vi.mock('./app', () => ({
   app: () => ({
@@ -19,7 +20,7 @@ vi.mock('./app', () => ({
     factionsFor: async () => ({ factions: [] }),
     factionFor: async () => ({
       displayName: 'Army',
-      armyRules: [{ name: 'Army tactic', description: 'Unpublished army rule wording.' }],
+      armyRules: [{ name: army.rule, description: 'Unpublished army rule wording.' }],
     }),
     service: { rosterService: { sharedRoster } },
   }),
@@ -444,9 +445,13 @@ it('reviews the roster without the grade once the grade misses its deadline', as
   vi.stubEnv('ROSTER_AI_TOKEN', 'test-token')
   const ungraded = vi.fn(async () => Response.json({ choices: [{ message: { content: JSON.stringify(gradedReview('roster')) } }] }))
   vi.stubGlobal('fetch', ungraded)
-  // The grade never settles; its deadline has already passed.
-  calculateRosterGrades.mockReturnValueOnce(new Promise(() => {}))
-  const timeout = vi.spyOn(AbortSignal, 'timeout').mockReturnValueOnce(AbortSignal.abort(new DOMException('Timed out', 'TimeoutError')))
+  const deadline = new AbortController()
+  const timeout = vi.spyOn(AbortSignal, 'timeout').mockReturnValueOnce(deadline.signal)
+  calculateRosterGrades.mockImplementationOnce(() => {
+    // The deadline passes while the grade is still running, and the grade never settles.
+    setTimeout(() => deadline.abort(new DOMException('Timed out', 'TimeoutError')), 0)
+    return new Promise(() => {})
+  })
   const slow = { ...roster, pointsBudget: 1985, picks: [{ entryId: 'scouts', models: 1 }] }
   sharedRoster.mockResolvedValue(slow)
   try {
@@ -465,17 +470,32 @@ it('reviews the roster without the grade once the grade misses its deadline', as
 it('leaves the grade out rather than any roster evidence that fits without it', async () => {
   vi.stubEnv('ROSTER_AI_ACCOUNT_ID', 'test-account')
   vi.stubEnv('ROSTER_AI_TOKEN', 'test-token')
-  const ungraded = vi.fn(async () => Response.json({ choices: [{ message: { content: JSON.stringify(gradedReview('roster')) } }] }))
-  vi.stubGlobal('fetch', ungraded)
-  // A grade too large for the prompt in either form, beside evidence that fits whole.
-  calculateRosterGrades.mockResolvedValueOnce({ ...grades, missing: ['a Rhino'.repeat(6_000)] })
-  const large = { ...roster, pointsBudget: 1980, picks: [{ entryId: 'scouts', models: 1 }] }
-  sharedRoster.mockResolvedValue(large)
-  await generateRosterAssessment(
-    await assessmentRequest({ source: 'public', id: 'public-roster', roster: large }),
-    new Request('https://praetorium.gg', { headers: { 'X-Forwarded-For': '192.0.2.42' } }),
-  )
-  const evidence = JSON.parse(ungraded.mock.calls.map(scoring).find(Boolean)!.evidence)
+  const replies = vi.fn(async () => Response.json({ choices: [{ message: { content: JSON.stringify(gradedReview('roster')) } }] }))
+  vi.stubGlobal('fetch', replies)
+  const lastEvidence = () => replies.mock.calls.flatMap((call) => scoring(call) ?? []).at(-1)!.evidence
+  const review = async (pointsBudget: number, address: string) => {
+    const list = { ...roster, pointsBudget, picks: [{ entryId: 'scouts', models: 1 }] }
+    sharedRoster.mockResolvedValue(list)
+    await generateRosterAssessment(
+      await assessmentRequest({ source: 'public', id: 'public-roster', roster: list }),
+      new Request('https://praetorium.gg', { headers: { 'X-Forwarded-For': address } }),
+    )
+  }
+  // Measure the roster's evidence alone, then lengthen an army rule until it fills all but a little of the budget.
+  calculateRosterGrades.mockRejectedValueOnce(new Error('The calculation service is busy.'))
+  await review(1980, '192.0.2.42')
+  const room = 36_000 - Buffer.byteLength(lastEvidence()) - 200
+  // The rule's name appears twice: as its name and in its summary.
+  army.rule = `Army tactic ${'x'.repeat(Math.floor(room / 2))}`
+  calculateRosterGrades.mockResolvedValueOnce(grades)
+  try {
+    await review(1970, '192.0.2.43')
+  } finally {
+    army.rule = 'Army tactic'
+  }
+  const evidence = JSON.parse(lastEvidence())
+  // The padded rule made it in, so the roster's evidence sits near the budget.
+  expect(evidence.armyRules[0].name.length).toBeGreaterThan(1_000)
   expect(evidence).not.toHaveProperty('grade')
   expect(evidence).not.toHaveProperty('omitted')
   expect(evidence.unitRules[0]).toHaveProperty('weapons')
