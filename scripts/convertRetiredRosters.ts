@@ -18,6 +18,7 @@ import { loadSnapshot } from './lib/catalogueSnapshotLoad'
 import { u64 } from './lib/productionRosters'
 import { connect, databaseUrl } from '../src/db/database'
 import { vsDefinitionsIn } from './lib/savedPickTranslation'
+import { withMappedFields } from './lib/rosterIdRewrite'
 import {
   carriedDefaults,
   convertRetiredList,
@@ -146,10 +147,15 @@ for await (const line of lines) {
       })
       const converted = convertRetiredList(stored, price, detachmentsOffered, carry)
       const { record, unavailable } = converted
-      // A pick the current rules cannot field keeps its stored bytes and served translation, not the read the conversion started from.
+      // A pick the current rules cannot field keeps its stored bytes, served translation and selections, with only the IDs
+      // the maps move taken from the read, so the list stores no ID a read would still move.
       const list = {
         ...converted.list,
-        picks: converted.list.picks.map((pick, index) => (unavailable.includes(index) ? storedPicks[index]! : pick)),
+        picks: converted.list.picks.map((pick, index) =>
+          unavailable.includes(index)
+            ? (withMappedFields(storedPicks[index] as unknown as Record<string, unknown>, stored.picks[index]!) as RosterPick)
+            : pick,
+        ),
       }
       const after = price(list)!
       count('picks', list.picks.length)
