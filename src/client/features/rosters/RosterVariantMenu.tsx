@@ -1,4 +1,3 @@
-import { useQueryClient } from '@tanstack/react-query'
 import { Link, useNavigate } from '@tanstack/react-router'
 import { ArrowLeftRight, Check, Layers } from 'lucide-react'
 import { toast } from 'sonner'
@@ -13,7 +12,6 @@ import {
 } from '@/components/ui/dropdown-menu'
 import { cn } from '@/lib/utils'
 import { localDocument } from '../../offline/localRuntime'
-import { rosterBootstrapKey } from '../../queries/queryKeys'
 import { isOffline } from '../../offline/reads'
 import { type CompareStatus, compareFor as compareWith } from './useVariantCompare'
 import { type Comparison, variantLabels } from './variantCompare'
@@ -56,7 +54,6 @@ export function RosterVariantMenu({
   onOpenOther: (id: string, against: string) => void
 }) {
   const navigate = useNavigate()
-  const queryClient = useQueryClient()
   if (variants.length < 2) return null
   const labels = variantLabels(variants)
   const compareFor = (id: string) => compareWith(variants, against, id)
@@ -92,17 +89,14 @@ export function RosterVariantMenu({
                 if (compare) onOpenOther(variant.id, compare)
                 // A modified click opens the link as the browser does, wherever it lands.
                 if (!isOffline() || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return
-                // Offline a list opens only from a copy this device keeps, so one it never saved stays put and says why.
+                // Offline a list opens only from the copy this device keeps, so one it never saved stays put and says why.
                 event.preventDefault()
-                const from = window.location.href
-                const openList = () => void navigate({ to: '/rosters/$id', params: { id: variant.id }, search: compare ? { compare } : {} })
-                // The route opens a list it read before from that read, as well as from the device's own copy.
-                if (queryClient.getQueryData(rosterBootstrapKey(variant.id))) return openList()
+                const from = window.location.pathname
                 void localDocument(`roster:${variant.id}`).then(
                   (saved) => {
-                    // A read that lands after the player moved on, or stopped comparing, leaves them where they went.
-                    if (window.location.href !== from) return
-                    if (saved) openList()
+                    // A read that lands after the player moved on leaves them where they went.
+                    if (window.location.pathname !== from) return
+                    if (saved) void navigate({ to: '/rosters/$id', params: { id: variant.id }, search: compare ? { compare } : {} })
                     else toast.error('Opening this list needs a connection.')
                   },
                   () => toast.error("Couldn't open this list. Try again."),
