@@ -1076,7 +1076,9 @@ export function attachmentErrors(
   )
   const parties = units.map((unit, position): AttachmentParty & { definition?: Definition } => {
     const definition = index.definitions.get(unit.entryId)
-    const party = definition ? attachmentPartyOf(definition, index, selections[position]) : vsOnlyAttachmentPartyOf(unit.entryId, index)
+    // A unit no catalogue datasheet stands for, as one only VS Data defines (`vs:<unit>`), reads its VS Data record and its
+    // own selections alone, its held Enhancement's hosts included (`attachmentIndexFor` keys its record so).
+    const party = attachmentPartyOf(definition ?? { id: unit.entryId }, index, selections[position])
     return {
       definition,
       name: definition?.name ?? unitNames[position] ?? unit.entryId,
@@ -1127,19 +1129,6 @@ export function attachmentErrors(
 /** A unit holding a host's place, named as its datasheet is, or as the list names a unit no datasheet stands for. */
 const holderName = (holder: { definition?: Definition; name: string }, index: CatalogueIndex) =>
   holder.definition ? nameOf(holder.definition, index.definitions) : holder.name
-
-/**
- * A unit no catalogue datasheet stands for, held by its own ID, as one only VS Data defines (`vs:<unit>`): who it joins
- * and how many may join it, from its VS Data record alone (`attachmentIndexFor` keys it so).
- */
-export function vsOnlyAttachmentPartyOf(entryId: string, index: CatalogueIndex) {
-  const vsData = index.attachments?.[entryId]
-  return {
-    attachment: vsData ? withVsData(null, vsData, vsHostsOf(index)) : null,
-    attachmentLimits: withVsCapacity({ leader: 1, support: 1, categories: {} }, vsData?.capacity),
-    attachmentCategories: [],
-  }
-}
 
 function errorMessage(
   refusal: AttachmentRefusal<{ definition?: Definition; name: string }>,

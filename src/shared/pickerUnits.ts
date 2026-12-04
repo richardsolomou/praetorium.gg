@@ -1,5 +1,5 @@
 import { cachedIn } from '../core/collections'
-import { attachmentPartyOf, vsOnlyAttachmentPartyOf } from '../core/attach'
+import { attachmentPartyOf } from '../core/attach'
 import type { Selection } from '../core/evaluate'
 import { defaultSelection } from '../core/expand'
 import type { PickerUnit, UnitSummary } from '../contracts/catalogue'
@@ -22,7 +22,7 @@ function pickerAttachments(loaded: LoadedCatalogue, catalogueId: string, entryId
     const definition = loaded.index.definitions.get(entryId)
     // Read as a list of this book reads it (`attachmentIndexFor`), a unit only VS Data defines by its record alone.
     const index = attachmentIndexFor(loaded, catalogueId)
-    if (!definition) return vsOnlyAttachmentPartyOf(entryId, index)
+    if (!definition) return attachmentPartyOf({ id: entryId }, index)
     return attachmentPartyOf(definition, index, defaultSelection(entryId, loaded.index, { primaryCatalogueId: catalogueId }) ?? undefined)
   })
 }
