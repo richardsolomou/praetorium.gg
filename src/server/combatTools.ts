@@ -204,6 +204,7 @@ function outcome(result: CombatResult) {
 /** Where the simulator reads catalogues: the server's, or a snapshot a script loaded. */
 export type CombatCatalogues = Pick<App, 'catalogueFor' | 'rulesFor' | 'combatUnitsFor'> & {
   currentFactionIds: () => Promise<ReadonlySet<string>>
+  vsDataUnits: typeof servedVsDataUnits
 }
 
 function serverCatalogues(): CombatCatalogues {
@@ -213,6 +214,7 @@ function serverCatalogues(): CombatCatalogues {
     rulesFor: (catalogueId) => instance.rulesFor(catalogueId),
     combatUnitsFor: () => instance.combatUnitsFor(),
     currentFactionIds: () => currentFactionIds(),
+    vsDataUnits: servedVsDataUnits,
   }
 }
 
@@ -427,7 +429,7 @@ async function combatant(corpus: ReferenceCorpus, side: SideInput, role: Role, c
   }
   const fielded = rosterCombatant(loaded, rules, { catalogueId: resolved.catalogueId, detachmentIds, picks: resolved.picks, pickIndex: 0 })
   if (!fielded) throw new CombatRefusal([`${side.unit} could not be loaded.`])
-  const projection = withVsDataSaves(fielded, await servedVsDataUnits(resolved.catalogueId))
+  const projection = withVsDataSaves(fielded, await catalogues.vsDataUnits(resolved.catalogueId))
   const requested = [side, ...(side.attached ?? [])]
   const members = [{ ...projection, pickIndex: 0 }, ...projection.companions]
   const health = members.map((member) => {
