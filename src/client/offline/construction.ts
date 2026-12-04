@@ -146,6 +146,8 @@ export function constructionRead<K extends ConstructionReadName, T>(
   catalogueId?: string,
   signal?: AbortSignal,
   serverTimeoutMs?: number,
+  /** Asks the server first even where the device has prepared the read, as for an answer only the server holds. */
+  serverFirst = false,
 ): Promise<T> {
   const remote = () =>
     calculationRead(
@@ -160,7 +162,8 @@ export function constructionRead<K extends ConstructionReadName, T>(
       signal,
       hasLocalConstruction() ? serverTimeoutMs : SERVER_ONLY_TIMEOUT_MS,
     )
-  const device = typeof window === 'undefined' || SERVER_READS.has(name) ? null : deviceConstructionRead(name, data, catalogueId)
+  const device =
+    typeof window === 'undefined' || serverFirst || SERVER_READS.has(name) ? null : deviceConstructionRead(name, data, catalogueId)
   if (!device) return remote()
   return untilAborted(device as Promise<T>, signal).catch(() => {
     signal?.throwIfAborted()

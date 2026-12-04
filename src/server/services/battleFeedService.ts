@@ -198,20 +198,33 @@ export class BattleFeedService {
   }
 
   private async walkPlayedArmies(factions: readonly BattleFaction[]) {
-    const factionsById = byId(factions)
     const armies: { seated: readonly string[]; army: FieldedArmy }[] = []
+    let pages = 0
+    for await (const { armies: page, more } of this.playedArmyPages(factions)) {
+      armies.push(...page)
+      if (more && ++pages === PLAYED_COUNT_PAGES) return null
+    }
+    return armies
+  }
+
+  /**
+   * Every army the public battles fielded, read from their digests a page of battles at a time with who sat in each, and
+   * whether another page follows; uncapped, for background work that must reach every battle.
+   */
+  async *playedArmyPages(factions: readonly BattleFaction[]) {
+    const factionsById = byId(factions)
     let before: BattlesCursor | undefined
-    for (let page = 0; page < PLAYED_COUNT_PAGES; page++) {
+    do {
       const { battles, nextCursor } = await this.repository.publicBattles({ limit: PLAYED_COUNT_BATTLES, before, viewerId: null })
+      const armies: { seated: readonly string[]; army: FieldedArmy }[] = []
       for (const card of battles) {
         const seated = card.players.map((player) => player.id)
         for (const army of playedArmies(card, card.digest, battleSummary(card, card.digest, null, null, factionsById)))
           armies.push({ seated, army: { ...army, battleId: card.battle.id, revision: card.digest.lastSeq } })
       }
-      if (!nextCursor) return armies
-      before = nextCursor
-    }
-    return null
+      yield { armies, more: Boolean(nextCursor) }
+      before = nextCursor ?? undefined
+    } while (before)
   }
 
   /** One army from a finished battle with the picks it fielded, or nothing. */

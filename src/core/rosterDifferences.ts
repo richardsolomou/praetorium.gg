@@ -1,5 +1,5 @@
 import { sameCounts, sameSet } from './collections'
-import { currentCatalogueFamilyId } from './retiredCatalogueIds'
+import { editionFamilyId } from './catalogueEdition'
 import { canonicalJson } from './text'
 import type { RosterPick } from './roster'
 
@@ -49,8 +49,8 @@ export function extraOf(from: readonly string[], than: readonly string[]) {
  * an older edition can reuse one datasheet's id for another.
  */
 export function datasheetOf(pick: { entryId: string; catalogueId?: string }, listBook: string) {
-  const book = pick.catalogueId ? currentCatalogueFamilyId(pick.catalogueId) : ''
-  return `${book === currentCatalogueFamilyId(listBook) ? '' : book}:${pick.entryId}`
+  const book = pick.catalogueId ? editionFamilyId(pick.catalogueId) : ''
+  return `${book === editionFamilyId(listBook) ? '' : book}:${pick.entryId}`
 }
 
 /** Units grouped by datasheet, each keyed by everything a player chose for it. */
@@ -91,7 +91,7 @@ export function setupChanges(base: RosterSetup, variant: RosterSetup): RosterSet
   const setup: RosterSetupChange[] = []
   // The same faction in another rules version is a version change, whose units are still compared.
   if (base.catalogueId !== variant.catalogueId)
-    setup.push(currentCatalogueFamilyId(base.catalogueId) === currentCatalogueFamilyId(variant.catalogueId) ? 'version' : 'faction')
+    setup.push(editionFamilyId(base.catalogueId) === editionFamilyId(variant.catalogueId) ? 'version' : 'faction')
   if (base.limit !== variant.limit || (base.pointsBudget ?? null) !== (variant.pointsBudget ?? null)) setup.push('size')
   // A detachment saved twice counts twice toward its points, so detachments compare by how often each appears; rules apply
   // by being present, so they compare as sets.

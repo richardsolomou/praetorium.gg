@@ -1,3 +1,4 @@
+import { editionFamilyId } from './catalogueEdition'
 import type { RosterPick } from './roster'
 import {
   currentCatalogueFamilyId,
@@ -52,3 +53,16 @@ export function currentCopy<T extends { catalogueId: string; detachmentIds: read
   const read = fieldedRosterIds({ catalogueId: copied.catalogueId, detachmentIds: copied.detachmentIds })
   return { ...copied, catalogueId: withCurrentFamily(read.catalogueId), detachmentIds: [...read.detachmentIds] }
 }
+
+/**
+ * The faction family of a book a battle fielded, as the history reader reads it today: a book on a rules version folded
+ * since, or one a retired-ID map replaced, reads as the current one's family.
+ */
+export const fieldedFamilyId = (catalogueId: string) => editionFamilyId(currentCopy({ catalogueId, detachmentIds: [] }).catalogueId)
+
+/**
+ * The datasheets a battle seat fielded (its digest's `fielded`), as the history reader reads them under the book it
+ * fielded them from: a datasheet on a rules version folded since reads as the current one.
+ */
+export const currentFielded = (catalogueId: string, fielded: readonly string[]) =>
+  fieldedRosterIds({ catalogueId, detachmentIds: [], picks: fielded.map((entryId) => ({ entryId })) }).picks.map(({ entryId }) => entryId)
