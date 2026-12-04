@@ -55,9 +55,10 @@ export function vsDetachmentRecord(
       name: definitions?.get('enhancement', id)?.name ?? nameOf(loaded, id),
     })),
     stratagems: (record.data.stratagems ?? []).map((id) => {
-      // The release's typing, its type included, where the rules carry it; else the pool a Detachment's cards list.
-      const typedCard = rules?.stratagemsById?.get(id)
-      const stratagem: Stratagem | undefined = typedCard ? withoutType(typedCard) : typed.get(id)
+      // The pool a Detachment's cards list types it; one no pool holds, the rules carry with its type.
+      const pooled = typed.get(id)
+      const typedCard = pooled ? undefined : rules?.stratagemsById?.get(id)
+      const stratagem: Stratagem | undefined = pooled ?? (typedCard ? withoutType(typedCard) : undefined)
       return {
         id,
         name: stratagem?.name ?? nameOf(loaded, id),
@@ -122,3 +123,29 @@ export function vsRuleOfCard(
 }
 
 const withoutType = ({ type: _type, ...stratagem }: Stratagem & { type: string | null }): Stratagem => stratagem
+
+/**
+ * A Detachment's rules as one list, the record's: each rule it lists, by the card that prints it where one does
+ * (`vsRuleOfCard`), carrying its VS Data id, then each card rule it doesn't list. The builder, fielding and the print pack
+ * all read it (`detachmentReference`), so a rule only VS Data lists has an alert like any other.
+ */
+export function vsRuleList<Card extends { name: string; description: string | null; vsDataId?: string }>(
+  loaded: Loaded,
+  record: Pick<VsDetachmentRecord, 'vsDataId' | 'rules'>,
+  cards: readonly Card[],
+): (Card | { name: string; description: null; vsDataId: string })[] {
+  const cardOf = new Map(
+    cards.flatMap((card) => {
+      const rule = vsRuleOfCard(loaded, record, card)
+      return rule ? [[rule.id, card] as const] : []
+    }),
+  )
+  const listed = new Set(cardOf.values())
+  return [
+    ...record.rules.map((rule) => {
+      const card = cardOf.get(rule.id)
+      return card ? { ...card, vsDataId: rule.id } : { name: rule.name, description: null, vsDataId: rule.id }
+    }),
+    ...cards.filter((card) => !listed.has(card)),
+  ]
+}

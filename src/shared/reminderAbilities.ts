@@ -1,6 +1,7 @@
 import {
   detachmentRuleSubject,
   fieldedReminders,
+  oneAlertPerSubject,
   reminderKey,
   reminderKeysOf,
   type AbilityReminder,
@@ -12,7 +13,6 @@ import type { LoadedCatalogue } from './catalogueIndex'
 import { datasheetAbilitiesIn, datasheetIn } from './catalogue'
 import { describeDatasheetAbilities, describedAbilityKind, detachmentUpgradeNames } from './datasheetDescriptions'
 import { boughtDetachmentIds } from './rosterDetachments'
-import { vsDetachmentRecord, vsRuleOfCard } from './detachmentRecords'
 import { detachmentReference } from './detachmentReference'
 import type { LoadedRules } from './rules'
 import { rosterDatasheetContext, rosterDatasheetSelections } from './rosterDatasheetContext'
@@ -63,7 +63,7 @@ function currentDescriptions(loaded: LoadedCatalogue, rules: LoadedRules | null,
   }
   for (const { catalogueId, entryId, context } of pickSheets(loaded, roster))
     describeDatasheetAbilities(loaded, catalogueId, datasheetIn(loaded, catalogueId, entryId, context), rules)?.abilities.forEach(add)
-  for (const id of boughtIds(loaded, roster)) detachmentRuleSubjects(loaded, rules, roster.catalogueId, id).forEach(add)
+  fieldedRuleSubjects(loaded, rules, roster).forEach(add)
   for (const { choices, fixedEnhancements = [] } of units) {
     for (const { kind, chosen, options: chosenFrom } of choices) {
       const option = kind && chosenFrom?.find((candidate) => candidate.id === chosen)
@@ -79,30 +79,18 @@ function currentDescriptions(loaded: LoadedCatalogue, rules: LoadedRules | null,
 const boughtIds = (loaded: LoadedCatalogue, roster: ReminderRoster) => boughtDetachmentIds(loaded, roster.catalogueId, roster.detachmentIds)
 
 /**
- * A Detachment's rules as alerts read them: those its VS Data record lists, keyed by VS Data id with the name its card
- * prints as a former key, then any its cards print that the record doesn't list; the cards' alone where VS Data has no
- * record for it.
+ * A Detachment's rules as alerts read them, from the one list the builder and the print pack read (`detachmentReference`):
+ * a rule VS Data lists is keyed by its VS Data id, with the name its card prints as a former key.
  */
 export function detachmentRuleSubjects(loaded: LoadedCatalogue, rules: LoadedRules | null, catalogueId: string, optionId: string) {
   const option = loaded.detachments.get(catalogueId)?.options.find((candidate) => candidate.id === optionId)
-  const cards = (option && rules && detachmentReference(loaded, rules, catalogueId, routeSlug(option.name))?.rules) || []
-  const record = vsDetachmentRecord(loaded, rules, optionId)
-  if (!record) return cards.map((card) => detachmentRuleSubject(optionId, card))
-  const cardOf = new Map(
-    cards.flatMap((card) => {
-      const rule = vsRuleOfCard(loaded, record, card)
-      return rule ? [[rule.id, card] as const] : []
-    }),
-  )
-  const listed = new Set(cardOf.values())
-  return [
-    ...record.rules.map((rule) => {
-      const card = cardOf.get(rule.id)
-      return detachmentRuleSubject(optionId, { name: card?.name ?? rule.name, description: card?.description ?? '', vsDataId: rule.id })
-    }),
-    ...cards.filter((card) => !listed.has(card)).map((card) => detachmentRuleSubject(optionId, card)),
-  ]
+  const listed = (option && rules && detachmentReference(loaded, rules, catalogueId, routeSlug(option.name))?.rules) || []
+  return listed.map((rule) => detachmentRuleSubject(optionId, rule))
 }
+
+/** The subjects of every Detachment rule a roster fields. */
+const fieldedRuleSubjects = (loaded: LoadedCatalogue, rules: LoadedRules | null, roster: ReminderRoster) =>
+  boughtIds(loaded, roster).flatMap((id) => detachmentRuleSubjects(loaded, rules, roster.catalogueId, id))
 
 /** A player's alerts frozen for one roster's units, in the pick positions `rosterSnapshot` reads, with their abilities' current text. */
 export function fieldingReminders(
@@ -114,6 +102,10 @@ export function fieldingReminders(
 ) {
   if (!settings.length) return []
   const descriptions = currentDescriptions(loaded, rules, roster, units)
-  const current = settings.map((setting) => ({ ...setting, description: descriptions.get(setting.key) ?? setting.description }))
+  // An account holding a rule's alert under both its VS Data id and its name fields one, the VS Data one; both stay saved.
+  const current = oneAlertPerSubject(settings, fieldedRuleSubjects(loaded, rules, roster)).map((setting) => ({
+    ...setting,
+    description: descriptions.get(setting.key) ?? setting.description,
+  }))
   return fieldedReminders(current, { detachmentIds: boughtIds(loaded, roster), units }, datasheetReminderAbilities(loaded, rules, roster))
 }

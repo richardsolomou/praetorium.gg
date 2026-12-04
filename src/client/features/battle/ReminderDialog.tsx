@@ -4,7 +4,7 @@ import { DialogBody, DialogDescription, DialogFooter, DialogHeader, DialogTitle 
 import { DropdownMenu, DropdownMenuContent, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { groupedReminders, type RosterReminder } from '../../../core/reminders'
 import type { ReminderDismissalScope } from './reminderDismissals'
-import { RuleText } from '../../components/RuleText'
+import { RuleText, SummaryById } from '../../components/RuleText'
 import { DatasheetUnit } from '../../components/UnitFromVsData'
 import type { ReminderSummarySource } from './reminderSummaries'
 import { RuleSummarySkeleton, RuleSummaryText } from '../../components/RuleSummaryText'
@@ -72,16 +72,24 @@ export function ReminderDialog({
 
 /** An ability's alert, described by its rule's summary as the datasheet of the unit it alerts for shows it. */
 function ReminderRule({ reminder, source }: { reminder: RosterReminder; source: ReminderSummarySource }) {
+  const words = (
+    <RuleText
+      text={reminder.description}
+      rules={[]}
+      name={reminder.ability}
+      abilityId={source.abilityId}
+      anyOwner={source.anyOwner}
+      className="mt-2 text-xs"
+    />
+  )
+  // A Detachment rule keyed by its VS Data id reads that record's summary, so one only VS Data lists reads like the rest.
   return (
     <DatasheetUnit.Provider value={source.owner}>
-      <RuleText
-        text={reminder.description}
-        rules={[]}
-        name={reminder.ability}
-        abilityId={source.abilityId}
-        anyOwner={source.anyOwner}
-        className="mt-2 text-xs"
-      />
+      {source.vsDataId && source.catalogueId ? (
+        <SummaryById catalogueId={source.catalogueId} id={source.vsDataId} className="mt-2 text-xs" fallback={words} />
+      ) : (
+        words
+      )}
     </DatasheetUnit.Provider>
   )
 }

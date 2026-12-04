@@ -2,6 +2,7 @@ import { rulesReferencedIn } from './catalogueRules'
 import { routeSlug } from '../core/slug'
 import { describedEnhancements, mergeDetachmentRules, sameRuleName } from './catalogueDescriptions'
 import { vsDetachmentRules } from './catalogue'
+import { vsDetachmentRecord, vsRuleList } from './detachmentRecords'
 import { DATACARDS_ATTRIBUTION, descriptionKey } from './datacards'
 import type { LoadedCatalogue } from './catalogueIndex'
 import { type LoadedRules, rulesFaction } from './rules'
@@ -60,11 +61,16 @@ export function detachmentReference(loaded: LoadedCatalogue, rules: LoadedRules,
     upgrades: allUpgrades,
   })
   // A rule only the catalogue prints carries its BSData id, by which VS Data's alias names its record.
-  const detachmentRuleCards: { name: string; description: string | null; vsDataId?: string; bsdataId?: string }[] = mergeDetachmentRules(
+  const ruleCards: { name: string; description: string | null; vsDataId?: string; bsdataId?: string }[] = mergeDetachmentRules(
     catalogueDetail?.rules ?? [],
     detail?.rules ?? [],
     detail?.absentRules,
   )
+  // One rule list, the record's, where VS Data has one: the builder, fielding and the print pack all read it.
+  const record = vsDetachmentRecord(loaded, rules, option.id)
+  const detachmentRuleCards: { name: string; description: string | null; vsDataId?: string; bsdataId?: string }[] = record
+    ? vsRuleList(loaded, record, ruleCards)
+    : ruleCards
   const enhancements = [
     ...allEnhancements.map((enhancement) => ({
       name: enhancement.name,

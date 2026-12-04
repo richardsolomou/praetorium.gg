@@ -342,12 +342,17 @@ export function AbilitySummary({
       <div className="mt-2 flex flex-wrap gap-1">
         {detachmentRules.map((rule) => {
           const owner = rule.id && detachmentRuleOwners?.[rule.id.split('/')[0]!]
+          // A rule only VS Data lists prints no words, so its alert reads the record's summary by its VS Data id.
+          const explanation =
+            !rule.description && rule.vsDataId && catalogueId ? (
+              <SummaryById catalogueId={catalogueId} id={rule.vsDataId} />
+            ) : (
+              <KeywordExplanation name={rule.name} rules={described} />
+            )
           const chip = (
             <>
               <Keyword name={rule.name} rules={described} className={KEYWORD_TAG_CLASS} />
-              {reminders ? (
-                <ReminderButton subject={rule} controls={reminders} rule={<KeywordExplanation name={rule.name} rules={described} />} />
-              ) : null}
+              {reminders ? <ReminderButton subject={rule} controls={reminders} rule={explanation} /> : null}
             </>
           )
           return (

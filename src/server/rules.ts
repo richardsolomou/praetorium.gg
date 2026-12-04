@@ -1,3 +1,4 @@
+import { currentStratagemId } from '../core/legacyStratagemIds'
 import { absentDetachmentRuleKeys } from './absentAbilities'
 import fs from 'node:fs'
 import path from 'node:path'
@@ -186,15 +187,22 @@ export function* loadRulesSteps(
       if (!abilityDescriptions.has(key)) abilityDescriptions.set(key, rule.description)
     }
   }
+  const pooled = new Set(
+    [...factions.byDetachment.values()].flatMap((detachments) =>
+      [...detachments.values()].flatMap((stratagems) => stratagems.map((stratagem) => currentStratagemId(stratagem.key))),
+    ),
+  )
   return {
     abilityDescriptions,
     factionKeys: factions.factionKeys,
     factionParents: factions.factionParents,
     byDetachment: factions.byDetachment,
-    // The rules version's own typing wins over the base release's, as `inDetachment` reads them.
+    // Only what no Detachment's pool already types travels, so a download carries no Stratagem twice; the rules version's
+    // own typing wins over the base release's, as `inDetachment` reads them.
     stratagemsById: new Map(
       releases
         .flatMap((release) => release.stratagems.map((stratagem) => stratagem.id))
+        .filter((id) => !pooled.has(id))
         .flatMap((id) => {
           const card = pools[0]?.byId(id) ?? pools[1]?.byId(id)
           return card ? [[id, card] as const] : []

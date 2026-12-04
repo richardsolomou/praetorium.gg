@@ -57,6 +57,8 @@ export type ReminderSubject = {
   id?: string
   /** Ids an alert for it may have been saved under before, as a Detachment rule's name slug. */
   formerIds?: string[]
+  /** The VS Data record it is, by which its summary is found where it prints no words. */
+  vsDataId?: string
   kind: string
   name: string
   description?: string | null
@@ -143,11 +145,21 @@ export const savedAbilityReminder = <Setting extends { key: string }>(settings: 
 }
 
 /** Every key an alert for this ability may be saved under: its own, then each it had before, as a name's slug. */
-/** Red-first stub: replaced by the implementation. */
-export const oneAlertPerSubject = <Setting extends { key: string }>(
-  settings: readonly Setting[],
-  _subjects: readonly ReminderSubject[],
-) => [...settings]
+/**
+ * The settings an account holds with one alert per subject: where it saved a subject's alert under more than one of its
+ * keys, as a current client's VS Data id beside an older one's name, only the first of them in `reminderKeysOf`'s order.
+ */
+export function oneAlertPerSubject<Setting extends { key: string }>(settings: readonly Setting[], subjects: readonly ReminderSubject[]) {
+  const held = new Set(settings.map((setting) => setting.key))
+  const dropped = new Set(
+    subjects.flatMap((subject) =>
+      reminderKeysOf(subject)
+        .filter((key) => held.has(key))
+        .slice(1),
+    ),
+  )
+  return settings.filter((setting) => !dropped.has(setting.key))
+}
 
 export const reminderKeysOf = (subject: ReminderSubject): string[] => [
   reminderKey(subject),
@@ -206,7 +218,7 @@ export function detachmentRuleSubject(
   const named = `${detachmentId}/${routeSlug(rule.name)}`
   return {
     id: rule.vsDataId ? `${detachmentId}/${rule.vsDataId}` : named,
-    ...(rule.vsDataId ? { formerIds: [named] } : {}),
+    ...(rule.vsDataId ? { formerIds: [named], vsDataId: rule.vsDataId } : {}),
     kind: 'detachment',
     name: rule.name,
     description: rule.description,

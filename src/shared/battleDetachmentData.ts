@@ -50,8 +50,9 @@ export function battleDetachmentData(loaded: LoadedCatalogue, rules: LoadedRules
       const stratagems = record.stratagems.map(({ id, stratagem, type }) => ({
         id,
         ...(stratagem ? { stratagem } : {}),
-        type: type ?? null,
-        description: texts.get(id) ?? null,
+        // A download's cards type and word it, as one saved before the rules carried any typing does.
+        type: texts.get(id)?.type ?? type ?? null,
+        description: texts.get(id)?.description ?? null,
       }))
       return [[routeSlug(option.name), stratagems] as const]
     }),
@@ -100,17 +101,18 @@ export function selectedBattleDetachmentData(data: BattleDetachmentData, names: 
 }
 
 /**
- * Every Stratagem card's text by id, whichever faction's Detachment prints it, as a book that borrows a Detachment
+ * Every Stratagem card's type and text by id, whichever faction's Detachment prints it, as a book that borrows a Detachment
  * (a Titan Legion fielding Blood Legion) reads that Detachment's cards from its own faction.
  */
-const textsByRules = new WeakMap<object, Map<string, string | null>>()
+const textsByRules = new WeakMap<object, Map<string, { type: string | null; description: string | null }>>()
 function stratagemTexts(rules: Pick<LoadedRules, 'detachmentDetails'>) {
   let texts = textsByRules.get(rules.detachmentDetails)
   if (texts) return texts
   texts = new Map()
   for (const detachments of rules.detachmentDetails.values())
     for (const detail of detachments.values())
-      for (const card of detail.stratagems) if (!texts.get(card.id)) texts.set(card.id, card.description)
+      for (const card of detail.stratagems)
+        if (!texts.get(card.id)?.description) texts.set(card.id, { type: card.type, description: card.description })
   textsByRules.set(rules.detachmentDetails, texts)
   return texts
 }
