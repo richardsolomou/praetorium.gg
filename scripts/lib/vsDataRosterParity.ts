@@ -94,7 +94,7 @@ export async function savedLists(file: string): Promise<SavedList[]> {
           picks: JSON.parse(row.picks as string) as RosterPick[],
           waivedRules: JSON.parse((row.waivedRules as string | null) ?? '[]') as FormatRuleId[],
           optionalRules: JSON.parse((row.optionalRules as string | null) ?? '[]') as never[],
-          borrowedDetachmentId: null,
+          borrowedDetachmentId: (row.borrowedDetachmentId as string | null | undefined) ?? null,
           printedDefaults: row.printedDefaults === true,
           baseRosterId: null,
           source: 'praetorium' as const,
