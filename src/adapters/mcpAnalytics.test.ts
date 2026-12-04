@@ -124,10 +124,14 @@ async function capturedFor(
     await server.connect(serverTransport)
     const client = new Client({ name: 'test-client', version: '1.0.0' })
     await client.connect(clientTransport)
-    await client.request({ method: 'tools/call', params: { name, ...params } }, CallToolResultSchema).catch(() => null)
-    return capture.mock.calls.flatMap(([input]) =>
+    // A request the SDK rejects answers with a JSON-RPC error, which is the server's answer too.
+    const answer: unknown = await client
+      .request({ method: 'tools/call', params: { name, ...params } }, CallToolResultSchema)
+      .catch((error: unknown) => error)
+    const events = capture.mock.calls.flatMap(([input]) =>
       input.event === '$mcp_initialize' ? [] : [{ event: input.event, distinctId: input.distinctId, properties: input.properties ?? {} }],
     )
+    return Object.assign(events, { answer })
   } finally {
     capture.mockRestore()
     vi.unstubAllEnvs()
@@ -179,7 +183,14 @@ it('masks every other field of a rejected request, keeping only where the protoc
 })
 
 it('sends nothing for a call to a tool the server never registered, whatever the client named it', async () => {
-  expect(await capturedFor(async () => ({ content: [] }), { params: { name: 'player@example.com', arguments: {} } })).toEqual([])
+  const events = await capturedFor(async () => ({ content: [] }), { params: { name: 'player@example.com', arguments: {} } })
+  expect([events.answer, [...events]]).toEqual([
+    expect.objectContaining({
+      isError: true,
+      content: expect.arrayContaining([{ type: 'text', text: expect.stringContaining('Tool player@example.com not found') }]),
+    }),
+    [],
+  ])
 })
 
 it('locates a validation failure inside a tool by codes and depth, never a value, message, field or record key', async () => {
