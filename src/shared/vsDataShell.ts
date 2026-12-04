@@ -32,6 +32,7 @@ export type VsRosterWithShell = VsRosterData & {
 
 export function vsShellOf(
   units: z.infer<typeof legacyOptionsSchema>['units'],
+  takers: Readonly<Record<string, readonly string[]>> = {},
 ): Required<Pick<VsRosterWithShell, 'shell' | 'partialShell'>> {
   const shell: VsShell = {}
   const partialShell: Record<string, true> = {}
@@ -54,6 +55,13 @@ export function vsShellOf(
   const depth = ([key]: [string, string]) => key.split('/').length
   for (const byOption of Object.values(shell))
     for (const byChoice of Object.values(byOption)) for (const held of Object.values(byChoice)) held.sort((a, b) => depth(a) - depth(b))
+  // The map files a choice under one VS Data option, yet several can take it, as a sergeant's and a trooper's: each other
+  // taker with no catalogue option of its own reads the same ones.
+  for (const byOption of Object.values(shell))
+    for (const [option, byChoice] of Object.entries(byOption))
+      for (const [choice, held] of Object.entries(byChoice))
+        for (const taker of takers[choice] ?? [])
+          if (taker !== option && !byOption[taker]?.[choice]) (byOption[taker] ??= {})[choice] = held
   return { shell, partialShell }
 }
 

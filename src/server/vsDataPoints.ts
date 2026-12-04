@@ -135,6 +135,15 @@ function constructionIn(
 }
 
 let shell: ReturnType<typeof vsShellOf> | undefined
+
+/** The VS Data options that take each choice, under every one of which `vsShellOf` files the choice's catalogue options. */
+function takersIn(construction: VsDataConstruction) {
+  const takers: Record<string, string[]> = {}
+  for (const [option, { data }] of Object.entries(construction.definitions['roster-option'] ?? {}))
+    for (const choice of (data.choices ?? []) as string[]) (takers[choice] ??= []).push(option)
+  return takers
+}
+
 const legacyAllegiances = legacyIdsSchema.parse(rawUnits).allegiances ?? {}
 
 /**
@@ -148,7 +157,7 @@ export function vsRosterDefinitionsIn(directory: string, nameOf: EntryName, edit
   const edition = found.entry.base ? null : found.entry.edition.id
   const data = vsRosterData(found.construction, ids, edition, nameOf)
   const allegiances = vsSwornDatasheets(Object.fromEntries(idsIn(ids.units, edition)), legacyAllegiances)
-  if (found.entry.base) shell ??= vsShellOf(legacyOptionsSchema.parse(rawOptions).units)
+  if (found.entry.base) shell ??= vsShellOf(legacyOptionsSchema.parse(rawOptions).units, takersIn(found.construction))
   return {
     ...data,
     rulesVersion: found.entry.edition.id,
