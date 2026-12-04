@@ -6,8 +6,8 @@ import { baseFootprint, baseLabel, baseNeeds, type BaseNeed, type PlainBase } fr
 
 /** The bases the unit needs as loaded out, from its VS Data unit, or null where VS Data leaves any of them unknown. */
 export function useBaseNeeds(catalogueId: string, unit: (Parameters<typeof baseNeeds>[1] & { entryId: string }) | null) {
-  const bases = useVsDataUnit(catalogueId, unit?.entryId ?? '', Boolean(catalogueId && unit))?.bases
-  return useMemo(() => baseNeeds(bases, unit), [bases, unit])
+  const vsUnit = useVsDataUnit(catalogueId, unit?.entryId ?? '', Boolean(catalogueId && unit))
+  return useMemo(() => baseNeeds(vsUnit, unit), [vsUnit, unit])
 }
 
 /** The model count, which opens the bases those models need on hover or press; just the count where VS Data has none. */
