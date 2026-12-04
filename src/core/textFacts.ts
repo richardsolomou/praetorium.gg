@@ -172,8 +172,19 @@ export type WrittenAbilityGrant =
       recipients?: string[]
       /** A keyword the rule grants, as Markerlight, rather than an ability; VS Data's effect blocks tell the two apart. */
       keyword?: true
+      /** The granted ability's VS Data record ID, where VS Data links the grant to one record. */
+      record?: string
     }
-  | { name: string; recipient: 'models'; models: string; condition?: string; conditional?: true; option?: string; recipients?: string[] }
+  | {
+      name: string
+      recipient: 'models'
+      models: string
+      condition?: string
+      conditional?: true
+      option?: string
+      recipients?: string[]
+      record?: string
+    }
 export type AbilityGrantStatement = { matched: boolean; grants: WrittenAbilityGrant[] }
 
 /** Whether a grant reaches its holder's own unit always, with no leader, attachment, target, condition or option to it. */

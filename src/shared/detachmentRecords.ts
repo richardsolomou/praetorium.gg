@@ -137,14 +137,14 @@ const effectsOf = (facts: TextFacts | undefined) =>
 
 /**
  * A Detachment's rules as the simulator plays them, each effect reaching a unit once. VS Data lists an aura a rule grants
- * apart from it, as "Name (Aura)". The aura is left to the rule only where the rule's record grants that aura's record by
- * its id, never by a name alike, and the rule's own reading already states every effect the aura's does; otherwise both
+ * apart from it, as "Name (Aura)". The aura is left to the rule only where the rule's grant links that aura's record ID
+ * (VS Data's `record` on the grant), never by a name alike, and the rule's own reading already states every effect the aura's does; otherwise both
  * play, as VS Data records them.
  */
 export function playedDetachmentRules<Rule extends PlayedRule>(rules: readonly Rule[]): Rule[] {
   const coveredBy = (rule: Rule, aura: Rule) => {
     if (rule === aura) return false
-    const links = (rule.facts?.abilityGrants?.grants ?? []).some((grant) => ('written' in grant ? grant.written : grant.name) === aura.id)
+    const links = (rule.facts?.abilityGrants?.grants ?? []).some((grant) => grant.record === aura.id)
     if (!links) return false
     const own = effectsOf(rule.facts)
     const granted = effectsOf(aura.facts)

@@ -229,6 +229,8 @@ const grantPickSchema = z.strictObject({
 const grantSchema = z
   .strictObject({
     ability: z.string().min(1),
+    /** The granted ability's record ID, where VS Data resolves the name to exactly one record. */
+    record: z.string().min(1).optional(),
     to: z.enum(['bearer', 'leader', 'unit', 'models']),
     models: keyword.optional(),
     named: z.literal(true).optional(),
@@ -1043,6 +1045,7 @@ function grantOf(grant: z.infer<typeof grantSchema>): WrittenAbilityGrant {
     ...(grant.conditional ? { conditional: true as const } : {}),
     ...(grant.option ? { option: grant.option } : {}),
     ...(grant.recipientKeywords ? { recipients: grant.recipientKeywords } : {}),
+    ...(grant.record ? { record: grant.record } : {}),
   }
   if (grant.to === 'models') return { name: grant.ability, recipient: 'models', models: grant.models!, ...qualifiers }
   return {

@@ -60,8 +60,8 @@ describe.skipIf(!fs.existsSync(path.join(directory, 'definitions')))('the rules 
     const necrons = book('Xenos - Necrons')
     const rule = 'ability:necrons.pantheon-of-woe.cosmic-distortion'
     const facts = loaded.vsRoster!.facts!
-    // As VS Data would link the grant: by the aura's record id.
-    const grants = [{ written: 'necrons.pantheon-of-woe.distortion-fields-aura', recipient: 'unit' as const }]
+    // As VS Data links a grant: the printed name, and the aura's record ID as `record`.
+    const grants = [{ written: 'Distortion Fields', recipient: 'unit' as const, record: 'necrons.pantheon-of-woe.distortion-fields-aura' }]
     const linked: LoadedCatalogue = {
       ...loaded,
       vsRoster: { ...loaded.vsRoster!, facts: { ...facts, [rule]: { ...facts[rule], abilityGrants: { matched: true, grants } } } },
