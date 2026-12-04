@@ -113,7 +113,7 @@ import { datasheetsOf, type LoadedCatalogue } from './catalogueIndex'
 import { type LoadedRules, rulesFaction } from './rules'
 import { type ImportNames, storedNames } from './importNames'
 import { nonMatchedPlayKindIn } from './catalogueUnit'
-import type { NonMatchedPlayKind } from '../core/name'
+import { type NonMatchedPlayKind, normalizedName, withoutFactionPrefix } from '../core/name'
 import type { PriceInput } from '../contracts/schemas'
 
 /** A priced unit's Legends or Crucible mark; a matched-play one carries none. */
@@ -1714,17 +1714,67 @@ function fieldedReadsOf(loaded: LoadedCatalogue, data: PriceInput, picked: reado
     remember(keywordsByCatalogue, catalogueId, () => keywordsBySelection(selections, loaded.index, { primaryCatalogueId: catalogueId }))
   let vsKeywords: ReturnType<typeof vsPickKeywordsFor> | undefined
   const vsKeywordsAt = (key: number) => (vsKeywords ??= vsPickKeywordsFor(loaded, data, vsUnitsOf(data, picked)))(key)
+  const unmetOf = conditionalKeywordsUnmetIn(loaded, data, picked)
   const keywordsOf = (unit: PricedPick) => {
     const catalogueId = unitCatalogueId(data, unit)
     if (!unit.vs) {
       const at = unit.selection ? selectionIndex.get(unit.selection) : undefined
-      return keywordNames(at === undefined ? [] : (rosterKeywordsFor(catalogueId)[at]?.keywords ?? []), loaded.index)
+      const names = keywordNames(at === undefined ? [] : (rosterKeywordsFor(catalogueId)[at]?.keywords ?? []), loaded.index)
+      // A keyword the pick's VS Data unit grants only under a condition this list doesn't meet isn't the pick's here,
+      // though the catalogue holds it whatever the list, as Tempestus Scions' BATTLELINE outside Bridgehead Strike.
+      const unmet = unmetOf(unit)
+      return unmet.size ? names.filter((name) => !unmet.has(keywordKey(name))) : names
     }
     const printed = datasheetsOf(loaded.index, catalogueId).has(unit.entryId) ? keywordsIn(loaded, catalogueId, unit.entryId) : []
     return vsKeywordsWithName(unit, vsKeywordsAt(unit.key), printed)
   }
   const ownSelectionsOf = (unit: PricedPick) => (unit.vs && vsOwnSelections(loaded, unit.entryId, unit.vs)) || unit.selection
   return { selectionIndex, rosterKeywordsFor, vsKeywordsAt, keywordsOf, ownSelectionsOf }
+}
+
+/** A keyword as a catalogue category and a VS Data record both spell it, for comparing the two. */
+const keywordKey = (name: string) => withoutFactionPrefix(normalizedName(name))
+
+/**
+ * The keywords each catalogue pick's VS Data unit grants only under a condition this list can be read for and doesn't
+ * meet (`conditionalKeywords`): one on the list's faction, its Detachments, or the model holding its Warlord. For a
+ * catalogue pick holding the Warlord, any model of its VS Data unit counts, as the catalogue's toggle names none. A
+ * condition on the unit's own allegiance or wargear can't be read for a catalogue pick, so its keyword stays.
+ * Read only in the current rules version, and only when first asked.
+ */
+function conditionalKeywordsUnmetIn(loaded: LoadedCatalogue, data: PriceInput, picked: readonly PricedPick[]) {
+  const vs = loaded.vs
+  let list: { faction?: string; detachments: ReadonlySet<string>; warlords: ReadonlySet<string> } | undefined
+  const listRead = (current: NonNullable<typeof vs>) =>
+    (list ??= {
+      faction: current.saved.faction(data.catalogueId),
+      detachments: new Set(data.detachmentIds.flatMap((id) => current.saved.detachment(id) ?? [])),
+      warlords: new Set(
+        picked.flatMap((unit) => {
+          if (unit.vs) return unit.vs.unit.warlord ? [unit.vs.unit.warlord] : []
+          const held = hasWarlordToggle(unit.toggles) ? current.saved.unit(unitCatalogueId(data, unit), unit.entryId) : undefined
+          return held ? current.definitions.modelsOf(held).map((model) => model.id) : []
+        }),
+      ),
+    })
+  const none: ReadonlySet<string> = new Set()
+  return (unit: PricedPick): ReadonlySet<string> => {
+    const vsUnit = vs?.saved.unit(unitCatalogueId(data, unit), unit.entryId)
+    const record = vsUnit ? vs!.definitions.get('unit', vsUnit)?.data : undefined
+    if (!vs || !record?.conditionalKeywords?.length) return none
+    const own = new Set(record.keywords.map(keywordKey))
+    const read = listRead(vs)
+    return new Set(
+      record.conditionalKeywords.flatMap(({ keywords, when }) => {
+        if (when.allegiance !== undefined || when.wargear !== undefined) return []
+        const met =
+          (when.faction === undefined || when.faction === read.faction) &&
+          (when.detachment === undefined || read.detachments.has(when.detachment)) &&
+          (when.warlord === undefined || read.warlords.has(when.warlord))
+        return met ? [] : keywords.map(keywordKey).filter((name) => !own.has(name))
+      }),
+    )
+  }
 }
 
 /**

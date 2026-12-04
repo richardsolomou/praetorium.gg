@@ -92,9 +92,9 @@ describe('a catalogue pick holding a keyword its VS Data unit grants only condit
       vs: { models: { 'host.command.prime': 1 }, options: {}, warlord: 'host.command.prime' },
     }
     const refusals = (detachmentIds: string[]) =>
-      (priced([{ entryId: 'scions' }, { entryId: 'greyfax', attachedTo: 0 }, prime], detachmentIds)?.errors ?? [])
-        .map((error) => error.message)
-        .filter((message) => message.startsWith('cannot'))
+      (priced([{ entryId: 'scions' }, { entryId: 'greyfax', attachedTo: 0 }, prime], detachmentIds)?.attachmentErrors ?? []).map(
+        (error) => error.message,
+      )
     expect([refusals([]), refusals(['bridgehead'])]).toEqual([['cannot be attached to Scions'], []])
   })
 
