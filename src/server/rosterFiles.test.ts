@@ -3163,18 +3163,20 @@ Exported with BattleBase, Data Version: v20260812`
     expect(heard(loaded, vsMaps)).toEqual({ units: catalogueUnits, fallbacks: each('no-vs-data') })
   })
 
-  it('reads a pick by VS Data only with the maps, which only the server holds', () => {
+  it('tries VS Data only with the maps, which only the server holds', () => {
     expect([heard(withVsEnhancements), heard(withVsEnhancements, emptyMaps)]).toEqual([
       { units: catalogueUnits, fallbacks: each('no-vs-data') },
       { units: catalogueUnits, fallbacks: each('not-native') },
     ])
   })
 
-  it('comes in the same whatever its listener does', () => {
-    const failing = () => {
+  it('comes in the same when its listener fails', () => {
+    const tried: string[] = []
+    const failing = (entryId: string) => {
+      tried.push(entryId)
       throw new Error('the listener failed')
     }
-    expect(read(loaded, undefined, failing)).toEqual(read(loaded))
+    expect([read(loaded, undefined, failing), tried]).toEqual([read(loaded), ['tomb-blades', 'piranhas', 'tomb-blades']])
   })
 })
 
