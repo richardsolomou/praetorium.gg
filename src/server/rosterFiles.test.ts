@@ -2,7 +2,7 @@ import type { RosterPick, VsPick } from '../core/roster'
 import { removedNamesOf, unmatchedDetachmentReason, unplacedChoiceReason } from '../shared/importMismatch'
 import { Window } from 'happy-dom'
 import { describe, expect, it } from 'vitest'
-import { buildIndex, type CatalogueFile } from '../core/catalogue'
+import { buildIndex, type CatalogueFile, type SelectionEntry } from '../core/catalogue'
 import { buildUnit } from '../core/roster'
 import { structuredRosterFile } from '../core/structuredRosterFile'
 import { wargearOf } from '../core/wargear'
@@ -3422,10 +3422,10 @@ describe('loadouts a New Recruit list prints only in part', () => {
     { id: `${id}-max`, type: 'max' as const, value: max, field: 'selections', scope: 'parent' },
   ]
   /** Imports a New Recruit tournament list of one unit from a one-unit faction, and lists the wargear it came in with. */
-  const imported = (factionName: string, unit: object, line: string) => {
+  const imported = (factionName: string, unit: SelectionEntry, line: string) => {
     const catalogue: LoadedCatalogue = {
       ...loaded,
-      index: buildIndex([system, { catalogue: { id: 'book', name: factionName, selectionEntries: [unit as never] } }], 'test-revision'),
+      index: buildIndex([system, { catalogue: { id: 'book', name: factionName, selectionEntries: [unit] } }], 'test-revision'),
       factions: [{ id: 'book', name: factionName, references: [] }],
       detachments: new Map(),
     }
@@ -3452,7 +3452,7 @@ Created with newrecruit.eu v36.47`
     // left over, and every special weapon Boy also carries both.
     const boy = (id: string, name: string, weapon: string, max: number) =>
       model(id, name, [one(`${id}-weapon`, weapon), one(`${id}-choppa`, 'Choppa'), one(`${id}-slugga`, 'Slugga')], max)
-    const boyz = {
+    const boyz: SelectionEntry = {
       id: 'boyz',
       name: 'Boyz',
       type: 'unit',
@@ -3500,7 +3500,7 @@ Created with newrecruit.eu v36.47`
         one(`${id}-arm`, arm),
         one(`${id}-ccw`, 'Close combat weapon'),
       ])
-    const destroyers = {
+    const destroyers: SelectionEntry = {
       id: 'destroyers',
       name: 'Kataphron Destroyers',
       type: 'unit',
@@ -3529,7 +3529,7 @@ Created with newrecruit.eu v36.47`
 
   it('reads a loadout by how many of a shared piece it holds', () => {
     // Both loadouts hold a phosphor pistol, so three printed pistols mark the carbine loadout, not the one with two each.
-    const hounds = {
+    const hounds: SelectionEntry = {
       id: 'hounds',
       name: 'Sulphurhounds',
       type: 'unit',
