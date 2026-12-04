@@ -3,7 +3,10 @@ import { abilityNamesIn, datasheetIn, datasheetSearchFieldsIn, datasheetViewsIn,
 import { ability, bookOf, card, categories, shelfOf, withCards } from './catalogue.fixtures'
 import type { SelectionEntry } from '../core/catalogue'
 import type { Selection } from '../core/evaluate'
-import type { VsBuiltUnit } from '../core/vsDataBuild'
+import type { RosterPick } from '../core/roster'
+import { vsRosterData } from '../shared/vsDataLegality'
+import { rosterDatasheetContext } from '../shared/rosterDatasheetContext'
+import { rosterDatasheet } from '../shared/rosterReads'
 import type { LoadedCatalogue } from '../shared/catalogueIndex'
 
 describe('a datasheet', () => {
@@ -607,37 +610,26 @@ describe('a datasheet', () => {
       selectionEntries: wargear,
     })
     // The tree stays at `tree`, as it does where the options map files none of the pick's choices; VS Data fields `carriers`.
-    const read = (
-      unit: SelectionEntry,
-      tree: Selection['selections'],
-      carriers: { name: string; models: number; weapons: Weapon[] }[],
-      {
-        pick = {},
-        book = (shelf) => shelf,
-      }: { pick?: Partial<VsBuiltUnit['unit']> & { rulesVersion?: string }; book?: (shelf: LoadedCatalogue) => LoadedCatalogue } = {},
-    ) => {
-      const { rulesVersion, ...unitPick } = pick
-      return weapons(
-        datasheetIn(book(bookOf({ selectionEntries: [unit] })), 'cat', unit.id, {
+    const read = (unit: SelectionEntry, tree: Selection['selections'], carriers: { name: string; models: number; weapons: Weapon[] }[]) =>
+      weapons(
+        datasheetIn(bookOf({ selectionEntries: [unit] }), 'cat', unit.id, {
           selections: [{ id: unit.id, selections: tree }],
           unitSelectionIndex: 0,
           unitSelections: [
             {
               selectionIndex: 0,
               vs: {
-                unit: { unit: `vs-${unit.id}`, models: {}, options: {}, ...unitPick },
+                unit: { unit: `vs-${unit.id}`, options: {} },
                 size: { min: 1, max: 1, models: 1 },
                 carriers,
                 models: [],
                 wargear: [],
                 offTree: true,
-                ...(rulesVersion ? { rulesVersion } : {}),
               },
             },
           ],
         }),
       )
-    }
     const weapons = (sheet: ReturnType<typeof datasheetIn>) =>
       sheet?.profiles.filter((profile) => profile.type.endsWith('Weapons')).map((profile) => [profile.name, profile.count])
 
@@ -669,51 +661,20 @@ describe('a datasheet', () => {
       expect(read(aquilons(), flamer, [tempestor])).toEqual([['Volley gun', 1]])
     })
 
-    it('shows the weapon VS Data files under a drone, which the datasheet lists apart', () => {
-      const tempestor = { name: 'Tempestor', models: 1, weapons: [{ name: 'Recon Drone', count: 1 }] }
-      const drone = [weapon('drone-cannon', 'Drone burst cannon'), { id: 'drone-entry', name: 'Recon Drone', type: 'upgrade' } as const]
-      expect(read(aquilons(drone), flamer, [tempestor])).toEqual([['Drone burst cannon', 1]])
-    })
-
-    it("keeps the tree's weapons where the datasheet holds a drone without the weapon VS Data files under it", () => {
-      const tempestor = { name: 'Tempestor', models: 1, weapons: [{ name: 'Recon Drone', count: 1 }] }
-      const drone = { id: 'drone-entry', name: 'Recon Drone', type: 'upgrade' } as const
-      expect(read(aquilons([drone]), flamer, [tempestor])).toEqual([['Sentry flamer', 1]])
-    })
-
-    it('arms a pick read in an earlier rules version with the weapon its Enhancement gives there', () => {
-      const tempestor = { name: 'Tempestor', models: 1, weapons: [{ name: 'Volley gun', count: 1 }] }
-      const tree = [
-        {
-          id: 'tempestor',
-          count: 1,
-          selections: [
-            { id: 'flamer-entry', count: 1 },
-            { id: 'relic-entry', count: 1 },
-          ],
-        },
-      ]
-      // Only the earlier release files the Enhancement under the catalogue's relic.
-      const earlier = (shelf: LoadedCatalogue): LoadedCatalogue => ({
-        ...shelf,
-        vsRosterIn: (version) =>
-          version === 'earlier'
-            ? ({ enhancements: { 'host/relic-entry': 'vs-relic' } } as unknown as NonNullable<LoadedCatalogue['vsRoster']>)
-            : null,
-      })
-      expect(
-        read(aquilons([weapon('relic', 'Relic blade', '6', 'Melee Weapons')]), tree, [tempestor], {
-          pick: { enhancement: 'vs-relic', rulesVersion: 'earlier' },
-          book: earlier,
-        }),
-      ).toEqual([
-        ['Volley gun', 1],
-        ['Relic blade', 1],
-      ])
-    })
-
     it("keeps the tree's weapons where a VS weapon is none the datasheet holds", () => {
       const tempestor = { name: 'Tempestor', models: 1, weapons: [{ name: 'Hot-shot lascarbine', count: 1 }] }
+      expect(read(aquilons(), flamer, [tempestor])).toEqual([['Sentry flamer', 1]])
+    })
+
+    it("keeps the whole tree's sheet, not only the weapons it places, where one VS weapon is none the datasheet holds", () => {
+      const tempestor = {
+        name: 'Tempestor',
+        models: 1,
+        weapons: [
+          { name: 'Volley gun', count: 1 },
+          { name: 'Hot-shot lascarbine', count: 1 },
+        ],
+      }
       expect(read(aquilons(), flamer, [tempestor])).toEqual([['Sentry flamer', 1]])
     })
 
@@ -739,28 +700,211 @@ describe('a datasheet', () => {
       expect(read(unit, tree, [veteran])).toEqual([['Blade', 1]])
     })
 
-    // Reavers: the Arena Champion's splinter rifle and a Reaver's are two profiles the datasheet prints alike.
-    it('counts a weapon every model carries once for each, where each model has its own profile of it', () => {
-      const reavers: SelectionEntry = {
-        id: 'reavers',
-        name: 'Reavers',
-        type: 'unit',
-        selectionEntries: [
-          model('champion', 'Arena Champion', [weapon('champion-rifle', 'Splinter rifle')]),
-          model('reaver', 'Reaver', [weapon('reaver-rifle', 'Splinter rifle'), weapon('lance', 'Heat lance', '14')]),
-        ],
-      }
-      // A model selection's child count is per model.
-      const tree = [
-        { id: 'champion', count: 1, selections: [{ id: 'champion-rifle-entry', count: 1 }] },
-        { id: 'reaver', count: 2, selections: [{ id: 'lance-entry', count: 1 }] },
+    describe('as a list reads a VS pick taking a choice no options map files', () => {
+      const bounded = (min: number, max: number) => [
+        { id: 'min', type: 'min' as const, value: min, field: 'selections', scope: 'parent' },
+        { id: 'max', type: 'max' as const, value: max, field: 'selections', scope: 'parent' },
       ]
-      expect(
-        read(reavers, tree, [
-          { name: 'Arena Champion', models: 1, weapons: [{ name: 'Splinter rifle', count: 1 }] },
-          { name: 'Reaver', models: 2, weapons: [{ name: 'Splinter rifle', count: 2 }] },
-        ]),
-      ).toEqual([['Splinter rifle', 3]])
+      const record = (name: string, data: Record<string, unknown>) => ({ name, data: { formatVersion: 2, ...data } })
+      /** One rules version's VS Data for the catalogue's units `units`, by their VS Data IDs. */
+      const release = (
+        update: string,
+        units: Record<string, string>,
+        definitions: Record<string, unknown>,
+        ids: { detachments?: Record<string, string>; enhancements?: Record<string, string> } = {},
+      ) =>
+        vsRosterData(
+          {
+            release: 'test',
+            rulesVersion: { edition: '11th', update },
+            unavailable: [],
+            points: [],
+            definitions: { faction: { host: record('Host', {}) }, ...definitions },
+          },
+          { books: { cat: 'host' }, detachments: ids.detachments ?? {}, units, enhancements: ids.enhancements ?? {} },
+          null,
+          (id) => (id in units ? id : undefined),
+        )
+      /** The pick's weapons on its datasheet panel, read as the list builds it (`rosterDatasheetContext`). */
+      const listed = (loaded: LoadedCatalogue, pick: RosterPick, detachmentIds: string[] = []) => {
+        const data = { catalogueId: 'cat', entryId: pick.entryId, detachmentIds, picks: [pick], pickIndex: 0 }
+        return weapons(rosterDatasheet(loaded, data, rosterDatasheetContext(loaded, data), false, null))
+      }
+
+      // Reavers: the Arena Champion's splinter rifle and a Reaver's are two profiles the datasheet prints alike.
+      it('counts a weapon every model carries once for each, where each model has its own profile of it', () => {
+        const reavers = release(
+          'now',
+          { reavers: 'host.reavers' },
+          {
+            unit: { 'host.reavers': record('Reavers', { faction: 'host', keywords: ['MOUNTED'], sizes: [3] }) },
+            model: {
+              'host.reavers.champion': record('Arena Champion', {
+                unit: 'host.reavers',
+                min: 1,
+                max: 1,
+                wargear: { 'host.reavers.rifle': 1 },
+              }),
+              'host.reavers.reaver': record('Reaver', { unit: 'host.reavers', min: 2, max: 2, wargear: { 'host.reavers.lance': 1 } }),
+            },
+            'roster-option': {
+              'host.reavers.rifles': record('Rifles', {
+                unit: 'host.reavers',
+                carrier: 'host.reavers.reaver',
+                choose: { min: 0, max: 2 },
+                replaces: { 'host.reavers.lance': 1 },
+                choices: ['host.reavers.rifle'],
+              }),
+            },
+            wargear: { 'host.reavers.rifle': record('Splinter rifle', {}), 'host.reavers.lance': record('Heat lance', {}) },
+          },
+        )
+        const book = bookOf({
+          selectionEntries: [
+            {
+              id: 'reavers',
+              name: 'Reavers',
+              type: 'unit',
+              selectionEntries: [
+                model('champion', 'Arena Champion', [weapon('champion-rifle', 'Splinter rifle')]),
+                model('reaver', 'Reaver', [weapon('reaver-rifle', 'Splinter rifle'), weapon('lance', 'Heat lance', '14')]),
+              ],
+            },
+          ],
+        })
+        const rifles = {
+          models: { 'host.reavers.champion': 1, 'host.reavers.reaver': 2 },
+          options: { 'host.reavers.rifles': { 'host.reavers.rifle': 2 } },
+        }
+        expect(listed({ ...book, vsRoster: reavers }, { entryId: 'reavers', vs: rifles })).toEqual([['Splinter rifle', 3]])
+      })
+
+      // A Pathfinder Team's Recon Drone, whose burst cannon BSData lists as its own entry.
+      const pathfinders = (cannon: boolean) => {
+        const vsRoster = release(
+          'now',
+          { pathfinders: 'host.pathfinders' },
+          {
+            unit: { 'host.pathfinders': record('Pathfinder Team', { faction: 'host', keywords: ['INFANTRY'], sizes: [1] }) },
+            model: {
+              'host.pathfinders.shas-ui': record('Shas’ui', {
+                unit: 'host.pathfinders',
+                min: 1,
+                max: 1,
+                wargear: { 'host.pathfinders.carbine': 1 },
+              }),
+            },
+            'roster-option': {
+              'host.pathfinders.drones': record('Drones', {
+                unit: 'host.pathfinders',
+                choose: { min: 0, max: 1 },
+                choices: ['host.pathfinders.recon-drone'],
+              }),
+            },
+            wargear: { 'host.pathfinders.carbine': record('Pulse carbine', {}), 'host.pathfinders.recon-drone': record('Recon Drone', {}) },
+          },
+        )
+        const book = bookOf({
+          selectionEntries: [
+            {
+              id: 'pathfinders',
+              name: 'Pathfinder Team',
+              type: 'unit',
+              selectionEntries: [
+                { ...model('shas-ui', 'Shas’ui', [weapon('carbine', 'Pulse carbine')]), constraints: bounded(1, 1) },
+                { id: 'drone-entry', name: 'Recon Drone', type: 'upgrade' },
+                ...(cannon ? [weapon('drone-cannon', 'Drone burst cannon', '5')] : []),
+              ],
+            },
+          ],
+        })
+        const pick = {
+          models: { 'host.pathfinders.shas-ui': 1 },
+          options: { 'host.pathfinders.drones': { 'host.pathfinders.recon-drone': 1 } },
+        }
+        return listed({ ...book, vsRoster }, { entryId: 'pathfinders', vs: pick })
+      }
+
+      it('shows the weapon VS Data files under a drone, which the datasheet lists apart', () => {
+        expect(pathfinders(true)).toEqual([
+          ['Pulse carbine', 1],
+          ['Drone burst cannon', 1],
+        ])
+      })
+
+      it("keeps the tree's weapons where the datasheet holds a drone without the weapon VS Data files under it", () => {
+        // The tree holds no weapon, since no options map arms it; VS Data's carriers would print the pulse carbine alone.
+        expect(pathfinders(false)).toEqual([])
+      })
+
+      // The current release no longer fields the Veteran, so the pick is read in the earlier one, whose map alone files the
+      // Detachment's Enhancement under the catalogue's relic.
+      it('arms a pick read in an earlier rules version with the weapon its Enhancement gives there', () => {
+        const squad = (veteran: string) => ({
+          unit: { 'host.squad': record('Squad', { faction: 'host', keywords: ['INFANTRY', 'CHARACTER'], sizes: [1] }) },
+          model: {
+            [`host.squad.${veteran}`]: record('Veteran', { unit: 'host.squad', min: 1, max: 1, wargear: { 'host.squad.rifle': 1 } }),
+          },
+          detachment: { 'host.det': record('Det', { faction: 'host' }) },
+          enhancement: { 'host.det.relic': record('Relic', { detachment: 'host.det', eligibility: { anyOf: [{}] } }) },
+          'roster-option': {
+            'host.squad.special': record('Special', {
+              unit: 'host.squad',
+              carrier: `host.squad.${veteran}`,
+              choose: { min: 0, max: 1 },
+              replaces: { 'host.squad.rifle': 1 },
+              choices: ['host.squad.lance'],
+            }),
+          },
+          wargear: { 'host.squad.rifle': record('Rifle', {}), 'host.squad.lance': record('Lance', {}) },
+        })
+        const detachments = { det: 'host.det' }
+        const earlier = release('earlier', { squad: 'host.squad' }, squad('veteran'), {
+          detachments,
+          enhancements: { 'host.det/relic-entry': 'host.det.relic' },
+        })
+        const loaded = {
+          ...bookOf({
+            selectionEntries: [
+              {
+                id: 'detachment',
+                name: 'Detachment',
+                type: 'upgrade',
+                selectionEntryGroups: [
+                  { id: 'detachments', name: 'Detachment', selectionEntries: [{ id: 'det', name: 'Det', type: 'upgrade' }] },
+                ],
+              },
+              {
+                id: 'squad',
+                name: 'Squad',
+                type: 'unit',
+                selectionEntries: [
+                  { ...model('veteran', 'Veteran', [weapon('rifle', 'Rifle'), weapon('lance', 'Lance', '9')]), constraints: bounded(1, 1) },
+                ],
+                selectionEntryGroups: [
+                  {
+                    id: 'enhancements',
+                    name: 'Enhancements',
+                    constraints: bounded(0, 1),
+                    selectionEntries: [weapon('relic', 'Relic blade', '6', 'Melee Weapons')],
+                  },
+                ],
+              },
+            ],
+          }),
+          vsRoster: release('now', { squad: 'host.squad' }, squad('trooper'), { detachments }),
+          vsRosterIn: (version: string) => (version === 'earlier' ? earlier : null),
+        }
+        const pick = {
+          models: { 'host.squad.veteran': 1 },
+          options: { 'host.squad.special': { 'host.squad.lance': 1 } },
+          enhancement: 'host.det.relic',
+        }
+        expect(listed(loaded, { entryId: 'squad', rulesVersion: 'earlier', vs: pick }, ['det'])).toEqual([
+          ['Lance', 1],
+          ['Relic blade', 1],
+        ])
+      })
     })
   })
 

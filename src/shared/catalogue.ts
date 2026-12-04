@@ -1078,8 +1078,8 @@ function walkOnce(
       }),
     ]
   })
-  const shown = new Set(displayProfiles.map((profile) => profile.id))
-  const unshownCarried = carried?.some((carrier) => carrier.weapons.some((piece) => !piece.profileIds?.some((id) => shown.has(id))))
+  const shown = carried && new Set(displayProfiles.map((profile) => profile.id))
+  const unshownCarried = carried?.some((carrier) => carrier.weapons.some((piece) => !piece.profileIds?.some((id) => shown!.has(id))))
   return {
     ...(unshownCarried ? { unshownCarried } : {}),
     root,
