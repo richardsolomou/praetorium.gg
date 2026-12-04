@@ -55,7 +55,8 @@ jobs:
           set -euo pipefail
           git checkout --quiet --force '${{ steps.comparison.outputs.base-sha }}'
           pnpm install --frozen-lockfile
-          rm -rf catalogue-data && cp -a catalogue-data.pinned catalogue-data
+          rm -rf catalogue-data
+          cp -a catalogue-data.pinned catalogue-data
           pnpm catalogue:descriptions
           pnpm catalogue:points | tee points-measurement.txt
       - if: steps.scope.outputs.needed == 'true' && steps.base.outputs.cache-hit != 'true'
@@ -74,7 +75,8 @@ jobs:
           set -euo pipefail
           git checkout --quiet --force '${{ steps.comparison.outputs.head-sha }}'
           pnpm install --frozen-lockfile
-          rm -rf catalogue-data && cp -a catalogue-data.pinned catalogue-data
+          rm -rf catalogue-data
+          cp -a catalogue-data.pinned catalogue-data
           pnpm catalogue:descriptions
           pnpm catalogue:points | tee head-points.txt
       - name: Require no points regression
