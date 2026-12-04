@@ -14,7 +14,13 @@ import { battleSummary } from '../shared/battleSummary'
 import { completeSteps } from '../shared/steps'
 import type { CatalogueRuntime } from './catalogueRuntime'
 
-const mocks = vi.hoisted(() => ({ loadCatalogue: vi.fn(), compile: vi.fn(), packaged: vi.fn(() => new Map()), built: [] as string[] }))
+const mocks = vi.hoisted(() => ({
+  loadCatalogue: vi.fn(),
+  compile: vi.fn(),
+  packaged: vi.fn(() => new Map()),
+  built: [] as string[],
+  building: { now: 0, most: 0 },
+}))
 vi.mock('../shared/cataloguePicker', async (original) => {
   const picker = await original<typeof import('../shared/cataloguePicker')>()
   return {
@@ -29,8 +35,13 @@ vi.mock('./catalogueIndex', async (original) => ({
   ...(await original<typeof import('./catalogueIndex')>()),
   loadCatalogue: mocks.loadCatalogue,
   *loadCatalogueSteps(...args: unknown[]) {
-    yield
-    return mocks.loadCatalogue(...args)
+    mocks.building.most = Math.max(mocks.building.most, ++mocks.building.now)
+    try {
+      yield
+      return mocks.loadCatalogue(...args)
+    } finally {
+      mocks.building.now--
+    }
   },
 }))
 vi.mock('./rules', async (original) => ({
@@ -198,6 +209,18 @@ it('compiles a support faction again after its compile failed', async () => {
   expect((await loaded.canonicalForRequest('codex~parent'))?.datasheets.map((sheet) => sheet.catalogueId)).toEqual(['codex~parent'])
 })
 
+it('keeps no support faction compile from a version that unloaded during it', () => {
+  vi.useFakeTimers()
+  const loaded = versions(['child'], false, null, { capacity: 2, idleMs: 1_000 })
+  mocks.compile.mockImplementation((catalogue) => {
+    vi.advanceTimersByTime(2_000)
+    return compiledFactions(catalogue)
+  })
+  loaded.canonicalFor('codex~parent')
+  vi.useRealTimers()
+  expect(loaded.canonicalEntries().map(([key]) => key)).not.toContain('codex:codex~parent')
+})
+
 it('loads a named base edition from the root directory', () => {
   versions(['child'], true)
   const file = path.join(directory, 'composition.json')
@@ -217,7 +240,7 @@ it('loads a named base edition from the root directory', () => {
 it('shares an edition load in progress with a request for it', async () => {
   const loaded = versions(['child'])
   mocks.loadCatalogue.mockClear()
-  const pending = loaded.loadForRequest('codex~child')
+  const pending = loaded.forRequest('codex~child')
   loaded.catalogueFor('codex~child')
   await pending
   expect(mocks.loadCatalogue).toHaveBeenCalledTimes(1)
@@ -251,8 +274,41 @@ it('serves other requests while loading an edition a request reads', async () =>
     return edition
   })
   setImmediate(() => order.push('other request'))
-  await loaded.loadForRequest('codex~child')
+  await loaded.forRequest('codex~child')
   expect(order).toEqual(['other request', 'loaded'])
+})
+
+it('builds one version at a time and shares a build between its readers', async () => {
+  const editions = ['a', 'b', 'c'].map((id) => {
+    const edition: CatalogueEdition = {
+      id,
+      name: id,
+      status: 'preview',
+      default: false,
+      catalogueIds: ['child'],
+      releases: [{ at: 1, status: 'preview' }],
+    }
+    return { edition, sources: {}, overlays: [] }
+  })
+  fs.writeFileSync(
+    path.join(directory, 'composition.json'),
+    JSON.stringify({ format: 'praetorium.catalogue-composition.v1', overlays: [], editions }),
+  )
+  mocks.loadCatalogue.mockImplementation((_directory: string, edition: CatalogueEdition) => ({ ...books(`${edition.id}~`), edition }))
+  const base = books()
+  const loaded = catalogueEditionLoaders(
+    directory,
+    () => base,
+    () => null,
+  )
+  mocks.loadCatalogue.mockClear()
+  mocks.building.most = 0
+  const [first, second] = await Promise.all(['a~child', 'a~child', 'b~child', 'c~child'].map((id) => loaded.forRequest(id)))
+  expect({
+    shared: first!.catalogue === second!.catalogue,
+    loads: mocks.loadCatalogue.mock.calls.length,
+    together: mocks.building.most,
+  }).toEqual({ shared: true, loads: 3, together: 1 })
 })
 
 /** What the serving construction built, in order, with the `codex` edition promoted to the default or not. */

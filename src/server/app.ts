@@ -56,7 +56,8 @@ import { githubSponsorRefresh, type GithubSponsorRefresh } from './githubSponsor
 import { winningListsStore, type WinningListsStore } from './winningLists'
 import { winningListsObjects } from './winningListsR2'
 import type { compiledGlobalSearchIndex } from './globalSearch'
-import { catalogueEditionLoaders } from './catalogueEditions'
+import { catalogueEditionLoaders, ON_DEMAND_VERSIONS } from './catalogueEditions'
+import { forgetVsDataVersion } from './servedVsData'
 import { catalogueEditionId } from '../core/catalogueEdition'
 import { unheldRulesVersion } from './rosterUsage'
 import { reportRuntimeMetrics } from './runtimeMetrics'
@@ -99,6 +100,10 @@ export type App = {
   factionsFor: () => Promise<ReturnType<typeof factionsFor> | null>
   factionFor: (catalogueId: string) => Promise<ReturnType<typeof factionsFor>['factions'][number] | null>
   factionIconFor: (id: string) => Promise<string | null>
+  /** Whether a list on `catalogueId` reads a rules version that loads only when read, whose points never change in place. */
+  loadsOnDemand: (catalogueId: string) => boolean
+  /** One catalogue directory's reads, for work that must not mix two when a live refresh swaps them mid-way. */
+  catalogueSnapshot: () => CatalogueSnapshot
   searchIndexFor: () => Promise<ReturnType<typeof compiledGlobalSearchIndex> | null>
   /** How the community data is doing, so the interface can say rather than guess. */
   sync: () => SyncState
@@ -117,6 +122,14 @@ export type App = {
   ready: () => Promise<void>
   /** Builds what a faction's first request would otherwise build, a step at a time. */
   construction: () => Steps<void>
+}
+
+export type CatalogueSnapshot = {
+  /** The base catalogue and its rules. */
+  catalogue: () => LoadedCatalogue | null
+  rules: () => LoadedRules | null
+  /** A book's catalogue and rules, together from its rules version. */
+  forRequest: (catalogueId: string) => Promise<{ catalogue: LoadedCatalogue | null; rules: LoadedRules | null }>
 }
 
 /** Parsing the whole catalogue takes seconds, so it happens once and only if asked for. */
@@ -303,7 +316,7 @@ function catalogueLoaders(directory: string) {
   const catalogue = memoize(() => loadCatalogue(directory))
   const baseRules = stepwise(() => loadRulesSteps(directory, { catalogue: catalogue() ?? undefined }))
   const rules = baseRules.get
-  const editions = catalogueEditionLoaders(directory, catalogue, rules, runtime)
+  const editions = catalogueEditionLoaders(directory, catalogue, rules, runtime, { ...ON_DEMAND_VERSIONS, unloaded: forgetVsDataVersion })
   function* construction() {
     yield* stepThrough(baseRules)
     yield* editions.construction()
@@ -325,23 +338,15 @@ function catalogueLoaders(directory: string) {
 function catalogueReads(getInstance: () => App, loaded: ReturnType<typeof catalogueLoaders>) {
   const { editions } = loaded
   return {
-    catalogueFor: async (catalogueId: string) => {
-      await editions.loadForRequest(catalogueId)
-      return editions.catalogueFor(catalogueId)
-    },
+    catalogueFor: async (catalogueId: string) => (await editions.forRequest(catalogueId)).catalogue,
     canonicalCatalogueFor: async (catalogueId?: string) =>
       catalogueId
         ? editions.pageCanonical(catalogueId, await editions.canonicalForRequest(catalogueId), () => getInstance().canonicalCatalogue())
         : getInstance().canonicalCatalogue(),
-    rulesFor: async (catalogueId?: string) => {
-      if (catalogueId) await editions.loadForRequest(catalogueId)
-      return editions.rulesFor(catalogueId)
-    },
+    rulesFor: async (catalogueId?: string) => (catalogueId ? (await editions.forRequest(catalogueId)).rules : loaded.rules()),
     battleFactionsFor: async () => editions.battleFactions(),
     battleDetachmentDataFor: async (catalogueId: string) => {
-      await editions.loadForRequest(catalogueId)
-      const catalogue = editions.catalogueFor(catalogueId)
-      const rules = editions.rulesFor(catalogueId)
+      const { catalogue, rules } = await editions.forRequest(catalogueId)
       return catalogue && rules ? battleDetachmentData(catalogue, rules, catalogueId) : null
     },
     catalogueHistoryFor: async () => getInstance().catalogueHistory(),
@@ -368,10 +373,9 @@ function catalogueReads(getInstance: () => App, loaded: ReturnType<typeof catalo
         : null
     },
     factionsFor: async () => editions.factions(),
-    factionFor: async (catalogueId: string) => {
-      await editions.loadForRequest(catalogueId)
-      return editions.factionFor(catalogueId) ?? null
-    },
+    factionFor: async (catalogueId: string) => (await editions.factionForRequest(catalogueId)) ?? null,
+    loadsOnDemand: (catalogueId: string) => editions.loadsOnDemand(catalogueId),
+    catalogueSnapshot: (): CatalogueSnapshot => ({ catalogue: loaded.catalogue, rules: loaded.rules, forRequest: editions.forRequest }),
     factionIconFor: async (id: string) => getInstance().rules()?.factionIcons.get(id) ?? null,
     searchIndexFor: async () => loaded.searchIndex(),
   }

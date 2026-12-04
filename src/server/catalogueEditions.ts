@@ -33,9 +33,11 @@ import { vsShellDecisions } from '../shared/vsDataShell'
  * Each holds 120–170 MB once its pickers are built, and only a player reading an older list, battle or reference
  * page loads one.
  */
-export const ON_DEMAND_VERSIONS = { capacity: 2, idleMs: 15 * 60_000 }
+export const ON_DEMAND_VERSIONS: OnDemandVersions = { capacity: 2, idleMs: 15 * 60_000 }
 /** For a build step that reads every rules version and keeps what it compiled from each. */
-export const EVERY_VERSION = { capacity: Infinity, idleMs: Infinity }
+export const EVERY_VERSION: OnDemandVersions = { capacity: Infinity, idleMs: Infinity }
+/** `unloaded` drops what other caches hold of a version as it unloads. */
+type OnDemandVersions = { capacity: number; idleMs: number; unloaded?: (editionId: string) => void }
 
 export function catalogueEditionLoaders(
   directory: string,
@@ -97,6 +99,7 @@ export function catalogueEditionLoaders(
     runtimeCanonical.delete(editionId)
     for (const key of editionCanonical.keys()) if (key.startsWith(`${editionId}:`)) editionCanonical.delete(key)
     packaged = undefined
+    onDemand.unloaded?.(editionId)
   }
   const sweepIdle = () => {
     sweep = undefined
@@ -139,11 +142,41 @@ export function catalogueEditionLoaders(
     const configuration = configured(editionId)!
     return cache.get(editionId) ?? (configuration.edition.default ? context(editionId)! : completeSteps(editionSteps(configuration)))
   }
+  const holding = (selected: EditionContext | null, catalogueId: string) =>
+    selected?.catalogue.index.catalogues.has(catalogueId) ? selected : null
   const lookup = (catalogueId: string) => {
     const id = catalogueEditionId(catalogueId)
-    if (!id) return null
-    const selected = context(id)
-    return selected?.catalogue.index.catalogues.has(catalogueId) ? selected : null
+    return id ? holding(context(id), catalogueId) : null
+  }
+  /** Builds one rules version at a time between requests, so a burst of cold reads holds at most one build in memory. */
+  let building: Promise<unknown> = Promise.resolve()
+  const requested = new Map<string, Promise<EditionContext>>()
+  /**
+   * The rules version a request reads, built once however many requests read it at once. Each reads the version it was
+   * given, even if the version unloads before it resumes, rather than looking it up again.
+   */
+  const requestContext = async (editionId: string) => {
+    const ready = cache.get(editionId)
+    if (ready) {
+      read(editionId)
+      return ready
+    }
+    if (!configured(editionId)) return null
+    const selected = await remember(requested, editionId, () => {
+      const pending = building.then(
+        async () => cache.get(editionId) ?? (await completeStepsCooperatively(stepThrough(contextLoad(editionId)!))),
+      )
+      building = pending.catch(() => undefined)
+      return pending.finally(() => requested.delete(editionId))
+    })
+    read(editionId)
+    return selected
+  }
+  /** A request's rules version for `catalogueId`, or undefined for the base catalogue's own books. */
+  const forRequest = async (catalogueId: string) => {
+    const id = resolve(catalogueId)
+    const editionId = catalogueEditionId(id)
+    return editionId ? { id, selected: holding(await requestContext(editionId), id) } : { id, selected: undefined }
   }
   const defaultEditions = () =>
     (composition?.editions ?? []).filter(({ edition }) => edition.default).map(({ edition }) => context(edition.id)!)
@@ -192,7 +225,7 @@ export function catalogueEditionLoaders(
     if (catalogueEditionId(id) || (runtime ? startup().baseCatalogueIds.includes(id) : base()?.index.catalogues.has(id))) return id
     return allFactions()?.factions.find((faction) => routeSlug(faction.displayName) === id && faction.isDefault)?.id ?? id
   }
-  const factionFor = (catalogueId: string) => {
+  const factionFor = (catalogueId: string, held?: EditionContext | null) => {
     const id = resolve(catalogueId)
     const advertised = allFactions()?.factions.find((faction) => faction.id === id)
     if (advertised) return advertised
@@ -202,12 +235,12 @@ export function catalogueEditionLoaders(
       const original = loaded ? factionsFor(loaded, baseRules()).factions.find((faction) => faction.id === id) : null
       return original ? { ...original, edition: baseEdition, isDefault: false } : null
     }
-    const selected = lookup(id)
+    const selected = held === undefined ? lookup(id) : held
     if (!selected) return null
     const support = factionsFor(selected.catalogue, selected.rules).factions.find((faction) => faction.id === id)
     return support ? { ...support, isDefault: false } : null
   }
-  const canonical = <T>(id: string, compile: (key: string, steps: () => CanonicalCatalogueSteps) => T) => {
+  const canonical = <T>(id: string, compile: (key: string, steps: () => CanonicalCatalogueSteps) => T, held?: EditionContext | null) => {
     const catalogueId = resolve(id)
     const editionId = catalogueEditionId(catalogueId)
     const configuration = configured(editionId)
@@ -243,7 +276,7 @@ export function catalogueEditionLoaders(
       editionCanonical.set(key, ready)
       return ready
     }
-    const selected = lookup(catalogueId)
+    const selected = held === undefined ? lookup(catalogueId) : held
     if (!selected) return null
     return compile(key, function* () {
       const compiled = yield* canonicalCatalogueFromSnapshotSteps(
@@ -262,7 +295,8 @@ export function catalogueEditionLoaders(
         datasheets: compiled.datasheets.map((sheet) => ({ ...sheet, faction: label(sheet.faction) })),
         detachments: compiled.detachments.map((detachment) => ({ ...detachment, faction: label(detachment.faction) })),
       }
-      editionCanonical.set(key, result)
+      // A version that unloaded during the compile keeps nothing of it, or the corpus cached on it would hold the catalogue.
+      if (cache.get(edition.id) === selected) editionCanonical.set(key, result)
       return result
     })
   }
@@ -270,12 +304,6 @@ export function catalogueEditionLoaders(
   const compiling = new Map<string, Promise<CanonicalCatalogue>>()
   const compileCooperatively = (key: string, steps: () => CanonicalCatalogueSteps) =>
     remember(compiling, key, () => completeStepsCooperatively(steps()).finally(() => compiling.delete(key)))
-  const loadForRequest = async (catalogueId: string) => {
-    const editionId = catalogueEditionId(resolve(catalogueId))
-    const pending = editionId && !cache.has(editionId) ? contextLoad(editionId) : null
-    if (pending) await completeStepsCooperatively(stepThrough(pending))
-    if (editionId) read(editionId)
-  }
   const defaults = () =>
     new Set(
       allFactions()
@@ -285,7 +313,7 @@ export function catalogueEditionLoaders(
   /**
    * Loads the base catalogue and default editions that most requests read and, from a compiled runtime, each of their
    * factions' reference list and then its picker, a step at a time. Any other rules version loads only when a request
-   * reads it (`loadForRequest`), and unloads once nobody has for a while.
+   * reads it (`forRequest`), and unloads once nobody has for a while.
    *
    * Editions load first because a faction list or battle index that reads one still loading finishes it at once,
    * holding every other request; catalogue and rules reads load it between requests instead.
@@ -324,17 +352,22 @@ export function catalogueEditionLoaders(
     construction,
     /** What `construction` prices for every book of every rules version, keyed by catalogue ID, for a compiled runtime to carry. */
     constructionSummaries: () => {
-      const summaries = new Map(completeSteps(servingBooks()).map(([catalogue, , id]) => [id, constructionSummaries(catalogue, id)]))
+      const byBook = new Map(completeSteps(servingBooks()).map(([catalogue, , id]) => [id, constructionSummaries(catalogue, id)]))
       for (const { edition } of composition?.editions ?? []) {
         if (edition.default) continue
         const { catalogue } = transient(edition.id)
         for (const id of edition.catalogueIds.map((bookId) => editionCatalogueId(edition.id, bookId)))
-          summaries.set(id, constructionSummaries(catalogue, id))
+          byBook.set(id, constructionSummaries(catalogue, id))
       }
-      return summaries
+      return byBook
     },
     resolve,
     factionFor,
+    /** Whether `catalogueId` reads a rules version that is not the default, which loads only when read. */
+    loadsOnDemand: (catalogueId: string) => {
+      const configuration = configured(catalogueEditionId(resolve(catalogueId)))
+      return Boolean(configuration && !configuration.edition.default)
+    },
     battleFactions: () => {
       const advertised = allFactions()?.factions ?? []
       const ids = new Set(advertised.map(({ id }) => id))
@@ -359,12 +392,32 @@ export function catalogueEditionLoaders(
      */
     pageCanonical: <T>(id: string, selected: T | null | undefined, current: () => T) =>
       selected ?? (catalogueEditionId(resolve(id)) ? null : current()),
-    /** Loads the rules version a request reads between other requests, sharing the load with every other read of it. */
-    loadForRequest,
-    /** Compiles a missing catalogue between other requests, sharing one compile among concurrent reads of it. */
+    /**
+     * The catalogue and rules a request reads for `catalogueId`, together from one rules version that loads between
+     * other requests, shared with every other read of it.
+     */
+    forRequest: async (catalogueId: string) => {
+      const { selected } = await forRequest(catalogueId)
+      return selected === undefined
+        ? { catalogue: base(), rules: baseRules() }
+        : { catalogue: selected?.catalogue ?? null, rules: selected?.rules ?? null }
+    },
+    /** `factionFor`, loading a rules version it must read between other requests. */
+    factionForRequest: async (catalogueId: string) => {
+      const listed = factionFor(catalogueId, null)
+      if (listed) return listed
+      const { id, selected } = await forRequest(catalogueId)
+      return selected === undefined ? null : factionFor(id, selected)
+    },
+    /**
+     * Compiles a missing catalogue between other requests, sharing one compile among concurrent reads of it, and loads
+     * its rules version only when no compiled one is at hand.
+     */
     canonicalForRequest: async (id: string) => {
-      await loadForRequest(id)
-      return canonical(id, compileCooperatively)
+      const ready = await canonical(id, compileCooperatively, null)
+      if (ready) return ready
+      const { selected } = await forRequest(id)
+      return selected ? canonical(id, compileCooperatively, selected) : null
     },
     /** Every edition catalogue compiled or read so far, keyed as the snapshot packages them. */
     canonicalEntries: () => [
