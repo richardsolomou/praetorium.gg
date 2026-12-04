@@ -241,17 +241,25 @@ it.each([
   ['offline without downloaded rules', false, false, 'cat'],
   ['offline with rules only for another rules version', false, true, 'archived~cat'],
   ['online with the server unreachable and no downloaded rules', true, false, 'cat'],
-])('keeps a shown army picker row %s while its edit is queued, and leaves it stale', async (_case, onLine, rules, catalogueId) => {
-  vi.stubGlobal('navigator', { onLine })
-  if (!rules) mocks.reference.mockReturnValue(undefined)
-  mocks.page.mockRejectedValue(new TypeError('Failed to fetch'))
-  const shown = { ...row, problem: 'over-limit' }
-  client.setQueryData(savedRosterPageKey('army'), shown)
-  pending({ ...roster, catalogueId, name: 'Renamed', updatedAt: 2 })
-  const picked = await client.query({ ...savedRosterPageQuery('army'), staleTime: 0 })
-  await new Promise((resolve) => setTimeout(resolve))
-  expect({ picked, stale: client.getQueryState(savedRosterPageKey('army'))?.isInvalidated }).toEqual({ picked: shown, stale: true })
-})
+])(
+  'keeps a shown army picker row %s while its edit is queued, until the next read can reprice it',
+  async (_case, onLine, rules, catalogueId) => {
+    vi.stubGlobal('navigator', { onLine })
+    if (!rules) mocks.reference.mockReturnValue(undefined)
+    mocks.page.mockRejectedValue(new TypeError('Failed to fetch'))
+    const shown = { ...row, problem: 'over-limit' }
+    client.setQueryData(savedRosterPageKey('army'), shown)
+    pending({ ...roster, catalogueId, name: 'Renamed', updatedAt: 2 })
+    const picked = await client.query({ ...savedRosterPageQuery('army'), staleTime: 0 })
+    // The kept row is marked stale after this read settles, so the next ordinary read, once the server answers, reprices it.
+    await new Promise((resolve) => setTimeout(resolve))
+    vi.stubGlobal('navigator', { onLine: true })
+    mocks.page.mockResolvedValue([row])
+    mocks.price.mockResolvedValue({ points: 120, errors: [], unhandled: [], label: 'Army' })
+    const next = await client.query(savedRosterPageQuery('army'))
+    expect({ picked, next: next?.points }).toEqual({ picked: shown, next: 120 })
+  },
+)
 
 it('keeps cached Home prices offline before roster documents have finished downloading', async () => {
   vi.stubGlobal('navigator', { onLine: false })
