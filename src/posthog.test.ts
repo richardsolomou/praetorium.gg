@@ -168,6 +168,18 @@ it('keeps the address fragment out of everything captured on the native sign-in 
   expect(applicationPostHogOptions('/docs/compare-loadouts')).not.toHaveProperty('disable_capture_url_hashes')
 })
 
+it('leaves the fragment out of a log record captured on the native sign-in page, and keeps it elsewhere', () => {
+  const answer = 'https://praetorium.gg/native-auth?action=link&bridge=3&complete=true#id=synthetic-id&token=synthetic-token'
+  vi.stubGlobal('window', { location: new URL(answer) })
+  expect(maskLogUrls({ body: 'Failed', level: 'error' }).attributes?.['url.full']).toBe(
+    'https://praetorium.gg/native-auth?action=link&bridge=3&complete=true',
+  )
+  vi.stubGlobal('window', { location: new URL('https://praetorium.gg/docs/compare-loadouts#weapons') })
+  expect(maskLogUrls({ body: 'Failed', level: 'error' }).attributes?.['url.full']).toBe(
+    'https://praetorium.gg/docs/compare-loadouts#weapons',
+  )
+})
+
 it('masks consent request parameters in the console and network records of a replay', () => {
   const page = { type: 2, data: { href: consentUrl } }
   const consoleError = { type: 6, data: { plugin: 'rrweb/console@1', payload: { level: 'error', trace: [consentUrl] } } }
