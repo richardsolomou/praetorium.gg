@@ -37,8 +37,16 @@ import { vsShellDecisions } from '../shared/vsDataShell'
 export const ON_DEMAND_VERSIONS: OnDemandVersions = { capacity: 2, idleMs: 15 * 60_000 }
 /** For a build step that reads every rules version and keeps what it compiled from each. */
 export const EVERY_VERSION: OnDemandVersions = { capacity: Infinity, idleMs: Infinity }
-/** `unloaded` drops what other caches hold of a version as it unloads. */
-type OnDemandVersions = { capacity: number; idleMs: number; unloaded?: (editionId: string) => void }
+/**
+ * `unloaded` drops what other caches hold of a version as it unloads; `loaded` hears each load of a version that is not
+ * the default a read asked for.
+ */
+type OnDemandVersions = {
+  capacity: number
+  idleMs: number
+  unloaded?: (editionId: string) => void
+  loaded?: (editionId: string) => void
+}
 
 export function catalogueEditionLoaders(
   directory: string,
@@ -128,6 +136,7 @@ export function catalogueEditionLoaders(
       stepwise(function* () {
         const result = yield* editionSteps(configuration)
         cache.set(editionId, result)
+        if (!configuration.edition.default) onDemand.loaded?.(editionId)
         read(editionId)
         return result
       })

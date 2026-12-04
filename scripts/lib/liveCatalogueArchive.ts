@@ -3,6 +3,7 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { promisify } from 'node:util'
+import { recordsPrices } from '../../src/server/catalogueComposition'
 import { catalogueR2Client } from '../../src/server/r2Client'
 
 const execute = promisify(execFile)
@@ -40,6 +41,8 @@ export async function publishLiveCatalogue(
   base: LiveCatalogueVersion | null,
   r2: Store | null = catalogueR2Client(),
 ) {
+  // A replica bootstrapping from it would otherwise serve no prices revision until its sources next move.
+  if (!recordsPrices(directory)) throw new Error('refusing to publish a live catalogue without prices revisions')
   const object = liveObject(target, r2)
   const head = await object.fetch(object.url, { method: 'HEAD', signal: AbortSignal.timeout(30_000) })
   if (!head.ok && head.status !== 404) throw new Error(`Live catalogue lookup failed with HTTP ${head.status}`)

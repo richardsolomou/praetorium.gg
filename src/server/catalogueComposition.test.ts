@@ -240,25 +240,32 @@ it('keeps a historical snapshot independent of current source pins', () => {
   expect(() => validateEditionContinuity(previous, next)).not.toThrow()
 })
 
-/** A snapshot root with an earlier rules version's own data and two releases, and frozen ID maps beside it. */
+/** A snapshot root with an earlier rules version's own data and two releases, and the `catalogue/` configuration beside it. */
 function pricedSnapshot() {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'prices-revision-'))
   const directory = path.join(root, 'snapshot')
-  const legacyIds = path.join(root, 'legacy-ids')
+  const configuration = path.join(root, 'catalogue')
   const write = (file: string, value: unknown) => {
     fs.mkdirSync(path.dirname(file), { recursive: true })
     fs.writeFileSync(file, JSON.stringify(value))
   }
   const release = (name: string, points: number) => write(path.join(directory, 'summaries', `${name}.construction.json`), { points })
-  const units = (ids: Record<string, string>) => write(path.join(legacyIds, 'units.json'), { format: 'praetorium.legacy-ids.v1', ids })
+  const units = (ids: Record<string, string>) =>
+    write(path.join(configuration, 'legacy-ids', 'units.json'), { format: 'praetorium.legacy-ids.v1', ids })
+  /** The guard is scoped for this version; the warden falls back to its bare key. */
+  const mapped = { 'custodes-codex~guard': 'custodian-guard', guard: 'custodian-guard', warden: 'custodian-wardens' }
   release('custodes-codex', 100)
   release('mfm-1-6', 200)
-  units({ 'custodes-codex~guard': 'custodian-guard', guard: 'custodian-guard', 'mfm-1-6~guard': 'custodian-guard' })
+  units(mapped)
+  write(path.join(configuration, 'defined-entries.json'), {
+    format: 'praetorium.defined-entries.v1',
+    versions: { 'custodes-codex': ['guard'] },
+  })
   write(path.join(directory, 'editions', 'custodes-codex', 'definitions', 'Custodes.json'), { points: 100 })
   write(path.join(directory, 'editions', 'custodes-codex', 'icons', 'custodes.svg'), 'icon')
   write(path.join(directory, 'translations', 'de.json'), { guard: 'Wache' })
   const entry = composition().editions[0]!
-  return { revision: () => pricesRevisionOf(directory, entry, legacyIds), directory, release, units, write }
+  return { revision: () => pricesRevisionOf(directory, entry, configuration), directory, mapped, release, units, write }
 }
 
 it("moves a rules version's prices revision with a correction to its own release", () => {
@@ -269,17 +276,31 @@ it("moves a rules version's prices revision with a correction to its own release
 })
 
 it("moves a rules version's prices revision with a change to its own entry in the frozen unit map", () => {
-  const { revision, units } = pricedSnapshot()
+  const { revision, mapped, units } = pricedSnapshot()
   const before = revision()
-  units({ 'custodes-codex~guard': 'custodian-wardens', guard: 'custodian-guard', 'mfm-1-6~guard': 'custodian-guard' })
+  units({ ...mapped, 'custodes-codex~guard': 'allarus-custodians' })
   expect(revision()).not.toBe(before)
 })
 
+it("moves a rules version's prices revision with a correction to a bare key it falls back to", () => {
+  const { revision, mapped, units } = pricedSnapshot()
+  const before = revision()
+  units({ ...mapped, warden: 'custodian-guard' })
+  expect(revision()).not.toBe(before)
+})
+
+it("keeps a rules version's prices revision through a correction to a bare key its own key overrides", () => {
+  const { revision, mapped, units } = pricedSnapshot()
+  const before = revision()
+  units({ ...mapped, guard: 'allarus-custodians' })
+  expect(revision()).toBe(before)
+})
+
 it("keeps a rules version's prices revision through an icons, translations or other version's change", () => {
-  const { revision, directory, release, units, write } = pricedSnapshot()
+  const { revision, directory, mapped, release, units, write } = pricedSnapshot()
   const before = revision()
   release('mfm-1-6', 210)
-  units({ 'custodes-codex~guard': 'custodian-guard', guard: 'custodian-wardens', 'mfm-1-6~guard': 'custodian-wardens' })
+  units({ ...mapped, 'mfm-1-6~guard': 'allarus-custodians' })
   write(path.join(directory, 'editions', 'custodes-codex', 'icons', 'custodes.svg'), 'new icon')
   write(path.join(directory, 'translations', 'de.json'), { guard: 'Garde' })
   expect(revision()).toBe(before)

@@ -1,6 +1,7 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import { randomUUID } from 'node:crypto'
+import { recordsPrices } from '../../src/server/catalogueComposition.ts'
 import { liveCatalogueRevision } from '../../src/server/liveCatalogue.ts'
 
 export function holdCatalogueCache(root: string, signal: AbortSignal) {
@@ -55,7 +56,9 @@ export function retainedCatalogueCache(root: string, authoring: string) {
     if (candidate === root || !fs.existsSync(path.join(candidate, 'authoring'))) return []
     if (fs.readFileSync(path.join(candidate, 'authoring'), 'utf8') !== authoring) return []
     const current = retainedRevision(candidate)
-    return current ? [{ root: candidate, directory: path.join(current.directory, 'catalogue'), revision: current.directory }] : []
+    const directory = current && path.join(current.directory, 'catalogue')
+    // A cache composed before prices revisions were recorded is never a starting point, so a compiler composes anew.
+    return current && directory && recordsPrices(directory) ? [{ root: candidate, directory, revision: current.directory }] : []
   })
   const sourcesOf = (revision: string) => {
     try {

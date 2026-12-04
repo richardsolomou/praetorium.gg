@@ -3,6 +3,8 @@ import type { RosterPointsMark } from '../core/rosterPointsMarks'
 import { noticeRosterPointsChanges } from './rosterPointsNotices'
 
 const priced = vi.hoisted(() => [] as string[])
+/** What every list prices at now. */
+const pricing = vi.hoisted(() => ({ points: 1_000 }))
 /** Each rules version's prices revision now: `older` was corrected since its lists were marked, `steady` was not. */
 const prices: Record<string, string> = { current: 'current-prices', older: 'older-corrected', steady: 'steady-prices', next: 'next-prices' }
 vi.mock('./app', () => ({
@@ -10,10 +12,10 @@ vi.mock('./app', () => ({
     factionIndexFor: async () => ({
       revision: 'r1',
       factions: [
-        { isDefault: true, edition: { id: 'current', status: 'released' } },
-        { isDefault: false, edition: { id: 'older', status: 'released' } },
-        { isDefault: false, edition: { id: 'steady', status: 'released' } },
-        { isDefault: false, edition: { id: 'next', status: 'preview' } },
+        { id: 'marines', isDefault: true, edition: { id: 'current', status: 'released' } },
+        { id: 'older~marines', isDefault: false, edition: { id: 'older', status: 'released' } },
+        { id: 'steady~marines', isDefault: false, edition: { id: 'steady', status: 'released' } },
+        { id: 'next~marines', isDefault: false, edition: { id: 'next', status: 'preview' } },
       ],
     }),
     pricesRevision: (catalogueId: string) => prices[catalogueId.split('~')[0]!] ?? prices.current!,
@@ -23,7 +25,7 @@ vi.mock('./rosterPersistence', () => ({ rosterFromRow: (row: { id: string; catal
 vi.mock('./rosterPrices', () => ({
   cachedRosterAssessmentsFor: async (rosters: { catalogueId: string }[]) => {
     priced.push(...rosters.map((roster) => roster.catalogueId))
-    return rosters.map(() => ({ points: 1_000 }))
+    return rosters.map(() => ({ points: pricing.points }))
   },
 }))
 
@@ -36,17 +38,22 @@ const mark = (rosterId: string, revision: string, points = 1_000, updatedAt = 1)
   points,
 })
 
-/** The marks store as `replace_roster_points_marks` keeps it, and each run's notices. */
+/** The marks store as `replace_roster_points_marks` keeps it, rollback guard included, and each run's notices. */
 function store(rows: ReturnType<typeof list>[], marks: RosterPointsMark[]) {
   const held = new Map(marks.map((stored) => [stored.rosterId, stored]))
+  const runs: string[] = []
   const repository = {
     pushRosters: async () => ({ rosters: rows, marks: [...held.values()], next: null }),
-    replaceRosterPointsMarks: async (_revision: string, replaced: RosterPointsMark[]) =>
-      replaced.flatMap((next) => {
+    replaceRosterPointsMarks: async (revision: string, replaced: RosterPointsMark[]) => {
+      // As `newestPointsRevision`: a revision a newer one replaced stores nothing.
+      if (runs.at(-1) !== revision && runs.includes(revision)) return []
+      if (runs.at(-1) !== revision) runs.push(revision)
+      return replaced.flatMap((next) => {
         const previous = held.get(next.rosterId)
         held.set(next.rosterId, next)
         return previous ? [previous] : []
-      }),
+      })
+    },
   }
   const run = async () => {
     let notices = 0
@@ -58,6 +65,8 @@ function store(rows: ReturnType<typeof list>[], marks: RosterPointsMark[]) {
 
 beforeEach(() => {
   priced.length = 0
+  pricing.points = 1_000
+  prices.older = 'older-corrected'
 })
 
 it('reprices a list on an earlier rules version only once a correction moved its prices revision past its mark', async () => {
@@ -89,4 +98,16 @@ it('tells a player once that a correction repriced their list on an earlier rule
 it('says nothing when a mark from before prices revisions holds the same total', async () => {
   const { run } = store([list('current', 'marines')], [mark('current', 'r0')])
   expect(await run()).toBe(0)
+})
+
+it('sends no notice when a rollback restores the prices a correction replaced', async () => {
+  const { run } = store([list('older', 'older~marines')], [])
+  prices.older = 'older-before'
+  const before = await run()
+  prices.older = 'older-corrected'
+  pricing.points = 1_010
+  const corrected = await run()
+  prices.older = 'older-before'
+  pricing.points = 1_000
+  expect([before, corrected, await run()]).toEqual([0, 1, 0])
 })

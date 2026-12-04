@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto'
 import { onEarlierRulesVersion } from '../core/armySummaries'
 import { chunks } from '../core/collections'
 import { ROSTER_POINTS_MARKS_MAX, rosterPointsChanges } from '../core/rosterPointsMarks'
@@ -13,7 +14,10 @@ const PLAYERS_PER_PAGE = 100
 
 /** What the job reads beside the database: the running app's catalogue, or a dry run's loaders (`scripts/pointsNoticesDryRun.ts`). */
 export type PointsNoticeReads = {
-  factionIndex: () => Promise<{ revision: string; factions: Parameters<typeof onEarlierRulesVersion>[0] } | null>
+  factionIndex: () => Promise<{
+    revision: string
+    factions: readonly ({ id: string } & Parameters<typeof onEarlierRulesVersion>[0][number])[]
+  } | null>
   pricesRevision: (catalogueId: string) => string | null
   assess: (rosters: Parameters<typeof cachedRosterAssessmentsFor>[0]) => Promise<readonly { points: number | null }[]>
 }
@@ -38,8 +42,14 @@ export async function noticeRosterPointsChanges(
   reads: PointsNoticeReads = appReads,
 ) {
   const factionIndex = await reads.factionIndex()
-  const revision = factionIndex?.revision
-  if (!revision) return
+  if (!factionIndex?.revision) return
+  // What a run prices from, so a rollback to an earlier catalogue or earlier prices reads as a revision a newer one
+  // replaced, which stores nothing and sends no notice: a prices revision moves with the frozen ID maps, which the
+  // snapshot's own revision does not.
+  const pricedFrom = [...new Set(factionIndex.factions.map(({ id }) => reads.pricesRevision(id) ?? ''))].sort()
+  const revision = createHash('sha256')
+    .update(JSON.stringify([factionIndex.revision, pricedFrom]))
+    .digest('hex')
   // A list on an earlier released rules version is priced only once its version's prices revision moved past its mark,
   // as a correction moves it, since pricing it loads that version; a preview still changes, so its lists are priced as
   // the current version's are. Without a prices revision an earlier version's lists are left unpriced.

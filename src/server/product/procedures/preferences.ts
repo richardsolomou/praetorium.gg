@@ -435,9 +435,9 @@ export async function newestPointsRevision(ctx: Context, revision: string) {
 
 /**
  * Stores each list's total as its mark's prices revision prices it and returns the marks it replaced, in one
- * transaction, so the same update is compared, and its notice sent, at most once. A run on a snapshot `revision` a newer
- * one has replaced, as after a rollback or on a server a deploy is retiring, changes nothing, so its players never hear
- * the update reversed and then again.
+ * transaction, so the same update is compared, and its notice sent, at most once. A run whose `revision`, what it priced
+ * from, a newer one has replaced, as after a rollback or on a server a deploy is retiring, changes nothing, so its players
+ * never hear the update reversed and then again.
  */
 export const replaceRosterPointsMarks = procedure({ revision: t.string(), marks: t.string() }, async (tx, input) => {
   if (!input.revision || input.revision.length > 200) throw new SenderError('Invalid points revision')

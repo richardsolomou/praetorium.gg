@@ -6,7 +6,7 @@ import { zipSync } from 'fflate'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { catalogueSources } from '../../src/server/catalogueSources'
 import { catalogueCompositionSchema } from '../../src/server/catalogueComposition'
-import { catalogueEditionLoaders } from '../../src/server/catalogueEditions'
+import { catalogueEditionLoaders, EVERY_VERSION } from '../../src/server/catalogueEditions'
 import { loadCatalogue } from '../../src/server/catalogueIndex'
 import { system, points } from '../../src/server/catalogue.fixtures'
 import { materializeCatalogue } from './catalogueMaterialize'
@@ -627,12 +627,22 @@ it("leaves an earlier version's lists unpriced through an icons-only release, lo
   }
   const run = async (directory: string) => {
     const base = loadCatalogue(directory)!
+    const loads: string[] = []
     const versions = catalogueEditionLoaders(
       directory,
       () => base,
       () => null,
+      null,
+      { ...EVERY_VERSION, loaded: (editionId) => loads.push(editionId) },
     )
-    reads.factionIndexFor.mockImplementation(async () => versions.factions())
+    // Prepared, as a server reads its faction index from the compiled runtime, so listing factions loads no version.
+    reads.factionIndexFor.mockResolvedValue({
+      revision: base.index.revision,
+      factions: [
+        { id: 'cat', isDefault: true, edition: null },
+        { id: row.catalogueId, isDefault: false, edition: { id: 'custodes-codex', status: 'released' } },
+      ],
+    })
     reads.pricesRevision.mockImplementation((id: string) => versions.pricesRevision(id))
     reads.catalogueFor.mockImplementation(async (id: string) => versions.catalogueFor(id))
     reads.rulesFor.mockImplementation(
@@ -644,13 +654,8 @@ it("leaves an earlier version's lists unpriced through an icons-only release, lo
           detachmentDetails: new Map(),
         },
     )
-    reads.rulesFor.mockClear()
     await noticeRosterPointsChanges(repository as never, { notify: () => {} })
-    return {
-      index: base.index.revision,
-      prices: versions.pricesRevision(row.catalogueId),
-      loads: reads.rulesFor.mock.calls.filter(([id]) => id === row.catalogueId).length,
-    }
+    return { index: base.index.revision, prices: versions.pricesRevision(row.catalogueId), loads }
   }
   const before = await run(await installed('before', catalogueSources))
   artwork = '<svg>two</svg>'
@@ -659,5 +664,5 @@ it("leaves an earlier version's lists unpriced through an icons-only release, lo
     indexMoved: after.index !== before.index,
     pricesKept: Boolean(before.prices) && after.prices === before.prices,
     loads: [before.loads, after.loads],
-  }).toEqual({ indexMoved: true, pricesKept: true, loads: [1, 0] })
+  }).toEqual({ indexMoved: true, pricesKept: true, loads: [['custodes-codex'], []] })
 })
