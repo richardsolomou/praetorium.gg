@@ -1294,7 +1294,7 @@ function weaponAbilitiesFromDetachments(
   selectedKeywordIds?: readonly string[],
 ): GrantedWeaponAbility[] {
   if (unitSelectionIndex === undefined) return []
-  const optionIds = new Set(loaded.detachments.get(catalogueId)?.options.map((option) => option.id) ?? [])
+  const optionIds = boughtOptionIds(loaded, catalogueId)
   if (!optionIds.size) return []
   const keywordNames = selectorNamesOf(
     selectedKeywordIds ?? keywordIds(selections, unitSelectionIndex, loaded.index, { primaryCatalogueId: catalogueId }),
@@ -1344,6 +1344,13 @@ function weaponAbilitiesFromDetachments(
 }
 
 /**
+ * The book's Detachment options a list buys (`boughtDetachmentIds`), whose VS Data rules alone give its units weapon
+ * abilities, characteristics and saves; the stored selections still decide placement and legality.
+ */
+const boughtOptionIds = (loaded: LoadedCatalogue, catalogueId: string) =>
+  new Set(boughtDetachmentIds(loaded, catalogueId, loaded.detachments.get(catalogueId)?.options.map((option) => option.id) ?? []))
+
+/**
  * The unit's invulnerable saves with those its Detachments' VS Data rules give: a rule's save for the models holding its
  * keywords. The catalogue's own reading of saves takes none from a Detachment, so these follow the unit's own, which a
  * profile shows first. A Detachment whose rule gives a save to every unit, which most likely means the units it names,
@@ -1354,10 +1361,7 @@ function invulnerableSavesWithDetachments(context: DatasheetContext, loaded: Loa
   const { selections, unitSelectionIndex } = context
   const unit = unitSelectionIndex === undefined ? undefined : selections[unitSelectionIndex]
   if (unitSelectionIndex === undefined || !unit) return saves
-  // Only a Detachment the list buys gives its save, as only it brings its rules (`boughtDetachmentIds`).
-  const optionIds = new Set(
-    boughtDetachmentIds(loaded, catalogueId, loaded.detachments.get(catalogueId)?.options.map((option) => option.id) ?? []),
-  )
+  const optionIds = boughtOptionIds(loaded, catalogueId)
   const scoped = definitionsInSelections(
     selections,
     selections.map((_, index) => index),
@@ -2064,7 +2068,7 @@ function vsShownChanges(
     const someBearers = groups.filter((group) => group.bearers > 0 && group.bearers < group.models).map((group) => group.model)
     return [{ source: name, ability, weapons, stats, bearers, someBearers, piece: holding.pieces(ability)[0] ?? name, answers }]
   })
-  const optionIds = new Set(loaded.detachments.get(catalogueId)?.options.map((option) => option.id) ?? [])
+  const optionIds = boughtOptionIds(loaded, catalogueId)
   const detachments = definitionsInSelections(
     context.selections,
     context.selections.map((_, index) => index),

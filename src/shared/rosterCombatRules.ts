@@ -1,3 +1,4 @@
+import { vsDataRecordOfBsdata } from './vsData'
 import { playedDetachmentRules, vsArmyRules, vsDetachmentRecord, vsDetachmentStratagems } from './detachmentRecords'
 import { boughtDetachmentIds } from './rosterDetachments'
 import { attachmentErrors } from '../core/attach'
@@ -31,7 +32,7 @@ import { onVsLines, vsCarriersFiring, vsCarriersOnBearerLines, vsCharacteristicG
 import type { Datasheet } from '../contracts/catalogue'
 import type { LoadedCatalogue } from './catalogueIndex'
 import { describeDatasheetAbilities } from './datasheetDescriptions'
-import { detachmentEnhancementNames, sameRuleName } from './catalogueDescriptions'
+import { detachmentEnhancementNames } from './catalogueDescriptions'
 import { buildRosterPick, placedUnits, rosterDatasheetContext } from './rosterDatasheetContext'
 import { vsOwnSelections, vsPickKeywords, vsPickModelKeywords } from './vsDataBuild'
 import { attachmentIndexFor } from './vsBookAttachments'
@@ -724,6 +725,17 @@ function rosterCombatRules(
       if (actsOutsideCombat(facts)) return null
       return facts.combat === null && !facts.noCombat ? { ...facts, combat: UNREAD_COMBAT } : facts
     }
+    // The unit's own copy of a record, by identity alone: its VS Data id, or the record VS Data's aliases verify its
+    // datasheet profile is (`vsDataRecordOfBsdata`), never a name alike. Only a copy that gives a reading stands in.
+    const aliases = loaded.vsRoster?.abilities?.records
+    const isRecord = (ability: (typeof sheet.abilities)[number], id: string) =>
+      ability.vsDataId === id || (aliases ? vsDataRecordOfBsdata(aliases, ability.id, selectedPick.entryId) === `ability:${id}` : false)
+    const readsOnSheet = (id: string) =>
+      sheet.abilities.some(
+        (ability) =>
+          isRecord(ability, id) &&
+          candidates.some((rule) => rule.id === `unit:${ability.id}` && (rule.reading?.compiled || rule.reading?.legacy.length)),
+      )
     for (const rule of vsArmyRules(loaded, data.catalogueId)) {
       const facts = recorded(factsOf(rule.id))
       if (!facts) continue
@@ -731,7 +743,7 @@ function rosterCombatRules(
       // step aside; any other army rule reaches the army's units as a Detachment's does, the placement VS Data reads it in
       // (its `army` contexts), unless the unit prints it as its own ability and reads it there already.
       const orders = Boolean(facts.combat?.judging.orders)
-      if (!orders && sheet.abilities.some((ability) => ability.vsDataId === rule.id || sameRuleName(ability.name, rule.name))) continue
+      if (!orders && readsOnSheet(rule.id)) continue
       add(
         {
           id: `army:${rule.id}`,
@@ -748,10 +760,12 @@ function rosterCombatRules(
     }
     const written = options.flatMap((option) => vsDetachmentStratagems(loaded, rules, option.id))
     for (const stratagem of [...written, ...core]) {
-      // A Detachment's Stratagem reads its combat by its VS Data record, and its card gives its name, cost and timing.
-      const facts = 'vsDataId' in stratagem ? factsOf(stratagem.vsDataId) : undefined
-      const stated = facts?.combat ? facts : undefined
-      if (!stratagem.description && !stated) continue
+      // A Detachment's Stratagem reads its combat by its VS Data record alone, as its rules do: one VS Data states takes no
+      // part is left out, one it holds no reading for is not calculated. Its card gives its name, cost and timing; a core
+      // Stratagem, which no Detachment's record lists, reads its card's words.
+      const recordedFacts = 'vsDataId' in stratagem ? recorded(factsOf(stratagem.vsDataId)) : undefined
+      if (recordedFacts === null) continue
+      if (!recordedFacts && !stratagem.description) continue
       // A Command-phase stratagem's effect can last through the Shooting and Fight phases that follow it.
       const either = !stratagem.phases.length || stratagem.phases.includes('command')
       const phases: CombatRule['phases'] = []
@@ -771,7 +785,7 @@ function rosterCombatRules(
         },
         { origin: 'listed' },
         undefined,
-        stated,
+        recordedFacts,
       )
     }
     for (const option of options) {

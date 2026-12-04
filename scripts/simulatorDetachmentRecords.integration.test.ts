@@ -3,7 +3,7 @@ import path from 'node:path'
 import { beforeAll, describe, expect, it } from 'vitest'
 import type { LoadedCatalogue } from '../src/shared/catalogueIndex'
 import { pickerUnitsFor } from '../src/shared/pickerUnits'
-import { combatRuleRecord } from '../src/core/combatRules'
+import { combatRuleRecord, type CombatRule } from '../src/core/combatRules'
 import { rosterCombatants } from '../src/shared/rosterCombatants'
 import type { LoadedRules } from '../src/shared/rules'
 import { vsFirstPickOf } from '../src/shared/vsDataPicks'
@@ -32,24 +32,59 @@ describe.skipIf(!fs.existsSync(path.join(directory, 'definitions')))('the rules 
     ;({ catalogue: loaded, rules } = sharedSnapshot(directory))
   })
 
-  // VS Data records an aura apart from the rule that grants it. Where that rule calculates nothing, as Changehost of
-  // Deceit's Infernal Pacts, the aura plays on its own; where it calculates the aura's effect too, as Pantheon of Woe's
-  // Cosmic Distortion does Distortion Fields, the aura is left to it, so its effect reaches a unit once.
-  it('calculates an aura recorded apart from a rule that calculates nothing', { timeout: 60_000 }, () => {
+  /** The rule of that name the unit fights with: its placement, and whether it calculates anything. */
+  const readOf = (read: CombatRule[], name: string) => {
+    const rule = read.find((each) => each.name === name)
+    return rule && [rule.scope, Boolean(rule.reading?.compiled)]
+  }
+
+  // VS Data records an aura apart from the rule that grants it, linked to it by name alone today. Both play, each by its
+  // own record: Changehost of Deceit's aura where Infernal Pacts calculates nothing, Pantheon of Woe's beside Cosmic
+  // Distortion. Only a grant naming the aura's record, with the rule stating its every effect, leaves the aura to the rule.
+  it('calculates an aura recorded apart from the rule that grants it', { timeout: 60_000 }, () => {
     const thousandSons = book('Chaos - Thousand Sons')
-    const read = rulesOf(thousandSons, [option(thousandSons, 'Changehost of Deceit')]).find(
-      (rule) => rule.name === 'Daemonic Illusions (Aura)',
-    )
-    expect([read?.scope, Boolean(read?.reading?.compiled)]).toEqual(['detachment', true])
+    const necrons = book('Xenos - Necrons')
+    const pantheon = rulesOf(necrons, [option(necrons, 'Pantheon of Woe')])
+    expect([
+      readOf(rulesOf(thousandSons, [option(thousandSons, 'Changehost of Deceit')]), 'Daemonic Illusions (Aura)'),
+      readOf(pantheon, 'Cosmic Distortion'),
+      readOf(pantheon, 'Distortion Fields (Aura)'),
+    ]).toEqual([
+      ['detachment', true],
+      ['detachment', true],
+      ['detachment', true],
+    ])
   })
 
-  it('plays an aura the rule granting it calculates through that rule alone', { timeout: 60_000 }, () => {
+  it('leaves an aura to the rule whose record grants it by its id and states its every effect', { timeout: 60_000 }, () => {
     const necrons = book('Xenos - Necrons')
-    const read = rulesOf(necrons, [option(necrons, 'Pantheon of Woe')])
+    const rule = 'ability:necrons.pantheon-of-woe.cosmic-distortion'
+    const facts = loaded.vsRoster!.facts!
+    // As VS Data would link the grant: by the aura's record id.
+    const grants = [{ written: 'necrons.pantheon-of-woe.distortion-fields-aura', recipient: 'unit' as const }]
+    const linked: LoadedCatalogue = {
+      ...loaded,
+      vsRoster: { ...loaded.vsRoster!, facts: { ...facts, [rule]: { ...facts[rule], abilityGrants: { matched: true, grants } } } },
+    }
+    const read = combatantOf(necrons, [option(necrons, 'Pantheon of Woe')], undefined, linked)?.rules ?? []
+    expect([readOf(read, 'Cosmic Distortion'), readOf(read, 'Distortion Fields (Aura)')]).toEqual([['detachment', true], undefined])
+  })
+
+  // An army rule other than Orders reaches the army's units as a Detachment's does; Orders keep the army's own placement.
+  it('reads an army rule in the placement VS Data gives it, and Orders as the army’s own', { timeout: 60_000 }, () => {
     expect([
-      Boolean(read.find((rule) => rule.name === 'Cosmic Distortion')?.reading?.compiled),
-      read.some((rule) => rule.name === 'Distortion Fields (Aura)'),
-    ]).toEqual([true, false])
+      readOf(rulesOf(book('Imperium - Adeptus Custodes'), []), 'Martial Ka’tah') ??
+        readOf(rulesOf(book('Imperium - Adeptus Custodes'), []), "Martial Ka'tah"),
+      readOf(rulesOf(book('Imperium - Astra Militarum'), []), 'Voice of Command'),
+    ]).toEqual([
+      ['detachment', true],
+      ['unit', true],
+    ])
+  })
+
+  it('reads a Detachment’s Stratagem by its VS Data record', { timeout: 60_000 }, () => {
+    const marines = book('Chaos - Chaos Space Marines')
+    expect(readOf(rulesOf(marines, [option(marines, 'Veterans of the Long War')]), 'Contemptuous Disregard')).toEqual(['stratagem', true])
   })
 
   // A Titan army takes no Detachment, so one it still holds, as Blood Legion from its catalogue's options, brings nothing.

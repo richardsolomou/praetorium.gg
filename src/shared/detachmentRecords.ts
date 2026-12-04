@@ -1,6 +1,5 @@
 import type { DetachmentRulesDetail } from '../contracts/factions'
 import type { TextFacts } from '../core/textFacts'
-import { sameRuleName } from './catalogueDescriptions'
 import type { Stratagem } from '../core/battle'
 import { currentStratagemId } from '../core/legacyStratagemIds'
 import type { LoadedCatalogue } from './catalogueIndex'
@@ -128,31 +127,28 @@ export function vsDetachmentStratagems(
 }
 
 type PlayedRule = { id: string; name: string; facts: TextFacts | undefined }
-const calculates = (facts: TextFacts | undefined) =>
-  Boolean(facts?.combat?.leaves.some((leaf) => [...(leaf.compiled?.choices ?? []), ...leaf.legacy].some((choice) => choice.effects.length)))
+/** Every effect a record's reading states, by its JSON, under any choice or placement. */
+const effectsOf = (facts: TextFacts | undefined) =>
+  new Set(
+    (facts?.combat?.leaves ?? []).flatMap((leaf) =>
+      [...(leaf.compiled?.choices ?? []), ...leaf.legacy].flatMap((choice) => choice.effects.map((effect) => JSON.stringify(effect))),
+    ),
+  )
 
 /**
  * A Detachment's rules as the simulator plays them, each effect reaching a unit once. VS Data lists an aura a rule grants
- * apart from it, as "Name (Aura)"; where the granting rule calculates the aura's effect too, the aura is left to it, and of
- * two rules recording the same reading only the first is played. An aura no calculating rule grants is played on its own.
+ * apart from it, as "Name (Aura)". The aura is left to the rule only where the rule's record grants that aura's record by
+ * its id, never by a name alike, and the rule's own reading already states every effect the aura's does; otherwise both
+ * play, as VS Data records them.
  */
 export function playedDetachmentRules<Rule extends PlayedRule>(rules: readonly Rule[]): Rule[] {
-  const grants = (rule: Rule, aura: Rule) =>
-    rule !== aura &&
-    calculates(rule.facts) &&
-    (rule.facts?.abilityGrants?.grants ?? []).some((grant) =>
-      sameRuleName('written' in grant ? grant.written : grant.name, aura.name.replace(/ \(Aura\)$/, '')),
-    )
-  const played: Rule[] = []
-  for (const rule of rules) {
-    if (!calculates(rule.facts)) {
-      played.push(rule)
-      continue
-    }
-    if (rules.some((other) => grants(other, rule))) continue
-    const combat = JSON.stringify(rule.facts!.combat)
-    if (played.some((other) => calculates(other.facts) && JSON.stringify(other.facts!.combat) === combat)) continue
-    played.push(rule)
+  const coveredBy = (rule: Rule, aura: Rule) => {
+    if (rule === aura) return false
+    const links = (rule.facts?.abilityGrants?.grants ?? []).some((grant) => ('written' in grant ? grant.written : grant.name) === aura.id)
+    if (!links) return false
+    const own = effectsOf(rule.facts)
+    const granted = effectsOf(aura.facts)
+    return granted.size > 0 && [...granted].every((effect) => own.has(effect))
   }
-  return played
+  return rules.filter((aura) => !rules.some((rule) => coveredBy(rule, aura)))
 }
