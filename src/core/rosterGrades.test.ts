@@ -119,7 +119,7 @@ describe('rosterGrades', () => {
 
   it('does not count possible future units as starting board presence', () => {
     const generated = unit({ unitGeneration: [{ unit: 'MINE', trigger: 'shooting', shared: true }] })
-    expect(rowOf(grade([generated], 600), 'presence')?.detail).toBe('1 unit in the list')
+    expect(rowOf(grade([generated], 600), 'presence')?.detail).toBe('1 unit graded')
   })
 
   it('leaves heavy armour out at King of the Colosseum', () => {
@@ -311,8 +311,8 @@ describe('what a grade says about itself', () => {
     expect(weights.measures).toMatchObject({ presence: 0.33, reach: 0.5, deployment: 0.5, movement: 0 })
   })
 
-  it('counts the units in the list without setting a number of objectives as the goal', () =>
-    expect(rowOf(grade([unit(), unit()], 2000), 'presence')?.detail).toBe('2 units in the list'))
+  it('counts the units it graded without setting a number of objectives as the goal', () =>
+    expect(rowOf(grade([unit(), unit()], 2000), 'presence')?.detail).toBe('2 units graded'))
 
   it('says which tournament lists its staples come from', () =>
     expect(
