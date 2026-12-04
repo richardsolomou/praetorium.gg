@@ -19,17 +19,14 @@ import type { PriceInput } from '../src/contracts/schemas'
 import { resolveCombatRequest, type CombatRequest } from '../src/core/combatMatchup'
 import { CALIBRATED } from '../src/core/rosterGradeCalibration'
 import { calibrate, calibrationLists, CALIBRATED_SIZES, MIN_PEERS } from '../src/core/rosterGradeCalibrator'
-import { referenceCatalogue } from '../src/server/canonicalCatalogue'
-import { catalogueEditionLoaders } from '../src/server/catalogueEditions'
-import { namedCombatant, type CombatCatalogues } from '../src/server/combatTools'
-import { referenceCorpusFor } from '../src/server/referenceCorpus'
+import { namedCombatant } from '../src/server/combatTools'
 import { CombatAnswerCache } from '../src/shared/combatAnswerCache'
-import { currentFactionIdsOf } from '../src/shared/factionReferences'
 import { gradeReferences, measureRosterUnits, referenceUnit } from '../src/shared/rosterGradeMeasures'
 import { errorText } from './lib/errorText'
 import { importCorpusLists, liveCorpusCatalogue } from './lib/importCorpusLists'
 import { CORPUS_ROOT, SOURCES } from './lib/importCorpusSources'
 import { CALIBRATION_FILE, calibrationSource } from './lib/rosterGradeCalibrationSource'
+import { snapshotCombatSource } from './lib/snapshotCombatSource'
 
 const DAY = 24 * 60 * 60 * 1000
 
@@ -69,31 +66,7 @@ async function build(corpusDirectories: readonly string[], since: string, until:
   delete process.env.CATALOGUE_LIVE_DIR
   process.env.CATALOGUE_DIR = directory
   process.env.CATALOGUE_SNAPSHOT_ID ??= catalogue.index.revision
-  const editions = catalogueEditionLoaders(
-    directory,
-    () => catalogue,
-    () => rules,
-  )
-  const catalogues: CombatCatalogues = {
-    catalogueFor: async (id) => editions.catalogueFor(id),
-    rulesFor: async (id) => editions.rulesFor(id),
-    combatUnitsFor: async () => editions.combatUnits(),
-    currentFactionIds: async () => currentFactionIdsOf(editions.factions()?.factions ?? []),
-  }
-  const canonical = editions.canonicalCatalogue(
-    referenceCatalogue(
-      directory,
-      () => catalogue,
-      () => rules,
-    ),
-  )
-  const corpus = referenceCorpusFor({
-    canonicalCatalogue: () => canonical,
-    catalogue: () => catalogue,
-    rules: () => rules,
-    factions: editions.factions()?.factions,
-  })
-  if (!corpus) throw new Error(`No reference corpus could be built from ${directory}`)
+  const { catalogues, corpus } = snapshotCombatSource(directory, catalogue, rules)
   const references = await gradeReferences(2000, (_, unit) =>
     referenceUnit(unit, (faction, name, models) => namedCombatant(faction, name, models, { corpus, catalogues })),
   )
