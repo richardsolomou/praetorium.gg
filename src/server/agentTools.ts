@@ -73,7 +73,19 @@ export async function refusalsAsErrors(work: () => Promise<CallToolResult>): Pro
  * declared scheme and the challenge on the tool result, so the session keeps its public tools; a transport 401 would
  * make some clients drop the whole server.
  */
-export type McpAuth = { scopes: Readonly<Record<string, string>>; challenge: string }
+export type McpAuth = {
+  scopes: Readonly<Record<string, string>>
+  /** Public tools that do more for a signed-in caller with this scope, such as reading their own private rosters. */
+  optionalScopes?: Readonly<Record<string, string>>
+  challenge: string
+}
+
+function securitySchemes(auth: McpAuth, name: string) {
+  const required = auth.scopes[name]
+  if (required) return [{ type: 'oauth2', scopes: [required] }]
+  const optional = auth.optionalScopes?.[name]
+  return optional ? [{ type: 'noauth' }, { type: 'oauth2', scopes: [optional] }] : [{ type: 'noauth' }]
+}
 
 /** The signed-in player an account tool acts for; without one it refuses with the sign-in the tool needs. */
 export function signedInPlayer(userId: string | null) {
@@ -159,7 +171,7 @@ export class AgentTools {
             inputSchema: schema,
             _meta: {
               ...(category ? { category } : {}),
-              securitySchemes: auth.scopes[name] ? [{ type: 'oauth2', scopes: [auth.scopes[name]] }] : [{ type: 'noauth' }],
+              securitySchemes: securitySchemes(auth, name),
             },
           },
           async (input) => {
