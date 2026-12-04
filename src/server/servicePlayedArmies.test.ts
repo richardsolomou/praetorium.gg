@@ -123,24 +123,32 @@ it('counts every army of a public battle for a reader who did not sit in it', as
   expect((await service.battleFeedService.everyPlayedArmy('reader'))?.map((army) => army.name)).toEqual(['Alice army', 'Bob army'])
 })
 
-/** A public feed of `pages` pages of one finished battle each, past the 20 pages a priced read takes. */
-async function longFeed(pages: number) {
+/** A public feed of `pages` pages of one battle each, the last unfinished when asked, past the 20 a priced read takes. */
+async function feed(pages: number, { lastUnfinished = false } = {}) {
   const made = fixture()
   const [card] = (await made.repository.publicBattles({ limit: 1 })).battles
-  vi.mocked(made.repository.publicBattles).mockImplementation(async ({ before }) => {
-    const at = before?.at ?? 0
-    return { battles: [card!], nextCursor: at + 1 < pages ? { at: at + 1, id: 'battle' } : null }
-  })
-  return made.service
+  const [unfinished] = (await fixture({ finished: false }).repository.publicBattles({ limit: 1 })).battles
+  vi.mocked(made.repository.publicBattles)
+    .mockClear()
+    .mockImplementation(async ({ before }) => {
+      const at = before?.at ?? 0
+      const last = at + 1 === pages
+      return { battles: [lastUnfinished && last ? unfinished! : card!], nextCursor: last ? null : { at: at + 1, id: 'battle' } }
+    })
+  return made
 }
 
 it('counts the armies of every public battle, past the pages a priced read takes', async () => {
-  const service = await longFeed(21)
+  const { service } = await feed(21)
   expect((await service.battleFeedService.everyPlayedArmy('reader'))?.length).toBe(42)
 })
 
-it('gives a priced read the newest battles’ armies, and says older battles were left out', async () => {
-  const service = await longFeed(21)
+it('reads no further than the newest 20 pages for a priced read, and says from the cursor that older battles follow', async () => {
+  const { service, repository } = await feed(21, { lastUnfinished: true })
   const { armies, partial } = await service.battleFeedService.newestPlayedArmies()
-  expect({ armies: armies.length, partial }).toEqual({ armies: 40, partial: true })
+  expect({ armies: armies.length, partial, pages: vi.mocked(repository.publicBattles).mock.calls.length }).toEqual({
+    armies: 40,
+    partial: true,
+    pages: 20,
+  })
 })
