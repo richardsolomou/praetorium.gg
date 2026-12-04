@@ -183,8 +183,8 @@ const issueLocations = (issues: ZodIssue[], request = false) =>
  * not match, such as arguments sent as a JSON string rather than an object. That is the client's bad request. A tool
  * that ran always answers, even when it throws, so a failure with a response came from inside the tool.
  */
-const rejectedRequest = (properties: McpProperties) =>
-  !('$mcp_response' in properties) && !!thrownIssues(properties)?.every(({ path }) => path[0] === 'params')
+const rejectedRequest = (properties: McpProperties, issues: ZodIssue[] | null) =>
+  !('$mcp_response' in properties) && !!issues?.every(({ path }) => path[0] === 'params')
 
 /** The issues of a ZodError a failure threw; `@posthog/mcp` names a thrown error's class as the error type. */
 const thrownIssues = (properties: McpProperties) =>
@@ -194,12 +194,12 @@ const thrownIssues = (properties: McpProperties) =>
  * The failure category a tool result declares; otherwise the MCP SDK rejected the request or its arguments before
  * the tool ran, or something failed that no tool anticipated. Never the thrown error's class name.
  */
-function errorType(properties: McpProperties): ToolErrorType {
+function errorType(properties: McpProperties, issues = thrownIssues(properties)): ToolErrorType {
   const declared = declaredErrorType(properties)
   if (declared) return declared
   const message = properties.$mcp_error_message
   if (typeof message === 'string' && MCP_INVALID_ARGUMENTS.test(message)) return 'validation'
-  return rejectedRequest(properties) ? 'validation' : 'internal'
+  return rejectedRequest(properties, issues) ? 'validation' : 'internal'
 }
 
 const ERROR_MESSAGE_LENGTH = 300
@@ -213,10 +213,10 @@ const SECRET = /[A-Za-z0-9_]{32,}/g
  * message holds the values it rejected, so it keeps only where each issue failed and how.
  */
 function failure(properties: McpProperties) {
-  const type = errorType(properties)
-  const message = properties.$mcp_error_message
   const issues = thrownIssues(properties)
-  if (issues) return { $mcp_error_type: type, $mcp_error_issues: issueLocations(issues, rejectedRequest(properties)) }
+  const type = errorType(properties, issues)
+  const message = properties.$mcp_error_message
+  if (issues) return { $mcp_error_type: type, $mcp_error_issues: issueLocations(issues, rejectedRequest(properties, issues)) }
   if (type === 'internal' || typeof message !== 'string') return { $mcp_error_type: type }
   return { $mcp_error_type: type, $mcp_error_message: privateErrorMessage(message) }
 }
