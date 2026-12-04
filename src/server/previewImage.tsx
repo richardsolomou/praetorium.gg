@@ -365,10 +365,10 @@ function Side({ side, index }: { side: BattleCard['sides'][number] | undefined; 
     >
       {armies.map((army) => (
         <div key={army.player} style={{ display: 'flex', flexDirection: 'column', alignItems: align }}>
-          {/* A pair shares the height one player has, so each of them keeps to a line. */}
+          {/* A pair shares the height one player has, so each of them keeps to a line; a name with no spaces breaks inside the word. */}
           <span
             style={{
-              ...(pair ? clip : { display: 'block', lineClamp: 2, textAlign: index === 0 ? 'left' : 'right' }),
+              ...(pair ? clip : { display: 'block', lineClamp: 2, wordBreak: 'break-word', textAlign: index === 0 ? 'left' : 'right' }),
               maxWidth: SIDE_WIDTH,
               ...heading,
               fontSize: pair ? 36 : 50,
