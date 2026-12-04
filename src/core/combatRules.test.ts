@@ -1086,6 +1086,40 @@ describe('combatRuleRecord', () => {
     ])
   })
 
+  it('applies a shooting defence whatever the attacker, as the simulator does', () => {
+    const ward = rule('', {
+      name: 'Ward',
+      reading: {
+        compiled: {
+          choices: [{ label: 'Active', effects: [{ role: 'defender', phases: ['ranged'], targetKeywords: ['Monster'], invulnerable: 4 }] }],
+          defaultChoice: 1,
+        },
+        legacy: [],
+        legacyDefault: 0,
+        roles: ['defender'],
+      },
+    })
+    const selected = combatRuleSelections([ward], {})
+    expect(combatRuleRecord([[ward]], selected.choices, { targets: [], attackers: [['Infantry']] }).applied).toEqual(['Ward'])
+  })
+
+  it('lists a rule one member counts in its profile only as applied, though another member has a same-named one left off', () => {
+    const counted = rule('', { name: 'Shield', source: 'Bodyguard', included: true })
+    const meleeOnly = rule('', {
+      name: 'Shield',
+      source: 'Leader',
+      reading: {
+        compiled: { choices: [{ label: 'Active', effects: [{ role: 'defender', phases: ['melee'], invulnerable: 4 }] }], defaultChoice: 1 },
+        legacy: [],
+        legacyDefault: 0,
+        roles: ['defender'],
+      },
+    })
+    const selected = combatRuleSelections([counted, meleeOnly], {})
+    const record = combatRuleRecord([[counted], [meleeOnly]], selected.choices, { targets: [['Infantry']], attackers: [['Infantry']] })
+    expect([record.applied, record.off]).toEqual([['Shield'], []])
+  })
+
   it('applies it where a reference unit qualifies', () =>
     expect(combatRuleRecord([rules], choices, { targets: [['Infantry'], ['Vehicle', 'Fly']], attackers: [] }).applied).toEqual(['Flak']))
 })
