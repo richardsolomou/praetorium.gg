@@ -4,7 +4,7 @@ import { byId } from '../core/collections'
 import { facetMatches } from '../core/listFilter'
 import { matchesPlayedArmy } from '../core/playedArmies'
 import { copiedArmy } from '../core/rosterCopies'
-import { fieldsUnits, matchesRosterAssessment, ROSTER_DISCOVERY_PAGE_SIZE, spendsItsPoints } from '../core/rosterDiscovery'
+import { fieldsUnits, matchesRosterAssessment, ROSTER_DISCOVERY_PAGE_SIZE } from '../core/rosterDiscovery'
 import type { RosterPick } from '../core/roster'
 import { againstFamilies, inDiscoveryScope, namedArmyIds } from '../core/rosterDiscoveryScope'
 import { discoverListKey, ROSTER_ACTIVITY_BATCH_SIZE, type DiscoverList, type trendingPageSchema } from '../core/rosterTrending'
@@ -80,9 +80,7 @@ export async function trendingRosters({ before, ...filters }: z.output<typeof tr
           return null
         const { points, verdict, fielded } = (await cachedRosterAssessmentsFor([priceable]))[0]!
         const problem = verdict.problem
-        return spendsItsPoints(points, roster) &&
-          matchesRosterAssessment(community, { points, problem }) &&
-          fieldsLoadout(community, priceable.catalogueId, fielded)
+        return matchesRosterAssessment(community, { points, problem }) && fieldsLoadout(community, priceable.catalogueId, fielded)
           ? { source: 'community' as const, entry: { roster, owner, points, problem } }
           : null
       }

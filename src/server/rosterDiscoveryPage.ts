@@ -8,7 +8,6 @@ import {
   rosterAssessmentFilterActive,
   ROSTER_DISCOVERY_MAX_PAGE_SIZE,
   ROSTER_DISCOVERY_PAGE_SIZE,
-  spendsItsPoints,
 } from '../core/rosterDiscovery'
 import { discoveryScope, inDiscoveryScope, namedArmyIds } from '../core/rosterDiscoveryScope'
 import { fieldsLoadout, loadoutFilterActive } from '../core/fieldedUnits'
@@ -21,7 +20,7 @@ const NARROWED_DISCOVERY_READS = 4
 
 /** One page of the rosters an audience holds, each priced and checked against the current data. */
 export async function discoverRosterPage(
-  { audience, sort, before, includeEngagement, discover, ...filter }: z.output<typeof rosterDiscoverySchema>,
+  { audience, sort, before, includeEngagement, ...filter }: z.output<typeof rosterDiscoverySchema>,
   viewerId: string | null,
 ) {
   const instance = app()
@@ -31,9 +30,7 @@ export async function discoverRosterPage(
   const namedOwnerIds = filter.q ? await instance.service.rosterService.ownerIdsNamed(filter.q, viewerId) : []
   const indexed = byId(factions)
   const assessed = rosterAssessmentFilterActive(filter) || loadoutFilterActive(filter)
-  // The Discover tab shows only lists that spend their points; every other reader of public rosters sees them all.
-  const pointsKept = audience === 'public' && discover === true
-  const narrowed = assessed || pointsKept || facetActive(filter.unit) || filter.detachment?.all === true
+  const narrowed = assessed || facetActive(filter.unit) || filter.detachment?.all === true
   const found = []
   let total: number | null = null
   let cursor = before
@@ -64,11 +61,7 @@ export async function discoverRosterPage(
     const assessments = await cachedRosterAssessmentsFor(shown.map(({ priceable }) => priceable))
     for (const [index, { summary, owner, priceable }] of shown.entries()) {
       const { points, verdict, fielded } = assessments[index]!
-      if (
-        (!pointsKept || spendsItsPoints(points, summary)) &&
-        matchesRosterAssessment(filter, { points, problem: verdict.problem }) &&
-        fieldsLoadout(filter, priceable.catalogueId, fielded)
-      )
+      if (matchesRosterAssessment(filter, { points, problem: verdict.problem }) && fieldsLoadout(filter, priceable.catalogueId, fielded))
         found.push({ priceable, entry: { roster: summary, owner, points, problem: verdict.problem } })
     }
     // A count of what the database found would include rosters this filter then drops.

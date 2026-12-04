@@ -632,8 +632,6 @@ export const rosterDiscoverySchema = rosterDiscoveryFilterSchema.extend({
   sort: z.enum(ROSTER_SORTS).default('updated-desc'),
   before: rosterDiscoveryCursorSchema.nullable().default(null),
   includeEngagement: z.boolean().optional(),
-  /** The Discover tab's read, which shows only lists that spend their points; other readers of public rosters see them all. */
-  discover: z.literal(true).optional(),
 })
 export const discoveryCountsSchema = z.object({ view: z.enum([...ROSTER_AUDIENCES, 'played']) })
 export const rosterVisibilitySchema = z.object({ id, visibility: z.enum(ROSTER_VISIBILITIES) })
