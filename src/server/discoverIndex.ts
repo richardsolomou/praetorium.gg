@@ -3,7 +3,7 @@ import { discoverCounts, type DiscoverCountsFilter, type DiscoverRow } from '../
 import { readLoadout } from '../core/fieldedUnits'
 import { matchesPlayedArmy } from '../core/playedArmies'
 import type { RosterPick } from '../core/roster'
-import { ROSTER_DISCOVERY_MAX_PAGE_SIZE, type RosterDiscoveryCursor, spendsItsPoints } from '../core/rosterDiscovery'
+import { ROSTER_DISCOVERY_MAX_PAGE_SIZE, type RosterDiscoveryCursor, rosterVersionKey, spendsItsPoints } from '../core/rosterDiscovery'
 import { againstFamilies } from '../core/rosterDiscoveryScope'
 import { matchesSearch } from '../core/text'
 import { tournamentEventSize } from '../core/tournamentDiscovery'
@@ -21,7 +21,7 @@ const COMMUNITY_PAGES = 400
 const PICKS_BATCH = 100
 
 type Faction = NonNullable<Awaited<ReturnType<ReturnType<typeof app>['factionIndexFor']>>>['factions'][number]
-type CommunityRow = DiscoverRow & { id: string; ownerId: string; inRange: boolean }
+type CommunityRow = DiscoverRow & { version: string; ownerId: string; inRange: boolean }
 
 let communityHeld: { until: number; rows: Promise<CommunityRow[] | null> } | null = null
 let communityRead: CommunityRow[] | null = null
@@ -54,7 +54,7 @@ async function readCommunity(indexed: ReadonlyMap<string, Faction>): Promise<Com
       const words = [summary.name, owner.name, ...named(indexed.get(summary.catalogueId), summary.detachmentIds)]
       rows.push({
         source: 'community',
-        id: summary.id,
+        version: rosterVersionKey(summary.id, summary.updatedAt),
         ownerId: owner.id,
         inRange: spendsItsPoints(points, summary),
         catalogueId: summary.catalogueId,
@@ -157,12 +157,15 @@ export async function discoverCountsFor(filter: DiscoverCountsFilter, viewerId: 
 }
 
 /**
- * The public rosters the last read of every one found outside their points range, which Discover leaves out by id so a
- * page fills from one read and its counts agree; null while there are too many public rosters to read whole. A roster
+ * The saved roster versions the last finished read of every public roster found outside their points range, which Discover
+ * leaves out so a page fills from one read and agrees with its counts. It never waits: it starts the next read when the last
+ * has expired and answers null until one has finished, or while there are too many public rosters to read whole. A version
  * saved since that read is not here, so a page still checks each of its own rows.
  */
-export async function rostersOutsidePointsRange(): Promise<ReadonlySet<string> | null> {
-  const factions = (await app().factionIndexFor())?.factions ?? []
-  const community = await communityRows(byId(factions))
-  return community && new Set(community.flatMap((row) => (row.inRange ? [] : [row.id])))
+export function heldVersionsOutsidePointsRange(): ReadonlySet<string> | null {
+  void app()
+    .factionIndexFor()
+    .then((index) => communityRows(byId(index?.factions ?? [])))
+    .catch(() => undefined)
+  return communityRead && new Set(communityRead.flatMap((row) => (row.inRange ? [] : [row.version])))
 }

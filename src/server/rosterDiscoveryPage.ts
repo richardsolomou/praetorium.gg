@@ -6,7 +6,7 @@ import {
   fieldsUnits,
   matchesRosterAssessment,
   rosterAssessmentFilterActive,
-  ROSTER_DISCOVERY_MAX_EXCLUDED_IDS,
+  ROSTER_DISCOVERY_MAX_EXCLUDED,
   ROSTER_DISCOVERY_MAX_PAGE_SIZE,
   ROSTER_DISCOVERY_PAGE_SIZE,
   spendsItsPoints,
@@ -16,7 +16,7 @@ import { fieldsLoadout, loadoutFilterActive } from '../core/fieldedUnits'
 import { app } from './app'
 import { cachedRosterAssessmentsFor } from './rosterPrices'
 import { withRosterEngagement } from './rosterEngagement'
-import { rostersOutsidePointsRange } from './discoverIndex'
+import { heldVersionsOutsidePointsRange } from './discoverIndex'
 
 /** How many full pages a filter the database cannot answer reads at most in one go; a legality or points filter prices every roster the first time. */
 const NARROWED_DISCOVERY_READS = 4
@@ -35,11 +35,12 @@ export async function discoverRosterPage(
   const assessed = rosterAssessmentFilterActive(filter) || loadoutFilterActive(filter)
   // The Discover tab shows only lists that spend their points; every other reader of public rosters sees them all.
   const pointsKept = audience === 'public' && discover === true
-  // The lists the last read of every public roster found outside the range are left out by the database, so a page fills
-  // from one read; only when there are too many to name does the page read on, checking each roster as it goes.
-  const outside = pointsKept ? await rostersOutsidePointsRange() : null
-  const excludedIds = outside && outside.size <= ROSTER_DISCOVERY_MAX_EXCLUDED_IDS ? [...outside].sort() : null
-  const narrowed = assessed || (pointsKept && !excludedIds) || facetActive(filter.unit) || filter.detachment?.all === true
+  // The roster versions the last finished read of every public roster found outside the range are left out by the
+  // database, so a page fills from one read. Before that read has finished, or past the cap, the page reads on instead,
+  // checking each roster as it goes; it never waits for the read.
+  const outside = pointsKept ? heldVersionsOutsidePointsRange() : null
+  const excludedVersions = outside && outside.size <= ROSTER_DISCOVERY_MAX_EXCLUDED ? [...outside].sort() : null
+  const narrowed = assessed || (pointsKept && !excludedVersions) || facetActive(filter.unit) || filter.detachment?.all === true
   const found = []
   let total: number | null = null
   let cursor = before
@@ -57,7 +58,7 @@ export async function discoverRosterPage(
       sort,
       before: cursor,
       limit: narrowed ? ROSTER_DISCOVERY_MAX_PAGE_SIZE : ROSTER_DISCOVERY_PAGE_SIZE,
-      ...(excludedIds ? { excludedIds } : {}),
+      ...(excludedVersions ? { excludedVersions } : {}),
     })
     const shown = page.rosters.filter(
       ({ summary, priceable }) =>
