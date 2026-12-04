@@ -126,7 +126,7 @@ export function* vsDataSummariesSteps(
   directory: string,
   documents: readonly RuleDocument[],
   /** Called each time a rules version's summaries are read. */
-  read?: (edition: string) => void,
+  touched?: (edition: string) => void,
 ): Steps<VsDataSummaries | null> {
   const folder = path.join(directory, 'summaries')
   const order = (readCatalogueComposition(directory)?.editions ?? []).toSorted(
@@ -146,7 +146,7 @@ export function* vsDataSummariesSteps(
   const links = ruleLinks(documents)
   const versions = new Map<string, Version | null>()
   const versionOf = (edition: string) => {
-    read?.(edition)
+    touched?.(edition)
     return remember(versions, edition, () => {
       const file = release(edition)
       if (!file) return null
