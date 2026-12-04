@@ -92,7 +92,7 @@ async function frozenCombatOf(
   summaries?: VsDataSummaries | null,
 ): Promise<FrozenCombat | null> {
   const picks = fieldedPicks(built)
-  if (!picks.length) return null
+  if (!picks?.length) return null
   try {
     const units = summaries === undefined ? await servedVsDataUnits(built.catalogueId) : vsDataUnitsOf(summaries, built.catalogueId)
     const roster = currentRosterIds({ catalogueId: built.catalogueId, detachmentIds: built.detachmentIds ?? [], picks })
