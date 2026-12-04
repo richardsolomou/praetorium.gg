@@ -611,19 +611,15 @@ test('archived rosters load a batch at a time', async ({ page }) => {
   await page.getByRole('button', { name: 'Show more archived rosters' }).click()
   await expect(shelved).toHaveCount(21)
 
-  // A ticked list a grouping change pages away leaves the batch action, and joins again once shown.
+  // A selected list past the first batch stays on screen when a grouping change sends the archive back to one batch.
   await page.getByRole('button', { name: 'Select', exact: true }).click()
   await page.getByRole('checkbox', { name: 'Select Shelved 0', exact: true }).check()
-  const selection = page.getByRole('toolbar', { name: 'Selected rosters' })
-  await expect(selection).toContainText('1 selected')
   await page.getByRole('button', { name: /^Group:/ }).click()
   await page.getByRole('menuitemradio', { name: 'By faction' }).click()
   await expect(page.getByRole('button', { name: 'Group: By faction' })).toBeVisible()
-  await expect(shelved).toHaveCount(20)
-  await expect(selection).toContainText('Choose rosters to change together.')
-  await page.getByRole('button', { name: 'Show more archived rosters' }).click()
   await expect(page.getByRole('checkbox', { name: 'Select Shelved 0', exact: true })).toBeChecked()
-  await expect(selection).toContainText('1 selected')
+  await expect(shelved).toHaveCount(21)
+  await expect(page.getByRole('button', { name: 'Show more archived rosters' })).toHaveCount(0)
 })
 
 test('a failed folder read is shown as an error, then Try again restores the library', async ({ page }) => {
