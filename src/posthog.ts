@@ -140,6 +140,9 @@ const SAMPLE = 'sample'
  */
 const FOREIGN_HOST_BEFORE = `(?<!//(?!(?:[\\w-]+\\.)*praetorium\\.gg(?![\\w.-])|localhost(?![\\w.-])|127\\.0\\.0\\.1(?![\\w.-]))[^/\\s"'\\\\?#]+)`
 
+/** A route pattern's parameter, such as `/groups/:id` or `/groups/$token`, which names no invite: tokens are base64url. */
+const ROUTE_PATTERN = '(?![:$]|%(?:25){0,2}24)'
+
 const PRIVATE_URL_PART = new RegExp(
   [0, 1, 2]
     .flatMap((depth) => {
@@ -148,7 +151,7 @@ const PRIVATE_URL_PART = new RegExp(
       return [
         `(${delimiter(depth, '[?&#]', '3F|26|23')}(?:${PRIVATE_URL_PARAMS.join('|')})${delimiter(depth, '=', '3D')})${paramValue(depth, '&#', '26|23')}`,
         // The public sample tournament's address names no invite.
-        `${FOREIGN_HOST_BEFORE}(${slash}(?:${paths})${slash})(?!(?<=tournaments${slash})${SAMPLE}(?!${SEGMENT}))${SEGMENT}`,
+        `${FOREIGN_HOST_BEFORE}(${slash}(?:${paths})${slash})${ROUTE_PATTERN}(?!(?<=tournaments${slash})${SAMPLE}(?!${SEGMENT}))${SEGMENT}`,
       ]
     })
     .join('|'),

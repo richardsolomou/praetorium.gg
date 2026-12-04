@@ -267,6 +267,13 @@ it.each([
   expect(maskPrivateUrls(event({ $current_url: address }))?.properties.$current_url).toBe(masked)
 })
 
+it.each(['/groups/:id', '/tournaments/$token', 'https://praetorium.gg/@tanstack-start/styles.css?routes=__root__%2C%2Fgroups%2F%24token'])(
+  'keeps the route pattern %s',
+  (pattern) => {
+    expect(maskPrivateUrls(event({ path: pattern }))?.properties.path).toBe(pattern)
+  },
+)
+
 it('keeps the path of an outbound link to another site', () => {
   const outbound = 'https://tournaments.example/tournaments/individual/'
   expect(maskPrivateUrls(event({ $external_click_url: outbound }))?.properties.$external_click_url).toBe(outbound)
