@@ -42,8 +42,8 @@ Pins live in `catalogue/composition.json`, `catalogue/sources.json`, and `catalo
 - Saved lists carry `<edition-id>~<book-id>` and keep their version when the default changes. Never replace a retained edition with current rules or move its pinned commits.
 - Promote a preview by keeping its ID and files and switching `status`/`default`; never rename or copy it.
 - New MFM version: freeze the current base to explicit pins, add a new `base: true` default, and fold the outgoing base in `catalogue/edition-migrations.json`.
+- A retired version leaves `composition.json` only once `catalogue/edition-migrations.json` folds every one of its books into another version (`validateEditionContinuity`), after its saved lists were converted (`scripts/convertRetiredRosters.ts`) and its battles' armies frozen (`scripts/freezeBattleRules.ts`); freeze before adding the fold, since a folded version's armies read as the version it folded into. Its saved IDs in links, battle commands and sealed entries then read on the version it folded into.
 - Retired sources and IDs stay resolvable so old snapshots and rosters verify; retired IDs are illegal, never dropped or free.
-- `scripts/retainRosterCatalogue.ts` is a manual release tool: it rebuilds a historical snapshot's profile construction with the compiler, transform, and icons pinned in `catalogue/retained-profile-build.json`, and packs the result as a new snapshot.
 
 ## Pricing and legality
 

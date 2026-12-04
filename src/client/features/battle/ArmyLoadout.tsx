@@ -9,6 +9,7 @@ import { DatasheetPanel } from '../rosters/builder/DatasheetPanel'
 import { UnitPhoto } from '../rosters/builder/UnitPhoto'
 import { detachmentRuleOwners, useDetachmentRules } from '../rosters/builder/useDetachmentRules'
 import { FieldedUnit } from '../rosters/FieldedUnit'
+import { RetiredRulesVersion } from '../../offline/offlineRefusal'
 import { isVsOnlyEntry } from '../../../shared/vsDataPoints'
 import type { StandingWargear } from '../rosters/builder/LoadoutControls'
 import { sameWargear } from '../../../core/wargearNames'
@@ -19,7 +20,7 @@ export function ArmyLoadout({ army, unit, seek }: { army: Army; unit: UnitState;
   const picks = normalisePicks(built.picks ?? [])
   const detachmentIds = built.detachmentIds ?? []
   const fielded = { at: army.roster!.fieldedAt }
-  const { data: priced, isError, isPending } = useQuery(setupPriceQuery({ ...built, detachmentIds, fielded }, picks))
+  const { data: priced, error, isPending } = useQuery(setupPriceQuery({ ...built, detachmentIds, fielded }, picks))
   const selected = priced?.units[army.units.findIndex((candidate) => candidate.key === unit.key)]
   const matches = selected?.entryId === unit.entryId
   const catalogueId = selected ? (picks[selected.key]?.catalogueId ?? built.catalogueId) : built.catalogueId
@@ -28,6 +29,7 @@ export function ArmyLoadout({ army, unit, seek }: { army: Army; unit: UnitState;
   const ruleOwners = detachmentRuleOwners(built.catalogueId, faction)
   const pane = useRef<HTMLDivElement>(null)
   const vsOnly = Boolean(unit.entryId && isVsOnlyEntry(unit.entryId))
+  const failed = Boolean(error) && !(error instanceof RetiredRulesVersion)
   // The datasheet can arrive after the press, so the row is waited for rather than looked for once.
   useEffect(() => {
     const root = pane.current
@@ -45,8 +47,8 @@ export function ArmyLoadout({ army, unit, seek }: { army: Army; unit: UnitState;
 
   return (
     <div ref={pane} data-army-loadout className="min-w-0 bg-sunken">
-      {isError || (!isPending && (!priced || !matches)) ? (
-        <FieldedUnit unit={unit} reason={isError ? 'failed' : vsOnly ? 'vs-only' : 'retired'} />
+      {error || (!isPending && (!priced || !matches)) ? (
+        <FieldedUnit unit={unit} reason={failed ? 'failed' : vsOnly ? 'vs-only' : 'retired'} />
       ) : (
         <div className="min-w-0">
           <Loadout
