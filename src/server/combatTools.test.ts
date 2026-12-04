@@ -730,8 +730,12 @@ describe('the best loadout', () => {
     await optimizationSlots.acquire(Date.now() + 60_000)
     await optimizationSlots.acquire(Date.now() + 60_000)
     try {
-      const queued = optimizeCombatLoadout({ attacker: gunners, defender: beast, mode: 'ranged' })
-      for (let second = 0; second < 21; second++) await vi.advanceTimersByTimeAsync(1_000)
+      let answered = false
+      const queued = optimizeCombatLoadout({ attacker: gunners, defender: beast, mode: 'ranged' }).finally(() => (answered = true))
+      // It waits its turn first, as a full queue would refuse it at once.
+      for (let second = 0; second < 19; second++) await vi.advanceTimersByTimeAsync(1_000)
+      expect(answered).toBe(false)
+      for (let second = 19; second < 21; second++) await vi.advanceTimersByTimeAsync(1_000)
       expect((await queued).content).toEqual([{ type: 'text', text: expect.stringContaining('Loadout searches are busy') }])
     } finally {
       optimizationSlots.release()
