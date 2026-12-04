@@ -2,11 +2,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { hash } from 'node:crypto'
 import { catalogueSources, SNAPSHOT_SOURCE_NAMES, isSnapshotSourceName } from '../../src/server/catalogueSources'
-import {
-  editionMfmVersions,
-  readCatalogueComposition,
-  validateEditionContinuity,
-} from '../../src/server/catalogueComposition'
+import { editionMfmVersions, readCatalogueComposition, validateEditionContinuity } from '../../src/server/catalogueComposition'
 import { recordsPrices } from '../../src/server/pricesRevisions'
 import {
   catalogueBaseUrl,
