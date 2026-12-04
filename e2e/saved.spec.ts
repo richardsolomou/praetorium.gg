@@ -591,28 +591,6 @@ test('a roster saved on the root ID of a current book opens its builder from the
   await expect(page.getByText('Army book replaced')).toHaveCount(0)
 })
 
-test('archived rosters load a batch at a time', async ({ page }) => {
-  const account = await signUp(page, 'Shelver')
-  await seededRoster(page, { faction: 'Necrons', detachment: 'Awakened Dynasty', name: 'Active list' })
-  const product = await productOperator()
-  const source = (await product.roster(lastPathSegment(page.url())))!
-  const userId = await userIdFor(account.email)
-  const now = Date.now()
-  for (let index = 0; index < 21; index += 1) {
-    const id = crypto.randomUUID()
-    await product.saveRoster({ ...source, id, name: `Shelved ${index}`, now: now + index })
-    await product.setRosterArchived(id, userId, true, now + index)
-  }
-
-  await page.goto('/rosters')
-  await page.getByRole('button', { name: /^Archived/ }).click()
-  const shelved = page.locator('[data-roster^="Shelved "]')
-  await expect(shelved).toHaveCount(20)
-  await page.getByRole('button', { name: 'Show more archived rosters' }).click()
-  await expect(shelved).toHaveCount(21)
-  await expect(page.getByRole('button', { name: 'Show more archived rosters' })).toHaveCount(0)
-})
-
 test('a failed folder read is shown as an error, then Try again restores the library', async ({ page }) => {
   // No idle prefetch, so the library page makes the only folder read and no saved copy covers its failure.
   await page.addInitScript(() => {

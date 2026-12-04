@@ -318,12 +318,8 @@ export function RosterLibraryPage({
   const runOf = new Map(groupPage?.shown.flatMap((run) => run.entries.map(({ roster }) => [roster, run.group.key] as const)))
   const visible = groupPage ? groupPage.shown.flatMap((run) => run.entries) : variantGroups(active).slice(0, visibleCount)
   const more = groupPage ? groupPage.more : visible.length < active.length
-  // Archived lists load a batch at a time too, since All holds every folder's.
-  const [archivedPage, setArchivedPage] = useState({ key: pageKey, count: ROSTER_LIBRARY_BATCH_SIZE })
-  const archivedCount = archivedPage.key === pageKey ? archivedPage.count : ROSTER_LIBRARY_BATCH_SIZE
-  // Grouped only while open: under All the archive holds every folder's lists.
-  const archivedGrouped = archivedOpen ? variantGroups(archived) : []
-  const archivedVisible = archivedGrouped.slice(0, archivedCount)
+  // Whole once opened, so a ticked archived list never leaves the screen while it is still in a batch action.
+  const archivedVisible = archivedOpen ? variantGroups(archived) : []
   const cards = variantCards([...visible, ...archivedVisible])
   const groups = cards.filter(({ head }) => head.index < visible.length)
   const archivedGroups = cards.filter(({ head }) => head.index >= visible.length)
@@ -406,7 +402,8 @@ export function RosterLibraryPage({
   // Only a signed-in player's own rosters can be changed together; rosters a filter hides stay out of the action.
   const [selecting, setSelecting] = useState(false)
   const [selectedIds, setSelectedIds] = useState<ReadonlySet<string>>(new Set())
-  const selected = shown.filter((roster) => selectedIds.has(roster.id))
+  // A library showing its error shows no rows, so no ticked roster can be changed or deleted unseen.
+  const selected = libraryError ? [] : shown.filter((roster) => selectedIds.has(roster.id))
   const stopSelecting = () => {
     setSelecting(false)
     setSelectedIds(new Set())
@@ -804,15 +801,6 @@ export function RosterLibraryPage({
               <rosterMenus.List render={<div className="mt-2 divide-y divide-edge border-y border-edge" />}>
                 {archivedGroups.map(renderCard)}
               </rosterMenus.List>
-              {archivedGrouped.length > archivedVisible.length ? (
-                <Button
-                  variant="outline"
-                  className="mt-3"
-                  onClick={() => setArchivedPage({ key: pageKey, count: archivedCount + ROSTER_LIBRARY_BATCH_SIZE })}
-                >
-                  Show more archived rosters
-                </Button>
-              ) : null}
             </CollapsibleContent>
           </Collapsible>
         ) : null}
