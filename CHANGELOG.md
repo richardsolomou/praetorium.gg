@@ -1,5 +1,12 @@
 # praetorium
 
+## 0.295.1 (2026-12-04)
+
+### Patch Changes
+
+- c30d6a6: [app] Units from your battles played under an older rules version now count towards your collection suggestions.
+- d8dd286: [battles] Stratagems in a profile's battles played under an older rules version now link to their Detachment again.
+
 ## 0.295.0 (2026-12-04)
 
 ### Minor Changes
