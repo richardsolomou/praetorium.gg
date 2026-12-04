@@ -157,7 +157,10 @@ export function vsRosterDefinitionsIn(directory: string, nameOf: EntryName, edit
   const edition = found.entry.base ? null : found.entry.edition.id
   const data = vsRosterData(found.construction, ids, edition, nameOf)
   const allegiances = vsSwornDatasheets(Object.fromEntries(idsIn(ids.units, edition)), legacyAllegiances)
-  if (found.entry.base) shell ??= vsShellOf(legacyOptionsSchema.parse(rawOptions).units, takersIn(found.construction))
+  if (found.entry.base)
+    shell ??= vsShellOf(legacyOptionsSchema.parse(rawOptions).units, takersIn(found.construction), (optionId) =>
+      legacyImportIds.entryNames.get(optionId)?.at(-1),
+    )
   return {
     ...data,
     rulesVersion: found.entry.edition.id,

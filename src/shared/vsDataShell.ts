@@ -33,6 +33,7 @@ export type VsRosterWithShell = VsRosterData & {
 export function vsShellOf(
   units: z.infer<typeof legacyOptionsSchema>['units'],
   takers: Readonly<Record<string, readonly string[]>> = {},
+  nameOf: (optionId: string) => string | undefined = () => undefined,
 ): Required<Pick<VsRosterWithShell, 'shell' | 'partialShell'>> {
   const shell: VsShell = {}
   const partialShell: Record<string, true> = {}
@@ -56,12 +57,18 @@ export function vsShellOf(
   for (const byOption of Object.values(shell))
     for (const byChoice of Object.values(byOption)) for (const held of Object.values(byChoice)) held.sort((a, b) => depth(a) - depth(b))
   // The map files a choice under one VS Data option, yet several can take it, as a sergeant's and a trooper's: each other
-  // taker with no catalogue option of its own reads the same ones.
-  for (const byOption of Object.values(shell))
+  // taker with no catalogue option of its own reads the same ones, unless the entry leaves an option of that name
+  // unmatched, which is the taker's own slot: a pick re-made there beats one armed on another model or group.
+  for (const [entryId, byOption] of Object.entries(shell)) {
+    const named = (optionId: string) => nameOf(optionId)?.toLowerCase()
+    const unread = new Set(units[entryId]!.unmatched.flatMap((key) => named(key.slice(key.lastIndexOf('|') + 1)) ?? []))
     for (const [option, byChoice] of Object.entries(byOption))
-      for (const [choice, held] of Object.entries(byChoice))
+      for (const [choice, held] of Object.entries(byChoice)) {
+        if (held.some(([, optionId]) => unread.has(named(optionId) ?? ''))) continue
         for (const taker of takers[choice] ?? [])
           if (taker !== option && !byOption[taker]?.[choice]) (byOption[taker] ??= {})[choice] = held
+      }
+  }
   return { shell, partialShell }
 }
 

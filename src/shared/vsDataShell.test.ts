@@ -21,6 +21,13 @@ describe('vsShellOf', () => {
     const { shell: shared } = vsShellOf({ squad: { unit: 'host.squad', unmatched: [], choices: { 'unit|fist-model': gains } } }, takers)
     expect(shared.squad?.['host.squad.sergeant-weapon']?.['host.chainfist']?.[0]).toEqual(['unit', 'fist-model'])
   })
+
+  it('leaves a taker unfiled where the entry leaves its own option of that name unmatched', () => {
+    const takers = { 'host.chainfist': ['host.squad.weapon', 'host.squad.sergeant-weapon'] }
+    const units = { squad: { unit: 'host.squad', unmatched: ['sergeant|own-fist'], choices: { 'unit|fist-model': gains } } }
+    const { shell: shared } = vsShellOf(units, takers, () => 'Chainfist')
+    expect(shared.squad?.['host.squad.sergeant-weapon']).toBeUndefined()
+  })
 })
 
 describe('vsShellSpreads', () => {
