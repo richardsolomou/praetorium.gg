@@ -1,5 +1,11 @@
 # praetorium
 
+## 0.294.0 (2026-12-04)
+
+### Minor Changes
+
+- 80f1641: [assistant] Your assistant can now check, grade and compare a saved roster from its link and try a swap without rebuilding the list, and it lists free wargear that would make some models worse, such as Shieldvanes, as a trade-off instead of something you forgot.
+
 ## 0.293.2 (2026-12-04)
 
 ### Patch Changes
