@@ -1,7 +1,8 @@
 import { expect, it } from 'vitest'
 import { DownloadRefused, failureName, refreshFailureReason } from './downloadFailure'
 
-it.each([
+// Typed as any error, which is what the reader is given, not the narrowest class the table's values share.
+it.each<[unknown, string]>([
   [new TypeError('Failed to fetch'), 'network'],
   [new DOMException('Cache.put() encountered a network error', 'NetworkError'), 'network'],
   [new DownloadRefused('The reference download is unavailable'), 'refused'],
