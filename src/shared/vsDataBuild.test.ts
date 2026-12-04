@@ -57,6 +57,7 @@ const built = (models?: number, vs?: RosterPick['vs']) =>
     { entryId: 'bs-mob', models, ...(vs ? { vs } : {}) },
     { catalogueId: 'bs-host', detachmentIds: [] },
     {},
+    'priced',
   )
 
 describe('a catalogue pick of a datasheet VS Data sizes', () => {
@@ -131,6 +132,7 @@ describe('a VS pick holding an upgrade that removes a keyword', () => {
     { entryId: 'bs-mob', vs: { models: { 'host.mob.grunt': 10 }, options: {} } },
     { catalogueId: 'bs-host', detachmentIds: [] },
     {},
+    'priced',
   )!.vs
 
   it('loses it on its models too', () => expect(vsPickModelKeywords(loaded, vs!)).toEqual([]))
@@ -174,6 +176,7 @@ describe('a VS pick holding a rule that lets it join units', () => {
       { entryId: 'bs-mob', vs: { models: { 'host.mob.grunt': 10 }, options: {} } },
       { catalogueId: 'bs-host', detachmentIds: [] },
       {},
+      'priced',
     )!.vs!
     return vsOwnSelections(loaded, 'bs-mob', vs)?.claims?.()
   }

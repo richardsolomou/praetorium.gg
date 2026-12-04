@@ -295,6 +295,15 @@ export async function touchEventById(ctx: Context, eventId: string) {
   if (host) await touchEvent(ctx, host)
 }
 
+/**
+ * Drops the army summaries a battle's seats keep (every seat's, or one player's), when the battle or seat goes or stops
+ * being one anyone may watch, so a summary never outlives what it was read from.
+ */
+export async function dropBattleSummaries(ctx: Context, battleId: string, userId?: string) {
+  for (const row of await ctx.db.armySummaries.battleId.filter(battleId))
+    if (userId === undefined || row.userId === userId) await ctx.db.armySummaries.key.delete(row.key)
+}
+
 export async function deleteBattle(ctx: Context, battleId: string) {
   const seats = await ctx.db.battleUsers.battleId.filter(battleId)
   const eventBattle = await ctx.db.eventBattles.battleId.find(battleId)
@@ -306,6 +315,7 @@ export async function deleteBattle(ctx: Context, battleId: string) {
   if (eventBattle) await touchEventById(ctx, eventBattle.eventId)
   await dropScoringDrafts(ctx, battleId)
   for (const row of await ctx.db.commands.battleId.filter(battleId)) await ctx.db.commands.key.delete(row.key)
+  await dropBattleSummaries(ctx, battleId)
   signalBattle(ctx, battleId, 'log')
   for (const seat of seats) await ctx.db.battleUsers.key.delete(seat.key)
   for (const row of await ctx.db.guestSeats.battleId.filter(battleId)) await ctx.db.guestSeats.seatId.delete(row.seatId)
@@ -677,6 +687,7 @@ export const deleteUserData = procedure({ userId: t.string() }, async (ctx, { us
   for (const row of await ctx.db.webPushSubscriptions.userId.filter(userId)) await ctx.db.webPushSubscriptions.endpoint.delete(row.endpoint)
   for (const row of await ctx.db.rosterPointsMarks.userId.filter(userId)) await ctx.db.rosterPointsMarks.rosterId.delete(row.rosterId)
   for (const row of await ctx.db.rosterConversions.userId.filter(userId)) await ctx.db.rosterConversions.rosterId.delete(row.rosterId)
+  for (const row of await ctx.db.armySummaries.userId.filter(userId)) await ctx.db.armySummaries.key.delete(row.key)
   for (const row of await ctx.db.friendships.requesterId.filter(userId)) {
     await touchFriends(ctx, row.requesterId, row.addresseeId)
     await ctx.db.friendships.key.delete(row.key)

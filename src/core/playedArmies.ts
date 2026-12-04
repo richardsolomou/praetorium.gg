@@ -4,6 +4,8 @@ import { byId } from './collections'
 import { currentCatalogueFamilyId } from './retiredCatalogueIds'
 import { facetActive, facetMatches, periodBounds, withinPeriod } from './listFilter'
 import type { PlayedArmyFilter } from './rosterDiscovery'
+import type { RosterPick } from './roster'
+import { copiedArmy } from './rosterCopies'
 import { matchesSearch } from './text'
 import { battleOutcome, type BattleOutcome, opponentScore, sideScore, type StandingBattle, type StandingFaction } from './standings'
 
@@ -131,4 +133,33 @@ function matchesArmySearch(army: PlayedArmy, q: string, faction: string | undefi
   const ownText = [army.name, army.player.name, faction ?? '', ...army.detachments].join(' ')
   if (against === undefined) return matchesSearch([ownText, ...opponents].join(' '), q)
   return matchesSearch(ownText, own) && (!against.trim() || opponents.some((opponent) => matchesSearch(opponent, against)))
+}
+
+/**
+ * A played army as a saved roster prices, under the ID its assessment and stored summary are kept by, with every input
+ * pricing reads taken from the one fold of its battle's log its picks were read from, so a log that moved past the army's
+ * digest never mixes the two.
+ */
+export const playedPriceable = (
+  army: { battle: string; player: { id: string } },
+  fielded: {
+    catalogueId: string
+    detachmentIds: readonly string[]
+    disposition: string | null
+    limit: number
+    pointsBudget: number | null
+    waivedRules: PlayedArmy['waivedRules']
+    picks: readonly RosterPick[]
+    playedAt: number
+    revision: number
+  },
+) => {
+  const { revision, ...input } = fielded
+  return {
+    ...copiedArmy({ ...input, detachmentIds: [...input.detachmentIds] }),
+    id: `${army.battle}:${army.player.id}`,
+    updatedAt: revision,
+    optionalRules: [],
+    borrowedDetachmentId: null,
+  }
 }

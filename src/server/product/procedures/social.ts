@@ -12,6 +12,7 @@ import { PROFILE_NAME_MAX_LENGTH } from '../../../core/profileName'
 import { SenderError, t, type Context, type RowOf, procedure, readProcedure } from '../runtime'
 import type * as schema from '../../../db/schema'
 import {
+  dropBattleSummaries,
   signalBattle,
   acceptFriendInviteIn,
   acceptFriendIn,
@@ -111,6 +112,8 @@ export const submitBattle = procedure(
     await touchBattle(tx, input.battleId)
     // A result can change only on a finished battle or one this command finishes; an undo is not refolded here, so it always counts.
     const wasFinished = state.status === 'finished'
+    // Reopening, or any other command on a finished battle, unfinishes the summaries stored for it.
+    if (wasFinished) await dropBattleSummaries(tx, input.battleId)
     if (!wasFinished && parsed.data.kind !== 'undo') applyEntry(state, { seq, by: input.userId, at: safeNumber(at), command: parsed.data })
     if (wasFinished || parsed.data.kind === 'undo' || state.status === 'finished') await touchPublic(tx, 'standings')
     if (parsed.data.kind === 'set-battle-group' || parsed.data.kind === 'undo') await indexGroupBattle(tx, input.battleId)
@@ -249,6 +252,7 @@ export const claimGuestSeat = procedure(
 /** Puts an account on a guest seat for good: the log keeps the seat, which every read names as the account. */
 export async function claimSeat(ctx: Context, seat: RowOf<typeof schema.battleUsers>, userId: string, seats: readonly { id: string }[]) {
   await ctx.db.battleUsers.key.delete(seat.key)
+  await dropBattleSummaries(ctx, seat.battleId, seat.userId)
   await ctx.db.battleUsers.insert({
     ...seat,
     key: JSON.stringify([seat.battleId, userId]),

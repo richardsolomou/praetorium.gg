@@ -28,6 +28,7 @@ import { externalPlayerKey } from '../../../core/importSources'
 import { SenderError, t, type Context, type RowOf, readProcedure } from '../runtime'
 import type * as schema from '../../../db/schema'
 import {
+  dropBattleSummaries,
   battleData,
   battleGroupIds,
   battleState,
@@ -394,6 +395,8 @@ export async function seatPlayerIn(tx: Context, args: unknown[]) {
   if (invite?.invitedIds.includes(input.userId))
     await tx.db.battleInvites.battleId.update({ ...invite, invitedIds: invite.invitedIds.filter((id) => id !== input.userId) })
   for (const seat of [...seats, { id: input.userId }]) await touchProduct(tx, seat.id, 'battles', 'onboarding')
+  // A practice opponent's battles are nobody else's to watch.
+  if (input.by !== input.userId) await dropBattleSummaries(tx, input.battleId)
   await resolveBattleNotices(tx, input.battleId, [input.userId])
   await touchBattle(tx, input.battleId)
   await settleDraft(tx, input.battleId)
@@ -417,6 +420,8 @@ export async function removeBattlePlayerIn(tx: Context, args: unknown[]) {
   await touchBattleSeats(tx, battleId)
   for (const player of await tx.db.battleUsers.battleId.filter(battleId)) await touchProduct(tx, player.userId, 'battles', 'onboarding')
   await tx.db.battleUsers.key.delete(seat.key)
+  // Back to a draft, so no seat's summary may stay.
+  await dropBattleSummaries(tx, battleId)
   // The link they joined through would let them straight back in, so the creator shares a new one.
   await retireBattleInvite(tx, battleId)
   if (!(await tx.db.battleDrafts.battleId.find(battleId))) await tx.db.battleDrafts.insert({ battleId, userId: by, listed: true })

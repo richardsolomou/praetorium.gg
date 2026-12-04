@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { matchesPlayedArmy, playedArmies } from './playedArmies'
+import { matchesPlayedArmy, playedArmies, playedPriceable } from './playedArmies'
 import { copiedArmy } from './rosterCopies'
 import type { DigestSeat } from './battleDigest'
 import type { StandingBattle } from './standings'
@@ -149,5 +149,17 @@ describe('copiedArmy', () => {
 
   it('keeps the detachments and battle size it was fielded with', () => {
     expect(copiedArmy({ ...army!, picks })).toMatchObject({ detachmentIds: ['awakened'], limit: 2_000, disposition: 'Purge the Foe' })
+  })
+})
+
+describe('playedPriceable', () => {
+  it('prices an army on the catalogue, detachments and revision of the log its picks were read from', () => {
+    const [army] = battle('finished')
+    const fielded = { ...built, catalogueId: 'aeldari', detachmentIds: ['later'], pointsBudget: null, picks, playedAt: 5, revision: 9 }
+    expect(playedPriceable(army!, fielded)).toMatchObject({
+      catalogueId: 'aeldari',
+      detachmentIds: ['later'],
+      updatedAt: 9,
+    })
   })
 })
