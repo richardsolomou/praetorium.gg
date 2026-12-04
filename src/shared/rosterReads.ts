@@ -5,6 +5,9 @@ import { rosterDatasheetContext } from './rosterDatasheetContext'
 import { datasheetViewsIn, datasheetIn } from './catalogue'
 import { describeDatasheetAbilities } from './datasheetDescriptions'
 import { datacardOf } from './datasheetJoin'
+import { unmetKeywordsAt, withoutUnmetOnSheet } from './fieldedKeywords'
+
+type FieldedSheet = { keywords: string[]; modelKeywords?: { models: string[]; keywords: string[] }[] }
 
 export function rosterLoadoutDatasheets(
   loaded: LoadedCatalogue,
@@ -18,7 +21,12 @@ export function rosterLoadoutDatasheets(
   rules: LoadedRules | null,
 ) {
   const context = rosterDatasheetContext(loaded, data)
-  const views = context ? datasheetViewsIn(loaded, data.catalogueId, data.entryId, context) : null
+  const read = context ? datasheetViewsIn(loaded, data.catalogueId, data.entryId, context) : null
+  const { pickIndex } = data
+  const views =
+    read && context && pickIndex !== null
+      ? { ...read, ...fieldedSheets(loaded, { ...data, pickIndex }, context, { selected: read.selected, available: read.available }) }
+      : read
   // With no roster context everyWeapon changes nothing, so both views are one read.
   const alone = views ? null : rosterDatasheet(loaded, data, undefined, false, rules)
   return {
@@ -31,15 +39,32 @@ export function rosterLoadoutDatasheets(
 
 export function rosterDatasheet(
   loaded: LoadedCatalogue,
-  data: { catalogueId: string; entryId: string; detachmentIds?: string[] },
+  data: { catalogueId: string; entryId: string; detachmentIds?: string[]; picks?: RosterPick[]; pickIndex?: number | null },
   context: ReturnType<typeof rosterDatasheetContext>,
   everyWeapon: boolean,
   rules: LoadedRules | null,
 ) {
-  return describeDatasheetAbilities(
-    loaded,
-    data.catalogueId,
-    datasheetIn(loaded, data.catalogueId, data.entryId, context ? { ...context, everyWeapon } : undefined),
-    rules,
-  )
+  const sheet = datasheetIn(loaded, data.catalogueId, data.entryId, context ? { ...context, everyWeapon } : undefined)
+  const { picks, pickIndex } = data
+  const fielded =
+    sheet && context && picks && pickIndex !== undefined && pickIndex !== null
+      ? fieldedSheets(loaded, { ...data, detachmentIds: data.detachmentIds ?? [], picks, pickIndex }, context, { selected: sheet }).selected
+      : sheet
+  return describeDatasheetAbilities(loaded, data.catalogueId, fielded, rules)
+}
+
+/**
+ * A catalogue pick's sheets in its list without the keywords its VS Data unit grants only under conditions the list
+ * doesn't meet (`unmetKeywordsAt`), as its unit card and the simulator read it; a VS pick's sheets as they are.
+ */
+function fieldedSheets<Views extends Record<string, FieldedSheet | null | undefined>>(
+  loaded: LoadedCatalogue,
+  data: { catalogueId: string; detachmentIds: readonly string[]; picks: readonly RosterPick[]; pickIndex: number },
+  context: NonNullable<ReturnType<typeof rosterDatasheetContext>>,
+  views: Views,
+): Views {
+  if (context.vsUnits[data.pickIndex]) return views
+  const unmet = unmetKeywordsAt(loaded, data, context, data.pickIndex)
+  if (!unmet.size) return views
+  return Object.fromEntries(Object.entries(views).map(([key, sheet]) => [key, sheet && withoutUnmetOnSheet(sheet, unmet)])) as Views
 }

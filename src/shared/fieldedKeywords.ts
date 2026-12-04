@@ -1,3 +1,5 @@
+import { remember } from '../core/collections'
+import type { RosterPick } from '../core/roster'
 import type { VsBuiltUnit } from '../core/vsDataBuild'
 import { normalizedName, withoutFactionPrefix } from '../core/name'
 import type { LoadedCatalogue } from './catalogueIndex'
@@ -22,6 +24,8 @@ export function conditionalKeywordsUnmetIn(
   loaded: LoadedCatalogue,
   list: { catalogueId: string; detachmentIds: readonly string[] },
   units: readonly (FieldedUnit | undefined)[],
+  /** Read no list's units, as the picker doesn't: a grant on the Warlord may then be met, so it keeps its keyword. */
+  { warlordUnread = false }: { warlordUnread?: boolean } = {},
 ): (unit: { entryId: string; catalogueId: string }) => ReadonlySet<string> {
   const vs = loaded.vs
   let read: { faction?: string; detachments: ReadonlySet<string>; warlords: ReadonlySet<string> } | undefined
@@ -56,6 +60,7 @@ export function conditionalKeywordsUnmetIn(
       const holds =
         when.allegiance !== undefined ||
         when.wargear !== undefined ||
+        (warlordUnread && when.warlord !== undefined) ||
         ((when.faction === undefined || when.faction === conditions.faction) &&
           (when.detachment === undefined || conditions.detachments.has(when.detachment)) &&
           (when.warlord === undefined || conditions.warlords.has(when.warlord)))
@@ -69,3 +74,44 @@ export function conditionalKeywordsUnmetIn(
 /** `names` without those `unmet` holds, as `conditionalKeywordsUnmetIn` reads them. */
 export const withoutUnmet = (names: string[], unmet: ReadonlySet<string>) =>
   unmet.size ? names.filter((name) => !unmet.has(keywordKey(name))) : names
+
+const unmetByProjection = new WeakMap<object, ReturnType<typeof conditionalKeywordsUnmetIn>>()
+
+/**
+ * The keywords the pick at `pickIndex` holds by its catalogue tree that its VS Data unit grants only under conditions the
+ * list doesn't meet, read once per projection of the list (`rosterDatasheetSelections`), as the simulator, the builder's
+ * sheet and the print pack read them.
+ */
+export function unmetKeywordsAt(
+  loaded: LoadedCatalogue,
+  data: { catalogueId: string; detachmentIds: readonly string[]; picks: readonly RosterPick[] },
+  context: { unitSelections: readonly { pickIndex: number; vs?: VsBuiltUnit; warlord?: true }[] },
+  pickIndex: number,
+): ReadonlySet<string> {
+  const unmetIn = remember(unmetByProjection, context.unitSelections, () =>
+    conditionalKeywordsUnmetIn(
+      loaded,
+      data,
+      data.picks.map((pick, index) => {
+        const unit = context.unitSelections.find((candidate) => candidate.pickIndex === index)
+        return (
+          unit && { entryId: pick.entryId, catalogueId: pick.catalogueId ?? data.catalogueId, vs: unit.vs, warlord: Boolean(unit.warlord) }
+        )
+      }),
+    ),
+  )
+  const pick = data.picks[pickIndex]
+  return pick ? unmetIn({ entryId: pick.entryId, catalogueId: pick.catalogueId ?? data.catalogueId }) : new Set()
+}
+
+/** A catalogue pick's sheet without the keywords its list doesn't meet the grants of, model keywords included. */
+export function withoutUnmetOnSheet<Sheet extends { keywords: string[]; modelKeywords?: { models: string[]; keywords: string[] }[] }>(
+  sheet: Sheet,
+  unmet: ReadonlySet<string>,
+): Sheet {
+  if (!unmet.size) return sheet
+  const modelKeywords = sheet.modelKeywords
+    ?.map((entry) => ({ ...entry, keywords: withoutUnmet(entry.keywords, unmet) }))
+    .filter((entry) => entry.keywords.length)
+  return { ...sheet, keywords: withoutUnmet(sheet.keywords, unmet), ...(modelKeywords ? { modelKeywords } : {}) }
+}
