@@ -12,7 +12,7 @@ import {
   compileCanonicalCatalogueFromSnapshot,
   compileCanonicalRuleDocuments,
   loadCanonicalCatalogue,
-  loadEditionCanonicalCatalogues,
+  loadEditionCanonicalCatalogue,
   readCanonicalCatalogue,
   referenceCatalogue,
 } from './canonicalCatalogue'
@@ -714,7 +714,7 @@ describe('packaged edition catalogues', () => {
     const compiled = compileCanonicalCatalogue(catalogue(), revisions)
     const root = packagedEditions({ 'codex:': compiled })
     try {
-      expect([...loadEditionCanonicalCatalogues(root).keys()]).toEqual(['codex:'])
+      expect(loadEditionCanonicalCatalogue(root, 'codex:')).not.toBeNull()
     } finally {
       fs.rmSync(root, { recursive: true, force: true })
     }
@@ -724,7 +724,7 @@ describe('packaged edition catalogues', () => {
     const compiled = compileCanonicalCatalogue(catalogue(), revisions)
     const root = packagedEditions({ 'codex:': { ...compiled, compilerVersion: 2 }, 'base:marines': compiled })
     try {
-      expect([...loadEditionCanonicalCatalogues(root).keys()]).toEqual(['base:marines'])
+      expect(['codex:', 'base:marines'].map((key) => loadEditionCanonicalCatalogue(root, key) !== null)).toEqual([false, true])
     } finally {
       fs.rmSync(root, { recursive: true, force: true })
     }
@@ -733,7 +733,7 @@ describe('packaged edition catalogues', () => {
   it('reads nothing from a snapshot that packages no editions', () => {
     const root = fs.mkdtempSync(path.join(os.tmpdir(), 'praetorium-edition-catalogues-'))
     try {
-      expect(loadEditionCanonicalCatalogues(root).size).toBe(0)
+      expect(loadEditionCanonicalCatalogue(root, 'codex:')).toBeNull()
     } finally {
       fs.rmSync(root, { recursive: true, force: true })
     }

@@ -4,6 +4,7 @@ import {
   type ArmySummary,
   onEarlierRulesVersion,
   playedListing,
+  pricingCatalogueId,
   servesListing,
   summaryRow,
 } from '../core/armySummaries'
@@ -34,11 +35,21 @@ const summaryOf = ({ points, verdict, fielded }: Awaited<ReturnType<typeof cache
 export type ArmyPricing = { listing: ArmyListing; priceable: Priceable; whole: boolean }
 
 /**
+ * What a read of summaries may do: a warm-up loads no rules version that is not the default, so a list on one with no
+ * stored summary is left for a reader's request to price.
+ */
+export type SummaryReading = { warm?: boolean }
+
+/**
  * Each list's summary, by position. A list on the current rules version or a preview is priced, since a points update or
  * the preview itself changes it in place; one on an earlier version reads the summary stored for the same pricing input,
- * so showing it never loads that version, and is priced and stored only when none is.
+ * so showing it never loads that version, and is priced and stored only when none is. Null only for a list a warm-up
+ * leaves unpriced.
  */
-export async function armySummariesFor(lists: readonly ArmyPricing[]): Promise<ArmySummary[]> {
+export async function armySummariesFor(
+  lists: readonly ArmyPricing[],
+  { warm = false }: SummaryReading = {},
+): Promise<(ArmySummary | null)[]> {
   if (!lists.length) return []
   const summaries: (ArmySummary | undefined)[] = Array(lists.length)
   const settled = lists.flatMap(({ whole }, index) => (whole ? [index] : []))
@@ -56,7 +67,9 @@ export async function armySummariesFor(lists: readonly ArmyPricing[]): Promise<A
         summaries[index] = { points: row.points, problem: row.problem, fielded: row.fielded }
     }
   }
-  const unpriced = (wanted: boolean) => lists.flatMap(({ whole }, index) => (!summaries[index] && whole === wanted ? [index] : []))
+  const waits = (index: number) => warm && app().loadsOnDemand(pricingCatalogueId(lists[index]!.priceable.catalogueId))
+  const unpriced = (wanted: boolean) =>
+    lists.flatMap(({ whole }, index) => (!summaries[index] && whole === wanted && !waits(index) ? [index] : []))
   const priced = unpriced(true)
   const partial = unpriced(false)
   const assessed = await cachedRosterAssessmentsFor(priced.map((index) => lists[index]!.priceable))
@@ -77,7 +90,7 @@ export async function armySummariesFor(lists: readonly ArmyPricing[]): Promise<A
     void app()
       .repository.storeArmySummaries(batch)
       .catch((error: unknown) => reportServerFailure({ event: 'army_summaries_store_failed', error }, 'warn'))
-  return summaries as ArmySummary[]
+  return Array.from(summaries, (summary) => summary ?? null)
 }
 
 /**
@@ -94,23 +107,25 @@ export async function playedPicks(armies: PlayedArmies, viewerId: string | null)
  * Each army's summary, by position, priced from what one read of its battle's log built (`playedPicks`), since its
  * fingerprint needs its picks, which only the log holds.
  */
-export async function pickedSummariesFor(armies: PlayedArmies, picked: readonly FieldedPicks[]) {
+export async function pickedSummariesFor(armies: PlayedArmies, picked: readonly FieldedPicks[], reading?: SummaryReading) {
   return armySummariesFor(
     armies.map((army, index) => ({
       listing: playedListing(army),
       priceable: playedPriceable(army, picked[index]!),
       whole: picked[index]!.revision === army.revision,
     })),
+    reading,
   )
 }
 
-/** Each finished battle's army's summary, by position, or null for an army `playedPicks` drops. */
-export async function playedSummariesFor(armies: PlayedArmies, viewerId: string | null) {
+/** Each finished battle's army's summary, by position, or null for an army `playedPicks` drops or a warm-up leaves unpriced. */
+export async function playedSummariesFor(armies: PlayedArmies, viewerId: string | null, reading?: SummaryReading) {
   const picked = await playedPicks(armies, viewerId)
   const kept = armies.flatMap((army, index) => (picked[index] ? [{ army, fielded: picked[index] }] : []))
   const summaries = await pickedSummariesFor(
     kept.map(({ army }) => army),
     kept.map(({ fielded }) => fielded),
+    reading,
   )
   const byArmy = new Map(kept.map(({ army }, at) => [army, summaries[at]!]))
   return armies.map((army) => byArmy.get(army) ?? null)

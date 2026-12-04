@@ -30,6 +30,7 @@ vi.mock('../app', () => ({
     },
     catalogueFor: async () => null,
     rulesFor: async () => null,
+    catalogueSnapshot: () => ({ forRequest: async () => ({ catalogue: null, rules: null }) }),
   }),
 }))
 
