@@ -226,6 +226,14 @@ it('masks consent request parameters inside the next address of the sign-in page
   )
 })
 
+it('masks consent request parameters in a next address that another next carries', () => {
+  const signIn =
+    'https://praetorium.gg/sign-in?next=%2Fsign-in%3Fnext%3D%252Fmcp-consent%253Fresponse_type%253Dcode%2526state%253Dsynthetic-state%2526sig%253Dsynthetic-sig'
+  expect(maskPrivateUrls(event({ $current_url: signIn }))?.properties.$current_url).toBe(
+    'https://praetorium.gg/sign-in?next=%2Fsign-in%3Fnext%3D%252Fmcp-consent%253Fresponse_type%253Dcode%2526state%253D<MASKED>%2526sig%253D<MASKED>',
+  )
+})
+
 it('masks a whole parameter whose value holds an escaped delimiter, and keeps the next parameter', () => {
   const consent = 'https://praetorium.gg/mcp-consent?state=%23synthetic%26state&response_type=code'
   expect(maskPrivateUrls(event({ $referrer: consent }))?.properties.$referrer).toBe(
@@ -280,11 +288,31 @@ it('masks the arguments a server function read sends in its query, in the networ
     `https://praetorium.gg/_serverFn/eyJmaWxlIjoiL3NyYy9zZXJ2ZXIvZnVuY3Rpb25zL2FjY291bnRzLnRzP3Rzcy1zZXJ2ZXJmbi1zcGxpdCIsImV4cG9ydCI6ImZyaWVuZEludml0ZV9jcmVhdGVTZXJ2ZXJGbl9oYW5kbGVyIn0?payload=${payload}`
   const args =
     '%7B%22t%22%3A%7B%22t%22%3A10%2C%22i%22%3A0%2C%22p%22%3A%7B%22k%22%3A%5B%22data%22%5D%2C%22v%22%3A%5B%7B%22t%22%3A10%2C%22i%22%3A1%2C%22p%22%3A%7B%22k%22%3A%5B%22token%22%5D%2C%22v%22%3A%5B%7B%22t%22%3A1%2C%22s%22%3A%22synthetic-invite%22%7D%5D%7D%2C%22o%22%3A0%7D%5D%7D%2C%22o%22%3A0%7D%2C%22f%22%3A127%2C%22m%22%3A%5B%5D%7D'
-  const network = { type: 6, data: { plugin: 'rrweb/network@1', payload: { requests: [{ name: read(args) }] } }, timestamp: 1 }
-  const snapshot = { ...event({ $snapshot_data: [network] }), event: '$snapshot' }
-  expect(maskPrivateUrls(snapshot)?.properties.$snapshot_data).toEqual([
-    { type: 6, data: { plugin: 'rrweb/network@1', payload: { requests: [{ name: read('<MASKED>') }] } }, timestamp: 1 },
-  ])
+  // The fields the recorder emitted for that read, its timings included.
+  const record = (name: string) => ({
+    type: 6,
+    data: {
+      plugin: 'rrweb/network@1',
+      payload: {
+        requests: [
+          {
+            name,
+            entryType: 'resource',
+            initiatorType: 'fetch',
+            startTime: 7179,
+            duration: 9.5,
+            responseStatus: 200,
+            endTime: 7189,
+            timeOrigin: 1796391257338,
+            timestamp: 1796391264517,
+          },
+        ],
+      },
+    },
+    timestamp: 1796391264529,
+  })
+  const snapshot = { ...event({ $snapshot_data: [record(read(args))] }), event: '$snapshot' }
+  expect(maskPrivateUrls(snapshot)?.properties.$snapshot_data).toEqual([record(read('<MASKED>'))])
 })
 
 it('masks a friend invite that a captured console error quotes, and the address of its page', () => {
