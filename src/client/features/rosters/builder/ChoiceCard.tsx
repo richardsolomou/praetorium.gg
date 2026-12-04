@@ -2,6 +2,7 @@ import type { ReactNode } from 'react'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import type { Datasheet } from '../../../../contracts/catalogue'
 import type { LoadoutChoice, LoadoutModel, LoadoutOption, SpreadUpdate, WeaponProfileData } from './loadoutModel'
+import { countBy } from '../../../../core/collections'
 import { modelCount, weaponProfilesFor } from './loadoutModel'
 import { AbilityNotes, type OptionNote, optionAbilities, PoolStepper, WargearRow } from './LoadoutControls'
 import {
@@ -398,7 +399,7 @@ export function ChoiceCard({
   }
 
   /** What a lone model holds in one place, changed from a dropdown of what may take its place. */
-  const slotRow = ({ key, held, replaces, line, label: place, offers }: WeaponSlot, label: string) => {
+  const slotRow = ({ key, held, replaces, line, label: place, offers }: WeaponSlot, menuLabel: string) => {
     const name = held?.name ?? 'None'
     const count = held?.count ?? 0
     const note = replaces ? `In place of ${listed(replaces)}` : line
@@ -424,7 +425,7 @@ export function ChoiceCard({
         title={
           editable && offers.length ? (
             <WeaponPick
-              label={label}
+              label={menuLabel}
               value="held"
               disabled={controlsDisabled}
               unavailable="Not available"
@@ -446,14 +447,11 @@ export function ChoiceCard({
     )
   }
   /** Each slot's dropdown named for what it holds, numbered where two would read the same. */
-  const slotLabels = (() => {
-    const names = slots.map(({ held, line }) => (held ? `Change ${held.name}` : `Choose ${line ?? 'None'}`))
-    return names.map((label, at) =>
-      names.filter((other) => other === label).length > 1
-        ? `${label} ${names.slice(0, at + 1).filter((other) => other === label).length}`
-        : label,
-    )
-  })()
+  const slotNames = slots.map(({ held, line }) => (held ? `Change ${held.name}` : `Choose ${line ?? 'None'}`))
+  const slotCounts = countBy(slotNames, (name) => name)
+  const slotLabels = slotNames.map((name, at) =>
+    slotCounts.get(name)! > 1 ? `${name} ${slotNames.slice(0, at + 1).filter((other) => other === name).length}` : name,
+  )
 
   const specialists = ({ key, specials, weapon, specialsLabel }: SquadLoadout) => (
     <OneOf

@@ -1,3 +1,4 @@
+import { uniqueBy } from '../../../../core/collections'
 import { sameWargear } from '../../../../core/wargearNames'
 import { type LoadoutChoice, loadoutFixedCount, type LoadoutModel, type LoadoutOption, modelCount, type SpreadUpdate } from './loadoutModel'
 
@@ -483,13 +484,13 @@ export type WeaponSlot = {
  */
 export function weaponSlots(card: readonly CardEntry[], bodies: number): { slots: WeaponSlot[]; rest: CardEntry[] } {
   if (bodies !== 1) return { slots: [], rest: [...card] }
-  const picks = (inside: readonly ChoiceGroup[]) => inside.every(({ rows }) => rows.every((row) => row.mode === 'pick'))
+  const picks = ({ rows }: ChoiceGroup) => rows.every((row) => row.mode === 'pick')
   // Only answers a press gives whole: a counted group keeps its stepper box, so its options are never offered twice.
   const groups = [
     ...new Set(
       card.flatMap((entry) => (entry.kind === 'box' ? entry.box.groups : entry.kind === 'standing' ? entry.standing.answers : [])),
     ),
-  ].filter((group) => picks([group]))
+  ].filter(picks)
   const offer = (group: ChoiceGroup, option: LoadoutOption, note?: string): SlotOffer => ({
     key: `${group.choice.key}/${option.id}`,
     name: option.name,
@@ -512,7 +513,7 @@ export function weaponSlots(card: readonly CardEntry[], bodies: number): { slots
       })
   const takenIn = (inside: readonly ChoiceGroup[]) =>
     inside.flatMap((group) => group.rows.filter(({ option }) => option.count > 0).map(({ option }) => ({ group, option })))[0]
-  const unique = (offers: readonly SlotOffer[]) => [...new Map(offers.map((one) => [one.key, one])).values()]
+  const unique = (offers: readonly SlotOffer[]) => uniqueBy(offers, (offer) => offer.key)
 
   const slots: WeaponSlot[] = []
   const rest: CardEntry[] = []
@@ -531,7 +532,7 @@ export function weaponSlots(card: readonly CardEntry[], bodies: number): { slots
     const { box } = entry
     const standing = box.standing[0]
     const label = box.line.label ? { label: box.line.label } : {}
-    if (!picks(box.groups)) {
+    if (!box.groups.every(picks)) {
       rest.push(entry)
     } else if (standing) {
       // A set holding this weapon's place is drawn as the set's own slot.
@@ -539,12 +540,7 @@ export function weaponSlots(card: readonly CardEntry[], bodies: number): { slots
       const own = box.groups.flatMap((group) => untaken(group))
       const sets = setsFor(standing.pieces ?? [standing.name], box.groups)
       const taken = takenIn(box.groups)
-      const back: SlotOffer = {
-        key: `${box.key}/back`,
-        name: standing.name,
-        ...(standing.pieces ? { pieces: standing.pieces } : {}),
-        steps: putBackSteps(standing),
-      }
+      const back: SlotOffer = { key: `${box.key}/back`, name: standing.name, pieces: standing.pieces, steps: putBackSteps(standing) }
       slots.push(
         standing.count > 0 || !taken
           ? { key: box.key, held: standing, ...label, offers: unique([...own, ...sets]) }

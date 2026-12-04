@@ -469,7 +469,7 @@ describe('weapon slots', () => {
   it('puts down a swap a set would replace before taking the set', () => {
     const { choices, model } = lieutenant({ bolter: 'Plasma Pistol' })
     const slots = weaponSlots(choiceCard(model, choices), 1).slots
-    expect(slotsRead(choiceCard(model, choices))[2]).toEqual([
+    expect([slots[2]!.held?.name, slots[2]!.offers.map((offer) => offer.name)]).toEqual([
       'Plasma Pistol',
       ['Master-crafted Bolter', 'Master-crafted Power Weapon', 'Power Fist', ALL, PAIR],
     ])
