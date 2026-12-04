@@ -1478,5 +1478,26 @@
       "astra-militarum / Ministorum Priest attachments: Subductor Squad",
       "astra-militarum / Ministorum Priest attachments: Vigilant Squad"
     ]
+  },
+  {
+    "reason": "the Deathwatch book's Watch Master and Watch Captain Artemis read the Deathwatch VS record, which leads no Imperial Agents Legends kill team (#2791)",
+    "entries": [
+      "deathwatch / Deathwatch Terminator Squad [Legends] leaders: Watch Captain Artemis",
+      "deathwatch / Deathwatch Terminator Squad [Legends] leaders: Watch Master",
+      "deathwatch / Fortis Kill Team [Legends] leaders: Watch Captain Artemis",
+      "deathwatch / Fortis Kill Team [Legends] leaders: Watch Master",
+      "deathwatch / Indomitor Kill Team [Legends] leaders: Watch Captain Artemis",
+      "deathwatch / Indomitor Kill Team [Legends] leaders: Watch Master",
+      "deathwatch / Spectrus Kill Team [Legends] leaders: Watch Captain Artemis",
+      "deathwatch / Spectrus Kill Team [Legends] leaders: Watch Master",
+      "deathwatch / Watch Captain Artemis attachments: Deathwatch Terminator Squad [Legends]",
+      "deathwatch / Watch Captain Artemis attachments: Fortis Kill Team [Legends]",
+      "deathwatch / Watch Captain Artemis attachments: Indomitor Kill Team [Legends]",
+      "deathwatch / Watch Captain Artemis attachments: Spectrus Kill Team [Legends]",
+      "deathwatch / Watch Master attachments: Deathwatch Terminator Squad [Legends]",
+      "deathwatch / Watch Master attachments: Fortis Kill Team [Legends]",
+      "deathwatch / Watch Master attachments: Indomitor Kill Team [Legends]",
+      "deathwatch / Watch Master attachments: Spectrus Kill Team [Legends]"
+    ]
   }
 ]
