@@ -7,31 +7,47 @@ import { formatAgo, formatDate, useDateFormatting } from './dates'
 
 ;(globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true
 
-// The first frame prints the same characters on the server and in every browser engine, so hydration matches: `Intl`
-// writes September as "Sept" in some engines and "Sep" in others.
-it('hydrates the first frame of a date as the server printed it, then shows it in the reader timezone', async () => {
+/** `Intl` as an engine with other locale data prints it: "Sep" for September, and a narrow no-break space before AM or PM. */
+class OtherEngineDateTimeFormat extends Intl.DateTimeFormat {
+  override format(date?: Date | number) {
+    return super
+      .format(date)
+      .replace('Sept', 'Sep')
+      .replace(/ ([AP]M)/, '\u202f$1')
+  }
+}
+
+type Formatting = typeof useDateFormatting
+
+function Timestamp({ formatting, at }: { formatting: Formatting; at: string }) {
+  const { date, time } = formatting()
+  return createElement('span', null, `${date(at)} ${time(at)}`)
+}
+
+it('hydrates the first frame the server printed in an engine whose Intl prints differently, then shows the reader timezone', async () => {
   const previousTimeZone = process.env.TZ
   process.env.TZ = 'America/Los_Angeles'
+  const at = '2026-09-20T00:30:00Z'
+  const container = document.createElement('div')
+  const recovered = vi.fn()
   try {
-    const at = '2026-09-20T00:30:00Z'
-    function Timestamp() {
-      const { date, time } = useDateFormatting()
-      return createElement('span', null, `${date(at)} ${time(at)}`)
-    }
-    const container = document.createElement('div')
-    container.innerHTML = renderToString(createElement(Timestamp))
+    container.innerHTML = renderToString(createElement(Timestamp, { formatting: useDateFormatting, at }))
     expect(container.textContent).toBe('20 Sep 2026 12:30 AM')
 
-    const recovered = vi.fn()
+    // The browser loads its own copy of the module, whose formatters its own engine builds.
+    Object.assign(Intl, { DateTimeFormat: OtherEngineDateTimeFormat })
+    vi.resetModules()
+    const browser = await import('./dates')
     await act(async () => {
-      hydrateRoot(container, createElement(Timestamp), { onRecoverableError: recovered })
+      hydrateRoot(container, createElement(Timestamp, { formatting: browser.useDateFormatting, at }), { onRecoverableError: recovered })
     })
-
-    expect(recovered).not.toHaveBeenCalled()
-    expect(container.textContent).toBe('Sep 19, 2026 05:30 PM')
   } finally {
+    Object.assign(Intl, { DateTimeFormat: Object.getPrototypeOf(OtherEngineDateTimeFormat) })
     process.env.TZ = previousTimeZone
   }
+
+  expect(recovered).not.toHaveBeenCalled()
+  expect(container.textContent).toBe('Sep 19, 2026 05:30\u202fPM')
 })
 
 it.each([
