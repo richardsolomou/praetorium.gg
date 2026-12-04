@@ -20,7 +20,9 @@ test('release and data update pages share navigation and preserve history', { ta
   await fitsEachWidth(page)
   await screenshot(page, 'whats-new.png')
 
-  await navigation.getByRole('link', { name: 'Data updates', exact: true }).click()
+  // The page holds its fragment's target in view as its layout settles, which can move the link out from under a pointer
+  // click between Playwright scrolling it into view and clicking it.
+  await navigation.getByRole('link', { name: 'Data updates', exact: true }).press('Enter')
   await expect(page.getByRole('heading', { level: 1, name: 'Data updates', exact: true })).toBeVisible()
   await expect(navigation.getByRole('link', { name: 'Data updates', exact: true })).toHaveAttribute('aria-current', 'page')
   const closed = page.locator('main details:not([open])').first()
