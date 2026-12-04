@@ -251,10 +251,13 @@ export function rosterCombatant(
   {
     attachmentChoices = true,
     cache = rosterProjectionCache(),
+    sourcePicks = false,
   }: {
     /** The leaders and bodyguards that could join, which the simulator offers; a loadout search reads none of them. */
     attachmentChoices?: boolean
     cache?: RosterProjectionCache
+    /** Marks what the list's other units bring with the picks that bring it (`CombatRule['sourcePicks']`), as a freeze reads it. */
+    sourcePicks?: boolean
   } = {},
 ) {
   data = {
@@ -339,7 +342,7 @@ export function rosterCombatant(
             ...(selected.defence ? { defence: selected.defence.map((profile) => ({ ...profile, id: `${prefix}${profile.id}` })) } : {}),
           },
           carriers: namespaceCarriers(carriers, prefix),
-          rules: rosterCombatRules(loaded, rules, { ...data, pickIndex }, memberContext, selected),
+          rules: rosterCombatRules(loaded, rules, { ...data, pickIndex }, memberContext, selected, undefined, sourcePicks),
         },
       ]
     })
@@ -444,8 +447,8 @@ export function rosterCombatant(
     /** The size the pick asked for that its rules do not field, when they moved it. */
     refusedModels: selectedUnit!.refusedModels,
     carriers: fielded.carriers ?? catalogueCarriers(context.unitSelectionIndex),
-    rules: rosterCombatRules(loaded, rules, data, context, sheet, neighbours),
-    recovery: rosterRecovery(loaded, sheet, neighbours),
+    rules: rosterCombatRules(loaded, rules, data, context, sheet, neighbours, sourcePicks),
+    recovery: rosterRecovery(loaded, sheet, neighbours, sourcePicks),
     companions,
     attachmentOptions,
     attachmentReplacements,
@@ -466,6 +469,8 @@ export type RosterRecoveryRule = {
   /** A nearby unit's rule needs that unit in range, so it starts off, as an aura's does in combat. */
   active: boolean
   recovery: CombatRecovery[]
+  /** The other units that bring a nearby rule, as `CombatRule['sourcePicks']`, set only for a frozen projection. */
+  sourcePicks?: number[]
 }
 
 /** The unit's recovery rules, and those of its own and its leaders' rules that restore wounds in a way no reader types yet. */
@@ -475,6 +480,7 @@ function rosterRecovery(
   loaded: LoadedCatalogue,
   sheet: Datasheet,
   { attached, others, unitKeywords }: ReturnType<typeof rosterNeighbours>,
+  sourcePicks = false,
 ): RosterRecovery {
   const scopeOf = (pickIndex: number) => (attached.includes(pickIndex) ? ('attached' as const) : ('nearby' as const))
   // The unit's own rules, then its leaders', then other units', so a leader's copy of a rule stands ahead of a nearby one's.
@@ -526,7 +532,11 @@ function rosterRecovery(
   const alone = (rule: (typeof rules)[number]) => attached.length > 0 && rule.scope !== 'nearby' && sameRule(rule).length === 1
   return {
     rules: uniqueBy(rules, keyOf).map((kept) => {
-      const { pickIndex: _pickIndex, ...rule } = kept
+      const { pickIndex: _pickIndex, ...unmarked } = kept
+      // Every other unit that brings the same nearby rule, which lasts while any of them stands.
+      const bringers = rules.filter((other) => keyOf(other) === keyOf(kept)).map((other) => other.pickIndex)
+      const rule =
+        sourcePicks && kept.scope === 'nearby' && bringers.every((index) => index >= 0) ? { ...unmarked, sourcePicks: bringers } : unmarked
       if (!alone(kept)) return rule
       return { ...rule, recovery: rule.recovery.map((effect) => ('heals' in effect ? { ...effect, source: rule.source } : effect)) }
     }),
@@ -578,6 +588,7 @@ function rosterCombatRules(
   context: Projection,
   sheet: Datasheet,
   neighbours = rosterNeighbours(loaded, data, context, sheet),
+  sourcePicks = false,
 ) {
   const selectedPick = data.picks[data.pickIndex!]!
   const modelProfiles = sheet.profiles.filter((profile) => datasheetProfileKind(profile.type) === 'unit')
@@ -676,6 +687,7 @@ function rosterCombatRules(
           description: ability.description ?? '',
           scope: 'nearby',
           ...(ability.kind === 'upgrade' && ability.source ? { appliedAs: [ability.source] } : {}),
+          ...(sourcePicks ? { sourcePicks: [unit.pickIndex] } : {}),
         },
         // A rule of a character leading a VS unit asks of the unit they make, as whether it holds a Cult Demagogue,
         // which the sheet of the unit it leads holds no keyword for.
@@ -788,7 +800,17 @@ function rosterCombatRules(
       }
     }
   }
-  return [...byId(candidates).values()]
+  if (!sourcePicks) return [...byId(candidates).values()]
+  // A rule several units bring is kept once, as the last of them, and lasts while any of them stands.
+  const kept = new Map<string, CombatRule>()
+  for (const rule of candidates) {
+    const earlier = kept.get(rule.id)
+    const bringers =
+      earlier && earlier.sourcePicks && rule.sourcePicks ? [...new Set([...earlier.sourcePicks, ...rule.sourcePicks])] : rule.sourcePicks
+    const { sourcePicks: _picks, ...unmarked } = rule
+    kept.set(rule.id, earlier && !earlier.sourcePicks ? unmarked : bringers ? { ...unmarked, sourcePicks: bringers } : unmarked)
+  }
+  return [...kept.values()]
 }
 
 /**

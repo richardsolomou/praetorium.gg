@@ -31,6 +31,7 @@ import {
   type Command,
   commandArmy,
   reduceBattle,
+  type Roster,
   sameRandomDraw,
   type SubmitResult,
   openPlaces,
@@ -38,6 +39,7 @@ import {
   pointsSpent,
 } from '../core/battle'
 import { type BattleView, battleView } from '../core/battleView'
+import { frozenCombatBytes } from '../shared/frozenCombat'
 import { battleReport, type ReportEntry } from '../core/battleReport'
 import { battleClock, type BattleClock } from '../core/battleClock'
 import { battleLogThroughSeq, battleTimeline, type ReplayPoint } from '../core/battleReplay'
@@ -145,9 +147,10 @@ export class PraetoriumService {
     battleFactions: () => Promise<readonly BattleFaction[]> = async () => [],
     archived: (catalogueId: string) => Promise<boolean> = async () => false,
     unheldRulesVersion: (catalogueId: string) => Promise<boolean> = async () => false,
+    freezeFielded: (roster: Roster) => Promise<Roster> = async (roster) => roster,
   ) {
     const standingsRefresh = new StandingsRefresh(repository, battleFactions)
-    this.sealedEventService = new SealedEventService(repository, clock, notifier, unheldRulesVersion)
+    this.sealedEventService = new SealedEventService(repository, clock, notifier, unheldRulesVersion, freezeFielded)
     this.groupService = new GroupService(repository, clock, notifier)
     this.rosterService = new RosterService(repository, clock, archived)
     this.socialService = new SocialService(repository, clock, notifier)
@@ -615,13 +618,27 @@ export class PraetoriumService {
 
   /**
    * What the battle froze of `playerId`'s army for the simulator, with the list it froze it for, to anyone its screen
-   * shows that army's list: a seat, or anyone who may watch. Null for an army fielded before the freeze.
+   * shows that army's list: a seat, or anyone who may watch. A replay or spectator frame reads the army as the log stood
+   * at its `seq`, as `replayBatch` folds it, and only the attachment it shows (`fieldedAt`), so a correction or an undo
+   * since reads as the frame does. Null for an army fielded before the freeze, or one the frame no longer shows.
    */
-  async fieldedCombat(token: string, userId: string | null, playerId: string) {
+  async fieldedCombat(token: string, userId: string | null, playerId: string, frame: { seq?: number; fieldedAt?: number } = {}) {
     const history = await mustFindBattle(this.repository, token)
     if (!(userId && isSeated(history, userId)) && !mayWatch(history)) return null
-    const roster = reduceBattle(...battleFoldArgs(history.players, history.log)).players.find((player) => player.id === playerId)?.roster
-    return roster?.frozenCombat && roster.built?.picks ? { frozen: roster.frozenCombat, picks: roster.built.picks } : null
+    if (frame.seq !== undefined && !history.log.some((entry) => entry.seq === frame.seq)) return null
+    const log = frame.seq === undefined ? history.log : battleLogThroughSeq(history.log, frame.seq)
+    const roster = reduceBattle(...battleFoldArgs(history.players, log)).players.find((player) => player.id === playerId)?.roster
+    if (!roster?.frozenCombat || !roster.built?.picks) return null
+    if (frame.fieldedAt !== undefined && roster.fieldedAt !== frame.fieldedAt) return null
+    return { frozen: roster.frozenCombat, picks: roster.built.picks }
+  }
+
+  /** How much the battle's log holds of every army's freeze but `playerId`'s, which a list fielded for them would replace. */
+  async frozenCombatBytesBeside(token: string, playerId: string) {
+    const history = await mustFindBattle(this.repository, token)
+    return reduceBattle(...battleFoldArgs(history.players, history.log))
+      .players.filter((player) => player.id !== playerId)
+      .reduce((total, player) => total + frozenCombatBytes(player.roster?.frozenCombat), 0)
   }
 
   /** What a spectator would see of the battle's score and clock, without the report and timeline a watch polling it has no use for. */

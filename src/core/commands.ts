@@ -252,7 +252,7 @@ export type FrozenArmyRules = z.infer<typeof frozenArmyRulesSchema>
  */
 export const frozenCombatSchema = z.object({
   table: z.array(z.string().max(1_000_000)).max(100_000),
-  units: z.record(z.string().max(400), z.string().max(1_000_000).nullable()),
+  units: z.record(z.string().max(400), z.string().max(1_000_000)),
 })
 export type FrozenCombat = z.infer<typeof frozenCombatSchema>
 const battlePrep = z.object({

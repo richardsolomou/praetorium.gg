@@ -32,7 +32,7 @@ const request = (battle?: { token: string; playerId: string }) =>
 it('answers a battle’s army from what it froze, as the viewer may read it', async () => {
   const fieldedCombat = fielded()
   expect(weapons(await battleCombatants('alice', request({ token: 'token', playerId: 'bob' })))).toEqual([['Staff']])
-  expect(fieldedCombat).toHaveBeenCalledWith('token', 'alice', 'bob')
+  expect(fieldedCombat).toHaveBeenCalledWith('token', 'alice', 'bob', {})
 })
 
 it('reads the current catalogue outside a battle, and for an army its battle froze nothing of', async () => {

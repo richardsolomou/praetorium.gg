@@ -25,7 +25,8 @@ export function ArmyThreats({ army, side, token }: { army: Army; side: Side; tok
     ...request,
     fielded: true,
     fieldedAt: army.roster?.fieldedAt,
-    battle: { token, playerId: army.playerId },
+    // The seated screen shows the battle as it stands, so the read takes the latest frame.
+    battle: { token, playerId: army.playerId, ...(army.roster?.fieldedAt === undefined ? {} : { fieldedAt: army.roster.fieldedAt }) },
   })
   const reads = request.pickIndices.length > 0
   const { data, error, isPending } = useQuery({ ...query, enabled: open && reads })

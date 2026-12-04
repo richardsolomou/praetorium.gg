@@ -74,16 +74,44 @@ function unitsFor(catalogueId: string | undefined) {
   }
   return held
 }
-const readCombatant = read('combatantDatasheet', (args) => server.combatantDatasheet(args))
+/**
+ * A combatant read, answered by the server, which joins VS Data's saves itself, or else on this device, whose answer
+ * this joins them to. A battle's army asks the server first, which answers it as the battle froze it, so the device
+ * answers it only when the server can't.
+ */
+const SERVED = Symbol('served')
+const combatantRead =
+  <K extends 'combatantDatasheet' | 'combatantDatasheets', T>(
+    name: K,
+    online: (args: { data: ConstructionReadData<K>; signal?: AbortSignal }) => Promise<T>,
+    serverTimeoutMs?: number,
+  ) =>
+  async (args: { data: ConstructionReadData<K> & { catalogueId?: string; battle?: unknown }; signal?: AbortSignal }) => {
+    const answer = await constructionRead<K, T | { [SERVED]: T }>(
+      name,
+      args.data,
+      async (signal) => ({ [SERVED]: await online({ ...args, signal }) }),
+      args.data.catalogueId,
+      args.signal,
+      serverTimeoutMs,
+      Boolean(args.data.battle),
+    )
+    return answer && typeof answer === 'object' && SERVED in answer
+      ? { answer: answer[SERVED], local: false }
+      : { answer: answer as T, local: true }
+  }
+const readCombatant = combatantRead('combatantDatasheet', (args) => server.combatantDatasheet(args))
 export const combatantDatasheet = async (args: Parameters<typeof readCombatant>[0]) => {
-  const [combatant, typed] = await Promise.all([readCombatant(args), unitsFor(args.data.catalogueId)])
-  return combatant && withVsDataSaves(combatant, typed)
+  const { answer, local } = await readCombatant(args)
+  return local && answer ? withVsDataSaves(answer, await unitsFor(args.data.catalogueId)) : answer
 }
 // A roster comparison sends these together and a device without the army's rules has no answer of its own, so a short deadline blanks whole rows.
-const readCombatants = read('combatantDatasheets', (args) => server.combatantDatasheets(args), 16_000)
+const readCombatants = combatantRead('combatantDatasheets', (args) => server.combatantDatasheets(args), 16_000)
 export const combatantDatasheets = async (args: Parameters<typeof readCombatants>[0]) => {
-  const [combatants, typed] = await Promise.all([readCombatants(args), unitsFor(args.data.catalogueId)])
-  return combatants.map((combatant) => combatant && withVsDataSaves(combatant, typed))
+  const { answer, local } = await readCombatants(args)
+  if (!local) return answer
+  const typed = await unitsFor(args.data.catalogueId)
+  return answer.map((combatant) => combatant && withVsDataSaves(combatant, typed))
 }
 export const combatLoadouts = read('combatLoadouts', (args) => server.combatLoadouts(args))
 export const unitBattleDetails = read('unitBattleDetails', (args) => server.unitBattleDetails(args))

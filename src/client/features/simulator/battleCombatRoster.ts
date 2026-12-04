@@ -7,7 +7,8 @@ import type { CombatRoster } from './useCombatant'
 export function battleCombatRoster(
   player: Pick<BattleView['players'][number], 'roster' | 'units' | 'name'> & { id?: string },
   finished = false,
-  token?: string,
+  /** The battle and the frame of it shown, whose freeze of the army the simulator reads. */
+  frame?: { token: string; seq?: number },
 ): CombatRoster | null {
   const sealed = sealedCombatRoster(player.roster)
   if (!sealed) return null
@@ -43,7 +44,15 @@ export function battleCombatRoster(
     battle: {
       units,
       ...(player.roster?.frozenRules ? { faction: frozenFaction(player.roster.frozenRules) } : {}),
-      ...(token && player.id ? { army: { token, playerId: player.id } } : {}),
+      ...(frame && player.id
+        ? {
+            army: {
+              ...frame,
+              playerId: player.id,
+              ...(player.roster?.fieldedAt === undefined ? {} : { fieldedAt: player.roster.fieldedAt }),
+            },
+          }
+        : {}),
     },
   }
 }

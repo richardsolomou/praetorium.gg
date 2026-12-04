@@ -1,4 +1,4 @@
-import type { Roster } from '../core/battle'
+import { fieldedPicks, type Roster } from '../core/battle'
 import { catalogueEditionId } from '../core/catalogueEdition'
 import { frozenReminders, rosterSnapshot } from '../core/rosterSnapshot'
 import { rosterWithoutUnitNotes } from '../core/unitNotes'
@@ -10,7 +10,7 @@ import { requireCatalogue } from './requireCatalogue'
 import { unitBattleDetailsIn } from '../shared/unitBattleDetails'
 import { currentRosterIds } from '../core/retiredCatalogueIds'
 import type { LoadedCatalogue } from '../shared/catalogueIndex'
-import { frozenCombatIn } from '../shared/frozenCombat'
+import { FreezeRefused, frozenCombatIn } from '../shared/frozenCombat'
 import type { LoadedRules } from '../shared/rules'
 import { withVsDataSaves } from '../shared/vsDataSaves'
 import { servedVsDataUnits } from './servedVsData'
@@ -61,32 +61,47 @@ async function frozenRoster(saved: UsableRoster, settings: readonly AbilityRemin
     priced,
     details,
   )
-  // A sealed list is shown as sealed, so it takes its freeze only when a battle fields it (`fieldedSealedList`).
+  // A sealed list is shown as sealed, so it takes its freeze only when a battle fields it (`freezeFieldedRoster`).
   return options.sealing ? snapshot : withFrozenCombat(snapshot, catalogue, rules)
 }
 
 /**
  * A fielded list with what the simulator reads of its units frozen into it (`frozenCombatIn`), with VS Data's saves as the
- * simulator's read joins them, so its battle reads them as fielded once the catalogue moves on.
+ * simulator's read joins them, so its battle reads them as fielded once the catalogue moves on. It freezes the picks the
+ * fold plays (`fieldedPicks`). A list it can't freeze whole fields without one, which the battle read takes from the
+ * catalogue, and the failure is logged.
  */
 export async function withFrozenCombat<T extends Roster>(snapshot: T, catalogue: LoadedCatalogue, rules: LoadedRules | null): Promise<T> {
-  const built = snapshot.built
-  if (!built?.picks?.length) return snapshot
-  // The simulator's battle read falls back on the catalogue, so a list the freeze can't project still fields.
+  const { frozenCombat: _stale, ...list } = snapshot
+  const built = list.built
+  const picks = built && fieldedPicks(built)
+  if (!built || !picks?.length) return list as T
   try {
     const units = await servedVsDataUnits(built.catalogueId)
-    const roster = currentRosterIds({ catalogueId: built.catalogueId, detachmentIds: built.detachmentIds ?? [], picks: built.picks })
+    const roster = currentRosterIds({ catalogueId: built.catalogueId, detachmentIds: built.detachmentIds ?? [], picks })
     const frozenCombat = frozenCombatIn(
       catalogue,
       rules,
       { catalogueId: roster.catalogueId, detachmentIds: [...roster.detachmentIds], picks: roster.picks ?? [] },
       (combatant) => withVsDataSaves(combatant, units),
     )
-    return { ...snapshot, frozenCombat }
+    return { ...list, frozenCombat } as T
   } catch (error) {
-    console.error({ event: 'combat_freeze_failed', catalogueId: built.catalogueId, error })
-    return snapshot
+    console.error({
+      event: error instanceof FreezeRefused ? 'combat_freeze_refused' : 'combat_freeze_failed',
+      catalogueId: built.catalogueId,
+      error,
+    })
+    return list as T
   }
+}
+
+/** A fielded list with its freeze, loading the catalogue and rules its rules version reads: every battle a sealed list fields. */
+export async function freezeFieldedRoster(roster: Roster): Promise<Roster> {
+  const catalogueId = roster.built?.catalogueId
+  if (!catalogueId) return roster
+  const [catalogue, rules] = await Promise.all([app().catalogueFor(catalogueId), app().rulesFor(catalogueId)])
+  return catalogue ? withFrozenCombat(roster, catalogue, rules) : roster
 }
 
 /** Whether a list's catalogue ID names a rules version the snapshot no longer holds. */
@@ -109,7 +124,6 @@ export async function fieldedSealedList(roster: Roster, userId: string): Promise
     app().repository.abilityRemindersByUser(userId),
   ])
   if (!catalogue || !rules) return list
-  const fielded = await withFrozenCombat(list, catalogue, rules)
   const saved = {
     catalogueId,
     detachmentIds: built.detachmentIds ?? [],
@@ -119,7 +133,7 @@ export async function fieldedSealedList(roster: Roster, userId: string): Promise
     waivedRules: built.waivedRules ?? [],
   }
   const priced = calculateRosterPrice(savedRosterPriceInput(saved), catalogue, rules)
-  if (!priced || priced.units.map((unit) => unit.entryId).join() !== built.units.map((unit) => unit.entryId).join()) return fielded
+  if (!priced || priced.units.map((unit) => unit.entryId).join() !== built.units.map((unit) => unit.entryId).join()) return list
   const units = built.units.map((unit, index) => {
     const { modelLines: lines, wounds } = priced.units[index] ?? {}
     // Lines read off a sheet whose wounds the list was not sealed with would disagree with the wounds it froze.
@@ -129,7 +143,7 @@ export async function fieldedSealedList(roster: Roster, userId: string): Promise
       : { ...unit, modelLines: lines.map((line) => ({ ...line, wargear: line.wargear.map((piece) => ({ ...piece })) })) }
   })
   return {
-    ...fielded,
+    ...list,
     built: { ...built, units },
     ...(settings.length
       ? { reminders: frozenReminders(fieldingReminders(catalogue, rules, saved, priced.units, settings), priced.units) }

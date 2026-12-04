@@ -1,4 +1,5 @@
-import type { Command } from '../core/battle'
+import type { Command, Roster } from '../core/battle'
+import { withinBattleFreeze } from '../shared/frozenCombat'
 import type { z } from 'zod'
 import type { submitSchema } from '../contracts/schemas'
 import { app } from './app'
@@ -34,7 +35,7 @@ export async function submittedBattleCommand(
     const { snapshot } = await fieldedRoster(userId, token, submitted.rosterId, submitted.playerId)
     return {
       kind: 'attach-roster',
-      roster: snapshot,
+      roster: await withinBattle(token, snapshot, submitted.playerId ?? userId),
       prep: null,
       painted: true,
       ...(submitted.playerId ? { playerId: submitted.playerId } : {}),
@@ -42,9 +43,15 @@ export async function submittedBattleCommand(
   }
   if (submitted.kind === 'attach-roster' && submitted.roster.built) {
     if (!submitted.roster.id) throw new Response('choose a saved roster', { status: 400 })
-    return { ...submitted, roster: (await fieldedRoster(userId, token, submitted.roster.id, submitted.playerId)).snapshot }
+    const { snapshot } = await fieldedRoster(userId, token, submitted.roster.id, submitted.playerId)
+    return { ...submitted, roster: await withinBattle(token, snapshot, submitted.playerId ?? userId) }
   }
   return submitted
+}
+
+/** A fielded list as its battle's log may take it, beside what it holds of the other seats' frozen armies. */
+async function withinBattle<T extends Roster>(token: string, roster: T, playerId: string) {
+  return roster.frozenCombat ? withinBattleFreeze(roster, await app().service.frozenCombatBytesBeside(token, playerId)) : roster
 }
 
 /**

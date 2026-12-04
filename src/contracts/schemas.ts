@@ -452,8 +452,13 @@ export const picksSchema = z.array(rosterPickSchema).max(100)
 export const fielded = z.boolean().optional()
 /** When a battle took a fielded list, which dates one on a plain book ID to the rules version it was played on. */
 export const fieldedAt = z.number().int().nonnegative().optional()
-/** The battle and seat whose fielded army a simulator read is for, which the server answers from what the battle froze. */
-export const battleArmy = z.object({ token, playerId: id }).optional()
+/**
+ * The battle and seat whose fielded army a simulator read is for, which the server answers from what the battle froze:
+ * as the log stood at the frame the reader shows (`seq`), for the attachment it shows (`fieldedAt`).
+ */
+export const battleArmy = z
+  .object({ token, playerId: id, seq: z.int().min(0).optional(), fieldedAt: z.int().nonnegative().optional() })
+  .optional()
 export const fieldedOrCurrentIds = <T extends Parameters<typeof currentRosterIds>[0] & { fielded?: boolean; fieldedAt?: number }>(
   roster: T,
 ): T => (roster.fielded ? fieldedRosterIds(roster, roster.fieldedAt) : currentRosterIds(roster))

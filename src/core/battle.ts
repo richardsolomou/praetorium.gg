@@ -975,6 +975,13 @@ export type BattleState = {
 }
 
 /**
+ * The picks a fielded list plays with, as the fold and the freeze both read them: one fielded before choices started on
+ * their printed default keeps the cheapest of each it never made.
+ */
+export const fieldedPicks = (built: Pick<BuiltRoster, 'picks' | 'printedDefaults'>) =>
+  built.picks && !built.printedDefaults ? flooredPicks(built.picks) : built.picks
+
+/**
  * Folds the log into current state. Undo is itself a command, so history is only
  * ever appended to; a command it names is skipped by the fold rather than removed.
  */
@@ -1893,8 +1900,8 @@ function apply(state: BattleState, by: PlayerId, command: Command, seq: number, 
     case 'attach-roster': {
       if (state.status === 'setup') state.firstPlayerId = null
       const { built } = command.roster
-      // A list fielded before choices started on their printed default keeps the cheapest of each it never made.
-      const fieldedBuilt = built?.picks && !built.printedDefaults ? { ...built, picks: flooredPicks(built.picks) } : built
+      const picks = built && fieldedPicks(built)
+      const fieldedBuilt = built && picks ? { ...built, picks } : built
       player.roster = {
         ...command.roster,
         ...(fieldedBuilt ? { built: fieldedBuilt } : {}),

@@ -1,7 +1,8 @@
 import { expect, it } from 'vitest'
+import { standingAttachments } from '../core/attachedUnits'
 import { commandSchema } from '../core/commands'
 import { preferenceBook } from '../server/combatPreferences.fixtures'
-import { frozenCombatants, frozenCombatIn } from './frozenCombat'
+import { FreezeRefused, frozenCombatants, frozenCombatIn } from './frozenCombat'
 import { rosterCombatants } from './rosterCombatants'
 
 const roster = {
@@ -30,17 +31,30 @@ const combatRead = (combatant: Read | undefined) =>
     rules: member.rules.map((rule) => [rule.name, rule.reading ?? null]),
   }))
 
-it.each([{ inactivePicks: [] }, { inactivePicks: [1] }, { inactivePicks: [2] }, { inactivePicks: [1, 2] }])(
+// As a battle's simulator reads the army live: each attachment cut once either end is gone (`standingAttachments`).
+it.each([{ inactivePicks: [] }, { inactivePicks: [1] }, { inactivePicks: [2] }, { inactivePicks: [1, 2] }, { inactivePicks: [0] }])(
   'reads an attached group as fielded with picks $inactivePicks gone',
   ({ inactivePicks }: { inactivePicks: number[] }) => {
     const book = preferenceBook(true)
     const frozen = logged(frozenCombatIn(book, null, roster))
     const standing = [0, 1, 2].filter((index) => !inactivePicks.includes(index))
+    const picks = standingAttachments(roster.picks, (index) => !inactivePicks.includes(index))
     expect(frozenCombatants(frozen!, roster.picks, standing, inactivePicks)?.map(combatRead)).toEqual(
-      rosterCombatants(book, null, { ...roster, pickIndices: standing, inactivePicks }).map(combatRead),
+      rosterCombatants(book, null, { ...roster, picks, pickIndices: standing, inactivePicks }).map(combatRead),
     )
   },
 )
+
+it('fields the characters left once their bodyguard falls as units of their own', () => {
+  const frozen = logged(frozenCombatIn(preferenceBook(true), null, roster))
+  expect(frozenCombatants(frozen!, roster.picks, [1, 2], [0])?.map((combatant) => combatant.companions.length)).toEqual([0, 0])
+})
+
+it('freezes nothing of a list it can’t project whole', () => {
+  expect(() => frozenCombatIn(preferenceBook(true), null, { ...roster, picks: [...roster.picks, { entryId: 'missing' }] })).toThrow(
+    FreezeRefused,
+  )
+})
 
 it('keeps reading what it froze once the catalogue changes', () => {
   // The support character carries a Staff by default here, and plasma where the book no longer offers the choice.

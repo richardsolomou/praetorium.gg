@@ -18,7 +18,7 @@ export const combatantDatasheetQuery = (
   pickIndex: number,
   inactivePicks: readonly number[] = [],
   fielded: Fielded = false,
-  battle?: { token: string; playerId: string },
+  battle?: { token: string; playerId: string; seq?: number; fieldedAt?: number },
 ) =>
   queryOptions({
     queryKey: ['combatant-datasheet', catalogueId, entryId, detachmentIds, picks, pickIndex, inactivePicks, fielded, battle ?? null],

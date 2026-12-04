@@ -51,8 +51,11 @@ export type CombatRoster = {
     }[]
     /** A retired rules version's army names the faction its battle froze, which the catalogue no longer answers for. */
     faction?: ReturnType<typeof frozenFaction>
-    /** The battle and seat whose army this is, whose units the server answers as the battle froze them. */
-    army?: { token: string; playerId: string }
+    /**
+     * The battle and seat whose army this is, whose units the server answers as the battle froze them: as of the frame
+     * shown (`seq`), for the attachment it shows (`fieldedAt`).
+     */
+    army?: { token: string; playerId: string; seq?: number; fieldedAt?: number }
   }
 }
 
