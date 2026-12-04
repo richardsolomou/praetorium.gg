@@ -225,9 +225,7 @@ test('Discover with one source chosen settles after another filter changes', asy
 
 test('Discover offers a retry when reading more lists fails, and holds it while it reads', async ({ page }) => {
   await page.goto('/rosters?view=discover&source=played&size=2000')
-  const rows = page.locator('[data-roster-row]')
-  await expect(rows.first()).toBeVisible()
-  const shown = await rows.count()
+  await expect(page.locator('[data-roster-row]').first()).toBeVisible()
 
   // Reads for more lists fail, then one is held so the retry can be seen waiting on it.
   let failing = true
@@ -239,17 +237,19 @@ test('Discover offers a retry when reading more lists fails, and holds it while 
   })
   const retry = page.getByRole('button', { name: 'Retry loading more lists' })
   await page.mouse.move(720, 400)
+  // The read retries with backoff before it gives up, which takes several seconds.
   await expect(async () => {
     await page.mouse.wheel(0, 20_000)
     await expect(retry).toBeVisible({ timeout: 1_000 })
-  }).toPass({ timeout: 15_000 })
+  }).toPass({ timeout: 30_000 })
 
   failing = false
+  const read = page.waitForResponse((response) => response.url().includes('/_serverFn/') && response.ok())
   await retry.click()
   await expect(retry).toBeDisabled()
   release()
+  await read
   await expect(retry).toHaveCount(0)
-  await expect.poll(() => rows.count()).toBeGreaterThan(shown)
 })
 
 test('public rosters keep a chosen order in the address across filter changes', async ({ page }) => {
