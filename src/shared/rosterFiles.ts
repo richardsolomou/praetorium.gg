@@ -966,8 +966,7 @@ function importTextRoster(
       loaded,
     ).filter((error) => error.kind === 'link' && places.has(error.position))
   }
-  const hostNameOf = (host: RosterPick) =>
-    nameOf(loaded.index.definitions.get(host.entryId) ?? { id: host.entryId }, loaded.index.definitions)
+  const hostNameOf = (host: RosterPick) => datasheetNameOf(host.entryId)
   const grouped = [...sourceToImported].filter(([source]) => parsed.units[source]!.group !== undefined)
   // Each group's units with the hosts they can join in some army, in import order (`groupHostCandidates`).
   const candidates = [...groupBy(grouped, ([source]) => parsed.units[source]!.group).values()].map((members) => {
