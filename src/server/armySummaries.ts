@@ -1,3 +1,4 @@
+import { setImmediate as yieldToEventLoop } from 'node:timers/promises'
 import {
   ARMY_SUMMARIES_MAX,
   type ArmyListing,
@@ -8,6 +9,7 @@ import {
   servesListing,
   summaryRow,
 } from '../core/armySummaries'
+import { catalogueEditionId } from '../core/catalogueEdition'
 import { chunks } from '../core/collections'
 import { playedPriceable } from '../core/playedArmies'
 import { app } from './app'
@@ -38,24 +40,13 @@ export type ArmyPricing = { listing: ArmyListing; priceable: Priceable; whole: b
  */
 export type SummaryReading = { warm?: boolean }
 
-/**
- * Each list's summary, by position. A list on the current rules version or a preview is priced, since a points update or
- * the preview itself changes it in place; one on an earlier version reads the summary stored for the same pricing input,
- * so showing it never loads that version, and is priced and stored only when none is. Null only for a list a warm-up
- * leaves unpriced.
- */
-export async function armySummariesFor(
-  lists: readonly ArmyPricing[],
-  { warm = false }: SummaryReading = {},
-): Promise<(ArmySummary | null)[]> {
-  if (!lists.length) return []
+/** Each list's summary by position, and the rows to store for those priced or held with none stored for their input. */
+async function summarise(lists: readonly ArmyPricing[], { warm = false }: SummaryReading) {
   const summaries: (ArmySummary | undefined)[] = Array(lists.length)
   const settled = lists.flatMap(({ whole }, index) => (whole ? [index] : []))
-  const held = await heldRosterAssessments(settled.map((index) => lists[index]!.priceable))
-  for (const [at, index] of settled.entries()) if (held[at]) summaries[index] = summaryOf(held[at])
   const fingerprints = lists.map(({ priceable }) => pricingFingerprint(priceable))
   const earlier = onEarlierRulesVersion((await app().factionIndexFor())?.factions ?? [])
-  const unread = settled.filter((index) => !summaries[index] && earlier(lists[index]!.listing.catalogueId))
+  const unread = settled.filter((index) => earlier(lists[index]!.listing.catalogueId))
   for (const batch of chunks(unread, ARMY_SUMMARIES_MAX)) {
     const lookups = batch.map((index) => ({ key: lists[index]!.listing.id, userId: lists[index]!.listing.userId }))
     const stored = new Map((await app().repository.armySummaries(lookups)).map((row) => [row.key, row]))
@@ -64,6 +55,16 @@ export async function armySummariesFor(
       if (row && servesListing(row, fingerprints[index]!, earlier))
         summaries[index] = { points: row.points, problem: row.problem, fielded: row.fielded }
     }
+  }
+  // Read after storage, so a list priced while its version was current is stored once that version is earlier.
+  const open = settled.filter((index) => !summaries[index])
+  const held = await heldRosterAssessments(open.map((index) => lists[index]!.priceable))
+  const kept: number[] = []
+  for (const [at, index] of open.entries()) {
+    const assessment = held[at]
+    if (!assessment) continue
+    summaries[index] = summaryOf(assessment)
+    kept.push(index)
   }
   const waits = (index: number) => warm && app().loadsOnDemand(pricingCatalogueId(lists[index]!.priceable.catalogueId))
   const unpriced = (wanted: boolean) =>
@@ -77,18 +78,30 @@ export async function armySummariesFor(
   )
   for (const [at, index] of partial.entries()) summaries[index] = summaryOf(uncached[at]!)
   for (const [at, index] of priced.entries()) summaries[index] = summaryOf(assessed[at]!)
-  const rows = priced.flatMap((index) => {
+  const rows = [...kept, ...priced].flatMap((index) => {
     const { listing, priceable } = lists[index]!
     const row = summaryRow(listing, { catalogueId: priceable.catalogueId, fingerprint: fingerprints[index]! }, summaries[index]!, earlier)
     return row ? [row] : []
   })
+  return { summaries: Array.from(summaries, (summary) => summary ?? null), rows }
+}
+
+/**
+ * Each list's summary, by position. A list on the current rules version or a preview is priced, since a points update or
+ * the preview itself changes it in place; one on an earlier version reads the summary stored for the same pricing input,
+ * so showing it never loads that version, and is priced and stored only when none is. Null only for a list a warm-up
+ * leaves unpriced.
+ */
+export async function armySummariesFor(lists: readonly ArmyPricing[], reading: SummaryReading = {}): Promise<(ArmySummary | null)[]> {
+  if (!lists.length) return []
+  const { summaries, rows } = await summarise(lists, reading)
   // A read writing is a deliberate exception: the rows are derived on the server from stored lists, with nothing taken from
   // the request, rewriting one changes nothing, and the write checks in its own transaction that each list is still public.
   for (const batch of chunks(rows, ARMY_SUMMARIES_MAX))
     void app()
       .repository.storeArmySummaries(batch)
       .catch((error: unknown) => reportServerFailure({ event: 'army_summaries_store_failed', error }, 'warn'))
-  return Array.from(summaries, (summary) => summary ?? null)
+  return summaries
 }
 
 /**
@@ -129,11 +142,39 @@ export async function playedSummariesFor(armies: PlayedArmies, viewerId: string 
   return armies.map((army) => byArmy.get(army) ?? null)
 }
 
+/** Lists one pass of the job prices and stores at once. */
+const JOB_BATCH = 100
+
+/**
+ * Stores every missing summary of the lists `earlier` takes, one rules version at a time, so the job holds at most one
+ * cold build in the queue and never evicts a version it still has lists for.
+ */
+async function storeEarlierSummaries(earlier: (catalogueId: string) => boolean) {
+  const { rosterService, battleFeedService } = app().service
+  const reads = { rosters: rosterService, battles: battleFeedService, factions: () => app().battleFactionsFor() }
+  const byVersion = new Map<string, ArmyPricing[]>()
+  for await (const { armies } of earlierArmies(reads, earlier))
+    for (const army of armies) {
+      const version = catalogueEditionId(pricingCatalogueId(army.priceable.catalogueId)) ?? ''
+      const lists = byVersion.get(version) ?? []
+      lists.push({ ...army, whole: true })
+      byVersion.set(version, lists)
+    }
+  for (const lists of byVersion.values()) {
+    // A reader's request queues its cold build ahead of the next version's.
+    await yieldToEventLoop()
+    for (const batch of chunks(lists, JOB_BATCH)) {
+      const { rows } = await summarise(batch, {})
+      for (const part of chunks(rows, ARMY_SUMMARIES_MAX)) await app().repository.storeArmySummaries(part)
+    }
+  }
+}
+
 /**
  * A job that stores the summary of every public list and finished public battle's army on an earlier rules version, so
  * the first readers after a new version becomes the default find them stored rather than load the one it replaced. Only
- * lists with no stored summary for their pricing input are priced. A run on the faction index revision this job last
- * finished on reads nothing, and a run while one is going does nothing.
+ * lists with no stored summary for their pricing input are priced. A run on what this job last finished on reads
+ * nothing, and a run while one is going does nothing; a run whose write fails finishes nothing, so the next one retries.
  */
 export function earlierArmySummariesJob() {
   let running = false
@@ -143,12 +184,12 @@ export function earlierArmySummariesJob() {
     running = true
     try {
       const factionIndex = await app().factionIndexFor()
-      if (!factionIndex?.revision || factionIndex.revision === finishedOn) return
-      const { rosterService, battleFeedService } = app().service
-      const reads = { rosters: rosterService, battles: battleFeedService, factions: () => app().battleFactionsFor() }
-      for await (const { armies } of earlierArmies(reads, onEarlierRulesVersion(factionIndex.factions)))
-        await armySummariesFor(armies.map((army) => ({ ...army, whole: true })))
-      finishedOn = factionIndex.revision
+      if (!factionIndex?.revision) return
+      const on = factionIndex.revision
+      if (on === finishedOn) return
+      const earlier = onEarlierRulesVersion(factionIndex.factions)
+      if (factionIndex.factions.some(({ id }) => earlier(id))) await storeEarlierSummaries(earlier)
+      finishedOn = on
     } finally {
       running = false
     }

@@ -13,8 +13,8 @@ export type EarlierArmy = { listing: ArmyListing; priceable: Parameters<typeof c
 
 export type EarlierArmyReads = {
   rosters: Pick<RosterService, 'discoverRosters'>
-  battles: Pick<BattleFeedService, 'everyPlayedArmy' | 'playedArmyPicks'>
-  factions: () => Promise<Parameters<BattleFeedService['everyPlayedArmy']>[1]>
+  battles: Pick<BattleFeedService, 'playedArmyPages' | 'playedArmyPicks'>
+  factions: () => Promise<Parameters<BattleFeedService['playedArmyPages']>[0]>
 }
 
 /**
@@ -48,20 +48,19 @@ export async function* earlierArmies(
     before = page.nextCursor
   } while (before)
 
-  const played = await battles.everyPlayedArmy(null, await factions())
-  if (!played) throw new Error('There are more public battles than the Played counts read')
-  for (const batch of chunks(
-    played.filter((army) => earlier(army.copied.catalogueId)),
-    PICKS_BATCH,
-  )) {
-    const picked = await battles.playedArmyPicks(batch, null)
-    const armies: EarlierArmy[] = []
-    const changed: string[] = []
-    for (const [index, army] of batch.entries()) {
-      const fielded = picked[index]
-      if (fielded?.revision === army.revision) armies.push({ listing: playedListing(army), priceable: playedPriceable(army, fielded) })
-      else changed.push(army.copied.catalogueId)
+  for await (const { armies: played } of battles.playedArmyPages(await factions()))
+    for (const batch of chunks(
+      played.flatMap(({ army }) => (earlier(army.copied.catalogueId) ? [army] : [])),
+      PICKS_BATCH,
+    )) {
+      const picked = await battles.playedArmyPicks(batch, null)
+      const armies: EarlierArmy[] = []
+      const changed: string[] = []
+      for (const [index, army] of batch.entries()) {
+        const fielded = picked[index]
+        if (fielded?.revision === army.revision) armies.push({ listing: playedListing(army), priceable: playedPriceable(army, fielded) })
+        else changed.push(army.copied.catalogueId)
+      }
+      yield { armies, changed }
     }
-    yield { armies, changed }
-  }
 }

@@ -10,7 +10,7 @@ const reads = vi.hoisted(() => ({
   battleFactionsFor: vi.fn(),
   service: {
     rosterService: { discoverRosters: vi.fn() },
-    battleFeedService: { everyPlayedArmy: vi.fn(), playedArmyPicks: vi.fn() },
+    battleFeedService: { playedArmyPages: vi.fn(), playedArmyPicks: vi.fn() },
   },
 }))
 const prices = vi.hoisted(() => ({ heldRosterAssessments: vi.fn(), cachedRosterAssessmentsFor: vi.fn() }))
@@ -161,7 +161,7 @@ describe('the job storing earlier versions’ summaries', () => {
       rosters: [{ priceable: priceable(OLD), owner: { id: 'owner' } }],
       nextCursor: null,
     })
-    reads.service.battleFeedService.everyPlayedArmy.mockResolvedValue([])
+    reads.service.battleFeedService.playedArmyPages.mockImplementation(async function* () {})
   })
 
   it('prices nothing on a second run while the faction index revision is unchanged', async () => {
@@ -182,5 +182,18 @@ describe('the job storing earlier versions’ summaries', () => {
     await onRevision('r2')
     await run()
     expect(reads.repository.storeArmySummaries).toHaveBeenCalledWith([{ ...storedRow(OLD), ...priced }])
+  })
+
+  it('stores on the next run a list whose write failed, though its assessment is still held', async () => {
+    reads.repository.armySummaries.mockResolvedValue([])
+    reads.repository.storeArmySummaries.mockRejectedValueOnce(new Error('write failed'))
+    await onRevision('r1')
+    const run = earlierArmySummariesJob()
+    await run().catch(() => {})
+    prices.heldRosterAssessments.mockImplementation(async (lists: Parameters<typeof rosterAssessment>[0][]) =>
+      lists.map((list) => rosterAssessment(list, { points: priced.points, detachmentError: null, errors: [], units: [] })),
+    )
+    await run()
+    expect(stores()).toBe(2)
   })
 })
