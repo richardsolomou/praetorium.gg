@@ -20,6 +20,12 @@ const row = {
 } as Parameters<typeof rosterFromRow>[0]
 
 describe('rosterFromRow', () => {
+  it('reads a stored roster’s IDs as stored, so a retired one is not read as its replacement', () => {
+    // A Marine codex datasheet ID retired-ids.json replaces: links and battles still read it as its replacement.
+    const retired = { entryId: 'profile-unit-4eef-e313-1eea-94a6-d358-df4a-1c2f-4bff' }
+    expect(rosterFromRow({ ...row, printedDefaults: true, picks: JSON.stringify([retired]) }).picks).toEqual([retired])
+  })
+
   it('retains the saved codex and allied selections when reloading a list', () => {
     expect(
       rosterFromRow({ ...row, catalogueId: 'codex~catalogue', picks: '[{"entryId":"guard","catalogueId":"codex~allies","models":5}]' }),

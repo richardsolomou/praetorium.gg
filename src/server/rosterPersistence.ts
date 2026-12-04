@@ -1,7 +1,6 @@
 import { FORMAT_RULE_IDS, OPTIONAL_RULE_IDS, type FormatRuleId, type OptionalRuleId } from '../core/battle'
 import { picksSchema, savedPrepSchema } from '../contracts/schemas'
 import type { ProductOperator } from './productOperator'
-import { currentRosterIds } from '../core/retiredCatalogueIds'
 import { flooredPicks } from '../core/printedDefaults'
 import { withoutUnitNotes } from '../core/unitNotes'
 import { detachmentIds } from '../core/savedRoster'
@@ -38,9 +37,14 @@ export function rosterRow<R extends RosterColumns>(roster: R) {
   }
 }
 
+/**
+ * A stored roster as its owner and readers see it. Its IDs read as stored: every stored roster holds current ones since
+ * the P25 rewrite (`scripts/rewriteRosterIds.ts`), and only links, exchange codes, battles, sealed entries and loadouts
+ * still read old IDs through the maps (`currentRosterIds`).
+ */
 export function rosterFromRow(row: NonNullable<Awaited<ReturnType<ProductOperator['roster']>>>, includePrep = false) {
   const prep = includePrep && row.prep ? savedPrepSchema.parse(JSON.parse(row.prep)) : null
-  return currentRosterIds({
+  return {
     id: row.id,
     name: row.name,
     automaticName: row.automaticName,
@@ -68,7 +72,7 @@ export function rosterFromRow(row: NonNullable<Awaited<ReturnType<ProductOperato
     archived: row.archived,
     visibility: row.visibility,
     source: row.source,
-  })
+  }
 }
 
 /**

@@ -39,17 +39,16 @@ it('preserves current metadata and ordered detachments on repeated upgrades', ()
   expect(migrateStoredRoster(migrated)).toEqual({ ...migrated, automaticName: false, locked: true, detachmentId: '["first","second"]' })
 })
 
-it('moves a stored roster on a folded rules version, and its allied picks, to the current rules once', () => {
+it('keeps a stored roster’s IDs as stored, a folded rules version’s included, since the P25 rewrite left none to move', () => {
   const folded = {
     ...row,
     catalogueId: 'marine-main~470a-6daa-9014-12df',
     picks: '[{"entryId":"captain","catalogueId":"marine-main~e0af-67df-9d63-8fb7"}]',
   }
   const migrated = migrateStoredRoster(folded)
-  expect({ catalogueId: migrated.catalogueId, picks: migrated.picks, again: migrateStoredRoster(migrated) }).toEqual({
-    catalogueId: '470a-6daa-9014-12df',
-    picks: '[{"entryId":"captain","catalogueId":"e0af-67df-9d63-8fb7","floor":true}]',
-    again: migrated,
+  expect({ catalogueId: migrated.catalogueId, picks: migrated.picks }).toEqual({
+    catalogueId: 'marine-main~470a-6daa-9014-12df',
+    picks: '[{"entryId":"captain","catalogueId":"marine-main~e0af-67df-9d63-8fb7","floor":true}]',
   })
 })
 

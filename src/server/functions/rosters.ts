@@ -28,7 +28,7 @@ import { discoverCountsSchema } from '../../core/discoverCounts'
 import { saveOwnedRoster } from '../saveOwnedRoster'
 import { rosterActions } from '../rosterActions'
 import { copiedArmy } from '../../core/rosterCopies'
-import { currentCatalogueFamilyId, currentEntryId, currentRosterIds } from '../../core/retiredCatalogueIds'
+import { currentCatalogueFamilyId, currentEntryId } from '../../core/retiredCatalogueIds'
 import { byId, groupBy, chunks } from '../../core/collections'
 import type { RosterPick } from '../../core/roster'
 import { wishlistSuggestions as suggestFromRosters } from '../../core/wishlistSuggestions'
@@ -222,7 +222,8 @@ export const rosterDiscoveryCounts = createServerFn({ method: 'GET' })
       const groups = await instance.service.rosterService.discoveryGroups(view, viewerId)
       return discoveryCounts(
         groups.map((group) => ({
-          ...currentRosterIds({ catalogueId: group.catalogueId, detachmentIds: detachmentIds(group.detachmentId) }),
+          catalogueId: group.catalogueId,
+          detachmentIds: detachmentIds(group.detachmentId),
           limit: group.limit,
           disposition: group.disposition,
           ownerId: group.ownerId ?? undefined,
