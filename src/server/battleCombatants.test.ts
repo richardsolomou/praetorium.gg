@@ -62,7 +62,7 @@ it.each([true, false])(
     const several = rosterCombatantsSchema.parse({ ...roster, ...frozenBook, picks, pickIndices: [2], battle })
     const one = datasheetSchema.parse({ ...roster, ...frozenBook, picks, entryId: 'support', pickIndex: 2, battle })
     const single = await frozenBattleCombatants('alice', { ...one, pickIndices: [2] })
-    expect({ several: weapons(await battleCombatants('alice', several)), one: single && weapons(single) }).toEqual({
+    expect({ several: weapons(await battleCombatants('alice', several)), one: single && single !== 'pending' && weapons(single) }).toEqual({
       several: [['Staff']],
       one: [['Staff']],
     })

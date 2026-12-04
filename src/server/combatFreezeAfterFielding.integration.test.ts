@@ -79,7 +79,13 @@ describe.skipIf(!process.env.DATABASE_URL)('an army fielded past fielding’s li
     const token = randomUUID()
     await operator.createBattle({ id: randomUUID(), token, userId: ALICE, opponentIds: [BOB], now: Date.now() })
     const command = builtRoster('Big army', ['Squad']) as Extract<Command, { kind: 'attach-roster' }>
-    const built = { ...command.roster.built!, revision: fieldedBook.index.revision, detachmentIds: [], picks, printedDefaults: true }
+    const built = {
+      ...command.roster.built!,
+      revision: fieldedBook.index.revision,
+      detachmentIds: [],
+      picks,
+      printedDefaults: true as const,
+    }
     expect((await service.submit(token, ALICE, 0, { ...command, roster: { ...command.roster, built } })).result.outcome).toBe('appended')
 
     const pickIndices = picks.map((_, index) => index)
