@@ -88,21 +88,27 @@ it('counts each model a line names, with the loadout’s wargear kinds under the
   ])
 })
 
-it('finds models told apart by their wargear on their own lines before matching by name', () => {
-  const sniper = 'Kill Team Infiltrator with Bolt Sniper Rifle, Bolt Pistol and Ceramite Fists'
-  const carbine = 'Kill Team Infiltrator with Deathwatch Marksman Bolt Carbine, Bolt Pistol and Ceramite Fists'
+it('finds models told apart by their wargear on their own line before a line naming the model alone', () => {
+  const infiltrator = (wargear: string) => `Kill Team Infiltrator with ${wargear}`
+  const sniper = infiltrator('Bolt Sniper Rifle, Bolt Pistol and Ceramite Fists')
   const bases = [
     {
       size: {
         byModel: [
-          { models: [carbine], size: { diameter: 32 } },
+          { models: ['Kill Team Infiltrator'], size: { diameter: 32 } },
           { models: [sniper], size: { diameter: 40 } },
         ],
       },
     },
   ]
+  const models = [
+    kind(sniper, 2),
+    kind(infiltrator('Deathwatch Marksman Bolt Carbine, Bolt Pistol and Ceramite Fists'), 4),
+    kind(infiltrator('Deathwatch Occulus Bolt Carbine, Bolt Pistol and Paired Combat Blades'), 2),
+    kind(infiltrator('Special-issue Bolt Pistol and Combat Knife'), 2),
+  ]
 
-  expect(read({ bases }, [kind(sniper, 2), kind(carbine, 8)], 10)).toEqual([
+  expect(read({ bases }, models, 10)).toEqual([
     [8, '32mm', 'Kill Team Infiltrator ×8'],
     [2, '40mm', 'Kill Team Infiltrator ×2'],
   ])
@@ -136,15 +142,19 @@ it('counts a unit with nothing to choose from the models its size fields', () =>
   ])
 })
 
-it('shows no counts where a model stands on no line', () => {
+it('shows every size without counts where a model stands on no line', () => {
   const bases = [
     { models: ['Jakhal'], size: { diameter: 28.5 } },
     { models: ['Dishonoured'], size: { diameter: 40 } },
+    { models: ['Lord'], size: { diameter: 50 } },
+    { models: ['Beast'], size: { length: 75, width: 42 } },
   ]
 
   expect(read({ bases }, [kind('Jakhal', 8), kind('Jakhal Pack Leader', 1), kind('Dishonoured', 1)], 10)).toEqual([
     [null, '28.5mm', 'Jakhal ×8'],
     [null, '40mm', 'Dishonoured'],
+    [null, '50mm', 'Lord'],
+    [null, '75×42mm oval', 'Beast'],
   ])
 })
 

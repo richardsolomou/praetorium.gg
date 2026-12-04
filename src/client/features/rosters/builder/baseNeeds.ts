@@ -20,9 +20,10 @@ const plains = (size: VsDataSingleBase): PlainBase[] => (typeof size === 'object
 const key = (name: string) => name.toLowerCase().replace(/s$/, '')
 /** A model's name without the wargear a loadout or the base data tells it apart by. */
 const withoutWargear = (name: string) => name.split(/ (?:w\/|with) /i)[0]!
-/** The model a base names, or that model with some wargear, as "Jakhal w/ mauler chainblade" is a Jakhal. */
-const sameModel = (named: string, kind: string) =>
-  key(named) === key(kind) || new RegExp(`^${escapeRegExp(named)}s? (w/|with) `, 'i').test(kind)
+/** The model a base names, by its full name. */
+const sameName = (named: string, kind: string) => key(named) === key(kind)
+/** That model with some wargear, as "Jakhal w/ mauler chainblade" is a Jakhal. */
+const armedAs = (named: string, kind: string) => new RegExp(`^${escapeRegExp(named)}s? (w/|with) `, 'i').test(kind)
 /** The same model by name alone, once no line names the kind with its wargear. */
 const sameHead = (named: string, kind: string) => key(withoutWargear(named)) === key(withoutWargear(kind))
 const sum = (counts: readonly (number | null)[]) =>
@@ -105,9 +106,10 @@ export function baseNeeds(vsUnit: VsUnit | null | undefined, unit: CountedUnit |
   bases.forEach((base) => flatten(base.size!, base.models ?? null))
 
   // Each kind stands on the first line that names it: by its full name first, so a kill team's veterans told apart by
-  // their wargear find their own lines, then by the model's name alone.
+  // their wargear find their own lines before a line naming the model alone takes them, then as that model with some
+  // wargear, then by the model's name alone.
   const left = new Set(kinds)
-  for (const same of [sameModel, sameHead])
+  for (const same of [sameName, armedAs, sameHead])
     for (const line of lines)
       for (const kind of left)
         if (line.names?.some((name) => same(name, kind.name))) {
@@ -121,8 +123,9 @@ export function baseNeeds(vsUnit: VsUnit | null | undefined, unit: CountedUnit |
   const placed = !left.size || rest.length === 1
 
   const needs: BaseNeed[] = lines.flatMap((line) => {
-    const count = line.kinds.length ? sum(line.kinds.map((kind) => kind.count)) : 0
-    const who = line.names && line.kinds.length ? counted(line.kinds) || line.names.join(', ') : null
+    // A line no model stands on is a model the unit leaves out, unless some model went unplaced and may be that one.
+    const count = line.kinds.length ? sum(line.kinds.map((kind) => kind.count)) : placed ? 0 : null
+    const who = line.names ? (line.kinds.length && counted(line.kinds)) || line.names.join(', ') : null
     const size = line.size
     if (!(typeof size === 'object' && 'withWargear' in size)) return [{ count, sizes: plains(size as VsDataSingleBase), who }]
     const held = size.withWargear.map((part) => ({
