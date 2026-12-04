@@ -324,11 +324,7 @@ export function RosterLibraryPage({
   const archivedCount = archivedPage.key === pageKey ? archivedPage.count : ROSTER_LIBRARY_BATCH_SIZE
   // Grouped only while open: under All the archive holds every folder's lists.
   const archivedGrouped = archivedOpen ? variantGroups(archived) : []
-  // A selected list stays on screen past the batch, with its variant set, so a batch action never reaches a hidden row.
-  let groupStart = 0
-  const headOf = archivedGrouped.map(({ variant }, index) => (groupStart = variant ? groupStart : index))
-  const selectedHeads = new Set(archivedGrouped.flatMap(({ roster }, index) => (selectedIds.has(roster.id) ? [headOf[index]] : [])))
-  const archivedVisible = archivedGrouped.filter((_, index) => index < archivedCount || selectedHeads.has(headOf[index]))
+  const archivedVisible = archivedGrouped.slice(0, archivedCount)
   const cards = variantCards([...visible, ...archivedVisible])
   const groups = cards.filter(({ head }) => head.index < visible.length)
   const archivedGroups = cards.filter(({ head }) => head.index >= visible.length)
@@ -408,9 +404,11 @@ export function RosterLibraryPage({
   const [grading, setGrading] = useState<string | null>(null)
   const [session, setEditing] = useWorkspaceState<EditingSession>(WORKSPACE_PATH, SETUP_STATE)
   const editing = saved.find((roster) => roster.id === session?.rosterId) ?? null
-  // Only a signed-in player's own rosters can be changed together; rosters a filter hides stay out of the action.
+  // Only a signed-in player's own rosters can be changed together. A batch action reaches only the ticked rosters on screen:
+  // one a filter, a folder, a folded group or the next batch hides stays ticked and joins again when shown.
   const [selecting, setSelecting] = useState(false)
-  const selected = shown.filter((roster) => selectedIds.has(roster.id))
+  const onScreen = new Set([...visible, ...archivedVisible].map(({ roster }) => roster.id))
+  const selected = shown.filter((roster) => selectedIds.has(roster.id) && onScreen.has(roster.id))
   const stopSelecting = () => {
     setSelecting(false)
     setSelectedIds(new Set())
