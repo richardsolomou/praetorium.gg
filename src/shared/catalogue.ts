@@ -1243,7 +1243,8 @@ function rosterCarriersIn(loaded: LoadedCatalogue, catalogueId: string, entryId:
   const vs = selection && context.unitSelections?.find((unit) => unit.selectionIndex === context.unitSelectionIndex)?.vs
   const choices = vs?.unit.options ?? {}
   const takes = Object.values(choices).some((option) => Object.values(option).some((count) => count > 0))
-  const unfollowed = takes && !vsShellSpreads(vsShellIn(loaded, entryId), choices)
+  // A pick read in an earlier rules version was built from that release, which the current options map says nothing about.
+  const unfollowed = takes && (vs?.rulesVersion !== undefined || !vsShellSpreads(vsShellIn(loaded, entryId), choices))
   return { catalogue, carriers: vs && unfollowed ? vsFiredCarriers(loaded, catalogueId, entryId, vs, catalogue) : undefined }
 }
 
