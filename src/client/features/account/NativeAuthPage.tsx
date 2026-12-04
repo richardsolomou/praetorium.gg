@@ -78,7 +78,7 @@ export function NativeAuthPage({ search }: { search: NativeAuthSearch }) {
     }
 
     const begin = async () => {
-      // A shell that links a provider also sends its session here, which this browser has no use for.
+      // A shell that links a provider also sends a placeholder here, or an older web bundle's one-time session; neither is used.
       window.history.replaceState(null, '', `${window.location.pathname}${window.location.search}`)
       const url = await startNativeAuth({ action, bridge, challenge, provider, next, requestSignUp: search.requestSignUp })
       if (!url) throw new Error('the provider could not be reached')
