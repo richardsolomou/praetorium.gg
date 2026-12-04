@@ -1244,3 +1244,31 @@ export function textFactsOfVsData(blocks: Readonly<Record<string, unknown>>): Te
     combat: combat ? combatOf(combat) : unreadCombat ? UNREAD : null,
   }
 }
+
+/**
+ * The fact kinds whose effect is wholly outside a fight: arriving from reserves, building or joining the army, and moving
+ * outside a fight. `references` and `reminder` state no effect, so they place a rule neither in nor out of one.
+ */
+const OUTSIDE_COMBAT = new Set<keyof TextFacts>([
+  'reserveSelectors',
+  'reserveExemption',
+  'unitGeneration',
+  'attachment',
+  'substitutes',
+  'movementTools',
+  'keywordRemovals',
+])
+const NO_EFFECT = new Set<keyof TextFacts>(['references', 'reminder'])
+
+/**
+ * Whether a VS Data record's own facts place its rule wholly outside combat, so the simulator leaves it out rather than
+ * list it as not calculated. A record stating no combat block is no proof the rule takes no part (`heldRecordCombat`),
+ * but one VS Data marks as taking none (`combat: null`), or whose every effect is of a kind no fight reads, is. Any other
+ * fact, and any kind this set does not know, keeps the rule listed as not calculated.
+ */
+export function actsOutsideCombat(facts: TextFacts): boolean {
+  if (facts.combat === null) return true
+  if (facts.combat) return false
+  const kinds = (Object.keys(facts) as (keyof TextFacts)[]).filter((kind) => facts[kind] !== undefined && !NO_EFFECT.has(kind))
+  return kinds.length > 0 && kinds.every((kind) => OUTSIDE_COMBAT.has(kind))
+}

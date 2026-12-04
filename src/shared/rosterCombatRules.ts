@@ -8,6 +8,7 @@ import { readText, type TextFacts, type TextFactsByKey } from '../core/textFacts
 import { recoveryIn, type CombatRecovery } from '../core/combatRecovery'
 import { heldRecordCombat } from './vsDataEffects'
 import { vsHeldRuleFactsOf, vsRecordFactsOf } from './vsDataLegality'
+import { actsOutsideCombat } from './vsDataEffects'
 import { titleCaseAbility } from './catalogueAbilityGrants'
 import { abilityGrantsIn, allowancesIn, combatFactsIn, offeredOptionsOf } from './textFacts'
 import { recordedCombatText } from '../core/combatReading'
@@ -714,13 +715,21 @@ function rosterCombatRules(
     })
     // A book's army rules, its Detachments' rules and their Stratagems are VS Data's records (`detachmentRecords`), each
     // read by its record's combat facts; a rule they record none for is listed as not calculated.
-    for (const rule of vsArmyRules(loaded, data.catalogueId))
-      add(
-        { id: `army:${rule.id}`, name: rule.name, source: 'Army rule', description: '', scope: 'unit', vsDataId: rule.id },
-        { origin: 'army' },
-        undefined,
-        vsRecordFactsOf(loaded, `ability:${rule.id}`) ?? {},
-      )
+    // A record whose own facts place it wholly outside a fight is left out, as main's cards were (`actsOutsideCombat`).
+    const recorded = (id: string) => {
+      const facts = vsRecordFactsOf(loaded, `ability:${id}`)
+      return facts && actsOutsideCombat(facts) ? null : (facts ?? {})
+    }
+    for (const rule of vsArmyRules(loaded, data.catalogueId)) {
+      const facts = recorded(rule.id)
+      if (facts)
+        add(
+          { id: `army:${rule.id}`, name: rule.name, source: 'Army rule', description: '', scope: 'unit', vsDataId: rule.id },
+          { origin: 'army' },
+          undefined,
+          facts,
+        )
+    }
     const written = options.flatMap((option) => vsDetachmentStratagems(loaded, rules, option.id))
     for (const stratagem of [...written, ...core]) {
       if (!stratagem.description) continue
@@ -746,21 +755,24 @@ function rosterCombatRules(
     for (const option of options) {
       // The catalogue projects a detachment rule's always-on part under the detachment's name, or under the enhancement that brings a model into it.
       const appliedAs = [option.name, ...detachmentEnhancementNames(loaded, option.name)]
-      for (const rule of vsDetachmentRecord(loaded, rules, option.id)?.rules ?? [])
-        add(
-          {
-            id: `detachment:${option.id}:${rule.name}`,
-            name: rule.name,
-            source: option.name,
-            description: '',
-            scope: 'detachment',
-            appliedAs,
-            vsDataId: rule.id,
-          },
-          { origin: 'listed' },
-          undefined,
-          vsRecordFactsOf(loaded, `ability:${rule.id}`) ?? {},
-        )
+      for (const rule of vsDetachmentRecord(loaded, rules, option.id)?.rules ?? []) {
+        const facts = recorded(rule.id)
+        if (facts)
+          add(
+            {
+              id: `detachment:${option.id}:${rule.name}`,
+              name: rule.name,
+              source: option.name,
+              description: '',
+              scope: 'detachment',
+              appliedAs,
+              vsDataId: rule.id,
+            },
+            { origin: 'listed' },
+            undefined,
+            facts,
+          )
+      }
     }
   }
   return [...byId(candidates).values()]
