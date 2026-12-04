@@ -25,33 +25,46 @@ export function workSlots(running: number) {
   return { acquire, release }
 }
 
-type TimedWork = { running: number; longestMs: number; shortestMs: number; answerMs: number }
+type DeadlineWork = { running: number; queued: number; longestMs: number; shortestMs: number }
 
 /**
- * Lets `running` time-limited pieces of work run at once and queues the rest in arrival order. `acquire` resolves to the
- * milliseconds the work may run, shared out among the waiting work so each is answered within `answerMs` of arriving,
- * or to null when even `shortestMs` each would not fit; a burst of agent calls is answered instead of refused at a count.
+ * Lets `running` time-limited pieces of work run at once and queues up to `queued` more in arrival order, each until its
+ * caller's deadline. `acquire` resolves to the whole milliseconds the work may run, the time left before the deadline
+ * and at most `longestMs`, or to null when the queue is full or less than `shortestMs` would be left. A waiter's own
+ * timer turns it away, so a slot released late never makes a caller answer past its deadline.
  */
-export function timedWorkSlots({ running, longestMs, shortestMs, answerMs }: TimedWork) {
-  const capacity = running * Math.floor((answerMs - longestMs) / shortestMs)
+export function deadlineWorkSlots({ running, queued, longestMs, shortestMs }: DeadlineWork) {
   let active = 0
-  const waiting: { due: number; start: (ms: number) => void }[] = []
+  const waiting = new Set<{ deadline: number; start: (ms: number | null) => void }>()
   // Whole milliseconds, as an abort timeout refuses a fraction and the work would then never release its slot.
-  const share = (due: number) =>
-    Math.floor(Math.min(longestMs, Math.max(shortestMs, (due - Date.now()) / (1 + Math.floor(waiting.length / running)))))
-  const acquire = async (): Promise<number | null> => {
-    if (active < running && !waiting.length) {
+  const timeLeft = (deadline: number) => Math.floor(Math.min(longestMs, deadline - Date.now()))
+  const acquire = async (deadline: number): Promise<number | null> => {
+    if (timeLeft(deadline) < shortestMs) return null
+    if (active < running && !waiting.size) {
       active++
-      return longestMs
+      return timeLeft(deadline)
     }
-    if (waiting.length >= capacity) return null
-    const due = Date.now() + answerMs
-    return new Promise((start) => waiting.push({ due, start }))
+    if (waiting.size >= queued) return null
+    return new Promise((resolve) => {
+      const waiter = {
+        deadline,
+        start: (ms: number | null) => {
+          clearTimeout(expiry)
+          waiting.delete(waiter)
+          resolve(ms)
+        },
+      }
+      const expiry = setTimeout(() => waiter.start(null), deadline - shortestMs - Date.now())
+      waiting.add(waiter)
+    })
   }
   const release = () => {
-    const next = waiting.shift()
-    if (next) next.start(share(next.due))
-    else active--
+    for (const waiter of waiting) {
+      const ms = timeLeft(waiter.deadline)
+      if (ms >= shortestMs) return waiter.start(ms)
+      waiter.start(null)
+    }
+    active--
   }
   return { acquire, release }
 }

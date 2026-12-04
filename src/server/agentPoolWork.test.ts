@@ -1,5 +1,5 @@
 import { expect, it, vi } from 'vitest'
-import { agentPoolWork, timedWorkSlots } from './agentPoolWork'
+import { agentPoolWork, deadlineWorkSlots } from './agentPoolWork'
 
 it('queues roster-wide runs behind the two running, even after one failed, and turns away the one past the queue', async () => {
   let release!: () => void
@@ -12,17 +12,24 @@ it('queues roster-wide runs behind the two running, even after one failed, and t
   expect([...(await Promise.all(runs)), refused]).toEqual(['first', 'second', 'third', 'fourth', 'fifth', 'sixth', null])
 })
 
-/** Sends `length` searches at once, each using all the time it is given as a large unit's search does. */
-async function searchBurst(length: number) {
+/**
+ * Sends `length` searches at once, each due 25 seconds later. A search runs for `runMs` or all the time it is given, as a
+ * large unit's does, and holds its slot `exitMs` longer while its worker exits.
+ */
+async function searchBurst(length: number, { runMs = Infinity, exitMs = 0 } = {}) {
   vi.useFakeTimers({ now: 0 })
   try {
-    const slots = timedWorkSlots({ running: 2, longestMs: 20_000, shortestMs: 5_000, answerMs: 60_000 })
+    const slots = deadlineWorkSlots({ running: 2, queued: 16, longestMs: 20_000, shortestMs: 5_000 })
     const search = async () => {
-      const ms = await slots.acquire()
-      if (ms === null) return null
-      await new Promise((resolve) => setTimeout(resolve, ms))
+      const ms = await slots.acquire(25_000)
+      if (ms === null) return { refusedAt: Date.now() }
+      // The search's own abort timeout, which refuses a delay that is not whole milliseconds.
+      AbortSignal.timeout(ms)
+      await new Promise((resolve) => setTimeout(resolve, Math.min(ms, runMs)))
+      const endedAt = Date.now()
+      await new Promise((resolve) => setTimeout(resolve, exitMs))
       slots.release()
-      return { ms, answeredAt: Date.now() }
+      return { ms, endedAt }
     }
     const burst = Array.from({ length }, search)
     await vi.runAllTimersAsync()
@@ -32,14 +39,16 @@ async function searchBurst(length: number) {
   }
 }
 
-it('answers a burst of loadout searches within the minute by sharing the time left, and turns away only past what fits', async () => {
-  const answered = await searchBurst(19)
-  expect(answered.pop()).toBeNull()
-  expect(answered.slice(0, 2).map((answer) => answer?.ms)).toEqual([20_000, 20_000])
-  expect(answered.every((answer) => answer && answer.ms >= 5_000 && answer.answeredAt <= 60_000)).toBe(true)
+it('answers up to 18 quick loadout searches sent at once in turn, and turns away the one past the queue at once', async () => {
+  const answers = await searchBurst(19, { runMs: 700 })
+  expect(answers.pop()).toEqual({ refusedAt: 0 })
+  expect(answers.every((answer) => 'endedAt' in answer && answer.endedAt <= 25_000)).toBe(true)
 })
 
-it('gives each search whole milliseconds, which an abort timeout requires, when the time left does not divide evenly', async () => {
-  const answered = await searchBurst(9)
-  expect(answered.map((answer) => answer && Number.isInteger(answer.ms) && answer.answeredAt <= 60_000)).toEqual(Array(9).fill(true))
+it('ends every search by its deadline, and turns away in time those that cannot start, even when slots free late', async () => {
+  const answers = await searchBurst(9, { runMs: 12_000, exitMs: 50 })
+  const ran = answers.filter((answer) => 'endedAt' in answer)
+  expect(ran.map((answer) => answer.ms)).toEqual([20_000, 20_000, 12_950, 12_950])
+  expect(ran.every((answer) => answer.endedAt <= 25_000)).toBe(true)
+  expect(answers.filter((answer) => 'refusedAt' in answer)).toEqual(Array.from({ length: 5 }, () => ({ refusedAt: 20_000 })))
 })
