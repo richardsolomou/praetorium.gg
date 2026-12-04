@@ -55,7 +55,8 @@ export function SignInPage({ error, next, reset, join }: { error?: string; next?
       unit_count: listUnitCount(guest!.draft.picks),
     })
   }, [savingRoster, guest, join])
-  const [joining, setJoining] = useState(Boolean(join))
+  // An account already holds this email, so its way back in starts from the sign-in form, where Forgot password? is.
+  const [joining, setJoining] = useState(Boolean(join) && classifyAuthCallbackFailure(error) !== 'account_not_linked')
   const [twoFactorPending, setTwoFactorPending] = useState(false)
   const [resetSent, setResetSent] = useState(false)
   const [resetNeedsEmail, setResetNeedsEmail] = useState(false)
@@ -253,6 +254,7 @@ export function SignInPage({ error, next, reset, join }: { error?: string; next?
                       key={provider}
                       variant="outline"
                       className="h-11 w-full text-base"
+                      disabled={submit.busy}
                       onClick={async () => {
                         keepRoster()
                         posthog.capture('account_authentication_started', {
