@@ -73,6 +73,9 @@ describe('recovery between turns', () => {
     // The Warriors and the Technomancer are destroyed, and the Overlord has lost 2 wounds.
     const after = (source: string) => recoverBetweenTurns(led, lostExactly(11, 14), [repair(source)]).meanWounds
     expect([after('Technomancer'), after('Overlord')]).toEqual([3, 5])
+    // A Technomancer still behind a damaged bodyguard repairs it.
+    const wraiths = target(group(3, 3, { unit: 'Wraiths' }), group(1, 4, { character: true, unit: 'Technomancer' }))
+    expect(recoverBetweenTurns(wraiths, lostExactly(4, 13), [repair('Technomancer')]).meanWounds).toBe(10)
     // A unit of one member names none of its groups, so its own rule holds.
     expect(recoverBetweenTurns(target(group(1, 5)), lostExactly(2, 5), [repair('Technomancer')]).meanWounds).toBe(5)
   })
