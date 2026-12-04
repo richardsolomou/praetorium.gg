@@ -400,7 +400,6 @@ const ROOTS: Record<Source, string[]> = {
     'src/server/definitionTexts.ts',
     'src/core/retiredCatalogueIds.ts',
     'src/core/editionMigrations.ts',
-    'src/core/retainedRosterRules.ts',
     ...CANONICAL,
     ...PIPELINE,
   ],

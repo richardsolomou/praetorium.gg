@@ -12,7 +12,9 @@ const row = {
   updatedAt: 2n,
 }
 
-it('upgrades stored roster fields without changing selections, nicknames, private notes or timestamps', () => {
+it('upgrades stored roster fields without changing selections, nicknames, private notes, preparation or timestamps', () => {
+  // A stored row keeps a field only a device's retired documents carry (`shareNotes`): no stored row holds one now, and
+  // the device still drops them (`migrateSavedRoster`).
   expect(migrateStoredRoster(row)).toEqual({
     ...row,
     automaticName: true,
@@ -20,7 +22,6 @@ it('upgrades stored roster fields without changing selections, nicknames, privat
     detachmentId: '["awakened-dynasty"]',
     printedDefaults: true,
     picks: '[{"entryId":"overlord","nickname":"Leader","note":"Hold home","choices":{"weapon":"staff"},"floor":true}]',
-    prep: '{"stratagems":[],"secondaries":[],"remindersEnabled":false}',
   })
 })
 
