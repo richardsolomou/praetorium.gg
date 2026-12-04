@@ -1,3 +1,4 @@
+import type { DetachmentRulesDetail } from '../contracts/factions'
 import type { Stratagem } from '../core/battle'
 import { currentStratagemId } from '../core/legacyStratagemIds'
 import type { LoadedCatalogue } from './catalogueIndex'
@@ -95,4 +96,31 @@ function typedStratagems(rules: Pick<LoadedRules, 'byDetachment'>) {
       for (const stratagem of stratagems) typed.set(currentStratagemId(stratagem.key), stratagem)
   typedByRules.set(rules.byDetachment, typed)
   return typed
+}
+
+type WrittenStratagem = DetachmentRulesDetail['stratagems'][number]
+/** Every Stratagem card the rules version writes, by VS Data id, which its Detachments' records name. */
+const writtenByRules = new WeakMap<object, Map<string, WrittenStratagem>>()
+function writtenStratagems(rules: Pick<LoadedRules, 'detachmentDetails'>) {
+  let written = writtenByRules.get(rules.detachmentDetails)
+  if (written) return written
+  written = new Map()
+  for (const detachments of rules.detachmentDetails.values())
+    for (const detachment of detachments.values())
+      for (const stratagem of detachment.stratagems) written.set(currentStratagemId(stratagem.id), stratagem)
+  writtenByRules.set(rules.detachmentDetails, written)
+  return written
+}
+
+/** A Detachment's Stratagems as its VS Data record lists them, each as the rules version's written card for it. */
+export function vsDetachmentStratagems(
+  loaded: Loaded,
+  rules: Pick<LoadedRules, 'byDetachment' | 'detachmentDetails'>,
+  optionId: string,
+): WrittenStratagem[] {
+  const written = writtenStratagems(rules)
+  return (vsDetachmentRecord(loaded, rules, optionId)?.stratagems ?? []).flatMap((stratagem) => {
+    const card = written.get(stratagem.id)
+    return card ? [card] : []
+  })
 }
