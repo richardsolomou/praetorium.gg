@@ -138,3 +138,9 @@ it('counts the armies of every public battle, past the pages a priced read takes
   const service = await longFeed(21)
   expect((await service.battleFeedService.everyPlayedArmy('reader'))?.length).toBe(42)
 })
+
+it('gives a priced read the newest battles’ armies, and says older battles were left out', async () => {
+  const service = await longFeed(21)
+  const { armies, partial } = await service.battleFeedService.newestPlayedArmies()
+  expect({ armies: armies.length, partial }).toEqual({ armies: 40, partial: true })
+})
