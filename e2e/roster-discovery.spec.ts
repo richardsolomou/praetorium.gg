@@ -201,6 +201,28 @@ test('Trending keeps unranked rosters and loads more of them on scroll', async (
   expect(gaps).toEqual(gaps.map(() => 0))
 })
 
+test('Discover with one source chosen settles after another filter changes', async ({ page }) => {
+  // Every source reads first, so the ones Battle leaves out hold results from the earlier filters.
+  await page.goto('/rosters?view=discover')
+  await expect(page.getByRole('heading', { name: 'Recent activity' })).toBeVisible()
+  await expect(page.locator('[data-roster-row]').first()).toBeVisible()
+  for (const [filter, label, option] of [
+    ['source', 'Source', /^Battle( \d+)?$/],
+    ['size', 'Battle size', /^Strike Force · 2,000 points( \d+)?$/],
+  ] as const) {
+    const choice = page.getByRole('button', { name: option })
+    await retryUntilVisible(choice, () => page.locator(`[data-filter="${filter}"]`).getByRole('button', { name: label }).click())
+    await choice.click()
+    await page.keyboard.press('Escape')
+  }
+  await expect(page).toHaveURL(/source=played/)
+  await expect(page).toHaveURL(/size=2000/)
+
+  // A feed the filters leave out never reads again, so it no longer holds the page on Updating.
+  await expect(page.getByText('Updating…')).toHaveCount(0, { timeout: 15_000 })
+  await expect(page.locator('[data-roster-row]').first()).toBeVisible()
+})
+
 test('public rosters keep a chosen order in the address across filter changes', async ({ page }) => {
   await page.goto('/rosters?view=public')
   await page.waitForLoadState('networkidle')
