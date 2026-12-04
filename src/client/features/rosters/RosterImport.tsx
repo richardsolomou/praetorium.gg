@@ -492,8 +492,7 @@ export function RosterImport({
                   />
                   {newRecruitBatch ? (
                     <RosterAppImport
-                      // Keyed by the set of links, so editing the text around them or their order keeps the lists found and what they counted.
-                      key={newRecruitBatch.toSorted().join(' ')}
+                      key={text}
                       search={{ app: 'newrecruit', links: newRecruitBatch, formId: batchFormId }}
                       className="max-h-[35dvh] shrink-0 overflow-y-auto"
                       working={working}

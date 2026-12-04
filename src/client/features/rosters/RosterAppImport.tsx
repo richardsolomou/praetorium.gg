@@ -20,6 +20,11 @@ type RosterAppSearch = { app: 'battlebase' } | { app: 'newrecruit'; links: strin
 const matched = (found: Found): found is Extract<Found, { kind: 'read' }> & { imported: MatchedImport } =>
   found.kind === 'read' && isMatchedImport(found.imported)
 const complete = (imported: MatchedImport) => !imported.unknown.length && !imported.unplaced.length
+/**
+ * Outcomes already counted this page load, by outcome and list, so a link whose outcome changes counts again but a
+ * search repeated after any edit of the pasted text, which mounts a new picker, does not.
+ */
+const counted = new Set<string>()
 
 /**
  * Lists another app holds, found by player or by link and read the way pasted text is. A list that
@@ -83,11 +88,9 @@ export function RosterAppImport({
       if (app === 'newrecruit') result.rosters.forEach(countShortfall)
     },
   })
-  /** Outcomes already counted, by outcome and list, so a link that later opens a different list counts again. */
-  const counted = useRef(new Set<string>())
   const count = (outcome: string, key: string, capture: () => void) => {
-    if (counted.current.has(`${outcome}:${key}`)) return
-    counted.current.add(`${outcome}:${key}`)
+    if (counted.has(`${outcome}:${key}`)) return
+    counted.add(`${outcome}:${key}`)
     capture()
   }
   const countReview = (key: string, imported: MatchedImport) =>
