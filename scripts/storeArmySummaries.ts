@@ -86,7 +86,10 @@ const versionOf = (catalogueId: string) => catalogueEditionId(catalogueId) ?? 'b
 
 const listed: { version: string; row: StoredArmySummary }[] = []
 const add = (listing: ArmyListing, priceable: Priceable) => {
-  const priced = { catalogueId: priceable.catalogueId, fingerprint: pricingFingerprint(priceable) }
+  const priced = {
+    catalogueId: priceable.catalogueId,
+    fingerprint: pricingFingerprint(priceable, editions.pricesRevision(priceable.catalogueId)),
+  }
   const row = summaryRow(listing, priced, summaryOf(priceable), earlier)
   if (row) listed.push({ version: versionOf(row.catalogueId), row })
   // A list folded onto a version priced live, or one its version could not price.

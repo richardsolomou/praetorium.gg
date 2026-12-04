@@ -131,17 +131,27 @@ const choseNothing = (pick: RosterPick) => !pick.vs && !pick.models && !pick.flo
 type DefenceTarget = NonNullable<ReturnType<typeof combatUnitTarget>['target']>
 const roll = (value: number | null | undefined) => (value ? `${value}+` : '–')
 
+/** A characteristic that changes, as "M 12\" → 8\"", and whether any model ends up worse off in it. */
+export type CharacteristicChange = { change: string; worse: boolean }
+
+/** Each model's value of a characteristic, best last, so two units compare model by model whichever models changed. */
+const perModel = (target: DefenceTarget, rank: (group: DefenceTarget['groups'][number], unit: DefenceTarget) => number) =>
+  target.groups.flatMap((group) => Array.from({ length: group.models }, () => rank(group, target))).toSorted((left, right) => left - right)
+
+// A roll needed to save, where none at all is worse than any.
+const saveRank = (value: number | null | undefined) => -(value || 7)
+
 /**
  * What changes between a unit as measured and as `after`, as "M 12\" → 8\"": its Move and objective control, then
  * its Toughness, save, invulnerable save, Wounds and Feel No Pain as the simulator defends it, which counts a save that
  * wargear gives as a rule, such as Shieldvanes'.
  */
 function characteristicChanges(before: CombatantSnapshot, after: CombatantSnapshot) {
-  const changes: string[] = []
+  const changes: CharacteristicChange[] = []
   const [moved, moving] = [unitMove(before), unitMove(after)]
-  if (moved !== moving) changes.push(`M ${moved}" → ${moving}"`)
+  if (moved !== moving) changes.push({ change: `M ${moved}" → ${moving}"`, worse: moving < moved })
   const [held, holding] = [unitTotal(before, 'objective-control'), unitTotal(after, 'objective-control')]
-  if (held !== null && holding !== null && held !== holding) changes.push(`OC ${held} → ${holding}`)
+  if (held !== null && holding !== null && held !== holding) changes.push({ change: `OC ${held} → ${holding}`, worse: holding < held })
   const [was, now] = [combatUnitTarget(before, 'ranged').target, combatUnitTarget(after, 'ranged').target]
   if (!was || !now) return changes
   // Wargear on some models splits them into a group of their own, so each characteristic counts the models at each
@@ -156,16 +166,95 @@ function characteristicChanges(before: CombatantSnapshot, after: CombatantSnapsh
           .map(([value, count]) => `${value} ×${count}`)
           .join('/')
   }
-  const compare = (label: string, read: (group: DefenceTarget['groups'][number], unit: DefenceTarget) => string) => {
+  const compare = (
+    label: string,
+    read: (group: DefenceTarget['groups'][number], unit: DefenceTarget) => string,
+    rank: (group: DefenceTarget['groups'][number], unit: DefenceTarget) => number,
+  ) => {
     const [from, to] = [values(was, read), values(now, read)]
-    if (from !== to) changes.push(`${label} ${from} → ${to}`)
+    if (from === to) return
+    const [ranked, ranking] = [perModel(was, rank), perModel(now, rank)]
+    changes.push({ change: `${label} ${from} → ${to}`, worse: ranking.some((value, at) => value < (ranked[at] ?? -Infinity)) })
   }
-  compare('T', (group) => `${group.toughness}`)
-  compare('Sv', (group) => roll(group.save))
-  compare('Invulnerable save', (group) => roll(group.invulnerable))
-  compare('W', (group) => `${group.wounds}`)
-  compare('Feel No Pain', (group, unit) => roll(group.feelNoPain ?? unit.feelNoPain))
+  compare(
+    'T',
+    (group) => `${group.toughness}`,
+    (group) => group.toughness,
+  )
+  compare(
+    'Sv',
+    (group) => roll(group.save),
+    (group) => saveRank(group.save),
+  )
+  compare(
+    'Invulnerable save',
+    (group) => roll(group.invulnerable),
+    (group) => saveRank(group.invulnerable),
+  )
+  compare(
+    'W',
+    (group) => `${group.wounds}`,
+    (group) => group.wounds,
+  )
+  compare(
+    'Feel No Pain',
+    (group, unit) => roll(group.feelNoPain ?? unit.feelNoPain),
+    (group, unit) => saveRank(group.feelNoPain ?? unit.feelNoPain),
+  )
   return changes
+}
+
+type FieldedRoster = { catalogueId: string; detachmentIds: string[]; picks: RosterPick[] }
+
+/** Fields one unit of a list, with the leaders and support units attached to it, as the simulator does. */
+const fielding =
+  (loaded: LoadedCatalogue, rules: LoadedRules | null, roster: FieldedRoster) =>
+  (
+    picks: RosterPick[],
+    pickIndex: number,
+    prepared = rosterDatasheetSelections(loaded, { ...roster, picks }),
+    cache = rosterProjectionCache(),
+  ) =>
+    rosterCombatant(loaded, rules, { ...roster, picks, pickIndex }, prepared, { attachmentChoices: false, cache })
+
+type PricedUnit = NonNullable<ReturnType<typeof calculateRosterPrice>>['units'][number]
+
+/** A unit fielded with every member it holds: one whose datasheet is missing leaves a part no measurement covers. */
+const whole = (projection: ReturnType<typeof rosterCombatant>): projection is CombatProjection =>
+  Boolean(projection) && !projection!.attachmentErrors.some((error) => 'unloaded' in error)
+
+/**
+ * What taking one free wargear option (`freeWargear`) on a pick would change on the unit the pick fields in, from that
+ * unit fielded again with it taken, or null when the unit can't be fielded to tell. Each unit is fielded as the list has
+ * it once, unless `measured` gives it already. Every pick carries its catalogue.
+ */
+export function freeWargearChangesIn(loaded: LoadedCatalogue, rules: LoadedRules | null, roster: FieldedRoster) {
+  const project = fielding(loaded, rules, roster)
+  // Built on first use, so a list leaving no free wargear off fields nothing again.
+  let listed: { prepared: ReturnType<typeof rosterDatasheetSelections>; cache: ReturnType<typeof rosterProjectionCache> } | undefined
+  const fielded = new Map<number, CombatantSnapshot | null>()
+  const asListed = (host: number) =>
+    remember(fielded, host, () => {
+      listed ??= { prepared: rosterDatasheetSelections(loaded, roster), cache: rosterProjectionCache() }
+      const projection = project(roster.picks, host, listed.prepared, listed.cache)
+      return whole(projection) ? defaultSnapshot(projection) : null
+    })
+  return (
+    unit: PricedUnit,
+    choice: PricedUnit['choices'][number],
+    option: PricedUnit['choices'][number]['options'][number],
+    measured?: CombatantSnapshot,
+  ): CharacteristicChange[] | null => {
+    const host = attachmentHost(roster.picks, unit.key)
+    const before = measured ?? asListed(host)
+    if (!before) return null
+    const taken = withFreeWargear(loaded, roster.catalogueId, roster.picks[unit.key]!, unit.size.models, choice, option)
+    const projected = project(
+      roster.picks.map((pick, at) => (at === unit.key ? { ...pick, ...taken } : pick)),
+      host,
+    )
+    return whole(projected) ? characteristicChanges(before, defaultSnapshot(projected)) : null
+  }
 }
 
 /** Every model's characteristic, summed over the unit and everything attached to it. */
@@ -269,23 +358,12 @@ export async function measureRosterUnits({
       })),
     ).map((unit) => [unit.host.key, unit]),
   )
-  const project = (
-    fielded: typeof picks,
-    pickIndex: number,
-    prepared = rosterDatasheetSelections(loaded, { catalogueId: data.catalogueId, detachmentIds: data.detachmentIds, picks: fielded }),
-    cache = rosterProjectionCache(),
-  ) => {
-    return rosterCombatant(
-      loaded,
-      rules,
-      { catalogueId: data.catalogueId, detachmentIds: data.detachmentIds, picks: fielded, pickIndex },
-      prepared,
-      { attachmentChoices: false, cache },
-    )
-  }
+  const fielded = { catalogueId: data.catalogueId, detachmentIds: data.detachmentIds, picks }
+  const project = fielding(loaded, rules, fielded)
   const vsDefinitions = vsDefinitionsOf(loaded)
+  const freeWargearChanges = freeWargearChangesIn(loaded, rules, fielded)
   // What each free option a member leaves off would change, from the unit fielded again with it taken.
-  const leftOutBy = (pickIndex: number, host: number, measured: CombatantSnapshot): WargearLeftOut[] => {
+  const leftOutBy = (pickIndex: number, measured: CombatantSnapshot): WargearLeftOut[] => {
     const unit = priced.get(pickIndex)
     if (!unit) return []
     // An option some models take still leaves the rest to take it.
@@ -293,13 +371,8 @@ export async function measureRosterUnits({
     return unit.choices.flatMap((choice) =>
       choice.options.flatMap((option) => {
         if (!open.has(option)) return []
-        const taken = withFreeWargear(loaded, data.catalogueId, picks[pickIndex]!, unit.size.models, choice, option)
-        const projected = project(
-          picks.map((pick, at) => (at === pickIndex ? { ...pick, ...taken } : pick)),
-          host,
-        )
-        const changes = projected ? characteristicChanges(measured, defaultSnapshot(projected)) : []
-        return changes.length ? [{ wargear: option.name, changes }] : []
+        const changes = freeWargearChanges(unit, choice, option, measured)
+        return changes?.length ? [{ wargear: option.name, changes: changes.map(({ change }) => change) }] : []
       }),
     )
   }
@@ -328,7 +401,7 @@ export async function measureRosterUnits({
       snapshot,
       without,
       points: members.reduce((total, index) => total + (priced.get(index)?.points ?? 0), 0),
-      wargearLeftOut: members.flatMap((member) => leftOutBy(member, pickIndex, snapshot)),
+      wargearLeftOut: members.flatMap((member) => leftOutBy(member, snapshot)),
     })
   }
   const targets = gradedTargets(data.limit).flatMap((target) => {

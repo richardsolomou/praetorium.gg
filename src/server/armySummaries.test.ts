@@ -6,6 +6,7 @@ import { rosterAssessment } from './rosterStatus'
 const reads = vi.hoisted(() => ({
   factionIndexFor: vi.fn(),
   loadsOnDemand: vi.fn(),
+  pricesRevision: vi.fn(),
   repository: { armySummaries: vi.fn(), storeArmySummaries: vi.fn() },
   battleFactionsFor: vi.fn(),
   service: {
@@ -48,7 +49,9 @@ const pricing = (catalogueId: string, input = priceable(catalogueId), whole = tr
   priceable: input,
   whole,
 })
-const storedRow = (catalogueId: string, fingerprint = pricingFingerprint(priceable(catalogueId))) => ({
+/** Every rules version's prices revision in these tests, unless one moves. */
+const PRICES = 'prices'
+const storedRow = (catalogueId: string, fingerprint = pricingFingerprint(priceable(catalogueId), PRICES)) => ({
   key: 'list',
   userId: 'owner',
   battleId: null,
@@ -68,6 +71,7 @@ beforeEach(() => {
       { id: PREVIEW, isDefault: false, edition: { id: 'preview', status: 'preview' } },
     ],
   })
+  reads.pricesRevision.mockReturnValue(PRICES)
   reads.repository.armySummaries.mockResolvedValue([storedRow(OLD)])
   reads.repository.storeArmySummaries.mockResolvedValue(undefined)
   prices.heldRosterAssessments.mockImplementation(async (lists: unknown[]) => lists.map(() => undefined))
@@ -85,8 +89,13 @@ it('reads a list on an earlier rules version from its stored summary without pri
 it('prices and stores a list on an earlier rules version whose input changed since its summary', async () => {
   await armySummariesFor([pricing(OLD, priceable(OLD, 1_000))])
   expect(reads.repository.storeArmySummaries).toHaveBeenCalledWith([
-    { ...storedRow(OLD, pricingFingerprint(priceable(OLD, 1_000))), ...priced },
+    { ...storedRow(OLD, pricingFingerprint(priceable(OLD, 1_000), PRICES)), ...priced },
   ])
+})
+
+it('prices a list on an earlier rules version whose prices revision moved since its summary was stored', async () => {
+  reads.pricesRevision.mockReturnValue('corrected')
+  expect(await armySummariesFor([pricing(OLD)])).toEqual([priced])
 })
 
 it('prices in a warm-up no list whose rules version loads on demand and has nothing stored', async () => {
@@ -144,7 +153,7 @@ it('prices a list whose earlier version now folds into another earlier one rathe
     ],
   })
   fold.unknown = true
-  const beforeTheFold = pricingFingerprint(priceable(FOLDED))
+  const beforeTheFold = pricingFingerprint(priceable(FOLDED), PRICES)
   fold.unknown = false
   reads.repository.armySummaries.mockResolvedValue([storedRow(FOLDED, beforeTheFold)])
   expect(await armySummariesFor([pricing(FOLDED)])).toEqual([priced])

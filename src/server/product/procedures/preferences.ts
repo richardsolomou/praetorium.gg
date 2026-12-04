@@ -398,7 +398,7 @@ export const pushTargets = readProcedure({ userIds: t.array(t.string()) }, async
 
 /**
  * The active lists of a page of players a notice can reach, after `after` in id order: they have a device, have not
- * turned notifications off, and are not a practice opponent.
+ * turned notifications off, and are not a practice opponent; with each of their lists' points marks.
  */
 export const pushRosters = readProcedure({ after: t.string(), limit: t.u32() }, async (tx, { after, limit }) => {
   if (limit < 1 || limit > 100) throw new SenderError('Invalid push roster page')
@@ -412,8 +412,12 @@ export const pushRosters = readProcedure({ after: t.string(), limit: t.u32() }, 
   userIds.sort()
   const page = userIds.slice(0, limit)
   const rosters = []
-  for (const userId of page) rosters.push(...(await tx.db.rosters.userId.filter(userId)).filter((row) => !row.archived))
-  return { rosters, next: userIds.length > limit ? page.at(-1)! : null }
+  const marks = []
+  for (const userId of page) {
+    rosters.push(...(await tx.db.rosters.userId.filter(userId)).filter((row) => !row.archived))
+    marks.push(...(await tx.db.rosterPointsMarks.userId.filter(userId)))
+  }
+  return { rosters, marks, next: userIds.length > limit ? page.at(-1)! : null }
 })
 
 /** Whether `revision` is the newest that priced lists, recording it as such when it has never priced any. */
@@ -430,9 +434,10 @@ export async function newestPointsRevision(ctx: Context, revision: string) {
 }
 
 /**
- * Stores each list's total as `revision` prices it and returns the marks it replaced, in one transaction, so the
- * same update is compared, and its notice sent, at most once. A revision a newer one has replaced, as after a rollback
- * or on a server a deploy is retiring, changes nothing, so its players never hear the update reversed and then again.
+ * Stores each list's total as its mark's prices revision prices it and returns the marks it replaced, in one
+ * transaction, so the same update is compared, and its notice sent, at most once. A run whose `revision`, what it priced
+ * from, a newer one has replaced, as after a rollback or on a server a deploy is retiring, changes nothing, so its players
+ * never hear the update reversed and then again.
  */
 export const replaceRosterPointsMarks = procedure({ revision: t.string(), marks: t.string() }, async (tx, input) => {
   if (!input.revision || input.revision.length > 200) throw new SenderError('Invalid points revision')
@@ -444,7 +449,7 @@ export const replaceRosterPointsMarks = procedure({ revision: t.string(), marks:
     // A list archived or edited since the run read it is left for the next run, which reads it as it is now.
     if (roster?.userId !== mark.userId || roster.updatedAt !== BigInt(mark.updatedAt)) continue
     const current = await tx.db.rosterPointsMarks.rosterId.find(mark.rosterId)
-    const row = { ...mark, revision: input.revision, updatedAt: BigInt(mark.updatedAt) }
+    const row = { ...mark, updatedAt: BigInt(mark.updatedAt) }
     if (current) {
       previous.push(current)
       await tx.db.rosterPointsMarks.rosterId.update(row)

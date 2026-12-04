@@ -44,7 +44,7 @@ export type SummaryReading = { warm?: boolean }
 async function summarise(lists: readonly ArmyPricing[], { warm = false }: SummaryReading) {
   const summaries: (ArmySummary | undefined)[] = Array(lists.length)
   const settled = lists.flatMap(({ whole }, index) => (whole ? [index] : []))
-  const fingerprints = lists.map(({ priceable }) => pricingFingerprint(priceable))
+  const fingerprints = lists.map(({ priceable }) => pricingFingerprint(priceable, app().pricesRevision(priceable.catalogueId)))
   const earlier = onEarlierRulesVersion((await app().factionIndexFor())?.factions ?? [])
   const unread = settled.filter((index) => earlier(lists[index]!.listing.catalogueId))
   for (const batch of chunks(unread, ARMY_SUMMARIES_MAX)) {
