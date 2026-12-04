@@ -38,9 +38,8 @@ describe.skipIf(!fs.existsSync(path.join(directory, 'definitions')))('the rules 
     return rule && [rule.scope, Boolean(rule.reading?.compiled)]
   }
 
-  // VS Data records an aura apart from the rule that grants it, linked to it by name alone today. Both play, each by its
-  // own record: Changehost of Deceit's aura where Infernal Pacts calculates nothing, Pantheon of Woe's beside Cosmic
-  // Distortion. Only a grant naming the aura's record, with the rule stating its every effect, leaves the aura to the rule.
+  // VS Data records an aura apart from the rule that grants it, and both play, each by its own record: Changehost of
+  // Deceit's aura where Infernal Pacts calculates nothing, Pantheon of Woe's beside Cosmic Distortion.
   it('calculates an aura recorded apart from the rule that grants it', { timeout: 60_000 }, () => {
     const thousandSons = book('Chaos - Thousand Sons')
     const necrons = book('Xenos - Necrons')
@@ -56,20 +55,6 @@ describe.skipIf(!fs.existsSync(path.join(directory, 'definitions')))('the rules 
     ])
   })
 
-  it('leaves an aura to the rule whose record grants it by its id and states its every effect', { timeout: 60_000 }, () => {
-    const necrons = book('Xenos - Necrons')
-    const rule = 'ability:necrons.pantheon-of-woe.cosmic-distortion'
-    const facts = loaded.vsRoster!.facts!
-    // As VS Data links a grant: the printed name, and the aura's record ID as `record`.
-    const grants = [{ written: 'Distortion Fields', recipient: 'unit' as const, record: 'necrons.pantheon-of-woe.distortion-fields-aura' }]
-    const linked: LoadedCatalogue = {
-      ...loaded,
-      vsRoster: { ...loaded.vsRoster!, facts: { ...facts, [rule]: { ...facts[rule], abilityGrants: { matched: true, grants } } } },
-    }
-    const read = combatantOf(necrons, [option(necrons, 'Pantheon of Woe')], undefined, linked)?.rules ?? []
-    expect([readOf(read, 'Cosmic Distortion'), readOf(read, 'Distortion Fields (Aura)')]).toEqual([['detachment', true], undefined])
-  })
-
   // An army rule other than Orders reaches the army's units as a Detachment's does; Orders keep the army's own placement.
   it('reads an army rule in the placement VS Data gives it, and Orders as the army’s own', { timeout: 60_000 }, () => {
     expect([
@@ -82,9 +67,24 @@ describe.skipIf(!fs.existsSync(path.join(directory, 'definitions')))('the rules 
     ])
   })
 
-  it('reads a Detachment’s Stratagem by its VS Data record', { timeout: 60_000 }, () => {
+  // Black Crusade is used in the Movement phase, and its record's effects reach shooting and melee attacks.
+  it('reads a Detachment’s Stratagem by its VS Data record, in the phases its effects reach', { timeout: 60_000 }, () => {
     const marines = book('Chaos - Chaos Space Marines')
-    expect(readOf(rulesOf(marines, [option(marines, 'Veterans of the Long War')]), 'Contemptuous Disregard')).toEqual(['stratagem', true])
+    const read = rulesOf(marines, [option(marines, 'Veterans of the Long War')])
+    expect([readOf(read, 'Contemptuous Disregard'), readOf(read, 'Black Crusade')]).toEqual([
+      ['stratagem', true],
+      ['stratagem', true],
+    ])
+  })
+
+  // A unit's own copy of an army rule stands in for it only by reading the rule's record. Once that record has no facts,
+  // Dark Pacts' copy on a Chaos Lord reads its words, so the army rule is listed as not calculated beside it.
+  it('reads an army rule beside a unit’s copy that reads other than its record', { timeout: 60_000 }, () => {
+    const marines = book('Chaos - Chaos Space Marines')
+    const { ['ability:chaos-space-marines.dark-pacts']: _read, ...facts } = loaded.vsRoster!.facts ?? {}
+    const unread: LoadedCatalogue = { ...loaded, vsRoster: { ...loaded.vsRoster!, facts } }
+    const read = combatantOf(marines, [], 'Chaos Lord', unread)?.rules ?? []
+    expect(read.filter((rule) => rule.name === 'Dark Pacts').map((rule) => rule.id.split(':')[0])).toEqual(['unit', 'army'])
   })
 
   // A Titan army takes no Detachment, so one it still holds, as Blood Legion from its catalogue's options, brings nothing.
@@ -98,6 +98,14 @@ describe.skipIf(!fs.existsSync(path.join(directory, 'definitions')))('the rules 
       }
     }
     expect(projected([option(titans, 'Blood Legion')])).toEqual(projected([]))
+  })
+
+  // Darkflight Pursuit, a Dark Angels Detachment, makes Outrider Squads BATTLELINE; a Blood Angels list holding it buys nothing.
+  it('gives no keyword of a Detachment the list holds but does not buy', { timeout: 60_000 }, () => {
+    const angels = book('Imperium - Adeptus Astartes - Blood Angels')
+    const darkAngels = book('Imperium - Adeptus Astartes - Dark Angels')
+    const keywords = (detachmentIds: string[]) => combatantOf(angels, detachmentIds, 'Outrider Squad')?.selected.keywords
+    expect(keywords([option(darkAngels, 'Darkflight Pursuit')])).toEqual(keywords([]))
   })
 
   // A rule VS Data records no facts for may act in a fight, so the simulator reports it as not calculated, never drops it.

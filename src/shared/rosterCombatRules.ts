@@ -1,5 +1,5 @@
 import { vsDataRecordOfBsdata } from './vsData'
-import { playedDetachmentRules, vsArmyRules, vsDetachmentRecord, vsDetachmentStratagems } from './detachmentRecords'
+import { vsArmyRules, vsDetachmentRecord, vsDetachmentStratagems } from './detachmentRecords'
 import { boughtDetachmentIds } from './rosterDetachments'
 import { attachmentErrors } from '../core/attach'
 import { uniqueBy } from '../core/collections'
@@ -9,10 +9,11 @@ import { readText, type TextFacts, type TextFactsByKey } from '../core/textFacts
 import { recoveryIn, type CombatRecovery } from '../core/combatRecovery'
 import { heldRecordCombat } from './vsDataEffects'
 import { vsHeldRuleFactsOf, vsRecordFactsOf } from './vsDataLegality'
-import { actsOutsideCombat, UNREAD_COMBAT } from './vsDataEffects'
+import { actsOutsideCombat, recordedPhases, UNREAD_COMBAT, withUnreadPlacements } from './vsDataEffects'
+import { COMBAT_PHASES } from '../core/combat'
 import { titleCaseAbility } from './catalogueAbilityGrants'
 import { abilityGrantsIn, allowancesIn, combatFactsIn, offeredOptionsOf } from './textFacts'
-import { recordedCombatText } from '../core/combatReading'
+import { recordedCombatText, type CombatFacts } from '../core/combatReading'
 import {
   type CombatRule,
   type CombatRuleJudge,
@@ -256,11 +257,17 @@ export function rosterCombatant(
     cache?: RosterProjectionCache
   } = {},
 ) {
+  // A unit fights under the Detachments its list buys alone (`boughtDetachmentIds`): one it only holds gives it no keyword,
+  // rule, Stratagem or characteristic. Its attachments are checked as the list's own check reads them, as it is stored.
+  const stored = data.detachmentIds
+  const bought = boughtDetachmentIds(loaded, data.catalogueId, stored)
   data = {
     ...data,
+    detachmentIds: [...bought],
     picks: data.picks.map((pick, index) => (data.inactivePicks?.includes(index) ? { ...pick, attachedTo: undefined } : pick)),
   }
-  const projected = rosterDatasheetContext(loaded, data, prepared)
+  // Selections prepared for the list as stored build the Detachments it only holds, so they are built again.
+  const projected = rosterDatasheetContext(loaded, data, bought === stored ? prepared : undefined)
   const context: Projection | undefined = projected && {
     ...projected,
     ...cache,
@@ -399,7 +406,7 @@ export function rosterCombatant(
           attachmentIndexFor(loaded, data.catalogueId),
           proposedSelections,
           keywords,
-          data.detachmentIds,
+          stored,
           [],
           unitIdsOf(proposed),
         ).some((error) => groupIds.has(error.entryId))
@@ -428,7 +435,7 @@ export function rosterCombatant(
               attachmentIndexFor(loaded, data.catalogueId),
               [built.selection, selections[0]],
               [],
-              data.detachmentIds,
+              stored,
               [],
               unitIdsOf([candidate, selectedPick]),
             ).length
@@ -464,7 +471,7 @@ export function rosterCombatant(
       ...rosterAttachmentErrors(
         {
           catalogueId: data.catalogueId,
-          detachmentIds: data.detachmentIds,
+          detachmentIds: stored,
           disposition: null,
           waivedRules: ['warlord'],
           limit: 2000,
@@ -707,33 +714,34 @@ function rosterCombatRules(
     }
   }
   if (rules) {
-    // Only a Detachment the list buys brings its rules and Stratagems, as only it costs (`boughtDetachmentIds`).
-    const bought = boughtDetachmentIds(loaded, data.catalogueId, data.detachmentIds)
-    const options = loaded.detachments.get(data.catalogueId)?.options.filter((option) => bought.includes(option.id)) ?? []
+    // `rosterCombatant` reads the list under the Detachments it buys alone, so only they bring rules and Stratagems.
+    const options = loaded.detachments.get(data.catalogueId)?.options.filter((option) => data.detachmentIds.includes(option.id)) ?? []
     const core = rules.core.flatMap((stratagem) => {
       const detail = rules.coreDetails.find((card) => card.id === stratagem.key)
       return detail ? [{ ...detail, name: stratagem.name, cp: stratagem.cp, phases: stratagem.phases ?? [] }] : []
     })
     // A book's army rules, its Detachments' rules and their Stratagems are VS Data's records (`detachmentRecords`), each
-    // read by its record's combat facts. A record whose own facts place it wholly outside a fight is left out, as the
+    // read by its record's combat facts alone. A record whose own facts place it wholly outside a fight is left out, as the
     // rules version's cards were (`actsOutsideCombat`). Any other record without a reading is listed as not calculated: its
-    // facts read a combat block VS Data never wrote as `combat: null`, which `add` takes as no combat, so it reads as one
-    // VS Data holds back (`UNREAD_COMBAT`), which the simulator reports.
+    // facts read a combat block VS Data never wrote as `combat: null`, so it reads as one VS Data holds back
+    // (`UNREAD_COMBAT`), as does each placement a record's block reads nothing for (`withUnreadPlacements`).
     const factsOf = (id: string): TextFacts | undefined => vsRecordFactsOf(loaded, `ability:${id}`)
-    const recorded = (facts: TextFacts | undefined): TextFacts | null => {
+    const recorded = (facts: TextFacts | undefined): (TextFacts & { combat: CombatFacts }) | null => {
       if (!facts) return { combat: UNREAD_COMBAT }
       if (actsOutsideCombat(facts)) return null
-      return facts.combat === null && !facts.noCombat ? { ...facts, combat: UNREAD_COMBAT } : facts
+      return { ...facts, combat: facts.combat ? withUnreadPlacements(facts.combat) : UNREAD_COMBAT }
     }
-    // The unit's own copy of a record, by identity alone: its VS Data id, or the record VS Data's aliases verify its
-    // datasheet profile is (`vsDataRecordOfBsdata`), never a name alike. Only a copy that gives a reading stands in.
+    // The unit's own copy of a record, by identity alone: its VS Data id where it has one, else the record VS Data's
+    // aliases verify its datasheet profile is (`vsDataRecordOfBsdata`), never a name alike. It stands in for the record
+    // only where the record states a combat block, which the copy then reads (`heldRecordCombat`), never its words.
     const aliases = loaded.vsRoster?.abilities?.records
-    const isRecord = (ability: (typeof sheet.abilities)[number], id: string) =>
-      ability.vsDataId === id || (aliases ? vsDataRecordOfBsdata(aliases, ability.id, selectedPick.entryId) === `ability:${id}` : false)
+    const recordOf = (ability: (typeof sheet.abilities)[number]) =>
+      ability.vsDataId ? `ability:${ability.vsDataId}` : aliases && vsDataRecordOfBsdata(aliases, ability.id, selectedPick.entryId)
     const readsOnSheet = (id: string) =>
+      Boolean(factsOf(id)?.combat) &&
       sheet.abilities.some(
         (ability) =>
-          isRecord(ability, id) &&
+          recordOf(ability) === `ability:${id}` &&
           candidates.some((rule) => rule.id === `unit:${ability.id}` && (rule.reading?.compiled || rule.reading?.legacy.length)),
       )
     for (const rule of vsArmyRules(loaded, data.catalogueId)) {
@@ -766,12 +774,19 @@ function rosterCombatRules(
       const recordedFacts = 'vsDataId' in stratagem ? recorded(factsOf(stratagem.vsDataId)) : undefined
       if (recordedFacts === null) continue
       if (!recordedFacts && !stratagem.description) continue
-      // A Command-phase stratagem's effect can last through the Shooting and Fight phases that follow it.
-      const either = !stratagem.phases.length || stratagem.phases.includes('command')
       const phases: CombatRule['phases'] = []
-      if (either || stratagem.phases.includes('shooting')) phases.push('ranged')
-      // A Charge-phase effect, such as mortal wounds on ending a charge move, lands before the Fight phase that follows.
-      if (either || stratagem.phases.includes('fight') || stratagem.phases.includes('charge')) phases.push('melee')
+      if (recordedFacts) {
+        // A record's Stratagem fights in the phases its own effects reach, whatever phase its card is used in, as Black
+        // Crusade, used in the Movement phase, keeps its shooting effects. One that states no effect is listed in both.
+        const reached = recordedPhases(recordedFacts.combat)
+        phases.push(...(reached.length ? reached : COMBAT_PHASES))
+      } else {
+        // A Command-phase stratagem's effect can last through the Shooting and Fight phases that follow it.
+        const either = !stratagem.phases.length || stratagem.phases.includes('command')
+        if (either || stratagem.phases.includes('shooting')) phases.push('ranged')
+        // A Charge-phase effect, such as mortal wounds on ending a charge move, lands before the Fight phase that follows.
+        if (either || stratagem.phases.includes('fight') || stratagem.phases.includes('charge')) phases.push('melee')
+      }
       if (!phases.length) continue
       add(
         {
@@ -791,10 +806,10 @@ function rosterCombatRules(
     for (const option of options) {
       // The catalogue projects a detachment rule's always-on part under the detachment's name, or under the enhancement that brings a model into it.
       const appliedAs = [option.name, ...detachmentEnhancementNames(loaded, option.name)]
-      const records = (vsDetachmentRecord(loaded, rules, option.id)?.rules ?? []).map((rule) => ({ ...rule, facts: factsOf(rule.id) }))
-      // A rule granting an aura VS Data records apart, which it calculates too, plays the aura's effect once.
-      for (const rule of playedDetachmentRules(records)) {
-        const facts = recorded(rule.facts)
+      // An aura VS Data records apart from the rule that grants it plays by its own record: VS Data keeps an effect the two
+      // share on the aura's record alone, so neither counts it twice.
+      for (const rule of vsDetachmentRecord(loaded, rules, option.id)?.rules ?? []) {
+        const facts = recorded(factsOf(rule.id))
         if (facts)
           add(
             {

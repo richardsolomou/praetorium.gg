@@ -1,5 +1,4 @@
 import type { DetachmentRulesDetail } from '../contracts/factions'
-import type { TextFacts } from '../core/textFacts'
 import type { Stratagem } from '../core/battle'
 import { currentStratagemId } from '../core/legacyStratagemIds'
 import type { LoadedCatalogue } from './catalogueIndex'
@@ -124,31 +123,4 @@ export function vsDetachmentStratagems(
     const card = written.get(stratagem.id)
     return card ? [{ ...card, vsDataId: stratagem.id }] : []
   })
-}
-
-type PlayedRule = { id: string; name: string; facts: TextFacts | undefined }
-/** Every effect a record's reading states, by its JSON, under any choice or placement. */
-const effectsOf = (facts: TextFacts | undefined) =>
-  new Set(
-    (facts?.combat?.leaves ?? []).flatMap((leaf) =>
-      [...(leaf.compiled?.choices ?? []), ...leaf.legacy].flatMap((choice) => choice.effects.map((effect) => JSON.stringify(effect))),
-    ),
-  )
-
-/**
- * A Detachment's rules as the simulator plays them, each effect reaching a unit once. VS Data lists an aura a rule grants
- * apart from it, as "Name (Aura)". The aura is left to the rule only where the rule's grant links that aura's record ID
- * (VS Data's `record` on the grant), never by a name alike, and the rule's own reading already states every effect the aura's does; otherwise both
- * play, as VS Data records them.
- */
-export function playedDetachmentRules<Rule extends PlayedRule>(rules: readonly Rule[]): Rule[] {
-  const coveredBy = (rule: Rule, aura: Rule) => {
-    if (rule === aura) return false
-    const links = (rule.facts?.abilityGrants?.grants ?? []).some((grant) => grant.record === aura.id)
-    if (!links) return false
-    const own = effectsOf(rule.facts)
-    const granted = effectsOf(aura.facts)
-    return granted.size > 0 && [...granted].every((effect) => own.has(effect))
-  }
-  return rules.filter((aura) => !rules.some((rule) => coveredBy(rule, aura)))
 }

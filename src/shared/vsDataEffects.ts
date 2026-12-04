@@ -1,5 +1,6 @@
 import { z } from 'zod'
 import { uniqueBy } from '../core/collections'
+import { COMBAT_PHASES, type CombatPhase } from '../core/combat'
 import type { CombatFacts } from '../core/combatReading'
 import type { CombatReading, CombatRuleChoice, CombatRuleEffect, CombatTarget } from '../core/combatRules'
 import { combatTextKey, type RuleQuestion } from '../core/combatRuleCompiler'
@@ -803,6 +804,26 @@ export const UNREAD_COMBAT: CombatFacts = {
     ),
   ),
   leaves: [{ compiled: null, legacy: [], legacyDefault: 0, roles: ['attacker', 'defender'] }],
+}
+
+/**
+ * A record's combat with every placement its block reads nothing for held back as `UNREAD_COMBAT` holds it, for a rule
+ * read by its record alone: there it is listed as not calculated, never read from a card's words.
+ */
+export function withUnreadPlacements(combat: CombatFacts): CombatFacts {
+  const unread = combat.leaves.length
+  const held = Object.fromEntries(Object.keys(UNREAD_COMBAT.readings).map((key) => [key, [unread]]))
+  return { ...combat, readings: { ...held, ...combat.readings }, leaves: [...combat.leaves, ...UNREAD_COMBAT.leaves] }
+}
+
+/** The phases a record's combat effects reach, in the simulator's order; none where it states no effect. */
+export function recordedPhases(combat: CombatFacts): CombatPhase[] {
+  const reached = new Set(
+    combat.leaves.flatMap((leaf) =>
+      [...(leaf.compiled?.choices ?? []), ...leaf.legacy].flatMap((choice) => choice.effects.flatMap((effect) => effect.phases)),
+    ),
+  )
+  return COMBAT_PHASES.filter((phase) => reached.has(phase))
 }
 
 const uncalculated = (reading: CombatReading) => !reading.compiled && !reading.legacy.length && !reading.roles.length && !reading.shown
