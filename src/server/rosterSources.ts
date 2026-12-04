@@ -2,7 +2,6 @@ import { z } from 'zod'
 import { saveRosterSchema } from '../contracts/schemas'
 import { idSchema, rosterPickSchema } from '../core/commands'
 import { patchedPicks } from '../core/rosterPatch'
-import { withHeldVs } from '../core/savedPicks'
 import { toolError } from './agentTools'
 import { app } from './app'
 import { configuredOrigin, loopback } from './origins'
@@ -70,10 +69,9 @@ function isPraetoriumHost(hostname: string) {
 
 /** The roster id a link or bare id names, or null for a link that names no Praetorium roster. */
 function rosterIdOf(reference: string) {
-  // A link copied from an address bar can leave out its scheme; an id can hold a slash but no host before it.
-  const bare = !/^https?:\/\//i.test(reference)
-  if (bare && !/^(?:localhost|[\w-]+(?:\.[\w-]+)+)(?::\d+)?\/rosters\//i.test(reference)) return reference
-  const link = URL.parse(bare ? `https://${reference}` : reference)
+  // Only a reference with its scheme is a link: a saved id may hold anything else a link would.
+  if (!/^https?:\/\//i.test(reference)) return reference
+  const link = URL.parse(reference)
   const path = link && isPraetoriumHost(link.hostname) ? link.pathname.match(ROSTER_PATH)?.[1] : undefined
   if (!path) return null
   try {
@@ -111,8 +109,8 @@ export async function rosterFromSource(
       }
     const saved = await savedRoster(id, reader)
     if (!saved) return { refusal: toolError('not_found', NOT_FOUND) }
-    // Read as the builder shows it: a pick saved before VS Data keeps the translation it is served with.
-    const read = saveRosterSchema.safeParse({ ...saved, picks: saved.picks.map(withHeldVs) })
+    // Read as its JSON reads when pasted, so a roster grades the same whichever way it is passed.
+    const read = saveRosterSchema.safeParse(saved)
     if (!read.success)
       return { refusal: toolError('refused', 'This saved roster can no longer be read as a roster; open it on Praetorium to fix it.') }
     roster = read.data

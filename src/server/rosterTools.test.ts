@@ -1,5 +1,4 @@
 import { expect, it, vi } from 'vitest'
-import type { PriceInput } from '../contracts/schemas'
 import { AgentTools } from './agentTools'
 import { bookOf } from './catalogue.fixtures'
 
@@ -52,10 +51,6 @@ vi.mock('./publishedTextFiles', () => ({
   publishedTextLocations: async () => ({ files: {}, holds: () => false, recordsHolding: () => [] }),
 }))
 vi.mock('./servedVsData', () => ({ servedVsDataSummaries: async () => null, answerRuleSummary: async () => () => null }))
-// The simulator runs on shared workers this test has none of; the grade names the picks it was given instead.
-vi.mock('./rosterGrades', () => ({
-  calculateRosterGrades: async (input: PriceInput) => ({ score: 70, missing: [], picks: input.units }),
-}))
 
 // Comparisons refused before any pairing runs never reach the simulator's workers.
 vi.mock('./combatCalculationPool', () => ({ combatCalculationPool: {} }))
@@ -70,27 +65,24 @@ const tools = (reader = async (): Promise<string | null> => null) => {
   return registered
 }
 const signedIn = tools(async () => 'player-1')
-it.each(['public-roster', 'https://praetorium.gg/rosters/unlisted-roster/edit', 'praetorium.gg/rosters/public-roster'])(
-  'grades %s as it grades the roster itself',
-  async (id) => {
-    const byId = await tools().execute('grade_roster', { roster: id })
-    const byJson = await tools().execute('grade_roster', { roster: roster() })
-    expect([byId, byId.isError]).toEqual([byJson, undefined])
-  },
-)
+it.each(['public-roster', 'https://praetorium.gg/rosters/unlisted-roster/edit'])('checks %s as it checks the roster itself', async (id) => {
+  const byId = await tools().execute('check_roster', { roster: id })
+  const byJson = await tools().execute('check_roster', { roster: roster() })
+  expect([byId, byId.isError]).toEqual([byJson, undefined])
+})
 
 it("refuses another player's private roster with the answer a missing one gets", async () => {
   const [theirs, missing] = await Promise.all([
-    signedIn.execute('grade_roster', { roster: 'their-private-roster' }),
-    signedIn.execute('grade_roster', { roster: 'no-such-roster' }),
+    signedIn.execute('check_roster', { roster: 'their-private-roster' }),
+    signedIn.execute('check_roster', { roster: 'no-such-roster' }),
   ])
   expect([theirs, missing.isError]).toEqual([missing, true])
 })
 
 it("reads the player's own private roster only for a signed-in reader", async () => {
   const [mine, anonymous] = await Promise.all([
-    signedIn.execute('grade_roster', { roster: 'my-private-roster' }),
-    tools().execute('grade_roster', { roster: 'my-private-roster' }),
+    signedIn.execute('check_roster', { roster: 'my-private-roster' }),
+    tools().execute('check_roster', { roster: 'my-private-roster' }),
   ])
   expect([mine.isError, anonymous.isError]).toEqual([undefined, true])
 })
@@ -114,7 +106,7 @@ it('renumbers attachments once a patch removes, replaces and adds entries', asyn
 })
 
 it('refuses a patch that leaves a pick joined to an entry it removes', async () => {
-  const answer = await tools().execute('grade_roster', {
+  const answer = await tools().execute('check_roster', {
     roster: roster([{ entryId: 'gunner' }, { entryId: 'leader', attachedTo: 2 }, { entryId: 'trooper' }]),
     patch: { remove: [3] },
   })
