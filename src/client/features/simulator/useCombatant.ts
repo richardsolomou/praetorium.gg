@@ -52,10 +52,10 @@ export type CombatRoster = {
     /** A retired rules version's army names the faction its battle froze, which the catalogue no longer answers for. */
     faction?: ReturnType<typeof frozenFaction>
     /**
-     * The battle and seat whose army this is, and the attachment shown (`fieldedAt`), whose units the server answers as
+     * The battle and seat whose army this is, and the attachment shown (`rosterSeq`), whose units the server answers as
      * the battle froze them. It changes only with the list, so a battle's scoring never restarts a comparison.
      */
-    army?: { token: string; playerId: string; fieldedAt: number }
+    army?: { token: string; playerId: string; rosterSeq: number }
   }
 }
 

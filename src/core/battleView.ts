@@ -135,6 +135,8 @@ export type BattleView = {
     paintedPoints: number
     rounds: { round: number; primary: number; secondary: number; total: number }[]
     roster: RosterView | null
+    /** The seq of the command that fielded `roster`, which names that attachment where its time may not. */
+    rosterSeq?: number | null
     units: UnitState[]
     /** What is still on the table, for the line a player actually glances at. */
     standing: number
@@ -319,6 +321,7 @@ export function battleView(
           total: (resources.primaryByRound[round] ?? 0) + (resources.secondaryByRound[round] ?? 0),
         })),
         roster: viewRoster(player.roster, player.units, player.id === viewerId),
+        rosterSeq: player.rosterSeq,
         units: player.id === viewerId ? player.units : withoutUnitNotes(player.units),
         unitCount: units.total,
         standing: units.standing,

@@ -25,7 +25,7 @@ export function ArmyThreats({ army, side, token }: { army: Army; side: Side; tok
     ...request,
     fielded: true,
     fieldedAt: army.roster?.fieldedAt,
-    ...(army.roster?.fieldedAt === undefined ? {} : { battle: { token, playerId: army.playerId, fieldedAt: army.roster.fieldedAt } }),
+    ...(army.rosterSeq ? { battle: { token, playerId: army.playerId, rosterSeq: army.rosterSeq } } : {}),
   })
   const reads = request.pickIndices.length > 0
   const { data, error, isPending } = useQuery({ ...query, enabled: open && reads })

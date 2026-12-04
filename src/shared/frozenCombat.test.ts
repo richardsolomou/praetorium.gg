@@ -100,19 +100,39 @@ const auraBook = () => {
   })
 }
 
-it.each([{ inactivePicks: [] }, { inactivePicks: [2] }])(
+const auraList = {
+  catalogueId: 'cat',
+  detachmentIds: [],
+  picks: [{ entryId: 'squad' }, { entryId: 'leader', attachedTo: 0 }, { entryId: 'leader' }],
+}
+const steadyAim = (combatants: readonly (Read | undefined)[] | null | undefined) =>
+  combatants?.[0]?.rules.filter((rule) => rule.name === 'Steady Aim').map((rule) => [rule.scope, rule.reading?.compiled ?? null])
+
+it.each([{ inactivePicks: [] }, { inactivePicks: [1] }, { inactivePicks: [2] }])(
   'keeps the copy of a rule a standing unit brings once another copy’s unit falls, with $inactivePicks gone',
   ({ inactivePicks }: { inactivePicks: number[] }) => {
     const book = auraBook()
-    const fielded = {
-      catalogueId: 'cat',
-      detachmentIds: [],
-      picks: [{ entryId: 'squad' }, { entryId: 'leader', attachedTo: 0 }, { entryId: 'leader' }],
-    }
-    const frozen = logged(frozenCombatIn(book, null, fielded))
-    const picks = standingAttachments(fielded.picks, (index) => !inactivePicks.includes(index))
-    expect(frozenCombatants(frozen!, fielded.picks, [0], inactivePicks)?.map(combatRead)).toEqual(
-      rosterCombatants(book, null, { ...fielded, picks, pickIndices: [0], inactivePicks }).map(combatRead),
+    const frozen = logged(frozenCombatIn(book, null, auraList))
+    const picks = standingAttachments(auraList.picks, (index) => !inactivePicks.includes(index))
+    expect(frozenCombatants(frozen!, auraList.picks, [0], inactivePicks)?.map(combatRead)).toEqual(
+      rosterCombatants(book, null, { ...auraList, picks, pickIndices: [0], inactivePicks }).map(combatRead),
     )
   },
 )
+
+it('keeps the leader’s copy of an aura once the nearby copy falls, and the nearby one once the leader falls', () => {
+  const book = auraBook()
+  const frozen = logged(frozenCombatIn(book, null, auraList))
+  // Each copy on its own: the aura as the leader leading the squad brings it, and as a leader beside it does.
+  const leading = rosterCombatants(book, null, { ...auraList, picks: auraList.picks.slice(0, 2), pickIndices: [0], inactivePicks: [] })
+  const beside = rosterCombatants(book, null, {
+    ...auraList,
+    picks: [auraList.picks[0]!, auraList.picks[2]!],
+    pickIndices: [0],
+    inactivePicks: [],
+  })
+  expect([
+    steadyAim(frozenCombatants(frozen!, auraList.picks, [0], [2])),
+    steadyAim(frozenCombatants(frozen!, auraList.picks, [0], [1])),
+  ]).toEqual([steadyAim(leading), steadyAim(beside)])
+})

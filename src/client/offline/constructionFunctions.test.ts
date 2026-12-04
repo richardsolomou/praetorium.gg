@@ -35,7 +35,7 @@ const unit = (save?: string) => ({
 })
 const saveOf = (answer: Awaited<ReturnType<typeof combatantDatasheets>>) =>
   answer.map((combatant) => combatant?.selected.profiles[0]?.values.find((value) => value.name === 'InSv')?.value ?? null)
-const read = (battle?: { token: string; playerId: string; fieldedAt: number }) =>
+const read = (battle?: { token: string; playerId: string; rosterSeq: number }) =>
   combatantDatasheets({
     data: { catalogueId: 'cat', detachmentIds: [], picks: [{ entryId: 'squad' }], pickIndices: [0], ...(battle ? { battle } : {}) },
   })
@@ -47,7 +47,7 @@ it('reads a battle’s army from the server, with the save it froze, though this
   mocks.device.mockReturnValue(Promise.resolve([unit()]))
   mocks.units.mockResolvedValue({ units: { squad: { invulnerableSaves: [{ profile: 'squad', roll: 4 }] } } })
   mocks.server.mockResolvedValue([unit('5+')])
-  expect(saveOf(await read({ token: 'token', playerId: 'bob', fieldedAt: 3 }))).toEqual(['5+'])
+  expect(saveOf(await read({ token: 'token', playerId: 'bob', rosterSeq: 3 }))).toEqual(['5+'])
   expect(mocks.device).not.toHaveBeenCalled()
   // Outside a battle the device answers, and the save is this device's VS Data's.
   expect(saveOf(await read())).toEqual(['4+'])

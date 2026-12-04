@@ -19,17 +19,23 @@ const fielded = (name: string): Command => {
   }
 }
 
-/** Alice's army fielded, Bob's, the battle begun, then whatever `later` holds; each command's `at` is its index. */
+/** Alice's army fielded, Bob's, the battle begun, then whatever `later` holds, every command at the same moment. */
 function fixture(...later: [string, Command][]) {
   const history = {
     battle: { id: 'battle', token: 'token', createdAt: 0 },
     players: NAMES.map((player, side) => ({ ...player, side, automated: false })),
-    log: log([ALICE, fielded('Alice army')], [BOB, fielded('Bob army')], [ALICE, { kind: 'begin-battle', firstPlayerId: ALICE }], ...later),
+    log: log(
+      [ALICE, fielded('Alice army')],
+      [BOB, fielded('Bob army')],
+      [ALICE, { kind: 'begin-battle', firstPlayerId: ALICE }],
+      ...later,
+    ).map((entry) => ({ ...entry, at: 0 })),
   }
   const repository = {
     battleHistoryByToken: vi.fn().mockResolvedValue(history),
   } as unknown as RepositoryPort
   return {
+    history,
     repository,
     service: new PraetoriumService(
       repository,
@@ -43,20 +49,32 @@ const frozenName = (answer: Awaited<ReturnType<PraetoriumService['fieldedCombat'
 
 it('answers what a battle froze of an army to whoever reads the battle', async () => {
   const { service } = fixture()
-  expect(await service.fieldedCombat('token', ALICE, BOB, 1)).toEqual({ frozen: frozenOf('Bob army'), picks: [{ entryId: 'immortals' }] })
-  expect(await service.fieldedCombat('token', null, ALICE, 0)).toEqual({
+  expect(await service.fieldedCombat('token', ALICE, BOB, 2)).toEqual({ frozen: frozenOf('Bob army'), picks: [{ entryId: 'immortals' }] })
+  expect(await service.fieldedCombat('token', null, ALICE, 1)).toEqual({
     frozen: frozenOf('Alice army'),
     picks: [{ entryId: 'immortals' }],
   })
 })
 
-it('answers the attachment a frame shows, through a corrected list and its undo, rereading the log only for one it has not indexed', async () => {
-  // Alice corrects her list at seq 4, fielded at 3, and undoes the correction at seq 5: a frame before the correction or
-  // after its undo shows the list fielded at 0, one between them the list fielded at 3.
-  const { service, repository } = fixture([ALICE, fielded('Corrected army')], [ALICE, { kind: 'undo', target: 4 }])
-  const read = async (fieldedAt: number) => frozenName(await service.fieldedCombat('token', BOB, ALICE, fieldedAt))
-  expect([await read(0), await read(3), await read(0), await read(7)]).toEqual(['Alice army', 'Corrected army', 'Alice army', null])
-  expect(vi.mocked(repository.battleHistoryByToken)).toHaveBeenCalledTimes(2)
+it('answers the attachment a frame shows by the seq that fielded it, through a correction at the same moment and its undo', async () => {
+  // Alice corrects her list at seq 4 and undoes the correction at seq 5, every command at the same moment.
+  const { service } = fixture([ALICE, fielded('Corrected army')], [ALICE, { kind: 'undo', target: 4 }])
+  const screen = await service.screen('token', BOB)
+  const shown = 'view' in screen ? screen.view.players.find((player) => player.id === ALICE)?.rosterSeq : undefined
+  const read = async (rosterSeq: number) => frozenName(await service.fieldedCombat('token', BOB, ALICE, rosterSeq))
+  expect([shown, await read(shown!), await read(4), await read(2), await read(3)]).toEqual([1, 'Alice army', 'Corrected army', null, null])
+})
+
+it('answers nothing once the battle is gone or the reader may no longer read it', async () => {
+  const gone = fixture()
+  vi.mocked(gone.repository.battleHistoryByToken).mockResolvedValue(undefined)
+  const closed = fixture()
+  // A battle nobody sits at any longer may not be watched.
+  closed.history.players = []
+  expect([await gone.service.fieldedCombat('token', BOB, ALICE, 1), await closed.service.fieldedCombat('token', BOB, ALICE, 1)]).toEqual([
+    null,
+    null,
+  ])
 })
 
 it('keeps what a battle froze for the simulator off every screen and device', async () => {

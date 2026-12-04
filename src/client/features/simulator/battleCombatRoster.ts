@@ -6,9 +6,9 @@ import type { CombatRoster } from './useCombatant'
 
 /** Once the battle is over every unit can be simulated again, the destroyed ones at full strength, for looking back at a fight. */
 export function battleCombatRoster(
-  player: Pick<BattleView['players'][number], 'roster' | 'units' | 'name'> & { id?: string },
+  player: Pick<BattleView['players'][number], 'roster' | 'units' | 'name'> & { id?: string; rosterSeq?: number | null },
   finished = false,
-  /** The battle, whose freeze of the army the attachment shown (`fieldedAt`) the simulator reads. */
+  /** The battle, whose freeze of the attachment shown (`rosterSeq`) the simulator reads. */
   battleToken?: string,
 ): CombatRoster | null {
   const sealed = sealedCombatRoster(player.roster)
@@ -41,8 +41,8 @@ export function battleCombatRoster(
     battle: {
       units,
       ...(player.roster?.frozenRules ? { faction: frozenFaction(player.roster.frozenRules) } : {}),
-      ...(battleToken && player.id && player.roster?.fieldedAt !== undefined
-        ? { army: { token: battleToken, playerId: player.id, fieldedAt: player.roster.fieldedAt } }
+      ...(battleToken && player.id && player.rosterSeq
+        ? { army: { token: battleToken, playerId: player.id, rosterSeq: player.rosterSeq } }
         : {}),
     },
   }

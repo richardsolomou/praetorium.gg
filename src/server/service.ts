@@ -40,8 +40,6 @@ import {
   pointsSpent,
 } from '../core/battle'
 import { type BattleView, battleView } from '../core/battleView'
-import type { FrozenCombat } from '../core/commands'
-import type { RosterPick } from '../core/roster'
 import { battleReport, type ReportEntry } from '../core/battleReport'
 import { battleClock, type BattleClock } from '../core/battleClock'
 import { battleLogThroughSeq, battleTimeline, type ReplayPoint } from '../core/battleReplay'
@@ -99,8 +97,6 @@ type SpectatorScreen = {
 type BattleScreen = SeatedScreen | SpectatorScreen | { kind: 'unavailable' }
 
 const SPECTATOR_ID = ''
-/** How many battles' frozen attachments `fieldedCombat` keeps indexed, each at most `FROZEN_BATTLE_BYTES` of freezes. */
-const FIELDED_BATTLES_INDEXED = 32
 
 /** Each side's players in seating order: one or two a side, so a duel, a 2v1 either way round, or doubles. */
 type RefereeBattleInput = { groupToken: string; sides: [string[], string[]]; missionPackId: string | null }
@@ -133,8 +129,6 @@ type SubmitArgs = [
 
 export class PraetoriumService {
   readonly sealedEventService: SealedEventService
-  /** Each recently read battle's frozen attachments by seat and `fieldedAt`, the most recently read last. */
-  private readonly fieldedAttachments = new Map<string, Map<string, { frozen: FrozenCombat; picks: RosterPick[] }>>()
   readonly sealedEventResultsService: SealedEventResultsService
   readonly groupService: GroupService
   readonly groupResultsService: GroupResultsService
@@ -624,37 +618,19 @@ export class PraetoriumService {
 
   /**
    * What the battle froze of `playerId`'s army for the simulator, for the attachment the reader's screen or frame shows
-   * (`fieldedAt`, as the fold dates it), with the list it froze it for: so a replay frame, a correction since or an undo
-   * reads the attachment its frame shows. To anyone the battle's screen shows the list to: a seat, or anyone who may watch.
-   * Null for an army fielded before the freeze, or an attachment the log holds no freeze for.
-   *
-   * A fielding command never changes once appended, so each battle's frozen attachments are indexed once from its log,
-   * for the battles read most recently, and a frame's read needs no fold.
+   * (`rosterSeq`, the seq of the command that fielded it), with the list it froze it for: so a replay frame, a correction
+   * since or an undo reads the attachment its frame shows. Every read checks the battle still exists and the reader may
+   * read it, a seat or anyone who may watch, then takes the command by its seq, with no fold. Null for an army fielded
+   * before the freeze, or a seq that fielded no list for that seat.
    */
-  async fieldedCombat(token: string, userId: string | null, playerId: string, fieldedAt: number) {
-    const key = `${playerId}:${fieldedAt}`
-    const indexed = this.fieldedAttachments.get(token)
-    if (indexed?.has(key)) {
-      this.fieldedAttachments.delete(token)
-      this.fieldedAttachments.set(token, indexed)
-      return indexed.get(key)!
-    }
-    const history = await mustFindBattle(this.repository, token)
-    if (!(userId && isSeated(history, userId)) && !mayWatch(history)) return null
-    const attachments = new Map<string, { frozen: FrozenCombat; picks: RosterPick[] }>()
-    for (const entry of history.log) {
-      const { command } = entry
-      const picks = command.kind === 'attach-roster' && command.roster.built ? fieldedPicks(command.roster.built) : undefined
-      if (command.kind === 'attach-roster' && command.roster.frozenCombat && picks)
-        attachments.set(`${command.playerId ?? entry.by}:${entry.at}`, { frozen: command.roster.frozenCombat, picks })
-    }
-    this.fieldedAttachments.delete(token)
-    this.fieldedAttachments.set(token, attachments)
-    for (const oldest of this.fieldedAttachments.keys()) {
-      if (this.fieldedAttachments.size <= FIELDED_BATTLES_INDEXED) break
-      this.fieldedAttachments.delete(oldest)
-    }
-    return attachments.get(key) ?? null
+  async fieldedCombat(token: string, userId: string | null, playerId: string, rosterSeq: number) {
+    const history = await this.repository.battleHistoryByToken(token)
+    if (!history || (!(userId && isSeated(history, userId)) && !mayWatch(history))) return null
+    const entry = history.log.find((candidate) => candidate.seq === rosterSeq)
+    const command = entry?.command
+    if (!entry || command?.kind !== 'attach-roster' || (command.playerId ?? entry.by) !== playerId) return null
+    const picks = command.roster.built && fieldedPicks(command.roster.built)
+    return command.roster.frozenCombat && picks ? { frozen: command.roster.frozenCombat, picks } : null
   }
 
   /** What a spectator would see of the battle's score and clock, without the report and timeline a watch polling it has no use for. */

@@ -30,7 +30,7 @@ export const combatantDatasheetQuery = (
   pickIndex: number,
   inactivePicks: readonly number[] = [],
   fielded: Fielded = false,
-  battle?: { token: string; playerId: string; fieldedAt: number },
+  battle?: { token: string; playerId: string; rosterSeq: number },
 ) =>
   queryOptions({
     queryKey: ['combatant-datasheet', catalogueId, entryId, detachmentIds, picks, pickIndex, inactivePicks, fielded, battle ?? null],
@@ -53,6 +53,8 @@ export const combatantDatasheetQuery = (
       ),
     enabled: Boolean(catalogueId && entryId),
     staleTime: combatantStaleTime,
+    // The app's queries run whatever the connection (`networkMode: 'always'`), which leaves this off unless it is set.
+    refetchOnReconnect: true,
   })
 
 /** Several units of one list, read in a single request; `pickIndices` order the answer. */
@@ -62,6 +64,7 @@ export const combatantDatasheetsQuery = (data: Parameters<typeof combatantDatash
     queryFn: async ({ signal, queryKey }) => settled(queryKey, await combatantDatasheetsRead({ signal, data })),
     enabled: data.pickIndices.length > 0,
     staleTime: combatantStaleTime,
+    refetchOnReconnect: true,
   })
 
 export const combatLoadoutsQuery = ({

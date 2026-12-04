@@ -17,6 +17,13 @@ type FieldedRoster = { catalogueId: string; detachmentIds: string[]; picks: Rost
 /** A group past this many members, or a list past this many projections, is not frozen, which bounds the work fielding does. */
 const MOST_GROUP_MEMBERS = 4
 const MOST_PROJECTIONS = 1_000
+/**
+ * A list past this many units is not frozen: its first projection reads every other unit's abilities in one step no
+ * deadline can cut short, about a second at this size, and more past it.
+ */
+const MOST_PICKS = 30
+/** How long fielding waits on a freeze, a player's click, before it fields the list without one. */
+const FREEZE_MS = 1_000
 
 /** Why a list takes no freeze, which fielding logs and fields the list without one. */
 export class FreezeRefused extends Error {}
@@ -71,14 +78,18 @@ const isReference = (value: unknown): value is { [REFERENCE]: number } =>
  * the server joins to a projection, as VS Data's saves.
  *
  * A freeze is whole or none: it throws `FreezeRefused` for a unit it cannot project, a group or list too large to
- * project every set of, or a freeze past `FROZEN_ARMY_BYTES`.
+ * project every set of, and as soon as it passes `FROZEN_ARMY_BYTES` or takes longer than `budgetMs`, so fielding never
+ * waits on a projection it would refuse.
  */
 export function frozenCombatIn(
   loaded: LoadedCatalogue,
   rules: LoadedRules | null,
   roster: FieldedRoster,
   decorate: (combatant: FrozenCombatant) => FrozenCombatant = (combatant) => combatant,
+  budgetMs = FREEZE_MS,
 ): FrozenCombat {
+  const deadline = performance.now() + budgetMs
+  if (roster.picks.length > MOST_PICKS) throw new FreezeRefused(`the list holds more than ${MOST_PICKS} units`)
   const groups = [...groupsOf(roster.picks).values()]
   if (groups.some((members) => members.length > MOST_GROUP_MEMBERS))
     throw new FreezeRefused(`a group holds more than ${MOST_GROUP_MEMBERS} units`)
@@ -86,6 +97,13 @@ export function frozenCombatIn(
   if (projections > MOST_PROJECTIONS) throw new FreezeRefused(`the list needs ${projections} projections`)
   const table: string[] = []
   const indexes = new Map<string, number>()
+  // What the freeze takes so far, as `frozenCombatBytes` counts it near enough to stop once it is past the budget.
+  let bytes = 0
+  const encoder = new TextEncoder()
+  const taken = (json: string) => {
+    bytes += encoder.encode(json).length
+    if (bytes > FROZEN_ARMY_BYTES) throw new FreezeRefused(`the freeze passes ${FROZEN_ARMY_BYTES} bytes`)
+  }
   const intern = (value: unknown): unknown => {
     if (!value || typeof value !== 'object') return value
     const inner = Array.isArray(value)
@@ -95,20 +113,30 @@ export function frozenCombatIn(
     if (json.length < INTERNED) return inner
     let index = indexes.get(json)
     if (index === undefined) {
+      taken(json)
       index = table.push(json) - 1
       indexes.set(json, index)
     }
     return { [REFERENCE]: index }
   }
   const cache = rosterProjectionCache()
+  // A list's selections are built once for each way the battle can cut its attachments, which most sets share.
+  const preparedByCut = new Map<string, ReturnType<typeof rosterDatasheetSelections>>()
   const units: FrozenCombat['units'] = {}
   for (const members of groups)
     for (let set = 1; set < 1 << members.length; set++) {
       const standing = members.filter((_, at) => set & (1 << at))
       const inactivePicks = members.filter((_, at) => !(set & (1 << at)))
       const fielded = { ...roster, picks: standingAttachments(roster.picks, (index) => !inactivePicks.includes(index)) }
-      const prepared = rosterDatasheetSelections(loaded, fielded)
+      const cut = fielded.picks.map((pick) => pick.attachedTo ?? '').join()
+      let prepared = preparedByCut.get(cut)
+      if (!prepared) {
+        if (performance.now() > deadline) throw new FreezeRefused(`the freeze takes longer than ${budgetMs} ms`)
+        prepared = rosterDatasheetSelections(loaded, fielded)
+        preparedByCut.set(cut, prepared)
+      }
       for (const pickIndex of standing) {
+        if (performance.now() > deadline) throw new FreezeRefused(`the freeze takes longer than ${budgetMs} ms`)
         const projected = datasheetCombatant(loaded, rules, { ...fielded, pickIndex, inactivePicks }, prepared, {
           attachmentChoices: false,
           cache,
@@ -118,12 +146,14 @@ export function frozenCombatIn(
         if (projected.attachmentErrors.some((error) => 'unloaded' in error && error.unloaded))
           throw new FreezeRefused(`pick ${pickIndex} has a member that could not be loaded`)
         const { weaponAbilityRules: _rules, ...combatant } = projected
-        units[unitKey(pickIndex, standing)] = JSON.stringify(intern(combatOnly(decorate(combatant))))
+        const unit = JSON.stringify(intern(combatOnly(decorate(combatant))))
+        taken(unit)
+        units[unitKey(pickIndex, standing)] = unit
       }
     }
   const frozen = { table, units }
-  const bytes = frozenCombatBytes(frozen)
-  if (bytes > FROZEN_ARMY_BYTES) throw new FreezeRefused(`the freeze takes ${bytes} bytes`)
+  const total = frozenCombatBytes(frozen)
+  if (total > FROZEN_ARMY_BYTES) throw new FreezeRefused(`the freeze takes ${total} bytes`)
   return frozen
 }
 

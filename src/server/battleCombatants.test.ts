@@ -26,25 +26,25 @@ function fielded(frozen: { picks: typeof roster.picks } | null = { picks: roster
 }
 const weapons = (answer: Awaited<ReturnType<typeof battleCombatants>>) =>
   answer.map((combatant) => combatant?.selected.profiles.filter((profile) => profile.type !== 'Unit').map((profile) => profile.name))
-const request = (battle?: { token: string; playerId: string; fieldedAt: number }) =>
+const request = (battle?: { token: string; playerId: string; rosterSeq: number }) =>
   rosterCombatantsSchema.parse({ ...roster, pickIndices: [2], ...(battle ? { battle } : {}) })
 
 it('answers a battle’s army from what it froze, as the viewer may read it', async () => {
   const fieldedCombat = fielded()
-  expect(weapons(await battleCombatants('alice', request({ token: 'token', playerId: 'bob', fieldedAt: 3 })))).toEqual([['Staff']])
+  expect(weapons(await battleCombatants('alice', request({ token: 'token', playerId: 'bob', rosterSeq: 3 })))).toEqual([['Staff']])
   expect(fieldedCombat).toHaveBeenCalledWith('token', 'alice', 'bob', 3)
 })
 
 it('reads the current catalogue outside a battle, and for an army its battle froze nothing of', async () => {
   fielded(null)
   const current = [['Plasma - focused', 'Plasma - spread']]
-  expect(weapons(await battleCombatants('alice', request({ token: 'token', playerId: 'bob', fieldedAt: 3 })))).toEqual(current)
+  expect(weapons(await battleCombatants('alice', request({ token: 'token', playerId: 'bob', rosterSeq: 3 })))).toEqual(current)
   expect(weapons(await battleCombatants('alice', request()))).toEqual(current)
 })
 
 it('reads the current catalogue for a list that no longer matches the one the battle froze', async () => {
   fielded({ picks: [{ entryId: 'squad' }] })
-  expect(weapons(await battleCombatants('alice', request({ token: 'token', playerId: 'bob', fieldedAt: 3 })))).toEqual([
+  expect(weapons(await battleCombatants('alice', request({ token: 'token', playerId: 'bob', rosterSeq: 3 })))).toEqual([
     ['Plasma - focused', 'Plasma - spread'],
   ])
 })
