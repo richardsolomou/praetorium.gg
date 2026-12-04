@@ -1,7 +1,6 @@
 import { useQueryClient } from '@tanstack/react-query'
 import { Link, useNavigate } from '@tanstack/react-router'
 import { ArrowLeftRight, Check, Layers } from 'lucide-react'
-import { useRef } from 'react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
@@ -58,8 +57,6 @@ export function RosterVariantMenu({
 }) {
   const navigate = useNavigate()
   const queryClient = useQueryClient()
-  // Only the latest tap may open a list or speak, so an earlier offline read that lands late never overrides it.
-  const latestTap = useRef(0)
   if (variants.length < 2) return null
   const labels = variantLabels(variants)
   const compareFor = (id: string) => compareWith(variants, against, id)
@@ -90,7 +87,6 @@ export function RosterVariantMenu({
               }
               disabled={hold && !current}
               onClick={(event) => {
-                const tap = ++latestTap.current
                 if (current) return event.preventDefault()
                 const compare = comparing ? compareFor(variant.id) : undefined
                 if (compare) onOpenOther(variant.id, compare)
@@ -99,18 +95,17 @@ export function RosterVariantMenu({
                 // Offline a list opens only from a copy this device keeps, so one it never saved stays put and says why.
                 event.preventDefault()
                 const from = window.location.href
-                const stillLatest = () => latestTap.current === tap && window.location.href === from
                 const openList = () => void navigate({ to: '/rosters/$id', params: { id: variant.id }, search: compare ? { compare } : {} })
                 // The route opens a list it read before from that read, as well as from the device's own copy.
                 if (queryClient.getQueryData(rosterBootstrapKey(variant.id))) return openList()
                 void localDocument(`roster:${variant.id}`).then(
                   (saved) => {
-                    // A read that lands after the player chose again, moved on, or stopped comparing leaves them where they went.
-                    if (!stillLatest()) return
+                    // A read that lands after the player moved on, or stopped comparing, leaves them where they went.
+                    if (window.location.href !== from) return
                     if (saved) openList()
                     else toast.error('Opening this list needs a connection.')
                   },
-                  () => stillLatest() && toast.error("Couldn't open this list. Try again."),
+                  () => toast.error("Couldn't open this list. Try again."),
                 )
               }}
               className={cn('items-start', current && 'text-bone')}
