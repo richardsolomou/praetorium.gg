@@ -205,8 +205,9 @@ function removed({ answer, refused }: Attack, wounds: number): { best: number | 
   const phases = [answer.ranged, answer.melee, answer.combined]
   const share = Math.max(0, ...phases.map((phase) => phase?.result?.meanDamage ?? 0)) / wounds
   const best = share < 1 && (refused.ranged || refused.melee || phases.some((phase) => phase?.error && !phase.result)) ? null : share
-  // A refused shooting phase leaves the split unknown, which the grades read as all shooting.
-  const shooting = best === null || refused.ranged ? null : Math.min(best, (answer.ranged?.result?.meanDamage ?? 0) / wounds)
+  // A shooting phase refused or failed leaves the split unknown, which the grades read as all shooting, as before the split.
+  const unknown = refused.ranged || Boolean(answer.ranged?.error && !answer.ranged.result)
+  const shooting = best === null || unknown ? null : Math.min(best, (answer.ranged?.result?.meanDamage ?? 0) / wounds)
   return { best, shooting }
 }
 
