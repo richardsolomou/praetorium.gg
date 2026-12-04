@@ -347,7 +347,7 @@ export function attachmentOf(definition: Definition, index: CatalogueIndex, sele
   const attachment = textAttachmentOf(definition, index)
   const vsData = vsAttachmentOf(definition, index)
   const hosts = vsHostsOf(index)
-  if (!selection) return remember(caches.merged, definition, () => withVsData(attachment, vsData, hosts))
+  if (!selection) return remember(caches.merged, definition, () => withVsData(attachment, vsData, hosts, index))
 
   const associated = attachmentFromAssociations(definition, ownOf(selection, index), index)
   const claims = 'holds' in selection ? (selection.claims?.() ?? []) : upgradeClaimsOf(selection, index)
@@ -364,7 +364,7 @@ export function attachmentOf(definition: Definition, index: CatalogueIndex, sele
       : []
   const settled = (merged: Attachment | null) =>
     withAddedHosts(upgrades.length ? withUpgradeClaims(merged, upgrades) : merged, added, merged)
-  if (!associated) return settled(remember(caches.merged, definition, () => withVsData(attachment, vsData, hosts)))
+  if (!associated) return settled(remember(caches.merged, definition, () => withVsData(attachment, vsData, hosts, index)))
   const merged = withVsData(
     {
       kind: attachment?.kind ?? associated.kind,
@@ -375,6 +375,7 @@ export function attachmentOf(definition: Definition, index: CatalogueIndex, sele
     },
     vsData && withUnlockedHosts(vsData, associated, attachmentFromAssociations(definition, ownOf({ id: definition.id }, index), index)),
     hosts,
+    index,
   )
   return settled(merged)
 }
@@ -443,17 +444,38 @@ const vsAttachmentOf = (definition: Definition, index: CatalogueIndex) =>
 const vsHostCache = new WeakMap<CatalogueIndex, ReadonlySet<string>>()
 const vsHostsOf = (index: CatalogueIndex) => remember(vsHostCache, index, () => new Set((index.attachmentHosts ?? []).map(normalizedName)))
 
+/** The datasheet name a catalogue host's text names: its own, or with a Legends or Crucible mark, or loosely; none where no datasheet takes it. */
+function datasheetNamedBy(target: string, index: CatalogueIndex): string | undefined {
+  const datasheetNames = datasheetNamesOf(index)
+  return (
+    ['', ' [legends]', ' [crucible]'].map((mark) => datasheetNames.exact.get(`${normalizedName(target)}${mark}`)).find(Boolean) ??
+    datasheetNames.loose.get(looseName(target))
+  )
+}
+
 /**
  * The catalogue's reading with VS Data's record laid over it: VS Data alone decides the hosts it defines, `hosts`, and
  * the catalogue's reading stands for the rest, as datasheets VS Data has no unit for yet.
  */
-function withVsData(read: Attachment | null, vsData: VsAttachment | undefined, hosts: ReadonlySet<string>): Attachment | null {
+function withVsData(
+  read: Attachment | null,
+  vsData: VsAttachment | undefined,
+  hosts: ReadonlySet<string>,
+  index: CatalogueIndex,
+): Attachment | null {
   const conditional = vsData?.conditional ?? []
+  // A catalogue host is the datasheet its text names, as a datasheet page names it: VANGUARD VETERAN SQUAD is the Vanguard
+  // Veteran Squad [Legends], a unit VS Data defines, so a record that lists every host without it leaves it out.
+  const readAs = (target: string) => {
+    const datasheet = datasheetNamedBy(target, index)
+    return datasheet ? [normalizedName(target), normalizedName(datasheet)] : [normalizedName(target)]
+  }
+  const among = (set: ReadonlySet<string>, target: string) => readAs(target).some((name) => set.has(name))
   // A unit that joins others as part of them takes neither role. The catalogue's hosts VS Data never names stay, under
   // the record's exclusivity, as the leader and support readings keep theirs.
   if (vsData?.joins) {
     const deferred = deferredOf(vsData, hosts)
-    const kept = (read?.targets ?? []).filter((target) => !deferred.has(normalizedName(target)))
+    const kept = (read?.targets ?? []).filter((target) => !among(deferred, target))
     const exclusive = [...new Set(vsData.joins.flatMap((join) => join.exclusive ?? []))]
     const catalogue = kept.length ? [{ targets: kept, ...(exclusive.length ? { exclusive } : {}) }] : []
     return { kind: 'support', targets: [], joins: [...vsData.joins, ...catalogue] }
@@ -465,7 +487,7 @@ function withVsData(read: Attachment | null, vsData: VsAttachment | undefined, h
   const refused = new Set((vsData.refused ?? []).map(looseName))
   // The catalogue's order first, as its datasheets print their hosts, then the hosts only VS Data gives.
   const kept = (read?.targets ?? []).filter(
-    (target) => (!deferred.has(normalizedName(target)) || granted.has(normalizedName(target))) && !refused.has(looseName(target)),
+    (target) => (!among(deferred, target) || among(granted, target)) && !refused.has(looseName(target)),
   )
   return {
     kind: vsData.kind ?? read?.kind ?? conditional[0]!.kind,
@@ -495,7 +517,7 @@ export function vsDecidesHost(
   const host = normalizedName(hostName)
   if (vsData.catalogueHosts === true) return vsData.refused?.some((name) => normalizedName(name) === host) ? false : undefined
   if (!deferredOf(vsData, vsHostsOf(index)).has(host)) return undefined
-  const decided = withVsData(null, vsData, vsHostsOf(index))
+  const decided = withVsData(null, vsData, vsHostsOf(index), index)
   return Boolean(decided && admitsHost(decided, hostName, hostKeywords))
 }
 
