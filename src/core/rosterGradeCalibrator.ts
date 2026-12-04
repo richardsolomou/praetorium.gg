@@ -56,10 +56,15 @@ function drawnList(units: readonly GradedUnit[], limit: number, random: () => nu
  * brings that aura, as a list saved at that size would be.
  */
 function withDrawnSupport(units: readonly GradedUnit[]): GradedUnit[] {
-  const supported = new Set(units.flatMap((unit) => unit.supports ?? []))
+  // How many units of each name the drawn units' auras serve, so two namesakes keep two copies' help only with both drawn.
+  const supported = new Map<string, number>()
+  for (const name of units.flatMap((unit) => unit.supports ?? [])) supported.set(name, (supported.get(name) ?? 0) + 1)
   return units.map((unit) => {
     const [support] = unit.supportedBy ?? []
-    if (!support || supported.has(unit.name)) return unit
+    if (!support) return unit
+    const left = supported.get(unit.name) ?? 0
+    supported.set(unit.name, left - 1)
+    if (left > 0) return unit
     const { supportedBy: _supportedBy, ...rest } = unit
     return { ...rest, sustainedLoss: support.sustainedLoss, recovery: unit.recovery?.filter((rule) => rule !== support.rule) }
   })

@@ -57,4 +57,6 @@ it('refuses oversized answers and failed phases', () => {
   const larger = new CombatAnswerCache(1024 * 1024)
   larger.write(request(), { ranged: { error: 'Too large' }, melee: null })
   expect(larger.read(request())).toBeUndefined()
+  larger.write(request(), { ranged: null, melee: null, sustained: { error: 'Too large' } })
+  expect(larger.read(request())).toBeUndefined()
 })

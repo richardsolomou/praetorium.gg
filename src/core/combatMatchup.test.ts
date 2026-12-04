@@ -109,6 +109,11 @@ describe('two turns of the same attacks', () => {
     reach: { to: 'own' },
   }
 
+  it('gives no uncapped means for a sequence with a step between its phases, which the larger target cannot follow', () =>
+    expect(calculateCombatSequence([shot(), shot()], undefined, [], { between: [undefined, (lost) => lost] })).not.toHaveProperty(
+      'uncappedDamage',
+    ))
+
   it('loses each turn’s 5/6 of a model with no recovery, and only the second turn’s once a heal returns the first', () => {
     const twice = (recovery: CombatRecovery[]) =>
       resolveCombatRequest({ ranged: shot(), melee: null, sustained: { phases: ['ranged'], recovery } }).sustained?.result?.meanDamage
@@ -116,7 +121,7 @@ describe('two turns of the same attacks', () => {
     expect(twice([heal])).toBeCloseTo(5 / 6)
   })
 
-  it('keeps shared defences for both turns where the sequence cannot end them, as each phase alone does', () =>
+  it('still resolves two turns where the sequence cannot end every shared defence, as each phase alone does', () =>
     expect(
       resolveCombatRequest({
         ranged: shot(),
