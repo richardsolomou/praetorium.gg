@@ -1,6 +1,7 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import { beforeAll, describe, expect, it } from 'vitest'
+import { detachmentId } from '../src/server/combatTools'
 import type { LoadedCatalogue } from '../src/shared/catalogueIndex'
 import { pickerUnitsFor } from '../src/shared/pickerUnits'
 import { rosterCombatants } from '../src/shared/rosterCombatants'
@@ -39,6 +40,12 @@ describe.skipIf(!fs.existsSync(path.join(directory, 'definitions')))('the Detach
       }
     }
     expect(projected([option(titans, 'Blood Legion')])).toEqual(projected([]))
+  })
+
+  // A simulation that names a Detachment the list can't take is refused, never run without it.
+  it('refuses a named Detachment the list can’t take', { timeout: 60_000 }, () => {
+    const titans = book('Chaos - Titanicus Traitoris')
+    expect(() => detachmentId(loaded, titans, 'Blood Legion')).toThrow("This faction's lists can't take the Blood Legion detachment.")
   })
 
   // Darkflight Pursuit, a Dark Angels Detachment, makes Outrider Squads BATTLELINE; a Blood Angels list holding it buys nothing.
