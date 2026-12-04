@@ -87,7 +87,7 @@ import {
 import { DISPOSITIONS, type LoadedCatalogue } from './catalogueIndex'
 import { ARTICLE, SPELLINGS } from './wargearSpellings'
 import { type ImportFallback, type ImportVsMaps, vsFixedWargearNames, withImportedVsPicks } from './importedVsPicks'
-import { type BsDataNames, printedWargearNote, upgradeName, vsCharacterOf, vsTextPick } from './importedVsText'
+import { type BsDataNames, printedWargearNote, upgradeName, vsCharacterOf, vsPrintReading, vsTextPick } from './importedVsText'
 import { datacardOf } from './datasheetJoin'
 import { vsDefinitionsOf, vsUnitIdOf } from './vsDataBuild'
 import { vsDataEnhancementOptions } from './vsDataLegality'
@@ -750,6 +750,9 @@ function importTextRoster(
   const vsOnlyNames = new Map(
     holdsNoBsdataBooks(loaded) ? vsOnlyUnitsIn(loaded, faction.id).map(({ entryId, unit }) => [entryId, vsUnitName(unit)]) : [],
   )
+  /** An allegiance as VS Data names it, as a note says it. */
+  const godOf = (allegiance: string | undefined) =>
+    (allegiance && vsDefinitionsOf(loaded)?.get('allegiance', allegiance)?.name) ?? allegiance ?? 'its god'
   /** A datasheet's name as a note says it: the catalogue's where it has the datasheet, else as BSData last named it, else VS Data's. */
   const datasheetNameOf = (id: string) => {
     const definition = loaded.index.definitions.get(id)
@@ -822,12 +825,35 @@ function importTextRoster(
             .find(Boolean)
         : undefined)
     const variants = named ? [] : variantNamed(listed)
-    const guessed = named || variants.length ? undefined : allegiancesOf(listed.name)[0]
+    const gods = named || variants.length ? [] : allegiancesOf(listed.name)
+    // A unit reads straight into VS Data where it reads one way: a list spelled in the app's names anywhere, any other
+    // through the frozen per-choice map first, as today's reading reads BSData's names before the app's. Only the server
+    // holds the map, so a device reads those lists through the catalogue as before.
+    const app = parsed.spelling === 'app'
+    const bsData = !app && spellings.vsMaps ? { maps: spellings.vsMaps, entryNames: spellings.names.entryNames } : undefined
+    const vsOnly = holdsNoBsdataBooks(loaded)
+    const list = { catalogueId: faction.id, detachmentIds }
+    // With no BSData books, a unit whose god the list doesn't name is read as each god's datasheet; the one god under which
+    // its printed wargear reads in full is the god it is. Where none or several do, it comes in as the first god's.
+    const readGods =
+      vsOnly && gods.length > 1 && (app || bsData)
+        ? gods.flatMap((godEntry) => {
+            const godSplit = joinedSplit(listed, godEntry, loaded.index)
+            const vs = vsTextPick(loaded, list, godEntry, godSplit, bsData)
+            const full =
+              vs &&
+              vsPrintReading(loaded, list, godEntry, godSplit, bsData)?.printsWargear &&
+              !printedWargearNote(loaded, list, godSplit, { entryId: godEntry, vs }, bsData)
+            return full ? [{ entryId: godEntry, vs }] : []
+          })
+        : []
+    const readGod = readGods.length === 1 ? readGods[0]! : undefined
+    const guessed = readGod ? undefined : gods[0]
     const { entryId, unit } = named
       ? { entryId: named, unit: listed }
       : variants.length === 1
         ? variants[0]!
-        : { entryId: guessed ?? null, unit: listed }
+        : { entryId: readGod?.entryId ?? guessed ?? null, unit: listed }
     if (!entryId) {
       unknown.push({
         name: label(unit, sourceIndex),
@@ -837,31 +863,19 @@ function importTextRoster(
     }
     sourceToImported.set(sourceIndex, sourceToImported.size)
     const split = joinedSplit(unit, entryId, loaded.index)
-    // A unit reads straight into VS Data where it reads one way: a list spelled in the app's names anywhere, any other
-    // through the frozen per-choice map first, as today's reading reads BSData's names before the app's. Only the server
-    // holds the map, so a device reads those lists through the catalogue as before.
-    const app = parsed.spelling === 'app'
-    const bsData = !app && spellings.vsMaps ? { maps: spellings.vsMaps, entryNames: spellings.names.entryNames } : undefined
     // With no BSData books the catalogue reads nothing, so a unit whose god the list doesn't name is read by VS Data too,
     // as the god its frozen datasheet stands for.
-    const vsOnly = holdsNoBsdataBooks(loaded)
-    const vs =
-      (!guessed || vsOnly) && (app || bsData)
-        ? vsTextPick(loaded, { catalogueId: faction.id, detachmentIds }, entryId, split, bsData)
-        : undefined
+    const vs = readGod?.vs ?? ((!guessed || vsOnly) && (app || bsData) ? vsTextPick(loaded, list, entryId, split, bsData) : undefined)
     prints.push({
       label: label(listed, sourceIndex),
       unit: split,
       ...(guessed ? {} : app ? { read: {} } : parsed.spelling === 'newrecruit' && bsData ? { read: { bsData } } : {}),
     })
-    const allegiance = guessed
-      ? [
-          {
-            name: 'Allegiance',
-            reason: `the list names no god, so it came in as ${datasheetNameOf(guessed)}`,
-          },
-        ]
-      : []
+    const allegiance = readGod
+      ? [{ name: 'Allegiance', reason: `the list names no god; its wargear reads as ${godOf(readGod.vs.allegiance)}` }]
+      : guessed
+        ? [{ name: 'Allegiance', reason: `the list names no god, so it came in as ${datasheetNameOf(guessed)}` }]
+        : []
     const kept = { ...(unit.nickname ? { nickname: unit.nickname } : {}), ...(unit.note ? { note: unit.note } : {}) }
     if (vs) {
       if (allegiance.length) note(unplaced, sourceIndex, allegiance)
