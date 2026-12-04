@@ -78,6 +78,8 @@ Battle setup starts the unit in that transport, and you can still change it ther
 
 Some rules put a unit in one of several options during the battle, such as the **Doctrina Imperatives** or the **Battle Protocols** a Cybernetica Datasmith gives Kastelan Robots. Each one the unit has is listed under its characteristics with its options. Pick an option to see the characteristics and weapons as it leaves them, including abilities like **Assault** that change no dice roll. Pick it again to clear it.
 
+A rule that only holds while its condition is met, such as one for being within range of a friendly model, is listed the same way with one switch named by its condition. Turn it on to see what it gives, and turn it off again when the condition ends: it stays on until you do. A Detachment's rule is one switch for every unit it reaches, while a unit's own rule is switched for each unit. Stratagems stay in their own panel.
+
 When another rule makes several options active at once for the unit, such as **Cognitive Reinforcement** making both Doctrina Imperatives active, it shows **Both** with that rule's name. If that rule has a condition to check first, it's offered as an extra option instead.
 
 A unit that a rule lets hold more than one option at once, such as a unit led by Ursula Creed with two Orders, takes that many picks; a further pick replaces the oldest. A rule that gives the unit an option of its own on top, as Warrior Elite does for Kasrkin, adds one more pick, so Kasrkin led by Ursula Creed take three Orders. A rule that adds an option to every other, as Stalwart's Honours adds **Take Cover!**, applies it with whichever you pick.

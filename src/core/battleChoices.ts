@@ -4,6 +4,7 @@ import {
   type ActiveCombatRule,
   adjustedCharacteristic,
   type CombatRule,
+  type CombatRuleChoice,
   combatRuleDefault,
   combatRuleProfiles,
   shownRuleChoices,
@@ -11,7 +12,10 @@ import {
 import type { Datasheet, DatasheetCharacteristicKind } from './datasheet'
 import { datasheetCharacteristicKind, datasheetProfileKind } from './datasheetStructure'
 
-/** A rule whose option a player picks during the battle, as an army's Doctrina Imperative or a unit's Battle Protocol. */
+/**
+ * A rule whose option a player picks during the battle, as an army's Doctrina Imperative or a unit's Battle Protocol, or
+ * one switch for a rule that holds only while its condition is met, as being within range of a friendly model.
+ */
 export type BattleChoice = {
   rule: CombatRule
   /** `summary` is the option's own summary Markdown, where VS Data writes one. */
@@ -46,8 +50,9 @@ type Effect = ActiveCombatRule['effects'][number]
 const unconditional = (effect: Effect) => !effect.condition && !effect.targetKeywords && !effect.excludedTargetKeywords
 
 /**
- * Each rule with two or more named options a unit can be in, every option once under its own name. An option's condition,
- * as being near a Battleline unit, is the player's to check, so each option is read without it where its words allow.
+ * Each rule with two or more named options a unit can be in, every option once under its own name, and each rule off
+ * until its condition is met as one switch. An option's condition, as being near a Battleline unit, is the player's to
+ * check, so each option is read without it where its words allow.
  */
 export function battleChoices(rules: readonly CombatRule[], allowances: readonly BattleChoiceAllowance[] = []): BattleChoice[] {
   const shown = new Map(rules.map((rule) => [rule, shownRuleChoices(rule)]))
@@ -69,15 +74,18 @@ export function battleChoices(rules: readonly CombatRule[], allowances: readonly
       armyWide ||= Boolean(choice.armyWide)
       selected ??= choice.selected
       if (!choice.option) continue
-      // Each part of an option combining others, as "SUSTAINED HITS 1 and LETHAL HITS", unshouted as that part is alone.
-      const label = choice.option.split(' and ').map(unshouted).join(' and ')
-      const effects = choice.effects.map((effect) => (effect.keyword ? { ...effect, keyword: unshouted(effect.keyword) } : effect))
+      const label = optionLabel(choice.option)
       const summary = rule.reading?.optionSummaries?.[choice.option]
-      if (!options.has(label) || choice.label === choice.option) options.set(label, { label, effects, ...(summary ? { summary } : {}) })
+      if (!options.has(label) || choice.label === choice.option)
+        options.set(label, { label, effects: unshoutedKeywords(choice.effects), ...(summary ? { summary } : {}) })
     }
     const chosen = [...options.values()]
+    if (chosen.length < 2) {
+      const single = conditionalSwitch(rule, shown.get(rule)!)
+      return single ? [single] : []
+    }
     // Options worded as conditions, as a bonus that grows if the unit charged, are the player's to check rather than to pick.
-    if (chosen.length < 2 || chosen.some(({ label }) => /^If /i.test(label))) return []
+    if (chosen.some(({ label }) => /^If /i.test(label))) return []
     const together = activators.flatMap((activator) => {
       const labels = chosen.flatMap(({ label }) => (activator.names.includes(combatTextKey(label)) ? [label] : []))
       return labels.length > 1 ? [{ ...activator, labels }] : []
@@ -100,6 +108,38 @@ export function battleChoices(rules: readonly CombatRule[], allowances: readonly
     }))
     return [{ rule, options: [...chosen, ...offered], armyWide, ...extent }]
   })
+}
+
+/** Each part of an option combining others, as "SUSTAINED HITS 1 and LETHAL HITS", unshouted as that part is alone. */
+const optionLabel = (option: string) => option.split(' and ').map(unshouted).join(' and ')
+
+const unshoutedKeywords = (effects: readonly Effect[]) =>
+  effects.map((effect) => (effect.keyword ? { ...effect, keyword: unshouted(effect.keyword) } : effect))
+
+/** Whether the datasheet draws the effect: a weapon's characteristic or ability, the unit's own characteristic, or an ability it gains. */
+const drawn = (effect: Effect) =>
+  unconditional(effect) &&
+  Boolean(
+    effect.ability ||
+    (effect.role === 'attacker' ? effect.characteristic || effect.keyword || effect.lostKeyword : unitChanges(effect, '').length),
+  )
+
+/**
+ * A rule that is off until the player meets its condition, as being within range of a friendly model, as one switch the
+ * player turns on to see what it gives, so only one whose change the datasheet draws. A Detachment's switch is the army's.
+ */
+function conditionalSwitch(rule: CombatRule, shown: readonly CombatRuleChoice[]): BattleChoice | undefined {
+  const [choice, ...others] = shown
+  if (!choice || others.length || combatRuleDefault(rule) !== 0 || !choice.effects.some(drawn)) return undefined
+  const label = choice.option ? optionLabel(choice.option) : choice.label
+  const summary = choice.option ? rule.reading?.optionSummaries?.[choice.option] : undefined
+  return {
+    rule,
+    options: [{ label, effects: unshoutedKeywords(choice.effects), ...(summary ? { summary } : {}) }],
+    armyWide: Boolean(choice.armyWide) || rule.scope === 'detachment',
+    limit: 1,
+    ...(choice.selected ? { selected: choice.selected } : {}),
+  }
 }
 
 /** How options another rule makes active together read, as "Both · Cognitive Reinforcement". */

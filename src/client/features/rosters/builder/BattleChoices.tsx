@@ -169,12 +169,19 @@ function RuleName({
 
 const smallChip = `${pressedClass} min-h-6 px-1.5 py-0`
 
+/** How a rule's picks hold: a switch, as Synapse is, stays on until the player turns it off, for the army where the rule is the army's. */
+function hint({ options, limit, selected, armyWide }: Pick<BattleChoice, 'options' | 'limit' | 'selected' | 'armyWide'>) {
+  if (selected) return 'The same for every unit you pick it on'
+  if (options.length === 1) return armyWide ? 'Every unit with this rule, until you turn it off' : 'Until you turn it off'
+  return limit > 1 ? `Up to ${limit} at once` : 'One at a time'
+}
+
 /** One line per rule under the unit's characteristics, so a pick shows its change beside them. */
 export function BattleChoices({ choices, chosen, onChoose, rules, owners }: Props) {
   if (!choices.length) return null
   return (
     <section aria-label="In battle" className="flex flex-col gap-y-1.5">
-      {choices.map(({ rule, options, together, limit, selected }) => {
+      {choices.map(({ rule, options, together, limit, selected, armyWide }) => {
         const short = shortLabels(options)
         return (
           <div key={rule.name} className="flex min-w-0 flex-wrap items-center gap-1">
@@ -211,9 +218,7 @@ export function BattleChoices({ choices, chosen, onChoose, rules, owners }: Prop
                     )
                   })}
                 </ToggleGroup>
-                <span className="text-xs text-faint">
-                  {selected ? 'The same for every unit you pick it on' : limit > 1 ? `Up to ${limit} at once` : 'One at a time'}
-                </span>
+                <span className="text-xs text-faint">{hint({ options, limit, selected, armyWide })}</span>
               </>
             )}
           </div>
