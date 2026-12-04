@@ -340,7 +340,17 @@ const grades: RosterGrades = {
       label: 'Damage',
       score: 76,
       grade: 'B',
-      rows: [{ key: 'horde', label: 'Horde', score: 72, grade: 'C', detail: 'Scouts take a third of a horde unit.' }],
+      rows: [
+        {
+          key: 'horde',
+          label: 'Horde',
+          score: 72,
+          grade: 'B',
+          detail: 'Scouts take a third of a horde unit.',
+          notCalculated: ['Scouts'],
+          notCalculatedEntries: [2],
+        },
+      ],
     },
   ],
   missing: ['a Rhino'],
@@ -407,7 +417,7 @@ it('gives the review the roster’s measured grade as evidence under its own key
     score: 76,
     comparedWith: 'Army',
     peerLists: 'tournament',
-    categories: [{ key: 'damage', score: 76, rows: [{ key: 'horde', score: 72 }] }],
+    categories: [{ key: 'damage', score: 76, rows: [{ key: 'horde', score: 72, notCalculated: ['Scouts'], notCalculatedEntries: [2] }] }],
     units: [
       {
         name: 'Scouts',
@@ -480,10 +490,40 @@ it('fits the grade beside the roster evidence that fitted without it, compacting
   expect(compacted).not.toHaveProperty('omitted')
   expect(compacted.grade.units[0]).toMatchObject({ name: 'Scouts', jobs: ['Screens and actions'] })
   expect(compacted.grade.units[0]).not.toHaveProperty('rules')
+  // The compact form still says which roster entry a row could not measure.
+  expect(compacted.grade.categories[0].rows[0]).toMatchObject({ notCalculated: ['Scouts'], notCalculatedEntries: [2] })
 
   // Too little room for either: the roster keeps everything it had, and the grade gives way.
   const ungraded = await padded(40)
   expect(ungraded).not.toHaveProperty('grade')
   expect(ungraded).not.toHaveProperty('omitted')
   expect(ungraded.unitRules[0]).toHaveProperty('weapons')
+})
+
+it('reviews without the grade once the grade runs past its few seconds', async () => {
+  vi.stubEnv('ROSTER_AI_ACCOUNT_ID', 'test-account')
+  vi.stubEnv('ROSTER_AI_TOKEN', 'test-token')
+  const replies = vi.fn(async () => Response.json({ choices: [{ message: { content: JSON.stringify(gradedReview('roster')) } }] }))
+  vi.stubGlobal('fetch', replies)
+  // The shared measurement is still running; only the review stops waiting for it.
+  calculateRosterGrades.mockReturnValueOnce(new Promise(() => {}))
+  const list = { ...roster, pointsBudget: 1940, picks: [{ entryId: 'scouts', models: 1 }] }
+  sharedRoster.mockResolvedValue(list)
+  const listSource = await assessmentRequest({ source: 'public', id: 'public-roster', roster: list })
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+  try {
+    let settled = false
+    const review = generateRosterAssessment(
+      listSource,
+      new Request('https://praetorium.gg', { headers: { 'X-Forwarded-For': '192.0.2.71' } }),
+    )
+    void review.finally(() => (settled = true)).catch(() => {})
+    await vi.waitFor(() => expect(calculateRosterGrades).toHaveBeenCalled())
+    await vi.advanceTimersByTimeAsync(10_000)
+    await vi.waitFor(() => expect(settled).toBe(true), { timeout: 2_000, interval: 20 })
+    await expect(review).resolves.toMatchObject({ current: true })
+  } finally {
+    vi.useRealTimers()
+  }
+  expect(JSON.parse(replies.mock.calls.flatMap((call) => scoring(call) ?? []).at(-1)!.evidence)).not.toHaveProperty('grade')
 })

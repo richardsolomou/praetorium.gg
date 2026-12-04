@@ -177,6 +177,8 @@ export type GradeRow = {
   detail: string
   units?: string[]
   notCalculated?: string[]
+  /** The roster entries of the units in `notCalculated`, so two same-named units with different loadouts stay apart. */
+  notCalculatedEntries?: number[]
 }
 
 export type GradeCategory = { key: string; label: string; score: number | null; grade: Grade | null; rows: GradeRow[] }

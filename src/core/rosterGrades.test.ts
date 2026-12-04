@@ -92,6 +92,19 @@ describe('rosterGrades', () => {
     expect(rowOf(grades, 'movement')?.units).toEqual(['Lychguard + Overlord: 7″ normal move (Lychguard 5″, changed by Destroyer Ankh)'])
   })
 
+  it('gives the roster entries of the units a row could not measure, so same-named copies stay apart', () => {
+    const measured = unit({ name: 'Scouts', entries: [{ entry: 1, name: 'Scouts', wargear: ['Bolt rifle'] }] })
+    const refused = unit({
+      name: 'Scouts',
+      entries: [{ entry: 2, name: 'Scouts', wargear: ['Sniper rifle'] }],
+      removes: { horde: null, elite: 1, vehicle: 1, heavyVehicle: 1, monster: 1 },
+      volleyLoss: null,
+    })
+    const grades = grade([measured, refused], 2000)
+    expect(rowOf(grades, 'horde')).toMatchObject({ notCalculated: ['Scouts'], notCalculatedEntries: [2] })
+    expect(rowOf(grades, 'survive')).toMatchObject({ notCalculated: ['Scouts'], notCalculatedEntries: [2] })
+  })
+
   it('names the roster entries no unit could be graded for', () => {
     const graded = unit({ entries: [{ entry: 1, name: 'Immortals', wargear: [] }] })
     const priced = [
