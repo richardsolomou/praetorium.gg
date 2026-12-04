@@ -91,11 +91,14 @@ export const dropUnactionableExceptions: BeforeSendFn = (event) => {
   return unactionable ? null : event
 }
 
-/** Query parameters that hold a secret: reset and invite tokens, and an MCP consent request's OAuth state, PKCE challenge and signature. */
-const PRIVATE_URL_PARAMS = ['token', 'state', 'code_challenge', 'sig']
+/**
+ * Address parameters that hold a secret: reset and invite tokens, an MCP consent request's OAuth state, PKCE challenge
+ * and signature, and the session an app's link request puts in the fragment.
+ */
+const PRIVATE_URL_PARAMS = ['token', 'state', 'code_challenge', 'sig', 'session']
 
-// Stops at a quote or backslash so a value inside serialized JSON keeps the JSON valid.
-const PRIVATE_URL_PARAM = new RegExp(`([?&](?:${PRIVATE_URL_PARAMS.join('|')})=)[^&#\\s"'\\\\]+`, 'g')
+// Covers the fragment as well as the query. Stops at a quote or backslash so a value inside serialized JSON keeps the JSON valid.
+const PRIVATE_URL_PARAM = new RegExp(`([?&#](?:${PRIVATE_URL_PARAMS.join('|')})=)[^&#\\s"'\\\\]+`, 'g')
 
 /** Masks the private parameters of every address in `text` the way the SDK masks them in event URLs. */
 function maskPrivateUrlParams(text: string) {

@@ -15,6 +15,7 @@
 ## Authentication
 
 - Tokens and verifiers stay in request bodies; only the non-secret exchange ID may appear in a query.
+- Installed shells drop a link request without a `sessionToken` of 16 or more characters and put it in the address they open, so the web sends a placeholder there, never a session.
 - Only the proof-bound exchange and consume endpoints accept a missing or null `Origin`; every other mutation keeps its origin check.
 - Remounting clears `sessionStorage`; keep the visitor roster in `localStorage`.
 
