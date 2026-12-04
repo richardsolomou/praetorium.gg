@@ -177,14 +177,14 @@ describe('rules a player chooses between during the battle', () => {
       battleChoices([{ ...stances, description: stances.description.replace('ADVANCE STANCE', 'HOLD AND ADVANCE') }])[0]!.options[1]!.label,
     ).toBe('Hold and Advance'))
 
-  it('leaves out a rule with only one option', () =>
+  it('offers a rule with only one option as one switch under that option’s name', () =>
     expect(
       battleChoices([
         rule(
           'In your Command phase, if this unit is on the battlefield, you can select one routine from those listed below for that unit to enter. Once a unit enters a routine, it remains in that routine until it enters a different one.\n- Strike Routine: Add 2 to the Attacks characteristic of ranged weapons equipped by models in this unit.',
         ),
-      ]),
-    ).toEqual([]))
+      ]).map(({ options }) => options.map(({ label }) => label)),
+    ).toEqual([['Strike Routine']]))
 
   it('leaves out a stratagem, which the player uses rather than picks for the unit', () =>
     expect(battleChoices([{ ...stances, scope: 'stratagem' }])).toEqual([]))
@@ -240,6 +240,43 @@ describe('rules a player chooses between during the battle', () => {
       baseValue: '9',
       modifiers: ['Battle Stances'],
     }))
+})
+
+describe('a rule that holds only while its condition is met', () => {
+  const guidance = rule(
+    'If your Army Faction is ARMY, while an ARMY unit from your army is within 6" of one or more friendly GUIDE models, that ARMY unit is said to be within Guidance Range of that model and of your army. While an ARMY unit from your army is within Guidance Range of your army:\n- Each time that unit takes a Battle-shock test, take that test on 3D6 instead of 2D6.\n- Each time a model in that unit makes a melee attack, add 1 to the Strength characteristic of that attack.',
+    { name: 'Guidance', keywords: ['Army'] },
+  )
+  const brute = datasheetFixture({
+    profiles: [
+      {
+        id: 'claws',
+        name: 'Claws',
+        type: 'Melee Weapons',
+        count: 1,
+        values: Object.entries({ A: '2', WS: '4+', S: '4', AP: '0', D: '1' }).map(([name, value]) => ({ name, value })),
+      },
+    ],
+  })
+
+  it('offers one switch for the unit, named by the condition the player checks', () =>
+    expect(battleChoices([guidance])).toMatchObject([
+      { options: [{ label: 'This unit is within 6" of one or more friendly GUIDE models' }], armyWide: false, limit: 1 },
+    ]))
+
+  it('raises the Strength the switch gives while it is on', () => {
+    const choice = battleChoices([guidance])[0]!
+    const effects = battleChoiceActive(choice, [choice.options[0]!.label])!
+    expect(battleChoiceSheet(brute, [{ name: 'Guidance', effects }]).profiles[0]!.values[2]).toEqual({
+      name: 'S',
+      value: '5',
+      baseValue: '4',
+      modifiers: ['Guidance'],
+    })
+  })
+
+  it('keeps one switch for the whole army when the rule is the Detachment’s', () =>
+    expect(battleChoices([{ ...guidance, scope: 'detachment' }])[0]!.armyWide).toBe(true))
 })
 
 describe('options that change the unit’s own characteristics', () => {
