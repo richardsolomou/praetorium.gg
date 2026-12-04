@@ -24,8 +24,26 @@ const withoutWargear = (name: string) => name.split(/ (?:w\/|with) /i)[0]!
 const sameName = (named: string, kind: string) => key(named) === key(kind)
 /** That model with some wargear, as "Jakhal w/ mauler chainblade" is a Jakhal. */
 const armedAs = (named: string, kind: string) => new RegExp(`^${escapeRegExp(named)}s? (w/|with) `, 'i').test(kind)
+/** The wargear a name tells its model apart by, as "Bolt Sniper Rifle" and "Bolt Pistol" in "… with Bolt Sniper Rifle and Bolt Pistol". */
+const armsOf = (name: string) =>
+  name
+    .split(/ (?:w\/|with) /i)
+    .slice(1)
+    .join(' ')
+    .split(/, | and /)
+    .filter(Boolean)
+/**
+ * The same model where the loadout names less of its wargear than VS Data does, as the loadout's "Kill Team
+ * Infiltrator w/ bolt sniper rifle" is VS Data's "Kill Team Infiltrator with Bolt Sniper Rifle, Bolt Pistol and …".
+ */
+const armedLike = (named: string, kind: string) => {
+  const arms = armsOf(kind)
+  return sameHead(named, kind) && arms.length > 0 && arms.every((arm) => armsOf(named).some((each) => sameWargear(arm, each)))
+}
 /** The same model by name alone, once no line names the kind with its wargear. */
-const sameHead = (named: string, kind: string) => key(withoutWargear(named)) === key(withoutWargear(kind))
+function sameHead(named: string, kind: string) {
+  return key(withoutWargear(named)) === key(withoutWargear(kind))
+}
 const sum = (counts: readonly (number | null)[]) =>
   counts.reduce<number | null>((total, count) => (total === null || count === null ? null : total + count), 0)
 
@@ -107,9 +125,9 @@ export function baseNeeds(vsUnit: VsUnit | null | undefined, unit: CountedUnit |
 
   // Each kind stands on the first line that names it: by its full name first, so a kill team's veterans told apart by
   // their wargear find their own lines before a line naming the model alone takes them, then as that model with some
-  // wargear, then by the model's name alone.
+  // wargear, then as that model with the wargear it is told apart by, then by the model's name alone.
   const left = new Set(kinds)
-  for (const same of [sameName, armedAs, sameHead])
+  for (const same of [sameName, armedAs, armedLike, sameHead])
     for (const line of lines)
       for (const kind of left)
         if (line.names?.some((name) => same(name, kind.name))) {
@@ -129,7 +147,7 @@ export function baseNeeds(vsUnit: VsUnit | null | undefined, unit: CountedUnit |
     const size = line.size
     if (!(typeof size === 'object' && 'withWargear' in size)) return [{ count, sizes: plains(size as VsDataSingleBase), who }]
     const held = size.withWargear.map((part) => ({
-      count: sum(line.kinds.map((kind) => kind.holding(part.wargear))),
+      count: line.kinds.length ? sum(line.kinds.map((kind) => kind.holding(part.wargear))) : placed ? 0 : null,
       sizes: plains(part.size),
       who: part.wargear.join(', '),
     }))
@@ -152,6 +170,11 @@ export function baseNeeds(vsUnit: VsUnit | null | undefined, unit: CountedUnit |
       same.who = names.length ? names.join(', ') : (same.who ?? need.who)
     }
   }
+  // Where every model has a line and one row alone has no count, it holds whoever the others don't: Shadow Spectres and
+  // their Exarch share one size, so however they split, that row is the whole unit.
+  const unknown = merged.filter((need) => need.count === null)
+  const known = sum(merged.filter((need) => need.count !== null).map((need) => need.count))!
+  if (placed && unknown.length === 1 && total - known > 0) unknown[0]!.count = total - known
   // A count is shown only where the counts account for every model once.
   const counts = merged.map((need) => need.count)
   const trusted = placed && counts.every((count) => count === null || count > 0) && (counts.includes(null) || sum(counts) === total)

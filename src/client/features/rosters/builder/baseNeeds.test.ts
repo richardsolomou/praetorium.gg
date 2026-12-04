@@ -88,24 +88,31 @@ it('counts each model a line names, with the loadout’s wargear kinds under the
   ])
 })
 
-it('finds models told apart by their wargear on their own line before a line naming the model alone', () => {
-  const infiltrator = (wargear: string) => `Kill Team Infiltrator with ${wargear}`
-  const sniper = infiltrator('Bolt Sniper Rifle, Bolt Pistol and Ceramite Fists')
+it('finds models the loadout names by less of their wargear on the line that names them in full', () => {
+  const infiltrator = (wargear: string) => `Kill Team Infiltrator ${wargear}`
   const bases = [
     {
       size: {
         byModel: [
-          { models: ['Kill Team Infiltrator'], size: { diameter: 32 } },
-          { models: [sniper], size: { diameter: 40 } },
+          {
+            models: [
+              infiltrator('with Deathwatch Marksman Bolt Carbine, Bolt Pistol and Ceramite Fists'),
+              infiltrator('with Deathwatch Occulus Bolt Carbine, Bolt Pistol and Paired Combat Blades'),
+              infiltrator('with Special-issue Bolt Pistol and Combat Knife'),
+            ],
+            size: { diameter: 32 },
+          },
+          { models: [infiltrator('with Bolt Sniper Rifle, Bolt Pistol and Ceramite Fists')], size: { diameter: 40 } },
         ],
       },
     },
   ]
+  // As the catalogue's loadout names them.
   const models = [
-    kind(sniper, 2),
-    kind(infiltrator('Deathwatch Marksman Bolt Carbine, Bolt Pistol and Ceramite Fists'), 4),
-    kind(infiltrator('Deathwatch Occulus Bolt Carbine, Bolt Pistol and Paired Combat Blades'), 2),
-    kind(infiltrator('Special-issue Bolt Pistol and Combat Knife'), 2),
+    kind(infiltrator('w/ bolt sniper rifle'), 2),
+    kind(infiltrator('w/ marksman bolt carbine'), 4),
+    kind(infiltrator('w/ occulus bolt carbine'), 2),
+    kind(infiltrator('w/ combat knife'), 2),
   ]
 
   expect(read({ bases }, models, 10)).toEqual([
@@ -140,6 +147,16 @@ it('counts a unit with nothing to choose from the models its size fields', () =>
     [2, '90×52.5mm oval', 'Nob on Smasha Squig ×2'],
     [6, '75mm or 90×52.5mm oval', 'Squighog Boy ×6'],
   ])
+})
+
+it('counts a size every model shares however the unit splits', () => {
+  const bases = [
+    { models: ['Shadow Spectre'], size: { diameter: 25 } },
+    { models: ['Shadow Spectre Exarch'], size: { diameter: 25 } },
+  ]
+  const models = [vsModel('Shadow Spectre', 4, 10), vsModel('Shadow Spectre Exarch', 0, 1)]
+
+  expect(read({ bases, models }, [], 6)).toEqual([[6, '25mm', 'Shadow Spectre, Shadow Spectre Exarch']])
 })
 
 it('shows every size without counts where a model stands on no line', () => {
