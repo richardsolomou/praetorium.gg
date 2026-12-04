@@ -12,21 +12,15 @@ import path from 'node:path'
 import { parseArgs } from 'node:util'
 import type { PriceInput } from '../src/contracts/schemas'
 import { resolveCombatRequest, type CombatRequest } from '../src/core/combatMatchup'
-import { referenceCatalogue } from '../src/server/canonicalCatalogue'
-import { catalogueEditionLoaders } from '../src/server/catalogueEditions'
-import { namedCombatant, type CombatCatalogues } from '../src/server/combatTools'
-import { referenceCorpusFor } from '../src/server/referenceCorpus'
-import { memoUntilSnapshotChanges } from '../src/server/snapshotMemo'
-import { vsDataSummariesSteps } from '../src/server/vsDataSummaries'
-import { completeSteps } from '../src/shared/steps'
+import { namedCombatant } from '../src/server/combatTools'
 import type { LoadedCatalogue } from '../src/shared/catalogueIndex'
 import { datasheetsOf } from '../src/shared/catalogueIndex'
 import { CombatAnswerCache } from '../src/shared/combatAnswerCache'
-import { currentFactionIdsOf } from '../src/shared/factionReferences'
 import { gradeReferences, measureRosterUnits, referenceUnit } from '../src/shared/rosterGradeMeasures'
 import { importCorpusLists } from './lib/importCorpusLists'
 import { CORPUS_ROOT, SOURCES } from './lib/importCorpusSources'
 import { errorText } from './lib/errorText'
+import { snapshotCombatSource } from './lib/snapshotCombatSource'
 import { inBook } from '../src/shared/vsDataPoints'
 
 const { values, positionals } = parseArgs({
@@ -41,35 +35,7 @@ process.env.CATALOGUE_SNAPSHOT_ID ??= catalogue.index.revision
 if (!catalogue.vsProfiles) throw new Error(`${directory} has no VS Data stat lines`)
 const catalogueOnly: LoadedCatalogue = { ...catalogue, vsProfiles: undefined }
 
-const editions = catalogueEditionLoaders(
-  directory,
-  () => catalogue,
-  () => rules,
-)
-const catalogues: CombatCatalogues = {
-  catalogueFor: async (id) => editions.catalogueFor(id),
-  rulesFor: async (id) => editions.rulesFor(id),
-  combatUnitsFor: async () => editions.combatUnits(),
-  currentFactionIds: async () => currentFactionIdsOf(editions.factions()?.factions ?? []),
-}
-const canonical = editions.canonicalCatalogue(
-  referenceCatalogue(
-    directory,
-    () => catalogue,
-    () => rules,
-  ),
-)
-const referenceCorpus = referenceCorpusFor({
-  canonicalCatalogue: () => canonical,
-  catalogue: () => catalogue,
-  rules: () => rules,
-  factions: editions.factions()?.factions,
-})
-if (!referenceCorpus) throw new Error(`No reference corpus could be built from ${directory}`)
-// The summaries combatants read are served by the app, which a script does not start, so they are read here first.
-await memoUntilSnapshotChanges('vs-data-summaries', null, async () =>
-  completeSteps(vsDataSummariesSteps(directory, canonical?.ruleDocuments ?? rules?.ruleDocuments ?? [])),
-)
+const { catalogues, corpus: referenceCorpus } = snapshotCombatSource(directory, catalogue, rules)
 // Both readings measure against the same reference units, so a difference is the measured unit's own.
 const references = await gradeReferences(2000, (_, unit) =>
   referenceUnit(unit, (faction, name, models) => namedCombatant(faction, name, models, { corpus: referenceCorpus, catalogues })),

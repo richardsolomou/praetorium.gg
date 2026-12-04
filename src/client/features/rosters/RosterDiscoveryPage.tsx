@@ -801,7 +801,7 @@ function DiscoverResults({
         </div>
       ))}
       {importing.isError ? <Problem>Could not open that list: {errorMessage(importing.error)}</Problem> : null}
-      {pending || (!filled && !ordered.length) ? (
+      {pending || (!filled && !ordered.length && !next.isFetchNextPageError) ? (
         <div aria-busy="true" className={ROSTER_ROWS}>
           <output className="sr-only">Loading lists…</output>
           <DiscoveredRosterSkeleton />
@@ -861,14 +861,13 @@ function DiscoverResults({
       ) : !canFetch && !checking && !failures.length ? (
         <NoFilterMatches>No lists match these filters</NoFilterMatches>
       ) : null}
-      {filled && canFetch ? (
-        next.isFetchNextPageError ? (
-          <Button variant="outline" onClick={loadMore}>
-            Retry loading more lists
-          </Button>
-        ) : (
-          <MoreLists loading={fetching} onLoad={loadMore} first={!ordered.length} />
-        )
+      {/* A read that failed offers a retry whether or not the screen filled, so an empty page never waits on it forever. */}
+      {canFetch && next.isFetchNextPageError ? (
+        <Button variant="outline" onClick={loadMore}>
+          Retry loading more lists
+        </Button>
+      ) : filled && canFetch ? (
+        <MoreLists loading={fetching} onLoad={loadMore} first={!ordered.length} />
       ) : null}
       {checking ? <output className="block text-xs text-dim">Checking tournament lists…</output> : null}
       {sources.tournament ? (

@@ -1,0 +1,229 @@
+import { describe, expect, it } from 'vitest'
+import type { RosterPick } from '../core/roster'
+import { vsTransport } from '../core/transport'
+import type { LoadedCatalogue } from '../shared/catalogueIndex'
+import { calculateRosterPrice } from '../shared/pricing'
+import { rosterCombatant } from '../shared/rosterCombatRules'
+import { unitBattleDetailsIn } from '../shared/unitBattleDetails'
+import { vsCurrentOf } from '../shared/vsCurrent'
+import { textFactsOfVsData } from '../shared/vsDataEffects'
+import { vsRosterData, vsRosterDefinitions } from '../shared/vsDataLegality'
+import { vsTransportsIndex } from '../shared/vsDataAttachments'
+import { vsProfilesIndex } from '../shared/vsDataProfiles'
+import { bookOf } from './catalogue.fixtures'
+
+// A list of VS picks checked as a list is (`calculateRosterPrice`), where the joiners have no catalogue datasheet, as once
+// the catalogue is gone: who each joins comes from its VS Data attachment record, by VS Data IDs.
+const record = (name: string, data: Record<string, unknown>) => ({ name, data: { formatVersion: 2, ...data } })
+const units: Record<string, [name: string, keywords: string[]]> = {
+  'host.lord': ['Lord', ['CHARACTER', 'INFANTRY']],
+  'host.second-lord': ['Second Lord', ['CHARACTER', 'INFANTRY']],
+  'host.apothecary': ['Apothecary', ['CHARACTER', 'INFANTRY']],
+  'host.guard': ['Guard', ['INFANTRY']],
+  'host.squad': ['Squad', ['INFANTRY']],
+  'host.technomancer': ['Technomancer', ['CHARACTER', 'INFANTRY', 'CRYPTEK']],
+  'host.warriors': ['Warriors', ['INFANTRY']],
+  'host.destroyers': ['Lokhust Destroyers', ['INFANTRY', 'DESTROYER CULT']],
+  'host.inquisitor': ['Inquisitor', ['CHARACTER', 'INFANTRY']],
+  'host.prime': ['Prime', ['CHARACTER', 'INFANTRY']],
+  'host.sanctifiers': ['Sanctifiers', ['INFANTRY']],
+  'other.sanctifiers': ['Sanctifiers', ['INFANTRY', 'RETINUE']],
+  'host.agent': ['Agent', ['CHARACTER', 'INFANTRY']],
+  'host.tank': ['Tank', ['VEHICLE']],
+  'host.rhino': ['Rhino', ['VEHICLE', 'TRANSPORT']],
+}
+const rhinoCapacity = { loads: [[{ limit: 12, count: 'models' as const, selectors: ['INFANTRY'] }]] }
+const vsIds = {
+  books: { cat: 'host' },
+  detachments: { bridgehead: 'host.bridgehead', 'cursed-legion': 'host.cursed-legion' },
+  units: {
+    guard: 'host.guard',
+    sanctifiers: 'host.sanctifiers',
+    'agents-sanctifiers': 'other.sanctifiers',
+  },
+  enhancements: {},
+}
+const catalogueName = (id: string) => ({ guard: 'Guard', sanctifiers: 'Sanctifiers', 'agents-sanctifiers': 'Sanctifiers' })[id]
+const vsRoster = vsRosterData(
+  {
+    release: 'test',
+    rulesVersion: { edition: '11th', update: 'MFM 1.6' },
+    unavailable: [],
+    points: [],
+    definitions: {
+      faction: { host: record('Host', {}) },
+      unit: Object.fromEntries([
+        // Scions are BATTLELINE only in the Bridgehead Detachment with a Prime as the Warlord, as Tempestus Scions are.
+        [
+          'host.scions',
+          record('Scions', {
+            faction: 'host',
+            keywords: ['INFANTRY'],
+            sizes: [1],
+            conditionalKeywords: [{ keywords: ['BATTLELINE'], when: { detachment: 'host.bridgehead', warlord: 'host.prime.model' } }],
+          }),
+        ],
+        ...Object.entries(units).map(([id, [name, keywords]]) => [
+          id,
+          record(name, { faction: 'host', keywords, sizes: [1], ...(id === 'host.rhino' ? { abilities: ['host.rhino.transport'] } : {}) }),
+        ]),
+      ]),
+      model: Object.fromEntries(
+        [...Object.entries(units), ['host.scions', ['Scions']] as const].map(([id, [name]]) => [
+          `${id}.model`,
+          record(name, { unit: id, min: 1, max: 1, wargear: {} }),
+        ]),
+      ),
+      detachment: {
+        'host.bridgehead': record('Bridgehead', { faction: 'host' }),
+        'host.cursed-legion': record('Cursed Legion', { faction: 'host' }),
+      },
+      'transport-profile': { 'host.rhino': record('Rhino', { unit: 'host.rhino', capacity: rhinoCapacity }) },
+      'unit-profile': { 'host.rhino': record('Rhino', { unit: 'host.rhino', toughness: 9, save: 3, wounds: 10 }) },
+      attachment: {
+        'host.lord': { name: 'Lord', data: { unit: 'host.lord', leads: ['host.guard', 'host.squad'] } },
+        'host.second-lord': { name: 'Second Lord', data: { unit: 'host.second-lord', leads: ['host.guard', 'host.squad'] } },
+        'host.apothecary': { name: 'Apothecary', data: { unit: 'host.apothecary', supports: ['host.guard', 'host.squad'] } },
+        'host.technomancer': { name: 'Technomancer', data: { unit: 'host.technomancer', supports: ['host.warriors'] } },
+        // An Agent leads another army's Sanctifiers, not this book's, as Inquisitors lead the Agents' and not the Sisters'.
+        'host.agent': { name: 'Agent', data: { unit: 'host.agent', leads: ['other.sanctifiers'] } },
+        // An Inquisitor leads BATTLELINE INFANTRY units, as Inquisitor Greyfax does.
+        'host.inquisitor': {
+          name: 'Inquisitor',
+          data: { unit: 'host.inquisitor', conditional: [{ role: 'leads', keywords: ['BATTLELINE', 'INFANTRY'] }] },
+        },
+      },
+      // A VS pick keeps only an Enhancement the release defines (`vsPickIn`), here its v0.18.29 record's eligibility.
+      enhancement: {
+        'host.cursed-legion.murdermind': record('Murdermind', {
+          detachment: 'host.cursed-legion',
+          type: 'model',
+          eligibility: { anyOf: [{ keywords: ['CRYPTEK'] }] },
+        }),
+      },
+    },
+  },
+  // The Guard alone has a catalogue datasheet, so a VS-only Leader can join a catalogue pick too; the Squad is VS-only.
+  // This book fields both Sanctifiers units under the one name: its own, and another army's, as the Sisters' book fields
+  // the Imperial Agents' Sanctifiers beside its own.
+  vsIds,
+  null,
+  catalogueName,
+)
+const book = bookOf({
+  selectionEntries: [
+    { id: 'guard', name: 'Guard', type: 'unit' as const },
+    { id: 'sanctifiers', name: 'Sanctifiers', type: 'unit' as const },
+    { id: 'agents-sanctifiers', name: 'Sanctifiers', type: 'unit' as const },
+  ],
+})
+const loaded = {
+  ...book,
+  index: { ...book.index, attachments: vsRoster.attachments, attachmentHosts: vsRoster.attachmentHosts },
+  vsRoster: {
+    ...vsRoster,
+    abilities: { records: {}, names: { 'host.rhino.transport': 'Transport' } },
+    // Murdermind's rule lets its bearer join Lokhust Destroyers, as its v0.18.29 record's `attachment` fact says.
+    facts: {
+      'ability:host.cursed-legion.murdermind': textFactsOfVsData({ attachment: { units: ['Lokhust Destroyers'], role: 'supports' } }),
+    },
+  },
+  vs: vsCurrentOf(vsRoster, 'mfm-1-6'),
+  // The stat lines and transports the loader reads (`vsProfilesIndex`), which a unit only VS Data defines has none of.
+  vsProfiles: {
+    ...vsProfilesIndex(vsRosterDefinitions(vsRoster), vsIds.units, null, [], catalogueName),
+    transports: vsTransportsIndex(vsRosterDefinitions(vsRoster), vsIds.units, null),
+  },
+} as unknown as LoadedCatalogue
+const picked = (unit: string, attachedTo?: number, enhancement?: string): RosterPick => ({
+  entryId: `vs:${unit}`,
+  ...(attachedTo === undefined ? {} : { attachedTo }),
+  vs: { models: { [`${unit}.model`]: 1 }, options: {}, ...(enhancement ? { enhancement } : {}) },
+})
+const problems = (picks: RosterPick[], detachmentIds: string[] = []) =>
+  (
+    calculateRosterPrice(
+      { catalogueId: 'cat', detachmentIds, disposition: null, waivedRules: ['warlord'], limit: 2000, units: picks },
+      loaded,
+      null,
+    )?.errors ?? []
+  )
+    .map((error) => error.message)
+    .filter((message) => /^(cannot|must be attached)/.test(message))
+
+describe("a VS-only unit's attachments, as a list checks them", () => {
+  it('lets a Leader join the bodyguard its record names, and no other unit', () => {
+    expect([problems([picked('host.squad'), picked('host.lord', 0)]), problems([picked('host.tank'), picked('host.lord', 0)])]).toEqual([
+      [],
+      ['cannot be attached to Tank'],
+    ])
+  })
+
+  it('names the Leader already leading a bodyguard by its VS Data name', () => {
+    expect(problems([picked('host.squad'), picked('host.lord', 0), picked('host.second-lord', 0)])).toEqual([
+      'cannot lead Squad, which is already led by Lord',
+    ])
+  })
+
+  it('needs a Support unit to be attached', () => {
+    expect([problems([picked('host.apothecary')]), problems([picked('host.squad'), picked('host.apothecary', 0)])]).toEqual([
+      ['must be attached to a Bodyguard unit'],
+      [],
+    ])
+  })
+
+  it("lets a Cryptek holding Murdermind support Lokhust Destroyers, as its rule's fact says, and not without it", () => {
+    // The list buys Murdermind's Detachment, as a list keeps only the Enhancements it buys (`boughtEnhancements`).
+    expect([
+      problems([picked('host.destroyers'), picked('host.technomancer', 0, 'host.cursed-legion.murdermind')], ['cursed-legion']),
+      problems([picked('host.destroyers'), picked('host.technomancer', 0)], ['cursed-legion']),
+    ]).toEqual([[], ['cannot be attached to Lokhust Destroyers']])
+  })
+
+  it('lets a keyword Leader join a unit only where the list gives it that keyword, and not elsewhere', () => {
+    // Scions are BATTLELINE, which the Inquisitor leads, only in Bridgehead with a Prime as the Warlord.
+    const prime = { ...picked('host.prime'), vs: { models: { 'host.prime.model': 1 }, options: {}, warlord: 'host.prime.model' } }
+    expect([
+      problems([picked('host.scions'), picked('host.inquisitor', 0), prime], ['bridgehead']),
+      problems([picked('host.scions'), picked('host.inquisitor', 0), prime]),
+    ]).toEqual([[], ['cannot be attached to Scions']])
+  })
+
+  it('admits a Leader to the unit its record names, and not to another of that name the book fields', () => {
+    const own = { entryId: 'sanctifiers', vs: { models: { 'host.sanctifiers.model': 1 }, options: {} } }
+    const agents = { entryId: 'agents-sanctifiers', vs: { models: { 'other.sanctifiers.model': 1 }, options: {} } }
+    expect([problems([own, picked('host.agent', 0)]), problems([agents, picked('host.agent', 0)])]).toEqual([
+      ['cannot be attached to Sanctifiers'],
+      [],
+    ])
+  })
+
+  it('names VS-only units in the simulator as the list does', () => {
+    // The simulator checks a fielded unit's attachments as pricing does, with the names the list gives its units.
+    const guard = { entryId: 'guard', vs: { models: { 'host.guard.model': 1 }, options: {} } }
+    const fielded = rosterCombatant(loaded, null, {
+      catalogueId: 'cat',
+      detachmentIds: [],
+      picks: [guard, picked('host.lord', 0), picked('host.second-lord', 0)],
+      pickIndex: 0,
+    })
+    expect((fielded?.attachmentErrors ?? []).map((error) => error.message).filter((message) => message.startsWith('cannot'))).toEqual([
+      'cannot lead Guard, which is already led by Lord',
+    ])
+  })
+
+  it('lets a VS-only Leader join a bodyguard picked from its catalogue datasheet', () => {
+    expect(problems([{ entryId: 'guard', vs: { models: { 'host.guard.model': 1 }, options: {} } }, picked('host.lord', 0)])).toEqual([])
+  })
+})
+
+it("keeps a VS-only transport's capacity and Transport ability for a battle, read by its VS Data unit", () => {
+  expect(unitBattleDetailsIn(loaded, 'cat', ['vs:host.rhino'])).toEqual([
+    {
+      entryId: 'vs:host.rhino',
+      wounds: 10,
+      transportCapacity: vsTransport(rhinoCapacity, () => undefined),
+      transportAbility: 'host.rhino.transport',
+    },
+  ])
+})

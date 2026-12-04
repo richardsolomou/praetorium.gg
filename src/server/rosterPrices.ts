@@ -18,8 +18,11 @@ const rosterTotalsCache = new RecentlyUsed<string, ReturnType<typeof calculateRo
 const revisionKey = (roster: { id: string; updatedAt: Date | number }, revision: string) =>
   `${roster.id}:${new Date(roster.updatedAt).getTime()}:${revision}`
 
-/** A list's price and assessment depend only on what pricing reads of it and the catalogue, both in the key. */
-const inputKey = (roster: PricedRoster, revision: string) => `${roster.id}:${pricingFingerprint(roster)}:${revision}`
+/**
+ * A list's price and assessment depend only on what pricing reads of it and the catalogue, both in the key. The
+ * snapshot's revision moves with every rules version's prices revision and with anything else a verdict reads.
+ */
+const inputKey = (roster: PricedRoster, revision: string) => `${roster.id}:${pricingFingerprint(roster, revision)}`
 
 const catalogueRevision = async () => (await app().factionIndexFor())?.revision ?? 'none'
 

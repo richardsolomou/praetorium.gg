@@ -42,6 +42,8 @@ export type Ally = {
  * none, their Warlord is one of its `warlords`, and `dispositions` are their force dispositions.
  */
 export type FactionData = {
+  /** Its army rules, by VS Data id, which the release files under the faction's id. */
+  armyRules?: string[]
   unitLimits?: UnitLimit[]
   parent?: string
   excludedUnits?: string[]
@@ -55,6 +57,8 @@ export type DetachmentData = {
   /** Its detachment rules, by VS Data id, where the release links them. */
   rules?: string[]
   enhancements?: string[]
+  /** Its Stratagems, by VS Data id. */
+  stratagems?: string[]
   dispositions?: string[]
   excludedUnits?: string[]
   warlords?: string[]
