@@ -6,12 +6,11 @@ import type { CatalogueFile } from '../../src/core/catalogue'
 import {
   type CatalogueComposition,
   type CatalogueOverlay,
-  CATALOGUE_COMPOSITION_FILE,
   catalogueCompositionSchema,
-  PRICES_FILE,
   pricesRevisionOf,
   readCatalogueComposition,
 } from '../../src/server/catalogueComposition'
+import { CATALOGUE_COMPOSITION_FILE, PRICES_FILE } from '../../src/server/pricesRevisions'
 import { isSnapshotSourceName, type CatalogueSourceConfig, type SnapshotSourceName } from '../../src/server/catalogueSources'
 import { fetchInto } from '../../src/server/sync'
 import {

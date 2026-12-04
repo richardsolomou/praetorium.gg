@@ -5,9 +5,9 @@ import { catalogueSources, SNAPSHOT_SOURCE_NAMES, isSnapshotSourceName } from '.
 import {
   editionMfmVersions,
   readCatalogueComposition,
-  recordsPrices,
   validateEditionContinuity,
 } from '../../src/server/catalogueComposition'
+import { recordsPrices } from '../../src/server/pricesRevisions'
 import {
   catalogueBaseUrl,
   fetchPinnedSnapshot,

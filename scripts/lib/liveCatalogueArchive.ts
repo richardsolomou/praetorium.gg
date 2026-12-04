@@ -3,7 +3,7 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { promisify } from 'node:util'
-import { recordsPrices } from '../../src/server/catalogueComposition'
+import { recordsPrices } from '../../src/server/pricesRevisions'
 import { catalogueR2Client } from '../../src/server/r2Client'
 
 const execute = promisify(execFile)

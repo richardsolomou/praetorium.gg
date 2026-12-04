@@ -9,6 +9,7 @@ import { loadMfm } from './mfm'
 import { mfmVersions } from '../shared/mfm'
 import { isSafeRelativePath } from './relativePath'
 import { idsIn } from '../shared/vsDataPoints'
+import { CATALOGUE_COMPOSITION_FILE, PRICES_FILE } from './pricesRevisions'
 
 const sourceNames = ['definitions', 'points', 'datacards'] as const
 const relativeFile = z.string().max(240).refine(isSafeRelativePath, 'expected a relative file path')
@@ -76,13 +77,6 @@ export const catalogueCompositionSchema = z
 
 export type CatalogueComposition = z.infer<typeof catalogueCompositionSchema>
 export type CatalogueOverlay = CatalogueComposition['overlays'][number]
-export const CATALOGUE_COMPOSITION_FILE = 'composition.json'
-/**
- * Each rules version's prices revision by its ID: a hash of only what it prices from, so it moves with a correction to
- * that version and with nothing else. A snapshot written before the file has none.
- */
-export const PRICES_FILE = 'prices.json'
-
 /** Sources no price or verdict reads, left out of every prices revision. */
 const UNPRICED = new Set(['icons', 'translations', 'battlemaster', 'images'])
 /**
@@ -148,27 +142,6 @@ export function pricesRevisionOf(directory: string, entry: CatalogueComposition[
 }
 
 const byKey = ([left]: [string, unknown], [right]: [string, unknown]) => (left < right ? -1 : left > right ? 1 : 0)
-
-/**
- * Whether `directory` records a prices revision for every rules version its composition names, as a catalogue composed
- * by this code does; one composed before `prices.json` existed must be composed again rather than reused or published.
- */
-export function recordsPrices(directory: string) {
-  const composition = readCatalogueComposition(directory)
-  if (!composition?.editions.length) return true
-  try {
-    const prices = readPricesRevisions(directory)
-    return Boolean(prices) && composition.editions.every(({ edition }) => Boolean(prices![edition.id]))
-  } catch {
-    return false
-  }
-}
-
-export function readPricesRevisions(directory: string): Record<string, string> | null {
-  const file = path.join(directory, PRICES_FILE)
-  if (!fs.existsSync(file)) return null
-  return z.record(z.string().min(1).max(80), z.string().regex(/^[a-f0-9]{64}$/)).parse(JSON.parse(fs.readFileSync(file, 'utf8')))
-}
 
 export function readCatalogueComposition(directory: string): CatalogueComposition | null {
   const file = path.join(directory, CATALOGUE_COMPOSITION_FILE)

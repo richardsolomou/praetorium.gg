@@ -1,7 +1,7 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import { randomUUID } from 'node:crypto'
-import { recordsPrices } from '../../src/server/catalogueComposition.ts'
+import { recordsPrices } from '../../src/server/pricesRevisions.ts'
 import { liveCatalogueRevision } from '../../src/server/liveCatalogue.ts'
 
 export function holdCatalogueCache(root: string, signal: AbortSignal) {
