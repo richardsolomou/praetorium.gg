@@ -338,7 +338,8 @@ export function RosterLibraryPage({
     Boolean(me && savedResult.isSuccess),
   )
   const pageResults = pages.results
-  if (!rowsSettled && savedResult.isSuccess && pageResults.every((result) => result.isSuccess)) setRowsSettled(true)
+  // Before hydration the rows are held back, so an empty page must not count as every visible row priced.
+  if (!rowsSettled && hydrated && savedResult.isSuccess && pageResults.every((result) => result.isSuccess)) setRowsSettled(true)
   const pageById = guest
     ? new Map([
         [
