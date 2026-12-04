@@ -204,6 +204,17 @@ test('Trending keeps unranked rosters and loads more of them on scroll', async (
     await expect(last).toBeInViewport({ timeout: 1_000 })
   }).toPass({ timeout: 15_000 })
   await expect(first).toHaveCount(0)
+  // Rows measure themselves as they first draw and the wheel's scroll runs on past the check, so the page can still be
+  // moving. The row it saves on leaving is the one the reload restores, so it leaves at rest with the last row in full view.
+  await expect(last).toBeInViewport({ ratio: 1 })
+  await expect
+    .poll(() =>
+      page.evaluate(() => {
+        const top = window.scrollY
+        return new Promise<boolean>((resolve) => setTimeout(() => resolve(window.scrollY === top), 300))
+      }),
+    )
+    .toBe(true)
   await screenshot(page, `roster-discovery-scrolled.png`)
   await page.reload()
   await expect(last).toBeInViewport()

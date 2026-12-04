@@ -30,6 +30,15 @@ for (const width of [390, 1440]) {
       await page.getByRole('combobox').fill('Factions')
       await page.getByRole('option', { name: /^Factions / }).click()
     } else await page.goto('/factions?view=armies#reference')
+    // The router reloads the page itself the first time an import fails, and the error page drawn before that reload is
+    // about to unload: reloading it as well aborts one navigation with the other. The page it reloads to is the one to read.
+    await expect
+      .poll(() =>
+        page
+          .evaluate(() => (performance.getEntriesByType('navigation')[0] as PerformanceNavigationTiming | undefined)?.type)
+          .catch(() => null),
+      )
+      .toBe('reload')
     await expect(page.getByRole('heading', { name: 'Something went wrong' })).toBeVisible()
     await screenshot(page, `module-load-error-${width}.png`, { fullPage: true })
     // A normal reload keeps requesting the unavailable module from the same cached document.
