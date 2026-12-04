@@ -679,6 +679,8 @@ export function app(): App {
       )
     if (sync.state.status === 'ready') startup.warm()
     repriceRosters()
+    // Hourly too, so prices an older release leaves behind while it still serves during a deploy are swept within the hour.
+    setInterval(repriceRosters, 60 * 60 * 1000).unref()
     void startup.ready().then(remindLeagueDeadlines)
     void startup
       .ready()

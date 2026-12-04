@@ -7,6 +7,8 @@ import { callProduct } from './product/dispatch'
 import { LOCKED_ROSTER_MESSAGE } from '../core/rosterLock'
 import { eq } from 'drizzle-orm'
 import { rosterPrices } from '../db/schema'
+import { pricingFingerprint } from './pricingFingerprint'
+import { rosterFromRow } from './rosterPersistence'
 
 describe.skipIf(!process.env.DATABASE_URL)('roster store', () => {
   let fresh: Awaited<ReturnType<typeof freshDatabase>>
@@ -182,6 +184,8 @@ describe.skipIf(!process.env.DATABASE_URL)('roster store', () => {
     const userId = randomUUID()
     const catalogueId = `catalogue-${randomUUID()}`
     const now = Date.now()
+    // What each saved list prices from, which a stored price must carry to be kept.
+    const inputs = new Map<string, string>()
     const save = async (id: string, at = now, rest: { limit?: number; pointsBudget?: number; visibility?: 'public' | 'private' } = {}) => {
       await store.saveRoster({
         id,
@@ -202,6 +206,7 @@ describe.skipIf(!process.env.DATABASE_URL)('roster store', () => {
         source: 'editable',
         now: at,
       })
+      inputs.set(id, pricingFingerprint(rosterFromRow((await store.roster(id))!), null))
       return id
     }
     const price = (rosterId: string, points: number | null, revision = 'current') => ({
@@ -209,7 +214,7 @@ describe.skipIf(!process.env.DATABASE_URL)('roster store', () => {
       userId,
       updatedAt: now,
       catalogueId,
-      input: 'priced',
+      input: inputs.get(rosterId) ?? 'never saved',
       revision,
       points,
       problem: null,
@@ -271,11 +276,14 @@ describe.skipIf(!process.env.DATABASE_URL)('roster store', () => {
     expect(await read(userId)).toEqual([open, hidden].sort())
   })
 
-  it("stores no price for another player's roster or a deleted one, and deletes a roster's price with it", async () => {
+  it("stores no price for another player's roster, other picks, or a deleted roster, and deletes a roster's price with it", async () => {
     const { store, save, price } = pricedLists()
     const id = await save(randomUUID())
     const kept = async () => (await fresh.database.select().from(rosterPrices).where(eq(rosterPrices.rosterId, id))).length
     await store.storeRosterPrices([{ ...price(id, 1_000), userId: randomUUID() }])
+    expect(await kept()).toBe(0)
+    // As a price of the picks before keepRosterTranslations rewrote them at the same version would arrive.
+    await store.storeRosterPrices([{ ...price(id, 1_000), input: 'picks before their translations' }])
     expect(await kept()).toBe(0)
     await store.storeRosterPrices([price(id, 1_000)])
     expect(await kept()).toBe(1)

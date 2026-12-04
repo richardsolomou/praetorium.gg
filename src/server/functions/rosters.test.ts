@@ -147,7 +147,11 @@ it('prices a lent roster for its card without sending its unit notes', async () 
 
 it('fills a Discover page past a short points-range read, and continues from the last list it shows', async () => {
   // In range of a 1,000-point size at the 990 points every list prices at here; the first read's list is not.
-  const inRange = (id: string) => ({ ...entry(id, 'necrons'), summary: { ...summary(id, 'necrons'), limit: 1_000 } })
+  const inRange = (id: string) => ({
+    ...entry(id, 'necrons'),
+    summary: { ...summary(id, 'necrons'), limit: 1_000 },
+    priceable: { ...entry(id, 'necrons').priceable, name: id, limit: 1_000, createdAt: 1, updatedAt: 2 },
+  })
   const following = Array.from({ length: ROSTER_DISCOVERY_PAGE_SIZE + 2 }, (_, index) => `listed-${index}`)
   mocks.discover
     .mockResolvedValueOnce({
@@ -160,11 +164,18 @@ it('fills a Discover page past a short points-range read, and continues from the
   expect({
     limits: mocks.discover.mock.calls.map(([query]) => (query as { limit: number }).limit),
     shown: found.rosters.map(({ roster }) => roster.id),
-    next: found.nextCursor?.id,
+    next: found.nextCursor,
   }).toEqual({
     limits: [ROSTER_DISCOVERY_PAGE_SIZE, ROSTER_DISCOVERY_MAX_PAGE_SIZE],
     shown: following.slice(0, ROSTER_DISCOVERY_PAGE_SIZE),
-    next: following[ROSTER_DISCOVERY_PAGE_SIZE - 1],
+    // Every field the next request orders by, from the last list shown.
+    next: {
+      at: 2,
+      id: following[ROSTER_DISCOVERY_PAGE_SIZE - 1],
+      name: following[ROSTER_DISCOVERY_PAGE_SIZE - 1],
+      limit: 1_000,
+      createdAt: 1,
+    },
   })
 })
 

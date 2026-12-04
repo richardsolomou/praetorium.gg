@@ -19,6 +19,8 @@ import { migrateStoredRoster } from '../../../core/savedRosterMigrations'
 import { orderVariantGroup } from '../../../core/rosterVariants'
 import type * as schema from '../../../db/schema'
 import { rosterPrices, rosters } from '../../../db/schema'
+import { pricingFingerprint } from '../../pricingFingerprint'
+import { rosterFromRow } from '../../rosterPersistence'
 import { SenderError, t, type Context, type RowOf, procedure, readProcedure } from '../runtime'
 import {
   ROSTER_LOANS_PER_ROSTER,
@@ -47,6 +49,7 @@ import {
   touchBorrowers,
   touchProduct,
   touchPublic,
+  productValue,
   validId,
 } from '.'
 
@@ -149,15 +152,20 @@ export const lookUpRosterPrices = readProcedure({ lookup: t.string() }, async (t
     .where(and(inArray(rosterPrices.rosterId, ids), readable))
 })
 
+/** What a price of this stored roster must have been priced from (`pricingFingerprint`), read as the server reads it. */
+const pricedInput = (roster: typeof rosters.$inferSelect) =>
+  pricingFingerprint(rosterFromRow(productValue(roster) as Parameters<typeof rosterFromRow>[0]), null)
+
 /**
- * Stores each price whose roster is still its owner's at the version it was priced at; one deleted or saved since is
- * left out. The rosters are read for share, so a delete racing this write waits for it and then deletes what it wrote.
+ * Stores each price whose roster is still its owner's, at the version and with the picks it was priced from; one deleted,
+ * saved, or given its translations since is left out. The rosters are read for share, so a delete or a translation racing
+ * this write waits for it and then deletes what it wrote.
  */
 export const storeRosterPrices = procedure({ rows: t.string() }, async (tx, input) => {
   const rows = decodePayload(storedRosterPriceSchema.array().max(ROSTER_PRICES_MAX), input.rows, 'Invalid roster prices')
   if (!rows.length) return
   const held = await tx.sql
-    .select({ id: rosters.id, userId: rosters.userId, updatedAt: rosters.updatedAt })
+    .select()
     .from(rosters)
     .where(
       inArray(
@@ -171,7 +179,7 @@ export const storeRosterPrices = procedure({ rows: t.string() }, async (tx, inpu
   const kept = new Map(
     rows.flatMap((row) => {
       const roster = versions.get(row.rosterId)
-      return roster?.userId === row.userId && roster.updatedAt === BigInt(row.updatedAt)
+      return roster?.userId === row.userId && roster.updatedAt === BigInt(row.updatedAt) && pricedInput(roster) === row.input
         ? [[row.rosterId, { ...row, updatedAt: BigInt(row.updatedAt) }] as const]
         : []
     }),
