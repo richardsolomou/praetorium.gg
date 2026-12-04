@@ -21,10 +21,8 @@ type CommunityRow = DiscoverRow & { version: string; ownerId: string; inRange: b
 
 let communityHeld: { until: number; rows: Promise<CommunityRow[] | null> } | null = null
 let communityRead: CommunityRow[] | null = null
-/** When `communityRead` finished, so a read its refreshes failed to replace stops answering. */
+/** When `communityRead` started: its prices are that old, so it stops answering two holds on, and a slower read never replaces it. */
 let communityReadAt = 0
-/** When `communityRead` started, so a slow read never replaces one that started after it. */
-let communityReadStarted = 0
 
 /**
  * The last finished read while it is under two holds old. A points update can move a list across its range at the same
@@ -90,10 +88,9 @@ function communityRows(indexed: ReadonlyMap<string, Faction>) {
     communityHeld = { until: now + COMMUNITY_HOLD_MS, rows }
     rows.then(
       (read) => {
-        if (now < communityReadStarted) return
+        if (now < communityReadAt) return
         communityRead = read
-        communityReadAt = Date.now()
-        communityReadStarted = now
+        communityReadAt = now
       },
       (error: unknown) => {
         // The next read waits a hold from the failure, so readers paging on through an outage do not restart the scan each time.
