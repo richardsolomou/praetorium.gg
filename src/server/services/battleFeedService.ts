@@ -199,8 +199,8 @@ export class BattleFeedService {
    * minute; null when the walk this reader joined finished after its minute.
    */
   async playedCountLists(viewerId: string | null, factions: readonly BattleFaction[] = []) {
-    const lists = await this.playedCounted.read(() => this.countPlayedArmies(factions))
-    return lists && lists.flatMap(({ seated, list }) => (viewerId && seated.includes(viewerId) ? [] : [list]))
+    const held = await this.playedCounted.read(() => this.countPlayedArmies(factions))
+    return held && held.value.flatMap(({ seated, list }) => (viewerId && seated.includes(viewerId) ? [] : [list]))
   }
 
   private async countPlayedArmies(factions: readonly BattleFaction[]) {

@@ -122,10 +122,11 @@ function communityRows(indexed: ReadonlyMap<string, Faction>, reading: SummaryRe
 async function playedRows(viewerId: string | null, indexed: ReadonlyMap<string, Faction>, now: number, reading: SummaryReading) {
   const make = () => readPlayed(indexed, now, reading)
   const keep = (held: PlayedRead) => Boolean(reading.warm) || !held.warmGaps
-  let read = await playedHeld.read(make, keep)
-  if (read && !keep(read)) read = await playedHeld.read(make, keep)
-  if (!read) return { rows: [], partial: true }
-  return { rows: read.rows.filter(({ seated }) => !(viewerId && seated.includes(viewerId))), partial: read.partial }
+  let held = await playedHeld.read(make, keep)
+  if (held && !keep(held.value)) held = await playedHeld.read(make, keep)
+  if (!held) return { rows: [], partial: true, until: Infinity }
+  const { rows, partial } = held.value
+  return { rows: rows.filter(({ seated }) => !(viewerId && seated.includes(viewerId))), partial, until: held.until }
 }
 
 async function readPlayed(indexed: ReadonlyMap<string, Faction>, now: number, reading: SummaryReading) {
@@ -187,8 +188,10 @@ export async function discoverCountsFor(filter: DiscoverCountsFilter, viewerId: 
   const factions = (await app().factionIndexFor())?.factions ?? []
   const indexed = byId(factions)
   const now = Date.now()
-  const [community, played] = await Promise.all([communityRows(indexed, reading), playedRows(viewerId, indexed, now, reading)])
+  const [community, fetched] = await Promise.all([communityRows(indexed, reading), playedRows(viewerId, indexed, now, reading)])
   if (!community) return null
+  // The community read can outlast the Played read's minute, so the Played rows are checked against it once more here.
+  const played = Date.now() < fetched.until ? fetched : { rows: [], partial: true }
   // Counted as Discover shows them: only community lists that spend their points.
   const rows = [...community.filter((row) => row.inRange && row.ownerId !== viewerId), ...played.rows, ...tournamentRows(indexed)]
   const read = filter.against ? { ...filter, against: againstFamilies(filter.against, factions) } : filter

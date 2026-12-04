@@ -15,13 +15,14 @@ export class HeldRead<T> {
   ) {}
 
   /**
-   * The held read's value, or a new read's from `make` when none is held, the held one's deadline has passed, or `keep`
-   * refuses its value; null when the read joined settles after its deadline.
+   * The held read's value and its deadline, which a caller that answers later checks again; a new read's from `make` when
+   * none is held, the held one's deadline has passed, or `keep` refuses its value; null when the read joined settles
+   * after its deadline.
    */
-  async read(make: () => Promise<T>, keep: (value: T) => boolean = () => true): Promise<T | null> {
+  async read(make: () => Promise<T>, keep: (value: T) => boolean = () => true): Promise<{ value: T; until: number } | null> {
     const held = this.joinable(keep) ?? this.start(make)
     const value = await held.read
-    return this.clock() < held.until ? value : null
+    return this.clock() < held.until ? { value, until: held.until } : null
   }
 
   private joinable(keep: (value: T) => boolean) {
@@ -32,8 +33,10 @@ export class HeldRead<T> {
   }
 
   private start(make: () => Promise<T>) {
+    // The minute runs from before `make` does any work, so its own synchronous work never stretches it.
+    const until = this.clock() + this.holdMs
     const read = make()
-    const held: Held<T> = { until: this.clock() + this.holdMs, read, settled: false }
+    const held: Held<T> = { until, read, settled: false }
     this.held = held
     read.then(
       (value) => {
