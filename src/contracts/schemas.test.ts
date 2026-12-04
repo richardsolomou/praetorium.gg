@@ -27,3 +27,9 @@ it('saves an optional group left empty, as an import that drops its default does
   const picks = [{ entryId: 'squad', choices: { 'squad/weapon': '' } }]
   expect(saveRosterSchema.safeParse({ ...roster, picks }).success).toBe(true)
 })
+
+it('keeps a save on a rules version that folded into the current one on its own rules version, for the server to refuse', () => {
+  expect(saveRosterSchema.parse({ ...roster, catalogueId: 'current-rosters~2261-79a5-19d9-1668' }).catalogueId).toBe(
+    'current-rosters~2261-79a5-19d9-1668',
+  )
+})

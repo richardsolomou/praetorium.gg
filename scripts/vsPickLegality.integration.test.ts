@@ -45,7 +45,7 @@ describe.skipIf(!fs.existsSync(path.join(directory, 'definitions')))('a pick fie
     const vs = { models: {}, options: {}, enhancement: 'space-marines.assault-brethren.imperiums-sword' }
     const other = loaded.detachments.get(list.catalogueId)!.options.find((option) => option.name !== 'Assault Brethren')!
     expect(errors([{ entryId: captain, vs }], [other.id])).toContainEqual(
-      expect.objectContaining({ entryId: captain, message: 'Imperium’s Sword belongs to another detachment' }),
+      expect.objectContaining({ entryId: captain, message: 'Imperium’s Sword needs the Assault Brethren Detachment' }),
     )
   })
 })

@@ -170,6 +170,15 @@ function recordedDetachments(loaded: LoadedCatalogue, vs: VsCurrent, catalogueId
     .toSorted((left, right) => compareText(left.name, right.name))
 }
 
+const offeredIds = new WeakMap<LoadedCatalogue, Map<string, ReadonlySet<string>>>()
+
+/** The option IDs of the Detachments a book's lists may take (`offeredDetachments`), read once per book. */
+export function offeredDetachmentIds(loaded: LoadedCatalogue, catalogueId: string): ReadonlySet<string> {
+  const byBook = remember(offeredIds, loaded, () => new Map<string, ReadonlySet<string>>())
+  if (!byBook.has(catalogueId)) byBook.set(catalogueId, new Set(offeredDetachments(loaded, catalogueId).map((option) => option.id)))
+  return byBook.get(catalogueId)!
+}
+
 /**
  * The book's datasheets VS Data refuses a list of it holding `detachmentIds`: those it refuses the book, and those one of
  * the list's Detachments excludes, as Shadow Legion excludes a Daemon Prince.
