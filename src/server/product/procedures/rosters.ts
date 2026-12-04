@@ -4,6 +4,7 @@ import { MAX_DATASHEET_PHOTOS, rankCollectionPhotos } from '../../../core/collec
 import { customPointsBudget, pointsBudgetError } from '../../../core/battle'
 import { discoveryPage, rosterDiscoveryQuerySchema } from '../../../core/rosterDiscovery'
 import { ROSTER_BATCH_ACTIONS, ROSTER_BATCH_CHANGES, ROSTER_BATCH_MAX, ROSTER_LIBRARY_BATCH_SIZE } from '../../../core/rosterLibrary'
+import { ARMY_SUMMARIES_MAX, storedArmySummarySchema } from '../../../core/armySummaries'
 import { lockedRosterRefusal, storedRosterContent } from '../../../core/rosterLock'
 import { ROSTER_VISIBILITIES } from '../../../core/savedRoster'
 import { migrateStoredRoster } from '../../../core/savedRosterMigrations'
@@ -181,6 +182,7 @@ export async function deleteRosterRow(ctx: Context, roster: StoredRoster) {
   await endLoans(ctx, roster.id)
   await ctx.db.rosterPointsMarks.rosterId.delete(roster.id)
   await ctx.db.rosterConversions.rosterId.delete(roster.id)
+  await ctx.db.armySummaries.key.delete(roster.id)
   await ctx.db.rosters.id.delete(roster.id)
   await touchProduct(ctx, roster.userId, 'rosters', 'onboarding')
   if (roster.visibility !== 'private') await touchPublic(ctx, 'rosters')
@@ -885,3 +887,25 @@ export async function dropCollectionPhoto(ctx: Context, photo: { photoId: string
 export async function dropCollectionRowPhotos(ctx: Context, key: string) {
   for (const photo of await ctx.db.collectionPhotos.row.filter(key)) await dropCollectionPhoto(ctx, photo)
 }
+
+export const armySummariesByKeys = readProcedure({ keys: t.array(t.string()) }, async (tx, { keys }) => {
+  if (keys.length > ARMY_SUMMARIES_MAX) throw new SenderError('Invalid army summaries')
+  return keys.length ? await tx.db.armySummaries.key.filterAny(keys) : []
+})
+
+/** Stores each summary unless one priced for a later save or play is already kept. */
+export const storeArmySummaries = procedure({ rows: t.string() }, async (tx, input) => {
+  const rows = decodePayload(storedArmySummarySchema.array().max(ARMY_SUMMARIES_MAX), input.rows, 'Invalid army summaries')
+  for (const { updatedAt, points, problem, fielded, ...row } of rows) {
+    const next = {
+      ...row,
+      updatedAt: BigInt(updatedAt),
+      points: points ?? undefined,
+      problem: problem ?? undefined,
+      fielded: JSON.stringify(fielded),
+    }
+    const current = await tx.db.armySummaries.key.find(row.key)
+    if (!current) await tx.db.armySummaries.insert(next)
+    else if (current.updatedAt <= next.updatedAt) await tx.db.armySummaries.key.update(next)
+  }
+})

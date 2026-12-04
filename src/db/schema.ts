@@ -267,6 +267,20 @@ export const rosterPointsMarks = pgTable(
   (table) => [index('roster_points_marks_user_id_idx').on(table.userId)],
 )
 
+/** What Discover and the Played tab show of a public list or a finished battle's army (`src/core/armySummaries.ts`). */
+export const armySummaries = pgTable(
+  'army_summaries',
+  {
+    key: text('key').primaryKey(),
+    userId: text('user_id').notNull(),
+    updatedAt: bigint('updated_at', { mode: 'bigint' }).notNull(),
+    points: integer('points'),
+    problem: text('problem'),
+    fielded: text('fielded').notNull(),
+  },
+  (table) => [index('army_summaries_user_id_idx').on(table.userId)],
+)
+
 export const rosterConversions = pgTable(
   'roster_conversions',
   {

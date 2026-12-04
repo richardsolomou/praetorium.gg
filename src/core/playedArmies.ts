@@ -4,6 +4,8 @@ import { byId } from './collections'
 import { currentCatalogueFamilyId } from './retiredCatalogueIds'
 import { facetActive, facetMatches, periodBounds, withinPeriod } from './listFilter'
 import type { PlayedArmyFilter } from './rosterDiscovery'
+import type { RosterPick } from './roster'
+import { copiedArmy } from './rosterCopies'
 import { matchesSearch } from './text'
 import { battleOutcome, type BattleOutcome, opponentScore, sideScore, type StandingBattle, type StandingFaction } from './standings'
 
@@ -132,3 +134,17 @@ function matchesArmySearch(army: PlayedArmy, q: string, faction: string | undefi
   if (against === undefined) return matchesSearch([ownText, ...opponents].join(' '), q)
   return matchesSearch(ownText, own) && (!against.trim() || opponents.some((opponent) => matchesSearch(opponent, against)))
 }
+
+/** A played army as a saved roster prices, under the ID its assessment and stored summary are kept by. */
+export const playedPriceable = <
+  T extends { catalogueId: string; detachmentIds: readonly string[]; playedAt: number; battle: string; player: { id: string } },
+>(
+  army: T,
+  fielded: { picks: readonly RosterPick[]; fieldedAt?: number },
+) => ({
+  ...copiedArmy({ ...army, picks: fielded.picks, playedAt: fielded.fieldedAt ?? army.playedAt }),
+  id: `${army.battle}:${army.player.id}`,
+  updatedAt: army.playedAt,
+  optionalRules: [],
+  borrowedDetachmentId: null,
+})
