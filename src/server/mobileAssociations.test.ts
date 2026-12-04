@@ -2,19 +2,25 @@ import { describe, expect, it } from 'vitest'
 import { androidAssetLinks, appleAppSiteAssociation, mobileAssociationResponse } from './mobileAssociations'
 
 const fingerprint = Array.from({ length: 32 }, (_, index) => index.toString(16).padStart(2, '0')).join(':')
+// The system browser finishes a provider sign-in only if these pages stay in it; every other page opens the app.
+const leftToTheBrowser = [{ '/': '/native-auth*', exclude: true }, { '/': '/api/auth/callback/*', exclude: true }, { '/': '*' }]
 
 describe('mobile application associations', () => {
   it('builds the Apple association from a real release identifier', () => {
     expect(appleAppSiteAssociation('abcde12345')).toEqual({
-      applinks: { apps: [], details: [{ appID: 'ABCDE12345.gg.praetorium', paths: ['*'] }] },
+      applinks: { details: [{ appIDs: ['ABCDE12345.gg.praetorium'], components: leftToTheBrowser }] },
     })
   })
 
   it('builds Android links from one or more release fingerprints', () => {
-    expect(androidAssetLinks(`${fingerprint},${fingerprint}`)?.[0]?.target).toEqual({
+    const [statement] = androidAssetLinks(`${fingerprint},${fingerprint}`) ?? []
+    expect(statement?.target).toEqual({
       namespace: 'android_app',
       package_name: 'gg.praetorium',
       sha256_cert_fingerprints: [fingerprint.toUpperCase(), fingerprint.toUpperCase()],
+    })
+    expect(statement?.relation_extensions).toEqual({
+      'delegate_permission/common.handle_all_urls': { dynamic_app_link_components: leftToTheBrowser },
     })
   })
 
