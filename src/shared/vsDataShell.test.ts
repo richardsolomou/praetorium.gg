@@ -4,7 +4,15 @@ import { legacyIdsSchema } from '../core/legacyIds'
 import { shelfOf } from '../server/catalogue.fixtures'
 import type { LoadedCatalogue } from './catalogueIndex'
 import { completeSteps } from './steps'
-import { type VsRosterWithShell, vsShellDecisions, vsShellIn, vsShellOf, vsShellSpreads, vsSwornDatasheets } from './vsDataShell'
+import {
+  type VsRosterWithShell,
+  vsShellDecisions,
+  vsShellIn,
+  vsShellLoadout,
+  vsShellOf,
+  vsShellSpreads,
+  vsSwornDatasheets,
+} from './vsDataShell'
 
 const gains = { options: { 'host.squad.weapon': { 'host.chainfist': 1 } } }
 const { shell } = vsShellOf({
@@ -21,6 +29,27 @@ describe('vsShellSpreads', () => {
   it('leaves a pick that takes nothing to its own catalogue choices', () => {
     expect(vsShellSpreads(shell.squad, {})).toBeNull()
   })
+})
+
+// A Kill Tank's Deff rolla and three Kannons are its Deff rolla option and three Kannons beneath it: no one key stands for
+// the choice, so the options map writes what the keys build together, and the readers' tree takes all of it.
+describe('a choice several catalogue choices build together', () => {
+  const tank = { 'host.tank.bulk': { 'host.tank.rolla-and-3-kannon': 1 }, 'host.squad.weapon': { 'host.chainfist': 1 } }
+  const bundles = {
+    'host.tank.bulk': {
+      'host.tank.rolla-and-3-kannon': { choices: { 'unit/bulk': 'rolla' }, spreads: { 'unit/bulk/rolla/guns': { lobba: 0, kannon: 3 } } },
+    },
+  }
+
+  it("arms the readers' tree with what the keys build together, beside each choice one key stands for", () => {
+    expect(vsShellLoadout(shell.squad, tank, undefined, bundles)).toEqual({
+      spreads: { unit: { 'fist-model': 1 }, 'unit/bulk/rolla/guns': { lobba: 0, kannon: 3 } },
+      choices: { 'unit/bulk': 'rolla' },
+      unmapped: [],
+    })
+  })
+
+  it('never prices one', () => expect(vsShellSpreads(shell.squad, tank)).toBeNull())
 })
 
 describe('vsSwornDatasheets', () => {

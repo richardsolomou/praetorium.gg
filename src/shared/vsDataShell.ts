@@ -18,6 +18,11 @@ import type { VsRosterData } from './vsDataLegality'
  */
 export type VsShell = Record<string, Record<string, Record<string, [string, string][]>>>
 
+/** What several catalogue choices made together build a VS Data choice with: single picks, and divided groups' counts. */
+export type VsShellBundle = { choices?: Record<string, string>; spreads?: Record<string, Record<string, number>> }
+/** `entry → VS option → VS choice → bundle`, from the options map's `bundles`. */
+export type VsShellBundles = Record<string, Record<string, Record<string, VsShellBundle>>>
+
 /**
  * The roster definitions as the server loads them for a rules version, with the allegiance each
  * catalogue datasheet that stands for one god holds (`units.json`'s `allegiances`) and, for the current rules version,
@@ -197,7 +202,12 @@ export function vsShellLoadout(
   shell: VsShell[string] | undefined,
   options: VsPick['options'],
   slots?: VsShellSlots,
-): { spreads: Record<string, Record<string, number>> | null; unmapped: { option: string; choice: string }[] } {
+  _bundles?: VsShellBundles[string],
+): {
+  spreads: Record<string, Record<string, number>> | null
+  choices: Record<string, string> | null
+  unmapped: { option: string; choice: string }[]
+} {
   const spreads: Record<string, Record<string, number>> = {}
   for (const [option, choices] of Object.entries(options))
     for (const [choice, count] of Object.entries(choices)) {
@@ -213,7 +223,7 @@ export function vsShellLoadout(
     const groups = new Set(Object.values(shell?.[option] ?? {}).flatMap((held) => (held[0] ? [held[0][0]] : [])))
     for (const key of groups) if (!spreads[key]) spreads[key] = Object.fromEntries(slots.optionsOf(key).map((optionId) => [optionId, 0]))
   }
-  return { spreads: Object.keys(spreads).length ? spreads : null, unmapped }
+  return { spreads: Object.keys(spreads).length ? spreads : null, choices: null, unmapped }
 }
 
 /** The choices a VS pick takes that no catalogue option stands for, which its tree can't follow (`vsShellLoadout`). */
