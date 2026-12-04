@@ -65,5 +65,10 @@ export async function calculateRosterGrades(data: PriceInput, signal: AbortSigna
   const tournament = winning
     ? tournamentComparison(picks, winning, (entryId) => loaded.index.definitions.get(entryId)?.name ?? entryId)
     : null
-  return rosterGrades(units, data.limit, book?.name ?? '', tournament)
+  // Every pick, priced or not, so one pricing drops still shows as not graded.
+  const entries = data.units.map((pick, at) => ({
+    entry: at + 1,
+    name: picks.find((unit) => unit.key === at)?.name ?? loaded.index.definitions.get(pick.entryId)?.name ?? pick.entryId,
+  }))
+  return rosterGrades(units, data.limit, book?.name ?? '', tournament, entries)
 }

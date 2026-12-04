@@ -6,8 +6,10 @@
  * simulator's blind spots, such as stratagems and conditional rules, fall unevenly across factions.
  */
 import { isKotcLimit } from './battle'
+import type { CombatRuleRecord } from './combatRules'
 import { countLabel } from './text'
 import { CALIBRATED, EXPECTED_TOOLS, PEERS, type CalibratedSize, type Peers } from './rosterGradeCalibration'
+import type { MoveSource } from './unitReach'
 
 export type Grade = 'A' | 'B' | 'C' | 'D'
 export type ReferenceTargetKey = 'horde' | 'elite' | 'vehicle' | 'heavyVehicle' | 'monster'
@@ -147,7 +149,23 @@ export type GradedUnit = {
   volleyLoss: number | null
   unitGeneration?: UnitGeneration[]
   movementTools?: string[]
+  /** The rules the measures apply, the ones they leave off and why, and the ones the simulator cannot model. */
+  rules?: CombatRuleRecord
+  /** Where `move` comes from: the slowest model, its printed Move and the rules that change it. */
+  moveFrom?: MoveSource
+  /** Each roster entry in the unit, with the wargear it is graded with. */
+  entries?: GradedEntry[]
+  /** Free wargear the unit leaves off that would change its characteristics, with each change. */
+  wargearLeftOut?: WargearLeftOut[]
 }
+
+/**
+ * A roster entry as graded: its 1-based position in the list, its wargear and, where the pick chose nothing, that it
+ * was graded with its datasheet's default loadout.
+ */
+export type GradedEntry = { entry: number; name: string; wargear: string[]; defaultLoadout?: true }
+/** Wargear left off, with each characteristic it would change, as "M 12\" → 8\"". */
+export type WargearLeftOut = { wargear: string; changes: string[] }
 
 /** Facts about creating a new unit, never an estimate of how many will be created or survive. */
 export type UnitGeneration = { unit: string; trigger: 'shooting' | 'kill'; shared: boolean }
@@ -168,7 +186,16 @@ export type GradeCategory = { key: string; label: string; score: number | null; 
 /** A unit with the jobs the grades credit it with, named as their rows are. */
 /** What an attached unit adds to its unit's damage: per target, the share of one target's wounds taken with it and without it. */
 export type AttachedShare = { name: string; targets: { target: string; with: number; without: number }[] }
-export type GradedUnitJobs = { name: string; points: number; models: number; jobs: string[]; attached?: AttachedShare[] }
+export type GradedUnitJobs = {
+  name: string
+  points: number
+  models: number
+  jobs: string[]
+  attached?: AttachedShare[]
+  rules?: CombatRuleRecord
+  entries?: GradedEntry[]
+  wargearLeftOut?: WargearLeftOut[]
+}
 
 /**
  * `missing` names each reference target nothing in the list can take half of on its own, as in "a Rhino", and
@@ -186,6 +213,8 @@ export type RosterGrades = {
   comparedWith: string | null
   calibration: { lists: 'tournament' | 'drawn'; since: string; until: string }
   tournament: TournamentComparison | null
+  /** The roster entries no graded unit covers, as a pick the simulator could not field. */
+  notGraded?: { entry: number; name: string }[]
 }
 
 /** A faction's winning lists need this many before the share of them fielding a unit means much. */
@@ -423,6 +452,7 @@ export function rosterGrades(
   limit: number,
   catalogueName: string,
   tournament: TournamentComparison | null = null,
+  entries: readonly { entry: number; name: string }[] = [],
 ): RosterGrades {
   const size = calibratedSize(limit)
   const { peers, label: peerLabel } = peerGroup(size, catalogueName)
@@ -496,7 +526,8 @@ export function rosterGrades(
       'Normal moves help reach objectives without charging. Conditional moves are listed, not scored or assumed to happen. Terrain, transports and later repositioning are not measured.',
       {
         units: units.map(
-          (unit) => `${unit.name}: ${unit.move}″ normal move${unit.movementTools?.length ? `; ${unit.movementTools.join('; ')}` : ''}`,
+          (unit) =>
+            `${unit.name}: ${unit.move}″ normal move${moveSource(unit)}${unit.movementTools?.length ? `; ${unit.movementTools.join('; ')}` : ''}`,
         ),
       },
     ),
@@ -551,12 +582,27 @@ export function rosterGrades(
       models: unit.models,
       jobs: jobsOf(unit, limit),
       ...(unit.without?.length ? { attached: attachedShares(unit, limit) } : {}),
+      ...(unit.rules ? { rules: unit.rules } : {}),
+      ...(unit.entries ? { entries: unit.entries } : {}),
+      ...(unit.wargearLeftOut?.length ? { wargearLeftOut: unit.wargearLeftOut } : {}),
     })),
     comparedWith: peerLabel,
     calibration: { lists: size === 2000 ? 'tournament' : 'drawn', since: CALIBRATED.since, until: CALIBRATED.until },
     tournament,
+    ...notGradedIn(units, entries),
   }
 }
+
+/** The entries of `priced` that no unit's entries cover, when the units say which entries they grade. */
+function notGradedIn(units: readonly GradedUnit[], priced: readonly { entry: number; name: string }[]) {
+  const graded = new Set(units.flatMap((unit) => (unit.entries ?? []).map(({ entry }) => entry)))
+  const notGraded = priced.filter(({ entry }) => !graded.has(entry)).map(({ entry, name }) => ({ entry, name }))
+  return notGraded.length ? { notGraded } : {}
+}
+
+/** Where a unit's Move comes from, when a rule changes the slowest model's printed Move. */
+const moveSource = ({ moveFrom }: GradedUnit) =>
+  moveFrom?.modifiers.length ? ` (${moveFrom.model} ${moveFrom.base}″, changed by ${moveFrom.modifiers.join(', ')})` : ''
 
 /** The rows that credit a unit by name: holding, screening and each target it takes half of alone, and carrying units for a transport. */
 function jobsOf(unit: GradedUnit, limit: number) {
