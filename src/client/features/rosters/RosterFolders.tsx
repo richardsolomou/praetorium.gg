@@ -263,30 +263,10 @@ const DRAG_TYPES = { roster: ROSTER_DRAG_TYPE, variant: VARIANT_DRAG_TYPE, folde
 /** A dropped variant names the base it came from, so dropping it back on its own card does nothing. */
 export type DroppedItem = { kind: 'roster' | 'folder'; id: string } | { kind: 'variant'; id: string; baseId: string }
 
-/**
- * A dragged folder also names itself in a type of its own, since a target can read a drag's types while it hovers but its
- * data only once it drops. Browsers lower-case types, so the id travels as lower-case hex to keep "ABC" and "abc" apart.
- */
-const FOLDER_ID_TYPE = `${FOLDER_DRAG_TYPE}-id-`
-const folderIdType = (folderId: string) =>
-  FOLDER_ID_TYPE + [...new TextEncoder().encode(folderId)].map((byte) => byte.toString(16).padStart(2, '0')).join('')
-const draggedFolder = (event: DragEvent) => {
-  const hex = event.dataTransfer.types.find((type) => type.startsWith(FOLDER_ID_TYPE))?.slice(FOLDER_ID_TYPE.length)
-  return hex ? new TextDecoder().decode(Uint8Array.from(hex.match(/../g) ?? [], (pair) => Number.parseInt(pair, 16))) : null
-}
-
-/**
- * Makes an element take a dragged item of `kinds`: highlighted while one is over it, and handing it over when dropped. A
- * folder `takesFolder` refuses is neither highlighted nor dropped.
- */
-function useDrop(onDrop: (item: DroppedItem) => void, kinds: readonly DroppedItem['kind'][], takesFolder?: (folderId: string) => boolean) {
+/** Makes an element take a dragged item of `kinds`: highlighted while one is over it, and handing it over when dropped. */
+function useDrop(onDrop: (item: DroppedItem) => void, kinds: readonly DroppedItem['kind'][]) {
   const [over, setOver] = useState(false)
-  const kind = (event: DragEvent) =>
-    kinds.find(
-      (candidate) =>
-        event.dataTransfer.types.includes(DRAG_TYPES[candidate]) &&
-        !(candidate === 'folder' && takesFolder && !takesFolder(draggedFolder(event) ?? '')),
-    ) ?? null
+  const kind = (event: DragEvent) => kinds.find((candidate) => event.dataTransfer.types.includes(DRAG_TYPES[candidate])) ?? null
   return {
     over,
     props: {
@@ -442,7 +422,6 @@ function ScopeChip({
   search,
   state,
   onDrop,
-  takesFolder,
   actions,
 }: {
   label: string
@@ -451,10 +430,9 @@ function ScopeChip({
   search: string | undefined
   state: 'open' | 'above' | null
   onDrop?: (item: DroppedItem) => void
-  takesFolder?: (folderId: string) => boolean
   actions: FolderActions
 }) {
-  const drop = useDrop((item) => onDrop?.(item), onDrop ? ['roster', 'variant', 'folder'] : [], takesFolder)
+  const drop = useDrop((item) => onDrop?.(item), onDrop ? ['roster', 'variant', 'folder'] : [])
   const chip = (
     <Link
       from="/rosters/"
@@ -473,7 +451,6 @@ function ScopeChip({
         folder
           ? (event) => {
               event.dataTransfer.setData(FOLDER_DRAG_TYPE, folder.id)
-              event.dataTransfer.setData(folderIdType(folder.id), folder.id)
               event.dataTransfer.effectAllowed = 'copyMove'
             }
           : undefined
@@ -535,14 +512,12 @@ export function FolderStrip({
 }) {
   const path = scope.kind === 'folder' ? [...folderPath(folders, scope.folder.id), scope.folder] : []
   /**
-   * Whether a chip takes a dragged folder. One this tab has not loaded yet, such as one made in another tab, goes to the
-   * save, which applies it to the folders the server holds.
+   * A dropped folder that cannot move here, such as onto a folder inside it, changes nothing. One this tab has not loaded
+   * yet, such as one made in another tab, goes to the save, which applies it to the folders the server holds.
    */
-  const takesFolderInto = (parentId: string | null) => (folderId: string) =>
-    !folders.some((entry) => entry.id === folderId) || folderMoveTargets(folders, folderId)(parentId)
-  // A drag from another tab may carry no id type, so the drop checks the folder again.
   const dropInto = (parentId: string | null) => (item: DroppedItem) =>
-    (item.kind !== 'folder' || takesFolderInto(parentId)(item.id)) && onDrop(item, parentId)
+    (item.kind !== 'folder' || !folders.some((entry) => entry.id === item.id) || folderMoveTargets(folders, item.id)(parentId)) &&
+    onDrop(item, parentId)
   const stateOf = (folder: RosterFolder) => (folder === path.at(-1) ? 'open' : path.includes(folder) ? 'above' : null)
   const folderChip = (folder: RosterFolder) => (
     <li key={folder.id} className="flex shrink-0">
@@ -553,7 +528,6 @@ export function FolderStrip({
         search={folder.id}
         state={stateOf(folder)}
         onDrop={dropInto(folder.id)}
-        takesFolder={takesFolderInto(folder.id)}
         actions={actions}
       />
     </li>
@@ -582,7 +556,6 @@ export function FolderStrip({
               search={UNFILED}
               state={scope.kind === 'unfiled' ? 'open' : null}
               onDrop={dropInto(null)}
-              takesFolder={takesFolderInto(null)}
               actions={actions}
             />
           </li>
