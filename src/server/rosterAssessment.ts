@@ -14,7 +14,6 @@ import { currentFactionIdsOf } from '../shared/factionReferences'
 import { rosterCombatant, rosterProjectionCache } from '../shared/rosterCombatRules'
 import { rosterDatasheetSelections } from '../shared/rosterDatasheetContext'
 import { withVsDataSaves } from '../shared/vsDataSaves'
-import { untilAborted } from '../lib/untilAborted'
 import { app } from './app'
 import { clientAddress } from './crawlerRequests'
 import { fixedWindowRateLimit } from './rateLimit'
@@ -28,9 +27,6 @@ import { snapshotRevision } from './snapshotMemo'
 import { ASSESSMENT_MODEL, ASSESSMENT_RUBRIC, assessWithModel } from './rosterAssessmentModel'
 
 const PROMPT_BYTES = 36_000
-// The grade shares the simulator's workers with every other caller; a review waits this long for it, then goes on without it.
-// A measurement still running then finishes into the shared memo, which the next grade of the list reads at once.
-const GRADE_TIMEOUT_MS = 30_000
 const DAILY_RUNS = 50
 const DAILY_RUNS_PER_ADDRESS = 2
 const CACHE_SIZE = 256
@@ -112,29 +108,14 @@ const profileFacts = ({ name, values }: Datasheet['profiles'][number]) => ({
   ),
 })
 
-// Review grades measuring at once, counted until each measurement settles rather than until its review gives up on it.
-const GRADES_AT_ONCE = 2
-let gradesMeasuring = 0
-
 /**
- * The roster's measured grade, or null when the simulator is busy, slow or fails, so the review never fails on it.
- * Reviews keep out of the agents' lane, whose queue would hold them past this deadline, and take their own two slots
- * instead. A slot stays taken until the measurement settles, so grades a review stopped waiting for can't pile up on the
- * shared workers; a review that finds both taken goes on without the grade at once.
+ * The roster's measured grade, or null when the simulator is busy or fails, so the review never fails on it. The review
+ * waits for it as it waits for its catalogue reads, bounded by the pool's own per-calculation timeouts and queue limit,
+ * and reviews run two at a time; with no deadline of its own, no measurement is left running after its review.
  */
 async function measuredGrade({ pointsBudget: _pointsBudget, ...input }: PriceInput & { pointsBudget: number | null }) {
-  if (gradesMeasuring >= GRADES_AT_ONCE) {
-    console.warn({ event: 'roster_assessment_grade_failed', reason: 'busy' })
-    return null
-  }
-  gradesMeasuring++
-  const deadline = AbortSignal.timeout(GRADE_TIMEOUT_MS)
-  // A measurement that started runs to the pool's own timeouts, never to this deadline, so the slot is freed when it
-  // settles; one whose loading outlasts the deadline never starts.
-  const measured = (async () => calculateRosterGrades(input, new AbortController().signal, { startBy: deadline }))()
-  void measured.catch(() => {}).finally(() => gradesMeasuring--)
   try {
-    return await untilAborted(measured, deadline)
+    return await calculateRosterGrades(input, new AbortController().signal)
   } catch (error) {
     console.warn({ event: 'roster_assessment_grade_failed', reason: error instanceof Error ? error.name : 'unknown' })
     return null
