@@ -205,7 +205,9 @@ function removed({ answer, refused }: Attack, wounds: number): { best: number | 
   const phases = [answer.ranged, answer.melee, answer.combined]
   const share = Math.max(0, ...phases.map((phase) => phase?.result?.meanDamage ?? 0)) / wounds
   const best = share < 1 && (refused.ranged || refused.melee || phases.some((phase) => phase?.error && !phase.result)) ? null : share
-  return { best, shooting: best === null ? null : Math.min(best, (answer.ranged?.result?.meanDamage ?? 0) / wounds) }
+  // A refused shooting phase leaves the split unknown, which the grades read as all shooting.
+  const shooting = best === null || refused.ranged ? null : Math.min(best, (answer.ranged?.result?.meanDamage ?? 0) / wounds)
+  return { best, shooting }
 }
 
 /** The share of the unit's wounds a turn of the attacker's shooting takes on average; null when it cannot be calculated. */
@@ -431,9 +433,12 @@ export async function measureRosterUnits({
     const moveFrom = unitMoveFrom(host.snapshot)
     const movementTools = [...new Set(readings.flatMap((reading) => reading.movementTools))]
     const models = host.snapshot.models + (host.snapshot.companions ?? []).reduce((total, member) => total + member.models, 0)
-    // A rule fixing one model's Advance moves a unit only when that model is the whole unit.
+    // A rule fixing one model's Advance moves a unit only when that model is the whole unit, and a leader's only while it
+    // leads, which a unit of one member never is.
     const fixedAdvances = readings.flatMap(({ fixedAdvance }) =>
-      fixedAdvance && (fixedAdvance.of === 'unit' || models === 1) ? [fixedAdvance.inches] : [],
+      fixedAdvance && (fixedAdvance.of === 'model' ? models === 1 : !fixedAdvance.leading || members.length > 1)
+        ? [fixedAdvance.inches]
+        : [],
     )
     const entries = members.map(({ pickIndex, sheet }): GradedEntry => {
       const unit = priced.get(pickIndex)

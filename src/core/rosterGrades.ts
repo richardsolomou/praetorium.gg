@@ -90,7 +90,7 @@ export const REFERENCE_ATTACKERS = [
 /** The OC of a five-model squad, which a unit needs to match to contest an objective it holds. */
 export const SQUAD_OC = 10
 /** Cheap enough to spend on screening, an action or a home objective without leaving a hole: 5% of the battle size. */
-export const screenPoints = (limit: number) => Math.round(limit * 0.05)
+export const screenPoints = (limit: number) => Math.floor(limit * 0.05)
 
 const holds = (unit: GradedUnit) => unit.objectiveControl !== null && unit.objectiveControl >= SQUAD_OC
 const isCheap = (unit: GradedUnit, limit: number) => unit.points > 0 && unit.points <= screenPoints(limit)
@@ -131,7 +131,7 @@ export type GradedUnit = {
   chargeBonus: number
   /** Per target: the share of its wounds the unit alone takes in a turn, up to 1, or null when the simulator cannot say. */
   removes: Partial<Record<ReferenceTargetKey, number | null>>
-  /** Per target: the share of `removes` its shooting alone takes; fighting adds the rest. Missing, all of it is shooting. */
+  /** Per target: the share of `removes` its shooting alone takes; fighting adds the rest. Missing or null, all of it counts as shooting. */
   shooting?: Partial<Record<ReferenceTargetKey, number | null>>
   /** The distance the unit always Advances, in place of the roll. */
   fixedAdvance?: number
@@ -388,7 +388,7 @@ function gradeMeasures(units: readonly GradedUnit[], limit: number) {
   return {
     presence: units.length,
     hold: units.some((unit) => unit.objectiveControl !== null) ? units.filter(holds).length : null,
-    screens: units.filter(isCheap).length,
+    screens: units.filter((unit) => isCheap(unit, limit)).length,
     reach: byPoints(units, (unit) => reachChance(unit, gap)),
     deployment: byPoints(units, (unit) => (deploysEarly(unit) ? 1 : 0)),
     ...(Object.fromEntries(
@@ -398,7 +398,7 @@ function gradeMeasures(units: readonly GradedUnit[], limit: number) {
         colosseumCapped(limit, target.key)
           ? Math.min(
               2,
-              units.reduce((sum, unit) => sum + Math.min(1, reachableShare(unit, target.key, gap)), 0),
+              units.reduce((sum, unit) => sum + reachableShare(unit, target.key, gap, 1), 0),
             )
           : units.reduce((sum, unit) => sum + reachableShare(unit, target.key, gap), 0),
       ]),
@@ -412,11 +412,12 @@ const colosseumCapped = (limit: number, key: ReferenceTargetKey) => isKotcLimit(
 
 /**
  * The share of a target a unit takes in a turn: its shooting in full, and what its fighting adds by its chance to charge
- * by round two, as a slow melee unit reaches few targets in time.
+ * by round two, as a slow melee unit reaches few targets in time. With `cap`, both count up to that many targets first.
+ * A unit whose shooting could not be measured counts in full, as before fighting was weighted.
  */
-function reachableShare(unit: GradedUnit, key: ReferenceTargetKey, gap: number) {
-  const best = unit.removes[key] ?? 0
-  const shooting = unit.shooting?.[key] ?? best
+function reachableShare(unit: GradedUnit, key: ReferenceTargetKey, gap: number, cap = Number.POSITIVE_INFINITY) {
+  const best = Math.min(cap, unit.removes[key] ?? 0)
+  const shooting = Math.min(cap, unit.shooting?.[key] ?? best)
   return shooting + (best - shooting) * reachChance(unit, gap)
 }
 
@@ -579,7 +580,8 @@ export function rosterGrades(
   ]
   const missing: string[] = []
   for (const target of gradedTargets(limit)) {
-    const removed = measures[target.key] ?? 0
+    // The total the list removes, which the Colosseum's cap leaves out of what it prints.
+    const removed = units.reduce((sum, unit) => sum + reachableShare(unit, target.key, gap), 0)
     const alone = units.filter((unit) => takesHalf(unit, target.key))
     const notCalculated = named(units.filter((unit) => unit.removes[target.key] === null))
     rows.push(

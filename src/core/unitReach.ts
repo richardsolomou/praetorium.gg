@@ -49,7 +49,7 @@ export function unitRange(unit: ReachMember): number | null {
 export const ADVANCE_AND_CHARGE = 'Advance and charge'
 
 /** The distance a rule always Advances its unit, or its one model, in place of the Advance roll. */
-export type FixedAdvance = { inches: number; of: 'unit' | 'model' }
+export type FixedAdvance = { inches: number; of: 'unit' | 'model'; /** Only while the rule's model leads a unit. */ leading?: true }
 
 /**
  * The fixed Advance a rule's whole words give their own unit every time it Advances, as the Translocation Shroud's 6″;
@@ -58,10 +58,14 @@ export type FixedAdvance = { inches: number; of: 'unit' | 'model' }
 export function fixedAdvanceIn(words: string): FixedAdvance | null {
   const match = FIXED_ADVANCE.exec(normalizeCombatText(words))
   if (!match) return null
-  return { inches: Number(match[2]), of: match[1]!.toLowerCase() === 'this model' ? 'model' : 'unit' }
+  return {
+    inches: Number(match[3]),
+    of: match[2]!.toLowerCase() === 'this model' ? 'model' : 'unit',
+    ...(match[1] ? { leading: true as const } : {}),
+  }
 }
 
 const FIXED_ADVANCE = new RegExp(
-  String.raw`^(?:[A-Z ]+ model only\. )?(?:While this model is leading a unit, )?each time (this model's unit|the bearer's unit|this unit|that unit|this model) Advances, do not make an Advance roll(?: for it)?\. Instead, until the end of the phase, add (\d+)" to the Move(?:ment)? characteristics? of (?:models in )?(?:this model's unit|the bearer's unit|this unit|that unit|this model)`,
+  String.raw`^(?:[A-Z ]+ model only\. )?(While this model is leading a unit, )?each time (this model's unit|the bearer's unit|this unit|that unit|this model) Advances, do not make an Advance roll(?: for it)?\. Instead, until the end of the phase, add (\d+)" to the Move(?:ment)? characteristics? of (?:models in )?(?:this model's unit|the bearer's unit|this unit|that unit|this model)`,
   'i',
 )
