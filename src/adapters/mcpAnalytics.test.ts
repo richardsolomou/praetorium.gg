@@ -182,6 +182,25 @@ it('masks every other field of a rejected request, keeping only where the protoc
   ])
 })
 
+it('keeps a protocol word in a rejected request only at its own place', () => {
+  // As `@posthog/mcp` sends a request the SDK rejected: the zod-core class, its issues as the message, no tool response.
+  const rejected = event('$mcp_tool_call')
+  const issues = [
+    { code: 'invalid_type', path: ['params', 'task', 'arguments'] },
+    { code: 'invalid_type', path: ['params', 'arguments', 'name'] },
+  ]
+  Object.assign(rejected.properties, {
+    $mcp_is_error: true,
+    $mcp_error_type: '$ZodError',
+    $mcp_error_message: JSON.stringify(issues, null, 2),
+  })
+  delete (rejected.properties as Partial<typeof rejected.properties>).$mcp_response
+  expect(privateMcpEvent(rejected, tools)?.properties).toMatchObject({
+    $mcp_error_type: 'validation',
+    $mcp_error_issues: ['invalid_type at params.*.*', 'invalid_type at params.arguments.*'],
+  })
+})
+
 it('sends nothing for a call to a tool the server never registered, whatever the client named it', async () => {
   const events = await capturedFor(async () => ({ content: [] }), { params: { name: 'player@example.com', arguments: {} } })
   expect([events.answer, [...events]]).toEqual([
