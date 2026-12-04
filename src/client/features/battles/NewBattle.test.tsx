@@ -43,7 +43,11 @@ vi.mock('../../functions', async (importOriginal) => {
 })
 
 // Opening the battle runs its route loader, as the router does; the page then renders the battle the loader left cached.
-const arrival = vi.hoisted(() => ({ client: null as QueryClient | null, opened: null as unknown }))
+const arrival = vi.hoisted(() => ({
+  client: null as QueryClient | null,
+  opened: null as unknown,
+  army: undefined as string | null | undefined,
+}))
 vi.mock('@tanstack/react-router', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@tanstack/react-router')>()),
   useNavigate:
@@ -55,6 +59,9 @@ vi.mock('@tanstack/react-router', async (importOriginal) => ({
         () => 'opened',
         (error: unknown) => error,
       )
+      // What the page renders first: the battle as the loader left it, before anything after navigation changes it.
+      const shown = arrival.client?.getQueryData(battleQuery(params.token).queryKey)
+      arrival.army = shown?.kind === 'battle' ? shown.view.players.find((player) => player.id === ALICE)?.roster?.name : null
     },
 }))
 
@@ -76,12 +83,8 @@ async function startFromRoster(rosterId: string) {
     await start.mutateAsync({ rosterId })
   })
   await act(async () => root.unmount())
-  const shown = client.getQueryData(battleQuery(TOKEN).queryKey)
   client.clear()
-  return {
-    opened: arrival.opened,
-    army: shown?.kind === 'battle' ? shown.view.players.find((player) => player.id === ALICE)?.roster?.name : null,
-  }
+  return { opened: arrival.opened, army: arrival.army }
 }
 
 it('opens a battle started from a roster with that army already chosen', async () => {
