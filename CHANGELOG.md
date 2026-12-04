@@ -1,5 +1,17 @@
 # praetorium
 
+## 0.293.1 (2026-12-04)
+
+### Patch Changes
+
+- 87b5e02: [reference] Ferren Areios and the Primaris Company Champion no longer list Vanguard Veteran Squad among the units they can join.
+- e76eaa9: [rosters] An imported list attaches only the units its army lets join their group, and says why it leaves any other unattached.
+- e76eaa9: [reference] In the Deathwatch book, the Watch Master and Watch Captain Artemis no longer list Proteus Kill Team among the units they can join.
+- 87b5e02: [rosters] Inquisitors can no longer lead the Sisters of Battle's Sanctifiers, which differ from the Imperial Agents' Sanctifiers they can lead.
+- 87b5e02: [rosters] A Ministorum Priest, Watch Master or Watch Captain Artemis can now lead the squads its own army's datasheet lists, and no longer the Imperial Agents squads it can't.
+- 87b5e02: [battles] A transport only the current rules version adds now keeps its capacity in a battle.
+- 87b5e02: [rosters] A Leader or Support unit only the current rules version adds can now join the units it leads, and a Support unit among them must be attached.
+
 ## 0.293.0 (2026-12-04)
 
 ### Minor Changes
