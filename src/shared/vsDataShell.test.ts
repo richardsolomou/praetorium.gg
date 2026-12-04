@@ -15,6 +15,12 @@ describe('vsShellOf', () => {
   it('arms a choice on the model’s group before a weapon nested deeper', () => {
     expect(shell.squad?.['host.squad.weapon']?.['host.chainfist']?.[0]).toEqual(['unit', 'fist-model'])
   })
+
+  it('files a catalogue option under every VS Data option that takes its choice', () => {
+    const takers = { 'host.chainfist': ['host.squad.weapon', 'host.squad.sergeant-weapon'] }
+    const { shell: shared } = vsShellOf({ squad: { unit: 'host.squad', unmatched: [], choices: { 'unit|fist-model': gains } } }, takers)
+    expect(shared.squad?.['host.squad.sergeant-weapon']?.['host.chainfist']?.[0]).toEqual(['unit', 'fist-model'])
+  })
 })
 
 describe('vsShellSpreads', () => {
