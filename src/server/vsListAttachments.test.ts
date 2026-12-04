@@ -3,10 +3,13 @@ import type { RosterPick } from '../core/roster'
 import { vsTransport } from '../core/transport'
 import type { LoadedCatalogue } from '../shared/catalogueIndex'
 import { calculateRosterPrice } from '../shared/pricing'
+import { rosterCombatant } from '../shared/rosterCombatRules'
 import { unitBattleDetailsIn } from '../shared/unitBattleDetails'
 import { vsCurrentOf } from '../shared/vsCurrent'
 import { textFactsOfVsData } from '../shared/vsDataEffects'
-import { vsRosterData } from '../shared/vsDataLegality'
+import { vsRosterData, vsRosterDefinitions } from '../shared/vsDataLegality'
+import { vsTransportsIndex } from '../shared/vsDataAttachments'
+import { vsProfilesIndex } from '../shared/vsDataProfiles'
 import { bookOf } from './catalogue.fixtures'
 
 // A list of VS picks checked as a list is (`calculateRosterPrice`), where the joiners have no catalogue datasheet, as once
@@ -30,6 +33,17 @@ const units: Record<string, [name: string, keywords: string[]]> = {
   'host.rhino': ['Rhino', ['VEHICLE', 'TRANSPORT']],
 }
 const rhinoCapacity = { loads: [[{ limit: 12, count: 'models' as const, selectors: ['INFANTRY'] }]] }
+const vsIds = {
+  books: { cat: 'host' },
+  detachments: { bridgehead: 'host.bridgehead' },
+  units: {
+    guard: 'host.guard',
+    sanctifiers: 'host.sanctifiers',
+    'agents-sanctifiers': 'other.sanctifiers',
+  },
+  enhancements: {},
+}
+const catalogueName = (id: string) => ({ guard: 'Guard', sanctifiers: 'Sanctifiers', 'agents-sanctifiers': 'Sanctifiers' })[id]
 const vsRoster = vsRosterData(
   {
     release: 'test',
@@ -62,6 +76,7 @@ const vsRoster = vsRosterData(
       ),
       detachment: { 'host.bridgehead': record('Bridgehead', { faction: 'host' }) },
       'transport-profile': { 'host.rhino': record('Rhino', { unit: 'host.rhino', capacity: rhinoCapacity }) },
+      'unit-profile': { 'host.rhino': record('Rhino', { unit: 'host.rhino', toughness: 9, save: 3, wounds: 10 }) },
       attachment: {
         'host.lord': { name: 'Lord', data: { unit: 'host.lord', leads: ['host.guard', 'host.squad'] } },
         'host.second-lord': { name: 'Second Lord', data: { unit: 'host.second-lord', leads: ['host.guard', 'host.squad'] } },
@@ -88,18 +103,9 @@ const vsRoster = vsRosterData(
   // The Guard alone has a catalogue datasheet, so a VS-only Leader can join a catalogue pick too; the Squad is VS-only.
   // This book fields both Sanctifiers units under the one name: its own, and another army's, as the Sisters' book fields
   // the Imperial Agents' Sanctifiers beside its own.
-  {
-    books: { cat: 'host' },
-    detachments: { bridgehead: 'host.bridgehead' },
-    units: {
-      guard: 'host.guard',
-      sanctifiers: 'host.sanctifiers',
-      'agents-sanctifiers': 'other.sanctifiers',
-    },
-    enhancements: {},
-  },
+  vsIds,
   null,
-  (id) => ({ guard: 'Guard', sanctifiers: 'Sanctifiers', 'agents-sanctifiers': 'Sanctifiers' })[id],
+  catalogueName,
 )
 const book = bookOf({
   selectionEntries: [
@@ -120,25 +126,10 @@ const loaded = {
     },
   },
   vs: vsCurrentOf(vsRoster, 'mfm-1-6'),
-  // The loader's stat lines and transports, keyed by the catalogue's datasheets, as only the Guard has one.
+  // The stat lines and transports the loader reads (`vsProfilesIndex`), which a unit only VS Data defines has none of.
   vsProfiles: {
-    units: { guard: 'host.guard' },
-    lines: {
-      'host.rhino': {
-        models: [],
-        unit: [
-          {
-            id: 'host.rhino',
-            name: 'Rhino',
-            modelIds: ['host.rhino.model'],
-            values: { toughness: '9', save: '3+', wounds: '10' },
-            saves: [],
-          },
-        ],
-        weapons: [],
-      },
-    },
-    transports: {},
+    ...vsProfilesIndex(vsRosterDefinitions(vsRoster), vsIds.units, null, [], catalogueName),
+    transports: vsTransportsIndex(vsRosterDefinitions(vsRoster), vsIds.units, null),
   },
 } as unknown as LoadedCatalogue
 const picked = (unit: string, attachedTo?: number, enhancement?: string): RosterPick => ({
@@ -200,6 +191,20 @@ describe("a VS-only unit's attachments, as a list checks them", () => {
     expect([problems([own, picked('host.agent', 0)]), problems([agents, picked('host.agent', 0)])]).toEqual([
       ['cannot be attached to Sanctifiers'],
       [],
+    ])
+  })
+
+  it('names VS-only units in the simulator as the list does', () => {
+    // The simulator checks a fielded unit's attachments as pricing does, with the names the list gives its units.
+    const guard = { entryId: 'guard', vs: { models: { 'host.guard.model': 1 }, options: {} } }
+    const fielded = rosterCombatant(loaded, null, {
+      catalogueId: 'cat',
+      detachmentIds: [],
+      picks: [guard, picked('host.lord', 0), picked('host.second-lord', 0)],
+      pickIndex: 0,
+    })
+    expect((fielded?.attachmentErrors ?? []).map((error) => error.message).filter((message) => message.startsWith('cannot'))).toEqual([
+      'cannot lead Guard, which is already led by Lord',
     ])
   })
 

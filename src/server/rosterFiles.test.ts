@@ -3558,6 +3558,97 @@ Created with WarOrgan ()`,
   expect(imported.units.map((unit) => unit.attachedTo)).toEqual([undefined, 0, 0, 0])
 })
 
+it("leaves a grouped unit unattached, and says so, where its list's loadout lets it join no unit in the group", () => {
+  // A Champion leads Paladin Squads only in Terminator Armour, which this one doesn't carry, so the group gives it no host
+  // its list admits; the import infers no attachment pricing would refuse.
+  const record = (name: string, data: Record<string, unknown>) => ({ name, data: { formatVersion: 2, ...data } })
+  const entries: Record<string, [string, string]> = {
+    champion: ['host.champion', 'Champion of Titan'],
+    paladins: ['host.paladins', 'Paladin Squad'],
+  }
+  const vsRoster = vsRosterData(
+    {
+      release: 'test',
+      rulesVersion: { edition: '11th', update: 'MFM 1.6' },
+      unavailable: [],
+      points: [],
+      definitions: {
+        faction: { test: record('Knights', {}) },
+        unit: {
+          'host.champion': record('Champion of Titan', { faction: 'test', keywords: ['INFANTRY', 'CHARACTER'], sizes: [1] }),
+          'host.paladins': record('Paladin Squad', { faction: 'test', keywords: ['INFANTRY'], sizes: [5] }),
+        },
+        model: {
+          'host.champion.model': record('Champion of Titan', { unit: 'host.champion', min: 1, max: 1, wargear: {} }),
+          'host.paladins.model': record('Paladin', { unit: 'host.paladins', min: 5, max: 5, wargear: {} }),
+        },
+        wargear: { 'host.champion.armour': record('Terminator Armour', {}) },
+        attachment: {
+          'host.champion': {
+            name: 'Champion of Titan',
+            data: {
+              unit: 'host.champion',
+              conditional: [{ role: 'leads', units: ['host.paladins'], when: { withWargear: ['host.champion.armour'] } }],
+            },
+          },
+        },
+      },
+    },
+    {
+      books: { knights: 'test' },
+      detachments: {},
+      units: Object.fromEntries(Object.entries(entries).map(([key, [id]]) => [key, id])),
+      enhancements: {},
+    },
+    null,
+    (id) => entries[id]?.[1],
+  )
+  const knights: LoadedCatalogue = {
+    ...loaded,
+    index: buildIndex(
+      [
+        system,
+        {
+          catalogue: {
+            id: 'knights',
+            name: 'Imperium - Grey Knights',
+            selectionEntries: Object.entries(entries).map(([key, [, name]]) => ({ id: key, name, type: 'unit' as const })),
+          },
+        },
+      ],
+      'test-revision',
+    ),
+    factions: [{ id: 'knights', name: 'Imperium - Grey Knights', references: [] }],
+    detachments: new Map(),
+    vsRoster,
+    vs: vsCurrentOf(vsRoster, 'mfm-1-6'),
+  }
+  const imported = importRosterFile(
+    {
+      file: `Knights [0 points]
+Grey Knights
+Battle Size: Strike Force (2000 point limit)
+
+Detachments: Teleport Strike Force (1/3 Detachment Points)
+
+Attached Unit
+
+  Paladin Squad (0 points)
+    • 5 Paladins
+
+  Champion of Titan (0 points)
+    • Warlord
+
+Created with WarOrgan ()`,
+    },
+    knights,
+  )
+  expect({
+    attachedTo: imported.units.map((unit) => unit.attachedTo),
+    noted: imported.unplaced.some(({ choices }) => choices.some((choice) => /Paladin Squad/.test(choice.name))),
+  }).toEqual({ attachedTo: [undefined, undefined], noted: true })
+})
+
 describe('a Warlord a list leaves unnamed', () => {
   const picks = (): { toggles: Record<string, number> }[] => [{ toggles: {} }, { toggles: { crown: 0 } }, { toggles: { crown: 0 } }]
 
