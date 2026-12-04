@@ -613,6 +613,17 @@ export class PraetoriumService {
     }
   }
 
+  /**
+   * What the battle froze of `playerId`'s army for the simulator, with the list it froze it for, to anyone its screen
+   * shows that army's list: a seat, or anyone who may watch. Null for an army fielded before the freeze.
+   */
+  async fieldedCombat(token: string, userId: string | null, playerId: string) {
+    const history = await mustFindBattle(this.repository, token)
+    if (!(userId && isSeated(history, userId)) && !mayWatch(history)) return null
+    const roster = reduceBattle(...battleFoldArgs(history.players, history.log)).players.find((player) => player.id === playerId)?.roster
+    return roster?.frozenCombat && roster.built?.picks ? { frozen: roster.frozenCombat, picks: roster.built.picks } : null
+  }
+
   /** What a spectator would see of the battle's score and clock, without the report and timeline a watch polling it has no use for. */
   async liveBattle(token: string): Promise<{ view: BattleView; clock: BattleClock } | null> {
     const history = await this.repository.battleHistoryByToken(token)

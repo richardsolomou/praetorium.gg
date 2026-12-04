@@ -23,7 +23,7 @@ import { recordRosterEngagement } from '../trendingRosters'
 import { rosterRow } from '../rosterPersistence'
 import { withKeptTranslations } from '../savedPicks'
 import { keepServedTranslations } from '../services/rosterService'
-import { unheldRulesVersion } from '../rosterUsage'
+import { unheldRulesVersion, withFrozenCombat } from '../rosterUsage'
 import { RETIRED_RULES_VERSION } from '../../core/catalogueEdition'
 
 type SyncKind = OfflineActionKind | 'roster' | 'battle-command'
@@ -255,7 +255,8 @@ export const syncBattleCommand = createServerFn({ method: 'POST' })
               draft.picks.map((pick) => pick.entryId),
             ),
           )
-          command = { ...command, roster: fieldedFor ? rosterWithoutUnitNotes(fielded) : fielded }
+          const frozen = await withFrozenCombat(fielded, catalogue, rosterRules)
+          command = { ...command, roster: fieldedFor ? rosterWithoutUnitNotes(frozen) : frozen }
         }
         const fingerprint = hash('sha256', JSON.stringify(data))
         const {

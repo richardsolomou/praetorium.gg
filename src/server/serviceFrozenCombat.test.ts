@@ -5,13 +5,18 @@ import type { RepositoryPort } from './productRepository'
 import { PraetoriumService } from './service'
 
 // What a battle froze for the simulator, as the server writes it into the fielding command.
-const frozenCombat = { table: [], units: { '0:0': { $: 0 } } }
+const frozenCombat = { table: ['{"name":"Immortals"}'], units: { '0:0': '{"$":0}' } }
 const fielded = (name: string): Command => {
   const command = builtRoster(name, ['Immortals']) as Extract<Command, { kind: 'attach-roster' }>
   return {
     ...command,
-    roster: { ...command.roster, frozenCombat, built: { ...command.roster.built!, picks: [{ entryId: 'immortals' }] } },
-  } as Command
+    roster: {
+      ...command.roster,
+      frozenCombat,
+      // As every list fielded since choices start on their printed default, which the fold reads as it was fielded.
+      built: { ...command.roster.built!, printedDefaults: true, picks: [{ entryId: 'immortals' }] },
+    },
+  }
 }
 
 function fixture() {

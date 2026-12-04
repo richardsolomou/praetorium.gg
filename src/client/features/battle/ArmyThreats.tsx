@@ -15,7 +15,7 @@ import { OUTLINE_TAG } from '../../components/rosterSetup'
 import { RetiredRulesVersion } from '../../offline/offlineRefusal'
 
 /** The opponent's surviving units by how far they reach, so a player need not open each datasheet in turn. */
-export function ArmyThreats({ army, side }: { army: Army; side: Side }) {
+export function ArmyThreats({ army, side, token }: { army: Army; side: Side; token: string }) {
   const [open, setOpen] = useState(false)
   const built = army.roster?.built
   const { rows, request } = survivingUnits(army.units, built?.picks)
@@ -25,6 +25,7 @@ export function ArmyThreats({ army, side }: { army: Army; side: Side }) {
     ...request,
     fielded: true,
     fieldedAt: army.roster?.fieldedAt,
+    battle: { token, playerId: army.playerId },
   })
   const reads = request.pickIndices.length > 0
   const { data, error, isPending } = useQuery({ ...query, enabled: open && reads })

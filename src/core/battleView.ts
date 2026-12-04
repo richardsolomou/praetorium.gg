@@ -370,10 +370,13 @@ export function battleView(
   }
 }
 
-/** The roster without its frozen units, which travel once as the player's `units`. */
+/**
+ * The roster without its frozen units, which travel once as the player's `units`, or what the simulator froze of them,
+ * which only its battle read returns.
+ */
 function viewRoster(roster: Roster | null, units: readonly UnitState[], own: boolean): RosterView | null {
   if (!roster) return null
-  const { reminders, remindersEnabled, ...visible } = roster
+  const { reminders, remindersEnabled, frozenCombat: _combat, ...visible } = roster
   const privateFields = own
     ? {
         reminders: reminders?.filter((reminder) => {
