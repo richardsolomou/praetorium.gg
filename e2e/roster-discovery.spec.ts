@@ -218,9 +218,19 @@ test('Discover with one source chosen settles after another filter changes', asy
   await expect(page).toHaveURL(/source=played/)
   await expect(page).toHaveURL(/size=2000/)
 
-  // A feed the filters leave out never reads again, so it no longer holds the page on Updating.
+  // A feed the filters leave out never reads again, so it no longer holds the page on Updating, nor stops it loading more.
   await expect(page.getByText('Updating…')).toHaveCount(0, { timeout: 15_000 })
   await expect(page.locator('[data-roster-row]').first()).toBeVisible()
+  // The list is virtual, so its height, not its mounted rows, says how many lists it holds.
+  const height = () => page.evaluate(() => document.documentElement.scrollHeight)
+  await expect(page.locator('[aria-busy="true"]')).toHaveCount(0)
+  const before = await height()
+  await page.mouse.move(720, 400)
+  await expect(async () => {
+    await page.mouse.wheel(0, 20_000)
+    await expect(page.locator('[aria-busy="true"]')).toHaveCount(0, { timeout: 1_000 })
+    expect(await height()).toBeGreaterThan(before)
+  }).toPass({ timeout: 15_000 })
 })
 
 test('public rosters keep a chosen order in the address across filter changes', async ({ page }) => {
