@@ -287,7 +287,7 @@ export function withRosters<B extends ProductBase>(Base: B) {
         [after, limit],
         z.object({
           rosters: z.array(rosterRow),
-          marks: z.array(z.object({ rosterId: z.string(), revision: z.string() })),
+          marks: z.array(rosterPointsMark),
           next: z.string().nullable(),
         }),
       )

@@ -398,7 +398,7 @@ export const pushTargets = readProcedure({ userIds: t.array(t.string()) }, async
 
 /**
  * The active lists of a page of players a notice can reach, after `after` in id order: they have a device, have not
- * turned notifications off, and are not a practice opponent; with the prices revision each list's points mark holds.
+ * turned notifications off, and are not a practice opponent; with each of their lists' points marks.
  */
 export const pushRosters = readProcedure({ after: t.string(), limit: t.u32() }, async (tx, { after, limit }) => {
   if (limit < 1 || limit > 100) throw new SenderError('Invalid push roster page')
@@ -412,10 +412,10 @@ export const pushRosters = readProcedure({ after: t.string(), limit: t.u32() }, 
   userIds.sort()
   const page = userIds.slice(0, limit)
   const rosters = []
-  const marks: { rosterId: string; revision: string }[] = []
+  const marks = []
   for (const userId of page) {
     rosters.push(...(await tx.db.rosters.userId.filter(userId)).filter((row) => !row.archived))
-    for (const { rosterId, revision } of await tx.db.rosterPointsMarks.userId.filter(userId)) marks.push({ rosterId, revision })
+    marks.push(...(await tx.db.rosterPointsMarks.userId.filter(userId)))
   }
   return { rosters, marks, next: userIds.length > limit ? page.at(-1)! : null }
 })

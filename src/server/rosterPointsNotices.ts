@@ -11,6 +11,19 @@ import type { ProductRepository } from './productRepository'
 /** `push_targets` reads at most this many recipients at once. */
 const PLAYERS_PER_PAGE = 100
 
+/** What the job reads beside the database: the running app's catalogue, or a dry run's loaders (`scripts/pointsNoticesDryRun.ts`). */
+export type PointsNoticeReads = {
+  factionIndex: () => Promise<{ revision: string; factions: Parameters<typeof onEarlierRulesVersion>[0] } | null>
+  pricesRevision: (catalogueId: string) => string | null
+  assess: (rosters: Parameters<typeof cachedRosterAssessmentsFor>[0]) => Promise<readonly { points: number | null }[]>
+}
+
+const appReads: PointsNoticeReads = {
+  factionIndex: () => app().factionIndexFor(),
+  pricesRevision: (catalogueId) => app().pricesRevision(catalogueId),
+  assess: (rosters) => cachedRosterAssessmentsFor(rosters),
+}
+
 /**
  * Tells each player a notice can reach which of their active lists the current army data repriced.
  *
@@ -22,8 +35,9 @@ const PLAYERS_PER_PAGE = 100
 export async function noticeRosterPointsChanges(
   repository: Pick<ProductRepository, 'pushRosters' | 'replaceRosterPointsMarks'>,
   notifier: Notifier,
+  reads: PointsNoticeReads = appReads,
 ) {
-  const factionIndex = await app().factionIndexFor()
+  const factionIndex = await reads.factionIndex()
   const revision = factionIndex?.revision
   if (!revision) return
   // A list on an earlier released rules version is priced only once its version's prices revision moved past its mark,
@@ -36,11 +50,11 @@ export async function noticeRosterPointsChanges(
     const marked = new Map(page.marks.map((mark) => [mark.rosterId, mark.revision]))
     const lists = page.rosters.flatMap((row) => {
       const roster = { ...rosterFromRow(row), userId: row.userId }
-      const prices = app().pricesRevision(roster.catalogueId)
+      const prices = reads.pricesRevision(roster.catalogueId)
       if (earlier(roster.catalogueId) && (prices === null || marked.get(roster.id) === prices)) return []
       return [{ roster, revision: prices ?? revision }]
     })
-    const assessments = await cachedRosterAssessmentsFor(lists.map(({ roster }) => roster))
+    const assessments = await reads.assess(lists.map(({ roster }) => roster))
     const priced = lists.flatMap(({ roster, revision: pricedAt }, index) => {
       const { points } = assessments[index]!
       if (points === null) return []
