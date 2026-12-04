@@ -9,9 +9,6 @@ import { unmetKeywordsAt, withoutUnmetOnSheet } from './fieldedKeywords'
 
 type FieldedSheet = { keywords: string[]; modelKeywords?: { models: string[]; keywords: string[] }[] }
 
-/** A book's ID without its rules version's prefix, as a list and its picks may name one book either way. */
-const bookOf = (catalogueId: string) => catalogueId.slice(catalogueId.indexOf('~') + 1)
-
 export function rosterLoadoutDatasheets(
   loaded: LoadedCatalogue,
   data: {
@@ -67,8 +64,8 @@ export function rosterDatasheet(
 
 /**
  * A catalogue pick's sheets in its list without the keywords its VS Data unit grants only under conditions the list
- * doesn't meet (`unmetKeywordsAt`), as its unit card and the simulator read it; a VS pick's sheets, and an allied pick's,
- * as they are.
+ * doesn't meet (`unmetKeywordsAt`), as its unit card and the simulator read it, an allied pick's by its list's; a VS
+ * pick's sheets as they are.
  */
 function fieldedSheets<Views extends Record<string, FieldedSheet | null | undefined>>(
   loaded: LoadedCatalogue,
@@ -82,13 +79,11 @@ function fieldedSheets<Views extends Record<string, FieldedSheet | null | undefi
   context: NonNullable<ReturnType<typeof rosterDatasheetContext>>,
   views: Views,
 ): Views {
-  // The builder and the print pack read a pick with its own book (`catalogueId`) and name the list's beside it, which a
-  // pick the builder adds also carries. A pick of another book than its list's, an ally, is read with its own book, which
-  // can't judge its list's Detachments: its sheet stays as the catalogue reads it.
-  const listBook = data.listCatalogueId ?? data.catalogueId
-  const pickBook = data.picks[data.pickIndex]?.catalogueId ?? listBook
-  if (context.vsUnits[data.pickIndex] || bookOf(pickBook) !== bookOf(listBook)) return views
-  const unmet = unmetKeywordsAt(loaded, { ...data, catalogueId: listBook }, context, data.pickIndex)
+  // The builder and the print pack read a pick with its own book (`catalogueId`) and name the list's beside it where the
+  // two differ, as an ally's do; a saved list's read names the list's own. Either way the conditions are the list's: its
+  // book, and the Detachments it buys, as an ally's unit card reads them.
+  if (context.vsUnits[data.pickIndex]) return views
+  const unmet = unmetKeywordsAt(loaded, { ...data, catalogueId: data.listCatalogueId ?? data.catalogueId }, context, data.pickIndex)
   if (!unmet.size) return views
   return Object.fromEntries(Object.entries(views).map(([key, sheet]) => [key, sheet && withoutUnmetOnSheet(sheet, unmet)])) as Views
 }
