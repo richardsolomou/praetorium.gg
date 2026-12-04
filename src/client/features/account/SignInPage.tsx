@@ -25,8 +25,8 @@ const socialAuthErrorMessage = (error: string | undefined, passwordReset: boolea
   if (!error) return undefined
   switch (classifyAuthCallbackFailure(error)) {
     case 'account_not_linked':
-      // Nobody without a password could otherwise sign in with the "existing method". A reset also verifies the email,
-      // but a provider that reports an unverified email still refuses, so the way on is to sign in and link.
+      // Nobody without a password could otherwise sign in with the "existing method". A reset gets them back in and
+      // verifies the email; a provider that reports an unverified email still refuses to link until it is verified there.
       return passwordReset
         ? 'An account already uses this email. Sign in with its existing method, then link this provider from your profile. No password? Enter your email below and choose Forgot password? to set one.'
         : 'An account already uses this email. Sign in with its existing method, then link this provider from your profile.'
