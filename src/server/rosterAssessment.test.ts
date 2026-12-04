@@ -500,7 +500,9 @@ it('fits the grade beside the roster evidence that fitted without it, compacting
   expect(ungraded.unitRules[0]).toHaveProperty('weapons')
 })
 
-it('reviews without the grade once the grade runs past its few seconds', async () => {
+const scoringCalls = (replies: { mock: { calls: unknown[][] } }) => replies.mock.calls.flatMap((call) => scoring(call) ?? [])
+
+it('reviews without the grade once the grade runs past five seconds, and not before', async () => {
   vi.stubEnv('ROSTER_AI_ACCOUNT_ID', 'test-account')
   vi.stubEnv('ROSTER_AI_TOKEN', 'test-token')
   const replies = vi.fn(async () => Response.json({ choices: [{ message: { content: JSON.stringify(gradedReview('roster')) } }] }))
@@ -512,18 +514,61 @@ it('reviews without the grade once the grade runs past its few seconds', async (
   const listSource = await assessmentRequest({ source: 'public', id: 'public-roster', roster: list })
   vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
   try {
-    let settled = false
     const review = generateRosterAssessment(
       listSource,
       new Request('https://praetorium.gg', { headers: { 'X-Forwarded-For': '192.0.2.71' } }),
     )
-    void review.finally(() => (settled = true)).catch(() => {})
     await vi.waitFor(() => expect(calculateRosterGrades).toHaveBeenCalled())
-    await vi.advanceTimersByTimeAsync(10_000)
-    await vi.waitFor(() => expect(settled).toBe(true), { timeout: 2_000, interval: 20 })
+    await vi.advanceTimersByTimeAsync(4_999)
+    expect(replies).not.toHaveBeenCalled()
+    await vi.advanceTimersByTimeAsync(1)
+    await vi.waitFor(() => expect(scoringCalls(replies)).toHaveLength(1), { timeout: 2_000, interval: 20 })
     await expect(review).resolves.toMatchObject({ current: true })
   } finally {
     vi.useRealTimers()
   }
-  expect(JSON.parse(replies.mock.calls.flatMap((call) => scoring(call) ?? []).at(-1)!.evidence)).not.toHaveProperty('grade')
+  expect(JSON.parse(scoringCalls(replies)[0]!.evidence)).not.toHaveProperty('grade')
+})
+
+it('refreshes a review made without its grade once, after the grade lands, and serves it meanwhile', async () => {
+  vi.stubEnv('ROSTER_AI_ACCOUNT_ID', 'test-account')
+  vi.stubEnv('ROSTER_AI_TOKEN', 'test-token')
+  const replies = vi.fn(async () => Response.json({ choices: [{ message: { content: JSON.stringify(gradedReview('roster')) } }] }))
+  vi.stubGlobal('fetch', replies)
+  let land = (_grades: RosterGrades) => {}
+  calculateRosterGrades.mockReturnValueOnce(new Promise<RosterGrades>((resolve) => (land = resolve)))
+  const list = { ...roster, pointsBudget: 1930, picks: [{ entryId: 'scouts', models: 1 }] }
+  sharedRoster.mockResolvedValue(list)
+  const listSource = await assessmentRequest({ source: 'public', id: 'public-roster', roster: list })
+  const open = (address: string) =>
+    generateRosterAssessment(listSource, new Request('https://praetorium.gg', { headers: { 'X-Forwarded-For': address } }))
+
+  // The first open goes on without the grade once its five seconds pass.
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+  try {
+    const first = open('192.0.2.81')
+    await vi.waitFor(() => expect(calculateRosterGrades).toHaveBeenCalled())
+    await vi.advanceTimersByTimeAsync(5_000)
+    await first
+  } finally {
+    vi.useRealTimers()
+  }
+  expect(JSON.parse(scoringCalls(replies).at(-1)!.evidence)).not.toHaveProperty('grade')
+
+  // Until the measurement lands, that review is served as it is, with no new wait.
+  await expect(rosterAssessmentStatus(listSource)).resolves.toMatchObject({ current: true })
+
+  // Once it lands, the next open makes the review again with the grade, which the cache now answers at once.
+  land(grades)
+  calculateRosterGrades.mockResolvedValue(grades)
+  await vi.waitFor(async () => expect(await rosterAssessmentStatus(listSource)).toMatchObject({ current: false }))
+  const scored = scoringCalls(replies).length
+  await open('192.0.2.82')
+  expect(scoringCalls(replies)).toHaveLength(scored + 1)
+  expect(JSON.parse(scoringCalls(replies).at(-1)!.evidence)).toHaveProperty('grade')
+
+  // Only once: the refreshed review is current, and opening again asks the model nothing.
+  await expect(rosterAssessmentStatus(listSource)).resolves.toMatchObject({ current: true })
+  await open('192.0.2.83')
+  expect(scoringCalls(replies)).toHaveLength(scored + 1)
 })
