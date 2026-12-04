@@ -4,7 +4,8 @@ on:
   workflow_run:
     workflows: [Dokploy preview image]
     types: [requested, in_progress, completed]
-  pull_request_target:
+  # GitHub blocks `pull_request_target` on public repositories by default. A fork's closed preview waits for the prune.
+  pull_request:
     types: [closed]
 
 permissions:
@@ -45,7 +46,7 @@ jobs:
 
   deploy:
     needs: [image, approve]
-    if: always() && (needs.approve.result == 'success' || needs.approve.result == 'skipped') && (github.event_name == 'pull_request_target' || (github.event.workflow_run.pull_requests[0] && (github.event.workflow_run.status != 'completed' || needs.image.outputs.built == 'true')))
+    if: always() && (needs.approve.result == 'success' || needs.approve.result == 'skipped') && (github.event_name == 'pull_request' || (github.event.workflow_run.pull_requests[0] && (github.event.workflow_run.status != 'completed' || needs.image.outputs.built == 'true')))
     permissions:
       actions: read
       contents: read
@@ -53,7 +54,7 @@ jobs:
       checks: write
       issues: write
       pull-requests: write
-    uses: richardsolomou/ras-stack/.github/workflows/deploy-dokploy-preview.yml@85eed28b904224b2b118b4691fcaac87c4984b29
+    uses: richardsolomou/ras-stack/.github/workflows/deploy-dokploy-preview.yml@97ec342a3f7bdaf993d7a2ba5e2c6612d590f74c # v6.0.3
     with:
       package: praetorium.gg
       # Handles the arm64 preview image natively.

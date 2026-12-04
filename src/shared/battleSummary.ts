@@ -4,8 +4,7 @@ import { isPracticeSeat, playedSeatName } from '../core/newBattle'
 import { matchupMission } from './battleRules'
 import type { BattleMissionRules } from './rules'
 import type { StandingFaction } from '../core/standings'
-import { currentCatalogueId } from '../core/retiredCatalogueIds'
-import { currentCopy } from '../core/rosterCopies'
+import { historyFaction, historyFactionOf } from '../core/historyIds'
 
 export type BattleFaction = {
   id: string
@@ -19,8 +18,7 @@ export type BattleFaction = {
 }
 
 /** The faction a fielded catalogue id names, through the retired-id map for a list fielded before its source was replaced. */
-export const battleFactionOf = <T>(catalogueId: string, factionsById: ReadonlyMap<string, T>) =>
-  factionsById.get(catalogueId) ?? factionsById.get(currentCatalogueId(catalogueId))
+export const battleFactionOf = historyFactionOf
 
 /** The catalogue army a built list came from, as `factionsById` names it. */
 export function builtFaction(
@@ -36,21 +34,9 @@ type FieldedSeat = {
   copied: BattleDigest['seats'][number]['copied']
 }
 
-/**
- * The battle faction, with its Detachments, a digest seat fielded. A book on a rules version folded since names no
- * faction, so it falls back to the seat's copy read through the history reader (`currentCopy`).
- */
-export function seatBattleFaction<T>(seat: FieldedSeat, factionsById: ReadonlyMap<string, T>): T | undefined {
-  const book = seat.built?.catalogueId
-  if (!book) return undefined
-  return (
-    battleFactionOf(book, factionsById) ?? (seat.copied ? battleFactionOf(currentCopy(seat.copied).catalogueId, factionsById) : undefined)
-  )
-}
-
-/** The catalogue army a digest seat fielded (`seatBattleFaction`), under the edition the battle recorded. */
+/** The catalogue army a digest seat fielded (`historyFaction`), under the edition the battle recorded. */
 export function seatFaction(seat: FieldedSeat, factionsById: ReadonlyMap<string, BattleFaction>): StandingFaction | null {
-  const faction = seatBattleFaction(seat, factionsById)
+  const faction = historyFaction(seat, factionsById)
   return faction ? { slug: faction.slug, displayName: faction.displayName, icon: faction.icon, edition: seat.built?.edition ?? null } : null
 }
 

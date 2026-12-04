@@ -177,6 +177,16 @@ describe('playedArmies on a retired book', () => {
     expect({ against: kieran?.against, copied: sam?.copied.catalogueId }).toEqual({ against: [current], copied: current })
   })
 
+  it('reads a copy on a frozen book no fold covers under the current faction, keeping its book as stored', () => {
+    // The early 11th edition Salamanders book, which book-names.json names and no fold covers.
+    const stored = { ...seat('sam', retired), copied: { catalogueId: 'legacy-marine-old~4eef-e313-1eea-94a6', detachmentIds: [] } }
+    const [kieran, sam] = battle('finished', [seat('kieran'), stored])
+    expect({ against: kieran?.against, copied: sam?.copied }).toEqual({
+      against: [current],
+      copied: { catalogueId: 'legacy-marine-old~4eef-e313-1eea-94a6', detachmentIds: [], familyId: current },
+    })
+  })
+
   it('files the army and its opponents’ Against facet under its current faction, as its digest’s copy reads it', () => {
     const [kieran, sam] = battle('finished', [seat('kieran'), fielded])
     expect({ against: kieran?.against, copied: sam?.copied.catalogueId }).toEqual({ against: [current], copied: current })
