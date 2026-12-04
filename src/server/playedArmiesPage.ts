@@ -1,6 +1,6 @@
 import type { z } from 'zod'
 import { app } from './app'
-import { playedPicks, playedSummariesFor } from './armySummaries'
+import { pickedSummariesFor, playedPicks } from './armySummaries'
 import type { playedArmiesSchema } from '../contracts/schemas'
 import { fieldsUnits, matchesRosterAssessment, rosterAssessmentFilterActive } from '../core/rosterDiscovery'
 import { facetActive } from '../core/listFilter'
@@ -25,47 +25,52 @@ export async function playedArmiesPage(
   const indexed = byId(factions)
   const played = filter.against ? { ...filter, against: againstFamilies(filter.against, factions) } : filter
   const now = Date.now()
-  const page = await instance.service.battleFeedService.playedArmies(
-    viewerId,
-    before,
-    battleFactions,
-    playedArmyFilterActive(filter)
-      ? async (armies) => {
-          const scoped = armies.filter(
-            (army) =>
-              inDiscoveryScope(army.copied, filter, indexed) &&
-              matchesPlayedArmy(army, played, now, (indexed.get(army.catalogueId) ?? indexed.get(army.copied.catalogueId))?.displayName),
-          )
-          // Picks are only in each battle's log, so they are read for the armies everything else kept.
-          const fielded = facetActive(filter.unit) ? await playedPicks(scoped, viewerId) : []
-          const fit = facetActive(filter.unit)
-            ? scoped.filter((army, index) =>
-                fieldsUnits(
-                  filter.unit,
-                  army.copied.catalogueId,
-                  (fielded[index]?.picks ?? []).map((pick) => pick.entryId),
-                ),
-              )
-            : scoped
-          if (!rosterAssessmentFilterActive(filter) && !loadoutFilterActive(filter)) return fit
-          const summaries = await playedSummariesFor(fit, viewerId)
-          return fit.filter((army, index) => {
-            const summary = summaries[index]
-            return (
-              summary !== null &&
-              summary !== undefined &&
-              matchesRosterAssessment(filter, summary) &&
-              fieldsLoadout(filter, army.copied.catalogueId, summary.fielded)
-            )
-          })
-        }
-      : undefined,
-  )
-  const summaries = await playedSummariesFor(page.armies, viewerId)
-  const armies = page.armies.flatMap(({ copied: _copied, battleId: _battleId, revision: _revision, ...army }, index) => {
-    const summary = summaries[index]
-    return summary ? [{ ...army, points: summary.points, problem: summary.problem }] : []
+  const filtered = playedArmyFilterActive(filter)
+  // What each army's battle log built, read once per army: whether its battle is still public decides before the army
+  // counts toward the page, and its picks serve the unit filter and its pricing.
+  const picked = new Map<object, NonNullable<Awaited<ReturnType<typeof playedPicks>>[number]>>()
+  const page = await instance.service.battleFeedService.playedArmies(viewerId, before, battleFactions, async (armies) => {
+    const scoped = filtered
+      ? armies.filter(
+          (army) =>
+            inDiscoveryScope(army.copied, filter, indexed) &&
+            matchesPlayedArmy(army, played, now, (indexed.get(army.catalogueId) ?? indexed.get(army.copied.catalogueId))?.displayName),
+        )
+      : armies
+    const fielded = await playedPicks(scoped, viewerId)
+    const shown = scoped.filter((army, index) => {
+      const read = fielded[index]
+      if (read) picked.set(army, read)
+      return read !== null && read !== undefined
+    })
+    const fit = facetActive(filter.unit)
+      ? shown.filter((army) =>
+          fieldsUnits(
+            filter.unit,
+            army.copied.catalogueId,
+            picked.get(army)!.picks.map((pick) => pick.entryId),
+          ),
+        )
+      : shown
+    if (!rosterAssessmentFilterActive(filter) && !loadoutFilterActive(filter)) return fit
+    const summaries = await pickedSummariesFor(
+      fit,
+      fit.map((army) => picked.get(army)!),
+    )
+    return fit.filter((army, index) => {
+      const summary = summaries[index]!
+      return matchesRosterAssessment(filter, summary) && fieldsLoadout(filter, army.copied.catalogueId, summary.fielded)
+    })
   })
+  const summaries = await pickedSummariesFor(
+    page.armies,
+    page.armies.map((army) => picked.get(army)!),
+  )
+  const armies = page.armies.map(({ copied: _copied, battleId: _battleId, revision: _revision, ...army }, index) => ({
+    ...army,
+    points: summaries[index]!.points,
+    problem: summaries[index]!.problem,
+  }))
   return {
     armies: await withRosterEngagement(
       armies,

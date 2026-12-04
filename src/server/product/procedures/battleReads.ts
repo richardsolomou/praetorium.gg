@@ -9,6 +9,7 @@ import { commandSchema } from '../../../core/commands'
 import { standingsViewQuery, compareStandings, currentRating } from '../../../core/standings'
 import { isGuestSeat } from '../../../core/newBattle'
 import { claimedLog } from '../../../core/guestSession'
+import { groupBy } from '../../../core/collections'
 import { IMPORT_SOURCES } from '../../../core/importSources'
 import type * as schema from '../../../db/schema'
 import { user } from '../../../db/authSchema'
@@ -80,7 +81,12 @@ export type BattleSeats = Awaited<ReturnType<typeof battleSeats>>
 
 export async function battleData(ctx: Context, battleId: string, seated?: BattleSeats) {
   const { battle, rows, seats } = seated ?? (await battleSeats(ctx, battleId))
-  const written = (await ctx.db.commands.battleId.filter(battleId))
+  return { battle, seats, log: battleLog(await ctx.db.commands.battleId.filter(battleId), rows) }
+}
+
+/** A battle's log from its command rows, in order, with each claimed guest seat's commands under the account that claimed it. */
+function battleLog(commands: readonly RowOf<typeof schema.commands>[], rows: readonly SeatRow[]) {
+  const written = [...commands]
     .sort((left, right) => left.seq - right.seq)
     .flatMap((row): LoggedCommand[] => {
       const body: unknown = JSON.parse(row.body)
@@ -99,11 +105,10 @@ export async function battleData(ctx: Context, battleId: string, seated?: Battle
         : []
     })
   // Every product read of a battle passes through here, so no reader sees a claimed guest seat by its old name.
-  const log = claimedLog(
+  return claimedLog(
     written,
     rows.flatMap((seat) => (seat.claimedSeat === undefined ? [] : [{ seatId: seat.claimedSeat, userId: seat.userId }])),
   )
-  return { battle, seats, log }
 }
 
 /** A battle's seats and log with the state they fold to. */
@@ -568,35 +573,43 @@ export const battlesForOperator = readProcedure({ battleIds: t.array(t.string())
 })
 
 /**
- * Whether a battle is one the public feed shows as played: still held, finished, not a draft, and with no practice
- * opponent seated.
+ * Those of these battles the public feed shows as played, with their seats: still held, finished as their stored summary
+ * says (the feed lists only summarised battles), not a draft, and with no practice opponent seated. The same five reads
+ * however many battles it is given.
  */
-export async function playedInPublic(ctx: Context, battleId: string) {
-  if (!(await ctx.db.battles.id.find(battleId))) return false
-  if ((await battleSummary(ctx, battleId)).digest.status !== 'finished') return false
-  if (await ctx.db.battleDrafts.battleId.find(battleId)) return false
-  for (const seat of await ctx.db.battleUsers.battleId.filter(battleId))
-    if (await ctx.db.practiceOpponents.userId.find(seat.userId)) return false
-  return true
+async function playedInPublicAmong(ctx: Context, battleIds: readonly string[]) {
+  const ids = [...new Set(battleIds)]
+  if (!ids.length) return []
+  const held = await ctx.db.battles.id.filterAny(ids)
+  const finished = new Set(
+    (await ctx.db.battleSummaries.battleId.filterAny(ids)).flatMap((row) => (row.finishedAt === undefined ? [] : [row.battleId])),
+  )
+  const drafts = new Set((await ctx.db.battleDrafts.battleId.filterAny(ids)).map((row) => row.battleId))
+  const seatRows = await ctx.db.battleUsers.battleId.filterAny(ids)
+  const practiceIds = await practiceIdsAmong(ctx, seatRows)
+  const seatsOf = groupBy(seatRows, (row) => row.battleId)
+  return held.flatMap((battle) => {
+    const rows = seatsOf.get(battle.id) ?? []
+    if (!finished.has(battle.id) || drafts.has(battle.id) || rows.some((row) => practiceIds.has(row.userId))) return []
+    return [seatedFrom(battle, rows, practiceIds)]
+  })
 }
 
+export const playedInPublic = async (ctx: Context, battleId: string) => (await playedInPublicAmong(ctx, [battleId])).length > 0
+
 /**
- * Those of these battles the public feed still shows `viewerId` as played, read with the same check as their logs, at
- * most 500: a feed page or digest read earlier may since have been reopened, hidden or joined by a practice opponent.
- * An empty `viewerId` reads for nobody in particular.
+ * Those of these battles the public feed still shows `viewerId` as played, with their logs, at most 500, in the same few
+ * reads however many: a feed page or digest read earlier may since have been reopened, hidden or joined by a practice
+ * opponent. An empty `viewerId` reads for nobody in particular.
  */
 export const playedBattlesForOperator = readProcedure(
   { battleIds: t.array(t.string()), viewerId: t.string() },
   async (tx, { battleIds, viewerId }) => {
     if (battleIds.length > 500) throw new SenderError('Too many battles')
-    const held = []
-    for (const battleId of battleIds) {
-      if (!(await playedInPublic(tx, battleId))) continue
-      // The public feed leaves out the battles its reader sat in, so their armies are never theirs to discover.
-      if (viewerId && (await tx.db.battleUsers.battleId.filter(battleId)).some((seat) => seat.userId === viewerId)) continue
-      held.push(await battleData(tx, battleId))
-    }
-    return held
+    // The public feed leaves out the battles its reader sat in, so their armies are never theirs to discover.
+    const played = (await playedInPublicAmong(tx, battleIds)).filter(({ rows }) => !rows.some((seat) => seat.userId === viewerId))
+    const commandsOf = groupBy(await tx.db.commands.battleId.filterAny(played.map(({ battle }) => battle.id)), (row) => row.battleId)
+    return played.map(({ battle, rows, seats }) => ({ battle, seats, log: battleLog(commandsOf.get(battle.id) ?? [], rows) }))
   },
 )
 

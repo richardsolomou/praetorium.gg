@@ -8,28 +8,20 @@ import { savedRosterPriceInput } from '../shared/pricing'
  */
 export const ASSESSMENT_VERSION = 1
 
-/** A value with every object's keys sorted, so two inputs that differ only in key order serialise alike; arrays keep their order. */
-const canonical = (value: unknown): unknown =>
-  Array.isArray(value)
-    ? value.map(canonical)
-    : value && typeof value === 'object'
-      ? Object.fromEntries(
-          Object.entries(value)
-            .sort(([left], [right]) => (left < right ? -1 : left > right ? 1 : 0))
-            .map(([key, entry]) => [key, canonical(entry)]),
-        )
-      : value
-
 /**
  * A hash of everything pricing and its verdict read of a list: the price input, the catalogue it folds onto and the points
  * budget the verdict checks, under `ASSESSMENT_VERSION`. Lists with one fingerprint price alike on one catalogue revision,
- * so it keys their prices.
+ * so it keys their prices. Keys are hashed in the order the input holds them, never sorted: pricing breaks ties by the
+ * order of a pick's `spreads`, so two orders can price apart, and an order that changes nothing costs only a miss.
  */
 export const pricingFingerprint = (roster: Parameters<typeof savedRosterPriceInput>[0] & { pointsBudget?: number | null }) =>
   createHash('sha256')
     .update(
-      JSON.stringify(
-        canonical([ASSESSMENT_VERSION, savedRosterPriceInput(roster), pricingCatalogueId(roster.catalogueId), roster.pointsBudget ?? null]),
-      ),
+      JSON.stringify([
+        ASSESSMENT_VERSION,
+        savedRosterPriceInput(roster),
+        pricingCatalogueId(roster.catalogueId),
+        roster.pointsBudget ?? null,
+      ]),
     )
     .digest('base64url')

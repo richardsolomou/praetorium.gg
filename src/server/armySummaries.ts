@@ -16,6 +16,7 @@ import { reportServerFailure } from './serverTelemetry'
 
 type Priceable = Parameters<typeof cachedRosterAssessmentsFor>[0][number]
 type PlayedArmies = Parameters<ReturnType<typeof app>['service']['battleFeedService']['playedArmyPicks']>[0]
+type FieldedPicks = NonNullable<Awaited<ReturnType<ReturnType<typeof app>['service']['battleFeedService']['playedArmyPicks']>>[number]>
 
 /** Armies whose battle logs one read fetches, well under the product database's cap on battles per read. */
 const PICKS_BATCH = 100
@@ -90,18 +91,27 @@ export async function playedPicks(armies: PlayedArmies, viewerId: string | null)
 }
 
 /**
- * Each finished battle's army's summary, by position, priced from one read of its battle's log, since its fingerprint
- * needs its picks, which only the log holds; null for an army `playedPicks` drops.
+ * Each army's summary, by position, priced from what one read of its battle's log built (`playedPicks`), since its
+ * fingerprint needs its picks, which only the log holds.
  */
+export async function pickedSummariesFor(armies: PlayedArmies, picked: readonly FieldedPicks[]) {
+  return armySummariesFor(
+    armies.map((army, index) => ({
+      listing: playedListing(army),
+      priceable: playedPriceable(army, picked[index]!),
+      whole: picked[index]!.revision === army.revision,
+    })),
+  )
+}
+
+/** Each finished battle's army's summary, by position, or null for an army `playedPicks` drops. */
 export async function playedSummariesFor(armies: PlayedArmies, viewerId: string | null) {
   const picked = await playedPicks(armies, viewerId)
-  const kept = armies.flatMap((army, index) => {
-    const fielded = picked[index]
-    return fielded
-      ? [{ index, listing: playedListing(army), priceable: playedPriceable(army, fielded), whole: fielded.revision === army.revision }]
-      : []
-  })
-  const summaries = await armySummariesFor(kept)
-  const byIndex = new Map(kept.map(({ index }, at) => [index, summaries[at]!]))
-  return armies.map((_, index) => byIndex.get(index) ?? null)
+  const kept = armies.flatMap((army, index) => (picked[index] ? [{ army, fielded: picked[index] }] : []))
+  const summaries = await pickedSummariesFor(
+    kept.map(({ army }) => army),
+    kept.map(({ fielded }) => fielded),
+  )
+  const byArmy = new Map(kept.map(({ army }, at) => [army, summaries[at]!]))
+  return armies.map((army) => byArmy.get(army) ?? null)
 }

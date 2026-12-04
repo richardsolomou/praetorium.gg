@@ -156,7 +156,7 @@ export const playedPriceable = (
 ) => {
   const { revision, ...input } = fielded
   return {
-    ...copiedArmy(input),
+    ...copiedArmy({ ...input, detachmentIds: [...input.detachmentIds] }),
     id: `${army.battle}:${army.player.id}`,
     updatedAt: revision,
     optionalRules: [],
