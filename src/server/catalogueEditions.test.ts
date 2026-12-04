@@ -13,11 +13,14 @@ import { reduceBattle } from '../core/battle'
 import { battleSummary } from '../shared/battleSummary'
 import { completeSteps } from '../shared/steps'
 import type { CatalogueRuntime } from './catalogueRuntime'
+import { CANONICAL_CATALOGUE_COMPILER_VERSION, CANONICAL_CATALOGUE_FORMAT, editionCanonicalCataloguesPath } from './canonicalCatalogue'
 
 const mocks = vi.hoisted(() => ({
   loadCatalogue: vi.fn(),
   compile: vi.fn(),
-  packaged: vi.fn((_directory: string, _key: string): CanonicalCatalogue | null => null),
+  packaged: vi.fn<(directory: string, key: string) => CanonicalCatalogue | null>(),
+  /** The real per-key reader of a snapshot's packaged edition catalogues, which `packaged` delegates to by default. */
+  readPackage: undefined as unknown as (directory: string, key: string) => CanonicalCatalogue | null,
   built: [] as string[],
   building: { now: 0, most: 0 },
 }))
@@ -52,19 +55,24 @@ vi.mock('./rules', async (original) => ({
     return null
   },
 }))
-vi.mock('./canonicalCatalogue', async (original) => ({
-  ...(await original<typeof import('./canonicalCatalogue')>()),
-  canonicalCatalogueFromSnapshotSteps: function* (...args: unknown[]) {
-    yield
-    return mocks.compile(...args)
-  },
-  loadEditionCanonicalCatalogue: mocks.packaged,
-}))
+vi.mock('./canonicalCatalogue', async (original) => {
+  const actual = await original<typeof import('./canonicalCatalogue')>()
+  mocks.readPackage = actual.loadEditionCanonicalCatalogue
+  return {
+    ...actual,
+    canonicalCatalogueFromSnapshotSteps: function* (...args: unknown[]) {
+      yield
+      return mocks.compile(...args)
+    },
+    loadEditionCanonicalCatalogue: mocks.packaged,
+  }
+})
 
 let directory: string
 beforeEach(() => {
   directory = fs.mkdtempSync(path.join(os.tmpdir(), 'praetorium-edition-'))
   vi.clearAllMocks()
+  mocks.packaged.mockReset().mockImplementation(mocks.readPackage)
 })
 afterEach(() => fs.rmSync(directory, { recursive: true, force: true }))
 
@@ -321,13 +329,30 @@ it('builds one version at a time and shares a build between its readers', async 
 
 it('reads only the packaged reference of the version asked for, past the cap', () => {
   const loaded = threeVersions({ capacity: 2, idleMs: Infinity })
-  const read: string[] = []
-  mocks.packaged.mockImplementation((_directory, key) => {
-    read.push(key)
-    return { datasheets: [], detachments: [], issues: [] } as unknown as CanonicalCatalogue
-  })
+  const compiled = {
+    format: CANONICAL_CATALOGUE_FORMAT,
+    compilerVersion: CANONICAL_CATALOGUE_COMPILER_VERSION,
+    revisions: {},
+    datasheets: [],
+    detachments: [],
+    ruleDocuments: [],
+    issues: [],
+  }
+  const file = editionCanonicalCataloguesPath(directory)
+  fs.mkdirSync(path.dirname(file), { recursive: true })
+  // An entry no read asks for that no longer parses, which a reader of the whole package would fail on.
+  fs.writeFileSync(
+    file,
+    JSON.stringify({
+      catalogues: { 'a:': compiled, 'b:': compiled, 'c:': compiled, 'stale:': { ...compiled, datasheets: 'unparseable' } },
+    }),
+  )
   for (const id of ['a~child', 'b~child', 'c~child']) loaded.canonicalFor(id)
-  expect({ read, held: loaded.canonicalEntries().map(([key]) => key) }).toEqual({ read: ['a:', 'b:', 'c:'], held: ['b:', 'c:'] })
+  expect({
+    read: mocks.packaged.mock.calls.map(([, key]) => key),
+    held: loaded.canonicalEntries().map(([key]) => key),
+    compiled: mocks.compile.mock.calls.length,
+  }).toEqual({ read: ['a:', 'b:', 'c:'], held: ['b:', 'c:'], compiled: 0 })
 })
 
 /** What the serving construction built, in order, with the `codex` edition promoted to the default or not. */
