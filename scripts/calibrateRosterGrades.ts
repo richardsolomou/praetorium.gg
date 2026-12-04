@@ -3,7 +3,7 @@
  * tournament lists `scripts/importCorpus.ts` fetches, and says when the committed table is too old.
  *
  *   pnpm exec tsx scripts/importCorpus.ts fetch
- *   pnpm exec tsx scripts/calibrateRosterGrades.ts build --since 2026-06-20 --until 2026-11-08 [--source lexmechanic ...] [--live] [directory]
+ *   pnpm exec tsx scripts/calibrateRosterGrades.ts build --since 2026-06-20 --until 2026-11-08 [--source lexmechanic ...] [--live] [--out file] [directory]
  *   pnpm exec tsx scripts/calibrateRosterGrades.ts check [--max-age 90]
  *
  * It reads every source's cache unless `--source` or a directory names fewer, since no one source has enough lists
@@ -47,6 +47,7 @@ const { values, positionals } = parseArgs({
     source: { type: 'string', multiple: true },
     live: { type: 'boolean' },
     'max-age': { type: 'string' },
+    out: { type: 'string' },
   },
 })
 const [command, target] = positionals
@@ -79,6 +80,10 @@ if (command === 'build') {
       )
     if (repriced.incomplete.length)
       console.error(`Updates after the window left changes out, so a repricing may be missing: ${repriced.incomplete.map(day).join(', ')}.`)
+    if (repriced.ownPoints.length)
+      console.error(
+        `A rebuild measures lists against the plain books, so these default rules versions' own points stay out of it: ${repriced.ownPoints.join(', ')}.`,
+      )
     process.exitCode = 1
   }
 } else throw new Error('Usage: calibrateRosterGrades.ts build --since YYYY-MM-DD --until YYYY-MM-DD [directory] | check')
@@ -103,7 +108,9 @@ function pointsChanged(directory: string, span: { from: number; to?: number }) {
   if (!history) return null
   const defaults = (readCatalogueComposition(directory)?.editions ?? []).filter((entry) => entry.edition.default)
   const current = currentCatalogueIn(defaults.map((entry) => entry.edition))
-  return factionPointsChanges(history, { ...span, current })
+  // A default rules version that doesn't alias the base has points of its own, which the build doesn't measure.
+  const ownPoints = defaults.filter((entry) => !entry.base).map((entry) => entry.edition.name)
+  return { ...factionPointsChanges(history, { ...span, current }), ownPoints }
 }
 
 function day(time: number) {
@@ -174,9 +181,10 @@ async function build(corpusDirectories: readonly string[], since: string, until:
   if (!measured.length) throw new Error('No tournament list in the window could be measured')
 
   const { expected, peers } = calibrate(calibrationLists(measured))
-  fs.writeFileSync(CALIBRATION_FILE, calibrationSource({ since, until, drawn: new Date().toISOString().slice(0, 10) }, expected, peers))
+  const out = path.resolve(values.out ?? CALIBRATION_FILE)
+  fs.writeFileSync(out, calibrationSource({ since, until, drawn: new Date().toISOString().slice(0, 10) }, expected, peers))
   console.log(
-    `${lists.length} lists in the window, ${clean.length} imported cleanly, ${measured.length} measured, ${failed} failed. Wrote ${path.relative(process.cwd(), CALIBRATION_FILE)}`,
+    `${lists.length} lists in the window, ${clean.length} imported cleanly, ${measured.length} measured, ${failed} failed. Wrote ${path.relative(process.cwd(), out)}`,
   )
   for (const size of CALIBRATED_SIZES)
     console.log(`${size}: ${Object.keys(peers[size]).length - 1} peer groups of ${MIN_PEERS} or more lists`)
