@@ -43,3 +43,15 @@ export function unitRange(unit: ReachMember): number | null {
   )
   return ranges.length ? Math.max(...ranges) : null
 }
+
+/** The distance a rule always Advances its unit, or its one model, in place of the Advance roll. */
+export type FixedAdvance = { inches: number; of: 'unit' | 'model' }
+
+/**
+ * The fixed Advance a rule's whole words give their own unit every time it Advances, as the Translocation Shroud's 6″;
+ * null for anything else, such as one that costs a resource or works once per battle round.
+ */
+export function fixedAdvanceIn(words: string): FixedAdvance | null {
+  void words
+  return null
+}

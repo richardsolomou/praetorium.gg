@@ -141,6 +141,12 @@ export type GradedUnit = {
   chargeBonus: number
   /** Per target: the share of its wounds the unit alone takes in a turn, up to 1, or null when the simulator cannot say. */
   removes: Partial<Record<ReferenceTargetKey, number | null>>
+  /** Per target: the share of `removes` its shooting alone takes; fighting adds the rest. Missing, all of it is shooting. */
+  shooting?: Partial<Record<ReferenceTargetKey, number | null>>
+  /** The distance the unit always Advances, in place of the roll. */
+  fixedAdvance?: number
+  /** Whether a standing rule lets the unit charge in a turn it Advanced. */
+  advanceAndCharge?: boolean
   /** Per attached unit: what the rest of the unit removes with it left out. */
   without?: { name: string; removes: Partial<Record<ReferenceTargetKey, number | null>>; volleyLoss?: number | null }[]
   /** The share of the unit's wounds a turn of the reference attackers' shooting takes on average, or null when it cannot be calculated. */
