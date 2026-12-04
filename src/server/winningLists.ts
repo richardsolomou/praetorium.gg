@@ -451,9 +451,11 @@ export function cohortUnitCounts(
   detachmentIds: readonly string[],
 ): ReturnType<typeof unitCounts> & { cohort: StapleCohort } {
   const faction = factionLists(lists, catalogueId).filter((list) => !battleSize || list.limit === battleSize)
-  // A list imported before a detachment's ID changed names it by its old ID, so both sides compare by today's.
-  const wanted = new Set(detachmentIds.map((id) => currentDetachmentId(id, catalogueId)))
-  const detachmentsOf = (list: WinningList) => new Set(list.detachmentIds.map((id) => currentDetachmentId(id, list.catalogueId)))
+  // A list imported before a detachment's ID changed names it by its old ID, and a roster kept on retired rules keeps
+  // its old one, so both sides compare by today's: their own rules version's alias, then the migration to current.
+  const today = (id: string, book: string) => currentDetachmentId(currentDetachmentId(id, book))
+  const wanted = new Set(detachmentIds.map((id) => today(id, catalogueId)))
+  const detachmentsOf = (list: WinningList) => new Set(list.detachmentIds.map((id) => today(id, list.catalogueId)))
   const exact = faction.filter((list) => {
     const ids = detachmentsOf(list)
     return ids.size === wanted.size && [...ids].every((id) => wanted.has(id))

@@ -512,7 +512,8 @@ export function rosterGrades(
   const gap = deploymentGap(limit)
   const rows: GradeRow[] = [
     // Placed against its own army's lists: an elite army fields few units and a horde many, and neither is a target.
-    row('presence', 'Board presence', score('presence'), `${countLabel(units.length, 'unit')} in the list`),
+    // It counts the units graded, which `notGraded` says can be fewer than the list's entries.
+    row('presence', 'Board presence', score('presence'), `${countLabel(units.length, 'unit')} graded`),
     row(
       'hold',
       HOLD_LABEL,
