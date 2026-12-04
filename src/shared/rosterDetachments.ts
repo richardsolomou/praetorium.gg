@@ -21,14 +21,17 @@ export function boughtDetachmentIds<T extends readonly string[]>(
   return bought.length === detachmentIds.length ? detachmentIds : bought
 }
 
+declare const fought: unique symbol
+/** A list holding only the Detachments it buys, as `foughtList` gives it, and any list spread from it. */
+export type FoughtList<T> = T & { readonly [fought]: true }
+
 /**
  * The list as its units fight: holding only the Detachments it buys (`boughtDetachmentIds`), so one it only holds gives
- * them no keyword, rule, Stratagem, attachment or characteristic. The same list where it buys every one it holds, so a
- * caller can tell whether selections prepared for the list as stored still serve.
+ * them no keyword, rule, Stratagem, attachment or characteristic. The same list where it buys every one it holds.
  */
-export function foughtList<T extends { catalogueId: string; detachmentIds: string[] }>(loaded: LoadedCatalogue, list: T): T {
+export function foughtList<T extends { catalogueId: string; detachmentIds: string[] }>(loaded: LoadedCatalogue, list: T): FoughtList<T> {
   const detachmentIds = boughtDetachmentIds(loaded, list.catalogueId, list.detachmentIds)
-  return detachmentIds === list.detachmentIds ? list : { ...list, detachmentIds }
+  return (detachmentIds === list.detachmentIds ? list : { ...list, detachmentIds }) as FoughtList<T>
 }
 
 /**

@@ -18,7 +18,8 @@ import {
 import { freeWargear, withFreeWargear } from './combatLoadouts'
 import type { LoadedCatalogue } from './catalogueIndex'
 import { calculateRosterPrice } from './pricing'
-import { rosterCombatant, rosterProjectionCache } from './rosterCombatRules'
+import { foughtList, type FoughtList } from './rosterDetachments'
+import { foughtCombatant, type rosterCombatant, rosterProjectionCache } from './rosterCombatRules'
 import { rosterDatasheetSelections } from './rosterDatasheetContext'
 import type { LoadedRules } from './rules'
 import { gradeReadingsIn } from './textFacts'
@@ -208,14 +209,14 @@ type FieldedRoster = { catalogueId: string; detachmentIds: string[]; picks: Rost
 
 /** Fields one unit of a list, with the leaders and support units attached to it, as the simulator does. */
 const fielding =
-  (loaded: LoadedCatalogue, rules: LoadedRules | null, roster: FieldedRoster) =>
+  (loaded: LoadedCatalogue, rules: LoadedRules | null, roster: FoughtList<FieldedRoster>) =>
   (
     picks: RosterPick[],
     pickIndex: number,
     prepared = rosterDatasheetSelections(loaded, { ...roster, picks }),
     cache = rosterProjectionCache(),
   ) =>
-    rosterCombatant(loaded, rules, { ...roster, picks, pickIndex }, prepared, { attachmentChoices: false, cache })
+    foughtCombatant(loaded, rules, { ...roster, picks, pickIndex }, prepared, { attachmentChoices: false, cache })
 
 type PricedUnit = NonNullable<ReturnType<typeof calculateRosterPrice>>['units'][number]
 
@@ -228,7 +229,9 @@ const whole = (projection: ReturnType<typeof rosterCombatant>): projection is Co
  * unit fielded again with it taken, or null when the unit can't be fielded to tell. Each unit is fielded as the list has
  * it once, unless `measured` gives it already. Every pick carries its catalogue.
  */
-export function freeWargearChangesIn(loaded: LoadedCatalogue, rules: LoadedRules | null, roster: FieldedRoster) {
+export function freeWargearChangesIn(loaded: LoadedCatalogue, rules: LoadedRules | null, stored: FieldedRoster) {
+  // Filtered to the Detachments the list buys once, so each unit's projection reuses the selections prepared from it.
+  const roster = foughtList(loaded, stored)
   const project = fielding(loaded, rules, roster)
   // Built on first use, so a list leaving no free wargear off fields nothing again.
   let listed: { prepared: ReturnType<typeof rosterDatasheetSelections>; cache: ReturnType<typeof rosterProjectionCache> } | undefined
@@ -362,7 +365,8 @@ export async function measureRosterUnits({
       })),
     ).map((unit) => [unit.host.key, unit]),
   )
-  const fielded = { catalogueId: data.catalogueId, detachmentIds: data.detachmentIds, picks }
+  // Filtered to the Detachments the list buys once, so each unit's projection reuses the selections prepared from it.
+  const fielded = foughtList(loaded, { catalogueId: data.catalogueId, detachmentIds: data.detachmentIds, picks })
   const project = fielding(loaded, rules, fielded)
   const vsDefinitions = vsDefinitionsOf(loaded)
   const freeWargearChanges = freeWargearChangesIn(loaded, rules, fielded)
@@ -381,7 +385,7 @@ export async function measureRosterUnits({
     )
   }
   const pause = slices()
-  const prepared = rosterDatasheetSelections(loaded, { catalogueId: data.catalogueId, detachmentIds: data.detachmentIds, picks })
+  const prepared = rosterDatasheetSelections(loaded, fielded)
   const cache = rosterProjectionCache()
   const hosts = []
   for (const [pickIndex] of picks.entries()) {

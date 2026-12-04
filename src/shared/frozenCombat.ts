@@ -5,13 +5,14 @@ import type { FrozenCombat } from '../core/commands'
 import type { Datasheet } from '../core/datasheet'
 import type { RosterPick } from '../core/roster'
 import type { LoadedCatalogue } from './catalogueIndex'
-import { datasheetCombatant, rosterProjectionCache, type RosterRecoveryRule } from './rosterCombatRules'
+import { foughtDatasheetCombatant, rosterProjectionCache, type RosterRecoveryRule } from './rosterCombatRules'
+import { foughtList } from './rosterDetachments'
 import { rosterDatasheetSelections } from './rosterDatasheetContext'
 import type { LoadedRules } from './rules'
 import { FROZEN_ARMY_BYTES, frozenCombatBytes } from './frozenCombatBudget'
 
 /** A unit as the simulator reads it in a battle, without the catalogue-wide weapon ability rules its sheet explains. */
-export type FrozenCombatant = Omit<NonNullable<ReturnType<typeof datasheetCombatant>>, 'weaponAbilityRules'>
+export type FrozenCombatant = Omit<NonNullable<ReturnType<typeof foughtDatasheetCombatant>>, 'weaponAbilityRules'>
 type FieldedRoster = { catalogueId: string; detachmentIds: string[]; picks: RosterPick[] }
 
 /** A group past this many members, or a list past this many projections, is not frozen, which bounds the work fielding does. */
@@ -84,11 +85,13 @@ const isReference = (value: unknown): value is { [REFERENCE]: number } =>
 export function frozenCombatIn(
   loaded: LoadedCatalogue,
   rules: LoadedRules | null,
-  roster: FieldedRoster,
+  stored: FieldedRoster,
   decorate: (combatant: FrozenCombatant) => FrozenCombatant = (combatant) => combatant,
   budgetMs = FREEZE_MS,
 ): FrozenCombat {
   const deadline = performance.now() + budgetMs
+  // Filtered to the Detachments the list buys once, so each projection reuses the selections prepared from it.
+  const roster = foughtList(loaded, stored)
   if (roster.picks.length > MOST_PICKS) throw new FreezeRefused(`the list holds more than ${MOST_PICKS} units`)
   const groups = [...groupsOf(roster.picks).values()]
   if (groups.some((members) => members.length > MOST_GROUP_MEMBERS))
@@ -137,7 +140,7 @@ export function frozenCombatIn(
       }
       for (const pickIndex of standing) {
         if (performance.now() > deadline) throw new FreezeRefused(`the freeze takes longer than ${budgetMs} ms`)
-        const projected = datasheetCombatant(loaded, rules, { ...fielded, pickIndex, inactivePicks }, prepared, {
+        const projected = foughtDatasheetCombatant(loaded, rules, { ...fielded, pickIndex, inactivePicks }, prepared, {
           attachmentChoices: false,
           cache,
           sourcePicks: true,
