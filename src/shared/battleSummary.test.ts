@@ -36,3 +36,18 @@ describe('the army a battle fielded on a rules version folded since', () => {
     expect(found?.detachments).toEqual(detachments)
   })
 })
+
+describe('the army a battle fielded on a frozen book no fold covers', () => {
+  const spaceMarines: BattleFaction = { id: 'e0af-67df-9d63-8fb7', slug: 'space-marines', displayName: 'Space Marines', icon: null }
+  const edition = { id: 'legacy-profiles', name: 'MFM 1.5', status: 'retired' as const }
+
+  it('names it by its current family’s faction, under the edition the battle recorded', () => {
+    // The Space Marines book of the early MFM 1.5 snapshot, which no fold covers and retired-ids.json replaces.
+    const book = 'legacy-profiles~e0af-67df-9d63-8fb8'
+    const faction = seatFaction(
+      { built: { catalogueId: book, edition }, copied: { catalogueId: book, detachmentIds: [] } },
+      new Map([[spaceMarines.id, spaceMarines]]),
+    )
+    expect(faction).toMatchObject({ displayName: 'Space Marines', edition })
+  })
+})
