@@ -6,6 +6,7 @@ vi.mock('posthog-js', () => ({ posthog: client }))
 
 import {
   POSTHOG_BROWSER_OPTIONS,
+  applicationPostHogOptions,
   browserEventContext,
   captureWhenLoaded,
   dropUnactionableExceptions,
@@ -160,6 +161,11 @@ it('masks the session an app link request carries in its fragment', () => {
   expect(maskPrivateUrls(event({ $current_url: linkStart }))).toEqual(
     event({ $current_url: 'https://praetorium.gg/native-auth?action=link&bridge=3#session=<MASKED>' }),
   )
+})
+
+it('keeps the address fragment out of everything captured on the native sign-in page, replay included', () => {
+  expect(applicationPostHogOptions('/native-auth')).toMatchObject({ disable_capture_url_hashes: true })
+  expect(applicationPostHogOptions('/docs/compare-loadouts')).not.toHaveProperty('disable_capture_url_hashes')
 })
 
 it('masks consent request parameters in the console and network records of a replay', () => {
