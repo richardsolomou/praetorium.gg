@@ -1452,5 +1452,31 @@
       "white-scars / Librarius Adept [Crucible] attachments: Wolf Scouts [Legends]",
       "white-scars / Lieutenant in Phobos Armour attachments: Wolf Scouts [Legends]"
     ]
+  },
+  {
+    "reason": "shared-entry host corrected to the book's own VS record (#2791)",
+    "entries": [
+      "adepta-sororitas / Ministorum Priest attachments: Exaction Squad",
+      "adepta-sororitas / Ministorum Priest attachments: Imperial Navy Breachers",
+      "adepta-sororitas / Ministorum Priest attachments: Inquisitorial Agents",
+      "adepta-sororitas / Ministorum Priest attachments: Sisters of Battle Squad",
+      "adepta-sororitas / Ministorum Priest attachments: Subductor Squad",
+      "adepta-sororitas / Ministorum Priest attachments: Vigilant Squad",
+      "deathwatch / Aquila Kill Team leaders: Watch Captain Artemis",
+      "deathwatch / Aquila Kill Team leaders: Watch Master",
+      "deathwatch / Deathwatch Kill Team leaders: Watch Captain Artemis",
+      "deathwatch / Deathwatch Kill Team leaders: Watch Master",
+      "deathwatch / Watch Captain Artemis attachments: Aquila Kill Team",
+      "deathwatch / Watch Captain Artemis attachments: Deathwatch Kill Team",
+      "deathwatch / Watch Master attachments: Aquila Kill Team",
+      "deathwatch / Watch Master attachments: Deathwatch Kill Team",
+      "astra-militarum / Ministorum Priest attachments: Exaction Squad",
+      "astra-militarum / Ministorum Priest attachments: Imperial Navy Breachers",
+      "astra-militarum / Ministorum Priest attachments: Inquisitorial Agents",
+      "astra-militarum / Ministorum Priest attachments: Sanctifiers",
+      "astra-militarum / Ministorum Priest attachments: Sisters of Battle Squad",
+      "astra-militarum / Ministorum Priest attachments: Subductor Squad",
+      "astra-militarum / Ministorum Priest attachments: Vigilant Squad"
+    ]
   }
 ]
