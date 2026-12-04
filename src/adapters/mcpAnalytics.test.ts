@@ -201,7 +201,11 @@ it('names the field an internal validation failure rejected, never the value or 
     return { content: [] }
   })
   const issues = ['custom at note', 'invalid_type at scores.*']
-  expect(events.map(({ event: name, properties }) => [name, properties.$mcp_error_issues])).toEqual([
+  expect(
+    events
+      .filter(({ event: name }) => name !== '$mcp_initialize')
+      .map(({ event: name, properties }) => [name, properties.$mcp_error_issues]),
+  ).toEqual([
     ['$mcp_tool_call', issues],
     ['$exception', issues],
   ])
@@ -233,4 +237,15 @@ it('records the text a declared failure gave the agent', async () => {
     capture.mockRestore()
     vi.unstubAllEnvs()
   }
+})
+
+it('names the issues that arrived whole when a long ZodError message was cut', () => {
+  const units = z.array(z.object({ points: z.number() }))
+  const message = units.safeParse(Array.from({ length: 40 }, () => ({ points: 'private' }))).error?.message ?? ''
+  const failed = event('$mcp_tool_call')
+  // `@posthog/mcp` cuts an error message to 2048 characters before `beforeSend` sees it.
+  Object.assign(failed.properties, { $mcp_is_error: true, $mcp_error_message: message.slice(0, 2048) })
+  expect(privateMcpEvent(failed, tools)?.properties.$mcp_error_issues).toEqual(
+    [0, 1, 2, 3, 4].map((index) => `invalid_type at ${index}.points`),
+  )
 })
