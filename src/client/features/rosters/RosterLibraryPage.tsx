@@ -321,8 +321,9 @@ export function RosterLibraryPage({
   // Archived lists load a batch at a time too, since All holds every folder's.
   const [archivedPage, setArchivedPage] = useState({ key: pageKey, count: ROSTER_LIBRARY_BATCH_SIZE })
   const archivedCount = archivedPage.key === pageKey ? archivedPage.count : ROSTER_LIBRARY_BATCH_SIZE
-  const archivedGrouped = variantGroups(archived)
-  const archivedVisible = archivedOpen ? archivedGrouped.slice(0, archivedCount) : []
+  // Grouped only while open: under All the archive holds every folder's lists.
+  const archivedGrouped = archivedOpen ? variantGroups(archived) : []
+  const archivedVisible = archivedGrouped.slice(0, archivedCount)
   const cards = variantCards([...visible, ...archivedVisible])
   const groups = cards.filter(({ head }) => head.index < visible.length)
   const archivedGroups = cards.filter(({ head }) => head.index >= visible.length)

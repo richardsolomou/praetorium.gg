@@ -1,3 +1,4 @@
+import type { Route } from '@playwright/test'
 import { expect, test } from './test'
 import { add, arrangeByRole, expectNoHorizontalOverflow } from './builder.harness'
 import {
@@ -588,6 +589,54 @@ test('a roster saved on the root ID of a current book opens its builder from the
   await page.reload()
   await expect(page.getByLabel('List name')).toHaveValue('Root book roster')
   await expect(page.getByText('Army book replaced')).toHaveCount(0)
+})
+
+test('archived rosters load a batch at a time', async ({ page }) => {
+  const account = await signUp(page, 'Shelver')
+  await seededRoster(page, { faction: 'Necrons', detachment: 'Awakened Dynasty', name: 'Active list' })
+  const product = await productOperator()
+  const source = (await product.roster(lastPathSegment(page.url())))!
+  const userId = await userIdFor(account.email)
+  const now = Date.now()
+  for (let index = 0; index < 21; index += 1) {
+    const id = crypto.randomUUID()
+    await product.saveRoster({ ...source, id, name: `Shelved ${index}`, now: now + index })
+    await product.setRosterArchived(id, userId, true, now + index)
+  }
+
+  await page.goto('/rosters')
+  await page.getByRole('button', { name: /^Archived/ }).click()
+  const shelved = page.locator('[data-roster^="Shelved "]')
+  await expect(shelved).toHaveCount(20)
+  await page.getByRole('button', { name: 'Show more archived rosters' }).click()
+  await expect(shelved).toHaveCount(21)
+})
+
+test('a failed folder read is shown as an error, then Try again restores the library', async ({ page }) => {
+  // No idle prefetch, so the library page makes the only folder read and no saved copy covers its failure.
+  await page.addInitScript(() => {
+    window.requestIdleCallback = () => 0
+  })
+  await signUp(page, 'Folder failure')
+  await seededRoster(page, { faction: 'Necrons', detachment: 'Awakened Dynasty', name: 'Kept list' })
+  await page.goto('/leaderboard')
+  // Built server functions are named by hash, so the folder read is picked out by its answer.
+  const failFolders = async (route: Route) => {
+    const response = await route.fetch()
+    const body = await response.text()
+    if (body.includes('folders') && body.includes('filed')) await route.abort('failed')
+    else await route.fulfill({ response, body })
+  }
+  await page.route('**/_serverFn/**', failFolders)
+
+  await page.getByRole('link', { name: 'Rosters', exact: true }).click()
+  await expect(page.getByRole('heading', { name: 'Could not load rosters' })).toBeVisible({ timeout: 15_000 })
+  await expect(page.locator('[data-roster="Kept list"]')).toHaveCount(0)
+
+  await page.unroute('**/_serverFn/**', failFolders)
+  await page.getByRole('button', { name: 'Try again' }).click()
+  await expect(page.locator('[data-roster="Kept list"]')).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Could not load rosters' })).toHaveCount(0)
 })
 
 test('a failed roster library read is not shown as an empty library', async ({ page }) => {
