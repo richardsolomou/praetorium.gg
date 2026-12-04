@@ -499,14 +499,17 @@ export const convertRetiredRosters = procedure({ rows: t.string() }, async (tx, 
 })
 
 /**
- * Writes stored rosters a script rewrote to the IDs every read of them already gives (`scripts/convertRetiredRosters.ts
- * --current-ids`), for an operator alone. A row is written only while it still stores, at the same version, the book,
- * Detachments and picks the script read; it keeps its version, records no conversion and tells no one, since nothing a
- * read of it gives changes. A batch commits as one transaction, so one sent again changes nothing.
+ * Writes stored rosters a script rewrote to the IDs every read of them already gives (`scripts/rewriteRosterIds.ts`), for
+ * an operator alone. A row is written only while it still stores, at the same version, the book, Detachments, borrowed
+ * Detachment and picks the script read, and never while it is the list an unrevealed sealed entry was submitted from,
+ * whose owner would be asked to replace an unchanged sealed list; a later run after the reveal takes it. It keeps its
+ * version and every other field, records no conversion and tells no one, since nothing a read of it gives changes. A
+ * batch commits as one transaction, so one sent again rewrites nothing.
  */
 export const rewriteRosterIds = procedure({ rows: t.string() }, async (tx, input) => {
   const rows = decodePayload(rosterIdRewritesSchema, input.rows, 'Invalid roster ID rewrites')
   let rewritten = 0
+  let sealed = 0
   for (const row of rows) {
     const current = await tx.db.rosters.id.find(row.rosterId)
     if (
@@ -514,21 +517,35 @@ export const rewriteRosterIds = procedure({ rows: t.string() }, async (tx, input
       current.updatedAt !== BigInt(row.updatedAt) ||
       current.catalogueId !== row.read.catalogueId ||
       (current.detachmentId ?? null) !== row.read.detachmentId ||
+      (current.borrowedDetachmentId ?? null) !== row.read.borrowedDetachmentId ||
       current.picks !== row.read.picks
     )
       continue
+    if (await sealedSource(tx, current.userId, current.id)) {
+      sealed++
+      continue
+    }
     await tx.db.rosters.id.update({
       ...current,
       catalogueId: row.catalogueId,
       detachmentId: JSON.stringify(row.detachmentIds),
       borrowedDetachmentId: row.borrowedDetachmentId ?? undefined,
       picks: row.picks,
-      printedDefaults: true,
     })
     rewritten++
   }
-  return { rewritten, skipped: rows.length - rewritten }
+  return { rewritten, sealed, skipped: rows.length - rewritten - sealed }
 })
+
+/** Whether a roster is the list one of its owner's sealed entries was submitted from, in an event not yet revealed. */
+async function sealedSource(tx: Context, userId: string, rosterId: string) {
+  for (const entry of await tx.db.sealedEventEntries.userId.filter(userId)) {
+    if (entry.rosterId !== rosterId || entry.rosterSnapshot === undefined) continue
+    const event = await tx.db.sealedEvents.id.find(entry.eventId)
+    if (event && event.revealedAt === undefined) return true
+  }
+  return false
+}
 
 /** What moving a list from a retired rules version changed, for its owner alone. */
 export const rosterConversionFor = readProcedure({ rosterId: t.string(), userId: t.string() }, async (tx, input) => {

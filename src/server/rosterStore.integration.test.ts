@@ -504,12 +504,24 @@ describe.skipIf(!process.env.DATABASE_URL)('roster store', () => {
       current.picks,
     ])
   })
-  /** A stored roster on a retired book, and `rewrite_roster_ids` sent its rewrite to current IDs, with what it published. */
-  async function rewritten(read: (saved: { picks: string }) => string) {
+  /**
+   * A stored roster on a retired book, and what `rewrite_roster_ids` answered each time its rewrite to current IDs was
+   * sent, with what it published. `read` is the picks the rewrite says it read; `between` runs after the read and before
+   * the first send, as a save since the copy would.
+   */
+  async function rewritten({
+    read = (saved) => saved.picks,
+    between,
+    sends = 1,
+  }: {
+    read?: (saved: { picks: string }) => string
+    between?: (store: ProductOperator, input: Parameters<ProductOperator['saveRoster']>[0]) => Promise<unknown>
+    sends?: number
+  } = {}) {
     const store = new ProductOperator(fresh.database)
     const id = randomUUID()
     const userId = randomUUID()
-    await store.saveRoster({
+    const input = {
       id,
       userId,
       name: 'Rewritten',
@@ -522,51 +534,88 @@ describe.skipIf(!process.env.DATABASE_URL)('roster store', () => {
       tags: '[]',
       waivedRules: '[]',
       optionalRules: '[]',
-      borrowedDetachmentId: null,
+      borrowedDetachmentId: 'retired-borrowed',
       visibility: 'private' as const,
       source: 'editable' as const,
       now: Date.now(),
-    })
+    }
+    await store.saveRoster(input)
     const saved = (await store.roster(id))!
+    await between?.(store, input)
     const published: Signals[] = []
-    const answer = await callProduct(fresh.database, (signals) => void published.push(signals), 'rewrite_roster_ids', [
-      JSON.stringify([
-        {
-          rosterId: id,
-          userId,
-          updatedAt: saved.updatedAt,
-          read: { catalogueId: saved.catalogueId, detachmentId: saved.detachmentId, picks: read(saved) },
-          catalogueId: 'current-book',
-          detachmentIds: ['current-detachment'],
-          borrowedDetachmentId: null,
-          picks: '[{"entryId":"current-unit"}]',
+    const batch = JSON.stringify([
+      {
+        rosterId: id,
+        userId,
+        updatedAt: saved.updatedAt,
+        read: {
+          catalogueId: saved.catalogueId,
+          detachmentId: saved.detachmentId,
+          borrowedDetachmentId: saved.borrowedDetachmentId,
+          picks: read(saved),
         },
-      ]),
+        catalogueId: 'current-book',
+        detachmentIds: ['current-detachment'],
+        borrowedDetachmentId: 'current-borrowed',
+        picks: '[{"entryId":"current-unit"}]',
+      },
     ])
+    const answers = []
+    for (let sent = 0; sent < sends; sent++)
+      answers.push(await callProduct(fresh.database, (signals) => void published.push(signals), 'rewrite_roster_ids', [batch]))
     const after = (await store.roster(id))!
     const conversion = await callProduct(fresh.database, () => {}, 'roster_conversion_for', [id, userId])
-    return { answer, saved, after, conversion, published }
+    return { answers, saved, after, conversion, published }
   }
 
   it('leaves a stored roster that no longer stores what the rewrite read', async () => {
-    const { answer, saved, after } = await rewritten(() => '[{"entryId":"saved-since"}]')
-    expect({ answer, after }).toEqual({ answer: { rewritten: 0, skipped: 1 }, after: saved })
+    const { answers, saved, after } = await rewritten({ read: () => '[{"entryId":"saved-since"}]' })
+    expect({ answers, after }).toEqual({ answers: [{ rewritten: 0, sealed: 0, skipped: 1 }], after: saved })
+  })
+
+  it('leaves a stored roster saved since the read even where its IDs are still byte-equal, as after a rename', async () => {
+    const { answers, after } = await rewritten({
+      between: (store, input) => store.saveRoster({ ...input, name: 'Renamed', now: input.now + 1 }),
+    })
+    expect({ answers, catalogueId: after.catalogueId, name: after.name }).toEqual({
+      answers: [{ rewritten: 0, sealed: 0, skipped: 1 }],
+      catalogueId: 'retired-book',
+      name: 'Renamed',
+    })
   })
 
   it('rewrites a stored roster to current IDs at its own version, with no conversion record and no update sent', async () => {
-    const { answer, saved, after, conversion, published } = await rewritten((stored) => stored.picks)
+    const { answers, saved, after, conversion, published } = await rewritten()
     expect({
-      answer,
-      ids: { catalogueId: after.catalogueId, detachmentId: after.detachmentId, picks: after.picks },
+      answers,
+      ids: {
+        catalogueId: after.catalogueId,
+        detachmentId: after.detachmentId,
+        borrowedDetachmentId: after.borrowedDetachmentId,
+        picks: after.picks,
+      },
       updatedAt: after.updatedAt,
       conversion,
       sent: published.flatMap((signals) => [...signals.users.keys(), ...signals.public]),
     }).toEqual({
-      answer: { rewritten: 1, skipped: 0 },
-      ids: { catalogueId: 'current-book', detachmentId: '["current-detachment"]', picks: '[{"entryId":"current-unit"}]' },
+      answers: [{ rewritten: 1, sealed: 0, skipped: 0 }],
+      ids: {
+        catalogueId: 'current-book',
+        detachmentId: '["current-detachment"]',
+        borrowedDetachmentId: 'current-borrowed',
+        picks: '[{"entryId":"current-unit"}]',
+      },
       updatedAt: saved.updatedAt,
       conversion: null,
       sent: [],
     })
+  })
+
+  it('rewrites nothing when the same batch is sent again', async () => {
+    const { answers } = await rewritten({ sends: 2 })
+    expect(answers).toEqual([
+      { rewritten: 1, sealed: 0, skipped: 0 },
+      { rewritten: 0, sealed: 0, skipped: 1 },
+    ])
   })
 })
