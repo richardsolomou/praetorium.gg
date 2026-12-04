@@ -194,15 +194,15 @@ it('names the issues that arrived whole when `@posthog/mcp` cut a long ZodError 
   expect(call?.properties.$mcp_error_issues).toEqual([0, 1, 2, 3, 4].map((index) => `invalid_type at ${index}.points`))
 })
 
-it('keeps a declared refusal on its scrubbed text even when it reads like ZodError issues', () => {
-  const refused = event('$mcp_tool_call')
-  Object.assign(refused.properties, {
-    $mcp_is_error: true,
-    $mcp_error_type: 'ZodError',
-    $mcp_error_message: '[{"code":"custom","path":["player@example.com"]}]',
-    $mcp_response: { _meta: { [TOOL_ERROR_TYPE_META]: 'refused' } },
+it('reads issues only from a thrown ZodError, never from other failures whose text looks like one', async () => {
+  const text = '[{"code":"custom","path":["player@example.com"]}]'
+  const thrown = await capturedFor(async () => {
+    throw new Error(text)
   })
-  const properties = privateMcpEvent(refused, tools)?.properties
-  expect([properties?.$mcp_error_type, properties?.$mcp_error_issues]).toEqual(['refused', undefined])
-  expect(properties?.$mcp_error_message).toMatch(/^\[email\]/)
+  const [refused] = await capturedFor(declaredFailure(text))
+  expect(thrown.map(({ event: name, properties }) => [name, properties.$mcp_error_type, properties.$mcp_error_issues])).toEqual([
+    ['$mcp_tool_call', 'internal', undefined],
+    ['$exception', undefined, undefined],
+  ])
+  expect([refused?.properties.$mcp_error_issues, refused?.properties.$mcp_error_message]).toEqual([undefined, '[email]'])
 })
