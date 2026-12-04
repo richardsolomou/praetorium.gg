@@ -8,11 +8,14 @@ import {
   cachedRosterVerdictsFor,
   cachedServedRosterPrice,
 } from './rosterPrices'
+import { armySummariesFor } from './armySummaries'
+import { pricingFingerprint } from './pricingFingerprint'
 
 const reads = vi.hoisted(() => ({
   factionIndexFor: vi.fn(),
   catalogueFor: vi.fn(),
   rulesFor: vi.fn(),
+  repository: { armySummaries: vi.fn(), storeArmySummaries: vi.fn() },
 }))
 
 vi.mock('./app', () => ({ app: () => reads }))
@@ -121,4 +124,31 @@ it('prices a list served a translation apart from its stored price, and any othe
   expect(reads.catalogueFor).toHaveBeenCalledTimes(1)
   await cachedServedRosterPrice({ ...priceable('served-apart'), picks: [translated] })
   expect(reads.catalogueFor).toHaveBeenCalledTimes(2)
+})
+
+it('serves neither a stored summary nor a held assessment priced from other input at the same save', async () => {
+  reads.factionIndexFor.mockResolvedValue({
+    revision: 'fingerprint-test',
+    factions: [{ id: 'old~cat', isDefault: false, edition: { id: 'old', status: 'retired' } }],
+  })
+  const before = { ...priceable('fingerprinted'), catalogueId: 'old~cat' }
+  const after = { ...before, limit: 1_000 }
+  reads.repository.armySummaries.mockResolvedValue([
+    {
+      key: before.id,
+      userId: 'owner',
+      battleId: null,
+      fingerprint: pricingFingerprint(before),
+      catalogueId: 'old~cat',
+      points: 5,
+      problem: null,
+      fielded: [],
+    },
+  ])
+  reads.repository.storeArmySummaries.mockResolvedValue(undefined)
+  await cachedRosterAssessmentsFor([before])
+  const [summary] = await armySummariesFor([
+    { listing: { id: before.id, userId: 'owner', battleId: null, catalogueId: 'old~cat' }, priceable: after, whole: true },
+  ])
+  expect({ points: summary?.points, loads: reads.catalogueFor.mock.calls.length }).toEqual({ points: 0, loads: 2 })
 })
