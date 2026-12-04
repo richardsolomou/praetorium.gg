@@ -21,6 +21,8 @@ type CommunityRow = DiscoverRow & { version: string; ownerId: string; inRange: b
 
 let communityHeld: { until: number; rows: Promise<CommunityRow[] | null> } | null = null
 let communityRead: CommunityRow[] | null = null
+/** When `communityRead` finished, so exclusions from a read that failed to refresh stop being trusted. */
+let communityReadAt = 0
 /** Each tournament list's units as the loadout filters read them, kept while the import that read it is served. */
 const tournamentLoadouts = new WeakMap<object, ReturnType<typeof readLoadout>>()
 
@@ -81,6 +83,7 @@ function communityRows(indexed: ReadonlyMap<string, Faction>) {
     rows.then(
       (read) => {
         communityRead = read
+        communityReadAt = Date.now()
       },
       (error: unknown) => {
         if (communityHeld?.rows === rows) communityHeld = null
@@ -158,7 +161,8 @@ export async function discoverCountsFor(filter: DiscoverCountsFilter, viewerId: 
 /**
  * The saved roster versions the last finished read of every public roster found outside their points range, which Discover
  * leaves out so a page fills from one read and agrees with its counts. It never waits: it starts the next read when the last
- * has expired and answers null until one has finished, or while there are too many public rosters to read whole. A version
+ * has expired and answers null until one has finished, once the last is two holds old, or while there are too many
+ * public rosters to read whole. A version
  * saved since that read is not here, so a page still checks each of its own rows.
  */
 export function heldVersionsOutsidePointsRange(): ReadonlySet<string> | null {
@@ -167,5 +171,7 @@ export function heldVersionsOutsidePointsRange(): ReadonlySet<string> | null {
     .then((index) => communityRows(byId(index?.factions ?? [])))
     // `communityRows` reports a failed read itself.
     .catch(() => undefined)
-  return communityRead && new Set(communityRead.flatMap((row) => (row.inRange ? [] : [row.version])))
+  // A points update can bring a list back into range at the same version, so a read its refreshes failed to replace is not trusted.
+  if (!communityRead || Date.now() - communityReadAt > 2 * COMMUNITY_HOLD_MS) return null
+  return new Set(communityRead.flatMap((row) => (row.inRange ? [] : [row.version])))
 }
