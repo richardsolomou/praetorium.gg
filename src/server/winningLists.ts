@@ -4,7 +4,7 @@ import { setTimeout as sleep } from 'node:timers/promises'
 import { z } from 'zod'
 import { listUnitCount } from '../core/attachedUnits'
 import { fieldedUnits } from '../core/fieldedUnits'
-import { currentCatalogueFamilyId, currentDetachmentId } from '../core/retiredCatalogueIds'
+import { currentCatalogueFamilyId } from '../core/retiredCatalogueIds'
 import { MIN_WINNING_LISTS, type StapleCohort } from '../core/rosterGrades'
 import { rosterUseProblem } from '../core/rosterLegality'
 import {
@@ -451,11 +451,10 @@ export function cohortUnitCounts(
   detachmentIds: readonly string[],
 ): ReturnType<typeof unitCounts> & { cohort: StapleCohort } {
   const faction = factionLists(lists, catalogueId).filter((list) => !battleSize || list.limit === battleSize)
-  // A list imported before a detachment's ID changed names it by its old ID, and a roster kept on retired rules keeps
-  // its old one, so both sides compare by today's: their own rules version's alias, then the migration to current.
-  const today = (id: string, book: string) => currentDetachmentId(currentDetachmentId(id, book))
-  const wanted = new Set(detachmentIds.map((id) => today(id, catalogueId)))
-  const detachmentsOf = (list: WinningList) => new Set(list.detachmentIds.map((id) => today(id, list.catalogueId)))
+  // Detachments compare by the IDs stored, as datasheets are counted by theirs: mapping one but not the other would
+  // split a datasheet's count between its retired and current IDs.
+  const wanted = new Set(detachmentIds)
+  const detachmentsOf = (list: WinningList) => new Set(list.detachmentIds)
   const exact = faction.filter((list) => {
     const ids = detachmentsOf(list)
     return ids.size === wanted.size && [...ids].every((id) => wanted.has(id))
