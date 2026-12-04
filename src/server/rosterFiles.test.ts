@@ -12,12 +12,14 @@ import {
   importParsedRoster,
   importRosterFile,
   importRosterCatalogueId,
+  type ImportFallbackListener,
   matchesImportFaction,
   assumeWarlord,
   groupHosts,
   importReachOf,
 } from '../shared/rosterFiles'
 import type { LoadedCatalogue } from '../shared/catalogueIndex'
+import type { ImportFallback, ImportVsMaps } from '../shared/importedVsPicks'
 import type { LoadedRules } from '../shared/rules'
 import { importNamesOf, NO_IMPORT_NAMES, type ImportNames } from '../shared/importNames'
 import { calculateRosterPrice } from '../shared/pricing'
@@ -3109,6 +3111,72 @@ describe('a list another app read into army text', () => {
     const pick = list('Pantheon of Woe', { name: 'Tomb Blades', selections: [{ name: 'Tomb Blade particle beamer', count: 3 }] }).units[0]!
     const built = buildUnit(pick.entryId, loaded.index, pick.models, pick.choices, { spreads: pick.spreads })!
     expect(wargearOf(built.selection, loaded.index)).toEqual([{ name: 'Particle beamer', count: 3 }])
+  })
+})
+
+describe('why an import keeps each catalogue pick', () => {
+  // The import corpus tools read a list as the server does, through importRosterFile, and count what its listener hears.
+  const tombWorld = `Tomb World (205 Points)
+
+Necrons
+Pantheon of Woe (2 Detachment Points)
+Strike Force (2,000 Points)
+
+OTHER DATASHEETS
+
+Tomb Blades (70 Points)
+    • 3x Twin gauss blaster
+
+Piranhas (65 Points)
+
+Tomb Blades (70 Points)
+    • 3x Twin gauss blaster
+
+Exported with BattleBase, Data Version: v20260812`
+  /** The frozen maps the server passes, with no datasheet in them. */
+  const emptyMaps: ImportVsMaps = { options: {}, allegiances: {}, models: new Set() }
+  const read = (catalogue: LoadedCatalogue, vsMaps?: ImportVsMaps, fellBack?: ImportFallbackListener) =>
+    importRosterFile({ file: tombWorld }, catalogue, undefined, null, undefined, undefined, vsMaps, fellBack)
+
+  /** The datasheet of each pick the list comes in with, and each (datasheet, reason) pair the import's listener hears. */
+  function heard(catalogue: LoadedCatalogue, vsMaps?: ImportVsMaps) {
+    const fallbacks: [string, ImportFallback][] = []
+    const imported = read(catalogue, vsMaps, (entryId, fallback) => fallbacks.push([entryId, fallback]))
+    return { units: imported.units.map((unit) => [unit.entryId, Boolean(unit.vs)]), fallbacks }
+  }
+
+  const each = (fallback: ImportFallback) => [
+    ['tomb-blades', fallback],
+    ['piranhas', fallback],
+    ['tomb-blades', fallback],
+  ]
+  const catalogueUnits = [
+    ['tomb-blades', false],
+    ['piranhas', false],
+    ['tomb-blades', false],
+  ]
+
+  it.each([
+    ['without', undefined],
+    ['with', emptyMaps],
+  ])("hears each pick once as having no VS Data where the catalogue has none, %s the server's maps", (_, vsMaps) => {
+    expect(heard(loaded, vsMaps)).toEqual({ units: catalogueUnits, fallbacks: each('no-vs-data') })
+  })
+
+  it('tries VS Data only with the maps, which only the server holds', () => {
+    expect([heard(withVsEnhancements), heard(withVsEnhancements, emptyMaps)]).toEqual([
+      { units: catalogueUnits, fallbacks: each('no-vs-data') },
+      { units: catalogueUnits, fallbacks: each('not-native') },
+    ])
+  })
+
+  it('comes in the same when its listener fails', () => {
+    const tried: string[] = []
+    const failing = (entryId: string) => {
+      tried.push(entryId)
+      throw new Error('the listener failed')
+    }
+    expect([read(loaded, undefined, failing), tried]).toEqual([read(loaded), ['tomb-blades', 'piranhas', 'tomb-blades']])
   })
 })
 

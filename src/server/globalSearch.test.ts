@@ -6,12 +6,12 @@ import type { RuleDocument } from '../contracts/rules'
 
 it('links preview search results through the stable faction path', () => {
   const catalogue = shelfOf({
-    id: 'custodes-11e~book',
+    id: 'custodes-codex~book',
     name: 'Adeptus Custodes',
     selectionEntries: [{ id: 'guard', name: 'Custodian Guard', type: 'unit', costs: points(240) }],
   })
   catalogue.edition = {
-    id: 'custodes-11e',
+    id: 'custodes-codex',
     name: 'Custodes codex',
     status: 'preview',
     default: false,
@@ -20,8 +20,8 @@ it('links preview search results through the stable faction path', () => {
   }
   const index = compiledGlobalSearchIndex(catalogue, null)
   expect([...index.factions, ...index.datasheets].map((entry) => entry.result.href)).toEqual([
-    '/factions/adeptus-custodes/rules/custodes-11e',
-    '/factions/adeptus-custodes/rules/custodes-11e/datasheets/custodian-guard',
+    '/factions/adeptus-custodes/rules/custodes-codex',
+    '/factions/adeptus-custodes/rules/custodes-codex/datasheets/custodian-guard',
   ])
 })
 

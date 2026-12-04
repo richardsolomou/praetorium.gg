@@ -1,5 +1,5 @@
 import type { Roster } from '../core/battle'
-import { migratedEditionId, migratedEditionPick } from '../core/editionMigrations'
+import { catalogueEditionId } from '../core/catalogueEdition'
 import { frozenReminders, rosterSnapshot } from '../core/rosterSnapshot'
 import { rosterWithoutUnitNotes } from '../core/unitNotes'
 import type { AbilityReminder } from '../core/reminders'
@@ -53,6 +53,10 @@ async function frozenRoster(saved: UsableRoster, settings: readonly AbilityRemin
   return rosterSnapshot({ ...saved, reminders: fieldingReminders(catalogue, rules, saved, priced.units, settings) }, priced, details)
 }
 
+/** Whether a list's catalogue ID names a rules version the snapshot no longer holds. */
+export const unheldRulesVersion = async (catalogueId: string) =>
+  Boolean(catalogueEditionId(catalogueId)) && !(await app().catalogueFor(catalogueId))
+
 /**
  * A sealed list as a battle fields it: with its player's alerts, and with the model lines a list sealed before
  * units were split into them lacks. A list the catalogue no longer prices into its sealed units gains neither.
@@ -62,7 +66,7 @@ export async function fieldedSealedList(roster: Roster, userId: string): Promise
   const { reminders: _sealed, ...list } = roster
   const built = roster.built
   if (!built?.picks) return list
-  const catalogueId = migratedEditionId(built.catalogueId)
+  const { catalogueId } = built
   const [catalogue, rules, settings] = await Promise.all([
     app().catalogueFor(catalogueId),
     app().rulesFor(catalogueId),
@@ -74,7 +78,7 @@ export async function fieldedSealedList(roster: Roster, userId: string): Promise
     detachmentIds: built.detachmentIds ?? [],
     disposition: built.disposition,
     limit: built.limit,
-    picks: built.picks.map((pick) => migratedEditionPick(pick, built.catalogueId)),
+    picks: built.picks,
     waivedRules: built.waivedRules ?? [],
   }
   const priced = calculateRosterPrice(savedRosterPriceInput(saved), catalogue, rules)

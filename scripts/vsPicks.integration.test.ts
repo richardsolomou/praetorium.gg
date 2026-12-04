@@ -71,12 +71,15 @@ describe.skipIf(!fs.existsSync(path.join(directory, 'definitions')))('a pick fie
   it('names an Enhancement of a Detachment the list does not take', () => {
     const vs = { models: {}, options: {}, enhancement: 'space-marines.assault-brethren.imperiums-sword' }
     const other = loaded.detachments.get(list.catalogueId)!.options.find((option) => option.name !== 'Assault Brethren')!
-    const units = calculateRosterPrice(
+    const errors = calculateRosterPrice(
       { ...list, detachmentIds: [other.id], disposition: null, limit: 2000, units: [{ entryId: captain, vs }] },
       loaded,
       rules,
-    )!.units
-    expect(units[0]!.enhancements).toEqual(['Imperium’s Sword'])
+    )!.errors
+    // The list doesn't buy it, so it is named in what it needs rather than built (`boughtEnhancements`).
+    expect(errors).toContainEqual(
+      expect.objectContaining({ entryId: captain, message: 'Imperium’s Sword needs the Assault Brethren Detachment' }),
+    )
   })
 
   it('offers its options as VS Data writes them', () => {
