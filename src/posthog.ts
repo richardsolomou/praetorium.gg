@@ -97,27 +97,43 @@ export const dropUnactionableExceptions: BeforeSendFn = (event) => {
  */
 const PRIVATE_URL_PARAMS = ['token', 'state', 'code_challenge', 'sig', 'session']
 
-// Covers the fragment as well as the query. Stops at a quote or backslash so a value inside serialized JSON keeps the JSON valid.
-const PRIVATE_URL_PARAM = new RegExp(`([?&#](?:${PRIVATE_URL_PARAMS.join('|')})=)[^&#\\s"'\\\\]+`, 'g')
+/**
+ * Address paths whose next segment is an invite: a friend's, a battle's join link, and a group's address, which is a
+ * private group's invite link (old league addresses redirect there).
+ */
+const PRIVATE_URL_PATHS = ['invite', 'battles/join', 'groups', 'leagues']
 
-/** Masks the private parameters of every address in `text` the way the SDK masks them in event URLs. */
-function maskPrivateUrlParams(text: string) {
-  return text.replace(PRIVATE_URL_PARAM, '$1<MASKED>')
+// A separator plain, or encoded once or twice in an address another one carries, such as the sign-in page's `next`.
+const encoded = (plain: string, code: string) => `(?:${plain}|%(?:25)?${code})`
+const SLASH = encoded('/', '2F')
+// A value runs to the next separator, a quote or a backslash, so a value inside serialized JSON keeps the JSON valid.
+const PARAM_VALUE = `(?:[^%&#\\s"'\\\\]|%(?!(?:25)?2[36])[0-9A-F]{2})+`
+const PRIVATE_URL_PARAM = `(${encoded('[?&#]', '(?:3F|26|23)')}(?:${PRIVATE_URL_PARAMS.join('|')})${encoded('=', '3D')})${PARAM_VALUE}`
+const PRIVATE_URL_PATH = `(${SLASH}(?:${PRIVATE_URL_PATHS.map((path) => path.replace('/', SLASH)).join('|')})${SLASH})[^/?#&%\\s"'\\\\]+`
+const PRIVATE_URL_PART = new RegExp(`${PRIVATE_URL_PARAM}|${PRIVATE_URL_PATH}`, 'gi')
+
+/** Masks the secrets of every address in `text`: the private parameters, which the SDK masks in event URLs, and invites in the path. */
+function maskPrivateUrlParts(text: string) {
+  return text.replace(PRIVATE_URL_PART, (_match, param?: string, path?: string) => `${param ?? path}<MASKED>`)
 }
 
 function maskJson<T>(value: T): T {
   const json = JSON.stringify(value)
-  const masked = maskPrivateUrlParams(json)
+  const masked = maskPrivateUrlParts(json)
   return masked === json ? value : JSON.parse(masked)
 }
 
-/** rrweb's plugin events, which carry replay's console output and network requests uncompressed. */
-const REPLAY_PLUGIN_EVENT = 6
+/**
+ * rrweb's records that stay uncompressed: the page address of each page view (meta), the SDK's navigation records
+ * (custom), and replay's console output and network requests (plugin).
+ */
+const REPLAY_ADDRESS_EVENTS = new Set([4, 5, 6])
 
 /**
- * The SDK masks `$current_url` but not the referrer, which keeps the full address of the page before on this site, an
- * exception's stack, which a server error flattened for the browser can take from the page address, or replay's
- * console and network records. Replay's page snapshots are left alone: they are large and compressed.
+ * The SDK masks the private parameters of `$current_url` but not the referrer, which keeps the full address of the page
+ * before on this site, an exception's stack, which a server error flattened for the browser can take from the page
+ * address, an invite in a path, or the addresses replay records. Replay's page snapshots are left alone: they are large
+ * and compressed.
  */
 export const maskPrivateUrls: BeforeSendFn = (event) => {
   if (event.event !== '$snapshot') {
@@ -126,7 +142,9 @@ export const maskPrivateUrls: BeforeSendFn = (event) => {
   }
   const data: unknown = event.properties.$snapshot_data
   if (!Array.isArray(data)) return event
-  const $snapshot_data = data.map((entry: { type?: unknown }) => (entry?.type === REPLAY_PLUGIN_EVENT ? maskJson(entry) : entry))
+  const $snapshot_data = data.map((entry: { type?: unknown }) =>
+    REPLAY_ADDRESS_EVENTS.has(entry?.type as number) ? maskJson(entry) : entry,
+  )
   return { ...event, properties: { ...event.properties, $snapshot_data } }
 }
 
@@ -145,12 +163,12 @@ function logPageAddress({ hash, href, pathname }: Pick<Location, 'hash' | 'href'
  */
 export const maskLogUrls = (record: CaptureLogOptions): CaptureLogOptions => ({
   ...record,
-  body: maskPrivateUrlParams(record.body),
+  body: maskPrivateUrlParts(record.body),
   attributes: {
     ...Object.fromEntries(
-      Object.entries(record.attributes ?? {}).map(([key, value]) => [key, typeof value === 'string' ? maskPrivateUrlParams(value) : value]),
+      Object.entries(record.attributes ?? {}).map(([key, value]) => [key, typeof value === 'string' ? maskPrivateUrlParts(value) : value]),
     ),
-    ...(typeof window === 'undefined' ? {} : { 'url.full': maskPrivateUrlParams(logPageAddress(window.location)) }),
+    ...(typeof window === 'undefined' ? {} : { 'url.full': maskPrivateUrlParts(logPageAddress(window.location)) }),
   },
 })
 
