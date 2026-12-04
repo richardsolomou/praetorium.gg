@@ -154,6 +154,12 @@ describe('rosterGrades', () => {
     )
   })
 
+  it('counts a unit shooting more than one vehicle at King of the Colosseum as one', () => {
+    const vehicles = (overrides: Partial<GradedUnit>) =>
+      rowOf(grade([unit({ removes: { vehicle: 1.5 }, ...overrides })], 600), 'vehicle')?.score
+    expect(vehicles({ shooting: { vehicle: 1.5 } })).toBe(vehicles({ removes: { vehicle: 1 }, shooting: { vehicle: 1 } }))
+  })
+
   it('caps each unit at one vehicle at King of the Colosseum before weighting its fighting by reach', () => {
     const fighter = unit({ move: 5, removes: { vehicle: 2 }, shooting: { vehicle: 0 } })
     const cappedFirst = reachChance(fighter, 20)

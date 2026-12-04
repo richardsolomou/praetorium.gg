@@ -144,7 +144,12 @@ describe.skipIf(!fs.existsSync(directory))('what a roster grade says it graded',
       })
     const [alone] = await measuredWith([{ entryId: named('Jain Zar') }])
     const [leading] = await measuredWith([{ entryId: named('Jain Zar'), attachedTo: 1 }, { entryId: named('Howling Banshees') }])
-    expect([alone?.fixedAdvance, leading?.fixedAdvance]).toEqual([undefined, 6])
+    expect([alone?.name, alone?.fixedAdvance, leading?.name, leading?.fixedAdvance]).toEqual([
+      'Jain Zar',
+      undefined,
+      'Howling Banshees + Jain Zar',
+      6,
+    ])
   })
 
   it('counts the Ophydians and the Hexmark Destroyer as screens at 100 points or less', async () => {
