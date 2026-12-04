@@ -24,6 +24,9 @@ const index = buildIndex(
             name: 'Mob',
             type: 'unit',
             selectionEntries: [{ id: 'grunt', name: 'Grunt', type: 'model', constraints: bounded(1, 20) }],
+            selectionEntryGroups: [
+              { id: 'special', name: 'Special weapon', selectionEntries: [{ id: 'melta-entry', name: 'Melta', type: 'upgrade' }] },
+            ],
           },
         ],
       },
@@ -92,6 +95,18 @@ describe('a VS pick’s catalogue tree', () => {
   it('does not hold a choice the options map files under no catalogue option', () => expect(taking(1)!.vs?.offTree).toBe(true))
 
   it('holds a pick that takes no choice', () => expect(taking(0)!.vs?.offTree).toBeUndefined())
+
+  it('holds a choice the options map files under a catalogue option', () => {
+    const shell = { 'bs-mob': { 'host.mob.special': { 'host.mob.melta': [['special', 'melta-entry'] as [string, string]] } } }
+    const filed = buildPick(
+      { index, vsRoster: { ...vsRoster, shell } } as LoadedCatalogue,
+      { entryId: 'bs-mob', vs: { models: { 'host.mob.grunt': 10 }, options: { 'host.mob.special': { 'host.mob.melta': 1 } } } },
+      { catalogueId: 'bs-host', detachmentIds: [] },
+      {},
+      'loadout',
+    )
+    expect(filed!.vs?.offTree).toBeUndefined()
+  })
 })
 
 describe('a VS pick’s keywords', () => {

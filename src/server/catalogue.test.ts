@@ -666,18 +666,6 @@ describe('a datasheet', () => {
       expect(read(aquilons(), flamer, [tempestor])).toEqual([['Sentry flamer', 1]])
     })
 
-    it("keeps the whole tree's sheet, not only the weapons it places, where one VS weapon is none the datasheet holds", () => {
-      const tempestor = {
-        name: 'Tempestor',
-        models: 1,
-        weapons: [
-          { name: 'Volley gun', count: 1 },
-          { name: 'Hot-shot lascarbine', count: 1 },
-        ],
-      }
-      expect(read(aquilons(), flamer, [tempestor])).toEqual([['Sentry flamer', 1]])
-    })
-
     it("keeps the tree's weapons where the datasheet hides the piece a VS weapon is", () => {
       const lance = weapon('lance', 'Hot-shot lance')
       const hidden = { ...lance, profiles: lance.profiles!.map((profile) => ({ ...profile, hidden: true })) }
@@ -780,7 +768,7 @@ describe('a datasheet', () => {
       })
 
       // A Pathfinder Team's Recon Drone, whose burst cannon BSData lists as its own entry.
-      const pathfinders = (cannon: boolean) => {
+      const pathfinders = (drone: 'cannon' | 'drone' | 'none') => {
         const vsRoster = release(
           'now',
           { pathfinders: 'host.pathfinders' },
@@ -812,8 +800,8 @@ describe('a datasheet', () => {
               type: 'unit',
               selectionEntries: [
                 { ...model('shas-ui', 'Shas’ui', [weapon('carbine', 'Pulse carbine')]), constraints: bounded(1, 1) },
-                { id: 'drone-entry', name: 'Recon Drone', type: 'upgrade' },
-                ...(cannon ? [weapon('drone-cannon', 'Drone burst cannon', '5')] : []),
+                drone === 'drone' ? weapon('drone', 'Recon Drone', '5') : { id: 'drone-entry', name: 'Recon Drone', type: 'upgrade' },
+                ...(drone === 'cannon' ? [weapon('drone-cannon', 'Drone burst cannon', '5')] : []),
               ],
             },
           ],
@@ -826,7 +814,7 @@ describe('a datasheet', () => {
       }
 
       it('shows the weapon VS Data files under a drone, which the datasheet lists apart', () => {
-        expect(pathfinders(true)).toEqual([
+        expect(pathfinders('cannon')).toEqual([
           ['Pulse carbine', 1],
           ['Drone burst cannon', 1],
         ])
@@ -834,7 +822,68 @@ describe('a datasheet', () => {
 
       it("keeps the tree's weapons where the datasheet holds a drone without the weapon VS Data files under it", () => {
         // The tree holds no weapon, since no options map arms it; VS Data's carriers would print the pulse carbine alone.
-        expect(pathfinders(false)).toEqual([])
+        expect(pathfinders('none')).toEqual([])
+      })
+
+      it('places a drone the datasheet prints as a weapon of its own name', () => {
+        expect(pathfinders('drone')).toEqual([
+          ['Pulse carbine', 1],
+          ['Recon Drone', 1],
+        ])
+      })
+
+      // Tempestus Aquilons: the Tempestor swaps its sentry flamer for a volley gun, but its lascarbine is none the datasheet
+      // holds, so the whole sheet reads as the tree's rather than as the volley gun alone.
+      it("keeps the whole tree's sheet, not only the weapons it places, where one VS weapon is none the datasheet holds", () => {
+        const vsRoster = release(
+          'now',
+          { aquilons: 'host.aquilons' },
+          {
+            unit: { 'host.aquilons': record('Tempestus Aquilons', { faction: 'host', keywords: ['INFANTRY'], sizes: [1] }) },
+            model: {
+              'host.aquilons.tempestor': record('Tempestor', {
+                unit: 'host.aquilons',
+                min: 1,
+                max: 1,
+                wargear: { 'host.aquilons.carbine': 1, 'host.aquilons.flamer': 1 },
+              }),
+            },
+            'roster-option': {
+              'host.aquilons.sentry': record('Sentry', {
+                unit: 'host.aquilons',
+                carrier: 'host.aquilons.tempestor',
+                choose: { min: 0, max: 1 },
+                replaces: { 'host.aquilons.flamer': 1 },
+                choices: ['host.aquilons.volley'],
+              }),
+            },
+            wargear: {
+              'host.aquilons.carbine': record('Hot-shot lascarbine', {}),
+              'host.aquilons.flamer': record('Sentry flamer', {}),
+              'host.aquilons.volley': record('Volley gun', {}),
+            },
+          },
+        )
+        const book = bookOf({
+          selectionEntries: [
+            {
+              id: 'aquilons',
+              name: 'Tempestus Aquilons',
+              type: 'unit',
+              selectionEntries: [
+                {
+                  ...model('tempestor', 'Tempestor', [
+                    { ...weapon('flamer', 'Sentry flamer'), constraints: bounded(1, 1) },
+                    weapon('volley', 'Volley gun', '5'),
+                  ]),
+                  constraints: bounded(1, 1),
+                },
+              ],
+            },
+          ],
+        })
+        const pick = { models: { 'host.aquilons.tempestor': 1 }, options: { 'host.aquilons.sentry': { 'host.aquilons.volley': 1 } } }
+        expect(listed({ ...book, vsRoster }, { entryId: 'aquilons', vs: pick })).toEqual([['Sentry flamer', 1]])
       })
 
       // The current release no longer fields the Veteran, so the pick is read in the earlier one, whose map alone files the
