@@ -1,31 +1,28 @@
+import { spawnSync } from 'node:child_process'
 import fs from 'node:fs'
+import os from 'node:os'
 import path from 'node:path'
-import { describe, expect, it, vi } from 'vitest'
-import { namedCombatant } from '../src/server/combatTools'
-import { gradeReferences, referenceUnit } from '../src/shared/rosterGradeMeasures'
-import { sharedSnapshot } from './lib/catalogueSnapshotLoad'
-import { snapshotCombatSource } from './lib/snapshotCombatSource'
-
-// A script has no server: the calibration build runs without a database, so reaching the app is the failure.
-vi.mock('../src/server/app', async (original) => ({
-  ...(await original<typeof import('../src/server/app')>()),
-  app: () => {
-    throw new Error('The script reached the server')
-  },
-}))
+import { afterEach, describe, expect, it } from 'vitest'
 
 const directory = path.resolve(process.env.CATALOGUE_DIR ?? 'catalogue-data')
+const corpora: string[] = []
+afterEach(() => corpora.splice(0).forEach((corpus) => fs.rmSync(corpus, { recursive: true, force: true })))
 
-describe.skipIf(!fs.existsSync(directory))('reference units read from a snapshot', () => {
-  it('fields every reference target and attacker without the server', async () => {
-    const { catalogue, rules } = sharedSnapshot(directory)
-    const { catalogues, corpus } = snapshotCombatSource(directory, catalogue, rules)
-
-    const references = await gradeReferences(2000, (_, unit) =>
-      referenceUnit(unit, (faction, name, models) => namedCombatant(faction, name, models, { corpus, catalogues })),
+// The build fields every reference unit before it measures a list, so an empty corpus stops it just after the step that
+// once reached the server's database, without writing the table.
+describe.skipIf(!fs.existsSync(directory))('the calibration build without a database', () => {
+  it('fields the reference units from the snapshot and stops only for want of lists', () => {
+    const corpus = fs.mkdtempSync(path.join(os.tmpdir(), 'calibration-corpus-'))
+    corpora.push(corpus)
+    const run = spawnSync(
+      process.execPath,
+      ['--import', 'tsx', 'scripts/calibrateRosterGrades.ts', 'build', '--since', '2026-10-02', '--until', '2026-10-02', corpus],
+      { encoding: 'utf8', env: { PATH: process.env.PATH, CATALOGUE_DIR: directory } },
     )
-
-    expect(Object.keys(references.targets).toSorted()).toEqual(['elite', 'heavyVehicle', 'horde', 'monster', 'vehicle'])
-    expect(references.attackers).toHaveLength(2)
-  }, 180_000)
+    expect([run.status, /No tournament list in the window could be measured/.test(run.stderr), /DATABASE_URL/.test(run.stderr)]).toEqual([
+      1,
+      true,
+      false,
+    ])
+  }, 300_000)
 })
