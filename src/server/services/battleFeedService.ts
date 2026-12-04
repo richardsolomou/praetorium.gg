@@ -228,7 +228,7 @@ export class BattleFeedService {
     const roster = state.players.find((player) => player.id === playerId)?.roster
     const built = roster?.built
     // Copied as the rules version it was fielded under, not the one when the battle ended.
-    return army && built?.picks ? { ...army, copy: playedCopy({ ...built, picks: built.picks }, roster.fieldedAt ?? army.playedAt) } : null
+    return army && built?.picks ? { ...army, copy: playedCopy({ ...built, picks: built.picks }, roster?.fieldedAt ?? army.playedAt) } : null
   }
 
   /**
