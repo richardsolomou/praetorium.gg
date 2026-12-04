@@ -274,22 +274,20 @@ it.each([
 })
 
 it('keeps the heatmap points of two pages whose addresses mask alike', () => {
+  const point = (x: number) => ({ x, y: x, target_fixed: false, type: 'click' })
   const heatmap = {
     ...event({
       $heatmap_data: {
-        'https://praetorium.gg/groups/first-group': [{ x: 1, y: 1 }],
-        'https://praetorium.gg/groups/second-group': [{ x: 2, y: 2 }],
-        'https://praetorium.gg/docs': [{ x: 3, y: 3 }],
+        'https://praetorium.gg/groups/first-group': [point(1)],
+        'https://praetorium.gg/groups/second-group': [point(2), point(3)],
+        'https://praetorium.gg/docs': [point(4)],
       },
     }),
     event: '$$heatmap',
   }
   expect(maskPrivateUrls(heatmap)?.properties.$heatmap_data).toEqual({
-    'https://praetorium.gg/groups/<MASKED>': [
-      { x: 1, y: 1 },
-      { x: 2, y: 2 },
-    ],
-    'https://praetorium.gg/docs': [{ x: 3, y: 3 }],
+    'https://praetorium.gg/groups/<MASKED>': [point(1), point(2), point(3)],
+    'https://praetorium.gg/docs': [point(4)],
   })
 })
 
