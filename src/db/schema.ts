@@ -271,19 +271,30 @@ export const rosterPointsMarks = pgTable(
  * What the simulator reads of a fielded army whose fielding command holds no freeze (`frozenCombatIn`), written after the
  * command is appended, off the player's click. A derived cache beside the log for the simulator's battle read alone
  * (`fieldedCombat`): no fold reads it, it holds no score, phase, round or mission, and the command's own `frozenCombat`
- * always wins over it.
+ * always wins over it. The append writes a `pending` row in its own transaction; the background freeze turns it
+ * `stored`, with its body, or `refused` for good. The database deletes a row with its battle or its command, whichever
+ * code deletes them, so no cached army outlives either.
  */
 export const battleCombatFreezes = pgTable(
   'battle_combat_freezes',
   {
     /** The fielding command's key, `[battleId, rosterSeq]`. */
-    key: text('key').primaryKey(),
-    battleId: text('battle_id').notNull(),
+    key: text('key')
+      .primaryKey()
+      .references(() => commands.key, { onDelete: 'cascade' }),
+    battleId: text('battle_id')
+      .notNull()
+      .references(() => battles.id, { onDelete: 'cascade' }),
     rosterSeq: integer('roster_seq').notNull(),
-    /** The `FrozenCombat`, serialized. */
-    body: text('body').notNull(),
+    /** `pending` until the background freeze stores it or refuses it for good. */
+    status: text('status', { enum: ['pending', 'stored', 'refused'] }).notNull(),
+    /** The `FrozenCombat`, serialized, once `stored`. */
+    body: text('body'),
   },
-  (table) => [index('battle_combat_freezes_battle_id_idx').on(table.battleId)],
+  (table) => [
+    index('battle_combat_freezes_battle_id_idx').on(table.battleId),
+    index('battle_combat_freezes_status_key_idx').on(table.status, table.key),
+  ],
 )
 
 /** What Discover and the Played tab show of a public list or a finished battle's army (`src/core/armySummaries.ts`). */

@@ -1,4 +1,4 @@
-import { and, asc, desc, eq, exists, gte, inArray, isNull, like, ne, notExists, notLike, or, sql, type SQL } from 'drizzle-orm'
+import { and, asc, desc, eq, exists, gte, inArray, isNull, ne, notExists, or, sql, type SQL } from 'drizzle-orm'
 import { z } from 'zod'
 import { reduceBattle, type Command, type LoggedCommand } from '../../../core/battle'
 import { BATTLE_DIGEST_VERSION, battleDigest, type BattleDigest } from '../../../core/battleDigest'
@@ -15,12 +15,10 @@ import { IMPORT_SOURCES } from '../../../core/importSources'
 import type * as schema from '../../../db/schema'
 import { user } from '../../../db/authSchema'
 import {
-  battleCombatFreezes,
   battleDrafts,
   battles,
   battleSummaries,
   battleUsers,
-  commands as commandRows,
   eventBattles,
   groupBattles,
   hiddenListGames,
@@ -1184,28 +1182,3 @@ export const syncAchievementDefinitions = procedure({ version: t.string() }, asy
   await tx.db.derivedState.name.update({ ...state, version })
   return true
 })
-
-/**
- * Battles still being played whose log holds a fielded list with neither a freeze of its own nor a cached one
- * (`battle_combat_freezes`), for the hourly sweep that queues their freeze again after a restart dropped it
- * (`combatFreezeQueue`). A list a later command undid may be among them; freezing it costs only the work.
- */
-export const unfrozenFieldings = readProcedure({}, async (tx) =>
-  (
-    await tx.sql
-      .selectDistinct({ battleId: commandRows.battleId })
-      .from(commandRows)
-      .innerJoin(battleSummaries, eq(battleSummaries.battleId, commandRows.battleId))
-      .leftJoin(battleCombatFreezes, eq(battleCombatFreezes.key, commandRows.key))
-      .where(
-        and(
-          isNull(battleSummaries.finishedAt),
-          isNull(battleCombatFreezes.key),
-          like(commandRows.body, '%"kind":"attach-roster"%'),
-          like(commandRows.body, '%"built":%'),
-          notLike(commandRows.body, '%"frozenCombat":%'),
-        ),
-      )
-      .limit(200)
-  ).map((row) => row.battleId),
-)

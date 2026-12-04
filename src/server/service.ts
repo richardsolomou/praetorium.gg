@@ -622,8 +622,9 @@ export class PraetoriumService {
    * What the battle froze of `playerId`'s army for the simulator, for the attachment the reader's screen or frame shows
    * (`rosterSeq`, the seq of the command that fielded it), with the list it froze it for: so a replay frame, a correction
    * since or an undo reads the attachment its frame shows. Every read checks the battle still exists and the reader may
-   * read it, a seat or anyone who may watch, then takes the command by its seq, with no fold. Null for an army fielded
-   * before the freeze, or a seq that fielded no list for that seat.
+   * read it, a seat or anyone who may watch, then takes the command by its seq, with no fold. `pending` while the freeze of
+   * a list fielded without one is still to come off the click; null for an army fielded before the freeze, one whose freeze
+   * was refused, or a seq that fielded no list for that seat.
    */
   async fieldedCombat(token: string, userId: string | null, playerId: string, rosterSeq: number) {
     const history = await this.repository.battleHistoryByToken(token)
@@ -634,9 +635,11 @@ export class PraetoriumService {
     const picks = command.roster.built && fieldedPicks(command.roster.built)
     if (!picks) return null
     // The command's own freeze always wins; a list fielded without one reads what the server froze of it since, off the
-    // click, from the battle's freeze cache (`battle_combat_freezes`).
-    const frozen = command.roster.frozenCombat ?? (await this.repository.combatFreeze(history.battle.id, rosterSeq))
-    return frozen ? { frozen, picks } : null
+    // click, from the battle's freeze cache (`battle_combat_freezes`), and says so while that freeze is still to come.
+    if (command.roster.frozenCombat) return { frozen: command.roster.frozenCombat, picks }
+    const cached = await this.repository.combatFreeze(history.battle.id, rosterSeq)
+    if (cached?.frozen) return { frozen: cached.frozen, picks }
+    return cached?.status === 'pending' ? { pending: true as const } : null
   }
 
   /** What a spectator would see of the battle's score and clock, without the report and timeline a watch polling it has no use for. */
@@ -797,7 +800,7 @@ export class PraetoriumService {
     // The log comes back with the answer, so a refusal and a lost race both report
     // the state that refused them rather than the one the caller was holding —
     // and without a second read of a history the append had already in hand.
-    const { result, log, applied, listed } = await this.repository.submit(
+    const { result, log, applied, listed, freezePending } = await this.repository.submit(
       {
         battleId: history.battle.id,
         userId: actor,
@@ -857,9 +860,9 @@ export class PraetoriumService {
         return { ...submitted, secondaries }
       },
     )
-    // A fielded list the append stored without a freeze, refused at fielding or past the battle's budget, freezes off the click.
-    if (result.outcome === 'appended' && command.kind === 'attach-roster' && command.roster.built)
-      this.freezeLater(history.battle.id, result.seq)
+    // A fielded list the append stored without a freeze, refused at fielding or past the battle's budget, freezes off the
+    // click: the append marked it so (`markFreezePending`), from the command it stored.
+    if (result.outcome === 'appended' && freezePending) this.freezeLater(history.battle.id, result.seq)
     return {
       result,
       previous: history,

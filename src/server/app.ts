@@ -624,13 +624,25 @@ export function app(): App {
         .remindLeagueDeadlines()
         .catch((error: unknown) => reportServerFailure({ event: 'league_deadline_reminders_failed', error }))
     setInterval(remindLeagueDeadlines, 60 * 60 * 1000).unref()
-    // A restart drops the freezes still queued off the click; the battles still being played that hold one go back in the queue.
-    const sweepUnfrozen = () =>
-      void repository
-        .unfrozenFieldings()
-        .then((battleIds) => battleIds.forEach((battleId) => freezeLater(battleId)))
-        .catch((error: unknown) => reportServerFailure({ event: 'combat_freeze_sweep_failed', error }))
-    setInterval(sweepUnfrozen, 60 * 60 * 1000).unref()
+    // A restart drops the freezes still queued off the click, so the sweep queues again every army still marked pending, a page
+    // at a time in key order. A freeze stored or refused leaves the status index, so the sweep never reads it again. Start-up
+    // first refuses the stored freezes a battle's budget no longer holds, since a server that predates the cache appends
+    // freezes to the log without counting it.
+    const sweepPendingFreezes = async () => {
+      for (let after = ''; ;) {
+        const page = await repository.pendingCombatFreezes({ after, limit: 200 })
+        for (const battleId of new Set(page.map((row) => row.battleId))) freezeLater(battleId)
+        if (page.length < 200) return
+        after = page.at(-1)!.key
+      }
+    }
+    const sweepFreezes = () =>
+      void sweepPendingFreezes().catch((error: unknown) => reportServerFailure({ event: 'combat_freeze_sweep_failed', error }))
+    void repository
+      .reconcileCombatFreezes()
+      .catch((error: unknown) => reportServerFailure({ event: 'combat_freeze_reconcile_failed', error }))
+      .then(sweepFreezes)
+    setInterval(sweepFreezes, 60 * 60 * 1000).unref()
     let thumbnailsPending = true
     let maintainingPhotos = false
     const maintainPhotos = async () => {

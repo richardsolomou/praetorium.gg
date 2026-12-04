@@ -20,13 +20,15 @@ type BattleRead = {
 
 /**
  * The units a simulator read asks for as its battle froze them, or null to read the catalogue: for a read outside a
- * battle, an army fielded before the freeze, or a list that names other units than the battle froze.
+ * battle, an army fielded before the freeze, or a list that names other units than the battle froze; `pending` to read the
+ * catalogue for now, while the freeze of a list fielded without one is still to come off the click.
  */
 export async function frozenBattleCombatants(userId: string | null, data: BattleRead) {
   if (!data.battle) return null
   const { token, playerId, rosterSeq } = data.battle
   const fielded = await app().service.fieldedCombat(token, userId, playerId, rosterSeq)
   if (!fielded) return null
+  if ('pending' in fielded) return 'pending' as const
   // The frozen list is read on the request's own branch (`fieldedOrCurrentIds`), so a frozen book's datasheets match
   // however the request was sent; the freeze itself still decodes from the picks as stored.
   const read = { catalogueId: data.catalogueId, detachmentIds: [], picks: fielded.picks, fielded: data.fielded }
@@ -38,11 +40,12 @@ export async function frozenBattleCombatants(userId: string | null, data: Battle
 /** The simulator's read of several units of a list, from what their battle froze where it names one. */
 export async function battleCombatants(userId: string | null, data: z.infer<typeof rosterCombatantsSchema>) {
   const frozen = await frozenBattleCombatants(userId, data)
-  if (frozen) return frozen
+  if (frozen && frozen !== 'pending') return frozen
   const loaded = await app().catalogueFor(data.catalogueId)
   if (!loaded) return data.pickIndices.map(() => null)
   const units = await servedVsDataUnits(data.catalogueId)
+  // A catalogue answer while the battle's freeze is still to come is provisional, so the simulator reads it again.
   return rosterCombatants(loaded, await app().rulesFor(data.catalogueId), data).map(
-    (combatant) => combatant && withVsDataSaves(combatant, units),
+    (combatant) => combatant && { ...withVsDataSaves(combatant, units), ...(frozen === 'pending' ? { provisional: true as const } : {}) },
   )
 }

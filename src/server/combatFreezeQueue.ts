@@ -1,7 +1,7 @@
 /**
  * Runs `freeze` for one battle's fielded armies at a time, off the player's click (`freezeFieldedLater`): a request already
  * waiting is not queued twice, and a failed freeze is logged and leaves the queue running. A restart drops what waits,
- * which the hourly sweep (`unfrozenFieldings`) queues again.
+ * which the hourly sweep of the `pending` freezes (`pendingCombatFreezes`) queues again.
  */
 export function combatFreezeQueue(freeze: (battleId: string, rosterSeq?: number) => Promise<void>) {
   const waiting = new Set<string>()

@@ -1,5 +1,5 @@
 {
-  "id": "5ac6f44f-40e0-477f-88d7-0b1a3722779f",
+  "id": "dd739896-d7dd-443d-a24f-bc4db6d0509c",
   "prevId": "c9074997-d997-458d-8e25-b94518ed7333",
   "version": "7",
   "dialect": "postgresql",
@@ -308,11 +308,17 @@
           "primaryKey": false,
           "notNull": true
         },
+        "status": {
+          "name": "status",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
         "body": {
           "name": "body",
           "type": "text",
           "primaryKey": false,
-          "notNull": true
+          "notNull": false
         }
       },
       "indexes": {
@@ -330,9 +336,57 @@
           "concurrently": false,
           "method": "btree",
           "with": {}
+        },
+        "battle_combat_freezes_status_key_idx": {
+          "name": "battle_combat_freezes_status_key_idx",
+          "columns": [
+            {
+              "expression": "status",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "key",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
         }
       },
-      "foreignKeys": {},
+      "foreignKeys": {
+        "battle_combat_freezes_key_commands_key_fk": {
+          "name": "battle_combat_freezes_key_commands_key_fk",
+          "tableFrom": "battle_combat_freezes",
+          "tableTo": "commands",
+          "columnsFrom": [
+            "key"
+          ],
+          "columnsTo": [
+            "key"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        },
+        "battle_combat_freezes_battle_id_battles_id_fk": {
+          "name": "battle_combat_freezes_battle_id_battles_id_fk",
+          "tableFrom": "battle_combat_freezes",
+          "tableTo": "battles",
+          "columnsFrom": [
+            "battle_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
       "compositePrimaryKeys": {},
       "uniqueConstraints": {},
       "policies": {},

@@ -195,10 +195,17 @@ export const combatantDatasheet = createServerFn({ method: 'POST' })
       const loaded = await app().catalogueFor(data.catalogueId)
       // A battle's unit reads as the battle froze it, with the weapon abilities its sheet explains from today's catalogue.
       const pickIndices = data.pickIndex === null ? [] : [data.pickIndex]
-      const frozen = (await frozenBattleCombatants(await currentUserId(), { ...data, pickIndices }))?.[0]
+      const read = await frozenBattleCombatants(await currentUserId(), { ...data, pickIndices })
+      const frozen = read === 'pending' ? undefined : read?.[0]
       if (frozen !== undefined) return frozen && { ...frozen, ...(loaded ? { weaponAbilityRules: weaponAbilityRulesIn(loaded) } : {}) }
       const combatant = loaded && datasheetCombatant(loaded, await app().rulesFor(data.catalogueId), data)
-      return combatant && withVsDataSaves(combatant, await servedVsDataUnits(data.catalogueId))
+      // A catalogue answer while the battle's freeze is still to come is provisional, so the simulator reads it again.
+      return (
+        combatant && {
+          ...withVsDataSaves(combatant, await servedVsDataUnits(data.catalogueId)),
+          ...(read === 'pending' ? { provisional: true as const } : {}),
+        }
+      )
     }),
   )
 

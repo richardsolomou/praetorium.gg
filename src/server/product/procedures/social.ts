@@ -6,7 +6,7 @@ import {
   withinBattleFreeze,
 } from '../../../shared/frozenCombatBudget'
 import { z } from 'zod'
-import { pointsBudgetError, customPointsBudget, applyEntry, validate } from '../../../core/battle'
+import { pointsBudgetError, customPointsBudget, applyEntry, validate, type Command } from '../../../core/battle'
 import { ROSTER_SOURCES, ROSTER_VISIBILITIES } from '../../../core/savedRoster'
 import { migrateStoredRoster } from '../../../core/savedRosterMigrations'
 import { scoringMoment } from '../../../core/scoringDraft'
@@ -65,43 +65,96 @@ export const deleteBattleForOperator = procedure({ battleId: t.string() }, async
   return true
 })
 
-/** What a battle's freeze cache holds of frozen armies, serialized as the log's are counted, less the row keyed `except`. */
+/** What a battle's freeze cache holds of stored frozen armies, serialized as the log's are counted, less the row keyed `except`. */
 async function cachedFrozenBytes(ctx: Context, battleId: string, except?: string) {
   const encoder = new TextEncoder()
   let total = 0
   for (const row of await ctx.db.battleCombatFreezes.battleId.filter(battleId))
-    if (row.key !== except) total += encoder.encode(row.body).length
+    if (row.key !== except && row.status === 'stored' && row.body) total += encoder.encode(row.body).length
   return total
 }
 
 /**
- * Stores what the simulator reads of an army its fielding command holds no freeze of (`battle_combat_freezes`), for the
- * server's background freeze alone (`combatFreezeQueue`). It writes only while the command at `rosterSeq` still fields a
- * built list with no freeze of its own, which always wins over this cache, and only within an army's budget and the
- * battle's, counting what the log and the cache already hold.
+ * Marks a fielding command the append stored without a freeze for the background freeze (`battle_combat_freezes`, as
+ * `pending`), in the transaction that appends it, so the sweep finds it by its status alone. True when it marked one.
+ */
+export async function markFreezePending(ctx: Context, battleId: string, seq: number, command: Command) {
+  if (command.kind !== 'attach-roster' || !command.roster.built || command.roster.frozenCombat) return false
+  await ctx.db.battleCombatFreezes.insert({ key: JSON.stringify([battleId, seq]), battleId, rosterSeq: seq, status: 'pending' })
+  return true
+}
+
+/**
+ * Stores what the simulator reads of an army its fielding command holds no freeze of, for the server's background freeze
+ * alone (`combatFreezeQueue`). It writes only to a `pending` row, so a command's own freeze, which never takes one, always
+ * wins, and only within an army's budget and the battle's, counting what the log and the cache already hold; past either,
+ * the row is refused for good.
  */
 export const storeCombatFreeze = procedure({ battleId: t.string(), rosterSeq: t.u32(), body: t.string() }, async (tx, input) => {
   if (input.body.length > 1_000_000) throw new SenderError('Frozen army is too large')
   const frozen = decodePayload(frozenCombatSchema, input.body, 'Invalid frozen army')
   const key = JSON.stringify([input.battleId, input.rosterSeq])
-  const stored = await tx.db.commands.key.find(key)
-  const command = stored ? commandSchema.safeParse(JSON.parse(stored.body)) : null
-  if (!command?.success || command.data.kind !== 'attach-roster' || !command.data.roster.built || command.data.roster.frozenCombat)
-    return 'skipped'
+  const row = await tx.db.battleCombatFreezes.key.find(key)
+  if (row?.status !== 'pending') return 'skipped'
   const bytes = frozenCombatBytes(frozen)
   const { log } = await battleState(tx, input.battleId)
   const held = loggedFrozenBytes(log) + (await cachedFrozenBytes(tx, input.battleId, key))
-  if (bytes > FROZEN_ARMY_BYTES || held + bytes > FROZEN_BATTLE_BYTES) return 'over-budget'
-  const row = { key, battleId: input.battleId, rosterSeq: input.rosterSeq, body: JSON.stringify(frozen) }
-  if (await tx.db.battleCombatFreezes.key.find(key)) await tx.db.battleCombatFreezes.key.update(row)
-  else await tx.db.battleCombatFreezes.insert(row)
+  if (bytes > FROZEN_ARMY_BYTES || held + bytes > FROZEN_BATTLE_BYTES) {
+    await tx.db.battleCombatFreezes.key.update({ ...row, status: 'refused' })
+    return 'over-budget'
+  }
+  await tx.db.battleCombatFreezes.key.update({ ...row, status: 'stored', body: JSON.stringify(frozen) })
   return 'stored'
 })
 
-/** The freeze cache's copy of an army its fielding command holds no freeze of (`storeCombatFreeze`), serialized, or null. */
+/** Refuses a `pending` freeze for good, for a list the background freeze can't freeze (`freezeFieldedLater`). */
+export const refuseCombatFreeze = procedure({ battleId: t.string(), rosterSeq: t.u32() }, async (tx, { battleId, rosterSeq }) => {
+  const row = await tx.db.battleCombatFreezes.key.find(JSON.stringify([battleId, rosterSeq]))
+  if (row?.status === 'pending') await tx.db.battleCombatFreezes.key.update({ ...row, status: 'refused' })
+})
+
+/** The freeze cache's row for an army, its status and, once stored, its freeze serialized; null for an army with none. */
 export const combatFreeze = readProcedure({ battleId: t.string(), rosterSeq: t.u32() }, async (tx, { battleId, rosterSeq }) => {
   const row = await tx.db.battleCombatFreezes.key.find(JSON.stringify([battleId, rosterSeq]))
-  return row?.body ?? null
+  return row ? { status: row.status, body: row.status === 'stored' ? (row.body ?? null) : null } : null
+})
+
+/**
+ * The `pending` freezes after the key `after` in key order, at most `limit` of them, or one battle's: the sweep's next page,
+ * found through the status index, so a refused or stored row is never read again.
+ */
+export const pendingCombatFreezes = readProcedure(
+  { after: t.string(), limit: t.u32(), battleId: t.string() },
+  async (tx, { after, limit, battleId }) =>
+    (await tx.db.battleCombatFreezes.status.filter('pending'))
+      .filter((row) => (battleId ? row.battleId === battleId : row.key > after))
+      .sort((left, right) => (left.key < right.key ? -1 : left.key > right.key ? 1 : 0))
+      .slice(0, Math.min(limit, 500))
+      .map(({ key, battleId: battle, rosterSeq }) => ({ key, battleId: battle, rosterSeq })),
+)
+
+/**
+ * Refuses for good, newest first, a battle's stored freezes past the battle's budget with what its log holds: a server
+ * that predates the cache can append freezes to the log without counting the cache's. Runs at start-up.
+ */
+export const reconcileCombatFreezes = procedure({}, async (tx) => {
+  let refused = 0
+  const battles = new Set((await tx.db.battleCombatFreezes.status.filter('stored')).map((row) => row.battleId))
+  const encoder = new TextEncoder()
+  for (const battleId of battles) {
+    const { log } = await battleState(tx, battleId)
+    let held = loggedFrozenBytes(log) + (await cachedFrozenBytes(tx, battleId))
+    const stored = (await tx.db.battleCombatFreezes.battleId.filter(battleId))
+      .filter((row) => row.status === 'stored')
+      .sort((left, right) => right.rosterSeq - left.rosterSeq)
+    for (const row of stored) {
+      if (held <= FROZEN_BATTLE_BYTES) break
+      held -= encoder.encode(row.body ?? '').length
+      await tx.db.battleCombatFreezes.key.update({ ...row, status: 'refused', body: undefined })
+      refused++
+    }
+  }
+  return refused
 })
 
 export const submitBattle = procedure(
@@ -162,6 +215,8 @@ export const submitBattle = procedure(
       at,
       body: JSON.stringify({ ...appended, ...(sync ? { $sync: sync } : {}) }),
     })
+    // A fielded list stored without a freeze, refused at fielding or past the battle's budget, freezes off the click.
+    const freezePending = await markFreezePending(tx, input.battleId, seq, appended)
     signalBattle(tx, input.battleId, 'log', seq)
     for (const seat of seats) await touchProduct(tx, seat.id, 'battles')
     await touchBattle(tx, input.battleId)
@@ -187,6 +242,7 @@ export const submitBattle = procedure(
     return {
       result: { outcome: 'appended', seq },
       ...(listed ? { listed: true } : {}),
+      ...(freezePending ? { freezePending: true } : {}),
       ...(sync?.reportApplied ? { applied: true } : {}),
       log: [
         ...log,

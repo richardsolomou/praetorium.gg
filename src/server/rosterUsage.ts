@@ -14,7 +14,8 @@ import { BACKGROUND_FREEZE, FreezeRefused, frozenCombatIn, frozenCombatInTurns, 
 import type { FrozenCombat } from '../core/commands'
 import type { LoadedRules } from '../shared/rules'
 import { withVsDataSaves } from '../shared/vsDataSaves'
-import { servedVsDataUnits } from './servedVsData'
+import { servedVsDataUnits, vsDataUnitsOf } from './servedVsData'
+import type { VsDataSummaries } from './vsDataSummaries'
 import { calculateRosterPrice, savedRosterPriceInput } from '../shared/pricing'
 
 import { rosterProblems } from '../core/rosterLegality'
@@ -80,19 +81,20 @@ export async function withFrozenCombat<T extends Roster>(snapshot: T, catalogue:
 
 /**
  * What the simulator reads of a built list's units, frozen as fielding freezes it (`frozenCombatIn`, within its limits) or
- * off the click (`frozenCombatInTurns`, without its unit cap, giving way to other work between steps); null for a list it
- * can't freeze whole, which is logged.
+ * off the click (`frozenCombatInTurns`, without its unit cap, giving way to other work between steps), with the VS Data
+ * `summaries` the catalogue is served with; null for a list it can't freeze whole, which is logged.
  */
 async function frozenCombatOf(
   built: NonNullable<Roster['built']>,
   catalogue: LoadedCatalogue,
   rules: LoadedRules | null,
   when: 'fielding' | 'background',
+  summaries?: VsDataSummaries | null,
 ): Promise<FrozenCombat | null> {
   const picks = fieldedPicks(built)
   if (!picks.length) return null
   try {
-    const units = await servedVsDataUnits(built.catalogueId)
+    const units = summaries === undefined ? await servedVsDataUnits(built.catalogueId) : vsDataUnitsOf(summaries, built.catalogueId)
     const roster = currentRosterIds({ catalogueId: built.catalogueId, detachmentIds: built.detachmentIds ?? [], picks })
     const list = { catalogueId: roster.catalogueId, detachmentIds: [...roster.detachmentIds], picks: roster.picks ?? [] }
     const decorate = (combatant: FrozenCombatant) => withVsDataSaves(combatant, units)
@@ -111,27 +113,42 @@ async function frozenCombatOf(
 }
 
 /**
- * Freezes, off the player's click, the armies a battle fielded without a freeze (the one at `rosterSeq`, or every one), into
- * the battle's freeze cache the simulator's battle read joins (`storeCombatFreeze`), skipping one the cache already holds.
- * It reads only the catalogue a list was fielded on, so it never freezes a later one: once the served catalogue has moved
- * past the list's revision, the army keeps reading the catalogue, as before, and the skip is logged.
+ * Freezes, off the player's click, the armies a battle fielded without a freeze and marked `pending` in its freeze cache (the
+ * one at `rosterSeq`, or every one), into the cache the simulator's battle read joins (`storeCombatFreeze`).
+ *
+ * It reads the catalogue, the rules and VS Data from one catalogue generation, and stores nothing once a refresh has
+ * replaced it, leaving the army pending for the sweep. It freezes only on the catalogue a list was fielded on: once the
+ * served one has moved past the list's revision, or the list can't be frozen whole, the army is refused for good and keeps
+ * reading the catalogue, as before.
  */
 export async function freezeFieldedLater(battleId: string, rosterSeq?: number) {
-  const instance = app()
-  const [history] = await instance.repository.battlesByIds([battleId])
-  for (const { seq, command } of history?.log ?? []) {
-    if (rosterSeq !== undefined && seq !== rosterSeq) continue
-    if (command.kind !== 'attach-roster' || !command.roster.built || command.roster.frozenCombat) continue
-    if (await instance.repository.combatFreeze(battleId, seq)) continue
-    const built = command.roster.built
-    const catalogue = await instance.catalogueFor(built.catalogueId)
-    if (catalogue?.index.revision !== built.revision) {
-      console.error({ event: 'combat_freeze_skipped', catalogueId: built.catalogueId, error: 'the catalogue moved past the fielded list' })
+  const { catalogueGeneration, catalogueFor, rulesFor, vsDataSummaries, repository } = app()
+  const pending = (await repository.pendingCombatFreezes({ battleId })).filter(
+    (row) => rosterSeq === undefined || row.rosterSeq === rosterSeq,
+  )
+  if (!pending.length) return
+  const [history] = await repository.battlesByIds([battleId])
+  const commands = new Map((history?.log ?? []).map(({ seq, command }) => [seq, command]))
+  for (const { rosterSeq: seq } of pending) {
+    const command = commands.get(seq)
+    const built = command?.kind === 'attach-roster' && !command.roster.frozenCombat ? command.roster.built : undefined
+    const catalogue = built && (await catalogueFor(built.catalogueId))
+    if (!built || catalogue?.index.revision !== built.revision) {
+      console.error({ event: 'combat_freeze_skipped', catalogueId: built?.catalogueId, error: 'the catalogue moved past the fielded list' })
+      await repository.refuseCombatFreeze(battleId, seq)
       continue
     }
-    const frozen = await frozenCombatOf(built, catalogue, await instance.rulesFor(built.catalogueId), 'background')
-    if (!frozen) continue
-    const stored = await instance.repository.storeCombatFreeze(battleId, seq, frozen)
+    const [rules, summaries] = await Promise.all([rulesFor(built.catalogueId), vsDataSummaries()])
+    const frozen = await frozenCombatOf(built, catalogue, rules, 'background', summaries)
+    if (app().catalogueGeneration !== catalogueGeneration) {
+      console.error({ event: 'combat_freeze_skipped', catalogueId: built.catalogueId, error: 'the catalogue refreshed mid-freeze' })
+      return
+    }
+    if (!frozen) {
+      await repository.refuseCombatFreeze(battleId, seq)
+      continue
+    }
+    const stored = await repository.storeCombatFreeze(battleId, seq, frozen)
     if (stored !== 'stored')
       console.error({ event: 'combat_freeze_refused', catalogueId: built.catalogueId, when: 'background', error: stored })
   }

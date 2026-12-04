@@ -12,15 +12,28 @@ export const recentMatchupsQuery = () =>
 
 /**
  * The combatant reads a device answered for a battle's army while the server could not, by query: the server answers it
- * as the battle froze it, so such an answer goes stale at once and is read again once the device reconnects.
+ * as the battle froze it, so such an answer goes stale at once and is read again once the device reconnects. A server
+ * answer from the live catalogue while the battle's freeze of the army is still to come is `provisional`: it goes stale at
+ * once too, and is read again every half minute until the freeze lands.
  */
 const battleFallbacks = new Set<string>()
+const provisionalReads = new Set<string>()
+const isProvisional = (answer: unknown) =>
+  (Array.isArray(answer) ? answer : [answer]).some(
+    (combatant) => typeof combatant === 'object' && combatant !== null && 'provisional' in combatant && combatant.provisional === true,
+  )
 const settled = <T>(queryKey: QueryKey, { answer, fallback }: { answer: T; fallback: boolean }) => {
-  if (fallback) battleFallbacks.add(hashKey(queryKey))
-  else battleFallbacks.delete(hashKey(queryKey))
+  const hash = hashKey(queryKey)
+  if (fallback) battleFallbacks.add(hash)
+  else battleFallbacks.delete(hash)
+  if (!fallback && isProvisional(answer)) provisionalReads.add(hash)
+  else provisionalReads.delete(hash)
   return answer
 }
-const combatantStaleTime = (query: { queryHash: string }) => (battleFallbacks.has(query.queryHash) ? 0 : Infinity)
+const combatantStaleTime = (query: { queryHash: string }) =>
+  battleFallbacks.has(query.queryHash) || provisionalReads.has(query.queryHash) ? 0 : Infinity
+const PROVISIONAL_REFETCH_MS = 30_000
+const combatantRefetchInterval = (query: { queryHash: string }) => (provisionalReads.has(query.queryHash) ? PROVISIONAL_REFETCH_MS : false)
 
 export const combatantDatasheetQuery = (
   catalogueId: string,
@@ -53,6 +66,7 @@ export const combatantDatasheetQuery = (
       ),
     enabled: Boolean(catalogueId && entryId),
     staleTime: combatantStaleTime,
+    refetchInterval: combatantRefetchInterval,
     // The app's queries run whatever the connection (`networkMode: 'always'`), which leaves this off unless it is set.
     refetchOnReconnect: true,
   })
@@ -64,6 +78,7 @@ export const combatantDatasheetsQuery = (data: Parameters<typeof combatantDatash
     queryFn: async ({ signal, queryKey }) => settled(queryKey, await combatantDatasheetsRead({ signal, data })),
     enabled: data.pickIndices.length > 0,
     staleTime: combatantStaleTime,
+    refetchInterval: combatantRefetchInterval,
     refetchOnReconnect: true,
   })
 

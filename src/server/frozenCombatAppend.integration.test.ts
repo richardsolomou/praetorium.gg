@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto'
+import { sql } from 'drizzle-orm'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { freshDatabase } from '../db/testDatabase'
 import { ProductOperator } from './productOperator'
@@ -71,17 +72,28 @@ describe.skipIf(!process.env.DATABASE_URL)('frozen armies a battle log holds', (
     }
     const frozenOf = (kb: number) => ({ table: ['x'.repeat(kb * 1024)], units: {} })
 
-    it('stores a freeze only for a list fielded without one, which a list’s own freeze never gives way to', async () => {
+    it('marks pending, then stores, a freeze only for a list fielded without one, which a list’s own freeze never gives way to', async () => {
       const { operator, battleId, creatorId, opponentId } = await battle()
-      await operator.submit({ battleId, userId: creatorId, expectedSeq: 0, command: unfrozen('Bare'), now: Date.now() })
-      await operator.submit({ battleId, userId: opponentId, expectedSeq: 1, command: fielded('Frozen', 10), now: Date.now() })
+      const bare = await operator.submit({ battleId, userId: creatorId, expectedSeq: 0, command: unfrozen('Bare'), now: Date.now() })
+      const own = await operator.submit({ battleId, userId: opponentId, expectedSeq: 1, command: fielded('Frozen', 10), now: Date.now() })
+      const marked = [bare.freezePending ?? false, own.freezePending ?? false, (await operator.combatFreeze(battleId, 1))?.status]
       expect({
+        marked,
         bare: await operator.storeCombatFreeze(battleId, 1, frozenOf(10)),
+        again: await operator.storeCombatFreeze(battleId, 1, frozenOf(10)),
         frozen: await operator.storeCombatFreeze(battleId, 2, frozenOf(10)),
         none: await operator.storeCombatFreeze(battleId, 3, frozenOf(10)),
-        cached: Boolean(await operator.combatFreeze(battleId, 1)),
+        cached: (await operator.combatFreeze(battleId, 1))?.status,
         ownKept: await operator.combatFreeze(battleId, 2),
-      }).toEqual({ bare: 'stored', frozen: 'skipped', none: 'skipped', cached: true, ownKept: null })
+      }).toEqual({
+        marked: [true, false, 'pending'],
+        bare: 'stored',
+        again: 'skipped',
+        frozen: 'skipped',
+        none: 'skipped',
+        cached: 'stored',
+        ownKept: null,
+      })
     })
 
     it('weighs a cached freeze with the log’s, both ways, within the battle’s budget', async () => {
@@ -94,12 +106,43 @@ describe.skipIf(!process.env.DATABASE_URL)('frozen armies a battle log holds', (
       expect(await frozenKept(operator, battleId)).toEqual([true, false, false])
     })
 
-    it('drops a battle’s cached freezes with the battle', async () => {
-      const { operator, battleId, creatorId } = await battle()
-      await operator.submit({ battleId, userId: creatorId, expectedSeq: 0, command: unfrozen('Bare'), now: Date.now() })
-      await operator.storeCombatFreeze(battleId, 1, frozenOf(10))
-      await operator.deleteBattleForOperator(battleId)
-      expect(await operator.combatFreeze(battleId, 1)).toBeNull()
+    it('drops a cached freeze with its battle and with its command, whatever deletes them', async () => {
+      const cached = async () => {
+        const fieldedBattle = await battle()
+        const { operator, battleId, creatorId } = fieldedBattle
+        await operator.submit({ battleId, userId: creatorId, expectedSeq: 0, command: unfrozen('Bare'), now: Date.now() })
+        expect(await operator.storeCombatFreeze(battleId, 1, frozenOf(10))).toBe('stored')
+        return fieldedBattle
+      }
+      const [byOperator, byBattle, byCommand] = [await cached(), await cached(), await cached()]
+      await byOperator.operator.deleteBattleForOperator(byOperator.battleId)
+      // As the database's own foreign keys hold it, whichever path deletes the rows: an account's deletion takes its
+      // commands, and a battle's every row of it.
+      await fresh.database.execute(sql`DELETE FROM battles WHERE id = ${byBattle.battleId}`)
+      await fresh.database.execute(sql`DELETE FROM commands WHERE battle_id = ${byCommand.battleId}`)
+      expect(
+        await Promise.all([byOperator, byBattle, byCommand].map(({ operator, battleId }) => operator.combatFreeze(battleId, 1))),
+      ).toEqual([null, null, null])
+    })
+
+    it('refuses at start-up, newest first, the cached freezes a battle’s budget no longer holds', async () => {
+      const { operator, battleId, creatorId, opponentId } = await battle()
+      await operator.submit({ battleId, userId: creatorId, expectedSeq: 0, command: unfrozen('First'), now: Date.now() })
+      await operator.submit({ battleId, userId: opponentId, expectedSeq: 1, command: unfrozen('Second'), now: Date.now() })
+      expect([
+        await operator.storeCombatFreeze(battleId, 1, frozenOf(300)),
+        await operator.storeCombatFreeze(battleId, 2, frozenOf(300)),
+      ]).toEqual(['stored', 'stored'])
+      // A freeze a server that predates the cache appended to the log, counting only the log's 300 KB beside its own.
+      const command = fielded('Replacement', 300)
+      await fresh.database.execute(
+        sql`INSERT INTO commands (key, battle_id, seq, user_id, at, body) VALUES (${JSON.stringify([battleId, 3])}, ${battleId}, 3, ${creatorId}, ${Date.now()}, ${JSON.stringify(command)})`,
+      )
+      expect(await operator.reconcileCombatFreezes()).toBe(1)
+      expect([(await operator.combatFreeze(battleId, 1))?.status, (await operator.combatFreeze(battleId, 2))?.status]).toEqual([
+        'stored',
+        'refused',
+      ])
     })
   })
 })

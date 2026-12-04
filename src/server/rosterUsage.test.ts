@@ -3,7 +3,10 @@ import { sealedEventRosterFixture } from './sealedEventRoster.fixtures'
 import { app } from './app'
 import { ability, bookOf, points } from './catalogue.fixtures'
 import { rosterUseError, rosterUseProblem } from '../core/rosterLegality'
-import { rosterForUse, fieldedSealedList } from './rosterUsage'
+import { rosterForUse, fieldedSealedList, freezeFieldedLater } from './rosterUsage'
+import { builtRoster } from '../core/battle.fixtures'
+import type { Command } from '../core/battle'
+import { preferenceBook } from './combatPreferences.fixtures'
 import { vsRosterData } from '../shared/vsDataLegality'
 
 vi.mock('./app', () => ({ app: vi.fn() }))
@@ -713,5 +716,56 @@ describe('the wounds a battle freezes for a VS pick', () => {
   it('freezes a unit holding wargear of its own at the wounds every model shares', async () => {
     const units = await fielding([{ entryId: 'teams', vs: { models: { 'host.teams.sergeant': 1, 'host.teams.trooper': 2 }, options: {} } }])
     expect(units[0]?.wounds).toBe(2)
+  })
+})
+
+describe('the background freeze of a list fielded without one', () => {
+  it('refuses for good a list it can’t freeze on its fielded catalogue, and stores nothing once a refresh lands mid-freeze', async () => {
+    const book = preferenceBook(true)
+    const fielded = (seq: number, revision: string, picks: { entryId: string }[]) => {
+      const command = builtRoster(`Army ${seq}`, ['Squad']) as Extract<Command, { kind: 'attach-roster' }>
+      const built = { ...command.roster.built!, revision, detachmentIds: [], picks, printedDefaults: true }
+      return { seq, by: 'player', at: 0, command: { ...command, roster: { ...command.roster, built } } }
+    }
+    const log = [
+      fielded(1, book.index.revision, [{ entryId: 'squad' }]),
+      // Fielded on a catalogue the served one has moved past.
+      fielded(2, 'older', [{ entryId: 'squad' }]),
+      // A list the catalogue can't project whole.
+      fielded(3, book.index.revision, [{ entryId: 'missing' }]),
+    ]
+    const repository = {
+      pendingCombatFreezes: vi.fn(async () =>
+        [2, 3, 1].map((seq) => ({ key: JSON.stringify(['battle', seq]), battleId: 'battle', rosterSeq: seq })),
+      ),
+      // What an earlier worker read to skip a list the cache held, which never holds one here.
+      combatFreeze: async () => null,
+      battlesByIds: async () => [{ log }],
+      storeCombatFreeze: vi.fn(async () => 'stored'),
+      refuseCombatFreeze: vi.fn(async () => {}),
+    }
+    let rulesReads = 0
+    const current = {
+      catalogueGeneration: {},
+      catalogueFor: async () => book,
+      // A catalogue refresh replaces the instance's reads while the second list's rules load.
+      rulesFor: async () => {
+        if (++rulesReads === 2)
+          vi.mocked(app).mockReturnValue({ ...current, catalogueGeneration: {}, vsDataSummaries: async () => null } as never)
+        return null
+      },
+      vsDataSummaries: async () => null,
+      repository,
+    }
+    vi.mocked(app).mockReturnValue(current as never)
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    await freezeFieldedLater('battle')
+    expect({ refused: repository.refuseCombatFreeze.mock.calls, stored: repository.storeCombatFreeze.mock.calls }).toEqual({
+      refused: [
+        ['battle', 2],
+        ['battle', 3],
+      ],
+      stored: [],
+    })
   })
 })

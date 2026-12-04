@@ -37,6 +37,8 @@ const submission = z.object({
   applied: z.boolean().optional(),
   /** Set when the command listed a draft for the first time: every place filled and every army chosen. */
   listed: z.literal(true).optional(),
+  /** Set when the append stored a fielded list without a freeze, which then freezes off the click. */
+  freezePending: z.literal(true).optional(),
   result: z.discriminatedUnion('outcome', [
     z.object({ outcome: z.literal('stale'), seq: z.number().int() }),
     z.object({ outcome: z.literal('refused'), reason: z.string() }),
@@ -137,15 +139,33 @@ export function withBattles<B extends ProductBase>(Base: B) {
       return this.read('store_combat_freeze', [battleId, rosterSeq, JSON.stringify(frozen)], z.enum(['stored', 'skipped', 'over-budget']))
     }
 
-    /** Battles still being played holding a fielded list with no freeze, of its own or cached; see `unfrozen_fieldings`. */
-    async unfrozenFieldings() {
-      return this.read('unfrozen_fieldings', [], z.array(z.string()))
+    /** Refuses a pending freeze for good; see `refuse_combat_freeze`. */
+    async refuseCombatFreeze(battleId: string, rosterSeq: number) {
+      await this.call('refuse_combat_freeze', [battleId, rosterSeq])
     }
 
-    /** The freeze cache's copy of the army fielded at `rosterSeq`, or null. */
+    /** The freeze cache's row for the army fielded at `rosterSeq`: its status and, once stored, its freeze; or null. */
     async combatFreeze(battleId: string, rosterSeq: number) {
-      const body = await this.read('combat_freeze', [battleId, rosterSeq], z.string().nullable())
-      return body === null ? null : frozenCombatSchema.parse(JSON.parse(body))
+      const row = await this.read(
+        'combat_freeze',
+        [battleId, rosterSeq],
+        z.object({ status: z.enum(['pending', 'stored', 'refused']), body: z.string().nullable() }).nullable(),
+      )
+      return row && { status: row.status, frozen: row.body === null ? null : frozenCombatSchema.parse(JSON.parse(row.body)) }
+    }
+
+    /** The pending freezes after the key `after`, or one battle's; see `pending_combat_freezes`. */
+    async pendingCombatFreezes(page: { after?: string; limit?: number; battleId?: string }) {
+      return this.read(
+        'pending_combat_freezes',
+        [page.after ?? '', page.limit ?? 200, page.battleId ?? ''],
+        z.array(z.object({ key: z.string(), battleId: z.string(), rosterSeq: z.number().int() })),
+      )
+    }
+
+    /** Refuses the stored freezes past a battle's budget; see `reconcile_combat_freezes`. */
+    async reconcileCombatFreezes() {
+      return this.read('reconcile_combat_freezes', [], z.number().int().nonnegative())
     }
 
     async scoringDrafts(battleId: string) {
@@ -251,13 +271,13 @@ export function withBattles<B extends ProductBase>(Base: B) {
       },
       validateState?: (state: ReturnType<typeof reduceBattle>) => Refusal | null,
       resolveCommand: (state: ReturnType<typeof reduceBattle>, command: Command) => Command = (_, command) => command,
-    ): Promise<{ result: SubmitResult; log: LoggedCommand[]; applied?: boolean; listed?: true }> {
+    ): Promise<{ result: SubmitResult; log: LoggedCommand[]; applied?: boolean; listed?: true; freezePending?: true }> {
       const snapshot = input.snapshot ?? (await this.battleForOperator(input.battleId))
       const fold = (log: LoggedCommand[]) => reduceBattle(...battleFoldArgs(snapshot.seats, log))
       const state = fold(snapshot.log)
       const command = state.seq === input.expectedSeq ? commandSchema.parse(resolveCommand(state, input.command)) : input.command
       const externalRefusal = state.seq === input.expectedSeq ? (validateState?.(state) ?? null) : null
-      const { result, log, applied, listed } = await this.read(
+      const { result, log, applied, listed, freezePending } = await this.read(
         'submit_battle',
         [
           input.battleId,
@@ -274,7 +294,11 @@ export function withBattles<B extends ProductBase>(Base: B) {
         ],
         submission,
       )
-      const application = { ...(applied === undefined ? {} : { applied }), ...(listed ? { listed } : {}) }
+      const application = {
+        ...(applied === undefined ? {} : { applied }),
+        ...(listed ? { listed } : {}),
+        ...(freezePending ? { freezePending } : {}),
+      }
       if (result.outcome !== 'refused') return { result, log, ...application }
       // The product database answers with a message only, so the code is read from the
       // same rules over the log it refused against, before the resolver touched any state.
