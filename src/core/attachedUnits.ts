@@ -100,6 +100,17 @@ export function attachedUnit(units: readonly { attachedTo?: number }[], position
   return attachedUnits(byPosition(units), position).flatMap(({ key }) => (key === position ? [] : [key]))
 }
 
+/**
+ * A battle's picks as its simulator fields them: an attachment holds only while both units stand, so a member that falls
+ * or leaves the battlefield is cut from its unit at both ends, and those left with it stand alone.
+ */
+export function standingAttachments<T extends { attachedTo?: number }>(picks: readonly T[], stands: (index: number) => boolean): T[] {
+  return picks.map((pick, index) => ({
+    ...pick,
+    attachedTo: stands(index) && pick.attachedTo !== undefined && stands(pick.attachedTo) ? pick.attachedTo : undefined,
+  }))
+}
+
 /** The position of the bodyguard unit a list entry is part of, following a Loyal Protector through its Command Squad. */
 export function attachmentHost(units: readonly { attachedTo?: number }[], position: number): number {
   const positioned = byPosition(units)

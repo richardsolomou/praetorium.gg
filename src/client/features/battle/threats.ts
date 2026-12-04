@@ -1,4 +1,4 @@
-import { attachedUnitList, attachedUnitName } from '../../../core/attachedUnits'
+import { attachedUnitList, attachedUnitName, standingAttachments } from '../../../core/attachedUnits'
 import type { UnitFormation, UnitState } from '../../../core/battle'
 import { activeCombatRules, type CombatRule, combatRuleProfiles } from '../../../core/combatRules'
 import type { Datasheet } from '../../../core/datasheet'
@@ -54,10 +54,7 @@ export function survivingUnits(units: readonly UnitState[], picks: readonly Rost
     rows,
     request: {
       // As the simulator fields a battle army: an attachment holds only while both halves stand.
-      picks: picks.map((pick, index) => ({
-        ...pick,
-        attachedTo: active[index] && pick.attachedTo !== undefined && active[pick.attachedTo] ? pick.attachedTo : undefined,
-      })),
+      picks: standingAttachments(picks, (index) => Boolean(active[index])),
       pickIndices: rows.flatMap((row) => (row.pickIndex === null ? [] : [row.pickIndex])),
       inactivePicks: active.flatMap((stands, index) => (stands ? [] : [index])),
     },

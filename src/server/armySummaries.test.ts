@@ -1,5 +1,5 @@
-import { beforeEach, expect, it, vi } from 'vitest'
-import { armySummariesFor, playedSummariesFor } from './armySummaries'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { armySummariesFor, earlierArmySummariesJob, playedSummariesFor } from './armySummaries'
 import { pricingFingerprint } from './pricingFingerprint'
 import { rosterAssessment } from './rosterStatus'
 
@@ -8,7 +8,11 @@ const reads = vi.hoisted(() => ({
   loadsOnDemand: vi.fn(),
   pricesRevision: vi.fn(),
   repository: { armySummaries: vi.fn(), storeArmySummaries: vi.fn() },
-  service: { battleFeedService: { playedArmyPicks: vi.fn() } },
+  battleFactionsFor: vi.fn(),
+  service: {
+    rosterService: { discoverRosters: vi.fn() },
+    battleFeedService: { playedArmyPages: vi.fn(), playedArmyPicks: vi.fn() },
+  },
 }))
 const prices = vi.hoisted(() => ({ heldRosterAssessments: vi.fn(), cachedRosterAssessmentsFor: vi.fn() }))
 /** Whether fingerprints are taken as if `catalogue/edition-migrations.json` named no fold yet. */
@@ -153,4 +157,63 @@ it('prices a list whose earlier version now folds into another earlier one rathe
   fold.unknown = false
   reads.repository.armySummaries.mockResolvedValue([storedRow(FOLDED, beforeTheFold)])
   expect(await armySummariesFor([pricing(FOLDED)])).toEqual([priced])
+})
+
+describe('the job storing earlier versions’ summaries', () => {
+  const onRevision = async (revision: string) => {
+    const { factions } = await reads.factionIndexFor()
+    reads.factionIndexFor.mockResolvedValue({ revision, factions })
+  }
+
+  beforeEach(() => {
+    reads.service.rosterService.discoverRosters.mockResolvedValue({
+      rosters: [{ priceable: priceable(OLD), owner: { id: 'owner' } }],
+      nextCursor: null,
+    })
+    reads.service.battleFeedService.playedArmyPages.mockImplementation(async function* () {})
+  })
+
+  it('prices nothing on a second run while the faction index revision is unchanged', async () => {
+    reads.repository.armySummaries.mockResolvedValue([])
+    await onRevision('r1')
+    const run = earlierArmySummariesJob()
+    await run()
+    prices.cachedRosterAssessmentsFor.mockClear()
+    await run()
+    expect(pricedLists()).toBe(0)
+  })
+
+  it('stores the summaries missing once the faction index revision moves', async () => {
+    await onRevision('r1')
+    const run = earlierArmySummariesJob()
+    await run()
+    reads.repository.armySummaries.mockResolvedValue([])
+    await onRevision('r2')
+    await run()
+    expect(reads.repository.storeArmySummaries).toHaveBeenCalledWith([{ ...storedRow(OLD), ...priced }])
+  })
+
+  it('stores again once an earlier version’s prices revision moves under the same faction index', async () => {
+    await onRevision('r1')
+    const run = earlierArmySummariesJob()
+    await run()
+    reads.pricesRevision.mockReturnValue('corrected')
+    await run()
+    expect(reads.repository.storeArmySummaries).toHaveBeenCalledWith([
+      { ...storedRow(OLD, pricingFingerprint(priceable(OLD), 'corrected')), ...priced },
+    ])
+  })
+
+  it('stores on the next run a list whose write failed, though its assessment is still held', async () => {
+    reads.repository.armySummaries.mockResolvedValue([])
+    reads.repository.storeArmySummaries.mockRejectedValueOnce(new Error('write failed'))
+    await onRevision('r1')
+    const run = earlierArmySummariesJob()
+    await run().catch(() => {})
+    prices.heldRosterAssessments.mockImplementation(async (lists: Parameters<typeof rosterAssessment>[0][]) =>
+      lists.map((list) => rosterAssessment(list, { points: priced.points, detachmentError: null, errors: [], units: [] })),
+    )
+    await run()
+    expect(stores()).toBe(2)
+  })
 })

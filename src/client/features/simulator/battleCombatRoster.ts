@@ -1,3 +1,4 @@
+import { standingAttachments } from '../../../core/attachedUnits'
 import type { BattleView } from '../../../core/battleView'
 import { frozenFaction } from '../../../shared/frozenArmyRules'
 import { sealedCombatRoster } from './rosterCombat'
@@ -5,8 +6,10 @@ import type { CombatRoster } from './useCombatant'
 
 /** Once the battle is over every unit can be simulated again, the destroyed ones at full strength, for looking back at a fight. */
 export function battleCombatRoster(
-  player: Pick<BattleView['players'][number], 'roster' | 'units' | 'name'>,
+  player: Pick<BattleView['players'][number], 'roster' | 'units' | 'name'> & { id?: string; rosterSeq?: number | null },
   finished = false,
+  /** The battle, whose freeze of the attachment shown (`rosterSeq`) the simulator reads. */
+  battleToken?: string,
 ): CombatRoster | null {
   const sealed = sealedCombatRoster(player.roster)
   if (!sealed) return null
@@ -33,12 +36,14 @@ export function battleCombatRoster(
   if (pickIndex < 0) return null
   return {
     ...sealed,
-    picks: sealed.picks.map((pick, index) => ({
-      ...pick,
-      attachedTo:
-        units[index]!.available && pick.attachedTo !== undefined && units[pick.attachedTo]?.available ? pick.attachedTo : undefined,
-    })),
+    picks: standingAttachments(sealed.picks, (index) => Boolean(units[index]?.available)),
     pickIndex,
-    battle: { units, ...(player.roster?.frozenRules ? { faction: frozenFaction(player.roster.frozenRules) } : {}) },
+    battle: {
+      units,
+      ...(player.roster?.frozenRules ? { faction: frozenFaction(player.roster.frozenRules) } : {}),
+      ...(battleToken && player.id && player.rosterSeq
+        ? { army: { token: battleToken, playerId: player.id, rosterSeq: player.rosterSeq } }
+        : {}),
+    },
   }
 }
