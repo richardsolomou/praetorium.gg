@@ -13,6 +13,7 @@ import {
   takeTheTurn,
   uniqueName,
   waitForRosterSave,
+  takeWargear,
   makeWarlord,
   saveAlert,
   expectNoPageOverflow,
@@ -355,10 +356,8 @@ test('an alert set in one roster follows the player into another and fires in ba
     const roster = await seededRoster(page, { faction: 'Necrons', detachment: 'Awakened Dynasty', name })
     await addUnit(page, unit)
     await page.locator(`[data-unit="${unit}"]`).getByRole('button', { name: unit, exact: true }).click()
-    // The barge's wargear reads on the swaps card, a row per piece.
-    await waitForRosterSave(page, () =>
-      page.locator('aside[aria-label="Loadout"] li[role="button"][aria-label="Resurrection orb" i]').click(),
-    )
+    // VS Data and the catalogue capitalise the orb differently, so it is taken by either spelling.
+    await waitForRosterSave(page, () => takeWargear(page.locator('aside[aria-label="Loadout"]'), /^Resurrection orb$/i))
     return roster
   }
   await addBarge('First alerts')
