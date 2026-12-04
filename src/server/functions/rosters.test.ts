@@ -23,6 +23,9 @@ vi.mock('../app', () => ({
   app: () => ({
     factionIndexFor: mocks.factionIndexFor,
     factionFor: mocks.factionFor,
+    // No prices revision, so nothing is stored and every list is priced.
+    pricesRevision: () => null,
+    repository: { rosterPrices: async () => [] },
     service: {
       battleFeedService: { playedArmy: mocks.playedArmy },
       rosterService: {

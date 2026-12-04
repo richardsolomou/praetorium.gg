@@ -20,6 +20,8 @@ type CommunityRow = DiscoverRow & { ownerId: string; inRange: boolean }
 
 let communityHeld: { until: number; rows: Promise<CommunityRow[] | null> } | null = null
 let communityRead: CommunityRow[] | null = null
+/** When the read in `communityRead` started, so a slower read never replaces a newer one. */
+let communityReadAt = 0
 
 const named = (faction: Faction | undefined, detachmentIds: readonly string[]) => [
   faction?.displayName,
@@ -80,7 +82,9 @@ function communityRows(indexed: ReadonlyMap<string, Faction>, reading: SummaryRe
     communityHeld = { until: now + COMMUNITY_HOLD_MS, rows }
     rows.then(
       (read) => {
+        if (now < communityReadAt) return
         communityRead = read
+        communityReadAt = now
       },
       (error: unknown) => {
         if (communityHeld?.rows === rows) communityHeld = null

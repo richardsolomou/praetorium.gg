@@ -5,6 +5,8 @@ import { freshDatabase } from '../db/testDatabase'
 import { ProductOperator } from './productOperator'
 import { callProduct } from './product/dispatch'
 import { LOCKED_ROSTER_MESSAGE } from '../core/rosterLock'
+import { eq } from 'drizzle-orm'
+import { rosterPrices } from '../db/schema'
 
 describe.skipIf(!process.env.DATABASE_URL)('roster store', () => {
   let fresh: Awaited<ReturnType<typeof freshDatabase>>
@@ -174,21 +176,17 @@ describe.skipIf(!process.env.DATABASE_URL)('roster store', () => {
     expect(await discovered()).toEqual([])
   })
 
-  it('leaves a public list out of the points range only by a stored price at its version under its catalogue revision', async () => {
+  /** One player's lists on a catalogue of their own, saved at `now`, and the stored prices to write for them. */
+  const pricedLists = () => {
     const store = new ProductOperator(fresh.database)
     const userId = randomUUID()
     const catalogueId = `catalogue-${randomUUID()}`
     const now = Date.now()
-    const save = async (
-      name: string,
-      at = now,
-      rest: { limit?: number; pointsBudget?: number; visibility?: 'public' | 'private' } = {},
-    ) => {
-      const id = rest.visibility === 'private' ? `${name}-${randomUUID()}` : name
+    const save = async (id: string, at = now, rest: { limit?: number; pointsBudget?: number; visibility?: 'public' | 'private' } = {}) => {
       await store.saveRoster({
         id,
         userId,
-        name,
+        name: id,
         catalogueId,
         detachmentId: null,
         disposition: null,
@@ -211,10 +209,16 @@ describe.skipIf(!process.env.DATABASE_URL)('roster store', () => {
       userId,
       updatedAt: now,
       catalogueId,
+      input: 'priced',
       revision,
       points,
       problem: null,
     })
+    return { store, userId, catalogueId, now, save, price }
+  }
+
+  it('leaves a public list out of the points range only by a stored price at its version under its catalogue revision', async () => {
+    const { store, catalogueId, now, save, price } = pricedLists()
     const suffix = randomUUID()
     const named = (name: string) => `${name}-${suffix}`
     for (const name of ['short', 'floor', 'ceiling', 'over', 'unpriceable', 'budget', 'stale', 'unpriced', 'resaved'].map(named))
@@ -249,19 +253,36 @@ describe.skipIf(!process.env.DATABASE_URL)('roster store', () => {
     expect(await discovered({ [catalogueId]: 'current' })).toEqual(['ceiling', 'floor', 'resaved', 'stale', 'unpriced'].map(named).sort())
     expect(await discovered({})).toHaveLength(9)
     expect(await discovered()).toHaveLength(9)
+  })
 
-    // A price is read only at its roster's version, and of a private roster only by its owner; nobody else's write sticks.
-    const hidden = await save('hidden', now, { visibility: 'private' })
-    await store.storeRosterPrices([price(hidden, 1_000), { ...price(named('unpriced'), 1_000), userId: randomUUID() }])
+  it("reads a stored price only at its roster's version, and a private roster's only for its owner", async () => {
+    const { store, userId, now, save, price } = pricedLists()
+    const [open, hidden, resaved] = await Promise.all([
+      save(randomUUID()),
+      save(randomUUID(), now, { visibility: 'private' }),
+      save(randomUUID()),
+    ])
+    await store.storeRosterPrices([price(open, 1_000), price(hidden, 1_000), price(resaved, 1_000)])
+    await save(resaved, now + 1)
     const read = async (viewerId: string | null) =>
-      (await store.rosterPrices({ ids: [hidden, named('floor'), named('resaved'), named('unpriced')], viewerId }))
-        .map((row) => row.rosterId)
-        .sort()
-    expect(await read(null)).toEqual([named('floor')])
-    expect(await read(userId)).toEqual([hidden, named('floor')].sort())
-    await store.deleteRoster(hidden, userId)
-    await store.storeRosterPrices([price(hidden, 1_000)])
-    expect(await read(userId)).toEqual([named('floor')])
+      (await store.rosterPrices({ ids: [open, hidden, resaved], viewerId })).map((row) => row.rosterId).sort()
+    expect(await read(null)).toEqual([open])
+    expect(await read(randomUUID())).toEqual([open])
+    expect(await read(userId)).toEqual([open, hidden].sort())
+  })
+
+  it("stores no price for another player's roster or a deleted one, and deletes a roster's price with it", async () => {
+    const { store, save, price } = pricedLists()
+    const id = await save(randomUUID())
+    const kept = async () => (await fresh.database.select().from(rosterPrices).where(eq(rosterPrices.rosterId, id))).length
+    await store.storeRosterPrices([{ ...price(id, 1_000), userId: randomUUID() }])
+    expect(await kept()).toBe(0)
+    await store.storeRosterPrices([price(id, 1_000)])
+    expect(await kept()).toBe(1)
+    await store.deleteRoster(id, price(id, 0).userId)
+    expect(await kept()).toBe(0)
+    await store.storeRosterPrices([price(id, 1_000)])
+    expect(await kept()).toBe(0)
   })
 
   it('keeps roster variants in one flat group owned by one player', async () => {

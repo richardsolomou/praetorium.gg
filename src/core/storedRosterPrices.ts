@@ -7,14 +7,15 @@ const id = z.string().min(1).max(128)
 const revision = z.string().min(1).max(200)
 
 /**
- * A saved roster's points and legality problem as priced at one version (`updatedAt`) on one catalogue, under the
- * revision of what that catalogue prices from. A row answers for the roster only while both still hold.
+ * A saved roster's points and legality problem as priced at one version (`updatedAt`) from one input (`input`) on one
+ * catalogue, under the revision of what that catalogue prices from. A row answers for the roster only while all still hold.
  */
 export const storedRosterPriceSchema = z.strictObject({
   rosterId: id,
   userId: id,
   updatedAt: z.number().int().nonnegative(),
   catalogueId: z.string().min(1).max(200),
+  input: z.string().min(1).max(100),
   revision,
   points: z.number().int().nullable(),
   problem: z.enum(['over-limit', 'not-legal']).nullable(),

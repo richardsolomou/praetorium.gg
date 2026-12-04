@@ -3,7 +3,7 @@ import { pricingCatalogueId } from '../core/armySummaries'
 import { chunks } from '../core/collections'
 import { type PriceRevisions, ROSTER_PRICES_MAX, type StoredRosterPrice } from '../core/storedRosterPrices'
 import { app } from './app'
-import { ASSESSMENT_VERSION } from './pricingFingerprint'
+import { ASSESSMENT_VERSION, pricingFingerprint } from './pricingFingerprint'
 import { rosterFromRow } from './rosterPersistence'
 import { cachedRosterAssessmentsFor } from './rosterPrices'
 import type { RosterVerdict } from './rosterStatus'
@@ -15,6 +15,8 @@ type Assessment = Awaited<ReturnType<typeof cachedRosterAssessmentsFor>>[number]
 export type RosterPrice = { points: number | null; problem: RosterVerdict['problem'] }
 
 const versionOf = (roster: { updatedAt: Date | number }) => new Date(roster.updatedAt).getTime()
+/** What a stored price was priced from, which keeping a list's translations changes at the same version. */
+const inputOf = (roster: OwnedPriceable) => pricingFingerprint(roster, null)
 
 /**
  * What a stored price answers under for a list on `catalogueId`: how an assessment is computed (`ASSESSMENT_VERSION`)
@@ -42,7 +44,7 @@ export async function currentPriceRevisions(): Promise<PriceRevisions> {
   )
 }
 
-/** Each roster's stored price that answers for it, by position: one priced at its version under its revision now. */
+/** Each roster's stored price that answers for it, by position: one priced from its input at its version under its revision now. */
 async function storedPrices(rosters: readonly OwnedPriceable[], viewerId: string | null) {
   const held = new Map<string, StoredRosterPrice>()
   try {
@@ -59,6 +61,7 @@ async function storedPrices(rosters: readonly OwnedPriceable[], viewerId: string
     const answers =
       row?.userId === roster.userId &&
       row.updatedAt === versionOf(roster) &&
+      row.input === inputOf(roster) &&
       row.catalogueId === pricingCatalogueId(roster.catalogueId) &&
       row.revision === priceRevisionFor(roster.catalogueId)
     return answers ? row : undefined
@@ -78,6 +81,7 @@ async function writePrices(priced: readonly Priced[]) {
     userId: roster.userId,
     updatedAt: versionOf(roster),
     catalogueId: pricingCatalogueId(roster.catalogueId),
+    input: inputOf(roster),
     revision,
     points: price.points,
     problem: price.problem,
@@ -133,6 +137,7 @@ const REFILL_PAUSE_MS = 100
  */
 export async function refillRosterPrices() {
   const startedAt = performance.now()
+  const orphans = await app().repository.deleteOrphanRosterPrices()
   const revisions = await currentPriceRevisions()
   let repriced = 0
   let skipped = 0
@@ -174,6 +179,7 @@ export async function refillRosterPrices() {
     event: 'roster_prices_refilled',
     repriced,
     skipped_unloaded: skipped,
+    orphans_deleted: orphans,
     finished,
     duration_ms: Math.round(performance.now() - startedAt),
   })

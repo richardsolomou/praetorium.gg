@@ -3,6 +3,7 @@ CREATE TABLE "roster_prices" (
 	"user_id" text NOT NULL,
 	"updated_at" bigint NOT NULL,
 	"catalogue_id" text NOT NULL,
+	"input" text NOT NULL,
 	"revision" text NOT NULL,
 	"points" integer,
 	"problem" text

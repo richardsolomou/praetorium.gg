@@ -36,7 +36,7 @@ export async function discoverRosterPage(
   // The database leaves out every list whose stored price is outside the range; one with none is checked here.
   const inPointsRangeUnder = pointsKept ? await currentPriceRevisions() : undefined
   const narrowed = assessed || facetActive(filter.unit) || filter.detachment?.all === true
-  const request = (at: typeof before) => ({
+  const request = (at: typeof before, walked: number) => ({
     ...scope,
     sizes: filter.size,
     dispositions: filter.disposition,
@@ -48,7 +48,8 @@ export async function discoverRosterPage(
     viewerId,
     sort,
     before: at,
-    limit: narrowed ? ROSTER_DISCOVERY_MAX_PAGE_SIZE : ROSTER_DISCOVERY_PAGE_SIZE,
+    // A range read that came back short reads on in full batches, as many lists a time as a narrowed read.
+    limit: narrowed || walked > 0 ? ROSTER_DISCOVERY_MAX_PAGE_SIZE : ROSTER_DISCOVERY_PAGE_SIZE,
     inPointsRangeUnder,
   })
   const found = []
@@ -56,7 +57,7 @@ export async function discoverRosterPage(
   let cursor = before
   // A list without a stored price that falls outside the range leaves a page short, so the range reads on to fill it.
   for (let walked = 0; walked < (narrowed || pointsKept ? NARROWED_DISCOVERY_READS : 1); walked++) {
-    const page = await instance.service.rosterService.discoverRosters(request(cursor))
+    const page = await instance.service.rosterService.discoverRosters(request(cursor, walked))
     const shown = page.rosters.filter(
       ({ summary, priceable }) =>
         inDiscoveryScope(summary, filter, indexed) &&

@@ -1,4 +1,4 @@
-import { and, eq, gt, inArray, isNotNull, isNull, ne, or, sql } from 'drizzle-orm'
+import { and, eq, gt, inArray, isNull, ne, notExists, or, sql } from 'drizzle-orm'
 import { z } from 'zod'
 import { MAX_COLLECTION_DATASHEETS, MAX_COLLECTION_MODELS, MAX_COUNTS_AS, boundedProgress, countsAsList } from '../../../core/collection'
 import { MAX_DATASHEET_PHOTOS, rankCollectionPhotos } from '../../../core/collectionPhotos'
@@ -77,8 +77,11 @@ export const rostersByUser = readProcedure(
   },
 )
 
+/** The longest discovery query parsed; one with every filter and the price revisions stays far below it. */
+const ROSTER_DISCOVERY_MAX_PAYLOAD = 200_000
+
 export const discoverRosters = readProcedure({ payload: t.string() }, async (tx, { payload }) => {
-  if (payload.length > 200_000) throw new SenderError('Invalid roster discovery')
+  if (payload.length > ROSTER_DISCOVERY_MAX_PAYLOAD) throw new SenderError('Invalid roster discovery')
   const query = decodePayload(rosterDiscoveryQuerySchema, payload, 'Invalid roster discovery')
   const { audience, viewerId, inPointsRangeUnder } = query
   if (audience === 'friends' && !viewerId) throw new SenderError('Invalid roster discovery')
@@ -133,6 +136,7 @@ export const lookUpRosterPrices = readProcedure({ lookup: t.string() }, async (t
       userId: rosterPrices.userId,
       updatedAt: rosterPrices.updatedAt,
       catalogueId: rosterPrices.catalogueId,
+      input: rosterPrices.input,
       revision: rosterPrices.revision,
       points: rosterPrices.points,
       problem: rosterPrices.problem,
@@ -182,6 +186,7 @@ export const storeRosterPrices = procedure({ rows: t.string() }, async (tx, inpu
         userId: sql`excluded.user_id`,
         updatedAt: sql`excluded.updated_at`,
         catalogueId: sql`excluded.catalogue_id`,
+        input: sql`excluded.input`,
         revision: sql`excluded.revision`,
         points: sql`excluded.points`,
         problem: sql`excluded.problem`,
@@ -189,10 +194,19 @@ export const storeRosterPrices = procedure({ rows: t.string() }, async (tx, inpu
     })
 })
 
+/** Deletes each stored price whose roster is gone, as a release without this table's cleanup leaves when it deletes one. */
+export const deleteOrphanRosterPrices = procedure({}, async (tx) => {
+  const gone = await tx.sql
+    .delete(rosterPrices)
+    .where(notExists(tx.sql.select({ id: rosters.id }).from(rosters).where(eq(rosters.id, rosterPrices.rosterId))))
+    .returning({ id: rosterPrices.rosterId })
+  return gone.length
+})
+
 /**
  * Up to `limit` rosters after `after` by ID, public ones or every other, with no stored price at their version, or one
- * priced on a catalogue whose revision in `revisions` has moved since, for the background repricing to price. A price
- * on a catalogue `revisions` does not name is left as it is.
+ * priced on a catalogue whose revision in `revisions` has moved since or that `revisions` no longer names, as when its
+ * book folded into another rules version, for the background repricing to price.
  */
 export const unpricedRosters = readProcedure({ query: t.string() }, async (tx, input) => {
   const { revisions, publicOnly, after, limit } = decodePayload(unpricedRostersSchema, input.query, 'Invalid roster query')
@@ -203,7 +217,7 @@ export const unpricedRosters = readProcedure({ query: t.string() }, async (tx, i
     .leftJoin(rosterPrices, and(eq(rosterPrices.rosterId, rosters.id), eq(rosterPrices.updatedAt, rosters.updatedAt)))
     .where(
       and(
-        or(isNull(rosterPrices.rosterId), and(isNotNull(current), ne(rosterPrices.revision, current))),
+        or(isNull(rosterPrices.rosterId), isNull(current), ne(rosterPrices.revision, current)),
         publicOnly ? eq(rosters.visibility, 'public') : ne(rosters.visibility, 'public'),
         gt(rosters.id, after),
       ),
@@ -523,6 +537,8 @@ export const keepRosterTranslations = procedure(
     await tx.db.armySummaries.key.delete(id)
     await tx.db.rosterPrices.rosterId.delete(id)
     await touchProduct(tx, userId, 'rosters')
+    // A public list may now spend its points in range, so shared Discover answers that left it out must go.
+    if (current.visibility === 'public') await touchPublic(tx, 'rosters')
     return true
   },
 )

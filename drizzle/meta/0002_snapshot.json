@@ -1,5 +1,5 @@
 {
-  "id": "17c583dc-6b1e-4c25-8c9d-95ca27bea542",
+  "id": "8efea401-10c2-418d-99fc-fb87db271b27",
   "prevId": "c9074997-d997-458d-8e25-b94518ed7333",
   "version": "7",
   "dialect": "postgresql",
@@ -3286,6 +3286,12 @@
         },
         "catalogue_id": {
           "name": "catalogue_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "input": {
+          "name": "input",
           "type": "text",
           "primaryKey": false,
           "notNull": true

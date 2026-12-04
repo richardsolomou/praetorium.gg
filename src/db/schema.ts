@@ -280,6 +280,8 @@ export const rosterPrices = pgTable(
     updatedAt: bigint('updated_at', { mode: 'bigint' }).notNull(),
     /** The catalogue it priced on, after any fold of a retired rules version (`pricingCatalogueId`). */
     catalogueId: text('catalogue_id').notNull(),
+    /** `pricingFingerprint` of what it priced, since keeping a list's translations rewrites its picks at the same version. */
+    input: text('input').notNull(),
     revision: text('revision').notNull(),
     points: integer('points'),
     problem: text('problem'),
