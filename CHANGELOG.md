@@ -1,5 +1,12 @@
 # praetorium
 
+## 0.291.30 (2026-12-04)
+
+### Patch Changes
+
+- fa8c2e8: [battles] A battle started from a roster opens with that army already chosen, instead of showing "No army yet" until the page catches up.
+- e27a79e: [app] Pages that show a date, such as a datasheet's points changes, no longer redraw themselves as they open in Safari.
+
 ## 0.291.29 (2026-12-04)
 
 ### Patch Changes
