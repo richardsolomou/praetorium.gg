@@ -64,7 +64,8 @@ export const historyFactionOf = <T>(catalogueId: string, factionsById: ReadonlyM
 
 /**
  * The battle faction, with its Detachments, a history seat fielded: by its book, else by its copy, which reads a book on
- * a rules version folded since as the current one, else by its family, which names a frozen book's faction.
+ * a rules version folded since as the current one, else, for a frozen book alone, by its family. A folded book with no
+ * copy (a sealed entry) names none, as before this reader.
  */
 export function historyFaction<T>(
   seat: { built: { catalogueId: string } | null; copied: { catalogueId: string; detachmentIds: readonly string[] } | null },
@@ -75,6 +76,6 @@ export function historyFaction<T>(
   return (
     historyFactionOf(book, factionsById) ??
     (seat.copied ? historyFactionOf(historyCopy(seat.copied).catalogueId, factionsById) : undefined) ??
-    factionsById.get(historyFamilyId(book))
+    (frozenBook(book) ? factionsById.get(historyFamilyId(book)) : undefined)
   )
 }

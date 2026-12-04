@@ -1,7 +1,7 @@
 import type { z } from 'zod'
 import type { rosterCombatantsSchema } from '../contracts/combatCalculation'
 import type { RosterPick } from '../core/roster'
-import { currentRosterIds } from '../core/retiredCatalogueIds'
+import { historyList } from '../core/historyIds'
 import { frozenCombatants } from '../shared/frozenCombat'
 import { rosterCombatants } from '../shared/rosterCombatants'
 import { withVsDataSaves } from '../shared/vsDataSaves'
@@ -25,8 +25,9 @@ export async function frozenBattleCombatants(userId: string | null, data: Battle
   const { token, playerId, rosterSeq } = data.battle
   const fielded = await app().service.fieldedCombat(token, userId, playerId, rosterSeq)
   if (!fielded) return null
-  // The request's picks carry today's IDs (`fieldedOrCurrentIds`), so the frozen list is matched on the same.
-  const picks = currentRosterIds({ catalogueId: data.catalogueId, detachmentIds: [], picks: fielded.picks }).picks ?? []
+  // The request's picks are read through the history reader (`fieldedOrCurrentIds`), so the frozen list is matched on the
+  // same; the freeze itself still decodes from the picks as stored.
+  const picks = historyList({ catalogueId: data.catalogueId, detachmentIds: [], picks: fielded.picks }).picks ?? []
   if (picks.length !== data.picks.length || picks.some((pick, index) => pick.entryId !== data.picks[index]!.entryId)) return null
   return frozenCombatants(fielded.frozen, fielded.picks, data.pickIndices, data.inactivePicks ?? [])
 }
