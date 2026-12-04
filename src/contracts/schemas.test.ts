@@ -59,3 +59,9 @@ it('reads the book of a list a client still holds under a retired or folded ID a
     '4029-9237-e8db-af55',
   ])
 })
+
+it('reads the family of a frozen book no fold covers as the current one, keeping its rules version', () => {
+  // The Space Marines book of the early MFM 1.5 snapshot, which book-names.json names and no fold covers; retired-ids.json
+  // replaces its family.
+  expect(heldListBookSchema.parse('legacy-profiles~e0af-67df-9d63-8fb8')).toBe('legacy-profiles~e0af-67df-9d63-8fb7')
+})
