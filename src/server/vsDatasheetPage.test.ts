@@ -91,7 +91,8 @@ describe("a datasheet page's attachments and transport, read by the VS Data unit
 
 describe('the hosts and joining units a page names beside the catalogue', () => {
   // A Captain whose Leader text names VETERANS, a Legends datasheet its VS Data record leaves out, beside the Squad its
-  // record names; and a Priest the book holds twice, its own datasheet and another faction book's it links, both its unit.
+  // record names; a Priest the book holds twice, its own datasheet and another faction book's it links, both its unit;
+  // and two Acolytes, the book's own and another book's, which share a name but are different VS Data units.
   const hostsRoster = vsRosterData(
     {
       release: 'test',
@@ -105,10 +106,14 @@ describe('the hosts and joining units a page names beside the catalogue', () => 
           'host.priest': record('Priest', { faction: 'host', keywords: ['CHARACTER', 'INFANTRY'], sizes: [1] }),
           'host.squad': record('Squad', { faction: 'host', keywords: ['INFANTRY'], sizes: [10] }),
           'host.veterans': record('Veterans', { faction: 'host', keywords: ['INFANTRY'], sizes: [5], legends: true }),
+          'host.acolyte': record('Acolyte', { faction: 'host', keywords: ['CHARACTER', 'INFANTRY'], sizes: [1] }),
+          'host.other-acolyte': record('Acolyte', { faction: 'host', keywords: ['CHARACTER', 'INFANTRY'], sizes: [1] }),
         },
         attachment: {
           'host.captain': { name: 'Captain', data: { unit: 'host.captain', leads: ['host.squad'] } },
           'host.priest': { name: 'Priest', data: { unit: 'host.priest', leads: ['host.squad'] } },
+          'host.acolyte': { name: 'Acolyte', data: { unit: 'host.acolyte', leads: ['host.squad'] } },
+          'host.other-acolyte': { name: 'Acolyte', data: { unit: 'host.other-acolyte', leads: ['host.squad'] } },
         },
       },
     },
@@ -121,11 +126,22 @@ describe('the hosts and joining units a page names beside the catalogue', () => 
         'cat/other-priest': 'host.priest',
         squad: 'host.squad',
         veterans: 'host.veterans',
+        'cat/acolyte': 'host.acolyte',
+        'cat/other-acolyte': 'host.other-acolyte',
       },
       enhancements: {},
     },
     null,
-    (id) => ({ captain: 'Captain', priest: 'Priest', 'other-priest': 'Priest', squad: 'Squad', veterans: 'Veterans [Legends]' })[id],
+    (id) =>
+      ({
+        captain: 'Captain',
+        priest: 'Priest',
+        'other-priest': 'Priest',
+        squad: 'Squad',
+        veterans: 'Veterans [Legends]',
+        acolyte: 'Acolyte',
+        'other-acolyte': 'Acolyte',
+      })[id],
   )
   const shelf = shelfOf(
     {
@@ -144,12 +160,18 @@ describe('the hosts and joining units a page names beside the catalogue', () => 
           ],
         },
         { id: 'priest', name: 'Priest', type: 'model', categoryLinks: categories('Character') },
+        { id: 'acolyte', name: 'Acolyte', type: 'model', categoryLinks: categories('Character') },
         { id: 'squad', name: 'Squad', type: 'unit' },
         { id: 'veterans', name: 'Veterans [Legends]', type: 'unit' },
       ],
       catalogueLinks: [{ targetId: 'cat-1', importRootEntries: true }],
     },
-    { selectionEntries: [{ id: 'other-priest', name: 'Priest', type: 'model', categoryLinks: categories('Character') }] },
+    {
+      selectionEntries: [
+        { id: 'other-priest', name: 'Priest', type: 'model', categoryLinks: categories('Character') },
+        { id: 'other-acolyte', name: 'Acolyte', type: 'model', categoryLinks: categories('Character') },
+      ],
+    },
   )
   const hostsLoaded = {
     ...shelf,
@@ -169,5 +191,14 @@ describe('the hosts and joining units a page names beside the catalogue', () => 
         ?.leaders.filter(({ name }) => name === 'Priest')
         .map(({ entryId }) => entryId),
     ).toEqual(['priest'])
+  })
+
+  it("names both joining units that share a name but are different VS Data units, the book's own and another book's", () => {
+    expect(
+      datasheetIn(hostsLoaded, 'cat', 'squad')
+        ?.leaders.filter(({ name }) => name === 'Acolyte')
+        .map(({ entryId }) => entryId)
+        .toSorted(),
+    ).toEqual(['acolyte', 'other-acolyte'])
   })
 })
