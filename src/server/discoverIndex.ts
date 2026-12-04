@@ -17,6 +17,11 @@ const COMMUNITY_PAGES = 400
 
 type Faction = NonNullable<Awaited<ReturnType<ReturnType<typeof app>['factionIndexFor']>>>['factions'][number]
 type CommunityRow = DiscoverRow & { version: string; ownerId: string; inRange: boolean }
+type PlayedRow = DiscoverRow & { seated: readonly string[] }
+
+/** How long one priced read of the newest battles' armies serves every reader's counts, as the community read does. */
+const PLAYED_HOLD_MS = 60_000
+let playedHeld: { until: number; rows: Promise<{ rows: PlayedRow[]; partial: boolean }> } | null = null
 
 let communityHeld: { until: number; rows: Promise<CommunityRow[] | null> } | null = null
 let communityRead: CommunityRow[] | null = null
@@ -104,12 +109,28 @@ function communityRows(indexed: ReadonlyMap<string, Faction>, reading: SummaryRe
   return communityRead ?? communityHeld.rows
 }
 
+/**
+ * The newest public battles' armies as Discover counts them, less those of battles this reader sat in, and whether older
+ * battles were left out. Pricing reads every army's battle log, so one read serves every reader for a minute.
+ */
 async function playedRows(viewerId: string | null, indexed: ReadonlyMap<string, Faction>, now: number, reading: SummaryReading) {
+  if (!playedHeld || playedHeld.until <= now) {
+    const rows = readPlayed(indexed, now, reading)
+    playedHeld = { until: now + PLAYED_HOLD_MS, rows }
+    rows.catch(() => {
+      if (playedHeld?.rows === rows) playedHeld = null
+    })
+  }
+  const { rows, partial } = await playedHeld.rows
+  return { rows: rows.filter(({ seated }) => !(viewerId && seated.includes(viewerId))), partial }
+}
+
+async function readPlayed(indexed: ReadonlyMap<string, Faction>, now: number, reading: SummaryReading) {
   const instance = app()
-  const armies = await instance.service.battleFeedService.everyPlayedArmy(viewerId, await instance.battleFactionsFor())
-  if (!armies) return null
-  const summaries = await playedSummariesFor(armies, viewerId, reading)
-  return armies.flatMap((army, index): DiscoverRow[] => {
+  const { armies: walked, partial } = await instance.service.battleFeedService.newestPlayedArmies(await instance.battleFactionsFor())
+  const armies = walked.map(({ army }) => army)
+  const summaries = await playedSummariesFor(armies, null, reading)
+  const rows = armies.flatMap((army, index): PlayedRow[] => {
     const summary = summaries[index]
     if (!summary) return []
     const { points, problem, fielded: built } = summary
@@ -129,9 +150,11 @@ async function playedRows(viewerId: string | null, indexed: ReadonlyMap<string, 
         against: army.against,
         playedAt: army.playedAt,
         matches: (q) => matchesPlayedArmy(army, { q }, now, faction?.displayName),
+        seated: walked[index]!.seated,
       },
     ]
   })
+  return { rows, partial }
 }
 
 function tournamentRows(indexed: ReadonlyMap<string, Faction>) {
@@ -153,19 +176,21 @@ function tournamentRows(indexed: ReadonlyMap<string, Faction>) {
 
 /**
  * How many lists Discover holds under each value of each filter beside the others in use, over every list it could show
- * this reader: other players' public rosters, battles they did not sit in, and tournament lists. Null while a feed is too
- * large to count whole.
+ * this reader: other players' public rosters, battles they did not sit in, and tournament lists. Null while the public
+ * rosters are too many to count whole. Past the battles a priced read takes, Played counts the newest ones and the answer
+ * says it is `partial`.
  */
 export async function discoverCountsFor(filter: DiscoverCountsFilter, viewerId: string | null, reading: SummaryReading = {}) {
   const factions = (await app().factionIndexFor())?.factions ?? []
   const indexed = byId(factions)
   const now = Date.now()
   const [community, played] = await Promise.all([communityRows(indexed, reading), playedRows(viewerId, indexed, now, reading)])
-  if (!community || !played) return null
+  if (!community) return null
   // Counted as Discover shows them: only community lists that spend their points.
-  const rows = [...community.filter((row) => row.inRange && row.ownerId !== viewerId), ...played, ...tournamentRows(indexed)]
+  const rows = [...community.filter((row) => row.inRange && row.ownerId !== viewerId), ...played.rows, ...tournamentRows(indexed)]
   const read = filter.against ? { ...filter, against: againstFamilies(filter.against, factions) } : filter
-  return discoverCounts(rows, read, indexed, now)
+  const counts = discoverCounts(rows, read, indexed, now)
+  return played.partial ? { ...counts, partial: true as const } : counts
 }
 
 /**

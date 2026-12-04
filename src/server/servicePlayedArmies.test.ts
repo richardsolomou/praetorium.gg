@@ -122,3 +122,19 @@ it('counts every army of a public battle for a reader who did not sit in it', as
   const { service } = fixture()
   expect((await service.battleFeedService.everyPlayedArmy('reader'))?.map((army) => army.name)).toEqual(['Alice army', 'Bob army'])
 })
+
+/** A public feed of `pages` pages of one finished battle each, past the 20 pages a priced read takes. */
+async function longFeed(pages: number) {
+  const made = fixture()
+  const [card] = (await made.repository.publicBattles({ limit: 1 })).battles
+  vi.mocked(made.repository.publicBattles).mockImplementation(async ({ before }) => {
+    const at = before?.at ?? 0
+    return { battles: [card!], nextCursor: at + 1 < pages ? { at: at + 1, id: 'battle' } : null }
+  })
+  return made.service
+}
+
+it('counts the armies of every public battle, past the pages a priced read takes', async () => {
+  const service = await longFeed(21)
+  expect((await service.battleFeedService.everyPlayedArmy('reader'))?.length).toBe(42)
+})
