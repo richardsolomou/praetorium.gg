@@ -70,7 +70,7 @@ describe.skipIf(!fs.existsSync(directory))('recovery read from the catalogue', (
     ])
   })
 
-  it('keeps a leading Technomancer’s repair on whatever is listed first, and counts each nearby aura once', () => {
+  it('keeps a leading Technomancer’s repair on whatever is listed first, and lists each nearby rule once', () => {
     const picks = [
       { entryId: entry('Technomancer') },
       { entryId: entry('Necron Warriors') },
@@ -81,6 +81,7 @@ describe.skipIf(!fs.existsSync(directory))('recovery read from the catalogue', (
     expect(recoveryOf(picks, 1).map(({ name, scope, active }) => ({ name, scope, active }))).toEqual([
       { name: 'Reanimation Protocols', scope: 'unit', active: true },
       { name: 'Technomancer', scope: 'attached', active: true },
+      { name: 'Technomancer', scope: 'nearby', active: false },
       { name: 'Nanoscarab Reanimation Beam (Aura)', scope: 'nearby', active: false },
     ])
   })

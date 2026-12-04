@@ -8,6 +8,7 @@ import {
   type CombatInput,
   type DiceExpression,
 } from './combat'
+import { uniqueBy } from './collections'
 import { combatTextKey, normalizeCombatText } from './combatRuleCompiler'
 import { combatRuleTarget, type CombatTarget } from './combatRules'
 
@@ -151,8 +152,10 @@ export type CombatRecovered = {
  * so no heal takes it past that state. Wounds lost follow `target`'s allocation order, so the model a heal restores and
  * the one it returns are the ones attacks reach next. A destroyed unit recovers nothing, and nor does a Bodyguard unit
  * whose last model is destroyed while its Leader stands, as they are separate units from then on (19.01.01). A heal at
- * the end of any phase resolves first, as the enemy's turn ends, before the unit's own turn can take more from it. A
- * caller applies a once-per-battle heal in one gap alone.
+ * the end of any phase resolves first, as the enemy's turn ends, before the unit's own turn can take more from it.
+ * Heals alike but for their source, as two Technomancers' repairs, heal once, from any source still standing, as a
+ * model is picked for a repair once a turn, and alike extras add once, as an aura applies once (22.01). Only one
+ * once-per-battle heal resolves in a gap, as one unit resurrects a turn; a caller applies another in a later gap.
  */
 export function recoverBetweenTurns(
   target: CombatInput['target'],
@@ -160,9 +163,17 @@ export function recoverBetweenTurns(
   recovery: readonly CombatRecovery[],
 ): CombatRecovered {
   const layout = allocation(target)
-  const heals = recovery
-    .filter((effect): effect is CombatHeal => 'heals' in effect)
-    .toSorted((left, right) => MOMENTS.indexOf(left.moment.phase) - MOMENTS.indexOf(right.moment.phase))
+  const alike = ({ source: _source, reach: _reach, ...effect }: CombatHeal) => JSON.stringify(effect)
+  const byHeal = new Map<string, CombatHeal[]>()
+  for (const effect of recovery) if ('heals' in effect) byHeal.set(alike(effect), [...(byHeal.get(alike(effect)) ?? []), effect])
+  const once = [...byHeal.values()].findIndex((sources) => sources[0]!.oncePerBattle)
+  const heals = [...byHeal.values()]
+    .filter((sources, at) => !sources[0]!.oncePerBattle || at === once)
+    .toSorted((left, right) => MOMENTS.indexOf(left[0]!.moment.phase) - MOMENTS.indexOf(right[0]!.moment.phase))
+  const extras = uniqueBy(
+    recovery.filter((effect): effect is Exclude<CombatRecovery, CombatHeal> => 'extra' in effect),
+    (effect) => JSON.stringify(effect),
+  )
   const groupAt = (at: number) => target.groups[layout.group[at]!]!
   // Where one model's wounds end and the next's begin, as allocation counts them, whatever wounds either started with.
   const sameModel = (at: number) => layout.killed[at - 1] === layout.killed[at]
@@ -178,15 +189,17 @@ export function recoverBetweenTurns(
   }
   const standing = (source: string, at: number) => target.groups.some((group, index) => group.unit === source && index >= layout.group[at]!)
   let state = [...lost]
-  for (const step of heals) {
+  for (const sources of heals) {
+    const step = sources[0]!
     const activation = step.activates && combatTextKey(step.activates)
-    const weights = recovery
-      .filter((effect) => 'extra' in effect && combatTextKey(effect.extra) === activation)
+    const weights = extras
+      .filter((effect) => combatTextKey(effect.extra) === activation)
       .reduce((total, effect) => convolve(total, diceWeights(effect.wounds)), diceWeights(step.wounds))
     const next = state.map(() => 0)
     state.forEach((chance, at) => {
       if (!chance) return
-      const lowest = step.source === undefined || standing(step.source, at) ? floor(step.heals, at) : at
+      const brought = sources.some(({ source }) => source === undefined || standing(source, at))
+      const lowest = brought ? floor(step.heals, at) : at
       weights.forEach((weight, wounds) => {
         if (weight) next[Math.max(lowest, at - wounds)]! += chance * weight
       })

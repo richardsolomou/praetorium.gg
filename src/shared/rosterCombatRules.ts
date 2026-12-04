@@ -510,11 +510,15 @@ function rosterRecovery(
       if (recovery.length)
         rules.push({ name: ability.name, source: holder.name, pickIndex: holder.pickIndex, scope: holder.scope, active: own, recovery })
     }
-  // A rule every member holds, as the army's rule, is the unit's alone, and an aura or a once-a-turn repair reaches it
-  // once however many units bring it (22.01). Only a once-per-battle heal is a use of each unit that brings one.
+  // A rule every member holds, as the army's rule, is the unit's alone, and the same rule from several other units is one
+  // choice, which `recoverBetweenTurns` applies once. A rule other units bring stays beside the unit's own, as a nearby
+  // Technomancer still repairs once the one leading the unit is destroyed. A once-per-battle heal is a use of each unit
+  // that brings one.
   const keyOf = (rule: (typeof rules)[number]) =>
     JSON.stringify(
-      rule.recovery.some((effect) => 'heals' in effect && effect.oncePerBattle) ? [rule.pickIndex, rule.name] : [rule.name, rule.recovery],
+      rule.recovery.some((effect) => 'heals' in effect && effect.oncePerBattle)
+        ? [rule.pickIndex, rule.name]
+        : [rule.scope === 'nearby', rule.name, rule.recovery],
     )
   const sameRule = (rule: (typeof rules)[number]) => rules.filter((other) => other.scope !== 'nearby' && keyOf(other) === keyOf(rule))
   // A rule one member of an attached unit brings lasts only while that member stands.
