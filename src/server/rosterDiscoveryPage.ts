@@ -63,9 +63,9 @@ export async function discoverRosterPage(
     )
     const assessments = await cachedRosterAssessmentsFor(shown.map(({ priceable }) => priceable))
     for (const [index, { summary, owner, priceable }] of shown.entries()) {
-      const { points, whole, verdict, fielded } = assessments[index]!
+      const { points, verdict, fielded } = assessments[index]!
       if (
-        (!pointsKept || spendsItsPoints(whole ? points : null, summary)) &&
+        (!pointsKept || spendsItsPoints(points, summary)) &&
         matchesRosterAssessment(filter, { points, problem: verdict.problem }) &&
         fieldsLoadout(filter, priceable.catalogueId, fielded)
       )

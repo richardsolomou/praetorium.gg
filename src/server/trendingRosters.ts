@@ -78,9 +78,9 @@ export async function trendingRosters({ before, ...filters }: z.output<typeof tr
             !roster.detachmentIds.some((id) => named?.namedDetachmentIds?.includes(id)))
         )
           return null
-        const { points, whole, verdict, fielded } = (await cachedRosterAssessmentsFor([priceable]))[0]!
+        const { points, verdict, fielded } = (await cachedRosterAssessmentsFor([priceable]))[0]!
         const problem = verdict.problem
-        return spendsItsPoints(whole ? points : null, roster) &&
+        return spendsItsPoints(points, roster) &&
           matchesRosterAssessment(community, { points, problem }) &&
           fieldsLoadout(community, priceable.catalogueId, fielded)
           ? { source: 'community' as const, entry: { roster, owner, points, problem } }
