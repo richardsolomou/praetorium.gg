@@ -1,6 +1,10 @@
 import type { DatasheetCharacteristicKind } from '../core/datasheet'
 import type { Definition, InvulnerableSave, UnitProfileData, VsDataDefinitions, WeaponProfileData } from '../core/vsDataConstruction'
 import { nonMatchedPlayKind } from '../core/name'
+import { combatKeyword } from '../core/combatKeywords'
+import { diceExpression } from '../core/combat'
+import { combatInteger } from '../core/combatProfiles'
+import { splitWeaponKeywords } from '../core/ruleReference'
 import { modelsNamed, same, words } from './vsDataModelNames'
 import { SPELLINGS } from './wargearSpellings'
 import { datasheetOf, idsIn, inBook } from './vsDataPoints'
@@ -209,9 +213,16 @@ const printedWeaponKey = (name: string) =>
 const HELD_UNITS = new Set(['chaos-daemons.daemonic-charioteer', 'chaos-daemons.immortal-champion'])
 
 /**
+ * Whether a datasheet of this name may read a VS Data unit's records: a Legends datasheet only its own Legends unit's,
+ * never a current unit VS Data names alike, as the current Captain on Bike's for its Legends namesake.
+ */
+export const readsVsUnit = (datasheetName: string, unit: { data: { legends?: boolean } } | undefined) =>
+  nonMatchedPlayKind(datasheetName) !== 'legends' || Boolean(unit?.data.legends)
+
+/**
  * The rules version's VS Data stat lines for every datasheet the frozen units map joins to a unit VS Data has, with
- * weapon keywords spelled by `glossary` (`spelledKeyword`). A unit VS Data marks unavailable has none, and so, like their
- * prices, do Warhammer Legends datasheets; battles read a Crucible datasheet's only through it (`battleFromDatasheet`).
+ * weapon keywords spelled by `glossary` (`spelledKeyword`). A unit VS Data marks unavailable has none; battles read a
+ * Legends or Crucible datasheet's only through it (`battleFromDatasheet`).
  */
 export function vsProfilesIndex(
   definitions: VsDataDefinitions,
@@ -291,13 +302,15 @@ export function vsProfilesIndex(
     const name = nameOf(datasheetOf(entryId))
     const kind = name && nonMatchedPlayKind(name)
     const found =
-      definition && name && !definitions.unavailable.has(unit) && !HELD_UNITS.has(unit) && !definition.data.legends && kind !== 'legends'
+      definition && name && readsVsUnit(name, definition) && !definitions.unavailable.has(unit) && !HELD_UNITS.has(unit)
         ? (lines[unit] ?? linesOf(unit))
         : undefined
     if (found && (found.unit.length || found.weapons.length)) {
       joined[entryId] = unit
       lines[unit] = found
-      if (kind) battleFromDatasheet[entryId] = true
+      // A Legends or Crucible datasheet's battles read the lines it prints, which keep the catalogue's for a profile no
+      // line stands for, as a Legends variant VS Data prints as one.
+      if (kind || definition?.data.legends) battleFromDatasheet[entryId] = true
     } else if (entryId.includes('/')) joined[entryId] = null
   }
   return { units: joined, lines, ...(Object.keys(battleFromDatasheet).length ? { battleFromDatasheet } : {}) }
@@ -369,6 +382,44 @@ function aliasOf(lines: VsProfilesIndex['lines'][string], datasheetName: string,
 
 const STAT_PROFILES = new Set(['Unit', 'Ranged Weapons', 'Melee Weapons'])
 const SKILLS = new Set<string>(['ballistic-skill', 'weapon-skill'])
+
+const numbered = (value: string) => Number.isFinite(Number.parseInt(value, 10))
+/** How the readers take each characteristic: combat's own dice and integer readers, and a leading number elsewhere. */
+const READERS: Partial<Record<DatasheetCharacteristicKind, (value: string) => unknown>> = {
+  attacks: diceExpression,
+  damage: diceExpression,
+  strength: combatInteger,
+  'armour-penetration': combatInteger,
+  'ballistic-skill': combatInteger,
+  'weapon-skill': combatInteger,
+  toughness: combatInteger,
+  save: combatInteger,
+  wounds: combatInteger,
+  'invulnerable-save': combatInteger,
+}
+const reads = (kind: DatasheetCharacteristicKind, value: string) => {
+  const read = READERS[kind]
+  return read ? read(value) !== null : numbered(value)
+}
+/**
+ * Whether the battle readers take every value a VS Data line gives a profile as they take the catalogue's, else the
+ * profile keeps the catalogue's line whole: a value they read on the catalogue's line they read on VS Data's too, by
+ * combat's own dice and integer readers (so a dash never reads as a Move of 0"), and combat parses each weapon ability,
+ * once each, as it parses a weapon's.
+ */
+function readable(profile: PrintedProfile, values: VsStatValues) {
+  return (Object.entries(values) as [DatasheetCharacteristicKind, string][]).every(([kind, value]) => {
+    if (kind === 'keywords') {
+      // Combat refuses an ability it can't parse, and a second of one kind against the same targets (two Anti- against
+      // different keywords are two abilities).
+      const abilities = splitWeaponKeywords(value).map((keyword) => combatKeyword(keyword))
+      const keys = abilities.map((ability) => ability && `${ability.kind}:${JSON.stringify(ability.target ?? null)}`)
+      return abilities.every((ability, at) => ability !== null && (ability.kind === 'close-quarters' || keys.indexOf(keys[at]!) === at))
+    }
+    const printed = profile.values[kind]
+    return printed === undefined || !reads(kind, printed) || reads(kind, value)
+  })
+}
 
 /** A value as a datasheet means it: case and the order of weapon keywords do not matter, and N/A reads as a dash. */
 export const comparableValue = (text: string) =>
@@ -444,7 +495,8 @@ export function vsStatLineModelsOf(
   const found = linesFound(index, catalogueId, entryId, datasheetName, profiles)
   return profiles.map((profile, at) => {
     const line = profile.type === 'Unit' ? found?.[at] : null
-    if (!line || !('saves' in line)) return null
+    // A line the readers can't take stands for no models and gives no save, as `vsStatLinesOf` gives it no values.
+    if (!line || !('saves' in line) || !readable(profile, line.values)) return null
     return { models: line.modelIds ?? (line.models ? null : 'every'), saved: line.saves.length > 0, values: line.values }
   })
 }
@@ -469,7 +521,7 @@ export function vsStatLinesOf(
   const printed = (at: number, line: { values: VsStatValues }) =>
     JSON.stringify(Object.keys(line.values).map((kind) => profiles[at]!.values[kind as DatasheetCharacteristicKind] ?? null))
   const values = found.map((line, at) => {
-    if (!line) return null
+    if (!line || !readable(profiles[at]!, line.values)) return null
     const sharing = found.flatMap((other, step) => (other === line ? [step] : []))
     return sharing.every((step) => printed(step, line) === printed(at, line)) ? line.values : null
   })
