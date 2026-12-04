@@ -9699,6 +9699,109 @@
       "unit": "astra-militarum.manticore-platform",
       "unmatched": []
     },
+    "3497-256c-f286-a424": {
+      "choices": {
+        "60a8-e31a-c3c2-e247/9024-1cd9-2377-3627|3969-72a0-3390-c0e3": {
+          "options": {
+            "space-marines.captain-on-bike-legends.captain-on-bike-astartes-chainsword": {
+              "space-marines.captain-on-bike-legends.relic-weapon": 1
+            }
+          }
+        },
+        "60a8-e31a-c3c2-e247/9024-1cd9-2377-3627|7b88-6217-70a1-edb4": {
+          "options": {}
+        },
+        "60a8-e31a-c3c2-e247/9024-1cd9-2377-3627|d1b7-1054-477f-a2ae": {
+          "options": {
+            "space-marines.captain-on-bike-legends.captain-on-bike-astartes-chainsword": {
+              "space-marines.captain-on-bike-legends.power-fist": 1
+            }
+          }
+        },
+        "60a8-e31a-c3c2-e247/9024-1cd9-2377-3627|f7b5-30eb-4b9f-fcd": {
+          "options": {
+            "space-marines.captain-on-bike-legends.captain-on-bike-astartes-chainsword": {
+              "space-marines.captain-on-bike-legends.close-combat-weapon-and-relic-shield": 1
+            }
+          }
+        },
+        "60a8-e31a-c3c2-e247/ff9b-7d31-69e6-1ef0|3009-cd9f-4194-6c24": {
+          "options": {
+            "space-marines.captain-on-bike-legends.captain-on-bike-bolt-pistol": {
+              "space-marines.captain-on-bike-legends.hand-flamer": 1
+            }
+          }
+        },
+        "60a8-e31a-c3c2-e247/ff9b-7d31-69e6-1ef0|51bf-de7-994a-4a70": {
+          "options": {
+            "space-marines.captain-on-bike-legends.captain-on-bike-bolt-pistol": {
+              "space-marines.captain-on-bike-legends.master-crafted-boltgun": 1
+            }
+          }
+        },
+        "60a8-e31a-c3c2-e247/ff9b-7d31-69e6-1ef0|53a0-4426-db16-be3c": {
+          "options": {
+            "space-marines.captain-on-bike-legends.captain-on-bike-bolt-pistol": {
+              "space-marines.captain-on-bike-legends.combi-weapon": 1
+            }
+          }
+        },
+        "60a8-e31a-c3c2-e247/ff9b-7d31-69e6-1ef0|860a-46a7-6332-8b42": {
+          "options": {
+            "space-marines.captain-on-bike-legends.captain-on-bike-bolt-pistol": {
+              "space-marines.captain-on-bike-legends.relic-weapon": 1
+            }
+          }
+        },
+        "60a8-e31a-c3c2-e247/ff9b-7d31-69e6-1ef0|90cf-ed16-4591-c589": {
+          "options": {
+            "space-marines.captain-on-bike-legends.captain-on-bike-bolt-pistol": {
+              "space-marines.captain-on-bike-legends.power-fist": 1
+            }
+          }
+        },
+        "60a8-e31a-c3c2-e247/ff9b-7d31-69e6-1ef0|a7a-e563-a16b-6e8b": {
+          "options": {
+            "space-marines.captain-on-bike-legends.captain-on-bike-bolt-pistol": {
+              "space-marines.captain-on-bike-legends.thunder-hammer": 1
+            }
+          }
+        },
+        "60a8-e31a-c3c2-e247/ff9b-7d31-69e6-1ef0|bb61-26af-a2c2-7f19": {
+          "options": {
+            "space-marines.captain-on-bike-legends.captain-on-bike-bolt-pistol": {
+              "space-marines.captain-on-bike-legends.storm-bolter": 1
+            }
+          }
+        },
+        "60a8-e31a-c3c2-e247/ff9b-7d31-69e6-1ef0|dcd9-244-4445-955c": {
+          "options": {
+            "space-marines.captain-on-bike-legends.captain-on-bike-bolt-pistol": {
+              "space-marines.captain-on-bike-legends.plasma-pistol": 1
+            }
+          }
+        },
+        "60a8-e31a-c3c2-e247/ff9b-7d31-69e6-1ef0|e25e-ba6e-b399-919": {
+          "options": {}
+        },
+        "60a8-e31a-c3c2-e247/ff9b-7d31-69e6-1ef0|e545-6cc-2ede-a29b": {
+          "options": {
+            "space-marines.captain-on-bike-legends.captain-on-bike-bolt-pistol": {
+              "space-marines.captain-on-bike-legends.inferno-pistol": 1
+            }
+          }
+        },
+        "60a8-e31a-c3c2-e247/ff9b-7d31-69e6-1ef0|fd95-3ca6-cfea-885d": {
+          "options": {
+            "space-marines.captain-on-bike-legends.captain-on-bike-bolt-pistol": {
+              "space-marines.captain-on-bike-legends.relic-shield": 1
+            }
+          }
+        }
+      },
+      "unit": "space-marines.captain-on-bike-legends",
+      "unmatched": []
+    },
     "34a3-1b3f-4c56-c27a": {
       "choices": {
         "6bf0-d579-38eb-5bc9/2a24-d1f1-d866-2bf5|0fd5-2630-0aba-19cd": {
