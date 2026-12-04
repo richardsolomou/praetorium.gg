@@ -42,7 +42,8 @@ export async function discoverRosterPage(
   const outside = pointsKept ? heldVersionsOutsidePointsRange() : null
   const fits = (versions: ReadonlySet<string>) =>
     versions.size <= ROSTER_DISCOVERY_MAX_EXCLUDED &&
-    [...versions].reduce((length, version) => length + version.length + 3, 0) <= ROSTER_DISCOVERY_MAX_EXCLUDED_LENGTH
+    // Measured as the request sends them, escaping included.
+    JSON.stringify([...versions]).length <= ROSTER_DISCOVERY_MAX_EXCLUDED_LENGTH
   const excludedVersions = outside && fits(outside) ? [...outside].sort() : null
   const narrowed = assessed || (pointsKept && !excludedVersions) || facetActive(filter.unit) || filter.detachment?.all === true
   const found = []

@@ -83,8 +83,10 @@ function communityRows(indexed: ReadonlyMap<string, Faction>) {
       (read) => {
         communityRead = read
       },
-      () => {
+      (error: unknown) => {
         if (communityHeld?.rows === rows) communityHeld = null
+        // Readers go on with the last finished read meanwhile, so a failed one must still reach error tracking.
+        reportServerFailure({ event: 'discover_index_failed', error })
       },
     )
   }
@@ -167,7 +169,7 @@ export function heldVersionsOutsidePointsRange(): ReadonlySet<string> | null {
   void app()
     .factionIndexFor()
     .then((index) => communityRows(byId(index?.factions ?? [])))
-    // Discover reads on meanwhile, so a failed read must still reach error tracking.
-    .catch((error: unknown) => reportServerFailure({ event: 'discover_index_failed', error }))
+    // `communityRows` reports a failed read itself.
+    .catch(() => undefined)
   return communityRead && new Set(communityRead.flatMap((row) => (row.inRange ? [] : [row.version])))
 }
