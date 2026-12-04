@@ -174,27 +174,34 @@ test('automatic roster names are saved with edits and a player can override or r
   await screenshot(page, 'automatic-roster-reloaded.png')
 })
 
-test('a search from the top level finds a roster in its folder and keeps it there', async ({ page }) => {
+test('a filed roster stays under All with its folder named, and its folder keeps the search', async ({ page }) => {
   await signUp(page, 'Folders')
   await seededRoster(page, { faction: 'Necrons', detachment: 'Awakened Dynasty', name: 'Dynasty 2k' })
   await seededRoster(page, { faction: 'Necrons', detachment: 'Awakened Dynasty', name: 'Another list' })
 
   await page.goto('/rosters')
+  const strip = page.getByRole('navigation', { name: 'Folders' })
+  await expect(strip.getByRole('button', { name: 'New folder' })).toBeVisible()
   await chooseLibraryAction(page, 'Dynasty 2k', 'Move to folder…')
   await page.getByRole('dialog').getByRole('button', { name: 'New folder…' }).click()
   await page.getByLabel('Folder name').fill('GT')
   await page.getByRole('button', { name: 'Create and move' }).click()
-  const folder = page.getByRole('link', { name: /^GT/ })
-  await expect(folder).toContainText('1 roster')
-  await expect(page.locator('[data-roster="Dynasty 2k"]')).toHaveCount(0)
+  const folder = strip.getByRole('link', { name: /^GT/ })
+  await expect(folder).toContainText('1')
+  await expect(page.locator('[data-roster="Dynasty 2k"] [data-slot="roster-folder"]')).toContainText('GT')
   await expect(page.locator('main section').last().locator('.rubric .readout')).toHaveText('2')
+
+  await strip.getByRole('link', { name: /^Not in a folder/ }).click()
+  await expect(page.locator('[data-roster="Another list"]')).toBeVisible()
+  await expect(page.locator('[data-roster="Dynasty 2k"]')).toHaveCount(0)
 
   await page.getByPlaceholder('Search your rosters…').fill('Dynasty')
   await expect(page.locator('[data-roster="Another list"]')).toHaveCount(0)
-  await expect(page.locator('[data-roster="Dynasty 2k"]')).toHaveCount(0)
-  await expect(folder).toContainText('1 roster')
+  await expect(folder).toContainText('1')
   await folder.click()
+  await expect(page.getByRole('heading', { level: 2, name: 'GT' })).toBeVisible()
   await expect(page.locator('[data-roster="Dynasty 2k"]')).toBeVisible()
+  await expect(page.locator('[data-roster="Dynasty 2k"] [data-slot="roster-folder"]')).toHaveCount(0)
   await expect(page.getByPlaceholder('Search your rosters…')).toHaveValue('Dynasty')
 })
 
