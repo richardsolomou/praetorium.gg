@@ -36,10 +36,12 @@ export function WhatsNewNotice() {
 function Notice({ since, changes, releases }: { since: number; changes: readonly string[]; releases: number }) {
   const { date } = useDateFormatting()
   const counts = { releases, changes: changes.length }
-  // Counted once per showing: the counts cannot change while it is up.
+  // Counted once per showing, with the counts it opened with: the notes can refetch while it is up, as after a discard
+  // of offline work or during a rolling deploy, which must not count it again.
+  const [shown] = useState(() => counts)
   useEffect(() => {
-    posthog.capture('whats_new_notice_shown', { releases, changes: changes.length })
-  }, [releases, changes.length])
+    posthog.capture('whats_new_notice_shown', shown)
+  }, [shown])
   const acknowledge = (action: 'opened' | 'dismissed') => {
     posthog.capture(`whats_new_notice_${action}`, counts)
     markReleaseSeen()
