@@ -182,8 +182,8 @@ describe('the factions whose points changed', () => {
     ]
 
     expect(factionPointsChanges(history, 15)).toEqual([
-      { catalogueId: 'necrons', faction: 'Necrons', recordedAt: 20 },
-      { catalogueId: 'orks', faction: 'Orks', recordedAt: 30 },
+      { faction: 'Necrons', recordedAt: 20 },
+      { faction: 'Orks', recordedAt: 30 },
     ])
   })
 

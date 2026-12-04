@@ -7,6 +7,7 @@ import {
   isEmptyChangeSet,
   type RecordedChangeSet,
 } from './catalogueChanges'
+import { catalogueEditionId } from './catalogueEdition'
 import { compareText } from './text'
 
 /**
@@ -163,19 +164,26 @@ export const updateAnchor = (recordedAt: number, digest: string) =>
   `update-${new Date(recordedAt).toISOString().slice(0, 10)}-${digest.slice(0, 8)}`
 
 /** A faction whose points changed, and the latest time they did. */
-export type FactionPointsChange = { catalogueId: string; faction: string; recordedAt: number }
+export type FactionPointsChange = { faction: string; recordedAt: number }
 
 /**
  * Each current faction whose points changed in an update recorded after `after` and no later than `until`, with the
- * latest such update. Another rules version's catalogue, whose id names its version, is not current.
+ * latest such update, by name, as two books of one faction share it. Another rules version's catalogue, whose id names
+ * its version, is not current.
  */
 export function factionPointsChanges(
   history: readonly CatalogueHistoryEntry[],
   after: number,
   until = Number.POSITIVE_INFINITY,
 ): FactionPointsChange[] {
-  void history
-  void after
-  void until
-  return []
+  const latest = new Map<string, number>()
+  for (const entry of history) {
+    if (entry.recordedAt <= after || entry.recordedAt > until) continue
+    for (const { catalogueId, faction, changes } of entry.changes.factions)
+      if (catalogueEditionId(catalogueId) === null && changes.some((change) => change.kind.endsWith('-points')))
+        latest.set(faction, Math.max(latest.get(faction) ?? 0, entry.recordedAt))
+  }
+  return [...latest]
+    .map(([faction, recordedAt]) => ({ faction, recordedAt }))
+    .toSorted((left, right) => compareText(left.faction, right.faction))
 }
