@@ -102,7 +102,7 @@ test('faction cards open current rules, the only rules version offered', { tag: 
     for (const width of [1440, 390]) {
       await page.setViewportSize({ width, height: 900 })
       await expect(link).toHaveAttribute('href', `/factions/${faction.slug}/rules/mfm-1-6`)
-      await expect(row).toContainText('detachments')
+      await expect(row).toContainText(/\d+ detachments?/)
     }
     await page.setViewportSize({ width: 1440, height: 900 })
     await link.click()
