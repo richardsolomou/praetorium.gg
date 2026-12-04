@@ -585,7 +585,13 @@ export function rosterGrades(
     const counted = measures[target.key] ?? 0
     const capped = colosseumCapped(limit, target.key) && counted.toFixed(1) !== removed.toFixed(1)
     const alone = units.filter((unit) => takesHalf(unit, target.key))
-    const notCalculated = named(units.filter((unit) => unit.removes[target.key] === null))
+    // A unit whose shooting couldn't be calculated counts its fighting in full, so the row names it beside those it couldn't measure.
+    const shootingUnknown = units.filter((unit) => unit.removes[target.key] != null && unit.shooting?.[target.key] === null)
+    const unmeasured = named(units.filter((unit) => unit.removes[target.key] === null))
+    const notCalculated = [
+      ...unmeasured,
+      ...shootingUnknown.map((unit) => `${unit.name} (shooting not calculated, fighting counted in full)`),
+    ]
     rows.push(
       row(
         target.key,
@@ -595,7 +601,7 @@ export function rosterGrades(
         { units: named(alone), ...(notCalculated.length ? { notCalculated } : {}) },
       ),
     )
-    if (!alone.length && !notCalculated.length && EXPECTED_TOOLS[size].includes(target.key)) missing.push(target.target)
+    if (!alone.length && !unmeasured.length && EXPECTED_TOOLS[size].includes(target.key)) missing.push(target.target)
   }
   const unknown = named(units.filter((unit) => unit.volleyLoss === null))
   rows.push(

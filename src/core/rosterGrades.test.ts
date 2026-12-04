@@ -147,6 +147,14 @@ describe('rosterGrades', () => {
     expect(screens(100)).toBeGreaterThan(screens(150)!)
   })
 
+  it('names a unit whose shooting could not be calculated, whose fighting counts in full', () => {
+    const grades = grade([unit({ name: 'Brawlers', move: 5, removes: { vehicle: 2 }, shooting: { vehicle: null } })], 2000)
+    expect([rowOf(grades, 'vehicle')?.notCalculated, /remove 2\.0 Rhinos/.test(rowOf(grades, 'vehicle')?.detail ?? '')]).toEqual([
+      ['Brawlers (shooting not calculated, fighting counted in full)'],
+      true,
+    ])
+  })
+
   it('says how many targets count at King of the Colosseum beside what the list removes', () => {
     const detail = rowOf(grade([unit({ removes: { vehicle: 3 } }), unit({ removes: { vehicle: 2 } })], 600), 'vehicle')?.detail
     expect(detail).toContain(
