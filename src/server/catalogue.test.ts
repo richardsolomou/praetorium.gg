@@ -651,6 +651,15 @@ describe('a datasheet', () => {
       expect(shown(datasheetViewsIn(book, 'cat', 'captain', fielding([{ name: 'Volley gun', count: 1 }])))).toEqual([['Flamer', 1]])
     })
 
+    it('shows the VS weapons of a pick read in an earlier rules version, whatever the current options map places', () => {
+      // The pick's tree was built from its own release, which the current map says nothing about.
+      const shell = { captain: { 'captain-sentry': { 'volley-gun': [['captain-sentry-key', 'volley-entry']] } } }
+      const book = { ...bookOf({ selectionEntries: [captain()] }), vsRoster: { shell } as unknown as LoadedCatalogue['vsRoster'] }
+      const context = fielding([{ name: 'Volley gun', count: 1 }])
+      Object.assign(context.unitSelections[0]!.vs, { rulesVersion: 'earlier' })
+      expect(shown(datasheetViewsIn(book, 'cat', 'captain', context))).toEqual([['Volley gun', 1]])
+    })
+
     it("keeps the tree's weapons where a VS weapon names no profile the datasheet prints", () => {
       const book = bookOf({ selectionEntries: [captain()] })
       const views = datasheetViewsIn(book, 'cat', 'captain', fielding([{ name: 'Heavy bolt pistol', count: 1 }]))
