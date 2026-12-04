@@ -17,7 +17,8 @@ const imported = (name: string, matchedFaction: boolean, unknown: { name: string
   catalogueId: matchedFaction ? 'faction' : null,
   catalogueName: 'Faction',
   source: 'newrecruit',
-  units: [{ name: 'Boyz' }],
+  // The importer places no unit for a faction it does not know.
+  units: matchedFaction ? [{ entryId: 'boyz', name: 'Boyz' }] : [],
   sourceUnitCount: 1 + unknown.length,
   currentPoints: null,
   unknown,

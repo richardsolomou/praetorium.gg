@@ -93,14 +93,13 @@ export function RosterAppImport({
     counted.add(`${outcome}:${key}`)
     capture()
   }
-  const countReview = (key: string, imported: MatchedImport) =>
-    count('review_required', key, () =>
-      posthog.capture('roster_import_review_required', {
-        source: app,
-        missing_count: imported.unknown.length,
-        unplaced_count: imported.unplaced.length,
-      }),
-    )
+  const captureReview = (imported: MatchedImport) =>
+    posthog.capture('roster_import_review_required', {
+      source: app,
+      missing_count: imported.unknown.length,
+      unplaced_count: imported.unplaced.length,
+    })
+  const countReview = (key: string, imported: MatchedImport) => count('review_required', key, () => captureReview(imported))
   /** Counts a New Recruit list that cannot be imported whole the way the pasted link would be, without a report. */
   const countShortfall = (found: Found) => {
     if (matched(found)) {
@@ -114,18 +113,21 @@ export function RosterAppImport({
   const reported = useRef(new Set<string>())
   const review = (key: string, imported: MatchedImport) => {
     if (!complete(imported)) {
-      countReview(key, imported)
+      // A New Recruit list counts once a page load, as when found; a BattleBase list counts on its first review here.
+      if (app === 'newrecruit') countReview(key, imported)
+      else if (!reported.current.has(key)) captureReview(imported)
       // Only a review files the report, so a search of many links sends no burst of them.
       // A New Recruit link is the player's own live list, as when pasted; a BattleBase player's public list can predate a data update.
-      if (app === 'newrecruit' && !reported.current.has(key)) {
+      if (!reported.current.has(key)) {
         reported.current.add(key)
-        reportImportFailure({
-          reason: 'review_required',
-          inputKind: 'newrecruit-link',
-          unknown: imported.unknown,
-          unplaced: imported.unplaced,
-          input: `https://www.newrecruit.eu/app/list/${key}`,
-        })
+        if (app === 'newrecruit')
+          reportImportFailure({
+            reason: 'review_required',
+            inputKind: 'newrecruit-link',
+            unknown: imported.unknown,
+            unplaced: imported.unplaced,
+            input: `https://www.newrecruit.eu/app/list/${key}`,
+          })
       }
     }
     onReview(imported)
