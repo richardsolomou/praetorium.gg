@@ -263,7 +263,8 @@ describe('the allies a current book offers under VS Data', () => {
             'host.mob': record('Mob', unitIn('host')),
             'alpha.lancer': record('Lancer', unitIn('alpha')),
             'beta.brute': record('Brute', unitIn('beta')),
-            'beta.charioteer': record('Charioteer', unitIn('beta')),
+            // Its record marks it a Crucible copy, as every Crucible copy's does, which is what VS Data's checks read.
+            'beta.charioteer': record('Charioteer', { ...unitIn('beta'), crucible: true }),
             'host.priest': record('Priest', unitIn('host')),
             'alpha.priest': record('Priest', unitIn('alpha')),
           },
