@@ -11,7 +11,7 @@ import { Problem } from '../../components/Problem'
 import { ProgressBar } from '../../components/ProgressBar'
 import { findImportableRosters } from '../../functions'
 import { countLabel } from '../../text'
-import { reportImportFailure } from './RosterImport'
+import { reportImportFailure } from './importReport'
 import { isMatchedImport, type MatchedImport } from './importedSetup'
 
 type Found = Awaited<Extract<Awaited<ReturnType<typeof findImportableRosters>>, { found: true }>['rosters'][number]>
@@ -20,6 +20,11 @@ type RosterAppSearch = { app: 'battlebase' } | { app: 'newrecruit'; links: strin
 const matched = (found: Found): found is Extract<Found, { kind: 'read' }> & { imported: MatchedImport } =>
   found.kind === 'read' && isMatchedImport(found.imported)
 const complete = (imported: MatchedImport) => !imported.unknown.length && !imported.unplaced.length
+/**
+ * Outcomes already counted this page load, by outcome and list, so a link whose outcome changes counts again but a
+ * search repeated after any edit of the pasted text, which mounts a new picker, does not.
+ */
+const counted = new Set<string>()
 
 /**
  * Lists another app holds, found by player or by link and read the way pasted text is. A list that
@@ -77,29 +82,53 @@ export function RosterAppImport({
         complete: result.found ? result.rosters.filter((found) => matched(found) && complete(found.imported)).length : 0,
         unread: result.found ? result.rosters.filter((found) => found.kind === 'unread').length : 0,
       })
-      if (result.found)
-        setChosen(new Set(result.rosters.filter((found) => matched(found) && complete(found.imported)).map((found) => found.key)))
+      if (!result.found) return
+      setChosen(new Set(result.rosters.filter((found) => matched(found) && complete(found.imported)).map((found) => found.key)))
+      // Each New Recruit link is one the player chose, so a list it cannot import whole counts when found, reviewed or not.
+      if (app === 'newrecruit') result.rosters.forEach(countShortfall)
     },
   })
+  const count = (outcome: string, key: string, capture: () => void) => {
+    if (counted.has(`${outcome}:${key}`)) return
+    counted.add(`${outcome}:${key}`)
+    capture()
+  }
+  const captureReview = (imported: MatchedImport) =>
+    posthog.capture('roster_import_review_required', {
+      source: app,
+      missing_count: imported.unknown.length,
+      unplaced_count: imported.unplaced.length,
+    })
+  const countReview = (key: string, imported: MatchedImport) => count('review_required', key, () => captureReview(imported))
+  /** Counts a New Recruit list that cannot be imported whole the way the pasted link would be, without a report. */
+  const countShortfall = (found: Found) => {
+    if (matched(found)) {
+      if (!complete(found.imported)) countReview(found.key, found.imported)
+      return
+    }
+    const reason = found.kind === 'unread' ? 'share_link' : 'catalogue_unmatched'
+    count(reason, found.key, () => posthog.capture('roster_import_failed', { reason, source: app, input: 'text', format: 'newrecruit' }))
+  }
   /** Lists already reported, so going back and forth between reviews files each one once. */
   const reported = useRef(new Set<string>())
   const review = (key: string, imported: MatchedImport) => {
-    if (!complete(imported) && !reported.current.has(key)) {
-      reported.current.add(key)
-      posthog.capture('roster_import_review_required', {
-        source: app,
-        missing_count: imported.unknown.length,
-        unplaced_count: imported.unplaced.length,
-      })
+    if (!complete(imported)) {
+      // A New Recruit list counts once a page load, as when found; a BattleBase list counts on its first review here.
+      if (app === 'newrecruit') countReview(key, imported)
+      else if (!reported.current.has(key)) captureReview(imported)
+      // Only a review files the report, so a search of many links sends no burst of them.
       // A New Recruit link is the player's own live list, as when pasted; a BattleBase player's public list can predate a data update.
-      if (app === 'newrecruit')
-        reportImportFailure({
-          reason: 'review_required',
-          inputKind: 'newrecruit-link',
-          unknown: imported.unknown,
-          unplaced: imported.unplaced,
-          input: `https://www.newrecruit.eu/app/list/${key}`,
-        })
+      if (!reported.current.has(key)) {
+        reported.current.add(key)
+        if (app === 'newrecruit')
+          reportImportFailure({
+            reason: 'review_required',
+            inputKind: 'newrecruit-link',
+            unknown: imported.unknown,
+            unplaced: imported.unplaced,
+            input: `https://www.newrecruit.eu/app/list/${key}`,
+          })
+      }
     }
     onReview(imported)
   }
