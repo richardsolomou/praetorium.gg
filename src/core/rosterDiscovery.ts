@@ -36,13 +36,16 @@ export type RosterAudience = (typeof ROSTER_AUDIENCES)[number]
 export const RULES_VERSION_STATUSES = ['current', 'archived', 'preview'] as const
 export type RulesVersionStatus = (typeof RULES_VERSION_STATUSES)[number]
 
-const id = z.string().min(1).max(128)
+/** The longest roster ID a discovery request names, and the longest roster name its cursor carries. */
+export const ROSTER_DISCOVERY_ID_MAX_LENGTH = 128
+export const ROSTER_DISCOVERY_CURSOR_NAME_MAX_LENGTH = 1_000
+const id = z.string().min(1).max(ROSTER_DISCOVERY_ID_MAX_LENGTH)
 
 /** The last roster a page showed, by the facts any order compares; `at` is its update time. The defaults read a cursor from a web build that paged only by update time. */
 export const rosterDiscoveryCursorSchema = z.object({
   at: z.number().int().nonnegative(),
   id,
-  name: z.string().max(1_000).default(''),
+  name: z.string().max(ROSTER_DISCOVERY_CURSOR_NAME_MAX_LENGTH).default(''),
   limit: z.number().int().nonnegative().default(0),
   createdAt: z.number().int().nonnegative().default(0),
 })

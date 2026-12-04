@@ -7,6 +7,8 @@ import {
   matchesRosterAssessment,
   rosterAssessmentFilterActive,
   ROSTER_DISCOVERY_MAX_EXCLUDED,
+  ROSTER_DISCOVERY_CURSOR_NAME_MAX_LENGTH,
+  ROSTER_DISCOVERY_ID_MAX_LENGTH,
   ROSTER_DISCOVERY_MAX_REQUEST,
   ROSTER_DISCOVERY_MAX_PAGE_SIZE,
   ROSTER_DISCOVERY_PAGE_SIZE,
@@ -61,8 +63,8 @@ export async function discoverRosterPage(
   // page could carry: a schema-sized ID and name whose every character JSON escapes.
   const widestCursor = {
     at: Number.MAX_SAFE_INTEGER,
-    id: '\u0000'.repeat(64),
-    name: '\u0000'.repeat(1_000),
+    id: '\u0000'.repeat(ROSTER_DISCOVERY_ID_MAX_LENGTH),
+    name: '\u0000'.repeat(ROSTER_DISCOVERY_CURSOR_NAME_MAX_LENGTH),
     limit: Number.MAX_SAFE_INTEGER,
     createdAt: Number.MAX_SAFE_INTEGER,
   }
