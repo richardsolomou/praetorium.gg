@@ -12,6 +12,11 @@ export const ROSTER_DISCOVERY_MAX_PAGE_SIZE = 50
 export const ROSTER_DISCOVERY_MAX_SCOPE_IDS = 1_000
 /** The most roster versions one Discover read leaves out; past it the page reads on and checks each roster instead. */
 export const ROSTER_DISCOVERY_MAX_EXCLUDED = 2_000
+/**
+ * The most characters those versions may take, half the product database's cap on one discovery request, so the other
+ * filters always fit beside them; past it the page reads on instead.
+ */
+export const ROSTER_DISCOVERY_MAX_EXCLUDED_LENGTH = 100_000
 /** One saved version of a roster, so leaving it out does not reach the next save of it, which may read otherwise. */
 export const rosterVersionKey = (id: string, updatedAt: number) => `${id}@${updatedAt}`
 
@@ -131,7 +136,8 @@ export const rosterDiscoveryQuerySchema = z.strictObject({
   namedCatalogueIds: z.array(id).max(ROSTER_DISCOVERY_MAX_SCOPE_IDS).optional(),
   namedDetachmentIds: z.array(id).max(ROSTER_DISCOVERY_MAX_SCOPE_IDS).optional(),
   /** Saved roster versions left out as though they were not public, such as lists Discover found outside their points range. */
-  excludedVersions: z.array(z.string().min(1).max(100)).max(ROSTER_DISCOVERY_MAX_EXCLUDED).optional(),
+  // A stored roster ID runs to 128 characters, and its version adds the time it was saved.
+  excludedVersions: z.array(z.string().min(1).max(200)).max(ROSTER_DISCOVERY_MAX_EXCLUDED).optional(),
   before: rosterDiscoveryCursorSchema.nullable(),
   limit: z.number().int().min(1).max(ROSTER_DISCOVERY_MAX_PAGE_SIZE),
   /** Also tally the whole audience, which a tab's filter counts read; a web build older than counts leaves it out. */

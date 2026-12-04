@@ -7,6 +7,7 @@ import {
   matchesRosterAssessment,
   rosterAssessmentFilterActive,
   ROSTER_DISCOVERY_MAX_EXCLUDED,
+  ROSTER_DISCOVERY_MAX_EXCLUDED_LENGTH,
   ROSTER_DISCOVERY_MAX_PAGE_SIZE,
   ROSTER_DISCOVERY_PAGE_SIZE,
   spendsItsPoints,
@@ -39,7 +40,10 @@ export async function discoverRosterPage(
   // database, so a page fills from one read. Before that read has finished, or past the cap, the page reads on instead,
   // checking each roster as it goes; it never waits for the read.
   const outside = pointsKept ? heldVersionsOutsidePointsRange() : null
-  const excludedVersions = outside && outside.size <= ROSTER_DISCOVERY_MAX_EXCLUDED ? [...outside].sort() : null
+  const fits = (versions: ReadonlySet<string>) =>
+    versions.size <= ROSTER_DISCOVERY_MAX_EXCLUDED &&
+    [...versions].reduce((length, version) => length + version.length + 3, 0) <= ROSTER_DISCOVERY_MAX_EXCLUDED_LENGTH
+  const excludedVersions = outside && fits(outside) ? [...outside].sort() : null
   const narrowed = assessed || (pointsKept && !excludedVersions) || facetActive(filter.unit) || filter.detachment?.all === true
   const found = []
   let total: number | null = null
@@ -70,19 +74,16 @@ export async function discoverRosterPage(
         ),
     )
     const assessments = await cachedRosterAssessmentsFor(shown.map(({ priceable }) => priceable))
-    // A roster saved since the last read of every public one is checked here, and a page that drops one cannot be counted.
-    let dropped = false
+    // A roster saved since the last read of every public one is checked here.
     for (const [index, { summary, owner, priceable }] of shown.entries()) {
       const { points, verdict, fielded } = assessments[index]!
-      if (pointsKept && !spendsItsPoints(points, summary)) {
-        dropped = true
-        continue
-      }
+      if (pointsKept && !spendsItsPoints(points, summary)) continue
       if (matchesRosterAssessment(filter, { points, problem: verdict.problem }) && fieldsLoadout(filter, priceable.catalogueId, fielded))
         found.push({ priceable, entry: { roster: summary, owner, points, problem: verdict.problem } })
     }
     // A count of what the database found would include rosters this filter then drops.
-    total = narrowed || dropped ? null : page.total
+    // The database's count would also include rosters saved since that read that the range drops on later pages.
+    total = narrowed || pointsKept ? null : page.total
     cursor = page.nextCursor
     if (!cursor || found.length >= ROSTER_DISCOVERY_PAGE_SIZE) break
   }

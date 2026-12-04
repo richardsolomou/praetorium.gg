@@ -11,6 +11,7 @@ import { app } from './app'
 import { playedPriceable } from './playedArmiesPage'
 import { cachedRosterAssessmentsFor } from './rosterPrices'
 import { matchesTournamentSearch } from './tournamentDiscoveryPage'
+import { reportServerFailure } from './serverTelemetry'
 
 /** How long one read of every public roster serves every reader's counts; a roster saved meanwhile counts after it. */
 const COMMUNITY_HOLD_MS = 60_000
@@ -166,6 +167,7 @@ export function heldVersionsOutsidePointsRange(): ReadonlySet<string> | null {
   void app()
     .factionIndexFor()
     .then((index) => communityRows(byId(index?.factions ?? [])))
-    .catch(() => undefined)
+    // Discover reads on meanwhile, so a failed read must still reach error tracking.
+    .catch((error: unknown) => reportServerFailure({ event: 'discover_index_failed', error }))
   return communityRead && new Set(communityRead.flatMap((row) => (row.inRange ? [] : [row.version])))
 }
