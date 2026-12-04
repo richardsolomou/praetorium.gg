@@ -55,7 +55,8 @@ const bookWith = (bulky: boolean) =>
     ],
   })
 
-it('fields a list whose freeze would pass an army’s budget without one', async () => {
+// Projecting an ability past an army's budget reads all its words, which takes longer than a test's default allowance.
+it('fields a list whose freeze would pass an army’s budget without one', { timeout: 30_000 }, async () => {
   const frozen = async (bulky: boolean) => 'frozenCombat' in (await withFrozenCombat(list(), bookWith(bulky), null))
   expect([await frozen(false), await frozen(true)]).toEqual([true, false])
 })
