@@ -122,9 +122,10 @@ type ZodIssue = { code: string; path: (string | number)[] }
 const ISSUE_LIMIT = 5
 const PATH_DEPTH = 8
 const ISSUE_CODE = /^[a-z_]{1,40}$/
-// Shaped like a schema's camel-case field name. Any other key in a path, such as a record key holding a name, a hash,
-// an id or an address, could be a value, so it is masked; a lowercase word used as a record key still passes.
-const FIELD_NAME = /^[a-z][A-Za-z]{0,29}$/
+// The only path keys kept: the `tools/call` request's own fields, which the MCP protocol fixes. A key's shape cannot
+// prove it came from a schema rather than a stored record, whose keys can be names, ids or anything a player typed,
+// so every other key is masked; an array index is a position, never a value.
+const REQUEST_KEYS: ReadonlySet<string | number> = new Set(['params', 'arguments', 'name', '_meta'])
 
 const isZodIssue = (issue: unknown): issue is ZodIssue =>
   !!issue &&
@@ -165,7 +166,7 @@ const issueLocations = (issues: ZodIssue[]) =>
   issues.slice(0, ISSUE_LIMIT).map(({ code, path }) => {
     const where = path
       .slice(0, PATH_DEPTH)
-      .map((key) => (typeof key === 'number' || FIELD_NAME.test(key) ? key : '*'))
+      .map((key) => (typeof key === 'number' || REQUEST_KEYS.has(key) ? key : '*'))
       .join('.')
     const kind = ISSUE_CODE.test(code) ? code : 'unknown'
     return where ? `${kind} at ${where}` : kind
