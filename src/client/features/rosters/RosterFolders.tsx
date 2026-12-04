@@ -254,14 +254,13 @@ export function MoveFolderDialog({
   )
 }
 
-/** What a dragged card carries: a list with its variants, one variant on its own, or a folder. */
+/** What a dragged card carries: a list with its variants, or one variant on its own. */
 export const ROSTER_DRAG_TYPE = 'application/x-praetorium-roster'
 export const VARIANT_DRAG_TYPE = 'application/x-praetorium-variant'
-const FOLDER_DRAG_TYPE = 'application/x-praetorium-folder'
-const DRAG_TYPES = { roster: ROSTER_DRAG_TYPE, variant: VARIANT_DRAG_TYPE, folder: FOLDER_DRAG_TYPE } as const
+const DRAG_TYPES = { roster: ROSTER_DRAG_TYPE, variant: VARIANT_DRAG_TYPE } as const
 
 /** A dropped variant names the base it came from, so dropping it back on its own card does nothing. */
-export type DroppedItem = { kind: 'roster' | 'folder'; id: string } | { kind: 'variant'; id: string; baseId: string }
+export type DroppedItem = { kind: 'roster'; id: string } | { kind: 'variant'; id: string; baseId: string }
 
 /** Makes an element take a dragged item of `kinds`: highlighted while one is over it, and handing it over when dropped. */
 function useDrop(onDrop: (item: DroppedItem) => void, kinds: readonly DroppedItem['kind'][]) {
@@ -414,7 +413,10 @@ function ChipCount({ count }: { count: number }) {
   )
 }
 
-/** A chip that opens a scope; a folder's also takes dropped rosters and folders, and opens the folder's menu on right-click. */
+/**
+ * A chip that opens a scope; a folder's also takes dropped rosters and opens the folder's menu on right-click. A folder moves
+ * through its menu rather than by dragging its chip.
+ */
 function ScopeChip({
   label,
   count,
@@ -432,7 +434,7 @@ function ScopeChip({
   onDrop?: (item: DroppedItem) => void
   actions: FolderActions
 }) {
-  const drop = useDrop((item) => onDrop?.(item), onDrop ? ['roster', 'variant', 'folder'] : [])
+  const drop = useDrop((item) => onDrop?.(item), onDrop ? ['roster', 'variant'] : [])
   const chip = (
     <Link
       from="/rosters/"
@@ -447,14 +449,7 @@ function ScopeChip({
       title={label}
       data-folder={folder?.name}
       {...drop.props}
-      onDragStart={
-        folder
-          ? (event) => {
-              event.dataTransfer.setData(FOLDER_DRAG_TYPE, folder.id)
-              event.dataTransfer.effectAllowed = 'copyMove'
-            }
-          : undefined
-      }
+      draggable={false}
       className={cn(
         buttonClass({ variant: 'outline', size: 'sm' }),
         CHIP,
@@ -511,9 +506,7 @@ export function FolderStrip({
   actions: FolderActions
 }) {
   const path = scope.kind === 'folder' ? [...folderPath(folders, scope.folder.id), scope.folder] : []
-  // A folder dropped on its own chip stays put. Any other drop goes to the save, which judges it against the newest folders,
-  // which this tab may not have yet, and keeps them unchanged for a move they cannot take.
-  const dropInto = (parentId: string | null) => (item: DroppedItem) => item.id !== parentId && onDrop(item, parentId)
+  const dropInto = (parentId: string | null) => (item: DroppedItem) => onDrop(item, parentId)
   const stateOf = (folder: RosterFolder) => (folder === path.at(-1) ? 'open' : path.includes(folder) ? 'above' : null)
   const folderChip = (folder: RosterFolder) => (
     <li key={folder.id} className="flex shrink-0">

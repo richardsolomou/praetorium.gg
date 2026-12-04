@@ -374,13 +374,9 @@ export function RosterLibraryPage({
   const detachingFrom = useVariantDetach((variantId) => actions.split.mutate(variantId))
   const detachInto = (variantId: string, folderId: string | null) =>
     actions.split.mutate(variantId, { onSuccess: () => folderActions.file([variantId], folderId) })
-  /** A roster or folder dropped on a folder, or on the top level when `folderId` is null, moves into it. */
+  /** A roster dropped on a folder, or on the top level when `folderId` is null, moves into it. */
   const dropInto = (item: DroppedItem, folderId: string | null) =>
-    item.kind === 'roster'
-      ? fileRoster(item.id, folderId)
-      : item.kind === 'variant'
-        ? detachInto(item.id, folderId)
-        : folderActions.move(item.id, folderId)
+    item.kind === 'roster' ? fileRoster(item.id, folderId) : detachInto(item.id, folderId)
   // A visitor keeps one list; making another asks them to sign up first.
   const another = guest ? () => account.ask('another-roster') : undefined
   const { keepImported, saveError: importError } = useNewRoster()
