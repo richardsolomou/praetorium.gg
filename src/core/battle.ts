@@ -20,7 +20,7 @@ import type { RosterReminder } from './reminders'
 import { correctStratagemTiming } from './stratagemCorrections'
 import type { PrintedTransport } from './transport'
 import type { CatalogueEdition } from './catalogueEdition'
-import type { FrozenArmyRules } from './commands'
+import type { FrozenArmyRules, FrozenCombat } from './commands'
 import type { MissionSelection, MissionSelectionKind } from './missionSelections'
 import {
   applyMissionSelection,
@@ -207,6 +207,8 @@ export type Roster = {
   built?: BuiltRoster
   /** What its rules version said once that version retired, which the battle reads instead of the catalogue. */
   frozenRules?: FrozenArmyRules
+  /** What the simulator reads of the army's units as fielded, which the server alone writes and reads. */
+  frozenCombat?: FrozenCombat
   /** When the battle took the list, set by the fold rather than sent: it dates a list on a plain book ID to its rules version. */
   fieldedAt?: number
 }
@@ -1325,6 +1327,7 @@ export function commandRefusal(state: BattleState, by: PlayerId, command: Comman
       if (name.length > ROSTER_NAME_MAX_LENGTH) return refuse('invalid-roster', 'that name is too long')
       if (!command.roster.text.trim()) return refuse('invalid-roster', 'paste your list')
       if (command.roster.frozenRules) return refuse('invalid-roster', 'only a retiring rules version freezes an army')
+      if (command.roster.frozenCombat && !command.roster.built) return refuse('invalid-roster', 'only a built list freezes its units')
       if (command.roster.text.length > ROSTER_MAX_LENGTH) return refuse('invalid-roster', 'that list is too long')
       const built = command.roster.built
       if ((state.status !== 'setup' || !state.settings.sizeFromRosters) && built && !fitsBattleSize(state.settings, built))

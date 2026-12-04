@@ -14,7 +14,8 @@ import { type GlobalSearchResult, searchEverything } from '../globalSearch'
 import { mutationRpc, rpc } from '../rpc'
 import { OWN_SEARCH_BATTLES, ownSearchLists, type OwnSearchData } from '../../core/referenceSearch'
 import { rosterDatasheetContext } from '../../shared/rosterDatasheetContext'
-import { datasheetCombatant } from '../../shared/rosterCombatRules'
+import { datasheetCombatant, weaponAbilityRulesIn } from '../../shared/rosterCombatRules'
+import { frozenBattleCombatants } from '../battleCombatants'
 import { servedVsDataSummaries, servedVsDataUnits } from '../servedVsData'
 import { withVsDataSaves } from '../../shared/vsDataSaves'
 import { combatLoadoutSpace } from '../../shared/combatLoadouts'
@@ -192,6 +193,10 @@ export const combatantDatasheet = createServerFn({ method: 'POST' })
   .handler(({ data }) =>
     mutationRpc(async () => {
       const loaded = await app().catalogueFor(data.catalogueId)
+      // A battle's unit reads as the battle froze it, with the weapon abilities its sheet explains from today's catalogue.
+      const pickIndices = data.pickIndex === null ? [] : [data.pickIndex]
+      const frozen = (await frozenBattleCombatants(await currentUserId(), { ...data, pickIndices }))?.[0]
+      if (frozen !== undefined) return frozen && { ...frozen, ...(loaded ? { weaponAbilityRules: weaponAbilityRulesIn(loaded) } : {}) }
       const combatant = loaded && datasheetCombatant(loaded, await app().rulesFor(data.catalogueId), data)
       return combatant && withVsDataSaves(combatant, await servedVsDataUnits(data.catalogueId))
     }),

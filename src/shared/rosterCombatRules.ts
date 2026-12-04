@@ -57,6 +57,9 @@ export const rosterProjectionCache = (): RosterProjectionCache => ({ supportSour
 type Projection = NonNullable<ReturnType<typeof rosterDatasheetContext>> & RosterProjectionCache
 
 const weaponAbilityRulesByCatalogue = new WeakMap<LoadedCatalogue, ReturnType<typeof rulesNamed>>()
+/** The weapon abilities a combatant's sheet explains, the same for every unit of a catalogue. */
+export const weaponAbilityRulesIn = (loaded: LoadedCatalogue) =>
+  remember(weaponAbilityRulesByCatalogue, loaded, () => rulesNamed(loaded, WEAPON_ABILITY_KINDS))
 
 /**
  * One unit's combatant for its datasheet: a rule's option can give a weapon ability its weapons lack, so every weapon
@@ -72,7 +75,7 @@ export function datasheetCombatant(...[loaded, ...rest]: Parameters<typeof roste
   return (
     combatant && {
       ...readableCombatant(combatant),
-      weaponAbilityRules: remember(weaponAbilityRulesByCatalogue, loaded, () => rulesNamed(loaded, WEAPON_ABILITY_KINDS)),
+      weaponAbilityRules: weaponAbilityRulesIn(loaded),
       battleChoiceAllowances: battleChoiceAllowancesFor(combatant, loaded.index.textFacts),
     }
   )

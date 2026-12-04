@@ -18,9 +18,10 @@ export const combatantDatasheetQuery = (
   pickIndex: number,
   inactivePicks: readonly number[] = [],
   fielded: Fielded = false,
+  battle?: { token: string; playerId: string },
 ) =>
   queryOptions({
-    queryKey: ['combatant-datasheet', catalogueId, entryId, detachmentIds, picks, pickIndex, inactivePicks, fielded],
+    queryKey: ['combatant-datasheet', catalogueId, entryId, detachmentIds, picks, pickIndex, inactivePicks, fielded, battle ?? null],
     queryFn: ({ signal }) =>
       combatantDatasheet({
         signal,
@@ -32,6 +33,7 @@ export const combatantDatasheetQuery = (
           pickIndex,
           inactivePicks: [...inactivePicks],
           ...fieldedRequest(fielded),
+          ...(battle ? { battle } : {}),
         },
       }),
     enabled: Boolean(catalogueId && entryId),
