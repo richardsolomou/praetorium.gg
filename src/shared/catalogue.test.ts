@@ -8,7 +8,7 @@ import {
   withGrantedCharacteristics,
 } from './catalogue'
 import { datasheetFixture } from '../core/datasheet.fixtures'
-import { bookOf, categories } from '../server/catalogue.fixtures'
+import { bookOf, categories, shelfOf } from '../server/catalogue.fixtures'
 import { MODEL_LINES_MAX } from '../core/commands'
 
 const unitProfile = (name: string, wounds: string) => ({ id: name, name, type: 'Unit', values: [{ name: 'W', value: wounds }] })
@@ -99,7 +99,7 @@ describe('the keywords of a unit', () => {
   })
   const fromThisBook = { value: 1, field: 'selections', scope: 'primary-catalogue', childId: 'cat' }
 
-  it('are none for an entry the book does not hold', () => {
+  it('are none for an entry no book holds', () => {
     expect(keywordsIn(bookOf({}), 'cat', 'missing')).toEqual([])
   })
 
@@ -142,25 +142,29 @@ describe('the keywords of a unit', () => {
   })
 
   it('count what the book gives only to lists built from it', () => {
-    const book = bookOf({
-      categoryEntries: ['Psyker', 'Deathwing'].map((name) => ({ id: name.toLowerCase(), name })),
-      selectionEntries: [
-        {
-          id: 'squad',
-          name: 'Squad',
-          type: 'unit',
-          modifiers: [{ type: 'add', field: 'category', value: 'deathwing', conditions: [{ type: 'instanceOf', ...fromThisBook }] }],
-          selectionEntries: [
-            model('seer', 'Seer', {
-              ...required('seer'),
-              categoryLinks: [{ id: 'seer-psyker', targetId: 'psyker', name: 'Psyker' }],
-              modifiers: [{ type: 'set', field: 'hidden', value: true, conditions: [{ type: 'notInstanceOf', ...fromThisBook }] }],
-            }),
-          ],
-        },
-      ],
-    })
-    expect(keywordsIn(book, 'cat', 'squad')).toEqual(['Deathwing', 'Psyker'])
+    const shelf = shelfOf(
+      {
+        categoryEntries: ['Psyker', 'Deathwing'].map((name) => ({ id: name.toLowerCase(), name })),
+        selectionEntries: [
+          {
+            id: 'squad',
+            name: 'Squad',
+            type: 'unit',
+            modifiers: [{ type: 'add', field: 'category', value: 'deathwing', conditions: [{ type: 'instanceOf', ...fromThisBook }] }],
+            selectionEntries: [
+              model('seer', 'Seer', {
+                ...required('seer'),
+                categoryLinks: [{ id: 'seer-psyker', targetId: 'psyker', name: 'Psyker' }],
+                modifiers: [{ type: 'set', field: 'hidden', value: true, conditions: [{ type: 'notInstanceOf', ...fromThisBook }] }],
+              }),
+            ],
+          },
+        ],
+      },
+      { name: 'Other book' },
+    )
+    expect(keywordsIn(shelf, 'cat', 'squad')).toEqual(['Deathwing', 'Psyker'])
+    expect(keywordsIn(shelf, 'cat-1', 'squad')).toEqual([])
   })
 
   it('print nothing for a keyword the list grants that the book never defines', () => {
@@ -192,12 +196,12 @@ describe('the characteristics wargear changes on a model', () => {
     ...more,
   })
 
-  // VS Data's bearers are the Terminator and the sergeant; the catalogue names the sergeant's line for the piece instead.
+  // VS Data's bearers are its Terminator and Terminator Sergeant; the catalogue names the sergeant's line for the piece instead.
   describe('on a line VS Data names otherwise', () => {
     const shield = grant({
       source: 'Bulwark',
       changes: [{ kind: 'wounds', add: 1, bearerOnly: true }],
-      bearers: ['Terminator'],
+      bearers: ['Terminator Sergeant', 'Terminator'],
       bearerIds: ['vs-sergeant', 'vs-terminator'],
     })
 
@@ -214,14 +218,14 @@ describe('the characteristics wargear changes on a model', () => {
 
     it('stays as printed only where the line already prints its bearers’ value apart from VS Data’s', () => {
       const line = (value: string) => ({ models: ['vs-sergeant'], values: { wounds: value } })
-      expect(withGrantedCharacteristics(wounds('3'), [shield], 'Sergeant w/ Storm Shield', '', line('4'))).toEqual(wounds('3'))
+      expect(withGrantedCharacteristics(wounds('4'), [shield], 'Sergeant w/ Storm Shield', '', line('3'))).toEqual(wounds('4'))
       expect(withGrantedCharacteristics(wounds('3'), [shield], 'Sergeant w/ Storm Shield', '', line('3'))).toEqual(
         wounds('4', { baseValue: '3', modifiers: ['Bulwark'] }),
       )
     })
   })
 
-  it('stays as printed where the catalogue already credits the piece, however it spells it', () => {
+  it('stays as printed where the catalogue already credits the piece, in whatever case it writes it', () => {
     const values = wounds('4', { baseValue: '3', modifiers: ['Banner', 'STORM SHIELD'] })
     expect(withGrantedCharacteristics(values, [grant({})], 'Terminator', '')).toEqual(values)
   })

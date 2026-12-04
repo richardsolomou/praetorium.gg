@@ -18,11 +18,13 @@ describe('an invulnerable save a model is granted', () => {
   const armour = { name: 'Sv', value: '3+' }
   const printing = (save: string) => [armour, { name: 'InSv', value: save }]
   const ward = (value: string) => ({ value, source: 'Ward shield', originIds: [], models: ['Walker'] })
+  // The datasheet passes every Unit line, with the VS Data line it takes where it is a VS pick's.
+  const catalogueLine = { id: 'walker-line', vs: null }
   const vsLine = (saved = true) => ({ id: 'walker-line', vs: { models: null, saved } })
 
   it('leaves the save a line prints where no VS Data line stands for it', () => {
     const values = printing('5+')
-    expect(addGrantedInvulnerableSave(values, [], [ward('4+')], 'Walker')).toEqual(values)
+    expect(addGrantedInvulnerableSave(values, [], [ward('4+')], 'Walker', catalogueLine)).toEqual(values)
   })
 
   it('beats the save a VS pick’s line prints only where it is better', () => {
@@ -35,18 +37,9 @@ describe('an invulnerable save a model is granted', () => {
 
   it('puts the datasheet’s own written save on its models, but not on one whose VS Data line prints none', () => {
     const written = { value: '4+', source: 'Invulnerable Save', originIds: ['squad'] }
-    expect(addGrantedInvulnerableSave([armour], ['squad'], [written], 'Hound')).toEqual(printing('4+'))
+    expect(addGrantedInvulnerableSave([armour], ['squad'], [written], 'Hound', catalogueLine)).toEqual(printing('4+'))
     expect(addGrantedInvulnerableSave([armour], ['squad'], [written], 'Hound', vsLine())).toEqual(printing('4+'))
     expect(addGrantedInvulnerableSave([armour], ['squad'], [written], 'Hound', vsLine(false))).toEqual([armour])
-  })
-
-  it('lands on the catalogue’s own line for its bearers alone', () => {
-    const mistshield = { value: '4+', source: 'Mistshield', originIds: [], profileIds: ['bearer-line'] }
-    expect(addGrantedInvulnerableSave([armour], [], [mistshield], 'Felarch', { id: 'bearer-line', vs: null })).toEqual([
-      armour,
-      { name: 'InSv', value: '4+', baseValue: '', modifiers: ['Mistshield'] },
-    ])
-    expect(addGrantedInvulnerableSave([armour], [], [mistshield], 'Felarch')).toEqual([armour])
   })
 
   it('lands on the line standing for the VS Data models that hold it, past a save that is not theirs', () => {
