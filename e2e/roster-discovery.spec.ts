@@ -241,9 +241,9 @@ test('Discover offers a retry when reading more lists fails, and loads more once
   const height = () => page.evaluate(() => document.documentElement.scrollHeight)
   const before = await height()
   await page.unroute('**/_serverFn/**', failing)
-  // Retry is disabled while a read runs, so it is pressed once it can be, until more lists arrive.
+  // Retry until more lists arrive; once they do the button goes.
   await expect(async () => {
-    if (await retry.isEnabled().catch(() => false)) await retry.click({ timeout: 1_000 })
+    if (await retry.count()) await retry.click({ timeout: 1_000 })
     await expect(retry).toHaveCount(0, { timeout: 1_000 })
   }).toPass({ timeout: 15_000 })
   await expect(page.locator('[aria-busy="true"]')).toHaveCount(0)
