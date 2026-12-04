@@ -666,6 +666,43 @@ describe('a datasheet', () => {
       expect(read(aquilons(), flamer, [tempestor])).toEqual([['Sentry flamer', 1]])
     })
 
+    it('keeps alike modes of two weapons apart, each counted by its own carriers', () => {
+      const plasma = (id: string, name: string, overcharge: string): SelectionEntry => ({
+        id: `${id}-entry`,
+        name,
+        type: 'upgrade',
+        profiles: [
+          { id: `${id}-standard`, name: 'Plasma - standard', typeName: 'Ranged Weapons', characteristics: [{ name: 'S', $text: '7' }] },
+          {
+            id: `${id}-overcharge`,
+            name: 'Plasma - overcharge',
+            typeName: 'Ranged Weapons',
+            characteristics: [{ name: 'S', $text: overcharge }],
+          },
+        ],
+      })
+      const tank: SelectionEntry = {
+        id: 'tank',
+        name: 'Tank',
+        type: 'unit',
+        selectionEntries: [model('tank-model', 'Tank', [plasma('hull', 'Hull plasma', '8'), plasma('turret', 'Turret plasma', '9')])],
+      }
+      const carrier = {
+        name: 'Tank',
+        models: 1,
+        weapons: [
+          { name: 'Hull plasma', count: 1 },
+          { name: 'Turret plasma', count: 2 },
+        ],
+      }
+      expect(read(tank, [{ id: 'tank-model', count: 1 }], [carrier])).toEqual([
+        ['Plasma - standard', 1],
+        ['Plasma - overcharge', 1],
+        ['Plasma - standard', 2],
+        ['Plasma - overcharge', 2],
+      ])
+    })
+
     it("keeps the tree's weapons where the datasheet hides the piece a VS weapon is", () => {
       const lance = weapon('lance', 'Hot-shot lance')
       const hidden = { ...lance, profiles: lance.profiles!.map((profile) => ({ ...profile, hidden: true })) }
@@ -768,7 +805,7 @@ describe('a datasheet', () => {
       })
 
       // A Pathfinder Team's Recon Drone, whose burst cannon BSData lists as its own entry.
-      const pathfinders = (drone: 'cannon' | 'drone' | 'none') => {
+      const pathfinders = (drone: 'cannon' | 'drone' | 'both' | 'none') => {
         const vsRoster = release(
           'now',
           { pathfinders: 'host.pathfinders' },
@@ -800,8 +837,10 @@ describe('a datasheet', () => {
               type: 'unit',
               selectionEntries: [
                 { ...model('shas-ui', 'Shas’ui', [weapon('carbine', 'Pulse carbine')]), constraints: bounded(1, 1) },
-                drone === 'drone' ? weapon('drone', 'Recon Drone', '5') : { id: 'drone-entry', name: 'Recon Drone', type: 'upgrade' },
-                ...(drone === 'cannon' ? [weapon('drone-cannon', 'Drone burst cannon', '5')] : []),
+                drone === 'drone' || drone === 'both'
+                  ? weapon('drone', 'Recon Drone', '5')
+                  : { id: 'drone-entry', name: 'Recon Drone', type: 'upgrade' },
+                ...(drone === 'cannon' || drone === 'both' ? [weapon('drone-cannon', 'Drone burst cannon', '8')] : []),
               ],
             },
           ],
@@ -825,11 +864,12 @@ describe('a datasheet', () => {
         expect(pathfinders('none')).toEqual([])
       })
 
-      it('places a drone the datasheet prints as a weapon of its own name', () => {
-        expect(pathfinders('drone')).toEqual([
-          ['Pulse carbine', 1],
-          ['Recon Drone', 1],
-        ])
+      it('places a drone the datasheet prints as a weapon of its own name, before a burst cannon another model has', () => {
+        for (const drone of ['drone', 'both'] as const)
+          expect(pathfinders(drone)).toEqual([
+            ['Pulse carbine', 1],
+            ['Recon Drone', 1],
+          ])
       })
 
       // Tempestus Aquilons: the Tempestor swaps its sentry flamer for a volley gun, but its lascarbine is none the datasheet

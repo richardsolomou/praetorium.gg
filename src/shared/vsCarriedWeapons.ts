@@ -88,8 +88,8 @@ export function vsCarriedWeapons(
         const key = vsWeaponKey(weapon.name)
         // VS Data may file a drone's weapon under the drone alone, where BSData lists the weapon apart (`CARRIED`).
         const carried = Object.entries(CARRIED).find(([item, drone]) => drone === key && !vsKeys.has(item))?.[0]
-        // A datasheet that prints the drone as a weapon of its own name places it there.
-        const profileIds = (carried && fired(models, weapon, carried)) || fired(models, weapon, key)
+        // A datasheet that prints the drone as a weapon of its own name places it there, before the weapon filed under it.
+        const profileIds = fired(models, weapon, key) || (carried && fired(models, weapon, carried))
         if (profileIds) return [{ ...weapon, profileIds }]
         const unknown =
           carried || pieces.some((piece) => piece.names.some((name) => keyOf(name) === key)) || !gear.some((name) => keyOf(name) === key)

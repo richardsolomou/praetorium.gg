@@ -2621,11 +2621,13 @@ function addGrantedWeaponAbilities(
  * rows of different counts stay apart, as each model's share of a weapon its tree carries.
  */
 function uniqueProfiles(profiles: Datasheet['profiles'], summed = false) {
+  // Summed rows stay apart by the weapon they are a mode of, as a hull and a turret weapon whose standard modes print alike.
   const printed = (profile: Datasheet['profiles'][number], count: number | undefined) =>
     JSON.stringify({
       name: profile.name.toLowerCase(),
       type: profile.type,
       count,
+      ...(summed ? { equipment: profile.equipmentName } : {}),
       values: profile.values.map((value) => ({ ...value, value: comparableText(value.value) })),
     })
   if (!summed) return uniqueBy(profiles, (profile) => printed(profile, profile.count))
