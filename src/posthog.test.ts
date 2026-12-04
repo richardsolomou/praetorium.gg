@@ -282,6 +282,11 @@ it.each([
     'https://tournaments.example/tournaments/individual/?token=<MASKED>',
   ],
   ['https://praetorium.gg/invite/synthetic-invite', 'https://praetorium.gg/invite/<MASKED>'],
+  ['//tournaments.example/tournaments/individual/', '//tournaments.example/tournaments/individual/'],
+  [
+    'https://links.example/redirect?url=https%3A%2F%2Fpraetorium.gg%2Finvite%2Fsynthetic-invite',
+    'https://links.example/redirect?url=https%3A%2F%2Fpraetorium.gg%2Finvite%2F<MASKED>',
+  ],
 ])('masks the outbound link %s to %s', (outbound, expected) => {
   expect(maskPrivateUrls(event({ $external_click_url: outbound }))?.properties.$external_click_url).toBe(expected)
 })

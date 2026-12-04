@@ -147,7 +147,6 @@ const PRIVATE_URL_ALTERNATIVES = [0, 1, 2].map((depth) => {
   }
 })
 const PRIVATE_URL_PART = new RegExp(PRIVATE_URL_ALTERNATIVES.flatMap(({ param, path }) => [param, path]).join('|'), 'gi')
-const PRIVATE_URL_PARAM = new RegExp(PRIVATE_URL_ALTERNATIVES.map(({ param }) => param).join('|'), 'gi')
 
 /** Keeps what each alternative captured, the one group that matched, which comes before the offset and the text. */
 const keepCaptured = (_match: string, ...groups: unknown[]) => `${groups.find((group) => typeof group === 'string')}<MASKED>`
@@ -168,18 +167,21 @@ function praetoriumHost(hostname: string) {
 
 /**
  * The address of a clicked link to another host. Another site's path names none of Praetorium's invites, so only its
- * private parameters are masked; a link to Praetorium on another host, such as production from a preview, is masked whole.
+ * query and fragment are masked, where a redirect link can carry a Praetorium address; an address on Praetorium's own
+ * hosts, such as production clicked from a preview, is masked whole.
  */
 function maskOutboundAddress(address: unknown) {
   if (typeof address !== 'string') return address
-  let hostname = ''
+  let url: URL
   try {
-    // Not URL.parse, which older browsers the app still serves lack.
-    hostname = new URL(address).hostname
+    // Relative to the page, as the SDK read it, so a protocol-relative link resolves to its host.
+    url = new URL(address, typeof window === 'undefined' ? 'https://praetorium.gg' : window.location.href)
   } catch {
-    // An address that does not parse is masked whole.
+    return maskPrivateUrlParts(address)
   }
-  return !hostname || praetoriumHost(hostname) ? maskPrivateUrlParts(address) : address.replace(PRIVATE_URL_PARAM, keepCaptured)
+  if (praetoriumHost(url.hostname)) return maskPrivateUrlParts(address)
+  const rest = address.search(/[?#]/)
+  return rest < 0 ? address : address.slice(0, rest) + maskPrivateUrlParts(address.slice(rest))
 }
 
 function maskJson<T>(value: T): T {
