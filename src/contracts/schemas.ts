@@ -38,7 +38,14 @@ import {
   rosterPickSchema,
   stratagemSchema,
 } from '../core/commands'
-import { currentCatalogueId, currentEntryId, currentRosterIds, fieldedRosterIds, sentRosterIds } from '../core/retiredCatalogueIds'
+import {
+  currentCatalogueId,
+  currentEntryId,
+  currentRosterIds,
+  fieldedRosterIds,
+  sentRosterIds,
+  withCurrentFamily,
+} from '../core/retiredCatalogueIds'
 import { ROSTER_SOURCES, ROSTER_VISIBILITIES } from '../core/savedRoster'
 import { ROSTER_BATCH_ACTIONS, ROSTER_BATCH_MAX, ROSTER_LIBRARY_BATCH_SIZE } from '../core/rosterLibrary'
 import { playedArmyFilterSchema, ROSTER_AUDIENCES, rosterDiscoveryCursorSchema, rosterDiscoveryFilterSchema } from '../core/rosterDiscovery'
@@ -86,7 +93,7 @@ const catalogueId = id.transform(currentCatalogueId)
 export const heldListBookSchema = z
   .string()
   .max(80)
-  .overwrite((book) => currentRosterIds({ catalogueId: book, detachmentIds: [] }).catalogueId)
+  .overwrite((book) => withCurrentFamily(currentRosterIds({ catalogueId: book, detachmentIds: [] }).catalogueId))
 const slug = z.string().min(1).max(160)
 /**
  * A custom points budget beside the battle size. Absent is not the same as null: a client

@@ -1,5 +1,11 @@
 import type { RosterPick } from './roster'
-import { currentCatalogueFamilyId, currentRosterIds, fieldedRosterIds, picksForRulesVersion } from './retiredCatalogueIds'
+import {
+  currentCatalogueFamilyId,
+  currentRosterIds,
+  fieldedRosterIds,
+  picksForRulesVersion,
+  withCurrentFamily,
+} from './retiredCatalogueIds'
 import type { UnitLoadout } from './unitLoadouts'
 import { withoutUnitNotes } from './unitNotes'
 
@@ -39,9 +45,10 @@ export function copiedArmy<
 
 /**
  * A battle seat's copy (`copiedArmy`'s book and Detachments) as the history reader reads it today. A digest stored before
- * a fold or a retired-ID map holds the IDs its fold gave then, so every reader of a stored digest's copy reads it here.
+ * a fold or a retired-ID map holds the IDs its fold gave then, so every reader of a stored digest's copy reads it here. A
+ * frozen book no fold covers keeps its rules version, with its family read as the current one (`withCurrentFamily`).
  */
 export function currentCopy<T extends { catalogueId: string; detachmentIds: readonly string[] }>(copied: T): T {
   const read = fieldedRosterIds({ catalogueId: copied.catalogueId, detachmentIds: copied.detachmentIds })
-  return { ...copied, catalogueId: read.catalogueId, detachmentIds: [...read.detachmentIds] }
+  return { ...copied, catalogueId: withCurrentFamily(read.catalogueId), detachmentIds: [...read.detachmentIds] }
 }

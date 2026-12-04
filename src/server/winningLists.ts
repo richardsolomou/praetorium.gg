@@ -5,7 +5,7 @@ import { z } from 'zod'
 import { listUnitCount } from '../core/attachedUnits'
 import { fieldedUnits } from '../core/fieldedUnits'
 import { editionFamilyId } from '../core/catalogueEdition'
-import { fieldedRosterIds } from '../core/retiredCatalogueIds'
+import { fieldedRosterIds, withCurrentFamily } from '../core/retiredCatalogueIds'
 import { MIN_WINNING_LISTS, type StapleCohort } from '../core/rosterGrades'
 import { rosterUseProblem } from '../core/rosterLegality'
 import {
@@ -135,7 +135,8 @@ function currentListIds(list: WinningList): WinningList {
   const entryId = (at: number) => read.picks[at]!.entryId
   return {
     ...list,
-    catalogueId: read.catalogueId,
+    // A frozen book no fold covers keeps its rules version, with its family read as the current one.
+    catalogueId: withCurrentFamily(read.catalogueId),
     detachmentIds: read.detachmentIds,
     datasheets: list.datasheets.map((datasheet, at) => ({ ...datasheet, id: entryId(at) })),
     fielded: list.fielded.map((unit, at) => ({ ...unit, entryId: entryId(datasheets.length + at) })),
