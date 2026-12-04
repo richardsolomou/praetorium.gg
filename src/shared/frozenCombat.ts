@@ -22,8 +22,8 @@ const MOST_PROJECTIONS = 1_000
  * deadline can cut short, about a second at this size, and more past it.
  */
 const MOST_PICKS = 30
-/** How long fielding waits on a freeze, a player's click, before it fields the list without one. */
-const FREEZE_MS = 1_000
+/** How long fielding, an occasional click, waits on a freeze before it fields the list without one: the largest real armies take over a second. */
+const FREEZE_MS = 2_000
 
 /** Why a list takes no freeze, which fielding logs and fields the list without one. */
 export class FreezeRefused extends Error {}
