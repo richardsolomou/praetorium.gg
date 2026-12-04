@@ -791,7 +791,7 @@ function targetOf(target: z.infer<typeof unitTargetSchema> | undefined): CombatT
  * A rule VS Data holds back the reading of, in every placement: it takes part in combat, but nothing it does is calculated,
  * so the simulator says so rather than leaving it out.
  */
-const UNREAD: CombatFacts = {
+export const UNREAD_COMBAT: CombatFacts = {
   judging: { target: null },
   readings: Object.fromEntries(
     ['unit', 'attached', 'nearby', 'detachment', 'stratagem'].flatMap((scope) =>
@@ -815,7 +815,7 @@ export function combatOfVsDataOrWords(facts: CombatFacts | null | undefined, rol
   const read = roles()
   if (!read.length) return facts ?? null
   const unread: CombatReading = { compiled: null, legacy: [], legacyDefault: 0, roles: read }
-  if (!facts) return { ...UNREAD, leaves: [unread] }
+  if (!facts) return { ...UNREAD_COMBAT, leaves: [unread] }
   return { ...facts, leaves: facts.leaves.map((leaf) => (uncalculated(leaf) ? unread : leaf)) }
 }
 
@@ -1154,6 +1154,9 @@ export function textFactsOfVsData(blocks: Readonly<Record<string, unknown>>): Te
   // VS Data states a rule takes no part in combat by a null block; a missing one says nothing either way.
   const statesNoCombat = blocks.combat === null
   const unreadCombat = blocks.combat !== undefined && !combat && !statesNoCombat
+  // A block Praetorium holds back as unresolved, or a field it does not know at all (`unread`), may do anything.
+  const unreadEffects =
+    Array.isArray(blocks.unread) || EFFECT_BLOCKS.some((block) => block !== 'combat' && isUnresolvedBlock(blocks[block]))
   const references = blockOf(blocks, 'references')
   const weaponGrants = weaponAbilities.flatMap((grant) =>
     grant.to === 'army'
@@ -1245,7 +1248,8 @@ export function textFactsOfVsData(blocks: Readonly<Record<string, unknown>>): Te
       : {}),
     ...(references ? { references } : {}),
     ...(statesNoCombat ? { noCombat: true } : {}),
-    combat: combat ? combatOf(combat) : unreadCombat ? UNREAD : null,
+    ...(unreadEffects ? { unreadEffects: true } : {}),
+    combat: combat ? combatOf(combat) : unreadCombat ? UNREAD_COMBAT : null,
   }
 }
 
@@ -1260,9 +1264,9 @@ const OUTSIDE_COMBAT = new Set<keyof TextFacts>([
   'attachment',
   'substitutes',
   'movementTools',
-  'keywordRemovals',
 ])
 const NO_EFFECT = new Set<keyof TextFacts>(['references', 'reminder', 'combat', 'noCombat'])
+const isUnresolvedBlock = (value: unknown) => Boolean(value) && typeof value === 'object' && 'unresolved' in (value as object)
 
 /**
  * Whether a VS Data record's own facts place its rule wholly outside combat, so the simulator leaves it out rather than
@@ -1272,6 +1276,7 @@ const NO_EFFECT = new Set<keyof TextFacts>(['references', 'reminder', 'combat', 
  * this set does not know, keeps the rule listed as not calculated.
  */
 export function actsOutsideCombat(facts: TextFacts): boolean {
+  if (facts.unreadEffects) return false
   if (facts.noCombat) return true
   if (facts.combat) return false
   const kinds = (Object.keys(facts) as (keyof TextFacts)[]).filter((kind) => facts[kind] !== undefined && !NO_EFFECT.has(kind))

@@ -2,7 +2,7 @@ import { expect, it } from 'vitest'
 import type { Stratagem } from '../core/battle'
 import type { VsDataConstruction } from '../core/vsDataConstruction'
 import type { LoadedRules } from './rules'
-import { vsArmyRules, vsDetachmentRecord } from './detachmentRecords'
+import { playedDetachmentRules, vsArmyRules, vsDetachmentRecord } from './detachmentRecords'
 
 const record = (name: string, data: Record<string, unknown>) => ({ name, data: { formatVersion: 2, ...data } })
 const construction: VsDataConstruction = {
@@ -83,3 +83,37 @@ it.each([
   ['Aeldari’s for the Legends units VS Data split off', 'ae2', ['Battle Focus']],
   ['the shared rule of the Knight and Titan factions', 'ik', ['Code Chivalric', 'Super-heavy Walker']],
 ])("reads a book's army rules: %s", (_case, book, expected) => expect(named(vsArmyRules(loaded, book))).toEqual(expected))
+
+// One reading per rule, as VS Data records a rule that calculates something, and the auras it grants by name.
+const calculated = (effect: string, grants: string[] = []) =>
+  ({
+    combat: {
+      judging: { target: null },
+      readings: {},
+      leaves: [
+        {
+          compiled: { choices: [{ label: effect, effects: [{ role: 'attacker' }] }], defaultChoice: 0 },
+          legacy: [],
+          legacyDefault: 0,
+          roles: [],
+        },
+      ],
+    },
+    ...(grants.length ? { abilityGrants: { matched: true, grants: grants.map((written) => ({ written, recipient: 'unit' })) } } : {}),
+  }) as never
+
+it('plays an aura a calculated rule grants through that rule, once', () => {
+  const rule = { id: 'pact', name: 'Infernal Pacts', facts: calculated('pact', ['Daemonic Illusions']) }
+  const aura = { id: 'aura', name: 'Daemonic Illusions (Aura)', facts: calculated('aura') }
+  expect(playedDetachmentRules([rule, aura]).map(({ name }) => name)).toEqual(['Infernal Pacts'])
+})
+
+it('plays an aura VS Data records apart on its own where the rule granting it calculates nothing', () => {
+  const rule = {
+    id: 'pact',
+    name: 'Infernal Pacts',
+    facts: { abilityGrants: { matched: true, grants: [{ written: 'Daemonic Illusions', recipient: 'unit' }] } } as never,
+  }
+  const aura = { id: 'aura', name: 'Daemonic Illusions (Aura)', facts: calculated('aura') }
+  expect(playedDetachmentRules([rule, aura]).map(({ name }) => name)).toEqual(['Infernal Pacts', 'Daemonic Illusions (Aura)'])
+})

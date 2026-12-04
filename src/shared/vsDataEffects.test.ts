@@ -590,3 +590,15 @@ it('reads a null combat block as taking no part in combat, and a missing one as 
     [unstated.combat, unstated.noCombat, actsOutsideCombat(unstated)],
   ]).toEqual([true, [null, true, true], [null, undefined, false]])
 })
+
+// A record Praetorium cannot read all of may act in a fight, however much of it it can read.
+it('leaves no rule out with an effect it cannot read, nor one that only removes a keyword', () => {
+  // A rule whose one effect it reads is movement outside a fight, which alone it would leave out.
+  const movement = { roster: { movement: ['advance-and-charge'] } }
+  expect(actsOutsideCombat(textFactsOfVsData(movement))).toBe(true)
+  expect([
+    actsOutsideCombat(textFactsOfVsData({ ...movement, unread: ['givenWeapon'] })),
+    actsOutsideCombat(textFactsOfVsData({ ...movement, grants: { unresolved: 'Praetorium cannot read this grants block' } })),
+    actsOutsideCombat({ keywordRemovals: [{ keyword: 'Infantry', recipient: 'unit' }] }),
+  ]).toEqual([false, false, false])
+})

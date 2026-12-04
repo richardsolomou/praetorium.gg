@@ -1,4 +1,4 @@
-import { vsArmyRules, vsDetachmentRecord, vsDetachmentStratagems } from './detachmentRecords'
+import { playedDetachmentRules, vsArmyRules, vsDetachmentRecord, vsDetachmentStratagems } from './detachmentRecords'
 import { boughtDetachmentIds } from './rosterDetachments'
 import { attachmentErrors } from '../core/attach'
 import { uniqueBy } from '../core/collections'
@@ -8,7 +8,7 @@ import { readText, type TextFacts, type TextFactsByKey } from '../core/textFacts
 import { recoveryIn, type CombatRecovery } from '../core/combatRecovery'
 import { heldRecordCombat } from './vsDataEffects'
 import { vsHeldRuleFactsOf, vsRecordFactsOf } from './vsDataLegality'
-import { actsOutsideCombat } from './vsDataEffects'
+import { actsOutsideCombat, UNREAD_COMBAT } from './vsDataEffects'
 import { titleCaseAbility } from './catalogueAbilityGrants'
 import { abilityGrantsIn, allowancesIn, combatFactsIn, offeredOptionsOf } from './textFacts'
 import { recordedCombatText } from '../core/combatReading'
@@ -31,7 +31,7 @@ import { onVsLines, vsCarriersFiring, vsCarriersOnBearerLines, vsCharacteristicG
 import type { Datasheet } from '../contracts/catalogue'
 import type { LoadedCatalogue } from './catalogueIndex'
 import { describeDatasheetAbilities } from './datasheetDescriptions'
-import { detachmentEnhancementNames } from './catalogueDescriptions'
+import { detachmentEnhancementNames, sameRuleName } from './catalogueDescriptions'
 import { buildRosterPick, placedUnits, rosterDatasheetContext } from './rosterDatasheetContext'
 import { vsOwnSelections, vsPickKeywords, vsPickModelKeywords } from './vsDataBuild'
 import { attachmentIndexFor } from './vsBookAttachments'
@@ -714,29 +714,44 @@ function rosterCombatRules(
       return detail ? [{ ...detail, name: stratagem.name, cp: stratagem.cp, phases: stratagem.phases ?? [] }] : []
     })
     // A book's army rules, its Detachments' rules and their Stratagems are VS Data's records (`detachmentRecords`), each
-    // read by its record's combat facts; a rule they record none for is listed as not calculated.
-    // A record whose own facts place it wholly outside a fight is left out, as main's cards were (`actsOutsideCombat`).
-    // Its facts read a combat block VS Data never wrote as `combat: null`, which `add` takes as no combat, so only VS
-    // Data's own `combat: null` (`noCombat`) keeps it: any other record without a reading is listed as not calculated.
-    const recorded = (id: string) => {
-      const facts = vsRecordFactsOf(loaded, `ability:${id}`)
-      if (!facts) return {}
+    // read by its record's combat facts. A record whose own facts place it wholly outside a fight is left out, as the
+    // rules version's cards were (`actsOutsideCombat`). Any other record without a reading is listed as not calculated: its
+    // facts read a combat block VS Data never wrote as `combat: null`, which `add` takes as no combat, so it reads as one
+    // VS Data holds back (`UNREAD_COMBAT`), which the simulator reports.
+    const factsOf = (id: string): TextFacts | undefined => vsRecordFactsOf(loaded, `ability:${id}`)
+    const recorded = (facts: TextFacts | undefined): TextFacts | null => {
+      if (!facts) return { combat: UNREAD_COMBAT }
       if (actsOutsideCombat(facts)) return null
-      return facts.combat === null && !facts.noCombat ? { ...facts, combat: undefined } : facts
+      return facts.combat === null && !facts.noCombat ? { ...facts, combat: UNREAD_COMBAT } : facts
     }
     for (const rule of vsArmyRules(loaded, data.catalogueId)) {
-      const facts = recorded(rule.id)
-      if (facts)
-        add(
-          { id: `army:${rule.id}`, name: rule.name, source: 'Army rule', description: '', scope: 'unit', vsDataId: rule.id },
-          { origin: 'army' },
-          undefined,
-          facts,
-        )
+      const facts = recorded(factsOf(rule.id))
+      if (!facts) continue
+      // Orders reach any unit an officer chooses, as the army's own rule, so every unit fields it and officers' own copies
+      // step aside; any other army rule reaches the army's units as a Detachment's does, the placement VS Data reads it in
+      // (its `army` contexts), unless the unit prints it as its own ability and reads it there already.
+      const orders = Boolean(facts.combat?.judging.orders)
+      if (!orders && sheet.abilities.some((ability) => ability.vsDataId === rule.id || sameRuleName(ability.name, rule.name))) continue
+      add(
+        {
+          id: `army:${rule.id}`,
+          name: rule.name,
+          source: 'Army rule',
+          description: '',
+          scope: orders ? 'unit' : 'detachment',
+          vsDataId: rule.id,
+        },
+        { origin: orders ? 'army' : 'listed' },
+        undefined,
+        facts,
+      )
     }
     const written = options.flatMap((option) => vsDetachmentStratagems(loaded, rules, option.id))
     for (const stratagem of [...written, ...core]) {
-      if (!stratagem.description) continue
+      // A Detachment's Stratagem reads its combat by its VS Data record, and its card gives its name, cost and timing.
+      const facts = 'vsDataId' in stratagem ? factsOf(stratagem.vsDataId) : undefined
+      const stated = facts?.combat ? facts : undefined
+      if (!stratagem.description && !stated) continue
       // A Command-phase stratagem's effect can last through the Shooting and Fight phases that follow it.
       const either = !stratagem.phases.length || stratagem.phases.includes('command')
       const phases: CombatRule['phases'] = []
@@ -749,18 +764,23 @@ function rosterCombatRules(
           id: `stratagem:${stratagem.id}`,
           name: stratagem.name,
           source: `${stratagem.cp} CP`,
-          description: stratagem.description,
+          description: stratagem.description ?? '',
           scope: 'stratagem',
           phases,
+          ...('vsDataId' in stratagem ? { vsDataId: stratagem.vsDataId } : {}),
         },
         { origin: 'listed' },
+        undefined,
+        stated,
       )
     }
     for (const option of options) {
       // The catalogue projects a detachment rule's always-on part under the detachment's name, or under the enhancement that brings a model into it.
       const appliedAs = [option.name, ...detachmentEnhancementNames(loaded, option.name)]
-      for (const rule of vsDetachmentRecord(loaded, rules, option.id)?.rules ?? []) {
-        const facts = recorded(rule.id)
+      const records = (vsDetachmentRecord(loaded, rules, option.id)?.rules ?? []).map((rule) => ({ ...rule, facts: factsOf(rule.id) }))
+      // A rule granting an aura VS Data records apart, which it calculates too, plays the aura's effect once.
+      for (const rule of playedDetachmentRules(records)) {
+        const facts = recorded(rule.facts)
         if (facts)
           add(
             {

@@ -622,6 +622,7 @@ const describe = ({ edition, update }: VsDataRulesVersion) => `${edition} ${upda
  * Each record's effect blocks by `kind:id`, summarized or not, its rules named by the names the rules print, which is how
  * Praetorium finds them. A record whose facts are in the unversioned format has no typed blocks.
  */
+const RECORD_FIELDS = new Set(['detail', 'stratagem', 'enhancement', 'award'])
 function effectsOf(released: readonly unknown[], update: string, identity: readonly z.infer<typeof identitySchema>['entries'][number][]) {
   const names = new Map(identity.flatMap((entry) => (entry.name ? [[vsDataKey(entry), entry.name] as const] : [])))
   const effects: VsDataEffectsFile['effects'] = {}
@@ -631,9 +632,16 @@ function effectsOf(released: readonly unknown[], update: string, identity: reado
       .safeParse(record)
     const facts = parsed.success && parsed.data.rulesVersion.update === update ? effectFactsSchema.safeParse(parsed.data.data.facts) : null
     if (!facts?.success) continue
-    const blocks = Object.fromEntries(
+    const blocks: Record<string, unknown> = Object.fromEntries(
       EFFECT_BLOCKS.flatMap((block) => (block in facts.data.fields ? [[block, facts.data.fields[block]]] : [])),
     )
+    // A field Praetorium does not know is kept as a marker rather than dropped, so a rule that also states, say, a
+    // reserves block is not read as acting only outside a fight (`actsOutsideCombat`). `detail` is its summary's words,
+    // and `stratagem`, `enhancement` and `award` type the record itself, which other readers take, never an effect.
+    const unread = Object.keys(facts.data.fields).filter(
+      (field) => !RECORD_FIELDS.has(field) && !(EFFECT_BLOCKS as readonly string[]).includes(field),
+    )
+    if (unread.length) blocks.unread = unread
     if (!Object.keys(blocks).length) continue
     const references = z.array(refSchema).optional().parse(blocks.references)
     if (references) blocks.references = [...new Set(references.flatMap((reference) => names.get(vsDataKey(reference)) ?? []))]

@@ -142,6 +142,8 @@ export type TextFacts = {
    * also read as `combat: null` above, does not: only this lets the simulator leave the rule out as acting outside a fight.
    */
   noCombat?: true
+  /** Set where VS Data states an effect Praetorium cannot read, an unresolved block or a field it does not know. */
+  unreadEffects?: true
 }
 
 export type WeaponAbilityGrant = { keyword: string; recipients: string; exclusions?: string; profileTypes: string[] }

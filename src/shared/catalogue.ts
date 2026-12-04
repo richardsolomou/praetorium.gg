@@ -1,3 +1,4 @@
+import { boughtDetachmentIds } from './rosterDetachments'
 import type { CharacteristicChange, PickedGrant, StatChange, UnitKeywordPath, WeaponAbilityGrant, WeaponChange } from '../core/textFacts'
 import { datasheetCharacteristicKind, isWrittenInvulnerableSave, withInvulnerableColumn } from '../core/datasheetStructure'
 import { abilityKey } from './vsDataAbilities'
@@ -1353,7 +1354,10 @@ function invulnerableSavesWithDetachments(context: DatasheetContext, loaded: Loa
   const { selections, unitSelectionIndex } = context
   const unit = unitSelectionIndex === undefined ? undefined : selections[unitSelectionIndex]
   if (unitSelectionIndex === undefined || !unit) return saves
-  const optionIds = new Set(loaded.detachments.get(catalogueId)?.options.map((option) => option.id) ?? [])
+  // Only a Detachment the list buys gives its save, as only it brings its rules (`boughtDetachmentIds`).
+  const optionIds = new Set(
+    boughtDetachmentIds(loaded, catalogueId, loaded.detachments.get(catalogueId)?.options.map((option) => option.id) ?? []),
+  )
   const scoped = definitionsInSelections(
     selections,
     selections.map((_, index) => index),
