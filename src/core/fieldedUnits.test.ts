@@ -17,7 +17,7 @@ const picks = [
 ]
 const units = [built(1), built(6), built(1, {}, ['Dread Majesty']), built(5, { 'Gauss blaster': 5 }), built(10, { 'Tesla Carbine': 10 })]
 const fielded = fieldedUnits(picks, (position) => units[position])
-const fields = (like: UnitLike) => fieldsLoadout({ unit: { in: [unitLikeText(like)], out: [] } }, 'necrons', fielded)
+const fields = (like: UnitLike) => fieldsLoadout({ unit: { in: [unitLikeText(like)], out: [] } }, fielded)
 
 test('a unit like this reads back from its address form', () => {
   const like = {

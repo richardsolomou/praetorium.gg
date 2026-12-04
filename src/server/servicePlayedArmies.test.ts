@@ -4,22 +4,22 @@ import { ALICE, BOB, NAMES, builtRoster, log } from '../core/battle.fixtures'
 import type { Command } from '../core/battle'
 import type { RepositoryPort } from './productRepository'
 import { PraetoriumService } from './service'
+import { fieldsUnits } from '../core/rosterDiscovery'
 
-const fielded = (name: string): Command => {
+type Fielded = { catalogueId?: string; entryId?: string }
+const fielded = (name: string, { catalogueId, entryId = 'immortals' }: Fielded = {}): Command => {
   const command = builtRoster(name, ['Immortals']) as Extract<Command, { kind: 'attach-roster' }>
-  return {
-    ...command,
-    roster: { ...command.roster, built: { ...command.roster.built!, picks: [{ entryId: 'immortals', note: 'Private plan' }] } },
-  }
+  const built = { ...command.roster.built!, ...(catalogueId ? { catalogueId } : {}), picks: [{ entryId, note: 'Private plan' }] }
+  return { ...command, roster: { ...command.roster, built } }
 }
 
-function fixture({ finished = true }: { finished?: boolean } = {}) {
+function fixture({ finished = true, bob }: { finished?: boolean; bob?: Fielded } = {}) {
   const history = {
     battle: { id: 'battle', token: 'token', createdAt: 0 },
     players: NAMES.map((player, side) => ({ ...player, side, automated: false })),
     log: log(
       [ALICE, fielded('Alice army')],
-      [BOB, fielded('Bob army')],
+      [BOB, fielded('Bob army', bob)],
       [ALICE, { kind: 'begin-battle', firstPlayerId: ALICE }],
       ...(finished ? [[ALICE, { kind: 'end-battle', reason: 'conceded', concededBy: BOB }] as [string, Command]] : []),
     ),
@@ -57,6 +57,28 @@ it('reads one log when pricing both sides’ played armies', async () => {
   expect({ reads: vi.mocked(repository.playedBattlesByIds).mock.calls, entries: picks.map((army) => army?.picks[0]?.entryId) }).toEqual({
     reads: [[['battle'], null]],
     entries: ['immortals', 'immortals'],
+  })
+})
+
+it('reads a list fielded on a rules version folded since as the current datasheets, for the Unit filter and pricing alike', async () => {
+  // Marneus Calgar on the early MFM 1.5 Ultramarines book: edition-migrations.json folds the book into the current one,
+  // and retired-ids.json replaces the datasheet ID with the current one.
+  const replacement = '984d-c25b-86dd-9970'
+  const { service } = fixture({
+    bob: { catalogueId: 'legacy-profiles~a603-5039-f08d-e841', entryId: 'profile-unit-a603-5039-f08d-e841-5302-e1f9-0338-76f9' },
+  })
+  const { armies } = await service.battleFeedService.playedArmies(null)
+  const priced = await service.battleFeedService.playedArmyPicks(armies, null)
+  const copied = await service.battleFeedService.playedArmy('token', BOB)
+  const entries = copied?.copy.picks.map((pick) => pick.entryId) ?? []
+  expect({
+    priced: priced[1]?.picks.map((pick) => pick.entryId),
+    copied: entries,
+    filtered: fieldsUnits({ in: [replacement], out: [] }, entries),
+  }).toEqual({
+    priced: [replacement],
+    copied: [replacement],
+    filtered: true,
   })
 })
 

@@ -34,6 +34,8 @@ import { detachmentReference } from './detachmentReference'
 import { detachmentCatalogueDetail, detachmentEnhancementNames, sameRuleName } from './catalogueDescriptions'
 import { buildRosterPick, placedUnits, rosterDatasheetContext } from './rosterDatasheetContext'
 import { vsOwnSelections, vsPickKeywords, vsPickModelKeywords } from './vsDataBuild'
+import { attachmentIndexFor } from './vsBookAttachments'
+import { rosterAttachmentErrors } from './pricing'
 import { type LoadedRules, rulesFaction } from './rules'
 import { selectedDetachmentRules } from './selectedDetachmentRules'
 import { vsSpelledKey, vsWeaponKey } from './wargearSpellings'
@@ -360,6 +362,8 @@ export function rosterCombatant(
     )
     return keywordNames(ids[unit.selectionIndex] ?? [], loaded.index)
   })
+  // Each pick's VS Data unit as the list's book names it, which its attachments are matched by (`AttachmentParty.vsUnit`).
+  const unitIdsOf = (picks: readonly { entryId: string }[]) => picks.map((pick) => loaded.vs?.saved.unit(data.catalogueId, pick.entryId))
   const hostIndex = attachmentHost(data.picks, data.pickIndex)
   const hostPick = data.picks[hostIndex]!
   const hostSheet = hostIndex === data.pickIndex ? sheet : companions.find((member) => member.pickIndex === hostIndex)?.selected
@@ -390,9 +394,15 @@ export function rosterCombatant(
           : selections.map((selection, index) => (index === replaceIndex ? built.selection : selection))
       const groupIds = new Set(proposed.flatMap((pick, index) => (attachmentHost(proposed, index) === hostIndex ? [pick.entryId] : [])))
       if (
-        attachmentErrors(proposed, loaded.index, proposedSelections, keywords, data.detachmentIds).some((error) =>
-          groupIds.has(error.entryId),
-        )
+        attachmentErrors(
+          proposed,
+          attachmentIndexFor(loaded, data.catalogueId),
+          proposedSelections,
+          keywords,
+          data.detachmentIds,
+          [],
+          unitIdsOf(proposed),
+        ).some((error) => groupIds.has(error.entryId))
       )
         return []
       return [
@@ -415,10 +425,12 @@ export function rosterCombatant(
             !built ||
             attachmentErrors(
               [candidate, { ...selectedPick, attachedTo: 0 }],
-              loaded.index,
+              attachmentIndexFor(loaded, data.catalogueId),
               [built.selection, selections[0]],
               [],
               data.detachmentIds,
+              [],
+              unitIdsOf([candidate, selectedPick]),
             ).length
           )
             return []
@@ -448,9 +460,21 @@ export function rosterCombatant(
     attachmentReplacements,
     attachmentErrors: [
       ...projectionErrors,
-      ...attachmentErrors(data.picks, loaded.index, selections, keywords, data.detachmentIds).filter((error) =>
-        members.some((index) => data.picks[index]?.entryId === error.entryId),
-      ),
+      // The list's own check, as pricing reads it, with the names, VS Data units and fielded keywords it gives each unit.
+      ...rosterAttachmentErrors(
+        {
+          catalogueId: data.catalogueId,
+          detachmentIds: data.detachmentIds,
+          disposition: null,
+          waivedRules: ['warlord'],
+          limit: 2000,
+          units: data.picks,
+        },
+        loaded,
+      )
+        // The errors about this unit and those standing with it, by their place in the list, as copies of a datasheet differ.
+        .filter((error) => members.includes(error.position))
+        .map(({ position: _position, kind: _kind, ...error }) => error),
     ],
   }
 }

@@ -6,7 +6,7 @@ import { zipSync } from 'fflate'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { catalogueSources } from '../../src/server/catalogueSources'
 import { catalogueCompositionSchema } from '../../src/server/catalogueComposition'
-import { catalogueEditionLoaders } from '../../src/server/catalogueEditions'
+import { catalogueEditionLoaders, EVERY_VERSION } from '../../src/server/catalogueEditions'
 import { loadCatalogue } from '../../src/server/catalogueIndex'
 import { system, points } from '../../src/server/catalogue.fixtures'
 import { materializeCatalogue } from './catalogueMaterialize'
@@ -16,8 +16,10 @@ import { compiledChangeSource } from './catalogueHistoryCompile'
 import { cachedRosterPrice, cachedRosterTotalsFor, cachedRosterAssessmentsFor } from '../../src/server/rosterPrices'
 import { catalogueChanges } from '../../src/core/catalogueChanges'
 import { CANONICAL_CATALOGUE_SOURCE_NAMES } from '../../src/server/canonicalCatalogueSources'
+import type { RosterPointsMark } from '../../src/core/rosterPointsMarks'
+import { noticeRosterPointsChanges } from '../../src/server/rosterPointsNotices'
 
-const reads = vi.hoisted(() => ({ factionIndexFor: vi.fn(), catalogueFor: vi.fn(), rulesFor: vi.fn() }))
+const reads = vi.hoisted(() => ({ factionIndexFor: vi.fn(), catalogueFor: vi.fn(), rulesFor: vi.fn(), pricesRevision: vi.fn() }))
 vi.mock('../../src/server/app', () => ({ app: () => reads }))
 
 let root: string
@@ -550,4 +552,117 @@ it('refreshes cached saved-roster prices, totals and legality after an edition-o
     { price: 125, totals: 125, assessment: 125 },
     { price: 130, totals: 130, assessment: 130 },
   ])
+})
+
+it("leaves an earlier version's lists unpriced through an icons-only release, loading nothing", async () => {
+  const icons = catalogueSources.icons
+  const manifest = composition()
+  Object.assign(manifest.editions[0]!.edition, { status: 'released', releases: [{ at: 1, status: 'released' }] })
+  const originalFetch = fetch
+  let artwork = '<svg>one</svg>'
+  vi.stubGlobal('fetch', async (url: string | URL) =>
+    String(url).includes(`/${icons.repository}/`)
+      ? archive(Object.fromEntries(Object.values(icons.icons).map((file) => [`${icons.path}/${file}`, artwork])))
+      : originalFetch(url),
+  )
+  // Materialized with real icons, packed and installed as a server reads it.
+  const installed = async (name: string, sources: typeof catalogueSources) => {
+    const directory = path.join(root, 'data')
+    await materializeCatalogue(directory, sources, {
+      disabled: new Set(['battlemaster', 'translations', 'summaries'] as const),
+      composition: manifest,
+      patchesDirectory: path.join(root, 'patches'),
+    })
+    const revisions = JSON.parse(fs.readFileSync(path.join(directory, 'revision.json'), 'utf8'))
+    for (const [source, file, content] of [
+      ['battlemaster', 'layouts/test.json', '{}'],
+      ['translations', 'es.json', '{}'],
+      ['summaries', 'mfm-1-6.json', '{}'],
+    ] as const) {
+      revisions[source] = catalogueSources[source]!.revision
+      fs.mkdirSync(path.dirname(path.join(directory, source, file)), { recursive: true })
+      fs.writeFileSync(path.join(directory, source, file), content)
+    }
+    fs.writeFileSync(path.join(directory, 'revision.json'), JSON.stringify(revisions))
+    const archiveFile = path.join(root, `${name}.zip`)
+    const pointer = packCatalogueSnapshot(directory, archiveFile, path.join(root, `${name}.json`))
+    const target = path.join(root, name)
+    installSnapshotArchive(target, archiveFile, pointer, null)
+    return target
+  }
+  const row = {
+    id: 'kept',
+    userId: 'u',
+    name: 'Kept',
+    catalogueId: 'custodes-codex~cat',
+    detachmentId: null,
+    disposition: null,
+    limit: 2_000,
+    pointsBudget: null,
+    picks: JSON.stringify([{ entryId: 'guard-offer', models: 1 }]),
+    printedDefaults: true,
+    prep: null,
+    tags: '[]',
+    waivedRules: null,
+    optionalRules: null,
+    borrowedDetachmentId: null,
+    baseRosterId: null,
+    copiedFromRosterId: null,
+    locked: false,
+    archived: false,
+    visibility: 'private',
+    source: 'builder',
+    createdAt: 1,
+    updatedAt: 1,
+  }
+  const marks = new Map<string, RosterPointsMark>()
+  const repository = {
+    pushRosters: async () => ({ rosters: [row], marks: [...marks.values()], next: null }),
+    replaceRosterPointsMarks: async (_revision: string, replaced: RosterPointsMark[]) =>
+      replaced.flatMap((mark) => {
+        const previous = marks.get(mark.rosterId)
+        marks.set(mark.rosterId, mark)
+        return previous ? [previous] : []
+      }),
+  }
+  const run = async (directory: string) => {
+    const base = loadCatalogue(directory)!
+    const loads: string[] = []
+    const versions = catalogueEditionLoaders(
+      directory,
+      () => base,
+      () => null,
+      null,
+      { ...EVERY_VERSION, loaded: (editionId) => loads.push(editionId) },
+    )
+    // Prepared, as a server reads its faction index from the compiled runtime, so listing factions loads no version.
+    reads.factionIndexFor.mockResolvedValue({
+      revision: base.index.revision,
+      factions: [
+        { id: 'cat', isDefault: true, edition: null },
+        { id: row.catalogueId, isDefault: false, edition: { id: 'custodes-codex', status: 'released' } },
+      ],
+    })
+    reads.pricesRevision.mockImplementation((id: string) => versions.pricesRevision(id))
+    reads.catalogueFor.mockImplementation(async (id: string) => versions.catalogueFor(id))
+    reads.rulesFor.mockImplementation(
+      async (id: string) =>
+        versions.rulesFor(id) ?? {
+          factionNames: new Map(),
+          factionKeys: new Map(),
+          detachmentReferences: new Map(),
+          detachmentDetails: new Map(),
+        },
+    )
+    await noticeRosterPointsChanges(repository as never, { notify: () => {} })
+    return { index: base.index.revision, prices: versions.pricesRevision(row.catalogueId), loads }
+  }
+  const before = await run(await installed('before', catalogueSources))
+  artwork = '<svg>two</svg>'
+  const after = await run(await installed('after', { ...catalogueSources, icons: { ...icons, revision: 'b'.repeat(40) } }))
+  expect({
+    indexMoved: after.index !== before.index,
+    pricesKept: Boolean(before.prices) && after.prices === before.prices,
+    loads: [before.loads, after.loads],
+  }).toEqual({ indexMoved: true, pricesKept: true, loads: [['custodes-codex'], []] })
 })
