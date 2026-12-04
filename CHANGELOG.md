@@ -1,5 +1,19 @@
 # praetorium
 
+## 0.295.4 (2026-12-04)
+
+### Patch Changes
+
+- 359562d: [rosters] A unit no longer shows or counts a keyword, such as Battleline or Shadow Legion, that its army grants only with a Detachment or Warlord the list doesn't have.
+- cb17739: [rosters] Your roster list no longer shows Clear filters with nothing filtered, or redraws itself, when it reopens after an app update.
+
+## 0.295.3 (2026-12-04)
+
+### Patch Changes
+
+- 27f2702: [rosters] Daemonic Charioteer, Immortal Champion, Martial Agent, Ghost Warrior and Hyperscientist now show their base size.
+- 3e3aa27: [rosters] The Legends Captain on Bike is its own unit again, at 95 points with its own wargear, and saved lists that hold it show it instead of the regular Captain on Bike.
+
 ## 0.295.2 (2026-12-04)
 
 ### Patch Changes

@@ -1,7 +1,6 @@
 import { builtDetachments, type Roster } from './battle'
 import type { BattleDigest } from './battleDigest'
 import { byId } from './collections'
-import { editionFamilyId } from './catalogueEdition'
 import { facetActive, facetMatches, periodBounds, withinPeriod } from './listFilter'
 import type { PlayedArmyFilter } from './rosterDiscovery'
 import type { RosterPick } from './roster'
@@ -25,7 +24,7 @@ export type PlayedArmy = {
   pointsBudget: number | null
   waivedRules: NonNullable<Built['waivedRules']>
   /** What a copy would be saved under today, which discovery filters by. */
-  copied: { catalogueId: string; detachmentIds: string[] }
+  copied: { catalogueId: string; detachmentIds: string[]; familyId: string }
   /** The faction families it played against, whichever rules version each fielded, which the Against filter reads. */
   against: string[]
   unitCount: number
@@ -79,9 +78,7 @@ export function playedArmies(
         copied,
         against: [
           ...new Set(
-            digest.seats.flatMap((other) =>
-              other.side !== seat.side && other.copied ? [editionFamilyId(currentCopy(other.copied).catalogueId)] : [],
-            ),
+            digest.seats.flatMap((other) => (other.side !== seat.side && other.copied ? [currentCopy(other.copied).familyId] : [])),
           ),
         ],
         unitCount: seat.unitCount,

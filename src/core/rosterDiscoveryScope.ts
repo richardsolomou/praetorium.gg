@@ -1,4 +1,4 @@
-import { editionFamilyId, rulesVersionDetails, type CatalogueEdition } from './catalogueEdition'
+import { editionFamilyId, listFamilyId, rulesVersionDetails, type CatalogueEdition } from './catalogueEdition'
 import { savedCatalogueIds, savedDetachmentIds } from './retiredCatalogueIds'
 import { facetActive, facetMatches, type Facet } from './listFilter'
 import { ROSTER_DISCOVERY_MAX_SCOPE_IDS, type RosterDiscoveryFilter, type RulesVersionStatus } from './rosterDiscovery'
@@ -84,13 +84,13 @@ export function takesDetachments(
 
 /** Whether a roster, read against current IDs, is inside the filter. */
 export function inDiscoveryScope(
-  roster: { catalogueId: string; detachmentIds: readonly string[] },
+  roster: { catalogueId: string; familyId?: string; detachmentIds: readonly string[] },
   filter: ArmyFilter,
   factions: ReadonlyMap<string, IndexedFaction>,
 ) {
   const faction = factions.get(roster.catalogueId)
   return (
-    facetMatches(filter.faction, [editionFamilyId(roster.catalogueId)]) &&
+    facetMatches(filter.faction, [listFamilyId(roster)]) &&
     facetMatches(filter.rules, faction ? [rulesVersionStatus(faction) ?? ''] : []) &&
     takesDetachments(filter.detachment, roster, factions)
   )
@@ -109,6 +109,7 @@ export type DiscoveryCounts = Partial<Record<(typeof DISCOVERY_COUNT_FACETS)[num
 export function discoveryCounts(
   lists: Iterable<{
     catalogueId: string
+    familyId?: string
     detachmentIds: readonly string[]
     limit: number
     disposition: string | null
@@ -136,7 +137,7 @@ export function discoveryCounts(
   for (const list of lists) {
     const count = list.count ?? 1
     const faction = factions.get(list.catalogueId)
-    add('faction', [editionFamilyId(list.catalogueId)], count)
+    add('faction', [listFamilyId(list)], count)
     add('detachment', list.detachmentIds, count)
     add('rules', faction ? [rulesVersionStatus(faction) ?? ''].filter(Boolean) : [], count)
     add('size', [String(list.limit)], count)

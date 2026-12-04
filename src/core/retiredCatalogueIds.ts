@@ -2,7 +2,7 @@ import { z } from 'zod'
 import rawRetired from '../../catalogue/retired-ids.json' with { type: 'json' }
 import rawMigrations from '../../catalogue/roster-migrations.json' with { type: 'json' }
 import type { RosterPick } from './roster'
-import { catalogueEditionId, editionFamilyId, picksForCatalogueEdition } from './catalogueEdition'
+import { catalogueEditionId, editionCatalogueId, editionFamilyId, picksForCatalogueEdition } from './catalogueEdition'
 import { foldedEditionIds, migratedEditionId, migratedEditionPick, onFoldedEdition } from './editionMigrations'
 
 const replacementSchema = z.object({ id: z.string() })
@@ -80,6 +80,16 @@ const datasheets = new Map(retired.flatMap((source) => Object.entries(source.dat
 export const currentCatalogueId = (id: string) =>
   migrationCatalogues.reduce((current, map) => map.get(current)?.id ?? current, catalogues.get(id)?.id ?? id)
 export const currentCatalogueFamilyId = (id: string) => currentCatalogueId(editionFamilyId(id))
+/**
+ * A book with its family read through the retired-book map, under the rules version it names. A frozen book ID (a retired
+ * rules version no fold covers, as `catalogue/legacy-ids/book-names.json` names them) keeps its version, so this is the
+ * one read that gives its family as the current one; a served book is unchanged.
+ */
+export function withCurrentFamily(catalogueId: string) {
+  const edition = catalogueEditionId(catalogueId)
+  const family = currentCatalogueId(editionFamilyId(catalogueId))
+  return edition ? editionCatalogueId(edition, family) : family
+}
 
 /**
  * Picks moved to the rules version of `catalogueId` from the list of `from`. A pick's `vs` moves with it: whoever reads
