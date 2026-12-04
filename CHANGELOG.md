@@ -1,5 +1,11 @@
 # praetorium
 
+## 0.291.27 (2026-12-04)
+
+### Patch Changes
+
+- b7d4492: [app] The sidebar's links fade at whichever edge has more to scroll to, so a list cut off by the links below it shows there is more.
+
 ## 0.291.26 (2026-12-04)
 
 ### Patch Changes
