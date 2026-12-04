@@ -128,6 +128,25 @@ describe.skipIf(!fs.existsSync(directory))('what a roster grade says it graded',
     expect(lychguard).toMatch(/% by round two; 7″ normal move \(Lychguard 5″, changed by Destroyer Ankh\); 6″ Advance$/)
   })
 
+  it('gives Jain Zar’s fixed Advance to the Howling Banshees she leads, and none to her alone', async () => {
+    const aeldari = [...snapshot.catalogue.index.datasheets].find(([, ids]) =>
+      [...ids].some((id) => nameOf(snapshot.catalogue.index.definitions.get(id)!, snapshot.catalogue.index.definitions) === 'Jain Zar'),
+    )!
+    const named = (name: string) =>
+      [...aeldari[1]].find((id) => nameOf(snapshot.catalogue.index.definitions.get(id)!, snapshot.catalogue.index.definitions) === name)!
+    const measuredWith = (units: PriceInput['units']) =>
+      measureRosterUnits({
+        loaded: snapshot.catalogue,
+        rules: snapshot.rules,
+        data: { catalogueId: aeldari[0], detachmentIds: [], disposition: null, limit: 2000, units },
+        references: { targets: {}, attackers: [] },
+        calculate: async () => [],
+      })
+    const [alone] = await measuredWith([{ entryId: named('Jain Zar') }])
+    const [leading] = await measuredWith([{ entryId: named('Jain Zar'), attachedTo: 1 }, { entryId: named('Howling Banshees') }])
+    expect([alone?.fixedAdvance, leading?.fixedAdvance]).toEqual([undefined, 6])
+  })
+
   it('counts the Ophydians and the Hexmark Destroyer as screens at 100 points or less', async () => {
     const units = await graded(NECRON_SKORPEKH_LIST)
     const jobsOf = (name: string) => units.filter((unit) => unit.name === name).map((unit) => unit.jobs.includes('Screens and actions'))

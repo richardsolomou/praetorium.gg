@@ -40,7 +40,7 @@ it.each([
     { inches: 9, of: 'model' },
   ],
   [
-    `Once per battle round, when this unit is selected to Advance, you can use this ability. ${fixed('If it does, each time it', 10)}`,
+    `Once per battle round, when this unit is selected to Advance, you can use this ability. ${fixed('If it does, each time this unit', 10)}`,
     null,
   ],
   [`When you spend a token, this unit is charged. While charged, ${fixed('each time this unit', 8)}`, null],

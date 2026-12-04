@@ -147,6 +147,13 @@ describe('rosterGrades', () => {
     expect(screens(100)).toBeGreaterThan(screens(150)!)
   })
 
+  it('says how many targets count at King of the Colosseum beside what the list removes', () => {
+    const detail = rowOf(grade([unit({ removes: { vehicle: 3 } }), unit({ removes: { vehicle: 2 } })], 600), 'vehicle')?.detail
+    expect(detail).toContain(
+      'remove 5.0 Rhinos a turn, counting what they take in a fight by their chance to charge by round two; 2.0 count',
+    )
+  })
+
   it('caps each unit at one vehicle at King of the Colosseum before weighting its fighting by reach', () => {
     const fighter = unit({ move: 5, removes: { vehicle: 2 }, shooting: { vehicle: 0 } })
     const cappedFirst = reachChance(fighter, 20)

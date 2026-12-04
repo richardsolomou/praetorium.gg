@@ -580,8 +580,10 @@ export function rosterGrades(
   ]
   const missing: string[] = []
   for (const target of gradedTargets(limit)) {
-    // The total the list removes, which the Colosseum's cap leaves out of what it prints.
     const removed = units.reduce((sum, unit) => sum + reachableShare(unit, target.key, gap), 0)
+    // At the Colosseum the score counts at most one target a unit and two in all, which the row says beside the total.
+    const counted = measures[target.key] ?? 0
+    const capped = colosseumCapped(limit, target.key) && counted.toFixed(1) !== removed.toFixed(1)
     const alone = units.filter((unit) => takesHalf(unit, target.key))
     const notCalculated = named(units.filter((unit) => unit.removes[target.key] === null))
     rows.push(
@@ -589,7 +591,7 @@ export function rosterGrades(
         target.key,
         target.label,
         score(target.key),
-        `Your units together remove ${removed.toFixed(1)} ${target.many} a turn, counting what they take in a fight by their chance to charge by round two${alone.length ? '. These take half of one alone:' : ''}`,
+        `Your units together remove ${removed.toFixed(1)} ${target.many} a turn, counting what they take in a fight by their chance to charge by round two${capped ? `; ${counted.toFixed(1)} count, at most one a unit and two in all` : ''}${alone.length ? '. These take half of one alone:' : ''}`,
         { units: named(alone), ...(notCalculated.length ? { notCalculated } : {}) },
       ),
     )
