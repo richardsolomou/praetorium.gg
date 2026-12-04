@@ -13,6 +13,7 @@ import { servedLoadout, servedRoster, storedWithTranslations, withKeptTranslatio
 import { detachmentIds } from '../../core/savedRoster'
 import { LOCKED_ROSTER_MESSAGE } from '../../core/rosterLock'
 import { currentRosterIds } from '../../core/retiredCatalogueIds'
+import { RETIRED_RULES_VERSION } from '../../core/catalogueEdition'
 import type { RosterAudience, RosterDiscoveryQuery } from '../../core/rosterDiscovery'
 import { UNIT_LOADOUTS_MAX, type UnitLoadout } from '../../core/unitLoadouts'
 
@@ -83,7 +84,7 @@ export class RosterService {
   constructor(
     private readonly repository: RepositoryPort,
     private readonly clock: () => number,
-    /** Whether a book ID names a retired rules version, whose lists are only read. */
+    /** Whether a book ID names a retired rules version, or one the snapshot no longer holds, whose lists are only read. */
     private readonly archived: (catalogueId: string) => Promise<boolean> = async () => false,
   ) {}
 
@@ -113,6 +114,7 @@ export class RosterService {
       printedDefaults?: true
     },
   ) {
+    if (await this.archived(roster.catalogueId)) throw new Response(RETIRED_RULES_VERSION, { status: 409 })
     const id = roster.id ?? randomUUID()
     const held = roster.id ? await keepServedTranslations(this.repository, id, userId) : null
     const now = this.clock()
