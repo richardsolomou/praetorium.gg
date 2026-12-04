@@ -8,8 +8,8 @@ const battle = (player: string): PreviewCard => ({
   status: 'Round 2 · Shooting phase',
   footer: '2000 points',
   sides: [
-    { score: 34, armies: [{ player, faction: 'Necrons' }] },
-    { score: 21, armies: [{ player: 'Bob', faction: 'Orks' }] },
+    { score: 34, armies: [{ player, faction: 'Necrons', colour: null }] },
+    { score: 21, armies: [{ player: 'Bob', faction: 'Orks', colour: null }] },
   ],
 })
 

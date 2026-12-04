@@ -12,13 +12,23 @@ export type PreviewCard =
       stage: string
       /** The round and phase, or how the battle ended. */
       status: string | null
-      /** In side order; a score is absent while the table is still being set. */
-      sides: { score: number | null; armies: { player: string; faction: string | null }[] }[]
+      /** In side order; a score is absent while the table is still being set. A colour is absent while a side is still empty. */
+      sides: { score: number | null; armies: { player: string; faction: string | null; colour: string | null }[] }[]
       footer: string | null
     }
-  | { kind: 'roster'; name: string; faction: string | null; detachments: string | null; points: string | null }
-  | { kind: 'player'; name: string; record: string | null; rank: string | null }
+  | {
+      kind: 'roster'
+      name: string
+      faction: string | null
+      detachments: string | null
+      points: string | null
+      /** How much of its limit the list spends, where its price is known. */
+      spent: { points: number; limit: number } | null
+    }
+  | { kind: 'player'; name: string; record: string | null; rank: string | null; colour: string }
   | { kind: 'reference'; label: 'Datasheet' | 'Detachment'; name: string; faction: string; points: string | null }
+  /** A reference page: where it sits on the site, its name, and what it holds. */
+  | { kind: 'page'; section: string; title: string; description: string }
 
 /** The size every unfurling client expects of a large card. */
 export const PREVIEW_SIZE = { width: 1200, height: 630 } as const
