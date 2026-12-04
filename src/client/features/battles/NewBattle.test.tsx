@@ -16,8 +16,11 @@ vi.mock('../battle/BattlePage', () => ({ BattlePage: () => null }))
 
 const TOKEN = 'fresh-draft'
 
-// The service: a new draft with nobody's army until a roster is attached to it.
-const service = vi.hoisted(() => ({ history: [] as LoggedCommand[] }))
+// The service: a new draft with nobody's army until a saved roster is attached to it.
+const service = vi.hoisted(() => ({
+  history: [] as LoggedCommand[],
+  saved: { 'saved-plague-company': 'Plague Company' } as Record<string, string>,
+}))
 beforeEach(() => Object.assign(service, { history: [] }))
 const screen = () => ({ kind: 'battle', view: battleView({ token: TOKEN }, NAMES, reduceBattle(PLAYERS, service.history), ALICE) })
 vi.mock('../../functions', async (importOriginal) => ({
@@ -31,9 +34,10 @@ vi.mock('../../functions', async (importOriginal) => ({
   openBattle: async () => screen(),
   submit: async ({ data }: { data: { expectedSeq: number; command: { kind: string; rosterId?: string } } }) => {
     // Like the service, a command sent against an older battle changes nothing.
+    const saved = data.command.kind === 'attach-saved-roster' ? service.saved[data.command.rosterId ?? ''] : undefined
+    if (!saved) throw new Error('No such roster.')
     const current = data.expectedSeq === service.history.length
-    if (current && data.command.kind === 'attach-saved-roster')
-      service.history = log([ALICE, builtRoster(data.command.rosterId ?? '', ['Plague Marines'])])
+    if (current) service.history = log([ALICE, builtRoster(saved, ['Plague Marines'])])
     return { result: { outcome: current ? 'appended' : 'stale' }, screen: screen() }
   },
 }))
@@ -48,7 +52,8 @@ vi.mock('@tanstack/react-router', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@tanstack/react-router')>()),
   useNavigate:
     () =>
-    async ({ params }: { params: { token: string } }) => {
+    async ({ to, params }: { to: string; params: { token: string } }) => {
+      if (to !== '/battles/$token') throw new Error(`Opened ${to} instead of the battle`)
       const load = Route.options.loader
       if (typeof load !== 'function') throw new Error('Missing battle loader')
       arrival.opened = await Promise.resolve(load({ context: { queryClient: arrival.client }, params } as never)).then(
@@ -84,5 +89,5 @@ async function startFromRoster(rosterId: string) {
 }
 
 it('opens a battle started from a roster with that army already chosen', async () => {
-  expect(await startFromRoster('Plague Company')).toEqual({ opened: 'opened', army: 'Plague Company' })
+  expect(await startFromRoster('saved-plague-company')).toEqual({ opened: 'opened', army: 'Plague Company' })
 })
