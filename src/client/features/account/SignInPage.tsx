@@ -21,11 +21,15 @@ import { signInOptionsQuery } from '../../queries'
 import { useClientValue } from '../../useClientValue'
 import { Problem } from '../../components/Problem'
 
-const socialAuthErrorMessage = (error?: string) => {
+const socialAuthErrorMessage = (error: string | undefined, passwordReset: boolean) => {
   if (!error) return undefined
   switch (classifyAuthCallbackFailure(error)) {
     case 'account_not_linked':
-      return 'An account already uses this email. Sign in with its existing method, then link this provider from your profile.'
+      // A reset verifies the email, after which this provider links on its own; nobody without a password could
+      // otherwise sign in with the "existing method".
+      return passwordReset
+        ? 'An account already uses this email. Sign in with its existing method, then link this provider from your profile. No password? Enter your email below and choose Forgot password? to set one, then try this provider again.'
+        : 'An account already uses this email. Sign in with its existing method, then link this provider from your profile.'
     default:
       return 'Could not sign in with this provider. Try again.'
   }
@@ -56,7 +60,7 @@ export function SignInPage({ error, next, reset, join }: { error?: string; next?
   const [resetSent, setResetSent] = useState(false)
   const [resetNeedsEmail, setResetNeedsEmail] = useState(false)
   const submit = useAuthAction()
-  const callbackError = socialAuthErrorMessage(error)
+  const callbackError = socialAuthErrorMessage(error, Boolean(options?.passwordReset))
   // The callback does not say which provider failed, so it counts as social.
   useEffect(() => {
     if (error) captureAuthFailure(error, { method: 'social', action: join ? 'create' : 'sign_in' })
@@ -270,12 +274,15 @@ export function SignInPage({ error, next, reset, join }: { error?: string; next?
                         if (next) errorSearch.set('next', next)
                         if (joining) errorSearch.set('join', 'true')
                         const errorCallbackURL = errorSearch.size ? `/sign-in?${errorSearch}` : '/sign-in'
-                        const result = await authClient.signIn.social({
-                          provider,
-                          callbackURL: next ?? '/',
-                          errorCallbackURL,
-                          requestSignUp: joining,
-                        })
+                        // Through `submit` so a request that never reaches the server shows a message instead of nothing.
+                        const result = await submit.run(() =>
+                          authClient.signIn.social({
+                            provider,
+                            callbackURL: next ?? '/',
+                            errorCallbackURL,
+                            requestSignUp: joining,
+                          }),
+                        )
                         if (result.error) captureAuthFailure(result.error, { method: provider, action: joining ? 'create' : 'sign_in' })
                       }}
                     >
