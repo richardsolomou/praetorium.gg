@@ -20,7 +20,10 @@ const book = bookOf({
   ],
 })
 // Their invulnerable saves are the catalogue's, as these units have no VS Data unit.
-vi.mock('./servedVsData', () => ({ servedVsDataUnits: async () => null }))
+vi.mock('./servedVsData', () => ({ servedVsDataUnits: async () => null, answerRuleSummary: async () => () => null }))
+vi.mock('./publishedTextFiles', () => ({
+  publishedTextLocations: async () => ({ files: {}, holds: () => false, recordsHolding: () => [] }),
+}))
 vi.mock('./app', () => ({
   app: () => ({
     catalogueFor: async (id: string) => (id === 'cat' ? book : null),
@@ -39,7 +42,8 @@ vi.mock('./combatCalculationPool', () => ({
   },
 }))
 
-import { compareRosters } from './rosterComparison'
+import { AgentTools } from './agentTools'
+import { compareRosters, registerRosterComparisonTools } from './rosterComparison'
 
 const roster = (entryIds: string[], catalogueId = 'cat') => ({
   name: '',
@@ -79,4 +83,17 @@ it('names an unknown catalogueId instead of calling the army data unavailable', 
   expect(result.content[0]?.text).toBe(
     "No army uses the defending roster's catalogueId not-an-army. Take it from import_roster, get_my_roster or list_units.",
   )
+})
+
+it('compares a roster with its patch applied', async () => {
+  const tools = new AgentTools()
+  registerRosterComparisonTools(tools)
+  const answer = await tools.execute('compare_rosters', {
+    attacker: roster(['gunner', 'trooper']),
+    attackerPatch: { remove: [1] },
+    defender: roster(['trooper']),
+    phases: ['shooting'],
+  })
+  const { attackers } = answer.structuredContent as { attackers: { name: string; entries: number[] }[] }
+  expect(attackers.map(({ name, entries }) => ({ name, entries }))).toEqual([{ name: 'trooper', entries: [1] }])
 })

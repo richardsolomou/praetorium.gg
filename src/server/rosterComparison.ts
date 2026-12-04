@@ -19,7 +19,14 @@ import { READ_ONLY_TOOL, structured, toolError, type AgentTools } from './agentT
 import { app } from './app'
 import { agentPoolWork } from './agentPoolWork'
 import { combatCalculationPool } from './combatCalculationPool'
-import { NO_PRIVATE_READER, rosterFromSource, rosterPatchSchema, rosterSourceSchema, type PrivateRosterReader } from './rosterSources'
+import {
+  NO_PRIVATE_READER,
+  patchedRoster,
+  rosterOfSource,
+  rosterPatchSchema,
+  rosterSourceSchema,
+  type PrivateRosterReader,
+} from './rosterSources'
 
 // The table holds the shared workers simulate_combat and grading use, so one request may not hold them for long.
 const COMPARISON_TIMEOUT_MS = 30_000
@@ -296,10 +303,11 @@ export function registerRosterComparisonTools(tools: AgentTools, reader: Private
       annotations: READ_ONLY_TOOL,
     },
     async ({ attacker, attackerPatch, defender, defenderPatch, ...input }) => {
-      const [attacking, defending] = await Promise.all([
-        rosterFromSource(attacker, attackerPatch, reader),
-        rosterFromSource(defender, defenderPatch, reader),
-      ])
+      // One saved roster compared with a patched copy of itself is read once, so both sides start from one save.
+      const attackerRead = rosterOfSource(attacker, reader)
+      const defenderRead = defender === attacker ? attackerRead : rosterOfSource(defender, reader)
+      const attacking = patchedRoster(await attackerRead, attackerPatch)
+      const defending = patchedRoster(await defenderRead, defenderPatch)
       if ('refusal' in attacking) return refusedSide('Attacking', attacking.refusal)
       if ('refusal' in defending) return refusedSide('Defending', defending.refusal)
       const rosters = { ...input, attacker: attacking.roster, defender: defending.roster }
