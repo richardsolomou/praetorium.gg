@@ -105,14 +105,16 @@ const currentRevision = (revisions: PriceRevisions) =>
   eq(rosterPrices.revision, sql`(${JSON.stringify(revisions)}::jsonb ->> ${rosterPrices.catalogueId})`)
 
 /**
- * The public rosters whose stored price answers for their current version under their catalogue's current revision and
- * falls outside the points range Discover shows (`spendsItsPoints`, in the same tenths): under 90% or over 110% of their
- * points cap, or unpriceable. A roster with no such price is not here, so its reader prices it and checks it itself.
+ * The public rosters whose stored price answers for their current version and picks under their catalogue's current
+ * revision and falls outside the points range Discover shows (`spendsItsPoints`, in the same tenths): under 90% or over
+ * 110% of their points cap, or unpriceable. A roster with no such price is not here, so its reader prices it and checks it
+ * itself. The picks are compared here, not in SQL: a release without this table can rewrite a roster's picks at the same
+ * version, as its translations do, and only the fingerprint the price was stored with shows that.
  */
 async function outsidePointsRange(tx: Context, revisions: PriceRevisions) {
   const cap = sql`coalesce(${rosters.pointsBudget}, ${rosters.limit})`
   const found = await tx.sql
-    .select({ id: rosterPrices.rosterId })
+    .select({ roster: rosters, input: rosterPrices.input })
     .from(rosterPrices)
     .innerJoin(rosters, and(eq(rosters.id, rosterPrices.rosterId), eq(rosters.updatedAt, rosterPrices.updatedAt)))
     .where(
@@ -122,7 +124,7 @@ async function outsidePointsRange(tx: Context, revisions: PriceRevisions) {
         or(isNull(rosterPrices.points), sql`${rosterPrices.points} * 10 < ${cap} * 9`, sql`${rosterPrices.points} * 10 > ${cap} * 11`),
       ),
     )
-  return new Set(found.map((row) => row.id))
+  return new Set(found.flatMap(({ roster, input }) => (pricedInput(roster) === input ? [roster.id] : [])))
 }
 
 /**
