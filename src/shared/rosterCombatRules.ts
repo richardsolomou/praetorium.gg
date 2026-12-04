@@ -33,7 +33,7 @@ import { detachmentCatalogueDetail, detachmentEnhancementNames, sameRuleName } f
 import { buildRosterPick, placedUnits, rosterDatasheetContext } from './rosterDatasheetContext'
 import { vsOwnSelections, vsPickKeywords, vsPickModelKeywords } from './vsDataBuild'
 import { attachmentIndexFor } from './vsBookAttachments'
-import { calculateRosterPrice } from './pricing'
+import { rosterAttachmentErrors } from './pricing'
 import { type LoadedRules, rulesFaction } from './rules'
 import { selectedDetachmentRules } from './selectedDetachmentRules'
 import { vsSpelledKey, vsWeaponKey } from './wargearSpellings'
@@ -457,20 +457,16 @@ export function rosterCombatant(
     attachmentErrors: [
       ...projectionErrors,
       // The list's own check, as pricing reads it, with the names, VS Data units and fielded keywords it gives each unit.
-      // None of those read the rules, so the check runs without them.
-      ...(
-        calculateRosterPrice(
-          {
-            catalogueId: data.catalogueId,
-            detachmentIds: data.detachmentIds,
-            disposition: null,
-            waivedRules: ['warlord'],
-            limit: 2000,
-            units: data.picks,
-          },
-          loaded,
-          null,
-        )?.attachmentErrors ?? []
+      ...rosterAttachmentErrors(
+        {
+          catalogueId: data.catalogueId,
+          detachmentIds: data.detachmentIds,
+          disposition: null,
+          waivedRules: ['warlord'],
+          limit: 2000,
+          units: data.picks,
+        },
+        loaded,
       ).filter((error) => members.some((index) => data.picks[index]?.entryId === error.entryId)),
     ],
   }

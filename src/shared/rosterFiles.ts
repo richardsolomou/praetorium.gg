@@ -95,7 +95,7 @@ import { keywordsIn } from './catalogue'
 import { fieldManualDetachment, isUpgrade, withoutUpgrade } from './mfm'
 import { rosterDetachments } from './rosterDetachments'
 import { importRosterSchema, type ExportRosterInput, type ImportRosterInput } from '../contracts/schemas'
-import { calculateRosterPrice, unavailablePriceSelections } from './pricing'
+import { calculateRosterPrice, rosterAttachmentErrors, unavailablePriceSelections } from './pricing'
 import type { LoadedRules } from './rules'
 import type { RosterExchange } from '../core/rosterExchange'
 import type { RosterPick, VsPick } from '../core/roster'
@@ -906,13 +906,12 @@ function importTextRoster(
   // loadout it came in with, as a Leader's own wargear gives or takes away hosts (`withWargear`, `withoutWargear`).
   const refusalsOf = (linked: readonly RosterPick[]) => {
     const joining = new Set(linked.map((member) => member.entryId))
-    const price = calculateRosterPrice(
+    const errors = rosterAttachmentErrors(
       { catalogueId: faction.id, detachmentIds, disposition: null, waivedRules: ['warlord'], limit: 2000, units },
       loaded,
-      null,
     )
     // A unit left unattached may be told to attach, which is no refusal of a link made.
-    return (price?.attachmentErrors ?? []).filter((error) => joining.has(error.entryId) && !error.message.startsWith('must be attached'))
+    return errors.filter((error) => joining.has(error.entryId) && !error.message.startsWith('must be attached'))
   }
   const grouped = [...sourceToImported].filter(([source]) => parsed.units[source]!.group !== undefined)
   const groups = [...groupBy(grouped, ([source]) => parsed.units[source]!.group).values()].map((members) => {
