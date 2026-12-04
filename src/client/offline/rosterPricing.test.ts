@@ -239,11 +239,14 @@ it('keeps cached server library points offline before the roster document has fi
   expect(await savedRosterPage({ data: { ids: ['army'] } })).toEqual([row])
 })
 
-it('leaves a shown army picker row usable offline when the device has no rules to price its queued edit', async () => {
+it.each([
+  ['no downloaded rules', false, 'cat'],
+  ['rules only for another rules version', true, 'archived~cat'],
+])('leaves a shown army picker row as it is offline when the device has %s to price its queued edit', async (_case, rules, catalogueId) => {
   vi.stubGlobal('navigator', { onLine: false })
-  mocks.reference.mockReturnValue(undefined)
+  if (!rules) mocks.reference.mockReturnValue(undefined)
   client.setQueryData(savedRosterPageKey('army'), row)
-  pending({ ...roster, name: 'Renamed', updatedAt: 2 })
+  pending({ ...roster, catalogueId, name: 'Renamed', updatedAt: 2 })
   projectRosters(state)
   expect(await client.query(savedRosterPageQuery('army'))).toEqual(row)
 })

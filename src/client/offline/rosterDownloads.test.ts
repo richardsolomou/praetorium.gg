@@ -160,6 +160,7 @@ it('gives the army picker the new points of a roster edited on the device before
   mocks.price.mockImplementation(async ({ data }: { data: { units: unknown[] } }) => ({
     points: data.units.length * 80,
     errors: [],
+    detachmentError: null,
     unhandled: [],
     label: 'Old',
   }))

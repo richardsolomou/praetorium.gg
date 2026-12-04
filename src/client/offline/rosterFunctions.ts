@@ -404,10 +404,10 @@ export function projectLocalState(state: LocalState) {
     client.setQueryData(rosterAccessKey(id), access)
     client.setQueryData(sharedRosterKey(id), roster)
     // The army picker's row holds this roster's points; the server's acknowledgement refreshes it with the other roster
-    // reads, so until then only a device edit still queued makes it old. Offline without downloaded rules the device
-    // cannot price the edit, so the row is left as it is rather than refreshed into an error.
-    if (queued && (navigator.onLine || hasLocalConstruction()))
-      void client.invalidateQueries({ queryKey: savedRosterPageKey(id), exact: true })
+    // reads, so until then only a device edit still queued makes it old. Offline without this list's rules built the
+    // device cannot price the edit, so the row is left as it is rather than refreshed into an error or a blank total;
+    // a roster open in the editor is projected again once its rules are built.
+    if (queued && built) void client.invalidateQueries({ queryKey: savedRosterPageKey(id), exact: true })
     client.setQueryData(
       rosterBootstrapKey(id),
       roster ? { ...previous, ...access, price: pricedRoster(roster), changes: previous?.changes ?? [] } : null,
