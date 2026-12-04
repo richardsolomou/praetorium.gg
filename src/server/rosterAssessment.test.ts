@@ -507,8 +507,14 @@ it('reviews without the grade once the grade runs past five seconds, and not bef
   vi.stubEnv('ROSTER_AI_TOKEN', 'test-token')
   const replies = vi.fn(async () => Response.json({ choices: [{ message: { content: JSON.stringify(gradedReview('roster')) } }] }))
   vi.stubGlobal('fetch', replies)
-  // The shared measurement is still running; only the review stops waiting for it.
-  calculateRosterGrades.mockReturnValueOnce(new Promise(() => {}))
+  // The shared measurement is still running; only the review stops waiting for it. The review starts its five
+  // seconds as it starts the grade, so the test waits for that rather than polling, which would move the fake clock.
+  let gradeStarted = () => {}
+  const started = new Promise<void>((resolve) => (gradeStarted = resolve))
+  calculateRosterGrades.mockImplementationOnce(() => {
+    gradeStarted()
+    return new Promise(() => {})
+  })
   const list = { ...roster, pointsBudget: 1940, picks: [{ entryId: 'scouts', models: 1 }] }
   sharedRoster.mockResolvedValue(list)
   const listSource = await assessmentRequest({ source: 'public', id: 'public-roster', roster: list })
@@ -518,7 +524,7 @@ it('reviews without the grade once the grade runs past five seconds, and not bef
       listSource,
       new Request('https://praetorium.gg', { headers: { 'X-Forwarded-For': '192.0.2.71' } }),
     )
-    await vi.waitFor(() => expect(calculateRosterGrades).toHaveBeenCalled())
+    await started
     await vi.advanceTimersByTimeAsync(4_999)
     expect(replies).not.toHaveBeenCalled()
     await vi.advanceTimersByTimeAsync(1)
