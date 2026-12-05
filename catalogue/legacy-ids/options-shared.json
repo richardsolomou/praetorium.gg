@@ -1,7 +1,6 @@
 {
   "format": "praetorium.legacy-options-shared.v1",
   "options": {
-    "aeldari.falcon.falcon-scatter-laser": ["aeldari.falcon.shuriken-cannon"],
     "chaos-space-marines.chaos-lord-on-steed-of-slaanesh.chaos-lord-on-steed-of-slaanesh-bolt-pistol": [
       "chaos-space-marines.chaos-lord-on-steed-of-slaanesh.accursed-weapon",
       "chaos-space-marines.chaos-lord-on-steed-of-slaanesh.plasma-pistol",
