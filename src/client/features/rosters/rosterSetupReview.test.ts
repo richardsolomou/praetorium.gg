@@ -107,6 +107,24 @@ it('passes the save check of a library roster served a translation against its s
   expect(() => requireReviewedRoster(stored, reviewed.source)).not.toThrow()
 })
 
+it("clears a removed Detachment's Enhancement from a VS pick's catalogue choices too", async () => {
+  const vs = { models: { trooper: 5 }, options: {}, enhancement: 'vs-relic' }
+  const stored = {
+    ...source,
+    automaticName: false,
+    picks: [{ entryId: 'captain', choices: { weapon: 'sword', relic: 'relic' }, translatedVs: vs }],
+  }
+  mocks.load.mockResolvedValue(stored)
+  mocks.price.mockImplementation(async ({ data }) => ({
+    ...priced,
+    units: [{ key: 0, choices: data.units[0].vs ? [{ key: 'vs-enhancement', kind: 'enhancement' }] : priced.units[0]!.choices }],
+  }))
+  const reviewed = await reviewRosterSetup('army', setup)
+  expect(reviewed.candidate.picks).toEqual([
+    { entryId: 'captain', choices: { weapon: 'sword' }, vs: { models: { trooper: 5 }, options: {} } },
+  ])
+})
+
 it('captures one server version and stable receipt when durable local state is unavailable', async () => {
   mocks.serverOnly = true
   mocks.load.mockResolvedValue({ ...source, updatedAt: 7 })
