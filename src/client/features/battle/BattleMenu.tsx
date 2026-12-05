@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { EllipsisVertical } from 'lucide-react'
+import { Bell, EllipsisVertical, Flag, History, Link, Pause, Play, Trash2 } from 'lucide-react'
 import { posthog } from 'posthog-js'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
@@ -8,7 +8,7 @@ import { Label } from '@/components/ui/label'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { ConfirmDialog } from '../../components/ConfirmDialog'
 import { isPracticeSeat } from '../../../core/newBattle'
-import { DropdownMenuCheckboxItem, DropdownMenuItem } from '../../components/Menu'
+import { DropdownMenuCheckboxItem, DropdownMenuItem, MenuSection } from '../../components/Menu'
 
 type Ending = 'finish-early' | 'concede' | 'delete'
 
@@ -22,8 +22,6 @@ type Props = {
   onActionRemindersChange?: (enabled: boolean) => void
   /** Absent when no earlier phase can take a missed action. */
   onRecordMissed?: () => void
-  /** Opens the box for a line of the table's own record. */
-  onWriteNote: () => void
   /** The battle whose stream overlay link the menu copies. */
   token: string
   /** Shared by the table, unlike the reminders, so it is a command rather than a preference. */
@@ -36,8 +34,9 @@ type Props = {
 /**
  * Personal battle preferences and the ways a battle stops.
  *
- * Each is rare, and none is undone by pressing the same button again, so they sit
- * behind a menu and a confirmation rather than in reach of a thumb all game.
+ * Grouped by what each part is for, so the rare options are findable rather than one
+ * undifferentiated list. Endings sit last and take a confirmation, because none of
+ * them is undone by pressing the same button again.
  */
 export function BattleMenu({
   canDelete,
@@ -48,7 +47,6 @@ export function BattleMenu({
   onActionRemindersChange,
   token,
   onRecordMissed,
-  onWriteNote,
   onTimerPausedChange,
   onConcede,
   onFinishEarly,
@@ -56,6 +54,7 @@ export function BattleMenu({
 }: Props) {
   const [confirming, setConfirming] = useState<Ending | null>(null)
   const [concedingPlayerId, setConcedingPlayerId] = useState<string | null>(null)
+  const isPractice = players.some(isPracticeSeat)
   const eligiblePlayers = players.filter((player) => !isPracticeSeat(player))
   const selectedPlayer = eligiblePlayers.find((player) => player.id === concedingPlayerId)
   const playerLabel = (player: Props['players'][number]) => (player.isViewer ? `${player.name} (you)` : player.name)
@@ -81,43 +80,61 @@ export function BattleMenu({
   return (
     <>
       <DropdownMenu>
-        {/* Named rather than an icon alone: it sits under the log, where nothing else says what it is. */}
+        {/* Named rather than an icon alone: it sits beside Battle details, where the battle's own settings belong. */}
         <DropdownMenuTrigger render={<Button variant="outline" size="sm" aria-label="Battle options" disabled={pending} />}>
           <EllipsisVertical />
           Battle options
         </DropdownMenuTrigger>
-        <DropdownMenuContent align="end" className="min-w-44">
-          <DropdownMenuItem onClick={onWriteNote}>Write a note</DropdownMenuItem>
+        <DropdownMenuContent align="end" className="w-56">
+          {onRecordMissed ? (
+            <MenuSection label="Battle record">
+              <DropdownMenuItem onClick={onRecordMissed}>
+                <History /> Record a missed action
+              </DropdownMenuItem>
+            </MenuSection>
+          ) : null}
+          <MenuSection label="Clock">
+            <DropdownMenuItem onClick={() => onTimerPausedChange(!timerPaused)}>
+              {timerPaused ? <Play /> : <Pause />}
+              {timerPaused ? 'Resume timer' : 'Pause timer'}
+            </DropdownMenuItem>
+          </MenuSection>
           {onActionRemindersChange ? (
-            <DropdownMenuCheckboxItem checked={actionRemindersEnabled} onCheckedChange={onActionRemindersChange}>
-              Action reminders
-            </DropdownMenuCheckboxItem>
+            <MenuSection label="This device">
+              <DropdownMenuCheckboxItem checked={actionRemindersEnabled} onCheckedChange={onActionRemindersChange}>
+                <Bell /> Action reminders
+              </DropdownMenuCheckboxItem>
+            </MenuSection>
           ) : null}
-          {onRecordMissed ? <DropdownMenuItem onClick={onRecordMissed}>Record a missed action</DropdownMenuItem> : null}
-          <DropdownMenuItem onClick={() => onTimerPausedChange(!timerPaused)}>
-            {timerPaused ? 'Resume timer' : 'Pause timer'}
-          </DropdownMenuItem>
-          <DropdownMenuItem onClick={() => void copyOverlayLink(token)}>Copy stream overlay link</DropdownMenuItem>
-          {players.some(isPracticeSeat) ? (
-            <DropdownMenuItem variant="destructive" onClick={() => setConfirming('finish-early')}>
-              {endings['finish-early'].label}
+          <MenuSection label="Share">
+            <DropdownMenuItem onClick={() => void copyOverlayLink(token)}>
+              <Link /> Copy stream overlay link
             </DropdownMenuItem>
-          ) : null}
-          {eligiblePlayers.length ? (
-            <DropdownMenuItem
-              variant="destructive"
-              onClick={() => {
-                setConcedingPlayerId(eligiblePlayers.find((player) => player.isViewer)?.id ?? null)
-                setConfirming('concede')
-              }}
-            >
-              {endings.concede.label}
-            </DropdownMenuItem>
-          ) : null}
-          {canDelete ? (
-            <DropdownMenuItem variant="destructive" onClick={() => setConfirming('delete')}>
-              {endings.delete.label}
-            </DropdownMenuItem>
+          </MenuSection>
+          {isPractice || eligiblePlayers.length || canDelete ? (
+            <MenuSection label="End battle">
+              {isPractice ? (
+                <DropdownMenuItem variant="destructive" onClick={() => setConfirming('finish-early')}>
+                  <Flag /> {endings['finish-early'].label}
+                </DropdownMenuItem>
+              ) : null}
+              {eligiblePlayers.length ? (
+                <DropdownMenuItem
+                  variant="destructive"
+                  onClick={() => {
+                    setConcedingPlayerId(eligiblePlayers.find((player) => player.isViewer)?.id ?? null)
+                    setConfirming('concede')
+                  }}
+                >
+                  <Flag /> {endings.concede.label}
+                </DropdownMenuItem>
+              ) : null}
+              {canDelete ? (
+                <DropdownMenuItem variant="destructive" onClick={() => setConfirming('delete')}>
+                  <Trash2 /> {endings.delete.label}
+                </DropdownMenuItem>
+              ) : null}
+            </MenuSection>
           ) : null}
         </DropdownMenuContent>
       </DropdownMenu>

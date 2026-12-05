@@ -44,9 +44,9 @@ Open **Units** under a player's name to see their units. Remove models and wound
 
 ## Notes, timer and reminders
 
-**Battle note** records a rules call or house rule in the battle log, up to 500 characters. Anyone who can watch the battle can read notes.
+**Battle note** records a rules call or house rule in the battle log, up to 500 characters. Anyone who can watch the battle can read notes. The pencil beside **Battle events** opens it.
 
-**Battle options** holds **Pause timer** (shared by the whole table), **Action reminders** for your mission cards, and the ways the battle ends. The app reminds you of Shooting-phase mission actions as your Shooting phase begins.
+**Turn times** beside the log shows how long each side has taken, by round and by phase, and counts up while a phase is running. **Battle options**, beside **Battle details**, holds **Pause timer** (shared by the whole table), **Action reminders** for your mission cards on this device, and the ways the battle ends. The app reminds you of Shooting-phase mission actions as your Shooting phase begins.
 
 ## Chess clock
 
