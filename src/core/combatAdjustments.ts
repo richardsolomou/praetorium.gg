@@ -26,6 +26,8 @@ const targetAdjustmentSchema = z.object({
   save: step.optional(),
   invulnerable: roll.nullable().optional(),
   saveReroll: z.enum(['ones', 'failed']).optional(),
+  /** The defender's Command Re-roll on one failed save in each phase, which stacks with the attacker's own. */
+  commandReroll: z.boolean().optional(),
   damageReduction: z.boolean().optional(),
   halveDamage: z.boolean().optional(),
 })
