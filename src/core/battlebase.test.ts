@@ -281,6 +281,33 @@ describe('BattleBase text import', () => {
     expect([parsed?.units.flatMap((unit) => unit.unread ?? []), parsed?.units[0]?.attachedToEntry]).toEqual([[], 1])
   })
 
+  describe('an official-app list pasted through an app that writes its bullets as asterisks', () => {
+    // "*" for each top-level bullet, "◦" nested under it, no blank lines, and no brackets or space before a unit's points.
+    const pasted = necronsOfficial
+      .replace(/ \((\d+) Points\)$/gm, '$1 Points')
+      .replace(/^ {5}• /gm, '◦ ')
+      .replace(/^ *• /gm, '* ')
+      .replaceAll('\n\n', '\n')
+
+    it('reads every model, piece of wargear and the Warlord as the export does', () => {
+      expect(fromBattleBaseText(pasted)).toEqual(fromBattleBaseText(necronsOfficial))
+    })
+
+    it('keeps a keyword footnote out of the marked unit', () => {
+      const parsed = fromBattleBaseText(
+        pasted
+          .replace('Nekrosor Ammentar195 Points', 'Nekrosor Ammentar (195 Points)*')
+          .replace('Exported with', '* This Datasheet also has the Battleline keyword\nExported with'),
+      )
+      expect(parsed?.units.at(-1)?.selections.map((selection) => selection.name)).toEqual([
+        'Blade tail and whip coils',
+        'Enmitic disintegrators',
+        'Nullstone Field Generator (Aura)',
+        'Unmaker Gauntlet',
+      ])
+    })
+  })
+
   it('reads an attachment whose bullet was typed as a full stop', () => {
     const parsed = fromBattleBaseText(necronsOfficial.replace('• Attached as: Leader', '. Attached as: Leader'))
     expect(parsed?.units.flatMap((unit) => unit.unread ?? [])).toEqual([])
