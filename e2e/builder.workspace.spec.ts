@@ -465,7 +465,7 @@ test('the roster workspace preserves picker and read-only state', async ({ page 
   await expect(page.getByRole('button', { name: /More models in Immortals/ })).toBeVisible()
 })
 
-test('a player can delete an attached unit from the compact roster on a phone', async ({ page }) => {
+test('the compact roster offers card actions for every unit in an attachment', async ({ page }) => {
   await openBuilder(page)
   await addUnit(page, 'Immortals')
   await addUnit(page, 'Overlord')
@@ -479,6 +479,16 @@ test('a player can delete an attached unit from the compact roster on a phone', 
 
   const row = page.locator('[data-roster-row="Immortals"]')
   await expect(row.getByRole('button', { name: /Overlord$/ })).toBeVisible()
+  await row.getByRole('button', { name: 'Unit actions for Immortals' }).click()
+  await expect(page.getByRole('menuitem', { name: 'Duplicate Immortals', exact: true })).toBeVisible()
+  await expect(page.getByRole('menuitem', { name: 'Save attached unit', exact: true })).toBeVisible()
+  await expect(page.getByRole('menuitem', { name: 'Detach Overlord from unit', exact: true })).toBeVisible()
+  await expect(page.getByRole('menuitem', { name: 'Something wrong with Overlord?', exact: true })).toBeVisible()
+  await page.keyboard.press('Escape')
+  await row.click({ button: 'right' })
+  await expect(page.getByRole('menuitem', { name: 'Duplicate Immortals', exact: true })).toBeVisible()
+  await expect(page.getByRole('menuitem', { name: 'Detach Overlord from unit', exact: true })).toBeVisible()
+  await page.keyboard.press('Escape')
   await row.getByRole('button', { name: 'Unit actions for Immortals' }).click()
   await waitForRosterSave(page, () => page.getByRole('menuitem', { name: 'Delete Overlord', exact: true }).click())
   await page.reload()

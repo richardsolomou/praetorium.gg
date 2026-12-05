@@ -28,13 +28,37 @@ it.each([1, 2])('records the chosen central marker on a layout with %i central o
   const view = battleView({ token: 'test' }, NAMES, reduceBattle([ALICE, BOB], log(...started())), ALICE)
   view.settings.terrainLayoutId = 'layout'
   view.deploymentId = 'deployment'
+  view.attackerId = ALICE
   view.players[0]!.disposition = 'priority-assets'
   view.players[1]!.disposition = 'disruption'
   const deployment: Deployment = {
     id: 'deployment',
     name: 'Deployment',
     description: null,
-    zones: [],
+    zones: [
+      {
+        player: 'attacker',
+        name: 'Attacker Deployment',
+        colour: '#f00',
+        points: [
+          { x: 0, y: 0 },
+          { x: 14, y: 0 },
+          { x: 14, y: 44 },
+          { x: 0, y: 44 },
+        ],
+      },
+      {
+        player: 'defender',
+        name: 'Defender Deployment',
+        colour: '#00f',
+        points: [
+          { x: 46, y: 0 },
+          { x: 60, y: 0 },
+          { x: 60, y: 44 },
+          { x: 46, y: 44 },
+        ],
+      },
+    ],
     attackerTerritory: null,
     objectives: [],
   }
@@ -53,7 +77,15 @@ it.each([1, 2])('records the chosen central marker on a layout with %i central o
         name: 'Terrain',
         points: [],
         markers: [],
-        objective: { position: { x: 10 + index * 10, y: 22 }, group: null, central: index < centreCount },
+        objective: {
+          position: [
+            { x: 16, y: 22 },
+            { x: 44, y: 22 },
+            { x: 30, y: 22 },
+          ][index]!,
+          group: null,
+          central: index < centreCount,
+        },
         group: null,
         measurements: [],
         parts: [],
@@ -82,6 +114,10 @@ it.each([1, 2])('records the chosen central marker on a layout with %i central o
 
     expect(checkboxes).toHaveLength(centreCount === 1 ? 0 : 2)
     if (centreCount === 2) {
+      expect([...checkboxes].map((checkbox) => checkbox.closest('label')?.textContent)).toEqual([
+        "Centre, Alice's side",
+        "Centre, Bob's side",
+      ])
       expect(record.disabled).toBe(true)
       await act(async () => checkboxes[0]!.click())
     }
@@ -92,7 +128,11 @@ it.each([1, 2])('records the chosen central marker on a layout with %i central o
       playerId: ALICE,
       cardKey: 'link',
       occurrence: 1,
-      selection: { kind: 'maintain-control', targets: [{ key: 'area-0', name: 'Objective 1' }], confirmed: true },
+      selection: {
+        kind: 'maintain-control',
+        targets: [{ key: 'area-0', name: centreCount === 1 ? 'Centre' : "Centre, Alice's side" }],
+        confirmed: true,
+      },
     })
   } finally {
     await act(async () => root.unmount())

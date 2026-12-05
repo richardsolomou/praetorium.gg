@@ -89,7 +89,7 @@ export function MissionSelectionDialog({
   const owner = (role: string) => (role === 'attacker' ? (attacker?.name ?? 'Attacker') : (defender?.name ?? 'Defender'))
   const names = objectiveNames(
     deployment?.zones ?? [],
-    markers.map((marker) => marker.position),
+    markers.map(({ position, central }) => ({ ...position, central })),
     viewer,
     owner,
   )

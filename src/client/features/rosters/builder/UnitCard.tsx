@@ -1,5 +1,5 @@
 import { BellRing, BookmarkPlus, Copy, Crown, EllipsisVertical, MessageSquareWarning, Plus, Unlink, Users, X } from 'lucide-react'
-import { type ReactNode, useId } from 'react'
+import { Fragment, type ReactElement, type ReactNode, useId } from 'react'
 import { Button } from '@/components/ui/button'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { ContextMenu, ContextMenuContent, ContextMenuSeparator, ContextMenuTrigger } from '@/components/ui/context-menu'
@@ -132,7 +132,8 @@ export function UnitCard({
   const gate = selected ? 'current' : undefined
   const actions = { editable, onDuplicate, canDuplicate, duplicateLimit, onSaveLoadout, onSaveAttachedUnit, onDetach, onReport, onRemove }
   // A reader keeps what only touches their own library or a report: saving the loadout and saying something is wrong.
-  const hasActions = editable || Boolean(onSaveLoadout || onSaveAttachedUnit || onReport)
+  const hasActions = hasUnitMenu(actions)
+  const menu = [{ index: 0, name: unit.name, actions }]
   // A row naming no unit only says the role this datasheet plays in the unit drawn around it, so it is set as a tag
   // before the name; its undoing is the menu's Detach from unit whenever the menu offers that.
   const roles = joined.filter((row) => !row.name)
@@ -220,7 +221,7 @@ export function UnitCard({
           {unit.points === undefined ? null : <PointsChip points={unit.points} />}
           {hasActions ? (
             <UnitActionMenu name={unit.name} className="[&>button]:-my-1">
-              <UnitActions parts={DROPDOWN_PARTS} {...actions} />
+              <UnitMenuItems members={menu} />
             </UnitActionMenu>
           ) : null}
         </span>
@@ -297,12 +298,9 @@ export function UnitCard({
   }
 
   return (
-    <ContextMenu>
-      <ContextMenuTrigger render={<div data-unit={unit.name} data-gate={gate} className={rowClassName} />}>{card}</ContextMenuTrigger>
-      <ContextMenuContent className={MENU}>
-        <UnitActions parts={CONTEXT_PARTS} {...actions} />
-      </ContextMenuContent>
-    </ContextMenu>
+    <UnitContextMenu members={menu} row={<div data-unit={unit.name} data-gate={gate} className={rowClassName} />}>
+      {card}
+    </UnitContextMenu>
   )
 }
 
@@ -500,8 +498,44 @@ function UnitAlertMarker({ count, unitName }: { count: number; unitName: string 
 const DROPDOWN_PARTS = { Item: DropdownMenuItem, Separator: DropdownMenuSeparator }
 const CONTEXT_PARTS = { Item: ContextMenuItem, Separator: ContextMenuSeparator }
 
+export type UnitMenuActions = Pick<
+  Editing,
+  'onDuplicate' | 'canDuplicate' | 'duplicateLimit' | 'onSaveLoadout' | 'onSaveAttachedUnit' | 'onDetach' | 'onReport' | 'onRemove'
+> & {
+  editable: boolean
+}
+
+type MenuMember = { index: number; name: string; actions: UnitMenuActions }
+
+export function hasUnitMenu(actions: UnitMenuActions) {
+  return actions.editable || Boolean(actions.onSaveLoadout || actions.onSaveAttachedUnit || actions.onReport)
+}
+
+export function UnitContextMenu({ members, row, children }: { members: MenuMember[]; row: ReactElement; children: ReactNode }) {
+  return (
+    <ContextMenu>
+      <ContextMenuTrigger render={row}>{children}</ContextMenuTrigger>
+      <ContextMenuContent className={MENU}>
+        <UnitMenuItems members={members} context />
+      </ContextMenuContent>
+    </ContextMenu>
+  )
+}
+
+export function UnitMenuItems({ members, context = false }: { members: MenuMember[]; context?: boolean }) {
+  const parts = context ? CONTEXT_PARTS : DROPDOWN_PARTS
+  const { Separator } = parts
+  return members.map(({ index, name, actions }, position) => (
+    <Fragment key={index}>
+      {position > 0 ? <Separator /> : null}
+      <UnitActions parts={parts} name={members.length > 1 ? name : undefined} {...actions} />
+    </Fragment>
+  ))
+}
+
 function UnitActions({
   parts: { Item, Separator },
+  name,
   editable,
   onDuplicate,
   canDuplicate,
@@ -511,27 +545,22 @@ function UnitActions({
   onDetach,
   onReport,
   onRemove,
-}: {
+}: UnitMenuActions & {
   parts: typeof DROPDOWN_PARTS | typeof CONTEXT_PARTS
-  editable: boolean
-  onDuplicate: () => void
-  canDuplicate: boolean
-  duplicateLimit: string | null
-  onSaveLoadout?: () => void
-  onSaveAttachedUnit?: () => void
-  onDetach?: () => void
-  onReport?: () => void
-  onRemove: () => void
+  name?: string
 }) {
   const limitId = useId()
   const limit = canDuplicate ? null : duplicateLimit
+  const duplicate = name ? `Duplicate ${name}` : 'Duplicate unit'
+  const saveLoadout = name ? `Save loadout for ${name}` : 'Save loadout'
+  const report = name ? `Something wrong with ${name}?` : 'Something wrong?'
   const saving = Boolean(onSaveLoadout || onSaveAttachedUnit)
   if (!editable)
     return (
       <>
         {onSaveLoadout ? (
           <Item onClick={onSaveLoadout}>
-            <BookmarkPlus /> Save loadout
+            <BookmarkPlus /> <span className="min-w-0 wrap-anywhere">{saveLoadout}</span>
           </Item>
         ) : null}
         {onSaveAttachedUnit ? (
@@ -543,7 +572,7 @@ function UnitActions({
           <>
             {saving ? <Separator /> : null}
             <Item onClick={onReport}>
-              <MessageSquareWarning /> Something wrong?
+              <MessageSquareWarning /> <span className="min-w-0 wrap-anywhere">{report}</span>
             </Item>
           </>
         ) : null}
@@ -553,14 +582,14 @@ function UnitActions({
     <>
       <Item
         className="items-start data-disabled:opacity-100"
-        aria-label="Duplicate unit"
+        aria-label={duplicate}
         disabled={!canDuplicate}
         aria-describedby={limit ? limitId : undefined}
         onClick={onDuplicate}
       >
         <Copy className={`mt-0.5 ${canDuplicate ? '' : 'text-faint'}`} />
         <span className="min-w-0 flex-1">
-          <span className={canDuplicate ? 'block' : 'block text-faint'}>Duplicate unit</span>
+          <span className={canDuplicate ? 'block wrap-anywhere' : 'block text-faint wrap-anywhere'}>{duplicate}</span>
           {limit ? (
             <span id={limitId} className="mt-0.5 block text-2xs text-discarded">
               {limit}
@@ -571,7 +600,7 @@ function UnitActions({
       {saving ? <Separator /> : null}
       {onSaveLoadout ? (
         <Item onClick={onSaveLoadout}>
-          <BookmarkPlus /> Save loadout
+          <BookmarkPlus /> <span className="min-w-0 wrap-anywhere">{saveLoadout}</span>
         </Item>
       ) : null}
       {onSaveAttachedUnit ? (
@@ -583,7 +612,7 @@ function UnitActions({
         <>
           <Separator />
           <Item onClick={onDetach}>
-            <Unlink /> Detach from unit
+            <Unlink /> <span className="min-w-0 wrap-anywhere">{name ? `Detach ${name} from unit` : 'Detach from unit'}</span>
           </Item>
         </>
       ) : null}
@@ -591,13 +620,13 @@ function UnitActions({
         <>
           <Separator />
           <Item onClick={onReport}>
-            <MessageSquareWarning /> Something wrong?
+            <MessageSquareWarning /> <span className="min-w-0 wrap-anywhere">{report}</span>
           </Item>
         </>
       ) : null}
       <Separator />
       <Item variant="destructive" onClick={onRemove}>
-        <X /> Delete unit
+        <X /> <span className="min-w-0 wrap-anywhere">{name ? `Delete ${name}` : 'Delete unit'}</span>
       </Item>
     </>
   )

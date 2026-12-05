@@ -139,17 +139,23 @@ const centreRadius = 12
 
 /**
  * Names objectives the way players talk about them: a home in a deployment zone, the centre, an expansion nearer one
- * zone, and a flank as near to both. Left and right read from the viewer's zone facing the other.
+ * zone, and a flank as near to both. Use the layout's centre classification where it is supplied.
+ * Left and right read from the viewer's zone facing the other.
  */
 export function objectiveNames(
   zones: { player: string; points: Point[] }[],
-  objectives: Point[],
+  objectives: (Point & { central?: boolean })[],
   viewer: string,
   owner: (player: string) => string,
 ) {
   const own = zones.find((zone) => zone.player === viewer)
   const other = zones.find((zone) => zone.player !== viewer)
-  if (!own || !other) return objectives.map((_, index) => `Objective ${index + 1}`)
+  if (!own || !other) {
+    const centres = objectives.filter((position) => position.central)
+    return objectives.map((position, index) =>
+      position.central ? (centres.length === 1 ? 'Centre' : `Centre ${centres.indexOf(position) + 1}`) : `Objective ${index + 1}`,
+    )
+  }
   const from = polygonCentroid(own.points)
   const to = polygonCentroid(other.points)
   const centre = { x: (from.x + to.x) / 2, y: (from.y + to.y) / 2 }
@@ -157,7 +163,7 @@ export function objectiveNames(
     Math.min(...polygonEdges(zone).map(([start, end]) => pointToSegmentDistance(point, start, end)))
   const side = (point: Point) =>
     `${owner(viewer)}'s ${(to.x - from.x) * (point.y - from.y) - (to.y - from.y) * (point.x - from.x) < 0 ? 'left' : 'right'}`
-  const inner = objectives.filter((position) => Math.hypot(position.x - centre.x, position.y - centre.y) < centreRadius)
+  const inner = objectives.filter((position) => position.central ?? Math.hypot(position.x - centre.x, position.y - centre.y) < centreRadius)
   return objectives.map((position) => {
     const home = zones.find((zone) => pointInPolygon(position, zone.points))
     if (home) return `${owner(home.player)}'s home`

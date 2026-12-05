@@ -2,4 +2,4 @@
 'praetorium.gg': patch
 ---
 
-[rosters] Delete units from the three-dot menu while your roster is shown as a list.
+[rosters] Use the same unit actions in the list and card menus, including actions for each member of an attached unit.

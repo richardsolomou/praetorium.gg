@@ -1,7 +1,6 @@
-import { Crown, X } from 'lucide-react'
+import { Crown } from 'lucide-react'
 import { Fragment } from 'react'
-import { DropdownMenuItem } from '../../../components/Menu'
-import { UnitActionMenu } from './UnitCard'
+import { hasUnitMenu, UnitActionMenu, UnitContextMenu, UnitMenuItems, type UnitMenuActions } from './UnitCard'
 
 /** One datasheet on a list line: an attached unit's line names its bodyguard first, then whoever joined it. */
 export type ListMember = {
@@ -15,6 +14,7 @@ export type ListMember = {
   check?: string
   /** Built, but its army may not take it. */
   refused?: boolean
+  actions?: UnitMenuActions
 }
 
 /**
@@ -28,27 +28,27 @@ export function RosterListRow({
   ridesIn,
   selected,
   onSelect,
-  onRemove,
 }: {
   members: ListMember[]
   points: number
   ridesIn?: string
   selected: number | null
   onSelect?: (index: number) => void
-  onRemove?: (index: number) => void
 }) {
   const current = members.some((member) => member.index === selected)
   const host = members[0]!
   // Only an attached unit's names need their own targets; a lone unit's name is the row's.
   const named = onSelect && members.length > 1 ? onSelect : undefined
-  return (
-    <div
-      data-roster-row={host.name}
-      data-gate={current ? 'current' : undefined}
-      className={`relative flex min-w-0 items-baseline gap-3 px-2.5 py-1.5 text-sm transition-colors ${
-        current ? 'bg-edge/70 shadow-[inset_2px_0_0_var(--color-parchment)]' : onSelect ? 'hover:bg-edge/50' : ''
-      }`}
-    >
+  const menu = members.flatMap(({ index, name, actions }) => (actions && hasUnitMenu(actions) ? [{ index, name, actions }] : []))
+  const row = {
+    'data-roster-row': host.name,
+    'data-gate': current ? 'current' : undefined,
+    className: `relative flex min-w-0 items-baseline gap-3 px-2.5 py-1.5 text-sm transition-colors ${
+      current ? 'bg-edge/70 shadow-[inset_2px_0_0_var(--color-parchment)]' : onSelect ? 'hover:bg-edge/50' : ''
+    }`,
+  }
+  const contents = (
+    <>
       {onSelect ? (
         <button
           type="button"
@@ -68,17 +68,19 @@ export function RosterListRow({
         {ridesIn ? <span className="text-xs text-dim"> · in {ridesIn}</span> : null}
       </span>
       <span className="readout pointer-events-none relative shrink-0 text-xs text-dim">{points}</span>
-      {onRemove ? (
+      {menu.length ? (
         <UnitActionMenu name={host.name} className="relative shrink-0 self-center">
-          {members.map((member) => (
-            <DropdownMenuItem key={member.index} variant="destructive" onClick={() => onRemove(member.index)}>
-              <X />
-              <span className="min-w-0 wrap-anywhere">{members.length === 1 ? 'Delete unit' : `Delete ${member.name}`}</span>
-            </DropdownMenuItem>
-          ))}
+          <UnitMenuItems members={menu} />
         </UnitActionMenu>
       ) : null}
-    </div>
+    </>
+  )
+  return menu.length ? (
+    <UnitContextMenu members={menu} row={<div {...row} />}>
+      {contents}
+    </UnitContextMenu>
+  ) : (
+    <div {...row}>{contents}</div>
   )
 }
 
