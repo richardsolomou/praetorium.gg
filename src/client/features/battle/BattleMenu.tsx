@@ -10,7 +10,7 @@ import { ConfirmDialog } from '../../components/ConfirmDialog'
 import { isPracticeSeat } from '../../../core/newBattle'
 import { DropdownMenuCheckboxItem, DropdownMenuItem, MenuSection } from '../../components/Menu'
 
-type Ending = 'concede' | 'delete'
+type Ending = 'finish-early' | 'concede' | 'delete'
 
 type Props = {
   canDelete: boolean
@@ -27,6 +27,7 @@ type Props = {
   /** Shared by the table, unlike the reminders, so it is a command rather than a preference. */
   onTimerPausedChange: (paused: boolean) => void
   onConcede: (playerId: string) => void
+  onFinishEarly: () => void
   onDelete: () => void
 }
 
@@ -48,14 +49,21 @@ export function BattleMenu({
   onRecordMissed,
   onTimerPausedChange,
   onConcede,
+  onFinishEarly,
   onDelete,
 }: Props) {
   const [confirming, setConfirming] = useState<Ending | null>(null)
   const [concedingPlayerId, setConcedingPlayerId] = useState<string | null>(null)
+  const isPractice = players.some(isPracticeSeat)
   const eligiblePlayers = players.filter((player) => !isPracticeSeat(player))
   const selectedPlayer = eligiblePlayers.find((player) => player.id === concedingPlayerId)
   const playerLabel = (player: Props['players'][number]) => (player.isViewer ? `${player.name} (you)` : player.name)
   const endings = {
+    'finish-early': {
+      label: 'End practice battle',
+      description: 'This ends the battle at the current score. Practice battles never count for records or standings.',
+      act: onFinishEarly,
+    },
     concede: {
       label: 'Concede battle',
       description: 'The selected player’s side loses and the battle ends for everyone.',
@@ -103,8 +111,13 @@ export function BattleMenu({
               <Link /> Copy stream overlay link
             </DropdownMenuItem>
           </MenuSection>
-          {eligiblePlayers.length || canDelete ? (
+          {isPractice || eligiblePlayers.length || canDelete ? (
             <MenuSection label="End battle">
+              {isPractice ? (
+                <DropdownMenuItem variant="destructive" onClick={() => setConfirming('finish-early')}>
+                  <Flag /> {endings['finish-early'].label}
+                </DropdownMenuItem>
+              ) : null}
               {eligiblePlayers.length ? (
                 <DropdownMenuItem
                   variant="destructive"

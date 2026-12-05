@@ -20,7 +20,7 @@ A battle finishes when the fifth round's scoring is done.
 
 To stop early, open **Battle options** and choose **Concede battle**. The dialog selects you by default. Choose the player who is conceding, then confirm. Their side loses whatever the score.
 
-A battle you play alone has no opponent whose result matters, so it runs to the end and never counts for your record or the leaderboard. Its creator can delete it instead.
+In a practice battle, choose **Battle options** › **End practice battle** to finish at the current score. Practice battles never count for your record or the leaderboard.
 
 A game you're in that nobody has played for three days shows its date and **Resume** in amber on its card. On the home page, games untouched for two weeks or more move into one **unfinished games waiting** row that opens your battles page.
 

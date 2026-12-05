@@ -107,6 +107,13 @@ test('a table keeps score by hand in a manually tracked battle', async ({ page }
   await expect(playerPanel(page, 1).locator('[data-stat="vp"]')).toHaveText('6')
   await expect(playerPanel(page, 0).locator('[data-stat="cp"]')).toHaveText('1')
 
+  await page.getByRole('button', { name: 'Battle options' }).click()
+  await page.getByRole('menuitem', { name: 'End practice battle' }).click()
+  const finishPractice = page.getByRole('dialog', { name: 'End practice battle?' })
+  await expect(finishPractice.getByRole('button', { name: 'End practice battle' })).toBeVisible()
+  await finishPractice.getByRole('button', { name: 'Keep playing' }).click()
+  await expect(finishPractice).toBeHidden()
+
   // Manual turns are bare phase advances, which battle.manual.test.ts already plays to the end, so seed them.
   const log = await battleLog(page)
   for (let step = 0; step < 47; step += 1) await log.append(Math.floor(step / 6) % 2 ? log.second : log.first, { kind: 'advance' })
