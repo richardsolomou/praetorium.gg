@@ -183,7 +183,9 @@ test('each failed import reports only its reason and format, and a matched impor
 
   // A Listhammer link asks for the list text and sends no automatic report.
   await importText('https://listhammer.info/list/a1b2c3')
-  await expect(page.getByText("Listhammer links can't be read.", { exact: false })).toBeVisible()
+  await expect(
+    page.getByText("Listhammer links can't be read. Open the list on Listhammer, copy its text, and paste that here.", { exact: true }),
+  ).toBeVisible()
   await expect
     .poll(() => events)
     .toEqual([

@@ -29,7 +29,7 @@ const labelled = /^([^:]+):\s*(.+)$/
  * Only a flush-left line holding one bullet is read so: an indented bullet, or a second one the app joined onto the line,
  * would tell the reader the paste kept its indentation, and the wargear of every other unit would be read by it.
  */
-const countedStar = (line: string) => line.replace(/^\*\s*(?=\d+x?\s(?!.*\s{2,}[•◦*]))/, '• ')
+const countedStar = (line: string) => (/^\*\s*\d+x?\s+\S/.test(line) && !/\s\s[•◦*]/.test(line) ? line.replace(/^\*\s*/, '• ') : line)
 const game = /^Warhammer 40,?000$/i
 const appVersion = /\bv\d+(?:\.\d+)+\s+\(\d+\)/
 
