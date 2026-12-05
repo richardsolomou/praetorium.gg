@@ -293,6 +293,17 @@ describe('BattleBase text import', () => {
       expect(fromBattleBaseText(pasted)).toEqual(fromBattleBaseText(necronsOfficial))
     })
 
+    it.each([
+      ['a heading the player marked under a unit', (list: string) => list.replace('\nCHARACTERS', '\n* Reserves\nCHARACTERS')],
+      ['a marked attached-unit heading', (list: string) => list.replace('Attached Unit 2', '* Attached Unit 2')],
+    ])('reads %s as a heading, not a bullet', (_, marked) => {
+      const list = pasted.replace('* Warlord\n', '')
+      const parsed = fromBattleBaseText(marked(list))
+      expect(parsed?.units.map(({ warlord, attachedToEntry }) => ({ warlord, attachedToEntry }))).toEqual(
+        fromBattleBaseText(list)?.units.map(({ warlord, attachedToEntry }) => ({ warlord, attachedToEntry })),
+      )
+    })
+
     it('keeps a keyword footnote out of the marked unit', () => {
       const parsed = fromBattleBaseText(
         pasted

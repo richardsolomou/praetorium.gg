@@ -52,13 +52,15 @@ export function fromBattleBaseText(input: string, { setupOptional = false } = {}
   // footnote's line opens with "*" too, so where a unit is marked for one, as "(70 Points)*", only counted lines are bullets.
   // Only a counted line naming a piece shows the paste is bulleted with "*"; one cut off after its count is still a bullet.
   const starred = /^(\s*)\*\s*(?=\d+x?(?:\s|$))/
-  const starBullet =
-    printed.some((line) => /^\s*\*\s*\d+x?\s+\S/.test(line)) && !printed.some((line) => /\S\*\s*$/.test(line)) ? /^(\s*)\*\s*/ : starred
+  const starPaste = printed.some((line) => /^\s*\*\s*\d+x?\s+\S/.test(line)) && !printed.some((line) => /\S\*\s*$/.test(line))
+  // In such a paste an uncounted "*" line, as the Warlord's in any language, is a bullet only with another bullet after
+  // it, as the Warlord always has, so a heading a player marked, as "* Reserves" or "* Attached Unit 2", stays a heading.
+  const bulletAfter = (at: number) => /^\s*[*•◦]/.test(printed.slice(at + 1).find((line) => line.trim()) ?? '')
   // The app can print a model's first piece of wargear on the model's own line, as "• 4x Prosecutors     • 4x Boltgun",
   // whose second bullet such an app writes as "*" too; a footnote's "*" carries no count. The piece goes under the model
   // as a "◦", so it never carries the deeper pieces printed after it.
   const raw = printed
-    .map((line) => strayBullet(line).replace(starBullet, '$1• '))
+    .map((line, at) => strayBullet(line).replace(starPaste && bulletAfter(at) ? /^(\s*)\*\s*/ : starred, '$1• '))
     .flatMap((line) => {
       const joined = line.match(/^(\s*)(•\s*\d+x?\s.*?\S)\s{2,}(?:•|\*(?=\s*\d+x?\s+\S))\s*(.+)$/)
       return joined ? [`${joined[1]}${joined[2]}`, `${joined[1]}  ◦ ${joined[3]}`] : [line]
