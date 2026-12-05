@@ -64,16 +64,8 @@ test('a table keeps score by hand in a manually tracked battle', async ({ page }
   await expect(playerPanel(page, 1).locator('[data-stat="vp"]')).toHaveText('1')
 
   const note = 'Objective three contested by both sides'
-  await page.getByRole('tab', { name: 'Turn times' }).click()
-  await expect(page.getByRole('tabpanel', { name: 'Turn times' })).toBeVisible()
   await page.getByRole('button', { name: 'Write a note' }).click()
-  await expect(page.getByRole('tab', { name: 'Battle events' })).toHaveAttribute('aria-selected', 'true')
-  const noteEditor = page.getByLabel('Battle note')
-  await noteEditor.fill(note)
-  await page.getByRole('tab', { name: 'Turn times' }).click()
-  await page.getByRole('button', { name: 'Write a note' }).click()
-  await expect(noteEditor).toBeFocused()
-  await expect(noteEditor).toHaveValue(note)
+  await page.getByLabel('Battle note').fill(note)
   await page.getByRole('button', { name: 'Add note' }).click()
   await expect(page.locator('[data-battle-report-scroll]')).toContainText(`notes: ${note}`)
   await expect(page.locator('[data-battle-report-scroll]')).not.toContainText('gain 1 CP')
@@ -144,4 +136,30 @@ test('a table keeps score by hand in a manually tracked battle', async ({ page }
     await expect(card).toContainText('Manual tracking')
     await expect(card).toContainText(host)
   }
+})
+
+test('the note pencil reveals and refocuses a draft from Turn times', async ({ page }) => {
+  test.setTimeout(180_000)
+  await signUp(page, uniqueName('Note host'))
+  const roster = await seededRoster(page, { faction: 'Necrons', detachment: 'Awakened Dynasty', name: 'Note list' })
+  await createBattle(page, { practice: true, manual: true })
+  await attachRoster(page, roster, { side: 0 })
+  await attachRoster(page, roster, { side: 1 })
+  await recordFirstTurn(page)
+  await page.getByRole('button', { name: 'Start battle' }).click()
+
+  const times = page.getByRole('tab', { name: 'Turn times', exact: true })
+  const pencil = page.getByRole('button', { name: 'Write a note' })
+  const editor = page.getByLabel('Battle note')
+  await times.click()
+  await expect(page.getByRole('tabpanel', { name: 'Turn times' })).toBeVisible()
+  await pencil.click()
+  await expect(editor).toBeFocused()
+  await editor.fill('Objective three contested by both sides')
+
+  await times.click()
+  await expect(editor).toBeHidden()
+  await pencil.click()
+  await expect(editor).toBeFocused()
+  await expect(editor).toHaveValue('Objective three contested by both sides')
 })

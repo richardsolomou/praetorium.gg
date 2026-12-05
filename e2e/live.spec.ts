@@ -10,6 +10,18 @@ test('a battle stays in step across two devices', async ({ browser }) => {
   const socket = listen(bob)
   const { aliceName, bobName } = await twoPlayerBattle(alice, bob)
 
+  const spectator = await (await browser.newContext()).newPage()
+  await spectator.goto(alice.url())
+  await spectator.getByRole('tab', { name: 'Turn times', exact: true }).click()
+  await expect(spectator.getByRole('button', { name: 'Write a note' })).toHaveCount(0)
+  const command = spectator.getByRole('row').filter({ has: spectator.getByRole('rowheader', { name: /^command$/i }) })
+  const activeTime = command.getByRole('cell').first()
+  await expect(activeTime).toHaveText(/^\d+:\d{2}$/)
+  const initialTime = await activeTime.innerText()
+  await expect.poll(() => activeTime.innerText()).not.toBe(initialTime)
+  await expect(command.getByRole('cell').last()).toHaveText('0:00')
+  await spectator.context().close()
+
   await takeTheTurn(alice)
   await expect(panel(bob, 'Death Guard').locator('[data-stat="cp"]')).toHaveText('1')
   // Bob's screen followed the battle's channel rather than its five-second poll, told which command the log reached.

@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 import { act } from 'react'
 import { createRoot } from 'react-dom/client'
+import { renderToStaticMarkup } from 'react-dom/server'
 import { expect, it, vi } from 'vitest'
 import { emptyBattle } from '../../../core/battle'
 import { ALICE, NAMES, PLAYERS } from '../../../core/battle.fixtures'
@@ -53,4 +54,9 @@ it('advances the active side, round, and phase and holds the settled replay tota
     act(() => root.unmount())
     vi.useRealTimers()
   }
+})
+
+it('explains an empty clock before any turns are timed', () => {
+  const clock: BattleClock = { spans: [], running: null, paused: false, holder: null, limitMs: null }
+  expect(renderToStaticMarkup(<TurnTimes clock={clock} sides={[]} />)).toContain('No turns have been timed yet.')
 })
