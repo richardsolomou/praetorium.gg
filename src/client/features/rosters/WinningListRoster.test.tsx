@@ -30,14 +30,17 @@ const found: Awaited<ReturnType<typeof winningList>> = {
     record: '5-0',
     event: { name: 'Grand Tournament', url: null, date: '2026-11-01', rounds: 5, players: null, source: '40kstats' },
   },
-  units: [],
-  text: '',
+  units: [{ entryId: 'necron-warriors', models: 10 }],
+  text: 'Grand Tournament winner\n\nNecron Warriors x10',
 }
 
 // The server: the list as the winning-list read returns it; the faction behind the builder never needs to arrive.
 vi.mock('../../functions', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../functions')>()),
-  winningList: async () => found,
+  winningList: async ({ data }: { data: { id: string } }) => {
+    if (data.id !== LIST) throw new Error('That list is no longer available.')
+    return found
+  },
   faction: () => new Promise(() => {}),
 }))
 // The header is what differs between server and browser; the builder under it reads a whole faction.
@@ -64,14 +67,14 @@ async function winningListPage(historyState?: Record<string, unknown>) {
 }
 
 it.each([
-  ['the tournament lists', { fromWinningLists: true }, 'Tournament lists', 'source=tournament'],
+  ['the tournament lists', { fromWinningLists: true }, 'Tournament lists', { view: 'discover', source: 'tournament' }],
   [
     'a filtered Discover',
     { fromWinningLists: true, discoverySearch: { source: 'tournament', q: 'Szarekh' } },
     'Discover lists',
-    'q=Szarekh',
+    { view: 'discover', source: 'tournament', q: 'Szarekh' },
   ],
-])('draws the back link as the server did, then returns a reloaded page to %s', async (_from, historyState, label, filter) => {
+])('draws the back link as the server did, then returns a reloaded page to %s', async (_from, historyState, label, destination) => {
   const container = document.createElement('div')
   document.body.append(container)
   container.innerHTML = renderToString(await winningListPage())
@@ -86,7 +89,8 @@ it.each([
     })
     expect(recovered).toEqual([])
     const back = container.querySelector('a[href^="/rosters?"]')
-    expect([back?.textContent, back?.getAttribute('href')]).toEqual([expect.stringContaining(label), expect.stringContaining(filter)])
+    const search = Object.fromEntries(new URL(back?.getAttribute('href') ?? '', 'https://praetorium.test').searchParams)
+    expect([back?.textContent?.trim(), search]).toEqual([label, destination])
   } finally {
     await act(async () => root?.unmount())
     container.remove()
