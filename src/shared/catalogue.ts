@@ -71,7 +71,6 @@ import { vsDefinitionsOf, vsUnitIdOf } from './vsDataBuild'
 import { vsCoreAbilitiesOf, withVsCoreValues } from './vsDataCoreAbilities'
 import { vsShellIn } from './vsDataShell'
 import { vsRecordFactsOf } from './vsDataLegality'
-import { inBook } from './vsDataPoints'
 import { vsDataRecordOfBsdata } from './vsData'
 import type { VsDataDefinitions } from '../core/vsDataConstruction'
 import {
@@ -1073,15 +1072,11 @@ function walk(loaded: LoadedCatalogue, catalogueId: string, entryId: string, con
       uniqueAbilities(
         withGrantsOverLinks(
           // What the unit's selections remove is taken from everything it holds, the abilities VS Data adds included.
-          withVsFiringDeck(
-            vsSheetAbilities(loaded, context, [...abilities.values()], [...optionOwned.values()]).filter(
-              (ability) => !removedAbilities.has(abilityKey(ability.name)),
-            ),
-            vsFiringDeckOf(loaded, catalogueId, entryId),
+          vsSheetAbilities(loaded, context, [...abilities.values()], [...optionOwned.values()]).filter(
+            (ability) => !removedAbilities.has(abilityKey(ability.name)),
           ),
           grantedAbilities,
         ),
-        (profileId) => vsAbilityRecordOf(loaded, catalogueId, entryId, profileId),
       ),
       loaded.edition?.status === 'retired' ? undefined : vsCoreAbilitiesOf(loaded, catalogueId, entryId),
       (ability) => removedAbilities.has(abilityKey(ability)),
@@ -2624,59 +2619,15 @@ function withGrantsOverLinks(own: Datasheet['abilities'], granted: Datasheet['ab
   ]
 }
 
-/**
- * The VS Data ability a profile on the datasheet stands for, as its summary reads it: a record shared from another unit
- * is the book's own unit's record of that rule where it has one, as a chaos book's Titan reads its Chaos Titan's.
- */
-function vsAbilityRecordOf(loaded: LoadedCatalogue, catalogueId: string, entryId: string, profileId: string) {
-  const roster = loaded.vsRoster
-  const links = roster?.abilities
-  if (!roster || !links) return undefined
-  const record = vsDataRecordOfBsdata(links.records, profileId, entryId)
-  if (!record?.startsWith('ability:')) return undefined
-  const owner = links.records.bySheet[`${entryId}/${profileId}`] === undefined ? inBook(roster.units, catalogueId, entryId) : undefined
-  const own = owner && !record.startsWith(`ability:${owner}.`) ? `${owner}.${record.slice(record.lastIndexOf('.') + 1)}` : undefined
-  return own && links.names[own] ? `ability:${own}` : record
-}
-
-/** A transport's Firing Deck in the datasheet's own rules version, by VS Data. */
-function vsFiringDeckOf(loaded: LoadedCatalogue, catalogueId: string, entryId: string) {
-  const unit = inBook(loaded.vsRoster?.units, catalogueId, entryId)
-  return unit ? vsDefinitionsOf(loaded)?.get('transport-profile', unit)?.data.firingDeck : undefined
-}
-
-/** The core Firing Deck the catalogue links, numbered as VS Data numbers the transport's. */
-function withVsFiringDeck(abilities: Datasheet['abilities'], deck: number | undefined): Datasheet['abilities'] {
-  if (deck === undefined) return abilities
-  return abilities.map((ability) =>
-    ability.kind === 'core' && /^firing deck \d+$/i.test(ability.name.trim()) ? { ...ability, name: `Firing Deck ${deck}` } : ability,
-  )
-}
-
-/**
- * The sheet's abilities, each once: first by name and text, then, but for core rules, those of one name, a trailing tag
- * such as "[Legends]" aside, by the VS Data ability each stands for (`recordOf`, or the one VS Data adds it as), whose one
- * summary the sheet shows however the catalogue words it. VS Data links some differently named pieces to one record, as an
- * earlier rules version's Judiciar's Leader and Support, so a name the record alone stands for is never merged away.
- */
-function uniqueAbilities(abilities: Datasheet['abilities'], recordOf: (profileId: string) => string | undefined) {
+function uniqueAbilities(abilities: Datasheet['abilities']) {
   const wargearNames = new Set(
     abilities.filter((ability) => ability.kind === 'wargear').map((ability) => ability.name.trim().toLowerCase()),
   )
-  const worded = uniqueBy(
+  return uniqueBy(
     abilities.filter((ability) => ability.kind === 'wargear' || !wargearNames.has(ability.name.trim().toLowerCase())),
     (ability) =>
       JSON.stringify({ name: ability.name.toLowerCase(), description: ability.description && comparableText(ability.description) }),
   )
-  return uniqueBy(worded, (ability) => {
-    const record =
-      ability.kind === 'core' ? undefined : (recordOf(ability.id) ?? (ability.vsDataId ? `ability:${ability.vsDataId}` : undefined))
-    const name = ability.name
-      .replace(/\s*\[[^\]]*\]\s*$/, '')
-      .trim()
-      .toLowerCase()
-    return record ? JSON.stringify({ kind: ability.kind, record, name }) : ability
-  })
 }
 
 export function datasheetInBySlug(loaded: LoadedCatalogue, catalogueId: string, slug: string) {
