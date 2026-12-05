@@ -270,16 +270,67 @@ it('counts a pick with model cards from its cards, before its datasheet loads', 
 })
 
 it('never counts a VS Data pick from the catalogue’s models', () => {
-  const bases = [
-    { models: ['Canis Rex'], size: { length: 170, width: 109 } },
-    { models: ['Sir Hekhtur'], size: { diameter: 40 } },
+  const record = (name: string, data: Record<string, unknown>) => ({ name, data: { formatVersion: 2, ...data } })
+  const vsRoster = vsRosterData(
+    {
+      release: 'test',
+      rulesVersion: { edition: '11th', update: 'MFM 1.6' },
+      unavailable: [],
+      points: [],
+      definitions: {
+        faction: { knights: record('Knights', {}) },
+        unit: { 'knights.rex': record('Canis Rex', { faction: 'knights', keywords: ['VEHICLE'], sizes: [1] }) },
+        model: { 'knights.rex.rex': record('Canis Rex', { unit: 'knights.rex', min: 1, max: 1, wargear: {} }) },
+      },
+    },
+    { books: { cat: 'knights' }, detachments: {}, units: { rex: 'knights.rex' }, enhancements: {} },
+    null,
+    () => 'Canis Rex',
+  )
+  const one = [
+    { id: 'min', type: 'min' as const, value: 1, field: 'selections', scope: 'parent' },
+    { id: 'max', type: 'max' as const, value: 1, field: 'selections', scope: 'parent' },
   ]
-
   // The catalogue's tree, which names no VS Data model and fields the Knight's pilot, for a pick VS Data built.
-  expect(read(bases, carrierKinds({ carriers: [{ name: 'Sir Hekhtur', models: 1, weapons: [] }] }, true), 1)).toEqual([
-    [null, '170×109mm oval', 'Canis Rex'],
-    [null, '40mm', 'Sir Hekhtur'],
+  const book = shelfOf({
+    selectionEntries: [
+      {
+        id: 'rex',
+        name: 'Canis Rex',
+        type: 'unit',
+        selectionEntries: [
+          { id: 'knight', name: 'Canis Rex', type: 'model', constraints: one },
+          { id: 'pilot', name: 'Sir Hekhtur', type: 'model', constraints: one },
+        ],
+      },
+    ],
+  })
+  const loaded = { ...book, vsRoster, vs: vsCurrentOf(vsRoster, 'mfm-1-6') } as unknown as LoadedCatalogue
+  const list = {
+    catalogueId: 'cat',
+    detachmentIds: [] as string[],
+    picks: [{ entryId: 'rex', vs: { models: { 'knights.rex.rex': 1 }, options: {} } }],
+  }
+  const unit = calculateRosterPrice(
+    { ...list, disposition: null, limit: 2000, waivedRules: ['warlord' as const], units: list.picks },
+    loaded,
+    null,
+  )!.units[0]!
+  const sheets = rosterLoadoutDatasheets(loaded, { ...list, entryId: 'rex', pickIndex: 0 }, null)
+
+  expect(read([{ size: { length: 170, width: 109 } }], pickKinds(unit, sheets, true), unit.size.models)).toEqual([
+    [1, '170×109mm oval', null],
   ])
+})
+
+it('counts a one-size unit while its datasheet loads, naming no one where a line names nobody', () => {
+  const bases = [{ size: { diameter: 25 } }, { models: ['Minka Lesk'], size: { diameter: 25 } }]
+
+  expect(read(bases, carrierKinds(undefined, true), 5)).toEqual([[5, '25mm', null]])
+})
+
+it('shows no row for a pick of no models', () => {
+  expect(read([{ size: { length: 170, width: 109 } }], [], 0)).toEqual([])
 })
 
 it('stands every model on the one size all its lines take, naming the pick’s models', () => {

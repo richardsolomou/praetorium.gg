@@ -139,11 +139,13 @@ export function baseNeeds(bases: VsDataUnit['bases'], kinds: readonly BaseKind[]
   const sizeOf = (line: (typeof lines)[number]) => JSON.stringify(line.size)
   // Where every line takes one size, the whole pick stands on it, whichever models the lines name: a Bike Squad's
   // Sergeant, whom no line names, rides the bikers' base too, and an Attack Bike it doesn't field needs none. The row
-  // names the pick's own models where it fields some, and the lines' models otherwise.
+  // names the pick's own models where it has them. Until then it names the lines' models only where every line names
+  // some: Hell's Last's unnamed line holds the heroes beside Minka Lesk.
   const [first] = lines
   if (first && !(typeof first.size === 'object' && 'withWargear' in first.size) && lines.every((line) => sizeOf(line) === sizeOf(first))) {
-    const named = [...new Set(lines.flatMap((line) => line.names ?? []))]
-    const who = named.length ? (total !== null && fielded.length && counted(fielded)) || named.join(', ') : null
+    if (total === 0) return []
+    const named = lines.every((line) => line.names?.length) ? [...new Set(lines.flatMap((line) => line.names!))].join(', ') : null
+    const who = (total !== null && fielded.length && counted(fielded)) || named
     return [{ count: total, sizes: plains(first.size as VsDataSingleBase), who }]
   }
 
