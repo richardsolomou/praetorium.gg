@@ -149,7 +149,8 @@ it('shows VS Data’s summary of a Transport ability whose capacity it cannot ty
   expect(markup).toContain('It carries three loads at once.')
 })
 
-describe('a transport VS Data both types the capacity of and summarises', () => {
+/** The reference transport section of a unit VS Data types as carrying 12 HOST INFANTRY, with this Transport summary. */
+function transportMarkup(summary: string) {
   const client = new QueryClient()
   const units: VsDataUnits = {
     units: {
@@ -161,13 +162,11 @@ describe('a transport VS Data both types the capacity of and summarises', () => 
         transport: { loads: [[{ limit: 12, count: 'models', selectors: ['HOST INFANTRY'] }]] },
       },
     },
-    abilities: {
-      'host.blackstar.transport': { blocks: [{ paragraph: [{ text: 'This model can carry 12 HOST INFANTRY models.' }] }], questions: [] },
-    },
+    abilities: { 'host.blackstar.transport': { blocks: [{ paragraph: [{ text: summary }] }], questions: [] } },
     aliases: {},
   }
   client.setQueryData(ruleUnitsQuery(null).queryKey, units)
-  const markup = renderToStaticMarkup(
+  return renderToStaticMarkup(
     createElement(
       QueryClientProvider,
       { client },
@@ -184,6 +183,10 @@ describe('a transport VS Data both types the capacity of and summarises', () => 
       ),
     ),
   )
+}
+
+describe('a transport VS Data both types the capacity of and summarises', () => {
+  const markup = transportMarkup('This model can carry 12 HOST INFANTRY models.')
 
   it('states the capacity by the Transport ability’s summary', () => {
     expect(markup).toContain('This model can carry 12 HOST INFANTRY models.')
@@ -192,6 +195,12 @@ describe('a transport VS Data both types the capacity of and summarises', () => 
   it('leaves out the typed capacity the summary already states', () => {
     expect(markup).not.toContain('Carries ')
   })
+})
+
+it('keeps the typed capacity where the summary does not name the passengers’ keywords', () => {
+  const markup = transportMarkup('This model can carry 12 HOSTS INFANTRY models.')
+  expect(markup).toContain('This model can carry 12 HOSTS INFANTRY models.')
+  expect(markup).toContain('Carries 12 <strong class="font-semibold text-bone">HOST INFANTRY</strong> models.')
 })
 
 it('shows which attacks and model an invulnerable save is for, and its condition', () => {
