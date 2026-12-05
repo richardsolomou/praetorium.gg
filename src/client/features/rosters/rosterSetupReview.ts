@@ -47,9 +47,19 @@ export async function reviewRosterSetup(source: RosterDraft | string, setup: Ros
   }
   const captured = structuredClone(original)
   const before = await priceSetup(captured)
+  // A VS pick can still hold the catalogue choices it was saved with, which pricing reads beside it: a removed
+  // Detachment clears the Enhancement from both, and only a catalogue reading names the catalogue choice's key.
+  const catalogue = captured.picks.some((pick) => pick.vs && pick.choices)
+    ? await priceSetup({ ...captured, picks: captured.picks.map(({ vs: _vs, ...pick }) => pick) }).catch(() => null)
+    : null
+  const unitAt = (index: number) => {
+    const unit = before.units.find((priced) => priced.key === index)
+    const read = catalogue?.units.find((priced) => priced.key === index)
+    return unit && read ? { ...unit, choices: [...unit.choices, ...read.choices] } : unit
+  }
   const changedFaction = picksAfterSetupChange(
     captured.picks,
-    captured.picks.map((_pick, index) => before.units.find((unit) => unit.key === index)),
+    captured.picks.map((_pick, index) => unitAt(index)),
     captured,
     setup,
   )
