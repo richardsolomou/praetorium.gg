@@ -166,6 +166,8 @@ export function fromBattleBaseText(input: string, { setupOptional = false } = {}
   const bare: { unit: TextRosterUnit; selection: TextRosterUnit['selections'][number] }[] = []
   let group: TextRosterUnit[] | null = null
   let current: TextRosterUnit | null = null
+  // An uncounted "*" line left unread in a unit, which in a "*"-bulleted paste is where its Warlord's line is.
+  let starredUnread = false
   const nesting = modelNesting(raw)
   const next = (from: number) => body.findIndex((line, at) => at > from && line)
   const isUnitAt = (at: number) => at >= 0 && isUnit(body[at]!)
@@ -207,8 +209,10 @@ export function fromBattleBaseText(input: string, { setupOptional = false } = {}
       } else if (WTC_SECTION.test(line) || isUnitAt(next(at)) || isGroupHeadingAt(next(at)) || (!body[at - 1] && !body[at + 1])) {
         group = null
         current = null
-      } else if (current) (current.unread ??= []).push(line)
-      else unread.push(line)
+      } else if (current) {
+        ;(current.unread ??= []).push(line)
+        if (line.startsWith('*')) starredUnread = true
+      } else unread.push(line)
       continue
     }
     if (!current) {
@@ -261,9 +265,10 @@ export function fromBattleBaseText(input: string, { setupOptional = false } = {}
       if (attachmentLabels.has(label)) unit.selections.splice(unit.selections.indexOf(chosen), 1)
       else chosen.name = `Enhancements: ${chosen.name}`
     }
-  // The official app counts every piece of wargear, so its one uncounted, unlabelled line is the Warlord.
+  // The official app counts every piece of wargear, so its one uncounted, unlabelled line is the Warlord, unless the
+  // Warlord's line is a "*" one left unread.
   const [warlord] = bare
-  if (warlord && bare.length === 1 && !units.some((unit) => unit.warlord)) {
+  if (warlord && bare.length === 1 && !units.some((unit) => unit.warlord) && !starredUnread) {
     warlord.unit.selections.splice(warlord.unit.selections.indexOf(warlord.selection), 1)
     warlord.unit.warlord = true
   }
