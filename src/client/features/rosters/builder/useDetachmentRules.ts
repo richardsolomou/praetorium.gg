@@ -1,7 +1,6 @@
-import { useQueries } from '@tanstack/react-query'
-import { useCallback } from 'react'
-import { detachmentRuleSubject } from '../../../../core/reminders'
-import { detachmentDetailQuery } from '../../../queries'
+import { useQuery } from '@tanstack/react-query'
+import type { ReminderSubject } from '../../../../core/reminders'
+import { detachmentRuleSubjectsQuery } from '../../../queries'
 import { detachmentRulesOwner } from '../../../components/UnitFromVsData'
 
 /**
@@ -19,20 +18,12 @@ export const detachmentRuleOwners = (
     ]),
   )
 
-/** The rules of a list's detachments, as the datasheet's ability summary names them. */
-export function useDetachmentRules(
-  catalogueId: string,
-  detachments: readonly { id: string; slug: string }[] | undefined,
-  detachmentIds: readonly string[],
-) {
-  return useQueries({
-    queries: detachmentIds.map((id) =>
-      detachmentDetailQuery(catalogueId, detachments?.find((detachment) => detachment.id === id)?.slug ?? ''),
-    ),
-    combine: useCallback(
-      (details: { data?: { rules: Parameters<typeof detachmentRuleSubject>[1][] } | null }[]) =>
-        detachmentIds.flatMap((id, at) => details[at]?.data?.rules.map((rule) => detachmentRuleSubject(id, rule)) ?? []),
-      [detachmentIds],
-    ),
-  })
+/**
+ * The rules of a list's detachments, as the datasheet's ability summary names them: the one list fielding reads
+ * (`detachmentRuleSubjects`), which a download answers from its own construction data. None while it is asked for.
+ */
+export function useDetachmentRules(catalogueId: string, detachmentIds: readonly string[]) {
+  return useQuery(detachmentRuleSubjectsQuery(catalogueId, detachmentIds)).data ?? NO_RULES
 }
+
+const NO_RULES: readonly ReminderSubject[] = []

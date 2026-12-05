@@ -518,6 +518,12 @@ export const datasheetSchema = z
     return { ...roster, entryId: currentEntryId(data.entryId, roster.catalogueId) }
   })
 /** A roster whose units' abilities its alerts are matched against. */
+/** A list's book and the Detachments it holds, whose rules take alerts (`detachmentRuleSubjects`). */
+export const detachmentRuleSubjectsSchema = z.object({
+  catalogueId: id,
+  detachmentIds: z.array(detachmentIdSchema).max(DETACHMENTS_MAX).default([]),
+})
+
 export const reminderAbilitiesSchema = z
   .object({
     catalogueId: id,

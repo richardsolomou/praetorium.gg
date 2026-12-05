@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
+  oneAlertPerSubject,
   ABILITY_REMINDERS_MAX,
   abilityReminderFits,
   abilityRemindersFromRosters,
@@ -11,6 +12,7 @@ import {
   reminderDue,
   detachmentRuleSubject,
   reminderKey,
+  reminderKeysOf,
   remindersForDetachments,
   savedAbilityReminder,
   remindersDueAt,
@@ -176,6 +178,51 @@ it('keys a detachment rule by its detachment', () => {
   expect(reminderKey(detachmentRuleSubject('c4ee-83c7', { name: 'Cold Fervour', description: null }))).toBe(
     'detachment:c4ee-83c7/cold-fervour',
   )
+})
+
+// A new battle keys a Detachment rule by its VS Data id; an alert saved under its name's slug still answers it.
+it('keys a detachment rule VS Data publishes by its VS Data id, and still finds the alert saved under its name', () => {
+  const subject = detachmentRuleSubject('c4ee-83c7', {
+    name: 'Cold Fervour',
+    description: null,
+    vsDataId: 'faction.detachment.cold-fervour',
+  })
+  const saved = { key: 'detachment:c4ee-83c7/cold-fervour', ability: 'Cold Fervour', description: '', timings: [] }
+  expect({ key: reminderKey(subject), saved: savedAbilityReminder([saved], reminderKeysOf(subject)) }).toEqual({
+    key: 'detachment:c4ee-83c7/faction.detachment.cold-fervour',
+    saved,
+  })
+})
+
+// A current client saves a Detachment rule's alert under its VS Data id, an older one under its name: an account holding
+// both fields one alert for the rule, the VS Data one, and keeps both saved.
+it('fields one alert for a rule saved under both its VS Data id and its name, preferring the VS Data one', () => {
+  const subject = detachmentRuleSubject('c4ee-83c7', {
+    name: 'Cold Fervour',
+    description: null,
+    vsDataId: 'faction.detachment.cold-fervour',
+  })
+  const saved = (key: string) => ({ key, ability: 'Cold Fervour', description: '', timings: [] })
+  const other = saved('detachment:c4ee-83c7/other-rule')
+  expect(
+    oneAlertPerSubject(
+      [saved('detachment:c4ee-83c7/cold-fervour'), saved('detachment:c4ee-83c7/faction.detachment.cold-fervour'), other],
+      [subject],
+    ).map(({ key }) => key),
+  ).toEqual(['detachment:c4ee-83c7/faction.detachment.cold-fervour', other.key])
+})
+
+// Two rules of one Detachment can share a name's slug, as a card and a record of that name: an alert saved under one's VS
+// Data id keeps the other's alert saved under the shared slug.
+it('keeps an alert saved under a name two rules share, beside one saved under either’s VS Data id', () => {
+  const rule = (vsDataId: string) => detachmentRuleSubject('opt', { name: 'Mechanicus Allies', description: null, vsDataId })
+  const saved = (key: string) => ({ key, ability: 'Mechanicus Allies', description: '', timings: [] })
+  expect(
+    oneAlertPerSubject(
+      [saved('detachment:opt/mechanicus-allies'), saved('detachment:opt/x.mechanicus-allies-2')],
+      [rule('x.mechanicus-allies'), rule('x.mechanicus-allies-2')],
+    ).map(({ key }) => key),
+  ).toEqual(['detachment:opt/mechanicus-allies', 'detachment:opt/x.mechanicus-allies-2'])
 })
 
 describe('fieldedReminders', () => {

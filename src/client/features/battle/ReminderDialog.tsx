@@ -6,7 +6,7 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuTrigger } from '@/compon
 import { groupedReminders, type RosterReminder } from '../../../core/reminders'
 import type { ReminderDismissalScope } from './reminderDismissals'
 import { RuleText } from '../../components/RuleText'
-import { DatasheetUnit } from '../../components/UnitFromVsData'
+import { DatasheetUnit, useSourcedRuleSummaries } from '../../components/UnitFromVsData'
 import type { ReminderSummarySource } from './reminderSummaries'
 import { RuleSummarySkeleton, RuleSummaryText } from '../../components/RuleSummaryText'
 import { useMissionSummary } from '../../ruleSummaries'
@@ -73,6 +73,10 @@ export function ReminderDialog({
 
 /** An ability's alert, described by its rule's summary as the datasheet of the unit it alerts for shows it. */
 function ReminderRule({ reminder, source }: { reminder: RosterReminder; source: ReminderSummarySource }) {
+  // A Detachment rule keyed by its VS Data id reads that record's summary first, as the watch does (`idFirstSummary`).
+  const [summary] = useSourcedRuleSummaries([{ text: reminder.description, name: reminder.ability, ...source }])
+  if (source.vsDataId && summary) return <RuleSummaryText summary={summary} className="mt-2 text-xs" />
+  if (source.vsDataId && summary === undefined) return <RuleSummarySkeleton className="mt-2" />
   return (
     <DatasheetUnit.Provider value={source.owner}>
       <RuleText

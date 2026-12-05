@@ -25,7 +25,7 @@ export function ArmyLoadout({ army, unit, seek }: { army: Army; unit: UnitState;
   const matches = selected?.entryId === unit.entryId
   const catalogueId = selected ? (picks[selected.key]?.catalogueId ?? built.catalogueId) : built.catalogueId
   const { data: faction } = useQuery(factionQuery(built.catalogueId))
-  const detachmentRules = useDetachmentRules(built.catalogueId, faction?.detachments, detachmentIds)
+  const detachmentRules = useDetachmentRules(built.catalogueId, detachmentIds)
   const ruleOwners = detachmentRuleOwners(built.catalogueId, faction)
   const pane = useRef<HTMLDivElement>(null)
   const vsOnly = Boolean(unit.entryId && isVsOnlyEntry(unit.entryId))

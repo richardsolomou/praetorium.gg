@@ -139,7 +139,15 @@ export function vsDataTextFacts(
         Object.fromEntries(Object.entries(map).filter(([, key]) => kept(key)))
       // A datasheet's profile filed as a core keyword rule, as a Damaged bracket, stays, since it stands for the unit's own record of it.
       const bySheet = only(records.bySheet, (key) => ability(key) || Boolean(key?.startsWith('core-ability:')))
-      return { records: { byId: only(records.byId, ability), bySheet }, names: release.names?.abilities ?? {} }
+      // Each former VS Data id the identity aliases, by the ability it names now, as `bloodtainted` is `blood-tainted`.
+      const former = Object.fromEntries(
+        Object.entries(release.entries).flatMap(([key, aliases]) =>
+          key.startsWith('ability:')
+            ? aliases.filter((alias) => !/^(bsdata|gdc)\./.test(alias)).map((alias) => [alias, key.slice('ability:'.length)])
+            : [],
+        ),
+      )
+      return { records: { byId: only(records.byId, ability), bySheet }, names: release.names?.abilities ?? {}, former }
     },
     printed: (key) => (WHOLE_STRING.has(key.slice(0, key.indexOf(':'))) ? (printed.get(key.slice(key.indexOf(':') + 1)) ?? []) : []),
     get: (key) => {
