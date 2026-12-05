@@ -150,7 +150,7 @@ it('shows VS Data’s summary of a Transport ability whose capacity it cannot ty
 })
 
 /** The reference transport section of a unit VS Data types as carrying 12 HOST INFANTRY, with this Transport summary. */
-function transportMarkup(summary: string) {
+function transportMarkup(summary: string, abilities: { name: string }[] = []) {
   const client = new QueryClient()
   const units: VsDataUnits = {
     units: {
@@ -176,7 +176,7 @@ function transportMarkup(summary: string) {
         createElement(TransportReference, {
           transport: 'Carries twelve models.',
           profiles: [],
-          abilities: [],
+          abilities,
           catalogueId: 'cat',
           entryId: 'blackstar',
         }),
@@ -199,6 +199,10 @@ describe('a transport VS Data both types the capacity of and summarises', () => 
 
 /** The text a player reads in the markup. */
 const visible = (markup: string) => markup.replaceAll(/<[^>]+>/g, '')
+
+it('leaves the capacity to a Transport ability the abilities already print, with no typed lines beside it', () => {
+  expect(visible(transportMarkup('This model can carry 12 HOST INFANTRY models.', [{ name: 'Transport' }]))).not.toContain('Carries ')
+})
 
 describe('a transport whose summary disagrees with the capacity VS Data types', () => {
   it.each([

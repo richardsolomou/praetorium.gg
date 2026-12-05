@@ -77,7 +77,8 @@ describe('the transport section of a unit VS Data both types the capacity of and
   })
 })
 
-it('states VS Data’s Firing Deck in the transport section of a unit that links no Firing Deck rule', () => {
+/** The builder's transport section of a unit VS Data types as carrying 6 HOST INFANTRY with Firing Deck 7, beside these abilities. */
+function impulsorTransport(abilities: { name: string }[]) {
   const client = new QueryClient()
   const units: VsDataUnits = {
     units: {
@@ -93,46 +94,29 @@ it('states VS Data’s Firing Deck in the transport section of a unit that links
     aliases: {},
   }
   client.setQueryData(ruleUnitsQuery(null).queryKey, units)
-  const markup = renderToStaticMarkup(
+  return renderToStaticMarkup(
     createElement(
       QueryClientProvider,
       { client },
       createElement(
         DatasheetUnit.Provider,
         { value: datasheetUnit('cat', 'impulsor') },
-        createElement(TransportRule, { text: null, catalogueId: 'cat', entryId: 'impulsor', abilities: [] }),
+        createElement(TransportRule, { text: null, catalogueId: 'cat', entryId: 'impulsor', abilities }),
       ),
     ),
-  )
-  expect(markup).toContain('Firing Deck 7')
+  ).replaceAll(/<[^>]+>/g, '')
+}
+
+it('states VS Data’s Firing Deck in the transport section of a unit that links no Firing Deck rule', () => {
+  expect(impulsorTransport([])).toContain('Firing Deck 7')
 })
 
 it('states VS Data’s Firing Deck in the transport section where the unit’s Firing Deck rule gives another number', () => {
-  const client = new QueryClient()
-  const units: VsDataUnits = {
-    units: {
-      impulsor: {
-        id: 'host.impulsor',
-        sizes: [1],
-        models: [],
-        options: [],
-        transport: { loads: [[{ limit: 6, count: 'models', selectors: ['HOST INFANTRY'] }]], firingDeck: 7 },
-      },
-    },
-    abilities: {},
-    aliases: {},
-  }
-  client.setQueryData(ruleUnitsQuery(null).queryKey, units)
-  const markup = renderToStaticMarkup(
-    createElement(
-      QueryClientProvider,
-      { client },
-      createElement(
-        DatasheetUnit.Provider,
-        { value: datasheetUnit('cat', 'impulsor') },
-        createElement(TransportRule, { text: null, catalogueId: 'cat', entryId: 'impulsor', abilities: [{ name: 'Firing Deck 6' }] }),
-      ),
-    ),
-  )
-  expect(markup).toContain('Firing Deck 7')
+  expect(impulsorTransport([{ name: 'Firing Deck 6' }])).toContain('Firing Deck 7')
+})
+
+it('leaves the Firing Deck to the unit’s Firing Deck rule where it gives the same number', () => {
+  const shown = impulsorTransport([{ name: 'Firing Deck 7' }])
+  expect(shown).toContain('Carries 6 HOST INFANTRY models.')
+  expect(shown).not.toContain('Firing Deck')
 })
