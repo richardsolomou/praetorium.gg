@@ -1,6 +1,7 @@
 import { expect, it } from 'vitest'
 import { shelfOf } from '../../../../server/catalogue.fixtures'
 import type { LoadedCatalogue } from '../../../../shared/catalogueIndex'
+import { calculateRosterPrice } from '../../../../shared/pricing'
 import { rosterLoadoutDatasheets } from '../../../../shared/rosterReads'
 import { vsDataUnitSchema, type VsDataUnit } from '../../../../shared/vsData'
 import { vsCurrentOf } from '../../../../shared/vsCurrent'
@@ -223,6 +224,89 @@ it('counts a VS Data pick with nothing to choose from the models the loadout’s
   )
 
   expect(read(bases, carrierKinds(sheets, true), 12)).toEqual([
+    [1, '28.5mm', 'Neurogaunt Nodebeast'],
+    [11, '25mm', 'Neurogaunt ×11'],
+  ])
+})
+
+it('counts a VS Data pick whose release fixes its models from the loadout’s read, with no model cards', () => {
+  const record = (name: string, data: Record<string, unknown>) => ({ name, data: { formatVersion: 2, ...data } })
+  const exactly = (bySize: Record<number, number>) =>
+    Object.entries(bySize).map(([size, count]) => ({ size: Number(size), min: count, max: count }))
+  const vsRoster = vsRosterData(
+    {
+      release: 'test',
+      rulesVersion: { edition: '11th', update: 'MFM 1.6' },
+      unavailable: [],
+      points: [],
+      definitions: {
+        faction: { hive: record('Hive', {}) },
+        unit: { 'hive.brood': record('Neurogaunts', { faction: 'hive', keywords: ['INFANTRY'], sizes: [11, 12, 22] }) },
+        model: {
+          'hive.brood.gaunt': record('Neurogaunt', {
+            unit: 'hive.brood',
+            min: 10,
+            max: 20,
+            bySize: exactly({ 11: 10, 12: 11, 22: 20 }),
+            wargear: { 'hive.brood.claws': 1 },
+          }),
+          'hive.brood.node': record('Neurogaunt Nodebeast', {
+            unit: 'hive.brood',
+            min: 1,
+            max: 2,
+            bySize: exactly({ 11: 1, 12: 1, 22: 2 }),
+            wargear: { 'hive.brood.claws': 1 },
+          }),
+        },
+        wargear: { 'hive.brood.claws': record('Chitinous claws and teeth', {}) },
+      },
+    },
+    { books: { cat: 'hive' }, detachments: {}, units: { brood: 'hive.brood' }, enhancements: {} },
+    null,
+    () => 'Neurogaunts',
+  )
+  const bounded = (min: number, max: number) => [
+    { id: 'min', type: 'min' as const, value: min, field: 'selections', scope: 'parent' },
+    { id: 'max', type: 'max' as const, value: max, field: 'selections', scope: 'parent' },
+  ]
+  const book = shelfOf({
+    selectionEntries: [
+      {
+        id: 'brood',
+        name: 'Neurogaunts',
+        type: 'unit',
+        selectionEntries: [
+          { id: 'gaunt', name: 'Neurogaunt', type: 'model', constraints: bounded(10, 20) },
+          { id: 'node', name: 'Neurogaunt Nodebeast', type: 'model', constraints: bounded(1, 2) },
+        ],
+      },
+    ],
+  })
+  const loaded = { ...book, vsRoster, vs: vsCurrentOf(vsRoster, 'mfm-1-6') } as unknown as LoadedCatalogue
+  const bases = [
+    {
+      size: {
+        byModel: [
+          { models: ['Neurogaunt Nodebeast'], size: { diameter: 28.5 } },
+          { models: ['Neurogaunt'], size: { diameter: 25 } },
+        ],
+      },
+    },
+  ]
+  const list = {
+    catalogueId: 'cat',
+    detachmentIds: [] as string[],
+    picks: [{ entryId: 'brood', vs: { models: { 'hive.brood.gaunt': 11, 'hive.brood.node': 1 }, options: {} } }],
+  }
+  const priced = calculateRosterPrice(
+    { ...list, disposition: null, limit: 2000, waivedRules: ['warlord' as const], units: list.picks },
+    loaded,
+    null,
+  )!.units[0]!
+  const sheets = rosterLoadoutDatasheets(loaded, { ...list, entryId: 'brood', pickIndex: 0 }, null)
+
+  expect(priced.models).toEqual([])
+  expect(read(bases, carrierKinds(sheets, true), priced.size.models)).toEqual([
     [1, '28.5mm', 'Neurogaunt Nodebeast'],
     [11, '25mm', 'Neurogaunt ×11'],
   ])
