@@ -59,7 +59,7 @@ test('battle screenshots', async ({ browser }) => {
   page = await (await browser.newContext({ viewport: { width: 1280, height: 900 } })).newPage()
   await signInAsPreview(page)
   await page.goto('/battles/preview-tournament-swiss-battle-1-1', { waitUntil: 'networkidle' })
-  const events = page.getByText('Battle events', { exact: true }).locator('..')
+  const events = page.locator('[data-battle-events]')
   // The timeline is pinned to the window's foot and would cover the events.
   const pinned = await page.addStyleTag({ content: '[data-replay-timeline] { display: none !important; }' })
   await capture('after-the-game-events', events, events.getByText('CP only', { exact: true }), { padded: true })
