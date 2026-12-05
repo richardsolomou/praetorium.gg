@@ -55,6 +55,17 @@ describe('armyShelves', () => {
     ])
   })
 
+  it('keeps a destroyed Command Squad and its bodyguard in place while the Loyal Protector who joined the squad stands', () => {
+    const units = [
+      unit({ key: 'veterans', group: 'infantry', destroyed: true, alive: 0 }),
+      unit({ key: 'command', group: 'infantry', attachedTo: 'veterans', destroyed: true, alive: 0 }),
+      unit({ key: 'protector', group: 'character', attachedTo: 'command' }),
+    ]
+    expect(armyShelves(units, true).map((shelf) => [shelf.id, shelf.entries.map((members) => members.map((entry) => entry.key))])).toEqual([
+      ['infantry', [['veterans', 'command', 'protector']]],
+    ])
+  })
+
   it('takes an attached unit off its shelf once everyone in it is destroyed', () => {
     const units = [
       unit({ key: 'immortals', group: 'battleline', destroyed: true, alive: 0 }),
