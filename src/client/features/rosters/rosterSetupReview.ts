@@ -51,7 +51,15 @@ export async function reviewRosterSetup(source: RosterDraft | string, setup: Ros
   // Detachment clears the Enhancement from both, and only a catalogue reading names the catalogue choice's key.
   const catalogue =
     setupRemovesDetachment(captured, setup) && captured.picks.some((pick) => pick.vs && pick.choices)
-      ? await priceSetup({ ...captured, picks: captured.picks.map(({ vs: _vs, ...pick }) => pick) })
+      ? await priceSetup({
+          ...captured,
+          // Only the picks holding catalogue choices are read without their VS pick; a VS-only datasheet keeps its own.
+          picks: captured.picks.map((pick) => {
+            if (!pick.vs || !pick.choices) return pick
+            const { vs: _vs, ...read } = pick
+            return read
+          }),
+        })
       : null
   const unitAt = (index: number) => {
     const unit = before.units.find((priced) => priced.key === index)
