@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { calculateRosterAssessment, calculateRosterPrice, calculateRosterTotals, unavailablePriceSelections } from '../shared/pricing'
-import { bookOf, points } from './catalogue.fixtures'
+import { bookOf, points, PTS } from './catalogue.fixtures'
 import type { LoadedRules } from '../shared/rules'
 import type { PriceInput } from '../contracts/schemas'
 
@@ -52,6 +52,28 @@ describe("a list's total and fallback name", () => {
     const input = list([{ entryId: 'hexmark' }, { entryId: 'ctan' }])
     expect(calculateRosterTotals(input, necrons(), null)?.points).toBe(420)
     expect(calculateRosterPrice(input, necrons(), null)?.points).toBe(420)
+  })
+
+  it('charges a surcharge the datasheet asks of lists from its own book', () => {
+    const book = bookOf({
+      selectionEntries: [
+        {
+          id: 'captain',
+          name: 'Captain',
+          type: 'unit',
+          costs: points(75),
+          modifiers: [
+            {
+              type: 'increment',
+              field: PTS,
+              value: 5,
+              conditions: [{ type: 'instanceOf', value: 1, field: 'selections', scope: 'primary-catalogue', childId: 'cat' }],
+            },
+          ],
+        },
+      ],
+    })
+    expect(calculateRosterTotals(list([{ entryId: 'captain' }], []), book, null)?.points).toBe(80)
   })
 
   it('names the priciest unit wherever it stands in the list', () => {
