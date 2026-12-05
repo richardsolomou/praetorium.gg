@@ -99,7 +99,7 @@ it('retains the library roster that was loaded for review rather than loading a 
   })
 })
 
-it('saves a library roster served a translation against the copy it was read from', async () => {
+it('passes the save check of a library roster served a translation against its stored copy', async () => {
   const stored = { ...source, automaticName: false, picks: [{ entryId: 'squad', translatedVs: { models: { trooper: 5 }, options: {} } }] }
   mocks.load.mockResolvedValue(stored)
   mocks.price.mockResolvedValue({ ...priced, units: [{ key: 0, choices: [] }] })
