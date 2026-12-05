@@ -40,6 +40,16 @@ export function picksAfterSetupChange<T extends RosterPick>(
   return picksAfterDetachmentChange(moved, units, current(source.detachmentIds), current(next.detachmentIds))
 }
 
+/** Whether a setup change takes away a Detachment of the same army, which clears the Enhancements it gave (`picksAfterSetupChange`). */
+export function setupRemovesDetachment(
+  source: { catalogueId: string; detachmentIds: readonly string[] },
+  next: { catalogueId: string; detachmentIds: readonly string[] },
+) {
+  if (currentCatalogueFamilyId(source.catalogueId) !== currentCatalogueFamilyId(next.catalogueId)) return false
+  const kept = new Set(next.detachmentIds.map((id) => currentDetachmentId(id, next.catalogueId)))
+  return source.detachmentIds.some((id) => !kept.has(currentDetachmentId(id, next.catalogueId)))
+}
+
 type ConvertedSetup = Pick<
   RosterSetupFields,
   | 'catalogueId'

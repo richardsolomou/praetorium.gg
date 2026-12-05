@@ -1,4 +1,5 @@
-import { picksAfterSetupChange } from '../../../core/rosterSetup'
+import { picksAfterSetupChange, setupRemovesDetachment } from '../../../core/rosterSetup'
+import { withHeldVs } from '../../../core/savedPicks'
 import { requireReviewedRoster, type ReviewedServerSave } from '../../offline/reviewedRoster'
 import { localEngine, localOwner } from '../../offline/localRuntime'
 import { ACCOUNT_CHANGED_AFTER_REVIEW } from '../../offline/rosterMessages'
@@ -32,8 +33,12 @@ export async function reviewRosterSetup(source: RosterDraft | string, setup: Ros
   const id = typeof source === 'string' ? source : source.id
   const loaded = typeof source === 'string' || serverOnly ? (id ? await sharedRoster({ data: { id } }) : null) : null
   if (typeof source === 'string' && !loaded) throw new Error('This roster is no longer available.')
+  // The schema drops a pick's served translation, which the stored copy this review is saved against still holds; the
+  // pick reads as the VS pick the builder prices and the server keeps in its place on the first save after.
   const original =
-    typeof source === 'string' ? rosterContentSchema.parse({ ...loaded, name: loaded!.automaticName ? '' : loaded!.name }) : source
+    typeof source === 'string'
+      ? rosterContentSchema.parse({ ...loaded, name: loaded!.automaticName ? '' : loaded!.name, picks: loaded!.picks.map(withHeldVs) })
+      : source
   let serverSave: ReviewedServerSave | undefined
   if (serverOnly) {
     if (!loaded) throw new Error('This roster is no longer available.')
@@ -41,10 +46,32 @@ export async function reviewRosterSetup(source: RosterDraft | string, setup: Ros
     serverSave = { expectedVersion: loaded.updatedAt, operationId: crypto.randomUUID() }
   }
   const captured = structuredClone(original)
-  const before = await priceSetup(captured)
+  // A VS pick can still hold the catalogue choices it was saved with, which pricing reads beside it: a removed
+  // Detachment clears the Enhancement from both, and only a catalogue reading names the catalogue choice's key. An
+  // explicit empty selection holds none. The reading needs nothing the list's own pricing gives, so the two run together.
+  const holdsChoices = (pick: RosterDraft['picks'][number]) => Boolean(pick.vs && Object.values(pick.choices ?? {}).some(Boolean))
+  const [before, catalogue] = await Promise.all([
+    priceSetup(captured),
+    setupRemovesDetachment(captured, setup) && captured.picks.some(holdsChoices)
+      ? priceSetup({
+          ...captured,
+          // Only the picks holding catalogue choices are read without their VS pick; a VS-only datasheet keeps its own.
+          picks: captured.picks.map((pick) => {
+            if (!holdsChoices(pick)) return pick
+            const { vs: _vs, ...read } = pick
+            return read
+          }),
+        })
+      : null,
+  ])
+  const unitAt = (index: number) => {
+    const unit = before.units.find((priced) => priced.key === index)
+    const read = catalogue?.units.find((priced) => priced.key === index)
+    return unit && read ? { ...unit, choices: [...unit.choices, ...read.choices] } : unit
+  }
   const changedFaction = picksAfterSetupChange(
     captured.picks,
-    captured.picks.map((_pick, index) => before.units.find((unit) => unit.key === index)),
+    captured.picks.map((_pick, index) => unitAt(index)),
     captured,
     setup,
   )
