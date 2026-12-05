@@ -1,6 +1,7 @@
 import { beforeEach, expect, it, vi } from 'vitest'
 import { reviewRosterSetup, verifySetupReview } from './rosterSetupReview'
 import { priceSchema, saveRosterSchema } from '../../../contracts/schemas'
+import { requireReviewedRoster } from '../../offline/reviewedRoster'
 
 const mocks = vi.hoisted(() => ({ price: vi.fn(), load: vi.fn(), owner: 'alice' as string | null, serverOnly: false }))
 vi.mock('../../functions', () => ({ priceRoster: mocks.price, sharedRoster: mocks.load }))
@@ -96,6 +97,14 @@ it('retains the library roster that was loaded for review rather than loading a 
     loads: 1,
     candidate: { weapon: 'sword' },
   })
+})
+
+it('saves a library roster served a translation against the copy it was read from', async () => {
+  const stored = { ...source, automaticName: false, picks: [{ entryId: 'squad', translatedVs: { models: { trooper: 5 }, options: {} } }] }
+  mocks.load.mockResolvedValue(stored)
+  mocks.price.mockResolvedValue({ ...priced, units: [{ key: 0, choices: [] }] })
+  const reviewed = await reviewRosterSetup('army', setup)
+  expect(() => requireReviewedRoster(stored, reviewed.source)).not.toThrow()
 })
 
 it('captures one server version and stable receipt when durable local state is unavailable', async () => {
