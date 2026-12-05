@@ -1,5 +1,19 @@
 # praetorium
 
+## 0.297.1 (2026-12-05)
+
+### Patch Changes
+
+- 26d90ca: [battles] Record mission markers, sweeps, and consecrations directly with clearer objective choices.
+  [battles] Use the battlefield’s centre markers and player-relative objective names in mission prompts.
+  [battles] Keep previously downloaded battlefields available offline while their reference data refreshes.
+- 549c9d5: [rosters] Use the same unit actions in the list and card menus, including actions for each member of an attached unit.
+- 6b0454b: [rosters] Unit previews show copy and points warnings together.
+- af9ba42: [app] Tooltips appear as soon as you hover over an icon in the collapsed navigation.
+- cf8e2af: [battles] Hide for and Dismiss are the same height in battle reminders on phones.
+- cf8e2af: [battles] Model and wound controls stay inside attached unit cards on narrow screens.
+- 6b0454b: [app] Legends and Crucible choices carry between Datasheets and unit pickers, including the simulator, while global search still shows both.
+
 ## 0.297.0 (2026-12-05)
 
 ### Minor Changes
