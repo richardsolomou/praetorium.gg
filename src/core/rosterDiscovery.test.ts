@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
   matchesRosterAssessment,
-  rosterVersionKey,
   spendsItsPoints,
   ROSTER_DISCOVERY_MAX_PAGE_SIZE,
   discoveryPage,
@@ -156,13 +155,6 @@ describe('roster discovery pages', () => {
       row('private', 98, { visibility: 'private' }),
     ]
     expect(discoveryPage(rows, query({ catalogueIds: ['necrons'], limit: 24 })).total).toBe(30)
-  })
-
-  it('leaves out the roster versions it is told to, from the page and the count alike, but not a later save', () => {
-    const rows = [row('a', 1), row('b', 2), row('c', 3)]
-    const page = discoveryPage(rows, query({ excludedVersions: [rosterVersionKey('b', 2), rosterVersionKey('c', 1)], limit: 24 }))
-    expect(page.rows.map((kept) => kept.id)).toEqual(['c', 'a'])
-    expect(page.total).toBe(2)
   })
 
   it('lists the most recently saved roster first', () => {

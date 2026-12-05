@@ -6,10 +6,6 @@ import {
   fieldsUnits,
   matchesRosterAssessment,
   rosterAssessmentFilterActive,
-  ROSTER_DISCOVERY_MAX_EXCLUDED,
-  ROSTER_DISCOVERY_CURSOR_NAME_MAX_LENGTH,
-  ROSTER_DISCOVERY_ID_MAX_LENGTH,
-  ROSTER_DISCOVERY_MAX_REQUEST,
   ROSTER_DISCOVERY_MAX_PAGE_SIZE,
   ROSTER_DISCOVERY_PAGE_SIZE,
   spendsItsPoints,
@@ -17,9 +13,8 @@ import {
 import { discoveryScope, inDiscoveryScope, namedArmyIds } from '../core/rosterDiscoveryScope'
 import { fieldsLoadout, loadoutFilterActive } from '../core/fieldedUnits'
 import { app } from './app'
-import { cachedRosterAssessmentsFor } from './rosterPrices'
 import { withRosterEngagement } from './rosterEngagement'
-import { heldVersionsOutsidePointsRange } from './discoverIndex'
+import { currentPriceRevisions, rosterPricesFor } from './storedRosterPrices'
 
 /** How many full pages a filter the database cannot answer reads at most in one go; a legality or points filter prices every roster the first time. */
 const NARROWED_DISCOVERY_READS = 4
@@ -38,12 +33,10 @@ export async function discoverRosterPage(
   const assessed = rosterAssessmentFilterActive(filter) || loadoutFilterActive(filter)
   // The Discover tab shows only lists that spend their points; every other reader of public rosters sees them all.
   const pointsKept = audience === 'public' && discover === true
-  // The roster versions the last finished read of every public roster found outside the range are left out by the
-  // database, so a page fills from one read. Before that read has finished, or past the cap, the page reads on instead,
-  // checking each roster as it goes; it never waits for the read.
-  const outside = pointsKept ? heldVersionsOutsidePointsRange() : null
-  const narrowedBy = assessed || facetActive(filter.unit) || filter.detachment?.all === true
-  const request = (at: typeof before, limit: number, excludedVersions?: string[]) => ({
+  // The database leaves out every list whose stored price is outside the range; one with none is checked here.
+  const inPointsRangeUnder = pointsKept ? await currentPriceRevisions() : undefined
+  const narrowed = assessed || facetActive(filter.unit) || filter.detachment?.all === true
+  const request = (at: typeof before, walked: number) => ({
     ...scope,
     sizes: filter.size,
     dispositions: filter.disposition,
@@ -55,33 +48,16 @@ export async function discoverRosterPage(
     viewerId,
     sort,
     before: at,
-    limit,
-    ...(excludedVersions ? { excludedVersions } : {}),
+    // A range read that came back short reads on in full batches, as many lists a time as a narrowed read.
+    limit: narrowed || walked > 0 ? ROSTER_DISCOVERY_MAX_PAGE_SIZE : ROSTER_DISCOVERY_PAGE_SIZE,
+    inPointsRangeUnder,
   })
-  const candidate = outside && outside.size <= ROSTER_DISCOVERY_MAX_EXCLUDED ? [...outside].sort() : null
-  // The whole request is measured as it is sent, escaping and the other filters included, with the widest cursor a later
-  // page could carry: a schema-sized ID and name whose every character JSON escapes.
-  const widestCursor = {
-    at: Number.MAX_SAFE_INTEGER,
-    id: '\u0000'.repeat(ROSTER_DISCOVERY_ID_MAX_LENGTH),
-    name: '\u0000'.repeat(ROSTER_DISCOVERY_CURSOR_NAME_MAX_LENGTH),
-    limit: Number.MAX_SAFE_INTEGER,
-    createdAt: Number.MAX_SAFE_INTEGER,
-  }
-  const excludedVersions =
-    candidate &&
-    JSON.stringify(request(widestCursor, narrowedBy ? ROSTER_DISCOVERY_MAX_PAGE_SIZE : ROSTER_DISCOVERY_PAGE_SIZE, candidate)).length <=
-      ROSTER_DISCOVERY_MAX_REQUEST
-      ? candidate
-      : null
-  const narrowed = narrowedBy || (pointsKept && !excludedVersions)
   const found = []
   let total: number | null = null
   let cursor = before
-  for (let walked = 0; walked < (narrowed ? NARROWED_DISCOVERY_READS : 1); walked++) {
-    const page = await instance.service.rosterService.discoverRosters(
-      request(cursor, narrowed ? ROSTER_DISCOVERY_MAX_PAGE_SIZE : ROSTER_DISCOVERY_PAGE_SIZE, excludedVersions ?? undefined),
-    )
+  // A list without a stored price that falls outside the range leaves a page short, so the range reads on to fill it.
+  for (let walked = 0; walked < (narrowed || pointsKept ? NARROWED_DISCOVERY_READS : 1); walked++) {
+    const page = await instance.service.rosterService.discoverRosters(request(cursor, walked))
     const shown = page.rosters.filter(
       ({ summary, priceable }) =>
         inDiscoveryScope(summary, filter, indexed) &&
@@ -90,16 +66,20 @@ export async function discoverRosterPage(
           priceable.picks.map((pick) => pick.entryId),
         ),
     )
-    const assessments = await cachedRosterAssessmentsFor(shown.map(({ priceable }) => priceable))
-    // A roster saved since the last read of every public one is checked here.
+    // A loadout filter reads each unit's loadout, which only pricing gives.
+    const loadouts = loadoutFilterActive(filter)
+    const prices = await rosterPricesFor(
+      shown.map(({ priceable, owner }) => ({ ...priceable, userId: owner.id })),
+      viewerId,
+      (_roster, stored) => loadouts || !stored,
+    )
     for (const [index, { summary, owner, priceable }] of shown.entries()) {
-      const { points, verdict, fielded } = assessments[index]!
+      const { points, problem, assessment } = prices[index]!
       if (pointsKept && !spendsItsPoints(points, summary)) continue
-      if (matchesRosterAssessment(filter, { points, problem: verdict.problem }) && fieldsLoadout(filter, fielded))
-        found.push({ priceable, entry: { roster: summary, owner, points, problem: verdict.problem } })
+      if (matchesRosterAssessment(filter, { points, problem }) && (!loadouts || fieldsLoadout(filter, assessment!.fielded)))
+        found.push({ priceable, entry: { roster: summary, owner, points, problem } })
     }
-    // A count of what the database found would include rosters this filter then drops.
-    // The database's count would also include rosters saved since that read that the range drops on later pages.
+    // A count of what the database found would include rosters this filter or the range then drops.
     total = narrowed || pointsKept ? null : page.total
     cursor = page.nextCursor
     if (!cursor || found.length >= ROSTER_DISCOVERY_PAGE_SIZE) break

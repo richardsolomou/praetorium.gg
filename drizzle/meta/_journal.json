@@ -19,8 +19,15 @@
     {
       "idx": 2,
       "version": "7",
-      "when": 1796399324865,
-      "tag": "0002_battle_combat_freezes",
+      "when": 1796384613679,
+      "tag": "0002_roster_prices",
+      "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "7",
+      "when": 1796455001838,
+      "tag": "0003_battle_combat_freezes",
       "breakpoints": true
     }
   ]

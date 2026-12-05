@@ -57,6 +57,7 @@ const vsRoster = vsRosterData(
         'host.webway': record('Ghosts of the Webway', { faction: 'host' }),
         'host.brood': record("Serpent's Brood", { faction: 'host' }),
         'other.shadow-legion': record('Shadow Legion', { faction: 'other' }),
+        'other.warband': record('Warband', { faction: 'other' }),
       },
       attachment: {
         'host.greyfax': {
@@ -68,7 +69,13 @@ const vsRoster = vsRosterData(
   },
   {
     books: { cat: 'host', 'cat-1': 'other' },
-    detachments: { bridgehead: 'host.bridgehead', webway: 'host.webway', brood: 'host.brood', 'shadow-legion': 'other.shadow-legion' },
+    detachments: {
+      bridgehead: 'host.bridgehead',
+      webway: 'host.webway',
+      brood: 'host.brood',
+      'shadow-legion': 'other.shadow-legion',
+      warband: 'other.warband',
+    },
     units: {
       scions: 'host.scions',
       command: 'host.command',
@@ -175,15 +182,17 @@ describe('a catalogue pick holding a keyword its VS Data unit grants only condit
         { catalogueId: 'cat', listCatalogueId, entryId: 'bloodletters', detachmentIds, picks, pickIndex: 0 },
         null,
       ).selected?.keywords.includes('Shadow Legion')
-    // A pick the builder adds carries its list's own book.
+    // A pick the builder adds carries its list's own book; allied into Book 1's list, its own book beside Book 1's units.
     const own = { entryId: 'bloodletters', catalogueId: 'cat' }
+    const allied = [own, { entryId: 'legionaries', catalogueId: 'cat-1' }]
     expect([
-      // Allied into Book 1's list in its Shadow Legion: read with their own book, which can't judge the list's Detachments.
-      sheetShows('cat-1', [own, { entryId: 'legionaries', catalogueId: 'cat-1' }], ['shadow-legion']),
+      // Allied into Book 1's list, judged by that list's Detachments: its Shadow Legion keeps the keyword, its Warband doesn't.
+      sheetShows('cat-1', allied, ['shadow-legion']),
+      sheetShows('cat-1', allied, ['warband']),
       // A stale list of their own book storing Book 1's Shadow Legion, which their book doesn't buy.
       sheetShows('cat', [own], ['shadow-legion']),
       sheetShows('cat', [own], []),
-    ]).toEqual([true, false, false])
+    ]).toEqual([true, false, false, false])
   })
 
   it("finds a datasheet by the keyword in the picker's search only where a list's Detachments meet a grant of it", () => {

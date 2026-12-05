@@ -92,7 +92,8 @@
         "The preview workflows are dokploy-preview-image.yml, dokploy-preview-deploy.yml and dokploy-preview-prune.yml, with scripts/dokployPreview.ts as the custom deploy script (per-preview Postgres database and Centrifugo app, seeded accounts, random AUTH_SECRET), at `pr-<number>.praetorium.gg`.",
         "Docker images build for linux/arm64 under QEMU from Dockerfile.node, whose BuildKit secret is `posthog_api_key`.",
         "No HEALTHCHECK in the image: dokploy-web.yml applies the Swarm health check before each deploy, tolerating about three minutes of missed probes for the single replica (docs/deployment.md).",
-        "Previews build only when a maintainer adds the `preview` label, not on every push; the build removes the label for this repository's branches so adding it again redeploys, and only fork previews wait in the `pr-preview` environment."
+        "Previews build only when a maintainer adds the `preview` label, not on every push; the build removes the label for this repository's branches so adding it again redeploys, and only fork previews wait in the `pr-preview` environment.",
+        "The preview workflows leave out `cloudflare-zone-id` and `CLOUDFLARE_API_TOKEN`: the proxied `*.praetorium.gg` wildcard already routes every preview host to the Dokploy server."
       ]
     },
     "email-posthog": {

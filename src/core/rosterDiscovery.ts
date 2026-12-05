@@ -5,16 +5,11 @@ import { facetActive, facetMatches, facetSchema, periodFields, type Facet } from
 import { matchesSearch } from './text'
 import { isLoadout } from './fieldedUnits'
 import { pointsBudgetOf } from './battleFormat'
+import { priceRevisionsSchema } from './storedRosterPrices'
 
 export const ROSTER_DISCOVERY_PAGE_SIZE = 24
 export const ROSTER_DISCOVERY_MAX_PAGE_SIZE = 50
 export const ROSTER_DISCOVERY_MAX_SCOPE_IDS = 1_000
-/** The most roster versions one Discover read leaves out; past it the page reads on and checks each roster instead. */
-export const ROSTER_DISCOVERY_MAX_EXCLUDED = 2_000
-/** The most characters one discovery request may take as it is sent, which the product database refuses past. */
-export const ROSTER_DISCOVERY_MAX_REQUEST = 200_000
-/** One saved version of a roster, so leaving it out does not reach the next save of it, which may read otherwise. */
-export const rosterVersionKey = (id: string, updatedAt: number) => `${id}@${updatedAt}`
 
 /**
  * Whether a community roster spends its points closely enough to show on Discover: from 90% of its points cap, so
@@ -131,9 +126,12 @@ export const rosterDiscoveryQuerySchema = z.strictObject({
   namedOwnerIds: z.array(id).max(ROSTER_DISCOVERY_MAX_SCOPE_IDS).optional(),
   namedCatalogueIds: z.array(id).max(ROSTER_DISCOVERY_MAX_SCOPE_IDS).optional(),
   namedDetachmentIds: z.array(id).max(ROSTER_DISCOVERY_MAX_SCOPE_IDS).optional(),
-  /** Saved roster versions left out as though they were not public, such as lists Discover found outside their points range. */
-  // A stored roster ID runs to 128 characters, and its version adds the time it was saved.
-  excludedVersions: z.array(z.string().min(1).max(200)).max(ROSTER_DISCOVERY_MAX_EXCLUDED).optional(),
+  /**
+   * The current price revision of each catalogue (`PriceRevisions`): leaves out each roster whose stored price answers for
+   * its version under its catalogue's revision and falls outside its points range (`spendsItsPoints`). A roster with no
+   * such price stays in, for its reader to price and check.
+   */
+  inPointsRangeUnder: priceRevisionsSchema.optional(),
   before: rosterDiscoveryCursorSchema.nullable(),
   limit: z.number().int().min(1).max(ROSTER_DISCOVERY_MAX_PAGE_SIZE),
   /** Also tally the whole audience, which a tab's filter counts read; a web build older than counts leaves it out. */
@@ -178,7 +176,6 @@ export function discoveryPage<
   const namedOwners = new Set(query.namedOwnerIds)
   const namedCatalogues = new Set(query.namedCatalogueIds)
   const namedDetachments = new Set(query.namedDetachmentIds)
-  const excluded = new Set(query.excludedVersions)
   const named = (row: T) =>
     namedOwners.has(row.userId) ||
     namedCatalogues.has(row.catalogueId) ||
@@ -190,7 +187,7 @@ export function discoveryPage<
   const tally = new Map<string, DiscoveryGroup>()
   let total = 0
   for (const row of rows) {
-    if (row.visibility !== 'public' || excluded.has(rosterVersionKey(row.id, row.updatedAt))) continue
+    if (row.visibility !== 'public') continue
     if (query.audience === 'friends' ? !friendIds.has(row.userId) : row.userId === query.viewerId) continue
     if (query.tally) {
       const group = {

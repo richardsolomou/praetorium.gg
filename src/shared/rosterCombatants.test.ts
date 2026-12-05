@@ -23,7 +23,7 @@ it.each([{ inactivePicks: [] }, { inactivePicks: [1] }, { inactivePicks: [2] }])
 )
 
 it('projects a folded batch on the rules its request resolved', () => {
-  const project = vi.spyOn(combatRules, 'rosterCombatant').mockReturnValue(null)
+  const project = vi.spyOn(combatRules, 'foughtCombatant').mockReturnValue(null)
   try {
     const input = rosterCombatantsSchema.parse({
       catalogueId: 'current-rosters~2261-79a5-19d9-1668',

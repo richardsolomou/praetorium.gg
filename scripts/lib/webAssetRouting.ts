@@ -42,5 +42,7 @@ export function withoutBucketAssetRoute(source: string, host: string) {
   delete config.http.services[prefix]
   for (const middleware of Object.keys(config.http.middlewares ?? {}))
     if (middleware.startsWith(`${prefix}-`)) delete config.http.middlewares![middleware]
+  // Traefik's file provider rejects an empty map and then ignores every later change to the whole directory.
+  if (config.http.middlewares && Object.keys(config.http.middlewares).length === 0) delete config.http.middlewares
   return stringify(config)
 }
