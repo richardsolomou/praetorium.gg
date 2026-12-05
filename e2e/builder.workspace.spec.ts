@@ -472,7 +472,9 @@ test('a player can delete an attached unit from the compact roster on a phone', 
   await waitForRosterSave(page, () => attach(page, 'Overlord', 'Immortals'))
   await page.setViewportSize(PHONE)
   await page.getByRole('button', { name: 'Roster actions' }).click()
-  await page.getByRole('menuitemcheckbox', { name: 'Show as list' }).click()
+  const listLayout = page.getByRole('menuitemcheckbox', { name: 'Show as list' })
+  await expect(listLayout).toHaveAttribute('aria-checked', 'false')
+  await listLayout.click()
   await page.reload()
 
   const row = page.locator('[data-roster-row="Immortals"]')
