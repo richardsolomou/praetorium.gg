@@ -72,7 +72,9 @@ const diffOf = (options: Record<string, Record<string, number>>): Diff =>
 /**
  * The catalogue options that stand for a choice the entry's base already takes once, as a Wraithseer's D-cannon: the one
  * option of a group that changes nothing, where every other option of that group gives up the same base choice. A group
- * whose other options give up nothing of the base, as one that adds an upgrade beside a "none", files nothing.
+ * whose other options give up nothing of the base, as one that adds an upgrade beside a "none", files nothing. An option
+ * the map leaves unmatched (`unmatched`, a weapon VS Data doesn't hold) has no diff to say what the slot held, so only the
+ * matched ones decide it, as a Helbrute's twin autocannon and plasma cannon leave its multi-melta loadout to the others.
  */
 function baseTakes(
   base: z.infer<typeof legacyOptionsSchema>['units'][string]['base'],

@@ -19,24 +19,38 @@ describe('vsShellOf', () => {
 
 describe('vsShellOf for a choice the entry’s base already takes', () => {
   // VS Data's first fielding already holds the cannon, so the catalogue's cannon gains nothing; the lance gives it up.
-  const seer = (others: Record<string, { options: Record<string, Record<string, number>> }>) =>
+  type Mapped = { options: Record<string, Record<string, number>> }
+  const lance = { options: { 'host.seer.wargear': { 'host.lance': 1, 'host.cannon': -1 } } }
+  const seer = (others: Record<string, Mapped>, unmatched: string[] = []) =>
     vsShellOf({
       seer: {
         unit: 'host.seer',
         base: { options: { 'host.seer.wargear': { 'host.cannon': 1 } } },
-        unmatched: [],
+        unmatched,
         choices: { 'unit/gun|cannon': { options: {} }, ...others },
       },
     }).shell.seer
 
   it('files the base’s choice under the option its group gives up for every other', () => {
-    const lance = { options: { 'host.seer.wargear': { 'host.lance': 1, 'host.cannon': -1 } } }
     expect(seer({ 'unit/gun|lance': lance })?.['host.seer.wargear']?.['host.cannon']).toEqual([['unit/gun', 'cannon']])
   })
 
   it('files nothing for an empty choice whose group gives up none of the base', () => {
     const pod = { options: { 'host.seer.wargear': { 'host.pod': 1 } } }
     expect(seer({ 'unit/gun|pod': pod })?.['host.seer.wargear']?.['host.cannon']).toBeUndefined()
+  })
+
+  it('files it though the group offers a weapon VS Data doesn’t hold', () => {
+    expect(seer({ 'unit/gun|lance': lance }, ['unit/gun|axe'])?.['host.seer.wargear']?.['host.cannon']).toEqual([['unit/gun', 'cannon']])
+  })
+
+  it('arms a saved pick that takes the base’s weapon beside one the map already filed', () => {
+    const pod = { options: { 'host.seer.extras': { 'host.pod': 1 } } }
+    const shellOf = seer({ 'unit/gun|lance': lance, 'unit/extras|pod': pod })
+    expect(vsShellSpreads(shellOf, { 'host.seer.wargear': { 'host.cannon': 1 }, 'host.seer.extras': { 'host.pod': 1 } })).toEqual({
+      'unit/gun': { cannon: 1 },
+      'unit/extras': { pod: 1 },
+    })
   })
 })
 
