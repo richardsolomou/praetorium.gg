@@ -157,7 +157,7 @@ it('shows every size without counts where a model stands on no line', () => {
 
   // Nothing names the Pack Leader, who may be the Hound, the Lord, or holding a heavy gun.
   expect(read(bases, cards(card('Trooper', 4), card('Pack Leader', 1)))).toEqual([
-    [null, '25mm', 'Trooper ×4'],
+    [null, '25mm', 'Trooper'],
     [null, '40mm', 'Heavy gun'],
     [null, '50mm', 'Hound'],
     [null, '75×42mm oval', 'Lord'],
@@ -317,10 +317,10 @@ it('never counts a VS Data pick from the catalogue’s models', () => {
     null,
   )!.units[0]!
   const sheets = rosterLoadoutDatasheets(loaded, { ...list, entryId: 'rex', pickIndex: 0 }, null)
+  const kinds = pickKinds(unit, sheets, true)
 
-  expect(read([{ size: { length: 170, width: 109 } }], pickKinds(unit, sheets, true), unit.size.models)).toEqual([
-    [1, '170×109mm oval', null],
-  ])
+  expect(kinds.map((kind) => [kind.name, kind.count])).toEqual([['Canis Rex', 1]])
+  expect(read([{ size: { length: 170, width: 109 } }], kinds, unit.size.models)).toEqual([[1, '170×109mm oval', null]])
 })
 
 it('counts a one-size unit while its datasheet loads, naming no one where a line names nobody', () => {
@@ -330,7 +330,11 @@ it('counts a one-size unit while its datasheet loads, naming no one where a line
 })
 
 it('shows no row for a pick of no models', () => {
-  expect(read([{ size: { length: 170, width: 109 } }], [], 0)).toEqual([])
+  const bases = [{ size: { length: 170, width: 109 } }]
+  const stale = carrierKinds({ carriers: [], vsCarriers: [{ name: 'Canis Rex', model: 'knights.rex.rex', models: 1, weapons: [] }] }, true)
+
+  expect(read(bases, [], 0)).toEqual([])
+  expect(read(bases, stale, 0)).toEqual([])
 })
 
 it('stands every model on the one size all its lines take, naming the pick’s models', () => {

@@ -122,6 +122,8 @@ function counted(kinds: readonly BaseKind[]) {
  */
 export function baseNeeds(bases: VsDataUnit['bases'], kinds: readonly BaseKind[], models: number): BaseNeed[] | null {
   if (!bases?.length || bases.some((base) => base.size === null)) return null
+  // A pick of no models needs no base, whatever models a read made for its last state still count.
+  if (models === 0) return []
   const fielded = kinds.filter((kind) => kind.count > 0)
   // A pick that names no models is its models, all alike.
   const pick = fielded.length ? fielded : [{ name: '', count: models, holding: () => null }]
@@ -143,7 +145,6 @@ export function baseNeeds(bases: VsDataUnit['bases'], kinds: readonly BaseKind[]
   // models only where every line names some: Hell's Last's unnamed line holds the heroes beside Minka Lesk.
   const [first] = lines
   if (first && !(typeof first.size === 'object' && 'withWargear' in first.size) && lines.every((line) => sizeOf(line) === sizeOf(first))) {
-    if (total === 0) return []
     const named = lines.every((line) => line.names?.length) ? [...new Set(lines.flatMap((line) => line.names!))].join(', ') : null
     const who = lines.some((line) => line.names?.length) ? (total !== null && fielded.length && counted(fielded)) || named : null
     return [{ count: total, sizes: plains(first.size as VsDataSingleBase), who }]
@@ -207,7 +208,8 @@ export function baseNeeds(bases: VsDataUnit['bases'], kinds: readonly BaseKind[]
   }
   const counts = merged.map((need) => need.count)
   const certain = placed && counts.every((count) => count === null || count > 0) && (counts.includes(null) || sum(counts) === total)
-  return certain ? merged : merged.map((need) => ({ ...need, count: null }))
+  // Without the counts, a row's "×4" would read as a tally the card can't vouch for.
+  return certain ? merged : merged.map((need) => ({ ...need, count: null, who: need.who?.replace(/ ×\d+(?=,|$)/g, '') ?? null }))
 }
 
 /** A base as round or oval millimetres, with whether it flies, so a named flying base reads as its size too. */
