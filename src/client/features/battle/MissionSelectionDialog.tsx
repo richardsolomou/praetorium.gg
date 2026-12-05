@@ -182,6 +182,14 @@ export function MissionSelectionDialog({
       }
   } else if (choice.kind === 'tempting-target' && pickedObjective) selection = { kind: 'tempting-target', objective: pickedObjective }
   else if (choice.kind === 'beacon' && ref(beacon)) selection = { kind: 'beacon', unit: ref(beacon), note }
+  const noAction: MissionSelection | null =
+    choice.kind === 'consecrate'
+      ? { kind: 'consecrate', consecrations: [], qualified: false, notHome: false }
+      : isMarkerPlacement(choice.kind) && (!maintainControl || !findingBattlefield)
+        ? { kind: choice.kind, targets: [], confirmed: false }
+        : null
+  const record = (answer: MissionSelection) =>
+    send({ kind: 'select-mission', playerId: choice.playerId, cardKey: choice.cardKey, occurrence: choice.occurrence, selection: answer })
   const staleUnits =
     selected.some((key) => !ref(key)) || Object.values(guards).some((key) => key && !ref(key)) || Boolean(beacon && !ref(beacon))
   const chooseUnit = (value: string, onValueChange: (value: string) => void, label: string) => (
@@ -541,23 +549,23 @@ export function MissionSelectionDialog({
         </DialogBody>
         <DialogFooter>
           <UndoLatest undo={view} send={send} pending={pending} />
-          <Button variant="outline" disabled={pending} onClick={onClose}>
-            Skip
+          <Button variant="outline" disabled={pending} onClick={() => (singleCentre && noAction ? record(noAction) : onClose())}>
+            {singleCentre ? 'No marker' : 'Skip'}
           </Button>
           <Button
-            disabled={pending || !selection}
+            disabled={pending || staleUnits || (!selection && !noAction)}
             onClick={() => {
-              if (selection)
-                send({
-                  kind: 'select-mission',
-                  playerId: choice.playerId,
-                  cardKey: choice.cardKey,
-                  occurrence: choice.occurrence,
-                  selection,
-                })
+              const answer = selection ?? noAction
+              if (answer) record(answer)
             }}
           >
-            {singleCentre ? 'Record centre marker' : choice.kind === 'sensor-sweep' ? 'Record sweep' : 'Record choice'}
+            {singleCentre
+              ? 'Record centre marker'
+              : choice.kind === 'sensor-sweep'
+                ? 'Record sweep'
+                : !selection && noAction
+                  ? 'Record no action'
+                  : 'Record choice'}
           </Button>
         </DialogFooter>
       </BattleDialogContent>

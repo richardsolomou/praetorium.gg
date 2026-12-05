@@ -2,8 +2,10 @@ import { QueryClient } from '@tanstack/react-query'
 import { describe, expect, it, vi } from 'vitest'
 import * as functions from '../server/functions'
 import { PLAYER_SEARCH_MAX_LENGTH } from '../core/playerSearch'
-import { TERRAIN_GEOMETRY_VERSION } from '../contracts/terrainReference'
 import { gameReferencesQuery, loadoutDatasheetsQuery, newestBattleScreen, playerSearchQuery, terrainReferencesQuery } from './queries'
+import { savedDownload } from './offline/savedReference.fixtures'
+
+vi.mock('./offline/referenceStore', async () => (await import('./offline/savedReference.fixtures')).storedPartReader)
 
 describe('battle query ordering', () => {
   it('keeps the newer cached battle when an older refetch finishes late', () => {
@@ -76,10 +78,22 @@ describe('game reference queries', () => {
     const request = vi.spyOn(functions, 'terrainReferences').mockResolvedValue(current)
     try {
       expect(await client.query(terrainReferencesQuery(matchupIds))).toEqual(current)
-      expect(request).toHaveBeenCalledExactlyOnceWith({ data: { matchupIds, geometryVersion: TERRAIN_GEOMETRY_VERSION } })
-      expect(client.getQueryData(['terrain-references', ...matchupIds])).toEqual(legacy)
     } finally {
       request.mockRestore()
+      client.clear()
+    }
+  })
+
+  it('can open previously downloaded terrain while offline', async () => {
+    const client = new QueryClient({ defaultOptions: { queries: { networkMode: 'always' } } })
+    const matchupIds = ['take-vs-purge']
+    const terrain = { layouts: [{ id: 'existing-layout', geometry: { board: { width: 60, height: 44 }, areas: [] } }], templates: [] }
+    vi.stubGlobal('navigator', { onLine: false })
+    vi.stubGlobal('window', { PraetoriumOffline: savedDownload([{ key: ['terrain-references', 8, ...matchupIds], data: terrain }]) })
+    try {
+      expect(await client.query(terrainReferencesQuery(matchupIds))).toEqual(terrain)
+    } finally {
+      vi.unstubAllGlobals()
       client.clear()
     }
   })

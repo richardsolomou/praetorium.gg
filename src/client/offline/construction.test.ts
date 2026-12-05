@@ -15,7 +15,6 @@ import { vsRosterData } from '../../shared/vsDataLegality'
 import { shareRuntimeData } from '../../contracts/sharedRuntimeData'
 import type { RuntimeData } from '../../contracts/runtimeData'
 import type { TerrainLayout } from '../../contracts/terrain'
-import { TERRAIN_GEOMETRY_VERSION } from '../../contracts/terrainReference'
 import type { BattleState } from '../../core/battle'
 
 const mocks = vi.hoisted(() => ({ reference: vi.fn(), device: vi.fn(), query: vi.fn(), parts: new Map<string, unknown>(), read: vi.fn() }))
@@ -38,6 +37,7 @@ afterEach(() => {
   vi.useRealTimers()
   mocks.device.mockReset()
   mocks.read.mockReset()
+  mocks.query.mockReset()
 })
 
 let downloads = 0
@@ -184,10 +184,14 @@ it('builds nothing from a shared source whose base reference is missing', async 
   expect(await localConstruction('codex~cat')).toBeNull()
 })
 
-it('validates battles with the rules part alone and the terrain of their own matchup', async () => {
+it.each([8, 9])('loads terrain version %i for the offline battle’s matchup', async (version) => {
   saveDownload(source(80))
   const layout = { id: 'layout-a', matchupId: 'purge-vs-take' } as TerrainLayout
-  mocks.query.mockResolvedValue({ layouts: [layout], templates: [] })
+  mocks.query.mockImplementation(async (_saved, key) =>
+    JSON.stringify(key) === JSON.stringify(['terrain-references', version, 'purge-vs-take', 'take-vs-purge'])
+      ? { layouts: [layout], templates: [] }
+      : undefined,
+  )
   const state = {
     players: [
       { id: 'one', side: 0, roster: { built: { disposition: 'purge' } } },
@@ -199,12 +203,10 @@ it('validates battles with the rules part alone and the terrain of their own mat
   const loaded = await battleRules(state)
   expect({
     read: mocks.read.mock.calls.map(([asset]) => asset),
-    terrain: mocks.query.mock.calls[0]?.[1],
     layouts: loaded?.rules.terrainLayouts,
     revision: loaded?.revision,
   }).toEqual({
     read: [mocks.reference().download.construction.rules],
-    terrain: ['terrain-references', TERRAIN_GEOMETRY_VERSION, 'purge-vs-take', 'take-vs-purge'],
     layouts: [layout],
     revision: 'base-revision',
   })

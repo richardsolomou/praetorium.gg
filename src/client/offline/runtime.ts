@@ -138,12 +138,14 @@ export async function referenceRead<T>(
   online: () => Promise<T>,
   current?: T,
   revalidate?: (fresh: Promise<T>) => void,
+  previousKey?: readonly unknown[],
 ): Promise<T> {
   if (typeof window !== 'undefined' && !navigator.onLine && current !== undefined) return current
   const saved = referenceData()
   if (!saved) return online()
-  const found = await loadSavedQuery<T>(saved, key)
-  if (found !== undefined && currentReference()) return found
+  const exact = await loadSavedQuery<T>(saved, key)
+  if (exact !== undefined && currentReference()) return exact
+  const found = exact === undefined && previousKey ? await loadSavedQuery<T>(saved, previousKey) : exact
   if (navigator.onLine && !offlineData()) {
     if (found !== undefined && current === undefined && revalidate) {
       revalidate(online())

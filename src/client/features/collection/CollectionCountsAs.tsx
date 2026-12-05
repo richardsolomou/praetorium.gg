@@ -67,7 +67,8 @@ function CountsAsChoice({
   const [search, setSearch] = useState('')
   const hidden = useHiddenDatasheetSources()
   const shown = candidates.filter(
-    (sheet) => (chosen.has(sheet.id) || showsOptionalDatasheet(sheet, hidden)) && matchesSearch(sheet.name, search),
+    (sheet) =>
+      (saved.includes(sheet.id) || chosen.has(sheet.id) || showsOptionalDatasheet(sheet, hidden)) && matchesSearch(sheet.name, search),
   )
   const full = chosen.size >= MAX_COUNTS_AS
   const toggle = (id: string, on: boolean) => setChosen((current) => toggled(current, id, on))

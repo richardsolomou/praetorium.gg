@@ -110,17 +110,20 @@ it.each([1, 2])('records the chosen central marker on a layout with %i central o
     const dialog = document.querySelector('[role="dialog"]')!
     const checkboxes = dialog.querySelectorAll<HTMLInputElement>('input[type="checkbox"]')
     const action = centreCount === 1 ? 'Record centre marker' : 'Record choice'
-    const record = [...dialog.querySelectorAll<HTMLButtonElement>('button')].find((button) => button.textContent === action)!
-
     expect(checkboxes).toHaveLength(centreCount === 1 ? 0 : 2)
     if (centreCount === 2) {
       expect([...checkboxes].map((checkbox) => checkbox.closest('label')?.textContent)).toEqual([
         "Centre, Alice's side",
         "Centre, Bob's side",
       ])
-      expect(record.disabled).toBe(true)
+      const noAction = [...dialog.querySelectorAll<HTMLButtonElement>('button')].find((button) => button.textContent === 'Record no action')
+      expect(noAction?.disabled).toBe(false)
+      await act(async () => noAction!.click())
+      expect(send).toHaveBeenCalledWith(expect.objectContaining({ selection: { kind: 'maintain-control', targets: [], confirmed: false } }))
+      send.mockClear()
       await act(async () => checkboxes[0]!.click())
     }
+    const record = [...dialog.querySelectorAll<HTMLButtonElement>('button')].find((button) => button.textContent === action)!
     expect(record.disabled).toBe(false)
     await act(async () => record.click())
     expect(send).toHaveBeenCalledExactlyOnceWith({

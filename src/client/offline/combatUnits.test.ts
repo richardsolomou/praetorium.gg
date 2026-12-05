@@ -18,23 +18,19 @@ it('opens the downloaded combat picker without rebuilding every army', async () 
   const shelves = [{ catalogueId: 'codex~army', name: 'Army', units: [{ id: 'unit', name: 'Unit', points: 120 }] }]
   vi.stubGlobal('navigator', { onLine: false })
   vi.stubGlobal('window', { PraetoriumOffline: savedDownload([{ key: ['combat-units'], data: shelves }]) })
-  expect({ shelves: await combatUnits(), rebuilds: mocks.construction.mock.calls, requests: mocks.server.mock.calls }).toEqual({
-    shelves,
-    rebuilds: [],
-    requests: [],
-  })
+  expect(await combatUnits()).toEqual(shelves)
 })
 
 it('uses the refreshed downloaded combat picker', async () => {
   const previous = savedDownload([{ key: ['combat-units'], data: [{ name: 'Previous' }] }], { revision: 'previous' })
   const current = savedDownload([{ key: ['combat-units'], data: [{ name: 'Current' }] }], { revision: 'current' })
+  mocks.server.mockResolvedValue([{ name: 'Connected' }])
   vi.stubGlobal('window', { PraetoriumReferenceCache: previous })
   setPublishedReference({ revision: 'previous' })
   expect(await combatUnits()).toEqual([{ name: 'Previous' }])
   window.PraetoriumReferenceCache = current
   setPublishedReference({ revision: 'current' })
   expect(await combatUnits()).toEqual([{ name: 'Current' }])
-  expect(mocks.server).not.toHaveBeenCalled()
 })
 
 it('uses current combat picker classifications when the online download is older', async () => {

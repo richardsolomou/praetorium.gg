@@ -1,4 +1,4 @@
-import { TERRAIN_GEOMETRY_VERSION } from '../../contracts/terrainReference'
+import { PREVIOUS_TERRAIN_GEOMETRY_VERSION, TERRAIN_GEOMETRY_VERSION, terrainReferenceKey } from '../../contracts/terrainReference'
 import { RULE_OUTLINE } from '../../contracts/rules'
 import { withTimeout } from '../abortSignals'
 export { terrainMatchupIds } from '../../contracts/terrainReference'
@@ -105,8 +105,10 @@ export const globalSearchQuery = (query: string) =>
 
 export const terrainReferencesQuery = (matchupIds: readonly string[]) =>
   queryOptions({
-    ...referenceQuery(['terrain-references', TERRAIN_GEOMETRY_VERSION, ...matchupIds], () =>
-      terrainReferences({ data: { matchupIds: [...matchupIds], geometryVersion: TERRAIN_GEOMETRY_VERSION } }),
+    ...referenceQuery(
+      terrainReferenceKey(matchupIds),
+      () => terrainReferences({ data: { matchupIds: [...matchupIds], geometryVersion: TERRAIN_GEOMETRY_VERSION } }),
+      terrainReferenceKey(matchupIds, PREVIOUS_TERRAIN_GEOMETRY_VERSION),
     ),
     enabled: Boolean(matchupIds.length),
   })
