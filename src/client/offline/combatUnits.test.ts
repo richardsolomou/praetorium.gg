@@ -22,7 +22,9 @@ it('opens the downloaded combat picker without rebuilding every army', async () 
 })
 
 it('uses the refreshed downloaded combat picker', async () => {
-  const shelf = (name: string, points: number) => [{ catalogueId: 'army', name: 'Army', units: [{ id: 'unit', name, points }] }]
+  const shelf = (name: string, points: number) => [
+    { catalogueId: 'army', name: 'Army', units: [{ id: 'unit', slug: 'unit', name, points }] },
+  ]
   const previousShelves = shelf('Previous', 120)
   const currentShelves = shelf('Current', 130)
   const previous = savedDownload([{ key: ['combat-units'], data: previousShelves }], { revision: 'previous' })

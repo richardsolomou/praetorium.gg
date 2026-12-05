@@ -51,10 +51,13 @@ function saveDownload(base: OfflineConstructionSource, editions: (OfflineConstru
   for (const edition of editions)
     if (!('base' in edition)) mocks.parts.set((named[edition.edition!.id] = `/${revision}/${edition.edition!.id}`), edition)
   mocks.reference.mockReturnValue({
+    version: 2,
+    savedAt: 1,
+    appRevision: 'app',
     download: {
       revision,
       construction: { catalogue: `/${revision}/catalogue`, rules: `/${revision}/rules`, editions: named },
-      reference: { parts: {} },
+      reference: { core: `/${revision}/core`, search: `/${revision}/search`, parts: {} },
     },
     editions: Object.keys(named),
   })

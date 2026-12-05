@@ -128,6 +128,7 @@ it.each([
         const geometry = layout.geometry!
         const areas = geometry.areas.map((area, index) => ({ ...area, objective: { ...area.objective!, central: index < centreCount } }))
         client.setQueryData(terrainKey, { layouts: [{ ...layout, geometry: { ...geometry, areas } }], templates: [] })
+        await new Promise((resolve) => setTimeout(resolve, 0))
       })
     } else {
       expect(checkboxes).toHaveLength(centreCount === 1 ? 0 : 2)
