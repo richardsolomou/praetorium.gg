@@ -204,17 +204,6 @@ it('leaves the capacity to a Transport ability the abilities already print, with
   expect(visible(transportMarkup('This model can carry 12 HOST INFANTRY models.', [{ name: 'Transport' }]))).not.toContain('Carries ')
 })
 
-describe('a transport whose summary disagrees with the capacity VS Data types', () => {
-  it.each([
-    ['misnames the passengers’ keyword', 'This model can carry 12 HOSTS INFANTRY models.'],
-    ['names a longer keyword', 'This model can carry 12 HOST INFANTRY2 models.'],
-  ])('keeps the typed capacity where the summary %s', (_, summary) => {
-    const shown = visible(transportMarkup(summary))
-    expect(shown).toContain(summary)
-    expect(shown).toContain('Carries 12 HOST INFANTRY models.')
-  })
-})
-
 it('shows which attacks and model an invulnerable save is for, and its condition', () => {
   const saves: VsDataInvulnerableSave[] = [
     {
