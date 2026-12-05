@@ -17,6 +17,29 @@ describe('vsShellOf', () => {
   })
 })
 
+describe('vsShellOf for a choice the entry’s base already takes', () => {
+  // VS Data's first fielding already holds the cannon, so the catalogue's cannon gains nothing; the lance gives it up.
+  const seer = (others: Record<string, { options: Record<string, Record<string, number>> }>) =>
+    vsShellOf({
+      seer: {
+        unit: 'host.seer',
+        base: { options: { 'host.seer.wargear': { 'host.cannon': 1 } } },
+        unmatched: [],
+        choices: { 'unit/gun|cannon': { options: {} }, ...others },
+      },
+    }).shell.seer
+
+  it('files the base’s choice under the option its group gives up for every other', () => {
+    const lance = { options: { 'host.seer.wargear': { 'host.lance': 1, 'host.cannon': -1 } } }
+    expect(seer({ 'unit/gun|lance': lance })?.['host.seer.wargear']?.['host.cannon']).toEqual([['unit/gun', 'cannon']])
+  })
+
+  it('files nothing for an empty choice whose group gives up none of the base', () => {
+    const pod = { options: { 'host.seer.wargear': { 'host.pod': 1 } } }
+    expect(seer({ 'unit/gun|pod': pod })?.['host.seer.wargear']?.['host.cannon']).toBeUndefined()
+  })
+})
+
 describe('vsShellSpreads', () => {
   it('leaves a pick that takes nothing to its own catalogue choices', () => {
     expect(vsShellSpreads(shell.squad, {})).toBeNull()
