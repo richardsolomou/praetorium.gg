@@ -241,29 +241,32 @@ describe('a removed Detachment, priced and reported as the device prices and rep
   const legal = { ...source, disposition: null, waivedRules: ['warlord'] as FormatRuleId[] }
   const squad = { models: { 'host.squad.model': 5 }, options: {} }
 
+  const stored = {
+    ...legal,
+    automaticName: false,
+    picks: [
+      {
+        entryId: 'captain',
+        choices: { weapon: 'sword', enhancements: 'relic' },
+        translatedVs: { models: { 'host.captain.model': 1 }, options: {}, enhancement: 'host.second.vs-relic' },
+      },
+      { entryId: 'vs:host.squad', vs: squad },
+      // An explicit empty selection is no catalogue choice, so it's no reason to read the pick without its VS pick.
+      { entryId: 'vs:host.squad', choices: { 'old-slot': '' }, vs: squad },
+    ],
+  }
+  const removal = { ...setup, waivedRules: legal.waivedRules }
+
   it("clears the Enhancement the catalogue reading names from a VS pick's choices, and keeps every VS-only datasheet", async () => {
-    mocks.load.mockResolvedValue({
-      ...legal,
-      automaticName: false,
-      picks: [
-        {
-          entryId: 'captain',
-          choices: { weapon: 'sword', enhancements: 'relic' },
-          translatedVs: { models: { 'host.captain.model': 1 }, options: {}, enhancement: 'host.second.vs-relic' },
-        },
-        { entryId: 'vs:host.squad', vs: squad },
-        // An explicit empty selection is no catalogue choice, so it's no reason to read the pick without its VS pick.
-        { entryId: 'vs:host.squad', choices: { 'old-slot': '' }, vs: squad },
-      ],
-    })
-    const reviewed = await reviewRosterSetup('army', { ...setup, waivedRules: legal.waivedRules })
+    mocks.load.mockResolvedValue(stored)
+    const reviewed = await reviewRosterSetup('army', removal)
     // The list is legal before and after, so no read, the catalogue reading among them, may count an error: one read
     // without a VS-only squad's VS pick would build no unit and count its datasheet as no longer available.
     expect({
       picks: reviewed.candidate.picks,
       before: reviewed.before.errors,
       after: reviewed.after.errors,
-      events: sent.map((event) => [event.name, event.properties.error_count]),
+      errorCounts: new Set(sent.map((event) => [event.name, event.properties.error_count].join(':'))),
     }).toEqual({
       picks: [
         { entryId: 'captain', choices: { weapon: 'sword' }, vs: { models: { 'host.captain.model': 1 }, options: {} } },
@@ -272,12 +275,32 @@ describe('a removed Detachment, priced and reported as the device prices and rep
       ],
       before: [],
       after: [],
-      events: [
-        ['roster_priced', 0],
-        ['roster_priced', 0],
-        ['roster_priced', 0],
-      ],
+      errorCounts: new Set(['roster_priced:0']),
     })
+  })
+
+  // Without the catalogue reading the Captain keeps its Enhancement key, so carrying on would review a candidate that
+  // still holds an Enhancement the new Detachments don't offer.
+  it.each<[string, () => Promise<null>, string]>([
+    ['unavailable', async () => null, 'rules needed to review this roster are unavailable'],
+    [
+      'failing',
+      async () => {
+        throw new Error('The catalogue reading failed.')
+      },
+      'catalogue reading failed',
+    ],
+  ])("blocks the review when the catalogue reading is %s, though the list's own pricing succeeds", async (_case, read, message) => {
+    mocks.load.mockResolvedValue(stored)
+    const own = mocks.price.getMockImplementation()!
+    mocks.price.mockImplementation(async (input: { data: { units: { entryId: string; vs?: unknown }[] } }) =>
+      input.data.units.some((unit) => unit.entryId === 'captain' && !unit.vs) ? read() : own(input),
+    )
+    await expect(reviewRosterSetup('army', removal)).rejects.toThrow(message)
+    expect({
+      ownPricing: sent.map((event) => [event.name, event.properties.error_count]),
+      candidatePriced: mocks.price.mock.calls.some(([input]) => input.data.detachmentIds.join() === removal.detachmentIds.join()),
+    }).toEqual({ ownPricing: [['roster_priced', 0]], candidatePriced: false })
   })
 })
 
