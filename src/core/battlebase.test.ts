@@ -460,6 +460,18 @@ TOTAL ARMY POINTS: 600pts`
     it('attaches the leader to its bodyguard', () => {
       expect(parsed?.units[0]?.attachedToEntry).toBe(1)
     })
+
+    it.each([
+      ['an indented asterisk', '* 1x Staff of light', '  * 1x Staff of light'],
+      ['a joined line', '* 6x Canoptek Wraith\n* 6x Vicious claws\n* 2x Particle caster', '* 6x Canoptek Wraith     • 6x Vicious claws'],
+    ])("keeps reading a flat paste's wargear under its model line beside %s", (_, line, replacement) => {
+      const flat = fromBattleBaseText(necronsAsteriskBullets.replaceAll('◦ ', '* ').replace(line, replacement))
+      expect(flat?.units.find((unit) => unit.name === 'Necron Warriors')?.selections).toContainEqual({
+        name: 'Gauss flayer',
+        count: 10,
+        model: 'Necron Warrior',
+      })
+    })
   })
 
   describe('official-app text listing a model’s wargear under one bullet', () => {

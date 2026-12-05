@@ -26,8 +26,10 @@ const labelled = /^([^:]+):\s*(.+)$/
 /**
  * Text pasted through some apps turns the app's bullets into "*", as "* 6x Canoptek Wraith", so a counted line on one reads
  * as the bullet it stands for. The app's keyword footnotes, as "* This Datasheet also has the Battleline keyword", carry no count.
+ * Only a flush-left line holding one bullet is read so: an indented bullet, or a second one the app joined onto the line,
+ * would tell the reader the paste kept its indentation, and the wargear of every other unit would be read by it.
  */
-const countedStar = (line: string) => line.replace(/^(\s*)\*\s*(?=\d+x?\s)/, '$1• ')
+const countedStar = (line: string) => line.replace(/^\*\s*(?=\d+x?\s(?!.*\s{2,}[•◦*]))/, '• ')
 const game = /^Warhammer 40,?000$/i
 const appVersion = /\bv\d+(?:\.\d+)+\s+\(\d+\)/
 
