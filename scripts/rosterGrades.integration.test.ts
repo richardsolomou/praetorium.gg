@@ -270,6 +270,7 @@ describe.skipIf(!fs.existsSync(directory))('durability over two turns, with reco
       ).find((unit) => unit.name === 'Immortals')!.sustainedLoss!
     expect(fighting.snapshot.sheet.name).toBe('Khorne Berzerkers')
     expect(await lost(fighting)).toBeGreaterThan(await lost({ ...fighting, turn: ['ranged'] }))
+    expect(await lost(fighting)).toBeGreaterThan(await lost({ ...fighting, turn: ['melee'] }))
   })
 
   it('has every unit with Reanimation Protocols lose a smaller share over two turns than with recovery off', async () => {
@@ -309,5 +310,30 @@ describe.skipIf(!fs.existsSync(directory))('durability over two turns, with reco
     expect(reanimator.jobs).toContain(`Adds to the recovery of ${served[0]!.name}`)
     const [beam] = served[0]!.supportedBy!
     expect(beam!.lostWith).toBeLessThan(beam!.lostWithout)
+  })
+
+  it('credits the Reanimator to whichever of two units its beam saves more points of, each measured beside it alone', async () => {
+    const pickOf = (model: string) => NECRON_DESTROYER_LIST.units.find((pick) => pick.vs?.models[model])!
+    const candidates = [pickOf('necrons.immortals.immortal'), pickOf('necrons.lychguard.lychguard')]
+    const reanimator = { entryId: '2bf6-b47f-ed31-3280' }
+    const measured = (units: PriceInput['units']) =>
+      measureRosterUnits({
+        loaded: snapshot.catalogue,
+        rules: snapshot.rules,
+        data: { ...NECRON_DESTROYER_LIST, units },
+        references: { targets: {}, attackers },
+        calculate: async (requests) => requests.map((request) => resolveCombatRequest(request)),
+      })
+    // What the beam saves each candidate standing beside the Reanimator alone, in points.
+    const saved = await Promise.all(
+      candidates.map(async (pick) => {
+        const unit = (await measured([reanimator, pick]))[1]!
+        const [beam] = unit.supportedBy ?? []
+        return { name: unit.name, points: beam ? unit.points * (beam.sustainedLoss - unit.sustainedLoss!) : 0 }
+      }),
+    )
+    const best = saved.toSorted((left, right) => right.points - left.points)[0]!
+    const both = await measured([reanimator, ...candidates])
+    expect([best.points > 0, both.filter((unit) => unit.supportedBy?.length).map((unit) => unit.name)]).toEqual([true, [best.name]])
   })
 })

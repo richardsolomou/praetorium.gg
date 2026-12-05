@@ -3,7 +3,7 @@ import { DEFAULT_COMBAT_OPTIONS, calculateCombat, calculateCombatSequence, type 
 import { attackSequence, sampleCombat } from './combatReference.fixtures'
 import { combatUnitTarget, combatUnitSequenceError, type CombatMember } from './combatUnit'
 import { combatAttacks } from './combatScenario'
-import { combatMatchup, noExclusions } from './combatMatchup'
+import { combatMatchup, noExclusions, resolveCombatRequest } from './combatMatchup'
 import { combatRuleChoices, combatRuleHasAppliedSharedDefence, withModelAttacks, type CombatRule } from './combatRules'
 import type { Datasheet } from './datasheet'
 import { datasheetFixture } from './datasheet.fixtures'
@@ -263,6 +263,13 @@ it('refuses combined estimates when a shared defence already in a characteristic
   expect(combatUnitSequenceError(squad)).toMatch(/shared defensive ability/)
 })
 
+it('refuses two turns against an attached unit whose shared defence the sequence cannot end', () => {
+  const squad = member('Squad')
+  squad.companions = [{ ...member('Leader'), appliedDefenceSources: ['Squad'] }]
+  const matchup = combatMatchup(member('Attacker', 5), squad, { preferences: {}, excluded: noExclusions(), allocation: [] })
+  expect(resolveCombatRequest(matchup.sustainedRequest({}, ['ranged'], [])).sustained?.error).toMatch(/shared defensive ability/)
+})
+
 it('permits a shared defensive source allocated after every other member', () => {
   const squad = member('Squad')
   squad.appliedDefenceSources = ['Leader']
@@ -288,6 +295,19 @@ describe('a defence the bodyguards share with their leader', () => {
     expect(request.meleeAfterLosses?.map(({ units, input }) => [units, input.target.groups.at(-1)?.invulnerable])).toEqual([
       [['Squad'], null],
     ])
+  })
+
+  it('ends the shared save before the second turn’s shooting once the first destroys the bodyguards', () => {
+    const matchup = combatMatchup(member('Attacker', 10), guarded(), { preferences: {}, excluded: noExclusions(), allocation: [] })
+    const twoTurns = matchup.sustainedRequest({}, ['ranged'], [])
+    expect(twoTurns.sustained?.rangedAfterLosses?.map(({ units, input }) => [units, input.target.groups.at(-1)?.invulnerable])).toEqual([
+      [['Squad'], null],
+    ])
+    // Kept for both turns, the 2+ save would leave the leader all but untouched in the second.
+    const kept = { ...twoTurns, sustained: { phases: ['ranged' as const], recovery: [] } }
+    expect(resolveCombatRequest(twoTurns).sustained?.result?.meanDamage).toBeGreaterThan(
+      resolveCombatRequest(kept).sustained!.result!.meanDamage,
+    )
   })
 
   it('protects the leader until the attacks that destroy them resolve', () => {
