@@ -213,7 +213,7 @@ it('shows no counts where the models counted are not the pick’s', () => {
   // The models of the pick before it grew to eight, while its new datasheet loads.
   expect(read(bases, cards(card('Nob on Smasha Squig', 1), card('Squighog Boy', 3)), 8)).toEqual([
     [null, '90×52.5mm oval', 'Nob on Smasha Squig'],
-    [null, '75mm', 'Squighog Boy ×3'],
+    [null, '75mm', 'Squighog Boy'],
   ])
 })
 

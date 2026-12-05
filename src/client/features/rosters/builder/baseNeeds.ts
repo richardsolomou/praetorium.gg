@@ -114,7 +114,8 @@ export function baseNeeds(bases: VsDataUnit['bases'], kinds: readonly BaseKind[]
   const fielded = kinds.filter((kind) => kind.count > 0)
   // A pick that names no models is its models, all alike.
   const pick = fielded.length ? fielded : [{ name: '', count: models, holding: () => null }]
-  // Models counted for another state of the pick, as while a resized pick's datasheet loads, add up to another total.
+  // Models counted for another state of the pick, as while a resized pick's datasheet loads, add up to another total, so
+  // their counts say nothing of this pick's, not even in a line's names.
   const total = sum(pick.map((kind) => kind.count)) === models ? models : null
 
   const lines: { names: readonly string[] | null; size: VsDataBaseSize; kinds: BaseKind[] }[] = []
@@ -153,7 +154,7 @@ export function baseNeeds(bases: VsDataUnit['bases'], kinds: readonly BaseKind[]
     // A line nobody stands on is a model the pick leaves out.
     if (placed && !line.kinds.length) return []
     const count = line.kinds.length ? sum(line.kinds.map((kind) => kind.count)) : null
-    const who = line.names ? (line.kinds.length && counted(line.kinds)) || line.names.join(', ') : null
+    const who = line.names ? (total !== null && line.kinds.length && counted(line.kinds)) || line.names.join(', ') : null
     const size = line.size
     if (!(typeof size === 'object' && 'withWargear' in size)) return [{ count, sizes: plains(size as VsDataSingleBase), who }]
     const held = size.withWargear.map((part) => ({
