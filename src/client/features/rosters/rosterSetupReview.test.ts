@@ -117,7 +117,7 @@ it("clears a removed Detachment's Enhancement from a VS pick's catalogue choices
   mocks.load.mockResolvedValue(stored)
   mocks.price.mockImplementation(async ({ data }) => ({
     ...priced,
-    units: [{ key: 0, choices: data.units[0].vs ? [{ key: 'vs-enhancement', kind: 'enhancement' }] : priced.units[0]!.choices }],
+    units: [{ key: 0, choices: data.units[0].vs ? [{ key: 'enhancement', kind: 'enhancement' }] : priced.units[0]!.choices }],
   }))
   const reviewed = await reviewRosterSetup('army', setup)
   expect(reviewed.candidate.picks).toEqual([
