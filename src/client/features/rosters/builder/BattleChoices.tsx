@@ -174,27 +174,79 @@ function RuleName({
 
 const smallChip = `${pressedClass} min-h-6 px-1.5 py-0`
 
-/** How a rule's picks hold: a switch, as Synapse is, stays on until the player turns it off, for the army where the rule is the army's. */
-function hint({ options, limit, selected, armyWide }: Pick<BattleChoice, 'options' | 'limit' | 'selected' | 'armyWide'>) {
-  if (selected) return 'The same for every unit you pick it on'
-  if (options.length === 1) return armyWide ? 'Every unit with this rule, until you turn it off' : 'Until you turn it off'
-  return limit > 1 ? `Up to ${limit} at once` : 'One at a time'
+/** A rule with one option is a switch, as Synapse is: on until the player turns it off. */
+const isSwitch = ({ options, together }: BattleChoice) => options.length === 1 && !together
+
+/** What a switch's chip, named by its rule, leaves to its hover card: the condition, unless unnamed, and how far it reaches. */
+function switchNote({ options, armyWide }: BattleChoice) {
+  const condition = options[0]!.label
+  return (
+    [condition === 'Active' ? '' : `When: ${condition}`, armyWide ? 'Every unit with this rule' : ''].filter(Boolean).join(' · ') ||
+    undefined
+  )
 }
 
-/** One line per rule under the unit's characteristics, so a pick shows its change beside them. */
+/** Every switch on one line, each chip named by its rule, so a unit with several stays one line tall. */
+function Switches({ switches, chosen, onChoose, rules, owners }: Omit<Props, 'choices'> & { switches: readonly BattleChoice[] }) {
+  const on = switches.filter(({ rule }) => chosen[rule.name]?.length).map(({ rule }) => rule.name)
+  return (
+    <ToggleGroup
+      multiple
+      value={on}
+      onValueChange={(value) => {
+        const pressed = new Set(value)
+        for (const { rule, options } of switches)
+          if (pressed.has(rule.name) !== on.includes(rule.name)) onChoose(rule.name, pressed.has(rule.name) ? [options[0]!.label] : [])
+      }}
+      variant="outline"
+      size="sm"
+      spacing={1}
+      className="flex-wrap"
+      aria-label="Switches"
+    >
+      {switches.map((choice) => {
+        const { rule, options } = choice
+        const { summary } = options[0]!
+        return (
+          <Tooltip key={rule.name}>
+            <TooltipTrigger render={<ToggleGroupItem value={rule.name} aria-label={rule.name} className={smallChip} />}>
+              {rule.name}
+            </TooltipTrigger>
+            <TooltipCard
+              title={rule.name}
+              note={switchNote(choice)}
+              body={
+                summary ? (
+                  <RuleSummaryText summary={{ blocks: summaryBlocks(summary), questions: [] }} className="mt-0 text-xs" />
+                ) : (
+                  <CombatRuleSummary rule={rule} owners={owners} rules={rules} className="mt-0 text-xs" />
+                )
+              }
+            />
+          </Tooltip>
+        )
+      })}
+    </ToggleGroup>
+  )
+}
+
+/** The switches, then one line per rule with options, under the unit's characteristics, so a pick shows its change beside them. */
 export function BattleChoices({ choices, chosen, onChoose, rules, owners }: Props) {
   if (!choices.length) return null
+  const switches = choices.filter(isSwitch)
   return (
     <section aria-label="In battle" className="flex flex-col gap-y-1.5">
-      {choices.map(({ rule, options, together, limit, selected, armyWide }) => {
-        const short = shortLabels(options)
-        return (
-          <div key={rule.name} className="flex min-w-0 flex-wrap items-center gap-1">
-            <RuleName rule={rule} rules={rules} owners={owners} className="eyebrow mr-0.5 text-left" />
-            {together ? (
-              <span className="text-xs text-bone">{togetherLabel(together)}</span>
-            ) : (
-              <>
+      {switches.length ? <Switches switches={switches} chosen={chosen} onChoose={onChoose} rules={rules} owners={owners} /> : null}
+      {choices
+        .filter((choice) => !isSwitch(choice))
+        .map(({ rule, options, together, limit }) => {
+          const short = shortLabels(options)
+          return (
+            <div key={rule.name} className="flex min-w-0 flex-wrap items-center gap-1">
+              <RuleName rule={rule} rules={rules} owners={owners} className="eyebrow mr-0.5 text-left" />
+              {together ? (
+                <span className="text-xs text-bone">{togetherLabel(together)}</span>
+              ) : (
                 <ToggleGroup
                   multiple={limit > 1}
                   value={[...(chosen[rule.name] ?? [])]}
@@ -223,12 +275,10 @@ export function BattleChoices({ choices, chosen, onChoose, rules, owners }: Prop
                     )
                   })}
                 </ToggleGroup>
-                <span className="text-xs text-faint">{hint({ options, limit, selected, armyWide })}</span>
-              </>
-            )}
-          </div>
-        )
-      })}
+              )}
+            </div>
+          )
+        })}
     </section>
   )
 }
