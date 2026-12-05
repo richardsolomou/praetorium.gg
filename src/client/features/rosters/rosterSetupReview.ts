@@ -46,13 +46,14 @@ export async function reviewRosterSetup(source: RosterDraft | string, setup: Ros
     serverSave = { expectedVersion: loaded.updatedAt, operationId: crypto.randomUUID() }
   }
   const captured = structuredClone(original)
-  const before = await priceSetup(captured)
   // A VS pick can still hold the catalogue choices it was saved with, which pricing reads beside it: a removed
-  // Detachment clears the Enhancement from both, and only a catalogue reading names the catalogue choice's key.
-  const holdsChoices = (pick: RosterDraft['picks'][number]) => Boolean(pick.vs && Object.keys(pick.choices ?? {}).length)
-  const catalogue =
+  // Detachment clears the Enhancement from both, and only a catalogue reading names the catalogue choice's key. An
+  // explicit empty selection holds none. The reading needs nothing the list's own pricing gives, so the two run together.
+  const holdsChoices = (pick: RosterDraft['picks'][number]) => Boolean(pick.vs && Object.values(pick.choices ?? {}).some(Boolean))
+  const [before, catalogue] = await Promise.all([
+    priceSetup(captured),
     setupRemovesDetachment(captured, setup) && captured.picks.some(holdsChoices)
-      ? await priceSetup({
+      ? priceSetup({
           ...captured,
           // Only the picks holding catalogue choices are read without their VS pick; a VS-only datasheet keeps its own.
           picks: captured.picks.map((pick) => {
@@ -61,7 +62,8 @@ export async function reviewRosterSetup(source: RosterDraft | string, setup: Ros
             return read
           }),
         })
-      : null
+      : null,
+  ])
   const unitAt = (index: number) => {
     const unit = before.units.find((priced) => priced.key === index)
     const read = catalogue?.units.find((priced) => priced.key === index)
