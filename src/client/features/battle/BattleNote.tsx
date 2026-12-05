@@ -21,7 +21,9 @@ export function BattleNote({
   const [text, setText] = useState('')
   const box = useRef<HTMLTextAreaElement>(null)
   // The draft stays mounted when the table switches tabs. Focus it whenever the pencil reveals it.
-  useEffect(() => box.current?.focus(), [focusRequest])
+  useEffect(() => {
+    if (focusRequest > 0) box.current?.focus()
+  }, [focusRequest])
   return (
     <form
       className="space-y-1.5"
