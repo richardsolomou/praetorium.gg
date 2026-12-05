@@ -7,6 +7,7 @@ import { byId } from '../../core/collections'
 import { lockedRosterRefusal } from '../../core/rosterLock'
 import { ROSTER_BATCH_CHANGES } from '../../core/rosterLibrary'
 import { rosterDifferences } from '../../core/rosterDifferences'
+import { currentRosterIds } from '../../core/retiredCatalogueIds'
 import { convertedSetup } from '../../core/rosterSetup'
 import { datasheetSchema, picksSchema, saveRosterSchema, type PriceInput } from '../../contracts/schemas'
 import { withHeldVs } from '../../core/savedPicks'
@@ -64,7 +65,8 @@ function accessFor(roster: LocalRoster, state?: LocalState) {
     baseId,
   ).map(summaryFor)
   const base = members.find((entry) => entry.id === roster.baseRosterId)
-  const raw = base ? rosterDifferences(base, roster) : null
+  // Device documents keep the IDs they were saved with, so both sides read as the server reads a stored roster.
+  const raw = base ? rosterDifferences(currentRosterIds(base), currentRosterIds(roster)) : null
   const catalogue = raw ? builtConstruction(roster.catalogueId)?.catalogue : undefined
   const named = (changes: NonNullable<typeof raw>['added']) =>
     changes.map((unit) => ({ count: unit.count, name: catalogue?.index.definitions.get(unit.entryId)?.name ?? unit.entryId }))

@@ -85,6 +85,11 @@ export function rulesVersionLabel(faction: Parameters<typeof rulesVersionDetails
 }
 
 export const editionFamilyId = (catalogueId: string) => catalogueId.split('~').at(-1)!
+/**
+ * The faction family a list groups under: the family a history reader read for it (`familyId`, beside the book it keeps
+ * as stored), else its own book's.
+ */
+export const listFamilyId = (list: { catalogueId: string; familyId?: string }) => list.familyId ?? editionFamilyId(list.catalogueId)
 
 export function picksForCatalogueEdition<T extends RosterPick>(picks: readonly T[], catalogueId: string): T[] {
   const edition = catalogueEditionId(catalogueId)

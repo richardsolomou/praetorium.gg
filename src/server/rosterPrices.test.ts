@@ -7,6 +7,7 @@ import {
   cachedRosterTotalsFor,
   cachedRosterVerdictsFor,
   cachedServedRosterPrice,
+  heldRosterAssessments,
 } from './rosterPrices'
 import { armySummariesFor } from './armySummaries'
 import { pricingFingerprint } from './pricingFingerprint'
@@ -16,10 +17,24 @@ const reads = vi.hoisted(() => ({
   catalogueFor: vi.fn(),
   rulesFor: vi.fn(),
   pricesRevision: () => 'prices',
+  everyPricesRevision: () => 'every',
+  rulesVersionLoaded: () => true,
   repository: { armySummaries: vi.fn(), storeArmySummaries: vi.fn() },
 }))
 
 vi.mock('./app', () => ({ app: () => reads }))
+/** A clock pricing moves on, read through `performance.now` only while a test spies on it. */
+const clock = vi.hoisted(() => ({ now: 0 }))
+vi.mock('../shared/pricing', async (importOriginal) => {
+  const original = await importOriginal<typeof import('../shared/pricing')>()
+  return {
+    ...original,
+    calculateRosterAssessment: (...args: Parameters<typeof original.calculateRosterAssessment>) => {
+      clock.now += 100
+      return original.calculateRosterAssessment(...args)
+    },
+  }
+})
 
 const roster = (id: string) => ({
   id,
@@ -152,4 +167,19 @@ it('serves neither a stored summary nor a held assessment priced from other inpu
     { listing: { id: before.id, userId: 'owner', battleId: null, catalogueId: 'old~cat' }, priceable: after, whole: true },
   ])
   expect({ points: summary?.points, loads: reads.catalogueFor.mock.calls.length }).toEqual({ points: 0, loads: 2 })
+})
+
+it('lets other work in after a list that used up the slice, before pricing the next catalogue', async () => {
+  const lists = [
+    { ...priceable('turn-first'), catalogueId: 'first' },
+    { ...priceable('turn-second'), catalogueId: 'second' },
+  ]
+  const now = vi.spyOn(performance, 'now').mockImplementation(() => clock.now)
+  let between: Promise<unknown[]> | undefined
+  setImmediate(() => {
+    between = heldRosterAssessments(lists)
+  })
+  await cachedRosterAssessmentsFor(lists)
+  now.mockRestore()
+  expect((await between!).map(Boolean)).toEqual([true, false])
 })

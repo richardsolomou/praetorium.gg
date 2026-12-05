@@ -26,6 +26,7 @@ export function vsDataReleaseFiles(
     name: string
     aliases?: string[]
     absent?: true
+    retired?: { replacedBy: string[] }
     references?: { kind: string; id: string }[]
   }[] = [],
   localisation: Record<string, { kind: string; id: string; display?: string; aliases?: { name: string }[] }[]> = {},

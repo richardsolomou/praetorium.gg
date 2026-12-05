@@ -76,6 +76,7 @@ import {
   chosenFactionsOf,
   DISCOVER_SOURCES,
   discoverCountsFilter,
+  wholeTally,
   discoverSources,
   discoveryFilter,
   playedFilter,
@@ -309,7 +310,7 @@ export function RosterDiscoveryPage({ view, search: address }: { view: RosterAud
     ...discoverCountsQuery(discoverCountsFilter(search, factions)),
     enabled: discover && ready,
   })
-  const counts: Record<string, Record<string, number> | undefined> | null | undefined = discover ? discoverTally : tabCounts
+  const counts: Record<string, Record<string, number> | undefined> | null | undefined = discover ? wholeTally(discoverTally) : tabCounts
   const countedFacets: readonly string[] = discover ? DISCOVER_COUNT_FACETS : DISCOVERY_COUNT_FACETS
   const familyOfSlug = new Map(families.map((faction) => [faction.slug, faction.family]))
   // Every choice says how many lists it finds, nought included, and one that finds none cannot be chosen.

@@ -110,7 +110,7 @@ async function capturedFor(
     name = 'list_units',
     params = { arguments: {} },
     userId = null,
-  }: { name?: string; params?: { arguments: unknown }; userId?: string | null } = {},
+  }: { name?: string; params?: { arguments: unknown } & Record<string, unknown>; userId?: string | null } = {},
 ) {
   vi.stubEnv('NODE_ENV', 'production')
   vi.stubEnv('VITE_POSTHOG_PROJECT_TOKEN', 'phc_test')
@@ -124,10 +124,14 @@ async function capturedFor(
     await server.connect(serverTransport)
     const client = new Client({ name: 'test-client', version: '1.0.0' })
     await client.connect(clientTransport)
-    await client.request({ method: 'tools/call', params: { name, ...params } }, CallToolResultSchema).catch(() => null)
-    return capture.mock.calls.flatMap(([input]) =>
+    // A request the SDK rejects answers with a JSON-RPC error, which is the server's answer too.
+    const answer: unknown = await client
+      .request({ method: 'tools/call', params: { name, ...params } }, CallToolResultSchema)
+      .catch((error: unknown) => error)
+    const events = capture.mock.calls.flatMap(([input]) =>
       input.event === '$mcp_initialize' ? [] : [{ event: input.event, distinctId: input.distinctId, properties: input.properties ?? {} }],
     )
+    return Object.assign(events, { answer })
   } finally {
     capture.mockRestore()
     vi.unstubAllEnvs()
@@ -171,19 +175,61 @@ it('reports arguments the client sent as a string as its own bad request, not a 
   ])
 })
 
-it('names the field a validation failure inside a tool rejected, never the value, message or a chosen key', async () => {
+it('masks every other field of a rejected request, keeping only where the protocol puts its own', async () => {
+  const events = await capturedFor(async () => ({ content: [] }), { params: { arguments: {}, task: { ttl: 'private' } } })
+  expect(events.map(({ event: name, properties }) => [name, properties.$mcp_error_type, properties.$mcp_error_issues])).toEqual([
+    ['$mcp_tool_call', 'validation', ['invalid_type at params.*.*']],
+  ])
+})
+
+it('keeps a protocol word in a rejected request only at its own place', () => {
+  // As `@posthog/mcp` sends a request the SDK rejected: the zod-core class, its issues as the message, no tool response.
+  const rejected = event('$mcp_tool_call')
+  const issues = [
+    { code: 'invalid_type', path: ['params', 'task', 'arguments'] },
+    { code: 'invalid_type', path: ['params', 'arguments', 'name'] },
+  ]
+  Object.assign(rejected.properties, {
+    $mcp_is_error: true,
+    $mcp_error_type: '$ZodError',
+    $mcp_error_message: JSON.stringify(issues, null, 2),
+  })
+  delete (rejected.properties as Partial<typeof rejected.properties>).$mcp_response
+  expect(privateMcpEvent(rejected, tools)?.properties).toMatchObject({
+    $mcp_error_type: 'validation',
+    $mcp_error_issues: ['invalid_type at params.*.*', 'invalid_type at params.arguments.*'],
+  })
+})
+
+it('sends nothing for a call to a tool the server never registered, whatever the client named it', async () => {
+  const events = await capturedFor(async () => ({ content: [] }), { params: { name: 'player@example.com', arguments: {} } })
+  expect([events.answer, [...events]]).toEqual([
+    expect.objectContaining({
+      isError: true,
+      content: expect.arrayContaining([{ type: 'text', text: expect.stringContaining('Tool player@example.com not found') }]),
+    }),
+    [],
+  ])
+})
+
+it('locates a validation failure inside a tool by codes and depth, never a value, message, field or record key', async () => {
   const events = await capturedFor(async () => {
     z.object({
-      params: z.object({ note: z.string().refine(() => false, 'private note text'), scores: z.record(z.string(), z.number()) }),
-    }).parse({ params: { note: 'secret-note', scores: { Alice: 'x', a3f09c1d2e4b5f67: 'y', 'player@example.com': 'z' } } })
+      params: z.object({
+        note: z.string().refine(() => false, 'private note text'),
+        scores: z.record(z.string(), z.number()),
+        _meta: z.number(),
+      }),
+    }).parse({ params: { note: 'secret-note', scores: { alice: 'w', a3f09c1d2e4b5f67: 'y', 'player@example.com': 'z' }, _meta: 'x' } })
     return { content: [] }
   })
-  const issues = ['custom at params.note', ...Array.from({ length: 3 }, () => 'invalid_type at params.scores.*')]
+  // `params._meta` is where a rejected request keeps its protocol keys; inside a tool it is masked like any other.
+  const issues = ['custom at *.*', ...Array.from({ length: 3 }, () => 'invalid_type at *.*.*'), 'invalid_type at *.*']
   expect(events.map(({ event: name, properties }) => [name, properties.$mcp_error_type, properties.$mcp_error_issues])).toEqual([
     ['$mcp_tool_call', 'internal', issues],
     ['$exception', undefined, issues],
   ])
-  expect(JSON.stringify(events)).not.toMatch(/private note text|secret-note|Alice|a3f09c1d2e4b5f67|player@example\.com/)
+  expect(JSON.stringify(events)).not.toMatch(/private note text|secret-note|alice|a3f09c1d2e4b5f67|player@example\.com/i)
 })
 
 it('names the issues that arrived whole when `@posthog/mcp` cut a long ZodError message', async () => {
@@ -191,7 +237,7 @@ it('names the issues that arrived whole when `@posthog/mcp` cut a long ZodError 
     z.array(z.object({ points: z.number() })).parse(Array.from({ length: 40 }, () => ({ points: 'private' })))
     return { content: [] }
   })
-  expect(call?.properties.$mcp_error_issues).toEqual([0, 1, 2, 3, 4].map((index) => `invalid_type at ${index}.points`))
+  expect(call?.properties.$mcp_error_issues).toEqual([0, 1, 2, 3, 4].map((index) => `invalid_type at ${index}.*`))
 })
 
 it('reads issues only from a thrown ZodError, never from other failures whose text looks like one', async () => {

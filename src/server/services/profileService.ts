@@ -13,9 +13,10 @@ import {
 } from '../../core/serviceRecord'
 import { routeSlug } from '../../core/slug'
 import { archivedArmies } from '../../core/archivedArmies'
-import { currentCatalogueFamilyId } from '../../core/retiredCatalogueIds'
+import { historyDatasheets, historyFaction, historyFamilyId } from '../../core/historyIds'
+import { currentRosterIds } from '../../core/retiredCatalogueIds'
 import type { BattlesCursor } from '../../contracts/battles'
-import { battleFactionOf, battleSummary, type BattleFaction } from '../../shared/battleSummary'
+import { battleSummary, type BattleFaction } from '../../shared/battleSummary'
 import { matchupMission } from '../../shared/battleRules'
 import { gameReferencesFor } from '../../shared/gameReferences'
 import type { BattleMissionRules, BattleReadRules } from '../../shared/rules'
@@ -91,12 +92,20 @@ export class ProfileService {
       this.repository.battlesSeatedBy(userId, PROFILE_BATTLE_LIMIT, userId),
       this.repository.rostersByUser(userId),
     ])
-    const archived = archivedArmies(rosters)
+    // Raw rows, read as the stored-roster reader reads their book: one not yet rewritten may still hold a retired book.
+    const archived = archivedArmies(
+      rosters.map((roster) => ({
+        ...roster,
+        catalogueId: currentRosterIds({ catalogueId: roster.catalogueId, detachmentIds: [] }).catalogueId,
+      })),
+    )
     const uses = countBy(
       seated.flatMap((history) => {
         const seat = history.digest.seats.find((candidate) => candidate.id === userId)
-        if (seat?.built && archived.has(currentCatalogueFamilyId(seat.built.catalogueId))) return []
-        return seat?.fielded ?? []
+        if (!seat?.built) return seat?.fielded ?? []
+        // History: the book and datasheets the battle stored, read as current ones, so a collection matches them.
+        if (archived.has(historyFamilyId(seat.built.catalogueId))) return []
+        return historyDatasheets(seat.built.catalogueId, seat.fielded)
       }),
       (entryId) => entryId,
     )
@@ -166,7 +175,8 @@ function referencedPlays(
     const printedBy = (detachment: string | undefined) => {
       if (!detachment) return undefined
       const faction = allies
-        .map((ally) => battleFactionOf(ally.built?.catalogueId ?? '', factionsById))
+        // Fold-aware, as the summary names the seat's faction, so an older rules version's battle still links its Detachment.
+        .map((ally) => historyFaction(ally, factionsById))
         .find((candidate) => candidate?.detachments?.some((listed) => listed.name === detachment))
       const route = faction?.detachments?.find((listed) => listed.name === detachment)?.referenceRoute
       return faction ? { catalogueId: route?.catalogueId ?? faction.slug, detachmentId: route?.slug ?? routeSlug(detachment) } : undefined

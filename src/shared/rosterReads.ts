@@ -5,11 +5,16 @@ import { rosterDatasheetContext } from './rosterDatasheetContext'
 import { datasheetViewsIn, datasheetIn } from './catalogue'
 import { describeDatasheetAbilities } from './datasheetDescriptions'
 import { datacardOf } from './datasheetJoin'
+import { unmetKeywordsAt, withoutUnmetOnSheet } from './fieldedKeywords'
+
+type FieldedSheet = { keywords: string[]; modelKeywords?: { models: string[]; keywords: string[] }[] }
 
 export function rosterLoadoutDatasheets(
   loaded: LoadedCatalogue,
   data: {
     catalogueId: string
+    /** The list's own book, where the pick is read with another (`catalogueId`), as an allied pick is. */
+    listCatalogueId?: string
     entryId: string
     detachmentIds: string[]
     picks: RosterPick[]
@@ -18,7 +23,12 @@ export function rosterLoadoutDatasheets(
   rules: LoadedRules | null,
 ) {
   const context = rosterDatasheetContext(loaded, data)
-  const views = context ? datasheetViewsIn(loaded, data.catalogueId, data.entryId, context) : null
+  const read = context ? datasheetViewsIn(loaded, data.catalogueId, data.entryId, context) : null
+  const { pickIndex } = data
+  const views =
+    read && context && pickIndex !== null
+      ? { ...read, ...fieldedSheets(loaded, { ...data, pickIndex }, context, { selected: read.selected, available: read.available }) }
+      : read
   // With no roster context everyWeapon changes nothing, so both views are one read.
   const alone = views ? null : rosterDatasheet(loaded, data, undefined, false, rules)
   return {
@@ -31,15 +41,49 @@ export function rosterLoadoutDatasheets(
 
 export function rosterDatasheet(
   loaded: LoadedCatalogue,
-  data: { catalogueId: string; entryId: string; detachmentIds?: string[] },
+  data: {
+    catalogueId: string
+    listCatalogueId?: string
+    entryId: string
+    detachmentIds?: string[]
+    picks?: RosterPick[]
+    pickIndex?: number | null
+  },
   context: ReturnType<typeof rosterDatasheetContext>,
   everyWeapon: boolean,
   rules: LoadedRules | null,
 ) {
-  return describeDatasheetAbilities(
-    loaded,
-    data.catalogueId,
-    datasheetIn(loaded, data.catalogueId, data.entryId, context ? { ...context, everyWeapon } : undefined),
-    rules,
-  )
+  const sheet = datasheetIn(loaded, data.catalogueId, data.entryId, context ? { ...context, everyWeapon } : undefined)
+  const { picks, pickIndex } = data
+  const fielded =
+    sheet && context && picks && pickIndex !== undefined && pickIndex !== null
+      ? fieldedSheets(loaded, { ...data, detachmentIds: data.detachmentIds ?? [], picks, pickIndex }, context, { selected: sheet }).selected
+      : sheet
+  return describeDatasheetAbilities(loaded, data.catalogueId, fielded, rules)
+}
+
+/**
+ * A catalogue pick's sheets in its list without the keywords its VS Data unit grants only under conditions the list
+ * doesn't meet (`unmetKeywordsAt`), as its unit card and the simulator read it, an allied pick's by its list's; a VS
+ * pick's sheets as they are.
+ */
+function fieldedSheets<Views extends Record<string, FieldedSheet | null | undefined>>(
+  loaded: LoadedCatalogue,
+  data: {
+    catalogueId: string
+    listCatalogueId?: string
+    detachmentIds: readonly string[]
+    picks: readonly RosterPick[]
+    pickIndex: number
+  },
+  context: NonNullable<ReturnType<typeof rosterDatasheetContext>>,
+  views: Views,
+): Views {
+  // The builder and the print pack read a pick with its own book (`catalogueId`) and name the list's beside it where the
+  // two differ, as an ally's do; a saved list's read names the list's own. Either way the conditions are the list's: its
+  // book, and the Detachments it buys, as an ally's unit card reads them.
+  if (context.vsUnits[data.pickIndex]) return views
+  const unmet = unmetKeywordsAt(loaded, { ...data, catalogueId: data.listCatalogueId ?? data.catalogueId }, context, data.pickIndex)
+  if (!unmet.size) return views
+  return Object.fromEntries(Object.entries(views).map(([key, sheet]) => [key, sheet && withoutUnmetOnSheet(sheet, unmet)])) as Views
 }

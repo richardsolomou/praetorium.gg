@@ -152,7 +152,8 @@ export function useCombatant(roster?: CombatRoster, initial?: SimulatorSide | nu
       settled,
       pickIndex,
       roster?.battle?.units.flatMap((member, index) => (member.available ? [] : [index])),
-      false,
+      // A battle's army is a fielded list, which the server reads through the history reader as it reads the freeze.
+      roster?.battle?.army ? {} : false,
       roster?.battle?.army,
     ),
     enabled: Boolean(entryId && entryId === settled[pickIndex]?.entryId),

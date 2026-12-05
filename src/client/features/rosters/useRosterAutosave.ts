@@ -113,9 +113,14 @@ export function useRosterAutosave({
   }
   // Leaving inside a settle pause would otherwise drop the last edit, and a seal right after would read the list without it.
   const saveDraftOnLeave = useRef(saveDraft)
-  saveDraftOnLeave.current = saveDraft
+  // Kept to the latest committed render's save, as leaving runs after the last commit.
+  useEffect(() => {
+    saveDraftOnLeave.current = saveDraft
+  })
   useEffect(() => () => saveDraftOnLeave.current(), [])
   useEffect(() => {
+    // Saved when what it saves settles, the list below, not whenever saveDraft, new each render, is.
+    // eslint-disable-next-line react/exhaustive-effect-dependencies
     saveDraft()
     // The mutation reads the complete rendered draft. A later render queues behind
     // this one, so the final request always contains the newest state.
@@ -138,6 +143,9 @@ export function useRosterAutosave({
       remindersPending ||
       settledPicks !== annotated ||
       settledListName !== listName ||
+      // Read at render on purpose: every write to it comes with a render, as a save settling, the adopted row's reload,
+      // or the save that calls `markSaved`, so it is never stale here.
+      // eslint-disable-next-line react/refs
       (editable && currentDraftKey !== lastApplied.current))
 
   return { draft, storedPrep, save, saving, applied, markSaved }

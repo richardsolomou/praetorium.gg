@@ -8,6 +8,7 @@ import { requireCatalogue } from '../requireCatalogue'
 import { currentUserId, forSignedIn, requireUserId } from '../playerSession'
 import { calculateRosterPrice } from '../../shared/pricing'
 import { cachedRosterAssessmentsFor, cachedRosterPrice, cachedRosterTotalsFor, cachedRosterVerdictsFor } from '../rosterPrices'
+import { type RosterPrice, rosterPricesFor } from '../storedRosterPrices'
 import { mutationRpc, rpc } from '../rpc'
 import { exportRosterFile, pricedDispositionNames } from '../../shared/rosterFiles'
 import { importRosterInput } from '../rosterImport'
@@ -96,26 +97,42 @@ export const homeRosters = createServerFn({ method: 'GET' }).handler(() =>
       const instance = app()
       const { count, summaries, priceable } = await instance.service.rosterService.homeRosters(id)
       if (!priceable.length) return { count, rosters: [] }
-      const [totals, verdicts, factionIndex] = await Promise.all([
-        cachedRosterTotalsFor(priceable),
-        cachedRosterVerdictsFor(priceable),
+      const [prices, factionIndex] = await Promise.all([
+        rosterPricesFor(
+          priceable.map((roster) => ({ ...roster, userId: id })),
+          id,
+        ),
         instance.factionIndexFor(),
       ])
+      const totals = await shownTotals(priceable, prices)
       const factions = byId(factionIndex?.factions ?? [])
       const rosters = priceable.map((roster, index) => {
         const faction = factions.get(roster.catalogueId)
         return {
           roster: summaries[index]!,
           faction: faction && rosterFaction(faction),
-          points: totals[index]?.points ?? null,
-          label: totals[index]?.label ?? '',
-          problem: verdicts[index]!.problem,
+          ...totals[index]!,
+          problem: prices[index]!.problem,
         }
       })
       return { count, rosters }
     }),
   ),
 )
+
+/**
+ * Each list's total and label, by position: its price's total, or the catalogue's where pricing could not judge it, and
+ * its name, or for an unnamed one saved before names were required, the label its units give it.
+ */
+async function shownTotals(rosters: readonly Parameters<typeof cachedRosterTotalsFor>[0][number][], prices: readonly RosterPrice[]) {
+  const needing = rosters.filter((roster, index) => !roster.name || prices[index]!.points === null)
+  const totals = await cachedRosterTotalsFor(needing)
+  const needed = new Map(needing.map((roster, index) => [roster.id, totals[index]]))
+  return rosters.map((roster, index) => ({
+    points: prices[index]!.points ?? needed.get(roster.id)?.points ?? null,
+    label: roster.name || needed.get(roster.id)?.label || '',
+  }))
+}
 
 const WISHLIST_ARMIES = 3
 
@@ -180,13 +197,13 @@ export const playerRosters = createServerFn({ method: 'GET' })
   .handler(({ data }) =>
     rpc(async () => {
       const { summaries, priceable } = await app().service.rosterService.publicRosters(data.userId)
-      const values = await cachedRosterTotalsFor(priceable)
-      const totals = priceable.map((roster, index) => ({
-        id: roster.id,
-        points: values[index]?.points ?? null,
-        label: values[index]?.label ?? '',
-      }))
-      return { rosters: summaries, totals }
+      // Every list here is public, so its price is read as anybody's.
+      const prices = await rosterPricesFor(
+        priceable.map((roster) => ({ ...roster, userId: data.userId })),
+        null,
+      )
+      const shown = await shownTotals(priceable, prices)
+      return { rosters: summaries, totals: priceable.map((roster, index) => ({ id: roster.id, ...shown[index]! })) }
     }),
   )
 
@@ -202,20 +219,8 @@ export const rosterDiscoveryCounts = createServerFn({ method: 'GET' })
       const [viewerId, factionIndex] = await Promise.all([currentUserId(), instance.factionIndexFor()])
       const indexed = byId(factionIndex?.factions ?? [])
       if (view === 'played') {
-        const armies = await instance.service.battleFeedService.everyPlayedArmy(viewerId, await instance.battleFactionsFor())
-        return (
-          armies &&
-          discoveryCounts(
-            armies.map((army) => ({
-              ...army.copied,
-              limit: army.limit,
-              disposition: army.disposition,
-              result: army.outcome.result,
-              against: army.against,
-            })),
-            indexed,
-          )
-        )
+        const lists = await instance.service.battleFeedService.playedCountLists(viewerId, await instance.battleFactionsFor())
+        return lists && discoveryCounts(lists, indexed)
       }
       if (view === 'friends' && !viewerId) return {}
       const groups = await instance.service.rosterService.discoveryGroups(view, viewerId)
@@ -294,21 +299,23 @@ export const savedRosterPage = createServerFn({ method: 'GET' })
         const instance = app()
         const saved = await instance.service.rosterService.savedRostersByIds(userId, data.ids)
         if (!saved.length) return []
-        const [assessments, history, differences] = await Promise.all([
-          cachedRosterAssessmentsFor(saved),
-          instance.catalogueHistoryFor(),
-          variantDifferences(userId, saved),
-        ])
-        const needingTotals = saved.filter((roster, index) => !roster.name || assessments[index]!.points === null)
-        const fallbackTotals = await cachedRosterTotalsFor(needingTotals)
-        const totalsById = new Map(needingTotals.map((roster, index) => [roster.id, fallbackTotals[index]]))
+        const [history, differences] = await Promise.all([instance.catalogueHistoryFor(), variantDifferences(userId, saved)])
         const sets = historySince(history ?? [], Math.min(...saved.map((roster) => roster.updatedAt)), CHANGE_SETS_READ)
-        return saved.map((roster, index) => ({
-          ...rosterStatus(roster, assessments[index]!.verdict, sets),
-          points: assessments[index]!.points ?? totalsById.get(roster.id)?.points ?? null,
-          label: roster.name || totalsById.get(roster.id)?.label || '',
-          differences: differences.get(roster.id) ?? null,
-        }))
+        // A stored price holds no list's contents, so a list a recorded data update may have reached is priced to say.
+        const prices = await rosterPricesFor(
+          saved.map((roster) => ({ ...roster, userId })),
+          userId,
+          (roster, stored) => !stored || rosterChangeWithoutPricing(roster, sets) !== 'unchanged',
+        )
+        const totals = await shownTotals(saved, prices)
+        return saved.map((roster, index) => {
+          const { problem, assessment } = prices[index]!
+          return {
+            ...(assessment ? rosterStatus(roster, assessment.verdict, sets) : { id: roster.id, problem, changes: 0 }),
+            ...totals[index]!,
+            differences: differences.get(roster.id) ?? null,
+          }
+        })
       }),
     ),
   )

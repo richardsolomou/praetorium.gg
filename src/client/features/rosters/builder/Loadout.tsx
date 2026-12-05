@@ -50,6 +50,8 @@ import { isVsOnlyEntry } from '../../../../shared/vsDataPoints'
 
 type Props = {
   catalogueId: string
+  /** The list's own book, where `catalogueId` is the pick's, as an allied pick's is. */
+  listCatalogueId?: string
   unit: LoadoutUnit | null
   loading?: boolean
   detachmentIds: readonly string[]
@@ -96,6 +98,7 @@ type Props = {
  */
 export function Loadout({
   catalogueId,
+  listCatalogueId,
   unit,
   loading = false,
   detachmentIds,
@@ -133,7 +136,16 @@ export function Loadout({
   const forSameUnit = (previousQuery?: { queryKey: readonly unknown[] }) => previousQuery?.queryKey[2] === unit?.entryId
   // A unit only VS Data defines has no catalogue datasheet to load.
   const vsOnly = Boolean(unit && isVsOnlyEntry(unit.entryId))
-  const request = loadoutDatasheetsQuery(catalogueId, unit?.entryId ?? '', detachments, settledPicks, pickIndex, persistedRoster, fielded)
+  const request = loadoutDatasheetsQuery(
+    catalogueId,
+    unit?.entryId ?? '',
+    detachments,
+    settledPicks,
+    pickIndex,
+    persistedRoster,
+    fielded,
+    listCatalogueId,
+  )
   const {
     data: sheets,
     dataUpdatedAt,
@@ -161,7 +173,9 @@ export function Loadout({
   }, [dataUpdatedAt, editable, picks.length, posthog, sheets])
   const { sheet: battleSheet, ...battle } = useBattleChoices({
     scope: battleChoices,
-    catalogueId,
+    // The simulator reads a unit's choices from its list's Detachments and rules, so it asks with the list's book, as an
+    // allied unit's sheet is read with its own (`catalogueId`).
+    catalogueId: listCatalogueId ?? catalogueId,
     entryId: unit?.entryId,
     detachmentIds: detachments,
     picks: settledPicks,

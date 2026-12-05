@@ -412,6 +412,11 @@ export const vsDataSummariesSchema = z.object({
   /** The official app's data build the release was converted from, which its exports print as "Data Version: v981". */
   dataBuild: z.number().int().optional(),
   entries: z.record(z.string(), z.array(z.string())),
+  /**
+   * The record a retired record's key, id or alias reads as, where VS Data names exactly one successor, for summary
+   * lookups alone; never an entry, so effects, card joins and the offline bundle don't take it.
+   */
+  redirects: z.record(z.string(), z.string()).optional(),
   attributions: z.array(vsDataAttributionSchema).default([]),
   stratagems: z.array(vsDataStratagemSchema).default([]),
   missionPacks: z.array(vsDataMissionPackSchema).default([]),

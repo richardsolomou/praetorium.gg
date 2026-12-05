@@ -7,7 +7,7 @@ import { ModelCard } from './ModelCard'
 import { EitherChoice, WargearRow } from './LoadoutControls'
 import { WeaponSummary } from '../../../components/DatasheetProfiles'
 import type { Datasheet } from '../../../../contracts/catalogue'
-import { loadoutDatasheetsQuery } from '../../../queries'
+import { combatantDatasheetQuery, loadoutDatasheetsQuery } from '../../../queries'
 import type { LoadoutUnit } from './loadoutModel'
 import type { loadoutDatasheets } from '../../../../server/functions'
 import { datasheetFixture } from '../../../../core/datasheet.fixtures'
@@ -369,4 +369,57 @@ it('counts a carried weapon once when it has alternate profiles', () => {
     }),
   )
   expect(markup).toContain('<span class="readout text-faint">2</span>')
+})
+
+it("reads an allied unit's battle choices with its list's book, as the simulator reads the list", () => {
+  // An ally is read with its own book, and the list's names the Detachments and rules its choices come from.
+  const queryClient = new QueryClient()
+  const unit: LoadoutUnit = {
+    entryId: 'ally',
+    name: 'Ally',
+    points: 60,
+    size: { min: 1, max: 1, models: 1, resizable: false },
+    toggles: [],
+    models: [],
+    choices: [],
+  }
+  const picks = [{ entryId: 'ally', catalogueId: 'ally-book' }]
+  const sheet = datasheetFixture({ id: 'ally', slug: 'ally', name: 'Ally', points: 60, profiles: [] })
+  const sheets: NonNullable<Awaited<ReturnType<typeof loadoutDatasheets>>> = {
+    selected: { ...sheet, detachments: [], attribution: null },
+    available: { ...sheet, detachments: [], attribution: null },
+    carriers: [],
+    datacardJoin: 'missing',
+  }
+  queryClient.setQueryData(loadoutDatasheetsQuery('ally-book', 'ally', [], picks, 0, undefined, false, 'list-book').queryKey, sheets)
+  const stances = {
+    id: 'army:stances',
+    name: 'Battle Stances',
+    source: 'Army rule',
+    scope: 'unit',
+    description:
+      'At the start of the battle round, you can select one of the Battle Stances below. Until the end of the battle round, that Battle Stance is active for your army, and all units from your army that have the Battle Stances ability gain the relevant abilities shown below.\n\n### HOLD STANCE\n\n■ Ranged weapons equipped by models in this unit have the **[HEAVY]** ability.\n\n### ADVANCE STANCE\n\n■ Ranged weapons equipped by models in this unit have the **[ASSAULT]** ability.',
+  }
+  queryClient.setQueryData(combatantDatasheetQuery('list-book', 'ally', [], picks, 0).queryKey, {
+    rules: [stances],
+    battleChoiceAllowances: [],
+  } as never)
+  const markup = renderToStaticMarkup(
+    createElement(
+      QueryClientProvider,
+      { client: queryClient },
+      createElement(Loadout, {
+        catalogueId: 'ally-book',
+        listCatalogueId: 'list-book',
+        battleChoices: 'roster:list',
+        unit,
+        detachmentIds: [],
+        picks,
+        pickIndex: 0,
+        onChoose: () => undefined,
+        onSpread: () => undefined,
+      }),
+    ),
+  )
+  expect([markup.includes('aria-label="In battle"'), markup.includes('Battle Stances')]).toEqual([true, true])
 })
