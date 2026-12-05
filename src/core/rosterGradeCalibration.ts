@@ -12,7 +12,7 @@
 import type { MetricKey, ReferenceTargetKey } from './rosterGrades'
 
 /** The dates of the events the tournament lists come from, and the day they were measured. */
-export const CALIBRATED = { since: '2026-10-02', until: '2026-12-04', drawn: '2026-12-04' } as const
+export const CALIBRATED = { since: '2026-10-02', until: '2026-12-04', drawn: '2026-12-05' } as const
 
 /** The battle sizes the tournament lists are drawn at; any other limit is compared with the nearest. */
 export type CalibratedSize = 600 | 1000 | 2000 | 3000
