@@ -54,7 +54,7 @@ describe.skipIf(!fs.existsSync(directory))('the calibration build without a data
 
     expect([
       run.status,
-      run.stdout.includes('Fielded 5 of 5 reference targets and 2 of 2 attackers'),
+      run.stdout.includes('Fielded 5 of 5 reference targets and 3 of 3 attackers'),
       run.stdout.includes('2 imported cleanly, 2 measured, 0 failed'),
       fs.existsSync(out) && fs.readFileSync(out, 'utf8').includes('2026-10-04'),
       // The published history reprices every army on the window's first day.
