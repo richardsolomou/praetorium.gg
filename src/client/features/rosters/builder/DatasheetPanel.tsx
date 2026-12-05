@@ -149,7 +149,7 @@ export function DatasheetPanel({
         detachmentRuleOwners={detachmentRuleOwners}
       />
       <ProfileRules profiles={sheet.profiles} rules={sheet.keywordRules} compact />
-      <TransportRule text={transport} catalogueId={catalogueId} entryId={sheet.id} />
+      <TransportRule text={transport} catalogueId={catalogueId} entryId={sheet.id} abilities={sheet.abilities} />
       {sheet.referenceRoute ? (
         <div className="border-t border-edge pt-3">
           <UnitKeywords className="min-w-0" sheet={sheet} />
@@ -366,7 +366,16 @@ export function AbilitySummary({
 }
 
 /** A transport's VS Data facts and its rule's summary, shown only where there is either, so neither leaves an empty section. */
-function TransportRule({ text, catalogueId, entryId }: { text: string | null; catalogueId: string; entryId: string }) {
+export function TransportRule({
+  text,
+  catalogueId,
+  entryId,
+}: {
+  text: string | null
+  catalogueId: string
+  entryId: string
+  abilities: readonly Pick<Datasheet['abilities'][number], 'name'>[]
+}) {
   const unit = useVsDataUnit(catalogueId, entryId)
   const facts = unit ? unitTransport(unit) : []
   // The rule's summary is VS Data's record of the unit's Transport ability, beside the capacity it types where it can.
