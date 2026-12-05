@@ -16,6 +16,8 @@ Tactical cards are drawn when a turn needs them, at random or by selecting exact
 
 When a card asks you to pick objectives, they're named from the deployment: each player's **home**, the **centre**, an **expansion** nearer one player's zone, and a **flank** as near to both. On six-objective layouts, the centre pair is named by the side each sits on. Left and right are as seen from the zone of the player choosing.
 
+For Vital Link, record the centre marker directly when the layout identifies one central objective. If it identifies several, tick each one where you placed a marker and held control at the end of your turn. If the layout does not identify its central objectives, enter their names from the table. On other mission actions, choose only the objectives or markers where you met the conditions shown above the choices.
+
 Once a round's last turn is scored, the screen shows each side's victory points with primary, secondary, battle ready and CP, what the round added, and the score of every round so far. Press anywhere to continue. When the battle ends, the same screen shows the result. Each device shows a round once, and anyone watching sees it too.
 
 In a manual battle, each side has **−1**, **+1** and **+5** buttons for primary and secondary, and **−1** and **+1** for CP.
@@ -44,9 +46,9 @@ Open **Units** under a player's name to see their units. Remove models and wound
 
 ## Notes, timer and reminders
 
-**Battle note** records a rules call or house rule in the battle log, up to 500 characters. Anyone who can watch the battle can read notes.
+**Battle note** records a rules call or house rule in the battle log, up to 500 characters. Anyone who can watch the battle can read notes. The pencil beside **Battle events** opens it.
 
-**Battle options** holds **Pause timer** (shared by the whole table), **Action reminders** for your mission cards, and the ways the battle ends. The app reminds you of Shooting-phase mission actions as your Shooting phase begins.
+**Turn times** beside the log shows how long each side has taken, by round and by phase, and counts up while a phase is running. **Battle options**, beside **Battle details**, holds **Pause timer** (shared by the whole table), **Action reminders** for your mission cards on this device, and the ways the battle ends. The app reminds you of Shooting-phase mission actions as your Shooting phase begins.
 
 ## Chess clock
 

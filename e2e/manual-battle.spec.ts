@@ -64,8 +64,7 @@ test('a table keeps score by hand in a manually tracked battle', async ({ page }
   await expect(playerPanel(page, 1).locator('[data-stat="vp"]')).toHaveText('1')
 
   const note = 'Objective three contested by both sides'
-  await page.getByRole('button', { name: 'Battle options' }).click()
-  await page.getByRole('menuitem', { name: 'Write a note' }).click()
+  await page.getByRole('button', { name: 'Write a note' }).click()
   await page.getByLabel('Battle note').fill(note)
   await page.getByRole('button', { name: 'Add note' }).click()
   await expect(page.locator('[data-battle-report-scroll]')).toContainText(`notes: ${note}`)
@@ -85,7 +84,7 @@ test('a table keeps score by hand in a manually tracked battle', async ({ page }
   await expect(playerPanel(page, 0).locator('[data-stat="cp"]')).toHaveText('1')
   await page.getByRole('tab', { name: 'Opponent' }).click()
   await expect(playerPanel(page, 1).locator('[data-stat="vp"]')).toHaveText('1')
-  await page.getByRole('tab', { name: 'Battle' }).click()
+  await page.getByRole('tab', { name: 'Battle', exact: true }).click()
   await expect(page.locator('[data-battle-report-scroll]')).toContainText(`notes: ${note}`)
   await expect(page.locator('[data-battle-report-scroll]')).not.toContainText('gain 1 CP')
   await expectNoPageOverflow(page)
@@ -104,6 +103,13 @@ test('a table keeps score by hand in a manually tracked battle', async ({ page }
   await expect(playerPanel(page, 0).locator('[data-stat="vp"]')).toHaveText('5')
   await expect(playerPanel(page, 1).locator('[data-stat="vp"]')).toHaveText('6')
   await expect(playerPanel(page, 0).locator('[data-stat="cp"]')).toHaveText('1')
+
+  await page.getByRole('button', { name: 'Battle options' }).click()
+  await page.getByRole('menuitem', { name: 'End practice battle' }).click()
+  const finishPractice = page.getByRole('alertdialog', { name: 'End practice battle?' })
+  await expect(finishPractice.getByRole('button', { name: 'End practice battle' })).toBeVisible()
+  await finishPractice.getByRole('button', { name: 'Keep playing' }).click()
+  await expect(finishPractice).toBeHidden()
 
   // Manual turns are bare phase advances, which battle.manual.test.ts already plays to the end, so seed them.
   const log = await battleLog(page)
@@ -130,4 +136,30 @@ test('a table keeps score by hand in a manually tracked battle', async ({ page }
     await expect(card).toContainText('Manual tracking')
     await expect(card).toContainText(host)
   }
+})
+
+test('the note pencil reveals and refocuses a draft from Turn times', async ({ page }) => {
+  test.setTimeout(180_000)
+  await signUp(page, uniqueName('Note host'))
+  const roster = await seededRoster(page, { faction: 'Necrons', detachment: 'Awakened Dynasty', name: 'Note list' })
+  await createBattle(page, { practice: true, manual: true })
+  await attachRoster(page, roster, { side: 0 })
+  await attachRoster(page, roster, { side: 1 })
+  await recordFirstTurn(page)
+  await page.getByRole('button', { name: 'Start battle' }).click()
+
+  const times = page.getByRole('tab', { name: 'Turn times', exact: true })
+  const pencil = page.getByRole('button', { name: 'Write a note' })
+  const editor = page.getByLabel('Battle note')
+  await times.click()
+  await expect(page.getByRole('tabpanel', { name: 'Turn times' })).toBeVisible()
+  await pencil.click()
+  await expect(editor).toBeFocused()
+  await editor.fill('Objective three contested by both sides')
+
+  await times.click()
+  await expect(editor).toBeHidden()
+  await pencil.click()
+  await expect(editor).toBeFocused()
+  await expect(editor).toHaveValue('Objective three contested by both sides')
 })

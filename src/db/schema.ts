@@ -268,6 +268,40 @@ export const rosterPointsMarks = pgTable(
 )
 
 /**
+ * What the simulator reads of a fielded army whose fielding command holds no freeze (`frozenCombatIn`), written after the
+ * command is appended, off the player's click. A derived cache beside the log for the simulator's battle read alone
+ * (`fieldedCombat`): no fold reads it, it holds no score, phase, round or mission, and the command's own `frozenCombat`
+ * always wins over it. The append writes a `pending` row in its own transaction; the background freeze turns it
+ * `stored`, with its body, or `refused` for good. The database deletes a row with its battle or its command, whichever
+ * code deletes them, so no cached army outlives either.
+ */
+export const battleCombatFreezes = pgTable(
+  'battle_combat_freezes',
+  {
+    /** The fielding command's key, `[battleId, rosterSeq]`. */
+    key: text('key')
+      .primaryKey()
+      .references(() => commands.key, { onDelete: 'cascade' }),
+    battleId: text('battle_id')
+      .notNull()
+      .references(() => battles.id, { onDelete: 'cascade' }),
+    rosterSeq: integer('roster_seq').notNull(),
+    /** `pending` until the background freeze stores it or refuses it for good. */
+    status: text('status', { enum: ['pending', 'stored', 'refused'] }).notNull(),
+    /** The `FrozenCombat`, serialized, once `stored`. */
+    body: text('body'),
+    /** How often a worker put it off because the catalogue it serves isn't the one the list was fielded on. */
+    attempts: integer('attempts').notNull().default(0),
+    /** When a worker first put it off so; refused for good a day later (`deferCombatFreeze`). */
+    deferredSince: bigint('deferred_since', { mode: 'number' }),
+  },
+  (table) => [
+    index('battle_combat_freezes_battle_id_idx').on(table.battleId),
+    index('battle_combat_freezes_status_key_idx').on(table.status, table.key),
+  ],
+)
+
+/**
  * Each saved roster's points and legality as last priced (`src/server/storedRosterPrices.ts`), so a display reads them
  * rather than pricing the list. A row answers only while `updatedAt` is the roster's version and `revision` what its
  * rules version prices from now (`priceRevisionFor`); any other row counts as unpriced.

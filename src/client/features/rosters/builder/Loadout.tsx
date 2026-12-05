@@ -178,7 +178,9 @@ export function Loadout({
   }, [dataUpdatedAt, editable, picks.length, posthog, sheets])
   const { sheet: battleSheet, ...battle } = useBattleChoices({
     scope: battleChoices,
-    catalogueId,
+    // The simulator reads a unit's choices from its list's Detachments and rules, so it asks with the list's book, as an
+    // allied unit's sheet is read with its own (`catalogueId`).
+    catalogueId: listCatalogueId ?? catalogueId,
     entryId: unit?.entryId,
     detachmentIds: detachments,
     picks: settledPicks,

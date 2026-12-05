@@ -79,7 +79,7 @@ const RAIL_LINK_CLASS =
 function RailTooltip({ label, collapsed, children }: { label: string; collapsed: boolean; children: ReactElement }) {
   return (
     <Tooltip disabled={!collapsed}>
-      <TooltipTrigger render={children} />
+      <TooltipTrigger delay={0} render={children} />
       <TooltipContent side="right" sideOffset={8}>
         {label}
       </TooltipContent>

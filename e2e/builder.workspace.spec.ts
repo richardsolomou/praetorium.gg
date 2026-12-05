@@ -20,6 +20,7 @@ import {
   expectVerticalPanOnly,
   openBuilder,
   add,
+  attach,
   closePicker,
 } from './builder.harness'
 
@@ -462,6 +463,37 @@ test('the roster workspace preserves picker and read-only state', async ({ page 
   await expect(page.getByLabel('Add a unit')).toBeVisible()
   await expect(page.getByRole('button', { name: /Unit actions for Immortals/ })).toBeVisible()
   await expect(page.getByRole('button', { name: /More models in Immortals/ })).toBeVisible()
+})
+
+test('the compact roster offers card actions for every unit in an attachment', async ({ page }) => {
+  await openBuilder(page)
+  await addUnit(page, 'Immortals')
+  await addUnit(page, 'Overlord')
+  await waitForRosterSave(page, () => attach(page, 'Overlord', 'Immortals'))
+  await page.setViewportSize(PHONE)
+  await page.getByRole('button', { name: 'Roster actions' }).click()
+  const listLayout = page.getByRole('menuitemcheckbox', { name: 'Show as list' })
+  await expect(listLayout).toHaveAttribute('aria-checked', 'false')
+  await listLayout.click()
+  await page.reload()
+
+  const row = page.locator('[data-roster-row="Immortals"]')
+  await expect(row.getByRole('button', { name: /Overlord$/ })).toBeVisible()
+  await row.getByRole('button', { name: 'Unit actions for Immortals' }).click()
+  await expect(page.getByRole('menuitem', { name: 'Duplicate Immortals', exact: true })).toBeVisible()
+  await expect(page.getByRole('menuitem', { name: 'Save attached unit', exact: true })).toBeVisible()
+  await expect(page.getByRole('menuitem', { name: 'Detach Overlord from unit', exact: true })).toBeVisible()
+  await expect(page.getByRole('menuitem', { name: 'Something wrong with Overlord?', exact: true })).toBeVisible()
+  await page.keyboard.press('Escape')
+  await row.click({ button: 'right' })
+  await expect(page.getByRole('menuitem', { name: 'Duplicate Immortals', exact: true })).toBeVisible()
+  await expect(page.getByRole('menuitem', { name: 'Detach Overlord from unit', exact: true })).toBeVisible()
+  await page.keyboard.press('Escape')
+  await row.getByRole('button', { name: 'Unit actions for Immortals' }).click()
+  await waitForRosterSave(page, () => page.getByRole('menuitem', { name: 'Delete Overlord', exact: true }).click())
+  await page.reload()
+  await expect(row).toBeVisible()
+  await expect(page.locator('[data-roster-row]').getByRole('button', { name: /Overlord$/ })).toHaveCount(0)
 })
 
 test('adding or deleting a unit keeps the rest of the roster visible while pricing catches up', async ({ page }) => {

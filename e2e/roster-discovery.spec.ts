@@ -17,6 +17,7 @@ import { screenshot } from './screenshots'
 
 const UNIT = 'Immortals'
 const NOTE = 'Discovery note stays with the owner'
+const SPACE_MARINES_DISCOVER = '/rosters?view=discover&faction=mfm-1-6~e0af-67df-9d63-8fb7'
 
 async function addNotedUnit(page: Page) {
   await addUnit(page, UNIT)
@@ -165,6 +166,21 @@ test('the old discovery address keeps its filters in Discover', async ({ page })
     'necrons',
     'current',
   ])
+})
+
+test('Discover offers loadout filters across a large faction with Legends visible', async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem('praetorium:hidden-datasheet-sources', '[]'))
+  await page.goto(SPACE_MARINES_DISCOVER)
+  await page.locator('[data-filter="unit"]').getByRole('button', { name: 'Unit', exact: true }).click()
+  for (const unit of ['Intercessor Squad', 'Sternguard Veteran Squad', 'Centurion Assault Squad [Legends]']) {
+    await expect(page.getByRole('button', { name: `Set a loadout for ${unit}`, exact: true })).toBeVisible({ timeout: 60_000 })
+  }
+})
+
+test('Discover keeps a saved Legends unit filter visible with Legends hidden', async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem('praetorium:hidden-datasheet-sources', '["legends","crucible"]'))
+  await page.goto(`${SPACE_MARINES_DISCOVER}&unit=centurion-assault-squad-legends`)
+  await expect(page.locator('[data-filter="unit"]')).toContainText('Centurion Assault Squad [Legends]')
 })
 
 test('Trending keeps unranked rosters and loads more of them on scroll', async ({ browser }) => {

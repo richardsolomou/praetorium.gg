@@ -1,0 +1,42 @@
+import { expect, it, vi } from 'vitest'
+import { combatFreezeQueue, SWEEP_PAGE, sweepPendingFreezes } from './combatFreezeQueue'
+
+it('freezes one battle at a time, never queues the same one twice while it waits, and goes on past a failure', async () => {
+  const order: string[] = []
+  let release!: () => void
+  const freeze = vi.fn(async (battleId: string) => {
+    order.push(`start ${battleId}`)
+    if (battleId === 'first') await new Promise<void>((resolve) => (release = resolve))
+    if (battleId === 'failing') throw new Error('freeze failed')
+    order.push(`end ${battleId}`)
+  })
+  vi.spyOn(console, 'error').mockImplementation(() => {})
+  const queue = combatFreezeQueue(freeze)
+  queue('first')
+  queue('failing')
+  queue('second', 4)
+  queue('second', 4)
+  await vi.waitFor(() => expect(order).toEqual(['start first']))
+  release()
+  await vi.waitFor(() => expect(order).toEqual(['start first', 'end first', 'start failing', 'start second', 'end second']))
+  expect(freeze).toHaveBeenCalledTimes(3)
+})
+
+it('queues every pending freeze by its own key, a page at a time after the last key of the page before', async () => {
+  const rows = Array.from({ length: SWEEP_PAGE + 1 }, (_, index) => {
+    const battleId = `battle-${String(Math.floor(index / 2)).padStart(4, '0')}`
+    return { key: JSON.stringify([battleId, (index % 2) + 1]), battleId, rosterSeq: (index % 2) + 1 }
+  })
+  const pendingCombatFreezes = vi.fn(async ({ after, limit }: { after: string; limit: number }) =>
+    rows.filter((row) => row.key > after).slice(0, limit),
+  )
+  const freezeLater = vi.fn()
+  await sweepPendingFreezes({ pendingCombatFreezes }, freezeLater)
+  expect({
+    pages: pendingCombatFreezes.mock.calls.map(([page]) => page.after),
+    queued: freezeLater.mock.calls,
+  }).toEqual({
+    pages: ['', rows[SWEEP_PAGE - 1]!.key],
+    queued: rows.map((row) => [row.battleId, row.rosterSeq]),
+  })
+})

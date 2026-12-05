@@ -797,7 +797,7 @@ test('a mission opens while its terrain layouts load', async ({ page }) => {
   const { promise: started, resolve: terrainStarted } = Promise.withResolvers<void>()
   await page.route('**/_serverFn/**', async (route) => {
     const url = decodeURIComponent(route.request().url())
-    if (url.includes('"matchupIds"') && url.includes('"geometryVersion"')) {
+    if (url.includes('"matchupIds"')) {
       terrainStarted()
       await terrainHeld
     }

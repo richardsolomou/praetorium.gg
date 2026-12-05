@@ -19,7 +19,7 @@ import { RosterUnitSkeleton, RosterUnits } from './RosterPresentation'
 import type { RosterLayout } from './rosterArrangement'
 import { RosterReadiness } from './RosterReadiness'
 import { type CarrierCheck, cardCheck } from './carrierCheck'
-import { type AttachDirection, AttachedUnitActions, BuilderUnitCard, type useCardRelationships } from './RosterUnitCard'
+import { type AttachDirection, AttachedUnitActions, BuilderUnitCard, rosterUnitMenu, type useCardRelationships } from './RosterUnitCard'
 import { type KeyedPick, unitsByPick } from './rosterPicks'
 import type { useRosterPrice } from './useRosterPrice'
 import { MarkedRow, MarkedUnit, RemovedUnit } from './UnitMarks'
@@ -217,6 +217,21 @@ export const RosterUnitShelves = memo(function RosterUnitShelves({
   })
   const embarkOf = (index: number) => (frozen ? frozenEmbarks?.get(index) : relationships.get(picks[index]?.key ?? -1)?.embark)
   const markOf = (card: RosterCard) => (frozen ? undefined : marks?.byKey.get(picks[card.index]?.key ?? -1))
+  const menuFor = ({ index, unit }: RosterCard) => {
+    const pick = picks[index]
+    return {
+      editable: building && !frozen,
+      onRemove,
+      onDuplicate,
+      canDuplicate: !frozen && !pricePending && canAddCopy(unit.entryId, held[unit.entryId] ?? 0, unitLimits),
+      duplicateLimit: frozen ? null : unitLimitMessage(unit.entryId, held[unit.entryId] ?? 0, unitLimits, limitUnlocks),
+      onSaveLoadout: !frozen || pick ? onSaveLoadout : undefined,
+      onSaveAttachedUnit:
+        !frozen && onSaveAttachedUnit && joinedUnits(picks, pick?.key ?? -1, catalogueId).length ? onSaveAttachedUnit : undefined,
+      onDetachFromUnit: !frozen && relationships.get(pick?.key ?? -1)?.joined.some((row) => row.detach === index) ? onDetach : undefined,
+      onReport: !frozen || pick ? onReport : undefined,
+    }
+  }
   // An unavailable unit is drawn as its card, never selectable, and any unit still attached to it keeps its own row.
   const listRow = (members: RosterCard[]): ReactNode =>
     members[0]!.unavailable ? (
@@ -232,15 +247,19 @@ export const RosterUnitShelves = memo(function RosterUnitShelves({
       >
         <RosterListRow
           key={members[0]!.key}
-          members={members.map(({ index, name, models, warlord, unit, refused }) => ({
-            index,
-            name: nicknamedUnit(name, (frozen ? frozen.units[index] : picks[index])?.nickname),
-            models,
-            warlord,
-            specials: [...unit.enhancements, ...unit.upgrades],
-            check: checks[index]?.item,
-            refused,
-          }))}
+          members={members.map((card) => {
+            const { index, name, models, warlord, unit, refused } = card
+            return {
+              index,
+              name: nicknamedUnit(name, (frozen ? frozen.units[index] : picks[index])?.nickname),
+              models,
+              warlord,
+              specials: [...unit.enhancements, ...unit.upgrades],
+              check: checks[index]?.item,
+              refused,
+              actions: rosterUnitMenu(index, menuFor(card)),
+            }
+          })}
           points={members.reduce((total, member) => total + member.unit.points, 0)}
           ridesIn={embarkOf(members[0]!.index)?.ridesIn?.name}
           selected={selected}
@@ -280,9 +299,7 @@ export const RosterUnitShelves = memo(function RosterUnitShelves({
           selected={selected === index}
           onSelect={loadoutAvailable ? () => onSelect(index) : undefined}
           // A reader of a fielded list may still save its loadout or report the unit; both read the recorded picks.
-          onSaveLoadout={picks[index] && onSaveLoadout ? () => onSaveLoadout(index) : undefined}
-          onReport={picks[index] ? () => onReport(index) : undefined}
-          editable={false}
+          {...rosterUnitMenu(index, menuFor(card))}
         />
       )
     const cardRelationships = relationships.get(picks[index]?.key ?? -1)
@@ -313,19 +330,10 @@ export const RosterUnitShelves = memo(function RosterUnitShelves({
           selected={selected === index}
           alertCount={editable ? reminderCounts.get(index) : undefined}
           onSelect={onSelect}
-          onRemove={onRemove}
-          onDuplicate={onDuplicate}
-          canDuplicate={!pricePending && canAddCopy(unit.entryId, held[unit.entryId] ?? 0, unitLimits)}
-          duplicateLimit={unitLimitMessage(unit.entryId, held[unit.entryId] ?? 0, unitLimits, limitUnlocks)}
-          onSaveLoadout={onSaveLoadout}
-          onSaveAttachedUnit={
-            onSaveAttachedUnit && joinedUnits(picks, picks[index]?.key ?? -1, catalogueId).length ? onSaveAttachedUnit : undefined
-          }
+          {...menuFor(card)}
           onDetach={onDetach}
-          onReport={onReport}
           onAttach={onAttach}
           onEmbark={onEmbark}
-          editable={building}
         />
       </MarkedUnit>
     )

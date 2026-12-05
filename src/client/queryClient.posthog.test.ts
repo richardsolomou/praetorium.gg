@@ -20,7 +20,7 @@ vi.mock('../contracts/posthog', async (importOriginal) => {
   }
 })
 
-it('counts a read that keeps failing once PostHog accepts it, until it loads again', async () => {
+it('counts each read that keeps failing once PostHog accepts it, until it loads again', async () => {
   // happy-dom reports itself as automated, which PostHog drops as a bot.
   Object.defineProperty(navigator, 'webdriver', { configurable: true, get: () => false })
   // PostHog declines the first failure, as its rate limit does.
@@ -37,22 +37,30 @@ it('counts a read that keeps failing once PostHog accepts it, until it loads aga
     if (event.event === 'query_load_failed') sent.push(event)
   })
   const client = createQueryClient()
-  const read = (answer: () => Promise<string>) =>
-    client.query({ queryKey: ['notifications'], queryFn: answer, retry: false, staleTime: 0 }).catch(() => {})
-  const refused = () => Promise.reject(new HttpStatusError('Notifications unavailable', 502))
+  const read = (roster: string, answer: () => Promise<string>) =>
+    client.query({ queryKey: ['roster-access', roster], queryFn: answer, retry: false, staleTime: 0 }).catch(() => {})
+  const refused = () => Promise.reject(new HttpStatusError('Roster unavailable', 502))
 
-  await read(refused)
+  await read('first', refused)
   expect(sent).toHaveLength(0)
-  await read(refused)
-  await read(refused)
+  await read('first', refused)
   expect(sent).toHaveLength(1)
-  await read(() => Promise.resolve('loaded'))
-  await read(refused)
+  await read('first', refused)
+  expect(sent).toHaveLength(1)
+  // Another roster's read shares the event name but keeps its own streak.
+  await read('second', refused)
+  expect(sent).toHaveLength(2)
+  await read('first', () => Promise.resolve('loaded'))
+  await read('first', refused)
+  expect(sent).toHaveLength(3)
+  await read('second', refused)
+  expect(sent).toHaveLength(3)
   stopListening()
   client.clear()
 
   expect(sent.map(({ properties }) => [properties.query, properties.status])).toEqual([
-    ['notifications', 502],
-    ['notifications', 502],
+    ['roster-access', 502],
+    ['roster-access', 502],
+    ['roster-access', 502],
   ])
 })

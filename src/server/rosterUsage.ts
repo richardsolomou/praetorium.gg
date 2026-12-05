@@ -1,4 +1,4 @@
-import { fieldedPicks, type Roster } from '../core/battle'
+import { fieldedPicks, type Command, type Roster } from '../core/battle'
 import { catalogueEditionId } from '../core/catalogueEdition'
 import { frozenReminders, rosterSnapshot } from '../core/rosterSnapshot'
 import { rosterWithoutUnitNotes } from '../core/unitNotes'
@@ -10,10 +10,12 @@ import { requireCatalogue } from './requireCatalogue'
 import { unitBattleDetailsIn } from '../shared/unitBattleDetails'
 import { currentRosterIds } from '../core/retiredCatalogueIds'
 import type { LoadedCatalogue } from '../shared/catalogueIndex'
-import { FreezeRefused, frozenCombatIn } from '../shared/frozenCombat'
+import { BACKGROUND_FREEZE, FreezeRefused, frozenCombatIn, frozenCombatInTurns, type FrozenCombatant } from '../shared/frozenCombat'
+import type { FrozenCombat } from '../core/commands'
 import type { LoadedRules } from '../shared/rules'
 import { withVsDataSaves } from '../shared/vsDataSaves'
-import { servedVsDataUnits } from './servedVsData'
+import { servedVsDataUnits, vsDataUnitsOf } from './servedVsData'
+import type { VsDataSummaries } from './vsDataSummaries'
 import { calculateRosterPrice, savedRosterPriceInput } from '../shared/pricing'
 
 import { rosterProblems } from '../core/rosterLegality'
@@ -73,27 +75,93 @@ async function frozenRoster(saved: UsableRoster, settings: readonly AbilityRemin
  */
 export async function withFrozenCombat<T extends Roster>(snapshot: T, catalogue: LoadedCatalogue, rules: LoadedRules | null): Promise<T> {
   const { frozenCombat: _stale, ...list } = snapshot
-  const built = list.built
-  const picks = built && fieldedPicks(built)
-  if (!built || !picks?.length) return list as T
+  const frozenCombat = list.built && (await frozenCombatOf(list.built, catalogue, rules, 'fielding'))
+  return (frozenCombat ? { ...list, frozenCombat } : list) as T
+}
+
+/**
+ * What the simulator reads of a built list's units, frozen as fielding freezes it (`frozenCombatIn`, within its limits) or
+ * off the click (`frozenCombatInTurns`, without its unit cap, giving way to other work between steps), with the VS Data
+ * `summaries` the catalogue is served with; null for a list it can't freeze whole, which is logged.
+ */
+async function frozenCombatOf(
+  built: NonNullable<Roster['built']>,
+  catalogue: LoadedCatalogue,
+  rules: LoadedRules | null,
+  when: 'fielding' | 'background',
+  summaries?: VsDataSummaries | null,
+): Promise<FrozenCombat | null> {
+  const picks = fieldedPicks(built)
+  if (!picks?.length) return null
   try {
-    const units = await servedVsDataUnits(built.catalogueId)
+    const units = summaries === undefined ? await servedVsDataUnits(built.catalogueId) : vsDataUnitsOf(summaries, built.catalogueId)
     const roster = currentRosterIds({ catalogueId: built.catalogueId, detachmentIds: built.detachmentIds ?? [], picks })
-    const frozenCombat = frozenCombatIn(
-      catalogue,
-      rules,
-      { catalogueId: roster.catalogueId, detachmentIds: [...roster.detachmentIds], picks: roster.picks ?? [] },
-      (combatant) => withVsDataSaves(combatant, units),
-    )
-    return { ...list, frozenCombat } as T
+    const list = { catalogueId: roster.catalogueId, detachmentIds: [...roster.detachmentIds], picks: roster.picks ?? [] }
+    const decorate = (combatant: FrozenCombatant) => withVsDataSaves(combatant, units)
+    return when === 'fielding'
+      ? frozenCombatIn(catalogue, rules, list, decorate)
+      : await frozenCombatInTurns(catalogue, rules, list, decorate, BACKGROUND_FREEZE)
   } catch (error) {
     console.error({
       event: error instanceof FreezeRefused ? 'combat_freeze_refused' : 'combat_freeze_failed',
       catalogueId: built.catalogueId,
+      when,
       error,
     })
-    return list as T
+    return null
   }
+}
+
+/**
+ * Freezes, off the player's click, the armies a battle fielded without a freeze and marked `pending` in its freeze cache (the
+ * one at `rosterSeq`, or every one), into the cache the simulator's battle read joins (`storeCombatFreeze`). Each army
+ * freezes on its own (`freezeFieldedArmy`): one that fails is logged, stays pending for the sweep, and leaves the others.
+ */
+export async function freezeFieldedLater(battleId: string, rosterSeq?: number) {
+  const { repository } = app()
+  const pending = (await repository.pendingCombatFreezes({ battleId })).filter(
+    (row) => rosterSeq === undefined || row.rosterSeq === rosterSeq,
+  )
+  if (!pending.length) return
+  const [history] = await repository.battlesByIds([battleId])
+  const commands = new Map((history?.log ?? []).map(({ seq, command }) => [seq, command]))
+  for (const { rosterSeq: seq } of pending) {
+    try {
+      await freezeFieldedArmy(battleId, seq, commands.get(seq))
+    } catch (error) {
+      console.error({ event: 'combat_freeze_failed', when: 'background', error })
+    }
+  }
+}
+
+/**
+ * Freezes one army fielded without a freeze. It reads the catalogue, the rules and VS Data from one catalogue generation,
+ * and freezes only on the revision the list was fielded on, so it never freezes a later catalogue. A worker that serves
+ * another revision, as one replica can during a rolling deploy, or whose catalogue refreshed mid-freeze, puts the army off
+ * (`deferCombatFreeze`), which refuses it only once that has gone on for a day. A list that can't be frozen whole is
+ * refused for good at once, and keeps reading the catalogue, as before.
+ */
+async function freezeFieldedArmy(battleId: string, seq: number, command: Command | undefined) {
+  const { catalogueGeneration, catalogueFor, rulesFor, vsDataSummaries, repository } = app()
+  const built = command?.kind === 'attach-roster' && !command.roster.frozenCombat ? command.roster.built : undefined
+  if (!built) return repository.refuseCombatFreeze(battleId, seq)
+  const putOff = async (reason: string) => {
+    const outcome = await repository.deferCombatFreeze(battleId, seq, Date.now())
+    console.error({
+      event: outcome === 'refused' ? 'combat_freeze_refused' : 'combat_freeze_deferred',
+      catalogueId: built.catalogueId,
+      error: reason,
+    })
+  }
+  const catalogue = await catalogueFor(built.catalogueId)
+  if (catalogue?.index.revision !== built.revision) return putOff('the served catalogue is not the one the list was fielded on')
+  const [rules, summaries] = await Promise.all([rulesFor(built.catalogueId), vsDataSummaries()])
+  const frozen = await frozenCombatOf(built, catalogue, rules, 'background', summaries)
+  if (app().catalogueGeneration !== catalogueGeneration) return putOff('the catalogue refreshed mid-freeze')
+  if (!frozen) return repository.refuseCombatFreeze(battleId, seq)
+  const stored = await repository.storeCombatFreeze(battleId, seq, frozen)
+  if (stored !== 'stored')
+    console.error({ event: 'combat_freeze_refused', catalogueId: built.catalogueId, when: 'background', error: stored })
 }
 
 /** A fielded list with its freeze, loading the catalogue and rules its rules version reads: every battle a sealed list fields. */
