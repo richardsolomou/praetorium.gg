@@ -219,7 +219,7 @@ export function UnitCard({
           {tools}
           {unit.points === undefined ? null : <PointsChip points={unit.points} />}
           {hasActions ? (
-            <UnitActionMenu name={unit.name} className="-my-1">
+            <UnitActionMenu name={unit.name} className="[&>button]:-my-1">
               <UnitActions parts={DROPDOWN_PARTS} {...actions} />
             </UnitActionMenu>
           ) : null}
