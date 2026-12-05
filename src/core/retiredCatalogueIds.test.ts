@@ -70,6 +70,10 @@ describe('retired catalogue ids', () => {
     expect(currentEntryId(calgar.retired)).toBe(calgar.current)
   })
 
+  it('reads a unit saved by its VS Data ID before a datasheet stood for it as that datasheet', () => {
+    expect(currentEntryId('vs:space-marines.captain-on-bike-legends')).toBe('3497-256c-f286-a424')
+  })
+
   it('keeps an id that has no verified current equivalent', () => {
     expect(currentEntryId('retired-entry')).toBe('retired-entry')
   })
