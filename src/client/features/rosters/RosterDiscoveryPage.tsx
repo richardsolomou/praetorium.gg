@@ -12,7 +12,8 @@ import {
   type RulesVersionStatus,
 } from '../../../core/rosterDiscovery'
 import { facetText, parseFacet } from '../../../core/listFilter'
-import { byId, groupBy, uniqueBy } from '../../../core/collections'
+import { byId, chunks, groupBy, uniqueBy } from '../../../core/collections'
+import { ROSTER_PICKS_MAX } from '../../../core/roster'
 import { detachmentRefusal } from '../../components/rosterSetup'
 import { GAME_SIZES, battleSizeOptionLabel } from '../../../core/battle'
 import { DISCOVERY_COUNT_FACETS } from '../../../core/rosterDiscoveryScope'
@@ -212,25 +213,25 @@ export function RosterDiscoveryPage({ view, search: address }: { view: RosterAud
     (facets.detachment?.in ?? []).filter((id) =>
       chosenFactions.find((faction) => faction.id === catalogueId)?.detachments.some((detachment) => detachment.id === id),
     )
-  // Every unit each army offers, priced as one list: what each can be set to, and how a loadout names its wargear and
-  // Enhancements. An allied unit prices only within its own army, so it has no loadout to set.
-  const armies = useQueries({
-    queries: chosenFactions.map((faction) => {
-      const picks = availableUnits.filter((unit) => unit.catalogueId === faction.id && !unit.alliedFaction)
-      return {
-        ...priceQuery(
-          faction.id,
-          detachmentsOf(faction.id),
-          null,
-          2_000,
-          picks.map(({ id }) => ({ entryId: id })),
-        ),
-        enabled: picks.length > 0,
-      }
-    }),
+  // Price the visible units in roster-sized batches. This supplies loadout choices and names, not a playable roster.
+  const priceBatches = chosenFactions.flatMap((faction) => {
+    const picks = availableUnits.filter((unit) => unit.catalogueId === faction.id && !unit.alliedFaction)
+    return chunks(picks, ROSTER_PICKS_MAX).map((batch) => ({
+      faction: faction.id,
+      query: priceQuery(
+        faction.id,
+        detachmentsOf(faction.id),
+        null,
+        2_000,
+        batch.map(({ id }) => ({ entryId: id })),
+      ),
+    }))
   })
-  const settable = new Set(armies.flatMap(({ data }, index) => (data ? settableUnits(data.units, unique, chosenFactions[index]!.id) : [])))
-  const likeNames = loadoutNames(armies.flatMap(({ data }) => data?.units ?? []))
+  const priced = useQueries({ queries: priceBatches.map(({ query }) => query) })
+  const settable = new Set(
+    priced.flatMap(({ data }, index) => (data ? settableUnits(data.units, availableUnits, priceBatches[index]!.faction) : [])),
+  )
+  const likeNames = loadoutNames(priced.flatMap(({ data }) => data?.units ?? []))
   /** The Unit filter value whose loadout the dialog is setting. */
   const [refining, setRefining] = useState<string | null>(null)
   const own = new Set(chosenFactions.map((faction) => faction.displayName))

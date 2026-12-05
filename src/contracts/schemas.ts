@@ -43,6 +43,7 @@ import { historyList } from '../core/historyIds'
 import { ROSTER_SOURCES, ROSTER_VISIBILITIES } from '../core/savedRoster'
 import { ROSTER_BATCH_ACTIONS, ROSTER_BATCH_MAX, ROSTER_LIBRARY_BATCH_SIZE } from '../core/rosterLibrary'
 import { playedArmyFilterSchema, ROSTER_AUDIENCES, rosterDiscoveryCursorSchema, rosterDiscoveryFilterSchema } from '../core/rosterDiscovery'
+import { ROSTER_PICKS_MAX } from '../core/roster'
 import { ROSTER_SORTS } from '../core/rosterSort'
 import { tournamentListIdSchema } from '../core/tournamentDiscovery'
 import { isPlayerDefaults } from '../core/playerDefaults'
@@ -455,7 +456,7 @@ export const adminUsersSchema = z.object({
 const waivedRules = z.array(z.enum(FORMAT_RULE_IDS)).max(FORMAT_RULE_IDS.length).optional()
 const optionalRules = z.array(z.enum(OPTIONAL_RULE_IDS)).max(OPTIONAL_RULE_IDS.length).optional()
 
-export const picksSchema = z.array(rosterPickSchema).max(100)
+export const picksSchema = z.array(rosterPickSchema).max(ROSTER_PICKS_MAX)
 
 /** Set for a list a battle or sealed event froze, which is read on the rules version it was fielded under rather than today's. */
 export const fielded = z.boolean().optional()
@@ -523,7 +524,7 @@ export const combatLoadoutSchema = z
   .object({
     catalogueId: id,
     detachmentIds: z.array(detachmentIdSchema).max(DETACHMENTS_MAX).default([]),
-    picks: z.array(rosterPickSchema).min(1).max(100),
+    picks: picksSchema.min(1),
     pickIndex: z.number().int().min(0).max(99),
     walk: z.object({ seed: z.number().int().min(0).max(2_147_483_647), steps: z.number().int().min(1).max(16) }).optional(),
     fielded,
