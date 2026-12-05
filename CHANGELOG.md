@@ -1,5 +1,11 @@
 # praetorium
 
+## 0.298.0 (2026-12-05)
+
+### Minor Changes
+
+- fd03460: [rosters] Roster grades now measure durability over two turns of shooting and a charging melee unit, with each unit's healing and returned models between the turns, and credit a Reanimator's beam to the unit it helps most.
+
 ## 0.297.5 (2026-12-05)
 
 ### Patch Changes
