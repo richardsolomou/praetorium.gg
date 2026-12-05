@@ -151,11 +151,13 @@ export function remainingUnits<T extends Attached<UnitKey> & { destroyed: boolea
  * characters left by a destroyed bodyguard read as the one unit they joined rather than one more each.
  */
 export function battleUnitCounts<T extends Deployable<UnitKey> & { destroyed: boolean; deployed: boolean }>(units: readonly T[]) {
-  const remaining = attachedUnitList(remainingUnits(units))
+  const remaining = remainingUnits(units)
+  const standing = ({ host, joined }: AttachedUnit<T>) => [host, ...joined].some((unit) => !unit.destroyed)
   return {
     total: attachedUnitCount(units),
-    standing: remaining.length,
-    deployed: remaining.filter(({ host, joined }) => [host, ...joined].some((unit) => unit.deployed && !unit.destroyed)).length,
+    standing: attachedUnitCount(remaining),
+    // Grouped only through units on the battlefield, so one still in reserves never joins two deployed ones.
+    deployed: attachedUnitList(remaining.filter((unit) => unit.deployed)).filter(standing).length,
   }
 }
 
