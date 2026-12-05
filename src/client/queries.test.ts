@@ -88,7 +88,6 @@ describe('game reference queries', () => {
 
   it('fetches versioned terrain instead of reusing cached geometry without objectives or measurements', async () => {
     const client = new QueryClient()
-    const matchupIds = ['take-vs-purge']
     const legacy = { layouts: [{ geometry: { areas: [{ objectiveGroup: null }] } }], templates: [] }
     const current = { layouts: [], templates: [] }
     client.setQueryData(['terrain-references', ...matchupIds], legacy)
@@ -124,7 +123,7 @@ describe('game reference queries', () => {
     })
     client.setQueryData(query.queryKey, current)
     try {
-      expect(await client.fetchQuery({ ...query, staleTime: 0 })).toEqual(current)
+      expect(await client.query({ ...query, staleTime: 0 })).toEqual(current)
     } finally {
       vi.unstubAllGlobals()
       client.clear()
@@ -135,20 +134,21 @@ describe('game reference queries', () => {
     const client = new QueryClient()
     const query = terrainReferencesQuery(matchupIds)
     const current = terrain('current-layout')
-    const started = Promise.withResolvers<void>()
-    const response = Promise.withResolvers<ReturnType<typeof terrain>>()
-    const request = vi.spyOn(functions, 'terrainReferences').mockImplementation(() => {
-      started.resolve()
-      return response.promise
+    let respond!: (answer: ReturnType<typeof terrain>) => void
+    let disconnect!: (error: Error) => void
+    const response = new Promise<ReturnType<typeof terrain>>((resolve, reject) => {
+      respond = resolve
+      disconnect = reject
     })
+    const request = vi.spyOn(functions, 'terrainReferences').mockReturnValue(response)
     vi.stubGlobal('navigator', { onLine: true })
     vi.stubGlobal('window', {})
     try {
       const read = client.query(query)
-      await started.promise
+      await vi.waitFor(() => expect(request).toHaveBeenCalled())
       window.PraetoriumReferenceCache = savedDownload([{ key: query.queryKey, data: current }])
-      if (outcome === 'responds') response.resolve(terrain('previous-layout'))
-      else response.reject(new Error('Connection lost'))
+      if (outcome === 'responds') respond(terrain('previous-layout'))
+      else disconnect(new Error('Connection lost'))
       expect(await read).toEqual(current)
       expect(client.getQueryData(query.queryKey)).toEqual(current)
     } finally {
