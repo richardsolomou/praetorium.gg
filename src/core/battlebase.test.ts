@@ -296,6 +296,7 @@ describe('BattleBase text import', () => {
     it.each([
       ['a heading the player marked under a unit', (list: string) => list.replace('\nCHARACTERS', '\n* Reserves\nCHARACTERS')],
       ['a marked attached-unit heading', (list: string) => list.replace('Attached Unit 2', '* Attached Unit 2')],
+      ['a marked heading over another', (list: string) => list.replace('Attached Unit 2', '* Reserves\n* Attached Unit 2')],
     ])('reads %s as a heading, not a bullet', (_, marked) => {
       const list = pasted.replace('* Warlord\n', '')
       const parsed = fromBattleBaseText(marked(list))
