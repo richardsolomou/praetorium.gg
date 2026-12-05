@@ -87,7 +87,21 @@ describe('game reference queries', () => {
   it('can open previously downloaded terrain while offline', async () => {
     const client = new QueryClient({ defaultOptions: { queries: { networkMode: 'always' } } })
     const matchupIds = ['take-vs-purge']
-    const terrain = { layouts: [{ id: 'existing-layout', geometry: { board: { width: 60, height: 44 }, areas: [] } }], templates: [] }
+    const terrain = {
+      layouts: [
+        {
+          id: 'existing-layout',
+          name: 'Existing layout',
+          description: null,
+          matchupId: 'take-vs-purge',
+          variant: 1,
+          deploymentId: 'deployment',
+          pieces: [],
+          geometry: { board: { width: 60, height: 44 }, areas: [] },
+        },
+      ],
+      templates: [],
+    }
     vi.stubGlobal('navigator', { onLine: false })
     vi.stubGlobal('window', { PraetoriumOffline: savedDownload([{ key: ['terrain-references', 8, ...matchupIds], data: terrain }]) })
     try {

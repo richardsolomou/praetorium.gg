@@ -24,7 +24,12 @@ const choice = {
   units: [],
 } satisfies MissionChoiceView
 
-it.each([1, 2])('records the chosen central marker on a layout with %i central objectives', async (centreCount) => {
+it.each([
+  { centreCount: 1, answer: 'centre' },
+  { centreCount: 2, answer: 'centre' },
+  { centreCount: 2, answer: 'none' },
+  { centreCount: 2, answer: 'manual after refresh' },
+])('records $answer on a layout with $centreCount central objectives', async ({ centreCount, answer }) => {
   const view = battleView({ token: 'test' }, NAMES, reduceBattle([ALICE, BOB], log(...started())), ALICE)
   view.settings.terrainLayoutId = 'layout'
   view.deploymentId = 'deployment'
@@ -84,7 +89,7 @@ it.each([1, 2])('records the chosen central marker on a layout with %i central o
             { x: 30, y: 22 },
           ][index]!,
           group: null,
-          central: index < centreCount,
+          ...(answer === 'manual after refresh' ? {} : { central: index < centreCount }),
         },
         group: null,
         measurements: [],
@@ -94,7 +99,8 @@ it.each([1, 2])('records the chosen central marker on a layout with %i central o
   }
   const client = new QueryClient()
   client.setQueryData(deploymentsQuery().queryKey, [deployment])
-  client.setQueryData(terrainReferencesQuery(battleMatchupIds(view)).queryKey, { layouts: [layout], templates: [] })
+  const terrainKey = terrainReferencesQuery(battleMatchupIds(view)).queryKey
+  client.setQueryData(terrainKey, { layouts: [layout], templates: [] })
   const container = document.createElement('div')
   document.body.append(container)
   const root = createRoot(container)
@@ -109,21 +115,31 @@ it.each([1, 2])('records the chosen central marker on a layout with %i central o
     })
     const dialog = document.querySelector('[role="dialog"]')!
     const checkboxes = dialog.querySelectorAll<HTMLInputElement>('input[type="checkbox"]')
-    const action = centreCount === 1 ? 'Record centre marker' : 'Record choice'
-    expect(checkboxes).toHaveLength(centreCount === 1 ? 0 : 2)
-    if (centreCount === 2) {
+    const action = answer === 'none' ? 'Record no action' : centreCount === 1 ? 'Record centre marker' : 'Record choice'
+    const button = (label: string) => [...dialog.querySelectorAll<HTMLButtonElement>('button')].find((item) => item.textContent === label)!
+    if (answer === 'manual after refresh') {
+      const input = dialog.querySelector<HTMLInputElement>('input[aria-label="Central objective name at the table"]')!
+      await act(async () => {
+        Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(input, 'Table centre')
+        input.dispatchEvent(new Event('input', { bubbles: true }))
+      })
+      await act(async () => button('Add').click())
+      await act(async () => {
+        const geometry = layout.geometry!
+        const areas = geometry.areas.map((area, index) => ({ ...area, objective: { ...area.objective!, central: index < centreCount } }))
+        client.setQueryData(terrainKey, { layouts: [{ ...layout, geometry: { ...geometry, areas } }], templates: [] })
+      })
+    } else {
+      expect(checkboxes).toHaveLength(centreCount === 1 ? 0 : 2)
+    }
+    if (answer === 'centre' && centreCount === 2) {
       expect([...checkboxes].map((checkbox) => checkbox.closest('label')?.textContent)).toEqual([
         "Centre, Alice's side",
         "Centre, Bob's side",
       ])
-      const noAction = [...dialog.querySelectorAll<HTMLButtonElement>('button')].find((button) => button.textContent === 'Record no action')
-      expect(noAction?.disabled).toBe(false)
-      await act(async () => noAction!.click())
-      expect(send).toHaveBeenCalledWith(expect.objectContaining({ selection: { kind: 'maintain-control', targets: [], confirmed: false } }))
-      send.mockClear()
       await act(async () => checkboxes[0]!.click())
     }
-    const record = [...dialog.querySelectorAll<HTMLButtonElement>('button')].find((button) => button.textContent === action)!
+    const record = button(action)
     expect(record.disabled).toBe(false)
     await act(async () => record.click())
     expect(send).toHaveBeenCalledExactlyOnceWith({
@@ -133,8 +149,13 @@ it.each([1, 2])('records the chosen central marker on a layout with %i central o
       occurrence: 1,
       selection: {
         kind: 'maintain-control',
-        targets: [{ key: 'area-0', name: centreCount === 1 ? 'Centre' : "Centre, Alice's side" }],
-        confirmed: true,
+        targets:
+          answer === 'none'
+            ? []
+            : answer === 'manual after refresh'
+              ? [{ key: 'manual-table centre', name: 'Table centre' }]
+              : [{ key: 'area-0', name: centreCount === 1 ? 'Centre' : "Centre, Alice's side" }],
+        confirmed: answer !== 'none',
       },
     })
   } finally {

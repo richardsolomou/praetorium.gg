@@ -140,12 +140,14 @@ export async function referenceRead<T>(
   revalidate?: (fresh: Promise<T>) => void,
   previousKey?: readonly unknown[],
 ): Promise<T> {
-  if (typeof window !== 'undefined' && !navigator.onLine && current !== undefined) return current
+  if (typeof window !== 'undefined' && !navigator.onLine && current !== undefined && !previousKey) return current
   const saved = referenceData()
   if (!saved) return online()
   const exact = await loadSavedQuery<T>(saved, key)
-  if (exact !== undefined && currentReference()) return exact
   const found = exact === undefined && previousKey ? await loadSavedQuery<T>(saved, previousKey) : exact
+  // A refresh may replace the download while an older part is still decoding.
+  if (previousKey && referenceData() !== saved) return referenceRead(key, online, undefined, revalidate, previousKey)
+  if (exact !== undefined && currentReference()) return exact
   if (navigator.onLine && !offlineData()) {
     if (found !== undefined && current === undefined && revalidate) {
       revalidate(online())
@@ -158,6 +160,7 @@ export async function referenceRead<T>(
     })
   }
   if (found === undefined && navigator.onLine) return online()
+  if (found === undefined && current !== undefined) return current
   if (found === undefined) throw new Error('This reference is unavailable in the saved download. Connect and refresh the reference.')
   return found
 }

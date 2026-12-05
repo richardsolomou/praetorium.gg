@@ -1,4 +1,4 @@
-import { PREVIOUS_TERRAIN_GEOMETRY_VERSION, TERRAIN_GEOMETRY_VERSION, terrainReferenceKey } from '../../contracts/terrainReference'
+import { PREVIOUS_TERRAIN_GEOMETRY_VERSION, terrainReferenceKey } from '../../contracts/terrainReference'
 import { RULE_OUTLINE } from '../../contracts/rules'
 import { withTimeout } from '../abortSignals'
 export { terrainMatchupIds } from '../../contracts/terrainReference'
@@ -107,7 +107,8 @@ export const terrainReferencesQuery = (matchupIds: readonly string[]) =>
   queryOptions({
     ...referenceQuery(
       terrainReferenceKey(matchupIds),
-      () => terrainReferences({ data: { matchupIds: [...matchupIds], geometryVersion: TERRAIN_GEOMETRY_VERSION } }),
+      // The version belongs to the cached geometry; older servers can still answer the same request.
+      () => terrainReferences({ data: { matchupIds: [...matchupIds] } }),
       terrainReferenceKey(matchupIds, PREVIOUS_TERRAIN_GEOMETRY_VERSION),
     ),
     enabled: Boolean(matchupIds.length),

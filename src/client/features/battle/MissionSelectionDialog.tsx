@@ -107,12 +107,14 @@ export function MissionSelectionDialog({
     ),
   )
   const marked = new Set(choice.marked?.map((candidate) => candidate.key))
+  const maintainControl = choice.kind === 'maintain-control'
+  // A download can add centre classifications while the player is naming centres by hand.
+  const manualCentreDraft = maintainControl && (manualName.trim() !== '' || manualObjectives.length > 0)
   const centralObjectives =
-    markers.length && markers.every((marker) => marker.central !== undefined)
+    !manualCentreDraft && markers.length && markers.every((marker) => marker.central !== undefined)
       ? objectives.filter((_, index) => markers[index]!.central === true)
       : null
   const placementCopy = isMarkerPlacement(choice.kind) ? MARKER_PLACEMENT_COPY[choice.kind] : null
-  const maintainControl = choice.kind === 'maintain-control'
   const singleCentre = maintainControl && centralObjectives?.length === 1 ? centralObjectives[0] : undefined
   const placementPlaces = [
     ...(maintainControl ? (centralObjectives ?? manualObjectives) : [...(placementCopy?.terrain ? [] : objectives), ...manualObjectives]),
