@@ -217,8 +217,6 @@ export type AttachedShare = {
   targets: { target: string; with: number; without: number }[]
   /** The share of the unit's wounds two turns take with the attached unit and without it, where both were measured: lower survives better. */
   sustained?: { lostWith: number; lostWithout: number }
-  /** Deprecated: `sustained` under the name clients read before it, with the same value. */
-  volley?: { lostWith: number; lostWithout: number }
 }
 export type GradedUnitJobs = {
   name: string
@@ -811,23 +809,18 @@ const share = (value: number) => Math.round(value * 100) / 100
 function attachedShares(unit: GradedUnit, limit: number): AttachedShare[] {
   // Each unit is measured left out without nearby auras, so the share with it leaves them out too.
   const lostWith = unit.supportedBy?.[0]?.sustainedLoss ?? unit.sustainedLoss
-  return (unit.without ?? []).map(({ name, removes, sustainedLoss }) => {
-    const shares =
-      lostWith !== null && sustainedLoss !== null && sustainedLoss !== undefined
-        ? { lostWith: share(lostWith), lostWithout: share(sustainedLoss) }
-        : null
-    return {
-      name,
-      // `volley` repeats `sustained` for clients that read the older name, so the field they read stays.
-      ...(shares ? { sustained: shares, volley: shares } : {}),
-      targets: gradedTargets(limit).flatMap((target) => {
-        const together = unit.removes[target.key]
-        const alone = removes[target.key]
-        if (together === null || together === undefined || alone === null || alone === undefined) return []
-        return share(together) === share(alone) ? [] : [{ target: target.target, with: share(together), without: share(alone) }]
-      }),
-    }
-  })
+  return (unit.without ?? []).map(({ name, removes, sustainedLoss }) => ({
+    name,
+    ...(lostWith !== null && sustainedLoss !== null && sustainedLoss !== undefined
+      ? { sustained: { lostWith: share(lostWith), lostWithout: share(sustainedLoss) } }
+      : {}),
+    targets: gradedTargets(limit).flatMap((target) => {
+      const together = unit.removes[target.key]
+      const alone = removes[target.key]
+      if (together === null || together === undefined || alone === null || alone === undefined) return []
+      return share(together) === share(alone) ? [] : [{ target: target.target, with: share(together), without: share(alone) }]
+    }),
+  }))
 }
 
 /** The reference attackers as the durability row names them, saying which charges. */
