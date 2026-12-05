@@ -62,7 +62,8 @@ import { type VsDataSummaries, vsDataSummariesSteps } from './vsDataSummaries'
 import { textLocationsIn } from './publishedTextFiles'
 import type { ScannableTextLocations } from './referenceCorpus'
 import { catalogueEditionId } from '../core/catalogueEdition'
-import { freezeFieldedRoster, unheldRulesVersion } from './rosterUsage'
+import { freezeFieldedLater, freezeFieldedRoster, unheldRulesVersion } from './rosterUsage'
+import { combatFreezeQueue, sweepPendingFreezes } from './combatFreezeQueue'
 import { reportRuntimeMetrics } from './runtimeMetrics'
 import type { BattleFaction } from '../shared/battleSummary'
 import { type Steps, stepThrough, stepwise } from '../shared/steps'
@@ -115,6 +116,8 @@ export type App = {
   rulesVersionLoaded: (catalogueId: string) => boolean
   /** What a list on `catalogueId` prices from, as a revision read without loading its rules version (`pricesRevision`). */
   pricesRevision: (catalogueId: string) => string | null
+  /** What every rules version of the snapshot prices from, as one revision (`everyPricesRevision`). */
+  everyPricesRevision: () => string | null
   /** One catalogue directory's reads, for work that must not mix two when a live refresh swaps them mid-way. */
   catalogueSnapshot: () => CatalogueSnapshot
   searchIndexFor: () => Promise<ReturnType<typeof compiledGlobalSearchIndex> | null>
@@ -407,6 +410,7 @@ function catalogueReads(getInstance: () => App, loaded: ReturnType<typeof catalo
     loadsOnDemand: (catalogueId: string) => editions.loadsOnDemand(catalogueId),
     rulesVersionLoaded: (catalogueId: string) => editions.isLoaded(catalogueId),
     pricesRevision: (catalogueId: string) => editions.pricesRevision(catalogueId),
+    everyPricesRevision: () => editions.everyPricesRevision(),
     catalogueSnapshot: (): CatalogueSnapshot => ({ catalogue: loaded.catalogue, rules: loaded.rules, forRequest: editions.forRequest }),
     factionIconFor: async (id: string) => getInstance().rules()?.factionIcons.get(id) ?? null,
     searchIndexFor: async () => loaded.searchIndex(),
@@ -457,6 +461,8 @@ export function app(): App {
     })
     const accounts = new AccountRepository(database)
     const repository = new ProductRepository(accounts, operator)
+    // Armies fielded without a freeze freeze one battle at a time, off the player's click.
+    const freezeLater = combatFreezeQueue(freezeFieldedLater)
     const githubSponsors = githubSponsorRefresh(process.env.GITHUB_SPONSORS_TOKEN?.trim() || undefined, (sponsors) =>
       accounts.replaceGithubSponsors(sponsors),
     )
@@ -544,6 +550,7 @@ export function app(): App {
         },
         unheldRulesVersion,
         freezeFieldedRoster,
+        freezeLater,
       ),
       auth,
       email,
@@ -553,6 +560,7 @@ export function app(): App {
         useCatalogueLoaders(instance, next)
         catalogueDataDirectory = next
         startup.warm()
+        repriceRosters()
       },
       collectionPhotos,
       photoScreening: screening,
@@ -574,6 +582,31 @@ export function app(): App {
     const swap = () => {
       useCatalogueLoaders(instance, catalogueDataDirectory)
       startup.warm()
+      repriceRosters()
+    }
+    // A stored price answers only under the revision it was priced at, so each start and catalogue swap prices the lists
+    // left without one, one run at a time; a swap during a run starts the next once it stops. A browser-test stack skips
+    // it, since pricing every faction starves the browsers sharing its runner.
+    let repricing = false
+    let repriceAgain = false
+    function repriceRosters() {
+      if (process.env.LOCAL_TEST_MODE === 'true') return
+      if (repricing) {
+        repriceAgain = true
+        return
+      }
+      repricing = true
+      void startup
+        .ready()
+        .then(() => import('./storedRosterPrices'))
+        .then(({ refillRosterPrices }) => refillRosterPrices())
+        .catch((error: unknown) => reportServerFailure({ event: 'roster_prices_refill_failed', error }, 'warn'))
+        .finally(() => {
+          repricing = false
+          if (!repriceAgain) return
+          repriceAgain = false
+          repriceRosters()
+        })
     }
     sync.begin(catalogueDataDirectory, swap, instance.catalogue)
     const catalogueRefresh = setInterval(() => sync.begin(catalogueDataDirectory, swap, instance.catalogue), 60 * 60 * 1000)
@@ -620,6 +653,15 @@ export function app(): App {
         .remindLeagueDeadlines()
         .catch((error: unknown) => reportServerFailure({ event: 'league_deadline_reminders_failed', error }))
     setInterval(remindLeagueDeadlines, 60 * 60 * 1000).unref()
+    // A restart drops the freezes still queued off the click, so the sweep queues again every army still marked pending, each
+    // by its own key, a page at a time in key order. A freeze stored or refused leaves the status index, so the sweep never
+    // reads it again; one a worker put off stays pending for the next sweep.
+    const sweepFreezes = () =>
+      void sweepPendingFreezes(repository, freezeLater).catch((error: unknown) =>
+        reportServerFailure({ event: 'combat_freeze_sweep_failed', error }),
+      )
+    sweepFreezes()
+    setInterval(sweepFreezes, 60 * 60 * 1000).unref()
     let thumbnailsPending = true
     let maintainingPhotos = false
     const maintainPhotos = async () => {
@@ -652,6 +694,9 @@ export function app(): App {
         },
       )
     if (sync.state.status === 'ready') startup.warm()
+    repriceRosters()
+    // Hourly too, so prices an older release leaves behind while it still serves during a deploy are swept within the hour.
+    setInterval(repriceRosters, 60 * 60 * 1000).unref()
     void startup.ready().then(remindLeagueDeadlines)
     void startup
       .ready()

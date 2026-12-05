@@ -4,7 +4,7 @@ import { availableChoices, joinableUnits, newHosts, newJoiners, occupantsByHost,
 import { attachmentRows } from '../../../core/attachmentRows'
 import { nicknamedUnit } from '../../../core/unitNotes'
 import type { KeyedPick } from './rosterPicks'
-import { AttachMenu, type AttachChoice, EmbarkMenu, JoinedRow, UnitCard } from './builder/UnitCard'
+import { AttachMenu, type AttachChoice, EmbarkMenu, JoinedRow, UnitCard, type UnitMenuActions } from './builder/UnitCard'
 import { cardEmbark, type EmbarkCard, embarkRows, NO_EMBARK } from './builder/embarkModel'
 import { pointsOver } from './builder/PointsChip'
 import { type LimitUnlocks, unitLimitMessage } from './builder/usePicks'
@@ -30,20 +30,51 @@ type BuilderUnitCardProps = {
   inAttachedUnit: boolean
   alliedFaction: ComponentProps<typeof UnitCard>['alliedFaction']
   selected: boolean
-  editable: boolean
   alertCount?: number
   onSelect: (index: number) => void
-  onRemove: (index: number) => void
-  onDuplicate: (index: number) => void
-  canDuplicate?: boolean
-  duplicateLimit?: string | null
-  onSaveLoadout?: (index: number) => void
-  onSaveAttachedUnit?: (index: number) => void
   onDetach: (index: number) => void
-  onReport: (index: number) => void
   onAttach: (index: number, direction: AttachDirection, choice: AttachChoice) => void
   /** Starts the unit picked under `passengerKey` in the transport picked under `transportKey`, or on the battlefield. */
   onEmbark: (passengerKey: number, transportKey: number | undefined) => void
+} & RosterUnitMenu
+
+type RosterUnitMenu = {
+  editable: boolean
+  onRemove: (index: number) => void
+  onDuplicate: (index: number) => void
+  canDuplicate: boolean
+  duplicateLimit: string | null
+  onSaveLoadout?: (index: number) => void
+  onSaveAttachedUnit?: (index: number) => void
+  onDetachFromUnit?: (index: number) => void
+  onReport?: (index: number) => void
+}
+
+export function rosterUnitMenu(
+  index: number,
+  {
+    editable,
+    onRemove,
+    onDuplicate,
+    canDuplicate,
+    duplicateLimit,
+    onSaveLoadout,
+    onSaveAttachedUnit,
+    onDetachFromUnit,
+    onReport,
+  }: RosterUnitMenu,
+): UnitMenuActions {
+  return {
+    editable,
+    onRemove: () => onRemove(index),
+    onDuplicate: () => onDuplicate(index),
+    canDuplicate,
+    duplicateLimit,
+    onSaveLoadout: onSaveLoadout && (() => onSaveLoadout(index)),
+    onSaveAttachedUnit: onSaveAttachedUnit && (() => onSaveAttachedUnit(index)),
+    onDetach: onDetachFromUnit && (() => onDetachFromUnit(index)),
+    onReport: onReport && (() => onReport(index)),
+  }
 }
 
 export const BuilderUnitCard = memo(function BuilderUnitCard({
@@ -62,19 +93,12 @@ export const BuilderUnitCard = memo(function BuilderUnitCard({
   inAttachedUnit,
   alliedFaction,
   selected,
-  editable,
   alertCount,
   onSelect,
-  onRemove,
-  onDuplicate,
-  canDuplicate,
-  duplicateLimit,
-  onSaveLoadout,
-  onSaveAttachedUnit,
   onDetach,
-  onReport,
   onAttach,
   onEmbark,
+  ...menu
 }: BuilderUnitCardProps) {
   const embark = cardEmbark(unitEmbark, inAttachedUnit)
   return (
@@ -88,14 +112,7 @@ export const BuilderUnitCard = memo(function BuilderUnitCard({
       alliedFaction={alliedFaction}
       selected={selected}
       onSelect={() => onSelect(index)}
-      onRemove={() => onRemove(index)}
-      onDuplicate={() => onDuplicate(index)}
-      canDuplicate={canDuplicate}
-      duplicateLimit={duplicateLimit}
-      onSaveLoadout={onSaveLoadout && (() => onSaveLoadout(index))}
-      onSaveAttachedUnit={onSaveAttachedUnit && (() => onSaveAttachedUnit(index))}
-      onDetach={joined.some((row) => row.detach === index) ? () => onDetach(index) : undefined}
-      onReport={() => onReport(index)}
+      {...rosterUnitMenu(index, menu)}
       joined={[
         ...joined.map((row) => ({ ...row, onAct: () => onDetach(row.detach) })),
         ...embarkRows(embark).map((row) => ({ ...row, onAct: () => onEmbark(row.passenger, undefined) })),
@@ -109,7 +126,6 @@ export const BuilderUnitCard = memo(function BuilderUnitCard({
       canCarry={embark.canCarry}
       onCarry={(choice) => onEmbark(choice.passenger, choice.transport)}
       alertCount={alertCount}
-      editable={editable}
     />
   )
 })

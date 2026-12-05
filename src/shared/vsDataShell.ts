@@ -8,12 +8,13 @@ import { unitChoices } from '../core/unitChoices'
 import { datasheetAbilitiesIn } from './catalogue'
 import type { LoadedCatalogue } from './catalogueIndex'
 import type { Steps } from './steps'
-import { remember } from '../core/collections'
+import { groupBy, remember } from '../core/collections'
 import type { VsRosterData } from './vsDataLegality'
 
 /**
  * For each datasheet entry VS Data defines exactly, the catalogue option each VS Data choice stands for, read backwards
- * from the frozen options map: a catalogue option whose one gain is a single VS Data choice stands for that choice.
+ * from the frozen options map: a catalogue option whose one gain is a single VS Data choice stands for that choice, and
+ * one that changes nothing stands for the base choice the rest of its group gives up (`baseTakes`).
  * `entry → VS option → VS choice → [choice key, option ID]`, one pair per catalogue group that offers it, in the map's order.
  */
 export type VsShell = Record<string, Record<string, Record<string, [string, string][]>>>
@@ -39,18 +40,20 @@ export function vsShellOf(
   const partialShell: Record<string, true> = {}
   for (const [entryId, entry] of Object.entries(units)) {
     if (entry.unmatched.length) partialShell[entryId] = true
-    for (const [held, mapped] of Object.entries(entry.choices)) {
-      if (!('options' in mapped)) continue
-      const gains = Object.entries(mapped.options).flatMap(([option, choices]) =>
-        Object.entries(choices).flatMap(([choice, count]) => (count > 0 ? [{ option, choice, count }] : [])),
-      )
-      const gain = gains.length === 1 && gains[0]!.count === 1 ? gains[0]! : undefined
-      if (!gain) continue
+    const file = (held: string, { option, choice }: { option: string; choice: string }) => {
       const at = held.lastIndexOf('|')
       const byOption = (shell[entryId] ??= {})
-      const byChoice = (byOption[gain.option] ??= {})
-      ;(byChoice[gain.choice] ??= []).push([held.slice(0, at), held.slice(at + 1)])
+      const byChoice = (byOption[option] ??= {})
+      ;(byChoice[choice] ??= []).push([held.slice(0, at), held.slice(at + 1)])
     }
+    const diffs = Object.entries(entry.choices).flatMap(([held, mapped]) =>
+      'options' in mapped ? [{ held, diff: diffOf(mapped.options) }] : [],
+    )
+    for (const { held, diff } of diffs) {
+      const gains = diff.filter(({ count }) => count > 0)
+      if (gains.length === 1 && gains[0]!.count === 1) file(held, gains[0]!)
+    }
+    for (const [held, taken] of baseTakes(entry.base, diffs)) if (!shell[entryId]?.[taken.option]?.[taken.choice]) file(held, taken)
   }
   // A choice a model takes and one of its weapons nested deeper both stand for it: the model's group, nearest the unit, comes first.
   const depth = ([key]: [string, string]) => key.split('/').length
@@ -70,6 +73,41 @@ export function vsShellOf(
       }
   }
   return { shell, partialShell }
+}
+
+type Taken = { option: string; choice: string }
+type Diff = (Taken & { count: number })[]
+
+/** The VS Data choices a catalogue option adds to (or, counted below zero, takes from) the unit's first fielding. */
+const diffOf = (options: Record<string, Record<string, number>>): Diff =>
+  Object.entries(options).flatMap(([option, choices]) =>
+    Object.entries(choices).flatMap(([choice, count]) => (count !== 0 ? [{ option, choice, count }] : [])),
+  )
+
+/**
+ * The catalogue options that stand for a choice the entry's base already takes once, as a Wraithseer's D-cannon: the one
+ * option of a group that changes nothing, where every other option of that group gives up the same base choice. A group
+ * whose other options give up nothing of the base, as one that adds an upgrade beside a "none", files nothing. An option
+ * the map leaves unmatched (`unmatched`: no translation, or one that fails the checker beside the others) has no diff to
+ * say what the slot held, so only the matched ones decide it, as a Helbrute's twin autocannon and plasma cannon leave its
+ * multi-melta loadout to the others; the empty option's own diff already says it changes nothing, whatever they are.
+ */
+function baseTakes(
+  base: z.infer<typeof legacyOptionsSchema>['units'][string]['base'],
+  diffs: { held: string; diff: Diff }[],
+): [string, Taken][] {
+  if (!base || base === 'unmatched') return []
+  const groups = groupBy(diffs, ({ held }) => held.slice(0, held.lastIndexOf('|')))
+  return [...groups.values()].flatMap((group) => {
+    const unchanged = group.filter(({ diff }) => !diff.length)
+    const others = group.filter(({ diff }) => diff.length)
+    if (unchanged.length !== 1 || !others.length) return []
+    const givenUp = others.map(({ diff }) => diff.filter(({ option, choice, count }) => count < 0 && base.options[option]?.[choice] === 1))
+    const always = givenUp[0]!.filter((taken) =>
+      givenUp.every((each) => each.some(({ option, choice }) => option === taken.option && choice === taken.choice)),
+    )
+    return always.length === 1 ? [[unchanged[0]!.held, { option: always[0]!.option, choice: always[0]!.choice }]] : []
+  })
 }
 
 /**

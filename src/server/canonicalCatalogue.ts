@@ -69,6 +69,7 @@ const characteristicSchema = z.object({
 
 const relationshipSchema = z.object({
   kind: z.enum(['leader', 'support']).optional(),
+  nonMatchedPlay: z.enum(['legends', 'crucible']).nullable().optional(),
   name: z.string(),
   entryId: z.string().nullable(),
   route: z.object({ catalogueId: z.string(), slug: z.string() }).nullable(),
@@ -248,6 +249,7 @@ const canonicalCatalogueSchema = z.object({
     z.literal(14),
     z.literal(15),
     z.literal(16),
+    z.literal(61),
     z.literal(CANONICAL_CATALOGUE_COMPILER_VERSION),
   ]),
   revisions: z.record(z.string(), z.string()),

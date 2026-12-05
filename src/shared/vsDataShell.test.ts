@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import rawUnits from '../../catalogue/legacy-ids/units.json' with { type: 'json' }
 import { legacyIdsSchema } from '../core/legacyIds'
+import type { Selection } from '../core/evaluate'
+import { buildUnit } from '../core/roster'
 import { shelfOf } from '../server/catalogue.fixtures'
 import type { LoadedCatalogue } from './catalogueIndex'
 import type { Selection } from '../core/evaluate'
@@ -30,6 +32,84 @@ describe('vsShellOf', () => {
     const units = { squad: { unit: 'host.squad', unmatched: ['sergeant|own-fist'], choices: { 'unit|fist-model': gains } } }
     const { shell: shared } = vsShellOf(units, takers, () => 'Chainfist')
     expect(shared.squad?.['host.squad.sergeant-weapon']).toBeUndefined()
+  })
+})
+
+describe('vsShellOf for a choice the entry’s base already takes', () => {
+  // VS Data's first fielding already holds the cannon, so the catalogue's cannon gains nothing; the lance gives it up.
+  type Mapped = { options: Record<string, Record<string, number>> }
+  const lance = { options: { 'host.seer.wargear': { 'host.lance': 1, 'host.cannon': -1 } } }
+  const seer = (others: Record<string, Mapped>, unmatched: string[] = []) =>
+    vsShellOf({
+      seer: {
+        unit: 'host.seer',
+        base: { options: { 'host.seer.wargear': { 'host.cannon': 1 } } },
+        unmatched,
+        choices: { 'unit/gun|cannon': { options: {} }, ...others },
+      },
+    }).shell.seer
+
+  it('files the base’s choice under the option its group gives up for every other', () => {
+    expect(seer({ 'unit/gun|lance': lance })?.['host.seer.wargear']?.['host.cannon']).toEqual([['unit/gun', 'cannon']])
+  })
+
+  it('files nothing for an empty choice whose group gives up none of the base', () => {
+    const pod = { options: { 'host.seer.wargear': { 'host.pod': 1 } } }
+    expect(seer({ 'unit/gun|pod': pod })?.['host.seer.wargear']?.['host.cannon']).toBeUndefined()
+  })
+
+  it('files nothing where one of several other options keeps the base’s choice', () => {
+    const pod = { options: { 'host.seer.wargear': { 'host.pod': 1 } } }
+    expect(seer({ 'unit/gun|lance': lance, 'unit/gun|pod': pod })?.['host.seer.wargear']?.['host.cannon']).toBeUndefined()
+  })
+
+  it('files it though the group offers a weapon VS Data doesn’t hold', () => {
+    expect(seer({ 'unit/gun|lance': lance }, ['unit/gun|axe'])?.['host.seer.wargear']?.['host.cannon']).toEqual([['unit/gun', 'cannon']])
+  })
+
+  it('arms a saved pick’s catalogue tree with the base’s weapon beside one the map already filed', () => {
+    // The seer's cannon is its gun's first option; a pick taking it with the pod builds both into the tree pricing reads.
+    const upgrade = (id: string) => ({ id, name: id, type: 'upgrade' as const, collective: true })
+    const between = (id: string, min: number, max: number) => [
+      { id: `${id}-min`, type: 'min' as const, value: min, field: 'selections', scope: 'parent' },
+      { id: `${id}-max`, type: 'max' as const, value: max, field: 'selections', scope: 'parent' },
+    ]
+    const { index } = shelfOf({
+      selectionEntries: [
+        {
+          id: 'seer',
+          name: 'Seer',
+          type: 'unit',
+          selectionEntries: [
+            {
+              id: 'unit',
+              name: 'Seer',
+              type: 'model',
+              selectionEntryGroups: [
+                {
+                  id: 'gun',
+                  name: 'Gun',
+                  defaultSelectionEntryId: 'cannon',
+                  constraints: between('gun', 1, 1),
+                  selectionEntries: [upgrade('cannon'), upgrade('lance')],
+                },
+                { id: 'extras', name: 'Extras', constraints: between('extras', 0, 1), selectionEntries: [upgrade('pod')] },
+              ],
+            },
+          ],
+        },
+      ] as Parameters<typeof shelfOf>[0]['selectionEntries'],
+    })
+    const pod = { options: { 'host.seer.extras': { 'host.pod': 1 } } }
+    const spreads = vsShellSpreads(seer({ 'unit/gun|lance': lance, 'unit/extras|pod': pod }), {
+      'host.seer.wargear': { 'host.cannon': 1 },
+      'host.seer.extras': { 'host.pod': 1 },
+    })
+    const taken = (tree: Selection | undefined): string[] =>
+      !tree || (tree.count ?? 1) <= 0 ? [] : [tree.id, ...(tree.selections ?? []).flatMap(taken)]
+    expect(taken(buildUnit('seer', index, undefined, {}, { spreads: spreads ?? {} })?.selection)).toEqual(
+      expect.arrayContaining(['cannon', 'pod']),
+    )
   })
 })
 

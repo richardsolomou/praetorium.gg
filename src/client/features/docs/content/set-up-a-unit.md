@@ -47,7 +47,7 @@ A unit with characters attached also offers **Save attached unit**. It gets its 
 
 ## Attach Leaders and Support units
 
-You attach from the roster cards, not the picker.
+You attach from the roster cards, not the picker. The Legends and Crucible filters in **Add units** also control which units appear in the editor’s attachment lists. Those choices are shared with **Datasheets** on this device.
 
 1. On a Leader or Support unit, choose **Attach to unit**. On a Bodyguard unit, choose **Attach unit**.
 2. Pick a unit under **In this roster**, or use **Add a new unit** to add the datasheet and attach it in one step.
@@ -60,7 +60,7 @@ To undo it, use **Remove** on the card showing **Leading** or **Supporting**, or
 
 An attached unit sits on its Bodyguard's shelf, which counts it as one unit. To put each card back on its role shelf, untick **Group attached units** under **Display** in the roster's menu. That's saved on this device for every roster.
 
-To read a long list at a glance, tick **Show as list** under **Display** in the roster's menu. Each unit, or each attached unit, takes one line: its model count, name, any enhancement or upgrade, the transport it starts in, and its points. Choose a name to open its loadout. Untick it to see wargear or attach and embark units. The choice is saved on this device for every roster.
+To read a long list at a glance, tick **Show as list** under **Display** in the roster's menu. Each unit, or each attached unit, takes one line: its model count, name, any enhancement or upgrade, the transport it starts in, and its points. Choose a name to open its loadout. Open the row's **⋮** menu or right-click for the same actions as the unit card. When a row shows attached units, the menu names the unit each action affects. Untick **Show as list** to see wargear or attach and embark units. The choice is saved on this device for every roster.
 
 Supported unit-wide weapon grants appear on the attached unit's weapon profiles automatically, including Alpha Warrior's **Sustained Hits 1**. Detaching the source removes its grant from the Bodyguard's profiles.
 

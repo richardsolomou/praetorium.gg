@@ -20,7 +20,7 @@ export const Route = createFileRoute('/api/previews/users/$userId')({
             instance.service.profileService.playerProfile(params.userId, null, {}, rules, factions),
             instance.service.standingsService.playerRankings(params.userId),
           ])
-          return { card: playerPreview(profile.name, record, rankings).card, maxAge: 0 }
+          return { card: playerPreview(profile, record, rankings).card, maxAge: 0 }
         }),
     },
   },

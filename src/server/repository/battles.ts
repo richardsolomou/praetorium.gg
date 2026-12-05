@@ -29,6 +29,11 @@ export function withBattles<B extends RepositoryBase>(Base: B) {
   return class BattleRepository extends forwarding([
     'seatBattlePlayer',
     'removeBattlePlayer',
+    'storeCombatFreeze',
+    'refuseCombatFreeze',
+    'combatFreeze',
+    'pendingCombatFreezes',
+    'deferCombatFreeze',
     'battleInvite',
     'stopBattleInvite',
     'battleDraftState',

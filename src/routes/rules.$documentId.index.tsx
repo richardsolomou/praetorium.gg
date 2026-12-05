@@ -1,7 +1,7 @@
 import { createFileRoute, notFound } from '@tanstack/react-router'
 import { RuleContents } from '../client/features/reference/rules/RuleContents'
 import { ruleIndexQuery } from '../client/queries'
-import { pageHead } from '../client/linkPreview'
+import { referencePageHead, ruleDocumentPreview } from '../client/linkPreview'
 
 export const Route = createFileRoute('/rules/$documentId/')({
   loader: async ({ context, params }) => {
@@ -14,9 +14,7 @@ export const Route = createFileRoute('/rules/$documentId/')({
     if (!loaderData) return {}
     const { document } = loaderData
     const path = `/rules/${document.slug}`
-    return pageHead(match.context.origin, {
-      title: document.title,
-      description: `Contents and numbered rules from ${document.title}.`,
+    return referencePageHead(match.context.origin, ruleDocumentPreview(document.title), {
       path,
       article: true,
       breadcrumbs: [

@@ -55,6 +55,7 @@ import {
 import { createCombatWorker, type OptimizeLoadoutMessage, type OptimizeLoadoutReply } from './combatCalculationPool'
 import { combatLoadoutCandidates } from '../shared/combatLoadouts'
 import { rosterCombatant } from '../shared/rosterCombatRules'
+import { boughtDetachmentIds } from '../shared/rosterDetachments'
 import { activeReferenceCorpus, currentFactionIds } from './referenceApi'
 import type { ReferenceCorpus } from './referenceCorpus'
 import { datasheetCitation, factionDatasheets, factionUnits, referenceFaction } from './referenceService'
@@ -400,18 +401,28 @@ function withEnhancements(
   })
 }
 
-/** The detachment a side names, by id, slug, or name among those its faction's lists can take. */
+/**
+ * The detachment a side names, by id, slug, or name among those its faction's lists can take (`boughtDetachmentIds`). One
+ * its catalogue holds but its lists can't take, as a Titan army's Blood Legion, is refused, never simulated without.
+ */
 export function detachmentId(loaded: LoadedCatalogue, catalogueId: string, detachment: string) {
-  const options = loaded.detachments.get(catalogueId)?.options ?? []
-  const key = joinKey(detachment)
-  const found = options.find((option) => option.id === detachment || joinKey(option.name) === key)
-  if (found) return found.id
-  throw new CombatRefusal(
-    [
-      `This faction has no detachment named ${detachment}. Its detachments are: ${options.map((option) => option.name).join(', ') || 'none'}.`,
-    ],
-    'not_found',
+  const held = loaded.detachments.get(catalogueId)?.options ?? []
+  const bought = new Set(
+    boughtDetachmentIds(
+      loaded,
+      catalogueId,
+      held.map((option) => option.id),
+    ),
   )
+  const options = held.filter((option) => bought.has(option.id))
+  const key = joinKey(detachment)
+  const named = (option: (typeof held)[number]) => option.id === detachment || joinKey(option.name) === key
+  const found = options.find(named)
+  if (found) return found.id
+  const listed = `Its detachments are: ${options.map((option) => option.name).join(', ') || 'none'}.`
+  const unbought = held.find(named)
+  if (unbought) throw new CombatRefusal([`This faction's lists can't take the ${unbought.name} detachment. ${listed}`])
+  throw new CombatRefusal([`This faction has no detachment named ${detachment}. ${listed}`], 'not_found')
 }
 
 /** One side at the health named for it, with the rules it brings and the choices an agent can make about them. */
