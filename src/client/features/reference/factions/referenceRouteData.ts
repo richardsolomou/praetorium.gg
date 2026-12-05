@@ -4,6 +4,7 @@ import { currentRulesFor } from '../../../../core/currentRules'
 import { factionReferenceHref } from '../../../../core/factionReferenceRoute'
 import { datasheetPreview, detachmentPreview, factionPreview, pageHead, previewImage, referencePageHead } from '../../../linkPreview'
 import {
+  datasheetHomeQuery,
   datasheetSlugQuery,
   detachmentDetailQuery,
   favouriteDetachmentsQuery,
@@ -72,7 +73,13 @@ export async function loadFactionDatasheet(queryClient: QueryClient, catalogueId
   const faction = await loadReferenceFaction(queryClient, catalogueId, rules)
   if (!faction) throw notFound()
   const sheet = await queryClient.query({ ...datasheetSlugQuery(faction.id, entryId), staleTime: 'static' })
-  if (!sheet) throw notFound()
+  if (!sheet) {
+    // A chapter or an army with allies fields units whose page another faction holds, so its address for one opens that page.
+    const home = await queryClient.query({ ...datasheetHomeQuery(faction.id, entryId), staleTime: 'static' }).catch(() => null)
+    if (home && home !== factionReferenceHref(faction, `/datasheets/${entryId}`))
+      throw redirect({ href: home, statusCode: 307, headers: { 'Cache-Control': 'no-store' } })
+    throw notFound()
+  }
   // A slug gains and loses its id suffix between catalogue updates, so a cached permanent redirect from one form could bounce back from the other.
   if (sheet.slug !== entryId)
     throw redirect({
