@@ -137,23 +137,117 @@ it('leaves counts out where a model could stand on lines of different sizes', ()
 })
 
 it('keeps the wargear that tells apart models of one name on different sizes', () => {
+  const unit = 'deathwatch.spectrus-kill-team'
+  const record = (name: string, data: Record<string, unknown>) => ({ name, data: { formatVersion: 2, ...data } })
   const infiltrator = (wargear: string) => `Kill Team Infiltrator with ${wargear}`
-  const marksman = infiltrator('Deathwatch Marksman Bolt Carbine, Bolt Pistol and Ceramite Fists')
-  const occulus = infiltrator('Deathwatch Occulus Bolt Carbine, Bolt Pistol and Paired Combat Blades')
-  const special = infiltrator('Special-issue Bolt Pistol and Combat Knife')
-  const sniper = infiltrator('Bolt Sniper Rifle, Bolt Pistol and Ceramite Fists')
+  const kinds = {
+    sniper: {
+      name: infiltrator('Bolt Sniper Rifle, Bolt Pistol and Ceramite Fists'),
+      count: 2,
+      arms: ['bolt-sniper-rifle', 'bolt-pistol', 'ceramite-fists'],
+    },
+    marksman: {
+      name: infiltrator('Deathwatch Marksman Bolt Carbine, Bolt Pistol and Ceramite Fists'),
+      count: 4,
+      arms: ['deathwatch-marksman-bolt-carbine', 'bolt-pistol', 'ceramite-fists'],
+    },
+    occulus: {
+      name: infiltrator('Deathwatch Occulus Bolt Carbine, Bolt Pistol and Paired Combat Blades'),
+      count: 2,
+      arms: ['deathwatch-occulus-bolt-carbine', 'bolt-pistol', 'paired-combat-blades'],
+    },
+    special: {
+      name: infiltrator('Special-issue Bolt Pistol and Combat Knife'),
+      count: 2,
+      arms: ['special-issue-bolt-pistol', 'combat-knife'],
+    },
+  }
+  const modelId = (kind: keyof typeof kinds) => `${unit}.${kind}`
+  const wargear = (id: string) => `${unit}.${id}`
+  const pieces = new Set([...Object.values(kinds).flatMap((kind) => kind.arms), 'las-fusil', 'instigator-bolt-carbine'])
+  const swap = `${unit}.sniper-bolt-sniper-rifle`
+  const vsRoster = vsRosterData(
+    {
+      release: 'test',
+      rulesVersion: { edition: '11th', update: 'MFM 1.6' },
+      unavailable: [],
+      points: [],
+      definitions: {
+        faction: { deathwatch: record('Deathwatch', {}) },
+        unit: { [unit]: record('Spectrus Kill Team', { faction: 'deathwatch', keywords: ['INFANTRY'], sizes: [10] }) },
+        model: Object.fromEntries(
+          (Object.keys(kinds) as (keyof typeof kinds)[]).map((kind) => [
+            modelId(kind),
+            record(kinds[kind].name, {
+              unit,
+              min: kinds[kind].count,
+              max: kinds[kind].count,
+              wargear: Object.fromEntries(kinds[kind].arms.map((arm) => [wargear(arm), 1])),
+            }),
+          ]),
+        ),
+        wargear: Object.fromEntries([...pieces].map((piece) => [wargear(piece), record(piece, {})])),
+        'roster-option': {
+          [swap]: record('Bolt Sniper Rifle', {
+            unit,
+            carrier: modelId('sniper'),
+            choices: [wargear('instigator-bolt-carbine'), wargear('las-fusil')],
+            choose: { min: 0, max: 1 },
+            per: 'carrier',
+            replaces: { [wargear('bolt-sniper-rifle')]: 1 },
+          }),
+        },
+      },
+    },
+    { books: { cat: 'deathwatch' }, detachments: {}, units: { spectrus: unit }, enhancements: {} },
+    null,
+    () => 'Spectrus Kill Team',
+  )
+  const book = shelfOf({
+    selectionEntries: [
+      {
+        id: 'spectrus',
+        name: 'Spectrus Kill Team',
+        type: 'unit',
+        selectionEntries: [
+          {
+            id: 'infiltrator',
+            name: 'Kill Team Infiltrator',
+            type: 'model',
+            constraints: [
+              { id: 'min', type: 'min' as const, value: 10, field: 'selections', scope: 'parent' },
+              { id: 'max', type: 'max' as const, value: 10, field: 'selections', scope: 'parent' },
+            ],
+          },
+        ],
+      },
+    ],
+  })
+  const loaded = { ...book, vsRoster, vs: vsCurrentOf(vsRoster, 'mfm-1-6') } as unknown as LoadedCatalogue
+  const models = Object.fromEntries((Object.keys(kinds) as (keyof typeof kinds)[]).map((kind) => [modelId(kind), kinds[kind].count]))
+  const list = {
+    catalogueId: 'cat',
+    detachmentIds: [] as string[],
+    picks: [{ entryId: 'spectrus', vs: { models, options: { [swap]: { [wargear('las-fusil')]: 2 } } } }],
+  }
+  const priced = calculateRosterPrice(
+    { ...list, disposition: null, limit: 2000, waivedRules: ['warlord' as const], units: list.picks },
+    loaded,
+    null,
+  )!.units[0]!
+  const sheets = rosterLoadoutDatasheets(loaded, { ...list, entryId: 'spectrus', pickIndex: 0 }, null)
   const bases = [
     {
       size: {
         byModel: [
-          { models: [marksman, occulus, special], size: { diameter: 32 } },
-          { models: [sniper], size: { diameter: 40 } },
+          { models: [kinds.marksman.name, kinds.occulus.name, kinds.special.name], size: { diameter: 32 } },
+          { models: [kinds.sniper.name], size: { diameter: 40 } },
         ],
       },
     },
   ]
 
-  expect(read(bases, cards(card(marksman, 4), card(occulus, 2), card(special, 2), card(sniper, 2)))).toEqual([
+  expect(read(bases, pickKinds(priced, sheets, true), priced.size.models)).toEqual([
     [
       8,
       '32mm',
