@@ -53,12 +53,13 @@ export function fromBattleBaseText(input: string, { setupOptional = false } = {}
   const starred = /^(\s*)\*\s*(?=\d+x?\s)/
   const starBullet = printed.some((line) => starred.test(line)) && !printed.some((line) => /\S\*\s*$/.test(line)) ? /^(\s*)\*\s*/ : starred
   // The app can print a model's first piece of wargear on the model's own line, as "• 4x Prosecutors     • 4x Boltgun",
-  // whose second bullet such an app writes as "*" too; a footnote's "*" carries no count.
+  // whose second bullet such an app writes as "*" too; a footnote's "*" carries no count. The piece goes under the model
+  // as a "◦", so it never carries the deeper pieces printed after it.
   const raw = printed
     .map((line) => strayBullet(line).replace(starBullet, '$1• '))
     .flatMap((line) => {
       const joined = line.match(/^(\s*)(•\s*\d+x?\s.*?\S)\s{2,}(?:•|\*(?=\s*\d+x?\s+\S))\s*(.+)$/)
-      return joined ? [`${joined[1]}${joined[2]}`, `${joined[1]}  • ${joined[3]}`] : [line]
+      return joined ? [`${joined[1]}${joined[2]}`, `${joined[1]}  ◦ ${joined[3]}`] : [line]
     })
   // The app lists what keeps the list from being legal under "ERRORS" above the units, as points over the battle size,
   // one bullet each, so a paste that lost its blank lines still keeps the units after them.
@@ -216,6 +217,11 @@ export function fromBattleBaseText(input: string, { setupOptional = false } = {}
     const modelCount = line.match(/^[•◦]?\s*(\d+) models?$/i)
     if (modelCount) {
       current.models = Number(modelCount[1])
+      continue
+    }
+    // A piece cut off after its count, as "• 1x ", names nothing: it is reported, never read as the uncounted Warlord line.
+    if (/^[•◦]?\s*\d+x?$/.test(line)) {
+      ;(current.unread ??= []).push(line)
       continue
     }
     const name = picked[2]!
