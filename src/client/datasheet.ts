@@ -2,7 +2,8 @@ import { sameWargear, wargearBaseName } from '../core/wargearNames'
 import { splitWeaponKeywords as splitKeywords } from '../core/ruleReference'
 import { datasheetCharacteristicKindOf, datasheetProfileKindOf, weaponShaped } from '../core/datasheetStructure'
 import type { Datasheet } from '../contracts/catalogue'
-import { normalizedName, normalizedNameVariants } from '../core/name'
+import { nonMatchedPlayKind, normalizedName, normalizedNameVariants } from '../core/name'
+import type { DatasheetSource } from './datasheetSources'
 import { groupBy } from '../core/collections'
 import { carrierModelProfiles, type CombatCarrier } from '../core/combatLoadout'
 
@@ -109,13 +110,24 @@ export const separateTransport = ({ transport, abilities }: { transport: string 
 
 type AttachmentSheet = Pick<Datasheet, 'attachments' | 'leaders' | 'supporters'>
 
-export function attachmentGroups(sheet: AttachmentSheet) {
-  return [
+export function attachmentGroups(sheet: AttachmentSheet, hiddenSources?: ReadonlySet<DatasheetSource>) {
+  const groups = [
     { title: 'Can lead', relationships: sheet.attachments.filter((entry) => entry.kind === 'leader') },
     { title: 'Can support', relationships: sheet.attachments.filter((entry) => entry.kind === 'support') },
     { title: 'Can be led by', relationships: sheet.leaders },
     { title: 'Can be supported by', relationships: sheet.supporters },
-  ].filter(({ relationships }) => relationships.length)
+  ]
+  return groups
+    .map(({ title, relationships }) => ({
+      title,
+      relationships: hiddenSources
+        ? relationships.filter((relationship) => {
+            const kind = relationship.nonMatchedPlay !== undefined ? relationship.nonMatchedPlay : nonMatchedPlayKind(relationship.name)
+            return kind === null || !hiddenSources.has(kind)
+          })
+        : relationships,
+    }))
+    .filter(({ relationships }) => relationships.length)
 }
 
 export function weaponProfileGroups(weapons: readonly Profile[]) {

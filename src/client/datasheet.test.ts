@@ -257,6 +257,25 @@ describe('datasheet abilities', () => {
     expect(referenceAbilities(abilities, [])).toEqual(abilities)
   })
 
+  it('uses the editor source filters for every attachment direction and keeps older datasheets readable', () => {
+    const matched = { name: 'Regular leader', entryId: 'regular', route: null }
+    const legends = { name: 'Old squad [Legends]', entryId: 'old', route: null, kind: 'leader' as const }
+    const crucible = { name: 'Crucible squad', entryId: 'crucible', route: null, nonMatchedPlay: 'crucible' as const }
+    const sheet = {
+      attachments: [legends, { ...crucible, kind: 'support' as const }],
+      leaders: [matched, legends],
+      supporters: [crucible],
+    }
+
+    expect(attachmentGroups(sheet, new Set(['legends', 'crucible']))).toEqual([{ title: 'Can be led by', relationships: [matched] }])
+    expect(attachmentGroups(sheet, new Set(['legends'])).map(({ title }) => title)).toEqual([
+      'Can support',
+      'Can be led by',
+      'Can be supported by',
+    ])
+    expect(attachmentGroups(sheet)).toHaveLength(4)
+  })
+
   it('groups every attachment direction in display order', () => {
     const leader = { name: 'Leader target', entryId: 'leader-target', route: null }
     const support = { name: 'Support target', entryId: 'support-target', route: null }

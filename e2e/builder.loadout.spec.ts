@@ -752,6 +752,26 @@ test('a kind of model filed under two groups is still one card', async ({ page }
   await expect(page.getByText('Within the points limit')).toBeAttached()
 })
 
+test('Legends visibility follows a player between Datasheets and Add units', async ({ page }) => {
+  await page.setViewportSize({ width: 1600, height: 900 })
+  await openBuilder(page)
+  const roster = page.url()
+  const datasheets = '/factions/necrons/datasheets'
+  const legends = page.getByRole('button', { name: 'Legends', exact: true })
+  await page.goto(datasheets)
+  await expect(legends).toHaveAttribute('aria-pressed', 'false')
+  await legends.click()
+
+  await page.goto(roster)
+  await expect(legends).toHaveAttribute('aria-pressed', 'true')
+  await legends.click()
+  await page.reload()
+  await expect(legends).toHaveAttribute('aria-pressed', 'false')
+
+  await page.goto(datasheets)
+  await expect(legends).toHaveAttribute('aria-pressed', 'false')
+})
+
 test('a Deathwing Terminator carries a cyclone beside its storm bolter and puts it down for a plasma cannon', async ({ page }) => {
   await page.setViewportSize({ width: 1600, height: 900 })
   await openBuilder(page, 'Dark Angels', 'Wrath of the Rock')
