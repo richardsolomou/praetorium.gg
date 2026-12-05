@@ -49,13 +49,14 @@ export async function reviewRosterSetup(source: RosterDraft | string, setup: Ros
   const before = await priceSetup(captured)
   // A VS pick can still hold the catalogue choices it was saved with, which pricing reads beside it: a removed
   // Detachment clears the Enhancement from both, and only a catalogue reading names the catalogue choice's key.
+  const holdsChoices = (pick: RosterDraft['picks'][number]) => Boolean(pick.vs && Object.keys(pick.choices ?? {}).length)
   const catalogue =
-    setupRemovesDetachment(captured, setup) && captured.picks.some((pick) => pick.vs && pick.choices)
+    setupRemovesDetachment(captured, setup) && captured.picks.some(holdsChoices)
       ? await priceSetup({
           ...captured,
           // Only the picks holding catalogue choices are read without their VS pick; a VS-only datasheet keeps its own.
           picks: captured.picks.map((pick) => {
-            if (!pick.vs || !pick.choices) return pick
+            if (!holdsChoices(pick)) return pick
             const { vs: _vs, ...read } = pick
             return read
           }),
