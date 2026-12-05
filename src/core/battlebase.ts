@@ -57,7 +57,7 @@ export function fromBattleBaseText(input: string, { setupOptional = false } = {}
   const raw = printed
     .map((line) => strayBullet(line).replace(starBullet, '$1• '))
     .flatMap((line) => {
-      const joined = line.match(/^(\s*)(•\s*\d+x?\s.*?\S)\s{2,}(?:•|\*(?=\s*\d+x?\s))\s*(.+)$/)
+      const joined = line.match(/^(\s*)(•\s*\d+x?\s.*?\S)\s{2,}(?:•|\*(?=\s*\d+x?\s+\S))\s*(.+)$/)
       return joined ? [`${joined[1]}${joined[2]}`, `${joined[1]}  • ${joined[3]}`] : [line]
     })
   // The app lists what keeps the list from being legal under "ERRORS" above the units, as points over the battle size,
