@@ -446,6 +446,13 @@ describe('BattleBase text import', () => {
       expect(parsed?.units.filter((unit) => unit.warlord).map((unit) => unit.name)).toEqual(['Lord Marshal Dreir'])
     })
 
+    it('reads the Warlord beside a keyword footnote right under the last unit', () => {
+      const lines = kriegGermanOfficial.split('\n')
+      lines.splice(lines.findLastIndex((line) => /^\s*[•◦]/.test(line)) + 1, 0, '* Diese Datenkarte hat auch das Schlüsselwort Battleline')
+      const footnoted = fromBattleBaseText(lines.join('\n'))
+      expect(footnoted?.units.filter((unit) => unit.warlord).map((unit) => unit.name)).toEqual(['Lord Marshal Dreir'])
+    })
+
     it('reads an enhancement under its translated label', () => {
       expect(parsed?.units[4]?.selections).toContainEqual({ name: 'Enhancements: Flash Grenades', count: 1, model: 'Lord Commissar' })
     })
