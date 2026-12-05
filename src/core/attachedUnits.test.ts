@@ -100,4 +100,15 @@ describe('battleUnitCounts', () => {
       ]),
     ).toEqual({ total: 1, standing: 1, deployed: 1 })
   })
+
+  it('counts what is left of an attachment loop as the Units list groups it', () => {
+    // A loop stands each unit alone, so the destroyed one is not held and the two left form one unit, as on the shelf.
+    expect(
+      battleUnitCounts([
+        { key: 'a', attachedTo: 'b', destroyed: false, deployed: true },
+        { key: 'b', attachedTo: 'c', destroyed: false, deployed: true },
+        { key: 'c', attachedTo: 'a', destroyed: true, deployed: true },
+      ]),
+    ).toEqual({ total: 3, standing: 1, deployed: 1 })
+  })
 })

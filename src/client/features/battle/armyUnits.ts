@@ -1,4 +1,4 @@
-import { attachedHost } from '../../../core/attachedUnits'
+import { remainingUnits } from '../../../core/attachedUnits'
 import type { UnitState } from '../../../core/battle'
 import { frozenAttaches, rosterShelves } from '../rosters/builder/shelves'
 
@@ -15,39 +15,16 @@ import { frozenAttaches, rosterShelves } from '../rosters/builder/shelves'
  * `leads` says whether this list's Warlord leads its side, since allies field one between them.
  */
 export function armyShelves(units: readonly UnitState[], leads: boolean) {
-  const holding = heldByStanding(units)
   return rosterShelves(
-    units
-      .filter((unit) => !unit.destroyed || holding.has(unit.key))
-      .map((unit) => ({
-        unit,
-        key: unit.key,
-        attachedTo: unit.attachedTo,
-        attaches: frozenAttaches(unit.joined),
-        group: unit.group ?? 'other',
-        name: unit.name,
-        warlord: leads && unit.warlord === true,
-      })),
+    remainingUnits(units).map((unit) => ({
+      unit,
+      key: unit.key,
+      attachedTo: unit.attachedTo,
+      attaches: frozenAttaches(unit.joined),
+      group: unit.group ?? 'other',
+      name: unit.name,
+      warlord: leads && unit.warlord === true,
+    })),
     'attached',
   )
-}
-
-/**
- * Every unit a standing unit is attached through: its bodyguard, and a Command Squad a Loyal Protector joined on the way.
- * A loop has no bottom, so its units stand alone, as `attachedHost` draws them, and none is held.
- */
-function heldByStanding(units: readonly UnitState[]): Set<string> {
-  const held = new Set<string>()
-  for (const unit of units) {
-    if (unit.destroyed) continue
-    const host = attachedHost(units, unit)
-    // The same lookup `attachedHost` walks, so this reaches the host it found.
-    for (let next = unit; next !== host;) {
-      const joined = units.find((candidate) => candidate.key === next.attachedTo)
-      if (!joined) break
-      held.add(joined.key)
-      next = joined
-    }
-  }
-  return held
 }

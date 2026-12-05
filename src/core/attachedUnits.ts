@@ -123,17 +123,39 @@ export function withoutUnit<T extends Attached<UnitKey>>(units: readonly T[], ke
 }
 
 /**
+ * What is left of an army, as its battle's Units list draws it: the units standing, and every destroyed unit a standing one
+ * is attached through, its bodyguard and a Command Squad a Loyal Protector joined on the way. So the characters a destroyed
+ * bodyguard leaves stay one unit with it, where the player last saw them. A loop has no bottom, so its units stand alone,
+ * as `attachedHost` draws them, and none is held.
+ */
+export function remainingUnits<T extends Attached<UnitKey> & { destroyed: boolean }>(units: readonly T[]): T[] {
+  const held = new Set<T>()
+  for (const unit of units) {
+    if (unit.destroyed) continue
+    const host = attachedHost(units, unit)
+    // The same lookup `attachedHost` walks, so this reaches the host it found.
+    for (let next = unit; next !== host;) {
+      const joined = units.find((candidate) => candidate.key === next.attachedTo)
+      if (!joined) break
+      held.add(joined)
+      next = joined
+    }
+  }
+  return units.filter((unit) => !unit.destroyed || held.has(unit))
+}
+
+/**
  * Counts the units an army plays after attached datasheets have formed one unit.
  *
- * An attached unit counts once while anyone in it stands, as the battle's Units list keeps it together, so the
- * characters left by a destroyed bodyguard read as the one unit the army started with rather than one more each.
+ * What stands is counted from `remainingUnits`, as the Units list groups it, so the readout and the list agree: the
+ * characters left by a destroyed bodyguard read as the one unit they joined rather than one more each.
  */
 export function battleUnitCounts<T extends Deployable<UnitKey> & { destroyed: boolean; deployed: boolean }>(units: readonly T[]) {
-  const list = attachedUnitList(units).map(({ host, joined }) => [host, ...joined])
+  const remaining = attachedUnitList(remainingUnits(units))
   return {
-    total: list.length,
-    standing: list.filter((members) => members.some((unit) => !unit.destroyed)).length,
-    deployed: list.filter((members) => members.some((unit) => unit.deployed && !unit.destroyed)).length,
+    total: attachedUnitCount(units),
+    standing: remaining.length,
+    deployed: remaining.filter(({ host, joined }) => [host, ...joined].some((unit) => unit.deployed && !unit.destroyed)).length,
   }
 }
 
