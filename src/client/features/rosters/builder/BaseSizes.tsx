@@ -6,8 +6,11 @@ import { countLabel } from '../../../text'
 import { baseFootprint, baseLabel, baseNeeds, carrierKinds, loadoutKinds, type BaseNeed, type PlainBase } from './baseNeeds'
 import type { LoadoutUnit } from './loadoutModel'
 
-/** The bases a pick needs, with which pick they are for, so a count beside another pick's title never shows them. */
-export type PickBases = { entryId: string; pick: number | null; needs: BaseNeed[] | null }
+/**
+ * The bases a pick needs, with which pick and how many models they were counted for, so a count beside another pick's
+ * title, or beside a model total they weren't counted for, never shows them.
+ */
+export type PickBases = { entryId: string; pick: number | null; models: number; needs: BaseNeed[] | null }
 
 /**
  * Tells `onBases` the bases the selected pick needs: counted from its model cards, or, for a unit with nothing to choose,
@@ -19,14 +22,16 @@ export function usePickBases(
   pick: number | null,
   bases: VsDataUnit['bases'],
   carriers: readonly CombatCarrier[] | undefined,
+  vsPick: boolean,
 ) {
   const needs = useMemo(
-    () => (unit ? baseNeeds(bases, unit.models.length ? loadoutKinds(unit) : carrierKinds(carriers ?? []), unit.size.models) : null),
-    [bases, carriers, unit],
+    () =>
+      unit ? baseNeeds(bases, unit.models.length ? loadoutKinds(unit) : carrierKinds(carriers ?? [], vsPick), unit.size.models) : null,
+    [bases, carriers, unit, vsPick],
   )
   // Told only when what it says changes: the pane's unit is a new object on every render of the list, and telling the
   // list redraws it.
-  const told = JSON.stringify(unit ? { entryId: unit.entryId, pick, needs } : null)
+  const told = JSON.stringify(unit ? { entryId: unit.entryId, pick, models: unit.size.models, needs } : null)
   useEffect(() => {
     onBases?.(JSON.parse(told) as PickBases | null)
   }, [onBases, told])

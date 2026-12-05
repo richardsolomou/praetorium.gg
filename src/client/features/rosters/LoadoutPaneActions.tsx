@@ -45,8 +45,11 @@ export function LoadoutPaneActions({
   edit: ReturnType<typeof useRosterEdits>['edit']
 }) {
   const warlord = unit?.toggles.find((toggle) => toggle.name === 'Warlord')
-  const bases = pickBases && unit && pickBases.entryId === unit.entryId && pickBases.pick === selected ? pickBases.needs : null
   const models = frozenUnit?.models ?? unit?.size.models ?? 0
+  const bases =
+    pickBases && unit && pickBases.entryId === unit.entryId && pickBases.pick === selected && pickBases.models === models
+      ? pickBases.needs
+      : null
   return (
     <>
       {preview && building ? (

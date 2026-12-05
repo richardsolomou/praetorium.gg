@@ -82,15 +82,17 @@ export function loadoutKinds(unit: CountedUnit): BaseKind[] {
 /**
  * The pick's resolved models, for a unit the loadout shows no model cards for because it has nothing to choose: each
  * line of models as priced, which says how many of each model there are but not, for wargear some of them hold, which.
+ * A pick VS Data built counts only from lines naming its VS Data model: the catalogue's tree for the same datasheet
+ * can field other models, as a Canis Rex's tree also holds Sir Hekhtur.
  */
-export function carrierKinds(carriers: readonly CombatCarrier[]): BaseKind[] {
-  return carriers
-    .filter((carrier) => !carrier.unitWide)
-    .map((carrier) => ({
-      name: carrier.name,
-      count: carrier.models,
-      holding: (wargear) => (carrier.weapons.some((weapon) => weapon.count > 0 && names(wargear, weapon.name)) ? null : 0),
-    }))
+export function carrierKinds(carriers: readonly CombatCarrier[], vsPick: boolean): BaseKind[] {
+  const lines = carriers.filter((carrier) => !carrier.unitWide)
+  if (vsPick && lines.some((carrier) => !carrier.model)) return []
+  return lines.map((carrier) => ({
+    name: carrier.name,
+    count: carrier.models,
+    holding: (wargear) => (carrier.weapons.some((weapon) => weapon.count > 0 && names(wargear, weapon.name)) ? null : 0),
+  }))
 }
 
 /** Names with how many of each, as "Kill Team Sergeant, Deathwatch Veteran ×3". */
@@ -112,7 +114,8 @@ export function baseNeeds(bases: VsDataUnit['bases'], kinds: readonly BaseKind[]
   const fielded = kinds.filter((kind) => kind.count > 0)
   // A pick that names no models is its models, all alike.
   const pick = fielded.length ? fielded : [{ name: '', count: models, holding: () => null }]
-  const total = sum(pick.map((kind) => kind.count))!
+  // Models counted for another state of the pick, as while a resized pick's datasheet loads, add up to another total.
+  const total = sum(pick.map((kind) => kind.count)) === models ? models : null
 
   const lines: { names: readonly string[] | null; size: VsDataBaseSize; kinds: BaseKind[] }[] = []
   const flatten = (size: VsDataBaseSize, named: readonly string[] | null) => {
@@ -121,19 +124,30 @@ export function baseNeeds(bases: VsDataUnit['bases'], kinds: readonly BaseKind[]
   }
   bases.forEach((base) => flatten(base.size!, base.models ?? null))
 
-  // Each kind takes the line its most specific match names. Lines of different sizes naming it alike leave it unplaced.
-  const left: BaseKind[] = []
+  // Each kind takes the line its most specific match names. It stays unplaced where lines of different sizes name it
+  // alike, or where it names no wargear and another size names its model with some: its models may be split between them.
+  const sizeOf = (line: (typeof lines)[number]) => JSON.stringify(line.size)
+  const unmatched: BaseKind[] = []
+  let unplaced = false
   for (const kind of pick) {
     const found = MATCHES.map((match) => lines.filter((line) => line.names?.some((named) => match(named, kind.name)))).find(
       (candidates) => candidates.length,
     )
-    const sizes = new Set(found?.map((line) => JSON.stringify(line.size)))
-    if (found && sizes.size === 1) found[0]!.kinds.push(kind)
-    else left.push(kind)
+    if (!found) {
+      unmatched.push(kind)
+      continue
+    }
+    const size = sizeOf(found[0]!)
+    const split =
+      !armsOf(kind.name).length &&
+      lines.some((line) => sizeOf(line) !== size && line.names?.some((named) => armsOf(named).length > 0 && sameHead(named, kind.name)))
+    if (found.every((line) => sizeOf(line) === size) && !split) found[0]!.kinds.push(kind)
+    else unplaced = true
   }
+  // Only a model no line names at all stands on the line naming nobody.
   const unnamed = lines.filter((line) => !line.names)
-  if (left.length && unnamed.length === 1) unnamed[0]!.kinds.push(...left.splice(0))
-  const placed = !left.length
+  if (unmatched.length && unnamed.length === 1) unnamed[0]!.kinds.push(...unmatched.splice(0))
+  const placed = !unplaced && !unmatched.length && total !== null
 
   const needs: BaseNeed[] = lines.flatMap((line) => {
     // A line nobody stands on is a model the pick leaves out.

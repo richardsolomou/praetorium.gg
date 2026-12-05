@@ -1,4 +1,6 @@
 import { expect, it } from 'vitest'
+import { vsBuiltUnit } from '../../../../core/vsDataBuild'
+import { vsDataDefinitions } from '../../../../core/vsDataConstruction'
 import { vsDataUnitSchema, type VsDataUnit } from '../../../../shared/vsData'
 import { baseLabel, baseNeeds, carrierKinds, loadoutKinds, type BaseKind } from './baseNeeds'
 import type { LoadoutChoice, LoadoutModel } from './loadoutModel'
@@ -159,6 +161,21 @@ it('shows every size without counts where a model stands on no line', () => {
 })
 
 it('counts a unit with nothing to choose from the models its pick resolved to', () => {
+  const record = (name: string, data: Record<string, unknown>) => ({ name, data })
+  const definitions = vsDataDefinitions({
+    release: 'test',
+    rulesVersion: { edition: '11th', update: 'test' },
+    unavailable: [],
+    points: [],
+    definitions: {
+      unit: { brood: record('Neurogaunts', { faction: 'f', keywords: ['INFANTRY'], sizes: [11, 12, 13, 22] }) },
+      model: {
+        'brood.gaunt': record('Neurogaunt', { unit: 'brood', min: 10, max: 20, wargear: { claws: 1 } }),
+        'brood.node': record('Neurogaunt Nodebeast', { unit: 'brood', min: 1, max: 2, wargear: { claws: 1 } }),
+      },
+      wargear: { claws: record('Chitinous claws and teeth', {}) },
+    },
+  })
   const bases = [
     {
       size: {
@@ -169,16 +186,60 @@ it('counts a unit with nothing to choose from the models its pick resolved to', 
       },
     },
   ]
-  const claws = [{ name: 'Chitinous claws and teeth', count: 1 }]
-  const carriers = [
-    { name: 'Neurogaunt', models: 11, weapons: claws },
-    { name: 'Neurogaunt Nodebeast', models: 1, weapons: claws },
-    { name: 'Neurogaunts', models: 1, weapons: [], unitWide: true },
-  ]
+  // A twelve-model pick, which either model's bounds alone can't split.
+  const built = vsBuiltUnit(definitions, 'brood', { models: { 'brood.gaunt': 11, 'brood.node': 1 }, options: {} })
 
-  expect(read(bases, carrierKinds(carriers))).toEqual([
+  expect(read(bases, carrierKinds(built.carriers, true), built.size.models)).toEqual([
     [1, '28.5mm', 'Neurogaunt Nodebeast'],
     [11, '25mm', 'Neurogaunt ×11'],
+  ])
+})
+
+it('never counts a VS Data pick from the catalogue’s models', () => {
+  const bases = [{ models: ['Canis Rex'], size: { length: 170, width: 109 } }]
+
+  // The catalogue's tree, which names no VS Data model, for a pick VS Data built.
+  expect(read(bases, carrierKinds([{ name: 'Canis Rex', models: 1, weapons: [] }], true), 1)).toEqual([
+    [null, '170×109mm oval', 'Canis Rex'],
+  ])
+})
+
+it('shows no counts where the models counted are not the pick’s', () => {
+  const bases = [
+    { models: ['Nob on Smasha Squig'], size: { length: 90, width: 52.5 } },
+    { models: ['Squighog Boy'], size: { diameter: 75 } },
+  ]
+
+  // The models of the pick before it grew to eight, while its new datasheet loads.
+  expect(read(bases, cards(card('Nob on Smasha Squig', 1), card('Squighog Boy', 3)), 8)).toEqual([
+    [null, '90×52.5mm oval', 'Nob on Smasha Squig'],
+    [null, '75mm', 'Squighog Boy ×3'],
+  ])
+})
+
+it('shows no counts where a card naming no wargear may hold models another size names by theirs', () => {
+  const bases = [
+    { models: ['Kill Team Infiltrators'], size: { diameter: 32 } },
+    { models: ['Kill Team Infiltrator with Bolt Sniper Rifle and Bolt Pistol'], size: { diameter: 40 } },
+  ]
+
+  expect(read(bases, cards(card('Kill Team Infiltrator', 7)))).toEqual([
+    [null, '32mm', 'Kill Team Infiltrators'],
+    [null, '40mm', 'Kill Team Infiltrator with Bolt Sniper Rifle and Bolt Pistol'],
+  ])
+})
+
+it('keeps a model that two sizes name off the line naming nobody', () => {
+  const bases = [
+    { models: ['Trooper with Carbine'], size: { diameter: 32 } },
+    { models: ['Trooper with Sniper Rifle'], size: { diameter: 40 } },
+    { size: { diameter: 25 } },
+  ]
+
+  expect(read(bases, cards(card('Trooper', 5)))).toEqual([
+    [null, '32mm', 'Trooper with Carbine'],
+    [null, '40mm', 'Trooper with Sniper Rifle'],
+    [null, '25mm', null],
   ])
 })
 

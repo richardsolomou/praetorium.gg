@@ -155,6 +155,7 @@ export function Loadout({
     dataUpdatedAt,
     isError,
     isPending,
+    isPlaceholderData,
   } = useQuery({
     ...request,
     enabled: request.enabled && !vsOnly && (pickIndex === null || settledPicks[pickIndex]?.entryId === unit?.entryId),
@@ -187,7 +188,15 @@ export function Loadout({
   const sheet = useMemo(() => battleSheet(sheets?.selected), [battleSheet, sheets?.selected])
   const vsUnit = useVsDataUnit(catalogueId, unit?.entryId ?? '', Boolean(unit?.entryId))
   const unitOptions = vsUnit?.options
-  usePickBases(onBases, unit, pickIndex, vsUnit?.bases, sheets?.carriers)
+  // A placeholder's carriers are the pick's before its last change, as while a resized pick's datasheet loads.
+  usePickBases(
+    onBases,
+    unit,
+    pickIndex,
+    vsUnit?.bases,
+    isPlaceholderData ? undefined : sheets?.carriers,
+    Boolean(pickIndex !== null && settledPicks[pickIndex]?.vs),
+  )
   // Every weapon the unit could take, priced and modified as this list would have
   // it: an enhancement that adds to a weapon's Attacks is part of the choice, so it
   // has to be visible before the choice is made rather than after.
