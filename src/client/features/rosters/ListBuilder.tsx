@@ -22,6 +22,8 @@ import { Loadout } from './builder/Loadout'
 import { changedDraftSpreadCounts, changedDraftVsCounts, withDraftSpreadCounts } from './builder/loadoutModel'
 import { Picker, type PickerFilter } from './builder/Picker'
 import { shownKind } from './builder/pickerRows'
+import { NON_MATCHED_PLAY_KINDS } from '../../../core/name'
+import { keepHiddenDatasheetSources, useHiddenDatasheetSources } from '../../datasheetSources'
 import { SaveLoadoutDialog } from './builder/SaveLoadoutDialog'
 import { Pane } from './builder/Pane'
 import { useRosterPanes } from './builder/useRosterPanes'
@@ -229,7 +231,12 @@ export function ListBuilder({
     updateLoadoutHistory,
   } = useRosterPanes({ path, workspacePath, picks })
   const [pickerQuery, setPickerQuery] = useState('')
-  const [pickerFilters, setPickerFilters] = useState<Set<PickerFilter>>(new Set())
+  const [localPickerFilters, setLocalPickerFilters] = useState<Set<PickerFilter>>(new Set())
+  const hiddenSources = useHiddenDatasheetSources()
+  const pickerFilters = useMemo(
+    () => new Set<PickerFilter>([...localPickerFilters, ...NON_MATCHED_PLAY_KINDS.filter((kind) => !hiddenSources.has(kind))]),
+    [localPickerFilters, hiddenSources],
+  )
   const factionRead = useQuery({
     ...factionQuery(catalogueId),
     enabled: Boolean(catalogueId) && initialFaction?.id !== catalogueId,
@@ -267,7 +274,13 @@ export function ListBuilder({
     (rule: FormatRuleId) => setSetup((current) => ({ ...current, waivedRules: withMember(current.waivedRules, rule) })),
     [],
   )
-  const togglePickerFilter = useCallback((filter: PickerFilter) => setPickerFilters((current) => toggled(current, filter)), [])
+  const togglePickerFilter = useCallback(
+    (filter: PickerFilter) => {
+      if (filter === 'legends' || filter === 'crucible') keepHiddenDatasheetSources(toggled(hiddenSources, filter))
+      else setLocalPickerFilters((current) => toggled(current, filter))
+    },
+    [hiddenSources],
+  )
 
   const listName = name.trim()
   const { draft, storedPrep, save, saving, applied, markSaved } = useRosterAutosave({
@@ -686,6 +699,7 @@ export function ListBuilder({
           picks={positioned}
           pickIndex={selected}
           embedded
+          hiddenAttachmentSources={editable ? hiddenSources : undefined}
           onRelationshipSelect={(entryId, unitName) => inspect(datasheetCatalogueId, entryId, unitName)}
           onReferenceRoute={setReference}
           abilityReminders={building && selected !== null ? reminders.controls : undefined}
@@ -706,6 +720,7 @@ export function ListBuilder({
       pickIndex={preview ? (previewPicks ? positioned.length : null) : selected}
       // A preview's pick holds only the default loadout, but the player is choosing whether to take the unit at all.
       everyWeapon={Boolean(preview)}
+      hiddenAttachmentSources={editable ? hiddenSources : undefined}
       onRelationshipSelect={(entryId, unitName) => inspect(datasheetCatalogueId, entryId, unitName)}
       onReferenceRoute={setReference}
       abilityReminders={building && !preview && selected !== null ? reminders.controls : undefined}
@@ -1043,14 +1058,11 @@ export function ListBuilder({
               ) : preview ? (
                 <>
                   {limitFailure}
-                  {previewLimitMessage ? (
-                    <output id={previewLimitId} className="block border-b border-edge px-3 py-2 text-xs text-discarded">
-                      {previewLimitMessage}
-                    </output>
-                  ) : null}
-                  {previewOver !== null ? (
+                  {previewLimitMessage || previewOver !== null ? (
                     <output className="block border-b border-edge px-3 py-2 text-xs text-discarded">
-                      {previewOver} pts over the points limit.
+                      {previewLimitMessage ? <span id={previewLimitId}>{previewLimitMessage}</span> : null}
+                      {previewLimitMessage && previewOver !== null ? ' ' : null}
+                      {previewOver !== null ? <span>{previewOver} pts over the points limit.</span> : null}
                     </output>
                   ) : null}
                   {datasheet}

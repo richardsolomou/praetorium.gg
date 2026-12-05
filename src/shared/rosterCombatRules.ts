@@ -445,6 +445,7 @@ export function foughtCombatant(
           catalogueId: candidate.catalogueId,
           factionSlug: member.route?.catalogueId,
           name: member.name,
+          nonMatchedPlay: member.nonMatchedPlay,
           kind: member.kind,
         },
       ]
@@ -468,7 +469,15 @@ export function foughtCombatant(
             ).length
           )
             return []
-          return [{ ...candidate, factionSlug: member.route?.catalogueId, name: member.name, kind: 'bodyguard' as const }]
+          return [
+            {
+              ...candidate,
+              factionSlug: member.route?.catalogueId,
+              name: member.name,
+              nonMatchedPlay: member.nonMatchedPlay,
+              kind: 'bodyguard' as const,
+            },
+          ]
         })
       : []
   const attachmentOptions =

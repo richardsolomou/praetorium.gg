@@ -42,10 +42,10 @@ describe('terrain reference input', () => {
   it('accepts the geometry cache version the client sends and keeps unversioned clients valid', () => {
     const legacy = { matchupIds: ['take-vs-purge'] }
     expect(
-      [undefined, TERRAIN_GEOMETRY_VERSION, TERRAIN_GEOMETRY_VERSION + 1].map(
+      [undefined, 8, TERRAIN_GEOMETRY_VERSION, TERRAIN_GEOMETRY_VERSION + 1].map(
         (geometryVersion) => terrainReferencesSchema.safeParse({ ...legacy, geometryVersion }).success,
       ),
-    ).toEqual([true, true, false])
+    ).toEqual([true, true, true, false])
   })
 })
 

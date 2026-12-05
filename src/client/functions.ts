@@ -4,7 +4,7 @@ import { cachedRead, cachedPage, filteredPage, isOffline } from './offline/reads
 import { battleFilterActive, matchesBattle, type BattleFilter } from '../core/battleFilter'
 import type { BattlesCursor } from '../contracts/battles'
 import * as server from '../server/functions'
-import { loadSavedQuery, referenceData } from './offline/runtime'
+import { referenceRead } from './offline/runtime'
 import {
   catalogueChangesKey,
   combatUnitsKey,
@@ -189,10 +189,7 @@ export const notificationSettings = () => cachedRead(notificationSettingsKey(), 
 
 export const me = (args?: Parameters<typeof server.me>[0]) => cachedRead(meKey(), () => server.me(args))
 
-export const combatUnits = async () => {
-  const saved = await loadSavedQuery<Awaited<ReturnType<typeof server.combatUnits>>>(referenceData(), combatUnitsKey())
-  return saved ?? server.combatUnits()
-}
+export const combatUnits = () => referenceRead(combatUnitsKey(), () => server.combatUnits())
 
 /** `perspective` is whose seat a result is read from when it is not the device owner's, as on a profile. */
 const filteredBattles = <T extends Parameters<typeof matchesBattle>[0] & { lastActivity: number }>(

@@ -24,7 +24,8 @@ export type TerrainGeometry = {
     name: string
     points: Point[]
     markers: { label: string; position: Point }[]
-    objective: { position: Point; group: string | null } | null
+    /** The layout may classify an objective as central independently of whether it shares a marker. */
+    objective: { position: Point; group: string | null; central?: boolean } | null
     /** Footprints sharing a group form one terrain area; null when the footprint is a terrain area on its own. */
     group: string | null
     measurements: { from: Point; to: Point; approximate?: boolean }[]
