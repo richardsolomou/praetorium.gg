@@ -72,7 +72,8 @@ export function RosterListRow({
         <UnitActionMenu name={host.name} className="relative shrink-0 self-center">
           {members.map((member) => (
             <DropdownMenuItem key={member.index} variant="destructive" onClick={() => onRemove(member.index)}>
-              <X /> {members.length === 1 ? 'Delete unit' : `Delete ${member.name}`}
+              <X />
+              <span className="min-w-0 wrap-anywhere">{members.length === 1 ? 'Delete unit' : `Delete ${member.name}`}</span>
             </DropdownMenuItem>
           ))}
         </UnitActionMenu>

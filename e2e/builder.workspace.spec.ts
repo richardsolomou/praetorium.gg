@@ -476,12 +476,12 @@ test('a player can delete an attached unit from the compact roster on a phone', 
   await page.reload()
 
   const row = page.locator('[data-roster-row="Immortals"]')
-  await expect(row.getByRole('button', { name: 'Overlord', exact: true })).toBeVisible()
+  await expect(row.getByRole('button', { name: /Overlord$/ })).toBeVisible()
   await row.getByRole('button', { name: 'Unit actions for Immortals' }).click()
   await waitForRosterSave(page, () => page.getByRole('menuitem', { name: 'Delete Overlord', exact: true }).click())
   await page.reload()
   await expect(row).toBeVisible()
-  await expect(page.getByRole('button', { name: 'Overlord', exact: true })).toHaveCount(0)
+  await expect(page.locator('[data-roster-row]').getByRole('button', { name: /Overlord$/ })).toHaveCount(0)
 })
 
 test('adding or deleting a unit keeps the rest of the roster visible while pricing catches up', async ({ page }) => {
