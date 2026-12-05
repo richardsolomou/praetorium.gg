@@ -136,6 +136,33 @@ it('leaves counts out where a model could stand on lines of different sizes', ()
   ])
 })
 
+it('keeps the wargear that tells apart models of one name on different sizes', () => {
+  const infiltrator = (wargear: string) => `Kill Team Infiltrator with ${wargear}`
+  const marksman = infiltrator('Deathwatch Marksman Bolt Carbine, Bolt Pistol and Ceramite Fists')
+  const occulus = infiltrator('Deathwatch Occulus Bolt Carbine, Bolt Pistol and Paired Combat Blades')
+  const special = infiltrator('Special-issue Bolt Pistol and Combat Knife')
+  const sniper = infiltrator('Bolt Sniper Rifle, Bolt Pistol and Ceramite Fists')
+  const bases = [
+    {
+      size: {
+        byModel: [
+          { models: [marksman, occulus, special], size: { diameter: 32 } },
+          { models: [sniper], size: { diameter: 40 } },
+        ],
+      },
+    },
+  ]
+
+  expect(read(bases, cards(card(marksman, 4), card(occulus, 2), card(special, 2), card(sniper, 2)))).toEqual([
+    [
+      8,
+      '32mm',
+      'Kill Team Infiltrator with Deathwatch Marksman Bolt Carbine ×4, Kill Team Infiltrator with Deathwatch Occulus Bolt Carbine ×2, Kill Team Infiltrator with Special-issue Bolt Pistol ×2',
+    ],
+    [2, '40mm', 'Kill Team Infiltrator with Bolt Sniper Rifle ×2'],
+  ])
+})
+
 it('ignores a model card the pick fields none of', () => {
   const bases = [
     { models: ['Sergeant'], size: { diameter: 32 } },
@@ -402,7 +429,7 @@ it('merges models that share a size', () => {
 })
 
 it('shows the diameter a release gives a named flying base', () => {
-  const bases = vsDataUnitSchema.shape.bases.parse([{ size: { flyingBase: 'large', diameter: 60 } }])
+  const bases = vsDataUnitSchema.shape.bases.parse([{ size: { flyingBase: 'small', diameter: 40 } }])
 
-  expect(read(bases, cards(card('Falcon', 1)))).toEqual([[1, '60mm large flying base', null]])
+  expect(read(bases, cards(card('Falcon', 1)))).toEqual([[1, '40mm small flying base', null]])
 })

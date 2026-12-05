@@ -106,10 +106,10 @@ export function pickKinds(unit: CountedUnit, read: Parameters<typeof carrierKind
   return unit.models.length ? loadoutKinds(unit) : carrierKinds(read, vsPick)
 }
 
-/** Names with how many of each, as "Kill Team Sergeant, Deathwatch Veteran ×3". */
-function counted(kinds: readonly BaseKind[]) {
+/** Names with how many of each, as "Kill Team Sergeant, Deathwatch Veteran ×3", each as `label` gives it. */
+function counted(kinds: readonly BaseKind[], label: (name: string) => string = withoutWargear) {
   const byName = new Map<string, number>()
-  for (const kind of kinds) byName.set(withoutWargear(kind.name), (byName.get(withoutWargear(kind.name)) ?? 0) + kind.count)
+  for (const kind of kinds) byName.set(label(kind.name), (byName.get(label(kind.name)) ?? 0) + kind.count)
   return [...byName].map(([name, count]) => (count > 1 ? `${name} ×${count}` : name)).join(', ')
 }
 
@@ -173,12 +173,24 @@ export function baseNeeds(bases: VsDataUnit['bases'], kinds: readonly BaseKind[]
   const unnamed = lines.filter((line) => !line.names)
   if (unmatched.length && unnamed.length === 1) unnamed[0]!.kinds.push(...unmatched.splice(0))
   const placed = !unplaced && !unmatched.length && total !== null
+  // A model whose name without its wargear another size's model shares keeps its first piece, so a Spectrus Kill Team's
+  // 40mm Infiltrators with Bolt Sniper Rifles read apart from its 32mm ones.
+  const sizesByHead = new Map<string, Set<string>>()
+  for (const line of lines)
+    for (const kind of line.kinds) {
+      const head = key(withoutWargear(kind.name))
+      sizesByHead.set(head, new Set([...(sizesByHead.get(head) ?? []), sizeOf(line)]))
+    }
+  const label = (name: string) =>
+    (sizesByHead.get(key(withoutWargear(name)))?.size ?? 0) > 1 && armsOf(name).length
+      ? `${withoutWargear(name)} with ${armsOf(name)[0]}`
+      : withoutWargear(name)
 
   const needs: BaseNeed[] = lines.flatMap((line) => {
     // A line nobody stands on is a model the pick leaves out.
     if (placed && !line.kinds.length) return []
     const count = line.kinds.length ? sum(line.kinds.map((kind) => kind.count)) : null
-    const who = line.names ? (total !== null && line.kinds.length && counted(line.kinds)) || line.names.join(', ') : null
+    const who = line.names ? (total !== null && line.kinds.length && counted(line.kinds, label)) || line.names.join(', ') : null
     const size = line.size
     if (!(typeof size === 'object' && 'withWargear' in size)) return [{ count, sizes: plains(size as VsDataSingleBase), who }]
     const held = size.withWargear.map((part) => ({
