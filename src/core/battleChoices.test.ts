@@ -361,6 +361,9 @@ describe('a rule that holds only while its condition is met', () => {
   it('names a switch Active when part of its condition is one the reader keeps to itself', () =>
     expect(battleChoices([read('Condition the rule states · Remained stationary')])[0]!.options[0]!.label).toBe('Active'))
 
+  it('names no condition for a switch whose reading falls back to Active', () =>
+    expect(battleChoices([read('Active')])[0]!.options[0]).not.toHaveProperty('condition'))
+
   it('offers no switch for leading a unit, which the list’s attachments decide', () =>
     expect(battleChoices([read('While leading a unit')])).toEqual([]))
 
