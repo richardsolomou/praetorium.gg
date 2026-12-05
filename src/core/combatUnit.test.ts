@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { DEFAULT_COMBAT_OPTIONS, calculateCombat, calculateCombatSequence, type CombatInput } from './combat'
+import { DEFAULT_COMBAT_OPTIONS, calculateCombat, calculateCombatSequence, singleRerollCounts, type CombatInput } from './combat'
 import { attackSequence, sampleCombat } from './combatReference.fixtures'
 import { combatUnitTarget, combatUnitSequenceError, type CombatMember } from './combatUnit'
 import { combatAttacks } from './combatScenario'
@@ -630,4 +630,19 @@ it('adds a shield’s printed Wounds back onto Wounds another rule sets', () => 
       .target!.groups.map((group) => group.wounds)
       .toSorted((a, b) => a - b),
   ).toEqual([4, 5])
+})
+
+describe('Command Re-rolls in a matchup', () => {
+  const matchup = combatMatchup(member('Attacker', 5), member('Defender', 5), { preferences: {}, excluded: noExclusions(), allocation: [] })
+
+  it("spends the defender's on a save beside the attacker's own", () =>
+    expect(
+      singleRerollCounts(matchup.options('ranged', { ranged: { commandReroll: 'hit' }, target: { commandReroll: true } })),
+    ).toMatchObject({ hit: 1, save: 1 }))
+
+  // Saved settings from before the save moved to the defender hold it among the attacker's choices.
+  it("counts a save chosen among the attacker's modifiers once, as the defender's", () =>
+    expect(
+      singleRerollCounts(matchup.options('melee', { melee: { commandReroll: 'save' }, target: { commandReroll: true } })),
+    ).toMatchObject({ save: 1 }))
 })
