@@ -1,5 +1,11 @@
 # praetorium
 
+## 0.298.1 (2026-12-05)
+
+### Patch Changes
+
+- 8d920fc: [battles] Destroying an attached unit's bodyguard now crosses it off in place, so the leaders and support characters who joined it stay where they were in **Units** instead of looking destroyed, and the unit count beside the army counts them as the one unit they joined.
+
 ## 0.298.0 (2026-12-05)
 
 ### Minor Changes
