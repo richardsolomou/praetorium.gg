@@ -309,12 +309,11 @@ describe('BattleBase text import', () => {
       )
     })
 
-    it('reads no other line as the Warlord while the "*" Warlord line is reported', () => {
+    it('splits a "*" line only before a counted piece, so no uncounted one is read as the Warlord', () => {
       const parsed = fromBattleBaseText(
         pasted.replace('* 6x Lokhust Destroyer\n◦ 6x Close combat weapon\n◦ 6x Gauss cannon', '* 6x Lokhust Destroyer     • Gauss cannon'),
       )
       expect(parsed?.units.map((unit) => unit.warlord)).toEqual(fromBattleBaseText(pasted)?.units.map((unit) => unit.warlord))
-      expect(parsed?.units[3]?.selections.map((selection) => selection.name)).toContain('Gauss cannon')
     })
 
     it('keeps a keyword footnote out of the marked unit', () => {

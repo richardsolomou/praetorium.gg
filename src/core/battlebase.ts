@@ -52,14 +52,18 @@ export function fromBattleBaseText(input: string, { setupOptional = false } = {}
   // footnote or a heading the player marked, as "* Reserves", so it stays unread and is reported.
   const starred = /^(\s*)\*\s*(?=\d+x?(?:\s|$))/
   // The app can print a model's first piece of wargear on the model's own line, as "• 4x Prosecutors     • 4x Boltgun",
-  // whose second bullet such an app writes as "*" too; a footnote's "*" carries no count. The piece goes under the model
-  // as a "◦", so it never carries the deeper pieces printed after it.
+  // whose second bullet such an app writes as "*" too; a footnote's "*" carries no count. A line whose own bullet was a
+  // "*" splits only before a counted piece, as the app counts every one: an uncounted piece split off would be read as
+  // the Warlord. The piece goes under the model as a "◦", so it never carries the deeper pieces printed after it.
+  const joinedAfterBullet = /^(\s*)(•\s*\d+x?\s.*?\S)\s{2,}(?:•|\*(?=\s*\d+x?\s+\S))\s*(.+)$/
+  const joinedAfterStar = /^(\s*)(•\s*\d+x?\s.*?\S)\s{2,}[•*](?=\s*\d+x?\s+\S)\s*(.+)$/
   const raw = input
     .replaceAll('\r', '')
     .split('\n')
-    .map((line) => strayBullet(line).replace(starred, '$1• '))
-    .flatMap((line) => {
-      const joined = line.match(/^(\s*)(•\s*\d+x?\s.*?\S)\s{2,}(?:•|\*(?=\s*\d+x?\s+\S))\s*(.+)$/)
+    .flatMap((printed) => {
+      const bulleted = strayBullet(printed)
+      const line = bulleted.replace(starred, '$1• ')
+      const joined = line.match(line === bulleted ? joinedAfterBullet : joinedAfterStar)
       return joined ? [`${joined[1]}${joined[2]}`, `${joined[1]}  ◦ ${joined[3]}`] : [line]
     })
   // The app lists what keeps the list from being legal under "ERRORS" above the units, as points over the battle size,
@@ -166,8 +170,6 @@ export function fromBattleBaseText(input: string, { setupOptional = false } = {}
   const bare: { unit: TextRosterUnit; selection: TextRosterUnit['selections'][number] }[] = []
   let group: TextRosterUnit[] | null = null
   let current: TextRosterUnit | null = null
-  // An uncounted "*" line left unread in a unit, which in a "*"-bulleted paste is where its Warlord's line is.
-  let starredUnread = false
   const nesting = modelNesting(raw)
   const next = (from: number) => body.findIndex((line, at) => at > from && line)
   const isUnitAt = (at: number) => at >= 0 && isUnit(body[at]!)
@@ -209,10 +211,8 @@ export function fromBattleBaseText(input: string, { setupOptional = false } = {}
       } else if (WTC_SECTION.test(line) || isUnitAt(next(at)) || isGroupHeadingAt(next(at)) || (!body[at - 1] && !body[at + 1])) {
         group = null
         current = null
-      } else if (current) {
-        ;(current.unread ??= []).push(line)
-        if (line.startsWith('*')) starredUnread = true
-      } else unread.push(line)
+      } else if (current) (current.unread ??= []).push(line)
+      else unread.push(line)
       continue
     }
     if (!current) {
@@ -265,10 +265,9 @@ export function fromBattleBaseText(input: string, { setupOptional = false } = {}
       if (attachmentLabels.has(label)) unit.selections.splice(unit.selections.indexOf(chosen), 1)
       else chosen.name = `Enhancements: ${chosen.name}`
     }
-  // The official app counts every piece of wargear, so its one uncounted, unlabelled line is the Warlord, unless the
-  // Warlord's line is a "*" one left unread.
+  // The official app counts every piece of wargear, so its one uncounted, unlabelled line is the Warlord.
   const [warlord] = bare
-  if (warlord && bare.length === 1 && !units.some((unit) => unit.warlord) && !starredUnread) {
+  if (warlord && bare.length === 1 && !units.some((unit) => unit.warlord)) {
     warlord.unit.selections.splice(warlord.unit.selections.indexOf(warlord.selection), 1)
     warlord.unit.warlord = true
   }
