@@ -101,7 +101,7 @@ const PRIVATE_URL_PARAMS = ['token', 'state', 'code_challenge', 'sig', 'session'
 
 /**
  * Address paths whose next segment is an invite: a friend's, a battle's join link, a group's address, which is a private
- * group's invite link, and a tournament's, which is a private tournament's (old club and league addresses lead there).
+ * group's invite link, and a tournament's, which is a private tournament's (the old `/clubs` and `/leagues` addresses lead there).
  */
 const PRIVATE_URL_PATHS = ['invite', 'battles/join', 'groups', 'clubs', 'leagues', 'tournaments']
 
