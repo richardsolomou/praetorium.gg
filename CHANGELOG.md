@@ -1,5 +1,11 @@
 # praetorium
 
+## 0.297.4 (2026-12-05)
+
+### Patch Changes
+
+- 43ef802: [rosters] Pasting a Listhammer link into import now tells you to copy the list text from Listhammer instead.
+
 ## 0.297.3 (2026-12-05)
 
 ### Patch Changes
