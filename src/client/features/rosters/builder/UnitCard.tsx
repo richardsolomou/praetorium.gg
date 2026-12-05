@@ -525,10 +525,16 @@ export function UnitContextMenu({ members, row, children }: { members: MenuMembe
 export function UnitMenuItems({ members, context = false }: { members: MenuMember[]; context?: boolean }) {
   const parts = context ? CONTEXT_PARTS : DROPDOWN_PARTS
   const { Separator } = parts
+  const saveAttachedAt = members.findIndex(({ actions }) => actions.onSaveAttachedUnit)
   return members.map(({ index, name, actions }, position) => (
     <Fragment key={index}>
       {position > 0 ? <Separator /> : null}
-      <UnitActions parts={parts} name={members.length > 1 ? name : undefined} {...actions} />
+      <UnitActions
+        parts={parts}
+        name={members.length > 1 ? name : undefined}
+        {...actions}
+        onSaveAttachedUnit={position === saveAttachedAt ? actions.onSaveAttachedUnit : undefined}
+      />
     </Fragment>
   ))
 }
