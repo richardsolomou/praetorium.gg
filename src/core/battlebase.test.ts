@@ -332,13 +332,14 @@ describe('BattleBase text import', () => {
       expect(parsed?.units[1]?.unread).toEqual(unread)
     })
 
-    it('ends the model above a model line cut off after its count', () => {
-      const parsed = fromBattleBaseText(
-        exportText.replace(
-          '    • 6x Close combat weapon\n    • 6x Gauss cannon',
-          '    * 1x Lokhust Destroyer\n        ◦ 1x Gauss cannon\n    * 5x\n        ◦ 5x Close combat weapon',
-        ),
-      )
+    const cutModel = '* 1x Lokhust Destroyer\n◦ 1x Gauss cannon\n* 5x\n◦ 5x Close combat weapon'
+    const indented = cutModel.replace(/^\*/gm, '    *').replace(/^◦/gm, '        ◦')
+    it.each([
+      ['indented', exportText, indented],
+      ['with no indent at all', exportText.replace(/^ +/gm, ''), cutModel.replaceAll('◦', '*')],
+      ['in a paste marking a footnote', exportText.replace('(170 Points)', '(170 Points)*'), indented],
+    ])('ends the model above a model line cut off after its count, %s', (_, list, cut) => {
+      const parsed = fromBattleBaseText(list.replace(/^ *• 6x Close combat weapon\n *• 6x Gauss cannon/m, cut))
       expect(parsed?.units[1]?.selections.find((selection) => selection.name === 'Close combat weapon')).toEqual({
         name: 'Close combat weapon',
         count: 5,
