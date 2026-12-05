@@ -2,6 +2,7 @@ import { QueryClient } from '@tanstack/react-query'
 import { describe, expect, it, vi } from 'vitest'
 import * as functions from '../server/functions'
 import { PLAYER_SEARCH_MAX_LENGTH } from '../core/playerSearch'
+import { TERRAIN_GEOMETRY_VERSION } from '../contracts/terrainReference'
 import { gameReferencesQuery, loadoutDatasheetsQuery, newestBattleScreen, playerSearchQuery, terrainReferencesQuery } from './queries'
 
 describe('battle query ordering', () => {
@@ -75,7 +76,7 @@ describe('game reference queries', () => {
     const request = vi.spyOn(functions, 'terrainReferences').mockResolvedValue(current)
     try {
       expect(await client.query(terrainReferencesQuery(matchupIds))).toEqual(current)
-      expect(request).toHaveBeenCalledExactlyOnceWith({ data: { matchupIds, geometryVersion: 8 } })
+      expect(request).toHaveBeenCalledExactlyOnceWith({ data: { matchupIds, geometryVersion: TERRAIN_GEOMETRY_VERSION } })
       expect(client.getQueryData(['terrain-references', ...matchupIds])).toEqual(legacy)
     } finally {
       request.mockRestore()

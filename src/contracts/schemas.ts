@@ -5,6 +5,7 @@ import { LIST_FILTER_SCOPES, listPreferencesSchema } from '../core/listFilter'
 import { BATTLE_ORDERS, battleFilterSchema } from '../core/battleFilter'
 import { battleChoicePicksSchema, battleChoiceScopeSchema } from '../core/battleChoicePicks'
 import { REPLAY_BATCH_SIZE } from './battles'
+import { TERRAIN_GEOMETRY_VERSION } from './terrainReference'
 import { tourTaskIds } from '../core/onboarding'
 import { PLAYER_SEARCH_MAX_LENGTH } from '../core/playerSearch'
 import { MAX_COLLECTION_DATASHEETS, MAX_COUNTS_AS } from '../core/collection'
@@ -709,7 +710,9 @@ export const removeAbilityReminderSchema = abilityReminderSchema.pick({ key: tru
 export const favouriteDetachmentSchema = z.object({ catalogueId: id, detachmentId: detachmentIdSchema, favourite: z.boolean() })
 export const terrainReferencesSchema = z.object({
   matchupIds: z.array(slug).min(1).max(2),
-  geometryVersion: z.union([z.literal(2), z.literal(3), z.literal(6), z.literal(7), z.literal(8)]).optional(),
+  geometryVersion: z
+    .union([z.literal(2), z.literal(3), z.literal(6), z.literal(7), z.literal(8), z.literal(TERRAIN_GEOMETRY_VERSION)])
+    .optional(),
 })
 /** One section of one rules document, which is as much as a rules page reads. */
 export const ruleSectionSchema = z.object({ documentId: slug, sectionId: slug })
