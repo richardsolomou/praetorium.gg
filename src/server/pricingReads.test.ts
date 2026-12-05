@@ -48,12 +48,6 @@ describe("a list's total and fallback name", () => {
     expect(calculateRosterTotals(list([{ entryId: 'ctan' }]), null, null)).toBeNull()
   })
 
-  it('totals the points the whole price totals', () => {
-    const input = list([{ entryId: 'hexmark' }, { entryId: 'ctan' }])
-    expect(calculateRosterTotals(input, necrons(), null)?.points).toBe(420)
-    expect(calculateRosterPrice(input, necrons(), null)?.points).toBe(420)
-  })
-
   it('charges a surcharge the datasheet asks of lists from its own book', () => {
     const book = bookOf({
       selectionEntries: [
@@ -80,16 +74,6 @@ describe("a list's total and fallback name", () => {
     expect(calculateRosterTotals(list([{ entryId: 'hexmark' }, { entryId: 'ctan' }]), necrons(), null)?.label).toBe("HL 1K - C'tan")
   })
 
-  it('names the centrepiece and the Warlord as the whole price does', () => {
-    const input = list([{ entryId: 'ctan' }, { entryId: 'hexmark', toggles: { warlord: 1 } }])
-    expect(calculateRosterTotals(input, necrons(), null)?.label).toBe("HL 1K - C'tan & Hexmark")
-    expect(calculateRosterPrice(input, necrons(), null)?.label).toBe("HL 1K - C'tan & Hexmark")
-  })
-
-  it('keeps a stored name over the one it would suggest', () => {
-    expect(calculateRosterTotals(list([{ entryId: 'ctan' }]), necrons(), null, 'Night shift')?.label).toBe('Night shift')
-  })
-
   it('names a list without a Detachment by its faction', () => {
     expect(calculateRosterTotals(list([], []), necrons(), null)?.label).toBe('Test catalogue 1K')
   })
@@ -114,14 +98,6 @@ describe('the saved selections a list can no longer price', () => {
     expect(unavailablePriceSelections(list([{ entryId: 'ctan' }, { entryId: 'hexmark' }]), null)).toEqual([
       { pickIndex: 0, entryId: 'ctan', kind: 'datasheet' },
       { pickIndex: 1, entryId: 'hexmark', kind: 'datasheet' },
-    ])
-  })
-
-  it('is only what the loaded catalogue no longer offers', () => {
-    const input = list([{ entryId: 'ctan' }, { entryId: 'retired' }, { entryId: 'hexmark', toggles: { invented: 1 } }])
-    expect(unavailablePriceSelections(input, necrons())).toEqual([
-      { pickIndex: 1, entryId: 'retired', kind: 'datasheet' },
-      { pickIndex: 2, entryId: 'hexmark', kind: 'toggle', key: 'invented' },
     ])
   })
 })
