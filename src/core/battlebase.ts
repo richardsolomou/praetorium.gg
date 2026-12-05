@@ -14,22 +14,14 @@ import {
  * A points figure grouped in any locale's style, read as "(1 995 Punkte)", "(1'995 Punkte)" or "(2 Detachment Points)":
  * the name before it, the number, and its unit, whole because Spanish prices both in "puntos" and a detachment in
  * "puntos de destacamento". Text pasted through some apps loses the brackets and
- * the space before a unit's price, as in "Rhino70 points". A unit's "*" refers to a footnote naming a keyword it gains,
- * with or without the brackets.
+ * the space before a unit's price, as in "Rhino70 points". A unit's "*" refers to a footnote naming a keyword it gains.
  */
 const pricePattern =
-  /^(.*?)\s*(?:\((\d{1,3}(?:[\s.,'’]\d{3})+|\d+)\s+([^;)]*[^\s;)])[^)]*\)\*?|(?<=.)(\d{1,3}(?:[\s.,'’]\d{3})+|\d+)\s+([^\s*]+)\*?)$/
+  /^(.*?)\s*(?:\((\d{1,3}(?:[\s.,'’]\d{3})+|\d+)\s+([^;)]*[^\s;)])[^)]*\)\*?|(?<=.)(\d{1,3}(?:[\s.,'’]\d{3})+|\d+)\s+(\S+))$/
 // The app lists each further piece of a model's wargear under the same bullet, on an unbulleted counted line.
 // Some of its translations write the count without the "x", as the Spanish "1 Mass gauntlet".
 const selection = /^(?=[•◦]|\d+x?\s)(?:[•◦]\s*)?(?:(\d+)x?\s+)?(.+?)$/
 const labelled = /^([^:]+):\s*(.+)$/
-/**
- * Text pasted through some apps turns the app's bullets into "*", as "* 6x Canoptek Wraith", so a counted line on one reads
- * as the bullet it stands for. The app's keyword footnotes, as "* This Datasheet also has the Battleline keyword", carry no count.
- * Only a flush-left line holding one bullet is read so: an indented bullet, or a second one the app joined onto the line,
- * would tell the reader the paste kept its indentation, and the wargear of every other unit would be read by it.
- */
-const countedStar = (line: string) => (/^\*\s*\d+x?\s+\S/.test(line) && !/\s\s[•◦*]/.test(line) ? line.replace(/^\*\s*/, '• ') : line)
 const game = /^Warhammer 40,?000$/i
 const appVersion = /\bv\d+(?:\.\d+)+\s+\(\d+\)/
 
@@ -59,7 +51,6 @@ export function fromBattleBaseText(input: string, { setupOptional = false } = {}
     .replaceAll('\r', '')
     .split('\n')
     .map(strayBullet)
-    .map(countedStar)
     .flatMap((line) => {
       const joined = line.match(/^(\s*)(•\s*\d+x?\s.*?\S)\s{2,}(•\s*.+)$/)
       return joined ? [`${joined[1]}${joined[2]}`, `${joined[1]}  ${joined[3]}`] : [line]
