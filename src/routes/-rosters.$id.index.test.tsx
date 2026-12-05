@@ -30,7 +30,7 @@ it('lets Back reach the rosters while the roster page left behind draws once mor
     path: '/rosters/$id/',
     getParentRoute: () => rootRoute,
     // The list as the loader finds it kept on this device, without the server reads.
-    loader: () => ({ editable: true, snapshot: false, onDevice: true }),
+    loader: () => ({ editable: false, snapshot: false, onDevice: true }),
   } as never)
   const libraryRoute = createRoute({ getParentRoute: () => rootRoute, path: '/rosters', component: () => <h1>Rosters</h1> })
   const router = createRouter({

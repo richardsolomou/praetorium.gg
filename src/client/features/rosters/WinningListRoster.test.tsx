@@ -31,7 +31,7 @@ const found: Awaited<ReturnType<typeof winningList>> = {
     event: { name: 'Grand Tournament', url: null, date: '2026-11-01', rounds: 5, players: null, source: '40kstats' },
   },
   units: [{ entryId: 'necron-warriors', models: 10 }],
-  text: 'Grand Tournament winner\n\nNecron Warriors x10',
+  text: 'Grand Tournament winner (90 points)\n\nNecrons\nStrike Force (2000 points)\n\nBATTLELINE\n\nNecron Warriors (90 points)\n  • 10x Necron Warrior',
 }
 
 // The server: the list as the winning-list read returns it; the faction behind the builder never needs to arrive.
@@ -81,6 +81,8 @@ it.each([
   expect(container.querySelector('a[href^="/rosters?"]')?.textContent).toContain('Discover lists')
   const browserPage = await winningListPage(historyState)
   const recovered: unknown[] = []
+  // React reports a text mismatch as a recoverable error, but only logs one in an attribute, such as the link's address.
+  const logged = vi.spyOn(console, 'error').mockImplementation(() => {})
 
   let root: Root | undefined
   try {
@@ -88,11 +90,13 @@ it.each([
       root = hydrateRoot(container, browserPage, { onRecoverableError: (error) => recovered.push(error) })
     })
     expect(recovered).toEqual([])
+    expect(logged.mock.calls.filter((call) => /hydrat/i.test(String(call[0])))).toEqual([])
     const back = container.querySelector('a[href^="/rosters?"]')
     const search = Object.fromEntries(new URL(back?.getAttribute('href') ?? '', 'https://praetorium.test').searchParams)
     expect([back?.textContent?.trim(), search]).toEqual([label, destination])
   } finally {
     await act(async () => root?.unmount())
     container.remove()
+    logged.mockRestore()
   }
 })
