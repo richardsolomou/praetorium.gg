@@ -469,13 +469,17 @@ function ModelLines({
   onSeek?: (line: number) => void
 }) {
   return (
-    <ul data-model-lines className="flex basis-full flex-col gap-1.5">
+    <ul data-model-lines className="flex w-full min-w-0 flex-col gap-1.5">
       {lines.map((line, at) => {
         const { alive, damage } = standing[at]!
         const wounds = line.wounds ?? unit.wounds
         return (
           // oxlint-disable-next-line react/no-array-index-key -- The log names a model line by its position, which never changes.
-          <li key={at} data-model-line={line.name} className={`flex flex-wrap items-center gap-x-4 gap-y-1 ${alive ? '' : 'text-dim'}`}>
+          <li
+            key={at}
+            data-model-line={line.name}
+            className={`flex min-w-0 flex-wrap items-center gap-x-4 gap-y-1 ${alive ? '' : 'text-dim'}`}
+          >
             <span className="min-w-0 flex-1 basis-40">
               {onSeek ? (
                 <button

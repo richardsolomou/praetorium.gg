@@ -109,7 +109,7 @@ function HideFor({
           <Button
             variant={footer ? 'outline' : 'ghost'}
             size={footer ? 'default' : 'sm'}
-            className={footer ? undefined : 'h-7 shrink-0 px-2 text-xs'}
+            className={footer ? undefined : 'h-7 px-2 text-xs max-sm:min-h-10 max-sm:px-3.5 max-sm:text-[0.9375rem]'}
             aria-label={`Hide ${ability} for a period`}
           />
         }
