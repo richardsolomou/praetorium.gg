@@ -37,14 +37,16 @@ export function armyShelves(units: readonly UnitState[], leads: boolean) {
  * A loop has no bottom, so its units stand alone, as `attachedHost` draws them, and none is held.
  */
 function heldByStanding(units: readonly UnitState[]): Set<string> {
-  const byKey = new Map(units.map((unit) => [unit.key, unit]))
   const held = new Set<string>()
   for (const unit of units) {
     if (unit.destroyed) continue
     const host = attachedHost(units, unit)
+    // The same lookup `attachedHost` walks, so this reaches the host it found.
     for (let next = unit; next !== host;) {
-      next = byKey.get(next.attachedTo!)!
-      held.add(next.key)
+      const joined = units.find((candidate) => candidate.key === next.attachedTo)
+      if (!joined) break
+      held.add(joined.key)
+      next = joined
     }
   }
   return held
