@@ -101,6 +101,24 @@ describe('vsShellSpreads', () => {
   it('leaves a pick that takes nothing to its own catalogue choices', () => {
     expect(vsShellSpreads(shell.squad, {})).toBeNull()
   })
+
+  it('takes the option a nested choice hangs from, which the tree needs before the nested group applies', () => {
+    const swap = 'host.captain.wargear'
+    const captain = vsShellOf({
+      captain: {
+        unit: 'host.captain',
+        unmatched: [],
+        choices: {
+          'unit/wargear|gauntlet': { options: { [swap]: { 'host.chainsword': 1 } } },
+          'unit/wargear/gauntlet/relic|blade': { options: { [swap]: { 'host.blade': 1, 'host.chainsword': -1 } } },
+        },
+      },
+    }).shell.captain
+    expect(vsShellSpreads(captain, { [swap]: { 'host.blade': 1 } })).toEqual({
+      'unit/wargear/gauntlet/relic': { blade: 1 },
+      'unit/wargear': { gauntlet: 1 },
+    })
+  })
 })
 
 describe('vsSwornDatasheets', () => {
