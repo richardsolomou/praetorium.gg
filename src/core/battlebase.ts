@@ -219,13 +219,14 @@ export function fromBattleBaseText(input: string, { setupOptional = false } = {}
       current.models = Number(modelCount[1])
       continue
     }
+    const name = picked[2]!
+    const model = nesting.modelAt(setupEnd + at, name, Boolean(picked[1]))
     // A piece cut off after its count, as "• 1x ", names nothing: it is reported, never read as the uncounted Warlord line.
+    // It still ends the model above it at its indent, so the pieces under it go on no model rather than the wrong one.
     if (/^[•◦]?\s*\d+x?$/.test(line)) {
       ;(current.unread ??= []).push(line)
       continue
     }
-    const name = picked[2]!
-    const model = nesting.modelAt(setupEnd + at, name, Boolean(picked[1]))
     const numeric = name.match(/^(Models|Roster entry|Attached to entry):\s*(\d+)$/i)
     const label = picked[1] ? null : name.match(labelled)
     if (numeric) {

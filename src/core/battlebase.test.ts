@@ -324,11 +324,25 @@ describe('BattleBase text import', () => {
     // Without a declared Warlord, the one uncounted line is read as the Warlord, so a cut piece must never become one.
     const noWarlord = exportText.replace('    • Warlord\n', '')
     it.each([
-      ['after a model on its line', '    * 6x Lokhust Destroyer     * 6x '],
-      ['alone on its line', '    * 6x Lokhust Destroyer\n    * 1x '],
-    ])('appoints no Warlord from a piece cut off after its count %s', (_, cut) => {
+      ['after a model on its line', '    * 6x Lokhust Destroyer     * 6x ', undefined],
+      ['alone on its line', '    * 6x Lokhust Destroyer\n    * 1x ', ['• 1x']],
+    ])('appoints no Warlord from a piece cut off after its count %s, and reports a cut line', (_, cut, unread) => {
       const parsed = fromBattleBaseText(noWarlord.replace('    • 6x Close combat weapon\n    • 6x Gauss cannon', cut))
       expect(parsed?.units.map((unit) => unit.warlord)).toEqual([false, false])
+      expect(parsed?.units[1]?.unread).toEqual(unread)
+    })
+
+    it('ends the model above a model line cut off after its count', () => {
+      const parsed = fromBattleBaseText(
+        exportText.replace(
+          '    • 6x Close combat weapon\n    • 6x Gauss cannon',
+          '    * 1x Lokhust Destroyer\n        ◦ 1x Gauss cannon\n    * 5x\n        ◦ 5x Close combat weapon',
+        ),
+      )
+      expect(parsed?.units[1]?.selections.find((selection) => selection.name === 'Close combat weapon')).toEqual({
+        name: 'Close combat weapon',
+        count: 5,
+      })
     })
   })
 
