@@ -327,7 +327,14 @@ test('a start-of-phase alert shows again after undoing back into its phase', asy
   await page.getByRole('button', { name: 'Undo latest action', exact: true }).click()
 
   await expect(reminder.getByRole('heading', { name: 'Living Lightning', exact: true })).toBeVisible()
-  await reminder.getByRole('button', { name: 'Dismiss', exact: true }).click()
+  await page.setViewportSize(PHONE)
+  const hide = reminder.getByRole('button', { name: 'Hide Living Lightning for a period' })
+  const dismiss = reminder.getByRole('button', { name: 'Dismiss', exact: true })
+  await expect(hide).toBeVisible()
+  await expect(dismiss).toBeVisible()
+  expect((await hide.boundingBox())?.height).toBe((await dismiss.boundingBox())?.height)
+  await dismiss.click()
+  await page.setViewportSize(desktopContext.viewport)
   await expect(page.getByRole('heading', { name: 'shooting phase' })).toBeVisible()
 })
 
