@@ -6,8 +6,6 @@ import { type Command, NOTE_MAX_LENGTH } from '../../../core/battle'
 
 /**
  * A line of the table's own record, added to the battle events every reader of the battle sees.
- *
- * Notes are rare, so the box opens from the battle's options rather than sitting above the log all game.
  */
 export function BattleNote({ onClose, pending, send }: { onClose: () => void; pending: boolean; send: (command: Command) => void }) {
   const [text, setText] = useState('')

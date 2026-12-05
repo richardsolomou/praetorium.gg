@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react'
+import { useState, type ReactNode } from 'react'
 import { Pencil } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Tabs, TabsContent } from '@/components/ui/tabs'
@@ -31,9 +31,14 @@ type Props = {
  * is the one people watch while they play; the times are a glance away.
  */
 export function BattleEvents({ token, players, sides, entries, clock, onWriteNote, note }: Props) {
+  const [tab, setTab] = useState('events')
+  const writeNote = () => {
+    setTab('events')
+    onWriteNote?.()
+  }
   return (
     <section data-battle-events>
-      <Tabs defaultValue="events" className="flex flex-col gap-0">
+      <Tabs value={tab} onValueChange={setTab} className="flex flex-col gap-0">
         <div className="flex items-center gap-1">
           <div className="min-w-0 flex-1">
             <PageTabsList
@@ -45,7 +50,7 @@ export function BattleEvents({ token, players, sides, entries, clock, onWriteNot
             />
           </div>
           {onWriteNote ? (
-            <Button variant="ghost" size="icon-sm" aria-label="Write a note" title="Write a note" onClick={onWriteNote}>
+            <Button variant="ghost" size="icon-sm" aria-label="Write a note" title="Write a note" onClick={writeNote}>
               <Pencil />
             </Button>
           ) : null}
