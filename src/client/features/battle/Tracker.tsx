@@ -142,7 +142,7 @@ export function Tracker({ view, clock, missions, send, pending, problem }: Props
   }, [view.viewerId])
   const [combatSelection, setCombatSelection] = useState<BattleCombatSelection | null>(null)
   const [missedDraft, setMissedDraft] = useState<MissedActionDraft | null>(null)
-  const [noteOpen, setNoteOpen] = useState(false)
+  const [noteFocusRequest, setNoteFocusRequest] = useState<number | null>(null)
   const [reminderPrompts, setReminderPrompts] = useState<ReminderPrompt[]>([])
   // Dismissals and preferences live in browser storage, so reminders wait for the browser's first render.
   const dismissalsReady = useHydrated()
@@ -747,10 +747,15 @@ export function Tracker({ view, clock, missions, send, pending, problem }: Props
                   players={reportPlayers(view.players)}
                   sides={table}
                   clock={clock}
-                  onWriteNote={() => setNoteOpen(true)}
+                  onWriteNote={() => setNoteFocusRequest((request) => (request ?? 0) + 1)}
                   note={
-                    noteOpen ? (
-                      <BattleNote onClose={() => setNoteOpen(false)} pending={pending || promptMinimized} send={sendAction} />
+                    noteFocusRequest !== null ? (
+                      <BattleNote
+                        focusRequest={noteFocusRequest}
+                        onClose={() => setNoteFocusRequest(null)}
+                        pending={pending || promptMinimized}
+                        send={sendAction}
+                      />
                     ) : null
                   }
                 />

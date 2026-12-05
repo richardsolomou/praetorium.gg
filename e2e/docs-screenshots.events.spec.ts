@@ -1,6 +1,7 @@
 import { test } from './test'
 import { retryUntilVisible, signInAsPreview, signUp } from './account'
 import { capture, docsScreenshots } from './docsScreenshots'
+import { SCREENSHOT_SCALE } from '../src/client/features/docs/screenshotSizes'
 
 docsScreenshots()
 
@@ -56,7 +57,9 @@ test('battle screenshots', async ({ browser }) => {
   await capture('import-battles-dialog', importer, importer.getByLabel('BattleBase username'))
   await page.keyboard.press('Escape')
 
-  page = await (await browser.newContext({ viewport: { width: 1280, height: 900 } })).newPage()
+  page = await (
+    await browser.newContext({ viewport: { width: 1280, height: 900 }, deviceScaleFactor: SCREENSHOT_SCALE, reducedMotion: 'reduce' })
+  ).newPage()
   await signInAsPreview(page)
   await page.goto('/battles/preview-tournament-swiss-battle-1-1', { waitUntil: 'networkidle' })
   const events = page.locator('[data-battle-events]')
