@@ -1,3 +1,4 @@
+import { ruleSummaryBlocks } from '../../contracts/rules'
 import { escapeRegExp } from '../../core/text'
 import { bold, line, type Line } from '../../shared/vsDataUnitLines'
 import { blocksText, RuleSummaryText, Runs, textOf } from './RuleSummaryText'
@@ -16,7 +17,7 @@ export function useTransportCapacity(catalogueId: string, entryId: string, rule:
   const deck = unit?.transport?.firingDeck
   const typed = unit ? unitTransport(unit) : []
   const lines = [
-    ...(summary && namesEveryKeyword(blocksText(summary.blocks), typed) ? [] : typed),
+    ...(summary && namesEveryKeyword(blocksText(ruleSummaryBlocks(summary)), typed) ? [] : typed),
     ...(deck !== undefined && !abilities.some((ability) => ability.name.trim().toLowerCase() === `firing deck ${deck}`)
       ? [line(bold(`Firing Deck ${deck}`), '.')]
       : []),
@@ -34,10 +35,9 @@ export function useTransportCapacity(catalogueId: string, entryId: string, rule:
   )
 }
 
-/** Whether `text` names every keyword the typed capacity lines print in bold, each as a whole word. */
+/** Whether `text` names every keyword the typed capacity lines print in bold, each whole, digits counting as part of a word. */
 function namesEveryKeyword(text: string, typed: readonly Line[]) {
   const said = text.toUpperCase()
-  return typed.every((runs) =>
-    runs.every((run) => !run.bold || new RegExp(`(?<![A-Z])${escapeRegExp(run.text.toUpperCase())}(?![A-Z])`).test(said)),
-  )
+  const whole = (keyword: string) => new RegExp(`(?<![A-Z0-9])${escapeRegExp(keyword.toUpperCase())}(?![A-Z0-9])`).test(said)
+  return typed.every((runs) => runs.every((run) => !run.bold || whole(run.text)))
 }
