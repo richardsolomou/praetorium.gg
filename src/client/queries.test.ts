@@ -152,7 +152,12 @@ describe('game reference queries', () => {
     vi.stubGlobal('window', {})
     try {
       const read = client.query(query)
-      await started
+      await Promise.race([
+        started,
+        read.then(() => {
+          throw new Error('Terrain read settled before requesting terrain')
+        }),
+      ])
       window.PraetoriumReferenceCache = savedDownload([{ key: query.queryKey, data: current }])
       if (outcome === 'responds') respond(terrain('previous-layout'))
       else disconnect(new Error('Connection lost'))

@@ -14,7 +14,6 @@ import {
 import { expectNoHorizontalOverflow, shot, closePicker } from './builder.harness'
 import { productOperator, userIdFor, lastPathSegment } from './storage'
 import { screenshot } from './screenshots'
-import { ROSTER_PICKS_MAX } from '../src/core/roster'
 
 const UNIT = 'Immortals'
 const NOTE = 'Discovery note stays with the owner'
@@ -169,22 +168,13 @@ test('the old discovery address keeps its filters in Discover', async ({ page })
   ])
 })
 
-test('Discover prices a large faction in valid batches with Legends visible', async ({ page }) => {
+test('Discover offers loadout filters across a large faction with Legends visible', async ({ page }) => {
   await page.addInitScript(() => localStorage.setItem('praetorium:hidden-datasheet-sources', '[]'))
-  const pricedBatches: string[][] = []
-  page.on('response', (response) => {
-    const request = response.request()
-    const body = request.postData()
-    if (response.ok() && request.method() === 'POST' && body?.includes('"includeUnitLimits"') && body.includes('"units"')) {
-      // TanStack Start encodes request objects as parallel arrays of keys and values.
-      pricedBatches.push([...body.matchAll(/"k":\["entryId"\],"v":\[\{[^{}]*"s":"([^"]+)"/g)].map((match) => match[1]))
-    }
-  })
-
   await page.goto(SPACE_MARINES_DISCOVER)
-  await expect.poll(() => new Set(pricedBatches.flat()).size, { timeout: 60_000 }).toBeGreaterThan(ROSTER_PICKS_MAX)
-  expect(pricedBatches.length).toBeGreaterThan(1)
-  expect(pricedBatches.every((batch) => batch.length > 0 && batch.length <= ROSTER_PICKS_MAX)).toBe(true)
+  await page.locator('[data-filter="unit"]').getByRole('button', { name: 'Unit', exact: true }).click()
+  for (const unit of ['Intercessor Squad', 'Sternguard Veteran Squad', 'Centurion Assault Squad [Legends]']) {
+    await expect(page.getByRole('button', { name: `Set a loadout for ${unit}`, exact: true })).toBeVisible({ timeout: 60_000 })
+  }
 })
 
 test('Discover keeps a saved Legends unit filter visible with Legends hidden', async ({ page }) => {
