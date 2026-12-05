@@ -1,4 +1,5 @@
 import { picksAfterSetupChange } from '../../../core/rosterSetup'
+import { withHeldVs } from '../../../core/savedPicks'
 import { requireReviewedRoster, type ReviewedServerSave } from '../../offline/reviewedRoster'
 import { localEngine, localOwner } from '../../offline/localRuntime'
 import { ACCOUNT_CHANGED_AFTER_REVIEW } from '../../offline/rosterMessages'
@@ -32,8 +33,12 @@ export async function reviewRosterSetup(source: RosterDraft | string, setup: Ros
   const id = typeof source === 'string' ? source : source.id
   const loaded = typeof source === 'string' || serverOnly ? (id ? await sharedRoster({ data: { id } }) : null) : null
   if (typeof source === 'string' && !loaded) throw new Error('This roster is no longer available.')
+  // The schema drops a pick's served translation, which the stored copy this review is saved against still holds; the
+  // pick reads as the VS pick the builder prices and the server keeps in its place on the first save after.
   const original =
-    typeof source === 'string' ? rosterContentSchema.parse({ ...loaded, name: loaded!.automaticName ? '' : loaded!.name }) : source
+    typeof source === 'string'
+      ? rosterContentSchema.parse({ ...loaded, name: loaded!.automaticName ? '' : loaded!.name, picks: loaded!.picks.map(withHeldVs) })
+      : source
   let serverSave: ReviewedServerSave | undefined
   if (serverOnly) {
     if (!loaded) throw new Error('This roster is no longer available.')
