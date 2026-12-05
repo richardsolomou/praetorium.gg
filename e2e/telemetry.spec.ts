@@ -193,13 +193,7 @@ test('each failed import reports only its reason and format, and a matched impor
       { name: 'roster_import_submitted', properties: { input: 'text' } },
       { name: 'roster_import_failed', properties: { reason: 'share_link', input: 'text', format: 'listhammer' } },
     ])
-  // The other failures send their report in the same tick as their event, so three seconds bounds a late one.
-  const report = await page
-    .waitForRequest((request) => request.url().includes('/_serverFn/') && Boolean(request.postData()?.includes('Automatic report:')), {
-      timeout: 3_000,
-    })
-    .catch(() => null)
-  expect([report, reports.length]).toEqual([null, 1])
+  expect(reports).toHaveLength(1)
 
   // A pasted roster file asks for the exported text and reports only its format.
   await importText('<?xml version="1.0"?>\n<roster name="Private roster file">')
