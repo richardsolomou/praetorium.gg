@@ -1,5 +1,11 @@
 # praetorium
 
+## 0.297.0 (2026-12-05)
+
+### Minor Changes
+
+- cdd6d1c: [battles] Turn times now sit beside the battle log while you play, and Battle options are beside Battle details.
+
 ## 0.296.2 (2026-12-05)
 
 ### Patch Changes
