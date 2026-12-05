@@ -1,3 +1,4 @@
+import { attachedHost } from '../../../core/attachedUnits'
 import type { UnitState } from '../../../core/battle'
 import { frozenAttaches, rosterShelves } from '../rosters/builder/shelves'
 
@@ -31,15 +32,20 @@ export function armyShelves(units: readonly UnitState[], leads: boolean) {
   )
 }
 
-/** Every unit a standing unit is attached through: its bodyguard, and a Command Squad a Loyal Protector joined on the way. */
+/**
+ * Every unit a standing unit is attached through: its bodyguard, and a Command Squad a Loyal Protector joined on the way.
+ * A loop has no bottom, so its units stand alone, as `attachedHost` draws them, and none is held.
+ */
 function heldByStanding(units: readonly UnitState[]): Set<string> {
   const byKey = new Map(units.map((unit) => [unit.key, unit]))
   const held = new Set<string>()
-  const joinedTo = (unit: UnitState) => (unit.attachedTo === undefined ? undefined : byKey.get(unit.attachedTo))
   for (const unit of units) {
     if (unit.destroyed) continue
-    // A walk stops where an earlier one went on from, and where a loop comes back round.
-    for (let next = joinedTo(unit); next && next !== unit && !held.has(next.key); next = joinedTo(next)) held.add(next.key)
+    const host = attachedHost(units, unit)
+    for (let next = unit; next !== host;) {
+      next = byKey.get(next.attachedTo!)!
+      held.add(next.key)
+    }
   }
   return held
 }

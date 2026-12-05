@@ -312,7 +312,8 @@ function BattleUnit({
       fallen={fallen}
       tools={
         // The simulator fights catalogue datasheets, which a unit only VS Data defines has none of.
-        onSimulate && !(unit.entryId && isVsOnlyEntry(unit.entryId)) ? (
+        // A crossed-off bodyguard is simulated from the Destroyed shelf, where it is drawn whole.
+        onSimulate && !fallen && !(unit.entryId && isVsOnlyEntry(unit.entryId)) ? (
           <ControlTooltip label={`Simulate ${unit.name}`}>
             <Button
               variant="ghost"

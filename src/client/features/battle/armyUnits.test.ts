@@ -63,6 +63,14 @@ describe('armyShelves', () => {
     expect(armyShelves(units, true)).toEqual([])
   })
 
+  it('leaves a destroyed unit off the shelves when its attachment loops back, as a loop stands each unit alone', () => {
+    const units = [
+      unit({ key: 'a', group: 'battleline', attachedTo: 'b', destroyed: true, alive: 0 }),
+      unit({ key: 'b', group: 'character', attachedTo: 'a' }),
+    ]
+    expect(armyShelves(units, true).flatMap((shelf) => shelf.entries.flat().map((entry) => entry.key))).toEqual(['b'])
+  })
+
   it('puts the Warlord first on its shelf only when it leads the side', () => {
     const units = [
       unit({ key: 'a', name: 'Apothecary', group: 'character' }),
