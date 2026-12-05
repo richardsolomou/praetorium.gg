@@ -1,10 +1,18 @@
 import { useMemo } from 'react'
 import { z } from 'zod'
 import { sameSet } from '../core/collections'
-import { NON_MATCHED_PLAY_KINDS, type NonMatchedPlayKind } from '../core/name'
+import { NON_MATCHED_PLAY_KINDS, nonMatchedPlayKind, type NonMatchedPlayKind } from '../core/name'
 import { parseStored, useStoredValue, writeStoredValue } from './storedValue'
 
 export type DatasheetSource = 'matched' | NonMatchedPlayKind
+
+export type SourceTaggedDatasheet = { name: string; nonMatchedPlay?: NonMatchedPlayKind | null }
+
+/** Matched play is optional only on the faction's Datasheets page. */
+export function showsOptionalDatasheet(unit: SourceTaggedDatasheet, hidden: ReadonlySet<DatasheetSource>) {
+  const kind = unit.nonMatchedPlay === undefined ? nonMatchedPlayKind(unit.name) : unit.nonMatchedPlay
+  return kind === null || !hidden.has(kind)
+}
 
 export const DEFAULT_HIDDEN_SOURCES: ReadonlySet<DatasheetSource> = new Set(NON_MATCHED_PLAY_KINDS)
 

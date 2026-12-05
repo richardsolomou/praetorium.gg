@@ -26,6 +26,7 @@ import { FactionMark } from '../../components/FactionMark'
 import { SearchableSelect } from '../../components/SearchableSelect'
 import { UnitPicker } from '../../components/UnitPicker'
 import { factionFor } from '../../factions'
+import { showsOptionalDatasheet, useHiddenDatasheetSources } from '../../datasheetSources'
 import { PICKER_POPUP } from '../simulator/CombatControls'
 import { Stepper } from '../../components/Stepper'
 import { wholeTally } from './discoveryFilters'
@@ -182,7 +183,10 @@ function UnitLikeBuilder({
   const unit = members[0]!.unit
   const partnerUnit = members[1]?.unit
 
-  const candidates = offered.filter((other) => other.catalogueId === catalogueId && other.id !== entryId)
+  const hidden = useHiddenDatasheetSources()
+  const candidates = offered.filter(
+    (other) => other.catalogueId === catalogueId && other.id !== entryId && showsOptionalDatasheet(other, hidden),
+  )
   // What the first member could be joined to, or joined by, were it on its own, which the second member is chosen from.
   const alonePicks = picks.picks.slice(0, 1).map(({ key }) => ({ key }))
   const hosts = unit ? newHosts(candidates, alonePicks, priced.slice(0, 1), 0) : []

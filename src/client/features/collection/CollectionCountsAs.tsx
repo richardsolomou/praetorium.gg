@@ -9,8 +9,9 @@ import { Problem } from '../../components/Problem'
 import { collectionCountsAsQuery } from '../../queries'
 import { useCollectionCountsAsMutation } from '../../useCollection'
 import { matchesSearch } from '../../text'
+import { showsOptionalDatasheet, type SourceTaggedDatasheet, useHiddenDatasheetSources } from '../../datasheetSources'
 
-type Sheet = { id: string; name: string }
+type Sheet = SourceTaggedDatasheet & { id: string }
 
 /** The other datasheets a player says these models also count as, such as a magnetised kit's builds; nothing shows without any. */
 export function CollectionCountsAs({ entryId, candidates }: { entryId: string; candidates: readonly Sheet[] }) {
@@ -64,7 +65,10 @@ function CountsAsChoice({
   // Links to datasheets the current rules no longer list stay chosen, since they cannot be shown to untick.
   const [chosen, setChosen] = useState(() => new Set(saved))
   const [search, setSearch] = useState('')
-  const shown = candidates.filter((sheet) => matchesSearch(sheet.name, search))
+  const hidden = useHiddenDatasheetSources()
+  const shown = candidates.filter(
+    (sheet) => (chosen.has(sheet.id) || showsOptionalDatasheet(sheet, hidden)) && matchesSearch(sheet.name, search),
+  )
   const full = chosen.size >= MAX_COUNTS_AS
   const toggle = (id: string, on: boolean) => setChosen((current) => toggled(current, id, on))
   return (

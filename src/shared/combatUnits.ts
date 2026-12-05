@@ -19,7 +19,14 @@ export function combatUnitsFor(loaded: LoadedCatalogue, rules: LoadedRules | nul
       const appName = vsDatasheetName(loaded, book.id, unit.id)
       // The official app's name, from VS Data, only where it differs, as the whole list goes to every device.
       return [
-        { id: unit.id, slug: unit.slug, name: unit.name, ...(appName && appName !== unit.name ? { appName } : {}), points: unit.points },
+        {
+          id: unit.id,
+          slug: unit.slug,
+          name: unit.name,
+          ...(appName && appName !== unit.name ? { appName } : {}),
+          ...(unit.nonMatchedPlay ? { nonMatchedPlay: unit.nonMatchedPlay } : {}),
+          points: unit.points,
+        },
       ]
     }),
   }))

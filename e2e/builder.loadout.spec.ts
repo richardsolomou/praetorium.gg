@@ -752,15 +752,24 @@ test('a kind of model filed under two groups is still one card', async ({ page }
   await expect(page.getByText('Within the points limit')).toBeAttached()
 })
 
-test('Legends visibility follows a player between Datasheets and Add units', async ({ page }) => {
+test('Legends visibility follows a player between Datasheets, Add units and the simulator', async ({ page }) => {
   await page.setViewportSize({ width: 1600, height: 900 })
   await openBuilder(page)
   const roster = page.url()
   const datasheets = '/factions/necrons/datasheets'
   const legends = page.getByRole('button', { name: 'Legends', exact: true })
+  const ark = page.getByRole('option', { name: /^Tesseract Ark/ })
+  const searchSimulator = async () => {
+    await page.goto('/simulator')
+    await chooseOption(page, 'Attacking with', 'Single unit')
+    await page.getByPlaceholder('Search units…').fill('Tesseract Ark')
+  }
+
   await page.goto(datasheets)
   await expect(legends).toHaveAttribute('aria-pressed', 'false')
   await legends.click()
+  await searchSimulator()
+  await expect(ark).toBeVisible()
 
   await page.goto(roster)
   await expect(legends).toHaveAttribute('aria-pressed', 'true')
@@ -768,8 +777,19 @@ test('Legends visibility follows a player between Datasheets and Add units', asy
   await page.reload()
   await expect(legends).toHaveAttribute('aria-pressed', 'false')
 
+  await searchSimulator()
+  await expect(page.getByText('No matches.', { exact: true })).toBeVisible()
+  await expect(ark).toHaveCount(0)
+
   await page.goto(datasheets)
   await expect(legends).toHaveAttribute('aria-pressed', 'false')
+  await page.goto('/search?q=Tesseract%20Ark')
+  await expect(
+    page
+      .getByRole('main')
+      .getByRole('link', { name: /^Tesseract Ark/ })
+      .first(),
+  ).toBeVisible()
 })
 
 test('a Deathwing Terminator carries a cyclone beside its storm bolter and puts it down for a plasma cannon', async ({ page }) => {

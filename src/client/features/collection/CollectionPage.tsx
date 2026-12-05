@@ -12,6 +12,7 @@ import { PageState } from '../../components/PageState'
 import { SectionHeading } from '../../components/SectionHeading'
 import { SignInRequired } from '../../components/SignInRequired'
 import { UnitPicker } from '../../components/UnitPicker'
+import { showsOptionalDatasheet, useHiddenDatasheetSources } from '../../datasheetSources'
 import {
   collectionCountsQuery,
   collectionCountsAsQuery,
@@ -50,6 +51,7 @@ export function CollectionPage() {
   const countsAs = useQuery({ ...collectionCountsAsQuery(), enabled: Boolean(me) })
   const fielded = useQuery({ ...fieldedDatasheetsQuery(), enabled: Boolean(me) })
   const units = useQuery(combatUnitsQuery())
+  const hidden = useHiddenDatasheetSources()
   const factions = useQuery(factionIndexQuery())
   const { mutate: setOwned } = useCollectionMutation()
   const [removing, setRemoving] = useState<Datasheet | null>(null)
@@ -80,7 +82,7 @@ export function CollectionPage() {
   const usable = usableDatasheets(owned, countsAs.data ?? {})
   const suggestions = (fielded.data ?? []).flatMap(({ entryId, battles }) => {
     const sheet = datasheets.get(entryId)
-    return sheet && !usable.has(entryId) ? [{ ...sheet, battles }] : []
+    return sheet && showsOptionalDatasheet(sheet, hidden) && !usable.has(entryId) ? [{ ...sheet, battles }] : []
   })
   const shelved = (entryIds: readonly string[]) =>
     entryIds.reduce(

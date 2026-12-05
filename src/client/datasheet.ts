@@ -2,8 +2,8 @@ import { sameWargear, wargearBaseName } from '../core/wargearNames'
 import { splitWeaponKeywords as splitKeywords } from '../core/ruleReference'
 import { datasheetCharacteristicKindOf, datasheetProfileKindOf, weaponShaped } from '../core/datasheetStructure'
 import type { Datasheet } from '../contracts/catalogue'
-import { nonMatchedPlayKind, normalizedName, normalizedNameVariants } from '../core/name'
-import type { DatasheetSource } from './datasheetSources'
+import { normalizedName, normalizedNameVariants } from '../core/name'
+import { showsOptionalDatasheet, type DatasheetSource } from './datasheetSources'
 import { groupBy } from '../core/collections'
 import { carrierModelProfiles, type CombatCarrier } from '../core/combatLoadout'
 
@@ -121,10 +121,7 @@ export function attachmentGroups(sheet: AttachmentSheet, hiddenSources?: Readonl
     .map(({ title, relationships }) => ({
       title,
       relationships: hiddenSources
-        ? relationships.filter((relationship) => {
-            const kind = relationship.nonMatchedPlay !== undefined ? relationship.nonMatchedPlay : nonMatchedPlayKind(relationship.name)
-            return kind === null || !hiddenSources.has(kind)
-          })
+        ? relationships.filter((relationship) => showsOptionalDatasheet(relationship, hiddenSources))
         : relationships,
     }))
     .filter(({ relationships }) => relationships.length)

@@ -41,6 +41,7 @@ import {
   unitsQuery,
 } from '../../queries'
 import { errorMessage } from '../../queryClient'
+import { showsOptionalDatasheet, useHiddenDatasheetSources } from '../../datasheetSources'
 import { factionSelectGroups } from './builder/factions'
 import { CreateRoster } from './CreateRoster'
 import { DiscoverSortMenu, RosterSortMenu, ROSTER_ASSESSMENT_DIMENSIONS } from './RosterFilters'
@@ -125,17 +126,15 @@ export function RosterDiscoveryPage({ view, search: address }: { view: RosterAud
   const indexResult = useQuery(factionIndexQuery())
   const factions = indexResult.data?.factions ?? []
   const chosenFactions = chosenFactionsOf(discoveryFilter(address, factions), factions)
-  // What the builder offers for matched play, the army's own units before each faction it can ally with; Legends and
-  // Crucible datasheets would bury the units lists field.
+  const hidden = useHiddenDatasheetSources()
+  // Keep the full set for resolving unit filters from saved links and offer only the visible sources in the picker.
   const unitLists = useQueries({ queries: chosenFactions.map((faction) => unitsQuery(faction.id)) })
   const offered = unitLists.flatMap(({ data = [] }, index) =>
-    data
-      .filter((unit) => !unit.nonMatchedPlay)
-      .map((unit) => ({
-        ...unit,
-        catalogueId: chosenFactions[index]!.id,
-        from: unit.alliedFaction ? shortName(unit.alliedFaction) : chosenFactions[index]!.displayName,
-      })),
+    data.map((unit) => ({
+      ...unit,
+      catalogueId: chosenFactions[index]!.id,
+      from: unit.alliedFaction ? shortName(unit.alliedFaction) : chosenFactions[index]!.displayName,
+    })),
   )
   const unique = uniqueBy(offered, (unit) => unit.id)
   // The address names units by slug, which the filters read as the IDs of the units the chosen factions offer.
@@ -234,7 +233,7 @@ export function RosterDiscoveryPage({ view, search: address }: { view: RosterAud
   const own = new Set(chosenFactions.map((faction) => faction.displayName))
   const unitGroups = [
     ...groupBy(
-      uniqueBy(offered, (unit) => unit.id),
+      unique.filter((unit) => showsOptionalDatasheet(unit, hidden)),
       (unit) => unit.from,
     ),
   ]
