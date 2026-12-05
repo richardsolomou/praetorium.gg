@@ -314,6 +314,27 @@ describe.skipIf(!fs.existsSync(directory))('durability over two turns, with reco
     expect(beam!.lostWith).toBeLessThan(beam!.lostWithout)
   })
 
+  it('credits each of two Reanimators to a different unit, one apiece', async () => {
+    const pickOf = (model: string) => NECRON_DESTROYER_LIST.units.find((pick) => pick.vs?.models[model])!
+    const reanimator = { entryId: '2bf6-b47f-ed31-3280' }
+    const units = await measureRosterUnits({
+      loaded: snapshot.catalogue,
+      rules: snapshot.rules,
+      data: {
+        ...NECRON_DESTROYER_LIST,
+        units: [reanimator, reanimator, pickOf('necrons.immortals.immortal'), pickOf('necrons.lychguard.lychguard')],
+      },
+      references: { targets: {}, attackers },
+      calculate: async (requests) => requests.map((request) => resolveCombatRequest(request)),
+    })
+    // Two copies of the beam apply to a unit once each, so two different units are served, and each copy serves one.
+    const served = units.filter((unit) => unit.supportedBy?.some((support) => support.name === 'Canoptek Reanimator'))
+    const supports = units.filter((unit) => unit.name === 'Canoptek Reanimator').map((unit) => unit.supports ?? [])
+    // A Reanimator can be served by the other's beam, so the units are told apart as units, not by name.
+    expect([served.length, supports.map((names) => names.length)]).toEqual([2, [1, 1]])
+    expect(supports.flat().toSorted()).toEqual(served.map((unit) => unit.name).toSorted())
+  })
+
   it('credits the Reanimator to whichever of two units its beam saves more points of, each measured beside it alone', async () => {
     const pickOf = (model: string) => NECRON_DESTROYER_LIST.units.find((pick) => pick.vs?.models[model])!
     const candidates = [pickOf('necrons.immortals.immortal'), pickOf('necrons.lychguard.lychguard')]
