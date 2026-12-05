@@ -93,7 +93,7 @@ import { ROSTER_ACTIVITY_BATCH_SIZE, ROSTER_ENGAGEMENT_DAYS, type DiscoverList, 
 import { ACTIVITY_COUNTS_SLOT, LiveRosterActivity, RosterActivityCounts } from './RosterActivityCounts'
 import { useDiscoverReloadScroll } from './discoverScroll'
 import { shortName } from './builder/factions'
-import { loadoutNames, loadoutParts, settableUnits, withLoadouts } from './loadoutDimensions'
+import { loadoutNames, loadoutParts, settableUnits, unitOf, withLoadouts } from './loadoutDimensions'
 import { isLoadout } from '../../../core/fieldedUnits'
 import { UnitLikeDialog } from './UnitLikeDialog'
 import { unitAddressing } from './unitAddress'
@@ -203,6 +203,9 @@ export function RosterDiscoveryPage({ view, search: address }: { view: RosterAud
   }))
   const chosenUnits = facets.unit?.in ?? []
   const unitValues = [...chosenUnits, ...(facets.unit?.out ?? [])]
+  // Keep a saved filter editable even when its unit's source is hidden for new choices.
+  const selectedUnitIds = new Set(unitValues.map(unitOf))
+  const availableUnits = unique.filter((unit) => selectedUnitIds.has(unit.id) || showsOptionalDatasheet(unit, hidden))
   const unitName = (id: string) => unique.find((unit) => unit.id === id)?.name
   // The Detachments chosen for one faction, which offer its Enhancements.
   const detachmentsOf = (catalogueId: string) =>
@@ -213,7 +216,7 @@ export function RosterDiscoveryPage({ view, search: address }: { view: RosterAud
   // Enhancements. An allied unit prices only within its own army, so it has no loadout to set.
   const armies = useQueries({
     queries: chosenFactions.map((faction) => {
-      const picks = unique.filter((unit) => unit.catalogueId === faction.id && !unit.alliedFaction)
+      const picks = availableUnits.filter((unit) => unit.catalogueId === faction.id && !unit.alliedFaction)
       return {
         ...priceQuery(
           faction.id,
@@ -231,12 +234,7 @@ export function RosterDiscoveryPage({ view, search: address }: { view: RosterAud
   /** The Unit filter value whose loadout the dialog is setting. */
   const [refining, setRefining] = useState<string | null>(null)
   const own = new Set(chosenFactions.map((faction) => faction.displayName))
-  const unitGroups = [
-    ...groupBy(
-      unique.filter((unit) => showsOptionalDatasheet(unit, hidden)),
-      (unit) => unit.from,
-    ),
-  ]
+  const unitGroups = [...groupBy(availableUnits, (unit) => unit.from)]
     .toSorted(([left], [right]) => Number(own.has(right)) - Number(own.has(left)) || left.localeCompare(right))
     .map(([label, units]) => ({
       label,

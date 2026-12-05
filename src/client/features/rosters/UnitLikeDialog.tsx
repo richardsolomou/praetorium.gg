@@ -184,9 +184,7 @@ function UnitLikeBuilder({
   const partnerUnit = members[1]?.unit
 
   const hidden = useHiddenDatasheetSources()
-  const candidates = offered.filter(
-    (other) => other.catalogueId === catalogueId && other.id !== entryId && showsOptionalDatasheet(other, hidden),
-  )
+  const candidates = offered.filter((other) => other.catalogueId === catalogueId && other.id !== entryId)
   // What the first member could be joined to, or joined by, were it on its own, which the second member is chosen from.
   const alonePicks = picks.picks.slice(0, 1).map(({ key }) => ({ key }))
   const hosts = unit ? newHosts(candidates, alonePicks, priced.slice(0, 1), 0) : []
@@ -234,9 +232,11 @@ function UnitLikeBuilder({
     { label: 'Support', units: joiners.filter((other) => other.attachment?.kind === 'support') },
   ].map(({ label, units }) => ({
     label,
-    items: units.map((other) => ({ value: other.id, label: other.name, icon: factionIcon(other.catalogueId) })),
+    items: units
+      .filter((other) => showsOptionalDatasheet(other, hidden))
+      .map((other) => ({ value: other.id, label: other.name, icon: factionIcon(other.catalogueId) })),
   }))
-  const memberOptions = hosts.length + joiners.length
+  const memberOptions = memberGroups.reduce((total, group) => total + group.items.length, 0)
 
   /** Replays what a loadout asks of one member through the edits its own controls make. */
   const replay = (index: number, member: PricedUnit, fielded: Fielded) => {
