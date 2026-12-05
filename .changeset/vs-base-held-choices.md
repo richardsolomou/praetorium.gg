@@ -2,4 +2,4 @@
 'praetorium.gg': patch
 ---
 
-[rosters] The list check and list grades now count a Wraithseer's D-cannon, a Relic Razorback's twin assault cannon and the same kind of weapon on a few other units, together with the rest of their wargear.
+[rosters] Units such as a Wraithseer with a D-cannon or a Relic Razorback with a twin assault cannon now keep that weapon, with the rest of their wargear, in the selection the app checks and grades them by.
