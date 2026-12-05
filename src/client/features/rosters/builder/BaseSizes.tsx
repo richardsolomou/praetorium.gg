@@ -1,13 +1,35 @@
-import { useMemo, type ReactNode } from 'react'
+import { useEffect, useMemo, type ReactNode } from 'react'
+import type { CombatCarrier } from '../../../../core/combatLoadout'
+import type { VsDataUnit } from '../../../../shared/vsData'
 import { HoverTooltip } from '../../../components/HoverTooltip'
-import { useVsDataUnit } from '../../../components/UnitFromVsData'
 import { countLabel } from '../../../text'
-import { baseFootprint, baseLabel, baseNeeds, type BaseNeed, type PlainBase } from './baseNeeds'
+import { baseFootprint, baseLabel, baseNeeds, carrierKinds, loadoutKinds, type BaseNeed, type PlainBase } from './baseNeeds'
+import type { LoadoutUnit } from './loadoutModel'
 
-/** The bases the unit needs as loaded out, from its VS Data unit, or null where VS Data leaves any of them unknown. */
-export function useBaseNeeds(catalogueId: string, unit: (Parameters<typeof baseNeeds>[1] & { entryId: string }) | null) {
-  const vsUnit = useVsDataUnit(catalogueId, unit?.entryId ?? '', Boolean(catalogueId && unit))
-  return useMemo(() => baseNeeds(vsUnit, unit), [vsUnit, unit])
+/** The bases a pick needs, with which pick they are for, so a count beside another pick's title never shows them. */
+export type PickBases = { entryId: string; pick: number | null; needs: BaseNeed[] | null }
+
+/**
+ * Tells `onBases` the bases the selected pick needs: counted from its model cards, or, for a unit with nothing to choose,
+ * from the models its priced pick resolved to.
+ */
+export function usePickBases(
+  onBases: ((bases: PickBases | null) => void) | undefined,
+  unit: LoadoutUnit | null,
+  pick: number | null,
+  bases: VsDataUnit['bases'],
+  carriers: readonly CombatCarrier[] | undefined,
+) {
+  const needs = useMemo(
+    () => (unit ? baseNeeds(bases, unit.models.length ? loadoutKinds(unit) : carrierKinds(carriers ?? []), unit.size.models) : null),
+    [bases, carriers, unit],
+  )
+  // Told only when what it says changes: the pane's unit is a new object on every render of the list, and telling the
+  // list redraws it.
+  const told = JSON.stringify(unit ? { entryId: unit.entryId, pick, needs } : null)
+  useEffect(() => {
+    onBases?.(JSON.parse(told) as PickBases | null)
+  }, [onBases, told])
 }
 
 /** The model count, which opens the bases those models need on hover or press; just the count where VS Data has none. */

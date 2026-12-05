@@ -47,6 +47,7 @@ import { detachmentRuleOwners } from './useDetachmentRules'
 import type { ReminderControls } from '../ReminderButton'
 import { Problem } from '../../../components/Problem'
 import { isVsOnlyEntry } from '../../../../shared/vsDataPoints'
+import { usePickBases, type PickBases } from './BaseSizes'
 
 type Props = {
   catalogueId: string
@@ -79,6 +80,8 @@ type Props = {
   header?: ReactNode
   /** Shown below everything else the pane holds. */
   footer?: ReactNode
+  /** Told the bases the selected pick needs, for the model count beside the pane's title to show. */
+  onBases?: (bases: PickBases | null) => void
   /** Whose in-battle picks the pane offers, as a list or an army in a battle, showing the profiles as each leaves them. */
   battleChoices?: string
   /** What a battle's survivors still carry, so wargear nobody standing holds reads as gone. */
@@ -116,6 +119,7 @@ export function Loadout({
   fielded = false,
   unavailable,
   reminders,
+  onBases,
   optionNote,
   header,
   footer,
@@ -181,7 +185,9 @@ export function Loadout({
     fielded,
   })
   const sheet = useMemo(() => battleSheet(sheets?.selected), [battleSheet, sheets?.selected])
-  const unitOptions = useVsDataUnit(catalogueId, unit?.entryId ?? '', Boolean(unit?.entryId))?.options
+  const vsUnit = useVsDataUnit(catalogueId, unit?.entryId ?? '', Boolean(unit?.entryId))
+  const unitOptions = vsUnit?.options
+  usePickBases(onBases, unit, pickIndex, vsUnit?.bases, sheets?.carriers)
   // Every weapon the unit could take, priced and modified as this list would have
   // it: an enhancement that adds to a weapon's Attacks is part of the choice, so it
   // has to be visible before the choice is made rather than after.

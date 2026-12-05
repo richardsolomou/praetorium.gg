@@ -1,5 +1,6 @@
 import { escapeRegExp } from '../../../../core/text'
 import { sameWargear } from '../../../../core/wargearNames'
+import type { CombatCarrier } from '../../../../core/combatLoadout'
 import type { VsDataBaseSize, VsDataSingleBase, VsDataUnit } from '../../../../shared/vsData'
 import { flyingBaseDiameter } from '../../../../shared/vsDataBaseSizes'
 import { loadoutFixedCount, loadoutRowCount, modelCount, type LoadoutUnit } from './loadoutModel'
@@ -10,20 +11,18 @@ export type PlainBase = Exclude<VsDataSingleBase, { alternatives: unknown }>
 /** One kind of base a loadout needs: how many, where VS Data says whose it is, its sizes, and the models or wargear that take it. */
 export type BaseNeed = { count: number | null; sizes: PlainBase[]; who: string | null }
 
-type CountedUnit = Pick<LoadoutUnit, 'models' | 'choices'> & { size: Pick<LoadoutUnit['size'], 'models'> }
-type VsUnit = Pick<VsDataUnit, 'bases' | 'models' | 'defaultModels'>
+type CountedUnit = Pick<LoadoutUnit, 'models' | 'choices'>
 
-/** A kind of model in the unit: its name, how many where that is known, and how many of them hold some wargear. */
-type Kind = { name: string; count: number | null; holding: (wargear: readonly string[]) => number | null }
+/**
+ * A kind of model the pick fields: its name, how many, and how many of them certainly hold some wargear, or null where
+ * the pick doesn't say which of them do.
+ */
+export type BaseKind = { name: string; count: number; holding: (wargear: readonly string[]) => number | null }
 
 const plains = (size: VsDataSingleBase): PlainBase[] => (typeof size === 'object' && 'alternatives' in size ? size.alternatives : [size])
 const key = (name: string) => name.toLowerCase().replace(/s$/, '')
 /** A model's name without the wargear a loadout or the base data tells it apart by. */
 const withoutWargear = (name: string) => name.split(/ (?:w\/|with) /i)[0]!
-/** The model a base names, by its full name. */
-const sameName = (named: string, kind: string) => key(named) === key(kind)
-/** That model with some wargear, as "Jakhal w/ mauler chainblade" is a Jakhal. */
-const armedAs = (named: string, kind: string) => new RegExp(`^${escapeRegExp(named)}s? (w/|with) `, 'i').test(kind)
 /** The wargear a name tells its model apart by, as "Bolt Sniper Rifle" and "Bolt Pistol" in "… with Bolt Sniper Rifle and Bolt Pistol". */
 const armsOf = (name: string) =>
   name
@@ -32,129 +31,127 @@ const armsOf = (name: string) =>
     .join(' ')
     .split(/, | and /)
     .filter(Boolean)
+const sameHead = (named: string, kind: string) => key(withoutWargear(named)) === key(withoutWargear(kind))
+const names = (wargear: readonly string[], piece: string) => wargear.some((name) => sameWargear(piece, name))
+
 /**
- * The same model where the loadout names less of its wargear than VS Data does, as the loadout's "Kill Team
- * Infiltrator w/ bolt sniper rifle" is VS Data's "Kill Team Infiltrator with Bolt Sniper Rifle, Bolt Pistol and …".
+ * How a base line can name a kind, most specific first: by its full name; as the model with the wargear the kind is told
+ * apart by, where VS Data spells out more of it ("Kill Team Infiltrator w/ bolt sniper rifle" is VS Data's "Kill Team
+ * Infiltrator with Bolt Sniper Rifle, Bolt Pistol and …"); as the bare model the kind is that model with some wargear
+ * of ("Jakhal w/ mauler chainblade" is a Jakhal); and by the model's name alone.
  */
-const armedLike = (named: string, kind: string) => {
-  const arms = armsOf(kind)
-  return sameHead(named, kind) && arms.length > 0 && arms.every((arm) => armsOf(named).some((each) => sameWargear(arm, each)))
-}
-/** The same model by name alone, once no line names the kind with its wargear. */
-function sameHead(named: string, kind: string) {
-  return key(withoutWargear(named)) === key(withoutWargear(kind))
-}
+const MATCHES: ((named: string, kind: string) => boolean)[] = [
+  (named, kind) => key(named) === key(kind),
+  (named, kind) => {
+    const arms = armsOf(kind)
+    return sameHead(named, kind) && armsOf(named).length > 0 && arms.length > 0 && arms.every((arm) => names(armsOf(named), arm))
+  },
+  (named, kind) => new RegExp(`^${escapeRegExp(named)}s? (w/|with) `, 'i').test(kind),
+  sameHead,
+]
+
 const sum = (counts: readonly (number | null)[]) =>
   counts.reduce<number | null>((total, count) => (total === null || count === null ? null : total + count), 0)
 
-/** The loadout's kinds of model, with what each holds through its wargear and choices. */
-function loadoutKinds(unit: CountedUnit): Kind[] {
+/**
+ * The loadout's model cards as kinds. A model holds wargear it took through a choice, since a choice counts the models
+ * taking it; and wargear every model of the card carries one of. Where some carry more than one, or one model could
+ * hold two of the pieces a base names, the pick doesn't say how many models hold it.
+ */
+export function loadoutKinds(unit: CountedUnit): BaseKind[] {
   return unit.models.map((model) => {
     const count = modelCount(model, unit.choices)
-    const pieces = (wargear: readonly string[]) =>
-      model.fixed
-        .filter((piece) => wargear.some((name) => sameWargear(piece.name, name)))
-        .reduce((n, piece) => n + loadoutFixedCount(model, piece, unit.choices), 0) +
-      model.rows
-        .filter((row) => (row.pieces ?? [row.name]).some((piece) => wargear.some((name) => sameWargear(piece, name))))
-        .reduce((n, row) => n + loadoutRowCount(row, unit.choices), 0)
-    // A model holding two of the pieces, or a pair, still stands on one base.
-    return { name: model.name, count, holding: (wargear) => Math.min(count, pieces(wargear)) }
-  })
-}
-
-/**
- * The unit's models from VS Data, where the loadout shows no model cards because the unit has nothing to choose: its
- * defaults where they field this size, else each model's least where that fills it, else every model's most, else the
- * one model whose count can vary takes the rest. A count no rule settles stays unknown.
- */
-function compositionKinds(unit: VsUnit, total: number): Kind[] {
-  const defaults = new Map(unit.defaultModels ?? [])
-  const byDefault = defaults.size > 0 && sum([...defaults.values()]) === total
-  const least = sum(unit.models.map((model) => model.min))!
-  const varying = unit.models.filter((model) => model.max > model.min)
-  const room = sum(varying.map((model) => model.max - model.min))!
-  const countOf = (model: VsUnit['models'][number]): number | null => {
-    if (byDefault) return defaults.get(model.name) ?? 0
-    if (least === total || model.max === model.min) return model.min
-    if (least + room === total) return model.max
-    if (varying.length === 1 && total - least <= room) return model.min + total - least
-    return null
-  }
-  return unit.models.map((model) => {
-    const count = countOf(model)
     return {
       name: model.name,
       count,
-      holding: (wargear) => (model.wargear.some(([name]) => wargear.some((each) => sameWargear(name, each))) ? count : 0),
+      holding: (wargear) => {
+        const fixed = model.fixed.filter((piece) => names(wargear, piece.name))
+        const rows = model.rows.filter((row) => (row.pieces ?? [row.name]).some((piece) => names(wargear, piece)))
+        const held = [
+          ...fixed.map((piece) => (piece.each ? null : loadoutFixedCount(model, piece, unit.choices))),
+          ...rows.map((row) => loadoutRowCount(row, unit.choices)),
+        ].filter((n) => n !== 0)
+        if (!held.length) return 0
+        const holders = held.length === 1 ? held[0]! : null
+        return holders !== null && holders <= count ? holders : null
+      },
     }
   })
 }
 
+/**
+ * The pick's resolved models, for a unit the loadout shows no model cards for because it has nothing to choose: each
+ * line of models as priced, which says how many of each model there are but not, for wargear some of them hold, which.
+ */
+export function carrierKinds(carriers: readonly CombatCarrier[]): BaseKind[] {
+  return carriers
+    .filter((carrier) => !carrier.unitWide)
+    .map((carrier) => ({
+      name: carrier.name,
+      count: carrier.models,
+      holding: (wargear) => (carrier.weapons.some((weapon) => weapon.count > 0 && names(wargear, weapon.name)) ? null : 0),
+    }))
+}
+
 /** Names with how many of each, as "Kill Team Sergeant, Deathwatch Veteran ×3". */
-function counted(kinds: readonly Kind[]) {
-  const byName = new Map<string, number | null>()
-  for (const kind of kinds) {
-    const name = withoutWargear(kind.name)
-    byName.set(name, sum([byName.get(name) ?? 0, kind.count]))
-  }
-  return [...byName].map(([name, count]) => (count !== null && count > 1 ? `${name} ×${count}` : name)).join(', ')
+function counted(kinds: readonly BaseKind[]) {
+  const byName = new Map<string, number>()
+  for (const kind of kinds) byName.set(withoutWargear(kind.name), (byName.get(withoutWargear(kind.name)) ?? 0) + kind.count)
+  return [...byName].map(([name, count]) => (count > 1 ? `${name} ×${count}` : name)).join(', ')
 }
 
 /**
- * The bases a unit needs as it is loaded out, from VS Data's sizes and the loadout's model and wargear counts: each
- * line counts the models it names, wargear moves the models holding it to its own size, and a line naming nobody takes
- * whoever is left. A count the loadout cannot settle is left out, and where the counts would not add up to the unit's
- * models every count is. Null where VS Data gives the unit no base, or leaves any of its stat lines without one.
+ * The bases a pick needs, from VS Data's sizes and the pick's own models: each line counts the models it names, wargear
+ * moves the models certainly holding it to its own size, and a line naming nobody takes whoever no line names. A count
+ * shows only where it is certain: a model no line or more than one size could name leaves every count out, and where the
+ * counts would not add up to the pick's models, none show. Null where VS Data gives the unit no base, or leaves any of
+ * its stat lines without one.
  */
-export function baseNeeds(vsUnit: VsUnit | null | undefined, unit: CountedUnit | null): BaseNeed[] | null {
-  const bases = vsUnit?.bases
-  if (!vsUnit || !bases?.length || !unit || bases.some((base) => base.size === null)) return null
-  const total = unit.size.models
-  const fromLoadout = loadoutKinds(unit)
-  const fromVsData = fromLoadout.length ? [] : compositionKinds(vsUnit, total)
-  // A unit VS Data names no models for is its models, all alike.
-  const kinds = fromLoadout.length ? fromLoadout : fromVsData.length ? fromVsData : [{ name: '', count: total, holding: () => null }]
+export function baseNeeds(bases: VsDataUnit['bases'], kinds: readonly BaseKind[], models: number): BaseNeed[] | null {
+  if (!bases?.length || bases.some((base) => base.size === null)) return null
+  const fielded = kinds.filter((kind) => kind.count > 0)
+  // A pick that names no models is its models, all alike.
+  const pick = fielded.length ? fielded : [{ name: '', count: models, holding: () => null }]
+  const total = sum(pick.map((kind) => kind.count))!
 
-  const lines: { names: readonly string[] | null; size: VsDataBaseSize; kinds: Kind[] }[] = []
-  const flatten = (size: VsDataBaseSize, names: readonly string[] | null) => {
+  const lines: { names: readonly string[] | null; size: VsDataBaseSize; kinds: BaseKind[] }[] = []
+  const flatten = (size: VsDataBaseSize, named: readonly string[] | null) => {
     if (typeof size === 'object' && 'byModel' in size) size.byModel.forEach((part) => flatten(part.size, part.models))
-    else lines.push({ names, size, kinds: [] })
+    else lines.push({ names: named, size, kinds: [] })
   }
   bases.forEach((base) => flatten(base.size!, base.models ?? null))
 
-  // Each kind stands on the first line that names it: by its full name first, so a kill team's veterans told apart by
-  // their wargear find their own lines before a line naming the model alone takes them, then as that model with some
-  // wargear, then as that model with the wargear it is told apart by, then by the model's name alone.
-  const left = new Set(kinds)
-  for (const same of [sameName, armedAs, armedLike, sameHead])
-    for (const line of lines)
-      for (const kind of left)
-        if (line.names?.some((name) => same(name, kind.name))) {
-          line.kinds.push(kind)
-          left.delete(kind)
-        }
-  // Whoever no line names stands on the one line naming nobody, or else the one line that found no one.
-  const rest =
-    lines.filter((line) => !line.names).length === 1 ? lines.filter((line) => !line.names) : lines.filter((line) => !line.kinds.length)
-  if (left.size && rest.length === 1) rest[0]!.kinds.push(...left)
-  const placed = !left.size || rest.length === 1
+  // Each kind takes the line its most specific match names. Lines of different sizes naming it alike leave it unplaced.
+  const left: BaseKind[] = []
+  for (const kind of pick) {
+    const found = MATCHES.map((match) => lines.filter((line) => line.names?.some((named) => match(named, kind.name)))).find(
+      (candidates) => candidates.length,
+    )
+    const sizes = new Set(found?.map((line) => JSON.stringify(line.size)))
+    if (found && sizes.size === 1) found[0]!.kinds.push(kind)
+    else left.push(kind)
+  }
+  const unnamed = lines.filter((line) => !line.names)
+  if (left.length && unnamed.length === 1) unnamed[0]!.kinds.push(...left.splice(0))
+  const placed = !left.length
 
   const needs: BaseNeed[] = lines.flatMap((line) => {
-    // A line no model stands on is a model the unit leaves out, unless some model went unplaced and may be that one.
-    const count = line.kinds.length ? sum(line.kinds.map((kind) => kind.count)) : placed ? 0 : null
+    // A line nobody stands on is a model the pick leaves out.
+    if (placed && !line.kinds.length) return []
+    const count = line.kinds.length ? sum(line.kinds.map((kind) => kind.count)) : null
     const who = line.names ? (line.kinds.length && counted(line.kinds)) || line.names.join(', ') : null
     const size = line.size
     if (!(typeof size === 'object' && 'withWargear' in size)) return [{ count, sizes: plains(size as VsDataSingleBase), who }]
     const held = size.withWargear.map((part) => ({
-      count: line.kinds.length ? sum(line.kinds.map((kind) => kind.holding(part.wargear))) : placed ? 0 : null,
+      // While a model is unplaced it may be the one holding the wargear, so its size stays without a count.
+      count: placed ? sum(line.kinds.map((kind) => kind.holding(part.wargear))) : null,
       sizes: plains(part.size),
       who: part.wargear.join(', '),
     }))
     const others = count === null ? null : sum([count, ...held.map((part) => (part.count === null ? null : -part.count))])
     return [
       { count: others, sizes: plains(size.size), who: who ?? (held.some((part) => part.count !== 0) ? 'Everyone else' : null) },
-      ...held,
+      ...held.filter((part) => part.count !== 0),
     ]
   })
 
@@ -166,19 +163,13 @@ export function baseNeeds(vsUnit: VsUnit | null | undefined, unit: CountedUnit |
     else {
       same.count = sum([same.count, need.count])
       // "Everyone else" means nothing beside the models it merged with.
-      const names = [same.who, need.who].filter((who) => who && who !== 'Everyone else')
-      same.who = names.length ? names.join(', ') : (same.who ?? need.who)
+      const both = [same.who, need.who].filter((who) => who && who !== 'Everyone else')
+      same.who = both.length ? both.join(', ') : (same.who ?? need.who)
     }
   }
-  // Where every model has a line and one row alone has no count, it holds whoever the others don't: Shadow Spectres and
-  // their Exarch share one size, so however they split, that row is the whole unit.
-  const unknown = merged.filter((need) => need.count === null)
-  const known = sum(merged.filter((need) => need.count !== null).map((need) => need.count))!
-  if (placed && unknown.length === 1 && total - known > 0) unknown[0]!.count = total - known
-  // A count is shown only where the counts account for every model once.
   const counts = merged.map((need) => need.count)
-  const trusted = placed && counts.every((count) => count === null || count > 0) && (counts.includes(null) || sum(counts) === total)
-  return trusted ? merged : merged.map((need) => ({ ...need, count: null }))
+  const certain = placed && counts.every((count) => count === null || count > 0) && (counts.includes(null) || sum(counts) === total)
+  return certain ? merged : merged.map((need) => ({ ...need, count: null }))
 }
 
 /** A base as round or oval millimetres, with whether it flies, so a named flying base reads as its size too. */
