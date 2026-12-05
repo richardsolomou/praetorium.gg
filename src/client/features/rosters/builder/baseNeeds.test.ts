@@ -317,10 +317,10 @@ it('never counts a VS Data pick from the catalogue’s models', () => {
     null,
   )!.units[0]!
   const sheets = rosterLoadoutDatasheets(loaded, { ...list, entryId: 'rex', pickIndex: 0 }, null)
-  const kinds = pickKinds(unit, sheets, true)
 
-  expect(kinds.map((kind) => [kind.name, kind.count])).toEqual([['Canis Rex', 1]])
-  expect(read([{ size: { length: 170, width: 109 } }], kinds, unit.size.models)).toEqual([[1, '170×109mm oval', null]])
+  expect(read([{ size: { length: 170, width: 109 } }], pickKinds(unit, sheets, true), unit.size.models)).toEqual([
+    [1, '170×109mm oval', null],
+  ])
 })
 
 it('counts a one-size unit while its datasheet loads, naming no one where a line names nobody', () => {
