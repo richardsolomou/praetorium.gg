@@ -1,21 +1,29 @@
 import { uniqueBy } from './collections'
-import { combatTextKey, unshouted } from './combatRuleCompiler'
+import { combatTextKey, LEADING_CONDITION, UNSTATED_CONDITION, unshouted } from './combatRuleCompiler'
 import {
   type ActiveCombatRule,
   adjustedCharacteristic,
   type CombatRule,
+  type CombatRuleChoice,
   combatRuleDefault,
   combatRuleProfiles,
   shownRuleChoices,
+  woundsRemainingRange,
 } from './combatRules'
 import type { Datasheet, DatasheetCharacteristicKind } from './datasheet'
 import { datasheetCharacteristicKind, datasheetProfileKind } from './datasheetStructure'
 
-/** A rule whose option a player picks during the battle, as an army's Doctrina Imperative or a unit's Battle Protocol. */
+/**
+ * A rule whose option a player picks during the battle, as an army's Doctrina Imperative or a unit's Battle Protocol, or
+ * one switch for a rule that holds only while its condition is met, as being within range of a friendly model.
+ */
 export type BattleChoice = {
   rule: CombatRule
-  /** `summary` is the option's own summary Markdown, where VS Data writes one. */
-  options: { label: string; effects: ActiveCombatRule['effects']; summary?: string }[]
+  /**
+   * `summary` is the option's own summary Markdown, where VS Data writes one; `condition`, a switch's condition where its
+   * reading names it whole.
+   */
+  options: { label: string; effects: ActiveCombatRule['effects']; summary?: string; condition?: string }[]
   /** One pick for the whole army, as a Doctrina Imperative; otherwise each unit has its own, as an Order. */
   armyWide: boolean
   /** The keyword a unit gains when the player selects it, as Halo Override; only selected units have the army's pick. */
@@ -46,8 +54,9 @@ type Effect = ActiveCombatRule['effects'][number]
 const unconditional = (effect: Effect) => !effect.condition && !effect.targetKeywords && !effect.excludedTargetKeywords
 
 /**
- * Each rule with two or more named options a unit can be in, every option once under its own name. An option's condition,
- * as being near a Battleline unit, is the player's to check, so each option is read without it where its words allow.
+ * Each rule with two or more named options a unit can be in, every option once under its own name, and each rule off
+ * until its condition is met as one switch. An option's condition, as being near a Battleline unit, is the player's to
+ * check, so each option is read without it where its words allow.
  */
 export function battleChoices(rules: readonly CombatRule[], allowances: readonly BattleChoiceAllowance[] = []): BattleChoice[] {
   const shown = new Map(rules.map((rule) => [rule, shownRuleChoices(rule)]))
@@ -69,15 +78,18 @@ export function battleChoices(rules: readonly CombatRule[], allowances: readonly
       armyWide ||= Boolean(choice.armyWide)
       selected ??= choice.selected
       if (!choice.option) continue
-      // Each part of an option combining others, as "SUSTAINED HITS 1 and LETHAL HITS", unshouted as that part is alone.
-      const label = choice.option.split(' and ').map(unshouted).join(' and ')
-      const effects = choice.effects.map((effect) => (effect.keyword ? { ...effect, keyword: unshouted(effect.keyword) } : effect))
+      const label = optionLabel(choice.option)
       const summary = rule.reading?.optionSummaries?.[choice.option]
-      if (!options.has(label) || choice.label === choice.option) options.set(label, { label, effects, ...(summary ? { summary } : {}) })
+      if (!options.has(label) || choice.label === choice.option)
+        options.set(label, { label, effects: unshoutedKeywords(choice.effects), ...(summary ? { summary } : {}) })
     }
     const chosen = [...options.values()]
+    if (chosen.length < 2) {
+      const single = conditionalSwitch(rule, shown.get(rule)!)
+      return single ? [single] : []
+    }
     // Options worded as conditions, as a bonus that grows if the unit charged, are the player's to check rather than to pick.
-    if (chosen.length < 2 || chosen.some(({ label }) => /^If /i.test(label))) return []
+    if (chosen.some(({ label }) => /^If /i.test(label))) return []
     const together = activators.flatMap((activator) => {
       const labels = chosen.flatMap(({ label }) => (activator.names.includes(combatTextKey(label)) ? [label] : []))
       return labels.length > 1 ? [{ ...activator, labels }] : []
@@ -100,6 +112,65 @@ export function battleChoices(rules: readonly CombatRule[], allowances: readonly
     }))
     return [{ rule, options: [...chosen, ...offered], armyWide, ...extent }]
   })
+}
+
+/** Each part of an option combining others, as "SUSTAINED HITS 1 and LETHAL HITS", unshouted as that part is alone. */
+const optionLabel = (option: string) => option.split(' and ').map(unshouted).join(' and ')
+
+const unshoutedKeywords = (effects: readonly Effect[]) =>
+  effects.map((effect) => (effect.keyword ? { ...effect, keyword: unshouted(effect.keyword) } : effect))
+
+/** Whether the effect holds for every model and target, so a datasheet with neither can show it whole. */
+const held = (effect: Effect) => unconditional(effect) && !effect.modelKeywords && !effect.excludedModelKeywords && !effect.bearerOnly
+
+/** Whether the datasheet draws the effect: a weapon's characteristic or ability, the unit's own characteristic, or an ability it gains. */
+const drawn = (effect: Effect) =>
+  held(effect) &&
+  Boolean(
+    effect.ability ||
+    (effect.role === 'attacker' ? effect.characteristic || effect.keyword || effect.lostKeyword : unitChanges(effect, '').length),
+  )
+
+/**
+ * A rule that is off until the player meets its condition, as being within range of a friendly model, as one switch the
+ * player turns on to see what it gives, with only the effects a datasheet can hold, so only one whose change it draws.
+ * Leading a unit and wounds remaining are left out: the list's attachments and the battle's wounds already decide them.
+ */
+function conditionalSwitch(rule: CombatRule, shown: readonly CombatRuleChoice[]): BattleChoice | undefined {
+  const [choice, ...others] = shown
+  // The default comes from the reading the switch shows, which a datasheet may already show in force.
+  const start = rule.reading ? (rule.reading.shown ?? rule.reading.compiled) : undefined
+  const off = (start ? start.defaultChoice : combatRuleDefault(rule)) === 0
+  if (!choice || others.length || !off || !choice.effects.some(drawn)) return undefined
+  const conditions = choice.label.split(' · ')
+  if (conditions.some((condition) => condition === LEADING_CONDITION || woundsRemainingRange(condition))) return undefined
+  // A condition the reader keeps even partly to itself is never named as if it were the whole one.
+  const unstated = conditions.includes(UNSTATED_CONDITION)
+  const label = choice.option ? optionLabel(choice.option) : unstated ? 'Active' : choice.label
+  const summary = choice.option ? rule.reading?.optionSummaries?.[choice.option] : undefined
+  // A named option's label leads with that option, and a reading with no condition falls back to Active: neither names one.
+  const condition = unstated ? '' : conditions.filter((part) => part !== choice.option && part !== 'Active').join(' · ')
+  return {
+    rule,
+    options: [
+      {
+        label,
+        effects: unshoutedKeywords(choice.effects.filter(held)),
+        ...(summary ? { summary } : {}),
+        ...(condition ? { condition } : {}),
+      },
+    ],
+    // A Detachment rule whose condition says nothing of the unit, as one the army meets by a kill, is the army's.
+    armyWide: Boolean(choice.armyWide) || (rule.scope === 'detachment' && unstated),
+    limit: 1,
+    ...(choice.selected ? { selected: choice.selected } : {}),
+  }
+}
+
+/** The options a saved pick names: one under an earlier spelling is that option, and any pick for a switch is the switch. */
+export function savedBattleChoice({ options }: BattleChoice, saved: readonly string[]) {
+  if (options.length === 1) return saved.length ? [options[0]!.label] : []
+  return saved.map((label) => options.find((option) => combatTextKey(option.label) === combatTextKey(label))?.label ?? label)
 }
 
 /** How options another rule makes active together read, as "Both · Cognitive Reinforcement". */
