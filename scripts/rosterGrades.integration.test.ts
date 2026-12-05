@@ -256,7 +256,7 @@ describe.skipIf(!fs.existsSync(directory))('durability over two turns, with reco
     ],
   }
 
-  it('has the melee reference attacker shoot, charge and fight each turn, taking more than its pistols alone', async () => {
+  it('has the melee reference attacker shoot, charge and fight each turn, taking more than its pistols or its fighting alone', async () => {
     const fighting = attackers.find((attacker) => attacker.turn?.includes('melee'))!
     const lost = async (attacker: ReferenceUnit) =>
       (
@@ -267,7 +267,9 @@ describe.skipIf(!fs.existsSync(directory))('durability over two turns, with reco
           references: { targets: {}, attackers: [attacker] },
           calculate: async (requests) => requests.map((request) => resolveCombatRequest(request)),
         })
-      ).find((unit) => unit.name === 'Immortals')!.sustainedLoss!
+      )
+        // A unit the Berzerkers can't wipe, so shooting and fighting each show in what it loses.
+        .find((unit) => unit.name === 'Lychguard + Overlord with Translocation Shroud')!.sustainedLoss!
     expect(fighting.snapshot.sheet.name).toBe('Khorne Berzerkers')
     expect(await lost(fighting)).toBeGreaterThan(await lost({ ...fighting, turn: ['ranged'] }))
     expect(await lost(fighting)).toBeGreaterThan(await lost({ ...fighting, turn: ['melee'] }))
