@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { DEFAULT_COMBAT_OPTIONS, calculateCombat, calculateCombatSequence, singleRerollCounts, type CombatInput } from './combat'
+import { DEFAULT_COMBAT_OPTIONS, calculateCombat, calculateCombatSequence, type CombatInput } from './combat'
+import type { CombatAdjustments } from './combatAdjustments'
 import { attackSequence, sampleCombat } from './combatReference.fixtures'
 import { combatUnitTarget, combatUnitSequenceError, type CombatMember } from './combatUnit'
 import { combatAttacks } from './combatScenario'
@@ -8,7 +9,7 @@ import { combatRuleChoices, combatRuleHasAppliedSharedDefence, withModelAttacks,
 import type { Datasheet } from './datasheet'
 import { datasheetFixture } from './datasheet.fixtures'
 
-function member(name: string, models = 1): CombatMember {
+function member(name: string, models = 1, save = '7+'): CombatMember {
   const sheet: Datasheet = datasheetFixture({
     id: name,
     name,
@@ -19,7 +20,7 @@ function member(name: string, models = 1): CombatMember {
         id: `${name}:model`,
         name,
         type: 'Unit',
-        values: Object.entries({ T: '4', Sv: '7+', W: '2' }).map(([characteristic, value]) => ({ name: characteristic, value })),
+        values: Object.entries({ T: '4', Sv: save, W: '2' }).map(([characteristic, value]) => ({ name: characteristic, value })),
       },
       {
         id: `${name}:weapon`,
@@ -633,16 +634,25 @@ it('adds a shield’s printed Wounds back onto Wounds another rule sets', () => 
 })
 
 describe('Command Re-rolls in a matchup', () => {
-  const matchup = combatMatchup(member('Attacker', 5), member('Defender', 5), { preferences: {}, excluded: noExclusions(), allocation: [] })
+  // A defender who can make its 4+ save, so a save re-roll changes the outcome.
+  const matchup = combatMatchup(member('Attacker', 5), member('Defender', 5, '4+'), {
+    preferences: {},
+    excluded: noExclusions(),
+    allocation: [],
+  })
+  const damage = (adjustments: CombatAdjustments) => calculateCombat(matchup.request(adjustments).ranged!).meanDamage
 
-  it("spends the defender's on a save beside the attacker's own", () =>
-    expect(
-      singleRerollCounts(matchup.options('ranged', { ranged: { commandReroll: 'hit' }, target: { commandReroll: true } })),
-    ).toMatchObject({ hit: 1, save: 1 }))
+  it("spends the defender's on a save beside the attacker's own", () => {
+    const both = damage({ ranged: { commandReroll: 'hit' }, target: { commandReroll: true } })
+    expect(both).toBeLessThan(damage({ ranged: { commandReroll: 'hit' } }))
+    expect(both).toBeGreaterThan(damage({ target: { commandReroll: true } }))
+  })
 
   // Saved settings from before the save moved to the defender hold it among the attacker's choices.
-  it("counts a save chosen among the attacker's modifiers once, as the defender's", () =>
-    expect(
-      singleRerollCounts(matchup.options('melee', { melee: { commandReroll: 'save' }, target: { commandReroll: true } })),
-    ).toMatchObject({ save: 1 }))
+  it("spends a save chosen among the attacker's modifiers once, as the defender's", () => {
+    const defenders = damage({ target: { commandReroll: true } })
+    expect(defenders).toBeLessThan(damage({}))
+    expect(damage({ ranged: { commandReroll: 'save' } })).toBe(defenders)
+    expect(damage({ ranged: { commandReroll: 'save' }, target: { commandReroll: true } })).toBe(defenders)
+  })
 })

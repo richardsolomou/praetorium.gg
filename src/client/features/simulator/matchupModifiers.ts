@@ -40,9 +40,10 @@ export const commandRerolls = [
   ['damage', 'Damage roll'],
 ] as const
 const commandRerollLabels: Record<string, string> = Object.fromEntries(commandRerolls)
-/** Whether settings saved before the save moved to the defender still hold it among the attacker's choices. */
-export const attackerSaveCommandReroll = (settings: CombatAdjustments) =>
-  (['all', 'ranged', 'melee'] as const).some((scope) => settings[scope]?.commandReroll === 'save')
+/** Whether a phase still spends a save Command Re-roll that settings saved before it moved to the defender hold among the attacker's choices. */
+const attackerSaveIn = (settings: CombatAdjustments, phase: CombatPhase) =>
+  (settings[phase]?.commandReroll ?? settings.all?.commandReroll) === 'save'
+export const attackerSaveCommandReroll = (settings: CombatAdjustments) => COMBAT_PHASES.some((phase) => attackerSaveIn(settings, phase))
 /** Whether either side spends a Command Re-roll. */
 export const commandRerolled = (settings: CombatAdjustments) =>
   Boolean(settings.target?.commandReroll || settings.all?.commandReroll || settings.ranged?.commandReroll || settings.melee?.commandReroll)
@@ -285,9 +286,8 @@ export function matchupModifiers(matchup: CombatMatchupView, adjustments: Combat
         `Defender re-roll ${targetAdjustments.saveReroll === 'ones' ? 'save 1s' : 'failed saves'}`,
         targetAdjustments.saveReroll,
       )
-    if (targetAdjustments?.commandReroll) add('all', 'target', 'commandReroll', 'Defender Command Re-roll: save roll', true)
-    else if ((adjustments[phase]?.commandReroll ?? adjustments.all?.commandReroll) === 'save')
-      applied.push('Defender Command Re-roll: save roll')
+    if (attackerSaveIn(adjustments, phase)) applied.push('Defender Command Re-roll: save roll')
+    else if (targetAdjustments?.commandReroll) add('all', 'target', 'commandReroll', 'Defender Command Re-roll: save roll', true)
     if (targetAdjustments?.damageReduction) add('all', 'target', 'damageReduction', 'Defender −1 Damage', true)
     if (targetAdjustments?.halveDamage) add('all', 'target', 'halveDamage', 'Defender halves damage', true)
     if (adjustments.feelNoPain)
