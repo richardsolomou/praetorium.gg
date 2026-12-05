@@ -150,7 +150,7 @@ it('shows VS Data’s summary of a Transport ability whose capacity it cannot ty
 })
 
 /** The reference transport section of a unit VS Data types as carrying 12 HOST INFANTRY, with this Transport summary. */
-function transportMarkup(summary: string, abilities: { name: string }[] = []) {
+function transportMarkup(summary: string, abilities: { name: string; description?: string | null }[] = []) {
   const client = new QueryClient()
   const units: VsDataUnits = {
     units: {
@@ -200,8 +200,53 @@ describe('a transport VS Data both types the capacity of and summarises', () => 
 /** The text a player reads in the markup. */
 const visible = (markup: string) => markup.replaceAll(/<[^>]+>/g, '')
 
-it('leaves the capacity to a Transport ability the abilities already print, with no typed lines beside it', () => {
-  expect(visible(transportMarkup('This model can carry 12 HOST INFANTRY models.', [{ name: 'Transport' }]))).not.toContain('Carries ')
+describe('a transport whose abilities print a Transport ability', () => {
+  it('states the capacity once, in the ability, with no typed lines beside it', () => {
+    const client = new QueryClient()
+    client.setQueryData(ruleUnitsQuery(null).queryKey, {
+      units: {
+        blackstar: {
+          id: 'host.blackstar',
+          sizes: [1],
+          models: [],
+          options: [],
+          transport: { loads: [[{ limit: 12, count: 'models', selectors: ['HOST INFANTRY'] }]] },
+        },
+      },
+      abilities: {},
+      aliases: {},
+    } satisfies VsDataUnits)
+    const abilities = [
+      { id: 'transport', kind: 'datasheet' as const, name: 'Transport', description: 'This model can carry 12 HOST INFANTRY models.' },
+    ]
+    const shown = visible(
+      renderToStaticMarkup(
+        createElement(
+          QueryClientProvider,
+          { client },
+          createElement(
+            DatasheetUnit.Provider,
+            { value: datasheetUnit('cat', 'blackstar') },
+            createElement(Abilities, { abilities, rules: [] }),
+            createElement(TransportReference, {
+              transport: 'Transport',
+              profiles: [],
+              abilities,
+              catalogueId: 'cat',
+              entryId: 'blackstar',
+            }),
+          ),
+        ),
+      ),
+    )
+    expect(shown.match(/12 HOST INFANTRY/g)).toHaveLength(1)
+  })
+
+  it('keeps the typed capacity where the ability prints no text', () => {
+    expect(visible(transportMarkup('This model can carry 12 HOST INFANTRY models.', [{ name: 'Transport', description: null }]))).toContain(
+      'Carries 12 HOST INFANTRY models.',
+    )
+  })
 })
 
 it('shows which attacks and model an invulnerable save is for, and its condition', () => {

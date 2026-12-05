@@ -115,8 +115,34 @@ it('states VS Data’s Firing Deck in the transport section where the unit’s F
   expect(impulsorTransport([{ name: 'Firing Deck 6' }])).toContain('Firing Deck 7')
 })
 
-it('leaves the Firing Deck to the unit’s Firing Deck rule where it gives the same number', () => {
-  const shown = impulsorTransport([{ name: 'Firing Deck 7' }])
+it('states a Firing Deck VS Data and the unit’s own rule agree on once across the panel’s abilities and transport', () => {
+  const client = new QueryClient()
+  client.setQueryData(ruleUnitsQuery(null).queryKey, {
+    units: {
+      impulsor: {
+        id: 'host.impulsor',
+        sizes: [1],
+        models: [],
+        options: [],
+        transport: { loads: [[{ limit: 6, count: 'models', selectors: ['HOST INFANTRY'] }]], firingDeck: 7 },
+      },
+    },
+    abilities: {},
+    aliases: {},
+  } satisfies VsDataUnits)
+  const abilities = [{ id: 'firing-deck', kind: 'core' as const, name: 'Firing Deck 7', description: null }]
+  const shown = renderToStaticMarkup(
+    createElement(
+      QueryClientProvider,
+      { client },
+      createElement(
+        DatasheetUnit.Provider,
+        { value: datasheetUnit('cat', 'impulsor') },
+        createElement(AbilitySummary, { abilities, rules: [] }),
+        createElement(TransportRule, { text: null, catalogueId: 'cat', entryId: 'impulsor', abilities }),
+      ),
+    ),
+  ).replaceAll(/<[^>]+>/g, '')
   expect(shown).toContain('Carries 6 HOST INFANTRY models.')
-  expect(shown).not.toContain('Firing Deck')
+  expect(shown.match(/Firing Deck 7/g)).toHaveLength(1)
 })
