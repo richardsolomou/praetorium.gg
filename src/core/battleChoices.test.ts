@@ -268,7 +268,16 @@ describe('a rule that holds only while its condition is met', () => {
 
   it('offers one switch for the unit, named by the condition the player checks', () =>
     expect(battleChoices([guidance])).toMatchObject([
-      { options: [{ label: 'This unit is within 6" of one or more friendly GUIDE models' }], armyWide: false, limit: 1 },
+      {
+        options: [
+          {
+            label: 'This unit is within 6" of one or more friendly GUIDE models',
+            condition: 'This unit is within 6" of one or more friendly GUIDE models',
+          },
+        ],
+        armyWide: false,
+        limit: 1,
+      },
     ]))
 
   const attack = (fields: Partial<CombatRuleEffect>): CombatRuleEffect => ({ role: 'attacker', phases: ['melee'], ...fields })
@@ -316,6 +325,19 @@ describe('a rule that holds only while its condition is met', () => {
     const shown = battleChoiceSheet(brute, [{ name: 'Guidance', effects: battleChoiceActive(choice, ['Remained stationary'])! }])
     expect(shown.profiles[0]!.values.map(({ value }) => value)).toEqual(['2', '4+', '5', '0', '1'])
   })
+
+  it('leaves out an effect only the model carrying the rule has', () => {
+    const effects = [strength, attack({ characteristic: { kind: 'attacks', add: 1 }, bearerOnly: true })]
+    const choice = battleChoices([read('Remained stationary', {}, effects)])[0]!
+    const shown = battleChoiceSheet(brute, [{ name: 'Guidance', effects: battleChoiceActive(choice, ['Remained stationary'])! }])
+    expect(shown.profiles[0]!.values.map(({ value }) => value)).toEqual(['2', '4+', '5', '0', '1'])
+  })
+
+  it('names a switch by its option and keeps the condition without the option’s name', () =>
+    expect(battleChoices([read('Shroudpsalm · Within 6"', { option: 'Shroudpsalm' })])[0]!.options[0]).toMatchObject({
+      label: 'Shroudpsalm',
+      condition: 'Within 6"',
+    }))
 
   it('offers no switch for a rule the datasheet already shows in force', () =>
     expect(
