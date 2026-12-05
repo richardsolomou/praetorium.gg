@@ -134,6 +134,10 @@ export function modelNesting(raw: readonly string[]) {
       } else if (line.startsWith('◦')) model = modelLine?.name
       return model
     },
+    /** A "•" line cut off after its count: without nesting it may be a cut model line, so it ends the model above it. */
+    cut: () => {
+      if (!nesting) modelLine = model = undefined
+    },
   }
 }
 

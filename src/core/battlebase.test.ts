@@ -345,6 +345,21 @@ describe('BattleBase text import', () => {
         count: 5,
       })
     })
+
+    it('keeps the model over a piece cut off after its count', () => {
+      const parsed = fromBattleBaseText(
+        exportText.replace(
+          '    • 6x Close combat weapon\n    • 6x Gauss cannon',
+          '    • 6x Lokhust Destroyer\n        * 6x\n        * 6x Gauss cannon',
+        ),
+      )
+      expect(parsed?.units[1]?.selections.at(-1)).toEqual({ name: 'Gauss cannon', count: 6, model: 'Lokhust Destroyer' })
+    })
+
+    it('reads no other "*" line as a bullet because of a cut one', () => {
+      const parsed = fromBattleBaseText(noWarlord.replace('    • 6x Gauss cannon', '    * 1x\n    • 6x Gauss cannon\n* Reserves'))
+      expect(parsed?.units.map((unit) => unit.warlord)).toEqual([false, false])
+    })
   })
 
   it('reads an attachment whose bullet was typed as a full stop', () => {

@@ -50,8 +50,10 @@ export function fromBattleBaseText(input: string, { setupOptional = false } = {}
   const printed = input.replaceAll('\r', '').split('\n')
   // Some apps a list is pasted through write the app's "•" as "*", as "* 6x Canoptek Wraith" with "◦" nested under it. A
   // footnote's line opens with "*" too, so where a unit is marked for one, as "(70 Points)*", only counted lines are bullets.
+  // Only a counted line naming a piece shows the paste is bulleted with "*"; one cut off after its count is still a bullet.
   const starred = /^(\s*)\*\s*(?=\d+x?(?:\s|$))/
-  const starBullet = printed.some((line) => starred.test(line)) && !printed.some((line) => /\S\*\s*$/.test(line)) ? /^(\s*)\*\s*/ : starred
+  const starBullet =
+    printed.some((line) => /^\s*\*\s*\d+x?\s+\S/.test(line)) && !printed.some((line) => /\S\*\s*$/.test(line)) ? /^(\s*)\*\s*/ : starred
   // The app can print a model's first piece of wargear on the model's own line, as "• 4x Prosecutors     • 4x Boltgun",
   // whose second bullet such an app writes as "*" too; a footnote's "*" carries no count. The piece goes under the model
   // as a "◦", so it never carries the deeper pieces printed after it.
@@ -222,11 +224,11 @@ export function fromBattleBaseText(input: string, { setupOptional = false } = {}
     const name = picked[2]!
     const model = nesting.modelAt(setupEnd + at, name, Boolean(picked[1]))
     // A line cut off after its count, as "• 1x ", names nothing: it is reported, never read as the uncounted Warlord line.
-    // A "•" one may be a cut model line, so it ends the model above it in any layout, and the pieces after it go on no
-    // model rather than the wrong one.
+    // Nesting places it by its indent like any line; without nesting a "•" one may be a cut model line, so the pieces
+    // after it go on no model rather than the wrong one.
     if (/^[•◦]?\s*\d+x?$/.test(line)) {
       ;(current.unread ??= []).push(line)
-      if (line.startsWith('•')) nesting.unit()
+      if (line.startsWith('•')) nesting.cut()
       continue
     }
     const numeric = name.match(/^(Models|Roster entry|Attached to entry):\s*(\d+)$/i)
