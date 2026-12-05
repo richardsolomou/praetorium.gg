@@ -43,12 +43,24 @@ describe('armyShelves', () => {
     ])
   })
 
-  it('stands a leader alone once the unit it joined is destroyed', () => {
+  it('keeps a destroyed bodyguard on its shelf with the characters who joined it while one of them stands', () => {
     const units = [
-      unit({ key: 'squad', group: 'battleline', destroyed: true, alive: 0 }),
-      unit({ key: 'lord', group: 'character', attachedTo: 'squad' }),
+      unit({ key: 'immortals', group: 'battleline', destroyed: true, alive: 0 }),
+      unit({ key: 'plasmancer', group: 'character', attachedTo: 'immortals' }),
+      unit({ key: 'warden', group: 'character', attachedTo: 'immortals' }),
     ]
-    expect(armyShelves(units, true).map((shelf) => shelf.id)).toEqual(['character'])
+    const shelves = armyShelves(units, true)
+    expect(shelves.map((shelf) => [shelf.id, shelf.entries.map((members) => members.map((entry) => entry.key))])).toEqual([
+      ['battleline', [['immortals', 'plasmancer', 'warden']]],
+    ])
+  })
+
+  it('takes an attached unit off its shelf once everyone in it is destroyed', () => {
+    const units = [
+      unit({ key: 'immortals', group: 'battleline', destroyed: true, alive: 0 }),
+      unit({ key: 'plasmancer', group: 'character', attachedTo: 'immortals', destroyed: true, alive: 0 }),
+    ]
+    expect(armyShelves(units, true)).toEqual([])
   })
 
   it('puts the Warlord first on its shelf only when it leads the side', () => {
