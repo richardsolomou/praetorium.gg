@@ -29,13 +29,16 @@ const lite = (codes: (string | undefined)[] = ['c', 'c']) => ({
 
 it('keeps two unlinked central objective areas separate', () => {
   expect(battlemasterObjectiveHosts(detail, lite(), id)).toEqual([
-    { position: { x: 25, y: 23 }, group: null },
-    { position: { x: 35, y: 21 }, group: null },
+    { position: { x: 25, y: 23 }, group: null, central: true },
+    { position: { x: 35, y: 21 }, group: null, central: true },
   ])
 })
 
 it('links only the explicitly paired central objective codes', () => {
-  expect(battlemasterObjectiveHosts(detail, lite(['c1', 'c2']), id).map((objective) => objective?.group)).toEqual(['center', 'center'])
+  expect(battlemasterObjectiveHosts(detail, lite(['c1', 'c2']), id).map((objective) => [objective?.group, objective?.central])).toEqual([
+    ['center', true],
+    ['center', true],
+  ])
 })
 
 it('leaves terrain without objective codes unmarked', () => {
@@ -43,7 +46,11 @@ it('leaves terrain without objective codes unmarked', () => {
 })
 
 it.each(['n', 'hb', 'hr', 'hl', 'ht'])('preserves the source position for an objective coded %s', (code) => {
-  expect(battlemasterObjectiveHosts(detail, lite([code, undefined]), id)[0]).toEqual({ position: { x: 25, y: 23 }, group: null })
+  expect(battlemasterObjectiveHosts(detail, lite([code, undefined]), id)[0]).toEqual({
+    position: { x: 25, y: 23 },
+    group: null,
+    central: false,
+  })
 })
 
 it('rejects a different layout before joining its objective areas', () => {

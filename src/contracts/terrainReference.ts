@@ -1,4 +1,4 @@
-export const TERRAIN_GEOMETRY_VERSION = 8
+export const TERRAIN_GEOMETRY_VERSION = 9
 
 export const terrainMatchupIds = (dispositions: readonly string[]) => {
   if (dispositions.length !== 2) return []
