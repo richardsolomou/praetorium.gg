@@ -12,10 +12,11 @@ import { TurnTimes } from './TurnTimes'
 
 ;(globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true
 
+const table = sides(battleView({ token: 'test' }, NAMES, emptyBattle(PLAYERS), ALICE))
+
 it('advances the active side, round, and phase and holds the settled replay totals', () => {
   vi.useFakeTimers()
   vi.setSystemTime(13_000)
-  const table = sides(battleView({ token: 'test' }, NAMES, emptyBattle(PLAYERS), ALICE))
   const clock: BattleClock = {
     spans: [{ side: 0, round: 1, phase: 'command', ms: 7_000 }],
     running: { side: 1, round: 2, phase: 'shooting', since: 10_000 },
@@ -58,5 +59,5 @@ it('advances the active side, round, and phase and holds the settled replay tota
 
 it('explains an empty clock before any turns are timed', () => {
   const clock: BattleClock = { spans: [], running: null, paused: false, holder: null, limitMs: null }
-  expect(renderToStaticMarkup(<TurnTimes clock={clock} sides={[]} />)).toContain('No turns have been timed yet.')
+  expect(renderToStaticMarkup(<TurnTimes clock={clock} sides={table} />)).toContain('No turns have been timed yet.')
 })
