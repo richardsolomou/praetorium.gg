@@ -33,7 +33,10 @@ export function createQueryClient() {
       queries: { staleTime: 1000, gcTime: UNUSED_DATA_KEPT_MS, networkMode: 'always' },
       mutations: { networkMode: 'always' },
     },
-    queryCache: new QueryCache({ onError: reportQueryFailure, onSuccess: (_data, query) => void failing.delete(query) }),
+    queryCache: new QueryCache({
+      onError: reportQueryFailure,
+      onSuccess: (_data, query) => void failing.delete(queryEventName(query.queryKey)),
+    }),
     // Onboarding progress is folded from rows anything can write, so any successful write may have finished a task.
     mutationCache: new MutationCache({
       onSuccess: () => void client.invalidateQueries({ queryKey: onboardingKey() }),
@@ -81,7 +84,7 @@ const UNREPORTED_WHEN_DISCONNECTED = new Set(['release'])
  * Reads whose failure PostHog accepted and that have not loaded since. While realtime is down every page refetches all
  * its product reads every 20 seconds, so an outage would otherwise count each read once per refetch, in every open tab.
  */
-const failing = new WeakSet<Pick<Query, 'queryKey'>>()
+const failing = new Set<string>()
 
 /**
  * Counts each read that started failing, by the static name its key starts with, and its repeats only after it loads
@@ -93,7 +96,7 @@ function reportQueryFailure(error: unknown, query: Pick<Query, 'queryKey'>) {
   if (typeof name === 'string' && SELF_REPORTED.has(name)) return
   const reason = isFetchNetworkFailure(error) ? 'network' : isTimeout(error) ? 'timeout' : 'error'
   if (reason === 'network' && typeof name === 'string' && UNREPORTED_WHEN_DISCONNECTED.has(name)) return
-  if (failing.has(query)) return
+  if (failing.has(queryEventName(query.queryKey))) return
   const captured = posthog.capture('query_load_failed', {
     query: queryEventName(query.queryKey),
     reason,
@@ -107,5 +110,5 @@ function reportQueryFailure(error: unknown, query: Pick<Query, 'queryKey'>) {
   })
   // A drop that makes capture return nothing, such as the SDK's rate limit or a filter, leaves the next failure to try
   // again. An event the SDK accepts and later discards while sending still marks the read, so that streak goes uncounted.
-  if (captured) failing.add(query)
+  if (captured) failing.add(queryEventName(query.queryKey))
 }
