@@ -1,5 +1,13 @@
 # praetorium
 
+## 0.297.5 (2026-12-05)
+
+### Patch Changes
+
+- bd6a348: [rosters] An official-app list pasted with "*" bullets now imports every unit's models and wargear at their printed points.
+- ae50f63: [rosters] Changing a list's battle size or Detachment from the roster library no longer fails with "This roster changed after your review" on a list saved before its units moved onto VS Data.
+- 750aeae: [rosters] The battle reference pack now prints the weapons it left out for some units, such as a Relic Razorback's twin assault cannon or a Dire Avenger Exarch's diresword and shuriken pistol.
+
 ## 0.297.4 (2026-12-05)
 
 ### Patch Changes
