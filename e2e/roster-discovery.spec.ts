@@ -177,7 +177,7 @@ test('Discover prices a large faction in valid batches with Legends visible', as
     const body = request.postData()
     if (response.ok() && request.method() === 'POST' && body?.includes('"includeUnitLimits"') && body.includes('"units"')) {
       // TanStack Start encodes request objects as parallel arrays of keys and values.
-      pricedBatches.push([...body.matchAll(/"k":\["entryId"\],"v":\[\{[^{}]*"s":"([^"]+)"/g)].map((match) => match[1]!))
+      pricedBatches.push([...body.matchAll(/"k":\["entryId"\],"v":\[\{[^{}]*"s":"([^"]+)"/g)].map((match) => match[1]))
     }
   })
 
