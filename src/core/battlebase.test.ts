@@ -296,7 +296,7 @@ describe('BattleBase text import', () => {
     it('keeps a keyword footnote out of the marked unit', () => {
       const parsed = fromBattleBaseText(
         pasted
-          .replace('Nekrosor Ammentar195 Points', 'Nekrosor Ammentar (195 Points)*')
+          .replace('Nekrosor Ammentar195 Points', 'Nekrosor Ammentar195 Points*')
           .replace('Exported with', '* This Datasheet also has the Battleline keyword\nExported with'),
       )
       expect(parsed?.units.at(-1)?.selections.map((selection) => selection.name)).toEqual([
@@ -304,6 +304,16 @@ describe('BattleBase text import', () => {
         'Enmitic disintegrators',
         'Nullstone Field Generator (Aura)',
         'Unmaker Gauntlet',
+      ])
+    })
+
+    it("reads a model's first piece of wargear printed on the model's own line", () => {
+      const parsed = fromBattleBaseText(
+        exportText.replace('    • 6x Close combat weapon\n    • 6x Gauss cannon', '    * 6x Lokhust Destroyer     * 6x Gauss cannon'),
+      )
+      expect(parsed?.units[1]?.selections).toEqual([
+        { name: 'Lokhust Destroyer', count: 6 },
+        { name: 'Gauss cannon', count: 6, model: 'Lokhust Destroyer' },
       ])
     })
   })

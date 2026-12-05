@@ -14,10 +14,11 @@ import {
  * A points figure grouped in any locale's style, read as "(1 995 Punkte)", "(1'995 Punkte)" or "(2 Detachment Points)":
  * the name before it, the number, and its unit, whole because Spanish prices both in "puntos" and a detachment in
  * "puntos de destacamento". Text pasted through some apps loses the brackets and
- * the space before a unit's price, as in "Rhino70 points". A unit's "*" refers to a footnote naming a keyword it gains.
+ * the space before a unit's price, as in "Rhino70 points". A unit's "*", after its price bracketed or not, refers to a
+ * footnote naming a keyword it gains.
  */
 const pricePattern =
-  /^(.*?)\s*(?:\((\d{1,3}(?:[\s.,'’]\d{3})+|\d+)\s+([^;)]*[^\s;)])[^)]*\)\*?|(?<=.)(\d{1,3}(?:[\s.,'’]\d{3})+|\d+)\s+(\S+))$/
+  /^(.*?)\s*(?:\((\d{1,3}(?:[\s.,'’]\d{3})+|\d+)\s+([^;)]*[^\s;)])[^)]*\)\*?|(?<=.)(\d{1,3}(?:[\s.,'’]\d{3})+|\d+)\s+(\S+?)\*?)$/
 // The app lists each further piece of a model's wargear under the same bullet, on an unbulleted counted line.
 // Some of its translations write the count without the "x", as the Spanish "1 Mass gauntlet".
 const selection = /^(?=[•◦]|\d+x?\s)(?:[•◦]\s*)?(?:(\d+)x?\s+)?(.+?)$/
@@ -51,12 +52,13 @@ export function fromBattleBaseText(input: string, { setupOptional = false } = {}
   // footnote's line opens with "*" too, so where a unit is marked for one, as "(70 Points)*", only counted lines are bullets.
   const starred = /^(\s*)\*\s*(?=\d+x?\s)/
   const starBullet = printed.some((line) => starred.test(line)) && !printed.some((line) => /\S\*\s*$/.test(line)) ? /^(\s*)\*\s*/ : starred
-  // The app can print a model's first piece of wargear on the model's own line, as "• 4x Prosecutors     • 4x Boltgun".
+  // The app can print a model's first piece of wargear on the model's own line, as "• 4x Prosecutors     • 4x Boltgun",
+  // whose second bullet such an app writes as "*" too.
   const raw = printed
     .map((line) => strayBullet(line).replace(starBullet, '$1• '))
     .flatMap((line) => {
-      const joined = line.match(/^(\s*)(•\s*\d+x?\s.*?\S)\s{2,}(•\s*.+)$/)
-      return joined ? [`${joined[1]}${joined[2]}`, `${joined[1]}  ${joined[3]}`] : [line]
+      const joined = line.match(/^(\s*)(•\s*\d+x?\s.*?\S)\s{2,}[•*]\s*(.+)$/)
+      return joined ? [`${joined[1]}${joined[2]}`, `${joined[1]}  • ${joined[3]}`] : [line]
     })
   // The app lists what keeps the list from being legal under "ERRORS" above the units, as points over the battle size,
   // one bullet each, so a paste that lost its blank lines still keeps the units after them.
