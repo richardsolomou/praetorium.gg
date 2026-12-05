@@ -20,6 +20,7 @@ import {
   enhancementLimit,
   evaluate,
   evaluateForces,
+  type EvaluationError,
   keywordNames,
   keywordsBySelection,
   pointCapErrors,
@@ -1059,12 +1060,17 @@ function calculateRoster(
   const left = new Set(placed ? picked.filter((unit) => vsPrices.has(unit.key) && !unheld.has(unit.key)) : [])
   const leftTrees = new Set([...left].flatMap((unit) => unit.selection ?? []))
   const evaluated = forces.map((force) => force.filter((selection) => !leftTrees.has(selection)))
-  const whole = evaluateForces(
-    evaluated,
-    loaded.index,
-    options,
-    vsPicksOf(picked, vsPrices, (unit) => !placed || unheld.has(unit.key)),
-  )
+  const vsPicks = vsPicksOf(picked, vsPrices, (unit) => !placed || unheld.has(unit.key))
+  const whole = evaluateForces(evaluated, loaded.index, options, vsPicks)
+  // A catalogue rule elsewhere in the list can count what a left pick holds, as Devoted of Ynnead's error until Yvraine or
+  // the Yncarne holds the Warlord. Leaving the pick out can only add such an error or an unmet minimum, never clear one,
+  // so one stands only where the list read with its left picks, counted but unchecked, still has it.
+  const errorKey = (error: EvaluationError) => JSON.stringify([error.entryId, error.entryName, error.message])
+  const withLeft =
+    left.size && whole.errors.some((error) => error.limit === undefined)
+      ? new Set(evaluateForces(forces, loaded.index, options, vsPicks).errors.map(errorKey))
+      : null
+  const onlyWithoutLeft = (error: EvaluationError) => withLeft !== null && error.limit === undefined && !withLeft.has(errorKey(error))
   const selectionPoints = selectionPointsOf(evaluated, whole)
   const { points: unitPoints, adjustment, charged } = unitPointsOf(loaded, costs, picked, vsPrices, selectionPoints)
   // What choosing a size moves a VS-charged pick's charge by, for an option no priced item resolves (`optionPoints`): a
@@ -1280,7 +1286,8 @@ function calculateRoster(
         !isDetachmentWrapperLimit(error, stored.length) &&
         !selfContradictory.has(error) &&
         !rosterLimitReplaced(error) &&
-        !warlordMet(error),
+        !warlordMet(error) &&
+        !onlyWithoutLeft(error),
     ),
     ...attachmentErrorsSaidOnce,
     // King of the Colosseum's own Detachment count, which the player can waive, stands for VS Data's.
