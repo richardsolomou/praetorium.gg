@@ -307,22 +307,28 @@ describe('BattleBase text import', () => {
       ])
     })
 
-    it("reads a model's first piece of wargear printed on the model's own line", () => {
+    it("reads a model's first piece of wargear printed on the model's own line, and the deeper pieces after it", () => {
       const parsed = fromBattleBaseText(
-        exportText.replace('    • 6x Close combat weapon\n    • 6x Gauss cannon', '    * 6x Lokhust Destroyer     * 6x Gauss cannon'),
+        exportText.replace(
+          '    • 6x Close combat weapon\n    • 6x Gauss cannon',
+          '    * 6x Lokhust Destroyer     * 6x Gauss cannon\n        * 6x Close combat weapon',
+        ),
       )
       expect(parsed?.units[1]?.selections).toEqual([
         { name: 'Lokhust Destroyer', count: 6 },
         { name: 'Gauss cannon', count: 6, model: 'Lokhust Destroyer' },
+        { name: 'Close combat weapon', count: 6, model: 'Lokhust Destroyer' },
       ])
     })
 
-    it("leaves a model's line whole when the piece after its second bullet was cut off", () => {
-      const parsed = fromBattleBaseText(
-        exportText.replace('    • 6x Close combat weapon\n    • 6x Gauss cannon', '    * 6x Lokhust Destroyer     * 6x '),
-      )
-      expect(parsed?.units.map((unit) => unit.warlord)).toEqual(fromBattleBaseText(exportText)?.units.map((unit) => unit.warlord))
-      expect(parsed?.units[1]?.warlord).toBe(false)
+    // Without a declared Warlord, the one uncounted line is read as the Warlord, so a cut piece must never become one.
+    const noWarlord = exportText.replace('    • Warlord\n', '')
+    it.each([
+      ['after a model on its line', '    * 6x Lokhust Destroyer     * 6x '],
+      ['alone on its line', '    * 6x Lokhust Destroyer\n    * 1x '],
+    ])('appoints no Warlord from a piece cut off after its count %s', (_, cut) => {
+      const parsed = fromBattleBaseText(noWarlord.replace('    • 6x Close combat weapon\n    • 6x Gauss cannon', cut))
+      expect(parsed?.units.map((unit) => unit.warlord)).toEqual([false, false])
     })
   })
 
