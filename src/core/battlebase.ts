@@ -46,11 +46,14 @@ function price(line: string) {
  * heading. The labels of other tools, which write only English, are still read by name.
  */
 export function fromBattleBaseText(input: string, { setupOptional = false } = {}): TextRoster | null {
+  const printed = input.replaceAll('\r', '').split('\n')
+  // Some apps a list is pasted through write the app's "•" as "*", as "* 6x Canoptek Wraith" with "◦" nested under it. A
+  // footnote's line opens with "*" too, so where a unit is marked for one, as "(70 Points)*", only counted lines are bullets.
+  const starred = /^(\s*)\*\s*(?=\d+x?\s)/
+  const starBullet = printed.some((line) => starred.test(line)) && !printed.some((line) => /\S\*\s*$/.test(line)) ? /^(\s*)\*\s*/ : starred
   // The app can print a model's first piece of wargear on the model's own line, as "• 4x Prosecutors     • 4x Boltgun".
-  const raw = input
-    .replaceAll('\r', '')
-    .split('\n')
-    .map(strayBullet)
+  const raw = printed
+    .map((line) => strayBullet(line).replace(starBullet, '$1• '))
     .flatMap((line) => {
       const joined = line.match(/^(\s*)(•\s*\d+x?\s.*?\S)\s{2,}(•\s*.+)$/)
       return joined ? [`${joined[1]}${joined[2]}`, `${joined[1]}  ${joined[3]}`] : [line]
