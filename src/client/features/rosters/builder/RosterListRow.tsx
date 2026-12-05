@@ -1,5 +1,7 @@
-import { Crown } from 'lucide-react'
+import { Crown, X } from 'lucide-react'
 import { Fragment } from 'react'
+import { DropdownMenuItem } from '../../../components/Menu'
+import { UnitActionMenu } from './UnitCard'
 
 /** One datasheet on a list line: an attached unit's line names its bodyguard first, then whoever joined it. */
 export type ListMember = {
@@ -26,12 +28,14 @@ export function RosterListRow({
   ridesIn,
   selected,
   onSelect,
+  onRemove,
 }: {
   members: ListMember[]
   points: number
   ridesIn?: string
   selected: number | null
   onSelect?: (index: number) => void
+  onRemove?: (index: number) => void
 }) {
   const current = members.some((member) => member.index === selected)
   const host = members[0]!
@@ -64,6 +68,15 @@ export function RosterListRow({
         {ridesIn ? <span className="text-xs text-dim"> · in {ridesIn}</span> : null}
       </span>
       <span className="readout pointer-events-none relative shrink-0 text-xs text-dim">{points}</span>
+      {onRemove ? (
+        <UnitActionMenu name={host.name} className="relative shrink-0 self-center">
+          {members.map((member) => (
+            <DropdownMenuItem key={member.index} variant="destructive" onClick={() => onRemove(member.index)}>
+              <X /> {members.length === 1 ? 'Delete unit' : `Delete ${member.name}`}
+            </DropdownMenuItem>
+          ))}
+        </UnitActionMenu>
+      ) : null}
     </div>
   )
 }

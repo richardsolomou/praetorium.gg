@@ -219,25 +219,9 @@ export function UnitCard({
           {tools}
           {unit.points === undefined ? null : <PointsChip points={unit.points} />}
           {hasActions ? (
-            <span data-print-hide>
-              <DropdownMenu>
-                <DropdownMenuTrigger
-                  render={
-                    <Button
-                      variant="ghost"
-                      size="icon-sm"
-                      className="-my-1 text-faint hover:text-bone"
-                      aria-label={`Unit actions for ${unit.name}`}
-                    />
-                  }
-                >
-                  <EllipsisVertical />
-                </DropdownMenuTrigger>
-                <DropdownMenuContent align="end" className={MENU}>
-                  <UnitActions parts={DROPDOWN_PARTS} {...actions} />
-                </DropdownMenuContent>
-              </DropdownMenu>
-            </span>
+            <UnitActionMenu name={unit.name} className="-my-1">
+              <UnitActions parts={DROPDOWN_PARTS} {...actions} />
+            </UnitActionMenu>
           ) : null}
         </span>
       </div>
@@ -328,6 +312,23 @@ const NONE: never[] = []
 /** A line under the unit's name: who it is standing with, or what can be done with it. */
 const ROW = 'flex items-center -mt-1.5 pb-1.5'
 const MENU = 'w-44'
+
+export function UnitActionMenu({ name, className, children }: { name: string; className?: string; children: ReactNode }) {
+  return (
+    <span data-print-hide className={className}>
+      <DropdownMenu>
+        <DropdownMenuTrigger
+          render={<Button variant="ghost" size="icon-sm" className="text-faint hover:text-bone" aria-label={`Unit actions for ${name}`} />}
+        >
+          <EllipsisVertical />
+        </DropdownMenuTrigger>
+        <DropdownMenuContent align="end" className={MENU}>
+          {children}
+        </DropdownMenuContent>
+      </DropdownMenu>
+    </span>
+  )
+}
 /** A small outlined caps label naming the part a datasheet plays. */
 const TAG = 'inline-block rounded-sm border border-edge px-1.5 text-xs leading-5 font-medium text-dim'
 

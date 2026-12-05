@@ -245,6 +245,7 @@ export const RosterUnitShelves = memo(function RosterUnitShelves({
           ridesIn={embarkOf(members[0]!.index)?.ridesIn?.name}
           selected={selected}
           onSelect={loadoutAvailable ? onSelect : undefined}
+          onRemove={building && !frozen ? onRemove : undefined}
         />
       </MarkedRow>
     )
