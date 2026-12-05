@@ -6,6 +6,7 @@ import rawEnhancements from '../../catalogue/legacy-ids/enhancements.json' with 
 import rawOptions from '../../catalogue/legacy-ids/options.json' with { type: 'json' }
 import rawShared from '../../catalogue/legacy-ids/options-shared.json' with { type: 'json' }
 import rawUnits from '../../catalogue/legacy-ids/units.json' with { type: 'json' }
+import { remember } from '../core/collections'
 import { legacyIdsSchema, legacyOptionsSchema, legacySharedOptionsSchema } from '../core/legacyIds'
 import { type VsDataConstruction, vsDataConstructionSchema, vsDataDefinitions } from '../core/vsDataConstruction'
 import { idsIn, type VsDataIds, type VsPointsIndex, vsPointsIndex } from '../shared/vsDataPoints'
@@ -135,7 +136,8 @@ function constructionIn(
   return { entry, construction }
 }
 
-let shell: ReturnType<typeof vsShellOf> | undefined
+// The shell reads the construction file only through its shared takers, so a snapshot with the same ones shares it.
+const shells = new Map<string, ReturnType<typeof vsShellOf>>()
 
 const sharedOptions = legacySharedOptionsSchema.parse(rawShared).options
 
@@ -160,14 +162,16 @@ export function vsRosterDefinitionsIn(directory: string, nameOf: EntryName, edit
   const edition = found.entry.base ? null : found.entry.edition.id
   const data = vsRosterData(found.construction, ids, edition, nameOf)
   const allegiances = vsSwornDatasheets(Object.fromEntries(idsIn(ids.units, edition)), legacyAllegiances)
-  if (found.entry.base)
-    shell ??= vsShellOf(legacyOptionsSchema.parse(rawOptions).units, takersIn(found.construction), (optionId) =>
-      legacyImportIds.entryNames.get(optionId)?.at(-1),
+  const takers = found.entry.base ? takersIn(found.construction) : undefined
+  const shell =
+    takers &&
+    remember(shells, JSON.stringify(takers), () =>
+      vsShellOf(legacyOptionsSchema.parse(rawOptions).units, takers, (optionId) => legacyImportIds.entryNames.get(optionId)?.at(-1)),
     )
   return {
     ...data,
     rulesVersion: found.entry.edition.id,
-    ...(found.entry.base ? shell : {}),
+    ...shell,
     ...(Object.keys(allegiances).length ? { allegiances } : {}),
   }
 }
