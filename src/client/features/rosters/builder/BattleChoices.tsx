@@ -15,7 +15,7 @@ import type { RosterPick } from '../../../../core/roster'
 import type { Datasheet } from '../../../../contracts/catalogue'
 import { combatantDatasheetQuery, type Fielded } from '../../../queries'
 import { CombatRuleSummary, type CombatRuleOwners } from '../../simulator/CombatRuleLabel'
-import { HoverTooltip, TooltipCard } from '../../../components/HoverTooltip'
+import { HoverTooltip, TooltipCard, usePressTooltip } from '../../../components/HoverTooltip'
 import { Tooltip, TooltipTrigger } from '@/components/ui/tooltip'
 import { RuleSummaryText } from '../../../components/RuleSummaryText'
 import { summaryBlocks } from '../../../../core/summaryMarkdown'
@@ -177,12 +177,49 @@ const smallChip = `${pressedClass} min-h-6 px-1.5 py-0`
 /** A rule with one option is a switch, as Synapse is: on until the player turns it off. */
 const isSwitch = ({ options, together }: BattleChoice) => options.length === 1 && !together
 
-/** What a switch's chip, named by its rule, leaves to its hover card: the condition, unless unnamed, and how far it reaches. */
+/** What a switch's chip, named by its rule, leaves to its card: the condition, where named, and how far it reaches. */
 function switchNote({ options, armyWide }: BattleChoice) {
-  const condition = options[0]!.label
+  const { condition } = options[0]!
+  return [condition ? `When: ${condition}` : '', armyWide ? 'Every unit with this rule' : ''].filter(Boolean).join(' · ') || undefined
+}
+
+/**
+ * One switch's chip, with its rule's card on hover; a touch, which has no hover, opens the card as it toggles the
+ * switch and pins it until the player presses outside.
+ */
+function SwitchChip({ choice, rules, owners }: { choice: BattleChoice } & Pick<Props, 'rules' | 'owners'>) {
+  const { open, onOpenChange, show } = usePressTooltip()
+  const { rule, options } = choice
+  const { summary } = options[0]!
   return (
-    [condition === 'Active' ? '' : `When: ${condition}`, armyWide ? 'Every unit with this rule' : ''].filter(Boolean).join(' · ') ||
-    undefined
+    <Tooltip open={open} onOpenChange={onOpenChange}>
+      <TooltipTrigger
+        closeOnClick={false}
+        render={
+          <ToggleGroupItem
+            value={rule.name}
+            aria-label={rule.name}
+            className={smallChip}
+            onPointerUp={(event) => {
+              if (event.pointerType === 'touch') show(true)
+            }}
+          />
+        }
+      >
+        {rule.name}
+      </TooltipTrigger>
+      <TooltipCard
+        title={rule.name}
+        note={switchNote(choice)}
+        body={
+          summary ? (
+            <RuleSummaryText summary={{ blocks: summaryBlocks(summary), questions: [] }} className="mt-0 text-xs" />
+          ) : (
+            <CombatRuleSummary rule={rule} owners={owners} rules={rules} className="mt-0 text-xs" />
+          )
+        }
+      />
+    </Tooltip>
   )
 }
 
@@ -204,28 +241,9 @@ function Switches({ switches, chosen, onChoose, rules, owners }: Omit<Props, 'ch
       className="flex-wrap"
       aria-label="Switches"
     >
-      {switches.map((choice) => {
-        const { rule, options } = choice
-        const { summary } = options[0]!
-        return (
-          <Tooltip key={rule.name}>
-            <TooltipTrigger render={<ToggleGroupItem value={rule.name} aria-label={rule.name} className={smallChip} />}>
-              {rule.name}
-            </TooltipTrigger>
-            <TooltipCard
-              title={rule.name}
-              note={switchNote(choice)}
-              body={
-                summary ? (
-                  <RuleSummaryText summary={{ blocks: summaryBlocks(summary), questions: [] }} className="mt-0 text-xs" />
-                ) : (
-                  <CombatRuleSummary rule={rule} owners={owners} rules={rules} className="mt-0 text-xs" />
-                )
-              }
-            />
-          </Tooltip>
-        )
-      })}
+      {switches.map((choice) => (
+        <SwitchChip key={choice.rule.name} choice={choice} rules={rules} owners={owners} />
+      ))}
     </ToggleGroup>
   )
 }

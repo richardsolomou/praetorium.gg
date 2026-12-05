@@ -19,8 +19,11 @@ import { datasheetCharacteristicKind, datasheetProfileKind } from './datasheetSt
  */
 export type BattleChoice = {
   rule: CombatRule
-  /** `summary` is the option's own summary Markdown, where VS Data writes one. */
-  options: { label: string; effects: ActiveCombatRule['effects']; summary?: string }[]
+  /**
+   * `summary` is the option's own summary Markdown, where VS Data writes one; `condition`, a switch's condition where its
+   * reading names it whole.
+   */
+  options: { label: string; effects: ActiveCombatRule['effects']; summary?: string; condition?: string }[]
   /** One pick for the whole army, as a Doctrina Imperative; otherwise each unit has its own, as an Order. */
   armyWide: boolean
   /** The keyword a unit gains when the player selects it, as Halo Override; only selected units have the army's pick. */
@@ -118,7 +121,7 @@ const unshoutedKeywords = (effects: readonly Effect[]) =>
   effects.map((effect) => (effect.keyword ? { ...effect, keyword: unshouted(effect.keyword) } : effect))
 
 /** Whether the effect holds for every model and target, so a datasheet with neither can show it whole. */
-const held = (effect: Effect) => unconditional(effect) && !effect.modelKeywords && !effect.excludedModelKeywords
+const held = (effect: Effect) => unconditional(effect) && !effect.modelKeywords && !effect.excludedModelKeywords && !effect.bearerOnly
 
 /** Whether the datasheet draws the effect: a weapon's characteristic or ability, the unit's own characteristic, or an ability it gains. */
 const drawn = (effect: Effect) =>
@@ -145,9 +148,18 @@ function conditionalSwitch(rule: CombatRule, shown: readonly CombatRuleChoice[])
   const unstated = conditions.includes(UNSTATED_CONDITION)
   const label = choice.option ? optionLabel(choice.option) : unstated ? 'Active' : choice.label
   const summary = choice.option ? rule.reading?.optionSummaries?.[choice.option] : undefined
+  // A named option's label leads with that option, which names no condition.
+  const condition = unstated ? '' : conditions.filter((part) => part !== choice.option).join(' · ')
   return {
     rule,
-    options: [{ label, effects: unshoutedKeywords(choice.effects.filter(held)), ...(summary ? { summary } : {}) }],
+    options: [
+      {
+        label,
+        effects: unshoutedKeywords(choice.effects.filter(held)),
+        ...(summary ? { summary } : {}),
+        ...(condition ? { condition } : {}),
+      },
+    ],
     // A Detachment rule whose condition says nothing of the unit, as one the army meets by a kill, is the army's.
     armyWide: Boolean(choice.armyWide) || (rule.scope === 'detachment' && unstated),
     limit: 1,
