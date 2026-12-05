@@ -122,12 +122,18 @@ export function withoutUnit<T extends Attached<UnitKey>>(units: readonly T[], ke
   return units.flatMap((unit) => (unit.key === key ? [] : [unit.attachedTo === key ? { ...unit, attachedTo: undefined } : unit]))
 }
 
-/** Counts the units an army plays after attached datasheets have formed one unit. */
+/**
+ * Counts the units an army plays after attached datasheets have formed one unit.
+ *
+ * An attached unit counts once while anyone in it stands, as the battle's Units list keeps it together, so the
+ * characters left by a destroyed bodyguard read as the one unit the army started with rather than one more each.
+ */
 export function battleUnitCounts<T extends Deployable<UnitKey> & { destroyed: boolean; deployed: boolean }>(units: readonly T[]) {
+  const list = attachedUnitList(units).map(({ host, joined }) => [host, ...joined])
   return {
-    total: attachedUnitCount(units),
-    standing: attachedUnitCount(units.filter((unit) => !unit.destroyed)),
-    deployed: attachedUnitCount(units.filter((unit) => unit.deployed && !unit.destroyed)),
+    total: list.length,
+    standing: list.filter((members) => members.some((unit) => !unit.destroyed)).length,
+    deployed: list.filter((members) => members.some((unit) => unit.deployed && !unit.destroyed)).length,
   }
 }
 

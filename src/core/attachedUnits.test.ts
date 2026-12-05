@@ -91,13 +91,13 @@ describe('battleUnitCounts', () => {
     })
   })
 
-  it('counts surviving characters separately after their bodyguard is lost', () => {
+  it('counts surviving characters as the one unit they joined after their bodyguard is lost', () => {
     expect(
       battleUnitCounts([
         { ...MARINES, destroyed: true, deployed: true },
         { ...LORD, destroyed: false, deployed: true },
         { ...LORD, key: 'lord-two', destroyed: false, deployed: true },
-      ]).standing,
-    ).toBe(2)
+      ]),
+    ).toEqual({ total: 1, standing: 1, deployed: 1 })
   })
 })
