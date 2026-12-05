@@ -184,8 +184,8 @@ function switchNote({ options, armyWide }: BattleChoice) {
 }
 
 /**
- * One switch's chip, with its rule's card on hover; a touch, which has no hover, opens the card as it toggles the
- * switch and pins it until the player presses outside.
+ * One switch's chip, with its rule's card on hover, which a click closes so the changed values show; a touch, which has
+ * no hover, opens the card as it toggles the switch and pins it, through the click, until the player presses outside.
  */
 function SwitchChip({ choice, rules, owners }: { choice: BattleChoice } & Pick<Props, 'rules' | 'owners'>) {
   const { open, onOpenChange, show } = usePressTooltip()
@@ -194,7 +194,6 @@ function SwitchChip({ choice, rules, owners }: { choice: BattleChoice } & Pick<P
   return (
     <Tooltip open={open} onOpenChange={onOpenChange}>
       <TooltipTrigger
-        closeOnClick={false}
         render={
           <ToggleGroupItem
             value={rule.name}

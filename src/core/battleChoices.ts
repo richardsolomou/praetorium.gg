@@ -148,8 +148,8 @@ function conditionalSwitch(rule: CombatRule, shown: readonly CombatRuleChoice[])
   const unstated = conditions.includes(UNSTATED_CONDITION)
   const label = choice.option ? optionLabel(choice.option) : unstated ? 'Active' : choice.label
   const summary = choice.option ? rule.reading?.optionSummaries?.[choice.option] : undefined
-  // A named option's label leads with that option, which names no condition.
-  const condition = unstated ? '' : conditions.filter((part) => part !== choice.option).join(' · ')
+  // A named option's label leads with that option, and a reading with no condition falls back to Active: neither names one.
+  const condition = unstated ? '' : conditions.filter((part) => part !== choice.option && part !== 'Active').join(' · ')
   return {
     rule,
     options: [
