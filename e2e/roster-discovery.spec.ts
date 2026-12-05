@@ -14,9 +14,11 @@ import {
 import { expectNoHorizontalOverflow, shot, closePicker } from './builder.harness'
 import { productOperator, userIdFor, lastPathSegment } from './storage'
 import { screenshot } from './screenshots'
+import { ROSTER_PICKS_MAX } from '../src/core/roster'
 
 const UNIT = 'Immortals'
 const NOTE = 'Discovery note stays with the owner'
+const SPACE_MARINES_DISCOVER = '/rosters?view=discover&faction=mfm-1-6~e0af-67df-9d63-8fb7'
 
 async function addNotedUnit(page: Page) {
   await addUnit(page, UNIT)
@@ -165,6 +167,30 @@ test('the old discovery address keeps its filters in Discover', async ({ page })
     'necrons',
     'current',
   ])
+})
+
+test('Discover prices a large faction in valid batches with Legends visible', async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem('praetorium:hidden-datasheet-sources', '[]'))
+  const pricedBatches: string[][] = []
+  page.on('response', (response) => {
+    const request = response.request()
+    const body = request.postData()
+    if (response.ok() && request.method() === 'POST' && body?.includes('"includeUnitLimits"') && body.includes('"units"')) {
+      // TanStack Start encodes request objects as parallel arrays of keys and values.
+      pricedBatches.push([...body.matchAll(/"k":\["entryId"\],"v":\[\{[^{}]*"s":"([^"]+)"/g)].map((match) => match[1]!))
+    }
+  })
+
+  await page.goto(SPACE_MARINES_DISCOVER)
+  await expect.poll(() => new Set(pricedBatches.flat()).size, { timeout: 60_000 }).toBeGreaterThan(ROSTER_PICKS_MAX)
+  expect(pricedBatches.length).toBeGreaterThan(1)
+  expect(pricedBatches.every((batch) => batch.length > 0 && batch.length <= ROSTER_PICKS_MAX)).toBe(true)
+})
+
+test('Discover keeps a saved Legends unit filter visible with Legends hidden', async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem('praetorium:hidden-datasheet-sources', '["legends","crucible"]'))
+  await page.goto(`${SPACE_MARINES_DISCOVER}&unit=centurion-assault-squad-legends`)
+  await expect(page.locator('[data-filter="unit"]')).toContainText('Centurion Assault Squad [Legends]')
 })
 
 test('Trending keeps unranked rosters and loads more of them on scroll', async ({ browser }) => {
