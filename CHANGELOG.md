@@ -1,5 +1,11 @@
 # praetorium
 
+## 0.297.3 (2026-12-05)
+
+### Patch Changes
+
+- 39417b7: [rosters] After a reload, a tournament list opened from Discover keeps your search and filters on its way back.
+
 ## 0.297.2 (2026-12-05)
 
 ### Patch Changes
