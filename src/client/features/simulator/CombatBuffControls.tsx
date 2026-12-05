@@ -6,6 +6,7 @@ import {
   combatRuleAppliesTo,
   combatRuleChoices,
   combatRuleDefault,
+  combatRuleOptionPicks,
 } from '../../../core/combatRules'
 import { combatReadingFor } from '../../../core/combatReading'
 import type { LoadoutUnit } from '../rosters/builder/loadoutModel'
@@ -57,6 +58,7 @@ export function CombatBuffControls({ side, combatant, opponent }: { side: string
     .filter((rule) => combatRuleAppliesTo(rule, role, opposingKeywords))
     .map((rule) => ({
       rule,
+      picks: combatRuleOptionPicks(rule),
       choices: combatRuleChoices(rule)
         .map((choice, index) => ({ ...choice, value: index + 1 }))
         .filter((choice) => choice.effects.some((effect) => combatEffectAppliesTo(effect, role, opposingKeywords))),
@@ -105,7 +107,7 @@ export function CombatBuffControls({ side, combatant, opponent }: { side: string
           group.length ? (
             <section key={title} aria-label={`${side} ${title.toLowerCase()}`} className="space-y-2 border-t border-edge pt-3">
               <h4 className="eyebrow text-faint">{title}</h4>
-              {group.map(({ rule, choices }) => {
+              {group.map(({ rule, picks, choices }) => {
                 const selected = combatant.ruleSelections[rule.id] ?? combatRuleDefault(rule)
                 const holder = holderOf(rule)
                 const labelContent = (
@@ -131,7 +133,25 @@ export function CombatBuffControls({ side, combatant, opponent }: { side: string
                   .join(' · ')
                 return (
                   <div key={rule.id} className="min-w-0 space-y-0.5">
-                    {choices.length === 1 ? (
+                    {picks ? (
+                      <div className="space-y-1.5">
+                        <div className="text-xs text-dim">{labelContent}</div>
+                        {choices.flatMap(({ label, value }) => {
+                          const [option, ...others] = picks[value - 1]!
+                          if (others.length) return []
+                          const picked = picks[selected - 1] ?? []
+                          return [
+                            <Toggle
+                              key={value}
+                              label={label}
+                              ariaLabel={`${side} ${rule.name}: ${label}`}
+                              checked={picked.includes(option!)}
+                              onChange={(checked) => combatant.selectRule(rule.id, pickedChoice(picks, picked, option!, checked))}
+                            />,
+                          ]
+                        })}
+                      </div>
+                    ) : choices.length === 1 ? (
                       <Toggle
                         label={rule.name}
                         labelContent={labelContent}
@@ -171,4 +191,14 @@ export function CombatBuffControls({ side, combatant, opponent }: { side: string
       </section>
     </section>
   )
+}
+
+/**
+ * The choice of a rule whose player applies several options together once one option is switched on or off, 0 for none.
+ * An option this matchup hides, as one that changes nothing against the target, stays as it was.
+ */
+function pickedChoice(picks: readonly (readonly number[])[], picked: readonly number[], option: number, on: boolean) {
+  const kept = picked.filter((other) => other !== option)
+  const next = (on ? [...kept, option] : kept).toSorted((a, b) => a - b)
+  return next.length ? picks.findIndex((candidate) => candidate.join() === next.join()) + 1 : 0
 }
