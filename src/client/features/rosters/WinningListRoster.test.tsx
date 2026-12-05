@@ -20,10 +20,10 @@ const found: Awaited<ReturnType<typeof winningList>> = {
     detachmentIds: [],
     disposition: null,
     limit: 2000,
-    unitCount: 0,
-    datasheets: [],
-    fielded: [],
-    points: 0,
+    unitCount: 1,
+    datasheets: [{ id: 'necron-warriors', name: 'Necron Warriors', models: [10] }],
+    fielded: [{ entryId: 'necron-warriors', models: 10, wargear: {}, enhancements: [], unit: 0 }],
+    points: 90,
     reportedPoints: null,
     problem: null,
     placing: 1,
@@ -70,9 +70,9 @@ it.each([
   ['the tournament lists', { fromWinningLists: true }, 'Tournament lists', { view: 'discover', source: 'tournament' }],
   [
     'a filtered Discover',
-    { fromWinningLists: true, discoverySearch: { source: 'tournament', q: 'Szarekh' } },
+    { fromWinningLists: true, discoverySearch: { source: 'played,tournament', faction: 'necrons', q: 'Szarekh' } },
     'Discover lists',
-    { view: 'discover', source: 'tournament', q: 'Szarekh' },
+    { view: 'discover', source: 'played,tournament', faction: 'necrons', q: 'Szarekh' },
   ],
 ])('draws the back link as the server did, then returns a reloaded page to %s', async (_from, historyState, label, destination) => {
   const container = document.createElement('div')
