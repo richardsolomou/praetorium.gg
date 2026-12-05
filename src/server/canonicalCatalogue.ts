@@ -69,6 +69,7 @@ const characteristicSchema = z.object({
 
 const relationshipSchema = z.object({
   kind: z.enum(['leader', 'support']).optional(),
+  nonMatchedPlay: z.enum(['legends', 'crucible']).nullable().optional(),
   name: z.string(),
   entryId: z.string().nullable(),
   route: z.object({ catalogueId: z.string(), slug: z.string() }).nullable(),
