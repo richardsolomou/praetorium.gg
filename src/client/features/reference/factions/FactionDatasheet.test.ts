@@ -5,7 +5,7 @@ import { describe, expect, it, vi } from 'vitest'
 import { Abilities, ProfileTable, Relationships, TransportReference } from './FactionDatasheet'
 import { InvulnerableSaves, shownSaves } from '../../../components/InvulnerableSaves'
 import { DatasheetUnit, datasheetUnit } from '../../../components/UnitFromVsData'
-import { ruleUnitsQuery } from '../../../queries/references'
+import { ruleSummariesQuery, ruleUnitsQuery } from '../../../queries/references'
 import type { VsDataInvulnerableSave, VsDataUnits } from '../../../../shared/vsData'
 
 // Summaries link to the core rules they name.
@@ -150,7 +150,7 @@ it('shows VS Data’s summary of a Transport ability whose capacity it cannot ty
 })
 
 /** The reference transport section of a unit VS Data types as carrying 12 HOST INFANTRY, with this Transport summary. */
-function transportMarkup(summary: string, abilities: { name: string; description?: string | null }[] = []) {
+function transportMarkup(summary: string | null, abilities: { name: string }[] = []) {
   const client = new QueryClient()
   const units: VsDataUnits = {
     units: {
@@ -162,7 +162,7 @@ function transportMarkup(summary: string, abilities: { name: string; description
         transport: { loads: [[{ limit: 12, count: 'models', selectors: ['HOST INFANTRY'] }]] },
       },
     },
-    abilities: { 'host.blackstar.transport': { blocks: [{ paragraph: [{ text: summary }] }], questions: [] } },
+    abilities: summary ? { 'host.blackstar.transport': { blocks: [{ paragraph: [{ text: summary }] }], questions: [] } } : {},
     aliases: {},
   }
   client.setQueryData(ruleUnitsQuery(null).queryKey, units)
@@ -213,12 +213,14 @@ describe('a transport whose abilities print a Transport ability', () => {
           transport: { loads: [[{ limit: 12, count: 'models', selectors: ['HOST INFANTRY'] }]] },
         },
       },
-      abilities: {},
+      abilities: {
+        'host.blackstar.transport': { blocks: [{ paragraph: [{ text: 'This model can carry 12 HOST INFANTRY models.' }] }], questions: [] },
+      },
       aliases: {},
     } satisfies VsDataUnits)
-    const abilities = [
-      { id: 'transport', kind: 'datasheet' as const, name: 'Transport', description: 'This model can carry 12 HOST INFANTRY models.' },
-    ]
+    // The catalogue's words stand as a token; the ability's summary is found through the datasheet by its name.
+    client.setQueryData(ruleSummariesQuery('2df30069').queryKey, { records: {}, texts: {}, entries: {} })
+    const abilities = [{ id: 'transport', kind: 'datasheet' as const, name: 'Transport', description: '⟦2df30069:plain:47ec78527ac7a330⟧' }]
     const shown = visible(
       renderToStaticMarkup(
         createElement(
@@ -242,10 +244,8 @@ describe('a transport whose abilities print a Transport ability', () => {
     expect(shown.match(/12 HOST INFANTRY/g)).toHaveLength(1)
   })
 
-  it('keeps the typed capacity where the ability prints no text', () => {
-    expect(visible(transportMarkup('This model can carry 12 HOST INFANTRY models.', [{ name: 'Transport', description: null }]))).toContain(
-      'Carries 12 HOST INFANTRY models.',
-    )
+  it('keeps the typed capacity where VS Data has no summary for the ability', () => {
+    expect(visible(transportMarkup(null, [{ name: 'Transport' }]))).toContain('Carries 12 HOST INFANTRY models.')
   })
 })
 
