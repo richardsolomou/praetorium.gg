@@ -18,8 +18,6 @@ test('a battle stays in step across two devices', async ({ browser }) => {
   await expect(bob.getByRole('heading', { name: 'movement phase' })).toBeVisible()
   await expect(panel(bob, 'Necrons').locator('[data-stat="cp"]')).toHaveText('1')
 
-  // Only the side's own players gain its command points; the table across reads the count.
-  await expect(panel(bob, 'Necrons').getByRole('button', { name: '+1 CP' })).toHaveCount(0)
   // A press made before Alice's page hears Bob end her command phase is sent against an older history and comes back stale.
   await expect(alice.getByRole('heading', { name: 'movement phase' })).toBeVisible()
   await panel(alice, 'Necrons').getByRole('button', { name: '+1 CP' }).click()
@@ -28,6 +26,12 @@ test('a battle stays in step across two devices', async ({ browser }) => {
   await expect(panel(alice, 'Necrons').getByRole('button', { name: 'Additional CP already gained this round' })).toBeDisabled()
   await alice.getByRole('button', { name: 'Undo latest action' }).click()
   await expect(panel(bob, 'Necrons').locator('[data-stat="cp"]')).toHaveText('1')
+  await expect(panel(alice, 'Necrons').getByRole('button', { name: '+1 CP' })).toBeEnabled()
+  // Either side records the other's extra command point, so one phone can keep both armies' CP.
+  await panel(bob, 'Necrons').getByRole('button', { name: '+1 CP' }).click()
+  await expect(panel(alice, 'Necrons').locator('[data-stat="cp"]')).toHaveText('2')
+  await bob.getByRole('button', { name: 'Undo latest action' }).click()
+  await expect(panel(alice, 'Necrons').locator('[data-stat="cp"]')).toHaveText('1')
   await expect(panel(alice, 'Necrons').getByRole('button', { name: '+1 CP' })).toBeEnabled()
 
   await screenshot(alice, 'tracker-alice.png', { fullPage: true })
