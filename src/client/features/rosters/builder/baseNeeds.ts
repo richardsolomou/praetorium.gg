@@ -98,6 +98,14 @@ export function carrierKinds(
   }))
 }
 
+/**
+ * The models a loadout counts bases from: its model cards, or, for a unit the loadout shows none for because it has
+ * nothing to choose, the models its pick resolved to, from the loadout's read (`carrierKinds`).
+ */
+export function pickKinds(unit: CountedUnit, read: Parameters<typeof carrierKinds>[0], vsPick: boolean): BaseKind[] {
+  return unit.models.length ? loadoutKinds(unit) : carrierKinds(read, vsPick)
+}
+
 /** Names with how many of each, as "Kill Team Sergeant, Deathwatch Veteran ×3". */
 function counted(kinds: readonly BaseKind[]) {
   const byName = new Map<string, number>()
@@ -128,9 +136,19 @@ export function baseNeeds(bases: VsDataUnit['bases'], kinds: readonly BaseKind[]
   }
   bases.forEach((base) => flatten(base.size!, base.models ?? null))
 
+  const sizeOf = (line: (typeof lines)[number]) => JSON.stringify(line.size)
+  // Where every line takes one size, the whole pick stands on it, whichever models the lines name: a Bike Squad's
+  // Sergeant, whom no line names, rides the bikers' base too, and an Attack Bike it doesn't field needs none. The row
+  // names the pick's own models where it fields some, and the lines' models otherwise.
+  const [first] = lines
+  if (first && !(typeof first.size === 'object' && 'withWargear' in first.size) && lines.every((line) => sizeOf(line) === sizeOf(first))) {
+    const named = [...new Set(lines.flatMap((line) => line.names ?? []))]
+    const who = named.length ? (total !== null && fielded.length && counted(fielded)) || named.join(', ') : null
+    return [{ count: total, sizes: plains(first.size as VsDataSingleBase), who }]
+  }
+
   // Each kind takes the line its most specific match names. It stays unplaced where lines of different sizes name it
   // alike, or where it names no wargear and another size names its model with some: its models may be split between them.
-  const sizeOf = (line: (typeof lines)[number]) => JSON.stringify(line.size)
   const unmatched: BaseKind[] = []
   let unplaced = false
   for (const kind of pick) {

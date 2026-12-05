@@ -2,7 +2,7 @@ import { useEffect, useMemo, type ReactNode } from 'react'
 import type { VsDataUnit } from '../../../../shared/vsData'
 import { HoverTooltip } from '../../../components/HoverTooltip'
 import { countLabel } from '../../../text'
-import { baseFootprint, baseLabel, baseNeeds, carrierKinds, loadoutKinds, type BaseNeed, type PlainBase } from './baseNeeds'
+import { baseFootprint, baseLabel, baseNeeds, pickKinds, type BaseNeed, type PlainBase } from './baseNeeds'
 import type { LoadoutUnit } from './loadoutModel'
 
 /**
@@ -20,11 +20,11 @@ export function usePickBases(
   unit: LoadoutUnit | null,
   pick: number | null,
   bases: VsDataUnit['bases'],
-  read: Parameters<typeof carrierKinds>[0],
+  read: Parameters<typeof pickKinds>[1],
   vsPick: boolean,
 ) {
   const needs = useMemo(
-    () => (unit ? baseNeeds(bases, unit.models.length ? loadoutKinds(unit) : carrierKinds(read, vsPick), unit.size.models) : null),
+    () => (unit ? baseNeeds(bases, pickKinds(unit, read, vsPick), unit.size.models) : null),
     [bases, read, unit, vsPick],
   )
   // Told only when what it says changes: the pane's unit is a new object on every render of the list, and telling the

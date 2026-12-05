@@ -6,7 +6,7 @@ import { rosterLoadoutDatasheets } from '../../../../shared/rosterReads'
 import { vsDataUnitSchema, type VsDataUnit } from '../../../../shared/vsData'
 import { vsCurrentOf } from '../../../../shared/vsCurrent'
 import { vsRosterData } from '../../../../shared/vsDataLegality'
-import { baseLabel, baseNeeds, carrierKinds, loadoutKinds, type BaseKind } from './baseNeeds'
+import { baseLabel, baseNeeds, carrierKinds, loadoutKinds, pickKinds, type BaseKind } from './baseNeeds'
 import type { LoadoutChoice, LoadoutModel } from './loadoutModel'
 
 // Bases as VS Data's release records them for each unit, and model cards as the loadout builds them.
@@ -164,8 +164,16 @@ it('shows every size without counts where a model stands on no line', () => {
   ])
 })
 
-it('counts a VS Data pick with nothing to choose from the models the loadout’s read resolves it to', () => {
+/**
+ * A twelve-model Neurogaunt pick VS Data built, priced and read as the loadout pane gets it. Where the release fixes
+ * each model's count at each size, as it does, the pick has nothing to choose; with only each model's bounds, which
+ * can't split twelve on their own, the pane shows a card for each model.
+ */
+function neurogaunts(fixed: boolean) {
   const record = (name: string, data: Record<string, unknown>) => ({ name, data: { formatVersion: 2, ...data } })
+  const exactly = (bySize: Record<number, number>) =>
+    fixed ? { bySize: Object.entries(bySize).map(([size, count]) => ({ size: Number(size), min: count, max: count })) } : {}
+  const claws = { wargear: { 'hive.brood.claws': 1 } }
   const vsRoster = vsRosterData(
     {
       release: 'test',
@@ -174,10 +182,22 @@ it('counts a VS Data pick with nothing to choose from the models the loadout’s
       points: [],
       definitions: {
         faction: { hive: record('Hive', {}) },
-        unit: { 'hive.brood': record('Neurogaunts', { faction: 'hive', keywords: ['INFANTRY'], sizes: [11, 12, 13, 22] }) },
+        unit: { 'hive.brood': record('Neurogaunts', { faction: 'hive', keywords: ['INFANTRY'], sizes: [11, 12, 22] }) },
         model: {
-          'hive.brood.gaunt': record('Neurogaunt', { unit: 'hive.brood', min: 10, max: 20, wargear: { 'hive.brood.claws': 1 } }),
-          'hive.brood.node': record('Neurogaunt Nodebeast', { unit: 'hive.brood', min: 1, max: 2, wargear: { 'hive.brood.claws': 1 } }),
+          'hive.brood.gaunt': record('Neurogaunt', {
+            unit: 'hive.brood',
+            min: 10,
+            max: 20,
+            ...exactly({ 11: 10, 12: 11, 22: 20 }),
+            ...claws,
+          }),
+          'hive.brood.node': record('Neurogaunt Nodebeast', {
+            unit: 'hive.brood',
+            min: 1,
+            max: 2,
+            ...exactly({ 11: 1, 12: 1, 22: 2 }),
+            ...claws,
+          }),
         },
         wargear: { 'hive.brood.claws': record('Chitinous claws and teeth', {}) },
       },
@@ -205,119 +225,72 @@ it('counts a VS Data pick with nothing to choose from the models the loadout’s
     ],
   })
   const loaded = { ...book, vsRoster, vs: vsCurrentOf(vsRoster, 'mfm-1-6') } as unknown as LoadedCatalogue
-  const bases = [
-    {
-      size: {
-        byModel: [
-          { models: ['Neurogaunt Nodebeast'], size: { diameter: 28.5 } },
-          { models: ['Neurogaunt'], size: { diameter: 25 } },
-        ],
-      },
-    },
-  ]
-  // A twelve-model pick, which either model's bounds alone can't split.
-  const pick = { entryId: 'brood', vs: { models: { 'hive.brood.gaunt': 11, 'hive.brood.node': 1 }, options: {} } }
-  const sheets = rosterLoadoutDatasheets(
-    loaded,
-    { catalogueId: 'cat', entryId: 'brood', detachmentIds: [], picks: [pick], pickIndex: 0 },
-    null,
-  )
-
-  expect(read(bases, carrierKinds(sheets, true), 12)).toEqual([
-    [1, '28.5mm', 'Neurogaunt Nodebeast'],
-    [11, '25mm', 'Neurogaunt ×11'],
-  ])
-})
-
-it('counts a VS Data pick whose release fixes its models from the loadout’s read, with no model cards', () => {
-  const record = (name: string, data: Record<string, unknown>) => ({ name, data: { formatVersion: 2, ...data } })
-  const exactly = (bySize: Record<number, number>) =>
-    Object.entries(bySize).map(([size, count]) => ({ size: Number(size), min: count, max: count }))
-  const vsRoster = vsRosterData(
-    {
-      release: 'test',
-      rulesVersion: { edition: '11th', update: 'MFM 1.6' },
-      unavailable: [],
-      points: [],
-      definitions: {
-        faction: { hive: record('Hive', {}) },
-        unit: { 'hive.brood': record('Neurogaunts', { faction: 'hive', keywords: ['INFANTRY'], sizes: [11, 12, 22] }) },
-        model: {
-          'hive.brood.gaunt': record('Neurogaunt', {
-            unit: 'hive.brood',
-            min: 10,
-            max: 20,
-            bySize: exactly({ 11: 10, 12: 11, 22: 20 }),
-            wargear: { 'hive.brood.claws': 1 },
-          }),
-          'hive.brood.node': record('Neurogaunt Nodebeast', {
-            unit: 'hive.brood',
-            min: 1,
-            max: 2,
-            bySize: exactly({ 11: 1, 12: 1, 22: 2 }),
-            wargear: { 'hive.brood.claws': 1 },
-          }),
-        },
-        wargear: { 'hive.brood.claws': record('Chitinous claws and teeth', {}) },
-      },
-    },
-    { books: { cat: 'hive' }, detachments: {}, units: { brood: 'hive.brood' }, enhancements: {} },
-    null,
-    () => 'Neurogaunts',
-  )
-  const bounded = (min: number, max: number) => [
-    { id: 'min', type: 'min' as const, value: min, field: 'selections', scope: 'parent' },
-    { id: 'max', type: 'max' as const, value: max, field: 'selections', scope: 'parent' },
-  ]
-  const book = shelfOf({
-    selectionEntries: [
-      {
-        id: 'brood',
-        name: 'Neurogaunts',
-        type: 'unit',
-        selectionEntries: [
-          { id: 'gaunt', name: 'Neurogaunt', type: 'model', constraints: bounded(10, 20) },
-          { id: 'node', name: 'Neurogaunt Nodebeast', type: 'model', constraints: bounded(1, 2) },
-        ],
-      },
-    ],
-  })
-  const loaded = { ...book, vsRoster, vs: vsCurrentOf(vsRoster, 'mfm-1-6') } as unknown as LoadedCatalogue
-  const bases = [
-    {
-      size: {
-        byModel: [
-          { models: ['Neurogaunt Nodebeast'], size: { diameter: 28.5 } },
-          { models: ['Neurogaunt'], size: { diameter: 25 } },
-        ],
-      },
-    },
-  ]
   const list = {
     catalogueId: 'cat',
     detachmentIds: [] as string[],
     picks: [{ entryId: 'brood', vs: { models: { 'hive.brood.gaunt': 11, 'hive.brood.node': 1 }, options: {} } }],
   }
-  const priced = calculateRosterPrice(
+  const unit = calculateRosterPrice(
     { ...list, disposition: null, limit: 2000, waivedRules: ['warlord' as const], units: list.picks },
     loaded,
     null,
   )!.units[0]!
-  const sheets = rosterLoadoutDatasheets(loaded, { ...list, entryId: 'brood', pickIndex: 0 }, null)
+  return {
+    bases: [
+      {
+        size: {
+          byModel: [
+            { models: ['Neurogaunt Nodebeast'], size: { diameter: 28.5 } },
+            { models: ['Neurogaunt'], size: { diameter: 25 } },
+          ],
+        },
+      },
+    ],
+    unit,
+    sheets: rosterLoadoutDatasheets(loaded, { ...list, entryId: 'brood', pickIndex: 0 }, null),
+  }
+}
 
-  expect(priced.models).toEqual([])
-  expect(read(bases, carrierKinds(sheets, true), priced.size.models)).toEqual([
+it('counts a VS Data pick with nothing to choose from the models the loadout’s read resolves it to', () => {
+  const { bases, unit, sheets } = neurogaunts(true)
+
+  expect(read(bases, pickKinds(unit, sheets, true), unit.size.models)).toEqual([
+    [1, '28.5mm', 'Neurogaunt Nodebeast'],
+    [11, '25mm', 'Neurogaunt ×11'],
+  ])
+})
+
+it('counts a pick with model cards from its cards, before its datasheet loads', () => {
+  const { bases, unit } = neurogaunts(false)
+
+  expect(read(bases, pickKinds(unit, undefined, true), unit.size.models)).toEqual([
     [1, '28.5mm', 'Neurogaunt Nodebeast'],
     [11, '25mm', 'Neurogaunt ×11'],
   ])
 })
 
 it('never counts a VS Data pick from the catalogue’s models', () => {
-  const bases = [{ models: ['Canis Rex'], size: { length: 170, width: 109 } }]
+  const bases = [
+    { models: ['Canis Rex'], size: { length: 170, width: 109 } },
+    { models: ['Sir Hekhtur'], size: { diameter: 40 } },
+  ]
 
-  // The catalogue's tree, which names no VS Data model, for a pick VS Data built.
-  expect(read(bases, carrierKinds({ carriers: [{ name: 'Canis Rex', models: 1, weapons: [] }] }, true), 1)).toEqual([
+  // The catalogue's tree, which names no VS Data model and fields the Knight's pilot, for a pick VS Data built.
+  expect(read(bases, carrierKinds({ carriers: [{ name: 'Sir Hekhtur', models: 1, weapons: [] }] }, true), 1)).toEqual([
     [null, '170×109mm oval', 'Canis Rex'],
+    [null, '40mm', 'Sir Hekhtur'],
+  ])
+})
+
+it('stands every model on the one size all its lines take, naming the pick’s models', () => {
+  const bases = [
+    { models: ['Attack Bike'], size: { length: 75, width: 42 } },
+    { models: ['Space Marine Bikers'], size: { length: 75, width: 42 } },
+  ]
+
+  // No line names the Sergeant, and the pick fields no Attack Bike.
+  expect(read(bases, cards(card('Biker Sergeant', 1), card('Space Marine Bikers', 2)))).toEqual([
+    [3, '75×42mm oval', 'Biker Sergeant, Space Marine Bikers ×2'],
   ])
 })
 
