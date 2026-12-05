@@ -747,7 +747,7 @@ describe('the background freeze of a list fielded without one', () => {
         return 'stored'
       }),
       refuseCombatFreeze: vi.fn(async () => {}),
-      deferCombatFreeze: vi.fn(async () => 'deferred'),
+      deferCombatFreeze: vi.fn(async (_battleId: string, _seq: number, _now: number) => 'deferred'),
     }
     let rulesReads = 0
     const current = {
