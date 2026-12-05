@@ -1,7 +1,11 @@
-import { beforeEach, expect, it, vi } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { reviewRosterSetup, verifySetupReview } from './rosterSetupReview'
 import { priceSchema, saveRosterSchema } from '../../../contracts/schemas'
 import { requireReviewedRoster } from '../../offline/reviewedRoster'
+import { calculateRosterPrice, SAVED_DATASHEET_UNAVAILABLE } from '../../../shared/pricing'
+import { vsRosterData } from '../../../shared/vsDataLegality'
+import type { LoadedCatalogue } from '../../../shared/catalogueIndex'
+import { bookOf, categories, enhancement } from '../../../server/catalogue.fixtures'
 
 const mocks = vi.hoisted(() => ({ price: vi.fn(), load: vi.fn(), owner: 'alice' as string | null, serverOnly: false }))
 vi.mock('../../functions', () => ({ priceRoster: mocks.price, sharedRoster: mocks.load }))
@@ -107,22 +111,154 @@ it('passes the save check of a library roster served a translation against its s
   expect(() => requireReviewedRoster(stored, reviewed.source)).not.toThrow()
 })
 
-it("clears a removed Detachment's Enhancement from a VS pick's catalogue choices too", async () => {
-  const vs = { models: { trooper: 5 }, options: {}, enhancement: 'vs-relic' }
-  const stored = {
-    ...source,
-    automaticName: false,
-    picks: [{ entryId: 'captain', choices: { weapon: 'sword', relic: 'relic' }, translatedVs: vs }],
-  }
-  mocks.load.mockResolvedValue(stored)
-  mocks.price.mockImplementation(async ({ data }) => ({
-    ...priced,
-    units: [{ key: 0, choices: data.units[0].vs ? [{ key: 'enhancement', kind: 'enhancement' }] : priced.units[0]!.choices }],
-  }))
-  const reviewed = await reviewRosterSetup('army', setup)
-  expect(reviewed.candidate.picks).toEqual([
-    { entryId: 'captain', choices: { weapon: 'sword' }, vs: { models: { trooper: 5 }, options: {} } },
-  ])
+describe('a removed Detachment, priced as the server prices it', () => {
+  // A catalogue Captain whose Enhancements group offers a relic only under the second Detachment, which VS Data also
+  // fields, and a squad only VS Data defines, so no catalogue datasheet stands for it.
+  const record = (name: string, data: Record<string, unknown>) => ({ name, data: { formatVersion: 2, ...data } })
+  const vsRoster = vsRosterData(
+    {
+      release: 'test',
+      rulesVersion: { edition: '11th', update: 'test' },
+      unavailable: [],
+      points: [],
+      definitions: {
+        faction: { host: record('Host', {}) },
+        enhancement: {
+          'host.second.vs-relic': record('Relic', {
+            detachment: 'host.second',
+            type: 'model',
+            eligibility: { anyOf: [{ keywords: ['CHARACTER'] }] },
+          }),
+        },
+        unit: {
+          'host.captain': record('Captain', { faction: 'host', keywords: ['CHARACTER', 'INFANTRY'], sizes: [1] }),
+          'host.squad': record('Squad', { faction: 'host', keywords: ['INFANTRY'], sizes: [5] }),
+        },
+        model: {
+          'host.captain.model': record('Captain', { unit: 'host.captain', min: 1, max: 1, wargear: {} }),
+          'host.squad.model': record('Trooper', { unit: 'host.squad', min: 5, max: 5, wargear: {} }),
+        },
+      },
+    },
+    { books: { cat: 'host' }, detachments: { second: 'host.second' }, units: { captain: 'host.captain' }, enhancements: {} },
+    null,
+    (id) => (id === 'captain' ? 'Captain' : undefined),
+  )
+  const one = (id: string) => [
+    { id: `${id}-min`, type: 'min' as const, value: 1, field: 'selections', scope: 'parent' },
+    { id: `${id}-max`, type: 'max' as const, value: 1, field: 'selections', scope: 'parent' },
+  ]
+  const book = bookOf({
+    selectionEntries: [
+      {
+        id: 'detachment',
+        name: 'Detachment',
+        type: 'upgrade',
+        selectionEntryGroups: [
+          {
+            id: 'detachments',
+            name: 'Detachment',
+            selectionEntries: [
+              { id: 'first', name: 'First Host', type: 'upgrade' },
+              { id: 'second', name: 'Second Host', type: 'upgrade' },
+            ],
+          },
+        ],
+      },
+      {
+        id: 'captain',
+        name: 'Captain',
+        type: 'model',
+        categoryLinks: categories('Character'),
+        selectionEntryGroups: [
+          {
+            id: 'weapon',
+            name: 'Weapon',
+            defaultSelectionEntryId: 'sword',
+            constraints: one('weapon'),
+            selectionEntries: [
+              { id: 'sword', name: 'Sword', type: 'upgrade' },
+              { id: 'axe', name: 'Axe', type: 'upgrade' },
+            ],
+          },
+          {
+            id: 'enhancements',
+            name: 'Enhancements',
+            constraints: [{ id: 'enhancements-max', type: 'max', value: 1, field: 'selections', scope: 'parent' }],
+            selectionEntries: [
+              {
+                id: 'relic',
+                name: 'Relic',
+                type: 'upgrade',
+                costs: enhancement(),
+                modifiers: [
+                  {
+                    type: 'set',
+                    field: 'hidden',
+                    value: true,
+                    conditions: [
+                      {
+                        type: 'lessThan',
+                        value: 1,
+                        field: 'selections',
+                        scope: 'force',
+                        childId: 'second',
+                        shared: true,
+                        includeChildSelections: true,
+                      },
+                    ],
+                  },
+                ],
+              },
+            ],
+          },
+        ],
+      },
+    ],
+  })
+  const loaded = {
+    ...book,
+    index: { ...book.index, attachments: vsRoster.attachments, attachmentHosts: vsRoster.attachmentHosts },
+    vsRoster,
+  } as unknown as LoadedCatalogue
+  // The errors each pricing read reports, which the server's sampled `roster_priced` event counts.
+  let reported: string[] = []
+  beforeEach(() => {
+    reported = []
+    mocks.price.mockImplementation(async ({ data }) => {
+      const price = calculateRosterPrice(priceSchema.parse(data), loaded, null)
+      reported.push(...(price?.errors ?? []).map((error) => error.message))
+      return price
+    })
+  })
+
+  it("clears the Enhancement the catalogue reading names from a VS pick's choices, and keeps every VS-only datasheet", async () => {
+    const squad = { models: { 'host.squad.model': 5 }, options: {} }
+    const stored = {
+      ...source,
+      automaticName: false,
+      picks: [
+        {
+          entryId: 'captain',
+          choices: { weapon: 'sword', enhancements: 'relic' },
+          translatedVs: { models: { 'host.captain.model': 1 }, options: {}, enhancement: 'host.second.vs-relic' },
+        },
+        { entryId: 'vs:host.squad', vs: squad },
+        // An explicit empty selection is no catalogue choice, so it's no reason to read the pick without its VS pick.
+        { entryId: 'vs:host.squad', choices: { 'old-slot': '' }, vs: squad },
+      ],
+    }
+    mocks.load.mockResolvedValue(stored)
+    const reviewed = await reviewRosterSetup('army', setup)
+    expect({ picks: reviewed.candidate.picks, unbuilt: reported.filter((message) => message === SAVED_DATASHEET_UNAVAILABLE) }).toEqual({
+      picks: [
+        { entryId: 'captain', choices: { weapon: 'sword' }, vs: { models: { 'host.captain.model': 1 }, options: {} } },
+        { entryId: 'vs:host.squad', vs: squad },
+        { entryId: 'vs:host.squad', choices: { 'old-slot': '' }, vs: squad },
+      ],
+      unbuilt: [],
+    })
+  })
 })
 
 it('captures one server version and stable receipt when durable local state is unavailable', async () => {
