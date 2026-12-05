@@ -197,10 +197,18 @@ describe('a transport VS Data both types the capacity of and summarises', () => 
   })
 })
 
-it('keeps the typed capacity where the summary does not name the passengers’ keywords', () => {
-  const markup = transportMarkup('This model can carry 12 HOSTS INFANTRY models.')
-  expect(markup).toContain('This model can carry 12 HOSTS INFANTRY models.')
-  expect(markup).toContain('Carries 12 <strong class="font-semibold text-bone">HOST INFANTRY</strong> models.')
+/** The text a player reads in the markup. */
+const visible = (markup: string) => markup.replaceAll(/<[^>]+>/g, '')
+
+describe('a transport whose summary disagrees with the capacity VS Data types', () => {
+  it.each([
+    ['misnames the passengers’ keyword', 'This model can carry 12 HOSTS INFANTRY models.'],
+    ['names a longer keyword', 'This model can carry 12 HOST INFANTRY2 models.'],
+  ])('keeps the typed capacity where the summary %s', (_, summary) => {
+    const shown = visible(transportMarkup(summary))
+    expect(shown).toContain(summary)
+    expect(shown).toContain('Carries 12 HOST INFANTRY models.')
+  })
 })
 
 it('shows which attacks and model an invulnerable save is for, and its condition', () => {
