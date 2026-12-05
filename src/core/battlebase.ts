@@ -53,11 +53,11 @@ export function fromBattleBaseText(input: string, { setupOptional = false } = {}
   const starred = /^(\s*)\*\s*(?=\d+x?\s)/
   const starBullet = printed.some((line) => starred.test(line)) && !printed.some((line) => /\S\*\s*$/.test(line)) ? /^(\s*)\*\s*/ : starred
   // The app can print a model's first piece of wargear on the model's own line, as "• 4x Prosecutors     • 4x Boltgun",
-  // whose second bullet such an app writes as "*" too.
+  // whose second bullet such an app writes as "*" too; a footnote's "*" carries no count.
   const raw = printed
     .map((line) => strayBullet(line).replace(starBullet, '$1• '))
     .flatMap((line) => {
-      const joined = line.match(/^(\s*)(•\s*\d+x?\s.*?\S)\s{2,}[•*]\s*(.+)$/)
+      const joined = line.match(/^(\s*)(•\s*\d+x?\s.*?\S)\s{2,}(?:•|\*(?=\s*\d+x?\s))\s*(.+)$/)
       return joined ? [`${joined[1]}${joined[2]}`, `${joined[1]}  • ${joined[3]}`] : [line]
     })
   // The app lists what keeps the list from being legal under "ERRORS" above the units, as points over the battle size,
