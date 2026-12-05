@@ -236,7 +236,7 @@ describe('a shell for an entry the options map leaves partly unmatched', () => {
       null,
       () => 'Overseer',
     )
-    const shell = vsShellOf({
+    const mapped = vsShellOf({
       overseer: {
         unit: 'host.unit',
         unmatched: ['elsewhere|other'],
@@ -248,7 +248,7 @@ describe('a shell for an entry the options map leaves partly unmatched', () => {
     })
     const vs = { models: { 'host.unit.overseer': 1 }, options: { 'host.unit.weapons': { 'host.staff': 1 } } }
     const built = buildPick(
-      { ...loaded, vsRoster: { ...release, ...shell } },
+      { ...loaded, vsRoster: { ...release, ...mapped } },
       { entryId: 'overseer', vs },
       { catalogueId: 'cat', detachmentIds: [] },
       {},
