@@ -42,7 +42,7 @@ test('a battle stays in step across two devices', async ({ browser }) => {
   await expect(scoreboard).not.toContainText('Awakened Dynasty')
   await expect(panel(alice, 'Necrons')).toContainText('Awakened Dynasty')
   await screenshot(alice, 'tracker-phone.png', { fullPage: true })
-  await alice.getByRole('tab', { name: 'Battle' }).click()
+  await alice.getByRole('tab', { name: 'Battle', exact: true }).click()
   await expect(alice.getByText(new RegExp(`${bobName} ends the command phase for ${aliceName}`))).toBeVisible()
   await screenshot(alice, 'tracker-events.png', { fullPage: true })
 
@@ -60,7 +60,7 @@ test('a battle stays in step across two devices', async ({ browser }) => {
     expect(gap, `turn control at ${width}px`).toBe(0)
   }
   await alice.setViewportSize(PHONE)
-  await alice.getByRole('tab', { name: 'Battle' }).click()
+  await alice.getByRole('tab', { name: 'Battle', exact: true }).click()
   await alice.getByRole('button', { name: 'Battle options' }).click()
   await alice.getByRole('menuitem', { name: 'Concede battle', exact: true }).click()
   const concession = alice.getByRole('alertdialog', { name: 'Concede battle?' })

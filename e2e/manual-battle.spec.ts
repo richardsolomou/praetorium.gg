@@ -92,7 +92,7 @@ test('a table keeps score by hand in a manually tracked battle', async ({ page }
   await expect(playerPanel(page, 0).locator('[data-stat="cp"]')).toHaveText('1')
   await page.getByRole('tab', { name: 'Opponent' }).click()
   await expect(playerPanel(page, 1).locator('[data-stat="vp"]')).toHaveText('1')
-  await page.getByRole('tab', { name: 'Battle' }).click()
+  await page.getByRole('tab', { name: 'Battle', exact: true }).click()
   await expect(page.locator('[data-battle-report-scroll]')).toContainText(`notes: ${note}`)
   await expect(page.locator('[data-battle-report-scroll]')).not.toContainText('gain 1 CP')
   await expectNoPageOverflow(page)
