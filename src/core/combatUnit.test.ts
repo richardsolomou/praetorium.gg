@@ -298,16 +298,12 @@ describe('a defence the bodyguards share with their leader', () => {
   })
 
   it('ends the shared save before the second turn’s shooting once the first destroys the bodyguards', () => {
-    const matchup = combatMatchup(member('Attacker', 10), guarded(), { preferences: {}, excluded: noExclusions(), allocation: [] })
-    const twoTurns = matchup.sustainedRequest({}, ['ranged'], [])
-    expect(twoTurns.sustained?.rangedAfterLosses?.map(({ units, input }) => [units, input.target.groups.at(-1)?.invulnerable])).toEqual([
-      [['Squad'], null],
-    ])
-    // Kept for both turns, the 2+ save would leave the leader all but untouched in the second.
-    const kept = { ...twoTurns, sustained: { phases: ['ranged' as const], recovery: [] } }
-    expect(resolveCombatRequest(twoTurns).sustained?.result?.meanDamage).toBeGreaterThan(
-      resolveCombatRequest(kept).sustained!.result!.meanDamage,
-    )
+    // Two shots a turn, each landing 1/3 of the time: the bodyguards' two wounds come first, then their leader's.
+    // Turn one takes 2/3. In turn two, bodyguards that lost nothing (4/9) take 2/3 more; with one wound left (4/9)
+    // they take 5/9 and their leader, still behind its 2+ save this phase, 1/54; destroyed in turn one (1/9), they
+    // leave the leader without the save, so it takes 2/3. In all, 314/243; keeping the save gives 299/243.
+    const matchup = combatMatchup(member('Attacker', 2), guarded(), { preferences: {}, excluded: noExclusions(), allocation: [] })
+    expect(resolveCombatRequest(matchup.sustainedRequest({}, ['ranged'], [])).sustained?.result?.meanDamage).toBeCloseTo(314 / 243, 6)
   })
 
   it('protects the leader until the attacks that destroy them resolve', () => {

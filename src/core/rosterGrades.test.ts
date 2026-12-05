@@ -376,10 +376,7 @@ describe('what each unit is credited with', () => {
     expect(
       grade([unit({ sustainedLoss: 0.2, without: [{ name: 'Overlord', removes: unit().removes, sustainedLoss: 0.3 }] })], 2000).units[0]!
         .attached,
-    ).toEqual([
-      // `volley` stays beside `sustained`, with the same value, for clients that read the older name.
-      { name: 'Overlord', targets: [], sustained: { lostWith: 0.2, lostWithout: 0.3 }, volley: { lostWith: 0.2, lostWithout: 0.3 } },
-    ]))
+    ).toEqual([{ name: 'Overlord', targets: [], sustained: { lostWith: 0.2, lostWithout: 0.3 } }]))
 
   it('leaves a nearby aura out of the share an attached unit is credited with, as it is measured left out without one', () =>
     expect(
@@ -393,9 +390,7 @@ describe('what each unit is credited with', () => {
         ],
         2000,
       ).units[0]!.attached,
-    ).toEqual([
-      { name: 'Lokhust Lord', targets: [], sustained: { lostWith: 0.2, lostWithout: 0.3 }, volley: { lostWith: 0.2, lostWithout: 0.3 } },
-    ]))
+    ).toEqual([{ name: 'Lokhust Lord', targets: [], sustained: { lostWith: 0.2, lostWithout: 0.3 } }]))
 
   it("gives the share of a unit's wounds two turns take with its recovery and without it", () =>
     expect(
