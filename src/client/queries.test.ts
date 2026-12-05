@@ -134,18 +134,25 @@ describe('game reference queries', () => {
     const client = new QueryClient()
     const query = terrainReferencesQuery(matchupIds)
     const current = terrain('current-layout')
+    let start!: () => void
+    const started = new Promise<void>((resolve) => {
+      start = resolve
+    })
     let respond!: (answer: ReturnType<typeof terrain>) => void
     let disconnect!: (error: Error) => void
     const response = new Promise<ReturnType<typeof terrain>>((resolve, reject) => {
       respond = resolve
       disconnect = reject
     })
-    const request = vi.spyOn(functions, 'terrainReferences').mockReturnValue(response)
+    const request = vi.spyOn(functions, 'terrainReferences').mockImplementation(() => {
+      start()
+      return response
+    })
     vi.stubGlobal('navigator', { onLine: true })
     vi.stubGlobal('window', {})
     try {
       const read = client.query(query)
-      await vi.waitFor(() => expect(request).toHaveBeenCalled())
+      await started
       window.PraetoriumReferenceCache = savedDownload([{ key: query.queryKey, data: current }])
       if (outcome === 'responds') respond(terrain('previous-layout'))
       else disconnect(new Error('Connection lost'))

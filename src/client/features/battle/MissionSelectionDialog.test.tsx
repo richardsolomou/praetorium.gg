@@ -124,12 +124,17 @@ it.each([
         input.dispatchEvent(new Event('input', { bubbles: true }))
       })
       await act(async () => button('Add').click())
-      await act(async () => {
-        const geometry = layout.geometry!
-        const areas = geometry.areas.map((area, index) => ({ ...area, objective: { ...area.objective!, central: index < centreCount } }))
-        client.setQueryData(terrainKey, { layouts: [{ ...layout, geometry: { ...geometry, areas } }], templates: [] })
-        await new Promise((resolve) => setTimeout(resolve, 0))
-      })
+      vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+      try {
+        await act(async () => {
+          const geometry = layout.geometry!
+          const areas = geometry.areas.map((area, index) => ({ ...area, objective: { ...area.objective!, central: index < centreCount } }))
+          client.setQueryData(terrainKey, { layouts: [{ ...layout, geometry: { ...geometry, areas } }], templates: [] })
+          await vi.advanceTimersByTimeAsync(0)
+        })
+      } finally {
+        vi.useRealTimers()
+      }
     } else {
       expect(checkboxes).toHaveLength(centreCount === 1 ? 0 : 2)
     }
