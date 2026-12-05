@@ -2,7 +2,8 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { reviewRosterSetup, verifySetupReview } from './rosterSetupReview'
 import { priceSchema, saveRosterSchema } from '../../../contracts/schemas'
 import { requireReviewedRoster } from '../../offline/reviewedRoster'
-import { calculateRosterPrice, SAVED_DATASHEET_UNAVAILABLE } from '../../../shared/pricing'
+import { calculateRosterPrice } from '../../../shared/pricing'
+import { rosterPricedProperties } from '../../../shared/rosterTelemetry'
 import { vsRosterData } from '../../../shared/vsDataLegality'
 import type { LoadedCatalogue } from '../../../shared/catalogueIndex'
 import { bookOf, categories, enhancement } from '../../../server/catalogue.fixtures'
@@ -221,42 +222,49 @@ describe('a removed Detachment, priced as the server prices it', () => {
     index: { ...book.index, attachments: vsRoster.attachments, attachmentHosts: vsRoster.attachmentHosts },
     vsRoster,
   } as unknown as LoadedCatalogue
-  // The errors each pricing read reports, which the server's sampled `roster_priced` event counts.
-  let reported: string[] = []
+  // The server function as it runs: each read is priced and sends `roster_priced`, here to a fake sink and unsampled.
+  let sent: ReturnType<typeof rosterPricedProperties>[] = []
   beforeEach(() => {
-    reported = []
+    sent = []
     mocks.price.mockImplementation(async ({ data }) => {
-      const price = calculateRosterPrice(priceSchema.parse(data), loaded, null)
-      reported.push(...(price?.errors ?? []).map((error) => error.message))
+      const input = priceSchema.parse(data)
+      const price = calculateRosterPrice(input, loaded, null)
+      sent.push(rosterPricedProperties(input, loaded, null, price))
       return price
     })
   })
+  const captain = {
+    entryId: 'captain',
+    choices: { weapon: 'sword', enhancements: 'relic' },
+    translatedVs: { models: { 'host.captain.model': 1 }, options: {}, enhancement: 'host.second.vs-relic' },
+  }
+  const squad = { models: { 'host.squad.model': 5 }, options: {} }
+  const squads = [
+    { entryId: 'vs:host.squad', vs: squad },
+    // An explicit empty selection is no catalogue choice, so it's no reason to read the pick without its VS pick.
+    { entryId: 'vs:host.squad', choices: { 'old-slot': '' }, vs: squad },
+  ]
+  const review = async (picks: object[]) => {
+    sent = []
+    mocks.load.mockResolvedValue({ ...source, automaticName: false, picks })
+    const reviewed = await reviewRosterSetup('army', setup)
+    return { picks: reviewed.candidate.picks, errors: sent.map((event) => event.error_count) }
+  }
 
   it("clears the Enhancement the catalogue reading names from a VS pick's choices, and keeps every VS-only datasheet", async () => {
-    const squad = { models: { 'host.squad.model': 5 }, options: {} }
-    const stored = {
-      ...source,
-      automaticName: false,
-      picks: [
-        {
-          entryId: 'captain',
-          choices: { weapon: 'sword', enhancements: 'relic' },
-          translatedVs: { models: { 'host.captain.model': 1 }, options: {}, enhancement: 'host.second.vs-relic' },
-        },
-        { entryId: 'vs:host.squad', vs: squad },
-        // An explicit empty selection is no catalogue choice, so it's no reason to read the pick without its VS pick.
-        { entryId: 'vs:host.squad', choices: { 'old-slot': '' }, vs: squad },
-      ],
-    }
-    mocks.load.mockResolvedValue(stored)
-    const reviewed = await reviewRosterSetup('army', setup)
-    expect({ picks: reviewed.candidate.picks, unbuilt: reported.filter((message) => message === SAVED_DATASHEET_UNAVAILABLE) }).toEqual({
+    const alone = await review([captain])
+    const beside = await review([captain, ...squads])
+    // Each VS-only squad is read as its VS pick in every read, so it adds the same errors to each event; one read
+    // without its VS pick would build no unit and count the datasheet as no longer available there alone.
+    const added = beside.errors.map((count, read) => count - alone.errors[read]!)
+    expect({ picks: beside.picks, reads: added.length, added: new Set(added).size }).toEqual({
       picks: [
         { entryId: 'captain', choices: { weapon: 'sword' }, vs: { models: { 'host.captain.model': 1 }, options: {} } },
         { entryId: 'vs:host.squad', vs: squad },
         { entryId: 'vs:host.squad', choices: { 'old-slot': '' }, vs: squad },
       ],
-      unbuilt: [],
+      reads: 3,
+      added: 1,
     })
   })
 })
