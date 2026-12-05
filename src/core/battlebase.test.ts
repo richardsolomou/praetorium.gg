@@ -289,14 +289,18 @@ describe('BattleBase text import', () => {
       .replace(/^ *• /gm, '* ')
       .replaceAll('\n\n', '\n')
 
-    it('reads every model, piece of wargear and the Warlord as the export does', () => {
-      expect(fromBattleBaseText(pasted)).toEqual(fromBattleBaseText(necronsOfficial))
+    // An uncounted "*" line can't be told from a heading the player marked, so the Warlord's is reported, not read.
+    it('reads every model and piece of wargear as the export does, and reports the "*" Warlord line', () => {
+      const parsed = fromBattleBaseText(pasted)
+      expect(parsed).toEqual(fromBattleBaseText(necronsOfficial.replace('• Warlord', '* Warlord')))
+      expect(parsed?.units[0]?.unread).toEqual(['* Warlord'])
     })
 
     it.each([
       ['a heading the player marked under a unit', (list: string) => list.replace('\nCHARACTERS', '\n* Reserves\nCHARACTERS')],
       ['a marked attached-unit heading', (list: string) => list.replace('Attached Unit 2', '* Attached Unit 2')],
       ['a marked heading over another', (list: string) => list.replace('Attached Unit 2', '* Reserves\n* Attached Unit 2')],
+      ['a marked heading inside a unit', (list: string) => list.replace(/^\* 1x Resurrection Orb$/m, '* Reserves\n1x Resurrection Orb')],
     ])('reads %s as a heading, not a bullet', (_, marked) => {
       const list = pasted.replace('* Warlord\n', '')
       const parsed = fromBattleBaseText(marked(list))
