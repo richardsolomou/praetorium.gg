@@ -59,7 +59,8 @@ import { SidePanel } from './SidePanel'
 import { TurnControl } from './TurnControl'
 import { StratagemDialog } from './StratagemDialog'
 import { primaryUnapplied, TwistName } from './MissionTwist'
-import { Report, reportPlayers } from './Report'
+import { reportPlayers } from './Report'
+import { BattleEvents } from './BattleEvents'
 import { SideDot } from './PlayerName'
 import { BattleMinimizeContext } from './BattlePromptDialog'
 import { advanceOnboarding, ONBOARDING_FOCUS_EVENT, storedOnboardingFocus, type OnboardingFocus } from '../onboarding/onboarding'
@@ -141,7 +142,7 @@ export function Tracker({ view, clock, missions, send, pending, problem }: Props
   }, [view.viewerId])
   const [combatSelection, setCombatSelection] = useState<BattleCombatSelection | null>(null)
   const [missedDraft, setMissedDraft] = useState<MissedActionDraft | null>(null)
-  const [noteOpen, setNoteOpen] = useState(false)
+  const [noteFocusRequest, setNoteFocusRequest] = useState<number | null>(null)
   const [reminderPrompts, setReminderPrompts] = useState<ReminderPrompt[]>([])
   // Dismissals and preferences live in browser storage, so reminders wait for the browser's first render.
   const dismissalsReady = useHydrated()
@@ -678,7 +679,25 @@ export function Tracker({ view, clock, missions, send, pending, problem }: Props
 
             <section className={`space-y-5 ${focus === 'battle' ? '' : 'hidden lg:block'}`}>
               <div className="space-y-3">
-                <h2 className="text-base font-semibold text-bone">Battle details</h2>
+                <div className="flex items-center justify-between gap-2">
+                  <h2 className="text-base font-semibold text-bone">Battle details</h2>
+                  <BattleMenu
+                    canDelete={view.creatorId === view.viewerId}
+                    pending={pending || promptMinimized || remove.isPending}
+                    actionRemindersEnabled={actionRemindersEnabled}
+                    timerPaused={clock.paused}
+                    token={view.token}
+                    onTimerPausedChange={(paused) => sendAction({ kind: paused ? 'pause-clock' : 'resume-clock' })}
+                    players={view.players}
+                    onActionRemindersChange={view.settings.manual ? undefined : updateActionReminders}
+                    onRecordMissed={missedMoments.length ? () => setMissedDraft({}) : undefined}
+                    onConcede={(playerId) => sendAction({ kind: 'end-battle', reason: 'conceded', concededBy: playerId })}
+                    onFinishEarly={() => sendAction({ kind: 'end-battle', reason: 'finished-early' })}
+                    onDelete={() => {
+                      if (!promptMinimized) remove.mutate()
+                    }}
+                  />
+                </div>
                 <div className="space-y-3">
                   <div className="flex items-start gap-2">
                     <dl className="grid flex-1 grid-cols-2 gap-x-3 gap-y-2 text-xs">
@@ -723,32 +742,23 @@ export function Tracker({ view, clock, missions, send, pending, problem }: Props
                 </div>
               </div>
               <div data-onboarding="battle-live-report">
-                <div className="flex flex-wrap items-center justify-end gap-2">
-                  <p className="mr-auto shrink-0 text-base font-semibold text-bone">Battle events</p>
-                  <BattleMenu
-                    canDelete={view.creatorId === view.viewerId}
-                    pending={pending || promptMinimized || remove.isPending}
-                    actionRemindersEnabled={actionRemindersEnabled}
-                    timerPaused={clock.paused}
-                    token={view.token}
-                    onTimerPausedChange={(paused) => sendAction({ kind: paused ? 'pause-clock' : 'resume-clock' })}
-                    players={view.players}
-                    onActionRemindersChange={view.settings.manual ? undefined : updateActionReminders}
-                    onRecordMissed={missedMoments.length ? () => setMissedDraft({}) : undefined}
-                    onWriteNote={() => setNoteOpen(true)}
-                    onConcede={(playerId) => sendAction({ kind: 'end-battle', reason: 'conceded', concededBy: playerId })}
-                    onFinishEarly={() => sendAction({ kind: 'end-battle', reason: 'finished-early' })}
-                    onDelete={() => {
-                      if (!promptMinimized) remove.mutate()
-                    }}
-                  />
-                </div>
-                {noteOpen ? (
-                  <div className="mt-3">
-                    <BattleNote onClose={() => setNoteOpen(false)} pending={pending || promptMinimized} send={sendAction} />
-                  </div>
-                ) : null}
-                <Report token={view.token} players={reportPlayers(view.players)} sides={table} />
+                <BattleEvents
+                  token={view.token}
+                  players={reportPlayers(view.players)}
+                  sides={table}
+                  clock={clock}
+                  onWriteNote={() => setNoteFocusRequest((request) => (request ?? 0) + 1)}
+                  note={
+                    noteFocusRequest !== null ? (
+                      <BattleNote
+                        focusRequest={noteFocusRequest}
+                        onClose={() => setNoteFocusRequest(null)}
+                        pending={pending || promptMinimized}
+                        send={sendAction}
+                      />
+                    ) : null
+                  }
+                />
               </div>
 
               {emptySettlementRetryNeeded ? (
