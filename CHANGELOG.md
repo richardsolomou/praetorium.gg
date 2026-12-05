@@ -1,5 +1,11 @@
 # praetorium
 
+## 0.297.2 (2026-12-05)
+
+### Patch Changes
+
+- 56a2e44: [battles] Very large armies now keep the stats, weapons and rules they were fielded with in a battle's simulator, like every other army.
+
 ## 0.297.1 (2026-12-05)
 
 ### Patch Changes
