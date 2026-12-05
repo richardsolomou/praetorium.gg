@@ -3263,14 +3263,18 @@ ${footer}`
     return { units: imported.units.map((unit) => [unit.entryId, unit.vs ?? null, unit.models]), fallbacks }
   }
 
-  it('hears no pick an official-app list already reads into VS Data, though the import has no maps', () => {
+  it.each<[string, ImportVsMaps | undefined, ImportFallback]>([
+    ['without maps', undefined, 'no-vs-data'],
+    // As the corpus tools read it: the maps, though they hold no entry for the datasheet the list already read.
+    ['with maps that have no entry for it', { ...maps, options: {} }, 'not-native'],
+  ])('hears no pick an official-app list already reads into VS Data, %s', (_, vsMaps, other) => {
     const file = tombBlades('  • 3x Tomb Blade\n    • 3x Twin gauss blaster\n\nPiranhas (65 Points)', officialApp)
-    expect(heard(withVsTombBlades(), file)).toEqual({
+    expect(heard(withVsTombBlades(), file, vsMaps)).toEqual({
       units: [
         ['tomb-blades', { models: { [id('tomb-blade')]: 3 }, options: {} }, 3],
         ['piranhas', null, 1],
       ],
-      fallbacks: [['piranhas', 'no-vs-data']],
+      fallbacks: [['piranhas', other]],
     })
   })
 
