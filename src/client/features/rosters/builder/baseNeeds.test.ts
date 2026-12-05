@@ -1,7 +1,10 @@
 import { expect, it } from 'vitest'
-import { vsBuiltUnit } from '../../../../core/vsDataBuild'
-import { vsDataDefinitions } from '../../../../core/vsDataConstruction'
+import { shelfOf } from '../../../../server/catalogue.fixtures'
+import type { LoadedCatalogue } from '../../../../shared/catalogueIndex'
+import { rosterLoadoutDatasheets } from '../../../../shared/rosterReads'
 import { vsDataUnitSchema, type VsDataUnit } from '../../../../shared/vsData'
+import { vsCurrentOf } from '../../../../shared/vsCurrent'
+import { vsRosterData } from '../../../../shared/vsDataLegality'
 import { baseLabel, baseNeeds, carrierKinds, loadoutKinds, type BaseKind } from './baseNeeds'
 import type { LoadoutChoice, LoadoutModel } from './loadoutModel'
 
@@ -160,22 +163,47 @@ it('shows every size without counts where a model stands on no line', () => {
   ])
 })
 
-it('counts a unit with nothing to choose from the models its pick resolved to', () => {
-  const record = (name: string, data: Record<string, unknown>) => ({ name, data })
-  const definitions = vsDataDefinitions({
-    release: 'test',
-    rulesVersion: { edition: '11th', update: 'test' },
-    unavailable: [],
-    points: [],
-    definitions: {
-      unit: { brood: record('Neurogaunts', { faction: 'f', keywords: ['INFANTRY'], sizes: [11, 12, 13, 22] }) },
-      model: {
-        'brood.gaunt': record('Neurogaunt', { unit: 'brood', min: 10, max: 20, wargear: { claws: 1 } }),
-        'brood.node': record('Neurogaunt Nodebeast', { unit: 'brood', min: 1, max: 2, wargear: { claws: 1 } }),
+it('counts a VS Data pick with nothing to choose from the models the loadout’s read resolves it to', () => {
+  const record = (name: string, data: Record<string, unknown>) => ({ name, data: { formatVersion: 2, ...data } })
+  const vsRoster = vsRosterData(
+    {
+      release: 'test',
+      rulesVersion: { edition: '11th', update: 'MFM 1.6' },
+      unavailable: [],
+      points: [],
+      definitions: {
+        faction: { hive: record('Hive', {}) },
+        unit: { 'hive.brood': record('Neurogaunts', { faction: 'hive', keywords: ['INFANTRY'], sizes: [11, 12, 13, 22] }) },
+        model: {
+          'hive.brood.gaunt': record('Neurogaunt', { unit: 'hive.brood', min: 10, max: 20, wargear: { 'hive.brood.claws': 1 } }),
+          'hive.brood.node': record('Neurogaunt Nodebeast', { unit: 'hive.brood', min: 1, max: 2, wargear: { 'hive.brood.claws': 1 } }),
+        },
+        wargear: { 'hive.brood.claws': record('Chitinous claws and teeth', {}) },
       },
-      wargear: { claws: record('Chitinous claws and teeth', {}) },
     },
+    { books: { cat: 'hive' }, detachments: {}, units: { brood: 'hive.brood' }, enhancements: {} },
+    null,
+    () => 'Neurogaunts',
+  )
+  const bounded = (min: number, max: number) => [
+    { id: 'min', type: 'min' as const, value: min, field: 'selections', scope: 'parent' },
+    { id: 'max', type: 'max' as const, value: max, field: 'selections', scope: 'parent' },
+  ]
+  // The catalogue's tree, whose carriers name no VS Data model.
+  const book = shelfOf({
+    selectionEntries: [
+      {
+        id: 'brood',
+        name: 'Neurogaunts',
+        type: 'unit',
+        selectionEntries: [
+          { id: 'gaunt', name: 'Neurogaunt', type: 'model', constraints: bounded(10, 20) },
+          { id: 'node', name: 'Neurogaunt Nodebeast', type: 'model', constraints: bounded(1, 2) },
+        ],
+      },
+    ],
   })
+  const loaded = { ...book, vsRoster, vs: vsCurrentOf(vsRoster, 'mfm-1-6') } as unknown as LoadedCatalogue
   const bases = [
     {
       size: {
@@ -187,9 +215,14 @@ it('counts a unit with nothing to choose from the models its pick resolved to', 
     },
   ]
   // A twelve-model pick, which either model's bounds alone can't split.
-  const built = vsBuiltUnit(definitions, 'brood', { models: { 'brood.gaunt': 11, 'brood.node': 1 }, options: {} })
+  const pick = { entryId: 'brood', vs: { models: { 'hive.brood.gaunt': 11, 'hive.brood.node': 1 }, options: {} } }
+  const sheets = rosterLoadoutDatasheets(
+    loaded,
+    { catalogueId: 'cat', entryId: 'brood', detachmentIds: [], picks: [pick], pickIndex: 0 },
+    null,
+  )
 
-  expect(read(bases, carrierKinds(built.carriers, true), built.size.models)).toEqual([
+  expect(read(bases, carrierKinds(sheets, true), 12)).toEqual([
     [1, '28.5mm', 'Neurogaunt Nodebeast'],
     [11, '25mm', 'Neurogaunt ×11'],
   ])
@@ -199,7 +232,7 @@ it('never counts a VS Data pick from the catalogue’s models', () => {
   const bases = [{ models: ['Canis Rex'], size: { length: 170, width: 109 } }]
 
   // The catalogue's tree, which names no VS Data model, for a pick VS Data built.
-  expect(read(bases, carrierKinds([{ name: 'Canis Rex', models: 1, weapons: [] }], true), 1)).toEqual([
+  expect(read(bases, carrierKinds({ carriers: [{ name: 'Canis Rex', models: 1, weapons: [] }] }, true), 1)).toEqual([
     [null, '170×109mm oval', 'Canis Rex'],
   ])
 })

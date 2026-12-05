@@ -196,7 +196,7 @@ export function Loadout({
     unit,
     pickIndex,
     vsUnit?.bases,
-    isPlaceholderData ? undefined : sheets?.carriers,
+    isPlaceholderData ? undefined : sheets,
     Boolean(pickIndex !== null && settledPicks[pickIndex]?.vs),
   )
   // Every weapon the unit could take, priced and modified as this list would have

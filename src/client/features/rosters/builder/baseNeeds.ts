@@ -80,13 +80,16 @@ export function loadoutKinds(unit: CountedUnit): BaseKind[] {
 }
 
 /**
- * The pick's resolved models, for a unit the loadout shows no model cards for because it has nothing to choose: each
- * line of models as priced, which says how many of each model there are but not, for wargear some of them hold, which.
- * A pick VS Data built counts only from lines naming its VS Data model: the catalogue's tree for the same datasheet
- * can field other models, as a Canis Rex's tree also holds Sir Hekhtur.
+ * The pick's resolved models, from the loadout's read, for a unit the loadout shows no model cards for because it has
+ * nothing to choose: each line of models as priced, which says how many of each model there are but not, for wargear
+ * some of them hold, which. A pick VS Data built counts only from VS Data's own lines, each naming its VS Data model:
+ * the catalogue's tree for the same datasheet can field other models, as a Canis Rex's tree also holds Sir Hekhtur.
  */
-export function carrierKinds(carriers: readonly CombatCarrier[], vsPick: boolean): BaseKind[] {
-  const lines = carriers.filter((carrier) => !carrier.unitWide)
+export function carrierKinds(
+  read: { carriers: readonly CombatCarrier[]; vsCarriers?: readonly CombatCarrier[] } | null | undefined,
+  vsPick: boolean,
+): BaseKind[] {
+  const lines = ((vsPick ? read?.vsCarriers : read?.carriers) ?? []).filter((carrier) => !carrier.unitWide)
   if (vsPick && lines.some((carrier) => !carrier.model)) return []
   return lines.map((carrier) => ({
     name: carrier.name,

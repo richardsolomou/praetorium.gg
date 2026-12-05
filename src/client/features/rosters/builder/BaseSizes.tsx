@@ -1,5 +1,4 @@
 import { useEffect, useMemo, type ReactNode } from 'react'
-import type { CombatCarrier } from '../../../../core/combatLoadout'
 import type { VsDataUnit } from '../../../../shared/vsData'
 import { HoverTooltip } from '../../../components/HoverTooltip'
 import { countLabel } from '../../../text'
@@ -14,20 +13,19 @@ export type PickBases = { entryId: string; pick: number | null; models: number; 
 
 /**
  * Tells `onBases` the bases the selected pick needs: counted from its model cards, or, for a unit with nothing to choose,
- * from the models its priced pick resolved to.
+ * from the models its priced pick resolved to, as the loadout's read (`read`) gives them.
  */
 export function usePickBases(
   onBases: ((bases: PickBases | null) => void) | undefined,
   unit: LoadoutUnit | null,
   pick: number | null,
   bases: VsDataUnit['bases'],
-  carriers: readonly CombatCarrier[] | undefined,
+  read: Parameters<typeof carrierKinds>[0],
   vsPick: boolean,
 ) {
   const needs = useMemo(
-    () =>
-      unit ? baseNeeds(bases, unit.models.length ? loadoutKinds(unit) : carrierKinds(carriers ?? [], vsPick), unit.size.models) : null,
-    [bases, carriers, unit, vsPick],
+    () => (unit ? baseNeeds(bases, unit.models.length ? loadoutKinds(unit) : carrierKinds(read, vsPick), unit.size.models) : null),
+    [bases, read, unit, vsPick],
   )
   // Told only when what it says changes: the pane's unit is a new object on every render of the list, and telling the
   // list redraws it.
