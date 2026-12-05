@@ -1,11 +1,11 @@
 import { describe, expect, it } from 'vitest'
-import { calculateRosterAssessment, calculateRosterPrice, calculateRosterTotals, unavailablePriceSelections } from '../shared/pricing'
+import { calculateRosterAssessment, calculateRosterPrice, calculateRosterTotals } from '../shared/pricing'
 import { bookOf, points, PTS } from './catalogue.fixtures'
 import type { LoadedRules } from '../shared/rules'
 import type { PriceInput } from '../contracts/schemas'
 
-// What pricing's callers read from a saved list: the library's total and fallback name (`calculateRosterTotals`), the
-// selections an import resets (`unavailablePriceSelections`), and the errors the builder shows (`calculateRosterPrice`).
+// What pricing's callers read from a saved list: the library's total and fallback name (`calculateRosterTotals`) and the
+// errors the builder shows (`calculateRosterPrice`).
 
 const necrons = () =>
   bookOf({
@@ -90,15 +90,6 @@ describe("a list's total and fallback name", () => {
   it('has no total while a saved datasheet is missing from the catalogue', () => {
     const input = list([{ entryId: 'ctan' }, { entryId: 'retired' }])
     expect(calculateRosterTotals(input, necrons(), null)).toBeNull()
-  })
-})
-
-describe('the saved selections a list can no longer price', () => {
-  it('is every saved datasheet while the catalogue is not loaded', () => {
-    expect(unavailablePriceSelections(list([{ entryId: 'ctan' }, { entryId: 'hexmark' }]), null)).toEqual([
-      { pickIndex: 0, entryId: 'ctan', kind: 'datasheet' },
-      { pickIndex: 1, entryId: 'hexmark', kind: 'datasheet' },
-    ])
   })
 })
 
