@@ -287,6 +287,8 @@ function BattleUnit({
   inUnit: boolean
 } & UnitControls) {
   const { actionable } = controls
+  // A bodyguard unit kept in its block for the characters who joined it is only a name; bringing it back is the Destroyed shelf's.
+  const fallen = inUnit && unit.destroyed
   // A whole unit on the table with nothing to press has nothing to report, so it says nothing.
   const worthSaying = actionable || unit.destroyed || unit.alive < unit.models || unit.damage > 0 || unit.formation !== 'battlefield'
 
@@ -307,6 +309,7 @@ function BattleUnit({
       onSelect={onSelect}
       joined={inUnit ? unitRoleRows(unit.joined ?? []) : (unit.joined ?? [])}
       editable={false}
+      fallen={fallen}
       tools={
         // The simulator fights catalogue datasheets, which a unit only VS Data defines has none of.
         onSimulate && !(unit.entryId && isVsOnlyEntry(unit.entryId)) ? (
@@ -323,7 +326,7 @@ function BattleUnit({
           </ControlTooltip>
         ) : undefined
       }
-      status={worthSaying ? <UnitStatus {...controls} unit={unit} onSeek={onSeek} /> : undefined}
+      status={fallen ? <DestroyedTag /> : worthSaying ? <UnitStatus {...controls} unit={unit} onSeek={onSeek} /> : undefined}
     />
   )
 }
@@ -347,7 +350,7 @@ function UnitStatus({
   if (unit.destroyed) {
     return (
       <>
-        <span className={`${OUTLINE_TAG} shrink-0 border-destructive/50 text-destructive`}>Destroyed</span>
+        <DestroyedTag />
         {actionable ? (
           <Button
             variant="secondary"
@@ -583,3 +586,5 @@ function Readout({ noun, left, of }: { noun: string; left: number; of: number })
     </>
   )
 }
+
+const DestroyedTag = () => <span className={`${OUTLINE_TAG} shrink-0 border-destructive/50 text-destructive`}>Destroyed</span>
