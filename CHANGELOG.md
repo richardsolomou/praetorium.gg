@@ -1,5 +1,11 @@
 # praetorium
 
+## 0.296.2 (2026-12-05)
+
+### Patch Changes
+
+- 05ef8d3: [rosters] An allied unit's in-battle choices in the builder now come from its list's Detachment and rules.
+
 ## 0.296.1 (2026-12-04)
 
 ### Patch Changes
@@ -1920,106 +1926,3 @@
 
 - c2e254e: [simulator] Detachment rules that improve friendly units' attacks, such as Ironstorm Auto-targeters, Get Stuck In and Relentless Rage, now count in the odds.
 - c2e254e: [simulator] Rules that list re-rolling one hit, wound or damage roll as bullets, such as Power of the Machine Spirit and Aquilon Optics, now count in the odds.
-
-## 0.274.11 (2026-11-21)
-
-### Patch Changes
-
-- 1b4c353: [rosters] A wargear option such as a Redemptor's heavy onslaught gatling cannon no longer also shows a shorter weapon whose name sits inside its own.
-
-## 0.274.10 (2026-11-21)
-
-### Patch Changes
-
-- b64e6af: [rosters] A datasheet opened from the unit picker lists every weapon the unit can take as its weapon options, not only its default loadout.
-
-## 0.274.9 (2026-11-21)
-
-### Patch Changes
-
-- 04dc34a: [battles] A unit's wargear counts drop as its models fall, so losing the omnispex bearer leaves nine radium carbines, not ten.
-
-## 0.274.8 (2026-11-21)
-
-### Patch Changes
-
-- bd02070: [rosters] Importing a list with no detachment line now takes the detachments its enhancements belong to, so those enhancements are kept.
-
-## 0.274.7 (2026-11-21)
-
-### Patch Changes
-
-- 84172b3: [battles] A unit's datasheet in battle strikes through the weapons of fallen models again, and pressing a model scrolls to its weapons.
-
-## 0.274.6 (2026-11-21)
-
-### Patch Changes
-
-- ecfc84e: [battles] Ending a tactical turn no longer asks you to discard secondaries once your side has gained its extra CP for the round.
-
-## 0.274.5 (2026-11-21)
-
-### Patch Changes
-
-- 9eba3bb: [battles] A model carrying an enhanced data-tether is named for it in full, rather than as a data-tether.
-- e5ecf9f: [battles] A battle in a group or tournament records casualties by kind of model for lists sealed before that was possible.
-
-## 0.274.4 (2026-11-21)
-
-### Patch Changes
-
-- bdea78e: [rosters] The Sternguard Veteran Sergeant carries a Chainsword by default, as the datasheet prints.
-
-## 0.274.3 (2026-11-21)
-
-### Patch Changes
-
-- d62cc1f: [rosters] A unit's equipped weapons no longer leave out a weapon that another of its options also offers, such as a Legionary's Astartes chainsword.
-
-## 0.274.2 (2026-11-21)
-
-### Patch Changes
-
-- 70aabcb: [rosters] View mode and battles list a unit's ranged and melee weapons separately, and group melee weapons by model where a model has to choose which one to fight with.
-
-## 0.274.1 (2026-11-21)
-
-### Patch Changes
-
-- 373e734: [rosters] Orders, Doctrina Imperatives and Overrides you pick on a unit stay picked after a reload, with your account when you're signed in.
-- 373e734: [battles] An Order or Imperative picked for a unit shows the same in the army builder, on the list's page and in a battle's units.
-- fbadc44: [rosters] Rules you pick an option of, such as Combat Doctrines, Hyper-adaptations and Martial Ka'tah, now show on unit datasheets even when the option changes no characteristic, so you can keep track of your pick.
-
-## 0.274.0 (2026-11-21)
-
-### Minor Changes
-
-- 20ec11a: [battles] A unit with more than one kind of model, such as a sergeant, a plasma gunner and troopers, lists each kind in the battle, so you remove the model that actually fell and track its wounds on its own row; Simulate then fields exactly the models still standing.
-- 2c73d5c: [battles] Pressing a model's row in a unit opens its datasheet at that model's wargear, and wargear no surviving model carries is struck through.
-
-## 0.273.9 (2026-11-21)
-
-### Patch Changes
-
-- 5dff606: [battles] Reminders in a battle started before a data update show their rule's text again wherever its wording is unchanged.
-
-## 0.273.8 (2026-11-21)
-
-### Patch Changes
-
-- 9eeaaf2: [battles] Battle reminders show their rule's current text again instead of a row of dashes after a data update.
-
-## 0.273.7 (2026-11-21)
-
-### Patch Changes
-
-- 39562b1: [rosters] Duplicating a unit no longer hides the units after it for a moment and scrolls the roster.
-- 39562b1: [rosters] Changing a unit's wargear no longer makes the battle choices above it, such as Orders or Doctrina Imperatives, blink and scroll the loadout.
-- a9e0235: [rosters] Noospheric Transference now only changes the units you pick an Override on, instead of every unit in the army.
-- 39562b1: [rosters] Adding a unit's first copy, or removing its last, no longer shifts the rows of the unit picker.
-
-## 0.273.6 (2026-11-21)
-
-### Patch Changes
-
-- 02b7b28: [reference] Four Pantheon of Woe stratagems and enhancements now show a plain-language summary on the detachment page, online and offline, without turning on rules text.
