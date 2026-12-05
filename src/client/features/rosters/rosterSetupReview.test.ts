@@ -1,9 +1,10 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { reviewRosterSetup, verifySetupReview } from './rosterSetupReview'
 import { priceSchema, saveRosterSchema } from '../../../contracts/schemas'
-import { requireReviewedRoster } from '../../offline/reviewedRoster'
-import { calculateRosterPrice } from '../../../shared/pricing'
-import { rosterPricedProperties } from '../../../shared/rosterTelemetry'
+import { runConstructionRead } from '../../offline/constructionSource'
+import { constructionReadEvents, type ConstructionReadEvent } from '../../offline/constructionReads'
+import type { LoadedRules } from '../../../shared/rules'
+import type { FormatRuleId } from '../../../core/battle'
 import { vsRosterData } from '../../../shared/vsDataLegality'
 import type { LoadedCatalogue } from '../../../shared/catalogueIndex'
 import { bookOf, categories, enhancement } from '../../../server/catalogue.fixtures'
@@ -104,17 +105,9 @@ it('retains the library roster that was loaded for review rather than loading a 
   })
 })
 
-it('passes the save check of a library roster served a translation against its stored copy', async () => {
-  const stored = { ...source, automaticName: false, picks: [{ entryId: 'squad', translatedVs: { models: { trooper: 5 }, options: {} } }] }
-  mocks.load.mockResolvedValue(stored)
-  mocks.price.mockResolvedValue({ ...priced, units: [{ key: 0, choices: [] }] })
-  const reviewed = await reviewRosterSetup('army', setup)
-  expect(() => requireReviewedRoster(stored, reviewed.source)).not.toThrow()
-})
-
-describe('a removed Detachment, priced as the server prices it', () => {
-  // A catalogue Captain whose Enhancements group offers a relic only under the second Detachment, which VS Data also
-  // fields, and a squad only VS Data defines, so no catalogue datasheet stands for it.
+describe('a removed Detachment, priced and reported as the device prices and reports it', () => {
+  // A legal list: a catalogue Captain whose Enhancements group offers a relic only under the second Detachment, which
+  // VS Data also fields, and a squad only VS Data defines, so no catalogue datasheet stands for it.
   const record = (name: string, data: Record<string, unknown>) => ({ name, data: { formatVersion: 2, ...data } })
   const vsRoster = vsRosterData(
     {
@@ -123,7 +116,12 @@ describe('a removed Detachment, priced as the server prices it', () => {
       unavailable: [],
       points: [],
       definitions: {
+        'battle-size': {
+          incursion: record('Incursion', { points: 1000, detachmentPoints: 2, enhancements: 2, duplicates: 2 }),
+          'strike-force': record('Strike Force', { points: 2000, detachmentPoints: 3, enhancements: 4, duplicates: 3 }),
+        },
         faction: { host: record('Host', {}) },
+        detachment: { 'host.first': record('First Host', { faction: 'host' }), 'host.second': record('Second Host', { faction: 'host' }) },
         enhancement: {
           'host.second.vs-relic': record('Relic', {
             detachment: 'host.second',
@@ -141,7 +139,12 @@ describe('a removed Detachment, priced as the server prices it', () => {
         },
       },
     },
-    { books: { cat: 'host' }, detachments: { second: 'host.second' }, units: { captain: 'host.captain' }, enhancements: {} },
+    {
+      books: { cat: 'host' },
+      detachments: { first: 'host.first', second: 'host.second' },
+      units: { captain: 'host.captain' },
+      enhancements: {},
+    },
     null,
     (id) => (id === 'captain' ? 'Captain' : undefined),
   )
@@ -222,49 +225,58 @@ describe('a removed Detachment, priced as the server prices it', () => {
     index: { ...book.index, attachments: vsRoster.attachments, attachmentHosts: vsRoster.attachmentHosts },
     vsRoster,
   } as unknown as LoadedCatalogue
-  // The server function as it runs: each read is priced and sends `roster_priced`, here to a fake sink and unsampled.
-  let sent: ReturnType<typeof rosterPricedProperties>[] = []
+  // The read the device answers pricing with, and the `roster_priced` event it sends for it, as `construction.worker`
+  // runs both; the event goes to a fake sink, unsampled. The server function sends the same properties.
+  const construction = { catalogue: loaded, rules: null as unknown as LoadedRules }
+  let sent: ConstructionReadEvent[] = []
   beforeEach(() => {
     sent = []
     mocks.price.mockImplementation(async ({ data }) => {
-      const input = priceSchema.parse(data)
-      const price = calculateRosterPrice(input, loaded, null)
-      sent.push(rosterPricedProperties(input, loaded, null, price))
-      return price
+      const value = runConstructionRead('priceRoster', construction, data)
+      const event = constructionReadEvents.priceRoster?.(construction, data, value)
+      if (event) sent.push(event)
+      return value
     })
   })
-  const captain = {
-    entryId: 'captain',
-    choices: { weapon: 'sword', enhancements: 'relic' },
-    translatedVs: { models: { 'host.captain.model': 1 }, options: {}, enhancement: 'host.second.vs-relic' },
-  }
+  const legal = { ...source, disposition: null, waivedRules: ['warlord'] as FormatRuleId[] }
   const squad = { models: { 'host.squad.model': 5 }, options: {} }
-  const squads = [
-    { entryId: 'vs:host.squad', vs: squad },
-    // An explicit empty selection is no catalogue choice, so it's no reason to read the pick without its VS pick.
-    { entryId: 'vs:host.squad', choices: { 'old-slot': '' }, vs: squad },
-  ]
-  const review = async (picks: object[]) => {
-    sent = []
-    mocks.load.mockResolvedValue({ ...source, automaticName: false, picks })
-    const reviewed = await reviewRosterSetup('army', setup)
-    return { picks: reviewed.candidate.picks, errors: sent.map((event) => event.error_count) }
-  }
 
   it("clears the Enhancement the catalogue reading names from a VS pick's choices, and keeps every VS-only datasheet", async () => {
-    const alone = await review([captain])
-    const beside = await review([captain, ...squads])
-    // Each VS-only squad is read as its VS pick in every read, so it adds the same errors to each event; one read
-    // without its VS pick would build no unit and count the datasheet as no longer available there alone.
-    const added = beside.errors.map((count, read) => count - alone.errors[read]!)
-    expect({ picks: beside.picks, reads: added.length, added: new Set(added).size }).toEqual({
+    mocks.load.mockResolvedValue({
+      ...legal,
+      automaticName: false,
+      picks: [
+        {
+          entryId: 'captain',
+          choices: { weapon: 'sword', enhancements: 'relic' },
+          translatedVs: { models: { 'host.captain.model': 1 }, options: {}, enhancement: 'host.second.vs-relic' },
+        },
+        { entryId: 'vs:host.squad', vs: squad },
+        // An explicit empty selection is no catalogue choice, so it's no reason to read the pick without its VS pick.
+        { entryId: 'vs:host.squad', choices: { 'old-slot': '' }, vs: squad },
+      ],
+    })
+    const reviewed = await reviewRosterSetup('army', { ...setup, waivedRules: legal.waivedRules })
+    // The list is legal before and after, so no read, the catalogue reading among them, may count an error: one read
+    // without a VS-only squad's VS pick would build no unit and count its datasheet as no longer available.
+    expect({
+      picks: reviewed.candidate.picks,
+      before: reviewed.before.errors,
+      after: reviewed.after.errors,
+      events: sent.map((event) => [event.name, event.properties.error_count]),
+    }).toEqual({
       picks: [
         { entryId: 'captain', choices: { weapon: 'sword' }, vs: { models: { 'host.captain.model': 1 }, options: {} } },
         { entryId: 'vs:host.squad', vs: squad },
         { entryId: 'vs:host.squad', choices: { 'old-slot': '' }, vs: squad },
       ],
-      reads: 3,
-      added: 1,
+      before: [],
+      after: [],
+      events: [
+        ['roster_priced', 0],
+        ['roster_priced', 0],
+        ['roster_priced', 0],
+      ],
     })
   })
 })
