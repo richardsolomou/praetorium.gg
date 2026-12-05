@@ -28,6 +28,7 @@ import { externalPlayerKey } from '../../../core/importSources'
 import { SenderError, t, type Context, type RowOf, readProcedure } from '../runtime'
 import type * as schema from '../../../db/schema'
 import {
+  markFreezePending,
   dropBattleSummaries,
   battleData,
   battleGroupIds,
@@ -221,6 +222,8 @@ export async function insertBattle(
       at: BigInt(at),
       body: JSON.stringify(command),
     })
+    // A sealed or created battle's list fielded without a freeze freezes off the click, as an appended one does.
+    await markFreezePending(ctx, id, seq, command)
     signalBattle(ctx, id, 'log', seq)
     log.push({ seq, by, at, command })
   }

@@ -25,8 +25,11 @@ function fielded(frozen: { picks: typeof roster.picks } | null = { picks: roster
   } as never)
   return fieldedCombat
 }
-const weapons = (answer: Awaited<ReturnType<typeof battleCombatants>>) =>
-  answer.map((combatant) => combatant?.selected.profiles.filter((profile) => profile.type !== 'Unit').map((profile) => profile.name))
+type Combatants = Awaited<ReturnType<typeof battleCombatants>>['combatants']
+const weapons = (answer: Combatants | { combatants: Combatants }) =>
+  ('combatants' in answer ? answer.combatants : answer).map((combatant) =>
+    combatant?.selected.profiles.filter((profile) => profile.type !== 'Unit').map((profile) => profile.name),
+  )
 const request = (battle?: { token: string; playerId: string; rosterSeq: number }) =>
   rosterCombatantsSchema.parse({ ...roster, pickIndices: [2], ...(battle ? { battle } : {}) })
 
@@ -62,9 +65,22 @@ it.each([true, false])(
     const several = rosterCombatantsSchema.parse({ ...roster, ...frozenBook, picks, pickIndices: [2], battle })
     const one = datasheetSchema.parse({ ...roster, ...frozenBook, picks, entryId: 'support', pickIndex: 2, battle })
     const single = await frozenBattleCombatants('alice', { ...one, pickIndices: [2] })
-    expect({ several: weapons(await battleCombatants('alice', several)), one: single && weapons(single) }).toEqual({
+    expect({ several: weapons(await battleCombatants('alice', several)), one: single && single !== 'pending' && weapons(single) }).toEqual({
       several: [['Staff']],
       one: [['Staff']],
     })
   },
 )
+
+it('says the battle’s freeze of an army is still to come apart from its units, even where it can read none of them', async () => {
+  vi.mocked(app).mockReturnValue({
+    // The army's book isn't served here, so every unit reads as nothing.
+    catalogueFor: async () => null,
+    rulesFor: async () => null,
+    service: { fieldedCombat: vi.fn().mockResolvedValue({ pending: true }) },
+  } as never)
+  expect(await battleCombatants('alice', request({ token: 'token', playerId: 'bob', rosterSeq: 3 }))).toEqual({
+    combatants: [null],
+    pending: true,
+  })
+})

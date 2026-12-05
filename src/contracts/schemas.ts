@@ -467,6 +467,11 @@ export const fieldedAt = z.number().int().nonnegative().optional()
  * The battle and seat whose fielded army a simulator read is for, and the attachment the reader shows (`rosterSeq`, the
  * seq of the command that fielded it), which the server answers from what the battle froze of it.
  */
+/**
+ * Whether a simulator read asks for its answer beside whether the battle's freeze of the army is still to come
+ * (`{ combatants, pending }`); a tab older than that reads the bare units, so the server answers it as before.
+ */
+export const freezeStatus = z.literal(true).optional()
 export const battleArmy = z.object({ token, playerId: id, rosterSeq: z.int().positive() }).optional()
 export const fieldedOrCurrentIds = <T extends Parameters<typeof currentRosterIds>[0] & { fielded?: boolean; fieldedAt?: number }>(
   roster: T,
