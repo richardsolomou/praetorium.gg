@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { fromBattleBaseText } from './battlebase'
 import { warmindOfficial } from './rosterText.fixtures'
 import { kriegGermanOfficial } from './rosterText.krieg.fixture'
-import { necronsOfficial } from './rosterText.necrons.fixture'
+import { necronsAsteriskBullets, necronsOfficial } from './rosterText.necrons.fixture'
 import { blackTemplarsNewRecruit } from './rosterText.blackTemplars.fixture'
 import { spaceWolvesOfficial } from './rosterText.spaceWolves.fixture'
 
@@ -409,6 +409,56 @@ TOTAL ARMY POINTS: 600pts`
           points: 170,
         },
       ])
+    })
+  })
+
+  describe('official-app text pasted with asterisk bullets and no space before each price', () => {
+    const parsed = fromBattleBaseText(necronsAsteriskBullets)
+
+    it('reads every counted line as wargear, under the model line it follows', () => {
+      expect(parsed?.units.map((unit) => [unit.name, unit.points, unit.selections])).toEqual([
+        [
+          'Technomancer',
+          95,
+          [
+            { name: 'Staff of light', count: 1 },
+            { name: 'Enhancements: Veil of Darkness', count: 1 },
+          ],
+        ],
+        [
+          'Canoptek Wraiths',
+          220,
+          [
+            { name: 'Canoptek Wraith', count: 6 },
+            { name: 'Vicious claws', count: 6, model: 'Canoptek Wraith' },
+            { name: 'Particle caster', count: 2, model: 'Canoptek Wraith' },
+          ],
+        ],
+        [
+          'Overlord',
+          85,
+          [
+            { name: "Overlord's blade", count: 1 },
+            { name: 'Tachyon arrow', count: 1 },
+          ],
+        ],
+        [
+          'Necron Warriors',
+          90,
+          [
+            { name: 'Necron Warrior', count: 10 },
+            { name: 'Gauss flayer', count: 10, model: 'Necron Warrior' },
+          ],
+        ],
+      ])
+    })
+
+    it("leaves no line unread and keeps the keyword footnote out of the unit's wargear", () => {
+      expect([parsed?.unread, parsed?.units.flatMap((unit) => unit.unread ?? [])]).toEqual([undefined, []])
+    })
+
+    it('attaches the leader to its bodyguard', () => {
+      expect(parsed?.units[0]?.attachedToEntry).toBe(1)
     })
   })
 

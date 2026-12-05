@@ -59,3 +59,46 @@ Nekrosor Ammentar (195 Points)
   • 1x Unmaker Gauntlet
 
 Exported with App Version: v2.8.1 (1), Data Version: v995`
+
+/**
+ * Written for the tests in the layout of a player's paste of official-app text on 5 December 2026, app v2.9.x: the
+ * paste turned each bullet into "*" but kept the app's "◦" under a model line, and lost the brackets and the space
+ * before each unit's price. The list itself is invented.
+ */
+export const necronsAsteriskBullets = `Asterisk dynasty (2.000 Points)
+
+Necrons
+Awakened Dynasty and Hypercrypt Legion (3 Detachment Points)
+Take and Hold
+Strike Force (2.000 Points)
+
+ATTACHED UNITS
+
+Attached unit 1
+
+Technomancer95 Points
+* Attached as: Leader (Character)
+* 1x Staff of light
+* Enhancements: Veil of Darkness
+
+Canoptek Wraiths220 Points
+* Attached as: Bodyguard
+* 6x Canoptek Wraith
+◦ 6x Vicious claws
+◦ 2x Particle caster
+
+CHARACTERS
+
+Overlord85 Points*
+* 1x Overlord's blade
+* 1x Tachyon arrow
+
+* This Datasheet also has the Battleline keyword
+
+BATTLELINE
+
+Necron Warriors90 Points
+* 10x Necron Warrior
+◦ 10x Gauss flayer
+
+Exported with App Version: v2.9.0 (1), Data Version: v999`
