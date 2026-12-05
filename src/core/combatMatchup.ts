@@ -232,6 +232,13 @@ function phaseMatchup(
     const specific = adjustments[phase] ?? {}
     const extra = combineAttackAdjustments(shared, specific)
     const better = (field: 'hitReroll' | 'woundReroll') => bestReroll(base[field], extra[field])
+    // A save is the defender's roll, so its Command Re-roll is the defender's own and stacks with the attacker's.
+    // Settings saved before it moved hold it among the attacker's choices.
+    const attackerReroll = extra.commandReroll === 'save' ? undefined : extra.commandReroll
+    const singleRerolls = [
+      ...(base.singleRerolls ?? []),
+      ...(adjustments.target?.commandReroll || extra.commandReroll === 'save' ? (['save'] as const) : []),
+    ]
     return {
       ...base,
       cover: base.cover || Boolean(extra.cover),
@@ -241,7 +248,8 @@ function phaseMatchup(
       charged: base.charged || Boolean(extra.charged),
       lethal: extra.lethal ?? base.lethal,
       indirectFire: extra.indirectFire ?? base.indirectFire,
-      ...(extra.commandReroll ? { commandReroll: extra.commandReroll } : {}),
+      ...(attackerReroll ? { commandReroll: attackerReroll } : {}),
+      ...(singleRerolls.length ? { singleRerolls } : {}),
       hitModifier: (attack.hitModifier ?? 0) + (defence.hitModifier ?? 0) + (extra.hitModifier ?? 0),
       woundModifier: (attack.woundModifier ?? 0) + (defence.woundModifier ?? 0) + (extra.woundModifier ?? 0),
       hitReroll: better('hitReroll'),
