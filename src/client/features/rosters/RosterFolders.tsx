@@ -181,16 +181,16 @@ function FolderPicker({
 export type FolderMove = {
   rosterIds: readonly string[]
   onMove: (folderId: string | null) => void
-  /** Names a new folder to move them into; absent once the player has as many folders as they may keep. */
-  onNew?: () => void
+  /** Names a new folder to move them into. */
+  onNew: () => void
 }
 
-/** Wide enough for a folder's name; the menu's own height limit scrolls a long list. */
+/** A folder's whole name wraps within it; the menu's own height limit scrolls a long list. */
 export const FOLDER_MENU = 'w-max max-w-xs'
 
 /**
  * What a menu offers to move lists to: no folder, then every folder as a tree, then a new folder. The place the lists
- * already are is turned off. A row's menu holds what it opened on, so the folders are read live here: one deleted on
+ * already are is turned off, as is New folder once the player has as many as they may keep. A row's menu holds what it opened on, so the folders are read live here: one deleted on
  * another device while the menu is open drops out rather than taking the lists with it.
  */
 export function FolderMoveItems({ move }: { move: FolderMove }) {
@@ -210,11 +210,12 @@ export function FolderMoveItems({ move }: { move: FolderMove }) {
           style={depth ? { paddingLeft: `${0.5 + depth * 1.25}rem` } : undefined}
           onClick={() => move.onMove(folder.id)}
         >
-          <Folder /> <span className="truncate">{folder.name}</span>
+          {/* Nested siblings often differ only at the end of their names, so a name wraps rather than truncating. */}
+          <Folder /> <span className="min-w-0 [overflow-wrap:anywhere]">{folder.name}</span>
         </DropdownMenuItem>
       ))}
       <DropdownMenuSeparator />
-      <DropdownMenuItem className="text-parchment" disabled={!move.onNew} onClick={move.onNew}>
+      <DropdownMenuItem className="text-parchment" disabled={folders.folders.length >= ROSTER_FOLDERS_MAX} onClick={move.onNew}>
         <FolderPlus /> New folder…
       </DropdownMenuItem>
     </>

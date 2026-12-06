@@ -219,7 +219,7 @@ export function RosterLibraryPage({
       folderActions.file(rosterIds, folderId)
       if (selecting) stopSelecting()
     },
-    onNew: folderActions.full ? undefined : () => setNaming({ rosterIds }),
+    onNew: () => setNaming({ rosterIds }),
   })
   const [deletingFolder, setDeletingFolder] = useState<RosterFolder | null>(null)
   const folderMenu = {
