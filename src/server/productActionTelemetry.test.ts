@@ -90,7 +90,8 @@ const cases: Case[] = [
     events: [['push_notifications_updated', { enabled: false }]],
   },
   { kind: 'rememberMatchup', input: { shared: matchup, attacker: 'Private unit', defender: 'Private target' }, events: [] },
-  { kind: 'forgetMatchup', input: { shared: matchup }, events: [] },
+  { kind: 'forgetMatchup', input: { shared: matchup }, result: true, events: [['combat_simulator_recent_removed', {}]] },
+  { kind: 'forgetMatchup', input: { shared: matchup }, result: false, events: [] },
   {
     kind: 'setAbilityReminder',
     input: {
