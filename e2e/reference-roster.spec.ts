@@ -49,7 +49,7 @@ test('a conditional core ability explains its grant first in the reference and r
 
   const tooltip = page.getByRole('tooltip')
   const checkGrant = async () => {
-    await expect(tooltip).toContainText(/\b3\b.*Death Guard Infantry.*Attached unit/is)
+    await expect(tooltip).toContainText(/\b3\b.*Death Guard Infantry.*Attached unit/is, { useInnerText: true })
     await expect(tooltip).toBeInViewport({ ratio: 0.99 })
   }
   await retryUntilVisible(tooltip, () => page.getByRole('button', { name: 'Lone Operative*', exact: true }).tap())
