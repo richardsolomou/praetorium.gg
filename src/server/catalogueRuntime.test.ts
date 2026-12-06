@@ -255,15 +255,19 @@ it('preserves a legacy book ID that also matches the current faction route', () 
   expect(versions.resolve('army')).toBe('army')
 })
 
-it('shares edition reference records with the combined reference', () => {
-  withEditions()
+it("shares a default version's records with the combined reference and keeps only lookups of any other's", () => {
+  withEditions(true)
   const runtime = readCatalogueRuntime(directory, output)
-  const edition = runtime.read('version-1.canonical')
-  expect(edition.datasheets[0]).toBe(runtime.read('startup').canonical.datasheets.find((sheet) => sheet.catalogueId === 'version-1~army'))
+  const held = (catalogueId: string) => runtime.read('startup').canonical.datasheets.find((sheet) => sheet.catalogueId === catalogueId)
+  expect({
+    shared: runtime.read('version-1.canonical').datasheets[0] === held('version-1~army'),
+    older: Object.keys(held('version-2~army')!).toSorted(),
+    own: runtime.read('version-2.canonical').datasheets[0]?.points,
+  }).toEqual({ shared: true, older: ['catalogueId', 'faction', 'id', 'lookup', 'referenceRoute'], own: 10 })
 })
 
 it.each([-1, 0.5, 999999])('rejects an invalid prepared reference index %s', (index) => {
-  withEditions()
+  withEditions(true)
   const file = path.join(output, 'version-1.canonical.json')
   const reference = JSON.parse(fs.readFileSync(file, 'utf8'))
   replaceRuntimeFile('version-1.canonical', JSON.stringify({ ...reference, datasheets: [index] }))

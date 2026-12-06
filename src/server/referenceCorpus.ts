@@ -6,6 +6,8 @@ import { currentRulePage } from '../core/legacyRuleIds'
 import { awardsOnce } from '../core/scoring'
 import { hasTextTokens, textPointersIn, type TextLocations } from '../core/sourceText'
 import type { CanonicalCatalogue, CanonicalDatasheet, CanonicalDetachment } from '../contracts/catalogue'
+import { catalogueEditionId } from '../core/catalogueEdition'
+import { isFull, type ServingCatalogue, withVersionRecords } from './referenceLookups'
 import { DISPOSITION_PACK_SECTION, type ReferenceDocument, type ReferenceSection } from '../contracts/reference'
 import type { RuleEntry, RuleSummaryProvenance } from '../contracts/rules'
 import { VS_DATA_ATTRIBUTION } from '../shared/vsData'
@@ -36,7 +38,15 @@ import {
 export type ScannableTextLocations = TextLocations & { scanFilesNamedIn: (values: readonly unknown[]) => Promise<void> }
 
 export type ReferenceSources = {
-  canonicalCatalogue: () => CanonicalCatalogue | null
+  /** The reference the corpus keeps, which keys its cache. */
+  canonicalCatalogue: () => ServingCatalogue | null
+  /**
+   * The same reference with every record in full, read only while the corpus builds; required when the kept one holds
+   * lookups, as the server's combined reference does.
+   */
+  fullCatalogue?: () => CanonicalCatalogue | null
+  /** A rules version's own reference, read without loading or keeping the version, for the records its lookups stand for. */
+  versionReference?: (editionId: string) => CanonicalCatalogue | null
   catalogue: () => LoadedCatalogue | null
   rules: () => LoadedRules | null
   /** Where each file a token names lives upstream; without it, withheld words say only that they are withheld. */
@@ -71,7 +81,9 @@ function formerRuleDocument(corpus: Pick<ReferenceCorpus, 'byId'>, id: string) {
 }
 
 export type ReferenceCorpus = {
-  catalogue: CanonicalCatalogue
+  /** Read a reader's full records through `versionRecords`: of a rules version that loads on demand it keeps only lookups. */
+  catalogue: ServingCatalogue
+  versionReference?: ReferenceSources['versionReference']
   documents: ReferenceDocument[]
   byId: ReadonlyMap<string, ReferenceDocument>
   revision: string
@@ -103,6 +115,29 @@ const isCurrent = (cached: CachedCorpus, sources: ReferenceSources, loaded: Load
 
 export const referenceCorpusFor = (sources: ReferenceSources) => completeSteps(referenceCorpusSteps(sources))
 
+/** `canonical` with every record in full, as its sources give it or, when it holds no lookups, itself. */
+function completeCatalogue(sources: ReferenceSources, canonical: ServingCatalogue): CanonicalCatalogue {
+  const full = sources.fullCatalogue?.()
+  if (full) return full
+  const datasheets = canonical.datasheets.filter(isFull)
+  const detachments = canonical.detachments.filter(isFull)
+  if (datasheets.length < canonical.datasheets.length || detachments.length < canonical.detachments.length)
+    throw new Error('A reference that holds lookups needs its full catalogue to build a corpus')
+  return { ...canonical, datasheets, detachments }
+}
+
+/**
+ * The full datasheets and Detachments a reader of `catalogueId` can pick, in the corpus's order: every record it holds in
+ * full and, where `catalogueId` reads a rules version it keeps only lookups of, that version's own records in their place.
+ * Records of other such versions are left out, which no reader of `catalogueId` picks.
+ */
+export function versionRecords(corpus: Pick<ReferenceCorpus, 'catalogue' | 'versionReference'>, catalogueId: string) {
+  const editionId = catalogueEditionId(catalogueId)
+  const isVersion = (id: string) => editionId !== null && catalogueEditionId(id) === editionId
+  const held = corpus.catalogue.datasheets.some((sheet) => !isFull(sheet) && isVersion(sheet.catalogueId))
+  return withVersionRecords(corpus.catalogue, held && editionId ? (corpus.versionReference?.(editionId) ?? null) : null, isVersion)
+}
+
 const building = new WeakMap<CanonicalCatalogue, Promise<ReferenceCorpus | null>>()
 
 /** Builds a corpus between other requests, sharing one build among concurrent reads of it. */
@@ -117,8 +152,10 @@ export async function referenceCorpusCooperatively(sources: ReferenceSources): P
   const held = { ...sources, canonicalCatalogue: () => canonical, catalogue: () => loaded, rules: () => rules }
   return remember(building, canonical, async () => {
     try {
-      if (held.textLocations && 'scanFilesNamedIn' in held.textLocations) await held.textLocations.scanFilesNamedIn([canonical, rules])
-      return await completeStepsCooperatively(referenceCorpusSteps(held))
+      const full = completeCatalogue(sources, canonical)
+      const built = { ...held, fullCatalogue: () => full }
+      if (held.textLocations && 'scanFilesNamedIn' in held.textLocations) await held.textLocations.scanFilesNamedIn([full, rules])
+      return await completeStepsCooperatively(referenceCorpusSteps(built))
     } finally {
       building.delete(canonical)
     }
@@ -139,10 +176,12 @@ function* referenceCorpusSteps(sources: ReferenceSources): Steps<ReferenceCorpus
     factionPaths.set(faction.id, path)
     factionPaths.set(faction.slug, path)
   }
-  const catalogue =
-    canonical.detachments.length || !loaded || !rules
-      ? canonical
-      : { ...canonical, detachments: compileCanonicalDetachments(loaded, canonical.revisions, rules) }
+  const compiled =
+    canonical.detachments.length || !loaded || !rules ? null : compileCanonicalDetachments(loaded, canonical.revisions, rules)
+  const full = completeCatalogue(sources, canonical)
+  // Documents and the revision read every record in full; the corpus keeps the reference it was given.
+  const catalogue = compiled ? { ...full, detachments: compiled } : full
+  const kept = compiled ? { ...canonical, detachments: compiled } : canonical
   const unsorted: ReferenceDocument[] = []
   for (const sheet of catalogue.datasheets) {
     unsorted.push(datasheetDocument(files, sheet, factionPaths))
@@ -178,7 +217,8 @@ function* referenceCorpusSteps(sources: ReferenceSources): Steps<ReferenceCorpus
         if (found && !ids.has(`rule:${document.slug}:${former}`)) ids.set(`rule:${document.slug}:${former}`, found)
       }
   const corpus = {
-    catalogue,
+    catalogue: kept,
+    versionReference: sources.versionReference,
     documents,
     byId: ids as ReadonlyMap<string, ReferenceDocument>,
     revision,
