@@ -412,6 +412,42 @@ test('a tank is armed but not crowned', async ({ page }) => {
   await expectNoHorizontalOverflow(loadout)
 })
 
+test('the Overlord takes a Resurrection Orb separately from its weapon', async ({ page }) => {
+  await page.setViewportSize({ width: 1600, height: 900 })
+  await openBuilder(page)
+  await waitForRosterSave(page, () => add(page, 'Overlord'))
+  const rosterUrl = page.url()
+
+  const overlordCard = page.locator('[data-unit="Overlord"]')
+  const overlord = overlordCard.getByRole('button', { name: /^Overlord/ })
+  const loadout = page.locator('aside[aria-label="Loadout"]')
+  const orbToggle = loadout.getByRole('button', { name: 'Resurrection Orb', exact: true })
+  const take = (name: string) => waitForRosterSave(page, () => loadout.getByRole('button', { name, exact: true }).click())
+
+  await overlord.click()
+  await expect(loadout.getByText('Resurrection Orb', { exact: true })).toBeVisible()
+  await expect(orbToggle).toHaveCount(0)
+  await expect(loadout.getByText('Resurrection Orb and Staff of light', { exact: true })).toHaveCount(0)
+  await take('Staff of light')
+  await expect(overlordCard).toContainText('Staff of light')
+  await expect(orbToggle).toHaveAttribute('aria-pressed', 'false')
+  await take('Resurrection Orb')
+  await expect(orbToggle).toHaveAttribute('aria-pressed', 'true')
+  await take('Voidscythe')
+
+  await page.goto(rosterUrl)
+  await overlord.click()
+  await expect(overlordCard).toContainText('Voidscythe')
+  await expect(orbToggle).toHaveAttribute('aria-pressed', 'true')
+  await take('Resurrection Orb')
+  await expect(overlordCard).toContainText('Voidscythe')
+  await expect(orbToggle).toHaveAttribute('aria-pressed', 'false')
+  await take('Resurrection Orb')
+  await take('Overlord’s blade and Tachyon arrow')
+  await expect(overlordCard).toContainText('Tachyon arrow')
+  await expect(orbToggle).toHaveCount(0)
+})
+
 test('the first character added is the warlord, which its unit editor can hand on', async ({ page }) => {
   await page.setViewportSize({ width: 1600, height: 900 })
   await openBuilder(page)
