@@ -1,5 +1,11 @@
 # praetorium
 
+## 0.300.1 (2026-12-06)
+
+### Patch Changes
+
+- 904ba4c: [reference] A transport's datasheet, on its reference page and in the army builder, states how many models it carries once, such as the Corvus Blackstar's.
+
 ## 0.300.0 (2026-12-06)
 
 ### Minor Changes
