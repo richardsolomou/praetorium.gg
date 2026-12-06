@@ -1,4 +1,4 @@
-import type { ReminderMoment, ReminderTiming } from './reminders'
+import { reminderDue, type ReminderMoment, type ReminderTiming } from './reminders'
 import type { Phase } from './battlePhases'
 
 /**
@@ -21,16 +21,8 @@ export type FrozenCpGain = { ability: string; timing: ReminderTiming; condition?
 /** A moment the fold reaches: which kind, in which battle round, the phase for a phase moment, and whose turn it is. */
 export type CpBoundary = { moment: ReminderMoment; round: number; phase: Phase | null; side: number | null }
 
-/**
- * Whether a gain held on `side` comes at this moment: the same kind of moment, its phase for a phase moment, the turn it
- * names for a phase or turn moment (a battle round's is for both players), and only the first battle round's where it
- * says so.
- */
+/** Whether a gain held on `side` comes at this moment, read as an alert's timing is (`reminderDue`), in its battle round. */
 export function cpGainAt(timing: ReminderTiming, boundary: CpBoundary, side: number): boolean {
-  if (timing.moment !== boundary.moment) return false
-  if (timing.firstRoundOnly && boundary.round !== 1) return false
-  if (timing.phase !== null && timing.phase !== 'any' && timing.phase !== boundary.phase) return false
-  if (timing.moment === 'round-start' || timing.moment === 'round-end') return true
-  const own = boundary.side === side
-  return timing.turn === 'either' || (timing.turn === 'your-turn' ? own : !own)
+  const turn = boundary.side === null ? 'either' : boundary.side === side ? 'your-turn' : 'opponent-turn'
+  return reminderDue(timing, { moment: boundary.moment, phase: boundary.phase, turn } as ReminderTiming, boundary.round)
 }

@@ -85,19 +85,20 @@ describe('CP an ability gains on its own', () => {
 
   it('adds nothing once a discarded secondary has gained the round’s extra CP', () => {
     const atTurnEnd: FrozenCpGain = { ability: 'Diviner of Futures', timing: { moment: 'turn-end', phase: null, turn: 'your-turn' } }
-    const state = reduceBattle(
-      PLAYERS,
-      duel(
-        [{ cpGains: [atTurnEnd] }],
-        [{}],
-        ...turns(5, ALICE),
-        [ALICE, { kind: 'resolve-tactical-hand', keys: [], gainCp: true }],
-        [ALICE, { kind: 'advance' }],
-      ),
-    )
+    const tactical: Command = {
+      kind: 'set-prep',
+      stratagems: [],
+      primary: null,
+      secondaryMode: 'tactical',
+      secondaries: [{ key: 'a', name: 'Behind Enemy Lines' }],
+      secondaryDeck: [{ key: 'a', name: 'Behind Enemy Lines' }],
+    }
+    const discard: Command = { kind: 'resolve-tactical-hand', keys: ['a'], gainCp: true }
+    const atEnd: [string, Command][] = [[ALICE, tactical], ...turns(5, ALICE)]
+    const state = reduceBattle(PLAYERS, duel([{ cpGains: [atTurnEnd] }], [{}], ...atEnd, [ALICE, discard], [ALICE, { kind: 'advance' }]))
 
-    expect(gains(state)).toEqual([])
-    expect(state.players.find((player) => player.id === ALICE)?.bonusCpByRound[0]).toBe(1)
+    expect(validate(reduceBattle(PLAYERS, duel([{ cpGains: [atTurnEnd] }], [{}], ...atEnd)), ALICE, discard)).toBeNull()
+    expect([gains(state), state.players.find((player) => player.id === ALICE)?.bonusCpByRound[0]]).toEqual([[], 1])
   })
 
   it('refuses a later +1 CP in the round it gained', () => {
