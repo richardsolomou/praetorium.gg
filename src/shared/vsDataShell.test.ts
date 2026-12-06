@@ -236,7 +236,7 @@ describe('a shell for an entry the options map leaves partly unmatched', () => {
           name: 'Overseer',
           type: 'unit',
           selectionEntries: [
-            model('overseer', 1, 1, [
+            model('overseer-model', 1, 1, [
               weapons('overseer-weapons', ['claws', 'staff']),
               {
                 id: 'overseer-upgrades',
@@ -313,7 +313,7 @@ describe('a shell for an entry the options map leaves partly unmatched', () => {
     expect(shellOf('jetbike-riders', 'rider/rider-wargear|grav-talon')).toBeUndefined())
 
   it("gives none where a matched upgrade brings an ability the tree's own selection lacks", () =>
-    expect(shellOf('overseer', 'overseer/overseer-upgrades|united')).toBeUndefined())
+    expect(shellOf('overseer', 'overseer-model/overseer-upgrades|united')).toBeUndefined())
 
   describe('a VS pick of the overseer', () => {
     const record = (name: string, data: Record<string, unknown>) => ({ name, data: { formatVersion: 2, ...data } })
@@ -340,8 +340,8 @@ describe('a shell for an entry the options map leaves partly unmatched', () => {
       null,
       () => 'Overseer',
     )
-    const united = { 'overseer/overseer-upgrades|united': { options: { 'host.unit.upgrades': { 'host.united': 1 } } } }
-    const staff = { 'overseer/overseer-weapons|staff': { options: { 'host.unit.weapons': { 'host.staff': 1 } } } }
+    const united = { 'overseer-model/overseer-upgrades|united': { options: { 'host.unit.upgrades': { 'host.united': 1 } } } }
+    const staff = { 'overseer-model/overseer-weapons|staff': { options: { 'host.unit.weapons': { 'host.staff': 1 } } } }
     const vs = { models: { 'host.unit.overseer': 1 }, options: { 'host.unit.weapons': { 'host.staff': 1 } } }
     const takenBy = (
       entry: { unmatched: string[]; choices: Record<string, { options: Record<string, Record<string, number>> }> },
@@ -364,7 +364,7 @@ describe('a shell for an entry the options map leaves partly unmatched', () => {
       expect(takenBy({ unmatched: ['elsewhere|other'], choices: { ...staff, ...united } }, 'priced')).toContain('staff'))
 
     it('shows none of the default its unmapped weapon gives up where no choice of that slot is left to empty it', () =>
-      expect(takenBy({ unmatched: ['overseer/overseer-weapons|staff'], choices: united }, 'loadout')).not.toContain('claws'))
+      expect(takenBy({ unmatched: ['overseer-model/overseer-weapons|staff'], choices: united }, 'loadout')).not.toContain('claws'))
   })
 
   it('gives none where a matched choice hides an ability by a modifier', () => expect(shellOf('dread', smoke)).toBeUndefined())

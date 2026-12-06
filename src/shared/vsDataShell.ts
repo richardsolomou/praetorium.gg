@@ -1,7 +1,7 @@
 import type { z } from 'zod'
 import type { legacyOptionsSchema } from '../core/legacyIds'
 import { buildUnit, type VsPick } from '../core/roster'
-import { nameOf, resolve } from '../core/catalogue'
+import { nameOf as definitionName, resolve } from '../core/catalogue'
 import type { Selection } from '../core/evaluate'
 import { defaultSelection } from '../core/expand'
 import { unitChoices } from '../core/unitChoices'
@@ -152,6 +152,9 @@ export function vsShellIn(loaded: LoadedCatalogue, entryId: string) {
   const decided = remember(kept, vsRoster, () => new Map<string, VsShell[string] | undefined>())
   return remember(decided, entryId, () => vsShellKept(shell, entryId, loaded))
 }
+
+/** Whether the loaded definitions leave a datasheet entry partly unmatched, so its shell keeps only what `vsShellKept` keeps. */
+export const vsPartlyUnmatched = (loaded: LoadedCatalogue, entryId: string) => Boolean(rosterOf(loaded)?.partialShell?.[entryId])
 
 /** Reads every partly unmatched entry's shell a step at a time, so no later read has to decide one. */
 export function* vsShellDecisions(loaded: LoadedCatalogue): Steps<void> {
@@ -308,7 +311,9 @@ export function vsCarriedOnly(
   const keep = (taken: Selection): Selection => {
     const definition = index.definitions.get(taken.id)
     const key =
-      definition && resolve(definition, index).type === 'upgrade' ? vsSpelling(nameOf(definition, index.definitions), known) : undefined
+      definition && resolve(definition, index).type === 'upgrade'
+        ? vsSpelling(definitionName(definition, index.definitions), known)
+        : undefined
     if (key && known.has(key) && (carried.get(key) ?? 0) <= 0) return { ...taken, count: 0 }
     return taken.selections ? { ...taken, selections: taken.selections.map(keep) } : taken
   }
