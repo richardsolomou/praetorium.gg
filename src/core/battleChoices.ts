@@ -10,6 +10,7 @@ import {
   shownRuleChoices,
   woundsRemainingRange,
 } from './combatRules'
+import type { CombatOptions } from './combat'
 import type { Datasheet, DatasheetCharacteristicKind } from './datasheet'
 import { datasheetCharacteristicKind, datasheetProfileKind } from './datasheetStructure'
 
@@ -21,9 +22,10 @@ export type BattleChoice = {
   rule: CombatRule
   /**
    * `summary` is the option's own summary Markdown, where VS Data writes one; `condition`, a switch's condition where its
-   * reading names it whole.
+   * reading names it whole; `name`, what an option VS Data names only by its place, as Option 1, does, which the player
+   * reads in place of its label, the pick's saved name.
    */
-  options: { label: string; effects: ActiveCombatRule['effects']; summary?: string; condition?: string }[]
+  options: { label: string; effects: ActiveCombatRule['effects']; summary?: string; condition?: string; name?: string }[]
   /** One pick for the whole army, as a Doctrina Imperative; otherwise each unit has its own, as an Order. */
   armyWide: boolean
   /** The keyword a unit gains when the player selects it, as Halo Override; only selected units have the army's pick. */
@@ -83,7 +85,7 @@ export function battleChoices(rules: readonly CombatRule[], allowances: readonly
       if (!options.has(label) || choice.label === choice.option)
         options.set(label, { label, effects: unshoutedKeywords(choice.effects), ...(summary ? { summary } : {}) })
     }
-    const chosen = [...options.values()]
+    const chosen = namedByEffects([...options.values()])
     if (chosen.length < 2) {
       const single = conditionalSwitch(rule, shown.get(rule)!)
       return single ? [single] : []
@@ -116,6 +118,59 @@ export function battleChoices(rules: readonly CombatRule[], allowances: readonly
 
 /** Each part of an option combining others, as "SUSTAINED HITS 1 and LETHAL HITS", unshouted as that part is alone. */
 const optionLabel = (option: string) => option.split(' and ').map(unshouted).join(' and ')
+
+/**
+ * Options VS Data names only by their place, as "Option 1", where the printed rule names none, each with what it does,
+ * as "+1 to Hit" or "Lethal Hits", where every one reads so and no two alike; the option's card holds the rest.
+ */
+function namedByEffects(options: BattleChoice['options']): BattleChoice['options'] {
+  if (!options.every(({ label }) => /^Option \d+$/.test(label))) return options
+  const names = options.map(({ effects }) => {
+    const parts = effects.map(effectName)
+    return parts.every(Boolean) ? uniqueBy(parts, (part) => part).join(', ') : undefined
+  })
+  if (names.some((name) => !name) || new Set(names).size < names.length) return options
+  return options.map((option, at) => ({ ...option, name: names[at]! }))
+}
+
+const signed = (value: number) => `${value < 0 ? '−' : '+'}${Math.abs(value)}`
+const CHARACTERISTIC_NAMES: Partial<Record<DatasheetCharacteristicKind, string>> = {
+  attacks: 'A',
+  strength: 'S',
+  'armour-penetration': 'AP',
+  damage: 'D',
+}
+
+const rerolled = (reroll: CombatOptions['hitReroll'] | undefined, roll: string) =>
+  reroll === 'ones' ? `Re-roll ${roll} 1s` : reroll && reroll !== 'none' ? `Re-roll ${roll}s` : undefined
+
+/** What one effect changes, in a chip's few words, or nothing for one those can't hold. */
+function effectName({ role, keyword, characteristic, options, invulnerable, toughness, ...effect }: Effect): string | undefined {
+  // Which phases, weapons and models it reaches is the card's to say.
+  const reached = new Set(['phases', 'weapon', 'requiresWeaponKeyword', 'bearerOnly'])
+  const { hitModifier, woundModifier, hitReroll, woundReroll, ...otherOptions } = options ?? {}
+  const against = role === 'defender'
+  const rerolls = [rerolled(hitReroll, 'Hit'), rerolled(woundReroll, 'Wound')]
+  const stat = characteristic && CHARACTERISTIC_NAMES[characteristic.kind]
+  const added = characteristic && Object.keys(characteristic).length === 2 ? characteristic.add : undefined
+  if (
+    Object.keys(effect).some((key) => !reached.has(key)) ||
+    Object.keys(otherOptions).length ||
+    (characteristic && !(stat && typeof added === 'number')) ||
+    (against && rerolls.some(Boolean))
+  )
+    return undefined
+  const parts = [
+    keyword,
+    stat && typeof added === 'number' ? `${signed(added)} ${stat}` : undefined,
+    hitModifier ? `${signed(hitModifier)} to ${against ? 'be Hit' : 'Hit'}` : undefined,
+    woundModifier ? `${signed(woundModifier)} to ${against ? 'be Wounded' : 'Wound'}` : undefined,
+    ...rerolls,
+    invulnerable ? `${invulnerable}+ invulnerable save` : undefined,
+    toughness ? `${signed(toughness)} T` : undefined,
+  ].filter((part): part is string => Boolean(part))
+  return parts.length ? parts.join(', ') : undefined
+}
 
 const unshoutedKeywords = (effects: readonly Effect[]) =>
   effects.map((effect) => (effect.keyword ? { ...effect, keyword: unshouted(effect.keyword) } : effect))
@@ -165,6 +220,33 @@ function conditionalSwitch(rule: CombatRule, shown: readonly CombatRuleChoice[])
     limit: 1,
     ...(choice.selected ? { selected: choice.selected } : {}),
   }
+}
+
+/** A word as a rule's name says it, singular or plural, as "Doctrine" is in Combat Doctrines. */
+const nameWord = (word: string) => word.toLowerCase().replace(/s$/, '')
+
+/**
+ * What each option's chip reads: what it does where its label only numbers it, and otherwise its label less the closing
+ * words every option shares where the rule's name already says them, as each Doctrina Imperative's "Imperative" or each
+ * At All Costs option's "At All Costs"; shared words the name doesn't say, as "re-roll", are the option's to keep.
+ */
+export function battleChipLabels(rule: string, options: BattleChoice['options']) {
+  const named = new Set(rule.split(' ').map(nameWord))
+  const words = options.map(({ label }) => label.split(' '))
+  let shared = 0
+  while (
+    options.length > 1 &&
+    words.every((each) => each.length > shared + 1 && each.at(-1 - shared) === words[0]!.at(-1 - shared)) &&
+    named.has(nameWord(words[0]!.at(-1 - shared)!))
+  )
+    shared++
+  return new Map(options.map(({ label, name }, at) => [label, name ?? words[at]!.slice(0, words[at]!.length - shared).join(' ')]))
+}
+
+/** The attacks a named option holds for, where its chip leaves out that they are only melee or only ranged ones. */
+export function battleOptionAttacks(effects: readonly Effect[]) {
+  const phases = new Set(effects.flatMap((effect) => effect.phases))
+  return phases.size === 1 ? `${phases.has('melee') ? 'Melee' : 'Ranged'} attacks only` : undefined
 }
 
 /** The options a saved pick names: one under an earlier spelling is that option, and any pick for a switch is the switch. */
