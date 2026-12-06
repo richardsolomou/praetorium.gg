@@ -56,13 +56,21 @@ export function CombatBuffControls({ side, combatant, opponent }: { side: string
     holder?.sheet ? datasheetUnit(combatant.picks.positioned[holder.index]?.catalogueId ?? combatant.catalogueId, holder.sheet.id) : null
   const rules = combatant.allRules
     .filter((rule) => combatRuleAppliesTo(rule, role, opposingKeywords))
-    .map((rule) => ({
-      rule,
-      picks: combatRuleOptionPicks(rule),
-      choices: combatRuleChoices(rule)
-        .map((choice, index) => ({ ...choice, value: index + 1 }))
-        .filter((choice) => choice.effects.some((effect) => combatEffectAppliesTo(effect, role, opposingKeywords))),
-    }))
+    .map((rule) => {
+      const picks = combatRuleOptionPicks(rule)
+      // An option switched on stays shown though it changes nothing against this target, so it can still be switched off.
+      const picked = picks?.[(combatant.ruleSelections[rule.id] ?? combatRuleDefault(rule)) - 1] ?? []
+      const switchedOn = (value: number) => picks?.[value - 1]?.length === 1 && picked.includes(picks[value - 1]![0]!)
+      return {
+        rule,
+        picks,
+        choices: combatRuleChoices(rule)
+          .map((choice, index) => ({ ...choice, value: index + 1 }))
+          .filter(
+            (choice) => choice.effects.some((effect) => combatEffectAppliesTo(effect, role, opposingKeywords)) || switchedOn(choice.value),
+          ),
+      }
+    })
   // Rules that only change a profile need no switch, so they sit apart from the ones a player turns on.
   const ruleGroups = [
     ['Abilities', rules.filter(({ rule, choices }) => choices.length && !['detachment', 'stratagem'].includes(rule.scope))],
@@ -195,7 +203,6 @@ export function CombatBuffControls({ side, combatant, opponent }: { side: string
 
 /**
  * The choice of a rule whose player applies several options together once one option is switched on or off, 0 for none.
- * An option this matchup hides, as one that changes nothing against the target, stays as it was.
  */
 function pickedChoice(picks: readonly (readonly number[])[], picked: readonly number[], option: number, on: boolean) {
   const kept = picked.filter((other) => other !== option)
