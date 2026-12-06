@@ -39,8 +39,9 @@ export function useExportText() {
   // The shell sets the bridge before hydration, so reading it during render would make the app's
   // first render ("Copy") differ from the server's ("Export") and break hydration.
   const native = useClientValue(inNativeApp, false)
+  // A tap replayed after hydration runs the hydration render's handler, so the action reads the bridge itself.
   const exportText = async (text: string, { name, type, operation }: { name: string; type: string; operation: string }) => {
-    if (native) await copy(text, { failure: 'Copy failed. Try again.', operation })
+    if (inNativeApp()) await copy(text, { failure: 'Copy failed. Try again.', operation })
     else downloadFile(name, text, type)
   }
   return { exportText, native, copied, problem }
