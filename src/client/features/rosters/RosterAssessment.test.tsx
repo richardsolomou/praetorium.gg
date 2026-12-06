@@ -7,6 +7,7 @@ import { webcrypto } from 'node:crypto'
 import { posthog } from 'posthog-js'
 import type { RosterReview } from '../../../contracts/rosterAssessment'
 import { RosterGradesDialog } from './RosterGradesDialog'
+import { RosterAssessment } from './RosterAssessment'
 
 const { generate, read, queued } = vi.hoisted(() => ({ generate: vi.fn(), read: vi.fn(), queued: vi.fn() }))
 vi.mock('@tanstack/react-router', () => ({ Link: () => null }))
@@ -111,5 +112,40 @@ it('waits for the saved roster and says while the AI grades it before showing gr
     capture.mockRestore()
     vi.useRealTimers()
     vi.unstubAllGlobals()
+  }
+})
+
+it.each(['outdated', 'failed'] as const)('reports an assessment that finishes %s without list or error details', async (outcome) => {
+  vi.useFakeTimers()
+  const root = createRoot(document.createElement('div'))
+  const client = new QueryClient()
+  const capture = vi.spyOn(posthog, 'capture').mockReturnValue(undefined)
+  const idle = { review: null, current: false, waitingForSave: false, quotaSpent: false }
+  read.mockResolvedValue(idle)
+  generate.mockReset()
+  if (outcome === 'outdated') generate.mockResolvedValueOnce({ ...idle, waitingForSave: true })
+  else generate.mockRejectedValueOnce(new Error('Private assessment failure'))
+  try {
+    await act(async () => {
+      root.render(
+        <QueryClientProvider client={client}>
+          <RosterAssessment source={{ source: 'winning-list', id: 'private-roster' }} ready>
+            {() => null}
+          </RosterAssessment>
+        </QueryClientProvider>,
+      )
+    })
+    await act(async () => {
+      await vi.waitFor(() =>
+        expect(capture.mock.calls.filter(([event]) => event === 'roster_assessment_finished')).toEqual([
+          ['roster_assessment_finished', { source: 'winning-list', outcome }],
+        ]),
+      )
+    })
+  } finally {
+    await act(async () => root.unmount())
+    client.clear()
+    capture.mockRestore()
+    vi.useRealTimers()
   }
 })

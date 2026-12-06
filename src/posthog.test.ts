@@ -66,12 +66,17 @@ const event = (properties: Record<string, unknown> = {}) => ({ uuid: 'event', ev
 it.each([
   ['/leaderboard', 'leaderboard'],
   ['/users/synthetic-player', 'player-profile'],
+  ['/factions', 'faction-index'],
   ['/factions/book/rules/current/datasheets/synthetic-unit', 'datasheet'],
   ['/factions/book/reference/detachments/synthetic-detachment', 'detachment'],
   ['/rules/book/synthetic-section', 'rules-section'],
+  ['/rules/book', 'rules-document'],
+  ['/missions/pack', 'mission-pack'],
   ['/missions/pack/secondaries/synthetic-card', 'secondary-mission'],
   ['/missions/pack/matchups/synthetic-a/synthetic-b', 'mission-matchup'],
   ['/docs/synthetic-guide', 'guide'],
+  ['/force-dispositions/synthetic-disposition', 'force-disposition'],
+  ['/data-updates/synthetic-update', 'data-update'],
 ])('identifies the read-only feature at %s with a bounded page kind', (pathname, pageKind) => {
   vi.stubGlobal('window', { location: { pathname: '/' } })
   expect(browserEventContext(event({ $pathname: pathname }))?.properties.page_kind).toBe(pageKind)
