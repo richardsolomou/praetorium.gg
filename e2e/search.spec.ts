@@ -10,13 +10,21 @@ test('global search retains page shortcuts before a query is entered', async ({ 
   await expect(page.getByRole('option', { name: /^Home / })).toBeVisible()
   await page.getByRole('combobox').press('Enter')
   await expect(page).toHaveURL('/')
+})
 
-  // Navigating some other way while search is open, as an onboarding link or the back button does, closes it.
-  await retryUntilVisible(page.getByRole('combobox'), () =>
-    page.getByRole('button', { name: 'Search Praetorium', exact: true }).filter({ visible: true }).click(),
-  )
+test('global search closes when the page changes without a pick', async ({ page }) => {
+  const openSearch = () =>
+    retryUntilVisible(page.getByRole('combobox'), () =>
+      page.getByRole('button', { name: 'Search Praetorium', exact: true }).filter({ visible: true }).click(),
+    )
+  await page.goto('/factions')
+  await openSearch()
+  await page.getByRole('option', { name: /^Missions / }).click()
+  await expect(page).toHaveURL('/missions')
+  // The back button stands in for any link outside the dialog, such as an onboarding step's.
+  await openSearch()
   await page.goBack()
-  await expect(page).toHaveURL('/search')
+  await expect(page).toHaveURL('/factions')
   await expect(page.getByRole('combobox')).toBeHidden()
 })
 

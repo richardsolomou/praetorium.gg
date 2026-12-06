@@ -57,11 +57,14 @@ export function GlobalSearchProvider({ children }: { children: ReactNode }) {
   const inputRef = useRef<HTMLInputElement>(null)
   // Ahead of `open` until the next render, so picking a result, which closes search and then navigates, reports one close.
   const isOpen = useRef(false)
+  // The path search opened on, which may still be loading, so leaving it closes search even before it resolves.
+  const openedOn = useRef('')
   const changeOpen = useCallback(
     (next: boolean, selected = false) => {
       if (next === isOpen.current) return
       isOpen.current = next
       if (next) {
+        openedOn.current = router.latestLocation.pathname
         reportedQuery.current = null
         searchStarted.current = false
         posthog.capture('global_search_opened')
@@ -79,7 +82,7 @@ export function GlobalSearchProvider({ children }: { children: ReactNode }) {
       }
       setOpen(next)
     },
-    [isError, isFetching, resultCount, settled, trimmed],
+    [isError, isFetching, resultCount, router, settled, trimmed],
   )
   const openSearch = useCallback(() => changeOpen(true), [changeOpen])
   const context = useMemo(() => ({ open: openSearch, shortcutModifier }), [openSearch, shortcutModifier])
@@ -106,8 +109,8 @@ export function GlobalSearchProvider({ children }: { children: ReactNode }) {
   const closeOnNavigation = useEffectEvent(() => changeOpen(false))
   useEffect(
     () =>
-      router.subscribe('onBeforeNavigate', ({ pathChanged }) => {
-        if (pathChanged) closeOnNavigation()
+      router.subscribe('onBeforeNavigate', ({ toLocation }) => {
+        if (toLocation.pathname !== openedOn.current) closeOnNavigation()
       }),
     [router],
   )
