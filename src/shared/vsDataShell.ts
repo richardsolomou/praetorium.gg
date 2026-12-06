@@ -139,21 +139,21 @@ export const vsSwornIn = (vsRoster: VsRosterWithShell | undefined, entryId: stri
 const rosterOf = (loaded: LoadedCatalogue): VsRosterWithShell | undefined => loaded.vsRoster
 
 /** Each loaded catalogue's decisions, keyed on its roster definitions, which a copy of the catalogue keeps. */
-const kept = new WeakMap<VsRosterWithShell, Map<string, VsShell[string] | undefined>>()
+const kept = new WeakMap<VsRosterWithShell, Map<string, boolean>>()
 
 /**
- * The shell of a datasheet entry, where the loaded definitions carry one. A partly unmatched entry's keeps only the
- * choices `vsShellKept` keeps in this loaded catalogue, decided on its first read and remembered.
+ * The shell of a datasheet entry, where the loaded definitions carry one. A partly unmatched entry's holds only where
+ * `vsShellRejection` keeps it in this loaded catalogue, decided on its first read and remembered.
  */
 export function vsShellIn(loaded: LoadedCatalogue, entryId: string) {
   const vsRoster = rosterOf(loaded)
   const shell = vsRoster?.shell?.[entryId]
   if (!shell || !vsRoster?.partialShell?.[entryId]) return shell
-  const decided = remember(kept, vsRoster, () => new Map<string, VsShell[string] | undefined>())
-  return remember(decided, entryId, () => vsShellKept(shell, entryId, loaded))
+  const decided = remember(kept, vsRoster, () => new Map<string, boolean>())
+  return remember(decided, entryId, () => !vsShellRejection(shell, entryId, loaded)) ? shell : undefined
 }
 
-/** Whether the loaded definitions leave a datasheet entry partly unmatched, so its shell keeps only what `vsShellKept` keeps. */
+/** Whether the loaded definitions leave a datasheet entry partly unmatched, so `vsShellIn` decides its shell before keeping it. */
 export const vsPartlyUnmatched = (loaded: LoadedCatalogue, entryId: string) => Boolean(rosterOf(loaded)?.partialShell?.[entryId])
 
 /** Reads every partly unmatched entry's shell a step at a time, so no later read has to decide one. */
@@ -164,34 +164,27 @@ export function* vsShellDecisions(loaded: LoadedCatalogue): Steps<void> {
   }
 }
 
-/** A loaded catalogue's roster definitions with every partly unmatched entry decided, keeping only the choices it keeps. */
+/** A loaded catalogue's roster definitions with every partly unmatched entry decided, keeping only the shells it keeps. */
 export function vsDecidedRoster(loaded: LoadedCatalogue): VsRosterWithShell | undefined {
   const vsRoster = rosterOf(loaded)
   if (!vsRoster?.partialShell) return vsRoster
   const { partialShell: _partial, shell = {}, ...rest } = vsRoster
   return {
     ...rest,
-    shell: Object.fromEntries(
-      Object.keys(shell).flatMap((entryId) => {
-        const decided = vsShellIn(loaded, entryId)
-        return decided ? [[entryId, decided]] : []
-      }),
-    ),
+    shell: Object.fromEntries(Object.keys(shell).flatMap((entryId) => (vsShellIn(loaded, entryId) ? [[entryId, shell[entryId]!]] : []))),
   }
 }
 
 /**
- * A partly unmatched entry's shell less each choice whose placement would change the models or abilities its tree
- * fields while the unmatched choices stay as the tree has them: one that arms a model the tree doesn't field, or that
- * picks a model, among the choices the tree's own selection offers; or, at any of its sizes, one that changes the
- * abilities its datasheet shows. Undefined where the entry has no tree, or no choice is left.
+ * Why placing a partly unmatched entry's shell would change the models or abilities its tree fields, while the unmatched
+ * choices stay as the tree has them: a choice that arms a model the tree doesn't field, or that picks a model, among the
+ * choices the tree's own selection offers; or, at any of its sizes, one that changes the abilities its datasheet shows.
+ * Undefined where every choice keeps the tree's models and abilities.
  */
-export function vsShellKept(shell: VsShell[string], entryId: string, loaded: LoadedCatalogue): VsShell[string] | undefined {
+export function vsShellRejection(shell: VsShell[string], entryId: string, loaded: LoadedCatalogue) {
   const { index } = loaded
   const selection = defaultSelection(entryId, index)
-  const catalogueId = [...index.datasheets].find(([, entries]) => entries.has(entryId))?.[0]
-  const unit = buildUnit(entryId, index)
-  if (!selection || !catalogueId || !unit) return undefined
+  if (!selection) return 'no tree'
   const fielded = new Set<string>()
   const field = (taken: Selection) => {
     if ((taken.count ?? 1) <= 0) return
@@ -204,28 +197,34 @@ export function vsShellKept(shell: VsShell[string], entryId: string, loaded: Loa
     const definition = index.definitions.get(id)
     return !!definition && resolve(definition, index).type === 'model' && !fielded.has(id)
   }
+  for (const byChoice of Object.values(shell))
+    for (const held of Object.values(byChoice))
+      for (const [key] of held) {
+        if (key.split('/').some(isUnfieldedModel)) return 'arms an unfielded model'
+        if (choices.get(key)?.options.some((option) => option.profile !== undefined)) return 'picks a model'
+      }
   // A choice whose catalogue option carries an ability the VS pick may not, or drops one it keeps, shows the wrong sheet.
   // The datasheet reader gives the abilities as a player sees them, after the modifiers the selection sets off.
+  const catalogueId = [...index.datasheets].find(([, entries]) => entries.has(entryId))?.[0]
+  const unit = buildUnit(entryId, index)
+  if (!catalogueId || !unit) return 'no tree'
   const abilitiesOf = (tree: Selection) =>
     (datasheetAbilitiesIn(loaded, catalogueId, entryId, { selections: [tree], unitSelectionIndex: 0 })?.abilities ?? [])
       .map((ability) => ability.name)
       .sort()
       .join('\n')
   const sizes = unit.size.options ?? Array.from({ length: unit.size.max - unit.size.min + 1 }, (_, at) => unit.size.min + at)
-  const plain = sizes.flatMap((size) => {
+  for (const size of sizes) {
     const tree = buildUnit(entryId, index, size)
-    return tree ? [{ size, abilities: abilitiesOf(tree.selection) }] : []
-  })
-  const keeps = (option: string, choice: string, held: [string, string][]) =>
-    held.every(([key]) => !key.split('/').some(isUnfieldedModel) && !choices.get(key)?.options.some((o) => o.profile !== undefined)) &&
-    plain.every(({ size, abilities }) => {
-      const placed = buildUnit(entryId, index, size, {}, { spreads: vsShellSpreads(shell, { [option]: { [choice]: 1 } }) ?? {} })
-      return placed && abilitiesOf(placed.selection) === abilities
-    })
-  const left: VsShell[string] = {}
-  for (const [option, byChoice] of Object.entries(shell))
-    for (const [choice, held] of Object.entries(byChoice)) if (keeps(option, choice, held)) (left[option] ??= {})[choice] = held
-  return Object.keys(left).length ? left : undefined
+    if (!tree) continue
+    const plain = abilitiesOf(tree.selection)
+    for (const [option, byChoice] of Object.entries(shell))
+      for (const choice of Object.keys(byChoice)) {
+        const placed = buildUnit(entryId, index, size, {}, { spreads: vsShellSpreads(shell, { [option]: { [choice]: 1 } }) ?? {} })
+        if (!placed || abilitiesOf(placed.selection) !== plain) return 'changes its abilities'
+      }
+  }
+  return undefined
 }
 
 /**
