@@ -301,6 +301,7 @@ export function referenceOpenApi(request: Request) {
         DatasheetRelationship: objectSchema(
           {
             kind: { type: 'string', enum: ['leader', 'support'] },
+            nonMatchedPlay: nullable({ type: 'string', enum: ['legends', 'crucible'] }),
             name: { type: 'string' },
             entryId: nullable({ type: 'string' }),
             route: nullable(objectSchema({ catalogueId: { type: 'string' }, slug: { type: 'string' } }, ['catalogueId', 'slug'])),

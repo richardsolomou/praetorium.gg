@@ -5,6 +5,7 @@ import { LIST_FILTER_SCOPES, listPreferencesSchema } from '../core/listFilter'
 import { BATTLE_ORDERS, battleFilterSchema } from '../core/battleFilter'
 import { battleChoicePicksSchema, battleChoiceScopeSchema } from '../core/battleChoicePicks'
 import { REPLAY_BATCH_SIZE } from './battles'
+import { TERRAIN_GEOMETRY_VERSION } from './terrainReference'
 import { tourTaskIds } from '../core/onboarding'
 import { PLAYER_SEARCH_MAX_LENGTH } from '../core/playerSearch'
 import { MAX_COLLECTION_DATASHEETS, MAX_COUNTS_AS } from '../core/collection'
@@ -43,6 +44,7 @@ import { historyList } from '../core/historyIds'
 import { ROSTER_SOURCES, ROSTER_VISIBILITIES } from '../core/savedRoster'
 import { ROSTER_BATCH_ACTIONS, ROSTER_BATCH_MAX, ROSTER_LIBRARY_BATCH_SIZE } from '../core/rosterLibrary'
 import { playedArmyFilterSchema, ROSTER_AUDIENCES, rosterDiscoveryCursorSchema, rosterDiscoveryFilterSchema } from '../core/rosterDiscovery'
+import { ROSTER_PICKS_MAX } from '../core/roster'
 import { ROSTER_SORTS } from '../core/rosterSort'
 import { tournamentListIdSchema } from '../core/tournamentDiscovery'
 import { isPlayerDefaults } from '../core/playerDefaults'
@@ -455,7 +457,7 @@ export const adminUsersSchema = z.object({
 const waivedRules = z.array(z.enum(FORMAT_RULE_IDS)).max(FORMAT_RULE_IDS.length).optional()
 const optionalRules = z.array(z.enum(OPTIONAL_RULE_IDS)).max(OPTIONAL_RULE_IDS.length).optional()
 
-export const picksSchema = z.array(rosterPickSchema).max(100)
+export const picksSchema = z.array(rosterPickSchema).max(ROSTER_PICKS_MAX)
 
 /** Set for a list a battle or sealed event froze, which is read on the rules version it was fielded under rather than today's. */
 export const fielded = z.boolean().optional()
@@ -465,6 +467,11 @@ export const fieldedAt = z.number().int().nonnegative().optional()
  * The battle and seat whose fielded army a simulator read is for, and the attachment the reader shows (`rosterSeq`, the
  * seq of the command that fielded it), which the server answers from what the battle froze of it.
  */
+/**
+ * Whether a simulator read asks for its answer beside whether the battle's freeze of the army is still to come
+ * (`{ combatants, pending }`); a tab older than that reads the bare units, so the server answers it as before.
+ */
+export const freezeStatus = z.literal(true).optional()
 export const battleArmy = z.object({ token, playerId: id, rosterSeq: z.int().positive() }).optional()
 export const fieldedOrCurrentIds = <T extends Parameters<typeof currentRosterIds>[0] & { fielded?: boolean; fieldedAt?: number }>(
   roster: T,
@@ -523,7 +530,7 @@ export const combatLoadoutSchema = z
   .object({
     catalogueId: id,
     detachmentIds: z.array(detachmentIdSchema).max(DETACHMENTS_MAX).default([]),
-    picks: z.array(rosterPickSchema).min(1).max(100),
+    picks: picksSchema.min(1),
     pickIndex: z.number().int().min(0).max(99),
     walk: z.object({ seed: z.number().int().min(0).max(2_147_483_647), steps: z.number().int().min(1).max(16) }).optional(),
     fielded,
@@ -708,7 +715,9 @@ export const removeAbilityReminderSchema = abilityReminderSchema.pick({ key: tru
 export const favouriteDetachmentSchema = z.object({ catalogueId: id, detachmentId: detachmentIdSchema, favourite: z.boolean() })
 export const terrainReferencesSchema = z.object({
   matchupIds: z.array(slug).min(1).max(2),
-  geometryVersion: z.union([z.literal(2), z.literal(3), z.literal(6), z.literal(7), z.literal(8)]).optional(),
+  geometryVersion: z
+    .union([z.literal(2), z.literal(3), z.literal(6), z.literal(7), z.literal(8), z.literal(TERRAIN_GEOMETRY_VERSION)])
+    .optional(),
 })
 /** One section of one rules document, which is as much as a rules page reads. */
 export const ruleSectionSchema = z.object({ documentId: slug, sectionId: slug })

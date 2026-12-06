@@ -3,8 +3,9 @@ import { type ComponentProps, type ReactNode, useMemo } from 'react'
 import { factionIndexQuery } from '../queries'
 import { FactionMark } from './FactionMark'
 import { SearchableSelect } from './SearchableSelect'
+import { showsOptionalDatasheet, type SourceTaggedDatasheet, useHiddenDatasheetSources } from '../datasheetSources'
 
-type UnitBook = { catalogueId: string; name: string; units: { id: string; name: string; points: number | null }[] }
+type UnitBook = { catalogueId: string; name: string; units: (SourceTaggedDatasheet & { id: string; points: number | null })[] }
 
 const noBooks: (UnitBook & { icon?: ReactNode })[] = []
 
@@ -25,6 +26,7 @@ export function UnitPicker({
   onUnitChange: (catalogueId: string, entryId: string) => void
 }) {
   const factions = useQuery(factionIndexQuery())
+  const hidden = useHiddenDatasheetSources()
   // Every datasheet of every army: rebuilt only when the books change, not on each redraw of the page holding the picker.
   const groups = useMemo(
     () =>
@@ -35,17 +37,19 @@ export function UnitPicker({
           return { ...book, icon: faction ? <FactionMark faction={faction} size="sm" /> : undefined }
         }),
       ]
-        .filter((book) => book.units.length)
         .map((book) => ({
           label: book.name,
-          items: book.units.map((unit) => ({
-            value: unitValue(book.catalogueId, unit.id),
-            label: unit.name,
-            detail: unit.points === null ? undefined : `${unit.points} pts`,
-            icon: book.icon,
-          })),
-        })),
-    [extraBooks, index, factions.data],
+          items: book.units
+            .filter((unit) => showsOptionalDatasheet(unit, hidden))
+            .map((unit) => ({
+              value: unitValue(book.catalogueId, unit.id),
+              label: unit.name,
+              detail: unit.points === null ? undefined : `${unit.points} pts`,
+              icon: book.icon,
+            })),
+        }))
+        .filter((book) => book.items.length),
+    [extraBooks, index, factions.data, hidden],
   )
   return (
     <SearchableSelect

@@ -31,9 +31,10 @@ import {
   type Command,
   commandArmy,
   fieldedPicks,
+  mayRebase,
   reduceBattle,
+  rebasesOver,
   type Roster,
-  sameRandomDraw,
   type SubmitResult,
   openPlaces,
   pointsBudgetOf,
@@ -148,9 +149,11 @@ export class PraetoriumService {
     archived: (catalogueId: string) => Promise<boolean> = async () => false,
     unheldRulesVersion: (catalogueId: string) => Promise<boolean> = async () => false,
     freezeFielded: (roster: Roster) => Promise<Roster> = async (roster) => roster,
+    /** Freezes, off the click, an army a battle fielded without a freeze (`freezeFieldedLater` through `combatFreezeQueue`). */
+    private readonly freezeLater: (battleId: string, rosterSeq?: number) => void = () => {},
   ) {
     const standingsRefresh = new StandingsRefresh(repository, battleFactions)
-    this.sealedEventService = new SealedEventService(repository, clock, notifier, unheldRulesVersion, freezeFielded)
+    this.sealedEventService = new SealedEventService(repository, clock, notifier, unheldRulesVersion, freezeFielded, freezeLater)
     this.groupService = new GroupService(repository, clock, notifier)
     this.rosterService = new RosterService(repository, clock, archived)
     this.socialService = new SocialService(repository, clock, notifier)
@@ -620,8 +623,9 @@ export class PraetoriumService {
    * What the battle froze of `playerId`'s army for the simulator, for the attachment the reader's screen or frame shows
    * (`rosterSeq`, the seq of the command that fielded it), with the list it froze it for: so a replay frame, a correction
    * since or an undo reads the attachment its frame shows. Every read checks the battle still exists and the reader may
-   * read it, a seat or anyone who may watch, then takes the command by its seq, with no fold. Null for an army fielded
-   * before the freeze, or a seq that fielded no list for that seat.
+   * read it, a seat or anyone who may watch, then takes the command by its seq, with no fold. `pending` while the freeze of
+   * a list fielded without one is still to come off the click; null for an army fielded before the freeze, one whose freeze
+   * was refused, or a seq that fielded no list for that seat.
    */
   async fieldedCombat(token: string, userId: string | null, playerId: string, rosterSeq: number) {
     const history = await this.repository.battleHistoryByToken(token)
@@ -630,7 +634,13 @@ export class PraetoriumService {
     const command = entry?.command
     if (!entry || command?.kind !== 'attach-roster' || (command.playerId ?? entry.by) !== playerId) return null
     const picks = command.roster.built && fieldedPicks(command.roster.built)
-    return command.roster.frozenCombat && picks ? { frozen: command.roster.frozenCombat, picks } : null
+    if (!picks) return null
+    // The command's own freeze always wins; a list fielded without one reads what the server froze of it since, off the
+    // click, from the battle's freeze cache (`battle_combat_freezes`), and says so while that freeze is still to come.
+    if (command.roster.frozenCombat) return { frozen: command.roster.frozenCombat, picks }
+    const cached = await this.repository.combatFreeze(history.battle.id, rosterSeq)
+    if (cached?.frozen) return { frozen: cached.frozen, picks }
+    return cached?.status === 'pending' ? { pending: true as const } : null
   }
 
   /** What a spectator would see of the battle's score and clock, without the report and timeline a watch polling it has no use for. */
@@ -780,18 +790,20 @@ export class PraetoriumService {
       groupId && !(await this.repository.battleGroups(history.battle.id)).options.some((group) => group.id === groupId)
         ? refuse('group-members-only', 'every player must be a member of the group')
         : null
-    // Both sides act in the Command Phase, so an opponent's command would otherwise make
-    // the automatic draw stale although it never touched this side's hand.
-    if (!sync && command.kind === 'draw-secondaries' && !command.selected) {
+    // The other seat acts alongside this one (both sides in the Command Phase, both
+    // checklists in setup), so its writes would otherwise make an automatic draw or a
+    // roster choice stale although they never touched what that command reads.
+    // `rebasesOver` says which commands may; only a stale one of those pays for the two folds.
+    // A queued offline command keeps its sequence, so it never rebases.
+    if (!sync && mayRebase(command) && (history.log.at(-1)?.seq ?? 0) > expectedSeq) {
       const fold = (log: typeof history.log) => reduceBattle(...battleFoldArgs(history.players, log))
       const current = fold(history.log)
-      if (current.seq > expectedSeq && sameRandomDraw(fold(battleLogThroughSeq(history.log, expectedSeq)), current, actor, command))
-        expectedSeq = current.seq
+      if (rebasesOver(fold(battleLogThroughSeq(history.log, expectedSeq)), current, actor, command)) expectedSeq = current.seq
     }
     // The log comes back with the answer, so a refusal and a lost race both report
     // the state that refused them rather than the one the caller was holding —
     // and without a second read of a history the append had already in hand.
-    const { result, log, applied, listed } = await this.repository.submit(
+    const { result, log, applied, listed, freezePending } = await this.repository.submit(
       {
         battleId: history.battle.id,
         userId: actor,
@@ -851,6 +863,9 @@ export class PraetoriumService {
         return { ...submitted, secondaries }
       },
     )
+    // A fielded list the append stored without a freeze, refused at fielding or past the battle's budget, freezes off the
+    // click: the append marked it so (`markFreezePending`), from the command it stored.
+    if (result.outcome === 'appended' && freezePending) this.freezeLater(history.battle.id, result.seq)
     return {
       result,
       previous: history,

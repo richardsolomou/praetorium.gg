@@ -7,6 +7,7 @@ import {
   combatRuleSelections,
   combatRuleRecord,
   combatRuleChoices,
+  combatRuleOptionPicks,
   combatRuleAppliesTo,
   combatRuleRecipient,
   combatRuleDefault,
@@ -207,6 +208,43 @@ it('applies together the options of which VS Data says a player picks several', 
       { ...rangedAttack, keyword: 'Lethal Hits' },
     ],
   })
+})
+
+it('lets the simulator apply more options together than VS Data says a player picks, keeping the number of each pair', () => {
+  const blessing = (option: string, keyword: string) => ({ label: option, option, effects: [{ ...rangedAttack, keyword }] })
+  const blessings = rule('', {
+    reading: {
+      compiled: {
+        choices: [
+          blessing('Martial Excellence', 'Sustained Hits 1'),
+          blessing('Warp Blades', 'Lethal Hits'),
+          blessing('Decapitating Strikes', 'Devastating Wounds'),
+        ],
+        defaultChoice: 0,
+      },
+      legacy: [],
+      legacyDefault: 0,
+      roles: ['attacker'],
+      picks: 2,
+    },
+  })
+  const choices = combatRuleChoices(blessings)
+  // A saved simulator link holds a pair by its number, so the pairs keep theirs and all three come after them.
+  expect(choices.map(({ label }) => label)).toEqual([
+    'Martial Excellence',
+    'Warp Blades',
+    'Decapitating Strikes',
+    'Martial Excellence and Warp Blades',
+    'Martial Excellence and Decapitating Strikes',
+    'Warp Blades and Decapitating Strikes',
+    'Martial Excellence and Warp Blades and Decapitating Strikes',
+  ])
+  expect(choices.at(-1)!.effects).toEqual([
+    { ...rangedAttack, keyword: 'Sustained Hits 1' },
+    { ...rangedAttack, keyword: 'Lethal Hits' },
+    { ...rangedAttack, keyword: 'Devastating Wounds' },
+  ])
+  expect(combatRuleOptionPicks(blessings)?.[5 - 1]).toEqual([0, 2])
 })
 
 it('orders the combinations it adds by how many options each holds, not by the words in their names', () => {

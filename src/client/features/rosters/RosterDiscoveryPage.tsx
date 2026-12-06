@@ -12,7 +12,8 @@ import {
   type RulesVersionStatus,
 } from '../../../core/rosterDiscovery'
 import { facetText, parseFacet } from '../../../core/listFilter'
-import { byId, groupBy, uniqueBy } from '../../../core/collections'
+import { byId, chunks, groupBy, uniqueBy } from '../../../core/collections'
+import { ROSTER_PICKS_MAX } from '../../../core/roster'
 import { detachmentRefusal } from '../../components/rosterSetup'
 import { GAME_SIZES, battleSizeOptionLabel } from '../../../core/battle'
 import { DISCOVERY_COUNT_FACETS } from '../../../core/rosterDiscoveryScope'
@@ -41,6 +42,7 @@ import {
   unitsQuery,
 } from '../../queries'
 import { errorMessage } from '../../queryClient'
+import { showsOptionalDatasheet, useHiddenDatasheetSources } from '../../datasheetSources'
 import { factionSelectGroups } from './builder/factions'
 import { CreateRoster } from './CreateRoster'
 import { DiscoverSortMenu, RosterSortMenu, ROSTER_ASSESSMENT_DIMENSIONS } from './RosterFilters'
@@ -92,7 +94,7 @@ import { ROSTER_ACTIVITY_BATCH_SIZE, ROSTER_ENGAGEMENT_DAYS, type DiscoverList, 
 import { ACTIVITY_COUNTS_SLOT, LiveRosterActivity, RosterActivityCounts } from './RosterActivityCounts'
 import { useDiscoverReloadScroll } from './discoverScroll'
 import { shortName } from './builder/factions'
-import { loadoutNames, loadoutParts, settableUnits, withLoadouts } from './loadoutDimensions'
+import { loadoutNames, loadoutParts, settableUnits, unitOf, withLoadouts } from './loadoutDimensions'
 import { isLoadout } from '../../../core/fieldedUnits'
 import { UnitLikeDialog } from './UnitLikeDialog'
 import { unitAddressing } from './unitAddress'
@@ -125,17 +127,15 @@ export function RosterDiscoveryPage({ view, search: address }: { view: RosterAud
   const indexResult = useQuery(factionIndexQuery())
   const factions = indexResult.data?.factions ?? []
   const chosenFactions = chosenFactionsOf(discoveryFilter(address, factions), factions)
-  // What the builder offers for matched play, the army's own units before each faction it can ally with; Legends and
-  // Crucible datasheets would bury the units lists field.
+  const hidden = useHiddenDatasheetSources()
+  // Keep the full set for resolving unit filters from saved links and offer only the visible sources in the picker.
   const unitLists = useQueries({ queries: chosenFactions.map((faction) => unitsQuery(faction.id)) })
   const offered = unitLists.flatMap(({ data = [] }, index) =>
-    data
-      .filter((unit) => !unit.nonMatchedPlay)
-      .map((unit) => ({
-        ...unit,
-        catalogueId: chosenFactions[index]!.id,
-        from: unit.alliedFaction ? shortName(unit.alliedFaction) : chosenFactions[index]!.displayName,
-      })),
+    data.map((unit) => ({
+      ...unit,
+      catalogueId: chosenFactions[index]!.id,
+      from: unit.alliedFaction ? shortName(unit.alliedFaction) : chosenFactions[index]!.displayName,
+    })),
   )
   const unique = uniqueBy(offered, (unit) => unit.id)
   // The address names units by slug, which the filters read as the IDs of the units the chosen factions offer.
@@ -204,40 +204,38 @@ export function RosterDiscoveryPage({ view, search: address }: { view: RosterAud
   }))
   const chosenUnits = facets.unit?.in ?? []
   const unitValues = [...chosenUnits, ...(facets.unit?.out ?? [])]
+  // Keep a saved filter editable even when its unit's source is hidden for new choices.
+  const selectedUnitIds = new Set(unitValues.map(unitOf))
+  const availableUnits = unique.filter((unit) => selectedUnitIds.has(unit.id) || showsOptionalDatasheet(unit, hidden))
   const unitName = (id: string) => unique.find((unit) => unit.id === id)?.name
   // The Detachments chosen for one faction, which offer its Enhancements.
   const detachmentsOf = (catalogueId: string) =>
     (facets.detachment?.in ?? []).filter((id) =>
       chosenFactions.find((faction) => faction.id === catalogueId)?.detachments.some((detachment) => detachment.id === id),
     )
-  // Every unit each army offers, priced as one list: what each can be set to, and how a loadout names its wargear and
-  // Enhancements. An allied unit prices only within its own army, so it has no loadout to set.
-  const armies = useQueries({
-    queries: chosenFactions.map((faction) => {
-      const picks = unique.filter((unit) => unit.catalogueId === faction.id && !unit.alliedFaction)
-      return {
-        ...priceQuery(
-          faction.id,
-          detachmentsOf(faction.id),
-          null,
-          2_000,
-          picks.map(({ id }) => ({ entryId: id })),
-        ),
-        enabled: picks.length > 0,
-      }
-    }),
+  // Price the visible units in roster-sized batches. This supplies loadout choices and names, not a playable roster.
+  const priceBatches = chosenFactions.flatMap((faction) => {
+    const picks = availableUnits.filter((unit) => unit.catalogueId === faction.id && !unit.alliedFaction)
+    return chunks(picks, ROSTER_PICKS_MAX).map((batch) => ({
+      faction: faction.id,
+      query: priceQuery(
+        faction.id,
+        detachmentsOf(faction.id),
+        null,
+        2_000,
+        batch.map(({ id }) => ({ entryId: id })),
+      ),
+    }))
   })
-  const settable = new Set(armies.flatMap(({ data }, index) => (data ? settableUnits(data.units, unique, chosenFactions[index]!.id) : [])))
-  const likeNames = loadoutNames(armies.flatMap(({ data }) => data?.units ?? []))
+  const priced = useQueries({ queries: priceBatches.map(({ query }) => query) })
+  const settable = new Set(
+    priced.flatMap(({ data }, index) => (data ? settableUnits(data.units, availableUnits, priceBatches[index]!.faction) : [])),
+  )
+  const likeNames = loadoutNames(priced.flatMap(({ data }) => data?.units ?? []))
   /** The Unit filter value whose loadout the dialog is setting. */
   const [refining, setRefining] = useState<string | null>(null)
   const own = new Set(chosenFactions.map((faction) => faction.displayName))
-  const unitGroups = [
-    ...groupBy(
-      uniqueBy(offered, (unit) => unit.id),
-      (unit) => unit.from,
-    ),
-  ]
+  const unitGroups = [...groupBy(availableUnits, (unit) => unit.from)]
     .toSorted(([left], [right]) => Number(own.has(right)) - Number(own.has(left)) || left.localeCompare(right))
     .map(([label, units]) => ({
       label,

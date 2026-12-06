@@ -413,27 +413,40 @@ export const ruleRoles = (rule: CombatRule) => rule.reading?.roles ?? combatRule
 
 // Which choices are named options matters only to a datasheet, so the simulator's choices leave it out. A rule whose
 // player applies several options together has each combination after them as one choice, which a calculation applying
-// one choice at a time can then apply.
+// one choice at a time can then apply. Combinations go up to every option, beyond the count VS Data records, as other
+// rules let an army take more Blessings of Khorne than two; the larger ones come last, so a saved choice keeps its number.
 export const combatRuleChoices = (rule: CombatRule) => {
   const choices = ruleChoices(rule, compiledRule(rule)).map(({ label, effects }) => ({ label, effects }))
-  return rule.reading?.picks ? [...choices, ...pickedTogether(choices, rule.reading.picks)] : choices
+  if (!rule.reading?.picks) return choices
+  return optionPicks(choices.length).map((picked) =>
+    picked.length === 1
+      ? choices[picked[0]!]!
+      : {
+          label: picked.map((at) => choices[at]!.label).join(' and '),
+          effects: picked.flatMap((at) => choices[at]!.effects),
+        },
+  )
 }
 
 /**
- * Every combination of two to `max` of the choices, the smaller first and each in their order, as one choice applying all
- * their effects.
+ * The options each of a rule's `combatRuleChoices` applies, by their place among the first ones, for a rule whose player
+ * applies several options together; null for any other.
  */
-function pickedTogether<Choice extends { label: string; effects: CombatRuleEffect[] }>(choices: readonly Choice[], max: number) {
-  const together: { label: string; effects: CombatRuleEffect[] }[] = []
-  const extend = (size: number, from: number, picked: readonly Choice[]) => {
+export const combatRuleOptionPicks = (rule: CombatRule) =>
+  rule.reading?.picks ? optionPicks(ruleChoices(rule, compiledRule(rule)).length) : null
+
+/** Each option alone, then every combination of two or more of them, the smaller first and each in their order. */
+function optionPicks(count: number) {
+  const picks = Array.from({ length: count }, (_, at) => [at])
+  const extend = (size: number, from: number, picked: readonly number[]) => {
     if (picked.length === size) {
-      together.push({ label: picked.map((choice) => choice.label).join(' and '), effects: picked.flatMap((choice) => choice.effects) })
+      picks.push([...picked])
       return
     }
-    for (let at = from; at < choices.length; at++) extend(size, at + 1, [...picked, choices[at]!])
+    for (let at = from; at < count; at++) extend(size, at + 1, [...picked, at])
   }
-  for (let size = 2; size <= max; size++) extend(size, 0, [])
-  return together
+  for (let size = 2; size <= count; size++) extend(size, 0, [])
+  return picks
 }
 
 /** The choices with the weapon abilities that change no roll, as [ASSAULT], for a datasheet that shows all a rule gives. */

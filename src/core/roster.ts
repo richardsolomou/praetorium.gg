@@ -13,6 +13,8 @@ import { withModelCount, withUnitChoice, withUnitSpread } from './unitSpread'
 import { type VsBuiltUnit, vsBuiltUnit } from './vsDataBuild'
 import type { VsDataDefinitions } from './vsDataConstruction'
 
+export const ROSTER_PICKS_MAX = 100
+
 /**
  * What a player picked, in the form a saved list keeps.
  */

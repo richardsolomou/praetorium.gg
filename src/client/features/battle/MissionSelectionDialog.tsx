@@ -59,7 +59,6 @@ export function MissionSelectionDialog({
   const [selected, setSelected] = useState<string[]>([])
   const [fallback, setFallback] = useState(false)
   const [qualified, setQualified] = useState(false)
-  const [notHome, setNotHome] = useState(false)
   const [objective, setObjective] = useState('')
   const [manualName, setManualName] = useState('')
   const [manualObjectives, setManualObjectives] = useState<MissionObjectiveRef[]>([])
@@ -76,20 +75,21 @@ export function MissionSelectionDialog({
   const [outsideZone, setOutsideZone] = useState(false)
   const [allEligible, setAllEligible] = useState(false)
   const [sweptMarker, setSweptMarker] = useState('')
-  const [controlled, setControlled] = useState(false)
   const query = terrainReferencesQuery(battleMatchupIds(view))
   const terrain = useQuery({ ...query, enabled: Boolean(view.settings.terrainLayoutId) && query.enabled })
   const layout = battlefieldLayout(view.settings.terrainLayoutId, terrain.data?.layouts)
-  const deployment = deploymentFor(view.deploymentId, useQuery(deploymentsQuery()).data)
+  const deployments = useQuery(deploymentsQuery())
+  const deployment = deploymentFor(view.deploymentId, deployments.data)
+  const findingBattlefield = deployments.isLoading || (Boolean(view.settings.terrainLayoutId) && terrain.isLoading)
   const markers =
     !deployment || (view.settings.terrainLayoutId && !layout) ? [] : battlefieldObjectives(layout?.geometry ?? null, deployment.objectives)
-  const viewer = !view.attackerId || choice.playerId === view.attackerId ? 'attacker' : 'defender'
   const attacker = view.players.find((player) => player.id === view.attackerId)
-  const defender = attacker && view.players.find((player) => player.id !== attacker.id)
+  const defender = attacker && view.players.find((player) => player.side !== attacker.side)
+  const viewer = !attacker || chooser?.side === attacker.side ? 'attacker' : 'defender'
   const owner = (role: string) => (role === 'attacker' ? (attacker?.name ?? 'Attacker') : (defender?.name ?? 'Defender'))
   const names = objectiveNames(
     deployment?.zones ?? [],
-    markers.map((marker) => marker.position),
+    markers.map(({ position, central }) => ({ ...position, central })),
     viewer,
     owner,
   )
@@ -99,25 +99,53 @@ export function MissionSelectionDialog({
   )
   const ownHomeObjectives = new Set(
     objectives.flatMap((candidate, index) =>
+      attacker &&
+      chooser &&
       deployment?.zones.some((zone) => zone.player === viewer && pointInPolygon(markers[index]!.position, zone.points))
         ? [candidate.key]
         : [],
     ),
   )
   const marked = new Set(choice.marked?.map((candidate) => candidate.key))
+  const maintainControl = choice.kind === 'maintain-control'
+  // A download can add centre classifications while the player is naming centres by hand.
+  const manualCentreDraft = maintainControl && (manualName.trim() !== '' || manualObjectives.length > 0)
+  const centralObjectives =
+    !manualCentreDraft && markers.length && markers.every((marker) => marker.central !== undefined)
+      ? objectives.filter((_, index) => markers[index]!.central === true)
+      : null
+  const placementCopy = isMarkerPlacement(choice.kind) ? MARKER_PLACEMENT_COPY[choice.kind] : null
+  const singleCentre = maintainControl && centralObjectives?.length === 1 ? centralObjectives[0] : undefined
+  const placementPlaces = [
+    ...(maintainControl ? (centralObjectives ?? manualObjectives) : [...(placementCopy?.terrain ? [] : objectives), ...manualObjectives]),
+  ].filter((candidate) => !marked.has(candidate.key) && (maintainControl || !ownHomeObjectives.has(candidate.key)))
+  const consecrating = choice.kind === 'consecrate'
+  const pairedObjectives = [...objectives, ...manualObjectives].filter(
+    (candidate) => !marked.has(candidate.key) && (!consecrating || !ownHomeObjectives.has(candidate.key)),
+  )
   const named = manualName.trim()
   const manual = named ? { key: `manual-${named.toLocaleLowerCase()}`, name: named } : null
   const pickedObjective = objectives.find((candidate) => candidate.key === objective) ?? (!objectives.length ? manual : null)
+  const choosingGuards = choice.kind === 'guards'
   const unitOptions = choice.units.map((unit) => {
     const army = view.players.find((player) => player.id === unit.playerId)?.name ?? 'Army'
+    const prefix = choosingGuards && !view.settings.teamBattle ? '' : `${army} · `
     return {
       value: missionUnitChoiceKey(unit),
-      label: `${army} · ${attachedUnitName(unit.name, unit.joined)}`,
-      content: unit.joined.length ? (
-        <span className="truncate">
-          {army} · {unit.name} <span className="text-dim">{joinedWith(unit.joined)}</span>
-        </span>
-      ) : undefined,
+      label: `${prefix}${attachedUnitName(unit.name, unit.joined)}`,
+      content:
+        choosingGuards || unit.joined.length ? (
+          <span className={choosingGuards ? 'min-w-0 [overflow-wrap:anywhere] whitespace-normal' : 'truncate'}>
+            {prefix}
+            {unit.name}
+            {unit.joined.length ? (
+              <>
+                {' '}
+                <span className="text-dim">{joinedWith(unit.joined)}</span>
+              </>
+            ) : null}
+          </span>
+        ) : undefined,
     }
   })
   const ref = (key: string) => missionUnitChoice(choice.units, key)
@@ -133,21 +161,20 @@ export function MissionSelectionDialog({
   )
     selection = { kind: 'punishment', units: selected.flatMap((key) => ref(key) ?? []), fallback, qualified }
   else if (choice.kind === 'guards' || choice.kind === 'consecrate') {
-    const pairs = [...objectives, ...manualObjectives].flatMap((candidate) =>
-      guards[candidate.key] && ref(guards[candidate.key]!) && !marked.has(candidate.key)
-        ? [{ objective: candidate, unit: ref(guards[candidate.key]!)! }]
-        : [],
-    )
+    const pairs = pairedObjectives.flatMap((candidate) => {
+      const unit = ref(guards[candidate.key] ?? '')
+      return unit ? [{ objective: candidate, unit }] : []
+    })
     selection = Object.values(guards).some((key) => key && !ref(key))
       ? null
       : choice.kind === 'guards'
         ? { kind: 'guards', guards: pairs }
-        : pairs.length && !(qualified && notHome)
-          ? null
-          : { kind: 'consecrate', consecrations: pairs, qualified, notHome }
+        : pairs.length
+          ? { kind: 'consecrate', consecrations: pairs, qualified: true, notHome: true }
+          : null
   } else if (isMarkerPlacement(choice.kind)) {
-    const picked = [...objectives, ...manualObjectives].filter((candidate) => placed.includes(candidate.key) && !marked.has(candidate.key))
-    if (!picked.length || controlled) selection = { kind: choice.kind, targets: picked, confirmed: controlled }
+    const targets = singleCentre ? [singleCentre] : placementPlaces.filter((candidate) => placed.includes(candidate.key))
+    if (targets.length && (!maintainControl || !findingBattlefield)) selection = { kind: choice.kind, targets, confirmed: true }
   } else if (choice.kind === 'surveil')
     selection = {
       kind: 'surveil',
@@ -157,16 +184,24 @@ export function MissionSelectionDialog({
     }
   else if (choice.kind === 'locate-and-deny' && (!areas.length || outsideZone) && (areas.length === 5 || allEligible))
     selection = { kind: 'locate-and-deny', areas, outsideZone, allEligible: areas.length < 5 }
-  else if (choice.kind === 'sensor-sweep' && controlled) {
+  else if (choice.kind === 'sensor-sweep') {
     const picked = choice.markers?.find((candidate) => markerValue(candidate) === sweptMarker)
     if (picked)
       selection = {
         kind: 'sensor-sweep',
         marker: { playerId: picked.playerId, key: picked.key, name: picked.name, seq: picked.seq },
-        controlled,
+        controlled: true,
       }
   } else if (choice.kind === 'tempting-target' && pickedObjective) selection = { kind: 'tempting-target', objective: pickedObjective }
   else if (choice.kind === 'beacon' && ref(beacon)) selection = { kind: 'beacon', unit: ref(beacon), note }
+  const noAction: MissionSelection | null =
+    choice.kind === 'consecrate'
+      ? { kind: 'consecrate', consecrations: [], qualified: false, notHome: false }
+      : isMarkerPlacement(choice.kind) && (!maintainControl || !findingBattlefield)
+        ? { kind: choice.kind, targets: [], confirmed: false }
+        : null
+  const record = (answer: MissionSelection) =>
+    send({ kind: 'select-mission', playerId: choice.playerId, cardKey: choice.cardKey, occurrence: choice.occurrence, selection: answer })
   const staleUnits =
     selected.some((key) => !ref(key)) || Object.values(guards).some((key) => key && !ref(key)) || Boolean(beacon && !ref(beacon))
   const chooseUnit = (value: string, onValueChange: (value: string) => void, label: string) => (
@@ -185,6 +220,7 @@ export function MissionSelectionDialog({
       placeholder="Select a unit"
       emptyText="No unit left to choose."
       disabled={pending}
+      className={choosingGuards ? 'h-auto min-h-10 py-2 [&>svg]:shrink-0' : undefined}
     />
   )
   return (
@@ -294,10 +330,7 @@ export function MissionSelectionDialog({
                     maxLength={80}
                     value={manualName}
                     disabled={pending}
-                    onChange={(event) => {
-                      setManualName(event.target.value)
-                      setNotHome(false)
-                    }}
+                    onChange={(event) => setManualName(event.target.value)}
                   />
                 </label>
               ) : null}
@@ -323,7 +356,7 @@ export function MissionSelectionDialog({
                   <p className="text-sm">
                     {choice.kind === 'guards'
                       ? 'Guards are optional. Each objective has at most one guard; a unit within range of several can guard each of them.'
-                      : 'Consecrating is optional. Each consecration unit can consecrate one objective it is within range of.'}
+                      : 'Choose a unit for each objective it consecrated. Each unit must be within range and have destroyed a unit since it last consecrated. Your home objective does not count.'}
                   </p>
                   {!objectives.length ? (
                     <Button
@@ -345,74 +378,67 @@ export function MissionSelectionDialog({
                       Add table objective
                     </Button>
                   ) : null}
-                  {[...objectives, ...manualObjectives]
-                    .filter((candidate) => !marked.has(candidate.key))
-                    .map((candidate) => {
-                      const label = `${choice.kind === 'guards' ? 'Guard' : 'Consecration unit'} for ${candidate.name}`
-                      const pick = (value: string) => {
-                        setGuards((current) => ({ ...current, [candidate.key]: value }))
-                        setQualified(false)
-                        setNotHome(false)
-                      }
-                      return (
-                        <div key={candidate.key} className="grid grid-cols-[minmax(0,7rem)_minmax(0,1fr)_auto] items-center gap-2">
-                          <p className="eyebrow">{candidate.name}</p>
-                          {chooseUnit(guards[candidate.key] ?? '', pick, label)}
-                          <Button
-                            variant="ghost"
-                            size="icon-xs"
-                            aria-label={`Clear ${label.charAt(0).toLocaleLowerCase()}${label.slice(1)}`}
-                            disabled={pending || !guards[candidate.key]}
-                            onClick={() => pick('')}
-                          >
-                            <X />
-                          </Button>
-                        </div>
-                      )
-                    })}
+                  {pairedObjectives.map((candidate) => {
+                    const label = `${choice.kind === 'guards' ? 'Guard' : 'Consecration unit'} for ${candidate.name}`
+                    const pick = (value: string) => setGuards((current) => ({ ...current, [candidate.key]: value }))
+                    return (
+                      <div
+                        key={candidate.key}
+                        className={
+                          choosingGuards
+                            ? 'grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-2 gap-y-1'
+                            : 'grid grid-cols-[minmax(0,7rem)_minmax(0,1fr)_auto] items-center gap-2'
+                        }
+                      >
+                        <p className={choosingGuards ? 'eyebrow col-span-2' : 'eyebrow'}>{candidate.name}</p>
+                        {chooseUnit(guards[candidate.key] ?? '', pick, label)}
+                        <Button
+                          variant="ghost"
+                          size={choosingGuards ? 'icon' : 'icon-xs'}
+                          aria-label={`Clear ${label.charAt(0).toLocaleLowerCase()}${label.slice(1)}`}
+                          disabled={pending || !guards[candidate.key]}
+                          onClick={() => pick('')}
+                        >
+                          <X />
+                        </Button>
+                      </div>
+                    )
+                  })}
                   {choice.marked?.length ? (
                     <p className="text-xs text-faint">Already consecrated: {choice.marked.map((candidate) => candidate.name).join(', ')}</p>
-                  ) : null}
-                  {choice.kind === 'consecrate' && Object.values(guards).some(Boolean) ? (
-                    <FactSwitch
-                      label="Each unit destroyed a unit since it last consecrated, is within range of its objective, and none of these is my home objective"
-                      checked={qualified && notHome}
-                      disabled={pending}
-                      onChange={(next) => {
-                        setQualified(next)
-                        setNotHome(next)
-                      }}
-                    />
                   ) : null}
                 </>
               )}
             </>
           ) : null}
-          {isMarkerPlacement(choice.kind) ? (
-            <MarkerPlacement
-              copy={MARKER_PLACEMENT_COPY[choice.kind]}
-              places={[...(MARKER_PLACEMENT_COPY[choice.kind].terrain ? [] : objectives), ...manualObjectives].filter(
-                (candidate) => !marked.has(candidate.key) && !ownHomeObjectives.has(candidate.key),
-              )}
-              ruledOut={choice.marked ?? []}
-              manualName={MARKER_PLACEMENT_COPY[choice.kind].terrain || !objectives.length ? manualName : null}
-              onManualName={setManualName}
-              onAdd={() => {
-                if (!manual || marked.has(manual.key) || manualObjectives.some((candidate) => candidate.key === manual.key)) return
-                setManualObjectives((current) => [...current, manual])
-                setPlaced((current) => [...current, manual.key])
-                setManualName('')
-                setControlled(false)
-              }}
-              picked={placed}
-              onToggle={(key) => {
-                setPlaced((current) => withMember(current, key))
-                setControlled(false)
-              }}
-              confirmed={controlled}
-              onConfirm={setControlled}
-              pending={pending}
-            />
+          {placementCopy ? (
+            maintainControl && findingBattlefield ? (
+              <p className="text-sm">Loading battlefield objectives…</p>
+            ) : singleCentre ? (
+              <p className="text-sm">Did you place a marker at the centre this turn and control it at the end of your turn?</p>
+            ) : maintainControl && centralObjectives?.length === 0 ? (
+              <p className="text-sm">This layout has no central objectives.</p>
+            ) : (
+              <MarkerPlacement
+                copy={placementCopy}
+                places={placementPlaces}
+                ruledOut={choice.marked ?? []}
+                manualName={
+                  (maintainControl ? centralObjectives === null : placementCopy.terrain || !objectives.length) ? manualName : null
+                }
+                central={maintainControl}
+                onManualName={setManualName}
+                onAdd={() => {
+                  if (!manual || marked.has(manual.key) || manualObjectives.some((candidate) => candidate.key === manual.key)) return
+                  setManualObjectives((current) => [...current, manual])
+                  setPlaced((current) => [...current, manual.key])
+                  setManualName('')
+                }}
+                picked={placed}
+                onToggle={(key) => setPlaced((current) => withMember(current, key))}
+                pending={pending}
+              />
+            )
           ) : null}
           {choice.kind === 'surveil' ? (
             <>
@@ -502,6 +528,10 @@ export function MissionSelectionDialog({
           ) : null}
           {choice.kind === 'sensor-sweep' ? (
             <>
+              <p className="text-sm">
+                Choose the marker your sweep removed. The sweeping unit must have started within range of a central objective and controlled
+                it at the end of your turn.
+              </p>
               <SearchableSelect
                 ariaLabel="Operation marker to remove"
                 groups={[
@@ -514,18 +544,9 @@ export function MissionSelectionDialog({
                   },
                 ]}
                 value={sweptMarker}
-                onValueChange={(value) => {
-                  setSweptMarker(value)
-                  setControlled(false)
-                }}
+                onValueChange={setSweptMarker}
                 placeholder="Choose a marker"
                 disabled={pending}
-              />
-              <FactSwitch
-                label="The sweeping unit started within range of a central objective and controls it at the end of my turn"
-                checked={controlled}
-                disabled={pending}
-                onChange={setControlled}
               />
             </>
           ) : null}
@@ -548,23 +569,23 @@ export function MissionSelectionDialog({
         </DialogBody>
         <DialogFooter>
           <UndoLatest undo={view} send={send} pending={pending} />
-          <Button variant="outline" disabled={pending} onClick={onClose}>
-            Skip
+          <Button variant="outline" disabled={pending} onClick={() => (singleCentre && noAction ? record(noAction) : onClose())}>
+            {singleCentre ? 'No marker' : 'Skip'}
           </Button>
           <Button
-            disabled={pending || !selection}
+            disabled={pending || staleUnits || (!selection && !noAction)}
             onClick={() => {
-              if (selection)
-                send({
-                  kind: 'select-mission',
-                  playerId: choice.playerId,
-                  cardKey: choice.cardKey,
-                  occurrence: choice.occurrence,
-                  selection,
-                })
+              const answer = selection ?? noAction
+              if (answer) record(answer)
             }}
           >
-            Record choice
+            {singleCentre
+              ? 'Record centre marker'
+              : choice.kind === 'sensor-sweep'
+                ? 'Record sweep'
+                : !selection && noAction
+                  ? 'Record no action'
+                  : 'Record choice'}
           </Button>
         </DialogFooter>
       </BattleDialogContent>
@@ -599,12 +620,11 @@ function MarkerPlacement({
   places,
   ruledOut,
   manualName,
+  central,
   onManualName,
   onAdd,
   picked,
   onToggle,
-  confirmed,
-  onConfirm,
   pending,
 }: {
   copy: (typeof MARKER_PLACEMENT_COPY)[keyof typeof MARKER_PLACEMENT_COPY]
@@ -612,16 +632,15 @@ function MarkerPlacement({
   ruledOut: MissionObjectiveRef[]
   /** The typed place name, or null when the battlefield's objectives can be chosen directly. */
   manualName: string | null
+  central: boolean
   onManualName: (name: string) => void
   onAdd: () => void
   picked: string[]
   onToggle: (key: string) => void
-  confirmed: boolean
-  onConfirm: (next: boolean) => void
   pending: boolean
 }) {
   const inputId = useId()
-  const label = copy.terrain ? 'Terrain area at the table' : 'Objective name at the table'
+  const label = copy.terrain ? 'Terrain area at the table' : central ? 'Central objective name at the table' : 'Objective name at the table'
   return (
     <>
       <p className="text-sm">{copy.intro}</p>
@@ -644,18 +663,21 @@ function MarkerPlacement({
         </div>
       ) : null}
       {places.length ? (
-        <fieldset aria-label="Places with a new marker" className="grid grid-cols-2 gap-2">
+        <fieldset aria-label={central ? 'Central objectives with a new marker' : 'Places with a new marker'} className="grid gap-2">
           {places.map((place) => (
-            <Button
+            <label
               key={place.key}
-              variant="outline"
-              className="aria-pressed:border-parchment/70 aria-pressed:bg-parchment/10 aria-pressed:text-parchment h-auto min-h-8 py-1.5 whitespace-normal"
-              aria-pressed={picked.includes(place.key)}
-              disabled={pending}
-              onClick={() => onToggle(place.key)}
+              className="flex min-h-10 items-center gap-3 rounded-lg border border-edge px-3 py-1.5 text-sm has-checked:border-parchment/70 has-checked:bg-parchment/10"
             >
-              {place.name}
-            </Button>
+              <input
+                type="checkbox"
+                className="size-4 shrink-0 accent-parchment"
+                checked={picked.includes(place.key)}
+                disabled={pending}
+                onChange={() => onToggle(place.key)}
+              />
+              <span>{place.name}</span>
+            </label>
           ))}
         </fieldset>
       ) : null}
@@ -663,9 +685,6 @@ function MarkerPlacement({
         <p className="text-xs text-faint">
           {copy.ruledOut}: {ruledOut.map((place) => place.name).join(', ')}
         </p>
-      ) : null}
-      {picked.some((key) => places.some((place) => place.key === key)) ? (
-        <FactSwitch label={copy.confirm} checked={confirmed} disabled={pending} onChange={onConfirm} />
       ) : null}
     </>
   )

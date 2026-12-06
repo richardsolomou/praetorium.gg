@@ -28,6 +28,7 @@ import { externalPlayerKey } from '../../../core/importSources'
 import { SenderError, t, type Context, type RowOf, readProcedure } from '../runtime'
 import type * as schema from '../../../db/schema'
 import {
+  markFreezePending,
   dropBattleSummaries,
   battleData,
   battleGroupIds,
@@ -221,6 +222,8 @@ export async function insertBattle(
       at: BigInt(at),
       body: JSON.stringify(command),
     })
+    // A sealed or created battle's list fielded without a freeze freezes off the click, as an appended one does.
+    await markFreezePending(ctx, id, seq, command)
     signalBattle(ctx, id, 'log', seq)
     log.push({ seq, by, at, command })
   }
@@ -709,7 +712,9 @@ export async function rememberMatchupIn(ctx: Context, args: unknown[]) {
 
 export async function forgetMatchupIn(ctx: Context, args: unknown[]) {
   const [userId, pairing] = z.tuple([idInput, matchupPairingSchema]).parse(args)
-  if (await ctx.db.recentMatchups.key.delete(JSON.stringify([userId, pairing]))) await touchProduct(ctx, userId, 'simulator')
+  const removed = await ctx.db.recentMatchups.key.delete(JSON.stringify([userId, pairing]))
+  if (removed) await touchProduct(ctx, userId, 'simulator')
+  return { removed }
 }
 
 export async function addFavouriteDetachmentIn(ctx: Context, args: unknown[]) {

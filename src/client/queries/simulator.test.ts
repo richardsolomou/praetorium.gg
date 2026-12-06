@@ -23,7 +23,7 @@ it('keeps a battle army’s answer this device gave in the server’s place only
   })
   const staleTime = options.staleTime as (query: { queryHash: string }) => number
   const freshFor = async (fallback: boolean) => {
-    vi.mocked(combatantDatasheetsRead).mockResolvedValueOnce({ answer: [], fallback })
+    vi.mocked(combatantDatasheetsRead).mockResolvedValueOnce({ answer: [], fallback, pending: false })
     await client.query({ ...options, staleTime: 0 })
     return staleTime(client.getQueryCache().find({ queryKey: options.queryKey })!)
   }
@@ -36,7 +36,9 @@ it('reads a battle army again from the server once a device that answered it off
   const client = new QueryClient({ defaultOptions: { queries: { networkMode: 'always', retry: false } } })
   const read = vi.mocked(combatantDatasheetsRead)
   read.mockReset()
-  read.mockResolvedValueOnce({ answer: [], fallback: true }).mockResolvedValue({ answer: [], fallback: false })
+  read
+    .mockResolvedValueOnce({ answer: [], fallback: true, pending: false })
+    .mockResolvedValue({ answer: [], fallback: false, pending: false })
   const observer = new QueryObserver(
     client,
     combatantDatasheetsQuery({
@@ -63,4 +65,29 @@ it('reads a battle army again from the server once a device that answered it off
     client.unmount()
     client.clear()
   }
+})
+
+it('keeps reading a battle army whose freeze is still to come, across a device’s answer, until the server settles it', async () => {
+  const client = new QueryClient()
+  const options = combatantDatasheetsQuery({
+    catalogueId: 'cat',
+    detachmentIds: [],
+    picks: [{ entryId: 'squad' }],
+    pickIndices: [0],
+    inactivePicks: [],
+    battle: { token: 'token', playerId: 'bob', rosterSeq: 4 },
+  })
+  const refetchInterval = options.refetchInterval as (query: { queryHash: string }) => number | false
+  const pollingAfter = async (read: { answer: null[]; fallback: boolean; pending: boolean }) => {
+    vi.mocked(combatantDatasheetsRead).mockResolvedValueOnce(read)
+    await client.query({ ...options, staleTime: 0 })
+    return refetchInterval(client.getQueryCache().find({ queryKey: options.queryKey })!)
+  }
+  // The server reads none of the army's units yet says its freeze is to come, then the device answers offline, then the
+  // server answers with the freeze landed.
+  expect([
+    await pollingAfter({ answer: [null], fallback: false, pending: true }),
+    await pollingAfter({ answer: [null], fallback: true, pending: false }),
+    await pollingAfter({ answer: [null], fallback: false, pending: false }),
+  ]).toEqual([30_000, 30_000, false])
 })

@@ -2,7 +2,8 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { QueryClient } from '@tanstack/react-query'
 import { emptyLocalState } from '../../contracts/localState'
 import { saveRosterSchema } from '../../contracts/schemas'
-import { saveRoster } from '../functions'
+import { saveRoster, sharedRoster } from '../functions'
+import { reviewRosterSetup } from '../features/rosters/rosterSetupReview'
 import { configureLocalRuntime, stopLocalRuntime } from './localRuntime'
 
 const mocks = vi.hoisted(() => ({
@@ -11,6 +12,11 @@ const mocks = vi.hoisted(() => ({
   sync: vi.fn(),
   shared: vi.fn(),
   native: undefined as number | undefined,
+  price: vi.fn(),
+}))
+vi.mock('../functions', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../functions')>()),
+  priceRoster: mocks.price,
 }))
 vi.mock('../../server/functions', () => ({ saveRoster: mocks.directSave, sharedRoster: mocks.shared }))
 vi.mock('./localStorage', () => ({ localStateStorage: mocks.storage }))
@@ -114,6 +120,29 @@ it('accepts a native save whose served translation the server kept as the pick',
     id: 'army',
     updatedAt: 9,
   })
+})
+
+it('keeps a served translation as its pick through a battle-size-only library review, its save and a reload', async () => {
+  const vs = { models: { trooper: 5 }, options: {} }
+  const served = { ...original, automaticName: false, picks: [{ entryId: 'squad', models: 5, translatedVs: vs }] }
+  state.documents['roster:army'] = { data: { ...served, createdAt: 1, updatedAt: 1 }, serverVersion: 1 }
+  mocks.price.mockResolvedValue({ revision: 'rules', points: 0, units: [{ key: 0, choices: [] }] })
+  // The library's own steps: review by id (`RosterSetupDialog`), then save the reviewed candidate (`rosterLibrary`).
+  const review = await reviewRosterSetup('army', {
+    name: original.name,
+    catalogueId: original.catalogueId,
+    detachmentIds: [...original.detachmentIds],
+    disposition: null,
+    limit: 1000,
+    pointsBudget: null,
+    waivedRules: [],
+    optionalRules: [],
+    borrowedDetachmentId: null,
+    visibility: 'private',
+  })
+  await saveRoster({ data: review.candidate }, review.source, review.ownerId, review.serverSave)
+  const saved = await sharedRoster({ data: { id: 'army' } })
+  expect({ limit: saved?.limit, picks: saved?.picks }).toEqual({ limit: 1000, picks: [{ entryId: 'squad', models: 5, vs }] })
 })
 
 it('refuses an older native acknowledgement even when the later row has the same candidate content', async () => {

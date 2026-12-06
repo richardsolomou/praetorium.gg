@@ -3,6 +3,7 @@ import { useEffect } from 'react'
 import { Skeleton } from '@/components/ui/skeleton'
 import { ScrollArea } from '@/components/ui/scroll-area'
 import { datasheetProfilesByKind, isWrittenInvulnerableSave } from '../../../../core/datasheetStructure'
+import type { DatasheetSource } from '../../../datasheetSources'
 import type { RosterPick } from '../../../../core/roster'
 import type { Datasheet, DatasheetRelationship } from '../../../../contracts/catalogue'
 import { datasheetQuery, type Fielded } from '../../../queries'
@@ -11,9 +12,9 @@ import { UnitProfile, WeaponSummary } from '../../../components/DatasheetProfile
 import { Keyword, KeywordExplanation, KEYWORD_TAG_CLASS, UnitKeywords } from '../../../components/Keyword'
 import { abilitySections, attachmentGroups, primaryUnitProfile, referenceAbilities, separateTransport } from '../../../datasheet'
 import { RuleText, SummaryById } from '../../../components/RuleText'
-import { DatasheetUnit, datasheetUnit, unitTransport, useUnitAbilitySummary, useVsDataUnit } from '../../../components/UnitFromVsData'
+import { DatasheetUnit, datasheetUnit, useVsDataUnit } from '../../../components/UnitFromVsData'
 import { InvulnerableSaves, shownSaves } from '../../../components/InvulnerableSaves'
-import { RuleSummaryText, Runs, textOf } from '../../../components/RuleSummaryText'
+import { useTransportCapacity } from '../../../components/TransportCapacity'
 import { ProfileRules } from '../ProfileRules'
 import { ReminderButton, type ReminderControls } from '../ReminderButton'
 import type { ReminderSubject } from '../../../../core/reminders'
@@ -30,6 +31,7 @@ type Props = {
   pickIndex: number | null
   embedded?: boolean
   providedSheet?: Datasheet | null
+  hiddenAttachmentSources?: ReadonlySet<DatasheetSource>
   onRelationshipSelect?: (entryId: string, name: string) => void
   /** `route` is undefined while the sheet loads and null when the datasheet has no reference page. */
   onReferenceRoute?: (reference: { entryId: string; route: Datasheet['referenceRoute'] | undefined } | null) => void
@@ -52,6 +54,7 @@ export function DatasheetPanel({
   pickIndex,
   embedded = false,
   providedSheet,
+  hiddenAttachmentSources,
   onRelationshipSelect,
   onReferenceRoute,
   abilityReminders,
@@ -149,13 +152,13 @@ export function DatasheetPanel({
         detachmentRuleOwners={detachmentRuleOwners}
       />
       <ProfileRules profiles={sheet.profiles} rules={sheet.keywordRules} compact />
-      <TransportRule text={transport} catalogueId={catalogueId} entryId={sheet.id} />
+      <TransportRule text={transport} catalogueId={catalogueId} entryId={sheet.id} abilities={sheet.abilities} />
       {sheet.referenceRoute ? (
         <div className="border-t border-edge pt-3">
           <UnitKeywords className="min-w-0" sheet={sheet} />
         </div>
       ) : null}
-      <RelationshipSummary sheet={sheet} onSelect={onRelationshipSelect} />
+      <RelationshipSummary sheet={sheet} hiddenSources={hiddenAttachmentSources} onSelect={onRelationshipSelect} />
     </div>
   )
   const unitKey = datasheetUnit(catalogueId, sheet.id)
@@ -171,12 +174,14 @@ export function DatasheetPanel({
 
 function RelationshipSummary({
   sheet,
+  hiddenSources,
   onSelect,
 }: {
   sheet: Pick<Datasheet, 'attachments' | 'leaders' | 'supporters'>
+  hiddenSources?: ReadonlySet<DatasheetSource>
   onSelect?: (entryId: string, name: string) => void
 }) {
-  const groups = attachmentGroups(sheet)
+  const groups = attachmentGroups(sheet, hiddenSources)
   if (!groups.length) return null
   return (
     <section className="min-w-0 border-t border-edge pt-3">
@@ -283,6 +288,7 @@ export function AbilitySummary({
                     }
                     note={note}
                     condition={ability.condition}
+                    grantSource={ability.source}
                     highlightNote={false}
                   />
                   {reminders ? (
@@ -365,24 +371,24 @@ export function AbilitySummary({
   )
 }
 
-/** A transport's VS Data facts and its rule's summary, shown only where there is either, so neither leaves an empty section. */
-function TransportRule({ text, catalogueId, entryId }: { text: string | null; catalogueId: string; entryId: string }) {
-  const unit = useVsDataUnit(catalogueId, entryId)
-  const facts = unit ? unitTransport(unit) : []
-  // The rule's summary is VS Data's record of the unit's Transport ability, beside the capacity it types where it can.
-  const summary = useUnitAbilitySummary('Transport', Boolean(text))
-  if (!summary && !facts.length) return null
+/** A transport's capacity, in a section shown only where there is one. */
+export function TransportRule({
+  text,
+  catalogueId,
+  entryId,
+  abilities,
+}: {
+  text: string | null
+  catalogueId: string
+  entryId: string
+  abilities: readonly Pick<Datasheet['abilities'][number], 'name'>[]
+}) {
+  const capacity = useTransportCapacity(catalogueId, entryId, Boolean(text), abilities)
+  if (!capacity) return null
   return (
     <section>
       <h2 className="rubric">Transport</h2>
-      <div className="mt-2 space-y-1 border-y border-edge px-2 py-2.5">
-        {facts.map((line) => (
-          <p key={textOf(line)} className="text-sm text-dim">
-            <Runs runs={line} />
-          </p>
-        ))}
-        {summary ? <RuleSummaryText summary={summary} /> : null}
-      </div>
+      <div className="mt-2 space-y-1 border-y border-edge px-2 py-2.5">{capacity}</div>
     </section>
   )
 }

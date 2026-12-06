@@ -77,6 +77,7 @@ export function battlemasterObjectiveHosts(rawDetail: unknown, raw: unknown, id:
     if (Math.hypot(x - centre.x, y - centre.y) > 0.01 || Math.min(rotationDifference, 360 - rotationDifference) > 0.01) {
       throw new Error(`objective terrain ${index + 1} does not match ${id}`)
     }
-    return code ? { position: { x: x + 30, y: 22 - y }, group: code === 'c1' || code === 'c2' ? 'center' : null } : null
+    const paired = code === 'c1' || code === 'c2'
+    return code ? { position: { x: x + 30, y: 22 - y }, group: paired ? 'center' : null, central: code === 'c' || paired } : null
   })
 }

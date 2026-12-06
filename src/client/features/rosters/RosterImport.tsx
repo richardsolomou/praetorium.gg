@@ -14,6 +14,7 @@ import { factionQuery, invalidateSavedRosters, playerDefaultsQuery } from '../..
 import { decodeImportLinkText, isRosterExchangeCode } from '../../../core/rosterExchange'
 import { isNewRecruitLink, newRecruitShareId } from '../../../core/newRecruit'
 import { isWarscribeLink } from '../../../core/warscribe'
+import { isListhammerLink } from '../../../core/listhammer'
 import { LISTFORGE_SIMPLE_LOADOUT_NOTICE } from '../../../core/listForge'
 import { structuredRosterFile, type StructuredRosterFile } from '../../../core/structuredRosterFile'
 import { importRosterFormat, UNSUPPORTED_ARMY_TEXT } from '../../../shared/rosterFiles'
@@ -190,6 +191,10 @@ export function RosterImport({
       if (isWarscribeLink(file)) {
         posthog.capture('roster_import_failed', { reason: 'share_link', input: inputOf(file), format: 'warscribe' })
         throw new Error("Warscribe links can't be read. In Warscribe, open Share, copy the list as text, and paste that here.")
+      }
+      if (isListhammerLink(file)) {
+        posthog.capture('roster_import_failed', { reason: 'share_link', input: inputOf(file), format: 'listhammer' })
+        throw new Error("Listhammer links can't be read. Open the list on Listhammer, copy its text, and paste that here.")
       }
       const structured = structuredRosterFile(file)
       if (structured) throw refuseRosterFile(structured, 'text')

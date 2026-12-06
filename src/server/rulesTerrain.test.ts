@@ -211,7 +211,11 @@ it('reads objectives from the matching layout-specific source', () => {
       },
     }),
   )
-  expect(battlemasterGeometry(directory, id)?.areas[0]?.objective).toEqual({ position: { x: 30.5, y: 16.5 }, group: null })
+  expect(battlemasterGeometry(directory, id)?.areas[0]?.objective).toEqual({
+    position: { x: 30.5, y: 16.5 },
+    group: null,
+    central: true,
+  })
 })
 
 it('rejects a detail with the wrong identity', () => {

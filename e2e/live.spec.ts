@@ -42,7 +42,7 @@ test('a battle stays in step across two devices', async ({ browser }) => {
   await expect(scoreboard).not.toContainText('Awakened Dynasty')
   await expect(panel(alice, 'Necrons')).toContainText('Awakened Dynasty')
   await screenshot(alice, 'tracker-phone.png', { fullPage: true })
-  await alice.getByRole('tab', { name: 'Battle' }).click()
+  await alice.getByRole('tab', { name: 'Battle', exact: true }).click()
   await expect(alice.getByText(new RegExp(`${bobName} ends the command phase for ${aliceName}`))).toBeVisible()
   await screenshot(alice, 'tracker-events.png', { fullPage: true })
 
@@ -60,7 +60,7 @@ test('a battle stays in step across two devices', async ({ browser }) => {
     expect(gap, `turn control at ${width}px`).toBe(0)
   }
   await alice.setViewportSize(PHONE)
-  await alice.getByRole('tab', { name: 'Battle' }).click()
+  await alice.getByRole('tab', { name: 'Battle', exact: true }).click()
   await alice.getByRole('button', { name: 'Battle options' }).click()
   await alice.getByRole('menuitem', { name: 'Concede battle', exact: true }).click()
   const concession = alice.getByRole('alertdialog', { name: 'Concede battle?' })
@@ -79,6 +79,24 @@ test('a battle stays in step across two devices', async ({ browser }) => {
   await expect(alice.getByRole('heading', { name: `${aliceName} wins by concession` })).toBeVisible()
   // The confetti is the winner's, on the winner's device: the player who conceded gets the result and nothing else.
   await expect(bob.locator('[data-victory="confetti"]')).toHaveCount(0)
+})
+
+test('a live spectator sees the active clock advance', async ({ page }) => {
+  await page.clock.install()
+  await page.goto('/battles/preview-group-game-battle-doubles')
+  await page.getByRole('tab', { name: 'Turn times', exact: true }).click()
+  await expect(page.getByRole('button', { name: 'Write a note' })).toHaveCount(0)
+
+  const command = page.getByRole('row').filter({ has: page.getByRole('rowheader', { name: /^command$/i }) })
+  const activeTime = command.getByRole('cell').first()
+  await page.clock.pauseAt((await page.evaluate(() => Date.now())) + 5_000)
+  await expect(activeTime).toHaveText(/^\d+(?::\d{2}){1,2}$/)
+  const elapsedSeconds = async () => (await activeTime.innerText()).split(':').reduce((seconds, part) => seconds * 60 + Number(part), 0)
+
+  const before = await elapsedSeconds()
+  await page.clock.runFor(3_000)
+  await expect.poll(elapsedSeconds).toBe(before + 3)
+  await expect(command.getByRole('cell').last()).toHaveText('0:00')
 })
 
 test('a dropped live connection reconnects without a new ticket and keeps the battle in step', async ({ browser }) => {

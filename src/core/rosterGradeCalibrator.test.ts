@@ -13,7 +13,7 @@ const unit = (index: number): GradedUnit => ({
   scouts: 0,
   chargeBonus: 0,
   removes: { horde: (index % 7) / 4, elite: (index % 5) / 4, vehicle: (index % 3) / 2, heavyVehicle: (index % 4) / 4, monster: 0.5 },
-  volleyLoss: (index % 9) / 10,
+  sustainedLoss: (index % 9) / 10,
 })
 
 const lists = (catalogueName: string, count: number, offset = 0) =>

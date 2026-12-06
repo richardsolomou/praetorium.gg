@@ -77,12 +77,16 @@ test('Cleanse and Centre Ground prompt for scoring on the first turn', async ({ 
   await page.setViewportSize({ width: 1440, height: 900 })
 
   for (let step = 0; step < 5; step += 1) await advance(page)
+  // Commands go out one at a time, so the service's answer to the request to pass means the phases before it are logged.
+  const passRequested = page.waitForResponse(
+    (response) => response.request().method() === 'POST' && Boolean(response.request().postData()?.includes('request-advance')),
+  )
   await page.getByRole('button', { name: 'Pass the turn' }).click()
   const scoring = page.getByRole('dialog', { name: /^Scoring end of turn points/ })
   await expect(scoring.getByRole('button', { name: 'Cleanse plus 2', exact: true })).toBeVisible()
   await expect(scoring.getByRole('button', { name: 'Centre Ground plus 3', exact: true })).toBeVisible()
   // The dialog shows ahead of the service's answer, and a reload would drop a command still in flight.
-  await page.waitForLoadState('networkidle')
+  await passRequested
   await page.reload()
   await scoring.getByRole('button', { name: 'Cleanse plus 2', exact: true }).click()
   await scoring.getByRole('button', { name: 'Centre Ground plus 3', exact: true }).click()
@@ -670,8 +674,7 @@ test('a pass answered slowly leaves settling the empty turn to the device that g
     return route.fallback()
   })
   const note = alice.getByRole('button', { name: 'Add note' })
-  await alice.getByRole('button', { name: 'Battle options' }).click()
-  await alice.getByRole('menuitem', { name: 'Write a note' }).click()
+  await alice.getByRole('button', { name: 'Write a note' }).click()
   await alice.getByLabel('Battle note').fill('Held')
   await alice.getByRole('button', { name: 'Pass the turn' }).click()
   await confirmScoring(alice.getByRole('dialog', { name: /^Scoring end of turn points/ }), 'Pass the turn')

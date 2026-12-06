@@ -20,6 +20,7 @@ import {
   loadEditionCanonicalCatalogue,
 } from './canonicalCatalogue'
 import type { CanonicalCatalogue } from '../contracts/catalogue'
+import { isFull, type ServingCatalogue, withLookups } from './referenceLookups'
 import { routeSlug } from '../core/slug'
 import { remember } from '../core/collections'
 import { compiledGlobalSearchIndex } from './globalSearch'
@@ -78,6 +79,7 @@ export function catalogueEditionLoaders(
   let factions: ReturnType<typeof factionsFor> | null | undefined
   const loading = new Map<string, Stepwise<EditionContext>>()
   let prices: Record<string, string> | null | undefined
+  let every: string | undefined
   const configured = (editionId: string | null) => composition?.editions.find(({ edition }) => edition.id === editionId)
   function* editionSteps(configuration: NonNullable<ReturnType<typeof configured>>): Steps<EditionContext> {
     const editionId = configuration.edition.id
@@ -362,6 +364,112 @@ export function catalogueEditionLoaders(
     }
     return books
   }
+  /** The catalogue IDs of every rules version that loads only when read, whose records the serving reference cuts to lookups. */
+  const onDemandCatalogueIds = () =>
+    new Set(
+      (composition?.editions ?? [])
+        .filter(({ edition }) => !edition.default)
+        .flatMap(({ edition }) => edition.catalogueIds.map((id) => editionCatalogueId(edition.id, id))),
+    )
+  /**
+   * A rules version's own reference as a reader that keeps nothing reads it: the copy already held, else the runtime's or
+   * the snapshot's packaged one, read without marking the version read. It is kept only while the version is loaded,
+   * which unloading drops with it. A version with neither compiles through `canonicalFor`, which keeps it as a request
+   * would.
+   */
+  function peekCanonical(editionId: string) {
+    const configuration = configured(editionId)
+    if (!configuration) return null
+    const loaded = cache.has(editionId)
+    if (runtime) {
+      const own = () => runtime.read(`${editionId}.canonical`)
+      return loaded ? remember(runtimeCanonical, editionId, own) : (runtimeCanonical.get(editionId) ?? own())
+    }
+    const key = `${editionId}:`
+    const held = editionCanonical.get(key)
+    if (held) return held
+    const packaged = packagedCanonical(key)
+    if (packaged && loaded) editionCanonical.set(key, packaged)
+    return packaged ?? canonicalFor(editionCatalogueId(editionId, configuration.edition.catalogueIds[0]!))
+  }
+  /** `records` with every rules version's records appended in composition order, each read from that version's own reference. */
+  const withEditionRecords = (records: CanonicalCatalogue): CanonicalCatalogue => {
+    const result = { ...records, datasheets: [...records.datasheets], detachments: [...records.detachments], issues: [...records.issues] }
+    for (const { edition } of composition?.editions ?? []) {
+      // A default version's reference is held for good; any other's is read without loading or keeping the version.
+      const own = edition.default ? canonicalFor(editionCatalogueId(edition.id, edition.catalogueIds[0]!))! : peekCanonical(edition.id)!
+      const ids = new Set(edition.catalogueIds.map((id) => editionCatalogueId(edition.id, id)))
+      result.datasheets.push(...own.datasheets.filter((sheet) => ids.has(sheet.catalogueId)))
+      result.detachments.push(...own.detachments.filter((detachment) => ids.has(detachment.catalogueId)))
+      result.issues.push(...own.issues.filter((issue) => ids.has(issue.catalogueId)))
+    }
+    return result
+  }
+  /** The base catalogue's own records as the combined reference lists them, beside the rules versions that replace its books. */
+  const baseRecords = (primary: CanonicalCatalogue): CanonicalCatalogue => {
+    const replaced = new Set(
+      (composition?.editions ?? [])
+        .filter(({ edition, base: aliasesBase }) => edition.default && !aliasesBase)
+        .flatMap(({ edition }) => edition.catalogueIds),
+    )
+    const previousRoutes = new Map(
+      allFactions()!
+        .factions.filter((faction) => replaced.has(faction.id))
+        .map((faction) => [routeSlug(faction.displayName), faction.id]),
+    )
+    const originalLabels = new Map(
+      allFactions()!
+        .factions.filter((faction) => replaced.has(faction.id))
+        .map((faction) => [faction.id, rulesVersionLabel(faction)]),
+    )
+    const previousRoute = <T extends { catalogueId: string }>(route: T | null): T | null =>
+      route ? { ...route, catalogueId: previousRoutes.get(route.catalogueId) ?? route.catalogueId } : null
+    const previousRelationships = (relationships: CanonicalCatalogue['datasheets'][number]['attachments']) =>
+      relationships.map((relationship) => ({ ...relationship, route: previousRoute(relationship.route) }))
+    return {
+      ...primary,
+      datasheets: primary.datasheets
+        .filter((sheet) => !baseEditions.has(sheet.catalogueId))
+        .map((sheet) => ({
+          ...sheet,
+          faction: replaced.has(sheet.catalogueId) ? `${sheet.faction} · ${originalLabels.get(sheet.catalogueId)}` : sheet.faction,
+          referenceRoute: previousRoute(sheet.referenceRoute),
+          attachments: previousRelationships(sheet.attachments),
+          leaders: previousRelationships(sheet.leaders),
+          supporters: previousRelationships(sheet.supporters),
+        })),
+      detachments: primary.detachments
+        .filter((detachment) => !baseEditions.has(detachment.catalogueId))
+        .map((detachment) =>
+          replaced.has(detachment.catalogueId)
+            ? {
+                ...detachment,
+                faction: `${detachment.faction} · ${originalLabels.get(detachment.catalogueId)}`,
+                factionSlug: detachment.catalogueId,
+              }
+            : detachment,
+        ),
+      issues: primary.issues.filter((issue) => !baseEditions.has(issue.catalogueId)),
+    }
+  }
+  /**
+   * `reference` with every rules version's records in full again, in its order, sharing each record it holds in full. It
+   * holds the base catalogue's own records in full, under catalogue IDs that name no rules version.
+   */
+  const withFullRecords = (reference: ServingCatalogue): CanonicalCatalogue => {
+    const own = (catalogueId: string) => !catalogueEditionId(catalogueId)
+    return withEditionRecords({
+      ...reference,
+      datasheets: reference.datasheets.filter(isFull).filter((sheet) => own(sheet.catalogueId)),
+      detachments: reference.detachments.filter(isFull).filter((detachment) => own(detachment.catalogueId)),
+      issues: reference.issues.filter((issue) => own(issue.catalogueId)),
+    })
+  }
+  function fullCatalogue(primary: CanonicalCatalogue | null): CanonicalCatalogue | null {
+    if (runtime) return withFullRecords(startup().canonical)
+    if (!primary || !composition?.editions.length) return primary
+    return withEditionRecords(baseRecords(primary))
+  }
   return {
     /** Builds every serving construction index and edition reference ahead of requests, as benchmarks and audits measure. */
     prepare: () => {
@@ -369,6 +477,10 @@ export function catalogueEditionLoaders(
       for (const { edition } of composition?.editions ?? []) canonicalFor(editionCatalogueId(edition.id, edition.catalogueIds[0]!))
     },
     construction,
+    /** Loads the default rules versions `construction` starts with, and builds nothing for their factions. */
+    *servingEditions(): Steps<void> {
+      yield* servingBooks()
+    },
     /** What `construction` prices for every book of every rules version, keyed by catalogue ID, for a compiled runtime to carry. */
     constructionSummaries: () => {
       const byBook = new Map(completeSteps(servingBooks()).map(([catalogue, , id]) => [id, constructionSummaries(catalogue, id)]))
@@ -404,6 +516,33 @@ export function catalogueEditionLoaders(
       prices ??= readPricesRevisions(directory)
       const editionId = catalogueEditionId(pricingCatalogueId(catalogueId)) ?? composition?.editions.find((entry) => entry.base)?.edition.id
       return (editionId && prices?.[editionId]) || null
+    },
+    /**
+     * One revision of what every rules version in this snapshot prices from, which moves with a correction to any of them
+     * and with how each is set up: its status, whether it is default or the base, which VS Data release it reads, and
+     * which books it holds, since those decide how a version's picks are read and checked. A list can price a pick in
+     * the earlier rules version it was saved in, so a price stored for it answers under this too. A version's name or
+     * description moves nothing.
+     */
+    everyPricesRevision: () => {
+      prices ??= readPricesRevisions(directory)
+      if (!prices) return null
+      const byId = Object.entries(prices).toSorted(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
+      const setUp = (composition?.editions ?? [])
+        .map(
+          (entry) =>
+            [
+              entry.edition.id,
+              entry.edition.status,
+              entry.edition.default,
+              Boolean(entry.base),
+              entry.summaries ?? null,
+              entry.edition.catalogueIds,
+            ] as const,
+        )
+        .toSorted(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
+      every ??= hash('sha256', JSON.stringify([byId, setUp]), 'base64url')
+      return every
     },
     battleFactions: () => {
       const advertised = allFactions()?.factions ?? []
@@ -461,62 +600,23 @@ export function catalogueEditionLoaders(
       ...[...baseCanonical].map(([catalogueId, catalogue]) => [`base:${catalogueId}`, catalogue] as const),
       ...editionCanonical,
     ],
-    canonicalCatalogue: (primary: CanonicalCatalogue | null) => {
+    /**
+     * The reference every rules version shares, every record in full: the base catalogue's own records, then each rules
+     * version's in composition order. A build reads this; a server keeps `servingCatalogue` and reads this only while
+     * it builds the reference corpus.
+     */
+    canonicalCatalogue: (primary: CanonicalCatalogue | null) => fullCatalogue(primary),
+    /**
+     * The reference every rules version shares as a server keeps it: `canonicalCatalogue` with the records of each rules
+     * version that loads on demand cut to lookups, so a version that unloads leaves only those behind.
+     */
+    servingCatalogue: (primary: CanonicalCatalogue | null): ServingCatalogue | null => {
       if (runtime) return startup().canonical
-      if (!primary || !composition?.editions.length) return primary
-      const replaced = new Set(
-        composition.editions
-          .filter(({ edition, base: aliasesBase }) => edition.default && !aliasesBase)
-          .flatMap(({ edition }) => edition.catalogueIds),
-      )
-      const previousRoutes = new Map(
-        allFactions()!
-          .factions.filter((faction) => replaced.has(faction.id))
-          .map((faction) => [routeSlug(faction.displayName), faction.id]),
-      )
-      const originalLabels = new Map(
-        allFactions()!
-          .factions.filter((faction) => replaced.has(faction.id))
-          .map((faction) => [faction.id, rulesVersionLabel(faction)]),
-      )
-      const previousRoute = <T extends { catalogueId: string }>(route: T | null): T | null =>
-        route ? { ...route, catalogueId: previousRoutes.get(route.catalogueId) ?? route.catalogueId } : null
-      const previousRelationships = (relationships: CanonicalCatalogue['datasheets'][number]['attachments']) =>
-        relationships.map((relationship) => ({ ...relationship, route: previousRoute(relationship.route) }))
-      const result = {
-        ...primary,
-        datasheets: primary.datasheets
-          .filter((sheet) => !baseEditions.has(sheet.catalogueId))
-          .map((sheet) => ({
-            ...sheet,
-            faction: replaced.has(sheet.catalogueId) ? `${sheet.faction} · ${originalLabels.get(sheet.catalogueId)}` : sheet.faction,
-            referenceRoute: previousRoute(sheet.referenceRoute),
-            attachments: previousRelationships(sheet.attachments),
-            leaders: previousRelationships(sheet.leaders),
-            supporters: previousRelationships(sheet.supporters),
-          })),
-        detachments: primary.detachments
-          .filter((detachment) => !baseEditions.has(detachment.catalogueId))
-          .map((detachment) =>
-            replaced.has(detachment.catalogueId)
-              ? {
-                  ...detachment,
-                  faction: `${detachment.faction} · ${originalLabels.get(detachment.catalogueId)}`,
-                  factionSlug: detachment.catalogueId,
-                }
-              : detachment,
-          ),
-        issues: primary.issues.filter((issue) => !baseEditions.has(issue.catalogueId)),
-      }
-      for (const { edition } of composition.editions) {
-        const compiled = canonicalFor(editionCatalogueId(edition.id, edition.catalogueIds[0]!))!
-        const ids = new Set(edition.catalogueIds.map((id) => editionCatalogueId(edition.id, id)))
-        result.datasheets.push(...compiled.datasheets.filter((sheet) => ids.has(sheet.catalogueId)))
-        result.detachments.push(...compiled.detachments.filter((detachment) => ids.has(detachment.catalogueId)))
-        result.issues.push(...compiled.issues.filter((issue) => ids.has(issue.catalogueId)))
-      }
-      return result
+      const full = fullCatalogue(primary)
+      return full && withLookups(full, onDemandCatalogueIds())
     },
+    withFullRecords,
+    peekCanonical,
     factions: allFactions,
     searchIndex: () => {
       if (runtime) return startup().searchIndex

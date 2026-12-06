@@ -1,14 +1,15 @@
 import { describe, expect, it } from 'vitest'
 import { DEFAULT_COMBAT_OPTIONS, calculateCombat, calculateCombatSequence, type CombatInput } from './combat'
+import type { CombatAdjustments } from './combatAdjustments'
 import { attackSequence, sampleCombat } from './combatReference.fixtures'
 import { combatUnitTarget, combatUnitSequenceError, type CombatMember } from './combatUnit'
 import { combatAttacks } from './combatScenario'
-import { combatMatchup, noExclusions } from './combatMatchup'
+import { combatMatchup, noExclusions, resolveCombatRequest } from './combatMatchup'
 import { combatRuleChoices, combatRuleHasAppliedSharedDefence, withModelAttacks, type CombatRule } from './combatRules'
 import type { Datasheet } from './datasheet'
 import { datasheetFixture } from './datasheet.fixtures'
 
-function member(name: string, models = 1): CombatMember {
+function member(name: string, models = 1, save = '7+'): CombatMember {
   const sheet: Datasheet = datasheetFixture({
     id: name,
     name,
@@ -19,7 +20,7 @@ function member(name: string, models = 1): CombatMember {
         id: `${name}:model`,
         name,
         type: 'Unit',
-        values: Object.entries({ T: '4', Sv: '7+', W: '2' }).map(([characteristic, value]) => ({ name: characteristic, value })),
+        values: Object.entries({ T: '4', Sv: save, W: '2' }).map(([characteristic, value]) => ({ name: characteristic, value })),
       },
       {
         id: `${name}:weapon`,
@@ -263,6 +264,13 @@ it('refuses combined estimates when a shared defence already in a characteristic
   expect(combatUnitSequenceError(squad)).toMatch(/shared defensive ability/)
 })
 
+it('refuses two turns against an attached unit whose shared defence the sequence cannot end', () => {
+  const squad = member('Squad')
+  squad.companions = [{ ...member('Leader'), appliedDefenceSources: ['Squad'] }]
+  const matchup = combatMatchup(member('Attacker', 5), squad, { preferences: {}, excluded: noExclusions(), allocation: [] })
+  expect(resolveCombatRequest(matchup.sustainedRequest({}, ['ranged'], [])).sustained?.error).toMatch(/shared defensive ability/)
+})
+
 it('permits a shared defensive source allocated after every other member', () => {
   const squad = member('Squad')
   squad.appliedDefenceSources = ['Leader']
@@ -288,6 +296,16 @@ describe('a defence the bodyguards share with their leader', () => {
     expect(request.meleeAfterLosses?.map(({ units, input }) => [units, input.target.groups.at(-1)?.invulnerable])).toEqual([
       [['Squad'], null],
     ])
+  })
+
+  it('ends the shared save before the second turn’s shooting once the first destroys the bodyguards', () => {
+    // Two shots a turn, each landing 1/3 of the time: the bodyguards' two wounds come first, then their leader's. Turn
+    // one takes 2/3. In turn two, bodyguards that lost nothing (4/9) take 2/3 more. With one wound left (4/9) they take
+    // 5/9; when both shots land (1/9), the saves resolve lowest first (05.04), so the bodyguard takes the lower die and
+    // the leader, still behind its 2+ save this phase, fails only on a pair of 1s (1/36): 1/324. Destroyed in turn one
+    // (1/9), they leave the leader without the save, so it takes 2/3. In all, 937/729; keeping the save gives 892/729.
+    const matchup = combatMatchup(member('Attacker', 2), guarded(), { preferences: {}, excluded: noExclusions(), allocation: [] })
+    expect(resolveCombatRequest(matchup.sustainedRequest({}, ['ranged'], [])).sustained?.result?.meanDamage).toBeCloseTo(937 / 729, 6)
   })
 
   it('protects the leader until the attacks that destroy them resolve', () => {
@@ -630,4 +648,28 @@ it('adds a shield’s printed Wounds back onto Wounds another rule sets', () => 
       .target!.groups.map((group) => group.wounds)
       .toSorted((a, b) => a - b),
   ).toEqual([4, 5])
+})
+
+describe('Command Re-rolls in a matchup', () => {
+  // A defender who can make its 4+ save, so a save re-roll changes the outcome.
+  const matchup = combatMatchup(member('Attacker', 5), member('Defender', 5, '4+'), {
+    preferences: {},
+    excluded: noExclusions(),
+    allocation: [],
+  })
+  const damage = (adjustments: CombatAdjustments) => calculateCombat(matchup.request(adjustments).ranged!).meanDamage
+
+  it("spends the defender's on a save beside the attacker's own", () => {
+    const both = damage({ ranged: { commandReroll: 'hit' }, target: { commandReroll: true } })
+    expect(both).toBeLessThan(damage({ ranged: { commandReroll: 'hit' } }))
+    expect(both).toBeGreaterThan(damage({ target: { commandReroll: true } }))
+  })
+
+  // Saved settings from before the save moved to the defender hold it among the attacker's choices.
+  it("spends a save chosen among the attacker's modifiers once, as the defender's", () => {
+    const defenders = damage({ target: { commandReroll: true } })
+    expect(defenders).toBeLessThan(damage({}))
+    expect(damage({ ranged: { commandReroll: 'save' } })).toBe(defenders)
+    expect(damage({ ranged: { commandReroll: 'save' }, target: { commandReroll: true } })).toBe(defenders)
+  })
 })

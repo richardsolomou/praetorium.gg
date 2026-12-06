@@ -13,6 +13,7 @@ import {
   type CombatTargetGroup,
 } from './combat'
 import { uniqueBy } from './collections'
+import { recoverBetweenTurns, type CombatRecovery } from './combatRecovery'
 import { adjustCombatTarget, combineAttackAdjustments, combineWeaponAdjustments, type CombatAdjustments } from './combatAdjustments'
 import { compareOutcomes } from './combatLoadouts'
 import { SHOOTING_TYPE_KEY } from './combatProfiles'
@@ -33,9 +34,15 @@ export type CombatRequest = Record<CombatPhase, CombatInput | null> & {
   sequenceError?: string
   /** The melee attacks once shooting destroys members whose defences the rest of the unit shared. */
   meleeAfterLosses?: CombatAfterLosses[]
+  /**
+   * Two of the attacker's turns, each its `phases` in order, with the defender's `recovery` resolving between them, as
+   * `recoverBetweenTurns` takes it; `rangedAfterLosses` are the second turn's shooting once the first destroys members.
+   * Such a request is answered with the two turns alone.
+   */
+  sustained?: { phases: CombatPhase[]; recovery: CombatRecovery[]; rangedAfterLosses?: CombatAfterLosses[] }
 }
 type CombatPhaseAnswer = { result?: CombatResult; error?: string } | null
-export type CombatAnswer = Record<CombatPhase, CombatPhaseAnswer> & { combined?: CombatPhaseAnswer }
+export type CombatAnswer = Record<CombatPhase, CombatPhaseAnswer> & { combined?: CombatPhaseAnswer; sustained?: CombatPhaseAnswer }
 
 /**
  * How one unit's attacks meet another: the defender's allocation order, both units' rule options, and the
@@ -49,21 +56,29 @@ export function combatMatchup(attacker: CombatantSnapshot | null, defender: Comb
         matchup: phaseMatchup(attacker, remaining, choices),
       }))
     : []
+  const afterLossesIn = (phase: CombatPhase, adjustments: CombatAdjustments) =>
+    afterLosses.flatMap(({ units, matchup: after }) => {
+      const input = after.scenario(phase, adjustments)
+      return input ? [{ units, input }] : []
+    })
+  /** Both phases, with the melee attacks for each set of members shooting can destroy first. */
+  const request = (adjustments: CombatAdjustments): CombatRequest => {
+    const meleeAfterLosses = afterLossesIn('melee', adjustments)
+    return {
+      ranged: matchup.scenario('ranged', adjustments),
+      melee: matchup.scenario('melee', adjustments),
+      sequenceError: matchup.sequenceError,
+      ...(meleeAfterLosses.length ? { meleeAfterLosses } : {}),
+    }
+  }
   return {
     ...matchup,
     afterLosses,
-    /** Both phases, with the melee attacks for each set of members shooting can destroy first. */
-    request: (adjustments: CombatAdjustments): CombatRequest => {
-      const meleeAfterLosses = afterLosses.flatMap(({ units, matchup: after }) => {
-        const input = after.scenario('melee', adjustments)
-        return input ? [{ units, input }] : []
-      })
-      return {
-        ranged: matchup.scenario('ranged', adjustments),
-        melee: matchup.scenario('melee', adjustments),
-        sequenceError: matchup.sequenceError,
-        ...(meleeAfterLosses.length ? { meleeAfterLosses } : {}),
-      }
+    request,
+    /** Both phases, and two turns of `phases` with the defender's `recovery` between them (`CombatRequest['sustained']`). */
+    sustainedRequest: (adjustments: CombatAdjustments, phases: CombatPhase[], recovery: CombatRecovery[]): CombatRequest => {
+      const rangedAfterLosses = afterLossesIn('ranged', adjustments)
+      return { ...request(adjustments), sustained: { phases, recovery, ...(rangedAfterLosses.length ? { rangedAfterLosses } : {}) } }
     },
   }
 }
@@ -232,6 +247,13 @@ function phaseMatchup(
     const specific = adjustments[phase] ?? {}
     const extra = combineAttackAdjustments(shared, specific)
     const better = (field: 'hitReroll' | 'woundReroll') => bestReroll(base[field], extra[field])
+    // A save is the defender's roll, so its Command Re-roll is the defender's own and stacks with the attacker's.
+    // Settings saved before it moved hold it among the attacker's choices.
+    const attackerReroll = extra.commandReroll === 'save' ? undefined : extra.commandReroll
+    const singleRerolls = [
+      ...(base.singleRerolls ?? []),
+      ...(adjustments.target?.commandReroll || extra.commandReroll === 'save' ? (['save'] as const) : []),
+    ]
     return {
       ...base,
       cover: base.cover || Boolean(extra.cover),
@@ -241,7 +263,8 @@ function phaseMatchup(
       charged: base.charged || Boolean(extra.charged),
       lethal: extra.lethal ?? base.lethal,
       indirectFire: extra.indirectFire ?? base.indirectFire,
-      ...(extra.commandReroll ? { commandReroll: extra.commandReroll } : {}),
+      ...(attackerReroll ? { commandReroll: attackerReroll } : {}),
+      ...(singleRerolls.length ? { singleRerolls } : {}),
       hitModifier: (attack.hitModifier ?? 0) + (defence.hitModifier ?? 0) + (extra.hitModifier ?? 0),
       woundModifier: (attack.woundModifier ?? 0) + (defence.woundModifier ?? 0) + (extra.woundModifier ?? 0),
       hitReroll: better('hitReroll'),
@@ -324,8 +347,31 @@ const resolved = (calculate: () => CombatResult) => {
   }
 }
 
+/**
+ * Two of the attacker's turns, each its phases in order, with the defender's recovery resolving between them. Each turn's
+ * later phases, and the second turn's first, attack what survives as a combined phase does, so a defender the sequence
+ * cannot represent (`sequenceError`) is refused, as a combined phase refuses it.
+ */
+function sustainedAnswer(request: CombatRequest, sustained: NonNullable<CombatRequest['sustained']>, maxWork?: number) {
+  if (request.sequenceError) return { error: request.sequenceError }
+  const turn = sustained.phases.map((phase) => request[phase])
+  if (!turn.length || turn.some((input) => !input)) return { error: 'This attacker has no attacks for every phase of its turn.' }
+  const inputs = [...turn, ...turn] as CombatInput[]
+  const phases = [...sustained.phases, ...sustained.phases]
+  const afterLosses = phases.map((phase, at) =>
+    at === 0 ? undefined : phase === 'ranged' ? sustained.rangedAfterLosses : request.meleeAfterLosses,
+  )
+  const target = inputs[0]!.target
+  const between = phases.map((_, at) =>
+    at === sustained.phases.length ? (lost: number[]) => recoverBetweenTurns(target, lost, sustained.recovery).lost : undefined,
+  )
+  return resolved(() => calculateCombatSequence(inputs, maxWork, afterLosses, { uncapped: false, between }))
+}
+
 /** Each requested phase alone, then shooting carried into melee when both resolve and the sequence is supported. */
 export function resolveCombatRequest(request: CombatRequest, maxWork?: number): CombatAnswer {
+  // A request for two turns is answered with them alone, so grading pays for no single phase it does not read.
+  if (request.sustained) return { ranged: null, melee: null, sustained: sustainedAnswer(request, request.sustained, maxWork) }
   const answer: CombatAnswer = {
     ranged: request.ranged ? resolved(() => calculateCombat(request.ranged!, maxWork)) : null,
     melee: request.melee ? resolved(() => calculateCombat(request.melee!, maxWork)) : null,

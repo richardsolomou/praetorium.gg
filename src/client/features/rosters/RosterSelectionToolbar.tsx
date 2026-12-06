@@ -26,6 +26,7 @@ import { Problem } from '../../components/Problem'
 import type { SavedRoster } from './rosterLibrary'
 import { VISIBILITY_ICON, VISIBILITY_NAME, VISIBILITY_REACH } from './visibility'
 import { DropdownMenuItem, DropdownMenuSubTrigger } from '../../components/Menu'
+import { FOLDER_MENU, type FolderMove, FolderMoveItems, MoveToFolderSubmenu } from './RosterFolders'
 
 type Choice = { action: RosterBatchAction; label: string; icon: LucideIcon; ids: string[] }
 
@@ -39,7 +40,7 @@ export function RosterSelectionToolbar({
   error,
   onChange,
   onDelete,
-  onMove,
+  move,
   allSelected,
   onSelectAll,
   onDone,
@@ -49,7 +50,7 @@ export function RosterSelectionToolbar({
   error: unknown
   onChange: (action: RosterBatchAction, ids: string[]) => void
   onDelete: () => void
-  onMove: () => void
+  move: FolderMove
   allSelected: boolean
   onSelectAll: (all: boolean) => void
   onDone: () => void
@@ -113,9 +114,14 @@ export function RosterSelectionToolbar({
                 <choice.icon /> {label(choice)}
               </Button>
             ))}
-            <Button size="sm" variant="outline" disabled={pending} onClick={onMove}>
-              <FolderInput /> Move to folder
-            </Button>
+            <DropdownMenu>
+              <DropdownMenuTrigger render={<Button size="sm" variant="outline" disabled={pending} />}>
+                <FolderInput /> Move to folder <ChevronDown />
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="end" className={FOLDER_MENU}>
+                <FolderMoveItems move={move} />
+              </DropdownMenuContent>
+            </DropdownMenu>
             <DropdownMenu>
               <DropdownMenuTrigger render={<Button size="sm" variant="outline" disabled={pending} />}>
                 <Eye /> Visibility <ChevronDown />
@@ -138,9 +144,7 @@ export function RosterSelectionToolbar({
                   <choice.icon /> {label(choice)}
                 </DropdownMenuItem>
               ))}
-              <DropdownMenuItem onClick={onMove}>
-                <FolderInput /> Move to folder
-              </DropdownMenuItem>
+              <MoveToFolderSubmenu move={move} />
               <DropdownMenuSub>
                 <DropdownMenuSubTrigger>
                   <Eye /> Visibility

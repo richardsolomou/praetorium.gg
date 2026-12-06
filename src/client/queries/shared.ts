@@ -14,15 +14,20 @@ export function requirePage<T>(feed: string) {
 /** Downloaded reference data stays fresh for as long as the service still publishes its revision. */
 export const referenceStaleTime = () => (currentReference() ? Infinity : SSR_STALE_TIME)
 
-export function referenceQuery<T>(key: readonly unknown[], online: () => Promise<T>) {
+export function referenceQuery<T>(key: readonly unknown[], online: () => Promise<T>, previousKey?: readonly unknown[]) {
   return queryOptions({
     queryKey: key,
     queryFn: ({ client }) =>
-      referenceRead(key, online, client.getQueryData<T>(key), (fresh) =>
-        fresh.then(
-          (data) => client.setQueryData(key, data),
-          () => {},
-        ),
+      referenceRead(
+        key,
+        online,
+        client.getQueryData<T>(key),
+        (fresh) =>
+          fresh.then(
+            (data) => client.setQueryData(key, data),
+            () => {},
+          ),
+        previousKey,
       ),
     initialData: () => savedQuery<T>(referenceData(), key),
     initialDataUpdatedAt: () => (currentReference() ? Date.now() : (referenceData()?.savedAt ?? 0)),

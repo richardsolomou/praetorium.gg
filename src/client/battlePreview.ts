@@ -1,5 +1,6 @@
 import { battleSizeText } from '../core/battle'
 import type { BattleView } from '../core/battleView'
+import { battleColours } from '../core/playerColours'
 import { capitalised } from '../core/text'
 import { battleOutcome } from './battleOutcome'
 import { battleStage } from './battleStage'
@@ -7,7 +8,7 @@ import { clip, type LinkPreview } from './linkPreview'
 import { sides } from './sides'
 
 /**
- * A battle as its players, armies, stage and score.
+ * A battle as its players, armies, stage and score, each player in the colour the battle page paints them.
  *
  * Read from the view the reader was given, so nothing `battleView` withholds from a
  * spectator can reach it, and only through the fields a spectator is shown: the
@@ -24,11 +25,13 @@ export function battlePreview(view: BattleView, factionName: (catalogueId: strin
         ? battleOutcome(table, view)
         : null
   const size = battleSizeText(view)
+  const colours = battleColours(view.players)?.players
   const cardSides = table.map((side) => ({
     score: view.status === 'setup' ? null : side.total,
     armies: side.armies.map((army) => ({
       player: clip(army.playerName),
       faction: army.roster?.built ? (army.roster.frozenRules?.faction.displayName ?? factionName(army.roster.built.catalogueId)) : null,
+      colour: colours?.get(army.playerId)?.text ?? null,
     })),
   }))
   const score = view.status === 'playing' ? cardSides.map((side) => side.score).join('–') : null

@@ -17,6 +17,7 @@ const reads = vi.hoisted(() => ({
   catalogueFor: vi.fn(),
   rulesFor: vi.fn(),
   pricesRevision: () => 'prices',
+  everyPricesRevision: () => 'every',
   rulesVersionLoaded: () => true,
   repository: { armySummaries: vi.fn(), storeArmySummaries: vi.fn() },
 }))
