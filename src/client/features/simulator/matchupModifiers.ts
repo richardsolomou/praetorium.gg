@@ -56,15 +56,19 @@ export function withAttackerCommandReroll(
     : next
 }
 /** The defender's save Command Re-roll, which also clears an old save held among the attacker's choices. */
-export const withDefenderCommandReroll = (settings: CombatAdjustments, value: boolean | undefined): CombatAdjustments => ({
-  ...settings,
-  ...Object.fromEntries(
-    (['all', 'ranged', 'melee'] as const).flatMap((scope) =>
-      settings[scope]?.commandReroll === 'save' ? [[scope, { ...settings[scope], commandReroll: undefined }]] : [],
-    ),
-  ),
-  target: { ...settings.target, commandReroll: value },
-})
+export function withDefenderCommandReroll(settings: CombatAdjustments, value: boolean | undefined): CombatAdjustments {
+  const attackers = (scope: PhaseScope) => (settings[scope]?.commandReroll === 'save' ? undefined : settings[scope]?.commandReroll)
+  // A phase's old save overrode the attacker's re-roll on All, so clearing it would hand that phase All's re-roll;
+  // All's choice moves into the phases that took it instead.
+  const moveAll = attackers('all') !== undefined && COMBAT_PHASES.some((phase) => settings[phase]?.commandReroll === 'save')
+  const scopes = (['all', ...COMBAT_PHASES] as const).flatMap((scope) => {
+    const own = settings[scope]?.commandReroll
+    const next =
+      scope === 'all' ? (moveAll ? undefined : attackers('all')) : moveAll && own === undefined ? attackers('all') : attackers(scope)
+    return next === own ? [] : [[scope, { ...settings[scope], commandReroll: next }]]
+  })
+  return { ...settings, ...Object.fromEntries(scopes), target: { ...settings.target, commandReroll: value } }
+}
 /** Whether either side spends a Command Re-roll. */
 export const commandRerolled = (settings: CombatAdjustments) =>
   Boolean(settings.target?.commandReroll || settings.all?.commandReroll || settings.ranged?.commandReroll || settings.melee?.commandReroll)

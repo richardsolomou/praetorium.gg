@@ -5,7 +5,7 @@ import type { CombatAnswer, CombatantSnapshot } from '../../../core/combatMatchu
 import { CombatMatchup } from './CombatMatchup'
 import { withManualModifiers, withPenalisedHitRoll } from './PhaseWeapons'
 import { combatOutcomeEvent } from './useCombatOutcome'
-import { attackerSaveCommandReroll, withAttackerCommandReroll, withDefenderCommandReroll } from './matchupModifiers'
+import { withAttackerCommandReroll, withDefenderCommandReroll } from './matchupModifiers'
 import type { CombatAdjustments } from '../../../core/combatAdjustments'
 import { datasheetFixture } from '../../../core/datasheet.fixtures'
 
@@ -222,5 +222,13 @@ it('keeps an old save Command Re-roll for each phase that spent it when the atta
   // Both phases already override a save on All, so it stays off.
   const dormant: CombatAdjustments = { all: { commandReroll: 'save' }, ranged: { commandReroll: 'hit' }, melee: { commandReroll: 'wound' } }
   expect(withAttackerCommandReroll(dormant, 'all', 'hit').target).toBeUndefined()
-  expect(attackerSaveCommandReroll(withDefenderCommandReroll(both, undefined))).toBe(false)
+})
+
+it('turns off an old save Command Re-roll without handing its phase the attacker re-roll it overrode', () => {
+  expect(withDefenderCommandReroll({ all: { commandReroll: 'hit' }, ranged: { commandReroll: 'save' } }, undefined)).toEqual({
+    all: { commandReroll: undefined },
+    ranged: { commandReroll: undefined },
+    melee: { commandReroll: 'hit' },
+    target: { commandReroll: undefined },
+  })
 })
