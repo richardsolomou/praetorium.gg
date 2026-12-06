@@ -1,5 +1,11 @@
 # praetorium
 
+## 0.300.6 (2026-12-06)
+
+### Patch Changes
+
+- f4efe74: [battles] Choosing a roster during setup no longer asks you to choose it again when your opponent ticks their own setup at the same moment.
+
 ## 0.300.5 (2026-12-06)
 
 ### Patch Changes
