@@ -20,6 +20,7 @@ export function Keyword({
   className = '',
   note,
   condition,
+  grantSource,
   highlightNote = true,
 }: {
   name: string
@@ -29,6 +30,8 @@ export function Keyword({
   note?: string
   /** When a granted ability holds, which an asterisk on its name stands for. */
   condition?: string
+  /** The datasheet ability that grants this conditional keyword. */
+  grantSource?: string
   /** Whether an added rule uses the stronger derived-value colour. */
   highlightNote?: boolean
 }) {
@@ -40,7 +43,7 @@ export function Keyword({
     <HoverTooltip
       className={`${className} ${note && highlightNote ? 'font-semibold text-info' : 'text-parchment'} hover:text-bone`}
       title={rule?.name ?? shown}
-      body={<KeywordExplanation name={name} rules={rules} note={note} condition={condition} />}
+      body={<KeywordExplanation name={name} rules={rules} note={note} condition={condition} grantSource={grantSource} />}
       note={note}
     >
       {shown}
@@ -61,19 +64,27 @@ export function KeywordExplanation({
   rules,
   note,
   condition,
+  grantSource,
 }: {
   name: string
   rules: KeywordRule[]
   note?: string
   condition?: string
+  grantSource?: string
 }) {
+  // Only expand the catalogue's source-only condition. Other conditions can describe a specific attack or loadout choice.
+  const grant = useDatasheetAbilitySummary(grantSource && condition === `while ${grantSource} applies` ? grantSource : undefined)
   // A keyword VS Data's ability answers to, or one something else in the list grants, has no text, so its summary is found by name.
   const reference = referenceName(name, condition)
   const explained = matchingRule(reference, rules) ?? (note ? { name: reference, description: '' } : null)
   if (!condition && !explained) return null
   return (
     <>
-      {condition ? <p className="text-xs">* Only {condition}.</p> : null}
+      {grant ? (
+        <RuleSummaryText summary={grant} className="mt-0 text-xs" abilities={false} />
+      ) : condition ? (
+        <p className="text-xs">* Only {condition}.</p>
+      ) : null}
       {explained ? <KeywordRuleSummary rule={explained} className={condition ? 'mt-1.5 text-xs' : 'mt-0 text-xs'} /> : null}
     </>
   )
