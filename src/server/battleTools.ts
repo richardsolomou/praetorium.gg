@@ -610,7 +610,7 @@ const BATTLE_HELP =
 
 const REPORT_PAGE = 200
 
-export const REPORT_PAGING = `oldest first and ${REPORT_PAGE} entries a page: each entry's seq, round, phase, the player id that recorded it (by; on a line for CP an ability gained on its own, the side's player credited with it) and a sentence saying what happened. Pass nextAfter as after for the next page.`
+export const REPORT_PAGING = `oldest first and at most ${REPORT_PAGE} entries a page, a page ending before a command whose lines would not fit: each entry's seq, round, phase, the player id that recorded it (by; on a line for CP an ability gained on its own, the side's player credited with it) and a sentence saying what happened. Pass nextAfter as after for the next page.`
 
 export const reportAfter = z.number().int().min(0).optional().describe('nextAfter from the previous page.')
 

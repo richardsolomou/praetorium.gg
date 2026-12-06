@@ -115,12 +115,13 @@ it('reports the CP abilities gained on their own with the command that reached t
   for (const command of [{ kind: 'begin-battle', firstPlayerId: ALICE }, { kind: 'advance' }] satisfies Command[]) {
     mocks.capture.mockReset()
     const { result } = await submitBattleCommand(ALICE, { token: 'token', expectedSeq: history.log.length, command })
-    sent.push([result.outcome, submitted()?.ability_cp])
+    const event = submitted()
+    sent.push([result.outcome, event ? (event.ability_cp ?? 'none') : 'no event'])
   }
 
   expect(sent).toEqual([
     ['appended', 1],
-    ['appended', undefined],
+    ['appended', 'none'],
   ])
 })
 

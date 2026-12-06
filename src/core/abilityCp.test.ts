@@ -116,7 +116,13 @@ describe('CP an ability gains on its own', () => {
       prepared(tactical, [{ cpGains: [atTurnEnd] }], ...drawn, [ALICE, discard], [ALICE, { kind: 'advance' }]),
     )
 
+    const kept = reduceBattle(
+      PLAYERS,
+      prepared(tactical, [{ cpGains: [atTurnEnd] }], ...drawn, [ALICE, { kind: 'request-advance' }], [ALICE, { kind: 'advance' }]),
+    )
+
     expect(validate(reduceBattle(PLAYERS, atEnd), ALICE, discard)).toBeNull()
+    expect(gains(kept)).toEqual([{ round: 1, playerId: ALICE, ability: 'Diviner of Futures' }])
     expect([gains(state), state.players.find((player) => player.id === ALICE)?.bonusCpByRound[0]]).toEqual([[], 1])
   })
 
