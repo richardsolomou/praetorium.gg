@@ -183,9 +183,8 @@ export function vsDecidedRoster(loaded: LoadedCatalogue): VsRosterWithShell | un
 /**
  * A partly unmatched entry's shell less each choice whose placement would change the models or abilities its tree
  * fields while the unmatched choices stay as the tree has them: one that arms a model the tree doesn't field, or that
- * picks a model, among the choices the tree's own selection offers; or, at any of its sizes, one that changes the models
- * of any kind but its own option, or the abilities its datasheet shows. Undefined where the entry has no tree, or no
- * choice is left.
+ * picks a model, among the choices the tree's own selection offers; or, at any of its sizes, one that changes the
+ * abilities its datasheet shows. Undefined where the entry has no tree, or no choice is left.
  */
 export function vsShellKept(shell: VsShell[string], entryId: string, loaded: LoadedCatalogue): VsShell[string] | undefined {
   const { index } = loaded
@@ -212,35 +211,17 @@ export function vsShellKept(shell: VsShell[string], entryId: string, loaded: Loa
       .map((ability) => ability.name)
       .sort()
       .join('\n')
-  // An upgrade can bring models without offering one to pick, as a bundle with its drones.
-  const modelsOf = (tree: Selection, own: ReadonlySet<string>) => {
-    const counts = new Map<string, number>()
-    const count = (taken: Selection) => {
-      if ((taken.count ?? 1) <= 0) return
-      const definition = index.definitions.get(taken.id)
-      if (definition && !own.has(taken.id) && resolve(definition, index).type === 'model')
-        counts.set(taken.id, (counts.get(taken.id) ?? 0) + (taken.count ?? 1))
-      taken.selections?.forEach(count)
-    }
-    count(tree)
-    return JSON.stringify([...counts].sort(([one], [other]) => one.localeCompare(other)))
-  }
   const sizes = unit.size.options ?? Array.from({ length: unit.size.max - unit.size.min + 1 }, (_, at) => unit.size.min + at)
-  // The unsized build too: a size the bundle's models would overrun leaves it out of that size's tree.
-  const plain = [undefined, ...sizes].flatMap((size) => {
+  const plain = sizes.flatMap((size) => {
     const tree = buildUnit(entryId, index, size)
-    return tree ? [{ size, tree: tree.selection, abilities: abilitiesOf(tree.selection) }] : []
+    return tree ? [{ size, abilities: abilitiesOf(tree.selection) }] : []
   })
-  const keeps = (option: string, choice: string, held: [string, string][]) => {
-    const own = new Set(held.map(([, optionId]) => optionId))
-    return (
-      held.every(([key]) => !key.split('/').some(isUnfieldedModel) && !choices.get(key)?.options.some((o) => o.profile !== undefined)) &&
-      plain.every(({ size, tree, abilities }) => {
-        const placed = buildUnit(entryId, index, size, {}, { spreads: vsShellSpreads(shell, { [option]: { [choice]: 1 } }) ?? {} })
-        return placed && modelsOf(placed.selection, own) === modelsOf(tree, own) && abilitiesOf(placed.selection) === abilities
-      })
-    )
-  }
+  const keeps = (option: string, choice: string, held: [string, string][]) =>
+    held.every(([key]) => !key.split('/').some(isUnfieldedModel) && !choices.get(key)?.options.some((o) => o.profile !== undefined)) &&
+    plain.every(({ size, abilities }) => {
+      const placed = buildUnit(entryId, index, size, {}, { spreads: vsShellSpreads(shell, { [option]: { [choice]: 1 } }) ?? {} })
+      return placed && abilitiesOf(placed.selection) === abilities
+    })
   const left: VsShell[string] = {}
   for (const [option, byChoice] of Object.entries(shell))
     for (const [choice, held] of Object.entries(byChoice)) if (keeps(option, choice, held)) (left[option] ??= {})[choice] = held
