@@ -90,7 +90,7 @@ describe.skipIf(!fs.existsSync(path.join(directory, 'definitions')))('options an
           '50c4-3e83-fe54-97c4',
           vsPick('3066-9274-c887-86b', dreadknight, 'grand-master-in-nemesis-dreadknight', options),
         ),
-        unmapped: vsShellUnmapped(vsShellIn(loaded, '3066-9274-c887-86b'), options),
+        unmapped: vsShellUnmapped(vsShellIn(loaded, '50c4-3e83-fe54-97c4', '3066-9274-c887-86b'), options),
       }).toEqual({
         wargear: ['Nemesis daemon greathammer'],
         unmapped: [
