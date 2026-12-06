@@ -1,5 +1,94 @@
 # praetorium
 
+## 0.301.1 (2026-12-06)
+
+### Patch Changes
+
+- b4393c2: [app] Lone Operative shows the granting ability's conditions in the reference and roster builder when that summary is available.
+
+## 0.301.0 (2026-12-06)
+
+### Minor Changes
+
+- b913ece: [rosters] A roster's menu and the selection bar now list your folders under Move to folder, so you can file lists in one click.
+
+## 0.300.7 (2026-12-06)
+
+### Patch Changes
+
+- 77f27f2: [rosters] Saved lists' stored points and Discover's points range now update when a release changes the names a datasheet or Enhancement is priced by.
+- 227e6c7: [rosters] The roster grades window no longer says your connection dropped once your grades have loaded, and no longer offers to try again on a roster too large to assess.
+- d9d57b9: [battles] Read the full names of selected guards in Burden of Trust, with player names shown in team games.
+
+## 0.300.6 (2026-12-06)
+
+### Patch Changes
+
+- f4efe74: [battles] Choosing a roster during setup no longer asks you to choose it again when your opponent ticks their own setup at the same moment.
+
+## 0.300.5 (2026-12-06)
+
+### Patch Changes
+
+- 236d9da: [simulator] The "Praetorium has been updated" notice now waits until you close the combat simulator, so its Refresh button can't wipe a simulation you're setting up.
+
+## 0.300.4 (2026-12-06)
+
+### Patch Changes
+
+- dcee8ba: [app] Search now closes when you move to another page without picking a result, such as through a guide step's link or the back button.
+
+## 0.300.3 (2026-12-06)
+
+### Patch Changes
+
+- 5887284: [reference] On a faction's Datasheets page, a filter or heart pressed right after the page opens now sticks instead of being undone as the page finishes loading.
+- 3df87e8: [app] Opening your collection, a league's or sealed event's results, or its revealed rosters in the iOS app no longer triggers a page error from the export button, and a tap right after the page loads copies instead of doing nothing.
+
+## 0.300.2 (2026-12-06)
+
+### Patch Changes
+
+- b8bd518: [simulator] The Command Re-roll on a save now sits with the defender's modifiers and can be used alongside the attacker's own.
+
+## 0.300.1 (2026-12-06)
+
+### Patch Changes
+
+- 904ba4c: [reference] A transport's datasheet, on its reference page and in the army builder, states how many models it carries once, such as the Corvus Blackstar's.
+
+## 0.300.0 (2026-12-06)
+
+### Minor Changes
+
+- b4d4d0c: [rosters] Hover or press a unit's model count in the roster editor to see the bases its models need as loaded out, such as a Skitarii Ranger's oval base for a Transuranic arquebus.
+
+## 0.299.0 (2026-12-06)
+
+### Minor Changes
+
+- cb2dc29: [simulator] Blessings of Khorne and other rules whose options you pick several of now have a switch for each option, so you can turn on all three blessings at once.
+
+## 0.298.1 (2026-12-05)
+
+### Patch Changes
+
+- 8d920fc: [battles] Destroying an attached unit's bodyguard now crosses it off in place, so the leaders and support characters who joined it stay where they were in **Units** instead of looking destroyed, and the unit count beside the army counts them as the one unit they joined.
+
+## 0.298.0 (2026-12-05)
+
+### Minor Changes
+
+- fd03460: [rosters] Roster grades now measure durability over two turns of shooting and a charging melee unit, with each unit's healing and returned models between the turns, and credit a Reanimator's beam to the unit it helps most.
+
+## 0.297.5 (2026-12-05)
+
+### Patch Changes
+
+- bd6a348: [rosters] An official-app list pasted with "*" bullets now imports every unit's models and wargear at their printed points.
+- ae50f63: [rosters] Changing a list's battle size or Detachment from the roster library no longer fails with "This roster changed after your review" on a list saved before its units moved onto VS Data.
+- 750aeae: [rosters] The battle reference pack now prints the weapons it left out for some units, such as a Relic Razorback's twin assault cannon or a Dire Avenger Exarch's diresword and shuriken pistol.
+
 ## 0.297.4 (2026-12-05)
 
 ### Patch Changes
@@ -1951,16 +2040,3 @@
 ### Patch Changes
 
 - a972d48: [reference] The four Pantheon of Woe stratagems no longer show a community summary.
-
-## 0.274.13 (2026-11-22)
-
-### Patch Changes
-
-- 8d1bd9d: [rosters] New Recruit lists copied without their headings now import instead of being rejected as an unsupported export.
-
-## 0.274.12 (2026-11-22)
-
-### Patch Changes
-
-- c2e254e: [simulator] Detachment rules that improve friendly units' attacks, such as Ironstorm Auto-targeters, Get Stuck In and Relentless Rage, now count in the odds.
-- c2e254e: [simulator] Rules that list re-rolling one hit, wound or damage roll as bullets, such as Power of the Machine Spirit and Aquilon Optics, now count in the odds.

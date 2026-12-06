@@ -46,6 +46,7 @@ import { productionCatalogueRuntime } from './catalogueRuntime'
 import { completeStepsCooperatively, referenceCatalogue } from './canonicalCatalogue'
 import { loadCatalogueHistory } from './catalogueHistory'
 import type { CanonicalCatalogue } from '../contracts/catalogue'
+import type { ServingCatalogue } from './referenceLookups'
 import type { CatalogueHistoryEntry } from '../core/catalogueHistory'
 import { combatUnitsFor } from '../shared/combatUnits'
 import type { CatalogueTranslations } from '../shared/catalogueTranslations'
@@ -83,8 +84,12 @@ export type App = {
   catalogue: () => LoadedCatalogue | null
   catalogueFor: (catalogueId: string) => Promise<LoadedCatalogue | null>
   /** The validated, source-independent reference data compiled into the snapshot. */
-  canonicalCatalogue: () => CanonicalCatalogue | null
-  canonicalCatalogueFor: (catalogueId?: string) => Promise<CanonicalCatalogue | null>
+  canonicalCatalogue: () => ServingCatalogue | null
+  /** The same reference with every rules version's records in full, built afresh for the one read that needs them. */
+  fullCanonicalCatalogue: () => CanonicalCatalogue | null
+  /** A rules version's own reference, read without loading or keeping the version. */
+  versionReference: (editionId: string) => CanonicalCatalogue | null
+  canonicalCatalogueFor: (catalogueId?: string) => Promise<ServingCatalogue | null>
   /** Catalogue names in other languages, which read a list exported in another language. */
   catalogueTranslations: () => CatalogueTranslations
   /** Stratagems and mission cards, null when that source has not been synced. */
@@ -138,6 +143,8 @@ export type App = {
   ready: () => Promise<void>
   /** Builds what a faction's first request would otherwise build, a step at a time. */
   construction: () => Steps<void>
+  /** Loads the default rules versions `construction` starts with, a step at a time, and nothing after them. */
+  servingEditions: () => Steps<void>
 }
 
 export type CatalogueSnapshot = {
@@ -227,7 +234,7 @@ const nextTurn = () => yieldToEventLoop(0, undefined, { ref: false })
  * when. A rules version that is not the default loads only when a request reads it.
  */
 export async function warm(
-  instance: Pick<App, 'searchIndexFor' | 'canonicalCatalogue' | 'combatUnits' | 'catalogue' | 'construction'>,
+  instance: Pick<App, 'searchIndexFor' | 'canonicalCatalogue' | 'combatUnits' | 'catalogue' | 'construction' | 'servingEditions'>,
   untilBuilt = false,
   /** Reads that are slow cold and want the serving build, started once it is built; they never reject. */
   afterServing: () => Promise<unknown> = async () => undefined,
@@ -249,8 +256,14 @@ export async function warm(
   const failed = (error: unknown) => reportServerFailure({ event: 'catalogue_construction_failed', error })
   // A partly matched VS Data datasheet arms its catalogue tree only once decided for this catalogue (`vsShellDecisions`).
   const shells = loaded ? inBackground(vsShellDecisions(loaded), current).catch(failed) : Promise.resolve()
-  // A browser-test stack opens a few factions, and building all of them starves the browsers sharing its runner.
-  if (process.env.LOCAL_TEST_MODE === 'true') return
+  // A browser-test stack opens a few factions, and building all of them starves the browsers sharing its runner. It
+  // still loads the default rules versions, which take about 20 s cold, before it answers readiness, so the first spec
+  // to read one is not left waiting past its assertion's timeout.
+  if (process.env.LOCAL_TEST_MODE === 'true') {
+    const editions = inBackground(instance.servingEditions(), current).catch(failed)
+    if (untilBuilt) await editions
+    return
+  }
   const serving = inBackground(construction(), current).catch(failed)
   const prepared = untilBuilt ? serving.then(prepareReference) : serving
   const warmed = serving.then(afterServing)
@@ -343,7 +356,12 @@ function catalogueLoaders(directory: string) {
     yield* stepThrough(baseRules)
     yield* editions.construction()
   }
-  const canonical = memoize(() => editions.canonicalCatalogue(runtime ? null : referenceCatalogue(directory, catalogue, rules)))
+  function* servingEditions() {
+    yield* stepThrough(baseRules)
+    yield* editions.servingEditions()
+  }
+  const primary = () => (runtime ? null : referenceCatalogue(directory, catalogue, rules))
+  const canonical = memoize(() => editions.servingCatalogue(primary()))
   const vsDataSummaries = () => {
     const documents = canonical()?.ruleDocuments ?? rules()?.ruleDocuments ?? []
     summaries ??= completeStepsCooperatively(vsDataSummariesSteps(directory, documents, editions.touch)).catch((error: unknown) => {
@@ -356,7 +374,13 @@ function catalogueLoaders(directory: string) {
     catalogue,
     editions,
     construction,
+    servingEditions,
     canonical,
+    // Built from the reference it keeps, so the corpus's documents share its records rather than a second copy.
+    fullCanonical: () => {
+      const kept = canonical()
+      return kept && editions.withFullRecords(kept)
+    },
     vsDataSummaries,
     textLocations: memoize(() => textLocationsIn(directory)),
     rules,
@@ -422,6 +446,8 @@ const catalogueFields = (getInstance: () => App, loaded: ReturnType<typeof catal
   catalogueGeneration: loaded,
   catalogue: loaded.catalogue,
   canonicalCatalogue: loaded.canonical,
+  fullCanonicalCatalogue: loaded.fullCanonical,
+  versionReference: loaded.editions.peekCanonical,
   rules: loaded.rules,
   catalogueHistory: loaded.history,
   catalogueRemovals: loaded.removals,
@@ -430,6 +456,7 @@ const catalogueFields = (getInstance: () => App, loaded: ReturnType<typeof catal
   vsDataSummaries: loaded.vsDataSummaries,
   textLocations: async () => loaded.textLocations(),
   construction: loaded.construction,
+  servingEditions: loaded.servingEditions,
   ...catalogueReads(getInstance, loaded),
 })
 

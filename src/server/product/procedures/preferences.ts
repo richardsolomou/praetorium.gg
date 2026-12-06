@@ -102,9 +102,9 @@ export const rememberMatchup = procedure(
   },
 )
 
-export const forgetMatchup = procedure({ userId: t.string(), pairing: t.string() }, async (ctx, input) => {
-  await forgetMatchupIn(ctx, [input.userId, input.pairing])
-})
+export const forgetMatchup = procedure({ userId: t.string(), pairing: t.string() }, (ctx, input) =>
+  forgetMatchupIn(ctx, [input.userId, input.pairing]),
+)
 
 export const abilityRemindersByUser = readProcedure({ userId: t.string() }, async (tx, { userId }) => {
   return (await tx.db.abilityReminders.userId.filter(userId))
