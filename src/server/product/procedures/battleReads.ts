@@ -553,6 +553,9 @@ async function battleChangesRevision(ctx: Context) {
   return BigInt(row!.value)
 }
 
+/** The revision every battle change moves, read without indexing anything, so a reader learns whether any battle changed. */
+export const battleChangesRevisionNow = readProcedure({}, async (tx) => battleChangesRevision(tx))
+
 /**
  * The battles whose log or seats changed after revision `after`, deleted ones included after a nonzero cursor, and the
  * revision read up to.

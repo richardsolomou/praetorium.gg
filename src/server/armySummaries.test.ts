@@ -1,13 +1,14 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { armySummariesFor, earlierArmySummariesJob, playedSummariesFor } from './armySummaries'
-import { pricingFingerprint } from './pricingFingerprint'
+import { armySummariesFor, armySummariesJob, playedSummariesFor, storedPlayedSummaries } from './armySummaries'
+import { playedFingerprint, priceRevision, pricingFingerprint } from './pricingFingerprint'
 import { rosterAssessment } from './rosterStatus'
 
 const reads = vi.hoisted(() => ({
   factionIndexFor: vi.fn(),
   loadsOnDemand: vi.fn(),
   pricesRevision: vi.fn(),
-  repository: { armySummaries: vi.fn(), storeArmySummaries: vi.fn() },
+  everyPricesRevision: vi.fn(),
+  repository: { armySummaries: vi.fn(), storeArmySummaries: vi.fn(), battleChangesRevision: vi.fn() },
   battleFactionsFor: vi.fn(),
   service: {
     rosterService: { discoverRosters: vi.fn() },
@@ -51,6 +52,33 @@ const pricing = (catalogueId: string, input = priceable(catalogueId), whole = tr
 })
 /** Every rules version's prices revision in these tests, unless one moves. */
 const PRICES = 'prices'
+/** What every rules version prices from together (`everyPricesRevision`). */
+const EVERY = 'every'
+/** A finished public battle's army as the feed's digest lists it, its log at `revision`. */
+const digested = (catalogueId: string, revision = 3) => ({
+  battle: 'token',
+  battleId: 'battle',
+  player: { id: 'owner' },
+  revision,
+  copied: { catalogueId },
+  catalogueId,
+  detachmentIds: [],
+  disposition: null,
+  limit: 2_000,
+  pointsBudget: null,
+  waivedRules: [],
+  playedAt: 1,
+})
+/** What the army's battle log builds of it. */
+const fielded = (army: ReturnType<typeof digested>) => ({ ...army, picks: [] })
+const playedRow = (catalogueId: string, revision = 3, every = EVERY) => ({
+  key: 'token:owner',
+  userId: 'owner',
+  battleId: 'battle',
+  fingerprint: playedFingerprint({ revision, catalogueId }, priceRevision(PRICES, every))!,
+  catalogueId,
+  ...stored,
+})
 const storedRow = (catalogueId: string, fingerprint = pricingFingerprint(priceable(catalogueId), PRICES)) => ({
   key: 'list',
   userId: 'owner',
@@ -72,6 +100,8 @@ beforeEach(() => {
     ],
   })
   reads.pricesRevision.mockReturnValue(PRICES)
+  reads.everyPricesRevision.mockReturnValue(EVERY)
+  reads.repository.battleChangesRevision.mockResolvedValue(1)
   reads.repository.armySummaries.mockResolvedValue([storedRow(OLD)])
   reads.repository.storeArmySummaries.mockResolvedValue(undefined)
   prices.heldRosterAssessments.mockImplementation(async (lists: unknown[]) => lists.map(() => undefined))
@@ -122,22 +152,9 @@ it('prices a list on a preview and never stores it, whatever is stored for its i
 })
 
 it('prices an army whose log moved past its digest on the log’s budget, without the cache, and never stores it', async () => {
-  const digested = {
-    battle: 'token',
-    battleId: 'battle',
-    player: { id: 'owner' },
-    revision: 3,
-    copied: { catalogueId: OLD },
-    catalogueId: OLD,
-    detachmentIds: [],
-    disposition: null,
-    limit: 2_000,
-    pointsBudget: null,
-    waivedRules: [],
-    playedAt: 1,
-  }
-  reads.service.battleFeedService.playedArmyPicks.mockResolvedValue([{ ...digested, pointsBudget: 900, picks: [], revision: 4 }])
-  const summaries = await playedSummariesFor([digested] as never, null)
+  reads.repository.armySummaries.mockResolvedValue([playedRow(OLD)])
+  reads.service.battleFeedService.playedArmyPicks.mockResolvedValue([{ ...fielded(digested(OLD)), pointsBudget: 900, revision: 4 }])
+  const summaries = await playedSummariesFor([digested(OLD)] as never, null)
   expect({ summaries, cache: prices.cachedRosterAssessmentsFor.mock.calls.at(-1)?.[1], stored: stores() }).toEqual({
     summaries: [{ ...priced, problem: 'over-limit' }],
     cache: { cache: false },
@@ -159,7 +176,35 @@ it('prices a list whose earlier version now folds into another earlier one rathe
   expect(await armySummariesFor([pricing(FOLDED)])).toEqual([priced])
 })
 
-describe('the job storing earlier versions’ summaries', () => {
+describe('a finished battle’s army', () => {
+  beforeEach(() => {
+    reads.service.battleFeedService.playedArmyPicks.mockImplementation(async (armies: ReturnType<typeof digested>[]) => armies.map(fielded))
+  })
+
+  it('reads its stored summary on the current rules version from its digest alone, reading no log', async () => {
+    reads.repository.armySummaries.mockResolvedValue([playedRow(CURRENT)])
+    const summaries = await storedPlayedSummaries([digested(CURRENT)] as never)
+    expect({ summaries, logs: reads.service.battleFeedService.playedArmyPicks.mock.calls.length }).toEqual({ summaries: [stored], logs: 0 })
+  })
+
+  it('is priced and stored again once its battle’s log moves past the stored summary', async () => {
+    reads.repository.armySummaries.mockResolvedValue([playedRow(CURRENT, 2)])
+    const summaries = await playedSummariesFor([digested(CURRENT)] as never, null)
+    await vi.waitFor(() => expect(stores()).toBe(1))
+    expect({ summaries, rows: reads.repository.storeArmySummaries.mock.calls[0]![0] }).toEqual({
+      summaries: [priced],
+      rows: [{ ...playedRow(CURRENT), ...priced }],
+    })
+  })
+
+  it('is priced again once any rules version’s prices move, though its own did not', async () => {
+    reads.repository.armySummaries.mockResolvedValue([playedRow(CURRENT)])
+    reads.everyPricesRevision.mockReturnValue('corrected elsewhere')
+    expect(await playedSummariesFor([digested(CURRENT)] as never, null)).toEqual([priced])
+  })
+})
+
+describe('the job storing summaries', () => {
   const onRevision = async (revision: string) => {
     const { factions } = await reads.factionIndexFor()
     reads.factionIndexFor.mockResolvedValue({ revision, factions })
@@ -176,7 +221,7 @@ describe('the job storing earlier versions’ summaries', () => {
   it('prices nothing on a second run while the faction index revision is unchanged', async () => {
     reads.repository.armySummaries.mockResolvedValue([])
     await onRevision('r1')
-    const run = earlierArmySummariesJob()
+    const run = armySummariesJob()
     await run()
     prices.cachedRosterAssessmentsFor.mockClear()
     await run()
@@ -185,7 +230,7 @@ describe('the job storing earlier versions’ summaries', () => {
 
   it('stores the summaries missing once the faction index revision moves', async () => {
     await onRevision('r1')
-    const run = earlierArmySummariesJob()
+    const run = armySummariesJob()
     await run()
     reads.repository.armySummaries.mockResolvedValue([])
     await onRevision('r2')
@@ -195,7 +240,7 @@ describe('the job storing earlier versions’ summaries', () => {
 
   it('stores again once an earlier version’s prices revision moves under the same faction index', async () => {
     await onRevision('r1')
-    const run = earlierArmySummariesJob()
+    const run = armySummariesJob()
     await run()
     reads.pricesRevision.mockReturnValue('corrected')
     await run()
@@ -208,12 +253,48 @@ describe('the job storing earlier versions’ summaries', () => {
     reads.repository.armySummaries.mockResolvedValue([])
     reads.repository.storeArmySummaries.mockRejectedValueOnce(new Error('write failed'))
     await onRevision('r1')
-    const run = earlierArmySummariesJob()
+    const run = armySummariesJob()
     await run().catch(() => {})
     prices.heldRosterAssessments.mockImplementation(async (lists: Parameters<typeof rosterAssessment>[0][]) =>
       lists.map((list) => rosterAssessment(list, { points: priced.points, detachmentError: null, errors: [], units: [] })),
     )
     await run()
     expect(stores()).toBe(2)
+  })
+})
+
+describe('the job storing finished battles’ armies', () => {
+  const pages = (...armies: ReturnType<typeof digested>[]) =>
+    reads.service.battleFeedService.playedArmyPages.mockImplementation(async function* () {
+      yield { armies: armies.map((army) => ({ seated: ['owner'], army })), more: false }
+    })
+  const logsRead = () => reads.service.battleFeedService.playedArmyPicks.mock.calls.flatMap(([armies]) => armies as unknown[]).length
+
+  beforeEach(() => {
+    reads.factionIndexFor.mockResolvedValue({ revision: 'r1', factions: [] })
+    reads.service.rosterService.discoverRosters.mockResolvedValue({ rosters: [], nextCursor: null })
+    reads.service.battleFeedService.playedArmyPicks.mockImplementation(async (armies: ReturnType<typeof digested>[]) => armies.map(fielded))
+  })
+
+  it('prices and stores an army on the current rules version with no stored summary, reading only its log', async () => {
+    const matched = { ...digested(CURRENT), battle: 'kept' }
+    pages(matched, digested(CURRENT))
+    reads.repository.armySummaries.mockResolvedValue([{ ...playedRow(CURRENT), key: 'kept:owner' }])
+    await armySummariesJob()()
+    expect({ logs: logsRead(), stored: reads.repository.storeArmySummaries.mock.calls.flatMap(([rows]) => rows as unknown[]) }).toEqual({
+      logs: 1,
+      stored: [{ ...playedRow(CURRENT), ...priced }],
+    })
+  })
+
+  it('walks the battles again only once one of them changes', async () => {
+    pages(digested(CURRENT))
+    reads.repository.armySummaries.mockResolvedValue([])
+    const run = armySummariesJob()
+    await run()
+    await run()
+    reads.repository.battleChangesRevision.mockResolvedValue(2)
+    await run()
+    expect(reads.service.battleFeedService.playedArmyPages).toHaveBeenCalledTimes(2)
   })
 })

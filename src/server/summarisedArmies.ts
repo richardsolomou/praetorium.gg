@@ -9,23 +9,20 @@ import type { RosterService } from './services/rosterService'
 /** Armies whose battle logs one read fetches, well under the product database's cap on battles per read. */
 export const PICKS_BATCH = 100
 
-export type EarlierArmy = { listing: ArmyListing; priceable: Parameters<typeof cachedRosterAssessmentsFor>[0][number] }
+export type SummarisedArmy = { listing: ArmyListing; priceable: Parameters<typeof cachedRosterAssessmentsFor>[0][number] }
 
-export type EarlierArmyReads = {
-  rosters: Pick<RosterService, 'discoverRosters'>
+type PlayedArmy = Parameters<BattleFeedService['playedArmyPicks']>[0][number]
+
+export type PlayedArmyReads = {
   battles: Pick<BattleFeedService, 'playedArmyPages' | 'playedArmyPicks'>
   factions: () => Promise<Parameters<BattleFeedService['playedArmyPages']>[0]>
 }
 
-/**
- * Every public list and every army a finished public battle fielded whose catalogue `earlier` takes, a page or a batch
- * at a time, as Discover and the Played tab list them. `changed` names the catalogue of each army left out because its
- * battle changed, stopped being public, or lost the seat between its digest and its log being read.
- */
-export async function* earlierArmies(
-  { rosters, battles, factions }: EarlierArmyReads,
+/** Every public list whose catalogue `earlier` takes, a page at a time, as Discover lists them. */
+export async function* publicRostersOn(
+  rosters: Pick<RosterService, 'discoverRosters'>,
   earlier: (catalogueId: string) => boolean,
-): AsyncGenerator<{ armies: EarlierArmy[]; changed: string[] }> {
+): AsyncGenerator<SummarisedArmy[]> {
   let before: RosterDiscoveryCursor | null = null
   do {
     const page = await rosters.discoverRosters({
@@ -37,24 +34,29 @@ export async function* earlierArmies(
       before,
       limit: ROSTER_DISCOVERY_MAX_PAGE_SIZE,
     })
-    yield {
-      armies: page.rosters.flatMap(({ priceable, owner }) =>
-        earlier(priceable.catalogueId)
-          ? [{ listing: { id: priceable.id, userId: owner.id, battleId: null, catalogueId: priceable.catalogueId }, priceable }]
-          : [],
-      ),
-      changed: [],
-    }
+    yield page.rosters.flatMap(({ priceable, owner }) =>
+      earlier(priceable.catalogueId)
+        ? [{ listing: { id: priceable.id, userId: owner.id, battleId: null, catalogueId: priceable.catalogueId }, priceable }]
+        : [],
+    )
     before = page.nextCursor
   } while (before)
+}
 
+/**
+ * Every army a finished public battle fielded that `wanted` keeps, with what its battle's log built, a batch at a time, as
+ * the Played tab lists them. `wanted` reads digests only, so an army it drops costs no log read. `changed` names the
+ * catalogue of each army left out because its battle changed, stopped being public, or lost the seat between its digest
+ * and its log being read.
+ */
+export async function* playedArmiesWhere(
+  { battles, factions }: PlayedArmyReads,
+  wanted: (armies: PlayedArmy[]) => PlayedArmy[] | Promise<PlayedArmy[]>,
+): AsyncGenerator<{ armies: SummarisedArmy[]; changed: string[] }> {
   for await (const { armies: played } of battles.playedArmyPages(await factions()))
-    for (const batch of chunks(
-      played.flatMap(({ army }) => (earlier(army.copied.catalogueId) ? [army] : [])),
-      PICKS_BATCH,
-    )) {
+    for (const batch of chunks(await wanted(played.map(({ army }) => army)), PICKS_BATCH)) {
       const picked = await battles.playedArmyPicks(batch, null)
-      const armies: EarlierArmy[] = []
+      const armies: SummarisedArmy[] = []
       const changed: string[] = []
       for (const [index, army] of batch.entries()) {
         const fielded = picked[index]

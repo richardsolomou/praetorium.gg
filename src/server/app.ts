@@ -41,7 +41,7 @@ import { pushSenderFromEnvironment } from './push'
 import { webPushSenderFromEnvironment } from './webPush'
 import { pushNotifier, silentNotifier, storingNotifier } from './pushNotifier'
 import { noticeRosterPointsChanges } from './rosterPointsNotices'
-import { earlierArmySummariesJob } from './armySummaries'
+import { armySummariesJob } from './armySummaries'
 import { productionCatalogueRuntime } from './catalogueRuntime'
 import { completeStepsCooperatively, referenceCatalogue } from './canonicalCatalogue'
 import { loadCatalogueHistory } from './catalogueHistory'
@@ -727,14 +727,16 @@ export function app(): App {
       noticePointsChanges()
       setInterval(noticePointsChanges, 60 * 60 * 1000).unref()
     }
-    const storeSummaries = earlierArmySummariesJob()
-    const storeEarlierArmySummaries = () =>
+    const storeSummaries = armySummariesJob()
+    const storeArmySummaries = () =>
       void startup
         .ready()
         .then(storeSummaries)
         .catch((error: unknown) => reportServerFailure({ event: 'army_summaries_job_failed', error }))
-    storeEarlierArmySummaries()
-    setInterval(storeEarlierArmySummaries, 60 * 60 * 1000).unref()
+    storeArmySummaries()
+    // Each minute, so a finished battle's army is priced about as soon as Discover's minute-long hold lets it count; a run
+    // with nothing changed reads one revision.
+    setInterval(storeArmySummaries, 60 * 1000).unref()
     return instance
   }
   const instance = globalSingleton('praetorium.app', createApp)

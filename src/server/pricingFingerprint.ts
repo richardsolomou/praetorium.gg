@@ -30,3 +30,25 @@ export const pricingFingerprint = (
       ]),
     )
     .digest('base64url')
+
+/**
+ * What a stored price or a finished battle's army's stored summary answers under for a list on a rules version whose
+ * prices revision is `prices`: how an assessment is computed, that revision, and `every` rules version's
+ * (`everyPricesRevision`), since a pick kept in the earlier version it was saved in is priced there and that revision also
+ * moves when a version stops being the default. Null without both, when nothing is stored.
+ */
+export const priceRevision = (prices: string | null, every: string | null) =>
+  prices && every ? `${ASSESSMENT_VERSION}:${prices}:${every}` : null
+
+/**
+ * The fingerprint of a finished battle's army: the revision of its battle's log, which holds everything pricing reads of
+ * it, the catalogue it prices on and `revision` (`priceRevision`), so it moves whenever its price can. It needs no picks,
+ * so the army's stored summary is matched from the battle feed's digest without reading the log. Null with no
+ * `revision`, when the army is priced but never stored.
+ */
+export const playedFingerprint = (army: { revision: number; catalogueId: string }, revision: string | null) =>
+  revision === null
+    ? null
+    : createHash('sha256')
+        .update(JSON.stringify(['played', army.revision, pricingCatalogueId(army.catalogueId), revision]))
+        .digest('base64url')
