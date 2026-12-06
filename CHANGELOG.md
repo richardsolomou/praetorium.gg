@@ -1,5 +1,11 @@
 # praetorium
 
+## 0.300.0 (2026-12-06)
+
+### Minor Changes
+
+- b4d4d0c: [rosters] Hover or press a unit's model count in the roster editor to see the bases its models need as loaded out, such as a Skitarii Ranger's oval base for a Transuranic arquebus.
+
 ## 0.299.0 (2026-12-06)
 
 ### Minor Changes
