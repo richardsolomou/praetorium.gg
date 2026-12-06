@@ -1,5 +1,11 @@
 # praetorium
 
+## 0.301.2 (2026-12-06)
+
+### Patch Changes
+
+- 416f426: [rosters] Choose an Overlord's weapon and Resurrection Orb separately.
+
 ## 0.301.1 (2026-12-06)
 
 ### Patch Changes
