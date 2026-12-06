@@ -9,7 +9,6 @@ import { signedLabel } from '../../text'
 import { Stepper } from '../../components/Stepper'
 import {
   attackerSaveCommandReroll,
-  attackerSaveIn,
   commandRerolls,
   grants,
   phases,
@@ -17,6 +16,8 @@ import {
   type CombatMatchupView,
   type MatchupModifiers,
   type PhaseScope,
+  withAttackerCommandReroll,
+  withDefenderCommandReroll,
 } from './matchupModifiers'
 import { DisclosureChevron } from '../../components/DisclosureChevron'
 
@@ -93,27 +94,13 @@ export const ManualModifiers = memo(function ManualModifiers({
   // Settings saved before the save moved to the defender hold it among the attacker's choices; it stays the defender's.
   const legacySaveReroll = attackerSaveCommandReroll(adjustments)
   const changeCommandReroll = (scope: PhaseScope, value: CombatOptions['commandReroll']) =>
-    setAdjustments((current) => {
-      const next = { ...current, [scope]: { ...current[scope], commandReroll: value } }
-      // An old save a phase stops spending moves to the defender rather than being lost; one every phase overrides stays dormant.
-      return COMBAT_PHASES.some((phase) => attackerSaveIn(current, phase) && !attackerSaveIn(next, phase))
-        ? { ...next, target: { ...current.target, commandReroll: true } }
-        : next
-    })
-  const changeSaveCommandReroll = (value: boolean | undefined) =>
-    setAdjustments((current) => ({
-      ...current,
-      ...Object.fromEntries(
-        (['all', 'ranged', 'melee'] as const).flatMap((scope) =>
-          current[scope]?.commandReroll === 'save' ? [[scope, { ...current[scope], commandReroll: undefined }]] : [],
-        ),
-      ),
-      target: { ...current.target, commandReroll: value },
-    }))
+    setAdjustments((current) => withAttackerCommandReroll(current, scope, value))
+  const changeSaveCommandReroll = (value: boolean | undefined) => setAdjustments((current) => withDefenderCommandReroll(current, value))
   const weaponAdjustment = (scope: PhaseScope) => adjustments.weapons?.[scope] ?? {}
+  // An old save among the attacker's choices shows under Defender, so it doesn't count towards the attacker's tabs.
   const activeCount = (scope: PhaseScope) =>
-    [...Object.values(adjustments[scope] ?? {}), ...Object.values(weaponAdjustment(scope))].filter(
-      (value) => value !== undefined && value !== 'direct',
+    [...Object.entries(adjustments[scope] ?? {}), ...Object.entries(weaponAdjustment(scope))].filter(
+      ([field, value]) => value !== undefined && value !== 'direct' && !(field === 'commandReroll' && value === 'save'),
     ).length
   return (
     <details

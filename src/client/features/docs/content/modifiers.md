@@ -23,7 +23,7 @@ Values you count up or down, like a hit modifier or a Feel No Pain roll, are ste
 - **Abilities**: Sustained Hits, Lethal Hits, Devastating Wounds and damage re-rolls.
 - **Situation**: **Cover (−1 BS)**, **Half range**, **Charged**, plus indirect fire and **Decline Lethal Hits** when a weapon has them. Conversion weapons score Critical Hits on 4+ unless they're within half range.
 - **Range**: on the Shooting tab, how many inches away the target is. Its steps are where one of the unit's weapons reaches its half range or its full range. Weapons that can't reach are left out and marked **Out of range**, and each weapon gets Rapid Fire, Melta and Conversion by its own half range. Setting a range replaces **Half range**, which treats every weapon as within half range.
-- **Defender**: T and Sv, an invulnerable save, Feel No Pain, save re-rolls, the defender's **Command Re-roll** on a save, **−1 Damage** and **Half damage**.
+- **Defender**: T and Sv, an invulnerable save, Feel No Pain, save re-rolls, the defender's **Command Re-roll** on a save (in both phases), **−1 Damage** and **Half damage**.
 
 A dimmed chip, or a stepper with a dashed border, wouldn't change anything. Hover it to see why. **Reset** clears every modifier and weapon choice.
 

@@ -41,9 +41,30 @@ export const commandRerolls = [
 ] as const
 const commandRerollLabels: Record<string, string> = Object.fromEntries(commandRerolls)
 /** Whether a phase still spends a save Command Re-roll that settings saved before it moved to the defender hold among the attacker's choices. */
-export const attackerSaveIn = (settings: CombatAdjustments, phase: CombatPhase) =>
+const attackerSaveIn = (settings: CombatAdjustments, phase: CombatPhase) =>
   (settings[phase]?.commandReroll ?? settings.all?.commandReroll) === 'save'
 export const attackerSaveCommandReroll = (settings: CombatAdjustments) => COMBAT_PHASES.some((phase) => attackerSaveIn(settings, phase))
+/** The attacker's Command Re-roll for one scope; an old save a phase stops spending moves to the defender rather than being lost, and one every phase overrides stays dormant. */
+export function withAttackerCommandReroll(
+  settings: CombatAdjustments,
+  scope: PhaseScope,
+  value: CombatOptions['commandReroll'],
+): CombatAdjustments {
+  const next = { ...settings, [scope]: { ...settings[scope], commandReroll: value } }
+  return COMBAT_PHASES.some((phase) => attackerSaveIn(settings, phase) && !attackerSaveIn(next, phase))
+    ? { ...next, target: { ...settings.target, commandReroll: true } }
+    : next
+}
+/** The defender's save Command Re-roll, which also clears an old save held among the attacker's choices. */
+export const withDefenderCommandReroll = (settings: CombatAdjustments, value: boolean | undefined): CombatAdjustments => ({
+  ...settings,
+  ...Object.fromEntries(
+    (['all', 'ranged', 'melee'] as const).flatMap((scope) =>
+      settings[scope]?.commandReroll === 'save' ? [[scope, { ...settings[scope], commandReroll: undefined }]] : [],
+    ),
+  ),
+  target: { ...settings.target, commandReroll: value },
+})
 /** Whether either side spends a Command Re-roll. */
 export const commandRerolled = (settings: CombatAdjustments) =>
   Boolean(settings.target?.commandReroll || settings.all?.commandReroll || settings.ranged?.commandReroll || settings.melee?.commandReroll)

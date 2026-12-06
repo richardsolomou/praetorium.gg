@@ -5,6 +5,8 @@ import type { CombatAnswer, CombatantSnapshot } from '../../../core/combatMatchu
 import { CombatMatchup } from './CombatMatchup'
 import { withManualModifiers, withPenalisedHitRoll } from './PhaseWeapons'
 import { combatOutcomeEvent } from './useCombatOutcome'
+import { attackerSaveCommandReroll, withAttackerCommandReroll, withDefenderCommandReroll } from './matchupModifiers'
+import type { CombatAdjustments } from '../../../core/combatAdjustments'
 import { datasheetFixture } from '../../../core/datasheet.fixtures'
 
 it('records a partial estimate as a completion with its available phase', () => {
@@ -208,4 +210,17 @@ it('keeps a dice Damage at its dice when a minus outweighs its bonus', () => {
 it('leaves a card unmarked when a modifier cannot move its value', () => {
   const best = { ...rifle, values: [{ name: 'BS', value: '2+' }] }
   expect(withManualModifiers(best, { skill: 1 }).values[0]).toEqual({ name: 'BS', value: '2+' })
+})
+
+// Settings saved before the save Command Re-roll moved to the defender hold it among the attacker's choices.
+it('keeps an old save Command Re-roll for each phase that spent it when the attacker picks another', () => {
+  const both: CombatAdjustments = { ranged: { commandReroll: 'save' }, melee: { commandReroll: 'save' } }
+  expect(withAttackerCommandReroll(both, 'ranged', 'hit')).toMatchObject({
+    ranged: { commandReroll: 'hit' },
+    target: { commandReroll: true },
+  })
+  // Both phases already override a save on All, so it stays off.
+  const dormant: CombatAdjustments = { all: { commandReroll: 'save' }, ranged: { commandReroll: 'hit' }, melee: { commandReroll: 'wound' } }
+  expect(withAttackerCommandReroll(dormant, 'all', 'hit').target).toBeUndefined()
+  expect(attackerSaveCommandReroll(withDefenderCommandReroll(both, undefined))).toBe(false)
 })
