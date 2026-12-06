@@ -1,5 +1,11 @@
 # praetorium
 
+## 0.301.0 (2026-12-06)
+
+### Minor Changes
+
+- b913ece: [rosters] A roster's menu and the selection bar now list your folders under Move to folder, so you can file lists in one click.
+
 ## 0.300.7 (2026-12-06)
 
 ### Patch Changes
