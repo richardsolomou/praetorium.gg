@@ -18,7 +18,6 @@ const FEATURES = {
   friends: 'friends',
   invite: 'friends',
   users: 'players',
-  players: 'players',
   leaderboard: 'players',
   'sign-in': 'account',
   signin: 'account',
@@ -57,7 +56,6 @@ function telemetryPageKind(pathname: string) {
   switch (area) {
     case 'leaderboard':
       return 'leaderboard'
-    case 'players':
     case 'users':
       return 'player-profile'
     case 'factions': {

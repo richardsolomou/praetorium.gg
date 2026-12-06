@@ -42,7 +42,6 @@ it.each([
   ['/friends', 'friends'],
   ['/invite/private-invite', 'friends'],
   ['/users/private-user', 'players'],
-  ['/players/private-user', 'players'],
   ['/leaderboard', 'players'],
   ['/apps', 'apps'],
   ['/status', 'status'],
@@ -66,7 +65,7 @@ const event = (properties: Record<string, unknown> = {}) => ({ uuid: 'event', ev
 
 it.each([
   ['/leaderboard', 'leaderboard'],
-  ['/players/synthetic-player', 'player-profile'],
+  ['/users/synthetic-player', 'player-profile'],
   ['/factions/book/rules/current/datasheets/synthetic-unit', 'datasheet'],
   ['/factions/book/reference/detachments/synthetic-detachment', 'detachment'],
   ['/rules/book/synthetic-section', 'rules-section'],

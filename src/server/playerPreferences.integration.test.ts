@@ -1,7 +1,16 @@
 import { randomUUID } from 'node:crypto'
-import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
+import { encodeSimulatorState } from '../contracts/simulatorState'
 import { freshDatabase } from '../db/testDatabase'
+import { app } from './app'
+import { AccountRepository } from './accountRepository'
+import { offlineContext } from './offlineContext'
+import { productActions } from './productActions'
 import { ProductOperator } from './productOperator'
+import { ProductRepository } from './productRepository'
+import { PreferencesService } from './services/preferencesService'
+
+vi.mock('./app', () => ({ app: vi.fn() }))
 
 describe.skipIf(!process.env.DATABASE_URL)('player preferences', () => {
   let fresh: Awaited<ReturnType<typeof freshDatabase>>
@@ -23,6 +32,31 @@ describe.skipIf(!process.env.DATABASE_URL)('player preferences', () => {
     await operator.requestFriend(userId, friendId, now)
     await operator.acceptFriend(userId, friendId, now + 1)
     expect((await operator.onboardingProgress(userId)).completedTasks).toEqual(['friend', 'reference'])
+  })
+
+  it('records a recent simulation removal once across an offline retry and a later no-op', async () => {
+    const owner = randomUUID()
+    const repository = new ProductRepository(new AccountRepository(fresh.database), operator)
+    const preferencesService = new PreferencesService(repository, Date.now)
+    const events: unknown[] = []
+    vi.mocked(app).mockReturnValue({
+      service: { preferencesService },
+      telemetry: { posthog: { capture: (event: unknown) => events.push(event) } },
+    } as never)
+    const side = (entryId: string) => ({ catalogueId: 'private-faction', pick: { entryId }, rules: {} })
+    const shared = encodeSimulatorState({ v: 1, sides: [side('private-unit'), side('private-target')], swapped: false })
+    const matchup = { shared, attacker: 'Private unit', defender: 'Private target' }
+    await productActions.rememberMatchup(owner, matchup)
+    expect(await preferencesService.recentMatchups(owner)).toEqual([matchup])
+
+    const savedAction = { id: randomUUID(), owner, fingerprint: 'a'.repeat(64), createdAt: Date.now() }
+    const remove = () => productActions.forgetMatchup(owner, { shared })
+    await offlineContext.run({ ...savedAction, identifiers: {}, wrote: false }, remove)
+    await offlineContext.run({ ...savedAction, identifiers: {}, wrote: false }, remove)
+    await remove()
+
+    expect(await preferencesService.recentMatchups(owner)).toEqual([])
+    expect(events).toEqual([{ distinctId: owner, event: 'combat_simulator_recent_removed', properties: { delivery: 'sync' } }])
   })
 
   it('starts rosters public, keeps a chosen default and forgets it with the account', async () => {
