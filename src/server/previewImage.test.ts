@@ -1,6 +1,8 @@
-import { describe, expect, it, vi } from 'vitest'
+import { describe, expect, it } from 'vitest'
 import type { PreviewCard } from '../contracts/linkPreview'
 import { previewResponse, previewSvg, renderPreview } from './previewImage'
+
+const icon = `data:image/svg+xml;base64,${btoa('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M0 0h24v24H0z"/></svg>')}`
 
 const battle = (player: string): PreviewCard => ({
   kind: 'battle',
@@ -34,23 +36,40 @@ describe('preview images', () => {
     expect(await previewSvg(battle('<script>alert("owned")</script>'))).not.toMatch(/script|alert|owned/)
   })
 
-  it('draw a faction icon only from markup the instance holds, never by fetching an address', async () => {
-    const list: PreviewCard = {
+  it('draw a faction icon held only as an address as if it had none, so the renderer never reaches for it', async () => {
+    const list = (address: string | null): PreviewCard => ({
       kind: 'roster',
       name: 'Awakened Dynasty',
       faction: 'Necrons',
       detachments: null,
       points: '2000 points',
       spent: null,
-      mark: { colour: '#3dff7a', icon: 'https://icons.example/necrons.svg' },
+      mark: { colour: '#3dff7a', icon: address },
+    })
+    expect(await previewSvg(list('https://icons.example/necrons.svg'))).toBe(await previewSvg(list(null)))
+  })
+
+  it("draw a side's background from its first army with an icon it can draw", async () => {
+    const doubles: PreviewCard = {
+      ...battle('Alice'),
+      sides: [
+        {
+          score: 34,
+          armies: [
+            {
+              player: 'Alice',
+              faction: 'Adeptus Titanicus',
+              colour: null,
+              mark: { colour: '#bf7340', icon: 'https://icons.example/titan.svg' },
+            },
+            { player: 'Ann', faction: 'Necrons', colour: null, mark: { colour: '#3dff7a', icon } },
+          ],
+        },
+        { score: 21, armies: [{ player: 'Bob', faction: 'Orks', colour: null, mark: null }] },
+      ],
     }
-    const fetched = vi.spyOn(globalThis, 'fetch')
-    try {
-      await previewSvg(list)
-      expect(fetched).not.toHaveBeenCalled()
-    } finally {
-      fetched.mockRestore()
-    }
+    // Once beside Ann's faction and once behind the side.
+    expect((await previewSvg(doubles)).split(icon)).toHaveLength(3)
   })
 
   it('serve a found card as a cacheable PNG', async () => {
