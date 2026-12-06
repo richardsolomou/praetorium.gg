@@ -13,6 +13,8 @@ import { bookOf, card, withCards } from './catalogue.fixtures'
 import { compileCanonicalCatalogue } from './canonicalCatalogue'
 import { VS_DATA_ATTRIBUTION } from '../shared/vsData'
 import { KOTC_MATCHUP_ID } from '../contracts/terrain'
+import { missionMatchup, referenceRecord } from './referenceService'
+import { missionMatchupSchema } from './referenceSchemas'
 
 /** A faction whose detachments offer no force disposition. */
 const noDetachments = { icon: null, referenceDetachmentIds: [], detachments: [] }
@@ -376,6 +378,34 @@ function missionCorpus(rules = missionRules) {
     ],
   })!
 }
+
+it('serves the objective set of the selected layout and lists both sets on the shared deployment', () => {
+  const [layout] = missionRules.terrainLayouts
+  const mission = missionRules.missions.get('chapter-approved-2026-2027|disruption|take-and-hold')!
+  const marker = { id: 'group-center', type: 'central', position: { x: 30, y: 22 } } as const
+  const first = { ...layout!, objectives: [marker] }
+  const second = { ...layout!, id: 'layout-b', matchupId: 'disruption-vs-disruption', objectives: null }
+  const rules = {
+    ...missionRules,
+    missions: new Map([...missionRules.missions, ['chapter-approved-2026-2027|take-and-hold|disruption', mission]]),
+    terrainLayouts: [first, second],
+  }
+  const corpus = missionCorpus(rules)
+  const result = missionMatchup(corpus, rules, { yourDisposition: 'Disruption', opponentDisposition: 'Take and Hold' })
+  expect(missionMatchupSchema.parse('matchup' in result ? result.matchup : null)).toMatchObject({
+    terrain: [{ id: 'layout-a', objectives: [marker] }],
+    deployments: [{ id: 'hammer-and-anvil', objectiveSets: [{ terrainId: 'layout-a', objectives: [marker] }] }],
+  })
+  expect(referenceRecord(corpus, rules, 'terrain:layout-a')).toMatchObject({ data: { objectives: [marker] } })
+  expect(referenceRecord(corpus, rules, 'deployment:hammer-and-anvil')).toMatchObject({
+    data: {
+      objectiveSets: [
+        { terrainId: 'layout-a', matchupId: first.matchupId, objectives: [marker] },
+        { terrainId: 'layout-b', matchupId: second.matchupId, objectives: null },
+      ],
+    },
+  })
+})
 
 it('includes the force disposition matrix and primary mission scoring', () => {
   const corpus = missionCorpus()

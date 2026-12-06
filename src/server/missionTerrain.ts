@@ -1,11 +1,12 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import { routeSlug } from '../core/slug'
-import { compareText } from '../core/text'
-import type { Deployment, Point, TerrainLayout } from '../contracts/terrain'
+import { compareText, joinKey } from '../core/text'
+import { byId } from '../core/collections'
+import type { Deployment, MissionObjective, ObjectivePlayer, Point, TerrainLayout } from '../contracts/terrain'
 import type { VsDataMissionPack } from '../shared/vsData'
-import { battlemasterGeometry } from './rulesTerrain'
-import { joinKey } from '../core/text'
+import { objectiveTerrainMarkers, pointInPolygon } from '../shared/terrainObjectives'
+import { battlemasterLayoutGeometry } from './rulesTerrain'
 
 type BattlemasterCatalog = { layouts?: { id?: string }[] }
 type BattlemasterSlot = { archetypeA?: string; archetypeB?: string; slotIndex?: number }
@@ -71,6 +72,43 @@ function battlemasterSlots(directory: string) {
 const validPoint = (point: Point) => Number.isFinite(point.x) && Number.isFinite(point.y)
 const boardPoint = (point: Point): Point => ({ x: point.x + 30, y: 22 - point.y })
 
+function missionObjectives(
+  setup: VsDataMissionPack['layouts'][number]['objectiveSetup'],
+  source: ReturnType<typeof battlemasterLayoutGeometry>,
+  deployment: Deployment | undefined,
+): MissionObjective[] | null {
+  if (!setup || !source?.objectiveCodes.size || !deployment?.attackerTerritory) return null
+  const territory = deployment.attackerTerritory
+  const markers = objectiveTerrainMarkers(source.geometry)
+  const objectives: MissionObjective[] = []
+  for (const { key: id, position, central } of markers) {
+    if (central) {
+      objectives.push({ id, position, type: 'central' })
+      continue
+    }
+    const code = source.objectiveCodes.get(id)
+    if (code === 'n') {
+      // The neutral expansion belongs to the player whose published territory contains it.
+      objectives.push({ id, position, type: 'expansion', player: pointInPolygon(position, territory) ? 'attacker' : 'defender' })
+      continue
+    }
+    const zones = deployment.zones.filter((zone) => pointInPolygon(position, zone.points))
+    const player = zones.length === 1 ? zones[0]?.player : undefined
+    if (!code?.startsWith('h') || (player !== 'attacker' && player !== 'defender')) return null
+    objectives.push({ id, position, type: 'home', player })
+  }
+  const matches = (type: 'home' | 'expansion', owners: ObjectivePlayer[]) =>
+    objectives
+      .flatMap((objective) => (objective.type === type ? [objective.player] : []))
+      .sort()
+      .join() === [...owners].sort().join()
+  return matches('home', setup.home) &&
+    matches('expansion', setup.expansion) &&
+    objectives.filter((objective) => objective.type === 'central').length === setup.central
+    ? objectives
+    : null
+}
+
 /** Each mission pack's deployments and layouts, by their VS Data IDs, drawn with Battlemaster's geometry for their names. */
 export function missionTerrain(packs: readonly VsDataMissionPack[], battlemasterDirectory: string) {
   const deployments: Deployment[] = []
@@ -89,6 +127,7 @@ export function missionTerrain(packs: readonly VsDataMissionPack[], battlemaster
         objectives: geometry?.objectives ?? [],
       })
     }
+    const deploymentsById = byId(deployments)
     for (const layout of pack.layouts) {
       const match = /^(.+) \/ (.+) - Layout ([ABC])$/.exec(layout.name)
       if (!match) continue
@@ -96,7 +135,10 @@ export function missionTerrain(packs: readonly VsDataMissionPack[], battlemaster
       const right = routeSlug(match[2]!)
       const variant = match[3]!.charCodeAt(0) - 64
       const slotId = battlemaster.slots.get([...[left, right].sort(), variant].join('|'))
-      const source = slotId ? battlemasterGeometry(battlemasterDirectory, slotId) : null
+      const battlefield = slotId ? battlemasterLayoutGeometry(battlemasterDirectory, slotId) : null
+      const source = battlefield?.geometry ?? null
+      const deploymentId = layout.deployments.length === 1 ? layout.deployments[0]! : null
+      const objectives = missionObjectives(layout.objectiveSetup, battlefield, deploymentId ? deploymentsById.get(deploymentId) : undefined)
       const markers = source?.areas.flatMap((area) => area.markers) ?? []
       const geometry =
         source && ['AB', 'CD', 'EF', 'GH'].some((label) => markers.filter((marker) => marker.label === label).length !== 2)
@@ -108,9 +150,11 @@ export function missionTerrain(packs: readonly VsDataMissionPack[], battlemaster
         description: null,
         matchupId: `${left}-vs-${right}`,
         variant,
-        deploymentId: layout.deployments.length === 1 ? layout.deployments[0]! : null,
+        deploymentId,
         pieces: [],
         geometry,
+        objectives,
+        ...(objectives && layout.objectiveSetup ? { objectiveSource: layout.objectiveSetup.source } : {}),
       })
     }
   }

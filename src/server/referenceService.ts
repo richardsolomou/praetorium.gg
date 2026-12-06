@@ -1,6 +1,7 @@
 import type { CanonicalDatasheet, CanonicalDetachment, UnitSummary } from '../contracts/catalogue'
 import { datasheetWithSummaries, detachmentWithSummaries, missionCardWithSummaries, withSummary } from './referenceSummaries'
 import type { ReferenceDocument } from '../contracts/reference'
+import type { TerrainLayout } from '../contracts/terrain'
 import type { DatasheetRelationship } from '../core/datasheet'
 import { publishedFacts } from '../core/sourceText'
 import { byId, countBy, remember } from '../core/collections'
@@ -324,7 +325,8 @@ export function referenceRecord(
     const disposition = references.dispositions.find((candidate) => candidate.id === id.slice('disposition:'.length))
     data = disposition ? dispositionRecord(corpus, references, disposition, factions) : null
   } else if (id.startsWith('deployment:') && rules) {
-    data = rules.deployments.find((candidate) => candidate.id === id.slice('deployment:'.length))
+    const deployment = rules.deployments.find((candidate) => candidate.id === id.slice('deployment:'.length))
+    data = deployment && { ...deployment, objectiveSets: deploymentObjectiveSets(rules.terrainLayouts, deployment.id) }
   } else if (id.startsWith('terrain:') && rules) {
     data = rules.terrainLayouts.find((candidate) => candidate.id === id.slice('terrain:'.length))
   }
@@ -359,20 +361,29 @@ function missionSetups(corpus: ReferenceCorpus, rules: LoadedRules | null, match
   )
 }
 
+function deploymentObjectiveSets(layouts: readonly TerrainLayout[], deploymentId: string) {
+  return layouts.flatMap(({ id, matchupId, variant, deploymentId: deployment, objectives, objectiveSource }) =>
+    deployment === deploymentId && objectives !== undefined
+      ? [{ terrainId: id, terrainReferenceId: `terrain:${id}`, matchupId, variant, objectives, objectiveSource }]
+      : [],
+  )
+}
+
 /** The terrain layouts two force dispositions play on, and the deployments those layouts use. */
 function matchupSetup(corpus: ReferenceCorpus, rules: LoadedRules, you: string, opponent: string) {
   const deployments = byId(rules.deployments)
   const matchupIds = terrainMatchupIds([you, opponent])
-  const terrain = rules.terrainLayouts
-    .filter((layout) => matchupIds.includes(layout.matchupId))
-    .map((layout) => ({
-      id: layout.id,
-      name: layout.name,
-      variant: layout.variant,
-      deploymentId: layout.deploymentId,
-      referenceId: `terrain:${layout.id}`,
-      url: corpus.byId.get(`terrain:${layout.id}`)?.url ?? null,
-    }))
+  const layouts = rules.terrainLayouts.filter((layout) => matchupIds.includes(layout.matchupId))
+  const terrain = layouts.map((layout) => ({
+    id: layout.id,
+    name: layout.name,
+    variant: layout.variant,
+    deploymentId: layout.deploymentId,
+    referenceId: `terrain:${layout.id}`,
+    url: corpus.byId.get(`terrain:${layout.id}`)?.url ?? null,
+    objectives: layout.objectives,
+    objectiveSource: layout.objectiveSource,
+  }))
   const deploymentIds = new Set(terrain.flatMap((layout) => (layout.deploymentId ? [layout.deploymentId] : [])))
   return {
     terrain,
@@ -381,6 +392,7 @@ function matchupSetup(corpus: ReferenceCorpus, rules: LoadedRules, you: string, 
       name: deployments.get(deploymentId)?.name ?? deploymentId,
       referenceId: `deployment:${deploymentId}`,
       url: corpus.byId.get(`deployment:${deploymentId}`)?.url ?? null,
+      objectiveSets: deploymentObjectiveSets(layouts, deploymentId),
     })),
   }
 }

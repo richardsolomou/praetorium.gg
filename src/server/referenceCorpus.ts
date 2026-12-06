@@ -403,7 +403,9 @@ function deploymentDocuments(
           [
             deployment.description,
             ...deployment.zones.map((zone) => `${zone.name} (${zone.player}): ${zone.points.length} boundary points.`),
-            `${deployment.objectives.length} objective markers.`,
+            layout?.objectives === undefined
+              ? `${deployment.objectives.length} objective markers.`
+              : 'Objective types and counts are listed by layout in the structured record.',
           ],
           deployment.id,
         ),
@@ -439,6 +441,7 @@ function terrainDocuments(
             (piece) => `${piece.name}: ${piece.type} at ${piece.position.x}, ${piece.position.y}; rotation ${piece.rotation} degrees.`,
           ),
           layout.geometry ? `${layout.geometry.areas.length} exact terrain areas are available from the structured record.` : null,
+          layout.objectives ? `${layout.objectives.length} objective markers are listed in the structured record.` : null,
         ]),
       ]),
     }
