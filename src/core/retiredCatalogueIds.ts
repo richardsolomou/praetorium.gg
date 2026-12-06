@@ -3,7 +3,7 @@ import rawRetired from '../../catalogue/retired-ids.json' with { type: 'json' }
 import rawMigrations from '../../catalogue/roster-migrations.json' with { type: 'json' }
 import type { RosterPick } from './roster'
 import { catalogueEditionId, editionCatalogueId, editionFamilyId, picksForCatalogueEdition } from './catalogueEdition'
-import { foldedEditionIds, migratedEditionId, migratedEditionPick, onFoldedEdition } from './editionMigrations'
+import { migratedEditionId, migratedEditionPick, onFoldedEdition } from './editionMigrations'
 
 const replacementSchema = z.object({ id: z.string() })
 /**
@@ -120,24 +120,6 @@ export const currentDetachmentId = (id: string, catalogueId = '') =>
   catalogueEditionId(catalogueId)
     ? id
     : migrationDetachments.reduce((current, map) => map.get(current)?.id ?? current, detachments.get(id)?.id ?? id)
-/** These IDs, every retired one `currentCatalogueId` replaces with one of them, and those a fold reads as them. */
-export function savedCatalogueIds(current: readonly string[]) {
-  const wanted = new Set(current)
-  const saved = new Set(current)
-  for (const id of [...catalogues.keys(), ...migrationCatalogues.flatMap((map) => [...map.keys()])])
-    if (wanted.has(currentCatalogueId(id))) saved.add(id)
-  for (const id of [...saved].flatMap((book) => foldedEditionIds(book))) saved.add(id)
-  return [...saved]
-}
-
-/** Every saved detachment ID that `currentRosterIds` can read as one of these, the IDs themselves included. */
-export function savedDetachmentIds(current: readonly string[]) {
-  const wanted = new Set(current)
-  const saved = new Set(current)
-  for (const id of [...detachments.keys(), ...migrationDetachments.flatMap((map) => [...map.keys()])])
-    if (wanted.has(currentDetachmentId(id))) saved.add(id)
-  return [...saved]
-}
 export const currentEntryId = (id: string, catalogueId = '') =>
   catalogueEditionId(catalogueId)
     ? id

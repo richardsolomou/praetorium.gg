@@ -312,7 +312,7 @@ export const rosterPrices = pgTable(
     rosterId: text('roster_id').primaryKey(),
     userId: text('user_id').notNull(),
     updatedAt: bigint('updated_at', { mode: 'bigint' }).notNull(),
-    /** The catalogue it priced on, after any fold of a retired rules version (`pricingCatalogueId`). */
+    /** The catalogue it priced on: a saved list's own, or a battle army's after any fold of a retired rules version (`historyCopy`). */
     catalogueId: text('catalogue_id').notNull(),
     /** `pricingFingerprint` of what it priced, since keeping a list's translations rewrites its picks at the same version. */
     input: text('input').notNull(),

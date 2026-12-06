@@ -1,5 +1,4 @@
 import { createHash } from 'node:crypto'
-import { pricingCatalogueId } from '../core/armySummaries'
 import { savedRosterPriceInput } from '../shared/pricing'
 
 /**
@@ -20,13 +19,5 @@ export const pricingFingerprint = (
   revision: string | null,
 ) =>
   createHash('sha256')
-    .update(
-      JSON.stringify([
-        ASSESSMENT_VERSION,
-        savedRosterPriceInput(roster),
-        pricingCatalogueId(roster.catalogueId),
-        roster.pointsBudget ?? null,
-        revision,
-      ]),
-    )
+    .update(JSON.stringify([ASSESSMENT_VERSION, savedRosterPriceInput(roster), roster.catalogueId, roster.pointsBudget ?? null, revision]))
     .digest('base64url')

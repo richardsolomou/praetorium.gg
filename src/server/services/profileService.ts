@@ -14,7 +14,6 @@ import {
 import { routeSlug } from '../../core/slug'
 import { archivedArmies } from '../../core/archivedArmies'
 import { historyDatasheets, historyFaction, historyFamilyId } from '../../core/historyIds'
-import { currentRosterIds } from '../../core/retiredCatalogueIds'
 import type { BattlesCursor } from '../../contracts/battles'
 import { battleSummary, type BattleFaction } from '../../shared/battleSummary'
 import { matchupMission } from '../../shared/battleRules'
@@ -92,13 +91,7 @@ export class ProfileService {
       this.repository.battlesSeatedBy(userId, PROFILE_BATTLE_LIMIT, userId),
       this.repository.rostersByUser(userId),
     ])
-    // Raw rows, read as the stored-roster reader reads their book: one not yet rewritten may still hold a retired book.
-    const archived = archivedArmies(
-      rosters.map((roster) => ({
-        ...roster,
-        catalogueId: currentRosterIds({ catalogueId: roster.catalogueId, detachmentIds: [] }).catalogueId,
-      })),
-    )
+    const archived = archivedArmies(rosters)
     const uses = countBy(
       seated.flatMap((history) => {
         const seat = history.digest.seats.find((candidate) => candidate.id === userId)

@@ -5,7 +5,6 @@ import {
   type ArmySummary,
   onEarlierRulesVersion,
   playedListing,
-  pricingCatalogueId,
   servesListing,
   summaryRow,
 } from '../core/armySummaries'
@@ -66,7 +65,7 @@ async function summarise(lists: readonly ArmyPricing[], { warm = false }: Summar
     summaries[index] = summaryOf(assessment)
     kept.push(index)
   }
-  const waits = (index: number) => warm && app().loadsOnDemand(pricingCatalogueId(lists[index]!.priceable.catalogueId))
+  const waits = (index: number) => warm && app().loadsOnDemand(lists[index]!.priceable.catalogueId)
   const unpriced = (wanted: boolean) =>
     lists.flatMap(({ whole }, index) => (!summaries[index] && whole === wanted && !waits(index) ? [index] : []))
   const priced = unpriced(true)
@@ -155,7 +154,7 @@ async function storeEarlierSummaries(earlier: (catalogueId: string) => boolean) 
   const byVersion = new Map<string, ArmyPricing[]>()
   for await (const { armies } of earlierArmies(reads, earlier))
     for (const army of armies) {
-      const version = catalogueEditionId(pricingCatalogueId(army.priceable.catalogueId)) ?? ''
+      const version = catalogueEditionId(army.priceable.catalogueId) ?? ''
       const lists = byVersion.get(version) ?? []
       lists.push({ ...army, whole: true })
       byVersion.set(version, lists)

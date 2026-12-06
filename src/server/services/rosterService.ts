@@ -12,7 +12,6 @@ import { optionalRulesFrom, readerRosterFromRow, rosterFromRow, rosterRow, waive
 import { servedLoadout, servedRoster, storedWithTranslations, withKeptTranslations } from '../savedPicks'
 import { detachmentIds } from '../../core/savedRoster'
 import { LOCKED_ROSTER_MESSAGE } from '../../core/rosterLock'
-import { currentRosterIds } from '../../core/retiredCatalogueIds'
 import { RETIRED_RULES_VERSION } from '../../core/catalogueEdition'
 import type { RosterAudience, RosterDiscoveryQuery } from '../../core/rosterDiscovery'
 import { UNIT_LOADOUTS_MAX, type UnitLoadout } from '../../core/unitLoadouts'
@@ -31,25 +30,18 @@ function rosterSummaries(rows: readonly (SummaryRow | FullRow)[]) {
   return rows.map((row) => {
     const picks = 'picks' in row ? picksSchema.parse(JSON.parse(row.picks)) : undefined
     const unitCount = 'unitCount' in row ? row.unitCount : listUnitCount(picks!)
-    const identities = currentRosterIds({
-      catalogueId: row.catalogueId,
-      detachmentIds: detachmentIds(row.detachmentId),
-      borrowedDetachmentId: row.borrowedDetachmentId,
-      updatedAt: row.updatedAt,
-      ...(picks ? { picks } : {}),
-    })
     return {
       id: row.id,
       name: row.name,
       automaticName: row.automaticName,
-      catalogueId: identities.catalogueId,
-      detachmentIds: identities.detachmentIds,
+      catalogueId: row.catalogueId,
+      detachmentIds: detachmentIds(row.detachmentId),
       disposition: row.disposition,
       limit: row.limit,
       pointsBudget: row.pointsBudget ?? null,
       waivedRules: waivedRulesFrom(row.waivedRules),
       optionalRules: optionalRulesFrom(row.optionalRules),
-      borrowedDetachmentId: identities.borrowedDetachmentId,
+      borrowedDetachmentId: row.borrowedDetachmentId,
       baseRosterId: row.baseRosterId,
       locked: row.locked,
       archived: row.archived,

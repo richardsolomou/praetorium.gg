@@ -12,13 +12,7 @@ import {
   unpricedRostersSchema,
 } from '../../../core/storedRosterPrices'
 import { ROSTER_BATCH_ACTIONS, ROSTER_BATCH_CHANGES, ROSTER_BATCH_MAX, ROSTER_LIBRARY_BATCH_SIZE } from '../../../core/rosterLibrary'
-import {
-  ARMY_SUMMARIES_MAX,
-  armySummaryLookupSchema,
-  pricingCatalogueId,
-  type StoredArmySummary,
-  storedArmySummarySchema,
-} from '../../../core/armySummaries'
+import { ARMY_SUMMARIES_MAX, armySummaryLookupSchema, type StoredArmySummary, storedArmySummarySchema } from '../../../core/armySummaries'
 import { lockedRosterRefusal, storedRosterContent } from '../../../core/rosterLock'
 import { ROSTER_VISIBILITIES } from '../../../core/savedRoster'
 import { migrateStoredRoster } from '../../../core/savedRosterMigrations'
@@ -141,7 +135,7 @@ async function outsidePointsRange(tx: Context, revisions: PriceRevisions) {
  */
 function answers({ roster, input, catalogueId }: { roster: typeof rosters.$inferSelect; input: string; catalogueId: string }) {
   try {
-    return catalogueId === pricingCatalogueId(roster.catalogueId) && pricedInput(roster) === input
+    return catalogueId === roster.catalogueId && pricedInput(roster) === input
   } catch {
     return false
   }

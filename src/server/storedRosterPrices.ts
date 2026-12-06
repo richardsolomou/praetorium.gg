@@ -1,5 +1,4 @@
 import { setTimeout as pause } from 'node:timers/promises'
-import { pricingCatalogueId } from '../core/armySummaries'
 import { chunks } from '../core/collections'
 import { type PriceRevisions, ROSTER_PRICES_MAX, type StoredRosterPrice } from '../core/storedRosterPrices'
 import { app } from './app'
@@ -26,7 +25,7 @@ const inputOf = (roster: OwnedPriceable) => pricingFingerprint(roster, null)
  * priced but never stored.
  */
 export function priceRevisionFor(catalogueId: string) {
-  const prices = app().pricesRevision(pricingCatalogueId(catalogueId))
+  const prices = app().pricesRevision(catalogueId)
   const every = prices && app().everyPricesRevision()
   return prices && every ? `${ASSESSMENT_VERSION}:${prices}:${every}` : null
 }
@@ -37,7 +36,7 @@ export function priceRevisionFor(catalogueId: string) {
  */
 export async function currentPriceRevisions(): Promise<PriceRevisions> {
   const factions = (await app().factionIndexFor())?.factions ?? []
-  const ids = new Set([...(app().catalogue()?.index.catalogues.keys() ?? []), ...factions.map(({ id }) => id)].map(pricingCatalogueId))
+  const ids = new Set([...(app().catalogue()?.index.catalogues.keys() ?? []), ...factions.map(({ id }) => id)])
   return Object.fromEntries(
     [...ids].flatMap((id) => {
       const revision = priceRevisionFor(id)
@@ -64,7 +63,7 @@ async function storedPrices(rosters: readonly OwnedPriceable[], viewerId: string
       row?.userId === roster.userId &&
       row.updatedAt === versionOf(roster) &&
       row.input === inputOf(roster) &&
-      row.catalogueId === pricingCatalogueId(roster.catalogueId) &&
+      row.catalogueId === roster.catalogueId &&
       row.revision === priceRevisionFor(roster.catalogueId)
     return answers ? row : undefined
   })
@@ -82,7 +81,7 @@ async function writePrices(priced: readonly Priced[]) {
     rosterId: roster.id,
     userId: roster.userId,
     updatedAt: versionOf(roster),
-    catalogueId: pricingCatalogueId(roster.catalogueId),
+    catalogueId: roster.catalogueId,
     input: inputOf(roster),
     revision,
     points: price.points,
@@ -152,7 +151,7 @@ export async function refillRosterPrices() {
         const roster = { ...rosterFromRow(row), userId: row.userId }
         const revision = priceRevisionFor(roster.catalogueId)
         if (!revision) return []
-        if (app().loadsOnDemand(pricingCatalogueId(roster.catalogueId))) {
+        if (app().loadsOnDemand(roster.catalogueId)) {
           skipped++
           return []
         }

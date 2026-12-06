@@ -9,6 +9,8 @@ import { z } from 'zod'
 import { pointsBudgetError, customPointsBudget, applyEntry, validate, type Command } from '../../../core/battle'
 import { ROSTER_SOURCES, ROSTER_VISIBILITIES } from '../../../core/savedRoster'
 import { migrateStoredRoster } from '../../../core/savedRosterMigrations'
+import { migratedEditionId, migratedEditionPick, onFoldedEdition } from '../../../core/editionMigrations'
+import type { RosterPick } from '../../../core/roster'
 import { scoringMoment } from '../../../core/scoringDraft'
 import { commandSchema, frozenArmyRulesSchema, frozenCombatSchema } from '../../../core/commands'
 import { swissResultLocked } from '../../../core/swiss'
@@ -764,9 +766,18 @@ export const rosterInput = z
 
 export function parseRoster(payload: string) {
   const row = decodePayload(rosterInput, payload, 'Invalid roster')
-  return migrateStoredRoster({
+  const parsed = migrateStoredRoster({
     ...row,
     /** Undefined when the client predates custom budgets, so its save keeps the stored one. */
     pointsBudget: row.pointsBudget === undefined ? undefined : customPointsBudget(row.limit, row.pointsBudget),
   })
+  // A list on a folded rules version, as an older device may still send one, is stored on the version it folded into
+  // (`sentRosterIds` leaves its ID alone), so every stored roster holds current IDs and reads as stored.
+  if (!onFoldedEdition(row.catalogueId)) return parsed
+  const picks = (JSON.parse(parsed.picks) as RosterPick[]).map((pick) => migratedEditionPick(pick, row.catalogueId))
+  return {
+    ...parsed,
+    catalogueId: migratedEditionId(row.catalogueId),
+    picks: JSON.stringify(picks) === JSON.stringify(JSON.parse(parsed.picks)) ? parsed.picks : JSON.stringify(picks),
+  }
 }

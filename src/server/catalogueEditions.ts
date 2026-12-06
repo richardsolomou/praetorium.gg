@@ -6,7 +6,6 @@ import { loadCatalogue, loadCatalogueSteps } from './catalogueIndex'
 import { type LoadedCatalogue } from '../shared/catalogueIndex'
 import { editionDirectory, readCatalogueComposition } from './catalogueComposition'
 import { readPricesRevisions } from './pricesRevisions'
-import { pricingCatalogueId } from '../core/armySummaries'
 import { loadRules, loadRulesSteps } from './rules'
 import { type LoadedRules } from '../shared/rules'
 import { factionsFor } from '../shared/factionReferences'
@@ -407,7 +406,7 @@ export function catalogueEditionLoaders(
      */
     pricesRevision: (catalogueId: string) => {
       prices ??= readPricesRevisions(directory)
-      const editionId = catalogueEditionId(pricingCatalogueId(catalogueId)) ?? composition?.editions.find((entry) => entry.base)?.edition.id
+      const editionId = catalogueEditionId(catalogueId) ?? composition?.editions.find((entry) => entry.base)?.edition.id
       return (editionId && prices?.[editionId]) || null
     },
     /**

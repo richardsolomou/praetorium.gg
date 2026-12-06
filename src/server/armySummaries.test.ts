@@ -15,20 +15,12 @@ const reads = vi.hoisted(() => ({
   },
 }))
 const prices = vi.hoisted(() => ({ heldRosterAssessments: vi.fn(), cachedRosterAssessmentsFor: vi.fn() }))
-/** Whether fingerprints are taken as if `catalogue/edition-migrations.json` named no fold yet. */
-const fold = vi.hoisted(() => ({ unknown: false }))
 
 vi.mock('./app', () => ({ app: () => reads }))
 vi.mock('./rosterPrices', () => prices)
-vi.mock('../core/armySummaries', async (importOriginal) => {
-  const original = await importOriginal<typeof import('../core/armySummaries')>()
-  return { ...original, pricingCatalogueId: (id: string) => (fold.unknown ? id : original.pricingCatalogueId(id)) }
-})
 
 const OLD = 'old~book'
 const CURRENT = 'mfm-1-6~1f19-6509-d906-ca10'
-/** A retired preview that `catalogue/edition-migrations.json` folds into the current version's book. */
-const FOLDED = 'custodes-11e~1f19-6509-d906-ca10'
 const PREVIEW = 'preview~book'
 const priced = { points: 1_000, problem: null, fielded: [] }
 const stored = { points: 990, problem: 'over-limit' as const, fielded: [] }
@@ -109,12 +101,6 @@ it('prices a list on the current rules version whatever is stored', async () => 
   expect(await armySummariesFor([pricing(CURRENT)])).toEqual([priced])
 })
 
-it('prices a list on a version folded into the current one and never stores it', async () => {
-  reads.repository.armySummaries.mockResolvedValue([storedRow(FOLDED)])
-  const summaries = await armySummariesFor([pricing(FOLDED)])
-  expect({ summaries, stored: stores() }).toEqual({ summaries: [priced], stored: 0 })
-})
-
 it('prices a list on a preview and never stores it, whatever is stored for its input', async () => {
   reads.repository.armySummaries.mockResolvedValue([storedRow(PREVIEW)])
   const summaries = await armySummariesFor([pricing(PREVIEW)])
@@ -143,20 +129,6 @@ it('prices an army whose log moved past its digest on the log’s budget, withou
     cache: { cache: false },
     stored: 0,
   })
-})
-
-it('prices a list whose earlier version now folds into another earlier one rather than serve the row priced before the fold', async () => {
-  reads.factionIndexFor.mockResolvedValue({
-    factions: [
-      { id: CURRENT, isDefault: false, edition: { id: 'mfm-1-6', status: 'retired' } },
-      { id: 'next~book', isDefault: true, edition: { id: 'next', status: 'released' } },
-    ],
-  })
-  fold.unknown = true
-  const beforeTheFold = pricingFingerprint(priceable(FOLDED), PRICES)
-  fold.unknown = false
-  reads.repository.armySummaries.mockResolvedValue([storedRow(FOLDED, beforeTheFold)])
-  expect(await armySummariesFor([pricing(FOLDED)])).toEqual([priced])
 })
 
 describe('the job storing earlier versions’ summaries', () => {
