@@ -57,6 +57,11 @@ export function withBattles<B extends ProductBase>(Base: B) {
       return this.read('battle_changes', [after], z.object({ cursor: z.number().int().nonnegative(), battleIds: z.array(z.string()) }))
     }
 
+    /** The revision every battle change moves (`battleChanges`). */
+    async battleChangesRevision() {
+      return this.read('battle_changes_revision_now', [], z.number().int().nonnegative())
+    }
+
     async battlesForOperator(battleIds: readonly string[]) {
       return this.read('battles_for_operator', [battleIds], z.array(battleSnapshot))
     }
