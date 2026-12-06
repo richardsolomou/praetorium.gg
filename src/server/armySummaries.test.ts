@@ -188,14 +188,10 @@ describe('a finished battle’s army', () => {
     expect({ summaries, logs: reads.service.battleFeedService.playedArmyPicks.mock.calls.length }).toEqual({ summaries: [stored], logs: 0 })
   })
 
-  it('is priced and stored again once its battle’s log moves past the stored summary', async () => {
+  it('is priced again once its battle changes past the stored summary, leaving the row for the job to store', async () => {
     reads.repository.armySummaries.mockResolvedValue([playedRow(CURRENT, 2)])
     const summaries = await playedSummariesFor([digested(CURRENT)] as never, null)
-    await vi.waitFor(() => expect(stores()).toBe(1))
-    expect({ summaries, rows: reads.repository.storeArmySummaries.mock.calls[0]![0] }).toEqual({
-      summaries: [priced],
-      rows: [{ ...playedRow(CURRENT), ...priced }],
-    })
+    expect({ summaries, stored: stores() }).toEqual({ summaries: [priced], stored: 0 })
   })
 
   it('is priced again once any rules version’s prices move, though its own did not', async () => {
