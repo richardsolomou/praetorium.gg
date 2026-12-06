@@ -1,4 +1,8 @@
 import { createHash } from 'node:crypto'
+import editionMigrations from '../../catalogue/edition-migrations.json' with { type: 'json' }
+import bookNames from '../../catalogue/legacy-ids/book-names.json' with { type: 'json' }
+import retiredIds from '../../catalogue/retired-ids.json' with { type: 'json' }
+import rosterMigrations from '../../catalogue/roster-migrations.json' with { type: 'json' }
 import { pricingCatalogueId } from '../core/armySummaries'
 import { savedRosterPriceInput } from '../shared/pricing'
 
@@ -41,14 +45,22 @@ export const priceRevision = (prices: string | null, every: string | null) =>
   prices && every ? `${ASSESSMENT_VERSION}:${prices}:${every}` : null
 
 /**
+ * A hash of the maps a finished battle's army's copy reads its logged IDs through (`playedCopy`). They ship with the code,
+ * not with any rules version's prices, so a corrected map moves no prices revision; this moves instead.
+ */
+const HISTORY_MAPS = createHash('sha256')
+  .update(JSON.stringify([retiredIds, rosterMigrations, editionMigrations, bookNames]))
+  .digest('base64url')
+
+/**
  * The fingerprint of a finished battle's army: the revision of its battle's log, which holds everything pricing reads of
- * it, the catalogue it prices on and `revision` (`priceRevision`), so it moves whenever its price can. It needs no picks,
- * so the army's stored summary is matched from the battle feed's digest without reading the log. Null with no
- * `revision`, when the army is priced but never stored.
+ * it, the maps its copy reads that log through, the catalogue it prices on and `revision` (`priceRevision`), so it moves
+ * whenever its price can. It needs no picks, so the army's stored summary is matched from the battle feed's digest without
+ * reading the log. Null with no `revision`, when the army is priced but never stored.
  */
 export const playedFingerprint = (army: { revision: number; catalogueId: string }, revision: string | null) =>
   revision === null
     ? null
     : createHash('sha256')
-        .update(JSON.stringify(['played', army.revision, pricingCatalogueId(army.catalogueId), revision]))
+        .update(JSON.stringify(['played', army.revision, HISTORY_MAPS, pricingCatalogueId(army.catalogueId), revision]))
         .digest('base64url')

@@ -10,7 +10,7 @@ import type { BattlesCursor } from '../../contracts/battles'
 import { battleSummary, type BattleFaction } from '../../shared/battleSummary'
 import type { BattleMissionRules } from '../../shared/rules'
 import type { StandingsRefresh } from '../standingsRefresh'
-import type { BattleCard, RepositoryPort } from '../productRepository'
+import type { BattleCard, BattleHistory, RepositoryPort } from '../productRepository'
 import { foldHistory, mayWatch } from './battleHistory'
 import { HeldRead } from '../heldRead'
 
@@ -53,6 +53,30 @@ export type FieldedPicks = {
   revision: number
 }
 type ListedArmy = FieldedArmy & { activityAt: number }
+
+/** What each seat of a battle fielded, by `<battle token>:<player ID>`, from `state`, the fold of its log. */
+function fieldedIn(history: BattleHistory, state: ReturnType<typeof foldHistory>) {
+  const fielded = new Map<string, FieldedPicks>()
+  const revision = history.log.at(-1)?.seq ?? 0
+  const lastAt = history.log.at(-1)?.at
+  for (const player of state.players) {
+    const built = player.roster?.built
+    const playedAt = player.roster?.fieldedAt ?? lastAt ?? history.battle.createdAt
+    if (built?.picks)
+      fielded.set(`${history.battle.token}:${player.id}`, {
+        // The Unit filter and pricing read the same copy of what the log fielded.
+        ...playedCopy({ ...built, picks: built.picks }, playedAt),
+        // The card the side played, as the digest lists it.
+        disposition: sideDisposition(state, player.side) ?? built.disposition,
+        limit: built.limit,
+        pointsBudget: built.pointsBudget ?? null,
+        waivedRules: built.waivedRules ?? [],
+        playedAt,
+        revision,
+      })
+  }
+  return fielded
+}
 
 export class BattleFeedService {
   private readonly playedCounted = new HeldRead<{ seated: readonly string[]; list: PlayedCountList }[]>(PLAYED_COUNTS_HOLD_MS, () =>
@@ -280,29 +304,26 @@ export class BattleFeedService {
     if (!armies.length) return []
     const ids = [...new Set(armies.map((army) => army.battleId))]
     const histories = await this.repository.playedBattlesByIds(ids, viewerId)
-    const fielded = new Map<string, FieldedPicks>()
-    for (const history of histories) {
-      const state = foldHistory(history)
-      const revision = history.log.at(-1)?.seq ?? 0
-      const lastAt = history.log.at(-1)?.at
-      for (const player of state.players) {
-        const built = player.roster?.built
-        const playedAt = player.roster?.fieldedAt ?? lastAt ?? history.battle.createdAt
-        if (built?.picks)
-          fielded.set(`${history.battle.token}:${player.id}`, {
-            // The Unit filter and pricing read the same copy of what the log fielded.
-            ...playedCopy({ ...built, picks: built.picks }, playedAt),
-            // The card the side played, as the digest lists it.
-            disposition: sideDisposition(state, player.side) ?? built.disposition,
-            limit: built.limit,
-            pointsBudget: built.pointsBudget ?? null,
-            waivedRules: built.waivedRules ?? [],
-            playedAt,
-            revision,
-          })
-      }
-    }
+    const fielded = new Map(histories.flatMap((history) => [...fieldedIn(history, foldHistory(history))]))
     return armies.map((army) => fielded.get(`${army.battle}:${army.player.id}`) ?? null)
+  }
+
+  /**
+   * Every army those of these battles the public feed shows as played fielded, as their digests list them, each with
+   * what its log built, from one read and fold of each log; at most 500 battles.
+   */
+  async playedArmiesIn(battleIds: readonly string[], factions: readonly BattleFaction[]) {
+    const factionsById = byId(factions)
+    const histories = await this.repository.playedBattlesByIds(battleIds, null)
+    return histories.flatMap((history) => {
+      const state = foldHistory(history)
+      const digest = battleDigest(state, history.log)
+      const fielded = fieldedIn(history, state)
+      return playedArmies(history, digest, battleSummary(history, digest, null, null, factionsById)).flatMap((army) => {
+        const picks = fielded.get(`${army.battle}:${army.player.id}`)
+        return picks ? [{ army: { ...army, battleId: history.battle.id, revision: digest.lastSeq }, fielded: picks }] : []
+      })
+    })
   }
 
   /** The battles this player's friends are in and they are not. */

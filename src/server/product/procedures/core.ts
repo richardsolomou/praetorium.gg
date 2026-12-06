@@ -704,6 +704,8 @@ export const deleteUserData = procedure({ userId: t.string() }, async (ctx, { us
   }
   for (const row of await ctx.db.commands.userId.filter(userId)) {
     await ctx.db.commands.key.delete(row.key)
+    // The log may now fold to other armies while its last command, which the summaries' fingerprint reads, stays.
+    await dropBattleSummaries(ctx, row.battleId)
     signalBattle(ctx, row.battleId, 'log')
     await touchBattle(ctx, row.battleId)
     await touchPublic(ctx, 'standings')

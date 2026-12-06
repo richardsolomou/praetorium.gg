@@ -13,11 +13,6 @@ export type SummarisedArmy = { listing: ArmyListing; priceable: Parameters<typeo
 
 type PlayedArmy = Parameters<BattleFeedService['playedArmyPicks']>[0][number]
 
-export type PlayedArmyReads = {
-  battles: Pick<BattleFeedService, 'playedArmyPages' | 'playedArmyPicks'>
-  factions: () => Promise<Parameters<BattleFeedService['playedArmyPages']>[0]>
-}
-
 /** Every public list whose catalogue `earlier` takes, a page at a time, as Discover lists them. */
 export async function* publicRostersOn(
   rosters: Pick<RosterService, 'discoverRosters'>,
@@ -44,25 +39,20 @@ export async function* publicRostersOn(
 }
 
 /**
- * Every army a finished public battle fielded that `wanted` keeps, with what its battle's log built, a batch at a time, as
- * the Played tab lists them. `wanted` reads digests only, so an army it drops costs no log read. `changed` names the
- * catalogue of each army left out because its battle changed, stopped being public, or lost the seat between its digest
- * and its log being read.
+ * These armies, read from the battle feed's digests, with what their battles' logs build now, a batch of logs at a time.
+ * `changed` names the catalogue of each army left out because its battle changed, stopped being public, or lost the seat
+ * between its digest and its log being read.
  */
-export async function* playedArmiesWhere(
-  { battles, factions }: PlayedArmyReads,
-  wanted: (armies: PlayedArmy[]) => PlayedArmy[] | Promise<PlayedArmy[]>,
-): AsyncGenerator<{ armies: SummarisedArmy[]; changed: string[] }> {
-  for await (const { armies: played } of battles.playedArmyPages(await factions()))
-    for (const batch of chunks(await wanted(played.map(({ army }) => army)), PICKS_BATCH)) {
-      const picked = await battles.playedArmyPicks(batch, null)
-      const armies: SummarisedArmy[] = []
-      const changed: string[] = []
-      for (const [index, army] of batch.entries()) {
-        const fielded = picked[index]
-        if (fielded?.revision === army.revision) armies.push({ listing: playedListing(army), priceable: playedPriceable(army, fielded) })
-        else changed.push(army.copied.catalogueId)
-      }
-      yield { armies, changed }
+export async function pickedArmies(battles: Pick<BattleFeedService, 'playedArmyPicks'>, played: readonly PlayedArmy[]) {
+  const armies: SummarisedArmy[] = []
+  const changed: string[] = []
+  for (const batch of chunks(played, PICKS_BATCH)) {
+    const picked = await battles.playedArmyPicks(batch, null)
+    for (const [index, army] of batch.entries()) {
+      const fielded = picked[index]
+      if (fielded?.revision === army.revision) armies.push({ listing: playedListing(army), priceable: playedPriceable(army, fielded) })
+      else changed.push(army.copied.catalogueId)
     }
+  }
+  return { armies, changed }
 }

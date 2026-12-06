@@ -21,7 +21,7 @@ import { rosterAssessment } from '../src/server/rosterStatus'
 import { BattleFeedService } from '../src/server/services/battleFeedService'
 import { RosterService } from '../src/server/services/rosterService'
 import { StandingsRefresh } from '../src/server/standingsRefresh'
-import { playedArmiesWhere, publicRostersOn, type SummarisedArmy } from '../src/server/summarisedArmies'
+import { pickedArmies, publicRostersOn, type SummarisedArmy } from '../src/server/summarisedArmies'
 import { calculateRosterAssessment, savedRosterPriceInput } from '../src/shared/pricing'
 import { loadSnapshot } from './lib/catalogueSnapshotLoad'
 
@@ -104,7 +104,11 @@ const add = (listing: ArmyListing, priceable: Priceable) => {
 }
 
 for await (const page of publicRostersOn(rosters, earlier)) for (const { listing, priceable } of page) add(listing, priceable)
-for await (const { armies, changed } of playedArmiesWhere({ battles, factions }, (played) => played)) {
+for await (const { armies: page } of battles.playedArmyPages(await factions())) {
+  const { armies, changed } = await pickedArmies(
+    battles,
+    page.map(({ army }) => army),
+  )
   for (const { listing, priceable } of armies) add(listing, priceable)
   for (const catalogueId of changed) count(versionOf(catalogueId), 'not storable')
 }

@@ -8,11 +8,11 @@ const reads = vi.hoisted(() => ({
   loadsOnDemand: vi.fn(),
   pricesRevision: vi.fn(),
   everyPricesRevision: vi.fn(),
-  repository: { armySummaries: vi.fn(), storeArmySummaries: vi.fn(), battleChangesRevision: vi.fn() },
+  repository: { armySummaries: vi.fn(), storeArmySummaries: vi.fn(), battleChangesRevision: vi.fn(), battleChanges: vi.fn() },
   battleFactionsFor: vi.fn(),
   service: {
     rosterService: { discoverRosters: vi.fn() },
-    battleFeedService: { playedArmyPages: vi.fn(), playedArmyPicks: vi.fn() },
+    battleFeedService: { playedArmyPages: vi.fn(), playedArmyPicks: vi.fn(), playedArmiesIn: vi.fn() },
   },
 }))
 const prices = vi.hoisted(() => ({ heldRosterAssessments: vi.fn(), cachedRosterAssessmentsFor: vi.fn() }))
@@ -102,6 +102,7 @@ beforeEach(() => {
   reads.pricesRevision.mockReturnValue(PRICES)
   reads.everyPricesRevision.mockReturnValue(EVERY)
   reads.repository.battleChangesRevision.mockResolvedValue(1)
+  reads.repository.battleChanges.mockResolvedValue({ cursor: 1, battleIds: [] })
   reads.repository.armySummaries.mockResolvedValue([storedRow(OLD)])
   reads.repository.storeArmySummaries.mockResolvedValue(undefined)
   prices.heldRosterAssessments.mockImplementation(async (lists: unknown[]) => lists.map(() => undefined))
@@ -287,14 +288,17 @@ describe('the job storing finished battles’ armies', () => {
     })
   })
 
-  it('walks the battles again only once one of them changes', async () => {
-    pages(digested(CURRENT))
+  it('stores the army of a battle that changed from its log, walking the other battles no more', async () => {
+    pages()
     reads.repository.armySummaries.mockResolvedValue([])
     const run = armySummariesJob()
     await run()
+    reads.repository.battleChanges.mockResolvedValue({ cursor: 2, battleIds: ['battle'] })
+    reads.service.battleFeedService.playedArmiesIn.mockResolvedValue([{ army: digested(CURRENT), fielded: fielded(digested(CURRENT)) }])
     await run()
-    reads.repository.battleChangesRevision.mockResolvedValue(2)
-    await run()
-    expect(reads.service.battleFeedService.playedArmyPages).toHaveBeenCalledTimes(2)
+    expect({
+      stored: reads.repository.storeArmySummaries.mock.calls.flatMap(([rows]) => rows as unknown[]),
+      walks: reads.service.battleFeedService.playedArmyPages.mock.calls.length,
+    }).toEqual({ stored: [{ ...playedRow(CURRENT), ...priced }], walks: 1 })
   })
 })

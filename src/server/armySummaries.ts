@@ -18,7 +18,7 @@ import { playedFingerprint, pricingFingerprint } from './pricingFingerprint'
 import { cachedRosterAssessmentsFor, heldRosterAssessments } from './rosterPrices'
 import { reportServerFailure } from './serverTelemetry'
 import { priceRevisionFor } from './storedRosterPrices'
-import { PICKS_BATCH, playedArmiesWhere, publicRostersOn } from './summarisedArmies'
+import { PICKS_BATCH, pickedArmies, publicRostersOn } from './summarisedArmies'
 
 type Priceable = Parameters<typeof cachedRosterAssessmentsFor>[0][number]
 type PlayedArmies = Parameters<ReturnType<typeof app>['service']['battleFeedService']['playedArmyPicks']>[0]
@@ -104,9 +104,11 @@ async function summarise(lists: readonly ArmyPricing[], { warm = false }: Summar
   )
   for (const [at, index] of partial.entries()) summaries[index] = summaryOf(uncached[at]!)
   for (const [at, index] of priced.entries()) summaries[index] = summaryOf(assessed[at]!)
+  // A catalogue refreshed while these were priced may have priced them from what their fingerprints no longer name.
+  const after = lists.map(fingerprintOf)
   const rows = [...kept, ...priced].flatMap((index) => {
     const { listing, priceable } = lists[index]!
-    const fingerprint = fingerprints[index]
+    const fingerprint = fingerprints[index] === after[index] ? fingerprints[index] : null
     const row = fingerprint && summaryRow(listing, { catalogueId: priceable.catalogueId, fingerprint }, summaries[index]!, earlier)
     return row ? [row] : []
   })
@@ -184,19 +186,25 @@ export async function storedPlayedSummaries(armies: PlayedArmies) {
 /** Lists one pass of the job prices and stores at once. */
 const JOB_BATCH = 25
 
+const versionOf = (catalogueId: string) => catalogueEditionId(pricingCatalogueId(catalogueId)) ?? ''
+
+/** Prices and stores these lists' summaries, a batch at a time. */
+async function storeSummaries(lists: readonly ArmyPricing[]) {
+  for (const batch of chunks(lists, JOB_BATCH)) {
+    const { rows } = await summarise(batch, {})
+    for (const part of chunks(rows, ARMY_SUMMARIES_MAX)) await app().repository.storeArmySummaries(part)
+  }
+}
+
 /**
  * Prices and stores these lists' summaries one rules version at a time, so the job holds at most one cold build in the
  * queue and never evicts a version it still has lists for.
  */
 async function storeByVersion(lists: readonly ArmyPricing[]) {
-  const byVersion = groupBy(lists, ({ priceable }) => catalogueEditionId(pricingCatalogueId(priceable.catalogueId)) ?? '')
-  for (const versionLists of byVersion.values()) {
+  for (const versionLists of groupBy(lists, ({ priceable }) => versionOf(priceable.catalogueId)).values()) {
     // A reader's request queues its cold build ahead of the next version's.
     await yieldToEventLoop()
-    for (const batch of chunks(versionLists, JOB_BATCH)) {
-      const { rows } = await summarise(batch, {})
-      for (const part of chunks(rows, ARMY_SUMMARIES_MAX)) await app().repository.storeArmySummaries(part)
-    }
+    await storeSummaries(versionLists)
   }
 }
 
@@ -207,30 +215,63 @@ async function storeEarlierRosterSummaries(earlier: (catalogueId: string) => boo
   await storeByVersion(lists)
 }
 
-/** Prices and stores every finished public battle's army whose digest no stored summary answers for, reading only their logs. */
+/**
+ * Which of these armies, read from digests, no stored summary answers for; an army whose version names no prices revision
+ * is never stored, so it is left for readers to price.
+ */
+async function unstored(armies: PlayedArmies) {
+  const stored = await storedPlayedSummaries(armies)
+  return armies.flatMap((army, index) => (!stored[index] && priceRevisionFor(army.copied.catalogueId) !== null ? [index] : []))
+}
+
+/**
+ * Prices and stores every finished public battle's army whose digest no stored summary answers for. Only their digests are
+ * held across the walk; their logs are read a batch at a time, one rules version after another, as they are priced.
+ */
 async function storePlayedSummaries() {
-  const reads = { battles: app().service.battleFeedService, factions: () => app().battleFactionsFor() }
-  const unmatched = async (armies: PlayedArmies) => {
-    const stored = await storedPlayedSummaries(armies)
-    // An army whose version names no prices revision is never stored, so it is left for readers to price.
-    return armies.filter((army, index) => !stored[index] && priceRevisionFor(army.copied.catalogueId) !== null)
+  const battles = app().service.battleFeedService
+  const open: PlayedArmies[number][] = []
+  for await (const { armies } of battles.playedArmyPages(await app().battleFactionsFor())) {
+    const read = armies.map(({ army }) => army)
+    open.push(...(await unstored(read)).map((index) => read[index]!))
   }
-  const lists: ArmyPricing[] = []
-  for await (const { armies } of playedArmiesWhere(reads, unmatched)) lists.push(...armies.map((army) => ({ ...army, whole: true })))
-  await storeByVersion(lists)
+  for (const versionArmies of groupBy(open, (army) => versionOf(army.copied.catalogueId)).values()) {
+    await yieldToEventLoop()
+    for (const batch of chunks(versionArmies, PICKS_BATCH)) {
+      const { armies } = await pickedArmies(battles, batch)
+      await storeSummaries(armies.map((army) => ({ ...army, whole: true })))
+    }
+  }
+}
+
+/** Prices and stores the armies of these battles that no stored summary answers for, read straight from their logs. */
+async function storeChangedPlayedSummaries(battleIds: readonly string[]) {
+  const factions = await app().battleFactionsFor()
+  for (const ids of chunks(battleIds, PICKS_BATCH)) {
+    const read = await app().service.battleFeedService.playedArmiesIn(ids, factions)
+    const open = await unstored(read.map(({ army }) => army))
+    await storeByVersion(
+      open.map((index) => {
+        const { army, fielded } = read[index]!
+        return { listing: playedListing(army), priceable: playedPriceable(army, fielded), whole: true }
+      }),
+    )
+  }
 }
 
 /**
  * A job that keeps stored summaries caught up, so readers find them rather than price or load a rules version: every public
  * list on an earlier rules version, and every finished public battle's army on any. Only lists no stored summary answers
  * for are priced. The lists are walked again only when the faction index revision or an earlier version's prices
- * revision moved since this job last finished them, and the armies only when the faction index, any version's prices or a
- * battle changed. A run while one is going does nothing; a run whose write fails finishes nothing, so the next one retries.
+ * revision moved since this job last finished them, and every army only when the faction index or any version's prices
+ * moved; otherwise each run reads just the battles `battle_changes` names since the last one. A run while one is going does
+ * nothing; a run whose write fails finishes nothing, so the next one retries.
  */
 export function armySummariesJob() {
   let running = false
   let rostersOn: string | undefined
   let playedOn: string | undefined
+  let changedAfter: number | undefined
   return async () => {
     if (running) return
     running = true
@@ -245,13 +286,17 @@ export function armySummariesJob() {
         if (versions.length) await storeEarlierRosterSummaries(earlier)
         rostersOn = rosters
       }
-      // Read before the walk, so a battle that changes during it moves the revision past this one and is walked again.
-      const battles = await app().repository.battleChangesRevision()
-      const played = JSON.stringify([factionIndex.revision, app().everyPricesRevision(), battles])
+      // Read before the first walk, so a battle that changes during it is read again, from its log, after it. The walk reads
+      // the shared feed cache, which can briefly hold a page from before a battle finished; the battles read after it never do.
+      changedAfter ??= await app().repository.battleChangesRevision()
+      const played = JSON.stringify([factionIndex.revision, app().everyPricesRevision()])
       if (played !== playedOn) {
         await storePlayedSummaries()
         playedOn = played
       }
+      const { cursor, battleIds } = await app().repository.battleChanges(changedAfter)
+      if (battleIds.length) await storeChangedPlayedSummaries(battleIds)
+      changedAfter = cursor
     } finally {
       running = false
     }
