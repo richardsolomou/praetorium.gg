@@ -295,8 +295,8 @@ async function storeChangedPlayedSummaries(battleIds: readonly string[]) {
  * for are priced. The lists are walked again only when the faction index revision or an earlier version's prices
  * revision moved since this job last finished them. Each run reads the battles `battle_changes` names since the last
  * one, and walks every army when the faction index or any version's prices moved or an hour has passed
- * (`PLAYED_WALK_MS`). A run while one is going does nothing; a run whose write fails finishes nothing, so the next one
- * retries.
+ * (`PLAYED_WALK_MS`). A run while one is going does nothing. A roster pass that fails is reported and retried next run,
+ * and a Played army that cannot be priced or stored is reported and left for the next walk, so neither holds up the rest.
  */
 export function armySummariesJob() {
   let running = false
@@ -315,8 +315,13 @@ export function armySummariesJob() {
       const prices = [...new Set(versions.map(({ id }) => app().pricesRevision(id) ?? ''))].toSorted()
       const rosters = JSON.stringify([factionIndex.revision, prices])
       if (rosters !== rostersOn) {
-        if (versions.length) await storeEarlierRosterSummaries(earlier)
-        rostersOn = rosters
+        try {
+          if (versions.length) await storeEarlierRosterSummaries(earlier)
+          rostersOn = rosters
+        } catch (error) {
+          // Retried next run, without holding up the battles' armies below.
+          reportServerFailure({ event: 'army_summaries_job_failed', error })
+        }
       }
       // Read before the first walk, so a battle that changes during it is read again, from its log, on the next run.
       changedAfter ??= await app().repository.battleChangesRevision()

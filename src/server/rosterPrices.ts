@@ -118,14 +118,16 @@ export function cachedServedRosterPrice(roster: PricedRoster & { picks: readonly
 }
 
 async function pricedOnce(roster: PricedRoster, variant: string, input: Parameters<typeof calculateRosterPrice>[0]) {
-  const key = `${inputKey(roster, await catalogueRevision())}${variant}`
+  const revision = await catalogueRevision()
+  const key = `${inputKey(roster, revision)}${variant}`
   const cached = rosterPriceCache.get(key)
   if (cached !== undefined) return cached
   const [catalogue, rules] = await Promise.all([app().catalogueFor(roster.catalogueId), app().rulesFor(roster.catalogueId)])
   const held = rosterPriceCache.get(key)
   if (held !== undefined) return held
   const price = calculateRosterPrice(input, catalogue, rules)
-  rosterPriceCache.set(key, price)
+  // Kept only when the catalogue it was priced from is still the one its key names, as a live refresh may land meanwhile.
+  if ((await catalogueRevision()) === revision) rosterPriceCache.set(key, price)
   return price
 }
 
@@ -154,6 +156,7 @@ export async function cachedRosterAssessmentsFor(rosters: readonly PricedRoster[
   let deadline = performance.now() + 8
   // A catalogue that fails to read leaves the others priced, and the call then fails as a whole with the first error.
   let failure: { error: unknown } | undefined
+  const fresh: number[] = []
   for (const catalogueId of order) {
     const positions = missing.get(catalogueId)!
     try {
@@ -176,12 +179,15 @@ export async function cachedRosterAssessmentsFor(rosters: readonly PricedRoster[
         const priced = rules ? (prices[position] ?? calculateRosterAssessment(savedRosterPriceInput(roster), loaded, rules)) : null
         const assessment = rosterAssessment(roster, priced)
         values[index] = assessment
-        if (cache) rosterVerdictCache.set(key, assessment)
+        fresh.push(index)
       }
     } catch (error) {
       failure ??= { error }
     }
   }
+  // Kept only when the catalogue they were priced from is still the one their keys name, as a live refresh may land meanwhile.
+  if (cache && fresh.length && (await catalogueRevision()) === revision)
+    for (const index of fresh) rosterVerdictCache.set(keys[index]!, values[index]!)
   if (failure) throw failure.error
   return values
 }
