@@ -7,7 +7,8 @@ import rawOptions from '../../catalogue/legacy-ids/options.json' with { type: 'j
 import rawUnits from '../../catalogue/legacy-ids/units.json' with { type: 'json' }
 import { legacyIdsSchema, legacyOptionsSchema } from '../core/legacyIds'
 import { type VsDataConstruction, vsDataConstructionSchema, vsDataDefinitions } from '../core/vsDataConstruction'
-import { frozenNameOf, idsIn, type VsDataIds, type VsPointsIndex, vsPointsIndex } from '../shared/vsDataPoints'
+import { idsIn, type VsDataIds, type VsPointsIndex, vsPointsIndex } from '../shared/vsDataPoints'
+import { frozenNameOf } from '../shared/frozenNames'
 import { vsRosterData } from '../shared/vsDataLegality'
 import { type VsProfilesIndex, vsProfilesIndex } from '../shared/vsDataProfiles'
 import { vsTransportsIndex } from '../shared/vsDataAttachments'

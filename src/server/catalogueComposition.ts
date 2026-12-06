@@ -8,7 +8,8 @@ import { catalogueSourcesSchema, repositorySourceSchema } from './catalogueSourc
 import { loadMfm } from './mfm'
 import { mfmVersions } from '../shared/mfm'
 import { isSafeRelativePath } from './relativePath'
-import { frozenNameOf, idsIn } from '../shared/vsDataPoints'
+import { frozenNameOf } from '../shared/frozenNames'
+import { idsIn } from '../shared/vsDataPoints'
 import { CATALOGUE_COMPOSITION_FILE, PRICES_FILE } from './pricesRevisions'
 
 const sourceNames = ['definitions', 'points', 'datacards'] as const
@@ -140,7 +141,8 @@ export function pricesRevisionOf(directory: string, entry: CatalogueComposition[
   const listed = defined?.versions?.[entry.edition.id]
   add('defined-entries.json', JSON.stringify(listed ?? null))
   // Pricing reads a datasheet or Enhancement option at a VS Data price only by its frozen name, so each defined entry's
-  // name, as `frozenNameIn` reads it for this version, is hashed too.
+  // name, as `frozenNameIn` reads it for this version, is hashed too. A version that defines none reads no name, and
+  // hashes nothing for them, so its revision, and the stored summaries under it, stay as they were.
   const names = (file: string) => {
     const read = json(path.join(configuration, 'legacy-ids', file)) as { names?: Record<string, string[]> } | null
     return new Map(Object.entries(read?.names ?? {}))
@@ -151,7 +153,7 @@ export function pricesRevisionOf(directory: string, entry: CatalogueComposition[
     new Set(entries),
     entry.edition.id,
   )
-  add('legacy-ids/*-names.json', JSON.stringify(entries.map((id) => [id, nameOf(id) ?? null])))
+  if (entries.length) add('legacy-ids/*-names.json', JSON.stringify(entries.map((id) => [id, nameOf(id) ?? null])))
   if (entry.base) add('legacy-ids/options.json', JSON.stringify(json(path.join(configuration, 'legacy-ids', 'options.json'))))
   return digest.digest('hex')
 }
