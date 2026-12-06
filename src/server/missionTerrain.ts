@@ -23,7 +23,7 @@ type BattlemasterLayout = {
 
 function battlemasterSlots(directory: string) {
   const file = path.join(directory, 'catalog.json')
-  const slots = new Map<string, string | null>()
+  const slots = new Map<string, { id: string; deployment: Deployment | null } | null>()
   const deployments = new Map<string, Deployment | null>()
   if (!fs.existsSync(file)) return { slots, deployments }
   const catalog = JSON.parse(fs.readFileSync(file, 'utf8')) as BattlemasterCatalog
@@ -35,7 +35,7 @@ function battlemasterSlots(directory: string) {
     const slot = detail.layout?.chapterApprovedSlot
     if (!slot?.archetypeA || !slot.archetypeB || ![1, 2, 3].includes(slot.slotIndex ?? 0)) continue
     const key = [...[slot.archetypeA, slot.archetypeB].sort(), slot.slotIndex].join('|')
-    slots.set(key, slots.has(key) ? null : id)
+    let slotDeployment: Deployment | null = null
     const deployment = detail.deployment
     if (deployment?.name && deployment.board?.widthIn === 60 && deployment.board.heightIn === 44) {
       const zones =
@@ -58,13 +58,19 @@ function battlemasterSlots(directory: string) {
       const territory = deployment.territories?.length === 1 ? deployment.territories[0] : undefined
       const territoryPoints = territory?.role === 'attacker' ? (territory.points ?? []) : []
       const attackerTerritory = territoryPoints.length >= 3 && territoryPoints.every(validPoint) ? territoryPoints.map(boardPoint) : null
-      if (zones.length === 2 && objectives.length === 5) {
-        const candidate: Deployment = { id: '', name: deployment.name, description: null, zones, attackerTerritory, objectives }
+      if (zones.length === 2) {
+        slotDeployment = { id: '', name: deployment.name, description: null, zones, attackerTerritory, objectives }
+      }
+      if (slotDeployment && objectives.length === 5) {
         const deploymentKey = joinKey(deployment.name)
         const previous = deployments.get(deploymentKey)
-        deployments.set(deploymentKey, previous === undefined || JSON.stringify(previous) === JSON.stringify(candidate) ? candidate : null)
+        deployments.set(
+          deploymentKey,
+          previous === undefined || JSON.stringify(previous) === JSON.stringify(slotDeployment) ? slotDeployment : null,
+        )
       }
     }
+    slots.set(key, slots.has(key) ? null : { id, deployment: slotDeployment })
   }
   return { slots, deployments }
 }
@@ -75,7 +81,7 @@ const boardPoint = (point: Point): Point => ({ x: point.x + 30, y: 22 - point.y 
 function missionObjectives(
   setup: VsDataMissionPack['layouts'][number]['objectiveSetup'],
   source: ReturnType<typeof battlemasterLayoutGeometry>,
-  deployment: Deployment | undefined,
+  deployment: Deployment | null,
 ): MissionObjective[] | null {
   if (!setup || !source?.objectiveCodes.size || !deployment?.attackerTerritory) return null
   const codes = countBy(source.objectiveCodes.values(), (code) => code)
@@ -131,17 +137,21 @@ export function missionTerrain(packs: readonly VsDataMissionPack[], battlemaster
       })
     }
     const deploymentsById = byId(deployments)
+    const hasObjectiveSetups = pack.layouts.some((layout) => layout.objectiveSetup)
     for (const layout of pack.layouts) {
       const match = /^(.+) \/ (.+) - Layout ([ABC])$/.exec(layout.name)
       if (!match) continue
       const left = routeSlug(match[1]!)
       const right = routeSlug(match[2]!)
       const variant = match[3]!.charCodeAt(0) - 64
-      const slotId = battlemaster.slots.get([...[left, right].sort(), variant].join('|'))
-      const battlefield = slotId ? battlemasterLayoutGeometry(battlemasterDirectory, slotId) : null
+      const slot = battlemaster.slots.get([...[left, right].sort(), variant].join('|'))
+      const battlefield = slot ? battlemasterLayoutGeometry(battlemasterDirectory, slot.id) : null
       const source = battlefield?.geometry ?? null
       const deploymentId = layout.deployments.length === 1 ? layout.deployments[0]! : null
-      const objectives = missionObjectives(layout.objectiveSetup, battlefield, deploymentId ? deploymentsById.get(deploymentId) : undefined)
+      const name = deploymentId ? deploymentsById.get(deploymentId)?.name : undefined
+      const slotDeployment = slot?.deployment
+      const deployment = name && slotDeployment && joinKey(name) === joinKey(slotDeployment.name) ? slotDeployment : null
+      const objectives = missionObjectives(layout.objectiveSetup, battlefield, deployment)
       const markers = source?.areas.flatMap((area) => area.markers) ?? []
       const geometry =
         source && ['AB', 'CD', 'EF', 'GH'].some((label) => markers.filter((marker) => marker.label === label).length !== 2)
@@ -156,7 +166,7 @@ export function missionTerrain(packs: readonly VsDataMissionPack[], battlemaster
         deploymentId,
         pieces: [],
         geometry,
-        objectives,
+        ...(hasObjectiveSetups ? { objectives } : {}),
         ...(objectives && layout.objectiveSetup ? { objectiveSource: layout.objectiveSetup.source } : {}),
       })
     }

@@ -11,6 +11,7 @@ import {
   vsDataCitationSchema,
   vsDataSourceSchema,
   vsDataMissionPackSchema,
+  vsDataObjectiveSetupSchema,
   vsDataTerrainSchema,
   type VsDataCoreRule,
   type VsDataDetachment,
@@ -101,6 +102,14 @@ const packRecordSchema = z.object({
   rulesVersion: z.object({ update: z.string() }),
   data: vsDataMissionPackSchema,
 })
+const objectiveSetupRecordSchema = z.object({
+  formatVersion: z.literal(1),
+  kind: z.literal('mission-objective-setup'),
+  id: z.string(),
+  rulesVersion: z.object({ update: z.string() }),
+  source: vsDataSourceSchema,
+  data: z.object({ layouts: z.record(z.string(), vsDataObjectiveSetupSchema.omit({ source: true }).extend({ page: z.string() })) }),
+})
 const terrainRecordSchema = z.object({ rulesVersion: z.object({ update: z.string() }), data: vsDataTerrainSchema })
 
 /** A record with words of its own to show: not one VS Data holds back as `{ "unresolved": … }`, nor one, such as a mission card, complete without its own text. */
@@ -110,6 +119,7 @@ const MANIFEST = 'manifest.json'
 /** The categories whose records are rule summaries; others, such as datasheets, hold data Praetorium reads elsewhere. */
 const SUMMARY_CATEGORIES = new Set(['rules-reference', 'mission-rules'])
 const MISSION_PACKS = 'mission-packs'
+const MISSION_OBJECTIVES = 'mission-objectives'
 const TERRAIN = 'terrain'
 const STRATAGEM_RULE_TYPES = new Set(['stratagem', 'core-stratagem'])
 const KEYWORD_KINDS = new Set(['weapon-ability', 'core-ability'])
@@ -712,12 +722,33 @@ export function compactVsDataRelease(directory: string, file: string) {
       for (const reference of entry.references ?? [])
         if (reference.kind === 'unit' && units[reference.id])
           units[reference.id]!.shared = [...(units[reference.id]!.shared ?? []), entry.id]
+  const setups = new Map(
+    manifest.categories
+      .filter((category) => category.name === MISSION_OBJECTIVES)
+      .flatMap((category) => category.records)
+      .flatMap((entry) => {
+        const parsed = objectiveSetupRecordSchema.safeParse(read(entry.path))
+        return parsed.success && parsed.data.rulesVersion.update === manifest.rulesVersion.update
+          ? [[parsed.data.id, parsed.data] as const]
+          : []
+      }),
+  )
   const missionPacks = manifest.categories
     .filter((category) => category.name === MISSION_PACKS)
     .flatMap((category) => category.records)
     .map((entry) => packRecordSchema.parse(read(entry.path)))
     .filter((record) => record.rulesVersion.update === manifest.rulesVersion.update)
-    .map((record) => record.data)
+    .map(({ data: pack }) => {
+      const setup = setups.get(pack.id)
+      if (!setup) return pack
+      const layouts = pack.layouts.map((layout) => {
+        const entry = setup.data.layouts[layout.id]
+        if (!entry) return layout
+        const { page, ...roles } = entry
+        return { ...layout, objectiveSetup: { ...roles, source: { ...setup.source, page } } }
+      })
+      return { ...pack, layouts }
+    })
   const names = namesOf(
     manifest,
     read,

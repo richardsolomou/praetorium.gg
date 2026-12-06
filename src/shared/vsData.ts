@@ -97,11 +97,11 @@ const awardSchema = z.object({
 const capSchema = orUnresolved(z.object({ perRound: z.number().int().optional(), perBattle: z.number().int().optional() }))
 const memberSchema = z.object({ id: z.string(), name: z.string(), aliases: z.array(z.string()).default([]) })
 const objectivePlayers = z.array(z.enum(['attacker', 'defender']))
-const objectiveSetupSchema = z.object({
+export const vsDataObjectiveSetupSchema = z.object({
   home: objectivePlayers,
   expansion: objectivePlayers,
   central: z.number().int().nonnegative(),
-  source: z.object({ title: z.string(), page: z.string().optional(), url: z.string().optional() }),
+  source: vsDataSourceSchema,
 })
 
 const actionSchema = memberSchema.extend({
@@ -122,7 +122,7 @@ export const vsDataMissionPackSchema = z.object({
   dispositions: z.array(memberSchema),
   deployments: z.array(memberSchema),
   layouts: z.array(
-    memberSchema.extend({ deployments: z.array(z.string()), objectiveSetup: objectiveSetupSchema.optional().catch(undefined) }),
+    memberSchema.extend({ deployments: z.array(z.string()), objectiveSetup: vsDataObjectiveSetupSchema.optional().catch(undefined) }),
   ),
   primaries: z.array(
     memberSchema.extend({

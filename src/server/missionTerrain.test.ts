@@ -120,6 +120,21 @@ it.each([
     objectives: Array.from({ length: 5 }, (_unused, index) => ({ center: { x: index, y: 0 } })),
   }
   fs.writeFileSync(file, JSON.stringify(detail))
+  const secondId = 'terrain-bbcdef01-2345-6789-abcd-ef0123456789'
+  fs.writeFileSync(path.join(directory, 'catalog.json'), JSON.stringify({ layouts: [{ id }, { id: secondId }] }))
+  fs.writeFileSync(
+    path.join(directory, 'layouts', `${secondId}.json`),
+    JSON.stringify({
+      ...detail,
+      layout: { ...detail.layout, id: secondId, chapterApprovedSlot: { ...slot, slotIndex: 2 } },
+      deployment: {
+        ...detail.deployment,
+        objectives: detail.deployment.objectives.map(({ center }: { center: { x: number; y: number } }) => ({
+          center: { ...center, y: 1 },
+        })),
+      },
+    }),
+  )
   fs.writeFileSync(
     path.join(directory, 'layouts', `${id}.lite.json`),
     JSON.stringify({

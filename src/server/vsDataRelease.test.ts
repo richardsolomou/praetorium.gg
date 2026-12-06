@@ -1001,6 +1001,31 @@ it('keeps the actions a mission pack says when each can start, leaving out one i
   expect(compact.missionPacks[0].actions).toEqual([{ ...action, aliases: [] }])
 })
 
+it('joins the separate objective setup to its pack and layout when compacting a release', () => {
+  const layouts = ['test-layout-a', 'test-layout-b'].map((id) => ({ id, name: id, deployments: [], aliases: [] }))
+  const first = { home: ['attacker'], expansion: ['defender'], central: 2, page: '4' }
+  const pack = {
+    kind: 'mission-pack',
+    id: 'test-pack',
+    aliases: [],
+    category: 'mission-packs',
+    data: missionPack({ layouts }),
+  }
+  const setup = {
+    kind: 'mission-objective-setup',
+    id: 'test-pack',
+    aliases: [],
+    category: 'mission-objectives',
+    data: { layouts: { 'test-layout-a': first } },
+  }
+  writeFiles(directory, vsDataReleaseFiles([record, pack, setup]))
+  const file = path.join(directory, 'compacted.json')
+  compactVsDataRelease(directory, file)
+  expect(
+    JSON.parse(fs.readFileSync(file, 'utf8')).missionPacks[0].layouts.map((layout: { objectiveSetup?: unknown }) => layout.objectiveSetup),
+  ).toEqual([{ home: first.home, expansion: first.expansion, central: 2, source: { title: 'An app build', page: '4' } }, undefined])
+})
+
 it('names a model’s wargear by its own record where another kind of record shares its ID', () => {
   const roster = (kind: string, id: string, data: unknown, name = id) => ({ kind, id, name, aliases: [], category: 'rosters', data })
   const unit = 'chaos-daemons.pink-horrors'

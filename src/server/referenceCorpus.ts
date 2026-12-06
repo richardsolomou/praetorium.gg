@@ -19,7 +19,7 @@ import type { LoadedCatalogue } from '../shared/catalogueIndex'
 import { dispositionMatchups, gameReferencesFor } from '../shared/gameReferences'
 import { detachmentsOffering, type DispositionFaction } from '../shared/factionReferences'
 import type { LoadedRules } from '../shared/rules'
-import { COMBAT_PATROL_MATCHUP_ID, KOTC_MATCHUP_ID } from '../contracts/terrain'
+import { COMBAT_PATROL_MATCHUP_ID, KOTC_MATCHUP_ID, type MissionObjective } from '../contracts/terrain'
 import { referenceText } from './referenceText'
 import { factionReferenceHref, type ReferenceFaction } from '../core/factionReferenceRoute'
 import { completeSteps, type Steps } from '../shared/steps'
@@ -376,6 +376,15 @@ function secondaryDocuments(
   })
 }
 
+function objectiveLines(objectives: readonly MissionObjective[] | null | undefined): string[] {
+  if (objectives === undefined) return []
+  if (!objectives) return ['Layout objective set unavailable.']
+  return objectives.map(({ position, ...marker }) => {
+    const role = marker.type === 'central' ? 'Central' : `${marker.type === 'home' ? 'Home' : 'Expansion'} (${marker.player})`
+    return `- ${role} at (${position.x}, ${position.y}) inches.`
+  })
+}
+
 function deploymentDocuments(
   files: CorpusFiles,
   references: GameReferences,
@@ -385,8 +394,7 @@ function deploymentDocuments(
   return rules.deployments.map((deployment) => {
     const layouts = rules.terrainLayouts.filter((candidate) => candidate.deploymentId === deployment.id)
     const [layout] = layouts
-    const hasObjectiveSets = layouts.some((candidate) => candidate.objectives !== undefined)
-    const hasVerifiedSet = layouts.some((candidate) => candidate.objectives)
+    const objectiveLayouts = layouts.filter((candidate) => candidate.objectives !== undefined)
     const pageUrl = layout ? terrainUrl(references, layout.matchupId, layout.id).split('#')[0]! : '/missions'
     const url = `${pageUrl}#deployment-${deployment.id}`
     return {
@@ -406,9 +414,9 @@ function deploymentDocuments(
           [
             deployment.description,
             ...deployment.zones.map((zone) => `${zone.name} (${zone.player}): ${zone.points.length} boundary points.`),
-            hasVerifiedSet ? 'Objective types and counts are listed by layout in the structured record.' : null,
-            hasObjectiveSets && !hasVerifiedSet ? 'Layout objective sets are unavailable.' : null,
-            hasObjectiveSets ? null : `${deployment.objectives.length} objective markers.`,
+            ...(objectiveLayouts.length
+              ? objectiveLayouts.flatMap((candidate) => [candidate.name, ...objectiveLines(candidate.objectives)])
+              : [`${deployment.objectives.length} objective markers.`]),
           ],
           deployment.id,
         ),
@@ -444,7 +452,7 @@ function terrainDocuments(
             (piece) => `${piece.name}: ${piece.type} at ${piece.position.x}, ${piece.position.y}; rotation ${piece.rotation} degrees.`,
           ),
           layout.geometry ? `${layout.geometry.areas.length} exact terrain areas are available from the structured record.` : null,
-          layout.objectives ? `${layout.objectives.length} objective markers are listed in the structured record.` : null,
+          ...objectiveLines(layout.objectives),
         ]),
       ]),
     }

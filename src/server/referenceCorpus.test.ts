@@ -427,6 +427,10 @@ it('serves the objective set of the selected layout and lists both sets on the s
       ],
     },
   })
+  expect(referenceDocumentMarkdown(corpus.byId.get('terrain:layout-a')!)).toContain('Central at (30, 22) inches.')
+  const deploymentText = referenceDocumentMarkdown(corpus.byId.get('deployment:hammer-and-anvil')!)
+  expect(deploymentText).toContain('Central at (30, 22) inches.')
+  expect(deploymentText).toContain('Layout objective set unavailable.')
 })
 
 it('includes the force disposition matrix and primary mission scoring', () => {
