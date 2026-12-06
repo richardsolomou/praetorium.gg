@@ -11,16 +11,51 @@ import {
   type RefCallback,
 } from 'react'
 import { flushSync } from 'react-dom'
-import { ContextMenu, ContextMenuContent, ContextMenuSeparator, ContextMenuTrigger } from '@/components/ui/context-menu'
-import { DropdownMenu, DropdownMenuContent, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
-import { ContextMenuItem, DropdownMenuItem } from './Menu'
+import {
+  ContextMenu,
+  ContextMenuContent,
+  ContextMenuSeparator,
+  ContextMenuSub,
+  ContextMenuSubContent,
+  ContextMenuTrigger,
+} from '@/components/ui/context-menu'
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuSeparator,
+  DropdownMenuSub,
+  DropdownMenuSubContent,
+  DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu'
+import { ContextMenuItem, ContextMenuSubTrigger, DropdownMenuItem, DropdownMenuSubTrigger } from './Menu'
 
 /** What a row's actions are drawn with, and which of its menus asked for them. */
 export type RowMenuParts = {
   menu: 'context' | 'overflow'
   Item: typeof DropdownMenuItem | typeof ContextMenuItem
   Separator: typeof DropdownMenuSeparator | typeof ContextMenuSeparator
+  Sub: typeof DropdownMenuSub | typeof ContextMenuSub
+  SubTrigger: typeof DropdownMenuSubTrigger | typeof ContextMenuSubTrigger
+  SubContent: typeof DropdownMenuSubContent | typeof ContextMenuSubContent
 }
+
+const CONTEXT_PARTS = {
+  menu: 'context',
+  Item: ContextMenuItem,
+  Separator: ContextMenuSeparator,
+  Sub: ContextMenuSub,
+  SubTrigger: ContextMenuSubTrigger,
+  SubContent: ContextMenuSubContent,
+} satisfies RowMenuParts
+
+const OVERFLOW_PARTS = {
+  menu: 'overflow',
+  Item: DropdownMenuItem,
+  Separator: DropdownMenuSeparator,
+  Sub: DropdownMenuSub,
+  SubTrigger: DropdownMenuSubTrigger,
+  SubContent: DropdownMenuSubContent,
+} satisfies RowMenuParts
 
 // The handle carries a row's payload untyped, as the menu parts it is passed to expect; `Trigger` only hands it a `Payload`.
 type Rows<Payload> = { handle: Menu.Handle<unknown>; rows: WeakMap<Element, Payload> }
@@ -64,7 +99,7 @@ export function createRowMenus<Payload>(Actions: ComponentType<{ row: Payload } 
           </ContextMenuTrigger>
           {row === null ? null : (
             <ContextMenuContent className={contentClassName}>
-              <Actions row={row} menu="context" Item={ContextMenuItem} Separator={ContextMenuSeparator} />
+              <Actions row={row} {...CONTEXT_PARTS} />
             </ContextMenuContent>
           )}
         </ContextMenu>
@@ -72,7 +107,7 @@ export function createRowMenus<Payload>(Actions: ComponentType<{ row: Payload } 
           {({ payload }) =>
             payload === undefined ? null : (
               <DropdownMenuContent align="end" className={contentClassName}>
-                <Actions row={payload as Payload} menu="overflow" Item={DropdownMenuItem} Separator={DropdownMenuSeparator} />
+                <Actions row={payload as Payload} {...OVERFLOW_PARTS} />
               </DropdownMenuContent>
             )
           }

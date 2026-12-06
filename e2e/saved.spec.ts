@@ -17,6 +17,7 @@ import {
   openRosterSetup,
   recordSaves,
   chooseLibraryAction,
+  moveLibraryRoster,
   openLibraryShare,
   PHONE,
   startVisitorRoster,
@@ -183,8 +184,7 @@ test('a filed roster stays under All with its folder named, and its folder keeps
   await page.goto('/rosters')
   const strip = page.getByRole('navigation', { name: 'Folders' })
   await expect(strip.getByRole('button', { name: 'New folder' })).toBeVisible()
-  await chooseLibraryAction(page, 'Dynasty 2k', 'Move to folder…')
-  await page.getByRole('dialog').getByRole('button', { name: 'New folder…' }).click()
+  await moveLibraryRoster(page, 'Dynasty 2k', 'New folder…')
   await page.getByLabel('Folder name').fill('GT')
   await page.getByRole('button', { name: 'Create and move' }).click()
   const folder = strip.getByRole('link', { name: 'Folder GT, 1 roster', exact: true })
@@ -237,8 +237,7 @@ test('folders nest, move through their menu, and stay once every roster is delet
 
   await page.goto('/rosters')
   const strip = page.getByRole('navigation', { name: 'Folders' })
-  await chooseLibraryAction(page, 'Dynasty 2k', 'Move to folder…')
-  await page.getByRole('dialog').getByRole('button', { name: 'New folder…' }).click()
+  await moveLibraryRoster(page, 'Dynasty 2k', 'New folder…')
   await page.getByLabel('Folder name').fill('GT')
   await page.getByRole('button', { name: 'Create and move' }).click()
   const folder = strip.getByRole('link', { name: 'Folder GT, 1 roster', exact: true })
@@ -260,8 +259,7 @@ test('folders nest, move through their menu, and stay once every roster is delet
   await page.getByRole('menuitem', { name: 'New folder inside…' }).click()
   await page.getByLabel('Folder name').fill('Round 1')
   await page.getByRole('button', { name: 'Create folder' }).click()
-  await chooseLibraryAction(page, 'Dynasty 2k', 'Move to folder…')
-  await page.getByRole('dialog').getByRole('button', { name: 'Round 1' }).click()
+  await moveLibraryRoster(page, 'Dynasty 2k', 'Round 1')
   const roundOne = strip.getByRole('list', { name: 'Inside GT' }).getByRole('link', { name: 'Folder Round 1, 1 roster', exact: true })
   await expect(roundOne).toBeVisible()
   await expect(folder).toBeVisible()

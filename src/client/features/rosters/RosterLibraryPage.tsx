@@ -6,11 +6,11 @@ import { FileUp, ListChecks, Plus, ScrollText } from 'lucide-react'
 import {
   type DroppedItem,
   FolderMenu,
+  type FolderMove,
   FolderNameDialog,
   type FolderScope,
   FolderStrip,
   MoveFolderDialog,
-  MoveToFolderDialog,
   useRosterFolders,
   useVariantDetach,
 } from './RosterFolders'
@@ -209,9 +209,22 @@ export function RosterLibraryPage({
   // A folder as deep as folders may go takes no more folders.
   const canNew = (parentId: string | null) =>
     !folderActions.full && (!parentId || folderPath(folders.folders, parentId).length + 1 < ROSTER_FOLDER_DEPTH_MAX)
-  const [moving, setMoving] = useState<string[] | null>(null)
   const [movingFolder, setMovingFolder] = useState<RosterFolder | null>(null)
-  const [naming, setNaming] = useState<{ parentId: string | null } | { folder: RosterFolder } | null>(null)
+  // A new folder at `parentId`, a folder's new name, or a new top-level folder that `rosterIds` move into.
+  const [naming, setNaming] = useState<{ parentId: string | null } | { folder: RosterFolder } | { rosterIds: string[] } | null>(null)
+  /** Where a menu can move `rosterIds`, which are bases: their variants go with them. */
+  const moveTo = (rosterIds: string[], onMoved?: () => void): FolderMove => {
+    const current = new Set(rosterIds.map((id) => folderActions.folderOf(id)))
+    return {
+      folders: folders.folders,
+      current: current.size === 1 ? [...current][0] : undefined,
+      onMove: (folderId) => {
+        folderActions.file(rosterIds, folderId)
+        onMoved?.()
+      },
+      onNew: folderActions.full ? undefined : () => setNaming({ rosterIds }),
+    }
+  }
   const [deletingFolder, setDeletingFolder] = useState<RosterFolder | null>(null)
   const folderMenu = {
     onNewInside: (parent: RosterFolder) => setNaming({ parentId: parent.id }),
@@ -494,7 +507,7 @@ export function RosterLibraryPage({
         onDelete={() => setDeleting({ rosters: [roster], together: false })}
         onNeedsAccount={guest ? account.ask : undefined}
         selection={selectionOf(roster)}
-        onMove={guest ? undefined : () => setMoving([roster.baseRosterId ?? roster.id])}
+        move={guest ? undefined : moveTo([roster.baseRosterId ?? roster.id])}
         dragId={guest ? undefined : (roster.baseRosterId ?? roster.id)}
         variantOf={layout === 'variant' ? head.roster.id : undefined}
         variantHeading={layout === 'variant' ? headingOf(roster) : undefined}
@@ -657,7 +670,7 @@ export function RosterLibraryPage({
               error={actions.batch.error}
               onChange={changeSelected}
               onDelete={() => setDeleting({ rosters: selected, together: true })}
-              onMove={() => setMoving([...new Set(selected.map((roster) => roster.baseRosterId ?? roster.id))])}
+              move={moveTo([...new Set(selected.map((roster) => roster.baseRosterId ?? roster.id))], stopSelecting)}
               onSelectAll={(all) => setSelectedIds(new Set(all ? selectable : []))}
               onDone={stopSelecting}
               allSelected={selectable.length > 0 && selectable.every((id) => selectedIds.has(id))}
@@ -817,26 +830,27 @@ export function RosterLibraryPage({
         ) : null}
       </PageContent>
 
-      <MoveToFolderDialog
-        rosterIds={moving}
-        folders={folderActions}
-        onMoved={selecting ? stopSelecting : undefined}
-        onClose={() => setMoving(null)}
-      />
       <MoveFolderDialog folder={movingFolder} folders={folderActions} onClose={() => setMovingFolder(null)} />
       <FolderNameDialog
-        key={!naming ? 'closed' : 'folder' in naming ? naming.folder.id : `new ${naming.parentId}`}
+        key={!naming ? 'closed' : 'folder' in naming ? naming.folder.id : 'rosterIds' in naming ? 'move' : `new ${naming.parentId}`}
         open={Boolean(naming)}
         initial={naming && 'folder' in naming ? naming.folder.name : ''}
         title={
           !naming || 'folder' in naming
             ? 'Rename folder'
-            : `New folder${naming.parentId ? ` in ${folders.folders.find((entry) => entry.id === naming.parentId)?.name ?? ''}` : ''}`
+            : 'rosterIds' in naming
+              ? 'New folder'
+              : `New folder${naming.parentId ? ` in ${folders.folders.find((entry) => entry.id === naming.parentId)?.name ?? ''}` : ''}`
         }
-        action={naming && 'folder' in naming ? 'Rename' : 'Create folder'}
-        onSave={(name) =>
-          naming && ('folder' in naming ? folderActions.rename(naming.folder.id, name) : folderActions.create(name, naming.parentId))
-        }
+        action={naming && 'folder' in naming ? 'Rename' : naming && 'rosterIds' in naming ? 'Create and move' : 'Create folder'}
+        onSave={(name) => {
+          if (!naming) return
+          if ('folder' in naming) folderActions.rename(naming.folder.id, name)
+          else if ('rosterIds' in naming) {
+            folderActions.create(name, null, naming.rosterIds)
+            if (selecting) stopSelecting()
+          } else folderActions.create(name, naming.parentId)
+        }}
         onClose={() => setNaming(null)}
       />
       <AlertDialog open={Boolean(deletingFolder)} onOpenChange={(open) => !open && setDeletingFolder(null)}>

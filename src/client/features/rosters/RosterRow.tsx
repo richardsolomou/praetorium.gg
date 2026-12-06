@@ -6,7 +6,6 @@ import {
   ClipboardCheck,
   Copy,
   EllipsisVertical,
-  FolderInput,
   GitBranchPlus,
   HandHelping,
   Lock,
@@ -34,7 +33,7 @@ import {
 } from './RosterSummary'
 import { MenuSection } from '../../components/Menu'
 import { createRowMenus, type RowMenuParts } from '../../components/RowMenus'
-import { ROSTER_DRAG_TYPE, VARIANT_DRAG_TYPE } from './RosterFolders'
+import { type FolderMove, MoveToFolderSubmenu, ROSTER_DRAG_TYPE, VARIANT_DRAG_TYPE } from './RosterFolders'
 
 export type RosterRowLayout = 'card' | 'base' | 'variant'
 
@@ -56,13 +55,10 @@ const libraryRowFrame: Record<RosterRowLayout, string> = {
 }
 
 /** What a row's menus act on, drawn by `RosterActionItems` in whichever menu opened. */
-type RosterActionRow = Omit<ComponentProps<typeof RosterActionItems>, 'Item' | 'Separator'>
+type RosterActionRow = Omit<ComponentProps<typeof RosterActionItems>, 'parts'>
 
 /** The menus of a list of library rows, which each run of rows sits in. */
-export const rosterMenus = createRowMenus<RosterActionRow>(
-  ({ row, Item, Separator }) => <RosterActionItems Item={Item} Separator={Separator} {...row} />,
-  'w-max',
-)
+export const rosterMenus = createRowMenus<RosterActionRow>(({ row, ...parts }) => <RosterActionItems parts={parts} {...row} />, 'w-max')
 
 /**
  * One saved list in the library: what it is, what it costs, and what can be done to it.
@@ -92,7 +88,7 @@ export function RosterRow({
   showVisibility = true,
   onNeedsAccount,
   selection,
-  onMove,
+  move,
   dragId,
   variantOf,
   variantHeading,
@@ -126,7 +122,7 @@ export function RosterRow({
   onNeedsAccount?: (reason: AccountReason) => void
   selection?: RosterRowSelection
   /** Files the list, with its variants, in a folder; absent for a visitor's list on this device. */
-  onMove?: () => void
+  move?: FolderMove
   /** The roster a drag files: the list itself, or the base its variants follow. */
   dragId?: string
   /** The base a variant row belongs to, so dragging it out takes the variant alone. */
@@ -149,7 +145,7 @@ export function RosterRow({
     onGrade,
     onDelete,
     onNeedsAccount,
-    onMove,
+    move,
     legal: points != null && !pointsLoading && !problem,
   }
 
@@ -235,8 +231,7 @@ export function RosterRow({
 
 /** The actions themselves, in whichever menu asked for them. */
 function RosterActionItems({
-  Item,
-  Separator,
+  parts,
   roster,
   title,
   grouped,
@@ -248,11 +243,10 @@ function RosterActionItems({
   onGrade,
   onDelete,
   onNeedsAccount,
-  onMove,
+  move,
   legal,
 }: {
-  Item: RowMenuParts['Item']
-  Separator: RowMenuParts['Separator']
+  parts: RowMenuParts
   roster: SavedRoster
   title: string
   /** Whether the list shares a card with its variants, so it can be taken out to stand on its own. */
@@ -265,10 +259,11 @@ function RosterActionItems({
   onGrade: () => void
   onDelete: () => void
   onNeedsAccount?: (reason: AccountReason) => void
-  onMove?: () => void
+  move?: FolderMove
   /** Priced and fieldable under the current army data, so ready to take to the table. */
   legal: boolean
 }) {
+  const { Item, Separator } = parts
   const firstBattle = useFirstBattle()
   const orAccount = (reason: AccountReason, action: () => void) => (onNeedsAccount ? () => onNeedsAccount(reason) : action)
   return (
@@ -286,11 +281,7 @@ function RosterActionItems({
         <Item disabled={roster.locked} onClick={onEdit}>
           <Pencil /> Edit roster setup
         </Item>
-        {onMove ? (
-          <Item onClick={onMove}>
-            <FolderInput /> Move to folder…
-          </Item>
-        ) : null}
+        {move ? <MoveToFolderSubmenu parts={parts} move={move} /> : null}
         <Item
           disabled={actions.lock.isPending}
           onClick={orAccount('lock', () => actions.lock.mutate({ id: roster.id, locked: !roster.locked }))}

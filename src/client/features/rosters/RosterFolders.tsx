@@ -6,6 +6,7 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuTrigger } from '@/compon
 import { cn } from '@/lib/utils'
 import { ContextMenu, ContextMenuContent, ContextMenuTrigger } from '@/components/ui/context-menu'
 import { ContextMenuItem, DropdownMenuItem } from '../../components/Menu'
+import type { RowMenuParts } from '../../components/RowMenus'
 import { Button } from '@/components/ui/button'
 import { buttonClass } from '../../components/buttonClass'
 import { Input } from '@/components/ui/input'
@@ -170,61 +171,72 @@ function FolderPicker({
   )
 }
 
-/** Files one list, or every selected one, in a folder, in a new folder, or in none. */
-export function MoveToFolderDialog({
-  rosterIds,
-  folders,
-  onMoved,
-  onClose,
+/** Where a list, or every selected one, can be moved from a menu: its folders, no folder, or a new one. */
+export type FolderMove = {
+  folders: readonly RosterFolder[]
+  /** The folder every list being moved is in, `null` for none; absent when they are in different places. */
+  current?: string | null
+  onMove: (folderId: string | null) => void
+  /** Names a new folder to move them into; absent once the player has as many folders as they may keep. */
+  onNew?: () => void
+}
+
+/** Up to fifty folders, so a long list scrolls inside its menu rather than running off the screen. */
+export const FOLDER_MENU = 'max-h-80 w-max max-w-xs overflow-y-auto'
+
+/**
+ * What a menu offers to move lists to: no folder, then every folder as a tree, then a new folder. The place the lists
+ * already are is turned off, as is New folder once the player has as many as they may keep.
+ */
+export function FolderMoveItems({
+  Item,
+  Separator,
+  move,
 }: {
-  /** The bases being moved; their variants go with them. */
-  rosterIds: readonly string[] | null
-  folders: RosterFolderActions
-  onMoved?: () => void
-  onClose: () => void
+  Item: RowMenuParts['Item']
+  Separator: RowMenuParts['Separator']
+  move: FolderMove
 }) {
-  const [naming, setNaming] = useState(false)
-  const ids = rosterIds ?? []
-  const current = new Set(ids.map((id) => folders.folderOf(id)))
-  const only = current.size === 1 ? [...current][0] : undefined
-  const move = (folderId: string | null) => {
-    folders.file(ids, folderId)
-    onMoved?.()
-    onClose()
-  }
   return (
     <>
-      <Dialog open={Boolean(rosterIds) && !naming} onOpenChange={(next) => !next && onClose()}>
-        <DialogContent fit>
-          <DialogHeader>
-            <DialogTitle>Move to folder</DialogTitle>
-            <DialogDescription>
-              {ids.length === 1 ? 'Its variants move with it.' : `${countLabel(ids.length, 'roster')}, each with its variants.`}
-            </DialogDescription>
-          </DialogHeader>
-          <DialogBody className="grid gap-1">
-            <FolderPicker folders={folders.folders.folders} topLabel="Not in a folder" disabled={(id) => only === id} onPick={move} />
-            <Button variant="ghost" className="justify-start text-parchment" disabled={folders.full} onClick={() => setNaming(true)}>
-              <FolderPlus /> New folder…
-            </Button>
-          </DialogBody>
-        </DialogContent>
-      </Dialog>
-      <FolderNameDialog
-        key={String(naming)}
-        open={naming}
-        title="New folder"
-        action="Create and move"
-        onSave={(name) => {
-          folders.create(name, null, ids)
-          onMoved?.()
-        }}
-        onClose={() => {
-          setNaming(false)
-          onClose()
-        }}
-      />
+      <Item disabled={move.current === null} onClick={() => move.onMove(null)}>
+        <Inbox /> Not in a folder
+      </Item>
+      {folderTree(move.folders).map(({ folder, depth }) => (
+        <Item
+          key={folder.id}
+          disabled={move.current === folder.id}
+          style={depth ? { paddingLeft: `${0.5 + depth * 1.25}rem` } : undefined}
+          onClick={() => move.onMove(folder.id)}
+        >
+          <Folder /> <span className="truncate">{folder.name}</span>
+        </Item>
+      ))}
+      <Separator />
+      <Item className="text-parchment" disabled={!move.onNew} onClick={move.onNew}>
+        <FolderPlus /> New folder…
+      </Item>
     </>
+  )
+}
+
+/** The Move to folder submenu of a list's menus, drawn with whichever menu's parts opened it. */
+export function MoveToFolderSubmenu({
+  parts: { Item, Separator, Sub, SubTrigger, SubContent },
+  move,
+}: {
+  parts: Omit<RowMenuParts, 'menu'>
+  move: FolderMove
+}) {
+  return (
+    <Sub>
+      <SubTrigger>
+        <FolderInput /> Move to folder
+      </SubTrigger>
+      <SubContent className={FOLDER_MENU}>
+        <FolderMoveItems Item={Item} Separator={Separator} move={move} />
+      </SubContent>
+    </Sub>
   )
 }
 

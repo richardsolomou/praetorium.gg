@@ -198,6 +198,12 @@ export async function chooseLibraryAction(page: Page, roster: string, item: stri
   await choice.click()
 }
 
+/** Picks `choice` in a library row's Move to folder submenu: a folder, Not in a folder, or New folder…. */
+export async function moveLibraryRoster(page: Page, roster: string, choice: string) {
+  await chooseLibraryAction(page, roster, 'Move to folder')
+  await page.getByRole('menuitem', { name: choice, exact: true }).click()
+}
+
 /** Opens a library row's share dialog, which holds its visibility, link, export, exchange code and print. */
 export async function openLibraryShare(page: Page, roster: string) {
   await chooseLibraryAction(page, roster, /^Share…/)
