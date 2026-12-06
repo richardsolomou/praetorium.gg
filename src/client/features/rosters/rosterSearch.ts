@@ -7,7 +7,11 @@ import type { MissionReference } from './rosterStart'
 export const ROSTER_VIEWS = ['discover', 'friends', 'public', 'played', 'tournament-lists'] as const
 type RosterView = (typeof ROSTER_VIEWS)[number]
 
+/** The Tags filter's value for lists with no tag, a name no tag may take. */
+export const UNTAGGED = 'untagged'
+
 export const LIBRARY_FACETS = [
+  'tag',
   'limit',
   'faction',
   'detachment',
@@ -19,11 +23,8 @@ export const LIBRARY_FACETS = [
   'state',
   'played',
 ] as const
-/**
- * `folder` is the folder being browsed, with everything inside it, and `unfiled` asks for the lists in no folder; without
- * either the library shows every list. `unfiled` is a key of its own so no folder's id can ever mean it.
- */
-export type RosterLibrarySearch = PeriodFilter & { q?: string; folder?: string; unfiled?: true } & Partial<
+/** `folder` is a folder link from before tags, which the library swaps for its tag. */
+export type RosterLibrarySearch = PeriodFilter & { q?: string; folder?: string } & Partial<
     Record<(typeof LIBRARY_FACETS)[number], FacetAddress>
   >
 

@@ -1,4 +1,5 @@
 import { X } from 'lucide-react'
+import type { KeyboardEvent } from 'react'
 import { Input } from '@/components/ui/input'
 import { cn } from '@/lib/utils'
 import type { OnboardingTarget } from '../onboardingTargets'
@@ -20,6 +21,8 @@ type Props = {
   inputClassName?: string
   maxLength?: number
   onboarding?: OnboardingTarget
+  /** Keys the field leaves alone, such as arrows that move through suggestions under it. */
+  onKeyDown?: (event: KeyboardEvent<HTMLInputElement>) => void
 }
 
 /**
@@ -30,14 +33,25 @@ type Props = {
  * control rather than a selection and a delete. Escape does the same for a
  * keyboard, and the cross is only there while there is something to clear.
  */
-export function SearchField({ value, onChange, placeholder, label, clearLabel, className, inputClassName, maxLength, onboarding }: Props) {
+export function SearchField({
+  value,
+  onChange,
+  placeholder,
+  label,
+  clearLabel,
+  className,
+  inputClassName,
+  maxLength,
+  onboarding,
+  onKeyDown,
+}: Props) {
   return (
     <div data-onboarding={onboarding} className={cn('relative', className)}>
       <Input
         value={value}
         onChange={(event) => onChange(event.target.value)}
         onKeyDown={(event) => {
-          if (event.key !== 'Escape' || !value) return
+          if (event.key !== 'Escape' || !value) return onKeyDown?.(event)
           // Kept from a dialog around the field, which would otherwise close on the same key.
           event.stopPropagation()
           onChange('')

@@ -198,10 +198,19 @@ export async function chooseLibraryAction(page: Page, roster: string, item: stri
   await choice.click()
 }
 
-/** Picks `choice` in a library row's Move to folder submenu: a folder, Not in a folder, or New folder…. */
-export async function moveLibraryRoster(page: Page, roster: string, choice: string) {
-  await chooseLibraryAction(page, roster, 'Move to folder')
-  await page.getByRole('menuitem', { name: choice, exact: true }).click()
+/** Adds `names` to a library row's tags through Tags…, each typed and entered, then closes the picker. */
+export async function tagLibraryRoster(page: Page, roster: string, names: readonly string[]) {
+  await chooseLibraryAction(page, roster, 'Tags…')
+  const search = page.getByLabel('Find or add a tag')
+  // The picker opens on its search, so typing needs no click.
+  await expect(search).toBeFocused()
+  for (const name of names) {
+    await page.keyboard.type(name)
+    await page.keyboard.press('Enter')
+    await expect(page.getByRole('list', { name: 'Tags', exact: true }).getByText(name, { exact: false })).toBeVisible()
+  }
+  await page.keyboard.press('Escape')
+  await expect(search).toHaveCount(0)
 }
 
 /** Opens a library row's share dialog, which holds its visibility, link, export, exchange code and print. */

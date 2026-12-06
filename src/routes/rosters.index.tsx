@@ -16,6 +16,7 @@ import {
   ROSTER_VIEWS,
   WINNING_FACETS,
   type RostersSearch,
+  UNTAGGED,
 } from '../client/features/rosters/rosterSearch'
 import { RostersRoute } from '../client/features/rosters/RostersRoute'
 import { ROSTER_SEARCH_MAX_LENGTH } from '../core/rosterDiscovery'
@@ -49,11 +50,14 @@ function rostersSearch(search: Record<string, unknown>): RostersSearch {
     const sort = ROSTER_SORTS.find((known) => known !== 'updated-desc' && known === search.sort)
     return { view, ...text, ...facetSearch(search, DISCOVERY_FACETS), ...periodSearch(search), ...(sort ? { sort } : {}) }
   }
+  // Addresses from before tags open a folder, which the library turns into its tag once it reads them, or the lists in no
+  // folder, which are the untagged ones.
   const folder = searchText(search.folder, 64)
+  const unfiled = search.unfiled === true || search.unfiled === 'true'
   return {
     ...text,
-    ...(folder ? { folder } : search.unfiled === true || search.unfiled === 'true' ? { unfiled: true as const } : {}),
-    ...facetSearch(search, LIBRARY_FACETS),
+    ...(folder ? { folder } : {}),
+    ...facetSearch({ ...(unfiled ? { tag: UNTAGGED } : {}), ...search }, LIBRARY_FACETS),
     ...periodSearch(search),
     ...rosterStartSearch(search),
   }

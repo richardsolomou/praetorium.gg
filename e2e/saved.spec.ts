@@ -18,7 +18,7 @@ import {
   openRosterSetup,
   recordSaves,
   chooseLibraryAction,
-  moveLibraryRoster,
+  tagLibraryRoster,
   openLibraryShare,
   PHONE,
   startVisitorRoster,
@@ -177,145 +177,94 @@ test('automatic roster names are saved with edits and a player can override or r
   await screenshot(page, 'automatic-roster-reloaded.png')
 })
 
-test('a filed roster stays under All with its folder named, and its folder keeps the search', async ({ page }) => {
-  await signUp(page, 'Folders')
+test('a roster takes tags from its menu, and the library filters and manages them', async ({ browser, page }) => {
+  await signUp(page, 'Tags')
   await seededRoster(page, { faction: 'Necrons', detachment: 'Awakened Dynasty', name: 'Dynasty 2k' })
   await seededRoster(page, { faction: 'Necrons', detachment: 'Awakened Dynasty', name: 'Another list' })
-
   await page.goto('/rosters')
-  const strip = page.getByRole('navigation', { name: 'Folders' })
-  await expect(strip.getByRole('button', { name: 'New folder' })).toBeVisible()
-  await moveLibraryRoster(page, 'Dynasty 2k', 'New folder…')
-  await page.getByLabel('Folder name').fill('GT')
-  await page.getByRole('button', { name: 'Create and move' }).click()
-  const folder = strip.getByRole('link', { name: 'Folder GT, 1 roster', exact: true })
-  await expect(folder).toBeVisible()
-  const folderLabel = page.locator('[data-roster="Dynasty 2k"]').getByText('GT', { exact: true })
-  await expect(folderLabel).toBeVisible()
-  await expect(strip.getByRole('link', { name: 'All, 2 rosters', exact: true })).toHaveAttribute('aria-current', 'page')
+  const tagsOf = (roster: string) => page.locator(`[data-roster="${roster}"] [data-slot="roster-tags"]`)
 
-  await strip.getByRole('link', { name: 'Not in a folder, 1 roster', exact: true }).click()
-  await expect(page.locator('[data-roster="Another list"]')).toBeVisible()
-  await expect(page.locator('[data-roster="Dynasty 2k"]')).toHaveCount(0)
-  // Clearing the filters keeps the player in Not in a folder, which is where they are rather than a filter.
-  await page.getByPlaceholder('Search your rosters…').fill('Dynasty')
-  await expect(page.locator('[data-roster="Another list"]')).toHaveCount(0)
-  await page.getByRole('button', { name: 'Clear filters' }).click()
-  await expect(page.getByRole('heading', { level: 2, name: 'Not in a folder' })).toBeVisible()
-  await expect(page.locator('[data-roster="Another list"]')).toBeVisible()
+  // Enter makes a new tag, and a name typed in another case takes the spelling already in use.
+  await tagLibraryRoster(page, 'Dynasty 2k', ['GT', 'Casual'])
+  await tagLibraryRoster(page, 'Another list', ['casual'])
+  await expect(tagsOf('Another list')).toHaveText(/Casual/)
+  await expect(tagsOf('Dynasty 2k')).toHaveText(/GT.*Casual/)
 
-  await page.getByPlaceholder('Search your rosters…').fill('Dynasty')
-  await expect(page.locator('[data-roster="Another list"]')).toHaveCount(0)
-  await expect(folder).toBeVisible()
-  await folder.click()
-  await expect(page.getByRole('heading', { level: 2, name: 'GT' })).toBeVisible()
-  // Only the open folder is the current scope, though every chip's address shares its search.
-  await expect(strip.locator('[aria-current="page"]')).toHaveCount(1)
-  await expect(folder).toHaveAttribute('aria-current', 'page')
+  // Untagged names the lists with no tag, so no tag may take it.
+  await chooseLibraryAction(page, 'Another list', 'Tags…')
+  await page.keyboard.type('untagged')
+  await expect(page.getByText('Untagged is kept for rosters with no tags.')).toBeVisible()
+  await expect(page.getByRole('button', { name: /^Create/ })).toHaveCount(0)
+  await page.keyboard.press('Escape')
+  await page.keyboard.press('Escape')
+
+  // The Tags filter narrows the library, and its address names the tag.
+  await page.goto('/rosters?tag=GT')
   await expect(page.locator('[data-roster="Dynasty 2k"]')).toBeVisible()
-  await expect(folderLabel).toHaveCount(0)
-  await expect(page.getByPlaceholder('Search your rosters…')).toHaveValue('Dynasty')
-
-  // A roster dragged onto a folder's chip is filed in it.
-  await page.getByPlaceholder('Search your rosters…').fill('')
-  await strip.getByRole('link', { name: /^All,/ }).click()
-  await page.locator('[data-roster="Another list"]').getByRole('link').first().dragTo(folder)
-  await expect(strip.getByRole('link', { name: 'Folder GT, 2 rosters', exact: true })).toBeVisible()
-  await expect(page.locator('[data-roster="Another list"]').getByText('GT', { exact: true })).toBeVisible()
-
-  // On the narrowest phone, a selection moves through Actions, and a long folder name keeps the menu on the screen.
-  const longName = 'December Championship Preparation Rnd A'
-  await strip.getByRole('button', { name: 'New folder' }).first().click()
-  await page.getByLabel('Folder name').fill(longName)
-  await page.getByRole('button', { name: 'Create folder' }).click()
-  await page.setViewportSize({ width: 320, height: 720 })
-  await page.getByRole('button', { name: 'Select', exact: true }).click()
-  await page.getByRole('checkbox', { name: 'Select Another list' }).check()
-  const toolbar = page.getByRole('toolbar', { name: 'Selected rosters' })
-  await toolbar.getByRole('button', { name: 'Actions' }).click()
-  await page.getByRole('menuitem', { name: 'Move to folder', exact: true }).click()
-  const destination = page.getByRole('menuitem', { name: longName, exact: true })
-  await expect(destination).toBeVisible()
-  const submenu = await page.getByRole('menu', { name: 'Move to folder' }).boundingBox()
-  expect(submenu!.x).toBeGreaterThanOrEqual(0)
-  expect(submenu!.x + submenu!.width).toBeLessThanOrEqual(320)
-  await destination.click()
-  await expect(toolbar).toHaveCount(0)
-  await expect(strip.getByRole('link', { name: `Folder ${longName}, 1 roster`, exact: true })).toBeVisible()
-})
-
-test('folders nest, move through their menu, and stay once every roster is deleted', async ({ browser, page }) => {
-  const account = await signUp(page, 'Folder tree')
-  await seededRoster(page, { faction: 'Necrons', detachment: 'Awakened Dynasty', name: 'Dynasty 2k' })
-  await seededRoster(page, { faction: 'Necrons', detachment: 'Awakened Dynasty', name: 'Another list' })
-  // A folder saved with the id `unfiled`, as the assistant's folder tool may choose, before the library first reads folders.
-  const product = await productOperator()
-  await product.changeRosterFolders(
-    await userIdFor(account.email),
-    { kind: 'add', id: 'unfiled', name: 'Odd id', parentId: null },
-    Date.now(),
-  )
-
-  await page.goto('/rosters')
-  const strip = page.getByRole('navigation', { name: 'Folders' })
-  await moveLibraryRoster(page, 'Dynasty 2k', 'New folder…')
-  await page.getByLabel('Folder name').fill('GT')
-  await page.getByRole('button', { name: 'Create and move' }).click()
-  const folder = strip.getByRole('link', { name: 'Folder GT, 1 roster', exact: true })
-  await expect(folder).toBeVisible()
-  await folder.click()
-  await expect(page.getByRole('heading', { level: 2, name: 'GT' })).toBeVisible()
-
-  // The folder with the id `unfiled` opens as itself, not as Not in a folder.
-  await strip.getByRole('link', { name: 'Folder Odd id, 0 rosters', exact: true }).click()
-  await expect(page.getByRole('heading', { level: 2, name: 'Odd id' })).toBeVisible()
   await expect(page.locator('[data-roster="Another list"]')).toHaveCount(0)
-  await strip.getByRole('link', { name: 'Not in a folder, 1 roster', exact: true }).click()
-  await expect(page.locator('[data-roster="Another list"]')).toBeVisible()
-  await folder.click()
 
-  // A roster in a folder inside GT still counts toward GT and names its own folder, and a search narrows the counts.
-  await page.getByPlaceholder('Search your rosters…').fill('')
-  await page.getByRole('button', { name: 'Actions for GT', exact: true }).click()
-  await page.getByRole('menuitem', { name: 'New folder inside…' }).click()
-  await page.getByLabel('Folder name').fill('Round 1')
-  await page.getByRole('button', { name: 'Create folder' }).click()
-  await moveLibraryRoster(page, 'Dynasty 2k', 'Round 1')
-  const roundOne = strip.getByRole('list', { name: 'Inside GT' }).getByRole('link', { name: 'Folder Round 1, 1 roster', exact: true })
-  await expect(roundOne).toBeVisible()
-  await expect(folder).toBeVisible()
-  await expect(page.locator('[data-roster="Dynasty 2k"]').getByText('Round 1', { exact: true })).toBeVisible()
-  await page.getByPlaceholder('Search your rosters…').fill('Another')
-  await expect(strip.getByRole('link', { name: 'Folder GT, 0 rosters', exact: true })).toBeVisible()
-
-  // Move folder… takes a folder and its rosters out to the top level.
-  await page.getByPlaceholder('Search your rosters…').fill('')
-  await roundOne.click({ button: 'right' })
-  await page.getByRole('menuitem', { name: 'Move folder…' }).click()
-  await page.getByRole('dialog').getByRole('button', { name: 'Top level' }).click()
-  const topLevel = strip.getByRole('list', { name: 'Top level' })
-  await expect(topLevel.getByRole('link', { name: 'Folder Round 1, 1 roster', exact: true })).toBeVisible()
-  // Another browser, with none of this one's queued saves, sees the move once the server holds it.
+  // Renaming a tag to another's name asks first, then merges them on every list.
+  await page.goto('/rosters')
+  await page.locator('[data-filter="tag"]').getByRole('button', { name: 'Tags', exact: true }).click()
+  await page.getByRole('button', { name: 'Manage tags…' }).click()
+  const manage = page.getByRole('dialog', { name: 'Manage tags' })
+  await manage.getByRole('button', { name: 'Rename GT' }).click()
+  await manage.getByLabel('New name for GT').fill('casual')
+  await expect(manage.getByText('Saving merges it into Casual.')).toBeVisible()
+  await manage.getByLabel('New name for GT').press('Enter')
+  await page.getByRole('alertdialog').getByRole('button', { name: 'Merge' }).click()
+  await manage.getByRole('button', { name: 'Done' }).click()
+  // The Tags filter it opened from is still open behind it.
+  await page.keyboard.press('Escape')
+  await expect(tagsOf('Dynasty 2k')).toHaveText(/^\s*Tags:\s*Casual\s*$/)
+  // Another browser, with none of this one's queued saves, sees the merge once the server holds it.
   const { cookies } = await page.context().storageState()
   const elsewhere = await browser.newContext({ storageState: { cookies, origins: [] } })
   const other = await elsewhere.newPage()
-  const otherTop = other.getByRole('navigation', { name: 'Folders' }).getByRole('list', { name: 'Top level' })
   await expect(async () => {
-    await other.goto('/rosters')
-    await expect(otherTop.getByRole('link', { name: 'Folder Round 1, 1 roster', exact: true })).toBeVisible({ timeout: 5_000 })
+    await other.goto('/rosters?tag=Casual')
+    await expect(other.locator('[data-roster]')).toHaveCount(2, { timeout: 5_000 })
   }).toPass()
-  await expect(otherTop.getByRole('link', { name: 'Folder GT, 0 rosters', exact: true })).toBeVisible()
   await elsewhere.close()
 
-  // With every roster deleted, the folders stay in reach.
-  await page.getByPlaceholder('Search your rosters…').fill('')
-  await strip.getByRole('link', { name: /^All,/ }).click()
-  for (const name of ['Dynasty 2k', 'Another list']) {
-    await chooseLibraryAction(page, name, 'Delete')
-    await page.getByRole('button', { name: 'Delete roster' }).click()
-    await expect(page.locator(`[data-roster="${name}"]`)).toHaveCount(0)
-  }
-  await expect(strip.getByRole('link', { name: 'Folder GT, 0 rosters', exact: true })).toBeVisible()
+  // On the narrowest phone, a selection takes tags through Actions, and the picker stays on the screen.
+  await page.setViewportSize({ width: 320, height: 720 })
+  await page.getByRole('button', { name: 'Select', exact: true }).click()
+  await page.getByRole('checkbox', { name: 'Select Another list' }).check()
+  await page.getByRole('toolbar', { name: 'Selected rosters' }).getByRole('button', { name: 'Actions' }).click()
+  await page.getByRole('menuitem', { name: 'Tags…', exact: true }).click()
+  const search = page.getByLabel('Find or add a tag')
+  await expect(search).toBeFocused()
+  const picker = await search.locator('xpath=ancestor::*[@data-slot="popover-content"]').boundingBox()
+  expect(picker!.x).toBeGreaterThanOrEqual(0)
+  expect(picker!.x + picker!.width).toBeLessThanOrEqual(320)
+  await page.keyboard.type('December Championship Preparation Rnd A')
+  await page.keyboard.press('Enter')
+  await page.keyboard.press('Escape')
+  await expect(tagsOf('Another list')).toHaveText(/Casual.*December Championship Preparation Rnd A/)
+})
+
+test('folders from before tags, and links to them, open as tags', async ({ page }) => {
+  const account = await signUp(page, 'Old folders')
+  await seededRoster(page, { faction: 'Necrons', detachment: 'Awakened Dynasty', name: 'Dynasty 2k' })
+  const dynasty = lastPathSegment(page.url())
+  await seededRoster(page, { faction: 'Necrons', detachment: 'Awakened Dynasty', name: 'Another list' })
+  // A folder change an app from before tags queued offline, naming its new folder by id.
+  const product = await productOperator()
+  await product.changeRosterFolders(
+    await userIdFor(account.email),
+    { kind: 'add', id: 'old-folder', name: 'GT', parentId: null, rosterIds: [dynasty] },
+    Date.now(),
+  )
+
+  // A link to that folder opens its tag, and a link to the lists in no folder opens the untagged ones.
+  await page.goto('/rosters?folder=old-folder')
+  await expect(page).toHaveURL(/[?&]tag=GT(&|$)/)
+  await expect(page.locator('[data-roster="Dynasty 2k"]')).toBeVisible()
+  await expect(page.locator('[data-roster="Another list"]')).toHaveCount(0)
+  await page.goto('/rosters?unfiled=true')
+  await expect(page.locator('[data-roster="Another list"]')).toBeVisible()
+  await expect(page.locator('[data-roster="Dynasty 2k"]')).toHaveCount(0)
 })
 
 test('a roster variant is numbered and grouped under its base without renaming', async ({ browser, page }) => {
