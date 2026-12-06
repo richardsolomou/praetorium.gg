@@ -185,8 +185,11 @@ export type FolderMove = {
   onNew: () => void
 }
 
-/** A folder's whole name wraps within it; the menu's own height limit scrolls a long list. */
-export const FOLDER_MENU = 'w-max max-w-xs'
+/**
+ * A folder's whole name wraps within it, and it never grows past the room beside its trigger, which on a narrow phone is
+ * less than its own cap; the menu's own height limit scrolls a long list.
+ */
+export const FOLDER_MENU = 'w-max max-w-[min(20rem,var(--available-width))]'
 
 /**
  * What a menu offers to move lists to: no folder, then every folder as a tree, then a new folder. The place the lists
