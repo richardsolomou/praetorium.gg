@@ -338,11 +338,12 @@ async function assessmentEvidence(input: NonNullable<Awaited<ReturnType<typeof a
   const candidates = [evidence, compacted, withoutWeapons].flatMap((step) =>
     fullGrade && compactGrade ? [{ ...step, ...fullGrade }, { ...step, ...compactGrade }, step] : [step],
   )
-  let bytes = 0
+  let bytes = Infinity
   for (const candidate of candidates) {
     const text = canonicalJson(candidate)
-    bytes = Buffer.byteLength(text)
-    if (bytes <= PROMPT_BYTES) return { text, context, keys: Object.keys(candidate), landing }
+    const size = Buffer.byteLength(text)
+    if (size <= PROMPT_BYTES) return { text, context, keys: Object.keys(candidate), landing }
+    bytes = Math.min(bytes, size)
   }
   // Counts how often, and by how much, a list misses the budget, to judge whether compacting the evidence further pays.
   console.warn({ event: 'roster_assessment_too_large', bytes })

@@ -23,8 +23,10 @@ export function RosterAssessment({
   const client = useQueryClient()
   const query = rosterAssessmentQuery(source, client, ready)
   const current = useQuery(query)
+  // The roster each request was made for, so a refusal of one version never holds back the next.
+  const version = source.source === 'public' ? source.roster : source.id
   const generate = useMutation({
-    mutationFn: async () => requestRosterAssessment({ data: await assessmentRequest(source) }),
+    mutationFn: async (_version: typeof version) => requestRosterAssessment({ data: await assessmentRequest(source) }),
     onSuccess: (result) => {
       client.setQueryData(query.queryKey, result)
     },
@@ -44,13 +46,13 @@ export function RosterAssessment({
   const shouldStart = needsAssessment && isIdle
   // A request from an earlier opening of the dialog can land first, so current grades end the wait.
   const grading = shouldStart || (generate.isPending && !data?.current)
-  // The same roster version is always too large, so asking again can't help.
-  const retryable = generate.error?.message !== ROSTER_TOO_LARGE
+  // The same roster version is always too large, so asking again can't help until the roster changes.
+  const retryable = generate.error?.message !== ROSTER_TOO_LARGE || generate.variables !== version
   useEffect(() => {
     if (!shouldStart || attempted.current) return
     attempted.current = true
-    mutate()
-  }, [mutate, shouldStart])
+    mutate(version)
+  }, [mutate, shouldStart, version])
 
   return (
     <>
@@ -98,7 +100,7 @@ export function RosterAssessment({
               Check again
             </Button>
           ) : needsAssessment && retryable && (generate.isError || generate.isSuccess) ? (
-            <Button size="sm" variant="outline" onClick={() => mutate()}>
+            <Button size="sm" variant="outline" onClick={() => mutate(version)}>
               {generate.isError ? 'Try again' : 'Update assessment'}
             </Button>
           ) : null}

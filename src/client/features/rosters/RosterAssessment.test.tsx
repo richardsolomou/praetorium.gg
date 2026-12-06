@@ -110,8 +110,14 @@ it('waits for the saved roster and says while the AI grades it before showing gr
   }
 })
 
-/** Opens the dialog on a synced roster with no grades yet, lets its assessment request settle, and returns its text. */
-async function settledDialog(failure: Error, afterwards: typeof idle | typeof saved) {
+type FailedDialog = { text: () => string; buttons: () => string[]; settled: (shown: string) => Promise<void>; edit: () => Promise<void> }
+
+/** Opens the dialog on a synced roster with no grades yet, whose assessment request fails, then hands it to `check`. */
+async function withFailedAssessment(
+  failure: Error,
+  afterwards: typeof idle | typeof saved,
+  check: (dialog: FailedDialog) => Promise<void>,
+) {
   vi.stubGlobal('crypto', webcrypto)
   const container = document.createElement('div')
   document.body.append(container)
@@ -123,32 +129,37 @@ async function settledDialog(failure: Error, afterwards: typeof idle | typeof sa
     read.mockResolvedValue(afterwards)
     throw failure
   })
+  const render = (picks: { entryId: string }[]) =>
+    root.render(
+      <QueryClientProvider client={client}>
+        <RosterGradesDialog
+          open
+          onClose={() => {}}
+          assessment={{
+            source: 'public',
+            id: 'public-roster',
+            roster: { catalogueId: 'army', detachmentIds: [], disposition: null, limit: 2000, picks },
+          }}
+        />
+      </QueryClientProvider>,
+    )
+  const dialog = () => document.querySelector('[role="dialog"]')
+  const text = () => dialog()?.textContent ?? ''
   try {
-    await act(async () => {
-      root.render(
-        <QueryClientProvider client={client}>
-          <RosterGradesDialog
-            open
-            onClose={() => {}}
-            assessment={{
-              source: 'public',
-              id: 'public-roster',
-              roster: { catalogueId: 'army', detachmentIds: [], disposition: null, limit: 2000, picks: [{ entryId: 'squad' }] },
-            }}
-          />
-        </QueryClientProvider>,
-      )
+    await act(async () => render([{ entryId: 'squad' }]))
+    await check({
+      text,
+      buttons: () => Array.from(dialog()?.querySelectorAll('button') ?? [], (button) => button.textContent),
+      // Waits until `shown` is on screen and the dialog has stopped grading and checking for saved grades.
+      settled: (shown) =>
+        act(async () => {
+          await vi.waitFor(() => {
+            expect(text()).toContain(shown)
+            expect(text()).not.toMatch(/Grading this roster|Checking for saved grades/)
+          })
+        }),
+      edit: () => act(async () => render([{ entryId: 'squad' }, { entryId: 'squad' }])),
     })
-    await act(async () => {
-      await vi.waitFor(() => expect(generate).toHaveBeenCalledOnce())
-      await vi.waitFor(() => expect(read).toHaveBeenCalledTimes(2))
-      await vi.waitFor(() => expect(client.isFetching()).toBe(0))
-    })
-    const dialog = document.querySelector('[role="dialog"]')
-    return {
-      text: dialog?.textContent ?? '',
-      buttons: Array.from(dialog?.querySelectorAll('button') ?? [], (button) => button.textContent),
-    }
   } finally {
     await act(async () => root.unmount())
     client.clear()
@@ -159,13 +170,17 @@ async function settledDialog(failure: Error, afterwards: typeof idle | typeof sa
 
 it('drops the connection error once the grades the dropped request asked for load', async () => {
   // The server finishes a long assessment after the browser gives up on it, so the refetch finds current grades.
-  const { text } = await settledDialog(new TypeError('Failed to fetch'), saved)
-  expect(text).toContain(review.improvement)
-  expect(text).not.toContain(CONNECTION_LOST_MESSAGE)
+  await withFailedAssessment(new TypeError('Failed to fetch'), saved, async (dialog) => {
+    await dialog.settled(review.improvement)
+    expect(dialog.text()).not.toContain(CONNECTION_LOST_MESSAGE)
+  })
 })
 
-it('offers no retry for a roster too large to assess', async () => {
-  const { text, buttons } = await settledDialog(new Error(ROSTER_TOO_LARGE), idle)
-  expect(text).toContain(ROSTER_TOO_LARGE)
-  expect(buttons).not.toContain('Try again')
+it('offers no retry for a roster too large to assess until the roster changes', async () => {
+  await withFailedAssessment(new Error(ROSTER_TOO_LARGE), idle, async (dialog) => {
+    await dialog.settled(ROSTER_TOO_LARGE)
+    expect(dialog.buttons()).not.toContain('Try again')
+    await dialog.edit()
+    expect(dialog.buttons()).toContain('Try again')
+  })
 })
