@@ -45,7 +45,7 @@ function fixture(...later: [string, Command][]) {
   }
 }
 const frozenName = (answer: Awaited<ReturnType<PraetoriumService['fieldedCombat']>>) =>
-  answer && (JSON.parse(answer.frozen.table[0]!) as { name: string }).name
+  answer && ('pending' in answer ? 'pending' : (JSON.parse(answer.frozen.table[0]!) as { name: string }).name)
 
 it('answers what a battle froze of an army to whoever reads the battle', async () => {
   const { service } = fixture()
@@ -84,4 +84,62 @@ it('keeps what a battle froze for the simulator off every screen and device', as
   const sent = JSON.stringify([workspace.log, screen.view.players, 'view' in spectator ? spectator.view.players : null])
   expect(sent).toContain('Bob army')
   expect(sent).not.toContain('frozenCombat')
+})
+
+/** `fielded`, as a list past fielding's limits is fielded: without a freeze. */
+const unfrozen = (name: string): Command => {
+  const command = fielded(name) as Extract<Command, { kind: 'attach-roster' }>
+  const { frozenCombat: _none, ...roster } = command.roster
+  return { ...command, roster }
+}
+
+it('answers a list fielded without a freeze from the battle’s freeze cache, pending until it lands, and a list’s own freeze over it', async () => {
+  const { history, repository, service } = fixture()
+  history.log[1] = { ...history.log[1]!, command: unfrozen('Bob army') }
+  repository.combatFreeze = vi
+    .fn()
+    .mockResolvedValueOnce({ status: 'pending', frozen: null })
+    .mockResolvedValueOnce({ status: 'stored', frozen: frozenOf('cached') })
+    .mockResolvedValueOnce({ status: 'refused', frozen: null })
+    .mockResolvedValue({ status: 'stored', frozen: frozenOf('cached') })
+  const read = async (playerId: string, rosterSeq: number) => frozenName(await service.fieldedCombat('token', ALICE, playerId, rosterSeq))
+  expect([await read(BOB, 2), await read(BOB, 2), await read(BOB, 2), await read(ALICE, 1)]).toEqual([
+    'pending',
+    'cached',
+    null,
+    'Alice army',
+  ])
+})
+
+it('queues the freeze of a list the append stored without one, off the click, and of no other', async () => {
+  const { history, repository } = fixture()
+  const seq = history.log.length + 1
+  // The append marks a list it stored without a freeze (`freezePending`), from the command it stored.
+  const appended = (command: Command, freezePending: boolean) => ({
+    result: { outcome: 'appended', seq },
+    log: [...history.log, { seq, by: ALICE, at: 0, command }],
+    ...(freezePending ? { freezePending: true } : {}),
+  })
+  Object.assign(repository, {
+    battleByToken: vi.fn().mockResolvedValue(history),
+    submit: vi
+      .fn()
+      .mockResolvedValueOnce(appended(fielded('Frozen army'), false))
+      .mockResolvedValueOnce(appended(unfrozen('Late army'), true)),
+  })
+  const freezeLater = vi.fn()
+  const service = new PraetoriumService(
+    repository,
+    () => 10,
+    () => 0,
+    undefined,
+    undefined,
+    undefined,
+    undefined,
+    undefined,
+    freezeLater,
+  )
+  await service.submit('token', ALICE, history.log.length, fielded('Frozen army'))
+  await service.submit('token', ALICE, history.log.length, unfrozen('Late army'))
+  expect(freezeLater.mock.calls).toEqual([['battle', seq]])
 })

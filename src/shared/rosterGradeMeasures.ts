@@ -1,8 +1,16 @@
 import type { PriceInput } from '../contracts/schemas'
 import { attachedUnitList, attachmentHost } from '../core/attachedUnits'
 import { remember, uniqueBy } from '../core/collections'
-import { combatMatchup, strongestWeaponPreferences, type CombatAnswer, type CombatantSnapshot } from '../core/combatMatchup'
-import { combatRuleRecord, combatRuleSelections } from '../core/combatRules'
+import type { CombatPhase } from '../core/combat'
+import {
+  combatMatchup,
+  strongestWeaponPreferences,
+  type CombatAnswer,
+  type CombatRequest,
+  type CombatantSnapshot,
+} from '../core/combatMatchup'
+import type { CombatRecovery } from '../core/combatRecovery'
+import { combatRuleRecord, combatRuleSelections, type CombatRuleRecord } from '../core/combatRules'
 import { combatUnitTarget } from '../core/combatUnit'
 import { datasheetProfilesByKind } from '../core/datasheetStructure'
 import { carrierModelProfiles } from '../core/combatLoadout'
@@ -30,8 +38,8 @@ import { vsRecordFactsOf } from './vsDataLegality'
 import { vsHeldAbilities } from '../core/vsDataRoster'
 
 export type CombatProjection = NonNullable<ReturnType<typeof rosterCombatant>>
-/** A reference unit every list is measured against, with its total wounds. */
-export type ReferenceUnit = { snapshot: CombatantSnapshot; wounds: number }
+/** A reference unit every list is measured against, with its total wounds, and an attacker with the phases of its turn. */
+export type ReferenceUnit = { snapshot: CombatantSnapshot; wounds: number; turn?: readonly CombatPhase[] }
 export type GradeReferences = {
   targets: Partial<Record<ReferenceTargetKey, ReferenceUnit>>
   /** The units whose shooting a unit has to survive. */
@@ -49,7 +57,7 @@ export function referenceTarget(snapshot: CombatantSnapshot, copies: number): Re
 }
 
 /** A reference target or attacker as `rosterGrades` names it; a target fields `copies` of itself. */
-type ReferenceSpec = { faction: string; unit: string; models?: number; copies?: number }
+type ReferenceSpec = { faction: string; unit: string; models?: number; copies?: number; turn?: readonly CombatPhase[] }
 
 /** The reference units a battle size grades against, each built by `build`, leaving out any the data cannot field. */
 export async function gradeReferences(
@@ -75,7 +83,7 @@ export async function referenceUnit(
   if (!snapshot) return null
   if (unit.copies) return referenceTarget(snapshot, unit.copies)
   const wounds = unitTotal(snapshot, 'wounds')
-  return wounds === null ? null : { snapshot, wounds }
+  return wounds === null ? null : { snapshot, wounds, ...(unit.turn ? { turn: unit.turn } : {}) }
 }
 
 /**
@@ -303,17 +311,60 @@ function removed({ answer, refused }: Attack, wounds: number): { best: number | 
   return { best, shooting }
 }
 
-/** The share of the unit's wounds a turn of the attacker's shooting takes on average; null when it cannot be calculated. */
-function lost({ answer, refused }: Attack, wounds: number): number | null {
-  if (refused.ranged || (answer.ranged?.error && !answer.ranged.result)) return null
-  return wounds ? Math.min(1, (answer.ranged?.result?.meanDamage ?? 0) / wounds) : 1
+/**
+ * The share of the unit's wounds two of the attacker's turns take on average, net of the recovery between them; null
+ * when a phase of the attacker's turn is refused or the two turns cannot be calculated.
+ */
+function lost({ answer, refused, turn }: Attack & { turn: readonly CombatPhase[] }, wounds: number): number | null {
+  if (turn.some((phase) => refused[phase]) || !answer.sustained?.result) return null
+  return wounds ? Math.min(1, answer.sustained.result.meanDamage / wounds) : 1
 }
 
-/** The share of a unit's wounds the reference attackers' volleys take on average, or null when one cannot be calculated. */
-function volleyLossOf(snapshot: CombatantSnapshot, volleys: readonly Attack[]) {
+/** The share of a unit's wounds the reference attackers' two turns take on average, or null when one cannot be calculated. */
+function sustainedLossOf(snapshot: CombatantSnapshot, attacks: readonly (Attack & { turn: readonly CombatPhase[] })[]) {
   const wounds = unitTotal(snapshot, 'wounds')
-  const losses = wounds === null ? [] : volleys.map((answer) => lost(answer, wounds))
+  const losses = wounds === null ? [] : attacks.map((answer) => lost(answer, wounds))
   return losses.length && !losses.includes(null) ? losses.reduce<number>((total, loss) => total + loss!, 0) / losses.length : null
+}
+
+/** Two turns of each reference attacker against a unit: the requests, one per attacker. */
+type Defence = { snapshot: CombatantSnapshot; asks: number[] }
+
+const unitName = (projection: CombatProjection) =>
+  [projection.selected.name, ...projection.companions.map((member) => member.selected.name)].join(' + ')
+
+/** The recovery rules a unit applies between the two turns, by name, and their effects. */
+type Recovery = { names: string[]; effects: CombatRecovery[] }
+
+/**
+ * The recovery a unit applies between the two turns: its own and its leaders' rules, one copy each as `rosterCombatant`
+ * offers them, and only the first once-per-battle resurrection, as a player resurrects at most one unit a turn and the
+ * only gap is where it is spent. Nearby units' auras are off, as their rules are.
+ */
+function recoveryOf(projection: CombatProjection): Recovery {
+  let resurrects = false
+  const rules = projection.recovery.rules
+    .filter((rule) => rule.active)
+    .flatMap((rule) => {
+      const effects = rule.recovery.filter((effect) => {
+        if (!('heals' in effect) || !effect.oncePerBattle) return true
+        if (resurrects) return false
+        return (resurrects = true)
+      })
+      return effects.length ? [{ name: rule.name, effects }] : []
+    })
+  return { names: [...new Set(rules.map((rule) => rule.name))], effects: rules.flatMap((rule) => rule.effects) }
+}
+
+/** The rules record with the recovery rules the two turns applied moved to applied, as the simulator models them now. */
+function withRecoveryApplied(record: CombatRuleRecord, recovery: readonly string[]): CombatRuleRecord {
+  if (!recovery.length) return record
+  const named = (entry: string) => recovery.some((name) => entry === name || entry.startsWith(`${name} (`))
+  return {
+    applied: [...new Set([...record.applied, ...recovery])],
+    off: record.off.filter((entry) => !named(entry)),
+    unsupported: record.unsupported.filter((entry) => !named(entry)),
+  }
 }
 
 const SLICE_MS = 20
@@ -387,7 +438,15 @@ export async function measureRosterUnits({
   const pause = slices()
   const prepared = rosterDatasheetSelections(loaded, fielded)
   const cache = rosterProjectionCache()
-  const hosts = []
+  const hosts: {
+    projection: CombatProjection
+    pickIndex: number
+    snapshot: CombatantSnapshot
+    without: { name: string; snapshot: CombatantSnapshot; recovery: Recovery }[]
+    recovery: Recovery
+    points: number
+    wargearLeftOut: WargearLeftOut[]
+  }[] = []
   for (const [pickIndex] of picks.entries()) {
     await pause()
     if (attachmentHost(picks, pickIndex) !== pickIndex) continue
@@ -400,7 +459,7 @@ export async function measureRosterUnits({
         picks.map((pick, at) => (at === member.pickIndex ? { ...pick, attachedTo: undefined } : pick)),
         pickIndex,
       )
-      return alone ? [{ name: member.selected.name, snapshot: defaultSnapshot(alone) }] : []
+      return alone ? [{ name: member.selected.name, snapshot: defaultSnapshot(alone), recovery: recoveryOf(alone) }] : []
     })
     const snapshot = defaultSnapshot(projection)
     hosts.push({
@@ -408,6 +467,7 @@ export async function measureRosterUnits({
       pickIndex,
       snapshot,
       without,
+      recovery: recoveryOf(projection),
       points: members.reduce((total, index) => total + (priced.get(index)?.points ?? 0), 0),
       wargearLeftOut: members.flatMap((member) => leftOutBy(member, snapshot)),
     })
@@ -416,14 +476,6 @@ export async function measureRosterUnits({
     const reference = references.targets[target.key]
     return reference ? [{ key: target.key, ...reference }] : []
   })
-  const pairs = hosts.flatMap((host) => [
-    ...targets.map((target) => [host.snapshot, target.snapshot] as const),
-    ...references.attackers.map((attacker) => [attacker.snapshot, host.snapshot] as const),
-    ...host.without.flatMap((alone) => [
-      ...targets.map((target) => [alone.snapshot, target.snapshot] as const),
-      ...references.attackers.map((attacker) => [attacker.snapshot, alone.snapshot] as const),
-    ]),
-  ])
   // Identical units share the same plan and exact answer, including the trials used to pick weapons.
   const snapshotIds = new WeakMap<CombatantSnapshot, number>()
   const snapshots = new Map<string, number>()
@@ -431,8 +483,7 @@ export async function measureRosterUnits({
     remember(snapshotIds, snapshot, () => remember(snapshots, JSON.stringify(snapshot), () => snapshots.size))
   const planned = new Map<string, number>()
   const matchups: ReturnType<typeof combatMatchup>[] = []
-  const pairIndices: number[] = []
-  for (const [attacker, defender] of pairs) {
+  const plan = async (attacker: CombatantSnapshot, defender: CombatantSnapshot) => {
     await pause()
     const key = `${snapshotId(attacker)}:${snapshotId(defender)}`
     let index = planned.get(key)
@@ -442,38 +493,123 @@ export async function measureRosterUnits({
       matchups.push(combatMatchup(attacker, defender, { ...NO_CHOICES, preferences }))
       planned.set(key, index)
     }
-    pairIndices.push(index)
+    return index
   }
-  const resolved = await calculate(matchups.map((matchup) => matchup.request({})))
-  const answers: Attack[] = pairIndices.map((index) => {
-    const matchup = matchups[index]!
-    const refusedPhase = (phase: 'ranged' | 'melee') => Boolean(matchup.target?.error || matchup.plans[phase]?.errors.length)
-    return { answer: resolved[index]!, refused: { ranged: refusedPhase('ranged'), melee: refusedPhase('melee') } }
-  })
-  const removedFrom = (answered: readonly Attack[]) => {
+  // Each request once: a matchup's phases, or two turns of it with a given recovery between them.
+  const requests: { matchup: number; request: CombatRequest; turn: readonly CombatPhase[] }[] = []
+  const asked = new Map<string, number>()
+  const ask = (matchup: number, turns?: { turn: readonly CombatPhase[]; recovery: CombatRecovery[] }) =>
+    remember(asked, `${matchup}:${JSON.stringify(turns ?? null)}`, () => {
+      const request = turns ? matchups[matchup]!.sustainedRequest({}, [...turns.turn], turns.recovery) : matchups[matchup]!.request({})
+      return requests.push({ matchup, request, turn: turns?.turn ?? [] }) - 1
+    })
+  const damageOf = async (snapshot: CombatantSnapshot) => {
+    const asks = []
+    for (const target of targets) asks.push(ask(await plan(snapshot, target.snapshot)))
+    return asks
+  }
+  /** Two turns of each reference attacker against `snapshot`, with `recovery` between them. */
+  const twoTurns = async (snapshot: CombatantSnapshot, recovery: CombatRecovery[]): Promise<Defence> => {
+    const asks = []
+    for (const attacker of references.attackers)
+      asks.push(ask(await plan(attacker.snapshot, snapshot), { turn: attacker.turn ?? ['ranged'], recovery }))
+    return { snapshot, asks }
+  }
+  const runs: {
+    damage: number[]
+    defence: Defence
+    unrecovered: Defence | null
+    auras: { key: string; source: string; rule: string; defence: Defence }[]
+    without: { damage: number[]; defence: Defence }[]
+  }[] = []
+  for (const host of hosts) {
+    const { effects } = host.recovery
+    runs.push({
+      damage: await damageOf(host.snapshot),
+      defence: await twoTurns(host.snapshot, effects),
+      // Recovery off, so what it gives back shows.
+      unrecovered: effects.length ? await twoTurns(host.snapshot, []) : null,
+      // Each nearby unit's aura that adds to the unit's recovery, measured on top of its own.
+      auras: await Promise.all(
+        host.projection.recovery.rules
+          .filter((rule) => rule.scope === 'nearby')
+          .map(async (rule) => ({
+            key: JSON.stringify([rule.source, rule.name]),
+            source: rule.source,
+            rule: rule.name,
+            defence: await twoTurns(host.snapshot, [...effects, ...rule.recovery]),
+          })),
+      ),
+      without: await Promise.all(
+        host.without.map(async (alone) => ({
+          damage: await damageOf(alone.snapshot),
+          defence: await twoTurns(alone.snapshot, alone.recovery.effects),
+        })),
+      ),
+    })
+  }
+  const resolved = await calculate(requests.map(({ request }) => request))
+  const attack = (at: number): Attack => {
+    const matchup = matchups[requests[at]!.matchup]!
+    const refusedPhase = (phase: CombatPhase) => Boolean(matchup.target?.error || matchup.plans[phase]?.errors.length)
+    return { answer: resolved[at]!, refused: { ranged: refusedPhase('ranged'), melee: refusedPhase('melee') } }
+  }
+  const removedFrom = (asks: readonly number[]) => {
     const removes: Partial<Record<ReferenceTargetKey, number | null>> = {}
     const shooting: Partial<Record<ReferenceTargetKey, number | null>> = {}
     for (const target of gradedTargets(data.limit)) {
       const at = targets.findIndex((built) => built.key === target.key)
       // A reference unit the data cannot field leaves its row uncalculated for every unit.
-      const share = at === -1 ? { best: null, shooting: null } : removed(answered[at]!, targets[at]!.wounds)
+      const share = at === -1 ? { best: null, shooting: null } : removed(attack(asks[at]!), targets[at]!.wounds)
       removes[target.key] = share.best
       shooting[target.key] = share.shooting
     }
     return { removes, shooting }
   }
-  let offset = 0
-  return hosts.map((host) => {
-    const answered = answers.slice(offset, (offset += targets.length + references.attackers.length))
-    const { removes, shooting } = removedFrom(answered)
-    const without = host.without.map((alone) => {
-      const answeredAlone = answers.slice(offset, (offset += targets.length + references.attackers.length))
-      return {
-        name: alone.name,
-        removes: removedFrom(answeredAlone).removes,
-        volleyLoss: volleyLossOf(alone.snapshot, answeredAlone.slice(targets.length)),
-      }
+  const losses = new Map<Defence, number | null>()
+  const lossOf = (defence: Defence) =>
+    remember(losses, defence, () =>
+      sustainedLossOf(
+        defence.snapshot,
+        defence.asks.map((at) => ({ ...attack(at), turn: requests[at]!.turn })),
+      ),
+    )
+  // A nearby unit's aura serves the units it saves the most points of, one for each unit in the list that brings it, as
+  // several copies of an aura apply to a unit once (22.01); a unit stands beside one such unit at most.
+  const membersOf = (host: (typeof hosts)[number]) => [
+    host.projection.selected,
+    ...host.projection.companions.map((member) => member.selected),
+  ]
+  const served = new Map<number, { source: string; rule: string; base: number; withAura: number }>()
+  const supports = new Map<number, string[]>()
+  for (const key of new Set(runs.flatMap((run) => run.auras.map((aura) => aura.key)))) {
+    const [source] = JSON.parse(key) as [string, string]
+    const suppliers = hosts.flatMap((host, at) => membersOf(host).flatMap((member) => (member.name === source ? [at] : [])))
+    const gains = runs
+      .flatMap((run, at) => {
+        const aura = run.auras.find((candidate) => candidate.key === key)
+        const [base, withAura] = [lossOf(run.defence), aura && lossOf(aura.defence)]
+        if (!aura || served.has(at) || base === null || withAura === null || withAura === undefined || withAura >= base) return []
+        return [{ at, aura, base, withAura, gain: hosts[at]!.points * (base - withAura) }]
+      })
+      .toSorted((left, right) => right.gain - left.gain)
+      .slice(0, suppliers.length)
+    gains.forEach(({ at, aura, base, withAura }, index) => {
+      const supplier = suppliers[index]!
+      served.set(at, { source: aura.source, rule: aura.rule, base, withAura })
+      supports.set(supplier, [...(supports.get(supplier) ?? []), unitName(hosts[at]!.projection)])
     })
+  }
+  return hosts.map((host, hostIndex) => {
+    const run = runs[hostIndex]!
+    const { removes, shooting } = removedFrom(run.damage)
+    const without = host.without.map((alone, index) => ({
+      name: alone.name,
+      removes: removedFrom(run.without[index]!.damage).removes,
+      sustainedLoss: lossOf(run.without[index]!.defence),
+    }))
+    const aura = served.get(hostIndex)
+    const recovery = [...host.recovery.names, ...(aura ? [aura.rule] : [])]
     const formed = deployment.get(host.pickIndex)
     const members = [
       { pickIndex: host.pickIndex, sheet: host.projection.selected },
@@ -528,7 +664,7 @@ export async function measureRosterUnits({
       }
     })
     return {
-      name: [host.projection.selected.name, ...host.projection.companions.map((member) => member.selected.name)].join(' + '),
+      name: unitName(host.projection),
       points: host.points,
       models,
       transport: host.projection.selected.keywords.some((keyword) => keyword.toLowerCase() === 'transport'),
@@ -552,8 +688,12 @@ export async function measureRosterUnits({
       movementTools,
       ...(movementTools.includes(ADVANCE_AND_CHARGE) ? { advanceAndCharge: true } : {}),
       ...(fixedAdvances.length ? { fixedAdvance: Math.max(...fixedAdvances) } : {}),
-      volleyLoss: volleyLossOf(host.snapshot, answered.slice(targets.length)),
-      rules: ruleRecordOf(host.projection),
+      sustainedLoss: aura ? aura.withAura : lossOf(run.defence),
+      ...(run.unrecovered ? { unrecoveredLoss: lossOf(run.unrecovered) } : {}),
+      ...(recovery.length ? { recovery } : {}),
+      ...(aura ? { supportedBy: [{ name: aura.source, rule: aura.rule, sustainedLoss: aura.base }] } : {}),
+      ...(supports.has(hostIndex) ? { supports: supports.get(hostIndex)! } : {}),
+      rules: withRecoveryApplied(ruleRecordOf(host.projection), recovery),
       ...(moveFrom ? { moveFrom } : {}),
       entries,
       ...(host.wargearLeftOut.length ? { wargearLeftOut: host.wargearLeftOut } : {}),

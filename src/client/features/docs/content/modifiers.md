@@ -8,6 +8,8 @@ Always-on effects that only change a profile sit under **Stats applied**. Anythi
 
 A rule marked **Check range** is an aura, so confirm the distance yourself.
 
+A rule whose options you pick several of, like **Blessings of Khorne**, has a switch for each option, so you can turn on any of them together, including more than the rule usually allows when another rule grants extra.
+
 **Crushing Impact** appears under **Stratagems** for a **MONSTER** or **VEHICLE** that's attacking. Switched on, it rolls one D6 per point of the unit's highest Toughness before the fight, and each 5+ is a mortal wound on the target, up to 6. The mortal wounds your own unit takes on each 1 aren't shown.
 
 ## Manual modifiers

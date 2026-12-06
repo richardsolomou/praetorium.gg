@@ -138,24 +138,57 @@ export async function referenceRead<T>(
   online: () => Promise<T>,
   current?: T,
   revalidate?: (fresh: Promise<T>) => void,
+  previousKey?: readonly unknown[],
 ): Promise<T> {
-  if (typeof window !== 'undefined' && !navigator.onLine && current !== undefined) return current
+  if (typeof window !== 'undefined' && !navigator.onLine && current !== undefined && !previousKey) return current
   const saved = referenceData()
-  if (!saved) return online()
-  const found = await loadSavedQuery<T>(saved, key)
-  if (found !== undefined && currentReference()) return found
+  // An older request may finish after a download has installed the current geometry.
+  const refreshedEntry = async () => {
+    let newest = referenceData()
+    while (newest !== saved) {
+      const value = await loadSavedQuery<T>(newest, key)
+      const active = referenceData()
+      if (active === newest) return value
+      newest = active
+    }
+    return undefined
+  }
+  const request = previousKey
+    ? () =>
+        online().then(
+          async (answer) => {
+            const refreshed = await refreshedEntry()
+            return refreshed === undefined ? answer : refreshed
+          },
+          async (error) => {
+            const refreshed = await refreshedEntry()
+            if (refreshed !== undefined) return refreshed
+            throw error
+          },
+        )
+    : online
+  if (!saved) return request()
+  const exact = await loadSavedQuery<T>(saved, key)
+  const offline = !navigator.onLine || Boolean(offlineData())
+  const found =
+    exact === undefined && previousKey && !(offline && current !== undefined) ? await loadSavedQuery<T>(saved, previousKey) : exact
+  // A refresh may replace the download while an older part is still decoding.
+  if (previousKey && referenceData() !== saved) return referenceRead(key, online, current, revalidate, previousKey)
+  if (exact !== undefined && currentReference()) return exact
   if (navigator.onLine && !offlineData()) {
     if (found !== undefined && current === undefined && revalidate) {
-      revalidate(online())
+      revalidate(request())
       return found
     }
-    return online().catch((error) => {
+    return request().catch((error) => {
       if (current !== undefined) return current
       if (found !== undefined) return found
       throw error
     })
   }
-  if (found === undefined && navigator.onLine) return online()
+  if (previousKey && exact === undefined && current !== undefined) return current
+  if (found === undefined && navigator.onLine) return request()
+  if (found === undefined && current !== undefined) return current
   if (found === undefined) throw new Error('This reference is unavailable in the saved download. Connect and refresh the reference.')
   return found
 }

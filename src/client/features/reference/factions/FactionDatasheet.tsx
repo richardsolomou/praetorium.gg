@@ -26,6 +26,7 @@ import {
   weaponProfileGroups,
   weaponProfileMode,
 } from '../../../datasheet'
+import { useHiddenDatasheetSources } from '../../../datasheetSources'
 import { datasheetSlugQuery, referenceChangesQuery, topFourUnitListsQuery } from '../../../queries'
 import { baseFootprints } from './hobbyKitBases'
 import { HobbyKitCard } from '../../../components/HobbyKitCard'
@@ -438,8 +439,9 @@ export function Relationships({
   sheet: Pick<Datasheet, 'attachments' | 'leaders' | 'supporters'>
   abilityIds?: readonly string[]
 }) {
-  const groups = attachmentGroups(sheet)
-  if (!groups.length) return null
+  const hidden = useHiddenDatasheetSources()
+  const groups = attachmentGroups(sheet, hidden)
+  if (!groups.length) return <ReferenceAnchors prefix="ability" ids={abilityIds} />
   return (
     <section id="relationships">
       <ReferenceAnchors prefix="ability" ids={abilityIds} />

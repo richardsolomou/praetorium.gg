@@ -1305,14 +1305,21 @@ const sameStart = (left: CombatInput['target'], right: CombatInput['target']) =>
   )
 
 /**
+ * What happens to the target between two phases, from the chance of each number of wounds it has lost by then, as
+ * allocation counts them, to that chance once it has happened, such as recovery between two turns.
+ */
+export type CombatBetweenPhases = (lost: number[]) => number[]
+
+/**
  * Resolve successive phases against the surviving models and their remaining wounds. `afterLosses[phase]` holds that
- * phase's attacks for each set of units an earlier phase can destroy first.
+ * phase's attacks for each set of units an earlier phase can destroy first, and `between[phase]` what happens to the
+ * target before that phase.
  */
 export function calculateCombatSequence(
   scenarios: readonly CombatInput[],
   maxWork = MAX_COMBAT_WORK,
   afterLosses: readonly (readonly CombatAfterLosses[] | undefined)[] = [],
-  { uncapped = true }: { uncapped?: boolean } = {},
+  { uncapped = true, between = [] }: { uncapped?: boolean; between?: readonly (CombatBetweenPhases | undefined)[] } = {},
 ): CombatResult {
   if (!scenarios.length) throw new Error('Select an attack to simulate.')
   const inputs = scenarios.map(checkedCombat)
@@ -1328,9 +1335,10 @@ export function calculateCombatSequence(
   const target = inputs[0]!.target
   if ([...inputs, ...variants.flatMap((phase) => phase?.map(({ input }) => input) ?? [])].some((input) => !sameStart(input.target, target)))
     throw new Error('Every phase must attack the same target with the same starting wounds.')
-  const result = combatResult(...resolveSequence(inputs, maxWork, targetModels(target), variants), target)
-  // The uncapped means resolve the sequence again against a larger target, which a caller ranking outcomes can skip.
-  return uncapped ? { ...result, ...uncappedMeans(inputs, result, maxWork) } : result
+  const result = combatResult(...resolveSequence(inputs, maxWork, targetModels(target), variants, between), target)
+  // The uncapped means resolve the sequence again against a larger target, which a caller ranking outcomes can skip, and
+  // which a step between phases, built for this target's allocation, cannot follow.
+  return uncapped && !between.some(Boolean) ? { ...result, ...uncappedMeans(inputs, result, maxWork) } : result
 }
 
 /** `attackModels` is the target size Blast and Cleave count, before this sequence's losses. */
@@ -1339,12 +1347,15 @@ function resolveSequence(
   maxWork: number,
   attackModels = targetModels(inputs[0]!.target),
   afterLosses: readonly (readonly CombatAfterLosses[] | undefined)[] = [],
+  between: readonly (CombatBetweenPhases | undefined)[] = [],
 ) {
   const layout = allocation(inputs[0]!.target)
   let state: State = new Float64Array(layout.total + 1)
   state[0] = 1
   let work = 0
   for (const [phase, base] of inputs.entries()) {
+    const step = between[phase]
+    if (step) state = Float64Array.from(step([...state]))
     const variants = afterLosses[phase] ?? []
     const named = [...new Set(variants.flatMap(({ units }) => units))]
     const byModels = new Map<string, { models: number; input: CombatInput; state: State }>()

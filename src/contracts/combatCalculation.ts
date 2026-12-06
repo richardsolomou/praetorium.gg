@@ -1,6 +1,6 @@
 import { z } from 'zod'
 import { combatSchema } from '../core/combat'
-import { battleArmy, combatLoadoutSchema, fielded, fieldedAt, fieldedOrCurrentIds } from './schemas'
+import { battleArmy, combatLoadoutSchema, fielded, fieldedAt, fieldedOrCurrentIds, freezeStatus } from './schemas'
 
 export const COMBAT_BATCH_SIZE = 4
 export const combatRequestsSchema = z
@@ -28,6 +28,8 @@ export const rosterCombatantsSchema = z
     fielded,
     fieldedAt,
     battle: battleArmy,
+    /** Asks for the units with whether the battle's freeze of the army is still to come; a tab older than it reads them bare. */
+    freezeStatus: freezeStatus,
   })
   .overwrite(fieldedOrCurrentIds)
   .refine(({ picks, pickIndices }) => pickIndices.every((index) => index < picks.length), 'A selected unit is missing.')

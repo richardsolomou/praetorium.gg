@@ -14,10 +14,11 @@ import {
  * A points figure grouped in any locale's style, read as "(1 995 Punkte)", "(1'995 Punkte)" or "(2 Detachment Points)":
  * the name before it, the number, and its unit, whole because Spanish prices both in "puntos" and a detachment in
  * "puntos de destacamento". Text pasted through some apps loses the brackets and
- * the space before a unit's price, as in "Rhino70 points". A unit's "*" refers to a footnote naming a keyword it gains.
+ * the space before a unit's price, as in "Rhino70 points". A unit's "*", after its price bracketed or not, refers to a
+ * footnote naming a keyword it gains.
  */
 const pricePattern =
-  /^(.*?)\s*(?:\((\d{1,3}(?:[\s.,'’]\d{3})+|\d+)\s+([^;)]*[^\s;)])[^)]*\)\*?|(?<=.)(\d{1,3}(?:[\s.,'’]\d{3})+|\d+)\s+(\S+))$/
+  /^(.*?)\s*(?:\((\d{1,3}(?:[\s.,'’]\d{3})+|\d+)\s+([^;)]*[^\s;)])[^)]*\)\*?|(?<=.)(\d{1,3}(?:[\s.,'’]\d{3})+|\d+)\s+(\S+?)\*?)$/
 // The app lists each further piece of a model's wargear under the same bullet, on an unbulleted counted line.
 // Some of its translations write the count without the "x", as the Spanish "1 Mass gauntlet".
 const selection = /^(?=[•◦]|\d+x?\s)(?:[•◦]\s*)?(?:(\d+)x?\s+)?(.+?)$/
@@ -46,14 +47,24 @@ function price(line: string) {
  * heading. The labels of other tools, which write only English, are still read by name.
  */
 export function fromBattleBaseText(input: string, { setupOptional = false } = {}): TextRoster | null {
-  // The app can print a model's first piece of wargear on the model's own line, as "• 4x Prosecutors     • 4x Boltgun".
+  // Some apps a list is pasted through write the app's "•" as "*", as "* 6x Canoptek Wraith" with "◦" nested under it. Only
+  // a counted "*" line is a bullet, even one cut off after its count: an uncounted one, as "* Warlord", can't be told from a
+  // footnote or a heading the player marked, as "* Reserves", so it stays unread and is reported.
+  const starred = /^(\s*)\*\s*(?=\d+x?(?:\s|$))/
+  // The app can print a model's first piece of wargear on the model's own line, as "• 4x Prosecutors     • 4x Boltgun",
+  // whose second bullet such an app writes as "*" too; a footnote's "*" carries no count. A line whose own bullet was a
+  // "*" splits only before a counted piece, as the app counts every one: an uncounted piece split off would be read as
+  // the Warlord. The piece goes under the model as a "◦", so it never carries the deeper pieces printed after it.
+  const joinedAfterBullet = /^(\s*)(•\s*\d+x?\s.*?\S)\s{2,}(?:•|\*(?=\s*\d+x?\s+\S))\s*(.+)$/
+  const joinedAfterStar = /^(\s*)(•\s*\d+x?\s.*?\S)\s{2,}[•*](?=\s*\d+x?\s+\S)\s*(.+)$/
   const raw = input
     .replaceAll('\r', '')
     .split('\n')
-    .map(strayBullet)
-    .flatMap((line) => {
-      const joined = line.match(/^(\s*)(•\s*\d+x?\s.*?\S)\s{2,}(•\s*.+)$/)
-      return joined ? [`${joined[1]}${joined[2]}`, `${joined[1]}  ${joined[3]}`] : [line]
+    .flatMap((printed) => {
+      const bulleted = strayBullet(printed)
+      const line = bulleted.replace(starred, '$1• ')
+      const joined = line.match(line === bulleted ? joinedAfterBullet : joinedAfterStar)
+      return joined ? [`${joined[1]}${joined[2]}`, `${joined[1]}  ◦ ${joined[3]}`] : [line]
     })
   // The app lists what keeps the list from being legal under "ERRORS" above the units, as points over the battle size,
   // one bullet each, so a paste that lost its blank lines still keeps the units after them.
@@ -215,6 +226,14 @@ export function fromBattleBaseText(input: string, { setupOptional = false } = {}
     }
     const name = picked[2]!
     const model = nesting.modelAt(setupEnd + at, name, Boolean(picked[1]))
+    // A line cut off after its count, as "• 1x ", names nothing: it is reported, never read as the uncounted Warlord line.
+    // Nesting places it by its indent like any line; without nesting a "•" one may be a cut model line, so the pieces
+    // after it go on no model rather than the wrong one.
+    if (/^[•◦]?\s*\d+x?$/.test(line)) {
+      ;(current.unread ??= []).push(line)
+      if (line.startsWith('•')) nesting.cut()
+      continue
+    }
     const numeric = name.match(/^(Models|Roster entry|Attached to entry):\s*(\d+)$/i)
     const label = picked[1] ? null : name.match(labelled)
     if (numeric) {

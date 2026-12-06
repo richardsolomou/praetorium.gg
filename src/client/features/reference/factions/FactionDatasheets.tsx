@@ -19,18 +19,9 @@ import { usableDatasheets } from '../../../../core/collection'
 import { sameSet, toggled } from '../../../../core/collections'
 import { collectionCountsAsQuery, collectionQuery, factionDatasheetsQuery, meQuery } from '../../../queries'
 import { ACCOUNT_FILTERS, type AccountFilter, FilterChip } from '../../../components/FilterChip'
-import {
-  DATASHEET_SOURCES,
-  DEFAULT_HIDDEN_SOURCES,
-  HIDDEN_SOURCES_KEY,
-  type DatasheetSource,
-  filterDatasheets,
-  hiddenSourcesSchema,
-  keywordOptions,
-  sourceOf,
-} from './datasheetFilters'
+import { DATASHEET_SOURCES, filterDatasheets, keywordOptions, sourceOf } from './datasheetFilters'
 import { useSettled } from '../../../useSettled'
-import { parseStored, useStoredValue, writeStoredValue } from '../../../storedValue'
+import { DEFAULT_HIDDEN_SOURCES, keepHiddenDatasheetSources, useHiddenDatasheetSources } from '../../../datasheetSources'
 import { FactionMark, factionColour } from '../../../components/FactionMark'
 import { FavouriteDatasheetToggle } from './FavouriteDatasheetToggle'
 import { useFavouriteDatasheets } from '../../../favouriteDatasheets'
@@ -59,13 +50,7 @@ export function FactionDatasheets() {
   const { data: owned } = useQuery({ ...collectionQuery(), enabled: signedIn })
   const { data: countsAs } = useQuery({ ...collectionCountsAsQuery(), enabled: signedIn })
   const collection = useMemo(() => usableDatasheets(owned ?? [], countsAs ?? {}), [owned, countsAs])
-  const storedHidden = useStoredValue(HIDDEN_SOURCES_KEY)
-  const hidden = useMemo(() => {
-    const stored = parseStored(hiddenSourcesSchema, storedHidden)
-    return stored ? new Set(stored) : DEFAULT_HIDDEN_SOURCES
-  }, [storedHidden])
-  const setHidden = (next: ReadonlySet<DatasheetSource>) =>
-    writeStoredValue(HIDDEN_SOURCES_KEY, sameSet([...next], [...DEFAULT_HIDDEN_SOURCES]) ? null : JSON.stringify([...next]))
+  const hidden = useHiddenDatasheetSources()
   const [keywords, setKeywords] = useState<ReadonlySet<string>>(new Set())
   const [account, setAccount] = useState<ReadonlySet<AccountFilter>>(new Set())
   const sources = DATASHEET_SOURCES.filter((source) => source.id === 'matched' || all.some((unit) => sourceOf(unit) === source.id))
@@ -81,7 +66,7 @@ export function FactionDatasheets() {
   const listQuery = useDeferredValue(settledQuery)
   const filtered = !sameSet([...hidden], [...DEFAULT_HIDDEN_SOURCES]) || keywords.size > 0 || account.size > 0
   const clearFilters = () => {
-    setHidden(DEFAULT_HIDDEN_SOURCES)
+    keepHiddenDatasheetSources(DEFAULT_HIDDEN_SOURCES)
     setKeywords(new Set())
     setAccount(new Set())
   }
@@ -120,7 +105,7 @@ export function FactionDatasheets() {
                   label={source.label}
                   hint={source.hint}
                   pressed={!hidden.has(source.id)}
-                  onToggle={() => setHidden(toggled(hidden, source.id))}
+                  onToggle={() => keepHiddenDatasheetSources(toggled(hidden, source.id))}
                 />
               ))
             : null}

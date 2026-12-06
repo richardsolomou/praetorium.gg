@@ -3,6 +3,7 @@ import { useEffect } from 'react'
 import { Skeleton } from '@/components/ui/skeleton'
 import { ScrollArea } from '@/components/ui/scroll-area'
 import { datasheetProfilesByKind, isWrittenInvulnerableSave } from '../../../../core/datasheetStructure'
+import type { DatasheetSource } from '../../../datasheetSources'
 import type { RosterPick } from '../../../../core/roster'
 import type { Datasheet, DatasheetRelationship } from '../../../../contracts/catalogue'
 import { datasheetQuery, type Fielded } from '../../../queries'
@@ -30,6 +31,7 @@ type Props = {
   pickIndex: number | null
   embedded?: boolean
   providedSheet?: Datasheet | null
+  hiddenAttachmentSources?: ReadonlySet<DatasheetSource>
   onRelationshipSelect?: (entryId: string, name: string) => void
   /** `route` is undefined while the sheet loads and null when the datasheet has no reference page. */
   onReferenceRoute?: (reference: { entryId: string; route: Datasheet['referenceRoute'] | undefined } | null) => void
@@ -52,6 +54,7 @@ export function DatasheetPanel({
   pickIndex,
   embedded = false,
   providedSheet,
+  hiddenAttachmentSources,
   onRelationshipSelect,
   onReferenceRoute,
   abilityReminders,
@@ -155,7 +158,7 @@ export function DatasheetPanel({
           <UnitKeywords className="min-w-0" sheet={sheet} />
         </div>
       ) : null}
-      <RelationshipSummary sheet={sheet} onSelect={onRelationshipSelect} />
+      <RelationshipSummary sheet={sheet} hiddenSources={hiddenAttachmentSources} onSelect={onRelationshipSelect} />
     </div>
   )
   const unitKey = datasheetUnit(catalogueId, sheet.id)
@@ -171,12 +174,14 @@ export function DatasheetPanel({
 
 function RelationshipSummary({
   sheet,
+  hiddenSources,
   onSelect,
 }: {
   sheet: Pick<Datasheet, 'attachments' | 'leaders' | 'supporters'>
+  hiddenSources?: ReadonlySet<DatasheetSource>
   onSelect?: (entryId: string, name: string) => void
 }) {
-  const groups = attachmentGroups(sheet)
+  const groups = attachmentGroups(sheet, hiddenSources)
   if (!groups.length) return null
   return (
     <section className="min-w-0 border-t border-edge pt-3">
