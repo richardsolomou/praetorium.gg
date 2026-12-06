@@ -192,14 +192,36 @@ async function storeSummaries(lists: readonly ArmyPricing[]) {
 }
 
 /**
- * Prices and stores these lists' summaries one rules version at a time, so the job holds at most one cold build in the
- * queue and never evicts a version it still has lists for.
+ * Prices and stores these battles' armies' summaries as `storeSummaries` does, but tries a batch that fails one army at a
+ * time, and reports an army that still fails and leaves it for the next walk, so one army that cannot be priced or stored
+ * never holds up the others or the battles that change after it.
  */
-async function storeByVersion(lists: readonly ArmyPricing[]) {
+async function storePlayedSummaryLists(lists: readonly ArmyPricing[]) {
+  for (const batch of chunks(lists, JOB_BATCH)) {
+    try {
+      await storeSummaries(batch)
+    } catch {
+      let failed = 0
+      let error: unknown
+      for (const list of batch)
+        await storeSummaries([list]).catch((cause: unknown) => {
+          failed += 1
+          error = cause
+        })
+      if (failed) reportServerFailure({ event: 'army_summaries_played_failed', error, armies: failed })
+    }
+  }
+}
+
+/**
+ * Prices and stores these lists' summaries with `store` one rules version at a time, so the job holds at most one cold
+ * build in the queue and never evicts a version it still has lists for.
+ */
+async function storeByVersion(lists: readonly ArmyPricing[], store = storeSummaries) {
   for (const versionLists of groupBy(lists, ({ priceable }) => versionOf(priceable.catalogueId)).values()) {
     // A reader's request queues its cold build ahead of the next version's.
     await yieldToEventLoop()
-    await storeSummaries(versionLists)
+    await store(versionLists)
   }
 }
 
@@ -234,7 +256,7 @@ async function storePlayedSummaries() {
     await yieldToEventLoop()
     for (const batch of chunks(versionArmies, PICKS_BATCH)) {
       const { armies } = await pickedArmies(battles, batch)
-      await storeSummaries(armies.map((army) => ({ ...army, whole: true })))
+      await storePlayedSummaryLists(armies.map((army) => ({ ...army, whole: true })))
     }
   }
 }
@@ -249,6 +271,7 @@ async function storeChangedPlayedSummaries(battleIds: readonly string[]) {
         const { army, fielded } = read[index]!
         return { listing: playedListing(army), priceable: playedPriceable(army, fielded), whole: true }
       }),
+      storePlayedSummaryLists,
     )
   }
 }
