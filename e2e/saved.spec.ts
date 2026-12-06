@@ -1,5 +1,6 @@
 import type { Route } from '@playwright/test'
 import { expect, test } from './test'
+import { recordEvents } from './telemetry.harness'
 import { add, arrangeByRole, expectNoHorizontalOverflow } from './builder.harness'
 import {
   chooseRosterAction,
@@ -320,8 +321,12 @@ test('a roster variant is numbered and grouped under its base without renaming',
   await expect(page.getByRole('menuitem', { name: /^Variant 2/ })).toContainText('The same as the base')
   await screenshot(page, 'roster-variants-menu.png')
   await expect(strip).toBeHidden()
+  const events = await recordEvents(page)
   await compareChanges.click()
   await expect(strip).toBeVisible()
+  await expect
+    .poll(() => events.find(({ name }) => name === 'roster_variant_comparison_started')?.properties)
+    .toEqual({ other_variants: 1 })
   await expect(entries.nth(1)).toContainText('The same as the base')
   // Comparing stays open while the player edits, and the roster marks the unit as it is added, before it saves.
   await waitForRosterSave(page, async () => {

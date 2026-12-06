@@ -4,6 +4,7 @@ import { act } from 'react'
 import { createRoot } from 'react-dom/client'
 import { expect, it, vi } from 'vitest'
 import { webcrypto } from 'node:crypto'
+import { posthog } from 'posthog-js'
 import type { RosterReview } from '../../../contracts/rosterAssessment'
 import { RosterGradesDialog } from './RosterGradesDialog'
 
@@ -24,6 +25,7 @@ it('waits for the saved roster and says while the AI grades it before showing gr
   const container = document.createElement('div')
   document.body.append(container)
   const root = createRoot(container)
+  const capture = vi.spyOn(posthog, 'capture').mockReturnValue(undefined)
   const client = new QueryClient()
   const key = ['roster-assessment', 2, 'public', 'public-roster']
   const idle = { review: null, current: false, waitingForSave: false, quotaSpent: false }
@@ -99,10 +101,12 @@ it('waits for the saved roster and says while the AI grades it before showing gr
     expect(gauges.find((gauge) => gauge.textContent.includes('Damage'))?.textContent).toContain('Not scored')
     expect(gauges.find((gauge) => gauge.textContent.includes('Plan resilience'))?.textContent).toContain('70 out of 100, grade B')
     expect(dialog()?.querySelector('[aria-label="What to work on"]')?.textContent).toContain(review.improvement)
+    expect(capture).toHaveBeenCalledWith('roster_assessment_finished', { source: 'public', outcome: 'ready' })
   } finally {
     await act(async () => root.unmount())
     client.clear()
     container.remove()
+    capture.mockRestore()
     vi.useRealTimers()
     vi.unstubAllGlobals()
   }

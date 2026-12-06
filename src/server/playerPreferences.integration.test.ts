@@ -3,7 +3,7 @@ import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 import { encodeSimulatorState } from '../contracts/simulatorState'
 import { syncReceipts } from '../db/schema'
 import { freshDatabase } from '../db/testDatabase'
-import { app } from './app'
+import type { App } from './app'
 import { AccountRepository } from './accountRepository'
 import { offlineContext } from './offlineContext'
 import { productActions } from './productActions'
@@ -11,7 +11,15 @@ import { ProductOperator } from './productOperator'
 import { ProductRepository } from './productRepository'
 import { PreferencesService } from './services/preferencesService'
 
-vi.mock('./app', () => ({ app: vi.fn() }))
+const { appFixture } = vi.hoisted(() => ({
+  appFixture: vi.fn<
+    () => {
+      service: Pick<App['service'], 'preferencesService'>
+      telemetry: { posthog: Pick<App['telemetry']['posthog'], 'capture'> }
+    }
+  >(),
+}))
+vi.mock('./app', () => ({ app: appFixture }))
 
 describe.skipIf(!process.env.DATABASE_URL)('player preferences', () => {
   let fresh: Awaited<ReturnType<typeof freshDatabase>>
@@ -35,22 +43,33 @@ describe.skipIf(!process.env.DATABASE_URL)('player preferences', () => {
     expect((await operator.onboardingProgress(userId)).completedTasks).toEqual(['friend', 'reference'])
   })
 
-  it('records a recent simulation removal once across retries and no-ops, including old sync receipts', async () => {
-    const owner = randomUUID()
+  function recordPreferenceEvents() {
     const repository = new ProductRepository(new AccountRepository(fresh.database), operator)
     const preferencesService = new PreferencesService(repository, Date.now)
     const events: unknown[] = []
-    vi.mocked(app).mockReturnValue({
+    appFixture.mockReturnValue({
       service: { preferencesService },
-      telemetry: { posthog: { capture: (event: unknown) => events.push(event) } },
-    } as never)
-    const side = (entryId: string) => ({ catalogueId: 'private-faction', pick: { entryId }, rules: {} })
-    const shared = encodeSimulatorState({ v: 1, sides: [side('private-unit'), side('private-target')], swapped: false })
-    const matchup = { shared, attacker: 'Private unit', defender: 'Private target' }
+      telemetry: {
+        posthog: {
+          capture: (event) => {
+            events.push(event)
+          },
+        },
+      },
+    })
+    return { events, preferencesService }
+  }
+
+  const side = (entryId: string) => ({ catalogueId: 'private-faction', pick: { entryId }, rules: {} })
+  const shared = encodeSimulatorState({ v: 1, sides: [side('private-unit'), side('private-target')], swapped: false })
+  const matchup = { shared, attacker: 'Private unit', defender: 'Private target' }
+  const actionFor = (owner: string) => ({ id: randomUUID(), owner, fingerprint: 'a'.repeat(64), createdAt: Date.now() })
+
+  it('replays an older removal receipt without touching the current matchup or reporting a removal', async () => {
+    const owner = randomUUID()
+    const { events, preferencesService } = recordPreferenceEvents()
     await productActions.rememberMatchup(owner, matchup)
-    const savedAction = { id: randomUUID(), owner, fingerprint: 'a'.repeat(64), createdAt: Date.now() }
-    const remove = () => productActions.forgetMatchup(owner, { shared })
-    const oldAction = { ...savedAction, id: randomUUID() }
+    const oldAction = actionFor(owner)
     await fresh.database.insert(syncReceipts).values({
       ...oldAction,
       createdAt: BigInt(oldAction.createdAt),
@@ -58,9 +77,17 @@ describe.skipIf(!process.env.DATABASE_URL)('player preferences', () => {
       outcome: 'applied',
       message: '',
     })
-    await offlineContext.run({ ...oldAction, identifiers: {}, wrote: false }, remove)
+    await offlineContext.run({ ...oldAction, identifiers: {}, wrote: false }, () => productActions.forgetMatchup(owner, { shared }))
     expect(await preferencesService.recentMatchups(owner)).toEqual([matchup])
+    expect(events).toEqual([])
+  })
 
+  it('records a committed recent simulation removal once across an offline retry and a later no-op', async () => {
+    const owner = randomUUID()
+    const { events, preferencesService } = recordPreferenceEvents()
+    await productActions.rememberMatchup(owner, matchup)
+    const savedAction = actionFor(owner)
+    const remove = () => productActions.forgetMatchup(owner, { shared })
     await offlineContext.run({ ...savedAction, identifiers: {}, wrote: false }, remove)
     await offlineContext.run({ ...savedAction, identifiers: {}, wrote: false }, remove)
     await remove()

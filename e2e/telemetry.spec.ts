@@ -28,6 +28,27 @@ async function openRostersToImport(page: Page, name: string) {
 
 test.use({ serviceWorkers: 'block' })
 
+test('apps reports copying the assistant address and opening the store without their URLs', async ({ page }) => {
+  await page.context().grantPermissions(['clipboard-write'])
+  await page.goto('/apps')
+  await page.waitForLoadState('networkidle')
+  const events = await recordEvents(page)
+  await page.getByRole('button', { name: 'Copy address', exact: true }).click()
+  await expect(page.getByRole('button', { name: 'Address copied', exact: true })).toBeVisible()
+  await page.evaluate(() => {
+    document.addEventListener('click', (event) => {
+      if (event.target instanceof Element && event.target.closest('a[target="_blank"]')) event.preventDefault()
+    })
+  })
+  await page.getByRole('link', { name: 'Download on the App Store' }).click()
+  await expect
+    .poll(() => events.filter(({ name }) => name === 'mcp_address_copied' || name === 'app_link_opened'))
+    .toEqual([
+      { name: 'mcp_address_copied', properties: {} },
+      { name: 'app_link_opened', properties: { destination: 'app-store' } },
+    ])
+})
+
 test('search reports empty results, dismissal, and successful selection without the query', async ({ page }) => {
   await page.goto('/')
   await page.getByRole('button', { name: 'Search Praetorium' }).waitFor()

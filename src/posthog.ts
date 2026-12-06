@@ -57,7 +57,7 @@ function telemetryPageKind(pathname: string) {
     case 'leaderboard':
       return 'leaderboard'
     case 'users':
-      return 'player-profile'
+      return item ? 'player-profile' : undefined
     case 'factions': {
       const reference = section === 'rules' ? rest.slice(1) : section === 'reference' ? rest : [section, ...rest]
       if (reference[0] === 'datasheets') return reference[1] ? 'datasheet' : 'datasheet-index'

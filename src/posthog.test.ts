@@ -77,6 +77,11 @@ it.each([
   expect(browserEventContext(event({ $pathname: pathname }))?.properties.page_kind).toBe(pageKind)
 })
 
+it('does not count the bare users path as a profile view', () => {
+  vi.stubGlobal('window', { location: { pathname: '/users' } })
+  expect(browserEventContext(event())?.properties).not.toHaveProperty('page_kind')
+})
+
 it('masks player input carried in search, comparison and simulator addresses', () => {
   const search = 'https://praetorium.gg/rosters?q=synthetic%26private&folder=private-folder&view=discover'
   const compare = 'https://praetorium.gg/rosters/synthetic-roster?compare=private-roster'
