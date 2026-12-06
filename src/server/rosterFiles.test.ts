@@ -3180,6 +3180,135 @@ Exported with BattleBase, Data Version: v20260812`
   })
 })
 
+describe('why an import keeps a pick of a datasheet the builder adds by VS Data', () => {
+  // Tomb Blades are a datasheet the builder adds by VS Data in MFM 1.6 (`vsNativeUnits.json`); Piranhas are not.
+  const record = (name: string, data: Record<string, unknown>) => ({ name, data: { formatVersion: 2, ...data } })
+  const id = (name: string) => `necrons.tomb-blades.${name}`
+  /** The catalogue with VS Data's Tomb Blades, each model carrying `carried` beside its blaster, as the catalogue's does not. */
+  function withVsTombBlades(carried: Record<string, number> = {}): LoadedCatalogue {
+    const vsRoster = {
+      ...vsRosterData(
+        {
+          release: 'test',
+          rulesVersion: { edition: '11th', update: 'MFM 1.6' },
+          unavailable: [],
+          points: [],
+          definitions: {
+            faction: { necrons: record('Necrons', {}) },
+            unit: { 'necrons.tomb-blades': record('Tomb Blades', { faction: 'necrons', keywords: ['MOUNTED'], sizes: [3, 6] }) },
+            model: {
+              [id('tomb-blade')]: record('Tomb Blade', {
+                unit: 'necrons.tomb-blades',
+                min: 3,
+                max: 6,
+                wargear: { [id('twin-gauss-blaster')]: 1, ...carried },
+              }),
+            },
+            wargear: {
+              [id('twin-gauss-blaster')]: record('Twin gauss blaster', {}),
+              [id('particle-beamer')]: record('Particle beamer', {}),
+              [id('shieldvanes')]: record('Shieldvanes', {}),
+            },
+            'roster-option': {
+              [id('weapon')]: record('Weapon', {
+                unit: 'necrons.tomb-blades',
+                carrier: id('tomb-blade'),
+                per: 'carrier',
+                choose: { min: 0, max: 1 },
+                replaces: { [id('twin-gauss-blaster')]: 1 },
+                choices: [id('particle-beamer')],
+              }),
+            },
+          },
+        },
+        { books: { necrons: 'necrons' }, detachments: {}, units: { 'tomb-blades': 'necrons.tomb-blades' }, enhancements: {} },
+        null,
+        (entryId) => (entryId === 'tomb-blades' ? 'Tomb Blades' : undefined),
+      ),
+      rulesVersion: 'mfm-1-6',
+    }
+    return { ...loaded, vsRoster, vs: vsCurrentOf(vsRoster, 'mfm-1-6') }
+  }
+  /** The server's frozen maps, translating the Tomb Blades' choices as `choices` gives. */
+  const mapsOf = (choices: ImportVsMaps['options'][string]['choices']): ImportVsMaps => ({
+    options: { 'tomb-blades': { unit: 'necrons.tomb-blades', choices, unmatched: [] } },
+    allegiances: {},
+    models: new Set(),
+  })
+  const beamer = { [id('weapon')]: { [id('particle-beamer')]: 1 } }
+  const maps = mapsOf({ 'model/weapon|blaster': { options: {} }, 'model/weapon|beamer': { options: beamer } })
+  // A BattleBase list that names no Tomb Blade reads through the catalogue, as VS Data can't size the squad from its print;
+  // the official app's footer names its data build, so its list is spelled in the app's names.
+  const battleBase = 'Exported with BattleBase, Data Version: v20260812'
+  const officialApp = 'Exported with App Version: v2.8.1 (1), Data Version: v995'
+  const tombBlades = (wargear: string, footer = battleBase) => `Tomb World (70 Points)
+
+Necrons
+Pantheon of Woe (2 Detachment Points)
+Strike Force (2,000 Points)
+
+OTHER DATASHEETS
+
+Tomb Blades (70 Points)
+${wargear}
+
+${footer}`
+
+  /** The datasheet, VS Data reading (if any) and size of each pick the list comes in with, and what the listener hears. */
+  function heard(catalogue: LoadedCatalogue, file: string, vsMaps?: ImportVsMaps) {
+    const fallbacks: [string, ImportFallback][] = []
+    const imported = importRosterFile({ file }, catalogue, undefined, null, undefined, undefined, vsMaps, (entryId, fallback) =>
+      fallbacks.push([entryId, fallback]),
+    )
+    return { units: imported.units.map((unit) => [unit.entryId, unit.vs ?? null, unit.models]), fallbacks }
+  }
+
+  it.each<[string, ImportVsMaps | undefined, ImportFallback]>([
+    ['without maps', undefined, 'no-vs-data'],
+    // As the corpus tools read it: the maps, though they hold no entry for the datasheet the list already read.
+    ['with maps that have no entry for it', { ...maps, options: {} }, 'not-native'],
+  ])('hears no pick an official-app list already reads into VS Data, %s', (_, vsMaps, other) => {
+    const file = tombBlades('  • 3x Tomb Blade\n    • 3x Twin gauss blaster\n\nPiranhas (65 Points)', officialApp)
+    expect(heard(withVsTombBlades(), file, vsMaps)).toEqual({
+      units: [
+        ['tomb-blades', { models: { [id('tomb-blade')]: 3 }, options: {} }, 3],
+        ['piranhas', null, 1],
+      ],
+      fallbacks: [['piranhas', other]],
+    })
+  })
+
+  it('brings in a catalogue pick the maps read as a VS pick, and hears nothing of it', () => {
+    expect(heard(withVsTombBlades(), tombBlades('    • 3x Particle beamer'), maps)).toEqual({
+      units: [['tomb-blades', { models: { [id('tomb-blade')]: 3 }, options: { [id('weapon')]: { [id('particle-beamer')]: 3 } } }, 3]],
+      fallbacks: [],
+    })
+  })
+
+  it.each<[ImportFallback, string, LoadedCatalogue, ImportVsMaps]>([
+    ['unmapped', 'the maps have no entry for its datasheet', withVsTombBlades(), { ...maps, options: {} }],
+    ['unread', 'the map has no translation of its choice', withVsTombBlades(), mapsOf({ 'model/weapon|blaster': { options: {} } })],
+    [
+      'refused',
+      "VS Data's checker refuses what the map reads",
+      withVsTombBlades(),
+      mapsOf({
+        'model/weapon|blaster': { options: {} },
+        'model/weapon|beamer': { options: { [id('weapon')]: { [id('shieldvanes')]: 1 } } },
+      }),
+    ],
+    ['priced', 'VS Data gives it other wargear than the catalogue', withVsTombBlades({ [id('shieldvanes')]: 1 }), maps],
+  ])('keeps it a catalogue pick and hears it as %s where %s', (fallback, _, catalogue, vsMaps) => {
+    const read = heard(catalogue, tombBlades('    • 3x Particle beamer'), vsMaps)
+    expect(read).toEqual({ units: [['tomb-blades', null, 3]], fallbacks: [['tomb-blades', fallback]] })
+  })
+
+  it('keeps a printed size the datasheet no longer fields, and hears it as the size', () => {
+    const file = tombBlades('  • 8x Tomb Blade\n    • 8x Twin gauss blaster', officialApp)
+    expect(heard(withVsTombBlades(), file, maps)).toEqual({ units: [['tomb-blades', null, 8]], fallbacks: [['tomb-blades', 'size']] })
+  })
+})
+
 describe('a squad whose models are named for their loadouts', () => {
   const upgrade = (id: string, name: string) => ({
     id,

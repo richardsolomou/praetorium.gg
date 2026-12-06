@@ -287,6 +287,8 @@ function BattleUnit({
   inUnit: boolean
 } & UnitControls) {
   const { actionable } = controls
+  // A bodyguard unit kept in its block for the characters who joined it is only a name; bringing it back is the Destroyed shelf's.
+  const fallen = inUnit && unit.destroyed
   // A whole unit on the table with nothing to press has nothing to report, so it says nothing.
   const worthSaying = actionable || unit.destroyed || unit.alive < unit.models || unit.damage > 0 || unit.formation !== 'battlefield'
 
@@ -307,9 +309,11 @@ function BattleUnit({
       onSelect={onSelect}
       joined={inUnit ? unitRoleRows(unit.joined ?? []) : (unit.joined ?? [])}
       editable={false}
+      fallen={fallen}
       tools={
         // The simulator fights catalogue datasheets, which a unit only VS Data defines has none of.
-        onSimulate && !(unit.entryId && isVsOnlyEntry(unit.entryId)) ? (
+        // A crossed-off bodyguard is simulated from the Destroyed shelf, where it is drawn whole.
+        onSimulate && !fallen && !(unit.entryId && isVsOnlyEntry(unit.entryId)) ? (
           <ControlTooltip label={`Simulate ${unit.name}`}>
             <Button
               variant="ghost"
@@ -323,7 +327,7 @@ function BattleUnit({
           </ControlTooltip>
         ) : undefined
       }
-      status={worthSaying ? <UnitStatus {...controls} unit={unit} onSeek={onSeek} /> : undefined}
+      status={fallen ? <DestroyedTag /> : worthSaying ? <UnitStatus {...controls} unit={unit} onSeek={onSeek} /> : undefined}
     />
   )
 }
@@ -347,7 +351,7 @@ function UnitStatus({
   if (unit.destroyed) {
     return (
       <>
-        <span className={`${OUTLINE_TAG} shrink-0 border-destructive/50 text-destructive`}>Destroyed</span>
+        <DestroyedTag />
         {actionable ? (
           <Button
             variant="secondary"
@@ -469,13 +473,14 @@ function ModelLines({
   onSeek?: (line: number) => void
 }) {
   return (
-    <ul data-model-lines className="flex basis-full flex-col gap-1.5">
+    <ul data-model-lines className="flex w-full min-w-0 flex-col gap-1.5">
       {lines.map((line, at) => {
         const { alive, damage } = standing[at]!
         const wounds = line.wounds ?? unit.wounds
+        const rowClassName = `flex min-w-0 flex-wrap items-center gap-x-4 gap-y-1 ${alive ? '' : 'text-dim'}`
         return (
           // oxlint-disable-next-line react/no-array-index-key -- The log names a model line by its position, which never changes.
-          <li key={at} data-model-line={line.name} className={`flex flex-wrap items-center gap-x-4 gap-y-1 ${alive ? '' : 'text-dim'}`}>
+          <li key={at} data-model-line={line.name} className={rowClassName}>
             <span className="min-w-0 flex-1 basis-40">
               {onSeek ? (
                 <button
@@ -582,3 +587,5 @@ function Readout({ noun, left, of }: { noun: string; left: number; of: number })
     </>
   )
 }
+
+const DestroyedTag = () => <span className={`${OUTLINE_TAG} shrink-0 border-destructive/50 text-destructive`}>Destroyed</span>

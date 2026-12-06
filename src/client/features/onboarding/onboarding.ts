@@ -308,7 +308,7 @@ export const ONBOARDING_UI: Record<OnboardingStepId, OnboardingStep> = {
     href: '/battles',
     title: 'Read the battle back',
     description:
-      'Battle events records what happened. Battle options includes the timer and concession controls. A finished battle opens as a replay; use its timeline to revisit earlier rounds and actions.',
+      'Battle events records what happened; Turn times shows how long each side took. Battle options, beside Battle details, holds the timer and the ways the battle ends. A finished battle opens as a replay; use its timeline to revisit earlier rounds and actions.',
     placement: 'bottom',
     final: true,
   },

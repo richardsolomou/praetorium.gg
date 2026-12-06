@@ -20,13 +20,15 @@ type BattleRead = {
 
 /**
  * The units a simulator read asks for as its battle froze them, or null to read the catalogue: for a read outside a
- * battle, an army fielded before the freeze, or a list that names other units than the battle froze.
+ * battle, an army fielded before the freeze, or a list that names other units than the battle froze; `pending` to read the
+ * catalogue for now, while the freeze of a list fielded without one is still to come off the click.
  */
 export async function frozenBattleCombatants(userId: string | null, data: BattleRead) {
   if (!data.battle) return null
   const { token, playerId, rosterSeq } = data.battle
   const fielded = await app().service.fieldedCombat(token, userId, playerId, rosterSeq)
   if (!fielded) return null
+  if ('pending' in fielded) return 'pending' as const
   // The frozen list is read on the request's own branch (`fieldedOrCurrentIds`), so a frozen book's datasheets match
   // however the request was sent; the freeze itself still decodes from the picks as stored.
   const read = { catalogueId: data.catalogueId, detachmentIds: [], picks: fielded.picks, fielded: data.fielded }
@@ -35,14 +37,17 @@ export async function frozenBattleCombatants(userId: string | null, data: Battle
   return frozenCombatants(fielded.frozen, fielded.picks, data.pickIndices, data.inactivePicks ?? [])
 }
 
-/** The simulator's read of several units of a list, from what their battle froze where it names one. */
+/**
+ * The simulator's read of several units of a list, from what their battle froze where it names one. `pending` while the
+ * battle's freeze of the army is still to come, apart from the units, so the simulator reads them again however they read.
+ */
 export async function battleCombatants(userId: string | null, data: z.infer<typeof rosterCombatantsSchema>) {
   const frozen = await frozenBattleCombatants(userId, data)
-  if (frozen) return frozen
+  if (frozen && frozen !== 'pending') return { combatants: frozen }
+  const pending = frozen === 'pending' ? { pending: true as const } : {}
   const loaded = await app().catalogueFor(data.catalogueId)
-  if (!loaded) return data.pickIndices.map(() => null)
+  if (!loaded) return { combatants: data.pickIndices.map(() => null), ...pending }
   const units = await servedVsDataUnits(data.catalogueId)
-  return rosterCombatants(loaded, await app().rulesFor(data.catalogueId), data).map(
-    (combatant) => combatant && withVsDataSaves(combatant, units),
-  )
+  const combatants = rosterCombatants(loaded, await app().rulesFor(data.catalogueId), data)
+  return { combatants: combatants.map((combatant) => combatant && withVsDataSaves(combatant, units)), ...pending }
 }

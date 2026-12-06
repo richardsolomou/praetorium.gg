@@ -22,6 +22,8 @@ import { Loadout } from './builder/Loadout'
 import { changedDraftSpreadCounts, changedDraftVsCounts, withDraftSpreadCounts } from './builder/loadoutModel'
 import { Picker, type PickerFilter } from './builder/Picker'
 import { shownKind } from './builder/pickerRows'
+import { NON_MATCHED_PLAY_KINDS } from '../../../core/name'
+import { keepHiddenDatasheetSources, useHiddenDatasheetSources } from '../../datasheetSources'
 import { SaveLoadoutDialog } from './builder/SaveLoadoutDialog'
 import { Pane } from './builder/Pane'
 import { useRosterPanes } from './builder/useRosterPanes'
@@ -71,6 +73,7 @@ import { conversionPick, useConversionRow } from './RosterConversionChanges'
 import { carrierChecks, CarrierCheckStrip } from './carrierCheck'
 import { rosterCards, RosterUnitShelves } from './RosterUnitShelves'
 import { LoadoutPaneActions, LoadoutPaneTools } from './LoadoutPaneActions'
+import type { PickBases } from './builder/BaseSizes'
 import { CompactLoadoutToggle } from './CompactLoadoutToggle'
 import { FieldedUnit } from './FieldedUnit'
 import { useRosterSetupEditor } from './useRosterSetupEditor'
@@ -194,6 +197,8 @@ export function ListBuilder({
   // Typing a name changes nothing that is priced, so it is held apart from the rest of the setup.
   const [{ name: openedName, ...openedSetup }] = useState(() => rosterSetupOf(initial))
   const [name, setName] = useState(openedName)
+  // The bases the loadout counted for the selected pick, which its model count in the pane's header opens.
+  const [pickBases, setPickBases] = useState<PickBases | null>(null)
   const [setup, setSetup] = useState(openedSetup)
   const { catalogueId, detachmentIds, disposition, limit, pointsBudget, waivedRules, visibility } = setup
   const adoptSetup = ({ name: nextName, ...next }: RosterSetup) => {
@@ -229,7 +234,12 @@ export function ListBuilder({
     updateLoadoutHistory,
   } = useRosterPanes({ path, workspacePath, picks })
   const [pickerQuery, setPickerQuery] = useState('')
-  const [pickerFilters, setPickerFilters] = useState<Set<PickerFilter>>(new Set())
+  const [localPickerFilters, setLocalPickerFilters] = useState<Set<PickerFilter>>(new Set())
+  const hiddenSources = useHiddenDatasheetSources()
+  const pickerFilters = useMemo(
+    () => new Set<PickerFilter>([...localPickerFilters, ...NON_MATCHED_PLAY_KINDS.filter((kind) => !hiddenSources.has(kind))]),
+    [localPickerFilters, hiddenSources],
+  )
   const factionRead = useQuery({
     ...factionQuery(catalogueId),
     enabled: Boolean(catalogueId) && initialFaction?.id !== catalogueId,
@@ -267,7 +277,13 @@ export function ListBuilder({
     (rule: FormatRuleId) => setSetup((current) => ({ ...current, waivedRules: withMember(current.waivedRules, rule) })),
     [],
   )
-  const togglePickerFilter = useCallback((filter: PickerFilter) => setPickerFilters((current) => toggled(current, filter)), [])
+  const togglePickerFilter = useCallback(
+    (filter: PickerFilter) => {
+      if (filter === 'legends' || filter === 'crucible') keepHiddenDatasheetSources(toggled(hiddenSources, filter))
+      else setLocalPickerFilters((current) => toggled(current, filter))
+    },
+    [hiddenSources],
+  )
 
   const listName = name.trim()
   const { draft, storedPrep, save, saving, applied, markSaved } = useRosterAutosave({
@@ -667,6 +683,7 @@ export function ListBuilder({
         ) : undefined
       }
       reminders={building && selected !== null ? reminders.controls : undefined}
+      onBases={setPickBases}
       header={
         building && selected !== null && selectedPick ? (
           <UnitAnnotations
@@ -686,6 +703,7 @@ export function ListBuilder({
           picks={positioned}
           pickIndex={selected}
           embedded
+          hiddenAttachmentSources={editable ? hiddenSources : undefined}
           onRelationshipSelect={(entryId, unitName) => inspect(datasheetCatalogueId, entryId, unitName)}
           onReferenceRoute={setReference}
           abilityReminders={building && selected !== null ? reminders.controls : undefined}
@@ -706,6 +724,7 @@ export function ListBuilder({
       pickIndex={preview ? (previewPicks ? positioned.length : null) : selected}
       // A preview's pick holds only the default loadout, but the player is choosing whether to take the unit at all.
       everyWeapon={Boolean(preview)}
+      hiddenAttachmentSources={editable ? hiddenSources : undefined}
       onRelationshipSelect={(entryId, unitName) => inspect(datasheetCatalogueId, entryId, unitName)}
       onReferenceRoute={setReference}
       abilityReminders={building && !preview && selected !== null ? reminders.controls : undefined}
@@ -999,6 +1018,7 @@ export function ListBuilder({
                       canAdd={preview !== null && canAddCopy(preview.entryId, held[preview.entryId] ?? 0, unitLimits)}
                       limitMessageId={previewLimitMessage ? previewLimitId : undefined}
                       onAdd={add}
+                      pickBases={pickBases}
                       unit={optimisticUnit}
                       frozenUnit={frozenSelected}
                       selected={selected}
@@ -1043,14 +1063,11 @@ export function ListBuilder({
               ) : preview ? (
                 <>
                   {limitFailure}
-                  {previewLimitMessage ? (
-                    <output id={previewLimitId} className="block border-b border-edge px-3 py-2 text-xs text-discarded">
-                      {previewLimitMessage}
-                    </output>
-                  ) : null}
-                  {previewOver !== null ? (
+                  {previewLimitMessage || previewOver !== null ? (
                     <output className="block border-b border-edge px-3 py-2 text-xs text-discarded">
-                      {previewOver} pts over the points limit.
+                      {previewLimitMessage ? <span id={previewLimitId}>{previewLimitMessage}</span> : null}
+                      {previewLimitMessage && previewOver !== null ? ' ' : null}
+                      {previewOver !== null ? <span>{previewOver} pts over the points limit.</span> : null}
                     </output>
                   ) : null}
                   {datasheet}

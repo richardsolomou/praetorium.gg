@@ -1,7 +1,7 @@
 import { createFileRoute, notFound, redirect } from '@tanstack/react-router'
 import { SecondaryMissionPage } from '../client/features/reference/missions/SecondaryMissionPage'
 import { gameReferencesQuery } from '../client/queries'
-import { pageHead } from '../client/linkPreview'
+import { referencePageHead, secondaryMissionPreview } from '../client/linkPreview'
 
 export const Route = createFileRoute('/missions/$packId_/secondaries/$cardId')({
   loader: async ({ context, params, location }) => {
@@ -26,9 +26,7 @@ export const Route = createFileRoute('/missions/$packId_/secondaries/$cardId')({
   head: ({ loaderData, match, params }) => {
     if (!loaderData) return {}
     const path = `/missions/${params.packId}/secondaries/${params.cardId}`
-    return pageHead(match.context.origin, {
-      title: `${loaderData.card} — ${loaderData.pack}`,
-      description: `${loaderData.card} secondary mission scoring, timing, and actions.`,
+    return referencePageHead(match.context.origin, secondaryMissionPreview(loaderData.pack, loaderData.card), {
       path,
       article: true,
       breadcrumbs: [

@@ -53,6 +53,8 @@ export class SealedEventService {
     private readonly unheldRulesVersion: (catalogueId: string) => Promise<boolean> = async () => false,
     /** A fielded list with what the simulator reads of its units frozen into it (`freezeFieldedRoster`). */
     private readonly freezeFielded: (roster: Roster) => Promise<Roster> = async (roster) => roster,
+    /** Freezes, off the click, every army a battle fielded without a freeze (`freezeFieldedLater`). */
+    private readonly freezeLater: (battleId: string, rosterSeq?: number) => void = () => {},
   ) {}
 
   async createTournament(
@@ -755,6 +757,7 @@ export class SealedEventService {
       },
     )
     if (!result) throw new Response('no such event', { status: 404 })
+    this.freezeLater(id)
     if (!quiet)
       this.notifier.notify([
         { kind: 'battle-created', actorId: userId, recipientIds: result.participantIds, battleToken: token, sealedEvent: true },

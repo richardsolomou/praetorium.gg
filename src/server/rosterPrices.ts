@@ -21,12 +21,15 @@ const revisionKey = (roster: { id: string; updatedAt: Date | number }, revision:
   `${roster.id}:${new Date(roster.updatedAt).getTime()}:${revision}`
 
 /**
- * A list's price and assessment depend only on what pricing reads of it and what its rules version prices from, both in
- * the key, as its stored summary's fingerprint has them. A version with no prices revision falls back to the snapshot's,
- * which moves with every version's prices and with anything else a verdict reads.
+ * A list's price and assessment depend only on what pricing reads of it and what every rules version prices from, its
+ * own and each a pick kept in its saved version prices in, all in the key. A version with no prices revision falls back
+ * to the snapshot's, which moves with every version's prices and with anything else a verdict reads.
  */
-const inputKey = (roster: PricedRoster, revision: string) =>
-  `${roster.id}:${pricingFingerprint(roster, app().pricesRevision(roster.catalogueId) ?? revision)}`
+const inputKey = (roster: PricedRoster, revision: string) => {
+  const own = app().pricesRevision(roster.catalogueId)
+  const every = own && app().everyPricesRevision()
+  return `${roster.id}:${pricingFingerprint(roster, every ? `${own}:${every}` : revision)}`
+}
 
 const catalogueRevision = async () => (await app().factionIndexFor())?.revision ?? 'none'
 

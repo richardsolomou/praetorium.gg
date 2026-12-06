@@ -18,15 +18,22 @@ const markerOffsets = Array.from({ length: 17 }, (_, x) => x - 8)
   .flatMap((x) => Array.from({ length: 17 }, (_, y) => ({ x: x / 2, y: (y - 8) / 2 })))
   .sort((left, right) => left.x * left.x + left.y * left.y - right.x * right.x - right.y * right.y)
 
-export function objectiveTerrainMarkers(geometry: TerrainGeometry) {
+type BattlefieldObjective = { key: string; position: Point; central?: boolean }
+
+export function objectiveTerrainMarkers(geometry: TerrainGeometry): BattlefieldObjective[] {
   const objectives = geometry.areas.flatMap((area) => (area.objective ? [{ id: area.id, ...area.objective }] : []))
   return objectives.flatMap((objective, index) => {
-    if (!objective.group) return [{ key: objective.id, position: objective.position }]
+    if (!objective.group) {
+      const { id: key, position, central } = objective
+      return [{ key, position, ...(central === undefined ? {} : { central }) }]
+    }
     if (objectives.findIndex((candidate) => candidate.group === objective.group) !== index) return []
     const group = objectives.filter((candidate) => candidate.group === objective.group)
+    const central = group.every((candidate) => candidate.central === objective.central) ? objective.central : undefined
     return [
       {
         key: `group-${objective.group}`,
+        ...(central === undefined ? {} : { central }),
         position: {
           x: group.reduce((total, candidate) => total + candidate.position.x, 0) / group.length,
           y: group.reduce((total, candidate) => total + candidate.position.y, 0) / group.length,
@@ -120,7 +127,7 @@ export function deploymentObjectiveMarkers(geometry: TerrainGeometry | null, obj
 }
 
 /** Every objective on a battlefield: the deployment's own markers, then the terrain's. */
-export function battlefieldObjectives(geometry: TerrainGeometry | null, objectives: { x: number; y: number }[]) {
+export function battlefieldObjectives(geometry: TerrainGeometry | null, objectives: Point[]): BattlefieldObjective[] {
   return [
     ...deploymentObjectiveMarkers(geometry, objectives).map((marker, index) => ({ key: `deployment-${index}`, position: marker.position })),
     ...(geometry ? objectiveTerrainMarkers(geometry) : []),
@@ -132,17 +139,23 @@ const centreRadius = 12
 
 /**
  * Names objectives the way players talk about them: a home in a deployment zone, the centre, an expansion nearer one
- * zone, and a flank as near to both. Left and right read from the viewer's zone facing the other.
+ * zone, and a flank as near to both. Use the layout's centre classification where it is supplied.
+ * Left and right read from the viewer's zone facing the other.
  */
 export function objectiveNames(
   zones: { player: string; points: Point[] }[],
-  objectives: Point[],
+  objectives: (Point & { central?: boolean })[],
   viewer: string,
   owner: (player: string) => string,
 ) {
   const own = zones.find((zone) => zone.player === viewer)
   const other = zones.find((zone) => zone.player !== viewer)
-  if (!own || !other) return objectives.map((_, index) => `Objective ${index + 1}`)
+  if (!own || !other) {
+    const centres = objectives.filter((position) => position.central)
+    return objectives.map((position, index) =>
+      position.central ? (centres.length === 1 ? 'Centre' : `Centre ${centres.indexOf(position) + 1}`) : `Objective ${index + 1}`,
+    )
+  }
   const from = polygonCentroid(own.points)
   const to = polygonCentroid(other.points)
   const centre = { x: (from.x + to.x) / 2, y: (from.y + to.y) / 2 }
@@ -150,7 +163,7 @@ export function objectiveNames(
     Math.min(...polygonEdges(zone).map(([start, end]) => pointToSegmentDistance(point, start, end)))
   const side = (point: Point) =>
     `${owner(viewer)}'s ${(to.x - from.x) * (point.y - from.y) - (to.y - from.y) * (point.x - from.x) < 0 ? 'left' : 'right'}`
-  const inner = objectives.filter((position) => Math.hypot(position.x - centre.x, position.y - centre.y) < centreRadius)
+  const inner = objectives.filter((position) => position.central ?? Math.hypot(position.x - centre.x, position.y - centre.y) < centreRadius)
   return objectives.map((position) => {
     const home = zones.find((zone) => pointInPolygon(position, zone.points))
     if (home) return `${owner(home.player)}'s home`

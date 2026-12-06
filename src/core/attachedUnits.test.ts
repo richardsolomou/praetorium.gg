@@ -91,13 +91,35 @@ describe('battleUnitCounts', () => {
     })
   })
 
-  it('counts surviving characters separately after their bodyguard is lost', () => {
+  it('counts surviving characters as the one unit they joined after their bodyguard is lost', () => {
     expect(
       battleUnitCounts([
         { ...MARINES, destroyed: true, deployed: true },
         { ...LORD, destroyed: false, deployed: true },
         { ...LORD, key: 'lord-two', destroyed: false, deployed: true },
-      ]).standing,
+      ]),
+    ).toEqual({ total: 1, standing: 1, deployed: 1 })
+  })
+
+  it('counts what is left of an attachment loop as the Units list groups it', () => {
+    // A loop stands each unit alone, so the destroyed one is not held and the two left form one unit, as on the shelf.
+    expect(
+      battleUnitCounts([
+        { key: 'a', attachedTo: 'b', destroyed: false, deployed: true },
+        { key: 'b', attachedTo: 'c', destroyed: false, deployed: true },
+        { key: 'c', attachedTo: 'a', destroyed: true, deployed: true },
+      ]),
+    ).toEqual({ total: 3, standing: 1, deployed: 1 })
+  })
+
+  it('counts deployed units without grouping them through a unit still in reserves', () => {
+    expect(
+      battleUnitCounts([
+        { key: 'a', attachedTo: 'b', destroyed: false, deployed: true },
+        { key: 'b', attachedTo: 'c', destroyed: false, deployed: false },
+        { key: 'c', attachedTo: 'd', destroyed: false, deployed: true },
+        { key: 'd', attachedTo: 'a', destroyed: true, deployed: false },
+      ]).deployed,
     ).toBe(2)
   })
 })

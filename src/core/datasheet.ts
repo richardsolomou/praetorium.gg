@@ -1,9 +1,12 @@
+import type { NonMatchedPlayKind } from './name'
 import type { PrintedTransport } from './transport'
 import type { ReminderSuggestion } from './reminders'
 export type AbilityKind = 'core' | 'faction' | 'datasheet' | 'rule' | 'upgrade' | 'wargear'
 
 export type DatasheetRelationship = {
   kind?: 'leader' | 'support'
+  /** The catalogue's classification when it differs from the name's suffix. */
+  nonMatchedPlay?: NonMatchedPlayKind | null
   name: string
   entryId: string | null
   route: { catalogueId: string; slug: string } | null

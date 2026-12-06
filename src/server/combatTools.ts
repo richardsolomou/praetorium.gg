@@ -35,7 +35,7 @@ import { vsDefinitionsOf, vsUnitIdOf } from '../shared/vsDataBuild'
 import type { UnavailableSelection } from '../core/rosterSelections'
 import { combatAtHealth } from '../core/combatSurvivors'
 import { combatTarget } from '../core/combatProfiles'
-import { encodeSimulatorState } from '../contracts/simulatorState'
+import { combatRuleChoiceSchema, encodeSimulatorState } from '../contracts/simulatorState'
 import { joinKey } from '../core/text'
 import { fuzzyNameScore } from '../core/datasheetSearch'
 import type { ToolErrorType } from '../contracts/agentTools'
@@ -76,7 +76,7 @@ type Role = 'attacker' | 'defender'
 
 const name = z.string().trim().min(1).max(400)
 const ruleChoicesSchema = z
-  .record(z.string().max(400), z.int().min(0).max(20))
+  .record(z.string().max(400), combatRuleChoiceSchema)
   .refine((choices) => Object.keys(choices).length <= 60, 'Choose at most 60 rules.')
 const memberShape = {
   unit: name.describe('Unit id, slug, name, or referenceId from list_units.'),

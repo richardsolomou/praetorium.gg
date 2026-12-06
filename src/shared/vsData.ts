@@ -229,11 +229,13 @@ export const isUnresolved = (value: unknown): value is { unresolved: string } =>
   Boolean(value && typeof value === 'object' && 'unresolved' in value)
 const countedSchema = z.array(z.tuple([z.string(), z.number().int()]))
 
+// A named flying base comes first: a union takes its first match and drops unknown keys, so a flying base with VS
+// Data's own `diameter` would otherwise read as a plain round base.
 const plainBaseSchema = z.union([
   z.enum(['hull', 'unique']),
+  z.object({ flyingBase: z.enum(['large', 'small']), diameter: z.number().optional() }),
   z.object({ diameter: z.number(), approximate: z.literal(true).optional(), flying: z.literal(true).optional() }),
   z.object({ length: z.number(), width: z.number(), approximate: z.literal(true).optional(), flying: z.literal(true).optional() }),
-  z.object({ flyingBase: z.enum(['large', 'small']) }),
 ])
 const singleBaseSchema = z.union([plainBaseSchema, z.object({ alternatives: z.array(plainBaseSchema).min(1) })])
 /**

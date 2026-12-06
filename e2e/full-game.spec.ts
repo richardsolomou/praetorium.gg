@@ -55,6 +55,9 @@ test('two phones finish a five-round battle in step', async ({ browser }) => {
   // A finished battle opens as its replay for the players who sat at it.
   await expect(scoreboard(alice)).not.toContainText('Result')
   await expect(alice.getByRole('navigation', { name: 'Battle replay timeline' })).toBeVisible()
+  await expect(alice.getByRole('tab', { name: 'Battle events' })).toHaveAttribute('aria-selected', 'true')
+  await alice.getByRole('tab', { name: 'Turn times' }).click()
+  await expect(alice.getByRole('tabpanel', { name: 'Turn times' }).getByRole('rowheader', { name: 'Round 5' })).toBeVisible()
   await expect(alice.getByRole('button', { name: 'Battle options', includeHidden: true })).toHaveCount(0)
   // Asked how tracking went only by watching it end, never by opening it again.
   const ask = alice.getByRole('complementary', { name: 'How did tracking go?' })
