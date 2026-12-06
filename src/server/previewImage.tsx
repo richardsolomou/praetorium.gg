@@ -260,7 +260,24 @@ function Frame({ card }: { card: PreviewCard }) {
       }}
     >
       <img src={GRID} {...PREVIEW_SIZE} alt="" style={{ position: 'absolute', left: 0, top: 0 }} />
-      {/* The site card already shows the logo whole, and a battle's middle is its score. */}
+      {/* Each side's army stands behind its own edge in its player's colour, clear of the score in the middle. */}
+      {card.kind === 'battle'
+        ? ([0, 1] as const).map((index) => (
+            <FactionIcon
+              key={index}
+              mark={card.sides[index]?.armies[0]?.mark}
+              size={520}
+              style={{
+                position: 'absolute',
+                top: 55,
+                ...(index === 0 ? { left: -190 } : { right: -190 }),
+                opacity: 0.08,
+                backgroundColor: sideAccent(card.sides[index], index),
+              }}
+            />
+          ))
+        : null}
+      {/* The site card already shows the logo whole. */}
       {card.kind === 'battle' || card.kind === 'site' ? null : faction?.icon?.startsWith('data:image/svg+xml') ? (
         <FactionIcon mark={faction} size={640} style={{ ...watermark, opacity: 0.09 }} />
       ) : (
