@@ -46,6 +46,8 @@ export async function signUpThroughForm(page: Page, name: string) {
     .getByRole('button', { name: `Account menu for ${name}`, includeHidden: true })
     .first()
     .waitFor({ state: 'attached' })
+  // Signing up loads the home page in full, and its server-drawn account menu ignores a press until the app hydrates.
+  await page.locator('html[data-hydrated]').waitFor({ state: 'attached' })
   return account
 }
 
