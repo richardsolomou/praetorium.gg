@@ -31,6 +31,8 @@ test('global search closes when the page changes without a pick', async ({ page 
   await expect(page.getByRole('combobox')).toBeHidden()
   // The back button stands in for any link outside the dialog, such as an onboarding step's.
   await openSearch()
+  // A CSS locator, since the open dialog hides the page from role queries; Docs still showing means Factions is loading.
+  await expect(page.locator('h1').first()).toHaveText('Docs')
   await page.goBack()
   await expect(page).toHaveURL('/docs')
   await expect(page.getByRole('combobox')).toBeHidden()
