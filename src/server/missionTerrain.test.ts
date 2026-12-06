@@ -87,11 +87,13 @@ it.each([
   ['unverified layout', 'c1', 'c2', 2, null],
   ['incomplete shared central marker', 'c1', undefined, 1, null],
   ['off-board marker', 'c1', 'c2', 1, null],
+  ['different terrain board frame', 'c1', 'c2', 1, null],
 ] as const)('uses the verified objective setup for a layout with %s', (fixture, first, second, central, centralPositions) => {
   const file = path.join(directory, 'layouts', `${id}.json`)
   const detail = JSON.parse(fs.readFileSync(file, 'utf8'))
   const slot = detail.layout.chapterApprovedSlot
   detail.layout.chapterApprovedDeploymentKey = 1
+  if (fixture === 'different terrain board frame') detail.layout.board = { widthIn: 72, heightIn: 48 }
   const instances = [
     [0, -20, 0, 0, 0, 'hb'],
     [0, 20, 0, 0, 0, 'hr'],

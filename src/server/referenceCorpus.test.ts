@@ -438,7 +438,9 @@ it('serves the objective set of the selected layout and lists both sets on the s
   })
   expect(referenceDocumentMarkdown(corpus.byId.get('terrain:layout-a')!)).toContain('Central at (30, 22) inches.')
   const deploymentText = referenceDocumentMarkdown(corpus.byId.get('deployment:hammer-and-anvil')!)
-  expect(deploymentText).toContain('### Disruption / Take and Hold - Layout A\n- Central at (30, 22) inches.')
+  expect(deploymentText).toContain(
+    '### Disruption / Take and Hold - Layout A\nObjective coordinates are measured from the top-left corner of the board.\n- Central at (30, 22) inches.',
+  )
   expect(deploymentText).toContain('### Disruption / Disruption - Layout B\nLayout objective set unavailable.')
   expect(referenceRecord(corpus, rules, 'mission:chapter-approved-2026-2027:death-trap')).toMatchObject({
     document: { revisions: { battlemaster: 'one' }, attribution: expect.arrayContaining(['Terrain geometry provided by Battlemaster']) },

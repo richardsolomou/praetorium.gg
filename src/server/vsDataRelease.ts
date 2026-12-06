@@ -107,7 +107,7 @@ const objectiveSetupRecordSchema = z.object({
   formatVersion: z.literal(1),
   kind: z.literal('mission-objective-setup'),
   id: z.string(),
-  rulesVersion: z.object({ update: z.string() }),
+  rulesVersion: z.object({ edition: z.string(), update: z.string() }),
   source: vsDataSourceSchema,
   data: z.object({ layouts: z.record(z.string(), objectiveLayoutSetupSchema.optional().catch(undefined)) }),
 })
@@ -734,7 +734,10 @@ export function compactVsDataRelease(directory: string, file: string) {
           return [
             [
               entry.id,
-              parsed.success && parsed.data.id === entry.id && parsed.data.rulesVersion.update === manifest.rulesVersion.update
+              parsed.success &&
+              parsed.data.id === entry.id &&
+              parsed.data.rulesVersion.edition === manifest.rulesVersion.edition &&
+              parsed.data.rulesVersion.update === manifest.rulesVersion.update
                 ? parsed.data
                 : null,
             ] as const,

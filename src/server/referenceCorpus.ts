@@ -379,10 +379,13 @@ function secondaryDocuments(
 function objectiveLines(objectives: readonly MissionObjective[] | null | undefined): string[] {
   if (objectives === undefined) return []
   if (!objectives) return ['Layout objective set unavailable.']
-  return objectives.map(({ position, ...marker }) => {
-    const role = marker.type === 'central' ? 'Central' : `${marker.type === 'home' ? 'Home' : 'Expansion'} (${marker.player})`
-    return `- ${role} at (${position.x}, ${position.y}) inches.`
-  })
+  return [
+    'Objective coordinates are measured from the top-left corner of the board.',
+    ...objectives.map(({ position, ...marker }) => {
+      const role = marker.type === 'central' ? 'Central' : `${marker.type === 'home' ? 'Home' : 'Expansion'} (${marker.player})`
+      return `- ${role} at (${position.x}, ${position.y}) inches.`
+    }),
+  ]
 }
 
 function deploymentDocuments(

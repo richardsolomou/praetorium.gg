@@ -89,6 +89,8 @@ function missionObjectives(
   if ((codes.has('c1') || codes.has('c2')) && (codes.get('c1') !== 1 || codes.get('c2') !== 1)) return null
   const territory = deployment.attackerTerritory
   const { width, height } = source.geometry.board
+  // The Battlemaster lite marker coordinates use the 60 by 44 inch board frame.
+  if (width !== 60 || height !== 44) return null
   const markers = objectiveTerrainMarkers(source.geometry)
   const objectives: MissionObjective[] = []
   for (const { key: id, position, central } of markers) {
