@@ -244,6 +244,7 @@ export function ChoiceCard({
             muted={!equipped}
             annotation={<span className="font-rules text-2xs text-faint">Available with Staff of light or Voidscythe</span>}
             onSelect={orb}
+            pressed={hasOrb}
             control={<TakenMark optional taken={hasOrb} count={1} />}
             {...described}
           />
