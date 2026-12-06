@@ -944,7 +944,7 @@ for (const { catalogueId, entryId, unitId } of listing.values()) {
           .filter((option) => option.count === 0 && option.max > 0)
           .map((option) => catalogueOption(choice.key, option.id, option.name)),
       )
-    const shell = vsShellIn(loaded, entryId)
+    const shell = vsShellIn(loaded, catalogueId, entryId)
     const vsPickOf = (unit: VsRosterUnit): RosterPick => ({
       entryId,
       vs: { ...firstPick, models: unit.models ?? {}, options: unit.options ?? {} },

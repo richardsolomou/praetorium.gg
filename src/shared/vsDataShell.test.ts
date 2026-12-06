@@ -293,7 +293,7 @@ describe('a shell for an entry the options map leaves partly unmatched', () => {
   const decided = (on: LoadedCatalogue, vsRoster: VsRosterWithShell, entryId: string) => {
     const at = { ...on, vsRoster }
     completeSteps(vsShellDecisions(at))
-    return vsShellIn(at, entryId)
+    return vsShellIn(at, 'cat', entryId)
   }
   const shellOf = (entryId: string, key: string) => decided(loaded, partly(entryId, key), entryId)
   const smoke = 'dread-model/dread-wargear|smoke'
@@ -308,6 +308,80 @@ describe('a shell for an entry the options map leaves partly unmatched', () => {
     expect(shellOf('warband', 'chief/chief-upgrades|drones')).toBeUndefined())
 
   it('gives none where a matched choice picks a model', () => expect(shellOf('breachers', 'armsmen|armsman-power')).toBeUndefined())
+
+  it("reads a book's own shell of an entry another book shares, decided on that book's datasheet", () => {
+    // The second book fields the first's wardens as another faction's unit, as each Chaos book fields the Titans of Titan Legions.
+    const books = shelfOf(
+      {
+        selectionEntries: [{ id: 'wardens', name: 'Wardens', type: 'unit', selectionEntries: [model('warden', 3, 3)] }] as Parameters<
+          typeof shelfOf
+        >[0]['selectionEntries'],
+      },
+      { catalogueLinks: [{ targetId: 'cat', importRootEntries: true }] },
+    )
+    const record = (name: string, data: Record<string, unknown>) => ({ name, data: { formatVersion: 2, ...data } })
+    const wardensOf = (faction: string) => ({
+      unit: { [`${faction}.wardens`]: record('Wardens', { faction, keywords: [], sizes: [3] }) },
+      model: {
+        [`${faction}.wardens.warden`]: record('Warden', {
+          unit: `${faction}.wardens`,
+          min: 3,
+          max: 3,
+          wargear: { [`${faction}.spear`]: 1 },
+        }),
+      },
+      wargear: { [`${faction}.spear`]: record('Spear', {}), [`${faction}.axe`]: record('Axe', {}) },
+      'roster-option': {
+        [`${faction}.wardens.weapons`]: record('Option', {
+          unit: `${faction}.wardens`,
+          carrier: `${faction}.wardens.warden`,
+          choose: { min: 0, max: 1 },
+          per: 'carrier',
+          choices: [`${faction}.axe`],
+          replaces: { [`${faction}.spear`]: 1 },
+        }),
+      },
+    })
+    const [host, other] = [wardensOf('host'), wardensOf('other')]
+    const release = vsRosterData(
+      {
+        release: 'test',
+        rulesVersion: { edition: '11th', update: 'test' },
+        unavailable: [],
+        points: [],
+        definitions: {
+          faction: { host: record('Host', {}), other: record('Other', {}) },
+          unit: { ...host.unit, ...other.unit },
+          model: { ...host.model, ...other.model },
+          wargear: { ...host.wargear, ...other.wargear },
+          'roster-option': { ...host['roster-option'], ...other['roster-option'] },
+        },
+      },
+      {
+        books: { cat: 'host', 'cat-1': 'other' },
+        detachments: {},
+        units: { wardens: 'host.wardens', 'cat-1/wardens': 'other.wardens' },
+        enhancements: {},
+      },
+      null,
+      () => 'Wardens',
+    )
+    const axe = 'warden/warden-weapons|warden-axe'
+    const filed = vsShellOf({
+      'cat-1/wardens': {
+        unit: 'other.wardens',
+        unmatched: ['elsewhere|other'],
+        choices: { [axe]: { options: { 'other.wardens.weapons': { 'other.axe': 1 } } } },
+      },
+      wardens: { unit: 'host.wardens', unmatched: [], choices: { [axe]: { options: { 'host.wardens.weapons': { 'host.axe': 1 } } } } },
+    })
+    const at = { ...books, vsRoster: { ...release, ...filed } }
+    completeSteps(vsShellDecisions(at))
+    expect(['cat', 'cat-1'].map((book) => Object.keys(vsShellIn(at, book, 'wardens') ?? {}))).toEqual([
+      ['host.wardens.weapons'],
+      ['other.wardens.weapons'],
+    ])
+  })
 
   it("gives none where a matched choice's wargear brings an ability the tree's own selection lacks", () =>
     expect(shellOf('jetbike-riders', 'rider/rider-wargear|grav-talon')).toBeUndefined())
@@ -379,7 +453,8 @@ describe('a shell for an entry the options map leaves partly unmatched', () => {
       ['wardens', 'warden/warden-weapons|warden-axe'],
       ['jetbike-riders', 'rider/rider-wargear|grav-talon'],
     ]
-    const firstRead = ([entryId, key]: [string, string]) => Boolean(vsShellIn({ ...loaded, vsRoster: partly(entryId, key) }, entryId))
+    const firstRead = ([entryId, key]: [string, string]) =>
+      Boolean(vsShellIn({ ...loaded, vsRoster: partly(entryId, key) }, 'cat', entryId))
     const warmedUp = ([entryId, key]: [string, string]) => Boolean(decided(loaded, partly(entryId, key), entryId))
     expect(cases.map(firstRead)).toEqual(cases.map(warmedUp))
   })
