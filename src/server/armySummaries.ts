@@ -118,15 +118,17 @@ async function summarise(lists: readonly ArmyPricing[], { warm = false }: Summar
 /**
  * Each list's summary, by position. A public roster on the current rules version or a preview is priced, since a points
  * update or the preview itself changes it in place; one on an earlier version, and a finished battle's army on any, reads
- * the summary stored for the same fingerprint, so showing it never loads an earlier version, and is priced and stored only
- * when none is. Null only for a list a warm-up leaves unpriced.
+ * the summary stored for the same fingerprint, so showing it never loads an earlier version, and is priced when none is.
+ * A roster's is then stored; a battle's army's is left to the job, its only writer, so a slow read can never replace the
+ * row the job stored for a battle that changed since. Null only for a list a warm-up leaves unpriced.
  */
 export async function armySummariesFor(lists: readonly ArmyPricing[], reading: SummaryReading = {}): Promise<(ArmySummary | null)[]> {
   if (!lists.length) return []
   const { summaries, rows } = await summarise(lists, reading)
   // A read writing is a deliberate exception: the rows are derived on the server from stored lists, with nothing taken from
   // the request, rewriting one changes nothing, and the write checks in its own transaction that each list is still public.
-  for (const batch of chunks(rows, ARMY_SUMMARIES_MAX))
+  const rosters = rows.filter(({ battleId }) => battleId === null)
+  for (const batch of chunks(rosters, ARMY_SUMMARIES_MAX))
     void app()
       .repository.storeArmySummaries(batch)
       .catch((error: unknown) => reportServerFailure({ event: 'army_summaries_store_failed', error }, 'warn'))

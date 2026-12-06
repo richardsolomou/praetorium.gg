@@ -59,11 +59,12 @@ export type DiscoverRow = {
   playedAt?: number
   /** Whether the search box's words find it, read as its own feed reads them. */
   matches: (q: string) => boolean
-  /** A battle's army with no stored summary yet, so what it holds under `PRICED_FACETS` is unknown, not empty. */
-  unpriced?: boolean
 }
 
-/** The filters a battle's army is read under only from its stored summary. */
+/**
+ * The filters a battle's army is read under only from its stored summary. One with no points has none yet, since no
+ * summary is stored without them, so what it holds under these is unknown, not empty.
+ */
 const PRICED_FACETS: ReadonlySet<CountFacet> = new Set(['unit', 'points', 'legality'])
 
 type IndexedFaction = Parameters<typeof rulesVersionStatus>[0] & { id: string; detachments?: readonly { id: string }[] }
@@ -121,7 +122,7 @@ function fits(
   factions: ReadonlyMap<string, IndexedFaction>,
 ) {
   // An unpriced army fails these filters whichever way they are set, as one excluding a value could still hold it.
-  if (row.unpriced && PRICED_FACETS.has(facet) && facetActive(chosen)) return false
+  if (row.source === 'played' && row.points === null && PRICED_FACETS.has(facet) && facetActive(chosen)) return false
   return facet === 'detachment' ? takesDetachments(chosen, row, factions) : facetMatches(chosen, values[facet])
 }
 

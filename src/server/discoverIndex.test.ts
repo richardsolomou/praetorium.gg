@@ -63,11 +63,13 @@ it('counts an army the summaries job has not reached under what its battle says,
 it('counts an army the summaries job has not reached under nothing while a filter excludes a points band, legality or unit', async () => {
   mocks.stored.mockResolvedValue([undefined])
   const excluding = await Promise.all(
-    [{ legality: { in: [], out: ['over-limit'] } }, { points: { in: [], out: ['under-1000'] } }].map(
-      async (filter) => (await counts(filter))?.faction,
-    ),
+    [
+      { legality: { in: [], out: ['over-limit'] } },
+      { points: { in: [], out: ['under-1000'] } },
+      { unit: { in: [], out: ['immortals'] } },
+    ].map(async (filter) => (await counts(filter))?.faction),
   )
-  expect(excluding).toEqual([{}, {}])
+  expect(excluding).toEqual([{}, {}, {}])
 })
 
 it('serves no Played counts from an earlier read once its hold is over and the refresh fails', async () => {

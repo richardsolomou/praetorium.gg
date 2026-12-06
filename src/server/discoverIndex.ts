@@ -142,7 +142,6 @@ async function readPlayed(indexed: ReadonlyMap<string, Faction>, now: number) {
         playedAt: army.playedAt,
         matches: (q) => matchesPlayedArmy(army, { q }, now, faction?.displayName),
         seated,
-        unpriced: !summary,
       })
     }
   }
