@@ -151,7 +151,7 @@ const simulateCombatInputSchema = z.object({
   modifiers: combatAdjustmentsSchema
     .optional()
     .describe(
-      'Situational modifiers the simulator page offers, such as { "all": { "cover": true, "hitModifier": -1 } }, { "melee": { "charged": true } }, { "ranged": { "distance": 18 } }, or { "target": { "invulnerable": 4 } }. distance is the inches to the target: weapons that cannot reach it make no attacks and are marked outOfRange, and each weapon is within half range by its own Range. commandReroll spends one Command Re-roll per phase on the first failed hit, wound, or save roll, or the first single-die Attacks roll below its average; compare with a run without it to judge the CP.',
+      'Situational modifiers the simulator page offers, such as { "all": { "cover": true, "hitModifier": -1 } }, { "melee": { "charged": true } }, { "ranged": { "distance": 18 } }, or { "target": { "invulnerable": 4 } }. distance is the inches to the target: weapons that cannot reach it make no attacks and are marked outOfRange, and each weapon is within half range by its own Range. commandReroll spends the attacker\'s Command Re-roll each phase on the first failed hit or wound roll, or the first single-die Attacks roll below its average; { "target": { "commandReroll": true } } spends the defender\'s on the first failed save each phase, and the two stack; compare with a run without them to judge the CP.',
     ),
   weaponModes: z
     .record(z.string().max(400), z.string().max(200))

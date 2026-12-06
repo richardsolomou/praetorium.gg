@@ -20,12 +20,12 @@ Values you count up or down, like a hit modifier or a Feel No Pain roll, are ste
 
 - **Rolls**: hit and wound modifiers, and the rolls that score Critical Hits and Critical Wounds.
 - **Re-rolls**: re-roll 1s or every failed roll, to hit and to wound.
-- **Command Re-roll**: the stratagem, once in that phase, on a hit, wound, save or Attacks roll.
+- **Command Re-roll**: the attacker's stratagem, once in that phase, on a hit, wound or Attacks roll.
 - **Stats**: A, BS or WS, S, AP and D, from −6 to +6. The weapon cards show the changed values.
 - **Abilities**: Sustained Hits, Lethal Hits, Devastating Wounds and damage re-rolls.
 - **Situation**: **Cover (−1 BS)**, **Half range**, **Charged**, plus indirect fire and **Decline Lethal Hits** when a weapon has them. Conversion weapons score Critical Hits on 4+ unless they're within half range.
 - **Range**: on the Shooting tab, how many inches away the target is. Its steps are where one of the unit's weapons reaches its half range or its full range. Weapons that can't reach are left out and marked **Out of range**, and each weapon gets Rapid Fire, Melta and Conversion by its own half range. Setting a range replaces **Half range**, which treats every weapon as within half range.
-- **Defender**: T and Sv, an invulnerable save, Feel No Pain, save re-rolls, **−1 Damage** and **Half damage**.
+- **Defender**: T and Sv, an invulnerable save, Feel No Pain, save re-rolls, the defender's **Command Re-roll** on a save (in both phases), **−1 Damage** and **Half damage**.
 
 A dimmed chip, or a stepper with a dashed border, wouldn't change anything. Hover it to see why. **Reset** clears every modifier and weapon choice.
 
@@ -51,7 +51,7 @@ When a shooting type costs a weapon -1 to hit, its card shows the roll it needs 
 
 ## How some rules are applied
 
-**Command Re-roll** re-rolls the first failed hit, wound or save roll no other rule already re-rolled, taking weapons in order, or the first single-die Attacks roll below its average. Hit rolls for indirect fire can't be re-rolled. A damage roll, an Attacks roll of several dice, and saves when the defender's models or critical wounds need different saves aren't calculated, and that phase says so.
+**Command Re-roll** re-rolls the first failed hit, wound or save roll no other rule already re-rolled, taking weapons in order, or the first single-die Attacks roll below its average. Each player has their own, so the defender's on a save counts alongside the attacker's, and the comparison under the results removes both. Hit rolls for indirect fire can't be re-rolled. A damage roll, an Attacks roll of several dice, and saves when the defender's models or critical wounds need different saves aren't calculated, and that phase says so.
 
 Rules that re-roll one hit or wound roll, such as the Adeptus Custodes **Magna Imperator**, work the same way: the first failed roll of that kind each phase. An attached unit gets it once. A rule that re-rolls one damage roll, such as the Gladiator Lancer's **Aquilon Optics**, spends it on the first damage roll a free re-roll of any damage roll would take (see below). A rule limited to attacks against some targets, such as **MONSTER** or **VEHICLE** units, applies only when the defender has one of those keywords.
 
