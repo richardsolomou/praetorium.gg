@@ -41,6 +41,31 @@ test('a visitor starts a roster from a datasheet and is told when it cannot take
   await expect(page.locator('[data-unit]').filter({ hasText: 'Imotekh the Stormlord' })).toHaveCount(1)
 })
 
+test('a conditional core ability explains its grant first in the reference and roster', async ({ browser }) => {
+  const unit = 'Daemon Prince of Nurgle'
+  const context = await browser.newContext({ hasTouch: true, isMobile: true, viewport: { width: 375, height: 667 } })
+  const page = await context.newPage()
+  await page.goto('/factions/death-guard/rules/mfm-1-6/datasheets/daemon-prince-of-nurgle')
+
+  const tooltip = page.getByRole('tooltip')
+  const checkGrant = async () => {
+    await expect(tooltip).toContainText(/\b3\b.*Death Guard Infantry.*Attached unit/is, { useInnerText: true })
+    await expect(tooltip).toBeInViewport({ ratio: 0.99 })
+  }
+  await retryUntilVisible(tooltip, () => page.getByRole('button', { name: 'Lone Operative*', exact: true }).tap())
+  await checkGrant()
+  await page.getByRole('heading', { name: unit, exact: true }).tap()
+
+  await page.getByRole('button', { name: 'Add to roster', exact: true }).click()
+  const setup = page.getByRole('dialog', { name: 'Create roster' })
+  await setup.getByRole('button', { name: 'Select Champions of Contagion', exact: true }).click()
+  await setup.getByRole('button', { name: 'Create roster', exact: true }).click()
+  const row = page.locator(`[data-unit="${unit}"]`)
+  await row.getByRole('button', { name: unit, exact: true }).click()
+  await page.locator('aside[aria-label="Loadout"]').getByRole('button', { name: 'Lone Operative*', exact: true }).tap()
+  await checkGrant()
+})
+
 test('a visitor who started a list at the end of a datasheet is offered it again on the home page', async ({ page }) => {
   await page.goto(DATASHEET)
   await page.waitForLoadState('networkidle')

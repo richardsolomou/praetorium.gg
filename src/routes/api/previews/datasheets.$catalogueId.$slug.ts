@@ -4,6 +4,7 @@ import { app } from '../../../server/app'
 import { previewResponse } from '../../../server/previewImage'
 import { datasheetSlugSchema } from '../../../contracts/schemas'
 import { datasheetPageBySlug } from '../../../core/datasheetSlug'
+import { isFull } from '../../../server/referenceLookups'
 
 /** Points move only when a release installs another snapshot. */
 const REFERENCE_SECONDS = 3600
@@ -21,7 +22,7 @@ export const Route = createFileRoute('/api/previews/datasheets/$catalogueId/$slu
             faction &&
             canonical &&
             datasheetPageBySlug(
-              canonical.datasheets.filter((one) => one.catalogueId === faction.id),
+              canonical.datasheets.filter(isFull).filter((one) => one.catalogueId === faction.id),
               params.slug,
             )
           return sheet ? { card: datasheetPreview(sheet, faction.displayName).card, maxAge: REFERENCE_SECONDS } : null

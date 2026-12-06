@@ -288,6 +288,7 @@ export function AbilitySummary({
                     }
                     note={note}
                     condition={ability.condition}
+                    grantSource={ability.source}
                     highlightNote={false}
                   />
                   {reminders ? (

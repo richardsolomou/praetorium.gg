@@ -255,7 +255,7 @@ test(`roster actions group editing, tools and exports`, async ({ page }) => {
     'Start a battle',
     'Grade this roster',
     'Edit roster setup',
-    'Move to folder…',
+    'Move to folder',
     'Lock roster',
     /Share…\s*Public/,
     'Export',

@@ -43,6 +43,8 @@ it.each([
   ['/invite/private-invite', 'friends'],
   ['/users/private-user', 'players'],
   ['/leaderboard', 'players'],
+  ['/apps', 'apps'],
+  ['/status', 'status'],
   ['/sign-in', 'account'],
   ['/profile', 'account'],
   ['/reset-password', 'account'],
@@ -60,6 +62,54 @@ it.each([
 })
 
 const event = (properties: Record<string, unknown> = {}) => ({ uuid: 'event', event: '$pageview', properties })
+
+it.each([
+  ['/leaderboard', 'leaderboard'],
+  ['/users/synthetic-player', 'player-profile'],
+  ['/factions', 'faction-index'],
+  ['/factions/book/rules/current/datasheets/synthetic-unit', 'datasheet'],
+  ['/factions/book/reference/detachments/synthetic-detachment', 'detachment'],
+  ['/rules/book/synthetic-section', 'rules-section'],
+  ['/rules/book', 'rules-document'],
+  ['/missions/pack', 'mission-pack'],
+  ['/missions/pack/secondaries/synthetic-card', 'secondary-mission'],
+  ['/missions/pack/matchups/synthetic-a/synthetic-b', 'mission-matchup'],
+  ['/docs/synthetic-guide', 'guide'],
+  ['/force-dispositions/synthetic-disposition', 'force-disposition'],
+  ['/data-updates/synthetic-update', 'data-update'],
+])('identifies the read-only feature at %s with a bounded page kind', (pathname, pageKind) => {
+  vi.stubGlobal('window', { location: { pathname: '/' } })
+  expect(browserEventContext(event({ $pathname: pathname }))?.properties.page_kind).toBe(pageKind)
+})
+
+it('does not count the bare users path as a profile view', () => {
+  vi.stubGlobal('window', { location: { pathname: '/users' } })
+  expect(browserEventContext(event())?.properties).not.toHaveProperty('page_kind')
+})
+
+it('masks player input carried in search, comparison and simulator addresses', () => {
+  const search = 'https://praetorium.gg/rosters?q=synthetic%26private&folder=private-folder&view=discover'
+  const compare = 'https://praetorium.gg/rosters/synthetic-roster?compare=private-roster'
+  const simulator = 'https://praetorium.gg/simulator?s=synthetic-matchup&from=datasheet'
+  const pageview = {
+    ...event({ $current_url: simulator, $referrer: search }),
+    $set_once: { $initial_current_url: compare },
+  }
+  expect(maskPrivateUrls(pageview)).toEqual({
+    ...event({
+      $current_url: 'https://praetorium.gg/simulator?s=<MASKED>&from=datasheet',
+      $referrer: 'https://praetorium.gg/rosters?q=<MASKED>&folder=<MASKED>&view=discover',
+    }),
+    $set_once: { $initial_current_url: 'https://praetorium.gg/rosters/synthetic-roster?compare=<MASKED>' },
+  })
+})
+
+it('masks roster import contents and names in an address fragment', () => {
+  const importUrl = 'https://praetorium.gg/rosters/import#d=synthetic-roster&code=synthetic-exchange&listname=synthetic-name'
+  expect(maskPrivateUrls(event({ $current_url: importUrl }))?.properties.$current_url).toBe(
+    'https://praetorium.gg/rosters/import#d=<MASKED>&code=<MASKED>&listname=<MASKED>',
+  )
+})
 
 it('adds only bounded context to an existing browser event', () => {
   vi.stubGlobal('window', { location: { pathname: '/battles/private-token' } })

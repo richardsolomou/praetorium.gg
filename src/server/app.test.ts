@@ -27,6 +27,7 @@ const projections = (loaded: string[] = []) => ({
     loaded.push('construction catalogue')
     return null
   },
+  servingEditions: construction(0).steps,
 })
 
 /** Construction that counts its steps, each holding the thread for `ms`. */
@@ -116,12 +117,13 @@ it('serves other work while startup readiness waits for construction', async () 
   expect(answeredBeforeTimer).toBe(false)
 })
 
-it('leaves construction indexes to their first request in a browser-test stack', async () => {
+it('leaves construction indexes to their first request in a browser-test stack, but loads its default rules versions first', async () => {
   vi.stubEnv('LOCAL_TEST_MODE', 'true')
   const { progress, steps } = construction(10)
-  await warm({ ...projections(), construction: steps })
+  const editions = construction(1_000)
+  await warm({ ...projections(), construction: steps, servingEditions: editions.steps }, true)
   await turns(5)
-  expect(progress.steps).toBe(0)
+  expect({ construction: progress.steps, editions: editions.progress.steps }).toEqual({ construction: 0, editions: 1_000 })
 })
 
 it('serves other work between construction steps', async () => {
