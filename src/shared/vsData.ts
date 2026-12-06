@@ -121,6 +121,7 @@ export const vsDataMissionPackSchema = z.object({
   caps: z.object({ primary: capSchema, secondary: capSchema, fixedSecondaryPerCard: capSchema }),
   dispositions: z.array(memberSchema),
   deployments: z.array(memberSchema),
+  hasObjectiveSetups: z.literal(true).optional(),
   layouts: z.array(
     memberSchema.extend({ deployments: z.array(z.string()), objectiveSetup: vsDataObjectiveSetupSchema.optional().catch(undefined) }),
   ),

@@ -199,18 +199,6 @@ export const missionMatchupSchema = z.object({
       name: z.string(),
       referenceId: z.string(),
       url: z.string().nullable(),
-      objectiveSets: z
-        .array(
-          z.object({
-            terrainId: z.string(),
-            terrainReferenceId: z.string(),
-            matchupId: z.string(),
-            variant: z.number().nullable(),
-            objectives: objectiveMarkers,
-            objectiveSource: objectiveSource.optional(),
-          }),
-        )
-        .optional(),
     }),
   ),
   revisions: revisionsSchema,

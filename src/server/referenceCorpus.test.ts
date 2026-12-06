@@ -412,6 +412,8 @@ it('serves the objective set of the selected layout and lists both sets on the s
     id: 'layout-b',
     name: 'Disruption / Disruption - Layout B',
     matchupId: 'disruption-vs-disruption',
+    variant: 2,
+    geometry: null,
     objectives: null,
   }
   const rules = {
@@ -422,8 +424,8 @@ it('serves the objective set of the selected layout and lists both sets on the s
   const corpus = missionCorpus(rules)
   const result = missionMatchup(corpus, rules, { yourDisposition: 'Disruption', opponentDisposition: 'Take and Hold' })
   expect(missionMatchupSchema.parse('matchup' in result ? result.matchup : null)).toMatchObject({
-    terrain: [{ id: 'layout-a', objectives: [marker] }],
-    deployments: [{ id: 'hammer-and-anvil', objectiveSets: [{ terrainId: 'layout-a', objectives: [marker] }] }],
+    terrain: [{ id: 'layout-a', deploymentId: 'hammer-and-anvil', objectives: [marker] }],
+    deployments: [{ id: 'hammer-and-anvil' }],
   })
   expect(referenceRecord(corpus, rules, 'terrain:layout-a')).toMatchObject({ data: { objectives: [marker] } })
   expect(referenceRecord(corpus, rules, 'deployment:hammer-and-anvil')).toMatchObject({

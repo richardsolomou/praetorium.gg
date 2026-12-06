@@ -88,9 +88,11 @@ function missionObjectives(
   // Both footprints must be present to locate the shared central marker.
   if ((codes.has('c1') || codes.has('c2')) && (codes.get('c1') !== 1 || codes.get('c2') !== 1)) return null
   const territory = deployment.attackerTerritory
+  const { width, height } = source.geometry.board
   const markers = objectiveTerrainMarkers(source.geometry)
   const objectives: MissionObjective[] = []
   for (const { key: id, position, central } of markers) {
+    if (position.x < 0 || position.x > width || position.y < 0 || position.y > height) return null
     if (central) {
       objectives.push({ id, position, type: 'central' })
       continue
@@ -137,7 +139,7 @@ export function missionTerrain(packs: readonly VsDataMissionPack[], battlemaster
       })
     }
     const deploymentsById = byId(deployments)
-    const hasObjectiveSetups = pack.layouts.some((layout) => layout.objectiveSetup)
+    const hasObjectiveSetups = pack.hasObjectiveSetups || pack.layouts.some((layout) => layout.objectiveSetup)
     for (const layout of pack.layouts) {
       const match = /^(.+) \/ (.+) - Layout ([ABC])$/.exec(layout.name)
       if (!match) continue

@@ -400,16 +400,12 @@ function matchupSetup(corpus: ReferenceCorpus, rules: LoadedRules, you: string, 
   const deploymentIds = new Set(terrain.flatMap((layout) => (layout.deploymentId ? [layout.deploymentId] : [])))
   return {
     terrain,
-    deployments: [...deploymentIds].map((deploymentId) => {
-      const objectiveSets = deploymentObjectiveSets(layouts, deploymentId)
-      return {
-        id: deploymentId,
-        name: deployments.get(deploymentId)?.name ?? deploymentId,
-        referenceId: `deployment:${deploymentId}`,
-        url: corpus.byId.get(`deployment:${deploymentId}`)?.url ?? null,
-        ...(objectiveSets.length ? { objectiveSets } : {}),
-      }
-    }),
+    deployments: [...deploymentIds].map((deploymentId) => ({
+      id: deploymentId,
+      name: deployments.get(deploymentId)?.name ?? deploymentId,
+      referenceId: `deployment:${deploymentId}`,
+      url: corpus.byId.get(`deployment:${deploymentId}`)?.url ?? null,
+    })),
   }
 }
 

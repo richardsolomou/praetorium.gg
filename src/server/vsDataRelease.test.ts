@@ -1023,6 +1023,7 @@ it('joins the separate objective setup to its pack and layout when compacting a 
   compactVsDataRelease(directory, file)
   const compact = JSON.parse(fs.readFileSync(file, 'utf8'))
   fs.rmSync(file)
+  expect(compact.missionPacks[0].hasObjectiveSetups).toBe(true)
   expect(compact.missionPacks[0].layouts.map((layout: { objectiveSetup?: unknown }) => layout.objectiveSetup)).toEqual([
     { home: first.home, expansion: first.expansion, central: 2, source: { title: 'An app build', page: '4' } },
     undefined,

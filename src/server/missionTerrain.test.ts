@@ -86,7 +86,8 @@ it.each([
   ],
   ['unverified layout', 'c1', 'c2', 2, null],
   ['incomplete shared central marker', 'c1', undefined, 1, null],
-] as const)('uses the verified objective setup for a layout with %s', (_, first, second, central, centralPositions) => {
+  ['off-board marker', 'c1', 'c2', 1, null],
+] as const)('uses the verified objective setup for a layout with %s', (fixture, first, second, central, centralPositions) => {
   const file = path.join(directory, 'layouts', `${id}.json`)
   const detail = JSON.parse(fs.readFileSync(file, 'utf8'))
   const slot = detail.layout.chapterApprovedSlot
@@ -95,7 +96,7 @@ it.each([
     [0, -20, 0, 0, 0, 'hb'],
     [0, 20, 0, 0, 0, 'hr'],
     [0, -8, 10, 0, 0, 'n'],
-    [0, 8, -10, 0, 0, 'n'],
+    [0, fixture === 'off-board marker' ? 31 : 8, -10, 0, 0, 'n'],
     [0, -3, 0, 0, 0, first],
     [0, 3, 0, 0, 0, second],
   ] as const

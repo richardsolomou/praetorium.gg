@@ -109,7 +109,7 @@ const objectiveSetupRecordSchema = z.object({
   id: z.string(),
   rulesVersion: z.object({ update: z.string() }),
   source: vsDataSourceSchema,
-  data: z.object({ layouts: z.record(z.string(), z.unknown()) }),
+  data: z.object({ layouts: z.record(z.string(), objectiveLayoutSetupSchema.optional().catch(undefined)) }),
 })
 const terrainRecordSchema = z.object({ rulesVersion: z.object({ update: z.string() }), data: vsDataTerrainSchema })
 
@@ -728,10 +728,21 @@ export function compactVsDataRelease(directory: string, file: string) {
       .filter((category) => category.name === MISSION_OBJECTIVES)
       .flatMap((category) => category.records)
       .flatMap((entry) => {
-        const parsed = objectiveSetupRecordSchema.safeParse(read(entry.path))
-        return parsed.success && parsed.data.rulesVersion.update === manifest.rulesVersion.update
-          ? [[parsed.data.id, parsed.data] as const]
-          : []
+        if (entry.kind !== 'mission-objective-setup') return []
+        try {
+          const parsed = objectiveSetupRecordSchema.safeParse(read(entry.path))
+          return [
+            [
+              entry.id,
+              parsed.success && parsed.data.id === entry.id && parsed.data.rulesVersion.update === manifest.rulesVersion.update
+                ? parsed.data
+                : null,
+            ] as const,
+          ]
+        } catch (error) {
+          if (!(error instanceof SyntaxError)) throw error
+          return [[entry.id, null] as const]
+        }
       }),
   )
   const missionPacks = manifest.categories
@@ -741,14 +752,15 @@ export function compactVsDataRelease(directory: string, file: string) {
     .filter((record) => record.rulesVersion.update === manifest.rulesVersion.update)
     .map(({ data: pack }) => {
       const setup = setups.get(pack.id)
-      if (!setup) return pack
+      if (setup === undefined) return pack
+      if (setup === null) return { ...pack, hasObjectiveSetups: true as const }
       const layouts = pack.layouts.map((layout) => {
-        const entry = objectiveLayoutSetupSchema.safeParse(setup.data.layouts[layout.id])
-        if (!entry.success) return layout
-        const { page, ...roles } = entry.data
+        const entry = setup.data.layouts[layout.id]
+        if (!entry) return layout
+        const { page, ...roles } = entry
         return { ...layout, objectiveSetup: { ...roles, source: { ...setup.source, page } } }
       })
-      return { ...pack, layouts }
+      return { ...pack, hasObjectiveSetups: true as const, layouts }
     })
   const names = namesOf(
     manifest,
