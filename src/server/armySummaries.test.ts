@@ -284,6 +284,30 @@ describe('the job storing finished battles’ armies', () => {
     })
   })
 
+  it('stores the other armies when one cannot be priced, and moves on past its battle', async () => {
+    pages()
+    reads.repository.armySummaries.mockResolvedValue([])
+    const run = armySummariesJob()
+    await run()
+    const broken = { ...digested(CURRENT), battle: 'broken', limit: 1_500 }
+    const price = prices.cachedRosterAssessmentsFor.getMockImplementation()!
+    prices.cachedRosterAssessmentsFor.mockImplementation(async (lists: { limit: number }[], ...rest: unknown[]) => {
+      if (lists.some(({ limit }) => limit === broken.limit)) throw new Error('rules file unreadable')
+      return price(lists, ...rest)
+    })
+    reads.repository.battleChanges.mockResolvedValueOnce({ cursor: 2, battleIds: ['battle', 'broken'] })
+    reads.service.battleFeedService.playedArmiesIn.mockResolvedValue([
+      { army: digested(CURRENT), fielded: fielded(digested(CURRENT)) },
+      { army: broken, fielded: fielded(broken) },
+    ])
+    await run()
+    await run()
+    expect({
+      stored: reads.repository.storeArmySummaries.mock.calls.flatMap(([rows]) => rows as unknown[]),
+      after: reads.repository.battleChanges.mock.lastCall,
+    }).toEqual({ stored: [{ ...playedRow(CURRENT), ...priced }], after: [2] })
+  })
+
   it('walks every army again once an hour has passed, though nothing it keys on moved', async () => {
     pages()
     reads.repository.armySummaries.mockResolvedValue([])
