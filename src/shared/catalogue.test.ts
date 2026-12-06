@@ -1,14 +1,18 @@
 import { describe, expect, it } from 'vitest'
 import {
+  contextualAbilityNamesIn,
+  datasheetIn,
+  datasheetSearchFieldsIn,
   fieldedWoundsOf,
   type GrantedCharacteristics,
   keywordsIn,
   modelLinesOf,
+  offeredPicksIn,
   toughnessOf,
   withGrantedCharacteristics,
 } from './catalogue'
 import { datasheetFixture } from '../core/datasheet.fixtures'
-import { bookOf, shelfOf } from '../server/catalogue.fixtures'
+import { ability, bookOf, bookWithFacts, shelfOf } from '../server/catalogue.fixtures'
 import { MODEL_LINES_MAX } from '../core/commands'
 
 const unitProfile = (name: string, wounds: string) => ({ id: name, name, type: 'Unit', values: [{ name: 'W', value: wounds }] })
@@ -267,5 +271,223 @@ describe('the characteristics wargear changes on a model', () => {
   it('leaves a characteristic that prints no number as printed', () => {
     const values = [{ name: 'M', value: '-' }]
     expect(withGrantedCharacteristics(values, [grant({ changes: [{ kind: 'movement', add: 2 }] })], 'Bastion', '')).toEqual(values)
+  })
+})
+
+const requiredOnce = (id: string) => ({
+  constraints: [{ id: `${id}-min`, type: 'min' as const, value: 1, field: 'selections', scope: 'parent' }],
+})
+
+describe('the ability names pricing reads off a unit in its list', () => {
+  it('are its visible ability profiles: its own, its info groups’, and those it links from the library under the link’s name', () => {
+    const book = bookOf({
+      sharedProfiles: [
+        ability('library-ability', 'Library name'),
+        ability('plain-ability', 'Plain'),
+        ability('hidden-target', 'Hidden link'),
+      ],
+      sharedInfoGroups: [
+        { id: 'library-group', profiles: [ability('library-grouped', 'Grouped in library')] },
+        { id: 'hidden-library-group', hidden: true, profiles: [ability('hidden-library-grouped', 'Hidden in library')] },
+      ],
+      selectionEntries: [
+        {
+          id: 'unit',
+          name: 'Unit',
+          type: 'unit',
+          profiles: [
+            { id: 'unit-profile', name: 'Trooper', typeName: 'Unit' },
+            ability('own', 'Own'),
+            { ...ability('hidden-own', 'Hidden own'), hidden: true },
+          ],
+          infoGroups: [
+            { id: 'group', profiles: [ability('grouped', 'Grouped')] },
+            { id: 'hidden-group', hidden: true, profiles: [ability('hidden-grouped', 'Hidden group')] },
+          ],
+          infoLinks: [
+            { id: 'renamed-link', targetId: 'library-ability', name: 'Renamed', type: 'profile' },
+            { id: 'plain-link', targetId: 'plain-ability', type: 'profile' },
+            { id: 'hidden-link', targetId: 'hidden-target', name: 'Hidden link', type: 'profile', hidden: true },
+            { id: 'group-link', targetId: 'library-group', type: 'infoGroup' },
+            { id: 'hidden-group-link', targetId: 'hidden-library-group', type: 'infoGroup' },
+            { id: 'dangling-link', targetId: 'missing', type: 'profile' },
+          ],
+        },
+      ],
+    })
+    // With no place in the list, the unit is read at its default selection.
+    expect(contextualAbilityNamesIn(book, 'cat', 'unit', { selections: [] }).toSorted()).toEqual([
+      'Grouped',
+      'Grouped in library',
+      'Own',
+      'Plain',
+      'Renamed',
+    ])
+  })
+
+  // Pricing reads the abilities a unit gains apart from its own datasheet's, as VS Data's core abilities stand for those.
+  it('leave out the unit’s own rules without them, keeping its wargear’s and a rule only this list links', () => {
+    const book = bookOf({
+      sharedRules: ['Scouts', 'Infiltrators'].map((name) => ({ id: name.toLowerCase(), name, description: `${name} rule.` })),
+      selectionEntries: [
+        {
+          id: 'unit',
+          name: 'Unit',
+          type: 'unit',
+          profiles: [ability('own', 'Own')],
+          infoLinks: [
+            { id: 'scouts-link', targetId: 'scouts', name: 'Scouts', type: 'rule' },
+            {
+              id: 'infiltrators-link',
+              targetId: 'infiltrators',
+              name: 'Infiltrators',
+              type: 'rule',
+              hidden: true,
+              modifiers: [
+                {
+                  type: 'set',
+                  field: 'hidden',
+                  value: false,
+                  conditions: [{ type: 'atLeast', value: 1, field: 'selections', scope: 'roster', childId: 'condition' }],
+                },
+              ],
+            },
+          ],
+          selectionEntries: [{ id: 'gear', name: 'Gear', type: 'upgrade', profiles: [ability('gear-ability', 'Gear ability')] }],
+        },
+        { id: 'condition', name: 'Condition', type: 'upgrade' },
+      ],
+    })
+    const context = { selections: [{ id: 'unit', selections: [{ id: 'gear' }] }, { id: 'condition' }], unitSelectionIndex: 0 }
+    expect(contextualAbilityNamesIn(book, 'cat', 'unit', context).toSorted()).toEqual(['Gear ability', 'Infiltrators', 'Own', 'Scouts'])
+    expect(contextualAbilityNamesIn(book, 'cat', 'unit', context, { ownRules: false }).toSorted()).toEqual(['Gear ability', 'Infiltrators'])
+  })
+})
+
+describe('the picks a unit offers its army as the battle begins', () => {
+  const insertion = 'Pick one GRAVIS or PHOBOS unit: it has Deep Strike.'
+  const homer = 'Pick one TERMINATOR unit: it has Deep Strike.'
+  const deepStrikeFor = (...recipientKeywords: string[]) => ({
+    grants: { abilities: [{ ability: 'Deep Strike', to: 'unit', picked: { count: 1 }, conditional: true, recipientKeywords }] },
+  })
+  const book = bookWithFacts(
+    {
+      selectionEntries: [
+        {
+          id: 'captain',
+          name: 'Captain',
+          type: 'unit',
+          profiles: [{ ...ability('insertion', 'Thunderhawk Insertion'), characteristics: [{ name: 'Description', $text: insertion }] }],
+          selectionEntries: [
+            {
+              id: 'beacon',
+              name: 'Beacon',
+              type: 'upgrade',
+              ...requiredOnce('beacon'),
+              profiles: [{ ...ability('homer', 'Teleport Homer'), characteristics: [{ name: 'Description', $text: homer }] }],
+            },
+          ],
+        },
+      ],
+    },
+    { [insertion]: deepStrikeFor('GRAVIS', 'PHOBOS'), [homer]: deepStrikeFor('TERMINATOR') },
+  )
+  const fromInsertion = { rule: 'Thunderhawk Insertion', grant: { ability: 'Deep Strike', recipients: ['GRAVIS', 'PHOBOS'], count: 1 } }
+  const fromHomer = { rule: 'Teleport Homer', grant: { ability: 'Deep Strike', recipients: ['TERMINATOR'], count: 1 } }
+
+  it('are those its abilities and its default wargear offer, each under the ability offering it', () => {
+    expect(offeredPicksIn(book, 'cat', 'captain', { selections: [] })).toEqual([fromInsertion, fromHomer])
+  })
+
+  it('are those of the wargear the list takes, at the unit’s place in it', () => {
+    const taking = (selections: { id: string }[]) => [{ id: 'captain', selections }]
+    expect(offeredPicksIn(book, 'cat', 'captain', { selections: taking([]), unitSelectionIndex: 0 })).toEqual([fromInsertion])
+    expect(offeredPicksIn(book, 'cat', 'captain', { selections: taking([{ id: 'beacon' }]), unitSelectionIndex: 0 })).toEqual([
+      fromInsertion,
+      fromHomer,
+    ])
+  })
+})
+
+describe('what a datasheet is found by', () => {
+  const book = bookOf({
+    sharedRules: [{ id: 'scouts', name: 'Scouts', description: 'Scouts rule.' }],
+    selectionEntries: [
+      {
+        id: 'unit',
+        name: 'Unit',
+        type: 'unit',
+        profiles: [
+          ability('own', 'Own'),
+          {
+            id: 'rifle',
+            name: 'Rifle',
+            typeName: 'Ranged Weapons',
+            characteristics: [
+              { name: 'Range', $text: '24"' },
+              { name: 'Keywords', $text: 'Assault' },
+            ],
+          },
+        ],
+        infoLinks: [{ id: 'scouts-link', targetId: 'scouts', name: 'Scouts', type: 'rule' }],
+        infoGroups: [{ id: 'notes', profiles: [ability('prose', 'Prose')] }],
+        selectionEntries: [{ id: 'gear', name: 'Gear', type: 'upgrade', profiles: [ability('gear-ability', 'Gear ability')] }],
+      },
+    ],
+  })
+
+  it('names only the keywords its weapons print', () => {
+    expect(datasheetSearchFieldsIn(book, 'cat', 'unit')?.weaponKeywords).toEqual(['Assault'])
+  })
+
+  it('says what its datasheet and wargear abilities do only when asked for their effects', () => {
+    expect(datasheetSearchFieldsIn(book, 'cat', 'unit')).not.toHaveProperty('abilityDescriptions')
+    expect(
+      datasheetSearchFieldsIn(book, 'cat', 'unit', true)?.abilityDescriptions?.toSorted((one, other) => one.name.localeCompare(other.name)),
+    ).toEqual([
+      { name: 'Gear ability', description: 'Gear ability text' },
+      { name: 'Own', description: 'Own text' },
+    ])
+  })
+})
+
+describe('the weapon keyword rules a datasheet explains', () => {
+  const rule = (name: string, more = {}) => ({ id: name.toLowerCase().replaceAll(' ', '-'), name, description: `${name} rule.`, ...more })
+  const book = bookOf({
+    sharedRules: [rule('Deep Strike'), rule('Stealth'), rule('Secret', { hidden: true }), rule('Torrent')],
+    selectionEntries: [
+      {
+        id: 'unit',
+        name: 'Unit',
+        type: 'unit',
+        infoLinks: [
+          { id: 'deep-strike-link', targetId: 'deep-strike', name: 'Deep Strike', type: 'rule' },
+          { id: 'stealth-link', targetId: 'stealth', name: 'Stealth', type: 'rule', hidden: true },
+          { id: 'secret-link', targetId: 'secret', name: 'Secret', type: 'rule' },
+        ],
+        selectionEntries: [
+          {
+            id: 'flamer',
+            name: 'Flamer',
+            type: 'upgrade',
+            infoLinks: [{ id: 'torrent-link', targetId: 'torrent', name: 'Torrent', type: 'rule' }],
+          },
+        ],
+      },
+    ],
+  })
+  const named = (rules: readonly { name: string }[] | undefined) => rules?.map((entry) => entry.name).toSorted()
+
+  it('are the described rules it and its wargear link, though a wargear’s rule is no ability of the unit', () => {
+    const sheet = datasheetIn(book, 'cat', 'unit')
+    expect(sheet?.keywordRules).toContainEqual({ name: 'Torrent', description: 'Torrent rule.' })
+    expect(named(sheet?.keywordRules)).toEqual(['Deep Strike', 'Torrent'])
+    expect(named(sheet?.abilities)).toEqual(['Deep Strike'])
+  })
+
+  it('leave out a rule of wargear the list has not taken', () => {
+    expect(named(datasheetIn(book, 'cat', 'unit', { selections: [{ id: 'unit' }], unitSelectionIndex: 0 })?.keywordRules)).toEqual([
+      'Deep Strike',
+    ])
   })
 })
