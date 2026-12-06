@@ -303,6 +303,10 @@ describe('vsFirstPick', () => {
     expect(rearguard.options?.['host.oathsworn.blade']).toEqual({ 'host.sword': 2 })
   })
 
+  it('takes no allegiance its datasheet does not offer', () => {
+    expect(vsFirstPick(definitions, 'host.squad', {}, 'host.vanguard.green').allegiance).toBeUndefined()
+  })
+
   it('takes the wargear the allegiance a datasheet stands for requires', () => {
     expect(vsFirstPick(definitions, 'host.squad', {}, 'host.vanguard.red').options?.['host.squad.trooper-rifle']).toEqual({
       'host.cannon': 1,
