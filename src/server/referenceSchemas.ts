@@ -171,7 +171,9 @@ const objectiveMarkers = z
     ]),
   )
   .nullable()
-  .describe('Scoring markers in board inches from the top left. Null means the objective setup could not be verified.')
+  .describe(
+    'Scoring markers in board inches from the top left. The player role identifies the marker on the map. All markers start uncontrolled. Null means the objective setup could not be verified.',
+  )
 const objectiveSource = z.object({ title: z.string(), url: z.string().optional(), page: z.string().optional() })
 
 export const missionMatchupSchema = z.object({

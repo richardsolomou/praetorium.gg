@@ -1,4 +1,4 @@
-import type { TerrainGeometry } from '../contracts/terrain'
+import type { Point, TerrainGeometry } from '../contracts/terrain'
 
 export type BattlefieldObjective = { key: string; position: Point; central?: boolean }
 

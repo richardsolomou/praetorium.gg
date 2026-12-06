@@ -2,7 +2,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { routeSlug } from '../core/slug'
 import { compareText, joinKey } from '../core/text'
-import { byId } from '../core/collections'
+import { byId, countBy } from '../core/collections'
 import type { Deployment, MissionObjective, ObjectivePlayer, Point, TerrainLayout } from '../contracts/terrain'
 import type { VsDataMissionPack } from '../shared/vsData'
 import { objectiveTerrainMarkers, pointInPolygon } from '../shared/terrainObjectives'
@@ -78,6 +78,9 @@ function missionObjectives(
   deployment: Deployment | undefined,
 ): MissionObjective[] | null {
   if (!setup || !source?.objectiveCodes.size || !deployment?.attackerTerritory) return null
+  const codes = countBy(source.objectiveCodes.values(), (code) => code)
+  // Both footprints must be present to locate the shared central marker.
+  if ((codes.has('c1') || codes.has('c2')) && (codes.get('c1') !== 1 || codes.get('c2') !== 1)) return null
   const territory = deployment.attackerTerritory
   const markers = objectiveTerrainMarkers(source.geometry)
   const objectives: MissionObjective[] = []
@@ -88,7 +91,7 @@ function missionObjectives(
     }
     const code = source.objectiveCodes.get(id)
     if (code === 'n') {
-      // The neutral expansion belongs to the player whose published territory contains it.
+      // The player's territory identifies their expansion marker. Control is decided during play.
       objectives.push({ id, position, type: 'expansion', player: pointInPolygon(position, territory) ? 'attacker' : 'defender' })
       continue
     }

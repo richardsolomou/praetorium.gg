@@ -383,7 +383,29 @@ it('serves the objective set of the selected layout and lists both sets on the s
   const [layout] = missionRules.terrainLayouts
   const mission = missionRules.missions.get('chapter-approved-2026-2027|disruption|take-and-hold')!
   const marker = { id: 'group-center', type: 'central', position: { x: 30, y: 22 } } as const
-  const first = { ...layout!, objectives: [marker] }
+  const first = {
+    ...layout!,
+    objectives: [marker],
+    geometry: {
+      board: { width: 60, height: 44 },
+      areas: [
+        {
+          id: 'center-ruin',
+          name: 'Center ruin',
+          points: [
+            { x: 27, y: 19 },
+            { x: 33, y: 19 },
+            { x: 30, y: 25 },
+          ],
+          markers: [],
+          objective: { position: marker.position, group: 'center', central: true },
+          group: null,
+          measurements: [],
+          parts: [],
+        },
+      ],
+    },
+  }
   const second = { ...layout!, id: 'layout-b', matchupId: 'disruption-vs-disruption', objectives: null }
   const rules = {
     ...missionRules,

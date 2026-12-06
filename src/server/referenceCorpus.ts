@@ -383,7 +383,10 @@ function deploymentDocuments(
   revisions: CanonicalCatalogue['revisions'],
 ): ReferenceDocument[] {
   return rules.deployments.map((deployment) => {
-    const layout = rules.terrainLayouts.find((candidate) => candidate.deploymentId === deployment.id)
+    const layouts = rules.terrainLayouts.filter((candidate) => candidate.deploymentId === deployment.id)
+    const [layout] = layouts
+    const hasObjectiveSets = layouts.some((candidate) => candidate.objectives !== undefined)
+    const hasVerifiedSet = layouts.some((candidate) => candidate.objectives)
     const pageUrl = layout ? terrainUrl(references, layout.matchupId, layout.id).split('#')[0]! : '/missions'
     const url = `${pageUrl}#deployment-${deployment.id}`
     return {
@@ -403,9 +406,9 @@ function deploymentDocuments(
           [
             deployment.description,
             ...deployment.zones.map((zone) => `${zone.name} (${zone.player}): ${zone.points.length} boundary points.`),
-            layout?.objectives === undefined
-              ? `${deployment.objectives.length} objective markers.`
-              : 'Objective types and counts are listed by layout in the structured record.',
+            hasVerifiedSet ? 'Objective types and counts are listed by layout in the structured record.' : null,
+            hasObjectiveSets && !hasVerifiedSet ? 'Layout objective sets are unavailable.' : null,
+            hasObjectiveSets ? null : `${deployment.objectives.length} objective markers.`,
           ],
           deployment.id,
         ),

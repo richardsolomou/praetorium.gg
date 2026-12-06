@@ -85,6 +85,7 @@ it.each([
     ],
   ],
   ['unverified layout', 'c1', 'c2', 2, null],
+  ['incomplete shared central marker', 'c1', undefined, 1, null],
 ] as const)('uses the verified objective setup for a layout with %s', (_, first, second, central, centralPositions) => {
   const file = path.join(directory, 'layouts', `${id}.json`)
   const detail = JSON.parse(fs.readFileSync(file, 'utf8'))
@@ -124,7 +125,17 @@ it.each([
     JSON.stringify({
       format: 'battlemaster.tts.chapter-approved-layout-lite',
       layout: { id, chapterApprovedSlot: slot, chapterApprovedDeploymentKey: 1 },
-      litePayload: { v: 1, k: 'bml', id, b: 'sf60x44', a: 'c', s: ['purge-the-foe', 'reconnaissance', 1, 1], i: instances },
+      litePayload: {
+        v: 1,
+        k: 'bml',
+        id,
+        b: 'sf60x44',
+        a: 'c',
+        s: ['purge-the-foe', 'reconnaissance', 1, 1],
+        i: instances.map(([piece, x, y, rotation, sides, code]) =>
+          code === undefined ? [piece, x, y, rotation, sides] : [piece, x, y, rotation, sides, code],
+        ),
+      },
     }),
   )
   const source = { title: 'Test Layout', page: '1' }
