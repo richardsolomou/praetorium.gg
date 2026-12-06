@@ -739,6 +739,20 @@ it('holds back an effect block Praetorium cannot read as unresolved', () => {
   })
 })
 
+// A rule may act in a fight through a field Praetorium does not know, so compaction keeps a marker of it beside the
+// blocks it reads, and the simulator never takes such a rule as acting only outside a fight.
+it('keeps a field it cannot read as a marker beside the blocks it reads', () => {
+  fs.rmSync(directory, { recursive: true })
+  const fields = { roster: { movement: ['advance-and-charge'] }, givenWeapon: { name: 'Spectral blade' }, detail: 'Words.' }
+  writeFiles(directory, vsDataReleaseFiles([{ ...record, data: { facts: { format: 'vs-data-facts', version: '1', fields } } }]))
+  const file = `${directory}.json`
+  compactVsDataRelease(directory, file)
+  expect(JSON.parse(fs.readFileSync(vsDataEffectsPath(file), 'utf8')).effects['ability:necrons.test.phase-shift']).toEqual({
+    roster: { movement: ['advance-and-charge'] },
+    unread: ['givenWeapon'],
+  })
+})
+
 describe('an attachment block that gives a role', () => {
   // Attachment legality places a role only on a list of units alone, so any other role must stop the release.
   const compacted = (attachment: Record<string, unknown>) => {

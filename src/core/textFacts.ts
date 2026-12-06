@@ -140,6 +140,13 @@ export type TextFacts = {
   recovery?: RecoveryReading
   /** Null where the words take no part in combat. */
   combat?: CombatFacts | null
+  /**
+   * Set where VS Data itself states the rule takes no part in combat (its `combat: null`), which a missing combat block,
+   * also read as `combat: null` above, does not: only this lets the simulator leave the rule out as acting outside a fight.
+   */
+  noCombat?: true
+  /** Set where VS Data states an effect Praetorium cannot read, an unresolved block or a field it does not know. */
+  unreadEffects?: true
 }
 
 export type WeaponAbilityGrant = { keyword: string; recipients: string; exclusions?: string; profileTypes: string[] }
@@ -168,8 +175,19 @@ export type WrittenAbilityGrant =
       recipients?: string[]
       /** A keyword the rule grants, as Markerlight, rather than an ability; VS Data's effect blocks tell the two apart. */
       keyword?: true
+      /** The granted ability's VS Data record ID, where VS Data links the grant to one record. */
+      record?: string
     }
-  | { name: string; recipient: 'models'; models: string; condition?: string; conditional?: true; option?: string; recipients?: string[] }
+  | {
+      name: string
+      recipient: 'models'
+      models: string
+      condition?: string
+      conditional?: true
+      option?: string
+      recipients?: string[]
+      record?: string
+    }
 export type AbilityGrantStatement = { matched: boolean; grants: WrittenAbilityGrant[] }
 
 /** Whether a grant reaches its holder's own unit always, with no leader, attachment, target, condition or option to it. */

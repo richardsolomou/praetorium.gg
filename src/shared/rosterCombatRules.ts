@@ -1,3 +1,5 @@
+import { vsDataRecordOfBsdata } from './vsData'
+import { vsArmyRules, vsDetachmentRecord, vsDetachmentStratagems } from './detachmentRecords'
 import { foughtList, type FoughtList } from './rosterDetachments'
 import { attachmentErrors } from '../core/attach'
 import { uniqueBy } from '../core/collections'
@@ -6,10 +8,12 @@ import { hasTextTokens } from '../core/sourceText'
 import { readText, type TextFacts, type TextFactsByKey } from '../core/textFacts'
 import { recoveryIn, type CombatRecovery } from '../core/combatRecovery'
 import { heldRecordCombat } from './vsDataEffects'
-import { vsHeldRuleFactsOf, vsRecordFactsOf, vsRuleCombatOf } from './vsDataLegality'
+import { vsHeldRuleFactsOf, vsRecordFactsOf } from './vsDataLegality'
+import { actsOutsideCombat, recordedPhases, UNREAD_COMBAT, withUnreadPlacements } from './vsDataEffects'
+import { COMBAT_PHASES } from '../core/combat'
 import { titleCaseAbility } from './catalogueAbilityGrants'
 import { abilityGrantsIn, allowancesIn, combatFactsIn, offeredOptionsOf } from './textFacts'
-import { recordedCombatText } from '../core/combatReading'
+import { recordedCombatText, type CombatFacts } from '../core/combatReading'
 import {
   type CombatRule,
   type CombatRuleJudge,
@@ -21,10 +25,8 @@ import {
 } from '../core/combatRules'
 import { allowancesWhile, type BattleChoiceAllowance } from '../core/battleChoices'
 import { datasheetCharacteristicKind, datasheetProfileKind } from '../core/datasheetStructure'
-import { routeSlug } from '../core/slug'
 import type { RosterPick } from '../core/roster'
-import { datasheetIn, datasheetAbilitiesIn, vsDetachmentRules, vsPrintedBearerLines } from './catalogue'
-import { detachmentRulesRead } from './detachmentRulesRead'
+import { datasheetIn, datasheetAbilitiesIn, vsPrintedBearerLines } from './catalogue'
 import { combatCarriers, type CombatCarrier, weaponProfiles } from '../core/combatLoadout'
 import { normalizedName, normalizedNameVariants } from '../core/name'
 import { onVsLines, vsCarriersFiring, vsCarriersOnBearerLines, vsCharacteristicGrants, vsDataFiring } from './vsCarrierProfiles'
@@ -32,14 +34,12 @@ import type { Datasheet } from '../contracts/catalogue'
 import type { LoadedCatalogue } from './catalogueIndex'
 import { unmetKeywordsAt, withoutUnmet } from './fieldedKeywords'
 import { describeDatasheetAbilities } from './datasheetDescriptions'
-import { detachmentReference } from './detachmentReference'
-import { detachmentCatalogueDetail, detachmentEnhancementNames, sameRuleName } from './catalogueDescriptions'
+import { detachmentEnhancementNames } from './catalogueDescriptions'
 import { buildRosterPick, placedUnits, rosterDatasheetContext } from './rosterDatasheetContext'
 import { vsOwnSelections, vsPickKeywords, vsPickModelKeywords } from './vsDataBuild'
 import { attachmentIndexFor } from './vsBookAttachments'
 import { rosterAttachmentErrors } from './pricing'
-import { type LoadedRules, rulesFaction } from './rules'
-import { selectedDetachmentRules } from './selectedDetachmentRules'
+import type { LoadedRules } from './rules'
 import { vsSpelledKey, vsWeaponKey } from './wargearSpellings'
 import { keywordIdsBySelection, keywordNames } from '../core/evaluate'
 import { isWeaponProfile, loadoutSheet, namespaceCarriers } from '../core/combatLoadouts'
@@ -766,104 +766,116 @@ function rosterCombatRules(
     }
   }
   if (rules) {
+    // `foughtCombatant` reads the list under the Detachments it buys alone, so only they bring rules and Stratagems.
     const options = loaded.detachments.get(data.catalogueId)?.options.filter((option) => data.detachmentIds.includes(option.id)) ?? []
-    const faction = loaded.index.catalogues.get(data.catalogueId)
-    const factionKey = faction ? rulesFaction(rules, routeSlug(faction.name)) : ''
-    const selected = selectedDetachmentRules(
-      options.map((option) => option.name),
-      rules.byDetachment.get(factionKey),
-      rules.detachmentDetails.get(factionKey),
-    )
     const core = rules.core.flatMap((stratagem) => {
       const detail = rules.coreDetails.find((card) => card.id === stratagem.key)
       return detail ? [{ ...detail, name: stratagem.name, cp: stratagem.cp, phases: stratagem.phases ?? [] }] : []
     })
-    const army = rules.factionRules.get(factionKey)
-    if (army)
-      add(
-        { id: `army:${routeSlug(army.name)}`, name: army.name, source: 'Army rule', description: army.description, scope: 'unit' },
-        { origin: 'army' },
+    // A book's army rules, its Detachments' rules and their Stratagems are VS Data's records (`detachmentRecords`), each
+    // read by its record's combat facts alone. A record whose own facts place it wholly outside a fight is left out, as the
+    // rules version's cards were (`actsOutsideCombat`). Any other record without a reading is listed as not calculated: its
+    // facts read a combat block VS Data never wrote as `combat: null`, so it reads as one VS Data holds back
+    // (`UNREAD_COMBAT`), as does each placement a record's block reads nothing for (`withUnreadPlacements`).
+    const factsOf = (id: string): TextFacts | undefined => vsRecordFactsOf(loaded, `ability:${id}`)
+    const recorded = (facts: TextFacts | undefined): (TextFacts & { combat: CombatFacts }) | null => {
+      if (!facts) return { combat: UNREAD_COMBAT }
+      if (actsOutsideCombat(facts)) return null
+      return { ...facts, combat: facts.combat ? withUnreadPlacements(facts.combat) : UNREAD_COMBAT }
+    }
+    // The unit's own copy of a record, by identity alone: its VS Data id where it has one, else the record VS Data's
+    // aliases verify its datasheet profile is (`vsDataRecordOfBsdata`), never a name alike. It stands in for the record
+    // only where the record states a combat block, which the copy then reads (`heldRecordCombat`), never its words.
+    const aliases = loaded.vsRoster?.abilities?.records
+    const recordOf = (ability: (typeof sheet.abilities)[number]) =>
+      ability.vsDataId ? `ability:${ability.vsDataId}` : aliases && vsDataRecordOfBsdata(aliases, ability.id, selectedPick.entryId)
+    const readsOnSheet = (id: string) =>
+      Boolean(factsOf(id)?.combat) &&
+      sheet.abilities.some(
+        (ability) =>
+          recordOf(ability) === `ability:${id}` &&
+          candidates.some((rule) => rule.id === `unit:${ability.id}` && (rule.reading?.compiled || rule.reading?.legacy.length)),
       )
-    for (const stratagem of [...selected.written, ...core]) {
-      if (!stratagem.description) continue
-      // A Command-phase stratagem's effect can last through the Shooting and Fight phases that follow it.
-      const either = !stratagem.phases.length || stratagem.phases.includes('command')
+    for (const rule of vsArmyRules(loaded, data.catalogueId)) {
+      const facts = recorded(factsOf(rule.id))
+      if (!facts) continue
+      // Orders reach any unit an officer chooses, as the army's own rule, so every unit fields it and officers' own copies
+      // step aside; any other army rule reaches the army's units as a Detachment's does, the placement VS Data reads it in
+      // (its `army` contexts), unless the unit prints it as its own ability and reads it there already.
+      const orders = Boolean(facts.combat?.judging.orders)
+      if (!orders && readsOnSheet(rule.id)) continue
+      add(
+        {
+          id: `army:${rule.id}`,
+          name: rule.name,
+          source: 'Army rule',
+          description: '',
+          scope: orders ? 'unit' : 'detachment',
+          vsDataId: rule.id,
+        },
+        { origin: orders ? 'army' : 'listed' },
+        undefined,
+        facts,
+      )
+    }
+    const written = options.flatMap((option) => vsDetachmentStratagems(loaded, rules, option.id))
+    for (const stratagem of [...written, ...core]) {
+      // A Detachment's Stratagem reads its combat by its VS Data record alone, as its rules do: one VS Data states takes no
+      // part is left out, one it holds no reading for is not calculated. Its card gives its name, cost and timing; a core
+      // Stratagem, which no Detachment's record lists, reads its card's words.
+      const recordedFacts = 'vsDataId' in stratagem ? recorded(factsOf(stratagem.vsDataId)) : undefined
+      if (recordedFacts === null) continue
+      if (!recordedFacts && !stratagem.description) continue
       const phases: CombatRule['phases'] = []
-      if (either || stratagem.phases.includes('shooting')) phases.push('ranged')
-      // A Charge-phase effect, such as mortal wounds on ending a charge move, lands before the Fight phase that follows.
-      if (either || stratagem.phases.includes('fight') || stratagem.phases.includes('charge')) phases.push('melee')
+      if (recordedFacts) {
+        // A record's Stratagem fights in the phases its own effects reach, whatever phase its card is used in, as Black
+        // Crusade, used in the Movement phase, keeps its shooting effects. One that states no effect is listed in both.
+        const reached = recordedPhases(recordedFacts.combat)
+        phases.push(...(reached.length ? reached : COMBAT_PHASES))
+      } else {
+        // A Command-phase stratagem's effect can last through the Shooting and Fight phases that follow it.
+        const either = !stratagem.phases.length || stratagem.phases.includes('command')
+        if (either || stratagem.phases.includes('shooting')) phases.push('ranged')
+        // A Charge-phase effect, such as mortal wounds on ending a charge move, lands before the Fight phase that follows.
+        if (either || stratagem.phases.includes('fight') || stratagem.phases.includes('charge')) phases.push('melee')
+      }
       if (!phases.length) continue
       add(
         {
           id: `stratagem:${stratagem.id}`,
           name: stratagem.name,
-          source: `${stratagem.cp} CP`,
-          description: stratagem.description,
+          source: stratagem.cp === null ? 'Stratagem' : `${stratagem.cp} CP`,
+          description: stratagem.description ?? '',
           scope: 'stratagem',
           phases,
+          ...('vsDataId' in stratagem ? { vsDataId: stratagem.vsDataId } : {}),
         },
         { origin: 'listed' },
+        undefined,
+        recordedFacts,
       )
     }
     for (const option of options) {
       // The catalogue projects a detachment rule's always-on part under the detachment's name, or under the enhancement that brings a model into it.
       const appliedAs = [option.name, ...detachmentEnhancementNames(loaded, option.name)]
-      const cards = detachmentReference(loaded, rules, data.catalogueId, routeSlug(option.name))?.rules ?? []
-      const named = vsDetachmentRules(loaded, option.id) ?? []
-      const { read, unread } = detachmentRulesRead(cards, named)
-      // A rule read from VS Data shows as its card, or as the card whose rule grants it, by that card's VS Data id where it
-      // has one; one no card names or grants shows VS Data's summary by its own id.
-      for (const { rule, card } of read) {
-        const name = card?.name ?? rule.name
-        const vsDataId = card?.vsDataId ?? (card?.description ? undefined : rule.id)
-        add(
-          {
-            id: `detachment:${option.id}:${name}`,
-            name,
-            source: option.name,
-            description: card?.description ?? '',
-            scope: 'detachment',
-            appliedAs,
-            ...(vsDataId ? { vsDataId } : {}),
-          },
-          { origin: 'listed' },
-          undefined,
-          rule.facts ?? undefined,
-        )
-      }
-      // A card's words are withheld as tokens; where a rules version records nothing for them, the catalogue's own copy of
-      // the same rule, where it has one, records what they decide.
-      let copies: NonNullable<ReturnType<typeof detachmentCatalogueDetail>>['rules'] | undefined
-      const catalogued = () => (copies ??= detachmentCatalogueDetail(loaded, data.catalogueId, option.id, [])?.rules ?? [])
-      for (const rule of unread) {
-        const unrecorded = rule.description && hasTextTokens(rule.description) && recordedCombat(rule.description) === undefined
-        const judgeable = unrecorded
-          ? catalogued().find(
-              (candidate) =>
-                sameRuleName(candidate.name, rule.name) &&
-                candidate.description &&
-                (!hasTextTokens(candidate.description) || recordedCombat(candidate.description) !== undefined),
-            )?.description
-          : undefined
-        const description = judgeable ?? rule.description
-        // A card the rules know by its VS Data record, by its id or as the rule of its name, reads its combat through that
-        // record (`vsRuleCombatOf`), never another record its words join; one known by none reads its words.
-        const known = rule.vsDataId ?? named.find((candidate) => sameRuleName(rule.name, candidate.name))?.id
-        const combat = known && description ? vsRuleCombatOf(loaded, `ability:${known}`, description) : undefined
-        if (description)
+      // An aura VS Data records apart from the rule that grants it plays by its own record: VS Data keeps an effect the two
+      // share on the aura's record alone, so neither counts it twice.
+      for (const rule of vsDetachmentRecord(loaded, rules, option.id)?.rules ?? []) {
+        const facts = recorded(factsOf(rule.id))
+        if (facts)
           add(
             {
               id: `detachment:${option.id}:${rule.name}`,
               name: rule.name,
               source: option.name,
-              description,
+              description: '',
               scope: 'detachment',
               appliedAs,
-              ...(rule.vsDataId ? { vsDataId: rule.vsDataId } : {}),
+              vsDataId: rule.id,
             },
             { origin: 'listed' },
             undefined,
-            combat === undefined ? undefined : { combat },
+            facts,
           )
       }
     }
