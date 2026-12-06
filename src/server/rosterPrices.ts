@@ -156,13 +156,14 @@ export async function cachedRosterAssessmentsFor(rosters: readonly PricedRoster[
   let deadline = performance.now() + 8
   // A catalogue that fails to read leaves the others priced, and the call then fails as a whole with the first error.
   let failure: { error: unknown } | undefined
-  const fresh: number[] = []
   for (const catalogueId of order) {
     const positions = missing.get(catalogueId)!
     try {
       const rules = await app().rulesFor(catalogueId)
       const prices = positions.map((index) => (cache ? rosterPriceCache.get(keys[index]!) : undefined))
       const loaded = rules && prices.some((price) => !price) ? await app().catalogueFor(catalogueId) : null
+      // Kept only when the catalogue just loaded is still the one the keys name, as a live refresh may land meanwhile.
+      const keep = cache && (await catalogueRevision()) === revision
       for (const [position, index] of positions.entries()) {
         if (performance.now() >= deadline) {
           await yieldToEventLoop()
@@ -179,15 +180,12 @@ export async function cachedRosterAssessmentsFor(rosters: readonly PricedRoster[
         const priced = rules ? (prices[position] ?? calculateRosterAssessment(savedRosterPriceInput(roster), loaded, rules)) : null
         const assessment = rosterAssessment(roster, priced)
         values[index] = assessment
-        fresh.push(index)
+        if (keep) rosterVerdictCache.set(key, assessment)
       }
     } catch (error) {
       failure ??= { error }
     }
   }
-  // Kept only when the catalogue they were priced from is still the one their keys name, as a live refresh may land meanwhile.
-  if (cache && fresh.length && (await catalogueRevision()) === revision)
-    for (const index of fresh) rosterVerdictCache.set(keys[index]!, values[index]!)
   if (failure) throw failure.error
   return values
 }
