@@ -31,6 +31,7 @@ import {
   type Command,
   commandArmy,
   fieldedPicks,
+  mayRebase,
   reduceBattle,
   rebasesOver,
   type Roster,
@@ -792,9 +793,9 @@ export class PraetoriumService {
     // The other seat acts alongside this one (both sides in the Command Phase, both
     // checklists in setup), so its writes would otherwise make an automatic draw or a
     // roster choice stale although they never touched what that command reads.
-    // `rebasesOver` alone says which commands may; only a stale one pays for the two folds.
+    // `rebasesOver` says which commands may; only a stale one of those pays for the two folds.
     // A queued offline command keeps its sequence, so it never rebases.
-    if (!sync && (history.log.at(-1)?.seq ?? 0) > expectedSeq) {
+    if (!sync && mayRebase(command) && (history.log.at(-1)?.seq ?? 0) > expectedSeq) {
       const fold = (log: typeof history.log) => reduceBattle(...battleFoldArgs(history.players, log))
       const current = fold(history.log)
       if (rebasesOver(fold(battleLogThroughSeq(history.log, expectedSeq)), current, actor, command)) expectedSeq = current.seq

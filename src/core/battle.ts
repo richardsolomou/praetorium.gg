@@ -169,7 +169,7 @@ export {
   scoringTarget,
 } from './battleSides'
 export { sideOwes, secondaryDrawTarget, undrawnSecondaries, scoringDue, atBattleEnd } from './battleSecondaries'
-export { rebasesOver } from './battleRebase'
+export { mayRebase, rebasesOver } from './battleRebase'
 export { missedMoments } from './battleMoments'
 
 const COMMAND_PHASE_CP = 1

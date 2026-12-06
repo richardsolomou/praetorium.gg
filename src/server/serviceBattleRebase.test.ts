@@ -64,3 +64,8 @@ it('attaches a roster against the newer history when the opponent only ticked th
 it('stays stale when the same seat changed its roster meanwhile', async () => {
   expect(await appendedAt(setup, [[ALICE, roster('Blood Angels')]], changed)).toBe(setup.length)
 })
+
+it('stays stale when the opponent changed their list or set the first turn meanwhile', async () => {
+  expect(await appendedAt(setup, [[BOB, roster('Necrons')]], changed)).toBe(setup.length)
+  expect(await appendedAt(setup, [[BOB, { kind: 'set-first-turn', firstPlayerId: BOB }]], changed)).toBe(setup.length)
+})
