@@ -16,7 +16,7 @@ export function useSimulatorDialogOpen() {
   }, [])
 }
 
-/** Whether a simulator dialog is open, minimized or not, so the release notice holds its Refresh back until it closes. */
+/** Whether a simulator dialog is mounted, so the release notice holds its Refresh back until it closes. */
 export const useSimulating = () =>
   useSyncExternalStore(
     (listener) => {
