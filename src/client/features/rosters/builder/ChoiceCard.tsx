@@ -207,11 +207,11 @@ export function ChoiceCard({
   }
 
   const box = ({ key, line, standing, groups: inside, replacedBy }: ChoiceBox) => {
-    const [group] = inside
-    const overlord = rosterEditor && inside.length === 1 && group ? overlordWeapons(group.choice) : undefined
-    if (overlord && group) {
+    const [firstGroup] = inside
+    const overlord = rosterEditor && inside.length === 1 && firstGroup ? overlordWeapons(firstGroup.choice) : undefined
+    if (overlord && firstGroup) {
       const { pairs, equipped, hasOrb } = overlord
-      const select = (id: string) => (editable ? give([[group.choice.key, id]]) : undefined)
+      const select = (id: string) => (editable ? give([[firstGroup.choice.key, id]]) : undefined)
       const orb = equipped && select(hasOrb ? equipped.weapon.id : equipped.withOrb.id)
       return [
         <OneOf key={key} id={key} header={<Cap line={line} />}>
