@@ -4,7 +4,7 @@ import { commandArmy } from './battleSides'
 
 /** Whether `rebasesOver` could accept this command at all, so the service folds a stale history only for one that might. */
 export function mayRebase(command: Command): boolean {
-  return command.kind === 'draw-secondaries' || command.kind === 'attach-roster'
+  return (command.kind === 'draw-secondaries' && !command.selected) || command.kind === 'attach-roster'
 }
 
 /**

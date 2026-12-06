@@ -1,6 +1,6 @@
 import { expect, it, vi } from 'vitest'
 import type { Command } from '../core/battle'
-import { ALICE, BOB, NAMES, log, roster, started } from '../core/battle.fixtures'
+import { ALICE, BOB, NAMES, builtRoster, log, roster, started } from '../core/battle.fixtures'
 import type { RepositoryPort } from './productRepository'
 import { PraetoriumService } from './service'
 
@@ -68,4 +68,18 @@ it('stays stale when the same seat changed its roster meanwhile', async () => {
 it('stays stale when the opponent changed their list or set the first turn meanwhile', async () => {
   expect(await appendedAt(setup, [[BOB, roster('Necrons')]], changed)).toBe(setup.length)
   expect(await appendedAt(setup, [[BOB, { kind: 'set-first-turn', firstPlayerId: BOB }]], changed)).toBe(setup.length)
+})
+
+it('stays stale when the side chose its Force Disposition meanwhile', async () => {
+  const seen: [string, Command][] = [
+    [ALICE, builtRoster('Death Guard', ['Plague Marines'])],
+    [BOB, roster('Ultramarines')],
+  ]
+  const since: [string, Command][] = [[ALICE, { kind: 'set-side-disposition', side: 0, disposition: 'reconnaissance' }]]
+  expect(await appendedAt(seen, since, changed)).toBe(seen.length)
+})
+
+it('stays stale when a list is corrected mid-battle while the opponent acts', async () => {
+  const seen = started()
+  expect(await appendedAt(seen, [[BOB, { kind: 'adjust-cp', delta: 1 }]], changed)).toBe(seen.length)
 })
