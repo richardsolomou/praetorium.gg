@@ -1,6 +1,6 @@
 import { QueryClient } from '@tanstack/react-query'
 import { expect, it } from 'vitest'
-import { datasheetSlugQuery, factionIndexQuery, factionQuery, favouriteDetachmentsQuery } from '../../../queries'
+import { datasheetHomeQuery, datasheetSlugQuery, factionIndexQuery, factionQuery, favouriteDetachmentsQuery } from '../../../queries'
 import type { datasheetBySlug, faction, factionIndex } from '../../../../server/functions'
 import { loadFactionDatasheet, loadFactionDetachment } from './referenceRouteData'
 
@@ -49,12 +49,13 @@ it('sends a detachment printed by another faction to that faction’s page', asy
   client.clear()
 })
 
-function datasheetClient(slug: string, sheet: Awaited<ReturnType<typeof datasheetBySlug>>) {
+function datasheetClient(slug: string, sheet: Awaited<ReturnType<typeof datasheetBySlug>>, home: string | null = null) {
   const client = new QueryClient()
   const index: NonNullable<Awaited<ReturnType<typeof factionIndex>>> = { revision: 'rev', factions: [darkAngels] }
   client.setQueryData(factionIndexQuery().queryKey, index)
   client.setQueryData(factionQuery(darkAngels.slug).queryKey, darkAngels)
   client.setQueryData(datasheetSlugQuery(darkAngels.id, slug).queryKey, sheet)
+  client.setQueryData(datasheetHomeQuery(darkAngels.id, slug).queryKey, home)
   return client
 }
 
@@ -78,5 +79,14 @@ it('finds no page for an unknown datasheet address', async () => {
   const client = datasheetClient('nobody', null)
 
   await expect(loadFactionDatasheet(client, 'dark-angels', 'nobody')).rejects.toMatchObject({ isNotFound: true })
+  client.clear()
+})
+
+it('sends a unit whose page another faction holds to that page', async () => {
+  const client = datasheetClient('aggressor-squad', null, '/factions/space-marines/datasheets/aggressor-squad')
+
+  await expect(loadFactionDatasheet(client, 'dark-angels', 'aggressor-squad')).rejects.toMatchObject({
+    options: { href: '/factions/space-marines/datasheets/aggressor-squad', statusCode: 307 },
+  })
   client.clear()
 })

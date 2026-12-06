@@ -20,6 +20,8 @@ import {
   type ReferenceSearchInput,
 } from './referenceSearch'
 import {
+  datasheetCitation,
+  factionDatasheets,
   factionDetachmentNames,
   missionMatchup,
   type MissionMatchupQuery,
@@ -37,6 +39,7 @@ import { ifNoneMatch } from './ifNoneMatch'
 import { fixedWindowRateLimit } from './rateLimit'
 import { catalogueEditionId } from '../core/catalogueEdition'
 import { datasheetPageBySlug } from '../core/datasheetSlug'
+import { unitsIn } from '../shared/cataloguePicker'
 import { currentFactionIdsOf } from '../shared/factionReferences'
 import { answerRuleSummary } from './servedVsData'
 import { datasheetWithSummaries, detachmentWithSummaries, sectionWithSummaries } from './referenceSummaries'
@@ -103,6 +106,20 @@ export async function referenceUnitsFor(faction: string, query: ReferenceUnitsQu
     detachments: selected ? factionDetachmentNames(loaded, selected.id) : [],
     units: referenceUnits(corpus, loaded, faction, query, await currentFactionIds()),
   }
+}
+
+/**
+ * The page of a unit a faction fields from another faction's catalogue, by its slug under the faction, as `list_units` cites
+ * it: a chapter's Incursor Squad reads on the Space Marines page. Null when the faction fields no such unit or the unit has
+ * no page elsewhere.
+ */
+export async function referenceDatasheetHome(catalogueId: string, slug: string) {
+  const corpus = await activeReferenceCorpus(catalogueId)
+  const loaded = corpus && (await app().catalogueFor(catalogueId))
+  if (!corpus || !loaded) return null
+  const unit = datasheetPageBySlug(unitsIn(loaded, catalogueId, '', { nonMatchedPlay: true }), slug)
+  const sheet = unit && factionDatasheets(corpus, loaded, catalogueId, await currentFactionIds()).get(unit.id)
+  return sheet && sheet.catalogueId !== catalogueId ? datasheetCitation(corpus, sheet).url : null
 }
 
 /** The structured record behind a reference id, with the corpus it came from; null while no snapshot can answer. */
