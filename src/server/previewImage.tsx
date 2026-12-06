@@ -188,12 +188,14 @@ function visible(colour: string) {
 const cardFaction = (card: PreviewCard): PreviewFaction | null =>
   card.kind === 'roster' || card.kind === 'reference' || card.kind === 'page' ? card.mark : null
 
+/** Whether the card can draw a faction's icon: only one the instance holds as markup, since a remote address would have the renderer fetch it. */
+const drawable = (mark: PreviewFaction | null | undefined) => mark?.icon?.startsWith('data:image/svg+xml') ?? false
+
 /**
  * A faction's icon filled with one colour, as the interface's mask paints it, whatever colours its source drew it in.
- * Only an icon the instance holds as markup draws: a remote address would have the renderer fetch it.
  */
 function FactionIcon({ mark, size, style }: { mark: PreviewFaction | null | undefined; size: number; style?: CSSProperties }) {
-  if (!mark?.icon?.startsWith('data:image/svg+xml')) return null
+  if (!mark || !drawable(mark)) return null
   return (
     <div
       style={{
@@ -265,7 +267,7 @@ function Frame({ card }: { card: PreviewCard }) {
         ? ([0, 1] as const).map((index) => (
             <FactionIcon
               key={index}
-              mark={card.sides[index]?.armies.find((army) => army.mark?.icon)?.mark}
+              mark={card.sides[index]?.armies.find((army) => drawable(army.mark))?.mark}
               size={520}
               style={{
                 position: 'absolute',
@@ -278,7 +280,7 @@ function Frame({ card }: { card: PreviewCard }) {
           ))
         : null}
       {/* The site card already shows the logo whole. */}
-      {card.kind === 'battle' || card.kind === 'site' ? null : faction?.icon?.startsWith('data:image/svg+xml') ? (
+      {card.kind === 'battle' || card.kind === 'site' ? null : drawable(faction) ? (
         <FactionIcon mark={faction} size={640} style={{ ...watermark, opacity: 0.09 }} />
       ) : (
         <img src={RING} width={640} height={640} alt="" style={{ ...watermark, opacity: 0.045 }} />
