@@ -5,6 +5,7 @@ import { createRoot } from 'react-dom/client'
 import { expect, it, vi } from 'vitest'
 import { webcrypto } from 'node:crypto'
 import { ROSTER_TOO_LARGE, type RosterReview } from '../../../contracts/rosterAssessment'
+import type { RosterPick } from '../../../core/roster'
 import { CONNECTION_LOST_MESSAGE } from '../../networkErrors'
 import { RosterGradesDialog } from './RosterGradesDialog'
 
@@ -110,7 +111,12 @@ it('waits for the saved roster and says while the AI grades it before showing gr
   }
 })
 
-type FailedDialog = { text: () => string; buttons: () => string[]; settled: (shown: string) => Promise<void>; edit: () => Promise<void> }
+type FailedDialog = {
+  text: () => string
+  buttons: () => string[]
+  settled: (shown: string) => Promise<void>
+  edit: (picks: RosterPick[]) => Promise<void>
+}
 
 /** Opens the dialog on a synced roster with no grades yet, whose assessment request fails, then hands it to `check`. */
 async function withFailedAssessment(
@@ -118,6 +124,7 @@ async function withFailedAssessment(
   afterwards: typeof idle | typeof saved,
   check: (dialog: FailedDialog) => Promise<void>,
 ) {
+  vi.useFakeTimers()
   vi.stubGlobal('crypto', webcrypto)
   const container = document.createElement('div')
   document.body.append(container)
@@ -129,7 +136,7 @@ async function withFailedAssessment(
     read.mockResolvedValue(afterwards)
     throw failure
   })
-  const render = (picks: { entryId: string }[]) =>
+  const render = (picks: RosterPick[]) =>
     root.render(
       <QueryClientProvider client={client}>
         <RosterGradesDialog
@@ -150,7 +157,7 @@ async function withFailedAssessment(
     await check({
       text,
       buttons: () => Array.from(dialog()?.querySelectorAll('button') ?? [], (button) => button.textContent),
-      // Waits until `shown` is on screen and the dialog has stopped grading and checking for saved grades.
+      // Waits, on the fake clock, until `shown` is on screen and the dialog has stopped grading and checking for grades.
       settled: (shown) =>
         act(async () => {
           await vi.waitFor(() => {
@@ -158,12 +165,13 @@ async function withFailedAssessment(
             expect(text()).not.toMatch(/Grading this roster|Checking for saved grades/)
           })
         }),
-      edit: () => act(async () => render([{ entryId: 'squad' }, { entryId: 'squad' }])),
+      edit: (picks) => act(async () => render(picks)),
     })
   } finally {
     await act(async () => root.unmount())
     client.clear()
     container.remove()
+    vi.useRealTimers()
     vi.unstubAllGlobals()
   }
 }
@@ -176,11 +184,14 @@ it('drops the connection error once the grades the dropped request asked for loa
   })
 })
 
-it('offers no retry for a roster too large to assess until the roster changes', async () => {
+it('offers no retry for a roster too large to assess until the assessed roster changes', async () => {
   await withFailedAssessment(new Error(ROSTER_TOO_LARGE), idle, async (dialog) => {
     await dialog.settled(ROSTER_TOO_LARGE)
     expect(dialog.buttons()).not.toContain('Try again')
-    await dialog.edit()
+    // A nickname isn't assessed, so the same refusal still stands.
+    await dialog.edit([{ entryId: 'squad', nickname: 'Vanguard' }])
+    expect(dialog.buttons()).not.toContain('Try again')
+    await dialog.edit([{ entryId: 'squad' }, { entryId: 'squad' }])
     expect(dialog.buttons()).toContain('Try again')
   })
 })

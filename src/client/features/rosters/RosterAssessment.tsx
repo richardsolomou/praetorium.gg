@@ -1,11 +1,17 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { useEffect, useRef, type ReactNode } from 'react'
+import { useEffect, useMemo, useRef, type ReactNode } from 'react'
 import { Link } from '@tanstack/react-router'
 import { LoaderCircle } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { requestRosterAssessment } from '../../functions'
 import { rosterAssessmentQuery } from '../../queries/rosters'
-import { ROSTER_TOO_LARGE, assessmentRequest, type AssessmentTarget, type RosterReview } from '../../../contracts/rosterAssessment'
+import {
+  ROSTER_TOO_LARGE,
+  assessmentRequest,
+  rosterAssessmentContents,
+  type AssessmentTarget,
+  type RosterReview,
+} from '../../../contracts/rosterAssessment'
 import { errorMessage } from '../../queryClient'
 import { Problem } from '../../components/Problem'
 
@@ -23,10 +29,11 @@ export function RosterAssessment({
   const client = useQueryClient()
   const query = rosterAssessmentQuery(source, client, ready)
   const current = useQuery(query)
-  // The roster each request was made for, so a refusal of one version never holds back the next.
-  const version = source.source === 'public' ? source.roster : source.id
+  const roster = source.source === 'public' ? source.roster : null
+  // The assessed facts each request was made for, so a refusal of one version never holds back the next.
+  const version = useMemo(() => (roster ? rosterAssessmentContents(roster) : source.id), [roster, source.id])
   const generate = useMutation({
-    mutationFn: async (_version: typeof version) => requestRosterAssessment({ data: await assessmentRequest(source) }),
+    mutationFn: async (_version: string) => requestRosterAssessment({ data: await assessmentRequest(source) }),
     onSuccess: (result) => {
       client.setQueryData(query.queryKey, result)
     },

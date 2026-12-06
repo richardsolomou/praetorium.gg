@@ -32,7 +32,13 @@ export type AssessmentTarget =
 
 /** Device and server timestamps can differ for the same import. Compare the facts the assessment uses. */
 export async function rosterAssessmentContentKey(roster: AssessmentRoster) {
-  const contents = canonicalJson({
+  const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(rosterAssessmentContents(roster)))
+  return Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, '0')).join('')
+}
+
+/** The facts the assessment uses, so two rosters that differ only in names or notes compare equal. */
+export function rosterAssessmentContents(roster: AssessmentRoster) {
+  return canonicalJson({
     catalogueId: roster.catalogueId,
     detachmentIds: roster.detachmentIds,
     disposition: roster.disposition,
@@ -46,8 +52,6 @@ export async function rosterAssessmentContentKey(roster: AssessmentRoster) {
       return selection
     }),
   })
-  const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(contents))
-  return Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, '0')).join('')
 }
 
 export async function assessmentRequest(target: AssessmentTarget): Promise<AssessmentSource> {
