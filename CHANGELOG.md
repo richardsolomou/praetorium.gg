@@ -1,5 +1,44 @@
 # praetorium
 
+## 0.301.0 (2026-12-06)
+
+### Minor Changes
+
+- b913ece: [rosters] A roster's menu and the selection bar now list your folders under Move to folder, so you can file lists in one click.
+
+## 0.300.7 (2026-12-06)
+
+### Patch Changes
+
+- 77f27f2: [rosters] Saved lists' stored points and Discover's points range now update when a release changes the names a datasheet or Enhancement is priced by.
+- 227e6c7: [rosters] The roster grades window no longer says your connection dropped once your grades have loaded, and no longer offers to try again on a roster too large to assess.
+- d9d57b9: [battles] Read the full names of selected guards in Burden of Trust, with player names shown in team games.
+
+## 0.300.6 (2026-12-06)
+
+### Patch Changes
+
+- f4efe74: [battles] Choosing a roster during setup no longer asks you to choose it again when your opponent ticks their own setup at the same moment.
+
+## 0.300.5 (2026-12-06)
+
+### Patch Changes
+
+- 236d9da: [simulator] The "Praetorium has been updated" notice now waits until you close the combat simulator, so its Refresh button can't wipe a simulation you're setting up.
+
+## 0.300.4 (2026-12-06)
+
+### Patch Changes
+
+- dcee8ba: [app] Search now closes when you move to another page without picking a result, such as through a guide step's link or the back button.
+
+## 0.300.3 (2026-12-06)
+
+### Patch Changes
+
+- 5887284: [reference] On a faction's Datasheets page, a filter or heart pressed right after the page opens now sticks instead of being undone as the page finishes loading.
+- 3df87e8: [app] Opening your collection, a league's or sealed event's results, or its revealed rosters in the iOS app no longer triggers a page error from the export button, and a tap right after the page loads copies instead of doing nothing.
+
 ## 0.300.2 (2026-12-06)
 
 ### Patch Changes

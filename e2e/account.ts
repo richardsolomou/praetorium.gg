@@ -198,6 +198,12 @@ export async function chooseLibraryAction(page: Page, roster: string, item: stri
   await choice.click()
 }
 
+/** Picks `choice` in a library row's Move to folder submenu: a folder, Not in a folder, or New folder…. */
+export async function moveLibraryRoster(page: Page, roster: string, choice: string) {
+  await chooseLibraryAction(page, roster, 'Move to folder')
+  await page.getByRole('menuitem', { name: choice, exact: true }).click()
+}
+
 /** Opens a library row's share dialog, which holds its visibility, link, export, exchange code and print. */
 export async function openLibraryShare(page: Page, roster: string) {
   await chooseLibraryAction(page, roster, /^Share…/)
@@ -1108,8 +1114,12 @@ export async function chooseOption(page: Page, control: string, name: string | R
   await retryUntilVisible(option, async () => {
     if ((await combobox.getAttribute('aria-expanded')) !== 'true') await combobox.click()
   })
-  await option.click()
-  await expect(option).toBeHidden()
+  // On a busy runner a press can reach a list the browser has not drawn yet and leave it open with the option only
+  // highlighted, so press it again until the list closes; a press that took closes it, and the option is not pressed twice.
+  await expect(async () => {
+    if (await option.isVisible()) await option.click()
+    await expect(option).toBeHidden({ timeout: 5_000 })
+  }).toPass({ timeout: 30_000 })
 }
 
 export async function openRosterSetup(page: Page) {

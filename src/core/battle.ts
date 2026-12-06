@@ -168,7 +168,8 @@ export {
   commandArmy,
   scoringTarget,
 } from './battleSides'
-export { sideOwes, secondaryDrawTarget, undrawnSecondaries, sameRandomDraw, scoringDue, atBattleEnd } from './battleSecondaries'
+export { sideOwes, secondaryDrawTarget, undrawnSecondaries, scoringDue, atBattleEnd } from './battleSecondaries'
+export { mayRebase, rebasesOver } from './battleRebase'
 export { missedMoments } from './battleMoments'
 
 const COMMAND_PHASE_CP = 1

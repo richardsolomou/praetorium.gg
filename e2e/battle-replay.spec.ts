@@ -1,6 +1,7 @@
 import { expect, test, type Locator } from './test'
 import { rewind, PHONE } from './account'
 import { screenshot } from './screenshots'
+import { recordEvents } from './telemetry.harness'
 
 test('the full replay preloads before scrubbing', async ({ page }) => {
   let replayRequests = 0
@@ -160,10 +161,14 @@ test('a spectator scrubs back through a live battle and returns to the latest ev
   const slider = page.getByRole('navigation', { name: 'Battle replay timeline' }).getByRole('slider', { name: 'Replay event' })
   const latest = await slider.getAttribute('max')
   await expect(slider).toHaveValue(latest!)
+  const events = await recordEvents(page)
   await rewind(slider)
   await expect(page.getByText('Battle setup')).toBeVisible()
   await slider.press('End')
   await expect(page.getByText('Watching live')).toBeVisible()
+  await expect
+    .poll(() => events.filter(({ name }) => name === 'battle_replay_used'))
+    .toEqual([{ name: 'battle_replay_used', properties: { status: 'playing' } }])
 })
 
 /** Steps one entry at a time, waiting for each to render, so the read never sees the step before. */

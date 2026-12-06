@@ -370,6 +370,10 @@ export function catalogueEditionLoaders(
       for (const { edition } of composition?.editions ?? []) canonicalFor(editionCatalogueId(edition.id, edition.catalogueIds[0]!))
     },
     construction,
+    /** Loads the default rules versions `construction` starts with, and builds nothing for their factions. */
+    *servingEditions(): Steps<void> {
+      yield* servingBooks()
+    },
     /** What `construction` prices for every book of every rules version, keyed by catalogue ID, for a compiled runtime to carry. */
     constructionSummaries: () => {
       const byBook = new Map(completeSteps(servingBooks()).map(([catalogue, , id]) => [id, constructionSummaries(catalogue, id)]))

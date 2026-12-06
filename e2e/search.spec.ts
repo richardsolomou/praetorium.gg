@@ -12,6 +12,33 @@ test('global search retains page shortcuts before a query is entered', async ({ 
   await expect(page).toHaveURL('/')
 })
 
+test('global search closes when the page changes without a pick', async ({ page }) => {
+  const openSearch = () =>
+    retryUntilVisible(page.getByRole('combobox'), () =>
+      page.getByRole('button', { name: 'Search Praetorium', exact: true }).filter({ visible: true }).click(),
+    )
+  await page.goto('/docs')
+  await openSearch()
+  // Holding the server's answers keeps Factions loading, the case where the router has not yet resolved the new page.
+  let release = () => {}
+  const held = new Promise<void>((resolve) => (release = resolve))
+  await page.route('**/_serverFn/**', async (route) => {
+    await held
+    await route.continue().catch(() => {})
+  })
+  await page.getByRole('option', { name: /^Factions / }).click()
+  await expect(page).toHaveURL('/factions')
+  await expect(page.getByRole('combobox')).toBeHidden()
+  // The back button stands in for any link outside the dialog, such as an onboarding step's.
+  await openSearch()
+  // A CSS locator, since the open dialog hides the page from role queries; Docs still showing means Factions is loading.
+  await expect(page.locator('h1').first()).toHaveText('Docs')
+  await page.goBack()
+  await expect(page).toHaveURL('/docs')
+  await expect(page.getByRole('combobox')).toBeHidden()
+  release()
+})
+
 test(`browser unit search opens datasheets and preserves the query`, async ({ page, request }) => {
   const response = await request.get('/search?q=Immortals')
   expect(await response.text()).toMatch(/href="[^"]*\/datasheets\/immortals"/)

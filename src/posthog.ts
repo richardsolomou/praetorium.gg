@@ -35,6 +35,8 @@ const FEATURES = {
   guides: 'docs',
   'mcp-consent': 'agents',
   'data-updates': 'data-updates',
+  apps: 'apps',
+  status: 'status',
   support: 'support',
   feedback: 'support',
   privacy: 'legal',
@@ -49,6 +51,34 @@ export function telemetryFeature(pathname: string) {
   return Object.hasOwn(FEATURES, area) ? FEATURES[area as keyof typeof FEATURES] : 'other'
 }
 
+function telemetryPageKind(pathname: string) {
+  const [area, item, section, ...rest] = pathname.split('/').filter(Boolean)
+  switch (area) {
+    case 'leaderboard':
+      return 'leaderboard'
+    case 'users':
+      return item ? 'player-profile' : undefined
+    case 'factions': {
+      const reference = section === 'rules' ? rest.slice(1) : section === 'reference' ? rest : [section, ...rest]
+      if (reference[0] === 'datasheets') return reference[1] ? 'datasheet' : 'datasheet-index'
+      if (reference[0] === 'detachments') return 'detachment'
+      return item ? 'faction' : 'faction-index'
+    }
+    case 'rules':
+      return section ? 'rules-section' : item ? 'rules-document' : 'rules-index'
+    case 'missions':
+      if (section === 'secondaries') return 'secondary-mission'
+      if (section === 'matchups') return 'mission-matchup'
+      return item ? 'mission-pack' : 'mission-index'
+    case 'force-dispositions':
+      return item ? 'force-disposition' : 'force-disposition-index'
+    case 'docs':
+      return item ? 'guide' : 'guide-index'
+    case 'data-updates':
+      return item ? 'data-update' : 'data-update-index'
+  }
+}
+
 export const browserEventContext: BeforeSendFn = (event) => {
   if (typeof window === 'undefined') return event
   let pathname = typeof event.properties.$pathname === 'string' ? event.properties.$pathname : window.location.pathname
@@ -59,11 +89,13 @@ export const browserEventContext: BeforeSendFn = (event) => {
       // A malformed metric URL must not interrupt capture.
     }
   }
+  const pageKind = event.event === '$pageview' ? telemetryPageKind(pathname) : undefined
   return {
     ...event,
     properties: {
       ...event.properties,
       feature: telemetryFeature(pathname),
+      ...(pageKind ? { page_kind: pageKind } : {}),
       surface: nativeBridgeVersion() === undefined ? 'web' : 'native',
     },
   }
@@ -96,8 +128,29 @@ export const dropUnactionableExceptions: BeforeSendFn = (event) => {
  * and signature, the session an app's link request puts in the fragment, a server function's arguments, which a read
  * sends in the query and which name the invite it opens, and the tournament or group (`sealedEvent`, once `league`) and
  * event a list page or an old link names, which lead to a private tournament or group as its address does.
+ * Also mask search text, saved folder and comparison selections, a simulator's shared matchup, battle and game links
+ * carried in a page's query, and roster imports carried in fragments.
  */
-const PRIVATE_URL_PARAMS = ['token', 'state', 'code_challenge', 'sig', 'session', 'payload', 'sealedEvent', 'league', 'event']
+const PRIVATE_URL_PARAMS = [
+  'token',
+  'state',
+  'code_challenge',
+  'sig',
+  'session',
+  'payload',
+  'sealedEvent',
+  'league',
+  'event',
+  'q',
+  'folder',
+  'compare',
+  's',
+  'game',
+  'battle',
+  'd',
+  'code',
+  'listname',
+]
 
 /**
  * Address paths whose next segment is an invite: a friend's, a battle's join link, a group's address, which is a private
