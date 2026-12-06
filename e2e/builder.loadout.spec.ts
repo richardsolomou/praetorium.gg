@@ -947,7 +947,7 @@ async function orkLoadoutVariants(page: Page) {
   await expect(loadout.getByRole('button', { name: / details$/ })).toHaveCount(0)
   await expect(loadout.getByRole('region', { name: /^kombi-rokkit profiles$/i })).toContainText('2 profiles')
   const datasheetHref = await loadout.getByRole('link', { name: 'Open full datasheet in a new tab' }).getAttribute('href')
-  await loadout.getByRole('button', { name: 'Waaagh!', exact: true }).click()
+  await loadout.getByRole('button', { name: 'Waaagh!', exact: true }).and(loadout.locator('button:not([aria-pressed])')).click()
   await expect(page.getByRole('tooltip')).toContainText('Waaagh!')
   await page.keyboard.press('Escape')
 
