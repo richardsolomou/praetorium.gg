@@ -122,7 +122,9 @@ async function playedRows(viewerId: string | null, indexed: ReadonlyMap<string, 
 async function readPlayed(indexed: ReadonlyMap<string, Faction>, now: number) {
   const instance = app()
   const rows: PlayedRow[] = []
-  for await (const { armies: walked } of instance.service.battleFeedService.playedArmyPages(await instance.battleFactionsFor())) {
+  // Past the shared feed cache, which a battle turned private without a battle signal, such as one whose seat became a
+  // practice opponent, could otherwise outlive into this read's minute.
+  for await (const { armies: walked } of instance.service.battleFeedService.playedArmyPages(await instance.battleFactionsFor(), false)) {
     const summaries = await storedPlayedSummaries(walked.map(({ army }) => army))
     for (const [index, { army, seated }] of walked.entries()) {
       const summary = summaries[index]
