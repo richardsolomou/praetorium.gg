@@ -2132,5 +2132,22 @@
       "thousand-sons / Chaos Thunderhawk [Legends] search: weapon keyword:Anti-Fly 3+",
       "world-eaters / Chaos Thunderhawk [Legends] search: weapon keyword:Anti-Fly 3+"
     ]
+  },
+  {
+    "reason": "Captain on Bike [Legends] now reads VS Data's own Legends unit, whose inferno pistol is MELTA 2 as on every other Space Marines inferno pistol, in place of BSData's Melta 1 (the coverage gains the Melta 2 lines).",
+    "entries": [
+      "blood-angels / Captain on Bike [Legends] search: weapon keyword:Melta 1",
+      "deathwatch / Captain on Bike [Legends] search: weapon keyword:Melta 1",
+      "iron-hands / Captain on Bike [Legends] search: weapon keyword:Melta 1",
+      "salamanders / Captain on Bike [Legends] search: weapon keyword:Melta 1",
+      "space-wolves / Captain on Bike [Legends] search: weapon keyword:Melta 1",
+      "white-scars / Captain on Bike [Legends] search: weapon keyword:Melta 1",
+      "black-templars / Captain on Bike [Legends] search: weapon keyword:Melta 1",
+      "dark-angels / Captain on Bike [Legends] search: weapon keyword:Melta 1",
+      "imperial-fists / Captain on Bike [Legends] search: weapon keyword:Melta 1",
+      "raven-guard / Captain on Bike [Legends] search: weapon keyword:Melta 1",
+      "space-marines / Captain on Bike [Legends] search: weapon keyword:Melta 1",
+      "ultramarines / Captain on Bike [Legends] search: weapon keyword:Melta 1"
+    ]
   }
 ]
