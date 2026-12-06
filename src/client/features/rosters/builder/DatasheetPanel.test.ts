@@ -146,3 +146,36 @@ it('states a Firing Deck VS Data and the unit’s own rule agree on once across 
   expect(shown).toContain('Carries 6 HOST INFANTRY models.')
   expect(shown.match(/Firing Deck 7/g)).toHaveLength(1)
 })
+
+it('keeps VS Data’s Firing Deck in the transport section where the Transport summary replaces the typed capacity', () => {
+  const client = new QueryClient()
+  client.setQueryData(ruleUnitsQuery(null).queryKey, {
+    units: {
+      doomhammer: {
+        id: 'host.doomhammer',
+        sizes: [1],
+        models: [],
+        options: [],
+        transport: { loads: [[{ limit: 26, count: 'models', selectors: ['HOST INFANTRY'] }]], firingDeck: 12 },
+      },
+    },
+    abilities: {
+      'host.doomhammer.transport': { blocks: [{ paragraph: [{ text: 'This model can carry 26 HOST INFANTRY models.' }] }], questions: [] },
+    },
+    aliases: {},
+  } satisfies VsDataUnits)
+  const shown = renderToStaticMarkup(
+    createElement(
+      QueryClientProvider,
+      { client },
+      createElement(
+        DatasheetUnit.Provider,
+        { value: datasheetUnit('cat', 'doomhammer') },
+        createElement(TransportRule, { text: 'Transport', catalogueId: 'cat', entryId: 'doomhammer', abilities: [] }),
+      ),
+    ),
+  ).replaceAll(/<[^>]+>/g, '')
+  expect(shown).toContain('This model can carry 26 HOST INFANTRY models.')
+  expect(shown).not.toContain('Carries 26 HOST INFANTRY models.')
+  expect(shown).toContain('Firing Deck 12')
+})
