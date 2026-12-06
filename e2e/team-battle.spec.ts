@@ -1,5 +1,6 @@
 import { expect, test, type Page } from './test'
 import {
+  addUnit,
   attachRoster,
   chooseBattlefield,
   createBattle,
@@ -48,6 +49,7 @@ test('a 2v1 draws the allied pair as one side with one pool, whichever side open
     name: 'Partner army',
     limit: 1000,
   })
+  await addUnit(partner, 'Immortals')
   await signUp(host, hostName)
   const hostRoster = await seededRoster(host, { faction: 'Necrons', detachment: 'Canoptek Court', name: 'Host army' })
   await createBattle(host, { opponent: ally, ally: partner })
@@ -125,7 +127,7 @@ test('a 2v1 draws the allied pair as one side with one pool, whichever side open
   await expect(ally.locator('[data-face-off-side="0"]').getByText(/ of 2,000 pts shared/)).toBeVisible()
 
   await chooseBattlefield(ally)
-  await startBattle(ally, `${allyName} & ${partnerName}`)
+  await startBattle(ally, `${allyName} & ${partnerName}`, true, ['Burden Of Trust', 'Assassination'])
 
   // One pool, holding what each ally brought: the opener's detachment and their partner's.
   const ours = playerPanel(ally, 0)
@@ -142,6 +144,16 @@ test('a 2v1 draws the allied pair as one side with one pool, whichever side open
   // The side across the table keeps its own, which is what says the pool is per side.
   await expect(playerPanel(ally, 1).getByRole('button', { name: /^About Reanimation Crypts$/i })).toHaveCount(0)
   await expect(sidePanels(ally)).toHaveCount(2)
+
+  await ours.getByRole('button', { name: 'Record guards', exact: true }).click()
+  const guards = ally.getByRole('dialog', { name: 'Burden Of Trust · choices', exact: true })
+  const picker = guards.getByRole('combobox', { name: /^Guard for / }).first()
+  await picker.click()
+  const alliedGuard = `${partnerName} · Immortals`
+  await ally.getByRole('option', { name: alliedGuard, exact: true }).click()
+  await expect(picker).toHaveText(alliedGuard)
+  await guards.getByRole('button', { name: 'Skip', exact: true }).click()
+  await expect(guards).toBeHidden()
 
   await screenshot(ally, 'team-battle-allied-opener.png', { fullPage: true })
   // A phone holds one column, which is where a pair of players had least room.

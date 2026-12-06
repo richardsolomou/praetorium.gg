@@ -3,8 +3,8 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { act } from 'react'
 import { createRoot } from 'react-dom/client'
 import { expect, it, vi } from 'vitest'
-import { reduceBattle } from '../../../core/battle'
-import { ALICE, BOB, log, NAMES, started } from '../../../core/battle.fixtures'
+import { reduceBattle, type Command } from '../../../core/battle'
+import { ALICE, attachedRoster, BOB, CAROL, log, NAMES, roster, started } from '../../../core/battle.fixtures'
 import { battleView, type MissionChoiceView } from '../../../core/battleView'
 import type { Deployment, TerrainLayout } from '../../../contracts/terrain'
 import { deploymentsQuery, terrainReferencesQuery } from '../../queries'
@@ -23,6 +23,84 @@ const choice = {
   canChoose: true,
   units: [],
 } satisfies MissionChoiceView
+
+it.each([
+  { allies: false, owner: ALICE, label: 'Plague Marines with Lord of Contagion' },
+  { allies: true, owner: CAROL, label: 'Carol · Plague Marines with Lord of Contagion' },
+])('displays and records the chosen guard with allies=$allies', async ({ allies, owner, label }) => {
+  const card = { key: 'burden', name: 'Burden of Trust', selection: 'guards' as const }
+  const players = allies ? [ALICE, BOB, CAROL] : [ALICE, BOB]
+  const state = reduceBattle(
+    players,
+    log(
+      [
+        ALICE,
+        {
+          kind: 'configure-battle',
+          limit: 2000,
+          missionPackId: null,
+          terrainLayoutId: null,
+          twistId: null,
+          teamBattle: allies,
+          playerCount: allies ? 3 : 2,
+          places: allies ? [2, 1] : [1, 1],
+          clockLimitMinutes: null,
+        },
+      ],
+      [owner, attachedRoster()],
+      [BOB, roster('Opposing army')],
+      ...(allies ? ([[ALICE, roster('Captain’s army')]] satisfies [string, Command][]) : []),
+      [ALICE, { kind: 'set-prep', primary: null, secondaries: [], secondaryDeck: [card], secondaryMode: 'tactical', stratagems: [] }],
+      [ALICE, { kind: 'begin-battle', firstPlayerId: ALICE }],
+      [ALICE, { kind: 'draw-secondary', secondary: card }],
+    ),
+    allies ? [0, 1, 0] : [0, 1],
+  )
+  const view = battleView({ token: 'test' }, [...NAMES, { id: CAROL, name: 'Carol' }], state, ALICE)
+  const guards = view.missionChoices!.find((candidate) => candidate.kind === 'guards')!
+  const guard = { playerId: owner, rosterSeq: 2, unitKey: 'u0' }
+  const deployment: Deployment = {
+    id: 'deployment',
+    name: 'Deployment',
+    description: null,
+    zones: [],
+    attackerTerritory: null,
+    objectives: [{ x: 30, y: 22 }],
+  }
+  view.deploymentId = deployment.id
+  const client = new QueryClient()
+  client.setQueryData(deploymentsQuery().queryKey, [deployment])
+  const container = document.createElement('div')
+  document.body.append(container)
+  const root = createRoot(container)
+  const send = vi.fn()
+  try {
+    await act(async () => {
+      root.render(
+        <QueryClientProvider client={client}>
+          <MissionSelectionDialog view={view} choice={guards} pending={false} send={send} onClose={() => {}} />
+        </QueryClientProvider>,
+      )
+    })
+    const picker = document.querySelector<HTMLButtonElement>('button[aria-label^="Guard for "]')!
+    await act(async () => picker.click())
+    const option = document.querySelector<HTMLElement>('[role="option"]')!
+    expect(option.textContent).toBe(label)
+    await act(async () => option.click())
+    expect(picker.textContent).toBe(label)
+    const record = [...document.querySelectorAll<HTMLButtonElement>('[role="dialog"] button')].find(
+      (button) => button.textContent === 'Record choice',
+    )!
+    await act(async () => record.click())
+    expect(send).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({ selection: { kind: 'guards', guards: [{ objective: expect.any(Object), unit: guard }] } }),
+    )
+  } finally {
+    await act(async () => root.unmount())
+    client.clear()
+    container.remove()
+  }
+})
 
 it.each([
   { centreCount: 1, answer: 'centre' },

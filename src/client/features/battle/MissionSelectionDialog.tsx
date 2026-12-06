@@ -126,16 +126,26 @@ export function MissionSelectionDialog({
   const named = manualName.trim()
   const manual = named ? { key: `manual-${named.toLocaleLowerCase()}`, name: named } : null
   const pickedObjective = objectives.find((candidate) => candidate.key === objective) ?? (!objectives.length ? manual : null)
+  const choosingGuards = choice.kind === 'guards'
   const unitOptions = choice.units.map((unit) => {
     const army = view.players.find((player) => player.id === unit.playerId)?.name ?? 'Army'
+    const prefix = choosingGuards && !view.settings.teamBattle ? '' : `${army} · `
     return {
       value: missionUnitChoiceKey(unit),
-      label: `${army} · ${attachedUnitName(unit.name, unit.joined)}`,
-      content: unit.joined.length ? (
-        <span className="truncate">
-          {army} · {unit.name} <span className="text-dim">{joinedWith(unit.joined)}</span>
-        </span>
-      ) : undefined,
+      label: `${prefix}${attachedUnitName(unit.name, unit.joined)}`,
+      content:
+        choosingGuards || unit.joined.length ? (
+          <span className={choosingGuards ? 'min-w-0 [overflow-wrap:anywhere] whitespace-normal' : 'truncate'}>
+            {prefix}
+            {unit.name}
+            {unit.joined.length ? (
+              <>
+                {' '}
+                <span className="text-dim">{joinedWith(unit.joined)}</span>
+              </>
+            ) : null}
+          </span>
+        ) : undefined,
     }
   })
   const ref = (key: string) => missionUnitChoice(choice.units, key)
@@ -210,6 +220,7 @@ export function MissionSelectionDialog({
       placeholder="Select a unit"
       emptyText="No unit left to choose."
       disabled={pending}
+      className={choosingGuards ? 'h-auto min-h-10 py-2 [&>svg]:shrink-0' : undefined}
     />
   )
   return (
@@ -371,12 +382,19 @@ export function MissionSelectionDialog({
                     const label = `${choice.kind === 'guards' ? 'Guard' : 'Consecration unit'} for ${candidate.name}`
                     const pick = (value: string) => setGuards((current) => ({ ...current, [candidate.key]: value }))
                     return (
-                      <div key={candidate.key} className="grid grid-cols-[minmax(0,7rem)_minmax(0,1fr)_auto] items-center gap-2">
-                        <p className="eyebrow">{candidate.name}</p>
+                      <div
+                        key={candidate.key}
+                        className={
+                          choosingGuards
+                            ? 'grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-2 gap-y-1'
+                            : 'grid grid-cols-[minmax(0,7rem)_minmax(0,1fr)_auto] items-center gap-2'
+                        }
+                      >
+                        <p className={choosingGuards ? 'eyebrow col-span-2' : 'eyebrow'}>{candidate.name}</p>
                         {chooseUnit(guards[candidate.key] ?? '', pick, label)}
                         <Button
                           variant="ghost"
-                          size="icon-xs"
+                          size={choosingGuards ? 'icon' : 'icon-xs'}
                           aria-label={`Clear ${label.charAt(0).toLocaleLowerCase()}${label.slice(1)}`}
                           disabled={pending || !guards[candidate.key]}
                           onClick={() => pick('')}
