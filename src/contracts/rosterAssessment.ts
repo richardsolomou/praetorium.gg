@@ -12,6 +12,12 @@ export const assessmentSourceSchema = z.discriminatedUnion('source', [
 
 export type AssessmentSource = z.infer<typeof assessmentSourceSchema>
 
+/**
+ * The refusal for a roster whose evidence never fits the prompt. The same saved version always gets it, and a refusal
+ * reaches the client as its message only, so the dialog matches this text to stop offering a retry.
+ */
+export const ROSTER_TOO_LARGE = 'This roster is too large to assess in the pilot.'
+
 type AssessmentRoster = Pick<
   PriceInput,
   'catalogueId' | 'detachmentIds' | 'disposition' | 'limit' | 'waivedRules' | 'optionalRules' | 'borrowedDetachmentId'
@@ -26,7 +32,13 @@ export type AssessmentTarget =
 
 /** Device and server timestamps can differ for the same import. Compare the facts the assessment uses. */
 export async function rosterAssessmentContentKey(roster: AssessmentRoster) {
-  const contents = canonicalJson({
+  const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(rosterAssessmentContents(roster)))
+  return Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, '0')).join('')
+}
+
+/** The facts the assessment uses, so two rosters that differ only in names or notes compare equal. */
+export function rosterAssessmentContents(roster: AssessmentRoster) {
+  return canonicalJson({
     catalogueId: roster.catalogueId,
     detachmentIds: roster.detachmentIds,
     disposition: roster.disposition,
@@ -40,8 +52,6 @@ export async function rosterAssessmentContentKey(roster: AssessmentRoster) {
       return selection
     }),
   })
-  const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(contents))
-  return Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, '0')).join('')
 }
 
 export async function assessmentRequest(target: AssessmentTarget): Promise<AssessmentSource> {

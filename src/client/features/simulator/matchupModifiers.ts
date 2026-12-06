@@ -32,15 +32,47 @@ type AdjustmentSource = 'attack' | 'weapon' | 'target' | 'feelNoPain'
 
 export const sustainedKey = (amount: WeaponAdjustment['sustained']) =>
   amount === undefined ? undefined : typeof amount === 'number' ? String(amount) : 'D3'
+/** The attacker's Command Re-roll choices; a save is the defender's roll, so its Command Re-roll sits with the defender. */
 export const commandRerolls = [
   ['hit', 'Hit roll'],
   ['wound', 'Wound roll'],
-  ['save', 'Save roll'],
   ['attacks', 'Attacks roll'],
   ['damage', 'Damage roll'],
 ] as const
-const commandRerollLabels = Object.fromEntries(commandRerolls)
-/** The same settings with no Command Re-roll, so the results can show what spending it changes. */
+const commandRerollLabels: Record<string, string> = Object.fromEntries(commandRerolls)
+/** Whether a phase still spends a save Command Re-roll that settings saved before it moved to the defender hold among the attacker's choices. */
+const attackerSaveIn = (settings: CombatAdjustments, phase: CombatPhase) =>
+  (settings[phase]?.commandReroll ?? settings.all?.commandReroll) === 'save'
+export const attackerSaveCommandReroll = (settings: CombatAdjustments) => COMBAT_PHASES.some((phase) => attackerSaveIn(settings, phase))
+/** The attacker's Command Re-roll for one scope; an old save a phase stops spending moves to the defender rather than being lost, and one every phase overrides stays dormant. */
+export function withAttackerCommandReroll(
+  settings: CombatAdjustments,
+  scope: PhaseScope,
+  value: CombatOptions['commandReroll'],
+): CombatAdjustments {
+  const next = { ...settings, [scope]: { ...settings[scope], commandReroll: value } }
+  return COMBAT_PHASES.some((phase) => attackerSaveIn(settings, phase) && !attackerSaveIn(next, phase))
+    ? { ...next, target: { ...settings.target, commandReroll: true } }
+    : next
+}
+/** The defender's save Command Re-roll, which also clears an old save held among the attacker's choices. */
+export function withDefenderCommandReroll(settings: CombatAdjustments, value: boolean | undefined): CombatAdjustments {
+  const attackers = (scope: PhaseScope) => (settings[scope]?.commandReroll === 'save' ? undefined : settings[scope]?.commandReroll)
+  // A phase's old save overrode the attacker's re-roll on All, so clearing it would hand that phase All's re-roll;
+  // All's choice moves into the phases that took it instead.
+  const moveAll = attackers('all') !== undefined && COMBAT_PHASES.some((phase) => settings[phase]?.commandReroll === 'save')
+  const scopes = (['all', ...COMBAT_PHASES] as const).flatMap((scope) => {
+    const own = settings[scope]?.commandReroll
+    const next =
+      scope === 'all' ? (moveAll ? undefined : attackers('all')) : moveAll && own === undefined ? attackers('all') : attackers(scope)
+    return next === own ? [] : [[scope, { ...settings[scope], commandReroll: next }]]
+  })
+  return { ...settings, ...Object.fromEntries(scopes), target: { ...settings.target, commandReroll: value } }
+}
+/** Whether either side spends a Command Re-roll. */
+export const commandRerolled = (settings: CombatAdjustments) =>
+  Boolean(settings.target?.commandReroll || settings.all?.commandReroll || settings.ranged?.commandReroll || settings.melee?.commandReroll)
+/** The same settings with neither side's Command Re-roll, so the results can show what spending them changes. */
 export const withoutCommandReroll = (settings: CombatAdjustments): CombatAdjustments => ({
   ...settings,
   ...Object.fromEntries(
@@ -48,6 +80,7 @@ export const withoutCommandReroll = (settings: CombatAdjustments): CombatAdjustm
       settings[scope] ? [[scope, { ...settings[scope], commandReroll: undefined }]] : [],
     ),
   ),
+  ...(settings.target ? { target: { ...settings.target, commandReroll: undefined } } : {}),
 })
 export const grants = [
   ['lethal', 'Lethal Hits'],
@@ -215,7 +248,7 @@ export function matchupModifiers(matchup: CombatMatchupView, adjustments: Combat
             value,
           )
       }
-      if (attack.commandReroll)
+      if (attack.commandReroll && attack.commandReroll !== 'save')
         add(
           scope,
           'attack',
@@ -278,6 +311,8 @@ export function matchupModifiers(matchup: CombatMatchupView, adjustments: Combat
         `Defender re-roll ${targetAdjustments.saveReroll === 'ones' ? 'save 1s' : 'failed saves'}`,
         targetAdjustments.saveReroll,
       )
+    if (attackerSaveIn(adjustments, phase)) applied.push('Defender Command Re-roll: save roll')
+    else if (targetAdjustments?.commandReroll) add('all', 'target', 'commandReroll', 'Defender Command Re-roll: save roll', true)
     if (targetAdjustments?.damageReduction) add('all', 'target', 'damageReduction', 'Defender −1 Damage', true)
     if (targetAdjustments?.halveDamage) add('all', 'target', 'halveDamage', 'Defender halves damage', true)
     if (adjustments.feelNoPain)

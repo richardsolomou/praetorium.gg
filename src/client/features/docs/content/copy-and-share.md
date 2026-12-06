@@ -42,13 +42,13 @@ Locking, **Make its own roster** and changing several lists at once all need a c
 
 Your folders sit as a row of chips above your rosters. **All** lists every roster, with each one's folder named on its row. A folder's chip lists everything in it, including the folders inside it, and **Not in a folder** lists the rosters you haven't filed. Opening a folder that holds folders of its own adds a row of their chips beneath, up to five deep.
 
-**New folder** at the end of a row makes a folder at that level, and **New folder inside…** in a folder's menu makes one inside it. Open a folder and use the menu beside its name, or right-click its chip, to rename, move or delete it. Drag a roster onto a chip to move it there, or choose **Move to folder…** in its menu. Choose **Move folder…** in a folder's menu to put it inside another folder or back at the top level. A variant always goes with its base list and stays in its folder when it becomes its own roster, and a duplicate stays in the same folder as the list it came from.
+**New folder** at the end of a row makes a folder at that level, and **New folder inside…** in a folder's menu makes one inside it. Open a folder and use the menu beside its name, or right-click its chip, to rename, move or delete it. Drag a roster onto a chip to move it there, or pick a folder under **Move to folder** in its menu; **New folder…** at the bottom makes a folder and moves the roster into it. Choose **Move folder…** in a folder's menu to put it inside another folder or back at the top level. A variant always goes with its base list and stays in its folder when it becomes its own roster, and a duplicate stays in the same folder as the list it came from.
 
 Deleting a folder deletes the folders inside it too, and every roster in them moves up to where the folder was; no roster is deleted. A search or filter narrows whichever folder is open, and each chip counts its matches.
 
 ## Change several lists at once
 
-**Select** in the library lets you tick up to 100 lists and **Archive** or **Unarchive**, **Lock** or **Unlock**, **Move to folder**, change **Visibility**, or **Delete** them. On a phone these are under **Actions**. Open **Archived** to tick archived lists.
+**Select** in the library lets you tick up to 100 lists and **Archive** or **Unarchive**, **Lock** or **Unlock**, move them to a folder under **Move to folder**, change **Visibility**, or **Delete** them. On a phone these are under **Actions**. Open **Archived** to tick archived lists.
 
 ## Your collection
 

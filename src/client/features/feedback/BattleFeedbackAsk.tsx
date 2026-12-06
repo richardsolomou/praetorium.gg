@@ -47,7 +47,7 @@ export function BattleFeedbackAsk({ token }: { token: string }) {
                 size="sm"
                 variant="outline"
                 onClick={() => {
-                  posthog.capture('battle_feedback_rated', { rating: option.rating, battle_token: token })
+                  posthog.capture('battle_feedback_rated', { rating: option.rating })
                   remember(false)
                   setState('thanked')
                   if ('question' in option)

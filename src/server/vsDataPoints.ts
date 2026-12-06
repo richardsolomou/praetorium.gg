@@ -10,6 +10,7 @@ import { remember } from '../core/collections'
 import { legacyIdsSchema, legacyOptionsSchema, legacySharedOptionsSchema } from '../core/legacyIds'
 import { type VsDataConstruction, vsDataConstructionSchema, vsDataDefinitions } from '../core/vsDataConstruction'
 import { idsIn, type VsDataIds, type VsPointsIndex, vsPointsIndex } from '../shared/vsDataPoints'
+import { frozenNameOf } from '../shared/frozenNames'
 import { vsRosterData } from '../shared/vsDataLegality'
 import { type VsProfilesIndex, vsProfilesIndex } from '../shared/vsDataProfiles'
 import { vsTransportsIndex } from '../shared/vsDataAttachments'
@@ -101,10 +102,7 @@ export type EntryName = (entryId: string) => string | undefined
  * base version's, in its newest spelling.
  */
 export function frozenNameIn(rulesVersion: string | undefined): EntryName {
-  const { datasheetNames, entryNames } = legacyImportIds
-  const defined = rulesVersion ? definedEntries.get(rulesVersion) : undefined
-  const newest = (key: string) => (datasheetNames.get(key) ?? entryNames.get(key))?.at(-1)
-  return (entryId) => (defined?.has(entryId) ? (newest(`${rulesVersion}~${entryId}`) ?? newest(entryId)) : undefined)
+  return frozenNameOf(legacyImportIds, rulesVersion ? definedEntries.get(rulesVersion) : undefined, rulesVersion)
 }
 
 /** The ID of the base rules version of the snapshot `directory` is. */

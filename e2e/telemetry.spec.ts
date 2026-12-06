@@ -28,6 +28,39 @@ async function openRostersToImport(page: Page, name: string) {
 
 test.use({ serviceWorkers: 'block' })
 
+test('apps reports assistant and store handoffs without their URLs', async ({ page }) => {
+  await page.context().grantPermissions(['clipboard-write'])
+  await page.goto('/apps')
+  await page.waitForLoadState('networkidle')
+  const events = await recordEvents(page)
+  await page.getByRole('button', { name: 'Copy address', exact: true }).click()
+  await expect(page.getByRole('button', { name: 'Address copied', exact: true })).toBeVisible()
+  await page.evaluate(() => {
+    document.addEventListener('click', (event) => {
+      if (event.target instanceof Element && event.target.closest('a[target="_blank"]')) event.preventDefault()
+    })
+  })
+  await page.getByRole('link', { name: 'Download on the App Store' }).click()
+  await page.getByRole('link', { name: 'Use in ChatGPT' }).click()
+  await page.getByRole('link', { name: 'Add to Claude' }).click()
+  await page.getByRole('button', { name: 'Get it on Google Play' }).click()
+  const beta = page.getByRole('dialog', { name: 'Join the Android beta' })
+  await beta.getByRole('link', { name: 'Open group', exact: true }).click()
+  await beta.getByRole('link', { name: 'Opt in', exact: true }).click()
+  await beta.getByRole('link', { name: 'Install', exact: true }).click()
+  await expect
+    .poll(() => events.filter(({ name }) => name === 'mcp_address_copied' || name === 'app_link_opened'))
+    .toEqual([
+      { name: 'mcp_address_copied', properties: {} },
+      { name: 'app_link_opened', properties: { destination: 'app-store' } },
+      { name: 'app_link_opened', properties: { destination: 'chatgpt' } },
+      { name: 'app_link_opened', properties: { destination: 'claude' } },
+      { name: 'app_link_opened', properties: { destination: 'android-beta', step: 1 } },
+      { name: 'app_link_opened', properties: { destination: 'android-beta', step: 2 } },
+      { name: 'app_link_opened', properties: { destination: 'android-beta', step: 3 } },
+    ])
+})
+
 test('search reports empty results, dismissal, and successful selection without the query', async ({ page }) => {
   await page.goto('/')
   await page.getByRole('button', { name: 'Search Praetorium' }).waitFor()
