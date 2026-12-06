@@ -227,9 +227,10 @@ export type VsShellSlots = { replaces: (option: string) => boolean; optionsOf: (
 
 /**
  * A VS pick's loadout as the spreads that arm the tree its readers take (the simulator, grades, datasheet weapon counts):
- * each taken choice the map files, on its own. One it doesn't file is reported in `unmapped`. Where that choice replaces
- * a default, the group its option's other choices are filed under is left empty rather than arming the default the pick
- * gave up, so long as no other choice fills it. Pricing and legality take `vsShellSpreads`.
+ * each taken choice the map files, on its own, with the option a nested one hangs from. One it doesn't file is reported
+ * in `unmapped`. Where that choice replaces a default, the group its option's other choices are filed under is left empty
+ * rather than arming the default the pick gave up, so long as no other choice fills it. Pricing and legality take
+ * `vsShellSpreads`.
  */
 export function vsShellLoadout(
   shell: VsShell[string] | undefined,
@@ -237,6 +238,13 @@ export function vsShellLoadout(
   slots?: VsShellSlots,
 ): { spreads: Record<string, Record<string, number>> | null; unmapped: { option: string; choice: string }[] } {
   const spreads: Record<string, Record<string, number>> = {}
+  const filed = new Set(
+    Object.values(shell ?? {}).flatMap((byChoice) =>
+      Object.values(byChoice)
+        .flat()
+        .map(([key, id]) => `${key}|${id}`),
+    ),
+  )
   for (const [option, choices] of Object.entries(options))
     for (const [choice, count] of Object.entries(choices)) {
       if (count <= 0) continue
@@ -244,6 +252,14 @@ export function vsShellLoadout(
       if (!key || !optionId) continue
       const group = (spreads[key] ??= {})
       group[optionId] = (group[optionId] ?? 0) + count
+      // A group nested under another's option applies only while that option is taken, as a Gravis Captain's relic blade
+      // swaps the relic chainsword its boltstorm gauntlet option brings, so the option it hangs from is taken with it.
+      for (let path = key.split('/'); path.length > 2; path = path.slice(0, -2)) {
+        const [parent, parentOption] = [path.slice(0, -2).join('/'), path.at(-2)!]
+        if (!filed.has(`${parent}|${parentOption}`)) break
+        const above = (spreads[parent] ??= {})
+        above[parentOption] = (above[parentOption] ?? 0) + count
+      }
     }
   const unmapped = vsShellUnmapped(shell, options)
   for (const { option } of unmapped) {
