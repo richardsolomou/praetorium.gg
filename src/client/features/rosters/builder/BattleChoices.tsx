@@ -163,6 +163,12 @@ function chipLabels(rule: string, options: BattleChoice['options']) {
   return new Map(options.map(({ label, name }, at) => [label, name ?? words[at]!.slice(0, words[at]!.length - shared).join(' ')]))
 }
 
+/** The attacks a named option holds for, where its chip leaves out that they are only melee or only ranged ones. */
+function attacksNote(effects: BattleChoice['options'][number]['effects']) {
+  const phases = new Set(effects.flatMap((effect) => effect.phases))
+  return phases.size === 1 ? `${phases.has('melee') ? 'Melee' : 'Ranged'} attacks only` : undefined
+}
+
 function RuleName({
   rule,
   rules,
@@ -288,7 +294,7 @@ export function BattleChoices({ choices, chosen, onChoose, rules, owners }: Prop
                   className="flex-wrap"
                   aria-label={rule.name}
                 >
-                  {options.map(({ label, name, summary }) => {
+                  {options.map(({ label, name, summary, effects }) => {
                     const chip = <ToggleGroupItem value={label} aria-label={name ?? label} className={smallChip} />
                     // Hover reads the option's own summary, where a press picks it; a touch screen reads the rule from its name.
                     return summary ? (
@@ -296,6 +302,7 @@ export function BattleChoices({ choices, chosen, onChoose, rules, owners }: Prop
                         <TooltipTrigger render={chip}>{short.get(label)}</TooltipTrigger>
                         <TooltipCard
                           title={name ?? label}
+                          note={name ? attacksNote(effects) : undefined}
                           body={<RuleSummaryText summary={{ blocks: summaryBlocks(summary), questions: [] }} className="mt-0 text-xs" />}
                         />
                       </Tooltip>
