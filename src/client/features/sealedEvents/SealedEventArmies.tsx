@@ -15,6 +15,7 @@ import { factionFor } from '../../factions'
 import { openRevealedSealedEventRosters } from '../../functions'
 import { factionIndexQuery, gameReferencesQuery } from '../../queries'
 import { revealedSealedEventRostersKey } from '../../queries/queryKeys'
+import { useHydrated } from '../../useClientValue'
 import { useExportText } from '../../useCopyText'
 import { dispositionIn } from '../battle/setup/chrome'
 import { SimulateButton, ViewRosterButton } from './SealedEventEntrants'
@@ -71,6 +72,8 @@ export function SealedEventArmies({
   const { data: factions } = useQuery(factionIndexQuery())
   const { data: references } = useQuery(gameReferencesQuery())
   const { exportText, native, copied, problem } = useExportText()
+  // Until hydrated, `native` is the server's false: a tap then would fetch the rosters before copying, which iOS refuses.
+  const hydrated = useHydrated()
   const entries = groups.flatMap((group) => group.entries)
   const openRosters = () => openRevealedSealedEventRosters({ data: { token, eventToken } })
   // The app copies rather than downloads, and iOS refuses a clipboard write that waits on the network after the tap.
@@ -118,7 +121,7 @@ export function SealedEventArmies({
             <Button
               variant="outline"
               size="sm"
-              disabled={exported.isPending || (native && !preloaded.data)}
+              disabled={!hydrated || exported.isPending || (native && !preloaded.data)}
               onClick={() => exported.mutate()}
             >
               <Download /> {native ? (copied ? 'Copied rosters' : 'Copy rosters') : 'Export rosters'}
