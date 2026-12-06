@@ -1,4 +1,4 @@
-import { useNavigate } from '@tanstack/react-router'
+import { useNavigate, useRouter } from '@tanstack/react-router'
 import { Search } from 'lucide-react'
 import { posthog } from 'posthog-js'
 import {
@@ -10,6 +10,7 @@ import {
   useCallback,
   useContext,
   useEffect,
+  useEffectEvent,
   useId,
   useMemo,
   useRef,
@@ -41,6 +42,7 @@ const GlobalSearchContext = createContext<GlobalSearchContextValue | null>(null)
 
 export function GlobalSearchProvider({ children }: { children: ReactNode }) {
   const navigate = useNavigate()
+  const router = useRouter()
   const [open, setOpen] = useState(false)
   const [query, setQuery] = useState('')
   const [selectedIndex, setSelectedIndex] = useState(0)
@@ -53,9 +55,12 @@ export function GlobalSearchProvider({ children }: { children: ReactNode }) {
   const reportedQuery = useRef<string | null>(null)
   const searchStarted = useRef(false)
   const inputRef = useRef<HTMLInputElement>(null)
+  // Ahead of `open` until the next render, so picking a result, which closes search and then navigates, reports one close.
+  const isOpen = useRef(false)
   const changeOpen = useCallback(
     (next: boolean, selected = false) => {
-      if (next === open) return
+      if (next === isOpen.current) return
+      isOpen.current = next
       if (next) {
         reportedQuery.current = null
         searchStarted.current = false
@@ -74,7 +79,7 @@ export function GlobalSearchProvider({ children }: { children: ReactNode }) {
       }
       setOpen(next)
     },
-    [isError, isFetching, open, resultCount, settled, trimmed],
+    [isError, isFetching, resultCount, settled, trimmed],
   )
   const openSearch = useCallback(() => changeOpen(true), [changeOpen])
   const context = useMemo(() => ({ open: openSearch, shortcutModifier }), [openSearch, shortcutModifier])
@@ -96,6 +101,16 @@ export function GlobalSearchProvider({ children }: { children: ReactNode }) {
     document.addEventListener('keydown', handleKeyDown)
     return () => document.removeEventListener('keydown', handleKeyDown)
   }, [changeOpen, open])
+
+  // Links outside the dialog, such as an onboarding step's, and the back button can change the page while search is open.
+  const closeOnNavigation = useEffectEvent(() => changeOpen(false))
+  useEffect(
+    () =>
+      router.subscribe('onBeforeNavigate', ({ pathChanged }) => {
+        if (pathChanged) closeOnNavigation()
+      }),
+    [router],
+  )
 
   useEffect(() => {
     const openNativeSearch = () => changeOpen(true)
