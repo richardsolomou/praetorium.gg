@@ -1019,11 +1019,14 @@ it('joins the separate objective setup to its pack and layout when compacting a 
     data: { layouts: { 'test-layout-a': first } },
   }
   writeFiles(directory, vsDataReleaseFiles([record, pack, setup]))
-  const file = path.join(directory, 'compacted.json')
+  const file = `${directory}.json`
   compactVsDataRelease(directory, file)
-  expect(
-    JSON.parse(fs.readFileSync(file, 'utf8')).missionPacks[0].layouts.map((layout: { objectiveSetup?: unknown }) => layout.objectiveSetup),
-  ).toEqual([{ home: first.home, expansion: first.expansion, central: 2, source: { title: 'An app build', page: '4' } }, undefined])
+  const compact = JSON.parse(fs.readFileSync(file, 'utf8'))
+  fs.rmSync(file)
+  expect(compact.missionPacks[0].layouts.map((layout: { objectiveSetup?: unknown }) => layout.objectiveSetup)).toEqual([
+    { home: first.home, expansion: first.expansion, central: 2, source: { title: 'An app build', page: '4' } },
+    undefined,
+  ])
 })
 
 it('names a model’s wargear by its own record where another kind of record shares its ID', () => {
