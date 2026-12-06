@@ -252,11 +252,14 @@ function pricedSnapshot() {
   const release = (name: string, points: number) => write(path.join(directory, 'summaries', `${name}.construction.json`), { points })
   const units = (ids: Record<string, string>) =>
     write(path.join(configuration, 'legacy-ids', 'units.json'), { format: 'praetorium.legacy-ids.v1', ids })
+  const names = (byId: Record<string, string[]>) =>
+    write(path.join(configuration, 'legacy-ids', 'datasheet-names.json'), { format: 'praetorium.legacy-names.v1', names: byId })
   /** The guard is scoped for this version; the warden falls back to its bare key. */
   const mapped = { 'custodes-codex~guard': 'custodian-guard', guard: 'custodian-guard', warden: 'custodian-wardens' }
   release('custodes-codex', 100)
   release('mfm-1-6', 200)
   units(mapped)
+  names({ guard: ['Custodian Guard'], warden: ['Custodian Wardens'] })
   write(path.join(configuration, 'defined-entries.json'), {
     format: 'praetorium.defined-entries.v1',
     versions: { 'custodes-codex': ['guard'] },
@@ -265,7 +268,7 @@ function pricedSnapshot() {
   write(path.join(directory, 'editions', 'custodes-codex', 'icons', 'custodes.svg'), 'icon')
   write(path.join(directory, 'translations', 'de.json'), { guard: 'Wache' })
   const entry = composition().editions[0]!
-  return { revision: () => pricesRevisionOf(directory, entry, configuration), directory, mapped, release, units, write }
+  return { revision: () => pricesRevisionOf(directory, entry, configuration), directory, mapped, names, release, units, write }
 }
 
 it("moves a rules version's prices revision with a correction to its own release", () => {
@@ -296,11 +299,20 @@ it("keeps a rules version's prices revision through a correction to a bare key i
   expect(revision()).toBe(before)
 })
 
+it("moves a rules version's prices revision with a new frozen name for an entry it defines", () => {
+  const { revision, names } = pricedSnapshot()
+  const before = revision()
+  names({ guard: ['Custodian Guard', 'Custodian Guard Squad'], warden: ['Custodian Wardens'] })
+  expect(revision()).not.toBe(before)
+})
+
 it("keeps a rules version's prices revision through an icons, translations or other version's change", () => {
-  const { revision, directory, mapped, release, units, write } = pricedSnapshot()
+  const { revision, directory, mapped, names, release, units, write } = pricedSnapshot()
   const before = revision()
   release('mfm-1-6', 210)
   units({ ...mapped, 'mfm-1-6~guard': 'allarus-custodians' })
+  // The warden is no entry this version defines, and another version's spelling of the guard is its own.
+  names({ guard: ['Custodian Guard'], 'mfm-1-6~guard': ['Guard Squad'], warden: ['Wardens'] })
   write(path.join(directory, 'editions', 'custodes-codex', 'icons', 'custodes.svg'), 'new icon')
   write(path.join(directory, 'translations', 'de.json'), { guard: 'Garde' })
   expect(revision()).toBe(before)
