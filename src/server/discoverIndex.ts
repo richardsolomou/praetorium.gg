@@ -117,7 +117,7 @@ async function playedRows(viewerId: string | null, indexed: ReadonlyMap<string, 
 /**
  * Each public battle's army as a row, priced from its stored summary (`storedPlayedSummaries`), so the read takes no
  * battle log and prices nothing. An army the summaries job has not reached yet counts as unpriced: under every filter
- * its digest answers, and under none that needs its price, legality or units.
+ * its digest answers, and under none that needs its price, legality or units, whether it asks for a value or excludes one.
  */
 async function readPlayed(indexed: ReadonlyMap<string, Faction>, now: number) {
   const instance = app()
@@ -142,6 +142,7 @@ async function readPlayed(indexed: ReadonlyMap<string, Faction>, now: number) {
         playedAt: army.playedAt,
         matches: (q) => matchesPlayedArmy(army, { q }, now, faction?.displayName),
         seated,
+        unpriced: !summary,
       })
     }
   }

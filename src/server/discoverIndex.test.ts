@@ -28,13 +28,13 @@ const summary = { points: 1990, problem: null, fielded: [] }
 const played = (answer: unknown) => (answer as { source?: Record<string, number> } | null)?.source?.played ?? 0
 
 /** The module as one test reads it, resolved before any request starts. */
-async function load() {
+async function load(filter: unknown = {}) {
   const { discoverCountsFor } = await import('./discoverIndex')
-  return { counts: () => discoverCountsFor(discoverCountsSchema.parse({}), null) }
+  return { counts: () => discoverCountsFor(discoverCountsSchema.parse(filter), null) }
 }
 
-async function counts() {
-  return (await load()).counts()
+async function counts(filter?: unknown) {
+  return (await load(filter)).counts()
 }
 
 beforeEach(() => {
@@ -58,6 +58,16 @@ it('counts an army the summaries job has not reached under what its battle says,
     points: {},
     legality: {},
   })
+})
+
+it('counts an army the summaries job has not reached under nothing while a filter excludes a points band, legality or unit', async () => {
+  mocks.stored.mockResolvedValue([undefined])
+  const excluding = await Promise.all(
+    [{ legality: { in: [], out: ['over-limit'] } }, { points: { in: [], out: ['under-1000'] } }].map(
+      async (filter) => (await counts(filter))?.faction,
+    ),
+  )
+  expect(excluding).toEqual([{}, {}])
 })
 
 it('serves no Played counts from an earlier read once its hold is over and the refresh fails', async () => {

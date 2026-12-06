@@ -266,7 +266,7 @@ describe('the job storing summaries', () => {
 describe('the job storing finished battles’ armies', () => {
   const pages = (...armies: ReturnType<typeof digested>[]) =>
     reads.service.battleFeedService.playedArmyPages.mockImplementation(async function* () {
-      yield { armies: armies.map((army) => ({ seated: ['owner'], army })), more: false }
+      yield { armies: armies.map((army) => ({ seated: ['owner'], army })) }
     })
   const logsRead = () => reads.service.battleFeedService.playedArmyPicks.mock.calls.flatMap(([armies]) => armies as unknown[]).length
 

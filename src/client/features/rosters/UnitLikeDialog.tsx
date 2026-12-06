@@ -29,6 +29,7 @@ import { factionFor } from '../../factions'
 import { showsOptionalDatasheet, useHiddenDatasheetSources } from '../../datasheetSources'
 import { PICKER_POPUP } from '../simulator/CombatControls'
 import { Stepper } from '../../components/Stepper'
+import { wholeTally } from './discoveryFilters'
 import { discoverCountsQuery, factionIndexQuery, priceQuery, type QueryData } from '../../queries'
 import { Loadout } from './builder/Loadout'
 import { UnitSizeStepper } from './builder/UnitSizeStepper'
@@ -365,7 +366,8 @@ function UnitLikeBuilder({
     ...discoverCountsQuery({ ...counting, unit: { in: [value], out: [] } }),
     enabled: Boolean(counting) && ready,
   })
-  const found = counting && ready && !counted.isPlaceholderData ? counted.data?.unit?.[value] : undefined
+  // A partial tally gives no count, as Discover's choices read it (`wholeTally`), never an undercount.
+  const found = counting && ready && !counted.isPlaceholderData ? wholeTally(counted.data)?.unit?.[value] : undefined
   const showing = members[shown] ?? members[0]!
 
   return (
