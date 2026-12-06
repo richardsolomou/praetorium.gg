@@ -4,7 +4,7 @@ import { previewResponse, previewSvg, renderPreview } from './previewImage'
 
 const icon = `data:image/svg+xml;base64,${btoa('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M0 0h24v24H0z"/></svg>')}`
 
-const battle = (player: string): PreviewCard => ({
+const battle = (player: string): Extract<PreviewCard, { kind: 'battle' }> => ({
   kind: 'battle',
   stage: 'Live',
   status: 'Round 2 · Shooting phase',
