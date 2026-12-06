@@ -23,11 +23,16 @@ const battleRosterSource = z.object({ battle: z.object({ token: idSchema, player
 export const simulatorRosterSourceSchema = z.union([savedRosterSource, sealedEventRosterSource, battleRosterSource])
 export type SimulatorRosterSource = z.infer<typeof simulatorRosterSourceSchema>
 const pickIndexSchema = z.int().min(0).max(500)
+/**
+ * A rule's choice, 0 for off, as `combatRuleChoices` numbers it from 1. A rule whose options a player picks several of
+ * numbers every combination of them, so up to ten options take 1023.
+ */
+export const combatRuleChoiceSchema = z.int().min(0).max(1023)
 
 const sideSchema = z.object({
   catalogueId: idSchema,
   pick: rosterPickSchema.omit({ attachedTo: true }),
-  rules: z.record(key, z.int().min(0).max(20)),
+  rules: z.record(key, combatRuleChoiceSchema),
   preferences: weaponPreferencesSchema.optional(),
   /** Units joined to the main unit, or with `attachedTo` to an earlier one in `[pick, ...attached]`, as a Loyal Protector joins a Command Squad. */
   attached: z
