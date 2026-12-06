@@ -92,11 +92,13 @@ export const ManualModifiers = memo(function ManualModifiers({
   // Settings saved before the save moved to the defender hold it among the attacker's choices; it stays the defender's.
   const legacySaveReroll = attackerSaveCommandReroll(adjustments)
   const changeCommandReroll = (scope: PhaseScope, value: CombatOptions['commandReroll']) =>
-    setAdjustments((current) => ({
-      ...current,
-      [scope]: { ...current[scope], commandReroll: value },
-      ...(current[scope]?.commandReroll === 'save' ? { target: { ...current.target, commandReroll: true } } : {}),
-    }))
+    setAdjustments((current) => {
+      const next = { ...current, [scope]: { ...current[scope], commandReroll: value } }
+      // An old save a phase still spends moves to the defender rather than being lost; one every phase overrides stays dormant.
+      return attackerSaveCommandReroll(current) && !attackerSaveCommandReroll(next)
+        ? { ...next, target: { ...current.target, commandReroll: true } }
+        : next
+    })
   const changeSaveCommandReroll = (value: boolean | undefined) =>
     setAdjustments((current) => ({
       ...current,
