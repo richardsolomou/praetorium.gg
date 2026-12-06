@@ -88,6 +88,7 @@ type Props = {
   standing?: StandingWargear
   /** Whether a read loadout says the places its weapons were taken for; a battle's, counting survivors, does not. */
   slotLabels?: boolean
+  rosterEditor?: boolean
 }
 
 /**
@@ -126,6 +127,7 @@ export function Loadout({
   battleChoices,
   standing,
   slotLabels = true,
+  rosterEditor = false,
 }: Props) {
   const posthog = usePostHog()
   const capturedAt = useRef(0)
@@ -381,6 +383,7 @@ export function Loadout({
                             editable={editable}
                             controlsDisabled={controlsDisabled}
                             optionNote={optionNote}
+                            rosterEditor={rosterEditor}
                           />
                         ) : (
                           <ModelCard

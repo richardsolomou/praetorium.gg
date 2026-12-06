@@ -156,6 +156,7 @@ export function WargearRow({
   split = false,
   skipAbilities,
   onSelect,
+  pressed,
   title,
 }: Described & {
   name: string
@@ -172,6 +173,8 @@ export function WargearRow({
   optional?: boolean
   /** Taking the row by pressing anywhere on it, where a press has one meaning. */
   onSelect?: () => void
+  /** Selected state for a row that toggles on and off. */
+  pressed?: boolean
   /** A row its group's cap leaves no room for, until another is put down. */
   muted?: boolean
   /** Whether `points` is charged per model that takes the row; a one-model card says what the row costs outright. */
@@ -228,6 +231,7 @@ export function WargearRow({
       {...(onSelect
         ? {
             role: 'button',
+            'aria-pressed': pressed,
             tabIndex: 0,
             // A press on a control inside, such as a keyword's tooltip or the toggle that opens folded profiles, is that
             // control's alone.
