@@ -56,20 +56,24 @@ const count = (label: string) => counts.set(label, (counts.get(label) ?? 0) + 1)
 
 // The copy's rosters, sealed entries and events can come in any order, so the run reads it whole before it rewrites a list.
 const rosters: Record<string, unknown>[] = []
-const submitted: Record<string, unknown>[] = []
+const submitted: { source: string; eventId: string }[] = []
 const revealed = new Set<string>()
+// A list is a sealed source only through its owner's own entry, as `rewrite_roster_ids` reads it, so the key pairs the two.
+const sourceKey = (userId: unknown, rosterId: unknown) => JSON.stringify([userId, rosterId])
 const lines = createInterface({ input: fs.createReadStream(path.resolve(values.copy)).pipe(createGunzip()), crlfDelay: Infinity })
 for await (const line of lines) {
   if (!line) continue
   const entry = JSON.parse(line) as { product?: string; rows?: Record<string, unknown>[] }
   if (entry.product === 'rosters') rosters.push(...(entry.rows ?? []))
   if (entry.product === 'sealedEventEntries')
-    for (const row of entry.rows ?? []) if (row.rosterId && row.rosterSnapshot) submitted.push(row)
+    for (const row of entry.rows ?? [])
+      if (row.rosterId && row.rosterSnapshot)
+        submitted.push({ source: sourceKey(row.userId, row.rosterId), eventId: row.eventId as string })
   if (entry.product === 'sealedEvents') for (const row of entry.rows ?? []) if (row.revealedAt != null) revealed.add(row.id as string)
 }
 // A reveal leaves its entries' `unsealedAt` unset (only an organizer's unseal after it sets that), so the event's reveal is
 // what ends the seal, as `rewrite_roster_ids` reads it. A copy without events counts every submitted entry as sealed.
-const sealedSources = new Set(submitted.filter((row) => !revealed.has(row.eventId as string)).map((row) => row.rosterId as string))
+const sealedSources = new Set(submitted.filter((row) => !revealed.has(row.eventId)).map((row) => row.source))
 
 const rewrites: z.input<typeof rosterIdRewritesSchema> = []
 for (const raw of rosters) {
@@ -79,7 +83,7 @@ for (const raw of rosters) {
     // A row is chosen and a sealed source set aside before anything is priced, so neither can fail the gate.
     const candidate = rosterIdCandidateOf(row)
     if (!candidate) continue
-    if (sealedSources.has(row.id)) {
+    if (sealedSources.has(sourceKey(row.userId, row.id))) {
       count('sealed source, skipped')
       continue
     }
