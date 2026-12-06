@@ -39,6 +39,13 @@ const gains = (state: BattleState) => state.abilityCp.map(({ round, playerId, ab
 const duel = (alice: Partial<SubmittedUnit>[], bob: Partial<SubmittedUnit>[] = [{}], ...after: [string, Command][]) =>
   log([ALICE, fielding('Necrons', alice)], [BOB, fielding('Marines', bob)], [ALICE, begin(ALICE)], ...after)
 
+/** The same, with Alice's battle prep set before the battle begins. */
+const prepared = (prep: Command, alice: Partial<SubmittedUnit>[], ...after: [string, Command][]) =>
+  log([ALICE, fielding('Necrons', alice)], [BOB, fielding('Marines')], [ALICE, prep], [ALICE, begin(ALICE)], ...after)
+
+/** Alice's first turn, Bob settling it, and Bob's turn, which starts the second battle round. */
+const roundOne: [string, Command][] = [...turns(6, ALICE), [BOB, { kind: 'settle-opponent-turn' }], ...turns(6, BOB)]
+
 /** Alice alone on one side, Bob and Carol as allies on the other, Bob going first. */
 const team = (bob: Partial<SubmittedUnit>[], carol: Partial<SubmittedUnit>[], ...after: [string, Command][]) =>
   reduceBattle(
@@ -67,7 +74,7 @@ const team = (bob: Partial<SubmittedUnit>[], carol: Partial<SubmittedUnit>[], ..
 
 describe('CP an ability gains on its own', () => {
   it('adds 1 CP as its holder’s own Command phase starts, and not in the opponent’s', () => {
-    const state = reduceBattle(PLAYERS, duel([{ cpGains: [strategist] }], [{}], ...turns(6, ALICE), ...turns(6, BOB)))
+    const state = reduceBattle(PLAYERS, duel([{ cpGains: [strategist] }], [{}], ...roundOne))
 
     expect(gains(state)).toEqual([
       { round: 1, playerId: ALICE, ability: 'Grand Strategist' },
@@ -85,19 +92,31 @@ describe('CP an ability gains on its own', () => {
 
   it('adds nothing once a discarded secondary has gained the round’s extra CP', () => {
     const atTurnEnd: FrozenCpGain = { ability: 'Diviner of Futures', timing: { moment: 'turn-end', phase: null, turn: 'your-turn' } }
+    const deck = [
+      { key: 'a', name: 'Behind Enemy Lines' },
+      { key: 'b', name: 'Cleanse' },
+    ]
     const tactical: Command = {
       kind: 'set-prep',
       stratagems: [],
       primary: null,
       secondaryMode: 'tactical',
-      secondaries: [{ key: 'a', name: 'Behind Enemy Lines' }],
-      secondaryDeck: [{ key: 'a', name: 'Behind Enemy Lines' }],
+      secondaries: [],
+      secondaryDeck: deck,
     }
+    const drawn: [string, Command][] = [
+      [ALICE, { kind: 'draw-secondaries', secondaries: deck }],
+      [ALICE, { kind: 'acknowledge-draw' }],
+      ...turns(5, ALICE),
+    ]
     const discard: Command = { kind: 'resolve-tactical-hand', keys: ['a'], gainCp: true }
-    const atEnd: [string, Command][] = [[ALICE, tactical], ...turns(5, ALICE)]
-    const state = reduceBattle(PLAYERS, duel([{ cpGains: [atTurnEnd] }], [{}], ...atEnd, [ALICE, discard], [ALICE, { kind: 'advance' }]))
+    const atEnd = prepared(tactical, [{ cpGains: [atTurnEnd] }], ...drawn)
+    const state = reduceBattle(
+      PLAYERS,
+      prepared(tactical, [{ cpGains: [atTurnEnd] }], ...drawn, [ALICE, discard], [ALICE, { kind: 'advance' }]),
+    )
 
-    expect(validate(reduceBattle(PLAYERS, duel([{ cpGains: [atTurnEnd] }], [{}], ...atEnd)), ALICE, discard)).toBeNull()
+    expect(validate(reduceBattle(PLAYERS, atEnd), ALICE, discard)).toBeNull()
     expect([gains(state), state.players.find((player) => player.id === ALICE)?.bonusCpByRound[0]]).toEqual([[], 1])
   })
 
@@ -126,13 +145,7 @@ describe('CP an ability gains on its own', () => {
     )
     const destroyed = reduceBattle(
       PLAYERS,
-      duel(
-        [{ cpGains: [strategist] }],
-        [{}],
-        [ALICE, { kind: 'set-unit', unitKey: 'u0', destroyed: true }],
-        ...turns(6, ALICE),
-        ...turns(6, BOB),
-      ),
+      duel([{ cpGains: [strategist] }], [{}], [ALICE, { kind: 'set-unit', unitKey: 'u0', destroyed: true }], ...roundOne),
     )
 
     expect(gains(reserves)).toEqual([])
@@ -140,11 +153,10 @@ describe('CP an ability gains on its own', () => {
   })
 
   it('adds a Warlord’s gain as each battle round starts, until the Warlord is destroyed', () => {
-    const rounds = [...turns(6, ALICE), ...turns(6, BOB)]
-    const alive = reduceBattle(PLAYERS, duel([{ warlord: true, cpGains: [warlordRule] }], [{}], ...rounds))
+    const alive = reduceBattle(PLAYERS, duel([{ warlord: true, cpGains: [warlordRule] }], [{}], ...roundOne))
     const fallen = reduceBattle(
       PLAYERS,
-      duel([{ warlord: true, cpGains: [warlordRule] }], [{}], [ALICE, { kind: 'set-unit', unitKey: 'u0', destroyed: true }], ...rounds),
+      duel([{ warlord: true, cpGains: [warlordRule] }], [{}], [ALICE, { kind: 'set-unit', unitKey: 'u0', destroyed: true }], ...roundOne),
     )
 
     expect(gains(alive).map((gain) => gain.round)).toEqual([1, 2])
@@ -180,8 +192,27 @@ describe('CP an ability gains on its own', () => {
     expect([gains(undone), cp(undone, BOB)]).toEqual([[], 1])
   })
 
+  it('closes a phase on the CP its end gained, which a spend recorded late against that phase may use', () => {
+    const volley: FrozenCpGain = { ability: 'Volley Command', timing: { moment: 'phase-end', phase: 'shooting', turn: 'your-turn' } }
+    const armed: Command = {
+      kind: 'set-prep',
+      stratagems: [{ key: 'grenade', name: 'Grenade', cp: 1, limit: 'phase' }],
+      secondaries: [{ key: 'card', name: 'Assassination' }],
+      primary: null,
+      secondaryMode: 'fixed',
+    }
+    const charge = reduceBattle(
+      PLAYERS,
+      prepared(armed, [{ cpGains: [volley] }], [ALICE, { kind: 'use-stratagem', key: 'grenade' }], ...turns(3, ALICE)),
+    )
+
+    expect(
+      validate(charge, ALICE, { kind: 'use-stratagem', key: 'grenade', missed: { round: 1, phase: 'shooting', turn: ALICE } }),
+    ).toBeNull()
+  })
+
   it('reports each gain as a CP line in the battle round that received it', () => {
-    const history = duel([{ warlord: true, cpGains: [warlordRule] }], [{}], ...turns(6, ALICE), ...turns(6, BOB))
+    const history = duel([{ warlord: true, cpGains: [warlordRule] }], [{}], ...roundOne)
     const lines = battleReport(NAMES, history).filter((entry) => entry.text.includes('Transhuman Strategist'))
 
     expect(lines.map(({ seq, round, phase, by, text }) => ({ seq, round, phase, by, text }))).toEqual([

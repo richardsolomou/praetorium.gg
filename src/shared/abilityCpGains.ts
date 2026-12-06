@@ -1,7 +1,9 @@
 import { CP_GAINS_MAX, type FrozenCpGain } from '../core/abilityCp'
 import { ROSTER_NAME_MAX_LENGTH } from '../core/battleFormat'
 import { fieldedPicks, type Roster } from '../core/battle'
+import { remember } from '../core/collections'
 import { reminderKey } from '../core/reminders'
+import type { VsRecordFacts } from '../core/textFacts'
 import { currentRosterIds } from '../core/retiredCatalogueIds'
 import type { RosterPick } from '../core/roster'
 import { vsHeldAbilities } from '../core/vsDataRoster'
@@ -24,12 +26,16 @@ export type PickCpGains = { gains: FrozenCpGain[]; warlordArmyRules: string[]; w
  */
 export const pickCpGains = (loaded: LoadedCatalogue, roster: GainRoster): Map<number, PickCpGains> => readCpGains(loaded, roster).found
 
+const typed = new WeakMap<VsRecordFacts, boolean>()
+const typesCpGains = (facts: VsRecordFacts) => remember(typed, facts, () => Object.values(facts).some((held) => held.cpGain !== undefined))
+
 /** Each pick's gains (`pickCpGains`), with the picks that build, in the order a list's frozen units follow them. */
 function readCpGains(loaded: LoadedCatalogue, roster: GainRoster) {
   const facts = loaded.vsRoster?.facts
   const links = loaded.vsRoster?.abilities
   const found = new Map<number, PickCpGains>()
-  if (!facts || !links) return { found, placed: [] }
+  // A rules version none of whose records gains CP, as every one before VS Data typed `cpGain`, has nothing to walk.
+  if (!facts || !links || !typesCpGains(facts)) return { found, placed: [] }
   const data = { catalogueId: roster.catalogueId, detachmentIds: [...roster.detachmentIds], picks: [...roster.picks] }
   const prepared = rosterDatasheetSelections(loaded, data)
   const definitions = vsDefinitionsOf(loaded)
@@ -47,6 +53,9 @@ function readCpGains(loaded: LoadedCatalogue, roster: GainRoster) {
         const record = ability.vsDataId ? `ability:${ability.vsDataId}` : vsDataRecordOfBsdata(links.records, ability.id, pick.entryId)
         if (record) held.push({ record, name: ability.name, kind: ability.kind })
       }
+      // A VS pick's Enhancement is its own typed selection, whether or not the catalogue prints a profile for it.
+      const enhancement = unit.vs?.unit.enhancement
+      if (enhancement) held.push({ record: `ability:${enhancement}`, name: links.names[enhancement] ?? enhancement })
     }
     const seen = new Set<string>()
     const gains: FrozenCpGain[] = []

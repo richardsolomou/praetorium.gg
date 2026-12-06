@@ -7,6 +7,7 @@ import { commandSchema } from '../core/commands'
 import { withFrozenCpGains } from '../shared/abilityCpGains'
 import { textFactsOfVsData, vsDataEffectsPath } from '../shared/vsDataEffects'
 import { vsRosterData } from '../shared/vsDataLegality'
+import { bsdataRecordsIn } from './bsdataRecords'
 import { ability, bookOf } from './catalogue.fixtures'
 import { vsDataReleaseFiles, writeFiles } from './vsData.fixtures'
 import { compactVsDataRelease } from './vsDataRelease'
@@ -26,37 +27,45 @@ const blocks: Record<string, { name: string; cpGain: unknown }> = {
   // Held by no typed link: the datasheet prints it, but no alias makes it a record.
   unproven: { name: 'Unproven Gain', cpGain: { timing: { at: 'round-start' } } },
 }
-const record = (profile: string) => `ability:host.test.${profile}`
 
-let directory: string
+let parent: string
 beforeEach(() => {
-  directory = fs.mkdtempSync(path.join(os.tmpdir(), 'cp-gain-release-'))
+  parent = fs.mkdtempSync(path.join(os.tmpdir(), 'cp-gain-release-'))
 })
-afterEach(() => fs.rmSync(directory, { recursive: true, force: true }))
+afterEach(() => fs.rmSync(parent, { recursive: true, force: true }))
 
-/** Each record's facts as the snapshot keeps them: the release compacted as production compacts it, then read. */
-function compactedFacts() {
+/**
+ * Each record's facts and the BSData profiles its aliases make it, as the snapshot keeps them: the release compacted as
+ * production compacts it, then read as the catalogue reads it. A profile no alias names is held by no record.
+ */
+function compacted() {
+  const directory = path.join(parent, 'release')
   writeFiles(
     directory,
     vsDataReleaseFiles(
       Object.entries(blocks).map(([profile, { name, cpGain }]) => ({
         kind: 'ability',
         id: `host.test.${profile}`,
-        aliases: [],
+        aliases: profile === 'unproven' ? [] : [`bsdata.${profile}`],
         summary: `${name} gains CP.`,
         name,
         data: { facts: { format: 'vs-data-facts', version: '1', fields: { cpGain } } },
       })),
     ),
   )
-  const file = `${directory}.json`
+  const file = path.join(parent, 'release.json')
   compactVsDataRelease(directory, file)
   const { effects } = JSON.parse(fs.readFileSync(vsDataEffectsPath(file), 'utf8')) as { effects: Record<string, Record<string, unknown>> }
-  return Object.fromEntries(Object.entries(effects).map(([key, held]) => [key, textFactsOfVsData(held)]))
+  const { entries } = JSON.parse(fs.readFileSync(file, 'utf8')) as { entries: Record<string, string[]> }
+  return {
+    facts: Object.fromEntries(Object.entries(effects).map(([key, held]) => [key, textFactsOfVsData(held)])),
+    records: bsdataRecordsIn(entries, null),
+  }
 }
 
 it('freezes every typed CP gain a pick holds through its attach-roster, and nothing an unresolved block or unproven holder gives', () => {
   const definition = (name: string, data: Record<string, unknown>) => ({ name, data: { formatVersion: 2, ...data } })
+  const { facts, records } = compacted()
   const loaded = {
     ...bookOf({
       selectionEntries: [
@@ -77,14 +86,8 @@ it('freezes every typed CP gain a pick holds through its attach-roster, and noth
         null,
         () => undefined,
       ),
-      facts: compactedFacts(),
-      abilities: {
-        records: {
-          byId: Object.fromEntries(Object.keys(blocks).flatMap((profile) => (profile === 'unproven' ? [] : [[profile, record(profile)]]))),
-          bySheet: {},
-        },
-        names: {},
-      },
+      facts,
+      abilities: { records, names: {} },
     },
   }
   const fielded: Roster = {

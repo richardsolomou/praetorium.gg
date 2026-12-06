@@ -2421,6 +2421,14 @@ function endMoments(state: BattleState, depth: MomentDepth, seq: number) {
   reachMoment(state, { moment: 'phase-end', round: state.round, phase: state.phase, side }, seq)
   if (depth !== 'phase') reachMoment(state, { moment: 'turn-end', round: state.round, phase: null, side }, seq)
   if (depth === 'round') reachMoment(state, { moment: 'round-end', round: state.round, phase: null, side: null }, seq)
+  // The moment being left closes on what its end gained, so a spend recorded late against it can draw on that CP.
+  const leaving = playedMoment(state)
+  if (!leaving) return
+  const order = momentOrder(state, leaving)
+  for (const player of state.players) {
+    const closed = player.cpByMoment[order]
+    if (closed) closed.last = player.cp
+  }
 }
 
 /** The starts a transition enters, round first, at the moment and side being entered. */

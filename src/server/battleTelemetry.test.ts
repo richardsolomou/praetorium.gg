@@ -3,7 +3,7 @@ import type { AddressInfo } from 'node:net'
 import { gunzipSync } from 'node:zlib'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { hostVariable, projectTokenVariable } from '../contracts/posthog'
-import { type Command, reduceBattle } from '../core/battle'
+import { type Command, commandRefusal, reduceBattle } from '../core/battle'
 import { ALICE, BOB, log, NAMES, PLAYERS, started as beganLog } from '../core/battle.fixtures'
 import { type BattleView, battleView } from '../core/battleView'
 import { captureBattleCommand } from './battleTelemetry'
@@ -81,37 +81,41 @@ it('reports the CP abilities gained on their own with the command that reached t
       },
     },
   }
+  const players = NAMES.map((player, side) => ({ ...player, side, automated: false }))
   const history = {
     battle: { id: 'battle', token: 'token', createdAt: 0 },
-    players: NAMES.map((player, side) => ({ ...player, side, automated: false })),
-    log: log(
-      [ALICE, fielded],
-      [BOB, { kind: 'attach-roster', roster: { name: 'Marines', text: 'Marines' } }],
-      [ALICE, { kind: 'begin-battle', firstPlayerId: ALICE }],
-      [ALICE, { kind: 'advance' }],
-    ),
+    players,
+    log: log([ALICE, fielded], [BOB, { kind: 'attach-roster', roster: { name: 'Marines', text: 'Marines' } }]),
   }
-  const through = (seq: number) => ({ ...history, log: history.log.slice(0, seq) })
+  // Like the repository, the append folds the stored log, refuses what the battle refuses and appends the rest.
   const repository = {
-    battleHistoryByToken: vi.fn(),
-    battleByToken: vi.fn(),
-    submit: vi.fn(),
+    battleHistoryByToken: async () => ({ ...history, log: [...history.log] }),
+    battleByToken: async () => ({ ...history, log: [...history.log] }),
+    submit: async ({ userId, command }: { userId: string; command: Command }) => {
+      const state = reduceBattle(PLAYERS, history.log, [0, 1])
+      const refusal = commandRefusal(state, userId, command)
+      if (refusal) return { result: { outcome: 'refused', code: refusal.code, reason: refusal.message }, log: history.log }
+      history.log = [...history.log, { seq: state.seq + 1, by: userId, at: 0, command }]
+      return { result: { outcome: 'appended', seq: state.seq + 1 }, log: history.log }
+    },
   }
   const service = new PraetoriumService(
     repository as unknown as RepositoryPort,
     () => 10,
     () => 0,
   )
-  for (const seq of [3, 4]) {
+  const sent: unknown[] = []
+  for (const command of [{ kind: 'begin-battle', firstPlayerId: ALICE }, { kind: 'advance' }] satisfies Command[]) {
     mocks.capture.mockReset()
-    repository.battleHistoryByToken.mockResolvedValue(through(seq - 1))
-    repository.battleByToken.mockResolvedValue(through(seq - 1))
-    repository.submit.mockResolvedValue({ result: { outcome: 'appended', seq }, log: through(seq).log })
-    const command = history.log[seq - 1]!.command
-    await captureBattleCommand(ALICE, 'battle', command, await service.submit('token', ALICE, seq - 1, command), 1, 'direct')
-
-    expect(submitted()?.ability_cp).toBe(seq === 3 ? 1 : undefined)
+    const answer = await service.submit('token', ALICE, history.log.length, command)
+    await captureBattleCommand(ALICE, 'battle', command, answer, 1, 'direct')
+    sent.push([answer.result.outcome, submitted()?.ability_cp])
   }
+
+  expect(sent).toEqual([
+    ['appended', 1],
+    ['appended', undefined],
+  ])
 })
 
 it('reports the formation a unit was set to', async () => {

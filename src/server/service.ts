@@ -1001,7 +1001,6 @@ function adminBattleSummary(history: BattleCard): AdminBattle {
   }
 }
 
-/** How an appended command finished the battle, read from the folds on either side of it rather than from its kind. */
 /** How many CP abilities gained on their own as an appended command reached their moments, for its telemetry. */
 function addedAbilityCp(result: SubmitResult, state: BattleState): { abilityCp?: number } {
   if (result.outcome !== 'appended') return {}
@@ -1009,6 +1008,7 @@ function addedAbilityCp(result: SubmitResult, state: BattleState): { abilityCp?:
   return added ? { abilityCp: added } : {}
 }
 
+/** How an appended command finished the battle, read from the folds on either side of it rather than from its kind. */
 function finishing(result: SubmitResult, previous: BattleHistory, screen: SeatedScreen): { finished?: BattleEndReason } {
   if (result.outcome !== 'appended' || screen.view.status !== 'finished' || !screen.view.result) return {}
   return foldHistory(previous).status === 'finished' ? {} : { finished: screen.view.result.reason }
