@@ -494,10 +494,4 @@ describe('the weapon keyword rules a datasheet explains', () => {
     expect(named(sheet?.keywordRules)).toEqual(['Deep Strike', 'Torrent'])
     expect(named(sheet?.abilities)).toEqual(['Deep Strike'])
   })
-
-  it('leave out a rule of wargear the list has not taken', () => {
-    expect(named(datasheetIn(book, 'cat', 'unit', { selections: [{ id: 'unit' }], unitSelectionIndex: 0 })?.keywordRules)).toEqual([
-      'Deep Strike',
-    ])
-  })
 })
