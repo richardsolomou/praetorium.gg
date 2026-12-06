@@ -224,6 +224,18 @@ describe('the job storing summaries', () => {
     expect(pricedLists()).toBe(0)
   })
 
+  it('stores a changed battle’s armies though the roster pass fails', async () => {
+    reads.service.rosterService.discoverRosters.mockRejectedValue(new Error('rosters unavailable'))
+    reads.repository.armySummaries.mockResolvedValue([])
+    reads.repository.battleChanges.mockResolvedValue({ cursor: 2, battleIds: ['battle'] })
+    reads.service.battleFeedService.playedArmiesIn.mockResolvedValue([{ army: digested(CURRENT), fielded: fielded(digested(CURRENT)) }])
+    await onRevision('r1')
+    await armySummariesJob()()
+    expect(reads.repository.storeArmySummaries.mock.calls.flatMap(([rows]) => rows as unknown[])).toEqual([
+      { ...playedRow(CURRENT), ...priced },
+    ])
+  })
+
   it('stores the summaries missing once the faction index revision moves', async () => {
     await onRevision('r1')
     const run = armySummariesJob()
