@@ -1,5 +1,13 @@
 # praetorium
 
+## 0.300.7 (2026-12-06)
+
+### Patch Changes
+
+- 77f27f2: [rosters] Saved lists' stored points and Discover's points range now update when a release changes the names a datasheet or Enhancement is priced by.
+- 227e6c7: [rosters] The roster grades window no longer says your connection dropped once your grades have loaded, and no longer offers to try again on a roster too large to assess.
+- d9d57b9: [battles] Read the full names of selected guards in Burden of Trust, with player names shown in team games.
+
 ## 0.300.6 (2026-12-06)
 
 ### Patch Changes
