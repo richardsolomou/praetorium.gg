@@ -20,6 +20,7 @@ import {
   enhancementLimit,
   evaluate,
   evaluateForces,
+  type EvaluationError,
   keywordNames,
   keywordsBySelection,
   pointCapErrors,
@@ -329,6 +330,10 @@ const unitCatalogueId = (data: PriceInput, unit: PickedUnit) => data.units[unit.
 
 const pickedMfmUnit = (loaded: LoadedCatalogue, data: PriceInput, unit: PickedUnit) =>
   mfmUnitFor(loaded, unitCatalogueId(data, unit), unit.entryId, data.detachmentIds)
+
+/** One error's identity, so a sentence about the same entry is said once. */
+const errorKey = (error: { entryId: string; entryName: string; message: string }) =>
+  JSON.stringify([error.entryId, error.entryName, error.message])
 
 /**
  * The picks VS Data checks, fielded by their VS Data IDs, and those of them it prices: their catalogue builds stay in the
@@ -1059,12 +1064,8 @@ function calculateRoster(
   const left = new Set(placed ? picked.filter((unit) => vsPrices.has(unit.key) && !unheld.has(unit.key)) : [])
   const leftTrees = new Set([...left].flatMap((unit) => unit.selection ?? []))
   const evaluated = forces.map((force) => force.filter((selection) => !leftTrees.has(selection)))
-  const whole = evaluateForces(
-    evaluated,
-    loaded.index,
-    options,
-    vsPicksOf(picked, vsPrices, (unit) => !placed || unheld.has(unit.key)),
-  )
+  const vsPicks = vsPicksOf(picked, vsPrices, (unit) => !placed || unheld.has(unit.key))
+  const whole = evaluateForces(evaluated, loaded.index, options, vsPicks)
   const selectionPoints = selectionPointsOf(evaluated, whole)
   const { points: unitPoints, adjustment, charged } = unitPointsOf(loaded, costs, picked, vsPrices, selectionPoints)
   // What choosing a size moves a VS-charged pick's charge by, for an option no priced item resolves (`optionPoints`): a
@@ -1261,6 +1262,19 @@ function calculateRoster(
   )
   const warlordMet = (error: { entryName: string; limit?: unknown }) =>
     !warlordUnmet && error.limit === undefined && isRosterToggle(error.entryName)
+  // A catalogue rule elsewhere in the list can count what a left pick holds, as Devoted of Ynnead's error until Yvraine or
+  // the Yncarne holds the Warlord. Such an error, or an unmet minimum, stands only where the list read with its left picks,
+  // counted but unchecked, still has one on the same entry; that read runs only for an error every other filter keeps.
+  const entryOf = (error: EvaluationError) => JSON.stringify([error.entryId, error.entryName])
+  let withLeft: Set<string> | undefined
+  const onlyWithoutLeft = (error: EvaluationError) =>
+    left.size > 0 &&
+    error.limit === undefined &&
+    !(withLeft ??= new Set(
+      evaluateForces(forces, loaded.index, options, vsPicks)
+        .errors.filter((counted) => counted.limit === undefined)
+        .map(entryOf),
+    )).has(entryOf(error))
   // VS Data says which Detachments a unit needs wherever it places the list, so the catalogue's locks stand only beside none.
   const detachmentLocks = vsData === null ? detachmentLockErrors(loaded, data, picked, roster) : []
   // A saved choice, datasheet, size or count the data no longer offers: the list is priced as it can now be built instead.
@@ -1271,7 +1285,7 @@ function calculateRoster(
   // The list's attachment check, which the simulator reads too (`rosterAttachmentErrors`), each error said once.
   const attachmentErrorsSaidOnce = uniqueBy(
     listAttachmentErrorsOf(loaded, data, picked, reads).map(({ position: _position, kind: _kind, ...error }) => error),
-    (error) => JSON.stringify([error.entryId, error.entryName, error.message]),
+    errorKey,
   )
   const reported = [
     ...savedChanges,
@@ -1280,7 +1294,8 @@ function calculateRoster(
         !isDetachmentWrapperLimit(error, stored.length) &&
         !selfContradictory.has(error) &&
         !rosterLimitReplaced(error) &&
-        !warlordMet(error),
+        !warlordMet(error) &&
+        !onlyWithoutLeft(error),
     ),
     ...attachmentErrorsSaidOnce,
     // King of the Colosseum's own Detachment count, which the player can waive, stands for VS Data's.
@@ -1312,7 +1327,7 @@ function calculateRoster(
   ]
   // One fact, said once. A limit on a shared entry is broken by each selection of it,
   // and every one of them reports the same sentence about the same count.
-  const errors = uniqueBy(reported, (error) => JSON.stringify([error.entryId, error.entryName, error.message]))
+  const errors = uniqueBy(reported, errorKey)
   const army = armyIds(
     picked.map((unit) => unit.entryId),
     loaded.index,

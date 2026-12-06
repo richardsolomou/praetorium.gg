@@ -2671,6 +2671,108 @@ describe('a unit’s own piece named as one of its Detachment’s Enhancements',
   })
 })
 
+describe('a Detachment that needs a particular Warlord, held by a VS pick', () => {
+  const record = (name: string, data: Record<string, unknown>) => ({ name, data: { formatVersion: 2, ...data } })
+  // As Devoted of Ynnead's error until Yvraine holds the Warlord: it counts her Warlord across the roster, which VS Data's
+  // pick holds in its own stead while its tree leaves the catalogue's evaluation.
+  const loaded = bookOf({
+    selectionEntries: [
+      {
+        id: 'detachment',
+        name: 'Detachment',
+        type: 'upgrade',
+        selectionEntryGroups: [
+          {
+            id: 'detachments',
+            name: 'Detachment',
+            selectionEntries: [
+              {
+                id: 'ynnead',
+                name: 'Devoted of Ynnead',
+                type: 'upgrade',
+                modifiers: [
+                  {
+                    type: 'add',
+                    field: 'error',
+                    value: 'needs Yvraine as Warlord',
+                    conditions: [
+                      {
+                        type: 'lessThan',
+                        value: 1,
+                        field: 'selections',
+                        scope: 'roster',
+                        childId: 'yvraine-warlord',
+                        shared: true,
+                        includeChildSelections: true,
+                        includeChildForces: true,
+                      },
+                    ],
+                  },
+                ],
+              },
+            ],
+          },
+        ],
+      },
+      {
+        id: 'yvraine',
+        name: 'Yvraine',
+        type: 'unit',
+        costs: pointsCost(100),
+        selectionEntries: [{ id: 'yvraine-warlord', name: 'Warlord', type: 'upgrade' }],
+      },
+    ],
+  })
+  const vsRoster = vsRosterData(
+    {
+      release: 'test',
+      rulesVersion: { edition: '11th', update: 'test' },
+      unavailable: [],
+      definitions: {
+        faction: { host: record('Host', {}) },
+        detachment: { 'host.ynnead': record('Devoted of Ynnead', { faction: 'host', requiredWarlords: ['host.yvraine.yvraine'] }) },
+        unit: { 'host.yvraine': record('Yvraine', { faction: 'host', keywords: ['CHARACTER'], sizes: [1] }) },
+        model: { 'host.yvraine.yvraine': record('Yvraine', { unit: 'host.yvraine', min: 1, max: 1, wargear: {} }) },
+      },
+      points: [
+        {
+          id: 'test',
+          factions: [
+            {
+              id: 'host',
+              detachments: [{ id: 'host.ynnead', dp: 1, enhancements: [] }],
+              units: [{ id: 'host.yvraine', name: 'Yvraine', tiers: [{ copies: { from: 1 }, costs: [{ models: 1, points: 100 }] }] }],
+            },
+          ],
+        },
+      ],
+    },
+    { books: { cat: 'host' }, detachments: { ynnead: 'host.ynnead' }, units: { yvraine: 'host.yvraine' }, enhancements: {} },
+    null,
+    (id) => (id === 'yvraine' ? 'Yvraine' : undefined),
+  )
+  const errorsWith = (warlord: string | undefined) =>
+    calculateRosterPrice(
+      {
+        catalogueId: 'cat',
+        detachmentIds: ['ynnead'],
+        disposition: null,
+        limit: 2_000,
+        units: [{ entryId: 'yvraine', vs: { models: { 'host.yvraine.yvraine': 1 }, options: {}, warlord } }],
+      },
+      { ...loaded, vsRoster },
+      rulesWithout,
+    )!.errors.map((error) => error.message)
+
+  it('is met once the pick holds it', () => {
+    expect(errorsWith('host.yvraine.yvraine')).not.toContain('needs Yvraine as Warlord')
+  })
+
+  it('stands while no unit holds it', () => {
+    expect(errorsWith(undefined)).toContain('needs Yvraine as Warlord')
+  })
+})
+
 describe('a unit that must be the Warlord beside a Warlord only VS Data defines', () => {
   const record = (name: string, data: Record<string, unknown>) => ({ name, data: { formatVersion: 2, ...data } })
   const loaded = bookOf({ selectionEntries: [{ id: 'primarch', name: 'Primarch', type: 'unit', costs: pointsCost(300) }] })
