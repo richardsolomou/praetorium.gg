@@ -1,5 +1,18 @@
 # praetorium
 
+## 0.300.4 (2026-12-06)
+
+### Patch Changes
+
+- dcee8ba: [app] Search now closes when you move to another page without picking a result, such as through a guide step's link or the back button.
+
+## 0.300.3 (2026-12-06)
+
+### Patch Changes
+
+- 5887284: [reference] On a faction's Datasheets page, a filter or heart pressed right after the page opens now sticks instead of being undone as the page finishes loading.
+- 3df87e8: [app] Opening your collection, a league's or sealed event's results, or its revealed rosters in the iOS app no longer triggers a page error from the export button, and a tap right after the page loads copies instead of doing nothing.
+
 ## 0.300.2 (2026-12-06)
 
 ### Patch Changes

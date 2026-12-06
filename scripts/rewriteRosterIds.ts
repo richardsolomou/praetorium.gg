@@ -23,8 +23,8 @@ import { type RosterRead, rosterIdCandidateOf, rosterIdRewriteOf } from './lib/r
  * `--copy` reads a local production copy (`scripts/fetchProductionCopy.ts`) and prints counts only, never a list, player
  * or ID: each rewritten list must read, price, check and build exactly as before, and a second rewrite must change
  * nothing; any failure exits nonzero. A list an unrevealed sealed entry was submitted from is skipped, since its owner
- * would be asked to replace an unchanged sealed list; the copy holds no reveals, so it skips the source of every entry
- * still sealed, and `rewrite_roster_ids` checks the reveal itself when sending. `--send` then writes the rewrites to
+ * would be asked to replace an unchanged sealed list: the copy's sealed events say which are revealed, and
+ * `rewrite_roster_ids` checks the reveal again when sending. `--send` then writes the rewrites to
  * `DATABASE_URL` through `rewrite_roster_ids`, 20 lists a transaction, once every batch is built and the gate passes; a
  * list saved since the copy is skipped and keeps its IDs, for the next run. A failed batch stops the run and prints
  * counts and the error's class and code alone, since a database error can carry the rows it bound.
@@ -54,17 +54,26 @@ const priced = (list: RosterRead) => {
 const counts = new Map<string, number>()
 const count = (label: string) => counts.set(label, (counts.get(label) ?? 0) + 1)
 
-// The copy's rosters and sealed entries can come in any order, so the run reads it whole before it rewrites a list.
+// The copy's rosters, sealed entries and events can come in any order, so the run reads it whole before it rewrites a list.
 const rosters: Record<string, unknown>[] = []
-const sealedSources = new Set<string>()
+const submitted: { source: string; eventId: string }[] = []
+const revealed = new Set<string>()
+// A list is a sealed source only through its owner's own entry, as `rewrite_roster_ids` reads it, so the key pairs the two.
+const sourceKey = (userId: unknown, rosterId: unknown) => JSON.stringify([userId, rosterId])
 const lines = createInterface({ input: fs.createReadStream(path.resolve(values.copy)).pipe(createGunzip()), crlfDelay: Infinity })
 for await (const line of lines) {
   if (!line) continue
   const entry = JSON.parse(line) as { product?: string; rows?: Record<string, unknown>[] }
   if (entry.product === 'rosters') rosters.push(...(entry.rows ?? []))
   if (entry.product === 'sealedEventEntries')
-    for (const row of entry.rows ?? []) if (row.rosterId && row.rosterSnapshot && !row.unsealedAt) sealedSources.add(row.rosterId as string)
+    for (const row of entry.rows ?? [])
+      if (row.rosterId && row.rosterSnapshot)
+        submitted.push({ source: sourceKey(row.userId, row.rosterId), eventId: row.eventId as string })
+  if (entry.product === 'sealedEvents') for (const row of entry.rows ?? []) if (row.revealedAt != null) revealed.add(row.id as string)
 }
+// A reveal leaves its entries' `unsealedAt` unset (only an organizer's unseal after it sets that), so the event's reveal is
+// what ends the seal, as `rewrite_roster_ids` reads it. A copy without events counts every submitted entry as sealed.
+const sealedSources = new Set(submitted.filter((row) => !revealed.has(row.eventId)).map((row) => row.source))
 
 const rewrites: z.input<typeof rosterIdRewritesSchema> = []
 for (const raw of rosters) {
@@ -74,7 +83,7 @@ for (const raw of rosters) {
     // A row is chosen and a sealed source set aside before anything is priced, so neither can fail the gate.
     const candidate = rosterIdCandidateOf(row)
     if (!candidate) continue
-    if (sealedSources.has(row.id)) {
+    if (sealedSources.has(sourceKey(row.userId, row.id))) {
       count('sealed source, skipped')
       continue
     }

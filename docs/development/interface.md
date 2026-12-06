@@ -41,6 +41,7 @@
 
 - Saved responses never authenticate requests, and session tokens never reach the browser.
 - Clear saved screens on sign-out or account change in every tab. Cross-tab account notices refresh the session; never set a temporary signed-out identity, which loops between tabs.
+- A saved query a screen's server render lacks, such as favourites, the collection or onboarding progress, reads as loading there while hydrating (`useHydrated`): the restore can land before the screen hydrates, and drawing it then mismatches the server's page, which React redraws, dropping any press on it.
 - Restore cached references only into missing queries, never over a newer response. The device's saved documents outrank saved screens: restore skips a roster older than the device's copy and takes account reads from the device.
 - The download is published in parts (`src/contracts/offlineReference.ts`) and stored compressed as published. A page decodes only the parts it reads and keeps a few, never every faction or rules version; battles read the rules part, never catalogues. The build fails on a part above its size limit.
 - Unsynced work is partitioned by owner; sign-out asks to sync, export, or discard it.
