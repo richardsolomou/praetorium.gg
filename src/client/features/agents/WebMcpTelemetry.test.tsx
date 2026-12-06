@@ -15,11 +15,12 @@ const descriptor: AgentToolDescriptor = {
   readOnly: true,
   account: false,
 }
-const { capture, call } = vi.hoisted(() => ({
+const { capture, captureException, call } = vi.hoisted(() => ({
   capture: vi.fn(),
+  captureException: vi.fn<(error: unknown) => void>(),
   call: vi.fn<(request: { signal: AbortSignal }) => Promise<string>>(),
 }))
-vi.mock('posthog-js', () => ({ posthog: { capture } }))
+vi.mock('posthog-js', () => ({ posthog: { capture, captureException } }))
 vi.mock('../../functions', () => ({
   browserAgentToolCatalog: async () => JSON.stringify([descriptor]),
   callBrowserAgentTool: call,
@@ -38,9 +39,10 @@ function deferred<T>() {
 async function withReadTool(run: (tool: WebMcpTool) => Promise<void>) {
   capture.mockClear()
   call.mockReset()
-  const registered = deferred<WebMcpTool>()
+  const registered = deferred<{ tool: WebMcpTool } | { error: unknown }>()
+  captureException.mockImplementation((error) => registered.resolve({ error }))
   const context: ModelContext = {
-    registerTool: (tool) => registered.resolve(tool),
+    registerTool: (tool) => registered.resolve({ tool }),
   }
   Object.defineProperty(document, 'modelContext', { value: context, configurable: true })
   const client = new QueryClient()
@@ -53,10 +55,13 @@ async function withReadTool(run: (tool: WebMcpTool) => Promise<void>) {
         </QueryClientProvider>,
       )
     })
-    await run(await registered.promise)
+    const registration = await registered.promise
+    if ('error' in registration) throw registration.error
+    await run(registration.tool)
   } finally {
     await act(async () => root.unmount())
     client.clear()
+    captureException.mockReset()
     Reflect.deleteProperty(document, 'modelContext')
   }
 }

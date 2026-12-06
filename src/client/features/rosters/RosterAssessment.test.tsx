@@ -101,7 +101,9 @@ it('waits for the saved roster and says while the AI grades it before showing gr
     expect(gauges.find((gauge) => gauge.textContent.includes('Damage'))?.textContent).toContain('Not scored')
     expect(gauges.find((gauge) => gauge.textContent.includes('Plan resilience'))?.textContent).toContain('70 out of 100, grade B')
     expect(dialog()?.querySelector('[aria-label="What to work on"]')?.textContent).toContain(review.improvement)
-    expect(capture).toHaveBeenCalledWith('roster_assessment_finished', { source: 'public', outcome: 'ready' })
+    expect(capture.mock.calls.filter(([event]) => event === 'roster_assessment_finished')).toEqual([
+      ['roster_assessment_finished', { source: 'public', outcome: 'ready' }],
+    ])
   } finally {
     await act(async () => root.unmount())
     client.clear()

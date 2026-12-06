@@ -96,6 +96,16 @@ describe.skipIf(!process.env.DATABASE_URL)('player preferences', () => {
     expect(events).toEqual([{ distinctId: owner, event: 'combat_simulator_recent_removed', properties: { delivery: 'sync' } }])
   })
 
+  it('records a removal committed without a sync operation as direct', async () => {
+    const owner = randomUUID()
+    const { events, preferencesService } = recordPreferenceEvents()
+    await productActions.rememberMatchup(owner, matchup)
+    await productActions.forgetMatchup(owner, { shared })
+
+    expect(await preferencesService.recentMatchups(owner)).toEqual([])
+    expect(events).toEqual([{ distinctId: owner, event: 'combat_simulator_recent_removed', properties: { delivery: 'direct' } }])
+  })
+
   it('starts rosters public, keeps a chosen default and forgets it with the account', async () => {
     const userId = randomUUID()
     const views = { pinned: ['status'], views: [{ name: 'Done', address: { status: 'finished' } }] }
