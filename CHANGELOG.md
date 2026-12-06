@@ -1,5 +1,11 @@
 # praetorium
 
+## 0.299.0 (2026-12-06)
+
+### Minor Changes
+
+- cb2dc29: [simulator] Blessings of Khorne and other rules whose options you pick several of now have a switch for each option, so you can turn on all three blessings at once.
+
 ## 0.298.1 (2026-12-05)
 
 ### Patch Changes
@@ -1971,16 +1977,3 @@
 ### Patch Changes
 
 - a972d48: [reference] The four Pantheon of Woe stratagems no longer show a community summary.
-
-## 0.274.13 (2026-11-22)
-
-### Patch Changes
-
-- 8d1bd9d: [rosters] New Recruit lists copied without their headings now import instead of being rejected as an unsupported export.
-
-## 0.274.12 (2026-11-22)
-
-### Patch Changes
-
-- c2e254e: [simulator] Detachment rules that improve friendly units' attacks, such as Ironstorm Auto-targeters, Get Stuck In and Relentless Rage, now count in the odds.
-- c2e254e: [simulator] Rules that list re-rolling one hit, wound or damage roll as bullets, such as Power of the Machine Spirit and Aquilon Optics, now count in the odds.
