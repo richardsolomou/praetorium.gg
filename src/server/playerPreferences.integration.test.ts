@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto'
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 import { encodeSimulatorState } from '../contracts/simulatorState'
+import { syncReceipts } from '../db/schema'
 import { freshDatabase } from '../db/testDatabase'
 import { app } from './app'
 import { AccountRepository } from './accountRepository'
@@ -34,7 +35,7 @@ describe.skipIf(!process.env.DATABASE_URL)('player preferences', () => {
     expect((await operator.onboardingProgress(userId)).completedTasks).toEqual(['friend', 'reference'])
   })
 
-  it('records a recent simulation removal once across an offline retry and a later no-op', async () => {
+  it('records a recent simulation removal once across retries and no-ops, including old sync receipts', async () => {
     const owner = randomUUID()
     const repository = new ProductRepository(new AccountRepository(fresh.database), operator)
     const preferencesService = new PreferencesService(repository, Date.now)
@@ -47,10 +48,19 @@ describe.skipIf(!process.env.DATABASE_URL)('player preferences', () => {
     const shared = encodeSimulatorState({ v: 1, sides: [side('private-unit'), side('private-target')], swapped: false })
     const matchup = { shared, attacker: 'Private unit', defender: 'Private target' }
     await productActions.rememberMatchup(owner, matchup)
-    expect(await preferencesService.recentMatchups(owner)).toEqual([matchup])
-
     const savedAction = { id: randomUUID(), owner, fingerprint: 'a'.repeat(64), createdAt: Date.now() }
     const remove = () => productActions.forgetMatchup(owner, { shared })
+    const oldAction = { ...savedAction, id: randomUUID() }
+    await fresh.database.insert(syncReceipts).values({
+      ...oldAction,
+      createdAt: BigInt(oldAction.createdAt),
+      result: 'null',
+      outcome: 'applied',
+      message: '',
+    })
+    await offlineContext.run({ ...oldAction, identifiers: {}, wrote: false }, remove)
+    expect(await preferencesService.recentMatchups(owner)).toEqual([matchup])
+
     await offlineContext.run({ ...savedAction, identifiers: {}, wrote: false }, remove)
     await offlineContext.run({ ...savedAction, identifiers: {}, wrote: false }, remove)
     await remove()
