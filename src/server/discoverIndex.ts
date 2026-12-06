@@ -6,7 +6,7 @@ import { againstFamilies } from '../core/rosterDiscoveryScope'
 import { matchesSearch } from '../core/text'
 import { tournamentEventSize } from '../core/tournamentDiscovery'
 import { app } from './app'
-import { armySummariesFor, playedSummariesFor, type SummaryReading } from './armySummaries'
+import { armySummariesFor, storedPlayedSummaries, type SummaryReading } from './armySummaries'
 import { matchesTournamentSearch } from './tournamentDiscoveryPage'
 import { HeldRead } from './heldRead'
 import { reportServerFailure } from './serverTelemetry'
@@ -20,11 +20,9 @@ type Faction = NonNullable<Awaited<ReturnType<ReturnType<typeof app>['factionInd
 type CommunityRow = DiscoverRow & { ownerId: string; inRange: boolean }
 type PlayedRow = DiscoverRow & { seated: readonly string[] }
 
-/** How long one priced read of the newest battles' armies serves every reader's counts, as the community read does. */
+/** How long one read of every public battle's armies serves every reader's counts, as the community read does. */
 const PLAYED_HOLD_MS = 60_000
-/** `warmGaps`: a warm-up read priced only the loaded rules versions and left some armies out. */
-type PlayedRead = { rows: PlayedRow[]; partial: boolean; warmGaps: boolean }
-const playedHeld = new HeldRead<PlayedRead>(PLAYED_HOLD_MS)
+const playedHeld = new HeldRead<PlayedRow[]>(PLAYED_HOLD_MS)
 
 let communityHeld: { until: number; rows: Promise<CommunityRow[] | null> } | null = null
 let communityRead: CommunityRow[] | null = null
@@ -106,52 +104,48 @@ function communityRows(indexed: ReadonlyMap<string, Faction>, reading: SummaryRe
 }
 
 /**
- * The newest public battles' armies as Discover counts them, less those of battles this reader sat in, and whether older
- * battles were left out. Pricing reads every army's battle log, so one read serves every reader for a minute and never
- * after: a deleted or reopened battle, or a seat claimed since, counts as it is now once the minute is over, a read that
- * finishes after its minute counts no Played army (`partial`), and a failed read leaves nothing behind. A reader who
- * joined a warm-up that left armies unpriced waits for one shared read of their own.
+ * Every public battle's armies as Discover counts them, less those of battles this reader sat in. One read serves every
+ * reader for a minute and never after: a deleted or reopened battle, or a seat claimed since, counts as it is now once the
+ * minute is over, a read that finishes after its minute answers null, and a failed read leaves nothing behind.
  */
-async function playedRows(viewerId: string | null, indexed: ReadonlyMap<string, Faction>, now: number, reading: SummaryReading) {
-  const make = () => readPlayed(indexed, now, reading)
-  const keep = (held: PlayedRead) => Boolean(reading.warm) || !held.warmGaps
-  let held = await playedHeld.read(make, keep)
-  if (held && !keep(held.value)) held = await playedHeld.read(make, keep)
-  if (!held) return { rows: [], partial: true, until: Infinity }
-  const { rows, partial } = held.value
-  return { rows: rows.filter(({ seated }) => !(viewerId && seated.includes(viewerId))), partial, until: held.until }
+async function playedRows(viewerId: string | null, indexed: ReadonlyMap<string, Faction>, now: number) {
+  const held = await playedHeld.read(() => readPlayed(indexed, now))
+  if (!held) return null
+  return { rows: held.value.filter(({ seated }) => !(viewerId && seated.includes(viewerId))), until: held.until }
 }
 
-async function readPlayed(indexed: ReadonlyMap<string, Faction>, now: number, reading: SummaryReading) {
+/**
+ * Each public battle's army as a row, priced from its stored summary (`storedPlayedSummaries`), so the read takes no
+ * battle log and prices nothing. An army the summaries job has not reached yet counts as unpriced: under every filter
+ * its digest answers, and under none that needs its price, legality or units.
+ */
+async function readPlayed(indexed: ReadonlyMap<string, Faction>, now: number) {
   const instance = app()
-  const { armies: walked, partial } = await instance.service.battleFeedService.newestPlayedArmies(await instance.battleFactionsFor())
-  const armies = walked.map(({ army }) => army)
-  const summaries = await playedSummariesFor(armies, null, reading)
-  const rows = armies.flatMap((army, index): PlayedRow[] => {
-    const summary = summaries[index]
-    if (!summary) return []
-    const { points, problem, fielded: built } = summary
-    const faction = indexed.get(army.catalogueId) ?? indexed.get(army.copied.catalogueId)
-    return [
-      {
+  const rows: PlayedRow[] = []
+  for await (const { armies: walked } of instance.service.battleFeedService.playedArmyPages(await instance.battleFactionsFor())) {
+    const summaries = await storedPlayedSummaries(walked.map(({ army }) => army))
+    for (const [index, { army, seated }] of walked.entries()) {
+      const summary = summaries[index]
+      const faction = indexed.get(army.catalogueId) ?? indexed.get(army.copied.catalogueId)
+      rows.push({
         source: 'played',
         catalogueId: army.copied.catalogueId,
         familyId: army.copied.familyId,
         detachmentIds: army.copied.detachmentIds,
-        units: built,
+        units: summary?.fielded ?? [],
         limit: army.limit,
         disposition: army.disposition,
-        points,
-        problem,
+        points: summary?.points ?? null,
+        problem: summary?.problem ?? null,
         result: army.outcome.result,
         against: army.against,
         playedAt: army.playedAt,
         matches: (q) => matchesPlayedArmy(army, { q }, now, faction?.displayName),
-        seated: walked[index]!.seated,
-      },
-    ]
-  })
-  return { rows, partial, warmGaps: Boolean(reading.warm) && rows.length < armies.length }
+        seated,
+      })
+    }
+  }
+  return rows
 }
 
 function tournamentRows(indexed: ReadonlyMap<string, Faction>) {
@@ -174,20 +168,17 @@ function tournamentRows(indexed: ReadonlyMap<string, Faction>) {
 /**
  * How many lists Discover holds under each value of each filter beside the others in use, over every list it could show
  * this reader: other players' public rosters, battles they did not sit in, and tournament lists. Null while the public
- * rosters are too many to count whole. Past the battles a priced read takes, Played counts the newest ones and the answer
- * says it is `partial`.
+ * rosters are too many to count whole, or when the battles' read this reader joined finished after its minute.
  */
 export async function discoverCountsFor(filter: DiscoverCountsFilter, viewerId: string | null, reading: SummaryReading = {}) {
   const factions = (await app().factionIndexFor())?.factions ?? []
   const indexed = byId(factions)
   const now = Date.now()
-  const [community, fetched] = await Promise.all([communityRows(indexed, reading), playedRows(viewerId, indexed, now, reading)])
-  if (!community) return null
+  const [community, played] = await Promise.all([communityRows(indexed, reading), playedRows(viewerId, indexed, now)])
   // The community read can outlast the Played read's minute, so the Played rows are checked against it once more here.
-  const played = Date.now() < fetched.until ? fetched : { rows: [], partial: true }
+  if (!community || !played || Date.now() >= played.until) return null
   // Counted as Discover shows them: only community lists that spend their points.
   const rows = [...community.filter((row) => row.inRange && row.ownerId !== viewerId), ...played.rows, ...tournamentRows(indexed)]
   const read = filter.against ? { ...filter, against: againstFamilies(filter.against, factions) } : filter
-  const counts = discoverCounts(rows, read, indexed, now)
-  return played.partial ? { ...counts, partial: true as const } : counts
+  return discoverCounts(rows, read, indexed, now)
 }

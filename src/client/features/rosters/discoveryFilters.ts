@@ -96,10 +96,3 @@ export function playedFilter(search: RosterDiscoverySearch, factions: IndexedFac
     ...periodSearch(search),
   }
 }
-
-/**
- * Discover's tally as its choices read it: a partial one, which left some lists uncounted, reads as none, so its choices
- * stay selectable with no count rather than showing an undercount that rules valid choices out.
- */
-export const wholeTally = <T extends object>(tally: T | null | undefined): Exclude<T, { partial: true }> | null =>
-  tally && !('partial' in tally) ? (tally as Exclude<T, { partial: true }>) : null
