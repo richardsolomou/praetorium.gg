@@ -120,7 +120,8 @@ export function Report({
                   <ol className="mt-1.5 space-y-1">
                     {group.entries.map((entry) => (
                       <li
-                        key={entry.seq}
+                        // A CP an ability gained shares the seq of the command that reached its moment.
+                        key={`${entry.seq}:${entry.text}`}
                         className={cn(
                           'grid w-full grid-cols-[4.25rem_minmax(0,1fr)] gap-2 text-sm sm:gap-3',
                           openedAt !== null && entry.seq > openedAt && 'animate-in duration-300 ease-settle fade-in-0 slide-in-from-top-2',

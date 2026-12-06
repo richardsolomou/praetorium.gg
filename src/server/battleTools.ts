@@ -617,10 +617,13 @@ export const reportAfter = z.number().int().min(0).optional().describe('nextAfte
 /** One page of a battle report after the seq a previous page ended on. */
 export function reportPage(report: readonly { seq: number; round: number; phase: string; by: string; text: string }[], after = 0) {
   const entries = report.filter((entry) => entry.seq > after)
-  const page = entries.slice(0, REPORT_PAGE)
+  // A page never ends between a command's line and the CP lines that share its seq, which the next page would skip.
+  let end = Math.min(REPORT_PAGE, entries.length)
+  while (end < entries.length && entries[end]!.seq === entries[end - 1]!.seq) end++
+  const page = entries.slice(0, end)
   return {
     entries: page.map(({ seq, round, phase, by, text }) => ({ seq, round, phase, by, text })),
-    nextAfter: entries.length > REPORT_PAGE ? page.at(-1)!.seq : null,
+    nextAfter: entries.length > page.length ? page.at(-1)!.seq : null,
   }
 }
 

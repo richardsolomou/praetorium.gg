@@ -1,0 +1,121 @@
+import fs from 'node:fs'
+import os from 'node:os'
+import path from 'node:path'
+import { afterEach, beforeEach, expect, it } from 'vitest'
+import { reduceBattle, type Roster } from '../core/battle'
+import { commandSchema } from '../core/commands'
+import { withFrozenCpGains } from '../shared/abilityCpGains'
+import { textFactsOfVsData, vsDataEffectsPath } from '../shared/vsDataEffects'
+import { vsRosterData } from '../shared/vsDataLegality'
+import { ability, bookOf } from './catalogue.fixtures'
+import { vsDataReleaseFiles, writeFiles } from './vsData.fixtures'
+import { compactVsDataRelease } from './vsDataRelease'
+
+/** A `cpGain` block for every moment VS Data spells, as its release publishes them, by the profile that holds each. */
+const blocks: Record<string, { name: string; cpGain: unknown }> = {
+  strategist: {
+    name: 'Grand Strategist',
+    cpGain: { timing: { at: 'phase-start', phase: 'command', turn: 'own' }, condition: 'on-battlefield' },
+  },
+  volley: { name: 'Volley Command', cpGain: { timing: { at: 'phase-end', phase: 'shooting', turn: 'opponent' } } },
+  vigil: { name: 'Vigil', cpGain: { timing: { at: 'turn-start', turn: 'any' } } },
+  reckoning: { name: 'Reckoning', cpGain: { timing: { at: 'turn-end', turn: 'own' } } },
+  transhuman: { name: 'Transhuman Strategist', cpGain: { timing: { at: 'round-start' }, condition: 'warlord' } },
+  opening: { name: 'Opening Gambit', cpGain: { timing: { at: 'round-end', firstRoundOnly: true } } },
+  rolled: { name: 'Rolled Fortune', cpGain: { unresolved: 'the CP needs a roll' } },
+  // Held by no typed link: the datasheet prints it, but no alias makes it a record.
+  unproven: { name: 'Unproven Gain', cpGain: { timing: { at: 'round-start' } } },
+}
+const record = (profile: string) => `ability:host.test.${profile}`
+
+let directory: string
+beforeEach(() => {
+  directory = fs.mkdtempSync(path.join(os.tmpdir(), 'cp-gain-release-'))
+})
+afterEach(() => fs.rmSync(directory, { recursive: true, force: true }))
+
+/** Each record's facts as the snapshot keeps them: the release compacted as production compacts it, then read. */
+function compactedFacts() {
+  writeFiles(
+    directory,
+    vsDataReleaseFiles(
+      Object.entries(blocks).map(([profile, { name, cpGain }]) => ({
+        kind: 'ability',
+        id: `host.test.${profile}`,
+        aliases: [],
+        summary: `${name} gains CP.`,
+        name,
+        data: { facts: { format: 'vs-data-facts', version: '1', fields: { cpGain } } },
+      })),
+    ),
+  )
+  const file = `${directory}.json`
+  compactVsDataRelease(directory, file)
+  const { effects } = JSON.parse(fs.readFileSync(vsDataEffectsPath(file), 'utf8')) as { effects: Record<string, Record<string, unknown>> }
+  return Object.fromEntries(Object.entries(effects).map(([key, held]) => [key, textFactsOfVsData(held)]))
+}
+
+it('freezes every typed CP gain a pick holds through its attach-roster, and nothing an unresolved block or unproven holder gives', () => {
+  const definition = (name: string, data: Record<string, unknown>) => ({ name, data: { formatVersion: 2, ...data } })
+  const loaded = {
+    ...bookOf({
+      selectionEntries: [
+        { id: 'lord', name: 'Lord', type: 'model', profiles: Object.entries(blocks).map(([profile, { name }]) => ability(profile, name)) },
+        { id: 'warrior', name: 'Warrior', type: 'model' },
+      ],
+    }),
+    vsRoster: {
+      ...vsRosterData(
+        {
+          release: 'test',
+          rulesVersion: { edition: '11th', update: 'test' },
+          unavailable: [],
+          points: [],
+          definitions: { faction: { host: definition('Host', {}) } },
+        },
+        { books: { cat: 'host' }, detachments: {}, units: {}, enhancements: {} },
+        null,
+        () => undefined,
+      ),
+      facts: compactedFacts(),
+      abilities: {
+        records: {
+          byId: Object.fromEntries(Object.keys(blocks).flatMap((profile) => (profile === 'unproven' ? [] : [[profile, record(profile)]]))),
+          bySheet: {},
+        },
+        names: {},
+      },
+    },
+  }
+  const fielded: Roster = {
+    name: 'Host',
+    text: 'Lord\nWarrior',
+    built: {
+      catalogueId: 'cat',
+      revision: 'rev',
+      limit: 2000,
+      detachment: null,
+      disposition: null,
+      detachmentIds: [],
+      picks: [{ entryId: 'lord' }, { entryId: 'warrior' }],
+      printedDefaults: true,
+      units: [
+        { key: '0-lord', entryId: 'lord', name: 'Lord', points: 100, models: 1 },
+        { key: '1-warrior', entryId: 'warrior', name: 'Warrior', points: 100, models: 1 },
+      ],
+    },
+  }
+  // Stored and read back as the log keeps it.
+  const command = commandSchema.parse(JSON.parse(JSON.stringify({ kind: 'attach-roster', roster: withFrozenCpGains(fielded, loaded) })))
+  const [lord, warrior] = reduceBattle(['alice'], [{ seq: 1, by: 'alice', at: 0, command }]).players[0]!.units
+
+  expect(lord?.cpGains?.toSorted((left, right) => left.ability.localeCompare(right.ability))).toEqual([
+    { ability: 'Grand Strategist', timing: { moment: 'phase-start', phase: 'command', turn: 'your-turn' }, condition: 'on-battlefield' },
+    { ability: 'Opening Gambit', timing: { moment: 'round-end', phase: null, turn: 'either', firstRoundOnly: true } },
+    { ability: 'Reckoning', timing: { moment: 'turn-end', phase: null, turn: 'your-turn' } },
+    { ability: 'Transhuman Strategist', timing: { moment: 'round-start', phase: null, turn: 'either' }, condition: 'warlord' },
+    { ability: 'Vigil', timing: { moment: 'turn-start', phase: null, turn: 'either' } },
+    { ability: 'Volley Command', timing: { moment: 'phase-end', phase: 'shooting', turn: 'opponent-turn' } },
+  ])
+  expect(warrior?.cpGains).toBeUndefined()
+})

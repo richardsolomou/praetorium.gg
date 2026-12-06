@@ -25,6 +25,7 @@ import { rosterUseError } from '../../core/rosterLegality'
 import { calculateRosterPrice, savedRosterPriceInput } from '../../shared/pricing'
 import type { LoadedRules } from '../../shared/rules'
 import { unitBattleDetailsIn } from '../../shared/unitBattleDetails'
+import { withFrozenCpGains } from '../../shared/abilityCpGains'
 import {
   hydrateAuthoritativeAwards,
   resolvedMissionForSide,
@@ -220,7 +221,9 @@ export async function submit(args: Parameters<typeof server.submit>[0]): ReturnT
         capturedRoster.picks.map((pick) => pick.entryId),
       ),
     )
-    const roster = forPlayer ? rosterWithoutUnitNotes(fielded) : fielded
+    // The service freezes them again as it syncs; frozen here too, the device's own fold adds them while offline.
+    const withGains = withFrozenCpGains(fielded, catalogue)
+    const roster = forPlayer ? rosterWithoutUnitNotes(withGains) : withGains
     command =
       command.kind === 'attach-saved-roster'
         ? { kind: 'attach-roster', roster, prep: null, painted: true, ...(command.playerId ? { playerId: command.playerId } : {}) }

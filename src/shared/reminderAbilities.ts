@@ -2,6 +2,7 @@ import { detachmentRuleSubject, fieldedReminders, reminderKey, type AbilityRemin
 import type { RosterPick } from '../core/roster'
 import { routeSlug } from '../core/slug'
 import type { LoadedCatalogue } from './catalogueIndex'
+import { pickCpGains } from './abilityCpGains'
 import { datasheetAbilitiesIn, datasheetIn } from './catalogue'
 import { describeDatasheetAbilities, describedAbilityKind, detachmentUpgradeNames } from './datasheetDescriptions'
 import { detachmentReference } from './detachmentReference'
@@ -81,5 +82,16 @@ export function fieldingReminders(
   if (!settings.length) return []
   const descriptions = currentDescriptions(loaded, rules, roster, units)
   const current = settings.map((setting) => ({ ...setting, description: descriptions.get(setting.key) ?? setting.description }))
-  return fieldedReminders(current, { detachmentIds: roster.detachmentIds, units }, datasheetReminderAbilities(loaded, rules, roster))
+  // The army rules the list's Warlord gains CP by, which alert as that unit (`fieldedReminders`).
+  const warlordRules = new Map(
+    [...pickCpGains(loaded, roster)].flatMap(([pick, held]) =>
+      held.warlord ? held.warlordArmyRules.map((key) => [key, pick] as const) : [],
+    ),
+  )
+  return fieldedReminders(
+    current,
+    { detachmentIds: roster.detachmentIds, units },
+    datasheetReminderAbilities(loaded, rules, roster),
+    warlordRules,
+  )
 }

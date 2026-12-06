@@ -4,9 +4,11 @@ import { gunzipSync } from 'node:zlib'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { hostVariable, projectTokenVariable } from '../contracts/posthog'
 import { type Command, reduceBattle } from '../core/battle'
-import { ALICE, log, NAMES, PLAYERS, started as beganLog } from '../core/battle.fixtures'
+import { ALICE, BOB, log, NAMES, PLAYERS, started as beganLog } from '../core/battle.fixtures'
 import { type BattleView, battleView } from '../core/battleView'
 import { captureBattleCommand } from './battleTelemetry'
+import type { RepositoryPort } from './productRepository'
+import { PraetoriumService } from './service'
 import { createTelemetry } from './telemetry'
 
 type CaptureMessage = { distinctId: string; event: string; properties?: object }
@@ -56,6 +58,59 @@ beforeEach(() => {
   mocks.capture.mockReset()
   mocks.telemetry = {
     posthog: { capture: (message: CaptureMessage) => mocks.capture(message.distinctId, message.event, message.properties) },
+  }
+})
+
+it('reports the CP abilities gained on their own with the command that reached their moment, and only with it', async () => {
+  const strategist = {
+    ability: 'Grand Strategist',
+    timing: { moment: 'phase-start' as const, phase: 'command' as const, turn: 'your-turn' as const },
+  }
+  const fielded: Command = {
+    kind: 'attach-roster',
+    roster: {
+      name: 'Necrons',
+      text: 'Imotekh',
+      built: {
+        catalogueId: 'cat',
+        revision: 'rev',
+        limit: 2000,
+        detachment: null,
+        disposition: null,
+        units: [{ key: 'u0', name: 'Imotekh', points: 100, models: 1, cpGains: [strategist] }],
+      },
+    },
+  }
+  const history = {
+    battle: { id: 'battle', token: 'token', createdAt: 0 },
+    players: NAMES.map((player, side) => ({ ...player, side, automated: false })),
+    log: log(
+      [ALICE, fielded],
+      [BOB, { kind: 'attach-roster', roster: { name: 'Marines', text: 'Marines' } }],
+      [ALICE, { kind: 'begin-battle', firstPlayerId: ALICE }],
+      [ALICE, { kind: 'advance' }],
+    ),
+  }
+  const through = (seq: number) => ({ ...history, log: history.log.slice(0, seq) })
+  const repository = {
+    battleHistoryByToken: vi.fn(),
+    battleByToken: vi.fn(),
+    submit: vi.fn(),
+  }
+  const service = new PraetoriumService(
+    repository as unknown as RepositoryPort,
+    () => 10,
+    () => 0,
+  )
+  for (const seq of [3, 4]) {
+    mocks.capture.mockReset()
+    repository.battleHistoryByToken.mockResolvedValue(through(seq - 1))
+    repository.battleByToken.mockResolvedValue(through(seq - 1))
+    repository.submit.mockResolvedValue({ result: { outcome: 'appended', seq }, log: through(seq).log })
+    const command = history.log[seq - 1]!.command
+    await captureBattleCommand(ALICE, 'battle', command, await service.submit('token', ALICE, seq - 1, command), 1, 'direct')
+
+    expect(submitted()?.ability_cp).toBe(seq === 3 ? 1 : undefined)
   }
 })
 
