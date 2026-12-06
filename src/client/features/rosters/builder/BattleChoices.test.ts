@@ -26,4 +26,6 @@ it('shows a pick saved under a numbered option’s label as its named chip, pres
   )
   expect(markup).toMatch(/aria-label="\+1 to Hit"[^>]*aria-pressed="true"|aria-pressed="true"[^>]*aria-label="\+1 to Hit"/)
   expect(markup).toMatch(/aria-label="−1 to be Hit"[^>]*aria-pressed="false"|aria-pressed="false"[^>]*aria-label="−1 to be Hit"/)
+  expect(markup).toMatch(/>\+1 to Hit</)
+  expect(markup).not.toMatch(/>Option 1</)
 })
