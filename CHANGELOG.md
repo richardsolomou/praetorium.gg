@@ -1,5 +1,11 @@
 # praetorium
 
+## 0.301.1 (2026-12-06)
+
+### Patch Changes
+
+- b4393c2: [app] Lone Operative shows the granting ability's conditions in the reference and roster builder when that summary is available.
+
 ## 0.301.0 (2026-12-06)
 
 ### Minor Changes
