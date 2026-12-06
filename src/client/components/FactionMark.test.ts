@@ -3,6 +3,7 @@ import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { FactionMark } from './FactionMark'
 import { factionColour } from '../../core/factionColours'
+import { routeSlug } from '../../core/slug'
 
 describe('faction colors', () => {
   it('uses a neutral color for a new faction', () => {
@@ -15,6 +16,10 @@ describe('faction colors', () => {
 
   it('uses the faction name when its versioned route contains a catalogue ID', () => {
     expect(factionColour('custodes-preview~1f19-6509-d906-ca10', 'Adeptus Custodes')).toBe('#bf9b30')
+  })
+
+  it('finds a faction whose name has an apostrophe by the slug its pages use', () => {
+    expect(factionColour(routeSlug("T'au Empire"), "T'au Empire")).not.toBe(factionColour('unknown'))
   })
 })
 
