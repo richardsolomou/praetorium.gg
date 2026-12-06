@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
-import { FactionMark, factionColour } from './FactionMark'
+import { FactionMark } from './FactionMark'
+import { factionColour } from '../../core/factionColours'
 
 describe('faction colors', () => {
   it('uses a neutral color for a new faction', () => {

@@ -8,8 +8,8 @@ const battle = (player: string): PreviewCard => ({
   status: 'Round 2 · Shooting phase',
   footer: '2000 points',
   sides: [
-    { score: 34, armies: [{ player, faction: 'Necrons', colour: null }] },
-    { score: 21, armies: [{ player: 'Bob', faction: 'Orks', colour: null }] },
+    { score: 34, armies: [{ player, faction: 'Necrons', colour: null, mark: null }] },
+    { score: 21, armies: [{ player: 'Bob', faction: 'Orks', colour: null, mark: null }] },
   ],
 })
 
@@ -32,6 +32,19 @@ describe('preview images', () => {
 
   it('draw a typed name as outlines rather than markup', async () => {
     expect(await previewSvg(battle('<script>alert("owned")</script>'))).not.toMatch(/script|alert|owned/)
+  })
+
+  it('draw a faction icon only from markup the instance holds, never by fetching an address', async () => {
+    const list: PreviewCard = {
+      kind: 'roster',
+      name: 'Awakened Dynasty',
+      faction: 'Necrons',
+      detachments: null,
+      points: '2000 points',
+      spent: null,
+      mark: { colour: '#3dff7a', icon: 'https://icons.example/necrons.svg' },
+    }
+    expect(await previewSvg(list)).not.toContain('icons.example')
   })
 
   it('serve a found card as a cacheable PNG', async () => {

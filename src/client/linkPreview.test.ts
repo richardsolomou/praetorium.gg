@@ -241,6 +241,7 @@ describe('a datasheet preview', () => {
       name: 'Intercessor Squad',
       faction: 'Space Marines',
       points: '80–160 pts',
+      mark: null,
     })
   })
 })

@@ -16,6 +16,7 @@ import { referenceFactionId } from '../../../core/factionReferenceRoute'
 import { gameReferencesFor, matchupMission } from '../../../shared/gameReferences'
 import { app } from '../../../server/app'
 import { referenceRuleIndex, referenceRuleSection } from '../../../server/referenceCatalogue'
+import { previewFaction } from '../../../server/previewFaction'
 import { previewResponse } from '../../../server/previewImage'
 
 async function ruleSources() {
@@ -64,7 +65,7 @@ async function factionPage([catalogueId, rules, rulesVersion, ...rest]: string[]
     ? referenceFactionId((await app().factionIndexFor())?.factions ?? [], catalogueId, rulesVersion)
     : catalogueId
   const faction = selected ? await app().factionFor(selected) : null
-  return faction ? factionPreview(faction.displayName) : null
+  return faction ? factionPreview(faction.displayName, await previewFaction(faction)) : null
 }
 
 /**
@@ -90,7 +91,7 @@ async function referencePagePreview(path: string): Promise<LinkPreview | null> {
   }
   if (area === 'data-updates') {
     const faction = await app().factionFor(id)
-    return faction ? dataUpdatesPreview(faction.displayName) : null
+    return faction ? dataUpdatesPreview(faction.displayName, await previewFaction(faction)) : null
   }
   return null
 }
