@@ -11,7 +11,11 @@ const clip = (text: string) => clipped(text, 120)
 
 /** Campaign tags on the page a widget line opens, so the landing pageview records that the widget brought the player back. */
 function widgetPath(path: string, kind: Item['kind']) {
-  return `${path}${path.includes('?') ? '&' : '?'}utm_source=praetorium-app&utm_medium=widget&utm_campaign=${kind}`
+  const url = new URL(path, 'https://praetorium.gg')
+  url.searchParams.append('utm_source', 'praetorium-app')
+  url.searchParams.append('utm_medium', 'widget')
+  url.searchParams.append('utm_campaign', kind)
+  return `${url.pathname}${url.search}${url.hash}`
 }
 
 /** The other side's names in one of the player's games, as the battle cards name them. */
@@ -71,8 +75,9 @@ export function homeWidget(
       kind: 'roster',
       title: clip(`${eventFullName(sealedEvent)} needs your roster`),
       detail: 'Seal your roster',
+      // The group page itself, not the game's address that redirects there: the redirect would drop the campaign tags.
       path: sealedEvent.group
-        ? `/groups/${encodeURIComponent(sealedEvent.group.token)}/games/${encodeURIComponent(sealedEvent.token)}`
+        ? `/groups/${encodeURIComponent(sealedEvent.group.token)}?game=${encodeURIComponent(sealedEvent.token)}#game-${encodeURIComponent(sealedEvent.token)}`
         : `/tournaments/${encodeURIComponent(sealedEvent.token)}`,
       due: null,
       urgent: true,
