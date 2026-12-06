@@ -32,7 +32,7 @@ const FACTION_COLOURS: Record<string, string> = {
   salamanders: '#0b4a2a',
   'space-marines': '#3d5a73',
   'space-wolves': '#7a8fa6',
-  't-au-empire': '#1e7490',
+  'tau-empire': '#1e7490',
   'thousand-sons': '#1da1b8',
   'titanicus-traitoris': '#b83838',
   tyranids: '#7d5492',

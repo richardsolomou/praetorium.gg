@@ -260,12 +260,12 @@ function Frame({ card }: { card: PreviewCard }) {
       }}
     >
       <img src={GRID} {...PREVIEW_SIZE} alt="" style={{ position: 'absolute', left: 0, top: 0 }} />
-      {/* Each side's army stands behind its own edge in its player's colour, clear of the score in the middle. */}
+      {/* Each side's first army with an icon stands behind its own edge in its player's colour, clear of the score. */}
       {card.kind === 'battle'
         ? ([0, 1] as const).map((index) => (
             <FactionIcon
               key={index}
-              mark={card.sides[index]?.armies[0]?.mark}
+              mark={card.sides[index]?.armies.find((army) => army.mark?.icon)?.mark}
               size={520}
               style={{
                 position: 'absolute',
