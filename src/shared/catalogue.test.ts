@@ -14,6 +14,8 @@ import {
 import { datasheetFixture } from '../core/datasheet.fixtures'
 import { ability, bookOf, bookWithFacts, shelfOf } from '../server/catalogue.fixtures'
 import { MODEL_LINES_MAX } from '../core/commands'
+import { battleSizeSelection } from '../core/evaluate'
+import { buildUnit } from '../core/roster'
 
 const unitProfile = (name: string, wounds: string) => ({ id: name, name, type: 'Unit', values: [{ name: 'W', value: wounds }] })
 const rifle = { id: 'rifle', name: 'Rifle', type: 'Ranged Weapons', values: [{ name: 'A', value: '2' }] }
@@ -406,9 +408,9 @@ describe('the picks a unit offers its army as the battle begins', () => {
 
   it('are those of the wargear the list takes, at the unit’s place in it', () => {
     // Pricing puts the battle size before the units, so a unit's place is not the list's first.
-    const taking = (id: string) => [
-      { id: 'battle-size', selections: [{ id: 'strike-force' }] },
-      { id: 'captain', selections: [{ id }] },
+    const taking = (piece: string) => [
+      battleSizeSelection(book.index, 2000)!,
+      buildUnit('captain', book.index, undefined, { wargear: piece })!.selection,
     ]
     expect(offeredPicksIn(book, 'cat', 'captain', { selections: taking('chainsword'), unitSelectionIndex: 1 })).toEqual([fromInsertion])
     expect(offeredPicksIn(book, 'cat', 'captain', { selections: taking('beacon'), unitSelectionIndex: 1 })).toEqual([
