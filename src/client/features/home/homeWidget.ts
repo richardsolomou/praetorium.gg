@@ -9,6 +9,11 @@ type Item = HomeWidget['items'][number]
 
 const clip = (text: string) => clipped(text, 120)
 
+/** Campaign tags on the page a widget line opens, so the landing pageview records that the widget brought the player back. */
+function widgetPath(path: string, kind: Item['kind']) {
+  return `${path}${path.includes('?') ? '&' : '?'}utm_source=praetorium-app&utm_medium=widget&utm_campaign=${kind}`
+}
+
 /** The other side's names in one of the player's games, as the battle cards name them. */
 function opponents(battle: Battle, viewerId: string) {
   const seat = battle.playerIds.indexOf(viewerId)
@@ -85,5 +90,9 @@ export function homeWidget(
         urgent: false,
       })),
   ]
-  return { version: 1, updatedAt: now, items: items.slice(0, HOME_WIDGET_ITEMS) }
+  return {
+    version: 1,
+    updatedAt: now,
+    items: items.slice(0, HOME_WIDGET_ITEMS).map((item) => ({ ...item, path: widgetPath(item.path, item.kind) })),
+  }
 }

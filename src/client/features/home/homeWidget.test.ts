@@ -38,6 +38,14 @@ describe('homeWidget', () => {
     expect(widget.items.map((item) => item.kind)).toEqual(['league', 'roster', 'league'])
   })
 
+  it('tags each line so the page it opens records the widget', () => {
+    const widget = homeWidget('me', { ...empty, games: [battle], leagueGames: [league] }, 0)
+    expect(widget.items.map((item) => item.path)).toEqual([
+      '/battles/abc?utm_source=praetorium-app&utm_medium=widget&utm_campaign=battle',
+      '/groups/g?tab=league&utm_source=praetorium-app&utm_medium=widget&utm_campaign=league',
+    ])
+  })
+
   it('leaves out a tournament already asking for its list', () => {
     const widget = homeWidget(
       'me',
