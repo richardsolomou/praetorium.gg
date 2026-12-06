@@ -184,6 +184,15 @@ it('drops the connection error once the grades the dropped request asked for loa
   })
 })
 
+it('keeps a server failure in view beside the earlier grades it could not replace', async () => {
+  // A failed one-time refresh leaves the server serving the earlier review as current.
+  const failure = 'The AI provider did not answer.'
+  await withFailedAssessment(new Error(failure), saved, async (dialog) => {
+    await dialog.settled(review.improvement)
+    expect(dialog.text()).toContain(failure)
+  })
+})
+
 it('offers no retry for a roster too large to assess until the assessed roster changes', async () => {
   await withFailedAssessment(new Error(ROSTER_TOO_LARGE), idle, async (dialog) => {
     await dialog.settled(ROSTER_TOO_LARGE)
