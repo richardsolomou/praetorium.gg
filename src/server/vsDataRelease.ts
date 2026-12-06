@@ -102,13 +102,14 @@ const packRecordSchema = z.object({
   rulesVersion: z.object({ update: z.string() }),
   data: vsDataMissionPackSchema,
 })
+const objectiveLayoutSetupSchema = vsDataObjectiveSetupSchema.omit({ source: true }).extend({ page: z.string() })
 const objectiveSetupRecordSchema = z.object({
   formatVersion: z.literal(1),
   kind: z.literal('mission-objective-setup'),
   id: z.string(),
   rulesVersion: z.object({ update: z.string() }),
   source: vsDataSourceSchema,
-  data: z.object({ layouts: z.record(z.string(), vsDataObjectiveSetupSchema.omit({ source: true }).extend({ page: z.string() })) }),
+  data: z.object({ layouts: z.record(z.string(), z.unknown()) }),
 })
 const terrainRecordSchema = z.object({ rulesVersion: z.object({ update: z.string() }), data: vsDataTerrainSchema })
 
@@ -742,9 +743,9 @@ export function compactVsDataRelease(directory: string, file: string) {
       const setup = setups.get(pack.id)
       if (!setup) return pack
       const layouts = pack.layouts.map((layout) => {
-        const entry = setup.data.layouts[layout.id]
-        if (!entry) return layout
-        const { page, ...roles } = entry
+        const entry = objectiveLayoutSetupSchema.safeParse(setup.data.layouts[layout.id])
+        if (!entry.success) return layout
+        const { page, ...roles } = entry.data
         return { ...layout, objectiveSetup: { ...roles, source: { ...setup.source, page } } }
       })
       return { ...pack, layouts }

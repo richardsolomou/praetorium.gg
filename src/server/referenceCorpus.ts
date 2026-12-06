@@ -404,7 +404,12 @@ function deploymentDocuments(
       faction: null,
       url,
       // Combat Patrol zones are measured from the pack's printed maps, not drawn by Battlemaster.
-      ...battlefieldSources(revisions, layout?.matchupId, deployment.zones.length > 0 && layout?.matchupId !== COMBAT_PATROL_MATCHUP_ID),
+      ...battlefieldSources(
+        revisions,
+        layout?.matchupId,
+        objectiveLayouts.some((candidate) => candidate.objectives) ||
+          (deployment.zones.length > 0 && layout?.matchupId !== COMBAT_PATROL_MATCHUP_ID),
+      ),
       sections: present([
         section(
           files,
@@ -415,7 +420,7 @@ function deploymentDocuments(
             deployment.description,
             ...deployment.zones.map((zone) => `${zone.name} (${zone.player}): ${zone.points.length} boundary points.`),
             ...(objectiveLayouts.length
-              ? objectiveLayouts.flatMap((candidate) => [candidate.name, ...objectiveLines(candidate.objectives)])
+              ? objectiveLayouts.flatMap((candidate) => [`### ${candidate.name}`, ...objectiveLines(candidate.objectives)])
               : [`${deployment.objectives.length} objective markers.`]),
           ],
           deployment.id,

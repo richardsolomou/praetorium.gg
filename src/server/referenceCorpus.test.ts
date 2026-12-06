@@ -382,9 +382,10 @@ function missionCorpus(rules = missionRules) {
 it('serves the objective set of the selected layout and lists both sets on the shared deployment', () => {
   const [layout] = missionRules.terrainLayouts
   const mission = missionRules.missions.get('chapter-approved-2026-2027|disruption|take-and-hold')!
-  const marker = { id: 'group-center', type: 'central', position: { x: 30, y: 22 } } as const
+  const marker = { id: 'center-ruin', type: 'central', position: { x: 30, y: 22 } } as const
   const first = {
     ...layout!,
+    name: 'Disruption / Take and Hold - Layout A',
     objectives: [marker],
     geometry: {
       board: { width: 60, height: 44 },
@@ -398,7 +399,7 @@ it('serves the objective set of the selected layout and lists both sets on the s
             { x: 30, y: 25 },
           ],
           markers: [],
-          objective: { position: marker.position, group: 'center', central: true },
+          objective: { position: marker.position, group: null, central: true },
           group: null,
           measurements: [],
           parts: [],
@@ -406,7 +407,13 @@ it('serves the objective set of the selected layout and lists both sets on the s
       ],
     },
   }
-  const second = { ...layout!, id: 'layout-b', matchupId: 'disruption-vs-disruption', objectives: null }
+  const second = {
+    ...layout!,
+    id: 'layout-b',
+    name: 'Disruption / Disruption - Layout B',
+    matchupId: 'disruption-vs-disruption',
+    objectives: null,
+  }
   const rules = {
     ...missionRules,
     missions: new Map([...missionRules.missions, ['chapter-approved-2026-2027|take-and-hold|disruption', mission]]),
@@ -429,8 +436,11 @@ it('serves the objective set of the selected layout and lists both sets on the s
   })
   expect(referenceDocumentMarkdown(corpus.byId.get('terrain:layout-a')!)).toContain('Central at (30, 22) inches.')
   const deploymentText = referenceDocumentMarkdown(corpus.byId.get('deployment:hammer-and-anvil')!)
-  expect(deploymentText).toContain('Central at (30, 22) inches.')
-  expect(deploymentText).toContain('Layout objective set unavailable.')
+  expect(deploymentText).toContain('### Disruption / Take and Hold - Layout A\n- Central at (30, 22) inches.')
+  expect(deploymentText).toContain('### Disruption / Disruption - Layout B\nLayout objective set unavailable.')
+  expect(referenceRecord(corpus, rules, 'mission:chapter-approved-2026-2027:death-trap')).toMatchObject({
+    document: { revisions: { battlemaster: 'one' }, attribution: expect.arrayContaining(['Terrain geometry provided by Battlemaster']) },
+  })
 })
 
 it('includes the force disposition matrix and primary mission scoring', () => {

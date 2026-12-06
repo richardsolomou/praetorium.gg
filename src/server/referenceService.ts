@@ -320,7 +320,19 @@ export function referenceRecord(
   } else if (id.startsWith('mission:') && references) {
     const [, packId, missionId] = id.split(':')
     const mission = references.packs.find((candidate) => candidate.id === packId)?.missions.find((candidate) => candidate.id === missionId)
-    data = mission ? { ...missionWithSummaries(finder, mission), setups: missionSetups(corpus, rules, mission.matchups) } : null
+    if (!mission) return null
+    const setups = missionSetups(corpus, rules, mission.matchups)
+    return {
+      document: {
+        ...document,
+        ...objectiveProvenance(
+          corpus,
+          document,
+          setups.flatMap((setup) => setup.terrain),
+        ),
+      },
+      data: { ...missionWithSummaries(finder, mission), setups },
+    }
   } else if (id.startsWith('disposition:') && references) {
     const disposition = references.dispositions.find((candidate) => candidate.id === id.slice('disposition:'.length))
     data = disposition ? dispositionRecord(corpus, references, disposition, factions) : null
@@ -398,6 +410,19 @@ function matchupSetup(corpus: ReferenceCorpus, rules: LoadedRules, you: string, 
         ...(objectiveSets.length ? { objectiveSets } : {}),
       }
     }),
+  }
+}
+
+function objectiveProvenance(
+  corpus: ReferenceCorpus,
+  { revisions, attribution }: Pick<ReferenceDocument, 'revisions' | 'attribution'>,
+  terrain: ReturnType<typeof matchupSetup>['terrain'],
+) {
+  const objectiveLayout = terrain.find((layout) => layout.objectives)
+  const source = objectiveLayout ? corpus.byId.get(objectiveLayout.referenceId) : undefined
+  return {
+    revisions: { ...revisions, ...source?.revisions },
+    attribution: [...new Set([...attribution, ...(source?.attribution ?? [])])],
   }
 }
 
@@ -497,8 +522,6 @@ export function missionMatchup(corpus: ReferenceCorpus, rules: LoadedRules, quer
     }
   }
   const setup = matchupSetup(corpus, rules, you.found.id, opponent.found.id)
-  const objectiveLayout = setup.terrain.find((layout) => layout.objectives)
-  const terrainDocument = objectiveLayout ? corpus.byId.get(objectiveLayout.referenceId) : undefined
   return {
     matchup: {
       pack: { id: pack.found.id, name: pack.found.name, referenceId: `mission-pack:${pack.found.id}`, url: `/missions/${pack.found.id}` },
@@ -506,8 +529,11 @@ export function missionMatchup(corpus: ReferenceCorpus, rules: LoadedRules, quer
       you: side(you.found, yours),
       opponent: side(opponent.found, theirs),
       ...setup,
-      revisions: { ...(packDocument?.revisions ?? corpus.catalogue.revisions), ...terrainDocument?.revisions },
-      attribution: [...new Set([...(packDocument?.attribution ?? []), ...(terrainDocument?.attribution ?? [])])],
+      ...objectiveProvenance(
+        corpus,
+        { revisions: packDocument?.revisions ?? corpus.catalogue.revisions, attribution: packDocument?.attribution ?? [] },
+        setup.terrain,
+      ),
     },
   }
 }

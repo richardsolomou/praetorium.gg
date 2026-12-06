@@ -1016,7 +1016,7 @@ it('joins the separate objective setup to its pack and layout when compacting a 
     id: 'test-pack',
     aliases: [],
     category: 'mission-objectives',
-    data: { layouts: { 'test-layout-a': first } },
+    data: { layouts: { 'test-layout-a': first, 'test-layout-b': { ...first, page: 5 } } },
   }
   writeFiles(directory, vsDataReleaseFiles([record, pack, setup]))
   const file = `${directory}.json`
