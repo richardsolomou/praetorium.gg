@@ -8,7 +8,8 @@ import display700Extended from '@fontsource/sofia-sans-semi-condensed/files/sofi
 import heading700 from '@fontsource/barlow/files/barlow-latin-700-normal.woff?inline'
 import heading700Extended from '@fontsource/barlow/files/barlow-latin-ext-700-normal.woff?inline'
 import logo from '../../public/logo.svg?raw'
-import { PREVIEW_SIZE, type PreviewCard, SITE } from '../contracts/linkPreview'
+import { PREVIEW_SIZE, type PreviewCard, type PreviewFaction, SITE } from '../contracts/linkPreview'
+import { relativeLuminance } from '../core/factionColours'
 import { notFound } from './notFound'
 
 /** Renders at once, and renders waiting behind them, before a request is turned away. */
@@ -161,6 +162,58 @@ const glow = (colour: string, percent: number, at: string, reach: string) =>
 
 type BattleCard = Extract<PreviewCard, { kind: 'battle' }>
 
+const mix = (hex: string, towards: string, share: number) =>
+  `#${[1, 3, 5]
+    .map((at) => {
+      const from = Number.parseInt(hex.slice(at, at + 2), 16)
+      const to = Number.parseInt(towards.slice(at, at + 2), 16)
+      return Math.round(from + (to - from) * share)
+        .toString(16)
+        .padStart(2, '0')
+    })
+    .join('')}`
+
+/**
+ * A faction's colour lifted towards Bone until it holds 3:1 against the card's background, as the interface edges a dark
+ * mark, so Raven Guard's near-black still draws a rule and an icon a reader can see.
+ */
+function visible(colour: string) {
+  if (relativeLuminance(colour) === null) return COLOR.bone
+  let lifted = colour
+  for (let share = 0.1; (relativeLuminance(lifted) ?? 1) < 0.12 && share <= 1; share += 0.1) lifted = mix(colour, COLOR.bone, share)
+  return lifted
+}
+
+/** The faction a card is about, for a list, a reference card, or a faction's own page. */
+const cardFaction = (card: PreviewCard): PreviewFaction | null =>
+  card.kind === 'roster' || card.kind === 'reference' || card.kind === 'page' ? card.mark : null
+
+/** Whether the card can draw a faction's icon: only one the instance holds as markup, since a remote address would have the renderer fetch it. */
+const drawable = (mark: PreviewFaction | null | undefined) => mark?.icon?.startsWith('data:image/svg+xml') ?? false
+
+/**
+ * A faction's icon filled with one colour, as the interface's mask paints it, whatever colours its source drew it in.
+ */
+function FactionIcon({ mark, size, style }: { mark: PreviewFaction | null | undefined; size: number; style?: CSSProperties }) {
+  if (!mark || !drawable(mark)) return null
+  return (
+    <div
+      style={{
+        display: 'flex',
+        flexShrink: 0,
+        width: size,
+        height: size,
+        backgroundColor: visible(mark.colour),
+        maskImage: `url(${mark.icon})`,
+        maskSize: 'contain',
+        maskPosition: 'center',
+        maskRepeat: 'no-repeat',
+        ...style,
+      }}
+    />
+  )
+}
+
 /** A side's colour: its first player's, as the battle page paints it, or the stock side colour while it is empty. */
 const sideAccent = (side: BattleCard['sides'][number] | undefined, index: 0 | 1) => side?.armies[0]?.colour ?? COLOR.sides[index]
 
@@ -168,12 +221,14 @@ const sideAccent = (side: BattleCard['sides'][number] | undefined, index: 0 | 1)
 function accents(card: PreviewCard): [string, string] {
   if (card.kind === 'battle') return [sideAccent(card.sides[0], 0), sideAccent(card.sides[1], 1)]
   if (card.kind === 'player') return [card.colour, card.colour]
+  const faction = cardFaction(card)
+  if (faction) return [visible(faction.colour), visible(faction.colour)]
   return [COLOR.sides[0], COLOR.sides[1]]
 }
 
 function backdrop(card: PreviewCard, [first, second]: [string, string]) {
   if (card.kind === 'battle') return `${glow(first, 22, '0% 50%', '55%')}, ${glow(second, 22, '100% 50%', '55%')}`
-  if (card.kind === 'player') return glow(first, 16, '100% 50%', '60%')
+  if (card.kind === 'player' || cardFaction(card)) return glow(first, 16, '100% 50%', '60%')
   return `${glow(second, 10, '100% 100%', '55%')}, ${glow(first, 10, '100% 0%', '45%')}`
 }
 
@@ -189,6 +244,8 @@ function label(card: PreviewCard) {
 function Frame({ card }: { card: PreviewCard }) {
   const tag = label(card)
   const colours = accents(card)
+  const faction = cardFaction(card)
+  const watermark: CSSProperties = { position: 'absolute', right: -170, top: -5 }
   return (
     <div
       style={{
@@ -205,15 +262,36 @@ function Frame({ card }: { card: PreviewCard }) {
       }}
     >
       <img src={GRID} {...PREVIEW_SIZE} alt="" style={{ position: 'absolute', left: 0, top: 0 }} />
-      {/* The site card already shows the logo whole, and a battle's middle is its score. */}
-      {card.kind === 'battle' || card.kind === 'site' ? null : (
-        <img src={RING} width={640} height={640} alt="" style={{ position: 'absolute', right: -170, top: -5, opacity: 0.045 }} />
+      {/* Each side's first army with an icon stands behind its own edge in its player's colour, clear of the score. */}
+      {card.kind === 'battle'
+        ? ([0, 1] as const).map((index) => (
+            <FactionIcon
+              key={index}
+              mark={card.sides[index]?.armies.find((army) => drawable(army.mark))?.mark}
+              size={520}
+              style={{
+                position: 'absolute',
+                top: 55,
+                ...(index === 0 ? { left: -190 } : { right: -190 }),
+                opacity: 0.08,
+                backgroundColor: sideAccent(card.sides[index], index),
+              }}
+            />
+          ))
+        : null}
+      {/* The site card already shows the logo whole. */}
+      {card.kind === 'battle' || card.kind === 'site' ? null : drawable(faction) ? (
+        <FactionIcon mark={faction} size={640} style={{ ...watermark, opacity: 0.09 }} />
+      ) : (
+        <img src={RING} width={640} height={640} alt="" style={{ ...watermark, opacity: 0.045 }} />
       )}
       <div style={{ display: 'flex', position: 'absolute', left: 0, top: 0, width: PREVIEW_SIZE.width, height: 8 }}>
         <div style={{ display: 'flex', flexGrow: 1, backgroundColor: colours[0] }} />
         <div style={{ display: 'flex', flexGrow: 1, backgroundColor: colours[1] }} />
       </div>
-      <div style={{ display: 'flex', height: 44 }}>
+      <div style={{ display: 'flex', alignItems: 'center', gap: 14, height: 44 }}>
+        {/* A list names its faction beside the icon in its body instead. */}
+        {card.kind === 'roster' ? null : <FactionIcon mark={faction} size={40} />}
         {tag ? (
           <span
             style={{
@@ -244,7 +322,16 @@ function Frame({ card }: { card: PreviewCard }) {
 function Body({ card }: { card: PreviewCard }) {
   if (card.kind === 'battle') return <Battle card={card} />
   if (card.kind === 'roster')
-    return <Headline title={card.name} lead={card.faction} detail={card.detachments} figure={card.points} spent={card.spent} />
+    return (
+      <Headline
+        title={card.name}
+        lead={card.faction}
+        leadMark={card.mark}
+        detail={card.detachments}
+        figure={card.points}
+        spent={card.spent}
+      />
+    )
   if (card.kind === 'player') return <Headline title={card.name} colour={card.colour} lead={card.record} detail={card.rank} />
   if (card.kind === 'reference') return <Headline title={card.name} figure={card.points} />
   if (card.kind === 'page') return <Headline title={card.title} detail={card.description} wrap />
@@ -265,6 +352,7 @@ function Headline({
   title,
   colour = COLOR.bone,
   lead = null,
+  leadMark = null,
   detail = null,
   figure = null,
   spent = null,
@@ -273,6 +361,8 @@ function Headline({
   title: string
   colour?: string
   lead?: string | null
+  /** The faction `lead` names, drawn as its icon before it. */
+  leadMark?: PreviewFaction | null
   /** Wrapped to two lines when `wrap`, else cut to one. */
   detail?: string | null
   figure?: string | null
@@ -284,7 +374,12 @@ function Headline({
       <span style={{ ...heading, display: 'block', lineClamp: 2, fontSize: 84, lineHeight: 1, letterSpacing: -1, color: colour }}>
         {title}
       </span>
-      {lead ? <span style={{ ...clip, fontSize: 38, fontWeight: 500, marginTop: 6 }}>{lead}</span> : null}
+      {lead ? (
+        <div style={{ display: 'flex', alignItems: 'center', gap: 14, marginTop: 6 }}>
+          <FactionIcon mark={leadMark} size={44} />
+          <span style={{ ...clip, fontSize: 38, fontWeight: 500 }}>{lead}</span>
+        </div>
+      ) : null}
       {detail ? (
         <span style={{ ...(wrap ? { display: 'block', lineClamp: 2 } : clip), fontSize: 34, fontWeight: 500, color: COLOR.dim }}>
           {detail}
@@ -379,9 +474,12 @@ function Side({ side, index }: { side: BattleCard['sides'][number] | undefined; 
             {army.player}
           </span>
           {army.faction ? (
-            <span style={{ ...clip, maxWidth: SIDE_WIDTH, fontSize: pair ? 28 : 34, fontWeight: 500, color: COLOR.dim }}>
-              {army.faction}
-            </span>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexDirection: index === 0 ? 'row' : 'row-reverse' }}>
+              <FactionIcon mark={army.mark} size={pair ? 30 : 36} />
+              <span style={{ ...clip, maxWidth: SIDE_WIDTH - 46, fontSize: pair ? 28 : 34, fontWeight: 500, color: COLOR.dim }}>
+                {army.faction}
+              </span>
+            </div>
           ) : null}
         </div>
       ))}
