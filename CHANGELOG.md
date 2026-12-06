@@ -1,5 +1,11 @@
 # praetorium
 
+## 0.300.2 (2026-12-06)
+
+### Patch Changes
+
+- b8bd518: [simulator] The Command Re-roll on a save now sits with the defender's modifiers and can be used alongside the attacker's own.
+
 ## 0.300.1 (2026-12-06)
 
 ### Patch Changes
