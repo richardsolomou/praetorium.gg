@@ -19,13 +19,22 @@ test('global search closes when the page changes without a pick', async ({ page 
     )
   await page.goto('/docs')
   await openSearch()
+  // Holding the server's answers keeps Factions loading, the case where the router has not yet resolved the new page.
+  let release = () => {}
+  const held = new Promise<void>((resolve) => (release = resolve))
+  await page.route('**/_serverFn/**', async (route) => {
+    await held
+    await route.continue().catch(() => {})
+  })
   await page.getByRole('option', { name: /^Factions / }).click()
-  await expect(page.getByRole('heading', { name: 'Factions', level: 1 })).toBeVisible()
+  await expect(page).toHaveURL('/factions')
+  await expect(page.getByRole('combobox')).toBeHidden()
   // The back button stands in for any link outside the dialog, such as an onboarding step's.
   await openSearch()
   await page.goBack()
   await expect(page).toHaveURL('/docs')
   await expect(page.getByRole('combobox')).toBeHidden()
+  release()
 })
 
 test(`browser unit search opens datasheets and preserves the query`, async ({ page, request }) => {
