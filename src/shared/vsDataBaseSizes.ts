@@ -3,12 +3,19 @@ import type { VsDataBaseSize, VsDataSingleBase, VsDataSummariesFile, VsDataUnit 
 
 type Plain = Exclude<VsDataSingleBase, { alternatives: unknown }>
 
-const FLYING_BASES = { large: 'Large Flying Base (Ø60mm)', small: 'Small Flying Base (Ø32mm)' } as const
+const FLYING_BASES = { large: 'Large Flying Base', small: 'Small Flying Base' } as const
+
+/**
+ * A named flying base's diameter: VS Data's own, which no official source prints, or the size Games Workshop sells
+ * that flying base at where an older release leaves it out.
+ */
+export const flyingBaseDiameter = (size: Extract<Plain, { flyingBase: unknown }>) =>
+  size.diameter ?? { large: 60, small: 32 }[size.flyingBase]
 
 function plainText(size: Plain): string {
   if (size === 'hull') return 'Hull'
   if (size === 'unique') return 'Unique'
-  if ('flyingBase' in size) return FLYING_BASES[size.flyingBase]
+  if ('flyingBase' in size) return `${FLYING_BASES[size.flyingBase]} (Ø${flyingBaseDiameter(size)}mm)`
   const about = size.approximate ? '~' : ''
   const flying = size.flying ? ' flying base' : ''
   return 'diameter' in size ? `${about}${size.diameter}mm${flying}` : `${about}${size.length}x${size.width}mm Oval Base${flying}`

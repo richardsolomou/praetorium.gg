@@ -73,6 +73,7 @@ import { conversionPick, useConversionRow } from './RosterConversionChanges'
 import { carrierChecks, CarrierCheckStrip } from './carrierCheck'
 import { rosterCards, RosterUnitShelves } from './RosterUnitShelves'
 import { LoadoutPaneActions, LoadoutPaneTools } from './LoadoutPaneActions'
+import type { PickBases } from './builder/BaseSizes'
 import { CompactLoadoutToggle } from './CompactLoadoutToggle'
 import { FieldedUnit } from './FieldedUnit'
 import { useRosterSetupEditor } from './useRosterSetupEditor'
@@ -196,6 +197,8 @@ export function ListBuilder({
   // Typing a name changes nothing that is priced, so it is held apart from the rest of the setup.
   const [{ name: openedName, ...openedSetup }] = useState(() => rosterSetupOf(initial))
   const [name, setName] = useState(openedName)
+  // The bases the loadout counted for the selected pick, which its model count in the pane's header opens.
+  const [pickBases, setPickBases] = useState<PickBases | null>(null)
   const [setup, setSetup] = useState(openedSetup)
   const { catalogueId, detachmentIds, disposition, limit, pointsBudget, waivedRules, visibility } = setup
   const adoptSetup = ({ name: nextName, ...next }: RosterSetup) => {
@@ -680,6 +683,7 @@ export function ListBuilder({
         ) : undefined
       }
       reminders={building && selected !== null ? reminders.controls : undefined}
+      onBases={setPickBases}
       header={
         building && selected !== null && selectedPick ? (
           <UnitAnnotations
@@ -1014,6 +1018,7 @@ export function ListBuilder({
                       canAdd={preview !== null && canAddCopy(preview.entryId, held[preview.entryId] ?? 0, unitLimits)}
                       limitMessageId={previewLimitMessage ? previewLimitId : undefined}
                       onAdd={add}
+                      pickBases={pickBases}
                       unit={optimisticUnit}
                       frozenUnit={frozenSelected}
                       selected={selected}
