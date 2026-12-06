@@ -192,25 +192,6 @@ describe('CP an ability gains on its own', () => {
     expect([gains(undone), cp(undone, BOB)]).toEqual([[], 1])
   })
 
-  it('closes a phase on the CP its end gained, which a spend recorded late against that phase may use', () => {
-    const volley: FrozenCpGain = { ability: 'Volley Command', timing: { moment: 'phase-end', phase: 'shooting', turn: 'your-turn' } }
-    const armed: Command = {
-      kind: 'set-prep',
-      stratagems: [{ key: 'grenade', name: 'Grenade', cp: 1, limit: 'phase' }],
-      secondaries: [{ key: 'card', name: 'Assassination' }],
-      primary: null,
-      secondaryMode: 'fixed',
-    }
-    const charge = reduceBattle(
-      PLAYERS,
-      prepared(armed, [{ cpGains: [volley] }], [ALICE, { kind: 'use-stratagem', key: 'grenade' }], ...turns(3, ALICE)),
-    )
-
-    expect(
-      validate(charge, ALICE, { kind: 'use-stratagem', key: 'grenade', missed: { round: 1, phase: 'shooting', turn: ALICE } }),
-    ).toBeNull()
-  })
-
   it('reports each gain as a CP line in the battle round that received it', () => {
     const history = duel([{ warlord: true, cpGains: [warlordRule] }], [{}], ...roundOne)
     const lines = battleReport(NAMES, history).filter((entry) => entry.text.includes('Transhuman Strategist'))

@@ -53,9 +53,6 @@ function readCpGains(loaded: LoadedCatalogue, roster: GainRoster) {
         const record = ability.vsDataId ? `ability:${ability.vsDataId}` : vsDataRecordOfBsdata(links.records, ability.id, pick.entryId)
         if (record) held.push({ record, name: ability.name, kind: ability.kind })
       }
-      // A VS pick's Enhancement is its own typed selection, whether or not the catalogue prints a profile for it.
-      const enhancement = unit.vs?.unit.enhancement
-      if (enhancement) held.push({ record: `ability:${enhancement}`, name: links.names[enhancement] ?? enhancement })
     }
     const seen = new Set<string>()
     const gains: FrozenCpGain[] = []
