@@ -49,6 +49,8 @@ import { Problem } from '../../../components/Problem'
 import { isVsOnlyEntry } from '../../../../shared/vsDataPoints'
 import { usePickBases, type PickBases } from './BaseSizes'
 
+const CADIAN_COMMAND_SQUAD = '775d-c8f4-8d6a-e768'
+
 type Props = {
   catalogueId: string
   /** The list's own book, where `catalogueId` is the pick's, as an allied pick's is. */
@@ -401,6 +403,7 @@ export function Loadout({
                             editable={editable}
                             controlsDisabled={controlsDisabled}
                             showOptions={showOptions}
+                            weaponSelects={rosterEditor && unit.entryId === CADIAN_COMMAND_SQUAD}
                             optionNote={optionNote}
                             saved={saved}
                             standing={standing}

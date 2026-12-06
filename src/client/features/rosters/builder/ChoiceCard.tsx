@@ -1,9 +1,8 @@
 import type { ReactNode } from 'react'
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import type { Datasheet } from '../../../../contracts/catalogue'
 import type { LoadoutChoice, LoadoutModel, LoadoutOption, SpreadUpdate, WeaponProfileData } from './loadoutModel'
 import { modelCount, weaponProfilesFor } from './loadoutModel'
-import { AbilityNotes, type OptionNote, optionAbilities, PoolStepper, WargearRow } from './LoadoutControls'
+import { AbilityNotes, type OptionNote, optionAbilities, PoolStepper, WargearRow, WeaponPick } from './LoadoutControls'
 import {
   bare,
   type CapLine,
@@ -563,46 +562,5 @@ function Cap({ line, tag }: { line: CapLine; tag?: string }) {
       </span>
       {note ? <span className={`block text-2xs ${over ? 'text-destructive' : 'text-dim'}`}>{note}</span> : null}
     </div>
-  )
-}
-
-/** A choice among weapons from a list, each taken by its press where the unit allows it. */
-function WeaponPick({
-  label,
-  placeholder,
-  value,
-  disabled,
-  items,
-}: {
-  label: string
-  placeholder?: string
-  value: string | null
-  disabled: boolean
-  items: readonly { option: LoadoutOption; take: (() => void) | undefined }[]
-}) {
-  return (
-    <Select
-      items={items.map(({ option }) => ({ value: option.id, label: option.name }))}
-      value={value}
-      disabled={disabled}
-      onValueChange={(chosen) => items.find(({ option }) => option.id === chosen)?.take?.()}
-    >
-      <SelectTrigger
-        aria-label={label}
-        className={`h-8 min-w-0 rounded-md border-runner bg-panel text-sm font-semibold text-bone ${
-          placeholder ? 'w-full justify-center border-dashed font-normal text-dim' : 'w-fit max-w-full'
-        }`}
-      >
-        <SelectValue placeholder={placeholder} />
-      </SelectTrigger>
-      <SelectContent align="start" alignItemWithTrigger={false} className="min-w-56">
-        {items.map(({ option, take }) => (
-          <SelectItem key={option.id} value={option.id} disabled={option.id !== value && !take}>
-            {option.name}
-            {option.id !== value && !take ? <span className="ml-auto shrink-0 font-rules text-2xs">At its limit</span> : null}
-          </SelectItem>
-        ))}
-      </SelectContent>
-    </Select>
   )
 }

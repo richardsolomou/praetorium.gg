@@ -3,6 +3,7 @@ import {
   addsModel,
   changeBy,
   choiceRemoval,
+  defaultFirst,
   findOption,
   increaseBlocked,
   loadoutFixedCount,
@@ -28,7 +29,7 @@ import {
   wholeSquadTakes,
 } from './loadoutModel'
 import type { WeaponProfileData } from './loadoutModel'
-import { type OptionNote, PickControl, PoolStepper, type StandingWargear, WargearRow } from './LoadoutControls'
+import { type OptionNote, PickControl, PoolStepper, type StandingWargear, WargearRow, WeaponPick } from './LoadoutControls'
 import { unitOption } from '../../../components/UnitFromVsData'
 import { blocksText } from '../../../components/RuleSummaryText'
 import type { VsDataUnit } from '../../../../shared/vsData'
@@ -57,6 +58,7 @@ export function ModelCard({
   editable,
   controlsDisabled = false,
   showOptions = true,
+  weaponSelects = false,
   optionNote,
   saved,
   standing,
@@ -78,6 +80,7 @@ export function ModelCard({
   editable: boolean
   controlsDisabled?: boolean
   showOptions?: boolean
+  weaponSelects?: boolean
   optionNote?: OptionNote
   /** The pick's saved counts, which every press folds against. */
   saved?: Record<string, SpreadCounts>
@@ -118,6 +121,24 @@ export function ModelCard({
   const counted = heading()
   if (!showOptions && !count) return null
   const statedInstructions = new Set<string>()
+  // These groups each replace one required loadout on this model. Use the same catalogue answer a row's plus would save.
+  const swaps = new Map(
+    editable && showOptions && weaponSelects && count === 1
+      ? choices.flatMap((choice) => {
+          if (choice.room !== 1 || choice.carried || choice.optional || choice.options.length < 2) return []
+          if (!choice.options.some((option) => option.count === 1 && option.id === choice.chosen)) return []
+          if (
+            !choice.options.every((option) =>
+              model.rows.some(
+                (row) => row.choiceKey === choice.key && row.optionId === option.id && !row.alternatives?.length && !row.separatePieces,
+              ),
+            )
+          )
+            return []
+          return [[choice.key, defaultFirst(choice.options)] as const]
+        })
+      : [],
+  )
 
   return (
     <section>
@@ -167,6 +188,34 @@ export function ModelCard({
           const { choice, option } = found
           const displayed = loadoutRowCount(row, choices)
           if (!showLoadoutEntry(displayed, showOptions)) return null
+          const swap = swaps.get(choice.key)
+          if (swap) {
+            if (choice.chosen !== option.id) return null
+            return (
+              <WargearRow
+                key={choice.key}
+                name={entry.name}
+                pieces={pieces}
+                count={displayed}
+                points={option.points}
+                weapons={weapons}
+                abilities={abilities}
+                rules={rules}
+                annotation={optionNote?.(row.choiceKey, row.optionId)}
+                title={
+                  <WeaponPick
+                    label={`Swap ${swap[0]!.name}`}
+                    value={option.id}
+                    disabled={controlsDisabled}
+                    items={swap.map((candidate) => ({
+                      option: candidate,
+                      take: candidate.count < candidate.max ? () => onChoose(choice.key, candidate.id) : undefined,
+                    }))}
+                  />
+                }
+              />
+            )
+          }
           const replacement = replacementChoice(row, model, choices, count)
           const sources = loadoutRowSources(row, choices)
           const addsModelRow = sources.some((source) => addsModel(model, source))

@@ -914,6 +914,45 @@ test('Cadian Shock Troops can take their full special weapon allowance', async (
   await expect(page.getByText('Within the points limit')).toBeAttached()
 })
 
+test('Cadian Command Squad keeps weapon swaps on the model that takes them', async ({ page }) => {
+  await page.setViewportSize({ width: 1600, height: 900 })
+  await openBuilder(page, 'Astra Militarum', 'Combined Arms')
+  await add(page, 'Cadian Command Squad')
+  const card = page.locator('[data-unit="Cadian Command Squad"]')
+  const open = () => card.getByRole('button', { name: 'Cadian Command Squad', exact: true }).click()
+  await open()
+
+  const loadout = page.locator('aside[aria-label="Loadout"]')
+  const model = (name: string) => loadout.getByLabel(`${name} models`, { exact: true }).locator('xpath=ancestor::section[1]')
+  const commander = model('Cadian Commander')
+  const veteran = model('Cadian Veteran Guardsman')
+  const bearer = model('Cadian Veteran Guardsman w/ Regimental standard')
+  const swap = async (control: ReturnType<Page['getByRole']>, weapon: string) => {
+    await control.click()
+    await waitForRosterSave(page, () => page.getByRole('option', { name: weapon, exact: true }).click())
+  }
+  const pistol = commander.getByRole('combobox', { name: 'Swap Laspistol' })
+  const melee = commander.getByRole('combobox', { name: 'Swap Chainsword' })
+  const veteranWeapon = veteran.getByRole('combobox', { name: 'Swap Chainsword' })
+  const standard = bearer.getByRole('combobox', { name: 'Swap Regimental standard and lasgun' })
+
+  await swap(pistol, 'Plasma pistol')
+  await swap(melee, 'Power fist')
+  await swap(veteranWeapon, 'Meltagun and close combat weapon')
+  await swap(standard, 'Flamer')
+
+  await page.reload()
+  await open()
+  await expect(pistol).toContainText('Plasma pistol')
+  await expect(melee).toContainText('Power fist')
+  await expect(veteranWeapon).toContainText('Meltagun and close combat weapon')
+  await expect(standard).toContainText('Flamer')
+  await expect(bearer.getByRole('listitem', { name: 'Regimental standard and lasgun', exact: true })).toHaveCount(0)
+  await swap(standard, 'Regimental standard and lasgun')
+  await expect(standard).toContainText('Regimental standard and lasgun')
+  await expect(veteranWeapon).toContainText('Meltagun and close combat weapon')
+})
+
 test('a long unit name wraps inside the loadout pane on a small phone', async ({ page }) => {
   await openBuilder(page, 'Astra Militarum', 'Combined Arms')
   await add(page, 'Militarum Tempestus Command Squad')
