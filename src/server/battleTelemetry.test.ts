@@ -7,6 +7,7 @@ import { type Command, commandRefusal, reduceBattle } from '../core/battle'
 import { ALICE, BOB, log, NAMES, PLAYERS, started as beganLog } from '../core/battle.fixtures'
 import { type BattleView, battleView } from '../core/battleView'
 import { captureBattleCommand } from './battleTelemetry'
+import { submitBattleCommand } from './battleSubmission'
 import type { RepositoryPort } from './productRepository'
 import { PraetoriumService } from './service'
 import { createTelemetry } from './telemetry'
@@ -17,6 +18,8 @@ const mocks = vi.hoisted(() => ({
   capture: vi.fn(),
   // The capture spy, or for one test the real SDK.
   telemetry: null as unknown,
+  // The battle service a submission reaches, for the test that submits through it.
+  battles: null as unknown as { submit: (...args: unknown[]) => Promise<unknown> },
   // Bases with one variant each, a list standing alone, and a variant whose base was deleted, leaving it alone in its group.
   rosters: new Map([
     ['base', { id: 'base', userId: 'player', baseRosterId: null }],
@@ -39,7 +42,9 @@ vi.mock('./app', () => ({
         return mocks.rosters.get(id)
       },
     },
+    rulesFor: async () => null,
     service: {
+      submit: (...args: unknown[]) => mocks.battles.submit(...args),
       rosterService: {
         // Like the real read, a group comes back only from its owner's library.
         rosterGroup: async (userId: string, roster: { id: string; baseRosterId: string | null }) =>
@@ -87,29 +92,30 @@ it('reports the CP abilities gained on their own with the command that reached t
     players,
     log: log([ALICE, fielded], [BOB, { kind: 'attach-roster', roster: { name: 'Marines', text: 'Marines' } }]),
   }
-  // Like the repository, the append folds the stored log, refuses what the battle refuses and appends the rest.
+  // Like the repository, the append answers stale past the sequence it was asked at, folds the stored log, refuses what
+  // the battle refuses and appends the rest.
   const repository = {
     battleHistoryByToken: async () => ({ ...history, log: [...history.log] }),
     battleByToken: async () => ({ ...history, log: [...history.log] }),
-    submit: async ({ userId, command }: { userId: string; command: Command }) => {
+    submit: async ({ userId, expectedSeq, command }: { userId: string; expectedSeq: number; command: Command }) => {
       const state = reduceBattle(PLAYERS, history.log, [0, 1])
+      if (expectedSeq !== state.seq) return { result: { outcome: 'stale', seq: state.seq }, log: history.log }
       const refusal = commandRefusal(state, userId, command)
       if (refusal) return { result: { outcome: 'refused', code: refusal.code, reason: refusal.message }, log: history.log }
       history.log = [...history.log, { seq: state.seq + 1, by: userId, at: 0, command }]
       return { result: { outcome: 'appended', seq: state.seq + 1 }, log: history.log }
     },
   }
-  const service = new PraetoriumService(
+  mocks.battles = new PraetoriumService(
     repository as unknown as RepositoryPort,
     () => 10,
     () => 0,
-  )
+  ) as never
   const sent: unknown[] = []
   for (const command of [{ kind: 'begin-battle', firstPlayerId: ALICE }, { kind: 'advance' }] satisfies Command[]) {
     mocks.capture.mockReset()
-    const answer = await service.submit('token', ALICE, history.log.length, command)
-    await captureBattleCommand(ALICE, 'battle', command, answer, 1, 'direct')
-    sent.push([answer.result.outcome, submitted()?.ability_cp])
+    const { result } = await submitBattleCommand(ALICE, { token: 'token', expectedSeq: history.log.length, command })
+    sent.push([result.outcome, submitted()?.ability_cp])
   }
 
   expect(sent).toEqual([

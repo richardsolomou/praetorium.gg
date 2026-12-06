@@ -481,21 +481,17 @@ export async function createSealedEventBattle(
     args.data.allyId,
     args.data.secondOpponentId,
   )
-  // Each sealed list freezes its typed CP gains on this device as the service does when the battle syncs, so the device's
-  // own fold adds them meanwhile. A list whose army data the device lacks would play without them and disagree with the
-  // service once it syncs, so that battle starts online.
+  // Each sealed list freezes its typed CP gains on this device where it holds the list's army data, as the service does
+  // when the battle syncs, so the device's own fold adds them meanwhile.
   const initialCommands = await Promise.all(
     prepared.initialCommands.map(async (command) => {
-      if (command.kind !== 'attach-roster' || !command.roster.built) return command
-      const construction = await localConstruction(command.roster.built.catalogueId)
-      if (!construction) return null
-      return { ...command, roster: withFrozenCpGains(command.roster, construction.catalogue) }
+      const construction =
+        command.kind === 'attach-roster' && command.roster.built && (await localConstruction(command.roster.built.catalogueId))
+      return construction && command.kind === 'attach-roster'
+        ? { ...command, roster: withFrozenCpGains(command.roster, construction.catalogue) }
+        : command
     }),
   )
-  if (initialCommands.includes(null)) {
-    if (navigator.onLine) return server.createSealedEventBattle(args)
-    throw new OfflineRefusal('Download every army’s rules on this device before starting this battle offline.')
-  }
   const ids = [owner.id, ...prepared.allyIds, ...prepared.opponentIds]
   const players = ids.map((id) => {
     const entry = entries.find((candidate) => candidate.userId === id)!
@@ -507,7 +503,7 @@ export async function createSealedEventBattle(
     players,
     serverSeq: 0,
     serverNow: now,
-    log: initialCommands.flatMap((command, index) => (command ? [{ seq: index + 1, command, at: now, by: owner.id }] : [])),
+    log: initialCommands.map((command, index) => ({ seq: index + 1, command, at: now, by: owner.id })),
   }
   await queueLocal('createSealedEventBattle', { input: args.data, identifiers }, `battle:${identifiers.battleToken}`, {
     data: workspace,
