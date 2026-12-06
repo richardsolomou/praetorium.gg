@@ -105,7 +105,8 @@ export function withBattles<B extends RepositoryBase>(Base: B) {
         at: row.at,
         players: row.seats.map((seat) => seatPlayer(profiles, seat)),
         digest: row.digest,
-        revision: row.revision,
+        // A page the previous release cached names none; -1 matches no stored summary, so its armies are priced live.
+        revision: row.revision ?? -1,
       }))
       return { battles, nextCursor: page.nextCursor }
     }

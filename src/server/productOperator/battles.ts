@@ -34,8 +34,8 @@ const battleFeedResult = z.object({
       seats: battleSnapshot.shape.seats,
       digest: battleDigestRow,
       at: z.number().int(),
-      /** Its `battle_changes` revision (`battleChangesRevision`). */
-      revision: z.number().int().nonnegative(),
+      /** Its `battle_changes` revision (`battleChangesRevision`); absent from a page the previous release cached. */
+      revision: z.number().int().nonnegative().optional(),
     }),
   ),
   nextCursor: feedCursor.nullable(),

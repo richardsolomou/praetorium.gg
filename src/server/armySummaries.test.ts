@@ -283,6 +283,19 @@ describe('the job storing finished battles’ armies', () => {
     })
   })
 
+  it('walks every army again once an hour has passed, though nothing it keys on moved', async () => {
+    pages()
+    reads.repository.armySummaries.mockResolvedValue([])
+    const now = vi.spyOn(Date, 'now').mockReturnValue(1_000_000)
+    const run = armySummariesJob()
+    await run()
+    await run()
+    now.mockReturnValue(1_000_000 + 60 * 60_000)
+    await run()
+    now.mockRestore()
+    expect(reads.service.battleFeedService.playedArmyPages).toHaveBeenCalledTimes(2)
+  })
+
   it('stores the army of a battle that changed from its log, walking the other battles no more', async () => {
     pages()
     reads.repository.armySummaries.mockResolvedValue([])
