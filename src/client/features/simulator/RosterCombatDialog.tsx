@@ -4,6 +4,7 @@ import { BattleDialogContent, BattlePromptDialog } from '../battle/BattlePromptD
 import { CombatSimulatorMatchup } from './CombatSimulator'
 import type { CombatRoster } from './useCombatant'
 import { RosterCombatComparison } from './RosterCombatComparison'
+import { useSimulatorDialogOpen } from './simulatorDialogOpen'
 
 export function RosterCombatDialog({
   roster,
@@ -46,6 +47,7 @@ export function CombatDialog({
   title?: string
   wide?: boolean
 }) {
+  useSimulatorDialogOpen()
   const Root = battle ? BattlePromptDialog : Dialog
   const Content = battle ? BattleDialogContent : DialogContent
   return (
