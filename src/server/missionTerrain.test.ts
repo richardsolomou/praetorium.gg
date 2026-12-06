@@ -116,7 +116,7 @@ it.each([
       { role: 'defender', points: rectangle(15, 30) },
     ],
     territories: [{ role: 'attacker', points: rectangle(-30, 0) }],
-    objectives: Array.from({ length: 5 }, (_, index) => ({ center: { x: index, y: 0 } })),
+    objectives: Array.from({ length: 5 }, (_unused, index) => ({ center: { x: index, y: 0 } })),
   }
   fs.writeFileSync(file, JSON.stringify(detail))
   fs.writeFileSync(
