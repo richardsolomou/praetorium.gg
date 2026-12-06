@@ -1,12 +1,20 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { useEffect, useRef, type ReactNode } from 'react'
+import { useEffect, useMemo, useRef, type ReactNode } from 'react'
 import { Link } from '@tanstack/react-router'
 import { LoaderCircle } from 'lucide-react'
+import { posthog } from 'posthog-js'
 import { Button } from '@/components/ui/button'
 import { requestRosterAssessment } from '../../functions'
 import { rosterAssessmentQuery } from '../../queries/rosters'
-import { assessmentRequest, type AssessmentTarget, type RosterReview } from '../../../contracts/rosterAssessment'
+import {
+  ROSTER_TOO_LARGE,
+  assessmentRequest,
+  rosterAssessmentContents,
+  type AssessmentTarget,
+  type RosterReview,
+} from '../../../contracts/rosterAssessment'
 import { errorMessage } from '../../queryClient'
+import { isFetchNetworkFailure } from '../../networkErrors'
 import { Problem } from '../../components/Problem'
 
 const SAVING = 'Waiting for this roster version to finish saving. If it was edited elsewhere, reopen the roster to load the latest version.'
@@ -23,10 +31,17 @@ export function RosterAssessment({
   const client = useQueryClient()
   const query = rosterAssessmentQuery(source, client, ready)
   const current = useQuery(query)
+  const roster = source.source === 'public' ? source.roster : null
+  // The assessed facts each request was made for, so a refusal of one version never holds back the next.
+  const version = useMemo(() => (roster ? rosterAssessmentContents(roster) : source.id), [roster, source.id])
   const generate = useMutation({
-    mutationFn: async () => requestRosterAssessment({ data: await assessmentRequest(source) }),
+    mutationFn: async (_version: string) => requestRosterAssessment({ data: await assessmentRequest(source) }),
     onSuccess: (result) => {
       client.setQueryData(query.queryKey, result)
+      posthog.capture('roster_assessment_finished', { source: source.source, outcome: result.current ? 'ready' : 'outdated' })
+    },
+    onError: () => {
+      posthog.capture('roster_assessment_finished', { source: source.source, outcome: 'failed' })
     },
     onSettled: async () => {
       await client.invalidateQueries({ queryKey: query.queryKey })
@@ -44,11 +59,13 @@ export function RosterAssessment({
   const shouldStart = needsAssessment && isIdle
   // A request from an earlier opening of the dialog can land first, so current grades end the wait.
   const grading = shouldStart || (generate.isPending && !data?.current)
+  // The same roster version is always too large, so asking again can't help until the roster changes.
+  const retryable = generate.error?.message !== ROSTER_TOO_LARGE || generate.variables !== version
   useEffect(() => {
     if (!shouldStart || attempted.current) return
     attempted.current = true
-    mutate()
-  }, [mutate, shouldStart])
+    mutate(version)
+  }, [mutate, shouldStart, version])
 
   return (
     <>
@@ -71,7 +88,10 @@ export function RosterAssessment({
         ) : null}
         <output className="sr-only">{generate.isSuccess && data?.current ? 'Assessment ready.' : null}</output>
         {current.isError ? <Problem>{errorMessage(current.error)}</Problem> : null}
-        {generate.isError && !data?.waitingForSave ? <Problem>{errorMessage(generate.error)}</Problem> : null}
+        {/* A dropped request can still finish on the server, so current grades answer it; a server's own failure stays shown. */}
+        {generate.isError && !(data?.current && isFetchNetworkFailure(generate.error)) && !data?.waitingForSave ? (
+          <Problem>{errorMessage(generate.error)}</Problem>
+        ) : null}
         {/* Only a save still running on this device gets the spinner; a version saved elsewhere waits for a reopen. */}
         {!ready ? (
           <AssessmentStatus>{SAVING}</AssessmentStatus>
@@ -94,8 +114,8 @@ export function RosterAssessment({
             <Button size="sm" variant="outline" disabled={syncing} onClick={() => void current.refetch()}>
               Check again
             </Button>
-          ) : needsAssessment && (generate.isError || generate.isSuccess) ? (
-            <Button size="sm" variant="outline" onClick={() => mutate()}>
+          ) : needsAssessment && retryable && (generate.isError || generate.isSuccess) ? (
+            <Button size="sm" variant="outline" onClick={() => mutate(version)}>
               {generate.isError ? 'Try again' : 'Update assessment'}
             </Button>
           ) : null}

@@ -31,9 +31,10 @@ import {
   type Command,
   commandArmy,
   fieldedPicks,
+  mayRebase,
   reduceBattle,
+  rebasesOver,
   type Roster,
-  sameRandomDraw,
   type SubmitResult,
   openPlaces,
   pointsBudgetOf,
@@ -789,13 +790,15 @@ export class PraetoriumService {
       groupId && !(await this.repository.battleGroups(history.battle.id)).options.some((group) => group.id === groupId)
         ? refuse('group-members-only', 'every player must be a member of the group')
         : null
-    // Both sides act in the Command Phase, so an opponent's command would otherwise make
-    // the automatic draw stale although it never touched this side's hand.
-    if (!sync && command.kind === 'draw-secondaries' && !command.selected) {
+    // The other seat acts alongside this one (both sides in the Command Phase, both
+    // checklists in setup), so its writes would otherwise make an automatic draw or a
+    // roster choice stale although they never touched what that command reads.
+    // `rebasesOver` says which commands may; only a stale one of those pays for the two folds.
+    // A queued offline command keeps its sequence, so it never rebases.
+    if (!sync && mayRebase(command) && (history.log.at(-1)?.seq ?? 0) > expectedSeq) {
       const fold = (log: typeof history.log) => reduceBattle(...battleFoldArgs(history.players, log))
       const current = fold(history.log)
-      if (current.seq > expectedSeq && sameRandomDraw(fold(battleLogThroughSeq(history.log, expectedSeq)), current, actor, command))
-        expectedSeq = current.seq
+      if (rebasesOver(fold(battleLogThroughSeq(history.log, expectedSeq)), current, actor, command)) expectedSeq = current.seq
     }
     // The log comes back with the answer, so a refusal and a lost race both report
     // the state that refused them rather than the one the caller was holding —
