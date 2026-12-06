@@ -9,6 +9,7 @@ import { signedLabel } from '../../text'
 import { Stepper } from '../../components/Stepper'
 import {
   attackerSaveCommandReroll,
+  attackerSaveIn,
   commandRerolls,
   grants,
   phases,
@@ -94,8 +95,8 @@ export const ManualModifiers = memo(function ManualModifiers({
   const changeCommandReroll = (scope: PhaseScope, value: CombatOptions['commandReroll']) =>
     setAdjustments((current) => {
       const next = { ...current, [scope]: { ...current[scope], commandReroll: value } }
-      // An old save a phase still spends moves to the defender rather than being lost; one every phase overrides stays dormant.
-      return attackerSaveCommandReroll(current) && !attackerSaveCommandReroll(next)
+      // An old save a phase stops spending moves to the defender rather than being lost; one every phase overrides stays dormant.
+      return COMBAT_PHASES.some((phase) => attackerSaveIn(current, phase) && !attackerSaveIn(next, phase))
         ? { ...next, target: { ...current.target, commandReroll: true } }
         : next
     })

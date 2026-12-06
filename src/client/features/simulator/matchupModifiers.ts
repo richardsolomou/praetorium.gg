@@ -41,7 +41,7 @@ export const commandRerolls = [
 ] as const
 const commandRerollLabels: Record<string, string> = Object.fromEntries(commandRerolls)
 /** Whether a phase still spends a save Command Re-roll that settings saved before it moved to the defender hold among the attacker's choices. */
-const attackerSaveIn = (settings: CombatAdjustments, phase: CombatPhase) =>
+export const attackerSaveIn = (settings: CombatAdjustments, phase: CombatPhase) =>
   (settings[phase]?.commandReroll ?? settings.all?.commandReroll) === 'save'
 export const attackerSaveCommandReroll = (settings: CombatAdjustments) => COMBAT_PHASES.some((phase) => attackerSaveIn(settings, phase))
 /** Whether either side spends a Command Re-roll. */
