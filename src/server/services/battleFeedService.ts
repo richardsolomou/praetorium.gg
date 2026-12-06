@@ -31,7 +31,7 @@ const PLAYED_COUNT_BATTLES = 500
  * army's battle log, too slow for an interactive read of the whole feed. The walk itself reads every page.
  */
 const PLAYED_COUNT_PAGES = 20
-/** `revision` is the last command sequence of the log the army was read from. */
+/** `revision` is its battle's `battle_changes` revision when the army was read, which every change to the log or seats moves. */
 type FieldedArmy = PlayedArmy & { battleId: string; revision: number }
 /** What the Played tab counts of one army (`discoveryCounts`). */
 type PlayedCountList = FieldedArmy['copied'] & {
@@ -40,7 +40,7 @@ type PlayedCountList = FieldedArmy['copied'] & {
   result: FieldedArmy['outcome']['result']
   against: string[]
 }
-/** Everything pricing reads of a seat's army, from one fold of its battle's log, with the revision of that log. */
+/** Everything pricing reads of a seat's army, from one fold of its battle's log, with the battle's revision read with it. */
 export type FieldedPicks = {
   catalogueId: string
   detachmentIds: string[]
@@ -55,9 +55,9 @@ export type FieldedPicks = {
 type ListedArmy = FieldedArmy & { activityAt: number }
 
 /** What each seat of a battle fielded, by `<battle token>:<player ID>`, from `state`, the fold of its log. */
-function fieldedIn(history: BattleHistory, state: ReturnType<typeof foldHistory>) {
+function fieldedIn(history: BattleHistory & { revision: number }, state: ReturnType<typeof foldHistory>) {
   const fielded = new Map<string, FieldedPicks>()
-  const revision = history.log.at(-1)?.seq ?? 0
+  const { revision } = history
   const lastAt = history.log.at(-1)?.at
   for (const player of state.players) {
     const built = player.roster?.built
@@ -206,7 +206,7 @@ export class BattleFeedService {
         playedArmies(card, card.digest, battleSummary(card, card.digest, null, null, factionsById)).map((army) => ({
           ...army,
           battleId: card.battle.id,
-          revision: card.digest.lastSeq,
+          revision: card.revision,
           activityAt: card.at,
         })),
       )
@@ -260,18 +260,19 @@ export class BattleFeedService {
 
   /**
    * Every army the public battles fielded, read from their digests a page of battles at a time with who sat in each, and
-   * whether another page follows; uncapped, for background work that must reach every battle.
+   * whether another page follows; uncapped, for background work that must reach every battle. `shared: false` reads every
+   * page past the shared answer cache, which can briefly hold one from before a battle finished.
    */
-  async *playedArmyPages(factions: readonly BattleFaction[]) {
+  async *playedArmyPages(factions: readonly BattleFaction[], shared = true) {
     const factionsById = byId(factions)
     let before: BattlesCursor | undefined
     do {
-      const { battles, nextCursor } = await this.repository.publicBattles({ limit: PLAYED_COUNT_BATTLES, before, viewerId: null })
+      const { battles, nextCursor } = await this.repository.publicBattles({ limit: PLAYED_COUNT_BATTLES, before, viewerId: null }, shared)
       const armies: { seated: readonly string[]; army: FieldedArmy }[] = []
       for (const card of battles) {
         const seated = card.players.map((player) => player.id)
         for (const army of playedArmies(card, card.digest, battleSummary(card, card.digest, null, null, factionsById)))
-          armies.push({ seated, army: { ...army, battleId: card.battle.id, revision: card.digest.lastSeq } })
+          armies.push({ seated, army: { ...army, battleId: card.battle.id, revision: card.revision } })
       }
       yield { armies, more: Boolean(nextCursor) }
       before = nextCursor ?? undefined
@@ -312,16 +313,16 @@ export class BattleFeedService {
    * Every army those of these battles the public feed shows as played fielded, as their digests list them, each with
    * what its log built, from one read and fold of each log; at most 500 battles.
    */
-  async playedArmiesIn(battleIds: readonly string[], factions: readonly BattleFaction[]) {
-    const factionsById = byId(factions)
+  async playedArmiesIn(battleIds: readonly string[]) {
     const histories = await this.repository.playedBattlesByIds(battleIds, null)
     return histories.flatMap((history) => {
       const state = foldHistory(history)
       const digest = battleDigest(state, history.log)
       const fielded = fieldedIn(history, state)
-      return playedArmies(history, digest, battleSummary(history, digest, null, null, factionsById)).flatMap((army) => {
+      // No factions: they name the outcome's sides for display only, never what an army fielded or its key.
+      return playedArmies(history, digest, battleSummary(history, digest, null, null, new Map())).flatMap((army) => {
         const picks = fielded.get(`${army.battle}:${army.player.id}`)
-        return picks ? [{ army: { ...army, battleId: history.battle.id, revision: digest.lastSeq }, fielded: picks }] : []
+        return picks ? [{ army: { ...army, battleId: history.battle.id, revision: history.revision }, fielded: picks }] : []
       })
     })
   }

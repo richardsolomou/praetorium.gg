@@ -43,7 +43,7 @@ export type ArmyPricing = { listing: ArmyListing; priceable: Priceable; whole: b
 export type SummaryReading = { warm?: boolean }
 
 /**
- * What a list's stored summary is kept under: a hash of a roster's pricing input, or of a battle's army's log revision and
+ * What a list's stored summary is kept under: a hash of a roster's pricing input, or of a battle's army's battle revision and
  * prices (`playedFingerprint`), which needs no picks. Null for an army whose version names no prices revision.
  */
 const fingerprintOf = ({ listing, priceable }: { listing: ArmyListing; priceable: Priceable }) =>
@@ -231,7 +231,7 @@ async function unstored(armies: PlayedArmies) {
 async function storePlayedSummaries() {
   const battles = app().service.battleFeedService
   const open: PlayedArmies[number][] = []
-  for await (const { armies } of battles.playedArmyPages(await app().battleFactionsFor())) {
+  for await (const { armies } of battles.playedArmyPages(await app().battleFactionsFor(), false)) {
     const read = armies.map(({ army }) => army)
     open.push(...(await unstored(read)).map((index) => read[index]!))
   }
@@ -246,9 +246,8 @@ async function storePlayedSummaries() {
 
 /** Prices and stores the armies of these battles that no stored summary answers for, read straight from their logs. */
 async function storeChangedPlayedSummaries(battleIds: readonly string[]) {
-  const factions = await app().battleFactionsFor()
   for (const ids of chunks(battleIds, PICKS_BATCH)) {
-    const read = await app().service.battleFeedService.playedArmiesIn(ids, factions)
+    const read = await app().service.battleFeedService.playedArmiesIn(ids)
     const open = await unstored(read.map(({ army }) => army))
     await storeByVersion(
       open.map((index) => {
@@ -286,8 +285,7 @@ export function armySummariesJob() {
         if (versions.length) await storeEarlierRosterSummaries(earlier)
         rostersOn = rosters
       }
-      // Read before the first walk, so a battle that changes during it is read again, from its log, after it. The walk reads
-      // the shared feed cache, which can briefly hold a page from before a battle finished; the battles read after it never do.
+      // Read before the first walk, so a battle that changes during it is read again, from its log, after it.
       changedAfter ??= await app().repository.battleChangesRevision()
       const played = JSON.stringify([factionIndex.revision, app().everyPricesRevision()])
       if (played !== playedOn) {
