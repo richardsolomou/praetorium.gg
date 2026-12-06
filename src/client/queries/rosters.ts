@@ -48,6 +48,7 @@ import {
   savedRosterPage,
   sharedRoster,
   reminderAbilities,
+  detachmentRuleSubjects,
   unitLoadouts,
   units,
 } from '../functions'
@@ -329,6 +330,20 @@ export const reminderAbilitiesQuery = (catalogueId: string, detachmentIds: reado
     queryFn: ({ signal }) => reminderAbilities({ data: { catalogueId, detachmentIds: [...detachmentIds], picks: [...picks] }, signal }),
     enabled: Boolean(catalogueId && picks.length),
     placeholderData: keepPreviousData,
+  })
+
+/**
+ * The rules of a list's Detachments as alerts read them, from the resolver fielding uses: on the server, or offline from
+ * the download's construction data, so an older download lists every rule its record names.
+ */
+export const detachmentRuleSubjectsQuery = (catalogueId: string, detachmentIds: readonly string[]) =>
+  queryOptions({
+    // A download's answer is its construction data's, so a new download, or the service on reconnecting, answers afresh.
+    queryKey: ['detachment-rule-subjects', referenceData()?.download.revision ?? null, catalogueId, detachmentIds],
+    queryFn: ({ signal }) => detachmentRuleSubjects({ data: { catalogueId, detachmentIds: [...detachmentIds] }, signal }),
+    enabled: Boolean(catalogueId && detachmentIds.length),
+    staleTime: Infinity,
+    refetchOnReconnect: 'always',
   })
 
 export const loadoutDatasheetsQuery = (

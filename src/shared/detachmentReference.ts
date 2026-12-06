@@ -2,6 +2,7 @@ import { rulesReferencedIn } from './catalogueRules'
 import { routeSlug } from '../core/slug'
 import { describedEnhancements, mergeDetachmentRules, sameRuleName } from './catalogueDescriptions'
 import { vsDetachmentRules } from './catalogue'
+import { vsDetachmentRecord, vsRuleList } from './detachmentRecords'
 import { DATACARDS_ATTRIBUTION, descriptionKey } from './datacards'
 import type { LoadedCatalogue } from './catalogueIndex'
 import { type LoadedRules, rulesFaction } from './rules'
@@ -20,6 +21,17 @@ import { factionContentOf } from './factionNames'
 import { reminderIn } from './textFacts'
 
 export function detachmentReference(loaded: LoadedCatalogue, rules: LoadedRules, catalogueId: string, detachmentSlug: string) {
+  return detachmentReferenceParts(loaded, rules, catalogueId, detachmentSlug)?.reference ?? null
+}
+
+/**
+ * A Detachment's rules as its cards print them, before the record's list (`detachmentReference`) joins them: what the
+ * simulator still matches granted auras against, until it reads VS Data's records itself (#2877).
+ */
+export const printedDetachmentRules = (loaded: LoadedCatalogue, rules: LoadedRules, catalogueId: string, detachmentSlug: string) =>
+  detachmentReferenceParts(loaded, rules, catalogueId, detachmentSlug)?.printed ?? []
+
+function detachmentReferenceParts(loaded: LoadedCatalogue, rules: LoadedRules, catalogueId: string, detachmentSlug: string) {
   const faction = loaded.index.catalogues.get(catalogueId)
   if (!faction) return null
   const option = loaded.detachments.get(catalogueId)?.options.find((candidate) => routeSlug(candidate.name) === detachmentSlug)
@@ -60,11 +72,16 @@ export function detachmentReference(loaded: LoadedCatalogue, rules: LoadedRules,
     upgrades: allUpgrades,
   })
   // A rule only the catalogue prints carries its BSData id, by which VS Data's alias names its record.
-  const detachmentRuleCards: { name: string; description: string | null; vsDataId?: string; bsdataId?: string }[] = mergeDetachmentRules(
+  const ruleCards: { name: string; description: string | null; vsDataId?: string; bsdataId?: string }[] = mergeDetachmentRules(
     catalogueDetail?.rules ?? [],
     detail?.rules ?? [],
     detail?.absentRules,
   )
+  // One rule list, the record's, where VS Data has one: the builder, fielding and the print pack all read it.
+  const record = vsDetachmentRecord(loaded, rules, option.id)
+  const detachmentRuleCards: { name: string; description: string | null; vsDataId?: string; bsdataId?: string }[] = record
+    ? vsRuleList(loaded, record, ruleCards)
+    : ruleCards
   const enhancements = [
     ...allEnhancements.map((enhancement) => ({
       name: enhancement.name,
@@ -98,7 +115,7 @@ export function detachmentReference(loaded: LoadedCatalogue, rules: LoadedRules,
   }))
   const vsDataId = loaded.vsRoster?.detachments[option.id]
   const vsRules = vsDetachmentRules(loaded, option.id)
-  return {
+  const reference = {
     ...detail,
     name: option.name,
     ...(vsDataId ? { vsDataId } : {}),
@@ -121,6 +138,7 @@ export function detachmentReference(loaded: LoadedCatalogue, rules: LoadedRules,
     ]),
     attribution: detail ? [attribution ?? DATACARDS_ATTRIBUTION, sourceAttribution].filter(Boolean).join('. ') : sourceAttribution,
   }
+  return { reference, printed: ruleCards }
 }
 
 function upgradeDescription(catalogue: string | null, card: string | null) {

@@ -14,3 +14,9 @@ it('reads an army rule’s alert through any unit of the army', () =>
 
 it('reads a Detachment rule’s alert by its words where the unit it alerts through reaches no record', () =>
   expect(reminderSummarySource({ key: 'detachment:blood-legion/murdercall' }, built)).toMatchObject({ anyOwner: true }))
+
+// A Detachment rule VS Data publishes is keyed by its VS Data id, by which its summary is found, whether or not its card prints it.
+it('reads a Detachment rule’s alert keyed by its VS Data id by that id', () =>
+  expect(
+    reminderSummarySource({ key: 'detachment:shadow-legion/chaos-daemons.shadow-legion.disciples-of-belakor:army' }, built),
+  ).toMatchObject({ catalogueId: 'orks', vsDataId: 'chaos-daemons.shadow-legion.disciples-of-belakor' }))

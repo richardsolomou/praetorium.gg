@@ -2,7 +2,8 @@ import { expect, it } from 'vitest'
 import type { Stratagem } from '../core/battle'
 import type { VsDataConstruction } from '../core/vsDataConstruction'
 import type { LoadedRules } from './rules'
-import { vsArmyRules, vsDetachmentRecord } from './detachmentRecords'
+import { battleDetachmentData, selectedBattleDetachmentData } from './battleDetachmentData'
+import { vsArmyRules, vsDetachmentRecord, vsRuleOfCard } from './detachmentRecords'
 
 const record = (name: string, data: Record<string, unknown>) => ({ name, data: { formatVersion: 2, ...data } })
 const construction: VsDataConstruction = {
@@ -69,7 +70,14 @@ it("reads a Detachment's rules, Enhancements and Stratagems from its VS Data rec
     rules: [{ id: 'space-marines.gladius.combat-doctrines', name: 'Combat Doctrines' }],
     enhancements: [{ id: 'space-marines.gladius.artificer-armour', name: 'Artificer Armour' }],
     stratagems: [
-      { id: 'space-marines.gladius.armour-of-contempt', name: 'Armour of Contempt', cp: 1, phases: ['shooting'], turn: 'opponent-turn' },
+      {
+        id: 'space-marines.gladius.armour-of-contempt',
+        name: 'Armour of Contempt',
+        cp: 1,
+        phases: ['shooting'],
+        turn: 'opponent-turn',
+        stratagem: typed,
+      },
       { id: 'space-marines.gladius.unlisted', name: 'Unlisted' },
     ],
   })
@@ -83,3 +91,58 @@ it.each([
   ['Aeldari’s for the Legends units VS Data split off', 'ae2', ['Battle Focus']],
   ['the shared rule of the Knight and Titan factions', 'ik', ['Code Chivalric', 'Super-heavy Walker']],
 ])("reads a book's army rules: %s", (_case, book, expected) => expect(named(vsArmyRules(loaded, book))).toEqual(expected))
+
+// A card names a rule as its printer spells it, which VS Data's identity aliases tie to the record, as Titanicus
+// Traitoris's "Bloodtainted" is Blood Legion's `blood-tainted`, once `bloodtainted`.
+it.each([
+  ['its VS Data id', { name: 'Anything', vsDataId: 'sm.gladius.blood-tainted' }],
+  ['the record’s name', { name: 'Blood Tainted' }],
+  ['a former VS Data id the release aliases', { name: 'Bloodtainted' }],
+])('reads the rule a card is by %s', (_by, card) => {
+  const withFormer = {
+    vsRoster: {
+      abilities: { records: { byId: {}, bySheet: {} }, names: {}, former: { 'sm.gladius.bloodtainted': 'sm.gladius.blood-tainted' } },
+    },
+  } as never
+  const bloodLegion = { vsDataId: 'sm.gladius', rules: [{ id: 'sm.gladius.blood-tainted', name: 'Blood Tainted' }] }
+  expect(vsRuleOfCard(withFormer, bloodLegion, card)?.id).toBe('sm.gladius.blood-tainted')
+})
+
+// A Titan book's faction prints no Detachment, so a battle that looked one up by name under the book's faction found
+// no Stratagems for the Chaos Daemons Detachment it borrows; it reads that Detachment by the book's option instead.
+it("offers a Titan army the Stratagems of a Detachment it borrows, by the book's option, on a rules version that buys it", () => {
+  const bloodTide: Stratagem = {
+    key: 'daemons.blood-legion.blood-tide',
+    name: 'Blood Tide',
+    cp: 1,
+    limit: 'phase',
+    phases: ['fight'],
+    turn: 'your-turn',
+  }
+  // No current-version offer (`vs`): an earlier rules version, which buys every Detachment the catalogue holds.
+  const titan = {
+    index: { catalogues: new Map([['titan', { id: 'titan', name: 'Titanicus Traitoris' }]]), rules: new Map() },
+    detachments: new Map([['titan', { options: [{ id: 'blood-legion', name: 'Blood Legion' }] }]]),
+    vsRoster: {
+      construction: {
+        ...construction,
+        definitions: {
+          detachment: { 'daemons.blood-legion': record('Blood Legion', { faction: 'daemons', stratagems: [bloodTide.key] }) },
+        },
+      },
+      books: {},
+      detachments: { 'blood-legion': 'daemons.blood-legion' },
+      abilities: { records: { byId: {}, bySheet: {} }, names: {} },
+    },
+  } as never
+  const daemonsRules = {
+    byDetachment: new Map([['chaos-daemons', new Map([['blood-legion', [bloodTide]]])]]),
+    detachmentDetails: new Map(),
+    factionKeys: new Map(),
+    core: [],
+    coreDetails: [],
+    dataslate: null,
+  } as unknown as LoadedRules
+  const data = battleDetachmentData(titan, daemonsRules, 'titan')!
+  expect(selectedBattleDetachmentData(data, ['Blood Legion']).stratagems).toEqual([bloodTide])
+})

@@ -78,3 +78,19 @@ export function abilityKeysNamed(name: string): string[] {
     : []
   return [...new Set([slug, plain, ...unqualified])].flatMap((key) => [`weapon-ability:${key}`, `core-ability:${key}`, `core-rule:${key}`])
 }
+
+/**
+ * A rule's summary as both an alert's dialog and the watch read one. A rule keyed by its VS Data id reads that record's
+ * summary, else the same record among those its words print, never another rule of its name. One with no key reads as
+ * its words, owner and name find it, as a frozen alert with no words does. Undefined while asked for, null where none.
+ */
+export const idFirstSummary = (
+  rule: { text: string; vsDataId?: string },
+  byId: (id: string) => RuleSummary | null | undefined,
+  owned: () => RuleSummary | null | undefined,
+  sameRecord: (key: string) => RuleSummary | null | undefined = () => null,
+): RuleSummary | null | undefined => {
+  if (!rule.vsDataId) return owned()
+  const found = byId(rule.vsDataId)
+  return found === null ? sameRecord(`ability:${rule.vsDataId}`) : found
+}
