@@ -16,7 +16,7 @@ import { detachmentsOffering, type DispositionFaction } from '../shared/factionR
 import { offeredDetachments } from '../shared/vsDataOffers'
 import { isOfferedToLists } from '../shared/vsDataPicks'
 import { terrainMatchupIds } from '../contracts/terrainReference'
-import { datasheetRoute, referenceDocument, type ReferenceCorpus } from './referenceCorpus'
+import { datasheetRoute, referenceDocument, type ReferenceCorpus, versionRecords } from './referenceCorpus'
 import type { LoadedRules } from '../shared/rules'
 
 export type ReferenceFaction = { id: string; slug: string; name: string; datasheets: number; detachments: number }
@@ -145,7 +145,7 @@ export function factionDatasheets(
   const sameVersion = sameRulesVersion(factionId, currentCatalogueIds)
   const copies = new Map<string, CanonicalDatasheet[]>()
   const sheets = new Map<string, CanonicalDatasheet>()
-  for (const sheet of corpus.catalogue.datasheets) {
+  for (const sheet of versionRecords(corpus, factionId).datasheets) {
     if (sheet.catalogueId === factionId) sheets.set(sheet.id, sheet)
     else if (sameVersion(sheet.catalogueId)) remember(copies, sheet.id, () => []).push(sheet)
   }
@@ -209,7 +209,7 @@ export function referenceDetachment(
 ) {
   const wanted = detachment.trim().toLocaleLowerCase()
   const offered = new Set(offeredDetachments(loaded, factionId).map((option) => option.id))
-  const named = corpus.catalogue.detachments.filter((candidate) =>
+  const named = versionRecords(corpus, factionId).detachments.filter((candidate) =>
     [candidate.id, candidate.slug, candidate.name].some((value) => value.toLocaleLowerCase() === wanted),
   )
   const sameVersion = sameRulesVersion(factionId, currentCatalogueIds)
@@ -222,8 +222,9 @@ export function referenceDetachment(
 /** Every detachment a faction's lists can take, each in the rules version referenceDetachment would read. */
 function factionDetachments(corpus: ReferenceCorpus, loaded: LoadedCatalogue, factionId: string, currentCatalogueIds: ReadonlySet<string>) {
   const sameVersion = sameRulesVersion(factionId, currentCatalogueIds)
+  const { detachments } = versionRecords(corpus, factionId)
   return offeredDetachments(loaded, factionId).flatMap((option) => {
-    const copies = corpus.catalogue.detachments.filter((candidate) => candidate.id === option.id)
+    const copies = detachments.filter((candidate) => candidate.id === option.id)
     const found =
       copies.find((candidate) => candidate.catalogueId === factionId) ?? copies.find((candidate) => sameVersion(candidate.catalogueId))
     return found ? [found] : []
@@ -296,7 +297,9 @@ export function referenceRecord(
   let data: unknown = document
   if (id.startsWith('detachment:')) {
     const [, factionSlug, slug] = id.split(':')
-    const detachment = corpus.catalogue.detachments.find((candidate) => candidate.factionSlug === factionSlug && candidate.slug === slug)
+    const detachment = versionRecords(corpus, factionSlug ?? '').detachments.find(
+      (candidate) => candidate.factionSlug === factionSlug && candidate.slug === slug,
+    )
     data = detachment && detachmentWithSummaries(finder, detachment)
   } else if (id.startsWith('mission-pack:') && references) {
     const packId = id.slice('mission-pack:'.length)
@@ -331,7 +334,7 @@ export function referenceRecord(
 /** A datasheet record by its id, or by an id it had before its page's slug gained or lost an id suffix. */
 function datasheetRecord(corpus: ReferenceCorpus, id: string) {
   const [, catalogueId, slug = ''] = id.split(':')
-  const pages = corpus.catalogue.datasheets.flatMap((sheet) => {
+  const pages = versionRecords(corpus, catalogueId ?? '').datasheets.flatMap((sheet) => {
     const route = datasheetRoute(sheet)
     return route.catalogueId === catalogueId ? [{ id: sheet.id, slug: route.slug, sheet }] : []
   })

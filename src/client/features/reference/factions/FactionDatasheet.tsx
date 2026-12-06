@@ -192,6 +192,7 @@ export function Abilities({ abilities, rules }: { abilities: DisplayAbility[]; r
                   }
                   note={ability.source ? `Added by ${ability.source}` : undefined}
                   condition={ability.condition}
+                  grantSource={ability.source}
                   highlightNote={false}
                 />
               </span>

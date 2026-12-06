@@ -53,9 +53,9 @@ const HISTORY_MAPS = createHash('sha256')
   .digest('base64url')
 
 /**
- * The fingerprint of a finished battle's army: the revision of its battle's log, which holds everything pricing reads of
- * it, the maps its copy reads that log through, the catalogue it prices on and `revision` (`priceRevision`), so it moves
- * whenever its price can. It needs no picks, so the army's stored summary is matched from the battle feed's digest without
+ * The fingerprint of a finished battle's army: its battle's `battle_changes` revision, which moves with every change to the
+ * log that holds everything pricing reads of it, a removed command's included, the maps its copy reads that log through,
+ * the catalogue it prices on and `revision` (`priceRevision`), so it moves whenever its price can. It needs no picks, so the army's stored summary is matched from the battle feed's digest without
  * reading the log. Null with no `revision`, when the army is priced but never stored.
  */
 export const playedFingerprint = (army: { revision: number; catalogueId: string }, revision: string | null) =>

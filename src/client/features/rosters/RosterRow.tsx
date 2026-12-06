@@ -6,7 +6,6 @@ import {
   ClipboardCheck,
   Copy,
   EllipsisVertical,
-  FolderInput,
   GitBranchPlus,
   HandHelping,
   Lock,
@@ -34,7 +33,7 @@ import {
 } from './RosterSummary'
 import { MenuSection } from '../../components/Menu'
 import { createRowMenus, type RowMenuParts } from '../../components/RowMenus'
-import { ROSTER_DRAG_TYPE, VARIANT_DRAG_TYPE } from './RosterFolders'
+import { type FolderMove, MoveToFolderSubmenu, ROSTER_DRAG_TYPE, VARIANT_DRAG_TYPE } from './RosterFolders'
 
 export type RosterRowLayout = 'card' | 'base' | 'variant'
 
@@ -92,7 +91,7 @@ export function RosterRow({
   showVisibility = true,
   onNeedsAccount,
   selection,
-  onMove,
+  move,
   dragId,
   variantOf,
   variantHeading,
@@ -126,7 +125,7 @@ export function RosterRow({
   onNeedsAccount?: (reason: AccountReason) => void
   selection?: RosterRowSelection
   /** Files the list, with its variants, in a folder; absent for a visitor's list on this device. */
-  onMove?: () => void
+  move?: FolderMove
   /** The roster a drag files: the list itself, or the base its variants follow. */
   dragId?: string
   /** The base a variant row belongs to, so dragging it out takes the variant alone. */
@@ -149,7 +148,7 @@ export function RosterRow({
     onGrade,
     onDelete,
     onNeedsAccount,
-    onMove,
+    move,
     legal: points != null && !pointsLoading && !problem,
   }
 
@@ -248,7 +247,7 @@ function RosterActionItems({
   onGrade,
   onDelete,
   onNeedsAccount,
-  onMove,
+  move,
   legal,
 }: {
   Item: RowMenuParts['Item']
@@ -265,7 +264,7 @@ function RosterActionItems({
   onGrade: () => void
   onDelete: () => void
   onNeedsAccount?: (reason: AccountReason) => void
-  onMove?: () => void
+  move?: FolderMove
   /** Priced and fieldable under the current army data, so ready to take to the table. */
   legal: boolean
 }) {
@@ -286,11 +285,7 @@ function RosterActionItems({
         <Item disabled={roster.locked} onClick={onEdit}>
           <Pencil /> Edit roster setup
         </Item>
-        {onMove ? (
-          <Item onClick={onMove}>
-            <FolderInput /> Move to folder…
-          </Item>
-        ) : null}
+        {move ? <MoveToFolderSubmenu move={move} /> : null}
         <Item
           disabled={actions.lock.isPending}
           onClick={orAccount('lock', () => actions.lock.mutate({ id: roster.id, locked: !roster.locked }))}

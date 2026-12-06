@@ -64,7 +64,7 @@ export function onEarlierRulesVersion(
 
 /**
  * A list as Discover finds it: its key and owner, the catalogue it is listed under, and for a battle's army, its battle's
- * ID and the revision of the log its digest was read from.
+ * ID and its `battle_changes` revision when its digest was read.
  */
 export type ArmyListing = { id: string; userId: string; catalogueId: string } & (
   | { battleId: null }

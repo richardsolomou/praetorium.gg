@@ -51,3 +51,23 @@ it.skipIf(!process.env.DATABASE_URL)('answers from the database while Valkey is 
   cache.close()
   expect(rows.map(({ id }) => id)).toContain(roster.id)
 })
+
+it.skipIf(!process.env.DATABASE_URL || !process.env.VALKEY_URL)(
+  'reads the public battle feed past a cached page from before a battle when asked to',
+  async () => {
+    const cache = new SharedCache(new Redis(process.env.VALKEY_URL!, { keyPrefix: `${randomUUID()}:` }))
+    const cached = new ProductOperator(fresh.database, () => {}, cache)
+    // Another replica's write, whose invalidation has not reached this cache yet.
+    const elsewhere = new ProductOperator(fresh.database)
+    const feed = { scope: 'public' as const, viewerId: null, limit: 500 }
+    await cached.battleFeed(feed)
+    const battleId = randomUUID()
+    const userId = randomUUID()
+    await elsewhere.createBattle({ id: battleId, token: randomUUID(), userId, opponentIds: [randomUUID()], now: Date.now() })
+    await elsewhere.submit({ battleId, userId, expectedSeq: 0, command: { kind: 'set-setup-step', step: 1 }, now: Date.now() })
+    const listed = async (shared: boolean) => (await cached.battleFeed(feed, shared)).battles.some((row) => row.battle.id === battleId)
+    const found = { shared: await listed(true), fresh: await listed(false) }
+    cache.close()
+    expect(found).toEqual({ shared: false, fresh: true })
+  },
+)

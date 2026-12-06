@@ -8,9 +8,18 @@ import { overProductionSsh } from './productionCopy'
 
 /**
  * The product tables that hold players' lists and units, by the names the copy's readers know them: saved rosters, battle
- * commands (lists fielded into a battle), sealed entries and saved unit loadouts.
+ * commands (lists fielded into a battle), sealed entries and saved unit loadouts, plus each sealed event's ID and reveal
+ * time alone, so a reader can tell an entry still sealed from one whose event was revealed.
  */
-const KEPT = { rosters: 'rosters', commands: 'commands', sealed_event_entries: 'sealedEventEntries', unit_loadouts: 'unitLoadouts' }
+const KEPT = {
+  rosters: 'rosters',
+  commands: 'commands',
+  sealed_event_entries: 'sealedEventEntries',
+  unit_loadouts: 'unitLoadouts',
+  sealed_events: 'sealedEvents',
+}
+/** The columns kept of a table the copy reads only in part; every other table is kept whole. */
+const COLUMNS: Partial<Record<keyof typeof KEPT, string>> = { sealed_events: 'id, revealed_at' }
 const PAGE = 1_000
 
 const camel = (name: string) => name.replace(/_([a-z])/g, (_, letter: string) => letter.toUpperCase())
@@ -29,7 +38,10 @@ try {
     [
       'BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY;',
       `SELECT json_build_object('capturedAt', now());`,
-      ...Object.keys(KEPT).flatMap((table) => [`SELECT json_build_object('table', '${table}');`, `SELECT row_to_json(t) FROM ${table} t;`]),
+      ...(Object.keys(KEPT) as (keyof typeof KEPT)[]).flatMap((table) => [
+        `SELECT json_build_object('table', '${table}');`,
+        `SELECT row_to_json(t) FROM (SELECT ${COLUMNS[table] ?? '*'} FROM ${table}) t;`,
+      ]),
       'COMMIT;',
     ].join('\n'),
     rows,

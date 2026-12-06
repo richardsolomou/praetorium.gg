@@ -23,6 +23,7 @@ function fixture({ finished = true, bob }: { finished?: boolean; bob?: Fielded }
       [ALICE, { kind: 'begin-battle', firstPlayerId: ALICE }],
       ...(finished ? [[ALICE, { kind: 'end-battle', reason: 'conceded', concededBy: BOB }] as [string, Command]] : []),
     ),
+    revision: 7,
   }
   const repository = {
     battleHistoryByToken: vi.fn().mockResolvedValue(history),
