@@ -4,7 +4,7 @@ import { act } from 'react'
 import { createRoot } from 'react-dom/client'
 import { expect, it, vi } from 'vitest'
 import { reduceBattle } from '../../../core/battle'
-import { ALICE, BOB, log, NAMES, started } from '../../../core/battle.fixtures'
+import { ALICE, BOB, CAROL, log, NAMES, started } from '../../../core/battle.fixtures'
 import { battleView, type MissionChoiceView } from '../../../core/battleView'
 import type { Deployment, TerrainLayout } from '../../../contracts/terrain'
 import { deploymentsQuery, terrainReferencesQuery } from '../../queries'
@@ -23,6 +23,63 @@ const choice = {
   canChoose: true,
   units: [],
 } satisfies MissionChoiceView
+
+it.each([
+  { allies: false, label: 'Intercessor Squad with Primaris Lieutenant' },
+  { allies: true, label: 'Alice · Intercessor Squad with Primaris Lieutenant' },
+])('shows the chosen guard by its unit label with allies=$allies', async ({ allies, label }) => {
+  const view = battleView({ token: 'test' }, NAMES, reduceBattle([ALICE, BOB], log(...started())), ALICE)
+  if (allies) view.players.push({ ...view.players[0]!, id: CAROL, name: 'Carol', isViewer: false })
+  view.deploymentId = 'deployment'
+  const deployment: Deployment = {
+    id: 'deployment',
+    name: 'Deployment',
+    description: null,
+    zones: [],
+    attackerTerritory: null,
+    objectives: [{ x: 30, y: 22 }],
+  }
+  const guard = { playerId: ALICE, rosterSeq: 1, unitKey: 'u0' }
+  const guards: MissionChoiceView = {
+    ...choice,
+    cardKey: 'burden',
+    cardName: 'Burden of Trust',
+    kind: 'guards',
+    units: [{ ...guard, name: 'Intercessor Squad', joined: ['Primaris Lieutenant'], memberKeys: ['u0', 'u1'] }],
+  }
+  const client = new QueryClient()
+  client.setQueryData(deploymentsQuery().queryKey, [deployment])
+  const container = document.createElement('div')
+  document.body.append(container)
+  const root = createRoot(container)
+  const send = vi.fn()
+  try {
+    await act(async () => {
+      root.render(
+        <QueryClientProvider client={client}>
+          <MissionSelectionDialog view={view} choice={guards} pending={false} send={send} onClose={() => {}} />
+        </QueryClientProvider>,
+      )
+    })
+    const picker = document.querySelector<HTMLButtonElement>('button[aria-label^="Guard for "]')!
+    await act(async () => picker.click())
+    const option = document.querySelector<HTMLElement>('[role="option"]')!
+    expect(option.getAttribute('aria-label')).toBe(label)
+    await act(async () => option.click())
+    expect(picker.textContent).toBe(label)
+    const record = [...document.querySelectorAll<HTMLButtonElement>('[role="dialog"] button')].find(
+      (button) => button.textContent === 'Record choice',
+    )!
+    await act(async () => record.click())
+    expect(send).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({ selection: { kind: 'guards', guards: [{ objective: expect.any(Object), unit: guard }] } }),
+    )
+  } finally {
+    await act(async () => root.unmount())
+    client.clear()
+    container.remove()
+  }
+})
 
 it.each([
   { centreCount: 1, answer: 'centre' },
