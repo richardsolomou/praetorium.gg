@@ -17,14 +17,14 @@ test('global search closes when the page changes without a pick', async ({ page 
     retryUntilVisible(page.getByRole('combobox'), () =>
       page.getByRole('button', { name: 'Search Praetorium', exact: true }).filter({ visible: true }).click(),
     )
-  await page.goto('/factions')
+  await page.goto('/docs')
   await openSearch()
-  await page.getByRole('option', { name: /^Missions / }).click()
-  await expect(page).toHaveURL('/missions')
+  await page.getByRole('option', { name: /^Factions / }).click()
+  await expect(page.getByRole('heading', { name: 'Factions', level: 1 })).toBeVisible()
   // The back button stands in for any link outside the dialog, such as an onboarding step's.
   await openSearch()
   await page.goBack()
-  await expect(page).toHaveURL('/factions')
+  await expect(page).toHaveURL('/docs')
   await expect(page.getByRole('combobox')).toBeHidden()
 })
 
