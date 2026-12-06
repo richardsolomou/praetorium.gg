@@ -10,6 +10,14 @@ test('global search retains page shortcuts before a query is entered', async ({ 
   await expect(page.getByRole('option', { name: /^Home / })).toBeVisible()
   await page.getByRole('combobox').press('Enter')
   await expect(page).toHaveURL('/')
+
+  // Navigating some other way while search is open, as an onboarding link or the back button does, closes it.
+  await retryUntilVisible(page.getByRole('combobox'), () =>
+    page.getByRole('button', { name: 'Search Praetorium', exact: true }).filter({ visible: true }).click(),
+  )
+  await page.goBack()
+  await expect(page).toHaveURL('/search')
+  await expect(page.getByRole('combobox')).toBeHidden()
 })
 
 test(`browser unit search opens datasheets and preserves the query`, async ({ page, request }) => {
