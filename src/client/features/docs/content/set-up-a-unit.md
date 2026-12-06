@@ -88,6 +88,6 @@ A choice the whole army shares, like a Doctrina Imperative, follows you from uni
 
 Press the bell beside an ability, rule or chosen enhancement, then choose when the alert appears, such as the start of your Shooting phase. The alert suggests when the rule acts, for you to check.
 
-An alert covers every unit with that ability in all your rosters, and in battle one reminder names them all. You can keep up to 200. Signed in, your account keeps them. Otherwise this browser does, and saving your list to an account brings them along.
+An alert covers every unit with that ability in all your rosters, and in battle one reminder names them all. An alert for an army rule that gains CP only through your Warlord, such as Transhuman Strategist, follows your Warlord instead, so it stops once your Warlord is destroyed. You can keep up to 200. Signed in, your account keeps them. Otherwise this browser does, and saving your list to an account brings them along.
 
 A battle keeps the alerts its armies started with, so changing one later doesn't change a battle under way. Sealing a list doesn't seal your alerts, so a tournament or group battle uses the alerts you have when it starts. Alerts for phases that pass while the battle isn't open show when you return to it on the same device. An alert due while you're scoring, drawing secondaries or answering another prompt waits until you've finished it. An ability that differs between rules versions may need its alert set again.

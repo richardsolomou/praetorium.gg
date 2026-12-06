@@ -4,6 +4,7 @@ import type { CombatFacts } from '../core/combatReading'
 import type { CombatReading, CombatRuleChoice, CombatRuleEffect, CombatTarget } from '../core/combatRules'
 import { combatTextKey, type RuleQuestion } from '../core/combatRuleCompiler'
 import { REMINDER_TIMINGS_MAX, type ReminderPhase, type ReminderTiming } from '../core/reminders'
+import { CP_GAIN_CONDITIONS } from '../core/abilityCp'
 import { ADVANCE_AND_CHARGE } from '../core/unitReach'
 import type {
   CharacteristicChange,
@@ -286,6 +287,21 @@ const weaponAbilitiesSchema = z
   .min(1)
 const turnSchema = z.enum(['own', 'opponent', 'any'])
 const reminderSchema = z.strictObject({ timings: z.array(timingSchema), whileDestroyed: z.literal(true).optional() })
+/**
+ * A rule's 1 CP at a fixed moment, each moment spelled one way: a phase moment names one phase and its turn, a turn moment
+ * its turn, and a battle round's moment neither (VS Data's `docs/rule-facts.md`).
+ */
+const cpGainTimingSchema = z.union([
+  z.strictObject({
+    at: z.enum(['phase-start', 'phase-end']),
+    phase: z.enum(['command', 'movement', 'shooting', 'charge', 'fight']),
+    turn: turnSchema,
+    firstRoundOnly: z.literal(true).optional(),
+  }),
+  z.strictObject({ at: z.enum(['turn-start', 'turn-end']), turn: turnSchema, firstRoundOnly: z.literal(true).optional() }),
+  z.strictObject({ at: z.enum(['round-start', 'round-end']), firstRoundOnly: z.literal(true).optional() }),
+])
+const cpGainSchema = z.strictObject({ timing: cpGainTimingSchema, condition: z.enum(CP_GAIN_CONDITIONS).optional() })
 const reach = { recipientKeywords: selectors.optional(), withinInches: z.int().min(1).optional(), conditional: z.literal(true).optional() }
 const movementTo = z.enum(['unit', 'bearer', 'leader', 'enemy', 'friendly'])
 const movementSchema = z
@@ -467,6 +483,7 @@ export const vsDataEffectBlocksSchema = z.object({
   ).optional(),
   upgradesWeapon: orUnresolved(z.literal(true)).optional(),
   reminder: orUnresolved(reminderSchema).optional(),
+  cpGain: orUnresolved(cpGainSchema).optional(),
   movement: orUnresolved(movementSchema).optional(),
   battleShock: orUnresolved(battleShockSchema).optional(),
   roster: orUnresolved(rosterSchema).optional(),
@@ -499,6 +516,7 @@ export const EFFECT_BLOCKS = [
   'invulnerableSave',
   'upgradesWeapon',
   'reminder',
+  'cpGain',
   'movement',
   'battleShock',
   'roster',
@@ -1107,6 +1125,7 @@ export function textFactsOfVsData(blocks: Readonly<Record<string, unknown>>): Te
   const reserves = blockOf(blocks, 'reserves')
   const invulnerableSave = blockOf(blocks, 'invulnerableSave')
   const reminder = blockOf(blocks, 'reminder')
+  const cpGain = blockOf(blocks, 'cpGain')
   const battleShock = blockOf(blocks, 'battleShock')
   // A rule's own reminder says when a player acts on it; the moves and Battle-shock tests it states say so where it has none.
   const implied = uniqueBy(
@@ -1216,6 +1235,9 @@ export function textFactsOfVsData(blocks: Readonly<Record<string, unknown>>): Te
       : implied.length
         ? { reminder: { timings: implied } }
         : {}),
+    ...(cpGain
+      ? { cpGain: { timing: reminderTimingOf(cpGain.timing), ...(cpGain.condition ? { condition: cpGain.condition } : {}) } }
+      : {}),
     // VS Data writes weapon abilities and the units a rule adds in capitals, as selectors; Praetorium names them as printed.
     ...(roster?.addsUnits ? { unitGeneration: roster.addsUnits.map((added) => ({ ...added, unit: titleCaseAbility(added.unit) })) } : {}),
     ...(roster?.movement ? { movementTools: roster.movement.map((movement) => MOVEMENT[movement]) } : {}),

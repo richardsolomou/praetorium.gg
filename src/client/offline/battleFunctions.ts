@@ -25,6 +25,7 @@ import { rosterUseError } from '../../core/rosterLegality'
 import { calculateRosterPrice, savedRosterPriceInput } from '../../shared/pricing'
 import type { LoadedRules } from '../../shared/rules'
 import { unitBattleDetailsIn } from '../../shared/unitBattleDetails'
+import { withFrozenCpGains } from '../../shared/abilityCpGains'
 import {
   hydrateAuthoritativeAwards,
   resolvedMissionForSide,
@@ -77,7 +78,8 @@ export function workspaceScreen(
   // A referee's mission is the side they act from, the opener's, as the service draws it.
   const viewerSide = state.players.find((player) => player.id === actingSeat(state, viewerId))?.side
   const report = state.status === 'finished' ? workspaceReport(workspace, rules) : []
-  const labels = new Map(report.map((entry) => [entry.seq, entry.text]))
+  // A command's own line comes first; the CP abilities gained as it reached their moments follow it under the same seq.
+  const labels = new Map(report.toReversed().map((entry) => [entry.seq, entry.text]))
   return {
     kind: 'battle',
     view,
@@ -220,7 +222,9 @@ export async function submit(args: Parameters<typeof server.submit>[0]): ReturnT
         capturedRoster.picks.map((pick) => pick.entryId),
       ),
     )
-    const roster = forPlayer ? rosterWithoutUnitNotes(fielded) : fielded
+    // The service freezes them again as it syncs; frozen here too, the device's own fold adds them while offline.
+    const withGains = withFrozenCpGains(fielded, catalogue)
+    const roster = forPlayer ? rosterWithoutUnitNotes(withGains) : withGains
     command =
       command.kind === 'attach-saved-roster'
         ? { kind: 'attach-roster', roster, prep: null, painted: true, ...(command.playerId ? { playerId: command.playerId } : {}) }
@@ -477,6 +481,17 @@ export async function createSealedEventBattle(
     args.data.allyId,
     args.data.secondOpponentId,
   )
+  // Each sealed list freezes its typed CP gains on this device where it holds the list's army data, as the service does
+  // when the battle syncs, so the device's own fold adds them meanwhile.
+  const initialCommands = await Promise.all(
+    prepared.initialCommands.map(async (command) => {
+      const construction =
+        command.kind === 'attach-roster' && command.roster.built && (await localConstruction(command.roster.built.catalogueId))
+      return construction && command.kind === 'attach-roster'
+        ? { ...command, roster: withFrozenCpGains(command.roster, construction.catalogue) }
+        : command
+    }),
+  )
   const ids = [owner.id, ...prepared.allyIds, ...prepared.opponentIds]
   const players = ids.map((id) => {
     const entry = entries.find((candidate) => candidate.userId === id)!
@@ -488,7 +503,7 @@ export async function createSealedEventBattle(
     players,
     serverSeq: 0,
     serverNow: now,
-    log: prepared.initialCommands.map((command, index) => ({ seq: index + 1, command, at: now, by: owner.id })),
+    log: initialCommands.map((command, index) => ({ seq: index + 1, command, at: now, by: owner.id })),
   }
   await queueLocal('createSealedEventBattle', { input: args.data, identifiers }, `battle:${identifiers.battleToken}`, {
     data: workspace,
