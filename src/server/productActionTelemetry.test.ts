@@ -72,9 +72,9 @@ const cases: Case[] = [
   },
   {
     kind: 'changeRosterFolders',
-    input: { kind: 'file', rosterIds: ['list'], folderId: 'events' },
-    result: { folders: [{ id: 'events', name: 'Events', parentId: null }], filed: { list: 'events' } },
-    events: [['roster_folders_changed', { change: 'file', folders: 1, filed: 1 }]],
+    input: { kind: 'add', rosterIds: ['list'], names: ['Events'] },
+    result: { tagged: { list: ['Events'] } },
+    events: [['roster_tags_changed', { change: 'add', tags: 1, tagged: 1 }]],
   },
   {
     kind: 'setPlayerDefaults',

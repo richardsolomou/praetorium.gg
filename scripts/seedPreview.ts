@@ -620,11 +620,7 @@ async function seedInto(
   const wandererUserId = accountId(PREVIEW_WANDERER_EMAIL)
   await befriend(strangerUserId, wandererUserId)
   // On a side account, so the libraries the browser tests read keep their shape.
-  await repository.changeRosterFolders(
-    wandererUserId,
-    { kind: 'add', id: 'preview-folder-orks', name: 'Orks', parentId: null, rosterIds: ['preview-wanderer-orks'] },
-    now(),
-  )
+  await repository.changeRosterFolders(wandererUserId, { kind: 'add', rosterIds: ['preview-wanderer-orks'], names: ['Orks'] }, now())
 
   for (const catalogueId of [PREVIEW_ROSTERS[0]!.catalogueId, PREVIEW_ROSTERS[4]!.catalogueId, PREVIEW_ROSTERS[6]!.catalogueId]) {
     await repository.addFavouriteFaction({ userId: previewUserId, catalogueId, now: now() })

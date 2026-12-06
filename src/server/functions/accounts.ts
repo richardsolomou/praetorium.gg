@@ -1,5 +1,5 @@
 import { productActions, signedInAction } from '../productActions'
-import { NO_ROSTER_FOLDERS, rosterFolderChangeSchema } from '../../core/rosterFolders'
+import { NO_ROSTER_TAGS, rosterTagOrFolderChangeSchema } from '../../core/rosterTags'
 import { groupCollection } from '../../core/collection'
 import { createServerFn } from '@tanstack/react-start'
 import { randomToken } from '../random'
@@ -97,11 +97,12 @@ export const playerDefaults = createServerFn({ method: 'GET' }).handler(() =>
 )
 
 export const rosterFolders = createServerFn({ method: 'GET' }).handler(() =>
-  rpc(() => forSignedIn(NO_ROSTER_FOLDERS, (id) => app().repository.rosterFolders(id))),
+  rpc(() => forSignedIn(NO_ROSTER_TAGS, (id) => app().repository.rosterFolders(id))),
 )
 
 export const changeRosterFolders = createServerFn({ method: 'POST' })
-  .validator(rosterFolderChangeSchema)
+  // An app opened before tags still sends folder changes.
+  .validator(rosterTagOrFolderChangeSchema)
   .handler(({ data }) => signedInAction(productActions.changeRosterFolders, data))
 
 export const setPlayerDefaults = createServerFn({ method: 'POST' })

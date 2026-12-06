@@ -1,4 +1,5 @@
 import type { z } from 'zod'
+import { rosterTagNames } from '../core/rosterTags'
 import { publishGroupLeagueSchema, rosterContentSchema, type saveRosterSchema } from '../contracts/schemas'
 import { currentRosterIds } from '../core/retiredCatalogueIds'
 import { offlineActionSchemas as schemas, type OfflineActionKind } from '../contracts/offlineActions'
@@ -115,13 +116,13 @@ export const productActions = {
     return null
   }),
   changeRosterFolders: action(schemas.changeRosterFolders, async (owner, data) => {
-    const folders = await app().service.preferencesService.changeRosterFolders(owner, data)
-    captureMutation(owner, 'roster_folders_changed', {
+    const tags = await app().service.preferencesService.changeRosterFolders(owner, data)
+    captureMutation(owner, 'roster_tags_changed', {
       change: data.kind,
-      folders: folders.folders.length,
-      filed: Object.keys(folders.filed).length,
+      tags: rosterTagNames(tags).length,
+      tagged: Object.keys(tags.tagged).length,
     })
-    return folders
+    return tags
   }),
   setPlayerDefaults: action(schemas.setPlayerDefaults, async (owner, data) => {
     const defaults = await app().service.preferencesService.setPlayerDefaults(owner, data)

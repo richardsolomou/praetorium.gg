@@ -11,12 +11,12 @@ import {
 } from '../../../core/battle'
 import { isPlayerDefaults } from '../../../core/playerDefaults'
 import {
-  applyRosterFolderChange,
-  NO_ROSTER_FOLDERS,
-  rosterFolderChangeSchema,
-  rosterFoldersSchema,
-  type RosterFolders,
-} from '../../../core/rosterFolders'
+  applyRosterTagChange,
+  NO_ROSTER_TAGS,
+  readRosterTags,
+  rosterTagOrFolderChangeSchema,
+  type RosterTags,
+} from '../../../core/rosterTags'
 import { matchupPairingSchema, RECENT_MATCHUP_LIMIT, recentMatchupSchema } from '../../../core/recentMatchups'
 import { onboardingTaskIds, tourTaskIds } from '../../../core/onboarding'
 import { alliedSealedEventRosterLimit } from '../../../core/sealedEvent'
@@ -743,39 +743,35 @@ export async function setPushEnabledIn(tx: Context, args: unknown[]) {
   return enabled
 }
 
-export const storedRosterFolders = async (tx: Context, userId: string) => {
+export const storedRosterTags = async (tx: Context, userId: string) => {
   const row = await tx.db.rosterFolders.userId.find(userId)
-  return row ? rosterFoldersSchema.parse(JSON.parse(row.folders)) : NO_ROSTER_FOLDERS
+  // Folders saved before tags read as tags; the next change saves them in the new shape.
+  return row ? readRosterTags(JSON.parse(row.folders)) : NO_ROSTER_TAGS
 }
 
-export async function saveRosterFolders(tx: Context, userId: string, folders: RosterFolders, now: bigint) {
-  const row = { userId, folders: productJson(folders), at: now }
+export async function saveRosterTags(tx: Context, userId: string, tags: RosterTags, now: bigint) {
+  const row = { userId, folders: productJson(tags), at: now }
   if (await tx.db.rosterFolders.userId.find(userId)) await tx.db.rosterFolders.userId.update(row)
   else await tx.db.rosterFolders.insert(row)
   await touchProduct(tx, userId, 'settings')
-  return folders
+  return tags
 }
 
-/** Applies one folder change to what is saved now, so a change queued offline never replaces another device's folders. */
+/** Applies one tag change to what is saved now, so a change queued offline never replaces another device's tags. */
 export async function changeRosterFoldersIn(tx: Context, args: unknown[]) {
   const [userId, text, now] = z.tuple([textArg, z.string().max(20_000), timestampArg]).parse(args)
-  if (!validId(userId)) throw new SenderError('Invalid roster folders')
-  const change = decodePayload(rosterFolderChangeSchema, text, 'Invalid roster folders')
+  if (!validId(userId)) throw new SenderError('Invalid roster tags')
+  const change = decodePayload(rosterTagOrFolderChangeSchema, text, 'Invalid roster tags')
   const groups = new Set((await tx.db.rosters.userId.filter(userId)).map((row) => row.baseRosterId ?? row.id))
-  return saveRosterFolders(tx, userId, applyRosterFolderChange(await storedRosterFolders(tx, userId), change, groups), now)
+  return saveRosterTags(tx, userId, applyRosterTagChange(await storedRosterTags(tx, userId), change, groups), now)
 }
 
-/** A list taken out of its variant group stays in the group's folder, and so do the variants left behind when the base leaves. */
-export async function keepVariantsFiled(tx: Context, userId: string, group: string, rosterIds: readonly string[], now: bigint) {
-  const folders = await storedRosterFolders(tx, userId)
-  const folderId = folders.filed[group]
-  if (!folderId) return
-  await saveRosterFolders(
-    tx,
-    userId,
-    { ...folders, filed: { ...folders.filed, ...Object.fromEntries(rosterIds.map((id) => [id, folderId])) } },
-    now,
-  )
+/** A list taken out of its variant group keeps the group's tags, and so do the variants left behind when the base leaves. */
+export async function keepVariantsTagged(tx: Context, userId: string, group: string, rosterIds: readonly string[], now: bigint) {
+  const tags = await storedRosterTags(tx, userId)
+  const tagIds = tags.tagged[group]
+  if (!tagIds) return
+  await saveRosterTags(tx, userId, { ...tags, tagged: { ...tags.tagged, ...Object.fromEntries(rosterIds.map((id) => [id, tagIds])) } }, now)
 }
 
 export async function setPlayerDefaultsIn(tx: Context, args: unknown[]) {

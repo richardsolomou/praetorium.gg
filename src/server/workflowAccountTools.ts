@@ -1,7 +1,7 @@
 import { z } from 'zod'
 import * as forms from '../contracts/schemas'
 import { swissRound, tournamentNoShowIds } from '../core/sealedEvent'
-import { rosterFolderChangeSchema } from '../core/rosterFolders'
+import { rosterTagChangeSchema } from '../core/rosterTags'
 import { battleInvitePath } from '../core/notifications'
 import { read, write } from './accountToolDefinition'
 import { app } from './app'
@@ -218,16 +218,16 @@ export const workflowAccountTools = {
       return `Apply ${action} to ${names.map((name) => `“${name}”`).join(', ')}.`
     },
   ),
-  list_roster_folders: read(
-    'List my roster folders',
-    'Returns folder ids, names and parents, and the saved roster groups filed in each folder.',
+  list_roster_tags: read(
+    'List my roster tags',
+    'Returns the tag names on each saved roster group, keyed by the roster ids from list_my_rosters. A variant carries its base’s tags. A tag exists only while a roster carries it.',
     empty,
-    async (owner) => app().repository.rosterFolders(owner),
+    async (owner) => ({ tagged: (await app().repository.rosterFolders(owner)).tagged }),
   ),
-  change_roster_folders: write(
-    'Organize my roster folders',
-    'Adds, renames, moves or removes a folder, or files rosters in one. Use ids from list_roster_folders and list_my_rosters. For add, supply a new UUID and reuse it if retrying. Use parentId null for the top level or folderId null to unfile rosters.',
-    z.object({ change: rosterFolderChangeSchema }),
+  change_roster_tags: write(
+    'Organize my roster tags',
+    'Adds, removes or sets tag names on rosters by id from list_my_rosters, or renames or deletes a tag on every roster that carries it. Names match whatever their case, and a name already in use keeps its spelling. Renaming a tag to another tag’s name merges them. Use set with no names to remove every tag from rosters.',
+    z.object({ change: rosterTagChangeSchema }),
     async (owner, { change }) => productActions.changeRosterFolders(owner, change),
     publicChange,
   ),

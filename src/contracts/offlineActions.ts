@@ -1,6 +1,6 @@
 import { z } from 'zod'
 import * as schemas from './schemas'
-import { rosterFolderChangeSchema } from '../core/rosterFolders'
+import { rosterTagOrFolderChangeSchema } from '../core/rosterTags'
 
 export const offlineActionSchemas = {
   setOwned: schemas.ownedSchema,
@@ -16,7 +16,8 @@ export const offlineActionSchemas = {
   setAbilityReminder: schemas.setAbilityReminderSchema,
   removeAbilityReminder: schemas.removeAbilityReminderSchema,
   setPlayerDefaults: schemas.playerDefaultsSchema,
-  changeRosterFolders: rosterFolderChangeSchema,
+  // Changes queued before tags are folder changes.
+  changeRosterFolders: rosterTagOrFolderChangeSchema,
   setPushNotifications: schemas.pushPreferenceSchema,
   updateOnboardingProgress: schemas.onboardingUpdateSchema,
   requestFriend: schemas.friendSchema,
