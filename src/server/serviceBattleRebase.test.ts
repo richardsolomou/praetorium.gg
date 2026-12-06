@@ -1,6 +1,6 @@
 import { expect, it, vi } from 'vitest'
 import type { Command } from '../core/battle'
-import { ALICE, BOB, NAMES, log, started } from '../core/battle.fixtures'
+import { ALICE, BOB, NAMES, log, roster, started } from '../core/battle.fixtures'
 import type { RepositoryPort } from './productRepository'
 import { PraetoriumService } from './service'
 
@@ -15,14 +15,18 @@ const tactical: [string, Command] = [
   { kind: 'set-prep', stratagems: [], primary: null, secondaryMode: 'tactical', secondaries: [], secondaryDeck: cards },
 ]
 const draw: Command = { kind: 'draw-secondaries', secondaries: cards.slice(0, 2) }
+const setup: [string, Command][] = [
+  [ALICE, roster('Ultramarines')],
+  [BOB, roster('Death Guard')],
+]
+const changed = roster('Dark Angels')
 
-/** The sequence the product database is asked to append a draw at, when the draw was worked out before `since`. */
-async function drawnAt(since: [string, Command][]) {
-  const seen = log(...started(), tactical)
+/** The sequence the product database is asked to append Alice's `command` at, when she worked it out before `since`. */
+async function appendedAt(seen: [string, Command][], since: [string, Command][], command: Command) {
   const history = {
     battle: { id: 'battle', token: 'token', createdAt: 0 },
     players: NAMES.map((player, side) => ({ ...player, side, automated: false })),
-    log: log(...started(), tactical, ...since),
+    log: log(...seen, ...since),
   }
   const repository = {
     battleHistoryByToken: vi.fn().mockResolvedValue(history),
@@ -34,15 +38,29 @@ async function drawnAt(since: [string, Command][]) {
     () => 10,
     () => 0,
   )
-  await service.submit('token', ALICE, seen.length, draw)
+  await service.submit('token', ALICE, seen.length, command)
   return vi.mocked(repository.submit).mock.calls[0]![0].expectedSeq
 }
 
 it('draws against the newer history when the opponent acted without touching the hand', async () => {
+  const seen = [...started(), tactical]
   const since: [string, Command][] = [[BOB, { kind: 'adjust-cp', delta: 1 }]]
-  expect(await drawnAt(since)).toBe(log(...started(), tactical, ...since).length)
+  expect(await appendedAt(seen, since, draw)).toBe(seen.length + since.length)
 })
 
 it('stays stale when the hand was drawn from another device meanwhile', async () => {
-  expect(await drawnAt([[ALICE, draw]])).toBe(log(...started(), tactical).length)
+  const seen = [...started(), tactical]
+  expect(await appendedAt(seen, [[ALICE, draw]], draw)).toBe(seen.length)
+})
+
+it('attaches a roster against the newer history when the opponent only ticked their own setup', async () => {
+  const since: [string, Command][] = [
+    [BOB, { kind: 'set-painted', painted: false }],
+    [BOB, { kind: 'set-setup-checked', step: 1, checked: true }],
+  ]
+  expect(await appendedAt(setup, since, changed)).toBe(setup.length + since.length)
+})
+
+it('stays stale when the same seat changed its roster meanwhile', async () => {
+  expect(await appendedAt(setup, [[ALICE, roster('Blood Angels')]], changed)).toBe(setup.length)
 })
