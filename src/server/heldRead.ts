@@ -1,4 +1,4 @@
-type Held<T> = { until: number; read: Promise<T>; settled: boolean; value?: T }
+type Held<T> = { until: number; read: Promise<T>; settled: boolean }
 
 /**
  * One read shared by every reader for `holdMs` from when it started. A read in flight answers every reader who joins it,
@@ -16,20 +16,18 @@ export class HeldRead<T> {
 
   /**
    * The held read's value and its deadline, which a caller that answers later checks again; a new read's from `make` when
-   * none is held, the held one's deadline has passed, or `keep` refuses its value; null when the read joined settles
-   * after its deadline.
+   * none is held or the held one's deadline has passed; null when the read joined settles after its deadline.
    */
-  async read(make: () => Promise<T>, keep: (value: T) => boolean = () => true): Promise<{ value: T; until: number } | null> {
-    const held = this.joinable(keep) ?? this.start(make)
+  async read(make: () => Promise<T>): Promise<{ value: T; until: number } | null> {
+    const held = this.joinable() ?? this.start(make)
     const value = await held.read
     return this.clock() < held.until ? { value, until: held.until } : null
   }
 
-  private joinable(keep: (value: T) => boolean) {
+  private joinable() {
     const held = this.held
     if (!held) return null
-    if (!held.settled) return held
-    return this.clock() < held.until && keep(held.value as T) ? held : null
+    return !held.settled || this.clock() < held.until ? held : null
   }
 
   private start(make: () => Promise<T>) {
@@ -39,9 +37,8 @@ export class HeldRead<T> {
     const held: Held<T> = { until, read, settled: false }
     this.held = held
     read.then(
-      (value) => {
+      () => {
         held.settled = true
-        held.value = value
       },
       () => {
         if (this.held === held) this.held = null
