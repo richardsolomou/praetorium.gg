@@ -99,7 +99,8 @@ export function playedFilter(search: RosterDiscoverySearch, factions: IndexedFac
 
 /**
  * Discover's tally as its choices read it: a partial one, which left some lists uncounted, reads as none, so its choices
- * stay selectable with no count rather than showing an undercount that rules valid choices out.
+ * stay selectable with no count rather than showing an undercount that rules valid choices out. The server no longer
+ * answers one, but a replica still on the version before can while a deploy rolls out or back.
  */
 export const wholeTally = <T extends object>(tally: T | null | undefined): Exclude<T, { partial: true }> | null =>
   tally && !('partial' in tally) ? (tally as Exclude<T, { partial: true }>) : null

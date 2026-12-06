@@ -123,32 +123,21 @@ it('counts every army of a public battle for a reader who did not sit in it', as
   expect((await service.battleFeedService.playedCountLists('reader'))?.map((list) => list.result)).toEqual(['won', 'lost'])
 })
 
-/** A public feed of `pages` pages of one battle each, the last unfinished when asked, past the 20 a priced read takes. */
-async function feed(pages: number, { lastUnfinished = false } = {}) {
+/** A public feed of `pages` pages of one battle each. */
+async function feed(pages: number) {
   const made = fixture()
   const [card] = (await made.repository.publicBattles({ limit: 1 })).battles
-  const [unfinished] = (await fixture({ finished: false }).repository.publicBattles({ limit: 1 })).battles
   vi.mocked(made.repository.publicBattles)
     .mockClear()
     .mockImplementation(async ({ before }) => {
       const at = before?.at ?? 0
       const last = at + 1 === pages
-      return { battles: [lastUnfinished && last ? unfinished! : card!], nextCursor: last ? null : { at: at + 1, id: 'battle' } }
+      return { battles: [card!], nextCursor: last ? null : { at: at + 1, id: 'battle' } }
     })
   return made
 }
 
-it('counts the armies of every public battle, past the pages a priced read takes', async () => {
+it('counts the armies of every public battle, however many pages they take', async () => {
   const { service } = await feed(21)
   expect((await service.battleFeedService.playedCountLists('reader'))?.length).toBe(42)
-})
-
-it('reads no further than the newest 20 pages for a priced read, and says from the cursor that older battles follow', async () => {
-  const { service, repository } = await feed(21, { lastUnfinished: true })
-  const { armies, partial } = await service.battleFeedService.newestPlayedArmies()
-  expect({ armies: armies.length, partial, pages: vi.mocked(repository.publicBattles).mock.calls.length }).toEqual({
-    armies: 40,
-    partial: true,
-    pages: 20,
-  })
 })
