@@ -1,6 +1,7 @@
 import { expect, roundSummary, test } from './test'
 import { playTurn, PHONE, scoreboard, twoPlayerBattle } from './account'
 import { battleLog } from './storage'
+import { recordEvents } from './telemetry.harness'
 
 test('two phones finish a five-round battle in step', async ({ browser }) => {
   test.setTimeout(300_000)
@@ -62,7 +63,9 @@ test('two phones finish a five-round battle in step', async ({ browser }) => {
   // Asked how tracking went only by watching it end, never by opening it again.
   const ask = alice.getByRole('complementary', { name: 'How did tracking go?' })
   await expect(ask).toBeVisible()
+  const events = await recordEvents(alice)
   await ask.getByRole('button', { name: 'Got in the way' }).click()
+  await expect.poll(() => events.find(({ name }) => name === 'battle_feedback_rated')?.properties).toEqual({ rating: 'got_in_the_way' })
   await expect(alice.getByRole('dialog')).toContainText('What got in the way?')
   await alice.keyboard.press('Escape')
   await alice.reload()

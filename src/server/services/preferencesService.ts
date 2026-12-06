@@ -52,7 +52,7 @@ export class PreferencesService {
 
   async forgetMatchup(userId: string, shared: string) {
     const pairing = simulatorPairing(shared)
-    if (pairing) await this.repository.forgetMatchup(userId, pairing)
+    return pairing ? this.repository.forgetMatchup(userId, pairing) : false
   }
 
   async setAbilityReminder(userId: string, reminder: AbilityReminder) {

@@ -2,6 +2,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useEffect, useRef, type ReactNode } from 'react'
 import { Link } from '@tanstack/react-router'
 import { LoaderCircle } from 'lucide-react'
+import { posthog } from 'posthog-js'
 import { Button } from '@/components/ui/button'
 import { requestRosterAssessment } from '../../functions'
 import { rosterAssessmentQuery } from '../../queries/rosters'
@@ -27,6 +28,10 @@ export function RosterAssessment({
     mutationFn: async () => requestRosterAssessment({ data: await assessmentRequest(source) }),
     onSuccess: (result) => {
       client.setQueryData(query.queryKey, result)
+      posthog.capture('roster_assessment_finished', { source: source.source, outcome: result.current ? 'ready' : 'outdated' })
+    },
+    onError: () => {
+      posthog.capture('roster_assessment_finished', { source: source.source, outcome: 'failed' })
     },
     onSettled: async () => {
       await client.invalidateQueries({ queryKey: query.queryKey })
