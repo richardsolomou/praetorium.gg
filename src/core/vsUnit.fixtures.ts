@@ -1,8 +1,8 @@
 import { vsDataDefinitions } from './vsDataConstruction'
 
 /**
- * A small book: a squad whose sergeant and troopers swap rifles, a Character, a band of two freely counted models, and a
- * tank whose sponsons come as one pair of flamers.
+ * A small book: a squad whose sergeant and troopers swap rifles, a Character, a band of two freely counted models, a
+ * tank whose sponsons come as one pair of flamers, and Character units whose Warlord model the roster can change.
  */
 const record = (name: string, data: Record<string, unknown>) => ({ name, data: { formatVersion: 2, ...data } })
 export const definitions = vsDataDefinitions({
@@ -12,7 +12,12 @@ export const definitions = vsDataDefinitions({
   points: [],
   definitions: {
     faction: { host: record('Host', {}), titans: record('Titans', { withoutDetachments: { warlords: ['titans.walker.walker'] } }) },
-    detachment: { 'host.vanguard': record('Vanguard', { faction: 'host' }), 'host.rearguard': record('Rearguard', { faction: 'host' }) },
+    detachment: {
+      'host.vanguard': record('Vanguard', { faction: 'host' }),
+      'host.rearguard': record('Rearguard', { faction: 'host' }),
+      'host.court': record('Court', { faction: 'host', warlords: ['host.retinue.herald'] }),
+      'host.conclave': record('Conclave', { faction: 'host', requiredWarlords: ['host.retinue.lord'] }),
+    },
     enhancement: {
       'host.vanguard.banner': record('Banner', {
         detachment: 'host.vanguard',
@@ -58,6 +63,22 @@ export const definitions = vsDataDefinitions({
       'titans.walker': record('Walker', { faction: 'titans', keywords: ['TITANIC'], sizes: [1] }),
       'host.band': record('Band', { faction: 'host', keywords: [], sizes: [4], defaultModels: { 'host.band.archer': 4 } }),
       'host.tank': record('Tank', { faction: 'host', keywords: ['VEHICLE'], sizes: [1] }),
+      // A Character unit whose Warlord is its one CHARACTER model, unless a Detachment names another.
+      'host.retinue': record('Retinue', { faction: 'host', keywords: ['INFANTRY', 'CHARACTER'], sizes: [3] }),
+      // A Character unit with one leader among its models, none of them a CHARACTER of its own.
+      'host.pack': record('Pack', { faction: 'host', keywords: ['CHARACTER'], sizes: [4] }),
+      // Sworn to Red, which arms them with pistols, outside the Rearguard; each takes a blade or a charm, not both.
+      'host.oathsworn': record('Oathsworn', {
+        faction: 'host',
+        keywords: ['INFANTRY'],
+        sizes: [2],
+        allegiances: [
+          { choices: ['host.vanguard.blue'], detachment: 'host.rearguard', required: true },
+          { choices: ['host.vanguard.red'], required: true, requires: { 'host.vanguard.red': 'host.pistol' } },
+        ],
+        defaults: { 'host.oathsworn.blade': { 'host.sword': 2 } },
+        optionGroups: [{ per: 'carrier', max: 1, options: [{ option: 'host.oathsworn.blade' }, { option: 'host.oathsworn.charm' }] }],
+      }),
     },
     model: {
       'host.squad.sergeant': record('Sergeant', { unit: 'host.squad', min: 1, max: 1, wargear: { 'host.rifle': 1 } }),
@@ -109,6 +130,13 @@ export const definitions = vsDataDefinitions({
       'host.band.archer': record('Archer', { unit: 'host.band', min: 0, max: 4, wargear: {} }),
       'host.band.spear': record('Spear', { unit: 'host.band', min: 0, max: 4, wargear: {} }),
       'host.tank.tank': record('Tank', { unit: 'host.tank', min: 1, max: 1, wargear: { 'host.cannon': 1 } }),
+      'host.retinue.aide': record('Aide', { unit: 'host.retinue', min: 1, max: 1, wargear: {}, warlord: false }),
+      'host.retinue.herald': record('Herald', { unit: 'host.retinue', min: 1, max: 1, wargear: {} }),
+      'host.retinue.lord': record('Lord', { unit: 'host.retinue', min: 1, max: 1, wargear: {}, keywords: ['CHARACTER'] }),
+      'host.pack.alpha': record('Alpha', { unit: 'host.pack', min: 1, max: 1, wargear: {}, warlord: false }),
+      'host.pack.beast': record('Beast', { unit: 'host.pack', min: 2, max: 2, wargear: {} }),
+      'host.pack.leader': record('Leader', { unit: 'host.pack', min: 1, max: 1, wargear: {} }),
+      'host.oathsworn.warrior': record('Warrior', { unit: 'host.oathsworn', min: 2, max: 2, wargear: { 'host.rifle': 1 } }),
     },
     'roster-option': {
       'host.veterans.sergeant-pistol': record('Sergeant pistol', {
@@ -193,6 +221,29 @@ export const definitions = vsDataDefinitions({
         choose: { min: 0, max: 1 },
         choices: ['host.flamers'],
         slotLabel: 'Sponsons',
+      }),
+      'host.oathsworn.blade': record('Warrior blade', {
+        unit: 'host.oathsworn',
+        carrier: 'host.oathsworn.warrior',
+        per: 'carrier',
+        choose: { min: 0, max: 1 },
+        replaces: { 'host.rifle': 1 },
+        choices: ['host.sword', 'host.pistol'],
+      }),
+      'host.oathsworn.charm': record('Warrior charm', {
+        unit: 'host.oathsworn',
+        carrier: 'host.oathsworn.warrior',
+        per: 'carrier',
+        choose: { min: 0, max: 1 },
+        choices: ['host.orb'],
+      }),
+      // Every warrior carries one or two amulets.
+      'host.oathsworn.tokens': record('Warrior tokens', {
+        unit: 'host.oathsworn',
+        carrier: 'host.oathsworn.warrior',
+        per: 'carrier',
+        choose: { min: 1, max: 2 },
+        choices: ['host.amulet'],
       }),
     },
     wargear: {
