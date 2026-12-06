@@ -5,7 +5,7 @@ import { LoaderCircle } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { requestRosterAssessment } from '../../functions'
 import { rosterAssessmentQuery } from '../../queries/rosters'
-import { assessmentRequest, type AssessmentTarget, type RosterReview } from '../../../contracts/rosterAssessment'
+import { ROSTER_TOO_LARGE, assessmentRequest, type AssessmentTarget, type RosterReview } from '../../../contracts/rosterAssessment'
 import { errorMessage } from '../../queryClient'
 import { Problem } from '../../components/Problem'
 
@@ -44,6 +44,8 @@ export function RosterAssessment({
   const shouldStart = needsAssessment && isIdle
   // A request from an earlier opening of the dialog can land first, so current grades end the wait.
   const grading = shouldStart || (generate.isPending && !data?.current)
+  // The same roster version is always too large, so asking again can't help.
+  const retryable = generate.error?.message !== ROSTER_TOO_LARGE
   useEffect(() => {
     if (!shouldStart || attempted.current) return
     attempted.current = true
@@ -71,7 +73,8 @@ export function RosterAssessment({
         ) : null}
         <output className="sr-only">{generate.isSuccess && data?.current ? 'Assessment ready.' : null}</output>
         {current.isError ? <Problem>{errorMessage(current.error)}</Problem> : null}
-        {generate.isError && !data?.waitingForSave ? <Problem>{errorMessage(generate.error)}</Problem> : null}
+        {/* A dropped request can still finish on the server, and the refetch after it then loads current grades. */}
+        {generate.isError && !data?.current && !data?.waitingForSave ? <Problem>{errorMessage(generate.error)}</Problem> : null}
         {/* Only a save still running on this device gets the spinner; a version saved elsewhere waits for a reopen. */}
         {!ready ? (
           <AssessmentStatus>{SAVING}</AssessmentStatus>
@@ -94,7 +97,7 @@ export function RosterAssessment({
             <Button size="sm" variant="outline" disabled={syncing} onClick={() => void current.refetch()}>
               Check again
             </Button>
-          ) : needsAssessment && (generate.isError || generate.isSuccess) ? (
+          ) : needsAssessment && retryable && (generate.isError || generate.isSuccess) ? (
             <Button size="sm" variant="outline" onClick={() => mutate()}>
               {generate.isError ? 'Try again' : 'Update assessment'}
             </Button>

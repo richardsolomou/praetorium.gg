@@ -12,6 +12,12 @@ export const assessmentSourceSchema = z.discriminatedUnion('source', [
 
 export type AssessmentSource = z.infer<typeof assessmentSourceSchema>
 
+/**
+ * The refusal for a roster whose evidence never fits the prompt. The same saved version always gets it, and a refusal
+ * reaches the client as its message only, so the dialog matches this text to stop offering a retry.
+ */
+export const ROSTER_TOO_LARGE = 'This roster is too large to assess in the pilot.'
+
 type AssessmentRoster = Pick<
   PriceInput,
   'catalogueId' | 'detachmentIds' | 'disposition' | 'limit' | 'waivedRules' | 'optionalRules' | 'borrowedDetachmentId'

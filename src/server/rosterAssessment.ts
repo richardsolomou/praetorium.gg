@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto'
-import { rosterAssessmentContentKey, type AssessmentSource, type RosterReview } from '../contracts/rosterAssessment'
+import { ROSTER_TOO_LARGE, rosterAssessmentContentKey, type AssessmentSource, type RosterReview } from '../contracts/rosterAssessment'
 import { RecentlyUsed } from '../core/collections'
 import { carriedCount } from '../core/combatLoadout'
 import { datasheetCharacteristicKind, datasheetProfileKind, weaponPhase } from '../core/datasheetStructure'
@@ -338,11 +338,15 @@ async function assessmentEvidence(input: NonNullable<Awaited<ReturnType<typeof a
   const candidates = [evidence, compacted, withoutWeapons].flatMap((step) =>
     fullGrade && compactGrade ? [{ ...step, ...fullGrade }, { ...step, ...compactGrade }, step] : [step],
   )
+  let bytes = 0
   for (const candidate of candidates) {
     const text = canonicalJson(candidate)
-    if (Buffer.byteLength(text) <= PROMPT_BYTES) return { text, context, keys: Object.keys(candidate), landing }
+    bytes = Buffer.byteLength(text)
+    if (bytes <= PROMPT_BYTES) return { text, context, keys: Object.keys(candidate), landing }
   }
-  throw new Response('This roster is too large to assess in the pilot.', { status: 422 })
+  // Counts how often, and by how much, a list misses the budget, to judge whether compacting the evidence further pays.
+  console.warn({ event: 'roster_assessment_too_large', bytes })
+  throw new Response(ROSTER_TOO_LARGE, { status: 422 })
 }
 
 async function generate(

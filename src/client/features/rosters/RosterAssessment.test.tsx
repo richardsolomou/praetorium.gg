@@ -4,7 +4,8 @@ import { act } from 'react'
 import { createRoot } from 'react-dom/client'
 import { expect, it, vi } from 'vitest'
 import { webcrypto } from 'node:crypto'
-import type { RosterReview } from '../../../contracts/rosterAssessment'
+import { ROSTER_TOO_LARGE, type RosterReview } from '../../../contracts/rosterAssessment'
+import { CONNECTION_LOST_MESSAGE } from '../../networkErrors'
 import { RosterGradesDialog } from './RosterGradesDialog'
 
 const { generate, read, queued } = vi.hoisted(() => ({ generate: vi.fn(), read: vi.fn(), queued: vi.fn() }))
@@ -18,6 +19,22 @@ vi.mock('../../offline/localRuntime', () => ({
 
 ;(globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true
 
+const key = ['roster-assessment', 2, 'public', 'public-roster']
+const idle = { review: null, current: false, waitingForSave: false, quotaSpent: false }
+const category = {
+  score: 70,
+  insight: 'The roster covers this job.',
+  evidence: 'roster' as const,
+  measures: [{ score: 70, label: 'Job coverage', detail: 'Keep a unit in range.', evidence: 'roster' as const }],
+}
+const review = {
+  overall: 70,
+  plan: 'Hold the centre.',
+  improvement: 'Keep one unit back to cover the home objective.',
+  categories: { control: category, mobility: category, damage: { ...category, score: null }, durability: category, resilience: category },
+} satisfies RosterReview
+const saved = { ...idle, review, current: true }
+
 it('waits for the saved roster and says while the AI grades it before showing grades and advice', async () => {
   vi.useFakeTimers()
   vi.stubGlobal('crypto', webcrypto)
@@ -25,21 +42,6 @@ it('waits for the saved roster and says while the AI grades it before showing gr
   document.body.append(container)
   const root = createRoot(container)
   const client = new QueryClient()
-  const key = ['roster-assessment', 2, 'public', 'public-roster']
-  const idle = { review: null, current: false, waitingForSave: false, quotaSpent: false }
-  const category = {
-    score: 70,
-    insight: 'The roster covers this job.',
-    evidence: 'roster' as const,
-    measures: [{ score: 70, label: 'Job coverage', detail: 'Keep a unit in range.', evidence: 'roster' as const }],
-  }
-  const review = {
-    overall: 70,
-    plan: 'Hold the centre.',
-    improvement: 'Keep one unit back to cover the home objective.',
-    categories: { control: category, mobility: category, damage: { ...category, score: null }, durability: category, resilience: category },
-  } satisfies RosterReview
-  const saved = { ...idle, review, current: true }
   queued.mockResolvedValue(true)
   read.mockResolvedValue(null)
   let finish = () => {}
@@ -106,4 +108,64 @@ it('waits for the saved roster and says while the AI grades it before showing gr
     vi.useRealTimers()
     vi.unstubAllGlobals()
   }
+})
+
+/** Opens the dialog on a synced roster with no grades yet, lets its assessment request settle, and returns its text. */
+async function settledDialog(failure: Error, afterwards: typeof idle | typeof saved) {
+  vi.stubGlobal('crypto', webcrypto)
+  const container = document.createElement('div')
+  document.body.append(container)
+  const root = createRoot(container)
+  const client = new QueryClient()
+  queued.mockResolvedValue(false)
+  read.mockReset().mockResolvedValue(idle)
+  generate.mockReset().mockImplementation(async () => {
+    read.mockResolvedValue(afterwards)
+    throw failure
+  })
+  try {
+    await act(async () => {
+      root.render(
+        <QueryClientProvider client={client}>
+          <RosterGradesDialog
+            open
+            onClose={() => {}}
+            assessment={{
+              source: 'public',
+              id: 'public-roster',
+              roster: { catalogueId: 'army', detachmentIds: [], disposition: null, limit: 2000, picks: [{ entryId: 'squad' }] },
+            }}
+          />
+        </QueryClientProvider>,
+      )
+    })
+    await act(async () => {
+      await vi.waitFor(() => expect(generate).toHaveBeenCalledOnce())
+      await vi.waitFor(() => expect(read).toHaveBeenCalledTimes(2))
+      await vi.waitFor(() => expect(client.isFetching()).toBe(0))
+    })
+    const dialog = document.querySelector('[role="dialog"]')
+    return {
+      text: dialog?.textContent ?? '',
+      buttons: Array.from(dialog?.querySelectorAll('button') ?? [], (button) => button.textContent),
+    }
+  } finally {
+    await act(async () => root.unmount())
+    client.clear()
+    container.remove()
+    vi.unstubAllGlobals()
+  }
+}
+
+it('drops the connection error once the grades the dropped request asked for load', async () => {
+  // The server finishes a long assessment after the browser gives up on it, so the refetch finds current grades.
+  const { text } = await settledDialog(new TypeError('Failed to fetch'), saved)
+  expect(text).toContain(review.improvement)
+  expect(text).not.toContain(CONNECTION_LOST_MESSAGE)
+})
+
+it('offers no retry for a roster too large to assess', async () => {
+  const { text, buttons } = await settledDialog(new Error(ROSTER_TOO_LARGE), idle)
+  expect(text).toContain(ROSTER_TOO_LARGE)
+  expect(buttons).not.toContain('Try again')
 })
