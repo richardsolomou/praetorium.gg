@@ -2123,5 +2123,14 @@
       "deathwatch / Watch Captain Artemis attachments: Proteus Kill Team [Legends]",
       "deathwatch / Watch Master attachments: Proteus Kill Team [Legends]"
     ]
+  },
+  {
+    "reason": "The Chaos Thunderhawk's Hellstrike missile array now maps to VS Data, whose ANTI-FLY 4+ replaces BSData's stale Anti-Fly 3+ (the coverage gains the 4+ lines).",
+    "entries": [
+      "chaos-space-marines / Chaos Thunderhawk [Legends] search: weapon keyword:Anti-Fly 3+",
+      "death-guard / Chaos Thunderhawk [Legends] search: weapon keyword:Anti-Fly 3+",
+      "thousand-sons / Chaos Thunderhawk [Legends] search: weapon keyword:Anti-Fly 3+",
+      "world-eaters / Chaos Thunderhawk [Legends] search: weapon keyword:Anti-Fly 3+"
+    ]
   }
 ]

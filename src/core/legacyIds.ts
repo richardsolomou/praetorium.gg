@@ -73,6 +73,17 @@ export const legacyModelsSchema = z.object({
   units: z.record(z.string(), z.object({ unit: z.string(), models: z.record(z.string(), z.string()) })),
 })
 
+/**
+ * The VS Data options, each with the choices of it, under which the VS shell also files a catalogue option `options.json`
+ * files under another option taking the same choice. A reviewed list rather than a rule: the pairs reviewed as the same
+ * pick share every shape the construction file gives (carrier, replaced weapon, option kind) with pairs that would arm a
+ * pick on another model's slot. Rows are only added, each after a placement review.
+ */
+export const legacySharedOptionsSchema = z.object({
+  format: z.literal('praetorium.legacy-options-shared.v1'),
+  options: z.record(z.string(), z.array(z.string())),
+})
+
 /** The BSData game system and points cost type a `.ros` file names, which Yellowscribe picks its 11th edition reader by. */
 export const legacyBattleScribeSchema = z.object({
   format: z.literal('praetorium.legacy-battlescribe.v1'),
