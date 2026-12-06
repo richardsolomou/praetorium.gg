@@ -1,5 +1,11 @@
 # praetorium
 
+## 0.300.4 (2026-12-06)
+
+### Patch Changes
+
+- dcee8ba: [app] Search now closes when you move to another page without picking a result, such as through a guide step's link or the back button.
+
 ## 0.300.3 (2026-12-06)
 
 ### Patch Changes
