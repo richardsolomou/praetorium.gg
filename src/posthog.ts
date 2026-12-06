@@ -230,6 +230,13 @@ export const maskLogUrls = (record: CaptureLogOptions): CaptureLogOptions => ({
   },
 })
 
+/**
+ * The SDK drops a bot's events but not its log records, so a crawler that runs the page, such as Bingbot's renderer,
+ * would send its console errors (often a hydration mismatch its own rendering causes) to logs with no event beside them.
+ */
+export const dropBotLogs = (record: CaptureLogOptions): CaptureLogOptions | null =>
+  !posthog.config.opt_out_useragent_filter && posthog._is_bot() ? null : record
+
 let impersonating = false
 
 /** While an admin views as a player, the app is the admin's, so it must not count as the player's or the admin's use. */
@@ -259,7 +266,7 @@ export const POSTHOG_BROWSER_OPTIONS = {
   session_recording: { maskAllInputs: true },
   before_send: [dropWhileImpersonating, dropUnactionableExceptions, maskPrivateUrls, browserEventContext],
   // Browser logs and metrics have always reported as `praetorium`, which saved log views and alerts filter on.
-  logs: { ...POSTHOG_SERVICE, beforeSend: maskLogUrls },
+  logs: { ...POSTHOG_SERVICE, beforeSend: [dropBotLogs, maskLogUrls] },
   metrics: POSTHOG_SERVICE,
   loaded: (client) => {
     for (const [event, properties] of held.splice(0)) client.capture(event, properties)
