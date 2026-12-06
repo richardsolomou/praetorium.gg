@@ -274,10 +274,6 @@ describe('the characteristics wargear changes on a model', () => {
   })
 })
 
-const requiredOnce = (id: string) => ({
-  constraints: [{ id: `${id}-min`, type: 'min' as const, value: 1, field: 'selections', scope: 'parent' }],
-})
-
 describe('the ability names pricing reads off a unit in its list', () => {
   it('are its visible ability profiles: its own, its info groups’, and those it links from the library under the link’s name', () => {
     const book = bookOf({
@@ -378,13 +374,22 @@ describe('the picks a unit offers its army as the battle begins', () => {
           name: 'Captain',
           type: 'unit',
           profiles: [{ ...ability('insertion', 'Thunderhawk Insertion'), characteristics: [{ name: 'Description', $text: insertion }] }],
-          selectionEntries: [
+          // An optional choice that starts on the Beacon, as a card prints its default wargear.
+          selectionEntryGroups: [
             {
-              id: 'beacon',
-              name: 'Beacon',
-              type: 'upgrade',
-              ...requiredOnce('beacon'),
-              profiles: [{ ...ability('homer', 'Teleport Homer'), characteristics: [{ name: 'Description', $text: homer }] }],
+              id: 'wargear',
+              name: 'Wargear',
+              defaultSelectionEntryId: 'beacon',
+              constraints: [{ id: 'wargear-max', type: 'max', value: 1, field: 'selections', scope: 'parent' }],
+              selectionEntries: [
+                {
+                  id: 'beacon',
+                  name: 'Beacon',
+                  type: 'upgrade',
+                  profiles: [{ ...ability('homer', 'Teleport Homer'), characteristics: [{ name: 'Description', $text: homer }] }],
+                },
+                { id: 'chainsword', name: 'Chainsword', type: 'upgrade' },
+              ],
             },
           ],
         },
@@ -400,9 +405,13 @@ describe('the picks a unit offers its army as the battle begins', () => {
   })
 
   it('are those of the wargear the list takes, at the unit’s place in it', () => {
-    const taking = (selections: { id: string }[]) => [{ id: 'captain', selections }]
-    expect(offeredPicksIn(book, 'cat', 'captain', { selections: taking([]), unitSelectionIndex: 0 })).toEqual([fromInsertion])
-    expect(offeredPicksIn(book, 'cat', 'captain', { selections: taking([{ id: 'beacon' }]), unitSelectionIndex: 0 })).toEqual([
+    // Pricing puts the battle size before the units, so a unit's place is not the list's first.
+    const taking = (id: string) => [
+      { id: 'battle-size', selections: [{ id: 'strike-force' }] },
+      { id: 'captain', selections: [{ id }] },
+    ]
+    expect(offeredPicksIn(book, 'cat', 'captain', { selections: taking('chainsword'), unitSelectionIndex: 1 })).toEqual([fromInsertion])
+    expect(offeredPicksIn(book, 'cat', 'captain', { selections: taking('beacon'), unitSelectionIndex: 1 })).toEqual([
       fromInsertion,
       fromHomer,
     ])
@@ -428,6 +437,7 @@ describe('what a datasheet is found by', () => {
               { name: 'Keywords', $text: 'Assault' },
             ],
           },
+          { id: 'blade', name: 'Blade', typeName: 'Melee Weapons', characteristics: [{ name: 'Keywords', $text: 'Lethal Hits' }] },
         ],
         infoLinks: [{ id: 'scouts-link', targetId: 'scouts', name: 'Scouts', type: 'rule' }],
         infoGroups: [{ id: 'notes', profiles: [ability('prose', 'Prose')] }],
@@ -437,7 +447,7 @@ describe('what a datasheet is found by', () => {
   })
 
   it('names only the keywords its weapons print', () => {
-    expect(datasheetSearchFieldsIn(book, 'cat', 'unit')?.weaponKeywords).toEqual(['Assault'])
+    expect(datasheetSearchFieldsIn(book, 'cat', 'unit')?.weaponKeywords).toEqual(['Assault', 'Lethal Hits'])
   })
 
   it('says what its datasheet and wargear abilities do only when asked for their effects', () => {
