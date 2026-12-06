@@ -16,7 +16,7 @@ export const definitions = vsDataDefinitions({
       'host.vanguard': record('Vanguard', { faction: 'host' }),
       'host.rearguard': record('Rearguard', { faction: 'host' }),
       'host.court': record('Court', { faction: 'host', warlords: ['host.retinue.herald'] }),
-      'host.conclave': record('Conclave', { faction: 'host', requiredWarlords: ['host.retinue.lord'] }),
+      'host.conclave': record('Conclave', { faction: 'host', requiredWarlords: ['host.retinue.herald'] }),
     },
     enhancement: {
       'host.vanguard.banner': record('Banner', {

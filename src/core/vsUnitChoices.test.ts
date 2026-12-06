@@ -144,6 +144,10 @@ describe('vsUnitChoices', () => {
   })
 
   it('requires an allegiance its Detachment requires', () => {
+    expect(choiceOf(squad, VS_ALLEGIANCE, { faction: 'host', detachments: ['host.vanguard'] })?.optional).toBe(false)
+  })
+
+  it('draws the allegiance a unit holds among those its Detachment offers', () => {
     expect(choiceOf({ ...squad, allegiance: 'host.vanguard.red' }, VS_ALLEGIANCE, vanguard)).toEqual({
       key: VS_ALLEGIANCE,
       name: 'Allegiance',
@@ -205,12 +209,18 @@ describe('vsUnitToggles', () => {
     ])
   })
 
-  it('keys the Warlord by the model a Detachment grants it, and requires the one a Detachment requires', () => {
+  it('keys the Warlord by the model a Detachment grants it', () => {
     const retinue = vsFirstFielding(definitions, 'host.retinue')
-    const court = { faction: 'host', detachments: ['host.court'] }
-    const conclave = { faction: 'host', detachments: ['host.conclave'] }
-    expect(vsUnitToggles(definitions, retinue, { roster: court })[0]?.key).toBe('host.retinue.herald')
-    expect(vsUnitToggles(definitions, retinue, { roster: conclave })[0]).toMatchObject({ key: 'host.retinue.lord', required: true })
+    expect(vsUnitToggles(definitions, retinue, { roster: { faction: 'host', detachments: ['host.court'] } })).toEqual([
+      { key: 'host.retinue.herald', name: 'Warlord', selected: false },
+    ])
+  })
+
+  it('keys and requires the Warlord by the model a Detachment requires', () => {
+    const retinue = vsFirstFielding(definitions, 'host.retinue')
+    expect(vsUnitToggles(definitions, retinue, { roster: { faction: 'host', detachments: ['host.conclave'] } })).toEqual([
+      { key: 'host.retinue.herald', name: 'Warlord', selected: false, required: true },
+    ])
   })
 
   it('keys the Warlord by the unit’s one leader when no model is a CHARACTER', () => {
