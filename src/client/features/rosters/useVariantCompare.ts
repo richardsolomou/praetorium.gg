@@ -176,7 +176,7 @@ export function useVariantCompare({
     against,
     setAgainst,
     start: () => {
-      posthog.capture('roster_variant_comparison_started', { variant_count: variants.length - 1 })
+      posthog.capture('roster_variant_comparison_started', { other_variants: variants.length - 1 })
       setPanelShown(null)
       setAgainst(defaultAgainst(variants, savedId))
     },

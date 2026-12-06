@@ -217,7 +217,7 @@ export function Spectator({
           const historical = next !== timeline.at(-1)?.seq
           if (historical && !replayUsed.current) {
             replayUsed.current = true
-            posthog.capture('battle_replay_used', { live: currentView.status === 'playing' })
+            posthog.capture('battle_replay_used', { status: currentView.status })
           }
           setSelectedSeq(historical ? next : null)
         }}

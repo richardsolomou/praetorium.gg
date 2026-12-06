@@ -46,17 +46,21 @@ export function WebMcp() {
               },
               invoke: async (tool, input, signal) => {
                 // Once a write is dispatched, cancellation cannot undo it; await its result without retrying.
-                const serialized = await callBrowserAgentTool({
-                  data: { name: tool.name, input, expectedUserId: userId },
-                  signal: withTimeout(tool.readOnly ? signal : undefined, 30_000),
-                })
-                const result = JSON.parse(serialized) as ToolResult
+                const properties = { tool: tool.name, read_only: tool.readOnly }
+                let result: ToolResult
+                try {
+                  const serialized = await callBrowserAgentTool({
+                    data: { name: tool.name, input, expectedUserId: userId },
+                    signal: withTimeout(tool.readOnly ? signal : undefined, 30_000),
+                  })
+                  result = JSON.parse(serialized) as ToolResult
+                } catch (error) {
+                  if (!lifetime.signal.aborted && !(tool.readOnly && signal.aborted))
+                    posthog.capture('webmcp_tool_answered', { ...properties, outcome: 'request_failed' })
+                  throw error
+                }
                 if (lifetime.signal.aborted) return failure('Your account changed. Check the result after signing in.')
-                posthog.capture('webmcp_tool_answered', {
-                  tool: tool.name,
-                  read_only: tool.readOnly,
-                  outcome: result.isError ? 'error' : 'success',
-                })
+                posthog.capture('webmcp_tool_answered', { ...properties, outcome: result.isError ? 'error' : 'success' })
                 if (!tool.readOnly) {
                   await client.invalidateQueries({ predicate: (query) => query.queryKey[0] !== 'me' }).catch(() => {})
                   await writeAppSnapshot(captureAppSnapshot(client)).catch(() => {})

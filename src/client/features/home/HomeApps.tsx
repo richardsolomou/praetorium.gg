@@ -63,13 +63,13 @@ export function AppStoreBadge() {
 }
 
 export const ASSISTANTS = {
-  chatgpt: { href: CHATGPT_DIRECTORY, verb: 'Use in', name: 'ChatGPT', logo: chatgptLogo },
-  claude: { href: CLAUDE_DIRECTORY, verb: 'Add to', name: 'Claude', logo: claudeLogo },
+  chatgpt: { href: CHATGPT_DIRECTORY, verb: 'Use in', name: 'ChatGPT', logo: chatgptLogo, destination: 'chatgpt' },
+  claude: { href: CLAUDE_DIRECTORY, verb: 'Add to', name: 'Claude', logo: claudeLogo, destination: 'claude' },
 }
 
 /** Shaped like the store badges: neither OpenAI nor Anthropic publishes a badge of its own. */
 export function AssistantButton({
-  assistant: { href, verb, name, logo },
+  assistant: { href, verb, name, logo, destination },
   className,
 }: {
   assistant: (typeof ASSISTANTS)[keyof typeof ASSISTANTS]
@@ -81,7 +81,7 @@ export function AssistantButton({
       aria-label={`${verb} ${name}`}
       rel="noreferrer noopener"
       target="_blank"
-      onClick={() => posthog.capture('app_link_opened', { destination: name === 'ChatGPT' ? 'chatgpt' : 'claude' })}
+      onClick={() => posthog.capture('app_link_opened', { destination })}
       className={cn(
         'inline-flex h-10 items-center gap-2 rounded-[7px] border border-runner bg-panel pr-3 pl-2 transition-colors hover:border-runner-hi',
         className,

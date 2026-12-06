@@ -26,15 +26,12 @@ export function RosterAssessment({
   const current = useQuery(query)
   const generate = useMutation({
     mutationFn: async () => requestRosterAssessment({ data: await assessmentRequest(source) }),
-    onMutate: () => {
-      posthog.capture('roster_assessment_requested', { source: source.source })
-    },
     onSuccess: (result) => {
       client.setQueryData(query.queryKey, result)
-      posthog.capture('roster_assessment_completed', { source: source.source, outcome: result.current ? 'ready' : 'outdated' })
+      posthog.capture('roster_assessment_finished', { source: source.source, outcome: result.current ? 'ready' : 'outdated' })
     },
     onError: () => {
-      posthog.capture('roster_assessment_completed', { source: source.source, outcome: 'failed' })
+      posthog.capture('roster_assessment_finished', { source: source.source, outcome: 'failed' })
     },
     onSettled: async () => {
       await client.invalidateQueries({ queryKey: query.queryKey })

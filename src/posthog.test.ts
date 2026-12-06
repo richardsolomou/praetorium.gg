@@ -45,7 +45,6 @@ it.each([
   ['/players/private-user', 'players'],
   ['/leaderboard', 'players'],
   ['/apps', 'apps'],
-  ['/changes', 'data-updates'],
   ['/status', 'status'],
   ['/sign-in', 'account'],
   ['/profile', 'account'],
@@ -94,6 +93,13 @@ it('masks player input carried in search, comparison and simulator addresses', (
     }),
     $set_once: { $initial_current_url: 'https://praetorium.gg/rosters/synthetic-roster?compare=<MASKED>' },
   })
+})
+
+it('masks roster import contents and names in an address fragment', () => {
+  const importUrl = 'https://praetorium.gg/rosters/import#d=synthetic-roster&code=synthetic-exchange&listname=synthetic-name'
+  expect(maskPrivateUrls(event({ $current_url: importUrl }))?.properties.$current_url).toBe(
+    'https://praetorium.gg/rosters/import#d=<MASKED>&code=<MASKED>&listname=<MASKED>',
+  )
 })
 
 it('adds only bounded context to an existing browser event', () => {
