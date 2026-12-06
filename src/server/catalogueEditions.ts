@@ -373,19 +373,24 @@ export function catalogueEditionLoaders(
     )
   /**
    * A rules version's own reference as a reader that keeps nothing reads it: the copy already held, else the runtime's or
-   * the snapshot's packaged one, read without marking the version read or keeping it. A version with neither compiles
-   * through `canonicalFor`, which keeps it as a request would.
+   * the snapshot's packaged one, read without marking the version read. It is kept only while the version is loaded,
+   * which unloading drops with it. A version with neither compiles through `canonicalFor`, which keeps it as a request
+   * would.
    */
   function peekCanonical(editionId: string) {
     const configuration = configured(editionId)
     if (!configuration) return null
-    if (runtime) return runtimeCanonical.get(editionId) ?? runtime.read(`${editionId}.canonical`)
+    const loaded = cache.has(editionId)
+    if (runtime) {
+      const own = () => runtime.read(`${editionId}.canonical`)
+      return loaded ? remember(runtimeCanonical, editionId, own) : (runtimeCanonical.get(editionId) ?? own())
+    }
     const key = `${editionId}:`
-    return (
-      editionCanonical.get(key) ??
-      packagedCanonical(key) ??
-      canonicalFor(editionCatalogueId(editionId, configuration.edition.catalogueIds[0]!))
-    )
+    const held = editionCanonical.get(key)
+    if (held) return held
+    const packaged = packagedCanonical(key)
+    if (packaged && loaded) editionCanonical.set(key, packaged)
+    return packaged ?? canonicalFor(editionCatalogueId(editionId, configuration.edition.catalogueIds[0]!))
   }
   /** `records` with every rules version's records appended in composition order, each read from that version's own reference. */
   const withEditionRecords = (records: CanonicalCatalogue): CanonicalCatalogue => {

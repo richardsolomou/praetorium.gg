@@ -126,6 +126,8 @@ function completeCatalogue(sources: ReferenceSources, canonical: ServingCatalogu
   return { ...canonical, datasheets, detachments }
 }
 
+let recentRecords: { catalogue: ServingCatalogue; editionId: string | null; records: ReturnType<typeof withVersionRecords> } | undefined
+
 /**
  * The full datasheets and Detachments a reader of `catalogueId` can pick, in the corpus's order: every record it holds in
  * full and, where `catalogueId` reads a rules version it keeps only lookups of, that version's own records in their place.
@@ -133,11 +135,17 @@ function completeCatalogue(sources: ReferenceSources, canonical: ServingCatalogu
  */
 export function versionRecords(corpus: Pick<ReferenceCorpus, 'catalogue' | 'versionReference'>, catalogueId: string) {
   const editionId = catalogueEditionId(catalogueId)
+  if (recentRecords?.catalogue === corpus.catalogue && recentRecords.editionId === editionId) return recentRecords.records
   const isVersion = (id: string) => editionId !== null && catalogueEditionId(id) === editionId
   const held = [...corpus.catalogue.datasheets, ...corpus.catalogue.detachments].some(
     (record) => !isFull(record) && isVersion(record.catalogueId),
   )
-  return withVersionRecords(corpus.catalogue, held && editionId ? (corpus.versionReference?.(editionId) ?? null) : null, isVersion)
+  const records = withVersionRecords(corpus.catalogue, held && editionId ? (corpus.versionReference?.(editionId) ?? null) : null, isVersion)
+  // A reader asks up to three times in one synchronous read, as `list_units` does; each peek reads and verifies the
+  // version's file, so the records last until that read ends and are kept no longer.
+  if (!recentRecords) setImmediate(() => (recentRecords = undefined))
+  recentRecords = { catalogue: corpus.catalogue, editionId, records }
+  return records
 }
 
 const building = new WeakMap<ServingCatalogue, Promise<ReferenceCorpus | null>>()

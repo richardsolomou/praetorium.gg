@@ -282,9 +282,11 @@ it("builds the corpus from an older version's full records and reads them from i
   })!
   expect({
     revision: corpus.revision,
+    documents: corpus.documents.filter((document) => document.id.startsWith('datasheet:version-2~army:')).length,
     records: versionRecords(corpus, 'version-2~army').datasheets.map((sheet) => [sheet.catalogueId, sheet.points]),
   }).toEqual({
     revision: referenceCorpusFor({ ...sources, canonicalCatalogue: () => versions.canonicalCatalogue(null) })!.revision,
+    documents: 1,
     records: [
       ['army', 10],
       ['version-2~army', 10],

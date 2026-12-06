@@ -94,7 +94,11 @@ export function readCatalogueRuntime(directory: string, output: string): Catalog
       )
     }
     const selected = parsed as RuntimeCanonical
-    if (!('indexed' in selected)) return selected
+    if (!('indexed' in selected)) {
+      // A version's own reference holds every record in full; one that holds a lookup would break each reader of it.
+      if (![...selected.datasheets, ...selected.detachments].every(isFull)) throw new Error(`Catalogue runtime holds a lookup in ${key}`)
+      return selected
+    }
     const { indexed: _indexed, ...rest } = selected
     const reference = (startup ?? (read('startup') as RuntimeStartup)).canonical
     const datasheets = restore(selected.datasheets, reference.datasheets)
