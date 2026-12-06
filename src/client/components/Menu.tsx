@@ -1,5 +1,5 @@
 import type { ComponentProps, ReactNode } from 'react'
-import { ContextMenuItem as UiContextMenuItem, ContextMenuSubTrigger as UiContextMenuSubTrigger } from '@/components/ui/context-menu'
+import { ContextMenuItem as UiContextMenuItem } from '@/components/ui/context-menu'
 import {
   DropdownMenuCheckboxItem as UiDropdownMenuCheckboxItem,
   DropdownMenuGroup,
@@ -24,10 +24,6 @@ export function ContextMenuItem({ className, ...props }: ComponentProps<typeof U
 
 export function DropdownMenuSubTrigger({ className, ...props }: ComponentProps<typeof UiDropdownMenuSubTrigger>) {
   return <UiDropdownMenuSubTrigger className={cn(ROW, className)} {...props} />
-}
-
-export function ContextMenuSubTrigger({ className, ...props }: ComponentProps<typeof UiContextMenuSubTrigger>) {
-  return <UiContextMenuSubTrigger className={cn(ROW, className)} {...props} />
 }
 
 export function DropdownMenuCheckboxItem({ className, ...props }: ComponentProps<typeof UiDropdownMenuCheckboxItem>) {

@@ -212,19 +212,15 @@ export function RosterLibraryPage({
   const [movingFolder, setMovingFolder] = useState<RosterFolder | null>(null)
   // A new folder at `parentId`, a folder's new name, or a new top-level folder that `rosterIds` move into.
   const [naming, setNaming] = useState<{ parentId: string | null } | { folder: RosterFolder } | { rosterIds: string[] } | null>(null)
-  /** Where a menu can move `rosterIds`, which are bases: their variants go with them. */
-  const moveTo = (rosterIds: string[], onMoved?: () => void): FolderMove => {
-    const current = new Set(rosterIds.map((id) => folderActions.folderOf(id)))
-    return {
-      folders: folders.folders,
-      current: current.size === 1 ? [...current][0] : undefined,
-      onMove: (folderId) => {
-        folderActions.file(rosterIds, folderId)
-        onMoved?.()
-      },
-      onNew: folderActions.full ? undefined : () => setNaming({ rosterIds }),
-    }
-  }
+  /** Moves `rosterIds`, which are bases, from a menu; like the selection's other changes, a move ends selecting. */
+  const moveTo = (rosterIds: string[]): FolderMove => ({
+    rosterIds,
+    onMove: (folderId) => {
+      folderActions.file(rosterIds, folderId)
+      if (selecting) stopSelecting()
+    },
+    onNew: folderActions.full ? undefined : () => setNaming({ rosterIds }),
+  })
   const [deletingFolder, setDeletingFolder] = useState<RosterFolder | null>(null)
   const folderMenu = {
     onNewInside: (parent: RosterFolder) => setNaming({ parentId: parent.id }),
@@ -670,7 +666,7 @@ export function RosterLibraryPage({
               error={actions.batch.error}
               onChange={changeSelected}
               onDelete={() => setDeleting({ rosters: selected, together: true })}
-              move={moveTo([...new Set(selected.map((roster) => roster.baseRosterId ?? roster.id))], stopSelecting)}
+              move={moveTo([...new Set(selected.map((roster) => roster.baseRosterId ?? roster.id))])}
               onSelectAll={(all) => setSelectedIds(new Set(all ? selectable : []))}
               onDone={stopSelecting}
               allSelected={selectable.length > 0 && selectable.every((id) => selectedIds.has(id))}

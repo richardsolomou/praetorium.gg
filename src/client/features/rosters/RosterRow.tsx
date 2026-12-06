@@ -55,10 +55,13 @@ const libraryRowFrame: Record<RosterRowLayout, string> = {
 }
 
 /** What a row's menus act on, drawn by `RosterActionItems` in whichever menu opened. */
-type RosterActionRow = Omit<ComponentProps<typeof RosterActionItems>, 'parts'>
+type RosterActionRow = Omit<ComponentProps<typeof RosterActionItems>, 'Item' | 'Separator'>
 
 /** The menus of a list of library rows, which each run of rows sits in. */
-export const rosterMenus = createRowMenus<RosterActionRow>(({ row, ...parts }) => <RosterActionItems parts={parts} {...row} />, 'w-max')
+export const rosterMenus = createRowMenus<RosterActionRow>(
+  ({ row, Item, Separator }) => <RosterActionItems Item={Item} Separator={Separator} {...row} />,
+  'w-max',
+)
 
 /**
  * One saved list in the library: what it is, what it costs, and what can be done to it.
@@ -231,7 +234,8 @@ export function RosterRow({
 
 /** The actions themselves, in whichever menu asked for them. */
 function RosterActionItems({
-  parts,
+  Item,
+  Separator,
   roster,
   title,
   grouped,
@@ -246,7 +250,8 @@ function RosterActionItems({
   move,
   legal,
 }: {
-  parts: RowMenuParts
+  Item: RowMenuParts['Item']
+  Separator: RowMenuParts['Separator']
   roster: SavedRoster
   title: string
   /** Whether the list shares a card with its variants, so it can be taken out to stand on its own. */
@@ -263,7 +268,6 @@ function RosterActionItems({
   /** Priced and fieldable under the current army data, so ready to take to the table. */
   legal: boolean
 }) {
-  const { Item, Separator } = parts
   const firstBattle = useFirstBattle()
   const orAccount = (reason: AccountReason, action: () => void) => (onNeedsAccount ? () => onNeedsAccount(reason) : action)
   return (
@@ -281,7 +285,7 @@ function RosterActionItems({
         <Item disabled={roster.locked} onClick={onEdit}>
           <Pencil /> Edit roster setup
         </Item>
-        {move ? <MoveToFolderSubmenu parts={parts} move={move} /> : null}
+        {move ? <MoveToFolderSubmenu move={move} /> : null}
         <Item
           disabled={actions.lock.isPending}
           onClick={orAccount('lock', () => actions.lock.mutate({ id: roster.id, locked: !roster.locked }))}

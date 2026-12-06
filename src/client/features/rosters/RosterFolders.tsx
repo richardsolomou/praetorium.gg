@@ -2,11 +2,17 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Link } from '@tanstack/react-router'
 import { EllipsisVertical, Folder, FolderInput, FolderPlus, Inbox, Pencil, Trash2 } from 'lucide-react'
 import { useEffect, useEffectEvent, useId, useState, type DragEvent } from 'react'
-import { DropdownMenu, DropdownMenuContent, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuSeparator,
+  DropdownMenuSub,
+  DropdownMenuSubContent,
+  DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu'
 import { cn } from '@/lib/utils'
 import { ContextMenu, ContextMenuContent, ContextMenuTrigger } from '@/components/ui/context-menu'
-import { ContextMenuItem, DropdownMenuItem } from '../../components/Menu'
-import type { RowMenuParts } from '../../components/RowMenus'
+import { ContextMenuItem, DropdownMenuItem, DropdownMenuSubTrigger } from '../../components/Menu'
 import { Button } from '@/components/ui/button'
 import { buttonClass } from '../../components/buttonClass'
 import { Input } from '@/components/ui/input'
@@ -171,72 +177,64 @@ function FolderPicker({
   )
 }
 
-/** Where a list, or every selected one, can be moved from a menu: its folders, no folder, or a new one. */
+/** Lists a menu can move: every selected one, or a row's list. They are bases; their variants go with them. */
 export type FolderMove = {
-  folders: readonly RosterFolder[]
-  /** The folder every list being moved is in, `null` for none; absent when they are in different places. */
-  current?: string | null
+  rosterIds: readonly string[]
   onMove: (folderId: string | null) => void
   /** Names a new folder to move them into; absent once the player has as many folders as they may keep. */
   onNew?: () => void
 }
 
-/** Up to fifty folders, so a long list scrolls inside its menu rather than running off the screen. */
-export const FOLDER_MENU = 'max-h-80 w-max max-w-xs overflow-y-auto'
+/** Wide enough for a folder's name; the menu's own height limit scrolls a long list. */
+export const FOLDER_MENU = 'w-max max-w-xs'
 
 /**
  * What a menu offers to move lists to: no folder, then every folder as a tree, then a new folder. The place the lists
- * already are is turned off, as is New folder once the player has as many as they may keep.
+ * already are is turned off. A row's menu holds what it opened on, so the folders are read live here: one deleted on
+ * another device while the menu is open drops out rather than taking the lists with it.
  */
-export function FolderMoveItems({
-  Item,
-  Separator,
-  move,
-}: {
-  Item: RowMenuParts['Item']
-  Separator: RowMenuParts['Separator']
-  move: FolderMove
-}) {
+export function FolderMoveItems({ move }: { move: FolderMove }) {
+  // The library's own read keeps these current; a menu never fetches them, as for a visitor, who has none.
+  const { data: folders = NO_ROSTER_FOLDERS } = useQuery({ ...rosterFoldersQuery(), enabled: false })
+  const current = new Set(move.rosterIds.map((id) => folders.filed[id] ?? null))
+  const only = current.size === 1 ? [...current][0] : undefined
   return (
     <>
-      <Item disabled={move.current === null} onClick={() => move.onMove(null)}>
+      <DropdownMenuItem disabled={only === null} onClick={() => move.onMove(null)}>
         <Inbox /> Not in a folder
-      </Item>
-      {folderTree(move.folders).map(({ folder, depth }) => (
-        <Item
+      </DropdownMenuItem>
+      {folderTree(folders.folders).map(({ folder, depth }) => (
+        <DropdownMenuItem
           key={folder.id}
-          disabled={move.current === folder.id}
+          disabled={only === folder.id}
           style={depth ? { paddingLeft: `${0.5 + depth * 1.25}rem` } : undefined}
           onClick={() => move.onMove(folder.id)}
         >
           <Folder /> <span className="truncate">{folder.name}</span>
-        </Item>
+        </DropdownMenuItem>
       ))}
-      <Separator />
-      <Item className="text-parchment" disabled={!move.onNew} onClick={move.onNew}>
+      <DropdownMenuSeparator />
+      <DropdownMenuItem className="text-parchment" disabled={!move.onNew} onClick={move.onNew}>
         <FolderPlus /> New folder…
-      </Item>
+      </DropdownMenuItem>
     </>
   )
 }
 
-/** The Move to folder submenu of a list's menus, drawn with whichever menu's parts opened it. */
-export function MoveToFolderSubmenu({
-  parts: { Item, Separator, Sub, SubTrigger, SubContent },
-  move,
-}: {
-  parts: Omit<RowMenuParts, 'menu'>
-  move: FolderMove
-}) {
+/**
+ * The Move to folder submenu, in a list's menus and the phone selection menu. A right-click menu takes it too: Base UI
+ * builds both kinds of menu from the same submenu parts.
+ */
+export function MoveToFolderSubmenu({ move }: { move: FolderMove }) {
   return (
-    <Sub>
-      <SubTrigger>
+    <DropdownMenuSub>
+      <DropdownMenuSubTrigger>
         <FolderInput /> Move to folder
-      </SubTrigger>
-      <SubContent className={FOLDER_MENU}>
-        <FolderMoveItems Item={Item} Separator={Separator} move={move} />
-      </SubContent>
-    </Sub>
+      </DropdownMenuSubTrigger>
+      <DropdownMenuSubContent className={FOLDER_MENU}>
+        <FolderMoveItems move={move} />
+      </DropdownMenuSubContent>
+    </DropdownMenuSub>
   )
 }
 

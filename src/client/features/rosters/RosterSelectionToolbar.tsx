@@ -26,7 +26,7 @@ import { Problem } from '../../components/Problem'
 import type { SavedRoster } from './rosterLibrary'
 import { VISIBILITY_ICON, VISIBILITY_NAME, VISIBILITY_REACH } from './visibility'
 import { DropdownMenuItem, DropdownMenuSubTrigger } from '../../components/Menu'
-import { FOLDER_MENU, type FolderMove, FolderMoveItems } from './RosterFolders'
+import { FOLDER_MENU, type FolderMove, FolderMoveItems, MoveToFolderSubmenu } from './RosterFolders'
 
 type Choice = { action: RosterBatchAction; label: string; icon: LucideIcon; ids: string[] }
 
@@ -119,7 +119,7 @@ export function RosterSelectionToolbar({
                 <FolderInput /> Move to folder <ChevronDown />
               </DropdownMenuTrigger>
               <DropdownMenuContent align="end" className={FOLDER_MENU}>
-                <FolderMoveItems Item={DropdownMenuItem} Separator={DropdownMenuSeparator} move={move} />
+                <FolderMoveItems move={move} />
               </DropdownMenuContent>
             </DropdownMenu>
             <DropdownMenu>
@@ -144,14 +144,7 @@ export function RosterSelectionToolbar({
                   <choice.icon /> {label(choice)}
                 </DropdownMenuItem>
               ))}
-              <DropdownMenuSub>
-                <DropdownMenuSubTrigger>
-                  <FolderInput /> Move to folder
-                </DropdownMenuSubTrigger>
-                <DropdownMenuSubContent className={FOLDER_MENU}>
-                  <FolderMoveItems Item={DropdownMenuItem} Separator={DropdownMenuSeparator} move={move} />
-                </DropdownMenuSubContent>
-              </DropdownMenuSub>
+              <MoveToFolderSubmenu move={move} />
               <DropdownMenuSub>
                 <DropdownMenuSubTrigger>
                   <Eye /> Visibility
