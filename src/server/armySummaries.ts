@@ -183,6 +183,12 @@ export async function storedPlayedSummaries(armies: PlayedArmies) {
   )
 }
 
+/**
+ * How often the job walks every army even when nothing it keys on moved, so a row a stale write replaced, or one a
+ * digest rebuilt without a battle change left out, is stored again.
+ */
+const PLAYED_WALK_MS = 60 * 60_000
+
 /** Lists one pass of the job prices and stores at once. */
 const JOB_BATCH = 25
 
@@ -262,14 +268,16 @@ async function storeChangedPlayedSummaries(battleIds: readonly string[]) {
  * A job that keeps stored summaries caught up, so readers find them rather than price or load a rules version: every public
  * list on an earlier rules version, and every finished public battle's army on any. Only lists no stored summary answers
  * for are priced. The lists are walked again only when the faction index revision or an earlier version's prices
- * revision moved since this job last finished them, and every army only when the faction index or any version's prices
- * moved; otherwise each run reads just the battles `battle_changes` names since the last one. A run while one is going does
+ * revision moved since this job last finished them, and every army when the faction index or any version's prices moved
+ * or an hour has passed (`PLAYED_WALK_MS`); otherwise each run reads just the battles `battle_changes` names since the
+ * last one. A run while one is going does
  * nothing; a run whose write fails finishes nothing, so the next one retries.
  */
 export function armySummariesJob() {
   let running = false
   let rostersOn: string | undefined
   let playedOn: string | undefined
+  let walkedAt = 0
   let changedAfter: number | undefined
   return async () => {
     if (running) return
@@ -288,9 +296,11 @@ export function armySummariesJob() {
       // Read before the first walk, so a battle that changes during it is read again, from its log, after it.
       changedAfter ??= await app().repository.battleChangesRevision()
       const played = JSON.stringify([factionIndex.revision, app().everyPricesRevision()])
-      if (played !== playedOn) {
+      const now = Date.now()
+      if (played !== playedOn || now - walkedAt >= PLAYED_WALK_MS) {
         await storePlayedSummaries()
         playedOn = played
+        walkedAt = now
       }
       const { cursor, battleIds } = await app().repository.battleChanges(changedAfter)
       if (battleIds.length) await storeChangedPlayedSummaries(battleIds)
