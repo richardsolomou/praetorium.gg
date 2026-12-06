@@ -142,11 +142,25 @@ type Props = {
   owners: CombatRuleOwners
 }
 
-// Options that share a closing word, as every Doctrina Imperative does, read without it.
-function shortLabels(options: readonly { label: string }[]) {
-  const last = options.map(({ label }) => label.split(' ').at(-1))
-  const shared = options.length > 1 && last.every((word) => word === last[0]) && options.every(({ label }) => label.includes(' '))
-  return new Map(options.map(({ label }) => [label, shared ? label.split(' ').slice(0, -1).join(' ') : label]))
+/** A word as a rule's name says it, singular or plural, as "Doctrine" is in Combat Doctrines. */
+const nameWord = (word: string) => word.toLowerCase().replace(/s$/, '')
+
+/**
+ * What each option's chip reads: what it does where its label only numbers it, and otherwise its label less the closing
+ * words every option shares where the rule's name already says them, as each Doctrina Imperative's "Imperative" or each
+ * At All Costs option's "At All Costs"; shared words the name doesn't say, as "re-roll", are the option's to keep.
+ */
+function chipLabels(rule: string, options: BattleChoice['options']) {
+  const named = new Set(rule.split(' ').map(nameWord))
+  const words = options.map(({ label }) => label.split(' '))
+  let shared = 0
+  while (
+    options.length > 1 &&
+    words.every((each) => each.length > shared + 1 && each.at(-1 - shared) === words[0]!.at(-1 - shared)) &&
+    named.has(nameWord(words[0]!.at(-1 - shared)!))
+  )
+    shared++
+  return new Map(options.map(({ label, name }, at) => [label, name ?? words[at]!.slice(0, words[at]!.length - shared).join(' ')]))
 }
 
 function RuleName({
@@ -257,7 +271,7 @@ export function BattleChoices({ choices, chosen, onChoose, rules, owners }: Prop
       {choices
         .filter((choice) => !isSwitch(choice))
         .map(({ rule, options, together, limit }) => {
-          const short = shortLabels(options)
+          const short = chipLabels(rule.name, options)
           return (
             <div key={rule.name} className="flex min-w-0 flex-wrap items-center gap-1">
               <RuleName rule={rule} rules={rules} owners={owners} className="eyebrow mr-0.5 text-left" />
@@ -274,19 +288,19 @@ export function BattleChoices({ choices, chosen, onChoose, rules, owners }: Prop
                   className="flex-wrap"
                   aria-label={rule.name}
                 >
-                  {options.map(({ label, summary }) => {
-                    const chip = <ToggleGroupItem value={label} aria-label={label} className={smallChip} />
+                  {options.map(({ label, name, summary }) => {
+                    const chip = <ToggleGroupItem value={label} aria-label={name ?? label} className={smallChip} />
                     // Hover reads the option's own summary, where a press picks it; a touch screen reads the rule from its name.
                     return summary ? (
                       <Tooltip key={label}>
                         <TooltipTrigger render={chip}>{short.get(label)}</TooltipTrigger>
                         <TooltipCard
-                          title={label}
+                          title={name ?? label}
                           body={<RuleSummaryText summary={{ blocks: summaryBlocks(summary), questions: [] }} className="mt-0 text-xs" />}
                         />
                       </Tooltip>
                     ) : (
-                      <ToggleGroupItem key={label} value={label} aria-label={label} className={smallChip}>
+                      <ToggleGroupItem key={label} value={label} aria-label={name ?? label} className={smallChip}>
                         {short.get(label)}
                       </ToggleGroupItem>
                     )

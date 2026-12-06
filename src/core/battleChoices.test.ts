@@ -179,6 +179,29 @@ describe('rules a player chooses between during the battle', () => {
       ])[0]!.options.find((option) => option.label === 'Warp Blades')!.summary,
     ).toBe('Melee weapons get **[LETHAL HITS]**.'))
 
+  it('names an option VS Data numbers by what it does, keeping its number as the pick’s saved name', () => {
+    const numbered = (option: string, effects: CombatRuleEffect[]) => ({ label: option, option, effects })
+    const choices = battleChoices([
+      rule('', {
+        name: 'Bladeguard',
+        reading: {
+          ...blessings.reading!,
+          compiled: {
+            choices: [
+              numbered('Option 1', [{ role: 'attacker', phases: ['melee'], options: { hitModifier: 1 } }]),
+              numbered('Option 2', [{ role: 'defender', phases: ['melee'], options: { hitModifier: -1 } }]),
+            ],
+            defaultChoice: 0,
+          },
+        },
+      }),
+    ])
+    expect(choices[0]!.options.map(({ label, name }) => [label, name])).toEqual([
+      ['Option 1', '+1 to Hit'],
+      ['Option 2', '−1 to be Hit'],
+    ])
+  })
+
   it('keeps the small words of a shouted option name lowercase', () =>
     expect(
       battleChoices([{ ...stances, description: stances.description.replace('ADVANCE STANCE', 'HOLD AND ADVANCE') }])[0]!.options[1]!.label,
