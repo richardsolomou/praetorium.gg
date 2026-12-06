@@ -1,7 +1,7 @@
 import type { z } from 'zod'
 import type { legacyOptionsSchema } from '../core/legacyIds'
 import { buildUnit, type VsPick } from '../core/roster'
-import { resolve } from '../core/catalogue'
+import { nameOf, resolve } from '../core/catalogue'
 import type { Selection } from '../core/evaluate'
 import { defaultSelection } from '../core/expand'
 import { unitChoices } from '../core/unitChoices'
@@ -10,6 +10,9 @@ import type { LoadedCatalogue } from './catalogueIndex'
 import type { Steps } from './steps'
 import { groupBy, remember } from '../core/collections'
 import type { VsRosterData } from './vsDataLegality'
+import type { VsDataDefinitions } from '../core/vsDataConstruction'
+import type { VsRosterUnit } from '../core/vsDataRoster'
+import { vsKnownWargear, vsSpelling, vsWargear } from './wargearSpellings'
 
 /**
  * For each datasheet entry VS Data defines exactly, the catalogue option each VS Data choice stands for, read backwards
@@ -287,6 +290,29 @@ export function vsShellLoadout(
     for (const key of groups) if (!spreads[key]) spreads[key] = Object.fromEntries(slots.optionsOf(key).map((optionId) => [optionId, 0]))
   }
   return { spreads: Object.keys(spreads).length ? spreads : null, unmapped }
+}
+
+/**
+ * A VS pick's loadout tree holding only the wargear the pick carries: each piece of the tree VS Data gives the pick's unit
+ * that the pick holds none of is taken out, as a default a choice no catalogue option stands for gave up. A piece VS Data
+ * names otherwise is kept.
+ */
+export function vsCarriedOnly(
+  tree: Selection,
+  index: LoadedCatalogue['index'],
+  definitions: VsDataDefinitions,
+  picked: VsRosterUnit,
+): Selection {
+  const known = vsKnownWargear(definitions, picked.unit)
+  const carried = vsWargear(definitions, picked)
+  const keep = (taken: Selection): Selection => {
+    const definition = index.definitions.get(taken.id)
+    const key =
+      definition && resolve(definition, index).type === 'upgrade' ? vsSpelling(nameOf(definition, index.definitions), known) : undefined
+    if (key && known.has(key) && (carried.get(key) ?? 0) <= 0) return { ...taken, count: 0 }
+    return taken.selections ? { ...taken, selections: taken.selections.map(keep) } : taken
+  }
+  return keep(tree)
 }
 
 /** The choices a VS pick takes that no catalogue option stands for, which its tree can't follow (`vsShellLoadout`). */
