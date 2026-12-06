@@ -6,6 +6,8 @@ import {
   battleChoiceActive,
   battleChoices,
   battleChoiceSheet,
+  battleChipLabels,
+  battleOptionAttacks,
   savedBattleChoice,
   togetherLabel,
 } from '../../../../core/battleChoices'
@@ -142,33 +144,6 @@ type Props = {
   owners: CombatRuleOwners
 }
 
-/** A word as a rule's name says it, singular or plural, as "Doctrine" is in Combat Doctrines. */
-const nameWord = (word: string) => word.toLowerCase().replace(/s$/, '')
-
-/**
- * What each option's chip reads: what it does where its label only numbers it, and otherwise its label less the closing
- * words every option shares where the rule's name already says them, as each Doctrina Imperative's "Imperative" or each
- * At All Costs option's "At All Costs"; shared words the name doesn't say, as "re-roll", are the option's to keep.
- */
-function chipLabels(rule: string, options: BattleChoice['options']) {
-  const named = new Set(rule.split(' ').map(nameWord))
-  const words = options.map(({ label }) => label.split(' '))
-  let shared = 0
-  while (
-    options.length > 1 &&
-    words.every((each) => each.length > shared + 1 && each.at(-1 - shared) === words[0]!.at(-1 - shared)) &&
-    named.has(nameWord(words[0]!.at(-1 - shared)!))
-  )
-    shared++
-  return new Map(options.map(({ label, name }, at) => [label, name ?? words[at]!.slice(0, words[at]!.length - shared).join(' ')]))
-}
-
-/** The attacks a named option holds for, where its chip leaves out that they are only melee or only ranged ones. */
-function attacksNote(effects: BattleChoice['options'][number]['effects']) {
-  const phases = new Set(effects.flatMap((effect) => effect.phases))
-  return phases.size === 1 ? `${phases.has('melee') ? 'Melee' : 'Ranged'} attacks only` : undefined
-}
-
 function RuleName({
   rule,
   rules,
@@ -277,7 +252,7 @@ export function BattleChoices({ choices, chosen, onChoose, rules, owners }: Prop
       {choices
         .filter((choice) => !isSwitch(choice))
         .map(({ rule, options, together, limit }) => {
-          const short = chipLabels(rule.name, options)
+          const short = battleChipLabels(rule.name, options)
           return (
             <div key={rule.name} className="flex min-w-0 flex-wrap items-center gap-1">
               <RuleName rule={rule} rules={rules} owners={owners} className="eyebrow mr-0.5 text-left" />
@@ -302,7 +277,7 @@ export function BattleChoices({ choices, chosen, onChoose, rules, owners }: Prop
                         <TooltipTrigger render={chip}>{short.get(label)}</TooltipTrigger>
                         <TooltipCard
                           title={name ?? label}
-                          note={name ? attacksNote(effects) : undefined}
+                          note={name ? battleOptionAttacks(effects) : undefined}
                           body={<RuleSummaryText summary={{ blocks: summaryBlocks(summary), questions: [] }} className="mt-0 text-xs" />}
                         />
                       </Tooltip>

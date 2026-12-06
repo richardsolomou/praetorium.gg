@@ -222,6 +222,33 @@ function conditionalSwitch(rule: CombatRule, shown: readonly CombatRuleChoice[])
   }
 }
 
+/** A word as a rule's name says it, singular or plural, as "Doctrine" is in Combat Doctrines. */
+const nameWord = (word: string) => word.toLowerCase().replace(/s$/, '')
+
+/**
+ * What each option's chip reads: what it does where its label only numbers it, and otherwise its label less the closing
+ * words every option shares where the rule's name already says them, as each Doctrina Imperative's "Imperative" or each
+ * At All Costs option's "At All Costs"; shared words the name doesn't say, as "re-roll", are the option's to keep.
+ */
+export function battleChipLabels(rule: string, options: BattleChoice['options']) {
+  const named = new Set(rule.split(' ').map(nameWord))
+  const words = options.map(({ label }) => label.split(' '))
+  let shared = 0
+  while (
+    options.length > 1 &&
+    words.every((each) => each.length > shared + 1 && each.at(-1 - shared) === words[0]!.at(-1 - shared)) &&
+    named.has(nameWord(words[0]!.at(-1 - shared)!))
+  )
+    shared++
+  return new Map(options.map(({ label, name }, at) => [label, name ?? words[at]!.slice(0, words[at]!.length - shared).join(' ')]))
+}
+
+/** The attacks a named option holds for, where its chip leaves out that they are only melee or only ranged ones. */
+export function battleOptionAttacks(effects: readonly Effect[]) {
+  const phases = new Set(effects.flatMap((effect) => effect.phases))
+  return phases.size === 1 ? `${phases.has('melee') ? 'Melee' : 'Ranged'} attacks only` : undefined
+}
+
 /** The options a saved pick names: one under an earlier spelling is that option, and any pick for a switch is the switch. */
 export function savedBattleChoice({ options }: BattleChoice, saved: readonly string[]) {
   if (options.length === 1) return saved.length ? [options[0]!.label] : []
