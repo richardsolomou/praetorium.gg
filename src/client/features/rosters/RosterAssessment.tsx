@@ -13,6 +13,7 @@ import {
   type RosterReview,
 } from '../../../contracts/rosterAssessment'
 import { errorMessage } from '../../queryClient'
+import { isFetchNetworkFailure } from '../../networkErrors'
 import { Problem } from '../../components/Problem'
 
 const SAVING = 'Waiting for this roster version to finish saving. If it was edited elsewhere, reopen the roster to load the latest version.'
@@ -82,8 +83,10 @@ export function RosterAssessment({
         ) : null}
         <output className="sr-only">{generate.isSuccess && data?.current ? 'Assessment ready.' : null}</output>
         {current.isError ? <Problem>{errorMessage(current.error)}</Problem> : null}
-        {/* A dropped request can still finish on the server, and the refetch after it then loads current grades. */}
-        {generate.isError && !data?.current && !data?.waitingForSave ? <Problem>{errorMessage(generate.error)}</Problem> : null}
+        {/* A dropped request can still finish on the server, so current grades answer it; a server's own failure stays shown. */}
+        {generate.isError && !(data?.current && isFetchNetworkFailure(generate.error)) && !data?.waitingForSave ? (
+          <Problem>{errorMessage(generate.error)}</Problem>
+        ) : null}
         {/* Only a save still running on this device gets the spinner; a version saved elsewhere waits for a reopen. */}
         {!ready ? (
           <AssessmentStatus>{SAVING}</AssessmentStatus>
