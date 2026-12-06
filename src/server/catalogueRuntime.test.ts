@@ -14,6 +14,8 @@ import { completeSteps } from '../shared/steps'
 import { calculateRosterPrice } from '../shared/pricing'
 import { compileCanonicalCatalogue } from './canonicalCatalogue'
 import { prepareCatalogueRuntime } from '../../scripts/lib/catalogueRuntimeCache'
+import { isFull } from './referenceLookups'
+import { referenceCorpusFor, versionRecords } from './referenceCorpus'
 
 let directory: string
 let output: string
@@ -218,7 +220,10 @@ it('recompiles version 12 packages when preparing the base and edition runtime',
   })
   const prepared = readCatalogueRuntime(directory, output)
   expect([
-    prepared.read('startup').canonical.datasheets.find((sheet) => sheet.catalogueId === 'army')?.points,
+    prepared
+      .read('startup')
+      .canonical.datasheets.filter(isFull)
+      .find((sheet) => sheet.catalogueId === 'army')?.points,
     prepared.read('version-1.canonical').datasheets[0]?.points,
   ]).toEqual([10, 10])
 })
@@ -264,6 +269,27 @@ it("shares a default version's records with the combined reference and keeps onl
     older: Object.keys(held('version-2~army')!).toSorted(),
     own: runtime.read('version-2.canonical').datasheets[0]?.points,
   }).toEqual({ shared: true, older: ['catalogueId', 'faction', 'id', 'lookup', 'referenceRoute'], own: 10 })
+})
+
+it("builds the corpus from an older version's full records and reads them from its own runtime reference", () => {
+  const versions = withEditions()
+  const sources = { catalogue: () => null, rules: () => null }
+  const corpus = referenceCorpusFor({
+    ...sources,
+    canonicalCatalogue: () => versions.servingCatalogue(null),
+    fullCatalogue: () => versions.canonicalCatalogue(null),
+    versionReference: versions.peekCanonical,
+  })!
+  expect({
+    revision: corpus.revision,
+    records: versionRecords(corpus, 'version-2~army').datasheets.map((sheet) => [sheet.catalogueId, sheet.points]),
+  }).toEqual({
+    revision: referenceCorpusFor({ ...sources, canonicalCatalogue: () => versions.canonicalCatalogue(null) })!.revision,
+    records: [
+      ['army', 10],
+      ['version-2~army', 10],
+    ],
+  })
 })
 
 it.each([-1, 0.5, 999999])('rejects an invalid prepared reference index %s', (index) => {

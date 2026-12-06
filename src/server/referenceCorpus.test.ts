@@ -6,9 +6,7 @@ import {
   referenceDocument,
   referenceDocumentMarkdown,
   summariesUnder,
-  versionRecords,
 } from './referenceCorpus'
-import { isFull, withLookups } from './referenceLookups'
 import type { ReferenceDocument } from '../contracts/reference'
 import type { LoadedRules } from '../shared/rules'
 import { bookOf, card, withCards } from './catalogue.fixtures'
@@ -607,33 +605,4 @@ it('finds a mission record by the Game Datacards ID it once had', () => {
   const document = { id: 'mission:secondary:chapter-approved-2026-2027.assassination' } as ReferenceDocument
   const byId = new Map([[document.id, document]])
   expect(referenceDocument({ byId }, 'mission:secondary:56ceebfa-1be3-4520-a7cb-10b5e8b2a150')).toBe(document)
-})
-
-it('builds a corpus that keeps only lookups of an older rules version as from its full records, read from that version', () => {
-  const loaded = bookOf({ name: 'Example Army', selectionEntries: [{ id: 'unit', name: 'Test Unit', type: 'unit' }] })
-  const current = compileCanonicalCatalogue(loaded, { definitions: 'one' })
-  const older = {
-    ...current,
-    datasheets: current.datasheets.map((sheet) => ({
-      ...sheet,
-      catalogueId: `older~${sheet.catalogueId}`,
-      referenceRoute: sheet.referenceRoute && { ...sheet.referenceRoute, catalogueId: `older~${sheet.catalogueId}` },
-    })),
-  }
-  const full = { ...current, datasheets: [...current.datasheets, ...older.datasheets] }
-  const serving = withLookups(full, new Set(older.datasheets.map((sheet) => sheet.catalogueId)))
-  const fromFull = referenceCorpusFor({ canonicalCatalogue: () => full, catalogue: () => null, rules: () => null })!
-  const kept = referenceCorpusFor({
-    canonicalCatalogue: () => serving,
-    fullCatalogue: () => full,
-    versionReference: (editionId) => (editionId === 'older' ? older : null),
-    catalogue: () => null,
-    rules: () => null,
-  })!
-  expect({
-    revision: kept.revision,
-    documents: kept.documents,
-    lookups: kept.catalogue.datasheets.filter((sheet) => !isFull(sheet)).length,
-    records: versionRecords(kept, older.datasheets[0]!.catalogueId).datasheets,
-  }).toEqual({ revision: fromFull.revision, documents: fromFull.documents, lookups: older.datasheets.length, records: full.datasheets })
 })

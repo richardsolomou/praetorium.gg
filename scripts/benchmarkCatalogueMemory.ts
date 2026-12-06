@@ -55,14 +55,16 @@ function digest(stage: string, value: unknown) {
 
 await report('baseline')
 const primary = runtime ? null : referenceCatalogue(directory, base, baseRules)
-const canonical = versions.canonicalCatalogue(primary)
+// What a server keeps; the full form is read only for its digest, as a server reads it only while building its corpus.
+const canonical = versions.servingCatalogue(primary)
+if (!canonical) throw new Error('The reference is unavailable')
 const search = versions.searchIndex()
 const combat = versions.combatUnits()
 const factions = versions.factions()
 versions.prepare()
 await report('ready')
 if (verify) {
-  digest('canonical', canonical)
+  digest('canonical', versions.canonicalCatalogue(primary))
   digest('search', search)
   digest('combat', combat)
   digest('factions', factions)

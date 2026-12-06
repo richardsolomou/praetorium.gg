@@ -104,7 +104,7 @@ type CachedCorpus = {
   summaries: ReferenceSources['summaries']
   corpus: ReferenceCorpus
 }
-const corpora = new WeakMap<CanonicalCatalogue, CachedCorpus>()
+const corpora = new WeakMap<ServingCatalogue, CachedCorpus>()
 
 const isCurrent = (cached: CachedCorpus, sources: ReferenceSources, loaded: LoadedCatalogue | null, rules: LoadedRules | null) =>
   cached.catalogue === loaded &&
@@ -134,11 +134,13 @@ function completeCatalogue(sources: ReferenceSources, canonical: ServingCatalogu
 export function versionRecords(corpus: Pick<ReferenceCorpus, 'catalogue' | 'versionReference'>, catalogueId: string) {
   const editionId = catalogueEditionId(catalogueId)
   const isVersion = (id: string) => editionId !== null && catalogueEditionId(id) === editionId
-  const held = corpus.catalogue.datasheets.some((sheet) => !isFull(sheet) && isVersion(sheet.catalogueId))
+  const held = [...corpus.catalogue.datasheets, ...corpus.catalogue.detachments].some(
+    (record) => !isFull(record) && isVersion(record.catalogueId),
+  )
   return withVersionRecords(corpus.catalogue, held && editionId ? (corpus.versionReference?.(editionId) ?? null) : null, isVersion)
 }
 
-const building = new WeakMap<CanonicalCatalogue, Promise<ReferenceCorpus | null>>()
+const building = new WeakMap<ServingCatalogue, Promise<ReferenceCorpus | null>>()
 
 /** Builds a corpus between other requests, sharing one build among concurrent reads of it. */
 export async function referenceCorpusCooperatively(sources: ReferenceSources): Promise<ReferenceCorpus | null> {
