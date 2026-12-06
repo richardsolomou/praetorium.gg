@@ -143,17 +143,19 @@ export function pricesRevisionOf(directory: string, entry: CatalogueComposition[
   // Pricing reads a datasheet or Enhancement option at a VS Data price only by its frozen name, so each defined entry's
   // name, as `frozenNameIn` reads it for this version, is hashed too. A version that defines none reads no name, and
   // hashes nothing for them, so its revision, and the stored summaries under it, stay as they were.
-  const names = (file: string) => {
-    const read = json(path.join(configuration, 'legacy-ids', file)) as { names?: Record<string, string[]> } | null
-    return new Map(Object.entries(read?.names ?? {}))
-  }
   const entries = Array.isArray(listed) ? [...new Set(listed.map(String))].sort() : []
-  const nameOf = frozenNameOf(
-    { datasheetNames: names('datasheet-names.json'), entryNames: names('entry-names.json') },
-    new Set(entries),
-    entry.edition.id,
-  )
-  if (entries.length) add('legacy-ids/*-names.json', JSON.stringify(entries.map((id) => [id, nameOf(id) ?? null])))
+  if (entries.length) {
+    const names = (file: string) => {
+      const read = json(path.join(configuration, 'legacy-ids', file)) as { names?: Record<string, string[]> } | null
+      return new Map(Object.entries(read?.names ?? {}))
+    }
+    const nameOf = frozenNameOf(
+      { datasheetNames: names('datasheet-names.json'), entryNames: names('entry-names.json') },
+      new Set(entries),
+      entry.edition.id,
+    )
+    add('legacy-ids/*-names.json', JSON.stringify(entries.map((id) => [id, nameOf(id) ?? null])))
+  }
   if (entry.base) add('legacy-ids/options.json', JSON.stringify(json(path.join(configuration, 'legacy-ids', 'options.json'))))
   return digest.digest('hex')
 }

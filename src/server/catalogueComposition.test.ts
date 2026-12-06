@@ -254,21 +254,38 @@ function pricedSnapshot() {
     write(path.join(configuration, 'legacy-ids', 'units.json'), { format: 'praetorium.legacy-ids.v1', ids })
   const names = (byId: Record<string, string[]>) =>
     write(path.join(configuration, 'legacy-ids', 'datasheet-names.json'), { format: 'praetorium.legacy-names.v1', names: byId })
+  const entryNames = (byId: Record<string, string[]>) =>
+    write(path.join(configuration, 'legacy-ids', 'entry-names.json'), {
+      format: 'praetorium.legacy-entry-names.v1',
+      names: byId,
+      models: [],
+    })
   /** The guard is scoped for this version; the warden falls back to its bare key. */
   const mapped = { 'custodes-codex~guard': 'custodian-guard', guard: 'custodian-guard', warden: 'custodian-wardens' }
   release('custodes-codex', 100)
   release('mfm-1-6', 200)
   units(mapped)
   names({ guard: ['Custodian Guard'], warden: ['Custodian Wardens'] })
+  /** The Auric Mantle is an Enhancement option, named in the entry map. */
+  entryNames({ mantle: ['Auric Mantle'] })
   write(path.join(configuration, 'defined-entries.json'), {
     format: 'praetorium.defined-entries.v1',
-    versions: { 'custodes-codex': ['guard'] },
+    versions: { 'custodes-codex': ['guard', 'mantle'] },
   })
   write(path.join(directory, 'editions', 'custodes-codex', 'definitions', 'Custodes.json'), { points: 100 })
   write(path.join(directory, 'editions', 'custodes-codex', 'icons', 'custodes.svg'), 'icon')
   write(path.join(directory, 'translations', 'de.json'), { guard: 'Wache' })
   const entry = composition().editions[0]!
-  return { revision: () => pricesRevisionOf(directory, entry, configuration), directory, mapped, names, release, units, write }
+  return {
+    revision: () => pricesRevisionOf(directory, entry, configuration),
+    directory,
+    entryNames,
+    mapped,
+    names,
+    release,
+    units,
+    write,
+  }
 }
 
 it("moves a rules version's prices revision with a correction to its own release", () => {
@@ -299,12 +316,16 @@ it("keeps a rules version's prices revision through a correction to a bare key i
   expect(revision()).toBe(before)
 })
 
-it("moves a rules version's prices revision with a new frozen name for an entry it defines", () => {
-  const { revision, names } = pricedSnapshot()
-  const before = revision()
-  names({ guard: ['Custodian Guard', 'Custodian Guard Squad'], warden: ['Custodian Wardens'] })
-  expect(revision()).not.toBe(before)
-})
+it.each(['datasheet', 'Enhancement option'])(
+  "moves a rules version's prices revision with a new frozen name for a %s it defines",
+  (kind) => {
+    const { revision, entryNames, names } = pricedSnapshot()
+    const before = revision()
+    if (kind === 'datasheet') names({ guard: ['Custodian Guard', 'Custodian Guard Squad'], warden: ['Custodian Wardens'] })
+    else entryNames({ mantle: ['Auric Mantle', 'Mantle of Auric'] })
+    expect(revision()).not.toBe(before)
+  },
+)
 
 it("keeps a rules version's prices revision through an icons, translations or other version's change", () => {
   const { revision, directory, mapped, names, release, units, write } = pricedSnapshot()
