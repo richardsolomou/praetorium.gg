@@ -2,6 +2,7 @@ import { posthog } from 'posthog-js'
 import { useCallback, useRef, useState } from 'react'
 import { downloadFile } from './downloadFile'
 import { nativeBridgeVersion } from './nativeBridge'
+import { useClientValue } from './useClientValue'
 
 /** Clipboard writes whose outcome is shown, where only the latest attempt may set `copied` or `problem`. */
 export function useCopyText() {
@@ -30,10 +31,14 @@ export function useCopyText() {
   return { copy, copied, problem, reset }
 }
 
+const inNativeApp = () => nativeBridgeVersion() !== undefined
+
 /** Text a player takes away: copied in the app, where a download goes nowhere, and saved as a file elsewhere. */
 export function useExportText() {
   const { copy, copied, problem } = useCopyText()
-  const native = nativeBridgeVersion() !== undefined
+  // The shell sets the bridge before hydration, so reading it during render would make the app's
+  // first render ("Copy") differ from the server's ("Export") and break hydration.
+  const native = useClientValue(inNativeApp, false)
   const exportText = async (text: string, { name, type, operation }: { name: string; type: string; operation: string }) => {
     if (native) await copy(text, { failure: 'Copy failed. Try again.', operation })
     else downloadFile(name, text, type)
