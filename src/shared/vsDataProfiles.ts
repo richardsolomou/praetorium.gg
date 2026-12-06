@@ -127,7 +127,6 @@ const PROFILE_SPELLINGS: Readonly<Record<string, string>> = {
   'icarus-autocannons': 'twin-icarus-autocannon',
   'novitiate-autopistol': 'autopistol',
   'novitiate-melee-weapon': 'novitiate-melee-weapons',
-  'pyraflux-magma-cutter': 'pyraflux-magma-cutters',
 }
 
 /** Spellings of each VS Data wargear name in `tables`, by `same`, for a datasheet that prints the weapon BSData's way. */
