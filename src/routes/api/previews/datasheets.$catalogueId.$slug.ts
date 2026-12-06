@@ -1,7 +1,7 @@
 import { createFileRoute } from '@tanstack/react-router'
 import { datasheetPreview } from '../../../client/linkPreview'
 import { app } from '../../../server/app'
-import { previewFaction } from '../../../server/previewFaction'
+import { previewFactions } from '../../../server/previewFaction'
 import { previewResponse } from '../../../server/previewImage'
 import { datasheetSlugSchema } from '../../../contracts/schemas'
 import { datasheetPageBySlug } from '../../../core/datasheetSlug'
@@ -27,7 +27,7 @@ export const Route = createFileRoute('/api/previews/datasheets/$catalogueId/$slu
               params.slug,
             )
           return sheet
-            ? { card: datasheetPreview(sheet, faction.displayName, await previewFaction(faction)).card, maxAge: REFERENCE_SECONDS }
+            ? { card: datasheetPreview(sheet, faction.displayName, (await previewFactions())(faction)).card, maxAge: REFERENCE_SECONDS }
             : null
         }),
     },

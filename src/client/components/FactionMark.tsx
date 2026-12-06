@@ -1,18 +1,10 @@
 import type { CSSProperties } from 'react'
 import type { CatalogueEdition } from '../../core/catalogueEdition'
-import { factionColour } from '../../core/factionColours'
+import { factionColour, relativeLuminance } from '../../core/factionColours'
 import { RulesVersionBadge } from './RulesVersionBadge'
 
-const channel = (hex: string) => {
-  const value = Number.parseInt(hex, 16) / 255
-  return value <= 0.03928 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4
-}
-
 /** Below about 2:1 against the void background a mark disappears, so it keeps its own colour and gains a light edge in its own hue instead. */
-const isFaint = (colour: string) => {
-  if (!/^#[0-9a-f]{6}$/i.test(colour)) return false
-  return 0.2126 * channel(colour.slice(1, 3)) + 0.7152 * channel(colour.slice(3, 5)) + 0.0722 * channel(colour.slice(5, 7)) < 0.07
-}
+const isFaint = (colour: string) => (relativeLuminance(colour) ?? 1) < 0.07
 
 // A mask clips a filter on the same element, so a wrapper draws the edge: four unblurred shadows, one per side, for a crisp ring.
 const edge = (colour: string) => {

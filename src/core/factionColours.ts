@@ -45,3 +45,14 @@ const FACTION_COLOURS: Record<string, string> = {
 export function factionColour(id: string, name?: string) {
   return FACTION_COLOURS[editionFamilyId(id)] ?? (name ? FACTION_COLOURS[routeSlug(name)] : undefined) ?? '#8b918a'
 }
+
+const channel = (hex: string) => {
+  const value = Number.parseInt(hex, 16) / 255
+  return value <= 0.03928 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4
+}
+
+/** A `#rrggbb` colour's relative luminance, from 0 for black to 1 for white, or null for any other form of colour. */
+export function relativeLuminance(colour: string) {
+  if (!/^#[0-9a-f]{6}$/i.test(colour)) return null
+  return 0.2126 * channel(colour.slice(1, 3)) + 0.7152 * channel(colour.slice(3, 5)) + 0.0722 * channel(colour.slice(5, 7))
+}

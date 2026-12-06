@@ -9,6 +9,7 @@ import heading700 from '@fontsource/barlow/files/barlow-latin-700-normal.woff?in
 import heading700Extended from '@fontsource/barlow/files/barlow-latin-ext-700-normal.woff?inline'
 import logo from '../../public/logo.svg?raw'
 import { PREVIEW_SIZE, type PreviewCard, type PreviewFaction, SITE } from '../contracts/linkPreview'
+import { relativeLuminance } from '../core/factionColours'
 import { notFound } from './notFound'
 
 /** Renders at once, and renders waiting behind them, before a request is turned away. */
@@ -161,16 +162,6 @@ const glow = (colour: string, percent: number, at: string, reach: string) =>
 
 type BattleCard = Extract<PreviewCard, { kind: 'battle' }>
 
-const HEX = /^#[0-9a-f]{6}$/i
-
-const luminance = (hex: string) => {
-  const channel = (at: number) => {
-    const value = Number.parseInt(hex.slice(at, at + 2), 16) / 255
-    return value <= 0.03928 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4
-  }
-  return 0.2126 * channel(1) + 0.7152 * channel(3) + 0.0722 * channel(5)
-}
-
 const mix = (hex: string, towards: string, share: number) =>
   `#${[1, 3, 5]
     .map((at) => {
@@ -187,9 +178,9 @@ const mix = (hex: string, towards: string, share: number) =>
  * mark, so Raven Guard's near-black still draws a rule and an icon a reader can see.
  */
 function visible(colour: string) {
-  if (!HEX.test(colour)) return COLOR.bone
+  if (relativeLuminance(colour) === null) return COLOR.bone
   let lifted = colour
-  for (let share = 0.1; luminance(lifted) < 0.12 && share <= 1; share += 0.1) lifted = mix(colour, COLOR.bone, share)
+  for (let share = 0.1; (relativeLuminance(lifted) ?? 1) < 0.12 && share <= 1; share += 0.1) lifted = mix(colour, COLOR.bone, share)
   return lifted
 }
 
@@ -197,40 +188,28 @@ function visible(colour: string) {
 const cardFaction = (card: PreviewCard): PreviewFaction | null =>
   card.kind === 'roster' || card.kind === 'reference' || card.kind === 'page' ? card.mark : null
 
-/** An icon's own `<svg>` element, sized to fill its box, or null for an icon that is not an SVG data URL. */
-function iconElement(icon: string) {
-  const encoded = icon.match(/^data:image\/svg\+xml;base64,(.+)$/)?.[1]
-  if (!encoded) return null
-  const markup = Buffer.from(encoded, 'base64').toString('utf8')
-  const start = markup.search(/<svg[\s>]/)
-  const end = markup.lastIndexOf('</svg>')
-  if (start < 0 || end < start) return null
-  return markup
-    .slice(start, end + 6)
-    .replace(
-      /^<svg([^>]*)>/,
-      (_, attributes: string) => `<svg${attributes.replace(/\s(width|height)="[^"]*"/g, '')} width="100" height="100">`,
-    )
-}
-
 /**
- * A faction's icon filled with one colour. The icons arrive in whatever colours their source drew them, so the card
- * floods the icon's own shape with the colour, as the interface's mask does. The rasteriser draws no image nested
- * inside an image, so the icon's markup goes in whole rather than by reference.
+ * A faction's icon filled with one colour, as the interface's mask paints it, whatever colours its source drew it in.
+ * Only an icon the instance holds as markup draws: a remote address would have the renderer fetch it.
  */
-function tintedIcon(icon: string, colour: string) {
-  const element = iconElement(icon)
-  return element
-    ? svgUrl(`<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 100 100">
-  <filter id="tint"><feFlood flood-color="${visible(colour)}"/><feComposite in2="SourceAlpha" operator="in"/></filter>
-  <g filter="url(#tint)">${element}</g>
-</svg>`)
-    : null
-}
-
-function FactionIcon({ mark, size }: { mark: PreviewFaction | null | undefined; size: number }) {
-  const src = mark?.icon ? tintedIcon(mark.icon, mark.colour) : null
-  return src ? <img src={src} width={size} height={size} alt="" style={{ flexShrink: 0 }} /> : null
+function FactionIcon({ mark, size, style }: { mark: PreviewFaction | null | undefined; size: number; style?: CSSProperties }) {
+  if (!mark?.icon?.startsWith('data:image/svg+xml')) return null
+  return (
+    <div
+      style={{
+        display: 'flex',
+        flexShrink: 0,
+        width: size,
+        height: size,
+        backgroundColor: visible(mark.colour),
+        maskImage: `url(${mark.icon})`,
+        maskSize: 'contain',
+        maskPosition: 'center',
+        maskRepeat: 'no-repeat',
+        ...style,
+      }}
+    />
+  )
 }
 
 /** A side's colour: its first player's, as the battle page paints it, or the stock side colour while it is empty. */
@@ -264,7 +243,7 @@ function Frame({ card }: { card: PreviewCard }) {
   const tag = label(card)
   const colours = accents(card)
   const faction = cardFaction(card)
-  const watermark = (faction?.icon ? tintedIcon(faction.icon, faction.colour) : null) ?? RING
+  const watermark: CSSProperties = { position: 'absolute', right: -170, top: -5 }
   return (
     <div
       style={{
@@ -282,14 +261,10 @@ function Frame({ card }: { card: PreviewCard }) {
     >
       <img src={GRID} {...PREVIEW_SIZE} alt="" style={{ position: 'absolute', left: 0, top: 0 }} />
       {/* The site card already shows the logo whole, and a battle's middle is its score. */}
-      {card.kind === 'battle' || card.kind === 'site' ? null : (
-        <img
-          src={watermark}
-          width={640}
-          height={640}
-          alt=""
-          style={{ position: 'absolute', right: -170, top: -5, opacity: watermark === RING ? 0.045 : 0.09 }}
-        />
+      {card.kind === 'battle' || card.kind === 'site' ? null : faction?.icon?.startsWith('data:image/svg+xml') ? (
+        <FactionIcon mark={faction} size={640} style={{ ...watermark, opacity: 0.09 }} />
+      ) : (
+        <img src={RING} width={640} height={640} alt="" style={{ ...watermark, opacity: 0.045 }} />
       )}
       <div style={{ display: 'flex', position: 'absolute', left: 0, top: 0, width: PREVIEW_SIZE.width, height: 8 }}>
         <div style={{ display: 'flex', flexGrow: 1, backgroundColor: colours[0] }} />

@@ -1,7 +1,7 @@
 import { createFileRoute } from '@tanstack/react-router'
 import { battlePreview } from '../../../client/battlePreview'
 import { app } from '../../../server/app'
-import { previewFaction } from '../../../server/previewFaction'
+import { previewFactions } from '../../../server/previewFaction'
 import { previewResponse } from '../../../server/previewImage'
 import { tokenSchema } from '../../../contracts/schemas'
 
@@ -18,15 +18,9 @@ export const Route = createFileRoute('/api/previews/battles/$token')({
             throw error
           })
           if (screen?.kind !== 'spectator') return null
-          const index = (await instance.factionIndexFor())?.factions ?? []
-          const factions = new Map(index.map((faction) => [faction.id, faction.displayName]))
-          const marks = new Map(await Promise.all(index.map(async (faction) => [faction.id, await previewFaction(faction)] as const)))
+          const factions = new Map(((await instance.factionIndexFor())?.factions ?? []).map((faction) => [faction.id, faction.displayName]))
           return {
-            card: battlePreview(
-              screen.view,
-              (catalogueId) => factions.get(catalogueId) ?? null,
-              (catalogueId) => marks.get(catalogueId) ?? null,
-            ).card,
+            card: battlePreview(screen.view, (catalogueId) => factions.get(catalogueId) ?? null, await previewFactions()).card,
             maxAge: 0,
           }
         }),

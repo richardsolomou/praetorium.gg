@@ -14,12 +14,12 @@ import { sides } from './sides'
  * Read from the view the reader was given, so nothing `battleView` withholds from a
  * spectator can reach it, and only through the fields a spectator is shown: the
  * names, the score and where the battle has got to. `factionName` resolves a
- * catalogue army, and `factionMark` its colour and icon for the picture; a pasted list has neither.
+ * catalogue army, and `factionMark` draws the faction it names for the picture; a pasted list has neither.
  */
 export function battlePreview(
   view: BattleView,
   factionName: (catalogueId: string) => string | null,
-  factionMark: (catalogueId: string) => PreviewFaction | null = () => null,
+  factionMark: (faction: { slug: string; displayName: string }) => PreviewFaction | null = () => null,
 ): LinkPreview {
   const table = sides(view)
   const stage = battleStage(view.status).name
@@ -33,12 +33,18 @@ export function battlePreview(
   const colours = battleColours(view.players)?.players
   const cardSides = table.map((side) => ({
     score: view.status === 'setup' ? null : side.total,
-    armies: side.armies.map((army) => ({
-      player: clip(army.playerName),
-      faction: army.roster?.built ? (army.roster.frozenRules?.faction.displayName ?? factionName(army.roster.built.catalogueId)) : null,
-      colour: colours?.get(army.playerId)?.text ?? null,
-      mark: army.roster?.built ? factionMark(army.roster.built.catalogueId) : null,
-    })),
+    armies: side.armies.map((army) => {
+      const built = army.roster?.built
+      // A battle on a retired rules version names the faction it froze, which the current index may no longer list.
+      const frozen = army.roster?.frozenRules?.faction
+      const faction = built ? (frozen?.displayName ?? factionName(built.catalogueId)) : null
+      return {
+        player: clip(army.playerName),
+        faction,
+        colour: colours?.get(army.playerId)?.text ?? null,
+        mark: built && faction ? factionMark({ slug: frozen?.slug ?? built.catalogueId, displayName: faction }) : null,
+      }
+    }),
   }))
   const score = view.status === 'playing' ? cardSides.map((side) => side.score).join('–') : null
   return {

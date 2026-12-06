@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import type { PreviewCard } from '../contracts/linkPreview'
 import { previewResponse, previewSvg, renderPreview } from './previewImage'
 
@@ -44,7 +44,13 @@ describe('preview images', () => {
       spent: null,
       mark: { colour: '#3dff7a', icon: 'https://icons.example/necrons.svg' },
     }
-    expect(await previewSvg(list)).not.toContain('icons.example')
+    const fetched = vi.spyOn(globalThis, 'fetch')
+    try {
+      await previewSvg(list)
+      expect(fetched).not.toHaveBeenCalled()
+    } finally {
+      fetched.mockRestore()
+    }
   })
 
   it('serve a found card as a cacheable PNG', async () => {
