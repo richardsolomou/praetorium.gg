@@ -90,7 +90,9 @@ export function withPreferences<B extends ProductBase>(Base: B) {
     }
 
     async forgetMatchup(userId: string, pairing: string) {
-      await this.call('forget_matchup', [userId, pairing])
+      // Older sync receipts for a removal stored null.
+      const result = await this.read('forget_matchup', [userId, pairing], z.object({ removed: z.boolean() }).nullish())
+      return result?.removed ?? false
     }
 
     async abilityRemindersByUser(userId: string) {

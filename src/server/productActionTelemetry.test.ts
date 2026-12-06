@@ -172,13 +172,13 @@ const cases: Case[] = [
     kind: 'setSealedEventTeamDisposition',
     method: 'setSealedEventTeamDisposition',
     input: { token: sealedEvent.token, disposition: 'private-disposition' },
-    events: [],
+    events: [['sealed_event_team_disposition_set', {}]],
   },
   {
     kind: 'setSealedEventTeamWarlord',
     method: 'setSealedEventTeamWarlord',
     input: { token: sealedEvent.token, userId: 'private-person' },
-    events: [],
+    events: [['sealed_event_team_warlord_set', {}]],
   },
   {
     kind: 'revealSealedEvent',

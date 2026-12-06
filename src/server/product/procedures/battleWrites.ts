@@ -712,7 +712,9 @@ export async function rememberMatchupIn(ctx: Context, args: unknown[]) {
 
 export async function forgetMatchupIn(ctx: Context, args: unknown[]) {
   const [userId, pairing] = z.tuple([idInput, matchupPairingSchema]).parse(args)
-  if (await ctx.db.recentMatchups.key.delete(JSON.stringify([userId, pairing]))) await touchProduct(ctx, userId, 'simulator')
+  const removed = await ctx.db.recentMatchups.key.delete(JSON.stringify([userId, pairing]))
+  if (removed) await touchProduct(ctx, userId, 'simulator')
+  return { removed }
 }
 
 export async function addFavouriteDetachmentIn(ctx: Context, args: unknown[]) {

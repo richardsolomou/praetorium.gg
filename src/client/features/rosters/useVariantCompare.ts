@@ -1,6 +1,7 @@
 import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useMatch, useNavigate } from '@tanstack/react-router'
 import { useCallback, useEffect, useMemo, useState } from 'react'
+import { posthog } from 'posthog-js'
 import type { RosterPick } from '../../../core/roster'
 import { comparedPicks } from '../../../shared/comparedPicks'
 import { isOffline } from '../../offline/reads'
@@ -175,6 +176,7 @@ export function useVariantCompare({
     against,
     setAgainst,
     start: () => {
+      posthog.capture('roster_variant_comparison_started', { variant_count: variants.length - 1 })
       setPanelShown(null)
       setAgainst(defaultAgainst(variants, savedId))
     },

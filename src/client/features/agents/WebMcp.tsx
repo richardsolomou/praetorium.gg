@@ -52,6 +52,11 @@ export function WebMcp() {
                 })
                 const result = JSON.parse(serialized) as ToolResult
                 if (lifetime.signal.aborted) return failure('Your account changed. Check the result after signing in.')
+                posthog.capture('webmcp_tool_answered', {
+                  tool: tool.name,
+                  read_only: tool.readOnly,
+                  outcome: result.isError ? 'error' : 'success',
+                })
                 if (!tool.readOnly) {
                   await client.invalidateQueries({ predicate: (query) => query.queryKey[0] !== 'me' }).catch(() => {})
                   await writeAppSnapshot(captureAppSnapshot(client)).catch(() => {})
