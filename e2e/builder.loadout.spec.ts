@@ -412,6 +412,45 @@ test('a tank is armed but not crowned', async ({ page }) => {
   await expectNoHorizontalOverflow(loadout)
 })
 
+test('the Overlord takes a Resurrection Orb separately from its weapon', async ({ page }) => {
+  await page.setViewportSize({ width: 1600, height: 900 })
+  await openBuilder(page)
+  await waitForRosterSave(page, () => add(page, 'Overlord'))
+  const rosterUrl = page.url()
+
+  const overlord = page.locator('[data-unit="Overlord"]').getByRole('button', { name: /^Overlord/ })
+  const loadout = page.locator('aside[aria-label="Loadout"]')
+  const row = (name: string) => loadout.locator('li').and(loadout.getByLabel(name, { exact: true }))
+  const orb = row('Resurrection Orb')
+  const staff = row('Staff of light')
+  const scythe = row('Voidscythe')
+  const arrow = row('Overlord’s blade and Tachyon arrow')
+  const take = (name: string, savedOption?: string) =>
+    waitForRosterSave(page, () => loadout.getByRole('button', { name, exact: true }).click(), savedOption)
+
+  await overlord.click()
+  await expect(orb).toBeVisible()
+  await expect(orb).not.toHaveAttribute('role', 'button')
+  await expect(loadout.getByText('Resurrection Orb and Staff of light', { exact: true })).toHaveCount(0)
+  await take('Staff of light')
+  await expect(staff).toHaveAttribute('data-taken', 'true')
+  await take('Resurrection Orb', 'necrons.overlord.resurrection-orb-and-staff-of-light')
+  await take('Voidscythe', 'necrons.overlord.resurrection-orb-and-voidscythe')
+
+  await page.goto(rosterUrl)
+  await overlord.click()
+  await expect(scythe).toHaveAttribute('data-taken', 'true')
+  await expect(orb).toHaveAttribute('data-taken', 'true')
+  await take('Resurrection Orb')
+  await expect(scythe).toHaveAttribute('data-taken', 'true')
+  await expect(orb).not.toHaveAttribute('data-taken', 'true')
+  await take('Resurrection Orb', 'necrons.overlord.resurrection-orb-and-voidscythe')
+  await take('Overlord’s blade and Tachyon arrow')
+  await expect(arrow).toHaveAttribute('data-taken', 'true')
+  await expect(orb).not.toHaveAttribute('data-taken', 'true')
+  await expect(orb).not.toHaveAttribute('role', 'button')
+})
+
 test('the first character added is the warlord, which its unit editor can hand on', async ({ page }) => {
   await page.setViewportSize({ width: 1600, height: 900 })
   await openBuilder(page)

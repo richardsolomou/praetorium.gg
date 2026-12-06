@@ -47,6 +47,7 @@ export function ChoiceCard({
   controlsDisabled = false,
   optionNote,
   named,
+  rosterEditor = false,
 }: {
   model: LoadoutModel
   choices: LoadoutChoice[]
@@ -65,6 +66,7 @@ export function ChoiceCard({
   optionNote?: OptionNote
   /** Whether the card names its kind of model and how many there are, which only a unit of several kinds needs. */
   named: boolean
+  rosterEditor?: boolean
 }) {
   const bodies = modelCount(model, choices)
   const card = choiceCard(model, choices)
@@ -205,6 +207,49 @@ export function ChoiceCard({
   }
 
   const box = ({ key, line, standing, groups: inside, replacedBy }: ChoiceBox) => {
+    const [group] = inside
+    const overlord = rosterEditor && inside.length === 1 && group ? overlordWeapons(group.choice) : undefined
+    if (overlord && group) {
+      const { pairs, equipped, hasOrb } = overlord
+      const select = (id: string) => (editable ? give([[group.choice.key, id]]) : undefined)
+      const orb = equipped && select(hasOrb ? equipped.weapon.id : equipped.withOrb.id)
+      return [
+        <OneOf key={key} id={key} header={<Cap line={line} />}>
+          {standing.map((one) => standingRow(one, true))}
+          {pairs.map(({ weapon, withOrb }) => {
+            const taken = weapon.count + withOrb.count
+            const answer = hasOrb ? withOrb : weapon
+            return (
+              <WargearRow
+                key={weapon.id}
+                name={weapon.name}
+                pieces={weapon.pieces}
+                count={taken}
+                points={weapon.points || undefined}
+                each={false}
+                onSelect={taken ? undefined : select(answer.id)}
+                control={<TakenMark optional={false} taken={taken > 0} count={taken} />}
+                {...described}
+              />
+            )
+          })}
+        </OneOf>,
+        <OneOf key={`${key}/orb`} id={`${key}/orb`} header={<Cap line={bare('Optional')} />}>
+          <WargearRow
+            name="Resurrection Orb"
+            count={hasOrb ? 1 : 0}
+            points={equipped ? equipped.withOrb.points - equipped.weapon.points : undefined}
+            each={false}
+            optional
+            muted={!equipped}
+            annotation={<span className="font-rules text-2xs text-faint">Available with Staff of light or Voidscythe</span>}
+            onSelect={orb}
+            control={<TakenMark optional taken={hasOrb} count={1} />}
+            {...described}
+          />
+        </OneOf>,
+      ]
+    }
     const lone = key === 'optional'
     const whole = inside.some(({ rows }) => rows.some((counted) => counted.mode === 'whole'))
     // A rule several rows carry, as a Lieutenant's Storm Shield, is said once under them rather than under each.
@@ -436,6 +481,20 @@ export function ChoiceCard({
 }
 
 const counts = ({ mode }: CountedRow) => mode === 'step' || mode === 'toggle'
+
+/** VS Data stores the Overlord's Orb with each compatible weapon. Keep those IDs when editing either piece. */
+function overlordWeapons(choice: LoadoutChoice) {
+  const unit = 'necrons.overlord.'
+  if (choice.key !== `${unit}overlord-tachyon-arrow-and-overlords-blade` || choice.options.length !== 4) return undefined
+  const pairs = ['staff-of-light', 'voidscythe'].flatMap((slug) => {
+    const weapon = choice.options.find(({ id }) => id === `${unit}${slug}`)
+    const withOrb = choice.options.find(({ id }) => id === `${unit}resurrection-orb-and-${slug}`)
+    return weapon && withOrb ? [{ weapon, withOrb }] : []
+  })
+  if (pairs.length !== 2) return undefined
+  const equipped = pairs.find(({ weapon, withOrb }) => weapon.count > 0 || withOrb.count > 0)
+  return { pairs, equipped, hasOrb: Boolean(equipped?.withOrb.count) }
+}
 
 /** One choice: the line saying what it allows, then its rows. */
 function OneOf({ id, header, children }: { id: string; header: ReactNode; children: ReactNode }) {
