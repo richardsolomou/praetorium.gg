@@ -18,6 +18,7 @@ import {
   openRosterSetup,
   recordSaves,
   chooseLibraryAction,
+  moveLibraryRoster,
   openLibraryShare,
   PHONE,
   startVisitorRoster,
@@ -184,8 +185,7 @@ test('a filed roster stays under All with its folder named, and its folder keeps
   await page.goto('/rosters')
   const strip = page.getByRole('navigation', { name: 'Folders' })
   await expect(strip.getByRole('button', { name: 'New folder' })).toBeVisible()
-  await chooseLibraryAction(page, 'Dynasty 2k', 'Move to folder…')
-  await page.getByRole('dialog').getByRole('button', { name: 'New folder…' }).click()
+  await moveLibraryRoster(page, 'Dynasty 2k', 'New folder…')
   await page.getByLabel('Folder name').fill('GT')
   await page.getByRole('button', { name: 'Create and move' }).click()
   const folder = strip.getByRole('link', { name: 'Folder GT, 1 roster', exact: true })
@@ -222,6 +222,26 @@ test('a filed roster stays under All with its folder named, and its folder keeps
   await page.locator('[data-roster="Another list"]').getByRole('link').first().dragTo(folder)
   await expect(strip.getByRole('link', { name: 'Folder GT, 2 rosters', exact: true })).toBeVisible()
   await expect(page.locator('[data-roster="Another list"]').getByText('GT', { exact: true })).toBeVisible()
+
+  // On the narrowest phone, a selection moves through Actions, and a long folder name keeps the menu on the screen.
+  const longName = 'December Championship Preparation Rnd A'
+  await strip.getByRole('button', { name: 'New folder' }).first().click()
+  await page.getByLabel('Folder name').fill(longName)
+  await page.getByRole('button', { name: 'Create folder' }).click()
+  await page.setViewportSize({ width: 320, height: 720 })
+  await page.getByRole('button', { name: 'Select', exact: true }).click()
+  await page.getByRole('checkbox', { name: 'Select Another list' }).check()
+  const toolbar = page.getByRole('toolbar', { name: 'Selected rosters' })
+  await toolbar.getByRole('button', { name: 'Actions' }).click()
+  await page.getByRole('menuitem', { name: 'Move to folder', exact: true }).click()
+  const destination = page.getByRole('menuitem', { name: longName, exact: true })
+  await expect(destination).toBeVisible()
+  const submenu = await page.getByRole('menu', { name: 'Move to folder' }).boundingBox()
+  expect(submenu!.x).toBeGreaterThanOrEqual(0)
+  expect(submenu!.x + submenu!.width).toBeLessThanOrEqual(320)
+  await destination.click()
+  await expect(toolbar).toHaveCount(0)
+  await expect(strip.getByRole('link', { name: `Folder ${longName}, 1 roster`, exact: true })).toBeVisible()
 })
 
 test('folders nest, move through their menu, and stay once every roster is deleted', async ({ browser, page }) => {
@@ -238,8 +258,7 @@ test('folders nest, move through their menu, and stay once every roster is delet
 
   await page.goto('/rosters')
   const strip = page.getByRole('navigation', { name: 'Folders' })
-  await chooseLibraryAction(page, 'Dynasty 2k', 'Move to folder…')
-  await page.getByRole('dialog').getByRole('button', { name: 'New folder…' }).click()
+  await moveLibraryRoster(page, 'Dynasty 2k', 'New folder…')
   await page.getByLabel('Folder name').fill('GT')
   await page.getByRole('button', { name: 'Create and move' }).click()
   const folder = strip.getByRole('link', { name: 'Folder GT, 1 roster', exact: true })
@@ -261,8 +280,7 @@ test('folders nest, move through their menu, and stay once every roster is delet
   await page.getByRole('menuitem', { name: 'New folder inside…' }).click()
   await page.getByLabel('Folder name').fill('Round 1')
   await page.getByRole('button', { name: 'Create folder' }).click()
-  await chooseLibraryAction(page, 'Dynasty 2k', 'Move to folder…')
-  await page.getByRole('dialog').getByRole('button', { name: 'Round 1' }).click()
+  await moveLibraryRoster(page, 'Dynasty 2k', 'Round 1')
   const roundOne = strip.getByRole('list', { name: 'Inside GT' }).getByRole('link', { name: 'Folder Round 1, 1 roster', exact: true })
   await expect(roundOne).toBeVisible()
   await expect(folder).toBeVisible()

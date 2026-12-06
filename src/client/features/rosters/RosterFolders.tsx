@@ -2,10 +2,17 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Link } from '@tanstack/react-router'
 import { EllipsisVertical, Folder, FolderInput, FolderPlus, Inbox, Pencil, Trash2 } from 'lucide-react'
 import { useEffect, useEffectEvent, useId, useState, type DragEvent } from 'react'
-import { DropdownMenu, DropdownMenuContent, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuSeparator,
+  DropdownMenuSub,
+  DropdownMenuSubContent,
+  DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu'
 import { cn } from '@/lib/utils'
 import { ContextMenu, ContextMenuContent, ContextMenuTrigger } from '@/components/ui/context-menu'
-import { ContextMenuItem, DropdownMenuItem } from '../../components/Menu'
+import { ContextMenuItem, DropdownMenuItem, DropdownMenuSubTrigger } from '../../components/Menu'
 import { Button } from '@/components/ui/button'
 import { buttonClass } from '../../components/buttonClass'
 import { Input } from '@/components/ui/input'
@@ -170,61 +177,68 @@ function FolderPicker({
   )
 }
 
-/** Files one list, or every selected one, in a folder, in a new folder, or in none. */
-export function MoveToFolderDialog({
-  rosterIds,
-  folders,
-  onMoved,
-  onClose,
-}: {
-  /** The bases being moved; their variants go with them. */
-  rosterIds: readonly string[] | null
-  folders: RosterFolderActions
-  onMoved?: () => void
-  onClose: () => void
-}) {
-  const [naming, setNaming] = useState(false)
-  const ids = rosterIds ?? []
-  const current = new Set(ids.map((id) => folders.folderOf(id)))
+/** Lists a menu can move: every selected one, or a row's list. They are bases; their variants go with them. */
+export type FolderMove = {
+  rosterIds: readonly string[]
+  onMove: (folderId: string | null) => void
+  /** Names a new folder to move them into. */
+  onNew: () => void
+}
+
+/**
+ * A folder's whole name wraps within it, and it never grows past the room beside its trigger, which on a narrow phone is
+ * less than its own cap; the menu's own height limit scrolls a long list.
+ */
+export const FOLDER_MENU = 'w-max max-w-[min(20rem,var(--available-width))]'
+
+/**
+ * What a menu offers to move lists to: no folder, then every folder as a tree, then a new folder. The place the lists
+ * already are is turned off, as is New folder once the player has as many as they may keep. A row's menu holds what it opened on, so the folders are read live here: one deleted on
+ * another device while the menu is open drops out rather than taking the lists with it.
+ */
+export function FolderMoveItems({ move }: { move: FolderMove }) {
+  // The library's own read keeps these current; a menu never fetches them, as for a visitor, who has none.
+  const { data: folders = NO_ROSTER_FOLDERS } = useQuery({ ...rosterFoldersQuery(), enabled: false })
+  const current = new Set(move.rosterIds.map((id) => folders.filed[id] ?? null))
   const only = current.size === 1 ? [...current][0] : undefined
-  const move = (folderId: string | null) => {
-    folders.file(ids, folderId)
-    onMoved?.()
-    onClose()
-  }
   return (
     <>
-      <Dialog open={Boolean(rosterIds) && !naming} onOpenChange={(next) => !next && onClose()}>
-        <DialogContent fit>
-          <DialogHeader>
-            <DialogTitle>Move to folder</DialogTitle>
-            <DialogDescription>
-              {ids.length === 1 ? 'Its variants move with it.' : `${countLabel(ids.length, 'roster')}, each with its variants.`}
-            </DialogDescription>
-          </DialogHeader>
-          <DialogBody className="grid gap-1">
-            <FolderPicker folders={folders.folders.folders} topLabel="Not in a folder" disabled={(id) => only === id} onPick={move} />
-            <Button variant="ghost" className="justify-start text-parchment" disabled={folders.full} onClick={() => setNaming(true)}>
-              <FolderPlus /> New folder…
-            </Button>
-          </DialogBody>
-        </DialogContent>
-      </Dialog>
-      <FolderNameDialog
-        key={String(naming)}
-        open={naming}
-        title="New folder"
-        action="Create and move"
-        onSave={(name) => {
-          folders.create(name, null, ids)
-          onMoved?.()
-        }}
-        onClose={() => {
-          setNaming(false)
-          onClose()
-        }}
-      />
+      <DropdownMenuItem disabled={only === null} onClick={() => move.onMove(null)}>
+        <Inbox /> Not in a folder
+      </DropdownMenuItem>
+      {folderTree(folders.folders).map(({ folder, depth }) => (
+        <DropdownMenuItem
+          key={folder.id}
+          disabled={only === folder.id}
+          style={depth ? { paddingLeft: `${0.5 + depth * 1.25}rem` } : undefined}
+          onClick={() => move.onMove(folder.id)}
+        >
+          {/* Nested siblings often differ only at the end of their names, so a name wraps rather than truncating. */}
+          <Folder /> <span className="min-w-0 [overflow-wrap:anywhere]">{folder.name}</span>
+        </DropdownMenuItem>
+      ))}
+      <DropdownMenuSeparator />
+      <DropdownMenuItem className="text-parchment" disabled={folders.folders.length >= ROSTER_FOLDERS_MAX} onClick={move.onNew}>
+        <FolderPlus /> New folder…
+      </DropdownMenuItem>
     </>
+  )
+}
+
+/**
+ * The Move to folder submenu, in a list's menus and the phone selection menu. A right-click menu takes it too: Base UI
+ * builds both kinds of menu from the same submenu parts.
+ */
+export function MoveToFolderSubmenu({ move }: { move: FolderMove }) {
+  return (
+    <DropdownMenuSub>
+      <DropdownMenuSubTrigger>
+        <FolderInput /> Move to folder
+      </DropdownMenuSubTrigger>
+      <DropdownMenuSubContent className={FOLDER_MENU}>
+        <FolderMoveItems move={move} />
+      </DropdownMenuSubContent>
+    </DropdownMenuSub>
   )
 }
 
