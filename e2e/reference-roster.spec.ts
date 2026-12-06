@@ -48,10 +48,8 @@ test('a conditional core ability explains its grant first in the reference and r
   await page.goto('/factions/death-guard/rules/mfm-1-6/datasheets/daemon-prince-of-nurgle')
 
   const tooltip = page.getByRole('tooltip')
-  const summaries = tooltip.locator('[data-rule-summary]')
   const checkGrant = async () => {
-    await expect(summaries.nth(0)).toContainText(/\b3\b.*Death Guard Infantry/i)
-    await expect(summaries.nth(1)).toContainText(/Attached unit/i)
+    await expect(tooltip).toContainText(/\b3\b.*Death Guard Infantry.*Attached unit/is)
     await expect(tooltip).toBeInViewport({ ratio: 0.99 })
   }
   await retryUntilVisible(tooltip, () => page.getByRole('button', { name: 'Lone Operative*', exact: true }).tap())

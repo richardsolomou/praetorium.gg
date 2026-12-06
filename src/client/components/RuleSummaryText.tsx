@@ -21,15 +21,21 @@ export function RuleSummaryText({
   summary,
   className,
   abilities = true,
+  links = true,
 }: {
   summary: RuleSummary
   className?: string
   /** Whether the abilities it names open their own summaries, which one shown in a tooltip does not. */
   abilities?: boolean
+  links?: boolean
 }) {
   return (
     <div data-rule-summary className={cn('mt-2 space-y-1.5 font-rules text-sm text-dim', className)}>
-      {summary.parts ? <Parts parts={summary.parts} abilities={abilities} /> : <Blocks blocks={summary.blocks} abilities={abilities} />}
+      {summary.parts ? (
+        <Parts parts={summary.parts} abilities={abilities} links={links} />
+      ) : (
+        <Blocks blocks={summary.blocks} abilities={abilities} links={links} />
+      )}
       {summary.questions.map((question) => (
         <p key={question} className="font-sans text-xs text-faint italic">
           The official text leaves this open: {question}
@@ -43,7 +49,7 @@ export function RuleSummaryText({
  * A Stratagem's parts, each beside its label, as its card lays them out. From where Stratagems stand side by side, the
  * label column keeps the widest label's width, so their parts line up whether or not each has Restrictions.
  */
-function Parts({ parts, abilities }: { parts: RuleSummaryParts; abilities: boolean }) {
+function Parts({ parts, abilities, links }: { parts: RuleSummaryParts; abilities: boolean; links: boolean }) {
   return (
     <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-[0.75em] gap-y-[0.4em]">
       {Object.entries(STRATAGEM_PARTS).map(([part, label]) => {
@@ -52,7 +58,7 @@ function Parts({ parts, abilities }: { parts: RuleSummaryParts; abilities: boole
           <div key={part} className="col-span-2 grid grid-cols-subgrid items-baseline">
             <dt className="font-sans text-xs text-dim md:min-w-[5.75em]">{label}</dt>
             <dd className="space-y-1.5">
-              <Blocks blocks={blocks} abilities={abilities} />
+              <Blocks blocks={blocks} abilities={abilities} links={links} />
             </dd>
           </div>
         ) : null
@@ -62,17 +68,25 @@ function Parts({ parts, abilities }: { parts: RuleSummaryParts; abilities: boole
 }
 
 /** A summary's paragraphs and lists, or wording Praetorium writes in the same shape, each block keyed by its text. */
-export function Blocks({ blocks, abilities = true }: { blocks: readonly RuleSummaryBlock[]; abilities?: boolean }) {
+export function Blocks({
+  blocks,
+  abilities = true,
+  links = true,
+}: {
+  blocks: readonly RuleSummaryBlock[]
+  abilities?: boolean
+  links?: boolean
+}) {
   return blocks.map((block) =>
     'paragraph' in block ? (
       <p key={textOf(block.paragraph)}>
-        <Runs runs={block.paragraph} abilities={abilities} />
+        <Runs runs={block.paragraph} abilities={abilities} links={links} />
       </p>
     ) : (
       <List key={block.items.map(textOf).join('\n')} ordered={block.list === 'ordered'}>
         {block.items.map((item) => (
           <li key={textOf(item)}>
-            <Runs runs={item} abilities={abilities} />
+            <Runs runs={item} abilities={abilities} links={links} />
           </li>
         ))}
       </List>
@@ -102,12 +116,20 @@ function List({ ordered, children }: { ordered: boolean; children: ReactNode }) 
 export const textOf = (runs: readonly RuleSummaryInline[]) => runs.map((run) => run.text).join('')
 
 /** A line's runs, each keyed by where it starts in the line. */
-export function Runs({ runs, abilities = true }: { runs: readonly RuleSummaryInline[]; abilities?: boolean }) {
+export function Runs({
+  runs,
+  abilities = true,
+  links = true,
+}: {
+  runs: readonly RuleSummaryInline[]
+  abilities?: boolean
+  links?: boolean
+}) {
   let start = 0
   return runs.map((run) => {
     const key = start
     start += run.text.length
-    return <Run key={key} run={abilities ? run : { ...run, ability: undefined }} />
+    return <Run key={key} run={{ ...run, ability: abilities ? run.ability : undefined, link: links ? run.link : undefined }} />
   })
 }
 

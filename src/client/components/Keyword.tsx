@@ -81,7 +81,7 @@ export function KeywordExplanation({
   return (
     <>
       {grant ? (
-        <RuleSummaryText summary={grant} className="mt-0 text-xs" abilities={false} />
+        <RuleSummaryText summary={grant} className="mt-0 text-xs" abilities={false} links={false} />
       ) : condition ? (
         <p className="text-xs">* Only {condition}.</p>
       ) : null}
