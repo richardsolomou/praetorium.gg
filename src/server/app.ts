@@ -376,7 +376,11 @@ function catalogueLoaders(directory: string) {
     construction,
     servingEditions,
     canonical,
-    fullCanonical: () => editions.canonicalCatalogue(primary()),
+    // Built from the reference it keeps, so the corpus's documents share its records rather than a second copy.
+    fullCanonical: () => {
+      const kept = canonical()
+      return kept && editions.withFullRecords(kept)
+    },
     vsDataSummaries,
     textLocations: memoize(() => textLocationsIn(directory)),
     rules,

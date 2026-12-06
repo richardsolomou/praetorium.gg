@@ -447,18 +447,21 @@ export function catalogueEditionLoaders(
       issues: primary.issues.filter((issue) => !baseEditions.has(issue.catalogueId)),
     }
   }
+  /**
+   * `reference` with every rules version's records in full again, in its order, sharing each record it holds in full. It
+   * holds the base catalogue's own records in full, under catalogue IDs that name no rules version.
+   */
+  const withFullRecords = (reference: ServingCatalogue): CanonicalCatalogue => {
+    const own = (catalogueId: string) => !catalogueEditionId(catalogueId)
+    return withEditionRecords({
+      ...reference,
+      datasheets: reference.datasheets.filter(isFull).filter((sheet) => own(sheet.catalogueId)),
+      detachments: reference.detachments.filter(isFull).filter((detachment) => own(detachment.catalogueId)),
+      issues: reference.issues.filter((issue) => own(issue.catalogueId)),
+    })
+  }
   function fullCatalogue(primary: CanonicalCatalogue | null): CanonicalCatalogue | null {
-    if (runtime) {
-      // The runtime keeps the base catalogue's own records in full, under catalogue IDs that name no rules version.
-      const reference = startup().canonical
-      const own = (catalogueId: string) => !catalogueEditionId(catalogueId)
-      return withEditionRecords({
-        ...reference,
-        datasheets: reference.datasheets.filter(isFull).filter((sheet) => own(sheet.catalogueId)),
-        detachments: reference.detachments.filter(isFull).filter((detachment) => own(detachment.catalogueId)),
-        issues: reference.issues.filter((issue) => own(issue.catalogueId)),
-      })
-    }
+    if (runtime) return withFullRecords(startup().canonical)
     if (!primary || !composition?.editions.length) return primary
     return withEditionRecords(baseRecords(primary))
   }
@@ -607,6 +610,7 @@ export function catalogueEditionLoaders(
       const full = fullCatalogue(primary)
       return full && withLookups(full, onDemandCatalogueIds())
     },
+    withFullRecords,
     peekCanonical,
     factions: allFactions,
     searchIndex: () => {
