@@ -127,10 +127,9 @@ export function MissionSelectionDialog({
   const manual = named ? { key: `manual-${named.toLocaleLowerCase()}`, name: named } : null
   const pickedObjective = objectives.find((candidate) => candidate.key === objective) ?? (!objectives.length ? manual : null)
   const choosingGuards = choice.kind === 'guards'
-  const showGuardOwner = view.players.length > 2
   const unitOptions = choice.units.map((unit) => {
     const army = view.players.find((player) => player.id === unit.playerId)?.name ?? 'Army'
-    const prefix = choosingGuards && !showGuardOwner ? '' : `${army} · `
+    const prefix = choosingGuards && !view.settings.teamBattle ? '' : `${army} · `
     return {
       value: missionUnitChoiceKey(unit),
       label: `${prefix}${attachedUnitName(unit.name, unit.joined)}`,

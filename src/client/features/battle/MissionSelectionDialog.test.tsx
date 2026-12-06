@@ -29,7 +29,10 @@ it.each([
   { allies: true, label: 'Alice · Intercessor Squad with Primaris Lieutenant' },
 ])('shows the chosen guard by its unit label with allies=$allies', async ({ allies, label }) => {
   const view = battleView({ token: 'test' }, NAMES, reduceBattle([ALICE, BOB], log(...started())), ALICE)
-  if (allies) view.players.push({ ...view.players[0]!, id: CAROL, name: 'Carol', isViewer: false })
+  if (allies) {
+    view.settings.teamBattle = true
+    view.players.push({ ...view.players[0]!, id: CAROL, name: 'Carol', isViewer: false })
+  }
   view.deploymentId = 'deployment'
   const deployment: Deployment = {
     id: 'deployment',
