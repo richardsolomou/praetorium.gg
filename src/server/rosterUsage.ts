@@ -4,6 +4,7 @@ import { frozenReminders, rosterSnapshot } from '../core/rosterSnapshot'
 import { rosterWithoutUnitNotes } from '../core/unitNotes'
 import type { AbilityReminder } from '../core/reminders'
 import { fieldingReminders } from '../shared/reminderAbilities'
+import { withFrozenCpGains } from '../shared/abilityCpGains'
 import { ROSTER_NOT_USABLE } from '../core/rosterUse'
 import { app } from './app'
 import { requireCatalogue } from './requireCatalogue'
@@ -103,13 +104,14 @@ async function frozenRoster(
 }
 
 /**
- * A fielded list with what the simulator reads of its units frozen into it (`frozenCombatIn`), with VS Data's saves as the
- * simulator's read joins them, so its battle reads them as fielded once the catalogue moves on. It freezes the picks the
- * fold plays (`fieldedPicks`). A list it can't freeze whole fields without one, which the battle read takes from the
- * catalogue, and the failure is logged.
+ * A fielded list with its units' typed CP gains (`withFrozenCpGains`), and what the simulator reads of its units frozen
+ * into it (`frozenCombatIn`), with VS Data's saves as the simulator's read joins them, so its battle reads them as fielded
+ * once the catalogue moves on. It freezes the picks the fold plays (`fieldedPicks`). A list it can't freeze whole fields
+ * without one, which the battle read takes from the catalogue, and the failure is logged.
  */
 export async function withFrozenCombat<T extends Roster>(snapshot: T, catalogue: LoadedCatalogue, rules: LoadedRules | null): Promise<T> {
-  const { frozenCombat: _stale, ...list } = snapshot
+  // Every path that fields a list comes through here, so each freezes its units' typed CP gains alike, whatever the combat freeze does.
+  const { frozenCombat: _stale, ...list } = withFrozenCpGains(snapshot, catalogue)
   const frozenCombat = list.built && (await frozenCombatOf(list.built, catalogue, rules, 'fielding'))
   return (frozenCombat ? { ...list, frozenCombat } : list) as T
 }

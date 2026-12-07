@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { missionPack, vsDataReleaseFiles, writeFiles } from './vsData.fixtures'
 import { checkVsDataRelease, compactVsDataRelease, vsDataReleaseErrors, writeVsDataConstruction } from './vsDataRelease'
 import { vsDataConstructionSchema, vsDataDefinitions } from '../core/vsDataConstruction'
-import { vsDataEffectsPath } from '../shared/vsDataEffects'
+import { actsOutsideCombat, textFactsOfVsData, vsDataEffectsPath } from '../shared/vsDataEffects'
 
 const record = { kind: 'ability', id: 'necrons.test.phase-shift', aliases: [], summary: 'Move one unit.' }
 let directory: string
@@ -751,6 +751,19 @@ it('keeps a field it cannot read as a marker beside the blocks it reads', () => 
     roster: { movement: ['advance-and-charge'] },
     unread: ['givenWeapon'],
   })
+})
+
+// The battle reads a CP gain, so compaction keeps it as a block, and the simulator leaves out a rule that only gains CP
+// and moves rather than list it as not calculated.
+it('reads a CP gain as a block that acts outside a fight', () => {
+  const release = path.join(directory, 'release')
+  const cpGain = { timing: { at: 'phase-start', phase: 'command', turn: 'own' }, condition: 'on-battlefield' }
+  const fields = { roster: { movement: ['advance-and-charge'] }, cpGain }
+  writeFiles(release, vsDataReleaseFiles([{ ...record, data: { facts: { format: 'vs-data-facts', version: '1', fields } } }]))
+  const file = path.join(directory, 'summary.json')
+  compactVsDataRelease(release, file)
+  const blocks = JSON.parse(fs.readFileSync(vsDataEffectsPath(file), 'utf8')).effects['ability:necrons.test.phase-shift']
+  expect([blocks, actsOutsideCombat(textFactsOfVsData(blocks))]).toEqual([fields, true])
 })
 
 // The Army Faction a rule holds under and the Faction keyword it gives are stated only in `detail`, which compaction
