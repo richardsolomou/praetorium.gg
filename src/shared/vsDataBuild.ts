@@ -21,7 +21,16 @@ import { type BoughtEnhancements, boughtEnhancements, withBoughtChoices } from '
 import { boughtDetachmentIds } from './rosterDetachments'
 import { type VsRosterData, vsRecordFactsOf, vsRosterDefinitions } from './vsDataLegality'
 import { inBook, isVsOnlyEntry } from './vsDataPoints'
-import { vsCarriedOnly, vsPartlyUnmatched, vsShellIn, vsShellLoadout, vsShellSpreads, vsShellUnmapped, vsSlottedIn } from './vsDataShell'
+import {
+  vsBundledIn,
+  vsCarriedOnly,
+  vsPartlyUnmatched,
+  vsShellIn,
+  vsShellLoadout,
+  vsShellSpreads,
+  vsShellUnmapped,
+  vsSlottedIn,
+} from './vsDataShell'
 import { keywordName } from '../core/text'
 
 /** The current rules version's VS Data roster definitions, options and wargear included; null where VS Data checks none. */
@@ -199,10 +208,11 @@ function builtVsPick(
     const own = Object.keys(pick.choices ?? {}).length > 0 || Object.keys(pick.spreads ?? {}).length > 0
     const shell = vsShellIn(loaded, list.catalogueId, pick.entryId)
     const slotted = vsSlottedIn(loaded, list.catalogueId, pick.entryId)
+    const bundled = vsBundledIn(loaded, list.catalogueId, pick.entryId)
     const spreads = own
       ? null
       : tree === 'priced'
-        ? vsShellSpreads(shell, vs.options, slotted)
+        ? vsShellSpreads(shell, vs.options, slotted, bundled)
         : vsShellLoadout(
             shell,
             vs.options,
@@ -216,6 +226,7 @@ function builtVsPick(
               },
             },
             slotted,
+            bundled,
           ).spreads
     const built = buildVsUnit(
       { ...pick, vs, ...(spreads ? { choices: {}, spreads } : {}) },
@@ -233,7 +244,7 @@ function builtVsPick(
       tree === 'loadout' &&
       !own &&
       vsPartlyUnmatched(loaded, list.catalogueId, pick.entryId) &&
-      vsShellUnmapped(shell, vs.options).length > 0
+      vsShellUnmapped(shell, vs.options, bundled).length > 0
     const selection =
       repicked && built.selection ? vsCarriedOnly(built.selection, loaded.index, definitions, built.vs.unit) : built.selection
     // The player edits what VS Data offers the pick, so its choices and Warlord are VS Data's, not the catalogue tree's.

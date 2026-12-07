@@ -1,6 +1,6 @@
 import fs from 'node:fs'
 import { z } from 'zod'
-import { type LegacySlot, slottedOptions } from '../../src/core/legacyIds'
+import { type LegacySet, type LegacySlot, slottedOptions } from '../../src/core/legacyIds'
 
 type Entry = {
   unit: string
@@ -9,12 +9,14 @@ type Entry = {
   choices: Record<string, unknown>
   unmatched: string[]
   slots?: Record<string, LegacySlot[]>
+  sets?: LegacySet[]
 }
 
 /**
  * `catalogue/legacy-ids/options-allowlist.json`: each fill a review read, as a choice key, `base` for an entry's opened
- * base, `entry` for a new or moved entry (its unit, base and floor), or `slots:<group>` for a group read slot by slot,
- * with the value the review saw: `null` for a base that needs no selections.
+ * base, `entry` for a new or moved entry (its unit, base and floor), `slots:<group>` for a group read slot by slot, or
+ * `sets:<groups>` for the held sets of the groups named (space-separated, in order) read whole, with the value the
+ * review saw: `null` for a base that needs no selections.
  */
 export const allowlistSchema = z
   .object({
@@ -44,6 +46,15 @@ export const sorted = (value: unknown): unknown =>
     : value
 /** A value as a fill pins it, an absent base (no selections) as `null`. */
 const canonical = (value: unknown) => JSON.stringify(sorted(value ?? null))
+/** An entry's held sets by the groups each holds, as `sets:<groups>` names them. */
+const setsByGroups = (sets: readonly LegacySet[] = []) => {
+  const byGroups = new Map<string, LegacySet[]>()
+  for (const set of sets) {
+    const groups = Object.keys(set.held).toSorted(byId).join(' ')
+    byGroups.set(groups, [...(byGroups.get(groups) ?? []), set])
+  }
+  return byGroups
+}
 const header = ({ unit, base, floor }: Entry) => ({
   unit,
   ...(base === undefined ? {} : { base }),
@@ -70,6 +81,7 @@ export function allowlisted(frozen: Readonly<Record<string, Entry>>, derived: Re
       choices: { ...held.choices },
       unmatched: [...held.unmatched],
       ...(held.slots ? { slots: { ...held.slots } } : {}),
+      ...(held.sets ? { sets: [...held.sets] } : {}),
     }
   const listed = new Map<string, unknown>()
   for (const { entry, key, value } of fills) {
@@ -127,6 +139,7 @@ export function allowlisted(frozen: Readonly<Record<string, Entry>>, derived: Re
         choices: { ...held?.choices },
         unmatched: [...(held?.unmatched ?? [])],
         ...(held?.slots ? { slots: { ...held.slots } } : {}),
+        ...(held?.sets ? { sets: [...held.sets] } : {}),
       }
     } else {
       for (const [index, [key]] of differing.entries())
@@ -136,8 +149,31 @@ export function allowlisted(frozen: Readonly<Record<string, Entry>>, derived: Re
         conflicts.push(`${prefix}\tbase frozen as ${canonical(held.base)}; this run derives ${canonical(found.base)}`)
     }
     const entry = units[entryId]!
+    // Held sets are held like mapped keys, and written before the keys whose sum they stand in for.
+    const frozenSets = setsByGroups(entry.sets)
+    for (const [groups, sets] of setsByGroups(found.sets)) {
+      const key = `sets:${groups}`
+      const frozenOnes = frozenSets.get(groups)
+      if (frozenOnes) {
+        if (canonical(frozenOnes) !== canonical(sets))
+          conflicts.push(`${prefix}\t${key} frozen as ${canonical(frozenOnes)}; this run derives ${canonical(sets)}`)
+        continue
+      }
+      if (take(entryId, key, sets, `${prefix}\tsets added\t${groups}`)) entry.sets = [...(entry.sets ?? []), ...sets]
+    }
+    for (const groups of frozenSets.keys())
+      if (!setsByGroups(found.sets).has(groups)) kept.push(`${prefix}\tsets:${groups} frozen; this run derives none`)
+    const written = setsByGroups(entry.sets)
     for (const [key, translation] of Object.entries(found.choices)) {
       if (key in entry.choices) continue
+      // A key whose sum with others of its group VS Data refuses waits for that group's sets, which read that sum.
+      const group = key.slice(0, key.lastIndexOf('|'))
+      const unwritten = [...setsByGroups(found.sets).keys()].find((groups) => groups.split(' ').includes(group) && !written.has(groups))
+      if (unwritten) {
+        pending.push(`${prefix}\tkey added\t${key}\t${canonical(translation)}\trefused while sets:${unwritten} is not written`)
+        refuse(entryId, key, `refused while sets:${unwritten} is not written`)
+        continue
+      }
       // A frozen slotted group stays slotted: keys beside its slots would read it twice, and the reader skips them.
       const slotted = Object.keys(entry.slots ?? {}).find((group) => key.startsWith(`${group}|`))
       if (slotted) {
@@ -183,6 +219,7 @@ export function allowlisted(frozen: Readonly<Record<string, Entry>>, derived: Re
     if (key === 'base') return 'this run opens no base for it'
     if (key === 'entry') return 'neither new nor moved'
     if (key.startsWith('slots:')) return found.slots?.[key.slice('slots:'.length)] ? 'already written' : 'not a group this run slots'
+    if (key.startsWith('sets:')) return setsByGroups(found.sets).has(key.slice('sets:'.length)) ? 'already written' : 'not groups this run reads with sets'
     return 'not a key this run derives'
   }
   for (const listedFill of listed.keys()) {

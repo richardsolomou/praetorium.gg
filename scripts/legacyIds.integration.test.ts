@@ -278,7 +278,7 @@ describe.skipIf(!fs.existsSync(path.join(source, 'summaries')))('frozen VS Data 
   it('lead every saved choice to selections the current rules version defines', () => {
     const definitions = releaseOf(readCatalogueComposition(source)!.editions.find((entry) => entry.base)!.edition.id)
     const wrong = Object.entries(legacyOptionsSchema.parse(rawOptions).units).flatMap(([key, entry]) => {
-      const named = [entry.base, ...Object.values(entry.choices)].flatMap((choice): [DefinitionKind, string][] => {
+      const named = [entry.base, ...Object.values(entry.choices), ...(entry.sets ?? [])].flatMap((choice): [DefinitionKind, string][] => {
         if (!choice || choice === 'unmatched') return []
         if ('allegiance' in choice) return [['allegiance', choice.allegiance]]
         return Object.entries(choice.options).flatMap(([option, wargear]): [DefinitionKind, string][] => [

@@ -4392,13 +4392,35 @@
               "chaos-knights.chaos-acastus-knight-porphyrion.helios-defence-missiles": 1
             }
           }
+        },
+        "559b-9e67-c50e-0be3/b24c-86fa-7e04-48a7|1561-195a-c202-2f45": {
+          "options": {
+            "chaos-knights.chaos-acastus-knight-porphyrion.chaos-acastus-knight-porphyrion-acastus-autocannon": {
+              "chaos-knights.chaos-acastus-knight-porphyrion.lascannon": 1
+            }
+          }
+        },
+        "559b-9e67-c50e-0be3/b24c-86fa-7e04-48a7|ba14-8cac-6b19-4318": {
+          "options": {}
         }
       },
+      "sets": [
+        {
+          "held": {
+            "559b-9e67-c50e-0be3/b24c-86fa-7e04-48a7": {
+              "1561-195a-c202-2f45": 2,
+              "ba14-8cac-6b19-4318": 0
+            }
+          },
+          "options": {
+            "chaos-knights.chaos-acastus-knight-porphyrion.chaos-acastus-knight-porphyrion-2-acastus-autocannon": {
+              "chaos-knights.chaos-acastus-knight-porphyrion.2-lascannon": 1
+            }
+          }
+        }
+      ],
       "unit": "chaos-knights.chaos-acastus-knight-porphyrion",
-      "unmatched": [
-        "559b-9e67-c50e-0be3/b24c-86fa-7e04-48a7|1561-195a-c202-2f45",
-        "559b-9e67-c50e-0be3/b24c-86fa-7e04-48a7|ba14-8cac-6b19-4318"
-      ]
+      "unmatched": []
     },
     "1e9b-5681-eaf7-5e08": {
       "choices": {
@@ -9336,6 +9358,34 @@
             }
           }
         },
+        "9831-cfb8-7855-b2c0/5a6-d46b-4cbb-bb52|64a1-f089-7aa1-544e": {
+          "options": {
+            "grey-knights.grand-master-in-nemesis-dreadknight.grand-master-in-nemesis-dreadknight-wargear": {
+              "grey-knights.grand-master-in-nemesis-dreadknight.sublimator": 1
+            }
+          }
+        },
+        "9831-cfb8-7855-b2c0/5a6-d46b-4cbb-bb52|7b24-283c-7d39-d0f2": {
+          "options": {
+            "grey-knights.grand-master-in-nemesis-dreadknight.grand-master-in-nemesis-dreadknight-wargear": {
+              "grey-knights.grand-master-in-nemesis-dreadknight.heavy-psycannon": 1
+            }
+          }
+        },
+        "9831-cfb8-7855-b2c0/5a6-d46b-4cbb-bb52|8ae4-abdf-2dbc-856f": {
+          "options": {
+            "grey-knights.grand-master-in-nemesis-dreadknight.grand-master-in-nemesis-dreadknight-wargear": {
+              "grey-knights.grand-master-in-nemesis-dreadknight.heavy-incinerator": 1
+            }
+          }
+        },
+        "9831-cfb8-7855-b2c0/5a6-d46b-4cbb-bb52|d0bc-2a1d-cdbc-559d": {
+          "options": {
+            "grey-knights.grand-master-in-nemesis-dreadknight.grand-master-in-nemesis-dreadknight-wargear": {
+              "grey-knights.grand-master-in-nemesis-dreadknight.gatling-psilencer": 1
+            }
+          }
+        },
         "9831-cfb8-7855-b2c0|29ce-cc7f-c673-40f5": {
           "options": {
             "grey-knights.grand-master-in-nemesis-dreadknight.grand-master-in-nemesis-dreadknight-wargear-2": {
@@ -9344,13 +9394,100 @@
           }
         }
       },
+      "sets": [
+        {
+          "held": {
+            "9831-cfb8-7855-b2c0/5a6-d46b-4cbb-bb52": {
+              "64a1-f089-7aa1-544e": 0,
+              "7b24-283c-7d39-d0f2": 0,
+              "8ae4-abdf-2dbc-856f": 1,
+              "d0bc-2a1d-cdbc-559d": 1
+            }
+          },
+          "options": {
+            "grey-knights.grand-master-in-nemesis-dreadknight.grand-master-in-nemesis-dreadknight-wargear": {
+              "grey-knights.grand-master-in-nemesis-dreadknight.gatling-psilencer-and-heavy-incinerator": 1
+            }
+          }
+        },
+        {
+          "held": {
+            "9831-cfb8-7855-b2c0/5a6-d46b-4cbb-bb52": {
+              "64a1-f089-7aa1-544e": 0,
+              "7b24-283c-7d39-d0f2": 1,
+              "8ae4-abdf-2dbc-856f": 0,
+              "d0bc-2a1d-cdbc-559d": 1
+            }
+          },
+          "options": {
+            "grey-knights.grand-master-in-nemesis-dreadknight.grand-master-in-nemesis-dreadknight-wargear": {
+              "grey-knights.grand-master-in-nemesis-dreadknight.gatling-psilencer-and-heavy-psycannon": 1
+            }
+          }
+        },
+        {
+          "held": {
+            "9831-cfb8-7855-b2c0/5a6-d46b-4cbb-bb52": {
+              "64a1-f089-7aa1-544e": 0,
+              "7b24-283c-7d39-d0f2": 1,
+              "8ae4-abdf-2dbc-856f": 1,
+              "d0bc-2a1d-cdbc-559d": 0
+            }
+          },
+          "options": {
+            "grey-knights.grand-master-in-nemesis-dreadknight.grand-master-in-nemesis-dreadknight-wargear": {
+              "grey-knights.grand-master-in-nemesis-dreadknight.heavy-incinerator-and-heavy-psycannon": 1
+            }
+          }
+        },
+        {
+          "held": {
+            "9831-cfb8-7855-b2c0/5a6-d46b-4cbb-bb52": {
+              "64a1-f089-7aa1-544e": 1,
+              "7b24-283c-7d39-d0f2": 0,
+              "8ae4-abdf-2dbc-856f": 0,
+              "d0bc-2a1d-cdbc-559d": 1
+            }
+          },
+          "options": {
+            "grey-knights.grand-master-in-nemesis-dreadknight.grand-master-in-nemesis-dreadknight-wargear": {
+              "grey-knights.grand-master-in-nemesis-dreadknight.gatling-psilencer-and-sublimator": 1
+            }
+          }
+        },
+        {
+          "held": {
+            "9831-cfb8-7855-b2c0/5a6-d46b-4cbb-bb52": {
+              "64a1-f089-7aa1-544e": 1,
+              "7b24-283c-7d39-d0f2": 0,
+              "8ae4-abdf-2dbc-856f": 1,
+              "d0bc-2a1d-cdbc-559d": 0
+            }
+          },
+          "options": {
+            "grey-knights.grand-master-in-nemesis-dreadknight.grand-master-in-nemesis-dreadknight-wargear": {
+              "grey-knights.grand-master-in-nemesis-dreadknight.heavy-incinerator-and-sublimator": 1
+            }
+          }
+        },
+        {
+          "held": {
+            "9831-cfb8-7855-b2c0/5a6-d46b-4cbb-bb52": {
+              "64a1-f089-7aa1-544e": 1,
+              "7b24-283c-7d39-d0f2": 1,
+              "8ae4-abdf-2dbc-856f": 0,
+              "d0bc-2a1d-cdbc-559d": 0
+            }
+          },
+          "options": {
+            "grey-knights.grand-master-in-nemesis-dreadknight.grand-master-in-nemesis-dreadknight-wargear": {
+              "grey-knights.grand-master-in-nemesis-dreadknight.heavy-psycannon-and-sublimator": 1
+            }
+          }
+        }
+      ],
       "unit": "grey-knights.grand-master-in-nemesis-dreadknight",
-      "unmatched": [
-        "9831-cfb8-7855-b2c0/5a6-d46b-4cbb-bb52|64a1-f089-7aa1-544e",
-        "9831-cfb8-7855-b2c0/5a6-d46b-4cbb-bb52|7b24-283c-7d39-d0f2",
-        "9831-cfb8-7855-b2c0/5a6-d46b-4cbb-bb52|8ae4-abdf-2dbc-856f",
-        "9831-cfb8-7855-b2c0/5a6-d46b-4cbb-bb52|d0bc-2a1d-cdbc-559d"
-      ]
+      "unmatched": []
     },
     "3082-c9fe-b2b6-2594": {
       "choices": {
@@ -30652,13 +30789,35 @@
               "leagues-of-votann.hekaton-land-fortress.heavy-magna-rail-cannon": 1
             }
           }
+        },
+        "c800-24e7-4c01-efc2/ed73-88aa-f7af-8490|88b4-8d32-cab2-7e2b": {
+          "options": {}
+        },
+        "c800-24e7-4c01-efc2/ed73-88aa-f7af-8490|c84b-96c6-419b-fa92": {
+          "options": {
+            "leagues-of-votann.hekaton-land-fortress.hekaton-land-fortress-twin-bolt-cannon": {
+              "leagues-of-votann.hekaton-land-fortress.twin-ion-beamer": 1
+            }
+          }
         }
       },
+      "sets": [
+        {
+          "held": {
+            "c800-24e7-4c01-efc2/ed73-88aa-f7af-8490": {
+              "88b4-8d32-cab2-7e2b": 0,
+              "c84b-96c6-419b-fa92": 2
+            }
+          },
+          "options": {
+            "leagues-of-votann.hekaton-land-fortress.hekaton-land-fortress-2-twin-bolt-cannon": {
+              "leagues-of-votann.hekaton-land-fortress.2-twin-ion-beamer": 1
+            }
+          }
+        }
+      ],
       "unit": "leagues-of-votann.hekaton-land-fortress",
-      "unmatched": [
-        "c800-24e7-4c01-efc2/ed73-88aa-f7af-8490|88b4-8d32-cab2-7e2b",
-        "c800-24e7-4c01-efc2/ed73-88aa-f7af-8490|c84b-96c6-419b-fa92"
-      ]
+      "unmatched": []
     },
     "91e0-4a0d-e473-991d": {
       "choices": {},
@@ -33478,18 +33637,45 @@
       "choices": {
         "aa0f-1516-e726-9125/8465-a1cd-311a-37db|9009-8214-3395-dc73": {
           "options": {}
+        },
+        "aa0f-1516-e726-9125|1ce4-d60-fe4b-564a": {
+          "options": {
+            "death-guard.chaos-rhino.chaos-rhino-combi-bolter": {
+              "death-guard.chaos-rhino.havoc-launcher": 1
+            },
+            "death-guard.chaos-rhino.chaos-rhino-wargear": {
+              "death-guard.chaos-rhino.combi-bolter": 1
+            }
+          }
+        },
+        "aa0f-1516-e726-9125|89f5-6acd-ac06-573": {
+          "options": {
+            "death-guard.chaos-rhino.chaos-rhino-wargear": {
+              "death-guard.chaos-rhino.combi-bolter": 1
+            }
+          }
         }
       },
       "floor": {
         "aa0f-1516-e726-9125/8465-a1cd-311a-37db": ""
       },
+      "sets": [
+        {
+          "held": {
+            "aa0f-1516-e726-9125": {
+              "1ce4-d60-fe4b-564a": 1,
+              "89f5-6acd-ac06-573": 1
+            }
+          },
+          "options": {
+            "death-guard.chaos-rhino.chaos-rhino-wargear": {
+              "death-guard.chaos-rhino.combi-bolter-and-havoc-launcher": 1
+            }
+          }
+        }
+      ],
       "unit": "death-guard.chaos-rhino",
-      "unmatched": [
-        "aa0f-1516-e726-9125/8465-a1cd-311a-37db|",
-        "aa0f-1516-e726-9125/8465-a1cd-311a-37db|9bd7-b429-88ba-66d1",
-        "aa0f-1516-e726-9125|1ce4-d60-fe4b-564a",
-        "aa0f-1516-e726-9125|89f5-6acd-ac06-573"
-      ]
+      "unmatched": ["aa0f-1516-e726-9125/8465-a1cd-311a-37db|", "aa0f-1516-e726-9125/8465-a1cd-311a-37db|9bd7-b429-88ba-66d1"]
     },
     "a11c-fd5a-5d19-d5ae": {
       "choices": {
@@ -34521,6 +34707,20 @@
           }
         }
       },
+      "sets": [
+        {
+          "held": {
+            "a272-dbaa-3d38-b00a": {
+              "a272-dbaa-3d38-b00a": 2
+            }
+          },
+          "options": {
+            "drukhari.incubi.incubi-wargear": {
+              "drukhari.incubi.2-incubi-shrine-token": 1
+            }
+          }
+        }
+      ],
       "unit": "drukhari.incubi",
       "unmatched": []
     },
@@ -51101,9 +51301,31 @@
       ]
     },
     "f5ac-46c9-972f-c0c3": {
-      "choices": {},
+      "choices": {
+        "fe33-2130-7376-8b82|fe33-2130-7376-8b82": {
+          "options": {
+            "orks.biged-bossbunka.big-ed-bossbunka-wargear": {
+              "orks.biged-bossbunka.big-shoota": 1
+            }
+          }
+        }
+      },
+      "sets": [
+        {
+          "held": {
+            "fe33-2130-7376-8b82": {
+              "fe33-2130-7376-8b82": 3
+            }
+          },
+          "options": {
+            "orks.biged-bossbunka.big-ed-bossbunka-wargear": {
+              "orks.biged-bossbunka.2-big-shoota": 1
+            }
+          }
+        }
+      ],
       "unit": "orks.biged-bossbunka",
-      "unmatched": ["fe33-2130-7376-8b82|fe33-2130-7376-8b82"]
+      "unmatched": []
     },
     "f630-edc9-339d-a309": {
       "choices": {},

@@ -178,3 +178,20 @@ it('splits two of one weapon in a slotted group across the arms that take it', (
     [vulcanArm]: { turbo: 1 },
   })
 })
+
+// A Hekaton Land Fortress's sponsons: one catalogue group of two twin bolt cannons, where VS Data counts two twin ion
+// beamers as the one choice of its "2 twin bolt cannon" option, not two of the option that swaps one.
+const swapOne = 'hekaton.twin-bolt-cannon'
+const swapTwo = 'hekaton.2-twin-bolt-cannon'
+const hekaton: LegacyOptions[string] = {
+  unit: 'leagues-of-votann.hekaton-land-fortress',
+  choices: { 'sponsons|ion': { options: { [swapOne]: { 'ion-beamer': 1 } } }, 'sponsons|bolt': { options: {} } },
+  unmatched: [],
+  sets: [{ held: { sponsons: { bolt: 0, ion: 2 } }, options: { [swapTwo]: { '2-ion-beamer': 1 } } }],
+}
+const firstSponsons = (_key: string, option: string) => (option === 'bolt' ? 2 : 0)
+
+it('reads a held set VS Data counts as one choice whole, and one swap by its key', () => {
+  const read = (ion: number) => legacyOptionSelections(hekaton, { spreads: { sponsons: { bolt: 2 - ion, ion } } }, firstSponsons, [])
+  expect([read(1)?.selections, read(2)?.selections]).toEqual([{ [swapOne]: { 'ion-beamer': 1 } }, { [swapTwo]: { '2-ion-beamer': 1 } }])
+})

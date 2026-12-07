@@ -1,5 +1,5 @@
 import type { z } from 'zod'
-import { type LegacySlot, type legacyOptionsSchema, slottedOptions } from '../core/legacyIds'
+import { type LegacySet, type LegacySlot, type legacyOptionsSchema, slottedOptions } from '../core/legacyIds'
 import { buildUnit, type VsPick } from '../core/roster'
 import { nameOf as definitionName, resolve } from '../core/catalogue'
 import type { Selection } from '../core/evaluate'
@@ -31,12 +31,21 @@ export type VsShell = Record<string, Record<string, Record<string, [string, stri
 /** An entry's slotted groups: each group's slots, a VS Data option each, in the map's order. */
 export type VsSlotted = Record<string, readonly LegacySlot[]>
 
+/**
+ * A held set the options map reads whole (`legacyOptionsSchema`'s `sets`), as VS Data's one choice of two twin ion
+ * beamers: the VS Data choices it takes, and the catalogue spreads that stand for them, the options above its groups
+ * included.
+ */
+export type VsBundle = { takes: Record<string, Record<string, number>>; spreads: Record<string, Record<string, number>> }
+
 export type VsRosterWithShell = VsRosterData & {
   shell?: VsShell
   /** The entries the options map leaves some catalogue choice unmatched for, whose shell holds once `vsShellDecisions` keeps it. */
   partialShell?: Record<string, true>
   /** The groups of each entry the options map reads slot by slot (`legacySlotSelections`), as `options.json` holds them. */
   slotted?: Record<string, VsSlotted>
+  /** The held sets of each entry the options map reads whole, those taking the most choices first. */
+  bundled?: Record<string, readonly VsBundle[]>
   allegiances?: Record<string, string>
 }
 
@@ -44,12 +53,15 @@ export function vsShellOf(
   units: z.infer<typeof legacyOptionsSchema>['units'],
   takers: Readonly<Record<string, readonly string[]>> = {},
   nameOf: (optionId: string) => string | undefined = () => undefined,
-): Required<Pick<VsRosterWithShell, 'shell' | 'partialShell'>> & Pick<VsRosterWithShell, 'slotted'> {
+): Required<Pick<VsRosterWithShell, 'shell' | 'partialShell'>> & Pick<VsRosterWithShell, 'slotted' | 'bundled'> {
   const shell: VsShell = {}
   const partialShell: Record<string, true> = {}
   const slotted: Record<string, VsSlotted> = {}
+  const bundled: Record<string, VsBundle[]> = {}
   for (const [entryId, entry] of Object.entries(units)) {
     if (entry.unmatched.length) partialShell[entryId] = true
+    const bundles = (entry.sets ?? []).flatMap((set) => bundleOf(set, entry.choices))
+    if (bundles.length) bundled[entryId] = bundles.toSorted((a, b) => countOf(b.takes) - countOf(a.takes))
     const file = (held: string, { option, choice }: { option: string; choice: string }) => {
       const at = held.lastIndexOf('|')
       const byOption = (shell[entryId] ??= {})
@@ -88,7 +100,46 @@ export function vsShellOf(
           if (taker !== option && !byOption[taker]?.[choice]) (byOption[taker] ??= {})[choice] = held
       }
   }
-  return { shell, partialShell, ...(Object.keys(slotted).length ? { slotted } : {}) }
+  return {
+    shell,
+    partialShell,
+    ...(Object.keys(slotted).length ? { slotted } : {}),
+    ...(Object.keys(bundled).length ? { bundled } : {}),
+  }
+}
+
+const countOf = (selections: Record<string, Record<string, number>>) =>
+  Object.values(selections).reduce((sum, chosen) => Object.values(chosen).reduce((inner, n) => inner + n, sum), 0)
+
+/**
+ * A held set as the VS Data choices it takes, the selections it adds, and the spreads standing for them: its groups'
+ * counts, and each option above a group that the map holds, as a Kill Tank's Crushin' Bulk above its main guns. None
+ * where it takes no choice.
+ */
+function bundleOf(set: LegacySet, choices: z.infer<typeof legacyOptionsSchema>['units'][string]['choices']): VsBundle[] {
+  const takes: VsBundle['takes'] = {}
+  for (const [option, chosen] of Object.entries(set.options))
+    for (const [choice, n] of Object.entries(chosen)) if (n > 0) (takes[option] ??= {})[choice] = n
+  if (!Object.keys(takes).length) return []
+  const spreads: VsBundle['spreads'] = { ...set.held }
+  for (const held of Object.keys(choices)) {
+    const [choice, option] = [held.slice(0, held.lastIndexOf('|')), held.slice(held.lastIndexOf('|') + 1)]
+    if (Object.keys(set.held).some((group) => group.startsWith(`${choice}/${option}/`))) spreads[choice] = { [option]: 1 }
+  }
+  return [{ takes, spreads }]
+}
+
+/** The bundles a pick takes, each whose every choice the pick takes beside those before, and the choices left over. */
+function bundledIn(bundled: readonly VsBundle[] | undefined, options: VsPick['options']) {
+  const left = Object.fromEntries(Object.entries(options).map(([option, chosen]) => [option, { ...chosen }]))
+  const spreads: Record<string, Record<string, number>> = {}
+  for (const { takes, spreads: held } of bundled ?? []) {
+    const taken = Object.entries(takes).every(([option, chosen]) => Object.entries(chosen).every(([choice, n]) => (left[option]?.[choice] ?? 0) >= n))
+    if (!taken) continue
+    for (const [option, chosen] of Object.entries(takes)) for (const [choice, n] of Object.entries(chosen)) left[option]![choice]! -= n
+    for (const [group, counts] of Object.entries(held)) spreads[group] = { ...spreads[group], ...counts }
+  }
+  return { spreads, options: left }
 }
 
 type Taken = { option: string; choice: string }
@@ -178,6 +229,12 @@ export function vsSlottedIn(loaded: LoadedCatalogue, catalogueId: string, entryI
   return decidedShell(loaded, key) ? rosterOf(loaded)?.slotted?.[key] : undefined
 }
 
+/** The held sets of a datasheet entry in a list of the book `catalogueId`, where `vsShellIn` gives it a shell. */
+export function vsBundledIn(loaded: LoadedCatalogue, catalogueId: string, entryId: string) {
+  const key = vsShellKeyIn(rosterOf(loaded), catalogueId, entryId)
+  return decidedShell(loaded, key) ? rosterOf(loaded)?.bundled?.[key] : undefined
+}
+
 function decidedShell(loaded: LoadedCatalogue, key: string) {
   const vsRoster = rosterOf(loaded)
   const shell = vsRoster?.shell?.[key]
@@ -256,16 +313,20 @@ export function vsShellRejection(shell: VsShell[string], filedAs: string, loaded
       .sort()
       .join('\n')
   const sizes = unit.size.options ?? Array.from({ length: unit.size.max - unit.size.min + 1 }, (_, at) => unit.size.min + at)
+  const bundled = rosterOf(loaded)?.bundled?.[filedAs]
+  const picks = [
+    ...Object.entries(shell).flatMap(([option, byChoice]) => Object.keys(byChoice).map((choice) => ({ [option]: { [choice]: 1 } }))),
+    ...(bundled ?? []).map(({ takes }) => takes),
+  ]
   for (const size of sizes) {
     const tree = buildUnit(entryId, index, size)
     if (!tree) continue
     const plain = abilitiesOf(tree.selection)
-    for (const [option, byChoice] of Object.entries(shell))
-      for (const choice of Object.keys(byChoice)) {
-        const spreads = vsShellSpreads(shell, { [option]: { [choice]: 1 } }, rosterOf(loaded)?.slotted?.[filedAs])
-        const placed = buildUnit(entryId, index, size, {}, { spreads: spreads ?? {} })
-        if (!placed || abilitiesOf(placed.selection) !== plain) return 'changes its abilities'
-      }
+    for (const options of picks) {
+      const spreads = vsShellSpreads(shell, options, rosterOf(loaded)?.slotted?.[filedAs], bundled)
+      const placed = buildUnit(entryId, index, size, {}, { spreads: spreads ?? {} })
+      if (!placed || abilitiesOf(placed.selection) !== plain) return 'changes its abilities'
+    }
   }
   return undefined
 }
@@ -274,14 +335,16 @@ export function vsShellRejection(shell: VsShell[string], filedAs: string, loaded
  * A VS pick's taken choices as the catalogue spreads that arm its datasheet's tree for pricing and legality, each on the
  * first group the map files it under; null when it takes none, so a pick's own catalogue choices (an imported one's) arm
  * the tree, or when a taken choice has no catalogue option standing for it, so the catalogue never charges or checks a
- * loadout it can only partly build. The trees readers take are `vsShellLoadout`'s. A slotted group is spread whole.
+ * loadout it can only partly build. The trees readers take are `vsShellLoadout`'s. A slotted group and a held set the
+ * pick takes are spread whole.
  */
 export function vsShellSpreads(
   shell: VsShell[string] | undefined,
   options: VsPick['options'],
   slotted?: VsSlotted,
+  bundled?: readonly VsBundle[],
 ): Record<string, Record<string, number>> | null {
-  return vsShellUnmapped(shell, options).length ? null : vsShellLoadout(shell, options, undefined, slotted).spreads
+  return vsShellUnmapped(shell, options, bundled).length ? null : vsShellLoadout(shell, options, undefined, slotted, bundled).spreads
 }
 
 /**
@@ -299,14 +362,18 @@ export type VsShellSlots = { replaces: (option: string) => boolean; optionsOf: (
  * A slotted group (`slotted`) is spread whole, whatever the pick takes: each slot holds the catalogue option its taken
  * choice stands for, or its own where it takes none, so a stock Warhound Titan arms its plasma blastgun beside its vulcan
  * mega-bolter rather than the catalogue's two vulcans. A slot whose choice no catalogue option stands for holds nothing.
+ *
+ * A held set (`bundled`) whose every choice the pick takes spreads its groups whole, as a Hekaton Land Fortress taking
+ * VS Data's one choice of two twin ion beamers arms both its sponsons with them; its choices are then read no other way.
  */
 export function vsShellLoadout(
   shell: VsShell[string] | undefined,
-  options: VsPick['options'],
+  picked: VsPick['options'],
   slots?: VsShellSlots,
   slotted?: VsSlotted,
+  bundled?: readonly VsBundle[],
 ): { spreads: Record<string, Record<string, number>> | null; unmapped: { option: string; choice: string }[] } {
-  const spreads: Record<string, Record<string, number>> = {}
+  const { spreads, options } = bundledIn(bundled, picked)
   for (const [group, held] of Object.entries(slotted ?? {})) {
     const counts = Object.fromEntries(slottedOptions(held).map((optionId) => [optionId, 0]))
     for (const slot of held) {
@@ -359,9 +426,13 @@ export function vsCarriedOnly(
   return keep(tree)
 }
 
-/** The choices a VS pick takes that no catalogue option stands for, which its tree can't follow (`vsShellLoadout`). */
-export function vsShellUnmapped(shell: VsShell[string] | undefined, options: VsPick['options']): { option: string; choice: string }[] {
-  return Object.entries(options).flatMap(([option, choices]) =>
+/** The choices a VS pick takes that no catalogue option or held set stands for, which its tree can't follow (`vsShellLoadout`). */
+export function vsShellUnmapped(
+  shell: VsShell[string] | undefined,
+  picked: VsPick['options'],
+  bundled?: readonly VsBundle[],
+): { option: string; choice: string }[] {
+  return Object.entries(bundledIn(bundled, picked).options).flatMap(([option, choices]) =>
     Object.entries(choices).flatMap(([choice, count]) => (count > 0 && !shell?.[option]?.[choice]?.[0] ? [{ option, choice }] : [])),
   )
 }

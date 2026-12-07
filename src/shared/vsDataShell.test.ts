@@ -150,6 +150,33 @@ describe('a slotted group', () => {
   })
 })
 
+describe('a held set', () => {
+  // A Kill Tank's main guns beneath its Crushin' Bulk: VS Data's one choice of the option above them stands for two
+  // kannons and a lobba, in place of the three lobbas the Crushin' Bulk first takes.
+  const bulk = 'kill-tank.crushin-bulk'
+  const units = {
+    tank: {
+      unit: 'orks.kill-tank',
+      choices: { 'hull|bulk': { options: { [bulk]: { '3-lobba': 1 } } }, 'hull/bulk/guns|kannon': { options: {} } },
+      unmatched: [],
+      sets: [{ held: { 'hull/bulk/guns': { kannon: 2, lobba: 1 } }, options: { [bulk]: { '3-lobba': -1, '2-kannon-and-lobba': 1 } } }],
+    },
+  }
+  const { shell: tankShell, bundled } = vsShellOf(units)
+  const taking = { [bulk]: { '2-kannon-and-lobba': 1 } }
+
+  it('spreads its groups whole, and the option above them, for a pick taking its choice', () => {
+    expect(vsShellSpreads(tankShell.tank, taking, undefined, bundled?.tank)).toEqual({
+      hull: { bulk: 1 },
+      'hull/bulk/guns': { kannon: 2, lobba: 1 },
+    })
+  })
+
+  it('leaves a pick taking its choice unmapped without it', () => {
+    expect(vsShellSpreads(tankShell.tank, taking)).toBeNull()
+  })
+})
+
 describe('vsSwornDatasheets', () => {
   const units = { prince: 'host.prince', nurgle: 'host.grinder', khorne: 'host.grinder' }
   const allegiances = { prince: 'host.khorne', nurgle: 'host.nurgle', khorne: 'host.khorne' }

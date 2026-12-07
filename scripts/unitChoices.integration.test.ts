@@ -9,7 +9,7 @@ import type { LoadedRules } from '../src/shared/rules'
 import { combatLoadoutCandidates } from '../src/shared/combatLoadouts'
 import { calculateRosterPrice, savedRosterPriceInput } from '../src/shared/pricing'
 import { buildRosterPick } from '../src/shared/rosterDatasheetContext'
-import { vsShellIn, vsShellUnmapped } from '../src/shared/vsDataShell'
+import { vsBundledIn, vsShellIn, vsShellUnmapped } from '../src/shared/vsDataShell'
 import { sharedSnapshot } from './lib/catalogueSnapshotLoad'
 
 const directory = process.env.CATALOGUE_DIR ?? 'catalogue-data'
@@ -62,16 +62,34 @@ describe.skipIf(!fs.existsSync(path.join(directory, 'definitions')))('options an
     expect([3, 6].map(plasmacytes)).toEqual([1, 2])
   })
 
+  const vsPick = (entryId: string, unit: string, model: string, options: Record<string, Record<string, number>>, models = 1) => ({
+    entryId,
+    vs: { models: { [`${unit}.${model}`]: models }, options },
+  })
+  const loadoutOf = (catalogueId: string, pick: RosterPick) =>
+    wargearOf(buildRosterPick(loaded, catalogueId, [], pick)!.selection!, loaded.index).map((wargear) => wargear.name)
+
+  // VS Data counts the Dreadknight's two guns as one choice, which the options map files as a held set of its group.
+  it("arms a Grand Master in Nemesis Dreadknight with its pick's greathammer and the pair of guns it takes as one choice", () => {
+    const dreadknight = 'grey-knights.grand-master-in-nemesis-dreadknight'
+    const options = {
+      [`${dreadknight}.grand-master-in-nemesis-dreadknight-dreadfists`]: { [`${dreadknight}.nemesis-daemon-greathammer`]: 1 },
+      [`${dreadknight}.grand-master-in-nemesis-dreadknight-wargear`]: { [`${dreadknight}.heavy-incinerator-and-heavy-psycannon`]: 1 },
+    }
+    const pick = vsPick('3066-9274-c887-86b', dreadknight, 'grand-master-in-nemesis-dreadknight', options)
+    expect({
+      wargear: loadoutOf('50c4-3e83-fe54-97c4', pick).toSorted(),
+      unmapped: vsShellUnmapped(
+        vsShellIn(loaded, '50c4-3e83-fe54-97c4', pick.entryId),
+        options,
+        vsBundledIn(loaded, '50c4-3e83-fe54-97c4', pick.entryId),
+      ),
+    }).toEqual({ wargear: ['Heavy incinerator', 'Heavy psycannon', 'Nemesis daemon greathammer'], unmapped: [] })
+  })
+
   // The options map files no catalogue option for some of a VS pick's choices. The trees the simulator, grades and weapon
   // counts read take every choice it does file; pricing and legality keep the catalogue's build until every choice maps.
   describe('a VS pick taking a choice the options map files no catalogue option for', () => {
-    const vsPick = (entryId: string, unit: string, model: string, options: Record<string, Record<string, number>>, models = 1) => ({
-      entryId,
-      vs: { models: { [`${unit}.${model}`]: models }, options },
-    })
-    const loadoutOf = (catalogueId: string, pick: RosterPick) =>
-      wargearOf(buildRosterPick(loaded, catalogueId, [], pick)!.selection!, loaded.index).map((wargear) => wargear.name)
-    const dreadknight = 'grey-knights.grand-master-in-nemesis-dreadknight'
     const defiler = 'chaos-space-marines.defiler'
     const defilerTaking = (options: Record<string, Record<string, number>>, models = 1) =>
       vsPick('429b-856c-7cb8-f6a2', defiler, 'defiler', options, models)
@@ -79,28 +97,6 @@ describe.skipIf(!fs.existsSync(path.join(directory, 'definitions')))('options an
       [`${defiler}.defiler-heavy-missile-launcher`]: { [`${defiler}.hades-lascannon`]: 1 },
       [`${defiler}.defiler-heavy-baleflamer`]: { [`${defiler}.electroscourge`]: 1 },
     }
-
-    it("arms a Grand Master in Nemesis Dreadknight with its pick's greathammer, and reports the wargear the map doesn't file", () => {
-      const options = {
-        [`${dreadknight}.grand-master-in-nemesis-dreadknight-dreadfists`]: { [`${dreadknight}.nemesis-daemon-greathammer`]: 1 },
-        [`${dreadknight}.grand-master-in-nemesis-dreadknight-wargear`]: { [`${dreadknight}.heavy-incinerator-and-heavy-psycannon`]: 1 },
-      }
-      expect({
-        wargear: loadoutOf(
-          '50c4-3e83-fe54-97c4',
-          vsPick('3066-9274-c887-86b', dreadknight, 'grand-master-in-nemesis-dreadknight', options),
-        ),
-        unmapped: vsShellUnmapped(vsShellIn(loaded, '50c4-3e83-fe54-97c4', '3066-9274-c887-86b'), options),
-      }).toEqual({
-        wargear: ['Nemesis daemon greathammer'],
-        unmapped: [
-          {
-            option: `${dreadknight}.grand-master-in-nemesis-dreadknight-wargear`,
-            choice: `${dreadknight}.heavy-incinerator-and-heavy-psycannon`,
-          },
-        ],
-      })
-    })
 
     // The Electroscourge replaces the heavy baleflamer; with no catalogue option for it, the slot stays empty rather than
     // arming the baleflamer the pick gave up.

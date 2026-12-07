@@ -50,8 +50,16 @@ export const legacyIdsSchema = z.object({
  * for that item (`own`) and each other catalogue option of the group it can take, by the choice it takes. A key of a
  * slotted group is in no `choices`, and in `unmatched` only where no slot takes its option. Slots are only added, for a
  * group none of whose keys `choices` holds.
+ *
+ * Where VS Data counts several picks of a divided group as one choice, as a Hekaton Land Fortress's two twin ion beamers
+ * are its "2 twin bolt cannon" option's choice, the sum of the keys' selections is one VS Data refuses. Each such held
+ * set is in `sets`, by the counts of every option of each group it holds, with the selections it stands for in place of
+ * that sum (`legacySetSelections`). The group's keys stay in `choices` for the picks VS Data accepts key by key. Sets are
+ * only added, never after the keys whose sum they stand in for.
  */
 export const legacySlotSchema = z.object({ option: z.string(), own: z.string(), takes: z.record(z.string(), z.string()) })
+const selectionsSchema = z.record(z.string(), z.record(z.string(), z.number()))
+export const legacySetSchema = z.object({ held: z.record(z.string(), z.record(z.string(), z.number())), options: selectionsSchema })
 export const legacyOptionsSchema = z.object({
   format: z.literal('praetorium.legacy-options.v1'),
   units: z.record(
@@ -66,10 +74,12 @@ export const legacyOptionsSchema = z.object({
       ),
       unmatched: z.array(z.string()),
       slots: z.record(z.string(), z.array(legacySlotSchema)).optional(),
+      sets: z.array(legacySetSchema).optional(),
     }),
   ),
 })
 export type LegacySlot = z.infer<typeof legacySlotSchema>
+export type LegacySet = z.infer<typeof legacySetSchema>
 
 /**
  * A frozen map from a catalogue model kind (the ID of a model entry a BSData datasheet builds, keyed as `options.json` keys
@@ -196,15 +206,42 @@ export function legacyOptionSelections(
     if (!slotted) return null
     add(slotted, 1)
   }
+  const bundled = legacySetSelections(entry.sets ?? [], (group, option) => spreads[group]?.[option] ?? firstHeld(group, option), skipped)
+  add(bundled.selections, 1)
   for (const [key, option] of Object.entries(choices)) if (!read(`${key}|${option}`, 1)) return null
   for (const [key, counts] of Object.entries(spreads)) {
-    if (entry.slots?.[key]) continue
+    if (entry.slots?.[key] || bundled.groups.has(key)) continue
     for (const [option, n] of Object.entries(counts)) {
       const times = n - firstHeld(key, option)
       if (times && !read(`${key}|${option}`, times)) return null
     }
   }
   return { selections, ...(allegiance ? { allegiance } : {}) }
+}
+
+/**
+ * The selections of each held set (`legacyOptionsSchema`'s `sets`) a pick holds, where `held` gives how many of an
+ * option a group holds, and the groups they read, which no key then reads. A set is held where each of its groups holds
+ * exactly its counts; of sets sharing a group, the one of the most groups is read. A group beneath an option the pick
+ * left (`skipped`) holds none.
+ */
+export function legacySetSelections(
+  sets: readonly LegacySet[],
+  held: (group: string, option: string) => number,
+  skipped: (key: string) => boolean = () => false,
+): { selections: Selections; groups: Set<string> } {
+  const selections: Selections = {}
+  const groups = new Set<string>()
+  for (const set of sets.toSorted((a, b) => Object.keys(b.held).length - Object.keys(a.held).length)) {
+    const read = Object.keys(set.held)
+    if (read.some((group) => groups.has(group) || skipped(`${group}|`))) continue
+    if (!Object.entries(set.held).every(([group, counts]) => Object.entries(counts).every(([option, n]) => held(group, option) === n)))
+      continue
+    for (const group of read) groups.add(group)
+    for (const [option, chosen] of Object.entries(set.options))
+      for (const [wargear, n] of Object.entries(chosen)) (selections[option] ??= {})[wargear] = (selections[option]?.[wargear] ?? 0) + n
+  }
+  return { selections, groups }
 }
 
 /** The catalogue options of a slotted group: each slot's own and every other it takes. */

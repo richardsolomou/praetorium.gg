@@ -106,6 +106,23 @@ describe('a slotted group', () => {
   })
 })
 
+describe('a group read with held sets', () => {
+  const group = 'f4c7-9742-3061-53a2'
+  const sets = [{ held: { [group]: { [banner.slice(group.length + 1)]: 2 } }, options: { 'dominion-wargear': { 'two-banners': 1 } } }]
+  const derivedSets = { [dominion]: { unit, choices: { [banner]: bannerValue }, unmatched: [], sets } }
+  const unmatchedFrozen = { [dominion]: { unit, choices: {}, unmatched: [banner] } }
+
+  it('refuses a listed key until its group’s sets are written, so their sum is never read alone', () => {
+    const run = allowlisted(unmatchedFrozen, derivedSets, [fill(banner, bannerValue)])
+    expect([banner in run.units[dominion]!.choices, run.errors.length]).toEqual([false, 1])
+  })
+
+  it('writes the key once its group’s sets are listed with it', () => {
+    const run = allowlisted(unmatchedFrozen, derivedSets, [fill(`sets:${group}`, sets), fill(banner, bannerValue)])
+    expect([run.units[dominion]!.choices[banner], run.units[dominion]!.sets, run.errors]).toEqual([bannerValue, sets, []])
+  })
+})
+
 describe('a moved entry', () => {
   it('keeps the frozen entry when a held value does not derive on the new unit', () => {
     expect(allowlisted(frozen, moved, [fill('entry', { unit: movedTo })]).units[dominion]).toEqual(frozen[dominion])
