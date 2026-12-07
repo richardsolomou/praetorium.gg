@@ -150,6 +150,32 @@ describe('a slotted group', () => {
   })
 })
 
+describe('a set group', () => {
+  // A Hekaton Land Fortress's sponsons, as `options.json` reads them whole: each held set beside the VS Data selections it is.
+  const oneSponson = 'hekaton.twin-bolt-cannon'
+  const bothSponsons = 'hekaton.2-twin-bolt-cannon'
+  const sets = {
+    sponsons: [
+      { held: { bolt: 2 }, options: {} },
+      { held: { beamer: 1, bolt: 1 }, options: { [oneSponson]: { beamer: 1 } } },
+      { held: { beamer: 2 }, options: { [bothSponsons]: { 'two-beamers': 1 } } },
+    ],
+  }
+  const hekaton = vsShellOf({ hekaton: { unit: 'leagues-of-votann.hekaton-land-fortress', choices: {}, unmatched: [], sets } })
+  const spreadsOf = (options: Record<string, Record<string, number>>) =>
+    vsShellSpreads(hekaton.shell.hekaton, options, hekaton.groups?.hekaton)
+
+  it('spreads the held set of the row a pick takes', () => {
+    expect(spreadsOf({})).toEqual({ sponsons: { beamer: 0, bolt: 2 } })
+    expect(spreadsOf({ [bothSponsons]: { 'two-beamers': 1 } })).toEqual({ sponsons: { beamer: 2, bolt: 0 } })
+  })
+
+  it('spreads nothing where no row holds what a pick takes, though each choice alone is in one', () => {
+    expect(spreadsOf({ [oneSponson]: { beamer: 1 } })).toEqual({ sponsons: { beamer: 1, bolt: 1 } })
+    expect(spreadsOf({ [oneSponson]: { beamer: 1 }, [bothSponsons]: { 'two-beamers': 1 } })).toBeNull()
+  })
+})
+
 describe('vsSwornDatasheets', () => {
   const units = { prince: 'host.prince', nurgle: 'host.grinder', khorne: 'host.grinder' }
   const allegiances = { prince: 'host.khorne', nurgle: 'host.nurgle', khorne: 'host.khorne' }
