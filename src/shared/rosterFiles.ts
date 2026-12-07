@@ -242,18 +242,22 @@ export function importRosterUnitFaction(
   return parsed ? unitFaction(parsed, loaded, { ...NO_IMPORT_NAMES, ...names }, translations) : null
 }
 
+/** Each name a unit can answer to: as written, and in English where a list typed in another language names it as the official app translates it. */
+const unitCandidates = (names: readonly string[], translations: CatalogueTranslations) =>
+  names.map((name) => [name, ...englishNames(name, translations)])
+
 const unitFaction = (parsed: TextRoster, loaded: LoadedCatalogue, names: ImportNames, translations: CatalogueTranslations) => {
   const units = parsed.units.map((unit) => unit.name)
-  // A list typed in another language names its units as the official app translates them.
-  const translated = (name: string) => englishNames(name, translations)
   const id =
-    factionOfDatasheets(units, importReachOf(loaded), names, translated) ??
+    factionOfDatasheets(unitCandidates(units, translations), importReachOf(loaded), names) ??
     (parsed.defaultLoadouts
       ? factionOfDatasheets(
-          units.map((name) => listForgeSimpleBaseNames(name)[0] ?? name),
+          unitCandidates(
+            units.map((name) => listForgeSimpleBaseNames(name)[0] ?? name),
+            translations,
+          ),
           importReachOf(loaded),
           names,
-          translated,
         )
       : null)
   return loaded.factions.find((faction) => faction.id === id) ?? null
@@ -725,7 +729,10 @@ function importTextRoster(
     matchesImportFaction(parsed.faction, { bookNames: bookNames(candidate), vsFaction: vsFactionOf(loaded, candidate.id) }, translations),
   )
   // A list can state a chapter's parent faction, whose units then name the chapter.
-  const names = parsed.units.map((unit) => unit.name)
+  const names = unitCandidates(
+    parsed.units.map((unit) => unit.name),
+    translations,
+  )
   const chapterId = loaded && stated ? chapterOfDatasheets(names, stated.id, importReachOf(loaded), appNames) : null
   const faction =
     loaded &&

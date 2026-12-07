@@ -1,5 +1,5 @@
 import { GAME_SIZES } from './battleFormat'
-import { addCountedPieces, defaultListName, WTC_SECTION, type TextRoster, type TextRosterUnit } from './textRoster'
+import { addCountedPieces, defaultListName, listedPieces, WTC_SECTION, type TextRoster, type TextRosterUnit } from './textRoster'
 
 /** The official app's unit sections in French, with or without their accents. */
 const FRENCH_SECTION =
@@ -55,19 +55,16 @@ export function fromPlainListText(input: string): TextRoster | null {
 
   let name: string | undefined
   let reportedPoints: number | undefined
-  let faction = ''
   let headedDetachment: string | undefined
-  let statedDetachment: string | undefined
   let disposition: string | null = null
   let size: { sizeName: string; limit: number } | null = null
-  let headed = false
   let detachmentNext = false
   const loose: string[] = []
   const unread: string[] = []
   for (const { text } of lines.slice(0, firstSection)) {
     if (!text) continue
     if (detachmentHeading.test(text)) {
-      headed = detachmentNext = true
+      detachmentNext = true
       continue
     }
     const [left, right] = splitAtDash(text)
@@ -86,15 +83,18 @@ export function fromPlainListText(input: string): TextRoster | null {
     if (right && pointsOnly.test(right)) {
       name = left
       reportedPoints = pointsIn(right)
-    } else if (right && !faction && (/ [–—] /.test(text) || !headedDetachment || sameName(right, headedDetachment))) {
-      // "NECRONS – PANTHEON OF WOE". A hyphen, which a list's own name can hold, splits only where it names no other detachment.
-      faction = left
-      statedDetachment = right
-    } else if (!size) loose.push(text)
-    else unread.push(text)
+    } else (size ? unread : loose).push(text)
   }
   // Lines of their own over the battle size name the faction, then the detachment.
-  if (!faction) faction = loose.shift() ?? ''
+  let faction = loose.shift() ?? ''
+  let statedDetachment: string | undefined
+  const [army, named] = splitAtDash(faction)
+  // A lone line can name both, as "NECRONS – PANTHEON OF WOE". A hyphen, which a faction's own name can hold, as
+  // "Xenos - Necrons", splits only where it repeats the headed detachment.
+  if (!loose.length && named && (/ [–—] /.test(faction) || (headedDetachment !== undefined && sameName(named, headedDetachment)))) {
+    faction = army
+    statedDetachment = named
+  }
   const detachment = headedDetachment ?? statedDetachment ?? loose.shift() ?? null
   unread.unshift(...loose)
 
@@ -119,8 +119,8 @@ export function fromPlainListText(input: string): TextRoster | null {
     if (current) units.push(current)
     else unread.push(text)
   }
-  // Prose that happens to hold a heading is no list.
-  if (!units.length || sections + (headed || size ? 1 : 0) < 2) return null
+  // Prose that happens to hold a heading is no list: one section needs a battle size or a detachment named above it.
+  if (!units.length || (sections < 2 && !size && !headedDetachment && !statedDetachment)) return null
 
   return {
     name: name ?? (faction ? defaultListName(faction, reportedPoints) : 'Imported list'),
@@ -172,5 +172,5 @@ function underUnit(unit: TextRosterUnit, line: string) {
   else (unit.unread ??= []).push(line)
 }
 
-/** Comma-separated wargear, each piece's count read with or without its "x", as "4x Multi-meltas". */
-const pieces = (text: string) => text.split(',').map((piece) => piece.trim().replace(/^(\d+) ?x /i, '$1 '))
+/** Listed wargear, each piece's count read with or without its "x", as "4x Multi-meltas and 1x Shield vanes". */
+const pieces = (text: string) => listedPieces(text).map((piece) => piece.trim().replace(/^(\d+) ?x /i, '$1 '))

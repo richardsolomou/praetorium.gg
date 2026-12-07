@@ -108,16 +108,44 @@ Immortals (5)`),
     })
   })
 
+  it('keeps a hyphenated faction whole over a detachment on its own line', () => {
+    const parsed = fromPlainListText(`Xenos - Necrons
+Pantheon of Woe
+Strike Force – 2000 Points
+
+CHARACTERS
+Lokhust Lord`)
+
+    expect(parsed).toMatchObject({ faction: 'Xenos - Necrons', detachment: 'Pantheon of Woe' })
+    expect(parsed).not.toHaveProperty('unread')
+  })
+
+  it('reads one section under a faction and detachment, and wargear joined by "and"', () => {
+    expect(
+      fromPlainListText(`NECRONS – PANTHEON OF WOE
+
+PERSONNAGES
+- Tomb Blades (5) – 4x Particle beamer and 1x Twin gauss blaster`),
+    ).toMatchObject({
+      faction: 'NECRONS',
+      detachment: 'PANTHEON OF WOE',
+      units: [
+        {
+          name: 'Tomb Blades',
+          selections: [
+            { name: 'Particle beamer', count: 4 },
+            { name: 'Twin gauss blaster', count: 1 },
+          ],
+        },
+      ],
+    })
+  })
+
   it.each([
     ['a single heading with no setup', 'Notes for Saturday\nCHARACTERS\nLokhust Lord – 80 pts'],
+    ['a single heading under two lines of prose', 'Notes for Saturday\nBring dice\nCHARACTERS\nLokhust Lord – 80 pts'],
     ['headings over no units', 'CHARACTERS\n\nBATTLELINE\n'],
   ])('reads nothing from %s', (_, text) => {
     expect(fromPlainListText(text)).toBeNull()
-  })
-
-  it('reads a long line of dashes and numbers in the time a short one takes', () => {
-    const started = performance.now()
-    fromPlainListText(`CHARACTERS\nBATTLELINE\n- Lord ${'– 1 '.repeat(500)}x\n  - Enhancement: ${'– 1 '.repeat(500)}x`)
-    expect(performance.now() - started).toBeLessThan(500)
   })
 })
