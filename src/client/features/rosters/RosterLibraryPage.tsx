@@ -1,6 +1,6 @@
 import { GuideHelp } from '../onboarding/GuideHelp'
 import { useQuery } from '@tanstack/react-query'
-import { Link, useNavigate, useRouter } from '@tanstack/react-router'
+import { Link, useNavigate } from '@tanstack/react-router'
 import { useEffect, useEffectEvent, useRef, useState, type ReactNode } from 'react'
 import { FileUp, ListChecks, Plus, ScrollText, Settings2 } from 'lucide-react'
 import { ManageTagsDialog, type RosterTagActions, TagPicker, type TagTarget, useRosterTags } from './RosterTags'
@@ -49,12 +49,12 @@ import { NoFilterMatches } from '../../components/NoFilterMatches'
 import { ungrouped } from '../../components/SearchableSelect'
 import { facetsOf, periodSearch } from '../../searchParams'
 import { useHydrated } from '../../useClientValue'
-import { facetActive, facetMatches, facetText, parseFacet, periodBounds, withinPeriod, type Facet } from '../../../core/listFilter'
+import { facetActive, facetMatches, facetText, periodBounds, withinPeriod, type Facet } from '../../../core/listFilter'
 import { matchesRosterAssessment, rosterAssessmentFilterActive, ROSTER_SEARCH_MAX_LENGTH } from '../../../core/rosterDiscovery'
 import { ROSTER_VISIBILITIES } from '../../../core/savedRoster'
 import { VISIBILITY_NAME } from './visibility'
 import { GAME_SIZES, battleSizeOptionLabel, pointsLabel } from '../../../core/battle'
-import { countBy, toggled, uniqueBy } from '../../../core/collections'
+import { countBy, toggled } from '../../../core/collections'
 import { tagKey } from '../../../core/rosterTags'
 import { matchesSearch } from '../../text'
 import { RosterRow, rosterMenus } from './RosterRow'
@@ -169,7 +169,6 @@ export function RosterLibraryPage({
   const saved = me ? ((hydrated ? savedResult.data : undefined) ?? []) : guest ? [guestRosterSummary(guest)] : []
   const available = hydrated ? availableResult.data : undefined
   const navigate = useNavigate()
-  const router = useRouter()
   const { favourites } = useFavouriteFactions(Boolean(me))
   const facets = facetsOf(search, LIBRARY_FACETS)
   // Tags read only for the rosters the library holds, so one deleted here takes its tags with it.
@@ -767,29 +766,15 @@ export function RosterLibraryPage({
         open={managingTags}
         tags={tagActions}
         usage={tagUsage}
-        // A filter on a renamed, merged or deleted tag follows it, rather than naming a tag that no longer exists.
-        // The address is read as the save lands, so filters the player changed meanwhile stay as they left them, and a
-        // player who has moved on from the library is left where they are.
-        onRetagged={(from, to) => {
-          const { matches, location, status } = router.state
-          const current = location.search as RosterLibrarySearch
-          const facet = parseFacet(current.tag)
-          const samePath = (left: string, right: string) => left.replace(/\/$/, '').toLowerCase() === right.replace(/\/$/, '').toLowerCase()
-          // Mid-navigation the old matches still name the library while the address already leads elsewhere.
-          const inLibrary =
-            status === 'idle' && matches.some((match) => match.routeId === '/rosters/' && samePath(match.pathname, location.pathname))
-          if (!inLibrary || !facet || ![...facet.in, ...facet.out].includes(tagKey(from))) return
-          const swap = (values: string[]) =>
-            uniqueBy(
-              values.flatMap((value) => (value !== tagKey(from) ? [value] : to ? [tagKey(to)] : [])),
-              (value) => value,
-            )
-          const out = swap(facet.out)
-          // A tag merged into one the filter leaves out is left out too, never both asked for and left out.
-          const included = swap(facet.in).filter((value) => !out.includes(value))
+        // A tag renamed, merged or deleted drops off the Tags filter as it changes, rather than the filter naming a tag that
+        // no longer exists; the player picks the new name, if they want it, like any other filter.
+        onTagChanged={(name) => {
+          const facet = facets.tag
+          if (!facet || ![...facet.in, ...facet.out].includes(tagKey(name))) return
+          const without = (values: string[]) => values.filter((value) => value !== tagKey(name))
           void navigate({
             to: '/rosters',
-            search: { ...current, tag: facetText({ ...facet, in: included, out }) },
+            search: { ...search, tag: facetText({ ...facet, in: without(facet.in), out: without(facet.out) }) },
             replace: true,
             resetScroll: false,
           })

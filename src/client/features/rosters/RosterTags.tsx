@@ -55,10 +55,10 @@ export function useRosterTags(signedIn: boolean, groups: ReadonlySet<string> | u
       if (queryClient.isMutating({ mutationKey: queryKey }) <= 1) void queryClient.invalidateQueries({ queryKey })
     },
   })
-  const apply = (change: RosterTagChange, onSaved?: () => void) => {
+  const apply = (change: RosterTagChange) => {
     const current = queryClient.getQueryData(queryKey)
     if (current) queryClient.setQueryData(queryKey, applyRosterTagChange(readRosterTags(current), change))
-    save.mutate(change, { onSuccess: onSaved })
+    save.mutate(change)
   }
   /** The tags on a list, a variant carrying its base's. */
   const namesOf = (roster: Listed) => saved.tagged[roster.baseRosterId ?? roster.id] ?? []
@@ -86,13 +86,9 @@ export function useRosterTags(signedIn: boolean, groups: ReadonlySet<string> | u
     error: save.error,
     add: (rosterIds: readonly string[], names: readonly string[]) => apply({ kind: 'add', rosterIds: [...rosterIds], names: [...names] }),
     remove: (rosterIds: readonly string[], name: string) => apply({ kind: 'remove', rosterIds: [...rosterIds], names: [name] }),
-    /**
-     * Renames a tag; into another tag's name only when `merge` says the player agreed to merge them. `onSaved` runs once
-     * the change is saved, never for one the server refuses.
-     */
-    rename: (from: string, to: string, { merge = false, onSaved }: { merge?: boolean; onSaved?: () => void } = {}) =>
-      apply({ kind: 'rename', from, to, ...(merge ? { merge } : {}) }, onSaved),
-    delete: (name: string, onSaved?: () => void) => apply({ kind: 'delete', name }, onSaved),
+    /** Renames a tag; into another tag's name only when `merge` says the player agreed to merge them. */
+    rename: (from: string, to: string, merge = false) => apply({ kind: 'rename', from, to, ...(merge ? { merge } : {}) }),
+    delete: (name: string) => apply({ kind: 'delete', name }),
   }
 }
 
@@ -265,14 +261,14 @@ export function ManageTagsDialog({
   open,
   tags,
   usage,
-  onRetagged,
+  onTagChanged,
   onClose,
 }: {
   open: boolean
   tags: RosterTagActions
   usage: ReadonlyMap<string, number>
-  /** A tag was renamed into `to`, or deleted when `to` is null, and the server took it, so a filter on it can follow. */
-  onRetagged: (from: string, to: string | null) => void
+  /** A tag is being renamed, merged or deleted, so a filter on it can let it go. */
+  onTagChanged: (name: string) => void
   onClose: () => void
 }) {
   const [typed, setTyped] = useState('')
@@ -303,7 +299,10 @@ export function ManageTagsDialog({
                       if (isReservedTagName(to)) return
                       const existing = into(name, to)
                       if (existing) setConfirming({ kind: 'merge', from: name, to: existing })
-                      else if (to && to !== name) tags.rename(name, to, { onSaved: () => onRetagged(name, to) })
+                      else if (to && to !== name) {
+                        tags.rename(name, to)
+                        onTagChanged(name)
+                      }
                       setRenaming(null)
                     }}
                   >
@@ -424,8 +423,13 @@ export function ManageTagsDialog({
         onClose={() => setConfirming(null)}
         onConfirm={() => {
           const done = confirming
-          if (done?.kind === 'merge') tags.rename(done.from, done.to, { merge: true, onSaved: () => onRetagged(done.from, done.to) })
-          else if (done) tags.delete(done.name, () => onRetagged(done.name, null))
+          if (done?.kind === 'merge') {
+            tags.rename(done.from, done.to, true)
+            onTagChanged(done.from)
+          } else if (done) {
+            tags.delete(done.name)
+            onTagChanged(done.name)
+          }
           setConfirming(null)
         }}
       />
