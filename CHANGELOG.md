@@ -1,5 +1,11 @@
 # praetorium
 
+## 0.301.8 (2026-12-07)
+
+### Patch Changes
+
+- 596056e: [simulator] The simulator takes army rules, Detachment rules and Detachment Stratagems from VS Data, calculates several more of them, and lists the ones it can't calculate yet instead of leaving them out.
+
 ## 0.301.7 (2026-12-07)
 
 ### Patch Changes
