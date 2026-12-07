@@ -1087,4 +1087,40 @@ describe('combatRuleRecord', () => {
     const record = combatRuleRecord([[counted], [conditional]], selected.choices)
     expect([record.applied, record.off]).toEqual([['Shield'], []])
   })
+
+  // A unit's own Dark Pacts reads; the army's record of it is one VS Data has not read, which stays reported.
+  it('reports a VS record as not calculated beside an active namesake that is not that record', () => {
+    const unread = { compiled: null, legacy: [], legacyDefault: 0, roles: ['attacker' as const, 'defender' as const] }
+    const own = rule('', { id: 'unit:pacts', name: 'Dark Pacts', source: 'Chaos Lord', reading: reading('defender', ['melee'], 1) })
+    const army = rule('', {
+      id: 'army:pacts',
+      name: 'Dark Pacts',
+      source: 'Army rule',
+      scope: 'detachment',
+      vsDataId: 'chaos-space-marines.dark-pacts',
+      reading: unread,
+    })
+    const selected = combatRuleSelections([own, army], {})
+    expect(combatRuleRecord([[own, army]], selected.choices)).toEqual({ applied: ['Dark Pacts'], off: [], unsupported: ['Dark Pacts'] })
+  })
+})
+
+// Two Detachments can each list a Stratagem of one name and cost, as two VS records.
+it('chooses two same-named Stratagems of different VS records apart', () => {
+  const first = rule('', {
+    id: 'stratagem:a',
+    name: 'Exit the Stage',
+    source: '1 CP',
+    scope: 'stratagem',
+    vsDataId: 'aeldari.ghosts-of-the-webway.exit-the-stage',
+    reading: {
+      compiled: { choices: [{ label: 'Active', effects: [{ role: 'defender', phases: ['ranged'], invulnerable: 4 }] }], defaultChoice: 0 },
+      legacy: [],
+      legacyDefault: 0,
+      roles: ['defender'],
+    },
+  })
+  const second = { ...first, id: 'stratagem:b', vsDataId: 'aeldari.fateful-performance.exit-the-stage' }
+  const selected = combatRuleSelections([first, second], { 'stratagem:b': 1 })
+  expect([selected.rules.length, selected.active([first, second]).length]).toEqual([2, 1])
 })
