@@ -221,7 +221,10 @@ test('the Tags filter narrows the library by tag or to the untagged lists', asyn
 test('renaming a tag to another tag’s name asks first, then merges them for every browser', async ({ browser, page }) => {
   await twoLists(page, 'Tag merge')
   await tagLibraryRoster(page, 'Dynasty 2k', ['GT', 'Casual'])
-  await page.locator('[data-filter="tag"]').getByRole('button', { name: 'Tags', exact: true }).click()
+  // Filtered on the tag being merged, another tag and a search, so the merge's effect on the filter is seen.
+  await page.goto('/rosters?tag=gt,casual&q=Dynasty')
+  await expect(page.locator('[data-roster="Dynasty 2k"]')).toBeVisible()
+  await page.locator('[data-filter="tag"]').getByRole('button', { name: /^Tags/ }).click()
   await page.getByRole('button', { name: 'Manage tags…' }).click()
   const manage = page.getByRole('dialog', { name: 'Manage tags' })
   await manage.getByRole('button', { name: 'Rename GT' }).click()
@@ -231,6 +234,11 @@ test('renaming a tag to another tag’s name asks first, then merges them for ev
   await page.getByRole('alertdialog').getByRole('button', { name: 'Merge' }).click()
   await manage.getByRole('button', { name: 'Done' }).click()
   await expect(tagsOf(page, 'Dynasty 2k')).toHaveText(/^\s*Tags:\s*Casual\s*$/)
+  // Only the merged tag leaves the filter; the other tag and the search stay, and still find the list after a reload.
+  await expect(page).toHaveURL((url) => url.searchParams.get('tag') === 'casual' && url.searchParams.get('q') === 'Dynasty')
+  await page.reload()
+  await expect(page.locator('[data-roster="Dynasty 2k"]')).toBeVisible()
+  await expect(page).toHaveURL((url) => url.searchParams.get('tag') === 'casual' && url.searchParams.get('q') === 'Dynasty')
   // Another browser, with none of this one's queued saves, sees the merge once the server holds it.
   const { cookies } = await page.context().storageState()
   const elsewhere = await browser.newContext({ storageState: { cookies, origins: [] } })
