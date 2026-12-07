@@ -5,7 +5,7 @@ import { cn } from '@/lib/utils'
 import { Button } from '@/components/ui/button'
 import { armyPointsFor, pointsBudgetOf, sharedSidePoints, type Command } from '../../../../core/battle'
 import type { BattleView } from '../../../../core/battleView'
-import { type Army, NO_UNITS, type Side } from '../../../sides'
+import { type Army, NO_UNITS, type Side, unitless } from '../../../sides'
 import { countLabel } from '../../../text'
 import { WaiverNote, rosterWaivers } from '../../../components/FormatWaivers'
 import { ArmyIdentity } from '../ArmyIdentity'
@@ -286,10 +286,9 @@ function ArmyLine({
       <span className="readout text-xs text-dim">
         {!roster.built
           ? 'Imported army'
-          : army.units.length
-            ? `${points(army.points ?? 0)}${limit === null ? '' : ` of ${points(limit)}`} pts · ${countLabel(army.unitCount, 'unit')}`
-            : // Fielded from its faction and Detachments alone.
-              NO_UNITS}
+          : unitless(army)
+            ? NO_UNITS
+            : `${points(army.points ?? 0)}${limit === null ? '' : ` of ${points(limit)}`} pts · ${countLabel(army.unitCount, 'unit')}`}
       </span>
       <WaiverNote rules={rosterWaivers(roster.built)} />
       {/* Anyone at the table may set these, because one device often stands in for all of them. */}
