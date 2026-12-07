@@ -350,11 +350,13 @@ describe('a shell for an entry the options map leaves partly unmatched', () => {
       },
       wardens: { unit: 'host.wardens', unmatched: [], choices: { [axe]: { options: { 'host.wardens.weapons': { 'host.axe': 1 } } } } },
     })
-    const at = { ...books, vsRoster: { ...release, ...filed } }
+    // A third book that VS Data fields no unit for keeps no shell, rather than the first book's.
+    const at = { ...books, vsRoster: { ...release, ...filed, units: { ...release.units, 'cat-2/wardens': null } } }
     completeSteps(vsShellDecisions(at))
-    expect(['cat', 'cat-1'].map((book) => Object.keys(vsShellIn(at, book, 'wardens') ?? {}))).toEqual([
+    expect(['cat', 'cat-1', 'cat-2'].map((book) => Object.keys(vsShellIn(at, book, 'wardens') ?? {}))).toEqual([
       ['host.wardens.weapons'],
       ['other.wardens.weapons'],
+      [],
     ])
   })
 
