@@ -29,6 +29,14 @@ export function FactionOnlyArmyChooser({
   const [playerId, , close] = useHistoryDialog('faction-only-army')
   const open = playerId !== null
   const [setup, setSetup] = useState(EMPTY)
+  // Setup's one `problem` holds whatever was refused last, so the picker shows it only once it has sent this army itself,
+  // never a refusal it opened over.
+  const [sent, setSent] = useState(false)
+  const [wasOpen, setWasOpen] = useState(open)
+  if (open !== wasOpen) {
+    setWasOpen(open)
+    setSent(false)
+  }
   const indexRead = useQuery({ ...factionIndexQuery(), enabled: open })
   const factionRead = useQuery({ ...factionQuery(setup.catalogueId), enabled: open && Boolean(setup.catalogueId) })
   const faction = factionRead.data ?? null
@@ -38,6 +46,7 @@ export function FactionOnlyArmyChooser({
     !faction || (!setup.detachmentIds.length && !faction.withoutDetachments) || unavailableIds.length > 0 || Boolean(pointsError)
   const use = async () => {
     if (!playerId) return
+    setSent(true)
     if (await attachRoster({ kind: 'attach-army-only', playerId, ...setup })) {
       setSetup(EMPTY)
       close()
@@ -54,7 +63,7 @@ export function FactionOnlyArmyChooser({
           </DialogDescription>
         </DialogHeader>
         <DialogBody className="space-y-5">
-          {problem ? (
+          {sent && problem ? (
             <Problem>{problem}</Problem>
           ) : indexRead.error || factionRead.error ? (
             <Problem error={indexRead.error ?? factionRead.error} />
