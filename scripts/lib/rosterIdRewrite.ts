@@ -25,7 +25,7 @@ const mappedFields = (pick: RosterPick) => JSON.stringify(MAPPED.map((field) => 
  * A read as text with each pick's fields in one order: the maps add a field, such as `spreads`, after the stored ones,
  * where the reader's schema puts it before them. The order within a field stays, since pricing reads `spreads` in order.
  */
-const readText = (read: Pick<RosterRead, 'picks'>) =>
+const readText = (read: RosterRead) =>
   JSON.stringify({
     ...read,
     picks: read.picks.map((pick) => Object.fromEntries(Object.entries(pick).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)))),
