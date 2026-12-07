@@ -2,4 +2,4 @@
 'praetorium.gg': patch
 ---
 
-Rules that the combat simulator applied from their card text are applied again, after a rules data update had marked them as not calculated.
+[simulator] Rules that the combat simulator applied from their card text are applied again, after a rules data update had marked them as not calculated.
