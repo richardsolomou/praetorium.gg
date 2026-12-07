@@ -33,29 +33,24 @@ function moves(row: Row, target: Pick<RosterRead, 'catalogueId' | 'detachmentIds
   )
 }
 
-/** Reads a stored row as the server does; a test may read it otherwise, as P29's stored-ID read will. */
-export type RosterReader = (row: Row) => RosterRead
-
 /**
- * A stored row's read and the IDs the fold, retired-ID and roster-migration maps give it (`currentRosterIds`), whatever
- * the read path does with them; null for a row holding no ID they move. It prices nothing, so a run can skip a row before
- * pricing it.
+ * The IDs the fold, retired-ID and roster-migration maps give a stored row (`currentRosterIds` over its stored read); null
+ * for a row holding no ID they move. It prices nothing, so a run can skip a row before pricing it.
  */
-export function rosterIdCandidateOf(row: Row, read: RosterReader = rosterFromRow) {
-  const before = read(row)
-  const target = currentRosterIds(before)
-  return moves(row, target) ? { before, target } : null
+export function rosterIdCandidateOf(row: Row) {
+  const target = currentRosterIds(rosterFromRow(row))
+  return moves(row, target) ? { target } : null
 }
 
 /**
- * A candidate row rewritten to its target IDs, with the fields that change and any way it fails the gate: it must read
- * and price (`priced`) as the row does today, and must not move again.
+ * A candidate row rewritten to its target IDs, with the fields that change and any way it fails the gate. A stored row
+ * reads as stored, so the rewritten row must read and price (`priced`) as the maps read the row it replaces, and must not
+ * move again.
  */
 export function rosterIdRewriteOf(
   row: Row,
-  { before, target }: NonNullable<ReturnType<typeof rosterIdCandidateOf>>,
+  { target }: NonNullable<ReturnType<typeof rosterIdCandidateOf>>,
   priced: (list: RosterRead) => string,
-  read: RosterReader = rosterFromRow,
 ) {
   const stored = JSON.parse(row.picks) as Record<string, unknown>[]
   const fields = [
@@ -71,10 +66,10 @@ export function rosterIdRewriteOf(
     borrowedDetachmentId: target.borrowedDetachmentId ?? null,
     picks: JSON.stringify(stored.map((pick, at) => withMappedFields(pick, target.picks[at]!))),
   }
-  const reread = read(rewritten)
+  const reread = rosterFromRow(rewritten)
   const failures = [
-    ...(JSON.stringify(reread) !== JSON.stringify(before) ? ['READ DIFFERENCE: the rewritten row reads otherwise'] : []),
-    ...(priced(reread) !== priced(before) ? ['PRICE DIFFERENCE: the rewritten row prices, checks or builds otherwise'] : []),
+    ...(JSON.stringify(reread) !== JSON.stringify(target) ? ['READ DIFFERENCE: the rewritten row reads otherwise'] : []),
+    ...(priced(reread) !== priced(target) ? ['PRICE DIFFERENCE: the rewritten row prices, checks or builds otherwise'] : []),
     // The rewritten row must hold the IDs the maps give: one they move again would need a second run.
     ...(moves(rewritten, currentRosterIds(reread)) ? ['CHAIN: a rewritten ID reads as another'] : []),
   ]

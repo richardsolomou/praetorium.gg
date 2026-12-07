@@ -52,14 +52,6 @@ it('rewrites nothing on a row that holds only current IDs', () => {
   expect(rosterIdCandidateOf(row([{ entryId: REPLACEMENT }]))).toBeNull()
 })
 
-it('targets the ID the maps give when the read returns the stored one, as a read without the maps will', () => {
-  const storedIds = (stored: Parameters<typeof rosterFromRow>[0]) => ({
-    ...rosterFromRow(stored),
-    picks: JSON.parse(stored.picks) as RosterPick[],
-  })
-  expect(rosterIdCandidateOf(row([{ entryId: RETIRED }]), storedIds)?.target.picks).toEqual([{ entryId: REPLACEMENT }])
-})
-
 it('stores a pick a conversion cannot field with the IDs the new book moves, and flags one still holding a retired ID', () => {
   // Read under the retired rules version the maps leave the ID as saved; the converted list sits on the plain book.
   const stored: RosterPick = { note: 'Hold the line', entryId: RETIRED, nickname: 'Kept' }

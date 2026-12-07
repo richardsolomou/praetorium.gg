@@ -1,6 +1,5 @@
 import { describe, expect, it } from 'vitest'
 import type { RosterPick } from './roster'
-import { migrateStoredRoster } from './savedRosterMigrations'
 import {
   currentCatalogueId,
   currentCatalogueFamilyId,
@@ -136,13 +135,6 @@ describe('retired catalogue ids', () => {
 
   it.each([undefined, 0])('moves a Custodes preview roster last saved at %s to the current codex', (updatedAt) => {
     expect(currentRosterIds({ catalogueId: 'custodes-11e~1f19-6509-d906-ca10', detachmentIds: [], updatedAt }).catalogueId).toBe(
-      'mfm-1-6~1f19-6509-d906-ca10',
-    )
-  })
-
-  it('keeps a Custodes preview roster on the current codex after its stored row is migrated', () => {
-    const row = migrateStoredRoster({ name: '', catalogueId: 'custodes-11e~1f19-6509-d906-ca10', picks: '[]' })
-    expect(currentRosterIds({ catalogueId: row.catalogueId, detachmentIds: [], updatedAt: 0 }).catalogueId).toBe(
       'mfm-1-6~1f19-6509-d906-ca10',
     )
   })

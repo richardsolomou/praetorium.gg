@@ -81,20 +81,6 @@ it('reads a datasheet fielded on a rules version folded since as the current one
   expect(await fielded([battle('one', [ALICE, calgar])])).toEqual([{ entryId: '984d-c25b-86dd-9970', battles: 1 }])
 })
 
-it('keeps an army whose other roster still holds the book a rules version folded since, which is the same army', async () => {
-  // The early MFM 1.5 Ultramarines book, which edition-migrations.json folds into the current one: a roster not yet
-  // rewritten still holds it, so the army has a roster that is not archived.
-  expect(
-    await fielded(
-      [battle('one', [ALICE, army(['warriors'], '4029-9237-e8db-af55')])],
-      [
-        { catalogueId: 'legacy-profiles~a603-5039-f08d-e841', archived: false },
-        { catalogueId: '4029-9237-e8db-af55', archived: true },
-      ],
-    ),
-  ).toEqual([{ entryId: 'warriors', battles: 1 }])
-})
-
 it('reads a datasheet fielded on a frozen book no fold covers as the current one', async () => {
   // Assault Intercessors with Jump Packs on the Space Marines book of the early MFM 1.5 snapshot, which no fold covers:
   // retired-ids.json replaces the datasheet ID, a dead one no served rules version uses.

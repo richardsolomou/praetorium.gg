@@ -716,6 +716,22 @@ describe.skipIf(!process.env.DATABASE_URL)('roster store', () => {
       current.picks,
     ])
   })
+
+  it('stores a save on a folded rules version with the IDs the maps give, as stored rosters read as stored', async () => {
+    // An older device's MFM 1.5 Ultramarines list: its book folds into a retired book ID the retired-ID map moves again.
+    const store = new ProductOperator(fresh.database)
+    const input = {
+      ...lockedInput(randomUUID()),
+      catalogueId: 'legacy-profiles~a603-5039-f08d-e841',
+      picks: '[{"entryId":"profile-unit-4eef-e313-1eea-94a6-d358-df4a-1c2f-4bff","note":"Kept"}]',
+    }
+    await store.saveRoster(input)
+    const stored = await store.roster(input.id)
+    expect({ catalogueId: stored?.catalogueId, picks: stored?.picks }).toEqual({
+      catalogueId: '4029-9237-e8db-af55',
+      picks: '[{"entryId":"287a-5c60-5a7e-80a8","note":"Kept"}]',
+    })
+  })
   /**
    * A stored roster on a retired book, and what `rewrite_roster_ids` answered each time its rewrite to current IDs was
    * sent, with what it published. `read` is the picks the rewrite says it read; `between` runs after the read and before

@@ -9,7 +9,7 @@ import { z } from 'zod'
 import { pointsBudgetError, customPointsBudget, applyEntry, validate, type Command } from '../../../core/battle'
 import { ROSTER_SOURCES, ROSTER_VISIBILITIES } from '../../../core/savedRoster'
 import { migrateStoredRoster } from '../../../core/savedRosterMigrations'
-import { migratedEditionId, migratedEditionPick, onFoldedEdition } from '../../../core/editionMigrations'
+import { currentRosterIds } from '../../../core/retiredCatalogueIds'
 import type { RosterPick } from '../../../core/roster'
 import { scoringMoment } from '../../../core/scoringDraft'
 import { commandSchema, frozenArmyRulesSchema, frozenCombatSchema } from '../../../core/commands'
@@ -772,13 +772,20 @@ export function parseRoster(payload: string) {
     /** Undefined when the client predates custom budgets, so its save keeps the stored one. */
     pointsBudget: row.pointsBudget === undefined ? undefined : customPointsBudget(row.limit, row.pointsBudget),
   })
-  // A list on a folded rules version, as an older device may still send one, is stored on the version it folded into
-  // (`sentRosterIds` leaves its ID alone), so every stored roster holds current IDs and reads as stored.
-  if (!onFoldedEdition(row.catalogueId)) return parsed
-  const picks = (JSON.parse(parsed.picks) as RosterPick[]).map((pick) => migratedEditionPick(pick, row.catalogueId))
+  // An older device can still send IDs the maps move, a folded rules version's among them (`sentRosterIds` leaves that
+  // ID alone), so a save stores the IDs they give: every stored roster then holds current IDs and reads as stored.
+  const picks = JSON.parse(parsed.picks) as RosterPick[]
+  const read = currentRosterIds({
+    catalogueId: parsed.catalogueId,
+    detachmentIds: JSON.parse(parsed.detachmentId) as string[],
+    borrowedDetachmentId: parsed.borrowedDetachmentId,
+    picks,
+  })
   return {
     ...parsed,
-    catalogueId: migratedEditionId(row.catalogueId),
-    picks: JSON.stringify(picks) === JSON.stringify(JSON.parse(parsed.picks)) ? parsed.picks : JSON.stringify(picks),
+    catalogueId: read.catalogueId,
+    detachmentId: JSON.stringify(read.detachmentIds),
+    borrowedDetachmentId: read.borrowedDetachmentId ?? null,
+    picks: JSON.stringify(read.picks) === JSON.stringify(picks) ? parsed.picks : JSON.stringify(read.picks),
   }
 }

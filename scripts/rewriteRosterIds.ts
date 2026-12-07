@@ -16,12 +16,12 @@ import { type RosterRead, rosterIdCandidateOf, rosterIdRewriteOf } from './lib/r
 
 /**
  * Rewrites every stored roster, variant and archived list holding an ID the edition folds, the retired-ID map or the
- * roster migrations move to the IDs they give it (`rosterIdRewriteOf`, through `currentRosterIds` whatever the read path
- * does), so nothing a read of it gives changes: only the book, the Detachments, the borrowed Detachment and each pick's
- * mapped fields change, and the rest of each stored pick stays as stored, unknown fields and key order included.
+ * roster migrations move to the IDs they give it (`rosterIdRewriteOf`, through `currentRosterIds`). A stored roster reads
+ * as stored, so this is what gives it the read the maps give: only the book, the Detachments, the borrowed Detachment and
+ * each pick's mapped fields change, and the rest of each stored pick stays as stored, unknown fields and key order included.
  *
  * `--copy` reads a local production copy (`scripts/fetchProductionCopy.ts`) and prints counts only, never a list, player
- * or ID: each rewritten list must read, price, check and build exactly as before, and a second rewrite must change
+ * or ID: each rewritten list must read, price, check and build exactly as the maps read it, and a second rewrite must change
  * nothing; any failure exits nonzero. A list an unrevealed sealed entry was submitted from is skipped, since its owner
  * would be asked to replace an unchanged sealed list: the copy's sealed events say which are revealed, and
  * `rewrite_roster_ids` checks the reveal again when sending. `--send` then writes the rewrites to
