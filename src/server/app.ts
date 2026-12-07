@@ -41,11 +41,12 @@ import { pushSenderFromEnvironment } from './push'
 import { webPushSenderFromEnvironment } from './webPush'
 import { pushNotifier, silentNotifier, storingNotifier } from './pushNotifier'
 import { noticeRosterPointsChanges } from './rosterPointsNotices'
-import { earlierArmySummariesJob } from './armySummaries'
+import { armySummariesJob } from './armySummaries'
 import { productionCatalogueRuntime } from './catalogueRuntime'
 import { completeStepsCooperatively, referenceCatalogue } from './canonicalCatalogue'
 import { loadCatalogueHistory } from './catalogueHistory'
 import type { CanonicalCatalogue } from '../contracts/catalogue'
+import type { ServingCatalogue } from './referenceLookups'
 import type { CatalogueHistoryEntry } from '../core/catalogueHistory'
 import { combatUnitsFor } from '../shared/combatUnits'
 import type { CatalogueTranslations } from '../shared/catalogueTranslations'
@@ -83,8 +84,12 @@ export type App = {
   catalogue: () => LoadedCatalogue | null
   catalogueFor: (catalogueId: string) => Promise<LoadedCatalogue | null>
   /** The validated, source-independent reference data compiled into the snapshot. */
-  canonicalCatalogue: () => CanonicalCatalogue | null
-  canonicalCatalogueFor: (catalogueId?: string) => Promise<CanonicalCatalogue | null>
+  canonicalCatalogue: () => ServingCatalogue | null
+  /** The same reference with every rules version's records in full, built afresh for the one read that needs them. */
+  fullCanonicalCatalogue: () => CanonicalCatalogue | null
+  /** A rules version's own reference, read without loading or keeping the version. */
+  versionReference: (editionId: string) => CanonicalCatalogue | null
+  canonicalCatalogueFor: (catalogueId?: string) => Promise<ServingCatalogue | null>
   /** Catalogue names in other languages, which read a list exported in another language. */
   catalogueTranslations: () => CatalogueTranslations
   /** Stratagems and mission cards, null when that source has not been synced. */
@@ -272,7 +277,7 @@ const warmPlayedArmies = () =>
     .then(({ playedArmiesPage }) => playedArmiesPage(null, { before: null }, { warm: true }))
     .catch((error: unknown) => reportServerFailure({ event: 'played_armies_warm_failed', error }, 'warn'))
 
-// Discover's counts price every public list and read every public battle's picks, which takes seconds cold.
+// Discover's counts price every public list, which takes seconds cold.
 const warmDiscoverCounts = () =>
   Promise.all([import('./discoverIndex'), import('../core/discoverCounts')])
     .then(([{ discoverCountsFor }, { discoverCountsSchema }]) => discoverCountsFor(discoverCountsSchema.parse({}), null, { warm: true }))
@@ -355,7 +360,8 @@ function catalogueLoaders(directory: string) {
     yield* stepThrough(baseRules)
     yield* editions.servingEditions()
   }
-  const canonical = memoize(() => editions.canonicalCatalogue(runtime ? null : referenceCatalogue(directory, catalogue, rules)))
+  const primary = () => (runtime ? null : referenceCatalogue(directory, catalogue, rules))
+  const canonical = memoize(() => editions.servingCatalogue(primary()))
   const vsDataSummaries = () => {
     const documents = canonical()?.ruleDocuments ?? rules()?.ruleDocuments ?? []
     summaries ??= completeStepsCooperatively(vsDataSummariesSteps(directory, documents, editions.touch)).catch((error: unknown) => {
@@ -370,6 +376,11 @@ function catalogueLoaders(directory: string) {
     construction,
     servingEditions,
     canonical,
+    // Built from the reference it keeps, so the corpus's documents share its records rather than a second copy.
+    fullCanonical: () => {
+      const kept = canonical()
+      return kept && editions.withFullRecords(kept)
+    },
     vsDataSummaries,
     textLocations: memoize(() => textLocationsIn(directory)),
     rules,
@@ -435,6 +446,8 @@ const catalogueFields = (getInstance: () => App, loaded: ReturnType<typeof catal
   catalogueGeneration: loaded,
   catalogue: loaded.catalogue,
   canonicalCatalogue: loaded.canonical,
+  fullCanonicalCatalogue: loaded.fullCanonical,
+  versionReference: loaded.editions.peekCanonical,
   rules: loaded.rules,
   catalogueHistory: loaded.history,
   catalogueRemovals: loaded.removals,
@@ -741,14 +754,16 @@ export function app(): App {
       noticePointsChanges()
       setInterval(noticePointsChanges, 60 * 60 * 1000).unref()
     }
-    const storeSummaries = earlierArmySummariesJob()
-    const storeEarlierArmySummaries = () =>
+    const storeSummaries = armySummariesJob()
+    const storeArmySummaries = () =>
       void startup
         .ready()
         .then(storeSummaries)
         .catch((error: unknown) => reportServerFailure({ event: 'army_summaries_job_failed', error }))
-    storeEarlierArmySummaries()
-    setInterval(storeEarlierArmySummaries, 60 * 60 * 1000).unref()
+    storeArmySummaries()
+    // Each minute, so a finished battle's army is priced about as soon as Discover's minute-long hold lets it count; a run
+    // with nothing changed reads one revision.
+    setInterval(storeArmySummaries, 60 * 1000).unref()
     return instance
   }
   const instance = globalSingleton('praetorium.app', createApp)

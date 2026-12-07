@@ -2,7 +2,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { createHash, hash } from 'node:crypto'
 import type { Point, TerrainGeometry } from '../contracts/terrain'
-import { battlemasterObjectiveHosts } from './battlemasterObjectives'
+import { battlemasterCodedObjectiveHosts, type BattlemasterObjectiveCode } from './battlemasterObjectives'
 
 type Footprint = { origin: Point; widthIn: number; heightIn: number; rotationDeg: number }
 type Part = {
@@ -170,7 +170,16 @@ function terrainAreaGroups(directory: string, id: string, raw: Layout): Map<numb
   return groups
 }
 
-const geometries = new Map<string, { source: string; geometry: TerrainGeometry | null }>()
+type BattlemasterLayoutGeometry = {
+  geometry: TerrainGeometry
+  objectiveCodes: ReadonlyMap<string, BattlemasterObjectiveCode>
+}
+
+const geometries = new Map<string, { source: string; layout: BattlemasterLayoutGeometry | null }>()
+
+export function battlemasterGeometry(directory: string, id: string): TerrainGeometry | null {
+  return battlemasterLayoutGeometry(directory, id)?.geometry ?? null
+}
 
 /**
  * A layout's geometry, shared by every rules load that reads it while its source files are unchanged.
@@ -178,7 +187,7 @@ const geometries = new Map<string, { source: string; geometry: TerrainGeometry |
  * Every rules version reads the same Battlemaster directory, and geometry is most of a version's terrain data.
  * Callers must not modify the result.
  */
-export function battlemasterGeometry(directory: string, id: string): TerrainGeometry | null {
+export function battlemasterLayoutGeometry(directory: string, id: string): BattlemasterLayoutGeometry | null {
   if (!/^terrain-[0-9a-f-]+$/.test(id)) return null
   const file = path.join(directory, 'layouts', `${id}.json`)
   if (!fs.existsSync(file)) return null
@@ -196,13 +205,13 @@ export function battlemasterGeometry(directory: string, id: string): TerrainGeom
     source.update(fs.existsSync(input) ? fs.readFileSync(input) : '').update('\0')
   const fingerprint = source.digest('hex')
   const cached = geometries.get(file)
-  if (cached?.source === fingerprint) return cached.geometry
-  const geometry = readGeometry(directory, id, file, liteFile)
-  geometries.set(file, { source: fingerprint, geometry })
-  return geometry
+  if (cached?.source === fingerprint) return cached.layout
+  const layout = readGeometry(directory, id, file, liteFile)
+  geometries.set(file, { source: fingerprint, layout })
+  return layout
 }
 
-function readGeometry(directory: string, id: string, file: string, liteFile: string): TerrainGeometry | null {
+function readGeometry(directory: string, id: string, file: string, liteFile: string): BattlemasterLayoutGeometry | null {
   const served = JSON.parse(fs.readFileSync(file, 'utf8')) as Layout
   if (!served.terrain?.length || !matches(served.layout, id)) return null
   const raw = correctPositions(directory, id, served)
@@ -210,17 +219,20 @@ function readGeometry(directory: string, id: string, file: string, liteFile: str
   const at = (point: Point, area: Footprint, part?: Part) => boardPoint(point, board, area, part)
   const correction = labelCorrection(directory, id, raw)
   const groups = terrainAreaGroups(directory, id, raw)
-  const objectives = fs.existsSync(liteFile)
-    ? battlemasterObjectiveHosts(served, JSON.parse(fs.readFileSync(liteFile, 'utf8')), id)
-    : namedObjectives(directory, id, raw, board)
-  return {
+  const hosts = fs.existsSync(liteFile) ? battlemasterCodedObjectiveHosts(served, JSON.parse(fs.readFileSync(liteFile, 'utf8')), id) : null
+  const objectives = hosts ? null : namedObjectives(directory, id, raw, board)
+  const objectiveCodes = new Map<string, BattlemasterObjectiveCode>()
+  const geometry: TerrainGeometry = {
     board,
     areas: raw.terrain!.map((area, index) => {
+      const areaId = area.id ?? `area-${index + 1}`
+      const host = hosts?.[index]
+      if (host) objectiveCodes.set(areaId, host.code)
       const points = area.outline.points.map((point) => at(point, area.footprint))
       const name = area.name === correction?.areaName ? area.name.replace(new RegExp(`\\b${correction.from}\\b`), correction.to) : area.name
       const letters = name.match(/\b(?:AB|CD|EF|GH)\b/g) ?? []
       return {
-        id: area.id ?? `area-${index + 1}`,
+        id: areaId,
         name,
         points,
         markers: letters.flatMap((label) => {
@@ -235,7 +247,7 @@ function readGeometry(directory: string, id: string, file: string, liteFile: str
           }
           return [{ label, position: at(centre, area.footprint, part) }]
         }),
-        objective: objectives[index] ?? null,
+        objective: host ? { position: host.position, group: host.group, central: host.central } : (objectives?.[index] ?? null),
         group: groups.get(index) ?? null,
         measurements: placementMeasurements(area, board),
         parts: area.parts.map((part, partIndex) => ({
@@ -252,6 +264,7 @@ function readGeometry(directory: string, id: string, file: string, liteFile: str
       }
     }),
   }
+  return { geometry, objectiveCodes }
 }
 
 function placementMeasurements(area: Area, board: TerrainGeometry['board']): TerrainGeometry['areas'][number]['measurements'] {

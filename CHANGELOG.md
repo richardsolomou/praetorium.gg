@@ -1,5 +1,58 @@
 # praetorium
 
+## 0.301.8 (2026-12-07)
+
+### Patch Changes
+
+- 596056e: [simulator] The simulator takes army rules, Detachment rules and Detachment Stratagems from VS Data, calculates several more of them, and lists the ones it can't calculate yet instead of leaving them out.
+
+## 0.301.7 (2026-12-07)
+
+### Patch Changes
+
+- 4c8f558: [rosters] The Legends Captain on Bike's datasheet shows its own Rites of Battle and Relic Shield instead of the current Captain on Bike's Strategic Acumen.
+- 3e9635d: [rosters] A Legends Captain on Bike added to a list in the last day stays in the list as the same unit.
+- 5329d9f: [rosters] A unit whose wargear choice can't be matched yet no longer shows the weapon that choice replaces on its datasheet.
+
+## 0.301.6 (2026-12-07)
+
+### Patch Changes
+
+- 9541a28: [simulator] Rules that the combat simulator applied from their card text are applied again, after a rules data update had marked them as not calculated.
+
+## 0.301.5 (2026-12-07)
+
+### Patch Changes
+
+- 48bf297: [app] Achievement messages now have a close button, so you can dismiss one without opening your achievements.
+- 5681b3f: [app] Collection cards are much shorter: your photo sits beside each datasheet, and its owned, built and painted counters stack in lined-up rows.
+- 48bf297: [app] Collection photos now show your whole model instead of cutting off its top or bottom.
+
+## 0.301.4 (2026-12-07)
+
+### Patch Changes
+
+- bffbb58: [assistant] Ask your assistant where to place each home, expansion and central objective for your mission layout.
+
+## 0.301.3 (2026-12-06)
+
+### Patch Changes
+
+- 121069e: [app] Shared links to lists, datasheets, detachments and faction pages now show the faction's icon and colour in their preview picture, and battle previews show each army's faction icon beside its name and large behind its side.
+- c485136: [reference] T'au Empire marks and page headers now show their blue instead of grey.
+
+## 0.301.2 (2026-12-06)
+
+### Patch Changes
+
+- 416f426: [rosters] Choose an Overlord's weapon and Resurrection Orb separately.
+
+## 0.301.1 (2026-12-06)
+
+### Patch Changes
+
+- b4393c2: [app] Lone Operative shows the granting ability's conditions in the reference and roster builder when that summary is available.
+
 ## 0.301.0 (2026-12-06)
 
 ### Minor Changes
@@ -2028,9 +2081,3 @@
 
 - e7e431b: [battles] Players appear on the leaderboard with a place from their first battle, instead of after five.
 - 9fe0e79: [rosters] The unit picker's top-four trophy is bronze, silver or gold by how many of the faction's top-four lists take the unit.
-
-## 0.274.14 (2026-11-23)
-
-### Patch Changes
-
-- a972d48: [reference] The four Pantheon of Woe stratagems no longer show a community summary.

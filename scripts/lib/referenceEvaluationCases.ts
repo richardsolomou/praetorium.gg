@@ -1,6 +1,7 @@
 import type { ReferenceKind } from '../../src/contracts/reference'
 import type { ReferenceCorpus } from '../../src/server/referenceCorpus'
 import type { ReferenceEvaluationCase } from '../../src/server/referenceEvaluation'
+import { isFull } from '../../src/server/referenceLookups'
 
 type QuerySource =
   | { kind: 'document-id' }
@@ -183,7 +184,9 @@ function validateSourceCases(corpus: ReferenceCorpus) {
     throw new Error('reference evaluation requires an explicit missing description')
   }
   if (
-    !corpus.catalogue.datasheets.some((sheet) => Object.values(sheet.provenance.fields).some((field) => field.strategy === 'unresolved'))
+    !corpus.catalogue.datasheets
+      .filter(isFull)
+      .some((sheet) => Object.values(sheet.provenance.fields).some((field) => field.strategy === 'unresolved'))
   ) {
     throw new Error('reference evaluation requires an unresolved source field')
   }

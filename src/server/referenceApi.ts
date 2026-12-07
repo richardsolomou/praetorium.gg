@@ -9,6 +9,7 @@ import {
   referenceDocument,
   referenceDocumentMarkdown,
   type ReferenceCorpus,
+  versionRecords,
 } from './referenceCorpus'
 import {
   REFERENCE_FILTER_MAX_LENGTH,
@@ -67,7 +68,8 @@ export async function activeReferenceCorpus(catalogueId?: string) {
   for (let attempt = 0; attempt < 2; attempt++) {
     const instance = app()
     if (instance.sync().status !== 'ready') return null
-    const { catalogueGeneration, catalogue, rules, canonicalCatalogue, catalogueFor, rulesFor, canonicalCatalogueFor } = instance
+    const { catalogueGeneration, catalogue, rules, canonicalCatalogue, fullCanonicalCatalogue, versionReference } = instance
+    const { catalogueFor, rulesFor, canonicalCatalogueFor } = instance
     const edition = catalogueId && catalogueEditionId(catalogueId) ? catalogueId : null
     const [textLocations, factions, summaries, editionReads] = await Promise.all([
       instance.textLocations(),
@@ -78,7 +80,7 @@ export async function activeReferenceCorpus(catalogueId?: string) {
     if (app().catalogueGeneration !== catalogueGeneration) continue
     const reads = editionReads
       ? { catalogue: () => editionReads[0], rules: () => editionReads[1], canonicalCatalogue: () => editionReads[2] }
-      : { catalogue, rules, canonicalCatalogue }
+      : { catalogue, rules, canonicalCatalogue, fullCatalogue: fullCanonicalCatalogue, versionReference }
     return referenceCorpusCooperatively({ ...reads, textLocations, factions, summaries })
   }
   return null
@@ -233,7 +235,9 @@ export const referenceDatasheetResponse = rateLimited(async (request: Request, c
   const corpus = await activeReferenceCorpus(catalogueId)
   if (!corpus) return referenceUnavailable()
   const data = datasheetPageBySlug(
-    corpus.catalogue.datasheets.filter((sheet) => sheet.catalogueId === catalogueId || sheet.referenceRoute?.catalogueId === catalogueId),
+    versionRecords(corpus, catalogueId).datasheets.filter(
+      (sheet) => sheet.catalogueId === catalogueId || sheet.referenceRoute?.catalogueId === catalogueId,
+    ),
     slug,
   )
   if (!data) return problem('datasheet not found', 404)
@@ -251,7 +255,7 @@ export const referenceDatasheetResponse = rateLimited(async (request: Request, c
 export const referenceDetachmentResponse = rateLimited(async (request: Request, catalogueId: string, slug: string) => {
   const corpus = await activeReferenceCorpus(catalogueId)
   if (!corpus) return referenceUnavailable()
-  const data = corpus.catalogue.detachments.find(
+  const data = versionRecords(corpus, catalogueId).detachments.find(
     (detachment) => detachment.slug === slug && (detachment.catalogueId === catalogueId || detachment.factionSlug === catalogueId),
   )
   if (!data) return problem('detachment not found', 404)
