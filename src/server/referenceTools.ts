@@ -206,7 +206,7 @@ export function registerReferenceTools(server: AgentTools) {
     {
       title: 'Resolve a mission matchup',
       description:
-        'Resolves two force dispositions, in the current mission pack or a named one, to the primary mission each side plays (its card: scoring awards, caps, actions, timing), the terrain layouts and deployments for the pairing, and canonical URLs and reference ids for each. Use the chosen terrain layout’s objectives for marker positions and types. Home and expansion markers name the attacker or defender. A null objectives field means the layout’s setup is unavailable. Pass each value by id, slug, or name; an unknown or ambiguous value is refused with the valid options. Each card, award and action carries its ruleSummary, Praetorium’s own wording of what it asks for and scores, never the official text; one with no summary names the upstream file and record id holding its words in textSources instead.',
+        'Resolves two force dispositions, in the current mission pack or a named one, to the primary mission each side plays (its card: scoring awards, caps, actions, timing), the terrain layouts and deployments for the pairing, and canonical URLs and reference ids for each. Set includeObjectives to true for the chosen terrain layout’s marker positions and types. Home and expansion markers name the attacker or defender. A null objectives field means the layout’s setup is unavailable. Pass each value by id, slug, or name; an unknown or ambiguous value is refused with the valid options. Each card, award and action carries its ruleSummary, Praetorium’s own wording of what it asks for and scores, never the official text; one with no summary names the upstream file and record id holding its words in textSources instead.',
       inputSchema: {
         pack: z
           .string()
@@ -222,6 +222,7 @@ export function registerReferenceTools(server: AgentTools) {
           .max(REFERENCE_FILTER_MAX_LENGTH)
           .describe('Your force disposition, such as Take and Hold.'),
         opponentDisposition: z.string().trim().min(1).max(REFERENCE_FILTER_MAX_LENGTH).describe('The opponent’s force disposition.'),
+        includeObjectives: z.boolean().optional().describe('Include the objective marker positions and scoring types on each terrain layout.'),
       },
       outputSchema: missionMatchupSchema.shape,
       annotations: READ_ONLY_TOOL,

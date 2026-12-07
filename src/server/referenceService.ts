@@ -383,7 +383,7 @@ function deploymentObjectiveSets(layouts: readonly TerrainLayout[], deploymentId
 }
 
 /** The terrain layouts two force dispositions play on, and the deployments those layouts use. */
-function matchupSetup(corpus: ReferenceCorpus, rules: LoadedRules, you: string, opponent: string) {
+function matchupSetup(corpus: ReferenceCorpus, rules: LoadedRules, you: string, opponent: string, includeObjectives = true) {
   const deployments = byId(rules.deployments)
   const matchupIds = terrainMatchupIds([you, opponent])
   const layouts = rules.terrainLayouts.filter((layout) => matchupIds.includes(layout.matchupId))
@@ -394,8 +394,7 @@ function matchupSetup(corpus: ReferenceCorpus, rules: LoadedRules, you: string, 
     deploymentId: layout.deploymentId,
     referenceId: `terrain:${layout.id}`,
     url: corpus.byId.get(`terrain:${layout.id}`)?.url ?? null,
-    objectives: layout.objectives,
-    objectiveSource: layout.objectiveSource,
+    ...(includeObjectives ? { objectives: layout.objectives, objectiveSource: layout.objectiveSource } : {}),
   }))
   const deploymentIds = new Set(terrain.flatMap((layout) => (layout.deploymentId ? [layout.deploymentId] : [])))
   return {
@@ -488,7 +487,7 @@ function namedIn<T extends Named>(candidates: readonly T[], value: string, label
 const currentPack = <T extends Named>(packs: readonly T[]): { found: T } | { error: string } =>
   packs[0] ? { found: packs[0] } : { error: 'No mission pack is available.' }
 
-export type MissionMatchupQuery = { pack?: string; yourDisposition: string; opponentDisposition: string }
+export type MissionMatchupQuery = { pack?: string; yourDisposition: string; opponentDisposition: string; includeObjectives?: boolean }
 
 /** Each side's primary mission for a pairing in a pack, and the terrain and deployments it is played on. */
 export function missionMatchup(corpus: ReferenceCorpus, rules: LoadedRules, query: MissionMatchupQuery) {
@@ -517,7 +516,7 @@ export function missionMatchup(corpus: ReferenceCorpus, rules: LoadedRules, quer
       mission: { ...missionWithSummaries(corpus.summaries, card), ...missionCitation(...ids, mission) },
     }
   }
-  const setup = matchupSetup(corpus, rules, you.found.id, opponent.found.id)
+  const setup = matchupSetup(corpus, rules, you.found.id, opponent.found.id, query.includeObjectives === true)
   return {
     matchup: {
       pack: { id: pack.found.id, name: pack.found.name, referenceId: `mission-pack:${pack.found.id}`, url: `/missions/${pack.found.id}` },
