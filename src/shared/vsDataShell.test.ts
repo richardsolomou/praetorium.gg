@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import rawUnits from '../../catalogue/legacy-ids/units.json' with { type: 'json' }
-import { legacyIdsSchema } from '../core/legacyIds'
+import { type LegacySlot, legacyIdsSchema } from '../core/legacyIds'
 import type { Selection } from '../core/evaluate'
 import { buildUnit } from '../core/roster'
 import { shelfOf } from '../server/catalogue.fixtures'
@@ -122,7 +122,7 @@ describe('a slotted group', () => {
   // A Warhound Titan's arms: one catalogue group holding two weapons, where VS Data gives each arm its own option.
   const plasmaArm = 'warhound.plasma-blastgun-arm'
   const vulcanArm = 'warhound.vulcan-mega-bolter-arm'
-  const slots = {
+  const slots: Record<string, LegacySlot[]> = {
     arms: [
       { option: plasmaArm, own: 'plasma', takes: { vulcan: 'vulcan', inferno: 'inferno', turbo: 'turbo' } },
       { option: vulcanArm, own: 'vulcan', takes: { plasma: 'plasma', inferno: 'inferno', turbo: 'turbo' } },
