@@ -160,19 +160,6 @@ export async function pickedSummariesFor(armies: PlayedArmies, picked: readonly 
   )
 }
 
-/** Each finished battle's army's summary, by position, or null for an army `playedPicks` drops or a warm-up leaves unpriced. */
-export async function playedSummariesFor(armies: PlayedArmies, viewerId: string | null, reading?: SummaryReading) {
-  const picked = await playedPicks(armies, viewerId)
-  const kept = armies.flatMap((army, index) => (picked[index] ? [{ army, fielded: picked[index] }] : []))
-  const summaries = await pickedSummariesFor(
-    kept.map(({ army }) => army),
-    kept.map(({ fielded }) => fielded),
-    reading,
-  )
-  const byArmy = new Map(kept.map(({ army }, at) => [army, summaries[at]!]))
-  return armies.map((army) => byArmy.get(army) ?? null)
-}
-
 /**
  * Each finished battle's army's stored summary that answers for it now, by position, read from its digest without its
  * battle's log; undefined for one with none, which the job prices once it reaches it.
