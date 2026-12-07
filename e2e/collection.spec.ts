@@ -578,13 +578,18 @@ test('faction collection rows keep every counter reachable across screen and tex
   await setBuilt(page, 'Necron Warriors', '12')
   await setCount(progress(page, 'Necron Warriors', 'painted'), '8')
   const necrons = page.getByRole('region', { name: 'Necrons', exact: true })
-  for (const width of [1440, 768, 390, 320]) {
+  for (const width of [1440, 768, 390, 356, 320]) {
     await page.setViewportSize({ width, height: 900 })
     await expectNoHorizontalOverflow(page.locator('main'))
     for (const row of await necrons.locator('[data-unit]').all()) await expectNoHorizontalOverflow(row)
     await necrons.scrollIntoViewIfNeeded()
     await screenshot(page, `faction-collection-${width}.png`, { fullPage: true })
   }
+  // Before the app font loads, or where it is missing, the wider system font must still leave every counter in its card.
+  await page.setViewportSize({ width: 356, height: 900 })
+  const fallbackFont = await page.addStyleTag({ content: '* { font-family: system-ui, sans-serif !important }' })
+  for (const row of await necrons.locator('[data-unit]').all()) await expectNoHorizontalOverflow(row)
+  await fallbackFont.evaluate((style) => style.remove())
   await page.addStyleTag({ content: 'html { font-size: 200% }' })
   await expectNoHorizontalOverflow(page.locator('main'))
   await expectNoHorizontalOverflow(necrons)
