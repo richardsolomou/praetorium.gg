@@ -14,7 +14,8 @@ const noSheets: readonly { id: string; name: string }[] = []
 
 /**
  * A collection row's photo, opening the player's photos of that datasheet: its first thumbnail or a camera beside the name,
- * or, `large`, the whole first photo in a square beside the row, with a square to add one when there is none.
+ * or, `large`, the whole first photo in a square beside the row, with a square to add one when there is none. A `large`
+ * photo sizes itself by the row's `@container/card`.
  *
  * A row whose models count as other datasheets lists each of them apart, so a photo of a magnetised build is filed as that build.
  * A datasheet the row no longer counts as keeps its section while photos are filed under it, without space to add more.
@@ -60,7 +61,7 @@ export function CollectionPhoto({
       ) : own[0] ? (
         <button
           type="button"
-          className="relative block aspect-square w-full overflow-hidden rounded-xl border border-edge bg-sunken hover:border-info"
+          className="relative block aspect-square w-20 shrink-0 overflow-hidden rounded-xl border border-edge bg-sunken hover:border-info @[22rem]/card:w-24"
           aria-label={label}
           onClick={() => setOpen(true)}
         >
@@ -80,9 +81,10 @@ export function CollectionPhoto({
           ) : null}
         </button>
       ) : (
+        // Where the card's details wrap under the photo, a square would stand alone above them, so it is a one-line strip.
         <button
           type="button"
-          className="flex aspect-square w-full flex-col items-center justify-center gap-1 rounded-xl border border-dashed border-runner bg-sunken/60 text-xs text-dim hover:border-info hover:text-info"
+          className="flex aspect-square w-20 shrink-0 flex-col items-center justify-center gap-1 rounded-xl border border-dashed border-runner bg-sunken/60 text-xs text-dim hover:border-info hover:text-info @[22rem]/card:w-24 @max-[18.25rem]/card:aspect-auto @max-[18.25rem]/card:min-h-10 @max-[18.25rem]/card:w-full @max-[18.25rem]/card:flex-row @max-[18.25rem]/card:gap-2 @max-[18.25rem]/card:text-sm"
           onClick={() => setOpen(true)}
         >
           {/* The visible words start the button's name, so a player can say what they see to press it. */}
