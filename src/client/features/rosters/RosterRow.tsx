@@ -13,10 +13,11 @@ import {
   Pencil,
   Share2,
   Swords,
+  Tags,
   Trash2,
   Unlink,
 } from 'lucide-react'
-import type { ComponentProps } from 'react'
+import { useRef, type ComponentProps } from 'react'
 import { Button } from '@/components/ui/button'
 import type { NamedRosterDifferences } from '../../../core/rosterDifferences'
 import { VisibilityTag } from './VisibilityTag'
@@ -33,7 +34,7 @@ import {
 } from './RosterSummary'
 import { MenuSection } from '../../components/Menu'
 import { createRowMenus, type RowMenuParts } from '../../components/RowMenus'
-import { type FolderMove, MoveToFolderSubmenu, ROSTER_DRAG_TYPE, VARIANT_DRAG_TYPE } from './RosterFolders'
+import { VARIANT_DRAG_TYPE } from './useVariantDetach'
 
 export type RosterRowLayout = 'card' | 'base' | 'variant'
 
@@ -91,11 +92,10 @@ export function RosterRow({
   showVisibility = true,
   onNeedsAccount,
   selection,
-  move,
-  dragId,
+  onEditTags,
   variantOf,
   variantHeading,
-  folder,
+  tags,
 }: {
   roster: SavedRoster
   layout?: RosterRowLayout
@@ -124,18 +124,18 @@ export function RosterRow({
   /** A visitor's list on this device, whose account-only actions ask them to sign up instead. */
   onNeedsAccount?: (reason: AccountReason) => void
   selection?: RosterRowSelection
-  /** Files the list, with its variants, in a folder; absent for a visitor's list on this device. */
-  move?: FolderMove
-  /** The roster a drag files: the list itself, or the base its variants follow. */
-  dragId?: string
+  /** Tags the list, with its variants, in a picker beside the row; absent for a visitor's list on this device. */
+  onEditTags?: (anchor: () => Element | null) => void
   /** The base a variant row belongs to, so dragging it out takes the variant alone. */
   variantOf?: string
   /** A variant row's name as the Variants panel gives it: "Variant 2", or the list's own name once renamed. */
   variantHeading?: string
-  /** The folder the list is in, while the library shows more than that folder. */
-  folder?: string
+  /** The names of the list's tags. */
+  tags?: readonly string[]
 }) {
   const title = rosterTitle(roster, faction, label)
+  // The row's menu holds the row's element, so the picker finds the row through its link.
+  const link = useRef<HTMLAnchorElement>(null)
   const items: RosterActionRow = {
     roster,
     title,
@@ -148,7 +148,7 @@ export function RosterRow({
     onGrade,
     onDelete,
     onNeedsAccount,
-    move,
+    onEditTags: onEditTags && (() => onEditTags(() => link.current?.closest('article') ?? null)),
     legal: points != null && !pointsLoading && !problem,
   }
 
@@ -165,15 +165,14 @@ export function RosterRow({
       }
     >
       <Link
+        ref={link}
         to="/rosters/$id"
         params={{ id: roster.id }}
         className="flex min-w-0 flex-1 flex-wrap items-center gap-2 p-1"
-        // The card's link is what a pointer grabs, so it carries the roster to a folder.
+        // The link is what a pointer grabs, so a variant's carries it out of its card to stand on its own.
         onDragStart={(event) => {
-          if (!dragId || selection) return
-          // A variant on its own leaves its base behind; anything else carries its whole set.
-          if (variantOf) event.dataTransfer.setData(VARIANT_DRAG_TYPE, JSON.stringify({ id: roster.id, baseId: variantOf }))
-          else event.dataTransfer.setData(ROSTER_DRAG_TYPE, dragId)
+          if (!variantOf || selection) return
+          event.dataTransfer.setData(VARIANT_DRAG_TYPE, JSON.stringify({ id: roster.id, baseId: variantOf }))
           event.dataTransfer.effectAllowed = 'copyMove'
         }}
       >
@@ -203,7 +202,7 @@ export function RosterRow({
             problem={problem}
             differences={differences}
             updates={updates}
-            folder={folder}
+            tags={tags}
           />
         )}
       </Link>
@@ -247,7 +246,7 @@ function RosterActionItems({
   onGrade,
   onDelete,
   onNeedsAccount,
-  move,
+  onEditTags,
   legal,
 }: {
   Item: RowMenuParts['Item']
@@ -264,7 +263,7 @@ function RosterActionItems({
   onGrade: () => void
   onDelete: () => void
   onNeedsAccount?: (reason: AccountReason) => void
-  move?: FolderMove
+  onEditTags?: () => void
   /** Priced and fieldable under the current army data, so ready to take to the table. */
   legal: boolean
 }) {
@@ -285,7 +284,11 @@ function RosterActionItems({
         <Item disabled={roster.locked} onClick={onEdit}>
           <Pencil /> Edit roster setup
         </Item>
-        {move ? <MoveToFolderSubmenu move={move} /> : null}
+        {onEditTags ? (
+          <Item onClick={onEditTags}>
+            <Tags /> Tags…
+          </Item>
+        ) : null}
         <Item
           disabled={actions.lock.isPending}
           onClick={orAccount('lock', () => actions.lock.mutate({ id: roster.id, locked: !roster.locked }))}

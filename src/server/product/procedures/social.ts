@@ -78,10 +78,11 @@ async function cachedFrozenBytes(ctx: Context, battleId: string, except?: string
 
 /**
  * Marks a fielding command the append stored without a freeze for the background freeze (`battle_combat_freezes`, as
- * `pending`), in the transaction that appends it, so the sweep finds it by its status alone. True when it marked one.
+ * `pending`), in the transaction that appends it, so the sweep finds it by its status alone. True when it marked one. An
+ * army with no units, as one fielded from its faction alone, has nothing to freeze.
  */
 export async function markFreezePending(ctx: Context, battleId: string, seq: number, command: Command) {
-  if (command.kind !== 'attach-roster' || !command.roster.built || command.roster.frozenCombat) return false
+  if (command.kind !== 'attach-roster' || !command.roster.built?.units.length || command.roster.frozenCombat) return false
   await ctx.db.battleCombatFreezes.insert({ key: JSON.stringify([battleId, seq]), battleId, rosterSeq: seq, status: 'pending' })
   return true
 }

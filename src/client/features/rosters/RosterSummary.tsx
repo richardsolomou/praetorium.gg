@@ -9,12 +9,13 @@ import { rosterWaivers, WaiverChip } from '../../components/FormatWaivers'
 import { useBattleSizes } from '../../components/battleSizes'
 import { dispositionTag, OUTLINE_TAG } from '../../components/rosterSetup'
 import type { NamedRosterDifferences } from '../../../core/rosterDifferences'
-import { CornerDownRight, Folder, Lock } from 'lucide-react'
+import { CornerDownRight, Lock } from 'lucide-react'
 import { RosterDifferenceChips, RosterDifferenceLine, type VariantSetup } from './RosterDifferences'
 import type { SavedRoster } from './rosterLibrary'
 import { VISIBILITY_NAME } from './visibility'
 import type { CatalogueEdition } from '../../../core/catalogueEdition'
 import { countLabel } from '../../text'
+import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 
 /**
  * What a roster card reads of a list. A saved list carries all of it; a frozen copy, such as a
@@ -82,7 +83,7 @@ export function RosterSummary({
   showLegality = false,
   updates,
   dateLabel = 'updated',
-  folder,
+  tags,
 }: {
   roster: RosterCardFacts
   faction?: RosterSummaryFaction
@@ -102,8 +103,8 @@ export function RosterSummary({
   updates?: RosterUpdates
   /** What the date in the details line marks; a sealed copy names when it was sealed. */
   dateLabel?: string
-  /** The library's folder the list is in, named while the library shows more than that folder. */
-  folder?: string
+  /** The names of the owner's tags on the list, at the end of its details. */
+  tags?: readonly string[]
   /** The owner's own battles with this list; absent where only the owner could know them. */
 }) {
   const { date } = useDateFormatting()
@@ -141,7 +142,6 @@ export function RosterSummary({
         <WaiverChip rules={waivers} />
         {showLock && roster.locked ? <LockedChip /> : null}
         <RosterUpdateChips updates={updates} />
-        {folder ? <FolderChip name={folder} /> : null}
       </span>
       <span data-slot="roster-details" className={SUMMARY_DETAILS}>
         {battleSizeLabel(roster.limit, roster.pointsBudget)} · {countLabel(roster.unitCount, 'unit')} ·{' '}
@@ -152,6 +152,7 @@ export function RosterSummary({
         ) : null}
         {showLegality || !roster.visibility ? null : <span className="sm:hidden">{VISIBILITY_NAME[roster.visibility]} · </span>}
         {dateLabel} {date(roster.updatedAt)}
+        <TagNames names={tags ?? []} />
       </span>
       {differences ? (
         <span className={SUMMARY_CHIPS}>
@@ -225,16 +226,38 @@ function RosterUpdateChips({ updates }: { updates?: RosterUpdates }) {
   )
 }
 
-function FolderChip({ name }: { name: string }) {
+/** A tag as its list shows it, in the library rows and the tag picker alike. */
+// A long name wraps within its row rather than pushing past a phone's edge.
+export const TAG_CHIP = cn(
+  OUTLINE_TAG,
+  'inline-flex max-w-full items-center gap-1 border-runner-hi text-bone whitespace-normal [overflow-wrap:anywhere]',
+)
+
+/** How many of a list's tags its row names before the rest wait behind a count. */
+const TAGS_SHOWN = 2
+
+/** A list's tags at the end of its details: the first two, then a count of the rest, which show on hover. */
+function TagNames({ names }: { names: readonly string[] }) {
+  if (!names.length) return null
+  const rest = names.slice(TAGS_SHOWN)
   return (
-    <span
-      data-slot="roster-folder"
-      title={name}
-      className={`${OUTLINE_TAG} inline-flex max-w-40 items-center gap-1 border-runner-hi text-dim`}
-    >
-      <Folder className="size-3 shrink-0" aria-hidden />
-      <span className="sr-only">In folder </span>
-      <span className="truncate">{name}</span>
+    <span data-slot="roster-tags" className="ml-1.5 inline-flex flex-wrap gap-1 align-middle">
+      <span className="sr-only">Tags: </span>
+      {names.slice(0, TAGS_SHOWN).map((name) => (
+        <span key={name} className={TAG_CHIP}>
+          {name}
+        </span>
+      ))}
+      {rest.length ? (
+        <Tooltip>
+          <TooltipTrigger render={<span className={TAG_CHIP} />}>
+            +{rest.length}
+            {/* The tooltip is not read aloud, so the names travel with the count. */}
+            <span className="sr-only">: {rest.join(', ')}</span>
+          </TooltipTrigger>
+          <TooltipContent className="max-w-72">{rest.join(', ')}</TooltipContent>
+        </Tooltip>
+      ) : null}
     </span>
   )
 }

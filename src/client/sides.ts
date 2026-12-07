@@ -22,6 +22,12 @@ export type SideMission = {
   fixedSecondaryCap?: number | null
 }
 
+/** What a screen that lists an army's units says of a faction-only army. */
+export const NO_UNITS = 'No units recorded'
+
+/** A faction-only army has a built roster without an ID or units. A saved roster keeps its ID even with zero units. */
+export const unitless = (army: Pick<Army, 'roster' | 'units'>) => Boolean(army.roster?.built) && !army.roster?.id && !army.units.length
+
 /**
  * One army on the table and the player it belongs to.
  *

@@ -295,6 +295,23 @@ export function fitsBattleSize(settings: Pick<BattleSettings, 'limit' | 'teamBat
   return built.limit <= limit || !enforces(built.waivedRules, 'points-limit')
 }
 
+/**
+ * The size an army fielded from its faction and Detachments alone is built at, as the table sets it: the battle's, or,
+ * where the battle takes its size from the lists, the list its creator fielded, with that list's points limit. Null
+ * until there is one to take.
+ */
+export function factionOnlyFormat(
+  state: {
+    settings: Pick<BattleSettings, 'limit' | 'sizeFromRosters'>
+    players: readonly { id: string; roster: { built?: TableBuilt } | null }[]
+  },
+  creatorId: string,
+): { limit: number; pointsBudget: number | null } | null {
+  const built = state.players.find((player) => player.id === creatorId)?.roster?.built
+  const limit = state.settings.sizeFromRosters ? built?.limit : state.settings.limit
+  return limit == null ? null : { limit, pointsBudget: built?.pointsBudget ?? null }
+}
+
 /** How many armies a side brings: its places when the battle counts them, so an ally still to join counts, else who sits there. */
 const sideArmies = (state: TableArmies & { settings?: Pick<BattleSettings, 'places'> }, side: number) =>
   state.settings?.places?.[side] ?? sidePlayers(state, side).length
