@@ -39,6 +39,8 @@ import { describeDatasheetAbilities } from './datasheetDescriptions'
 import { detachmentEnhancementNames } from './catalogueDescriptions'
 import { buildRosterPick, placedUnits, rosterDatasheetContext } from './rosterDatasheetContext'
 import { vsOwnSelections, vsPickKeywords, vsPickModelKeywords } from './vsDataBuild'
+import { vsOnlySheet } from './vsOnlySheet'
+import type { VsBuiltUnit } from '../core/vsDataBuild'
 import { attachmentIndexFor } from './vsBookAttachments'
 import { rosterAttachmentErrors } from './pricing'
 import type { LoadedRules } from './rules'
@@ -215,6 +217,20 @@ function vsFielding(
 }
 
 /**
+ * The datasheet a pick fights from: its catalogue datasheet, or for a unit only VS Data defines, which has none, the one
+ * VS Data's records make (`vsOnlySheet`).
+ */
+function combatSheetIn(
+  loaded: LoadedCatalogue,
+  catalogueId: string,
+  pick: RosterPick,
+  vs: VsBuiltUnit | undefined,
+  context: Parameters<typeof datasheetIn>[3],
+) {
+  return datasheetIn(loaded, catalogueId, pick.entryId, context) ?? vsOnlySheet(loaded, catalogueId, pick.entryId, vs?.unit)
+}
+
+/**
  * A VS pick's sheet with the keywords VS Data gives it in its list, its datasheet's and those its list, allegiance and
  * wargear add, and those only some of its models have; any other pick's sheet as the catalogue reads it.
  */
@@ -317,7 +333,7 @@ export function foughtCombatant(
     loaded,
     data.catalogueId,
     selectedPick,
-    datasheetIn(loaded, data.catalogueId, selectedPick.entryId, { ...context, forCombat: true }),
+    combatSheetIn(loaded, data.catalogueId, selectedPick, selectedUnit?.vs, { ...context, forCombat: true }),
     selectedUnit?.carriers,
     () => catalogueCarriers(context.unitSelectionIndex),
   )
@@ -355,7 +371,7 @@ export function foughtCombatant(
         loaded,
         data.catalogueId,
         pick,
-        datasheetIn(loaded, data.catalogueId, pick.entryId, { ...memberContext, forCombat: true }),
+        combatSheetIn(loaded, data.catalogueId, pick, unit.vs, { ...memberContext, forCombat: true }),
         unit.carriers,
         () => catalogueCarriers(unit.selectionIndex),
       )
@@ -717,8 +733,7 @@ function rosterCombatRules(
   // The Detachments the list buys, which `foughtCombatant` reads it under alone.
   const options = loaded.detachments.get(data.catalogueId)?.options.filter((option) => data.detachmentIds.includes(option.id)) ?? []
   // A datasheet's copy of an army rule holds only in a list of the Army Faction its record names, as a War Dog's Harbingers
-  // of Dread does in a Chaos Knights list and not in a Titanicus Traitoris one, unless a Detachment rule the list buys gives
-  // it to the unit, as Shadow Legion's Disciples of Be'lakor gives its HERETIC ASTARTES units Dark Pacts.
+  // of Dread does in a Chaos Knights list and not in a Titanicus Traitoris one.
   const armyFactions = vsArmyFactionKeywords(loaded, data.catalogueId)
   // A Detachment rule that grants the rule regardless, as Disciples of Be'lakor grants Dark Pacts, lifts no condition here:
   // the datasheet copies such grants reach link no record, so they read as they did.
