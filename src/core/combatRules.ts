@@ -102,6 +102,8 @@ export type CombatRuleEffect = {
     divide?: number
   }
   weapon?: string
+  /** Weapons the effect leaves out, by name. */
+  excludedWeapons?: string[]
   requiresWeaponKeyword?: string
   /** The effect applies only to weapons without this ability. */
   lacksWeaponKeyword?: string
@@ -763,7 +765,7 @@ export function combatRuleProfiles(
             (effect.requiresWeaponKeyword && !weaponKinds.has(combatKeywordKind(effect.requiresWeaponKeyword))) ||
             (effect.lacksWeaponKeyword && weaponKinds.has(combatKeywordKind(effect.lacksWeaponKeyword))) ||
             !matchesEffectTarget(effect, keywords) ||
-            (effect.weapon && weaponKey(effect.weapon) !== weaponKey(profile.name))
+            !reachesWeapon(effect, profile.name)
           )
             continue
           const lostKind = effect.lostKeyword && combatKeywordKind(effect.lostKeyword)
@@ -943,7 +945,13 @@ export function adjustedCharacteristic(
 }
 
 /** Whether an effect holds for some weapons alone, so its roll options go on those weapons rather than the whole attack. */
-const weaponScoped = (effect: CombatRuleEffect) => Boolean(effect.weapon || effect.requiresWeaponKeyword || effect.lacksWeaponKeyword)
+const weaponScoped = (effect: CombatRuleEffect) =>
+  Boolean(effect.weapon || effect.excludedWeapons || effect.requiresWeaponKeyword || effect.lacksWeaponKeyword)
+
+/** Whether an effect reaches the weapon of that name: the one it names, where it names one, and none it leaves out. */
+const reachesWeapon = (effect: CombatRuleEffect, name: string) =>
+  (!effect.weapon || weaponKey(effect.weapon) === weaponKey(name)) &&
+  !effect.excludedWeapons?.some((excluded) => weaponKey(excluded) === weaponKey(name))
 
 export function combatRuleOptions(
   rules: readonly ActiveCombatRule[],
@@ -1116,7 +1124,7 @@ export function combatRuleMortalSources(
         effect.role !== 'attacker' ||
         !effect.phases.includes(phase) ||
         !matchesEffectTarget(effect, targetKeywords) ||
-        (effect.weapon && !weapons.some(({ profile }) => weaponKey(profile.name) === weaponKey(effect.weapon!))) ||
+        ((effect.weapon || effect.excludedWeapons) && !weapons.some(({ profile }) => reachesWeapon(effect, profile.name))) ||
         !mortals ||
         (mortals.perToughness && !toughness)
       )
@@ -1220,7 +1228,7 @@ export function withModelAttacks<Member extends CarriedMember>(member: Member): 
     }
     if (free.weapon) return onlyReached(free.weapon) ? [free] : []
     return uniqueBy(weapons, (profile) => weaponKey(profile.name)).flatMap((profile) =>
-      onlyReached(profile.name) ? [{ ...free, weapon: profile.name }] : [],
+      reachesWeapon(free, profile.name) && onlyReached(profile.name) ? [{ ...free, weapon: profile.name }] : [],
     )
   }
   return {
@@ -1254,7 +1262,7 @@ export function combatRuleWeapons(
       effect.role === role &&
       effect.phases.includes(phase) &&
       matchesEffectTarget(effect, targetKeywords) &&
-      (!effect.weapon || weaponKey(effect.weapon) === weaponKey(profile.name))
+      reachesWeapon(effect, profile.name)
     for (const rule of rules)
       for (const effect of rule.effects) {
         if (!applies(effect)) continue
