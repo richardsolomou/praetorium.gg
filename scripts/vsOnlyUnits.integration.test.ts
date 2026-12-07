@@ -2,6 +2,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { beforeAll, describe, expect, it } from 'vitest'
 import { saveRosterSchema } from '../src/contracts/schemas'
+import { currentRosterIds } from '../src/core/retiredCatalogueIds'
 import { rosterFromRow } from '../src/server/rosterPersistence'
 import type { LoadedCatalogue } from '../src/shared/catalogueIndex'
 import { pickerUnitsFor } from '../src/shared/pickerUnits'
@@ -60,23 +61,26 @@ describe.skipIf(!fs.existsSync(path.join(directory, 'definitions')))('a unit onl
       expect([Boolean(vs), price?.units[0]?.points]).toEqual([true, 95])
     })
 
-    it('reads a list saved with its VS Data ID as the datasheet, at its VS Data points', () => {
+    it('stores a list saved with its VS Data ID as the datasheet, at its VS Data points', () => {
       const vs = { models: { [legendsCaptainModel]: 1 }, options: {}, warlord: legendsCaptainModel }
-      const roster = rosterFromRow({
-        id: 'list',
-        name: '',
-        automaticName: true,
-        catalogueId: spaceMarines(),
-        detachmentId: JSON.stringify(detachmentIds()),
-        disposition: null,
-        limit: 2000,
-        pointsBudget: null,
-        createdAt: 0,
-        updatedAt: 0,
-        printedDefaults: true,
-        picks: JSON.stringify([{ entryId: legendsCaptain.vs, vs }]),
-        prep: null,
-      } as Parameters<typeof rosterFromRow>[0])
+      // A stored list reads as stored, so the save parser and `scripts/rewriteRosterIds.ts` give it the maps' IDs.
+      const roster = currentRosterIds(
+        rosterFromRow({
+          id: 'list',
+          name: '',
+          automaticName: true,
+          catalogueId: spaceMarines(),
+          detachmentId: JSON.stringify(detachmentIds()),
+          disposition: null,
+          limit: 2000,
+          pointsBudget: null,
+          createdAt: 0,
+          updatedAt: 0,
+          printedDefaults: true,
+          picks: JSON.stringify([{ entryId: legendsCaptain.vs, vs }]),
+          prep: null,
+        } as Parameters<typeof rosterFromRow>[0]),
+      )
       const price = calculateRosterPrice({ ...roster, units: roster.picks }, loaded, rules)
       expect([roster.picks[0]!.entryId, price?.units[0]?.points, price?.errors]).toEqual([legendsCaptain.entryId, 95, []])
     })
