@@ -20,6 +20,9 @@ export async function submitBattleCommand(
     data.expectedSeq,
     command,
     await instance.rulesFor(),
+    undefined,
+    // A faction-only army was checked at the sender's sequence alone (`factionOnlyArmyFormat`), so it never rebases.
+    data.command.kind !== 'attach-army-only',
   )
   await captureBattleCommand(actorId, battleId, command, answer, performance.now() - startedAt, 'direct')
   return answer
@@ -42,7 +45,7 @@ export async function submittedBattleCommand(
     }
   }
   // Fielded as any list is, so the log holds only `attach-roster`; who may send one is checked before it is built, against
-  // the history the sender saw, which the append is then conditional on.
+  // the history the sender saw, where the append then lands or answers stale.
   if (submitted.kind === 'attach-army-only') {
     const { playerId, catalogueId, detachmentIds } = submitted
     const format = await app().service.factionOnlyArmyFormat(token, userId, playerId, expectedSeq)
