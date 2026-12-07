@@ -143,6 +143,7 @@ const PRIVATE_URL_PARAMS = [
   'event',
   'q',
   'folder',
+  'tag',
   'compare',
   's',
   'game',

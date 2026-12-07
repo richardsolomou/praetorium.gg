@@ -677,6 +677,7 @@ export const deleteUserData = procedure({ userId: t.string() }, async (ctx, { us
   for (const row of await ctx.db.notices.userId.filter(userId)) await ctx.db.notices.id.delete(row.id)
   await ctx.db.playerDefaults.userId.delete(userId)
   await ctx.db.rosterFolders.userId.delete(userId)
+  await ctx.db.rosterTags.userId.delete(userId)
   for (const row of await ctx.db.listFilterPreferences.userId.filter(userId)) await ctx.db.listFilterPreferences.id.delete(row.id)
   for (const row of await ctx.db.battleChoices.userId.filter(userId)) await ctx.db.battleChoices.key.delete(row.key)
   for (const row of await ctx.db.sealedEventRosterSharing.userId.filter(userId)) await ctx.db.sealedEventRosterSharing.key.delete(row.key)

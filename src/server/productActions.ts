@@ -1,4 +1,5 @@
 import type { z } from 'zod'
+import { rosterTagNames } from '../core/rosterTags'
 import { publishGroupLeagueSchema, rosterContentSchema, type saveRosterSchema } from '../contracts/schemas'
 import { currentRosterIds } from '../core/retiredCatalogueIds'
 import { offlineActionSchemas as schemas, type OfflineActionKind } from '../contracts/offlineActions'
@@ -9,6 +10,12 @@ import { captureMutation, captureBattleCreated, captureSealedEventCreated, captu
 import { requireUserId } from './playerSession'
 import { mutationRpc } from './rpc'
 import { rosterVariantProperties } from './rosterTelemetry'
+
+/** What an app from before tags hears when it changes a folder. */
+// Worded for both who meet it: a player on an app from before tags, and one whose updated app syncs a folder change the
+// older one queued.
+const FOLDERS_ARE_TAGS =
+  'Folders are now tags, so this folder change was not saved. Tag your rosters in the library instead, after you update Praetorium if it still shows folders.'
 
 function action<S extends z.ZodType, R>(schema: S, work: (owner: string, data: z.output<S>) => Promise<R>) {
   return (owner: string, input: unknown) => work(owner, schema.parse(input))
@@ -114,14 +121,19 @@ export const productActions = {
     captureMutation(owner, 'ability_reminder_removed')
     return null
   }),
-  changeRosterFolders: action(schemas.changeRosterFolders, async (owner, data) => {
-    const folders = await app().service.preferencesService.changeRosterFolders(owner, data)
-    captureMutation(owner, 'roster_folders_changed', {
+  // Folders are tags now, so a folder change an app from before them sends or queued is refused, telling the player to
+  // update; the folders it changed stay as they were.
+  changeRosterFolders: action(schemas.changeRosterFolders, async () => {
+    throw new Response(FOLDERS_ARE_TAGS, { status: 409 })
+  }),
+  changeRosterTags: action(schemas.changeRosterTags, async (owner, data) => {
+    const tags = await app().service.preferencesService.changeRosterTags(owner, data)
+    captureMutation(owner, 'roster_tags_changed', {
       change: data.kind,
-      folders: folders.folders.length,
-      filed: Object.keys(folders.filed).length,
+      tags: rosterTagNames(tags).length,
+      tagged: Object.keys(tags.tagged).length,
     })
-    return folders
+    return tags
   }),
   setPlayerDefaults: action(schemas.setPlayerDefaults, async (owner, data) => {
     const defaults = await app().service.preferencesService.setPlayerDefaults(owner, data)
