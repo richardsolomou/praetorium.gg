@@ -26,7 +26,8 @@ export function ModelCounter({
   caption?: string
   maxAction?: boolean
   /**
-   * One row of a parent grid with three columns (caption, counter, Max), so stacked counters line up. The cap's reason is
+   * One row of a parent grid with three columns (caption, counter, Max), so stacked counters line up; below the width
+   * that needs, in a parent `@container`, the row wraps instead. The cap's reason is
    * left to screen readers, as it would show on every finished pile and push the row out of line.
    */
   row?: boolean
@@ -128,7 +129,7 @@ export function ModelCounter({
   ) : null
   if (row)
     return (
-      <span className="col-span-3 grid grid-cols-subgrid items-center">
+      <span className="col-span-full flex flex-wrap items-center gap-x-2 gap-y-1 @[12.5rem]:grid @[12.5rem]:grid-cols-subgrid">
         <span className="text-xs text-dim">{caption}</span>
         {counter}
         <span>{maxButton}</span>

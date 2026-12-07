@@ -213,16 +213,15 @@ export function CollectionPage() {
                   pending={counts.isPending || progress.isPending}
                 />
                 {/* Each datasheet sits beside a square of the player's photo. A column needs room for the photo, a caption
-                    and a counter side by side, so two columns start at a wider shelf than a card alone would need. */}
-                <ul className="grid grid-cols-1 gap-x-6 @2xl/army:grid-cols-2 @5xl/army:grid-cols-3">
+                    and a counter side by side, so columns start at a wider shelf than a card alone would need; three fit only
+                    the page at its widest. Where a card is narrower, as with large text, its details wrap under the photo. */}
+                <ul className="grid grid-cols-1 gap-x-6 @2xl/army:grid-cols-2 @[60rem]/army:grid-cols-3">
                   {sheets.map((sheet) => (
-                    <li
-                      key={sheet.id}
-                      data-unit={sheet.name}
-                      className="grid grid-cols-[6rem_minmax(0,1fr)] items-start gap-3 border-b border-edge py-4"
-                    >
-                      <CollectionPhoto entryId={sheet.id} name={sheet.name} army={armySheets.get(sheet.catalogueId)} large />
-                      <div className="flex min-w-0 flex-col gap-2.5">
+                    <li key={sheet.id} data-unit={sheet.name} className="flex flex-wrap items-start gap-3 border-b border-edge py-4">
+                      <div className="w-24 shrink-0">
+                        <CollectionPhoto entryId={sheet.id} name={sheet.name} army={armySheets.get(sheet.catalogueId)} large />
+                      </div>
+                      <div className="flex min-w-[min(100%,12.5rem)] flex-1 flex-col gap-2.5">
                         <div className="flex items-start gap-2">
                           <FactionReferenceLink
                             to="/factions/$catalogueId/datasheets/$entryId"

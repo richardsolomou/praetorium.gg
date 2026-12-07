@@ -65,14 +65,14 @@ export function CollectionPhoto({
           onClick={() => setOpen(true)}
         >
           {/* The whole photo shows, so a tall model keeps its head and base; a blurred, dimmed copy fills the rest of the
-              square instead of bars. The thumbnail is sharp enough at this size. */}
+              square instead of bars. */}
           <img
-            src={collectionPhotoPath(own[0], 'thumbnail')}
+            src={collectionPhotoPath(own[0])}
             alt=""
             loading="lazy"
             className="absolute inset-0 size-full scale-110 object-cover blur-lg brightness-50"
           />
-          <img src={collectionPhotoPath(own[0], 'thumbnail')} alt="" loading="lazy" className="relative size-full object-contain" />
+          <img src={collectionPhotoPath(own[0])} alt="" loading="lazy" className="relative size-full object-contain" />
           {own.length > 1 ? (
             <span className="readout absolute right-1 bottom-1 rounded-md bg-void/80 px-1 text-xs text-bone">
               {countLabel(own.length, 'photo')}
