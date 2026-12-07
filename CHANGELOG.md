@@ -1,5 +1,11 @@
 # praetorium
 
+## 0.301.4 (2026-12-07)
+
+### Patch Changes
+
+- bffbb58: [assistant] Ask your assistant where to place each home, expansion and central objective for your mission layout.
+
 ## 0.301.3 (2026-12-06)
 
 ### Patch Changes
@@ -2047,9 +2053,3 @@
 
 - e7e431b: [battles] Players appear on the leaderboard with a place from their first battle, instead of after five.
 - 9fe0e79: [rosters] The unit picker's top-four trophy is bronze, silver or gold by how many of the faction's top-four lists take the unit.
-
-## 0.274.14 (2026-11-23)
-
-### Patch Changes
-
-- a972d48: [reference] The four Pantheon of Woe stratagems no longer show a community summary.
