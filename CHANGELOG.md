@@ -1,5 +1,11 @@
 # praetorium
 
+## 0.301.6 (2026-12-07)
+
+### Patch Changes
+
+- 9541a28: [simulator] Rules that the combat simulator applied from their card text are applied again, after a rules data update had marked them as not calculated.
+
 ## 0.301.5 (2026-12-07)
 
 ### Patch Changes
