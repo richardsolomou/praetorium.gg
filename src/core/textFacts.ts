@@ -145,6 +145,11 @@ export type TextFacts = {
    * also read as `combat: null` above, does not: only this lets the simulator leave the rule out as acting outside a fight.
    */
   noCombat?: true
+  /**
+   * The blocks beside `noCombat` that can still act in a fight, as a Detachment rule's grants of Fights First or an
+   * invulnerable save, of any shape. They keep the rule listed rather than left out (`actsOutsideCombat`).
+   */
+  fightBlocks?: ('grants' | 'invulnerableSave')[]
   /** Set where VS Data states an effect Praetorium cannot read, an unresolved block or a field it does not know. */
   unreadEffects?: true
 }
