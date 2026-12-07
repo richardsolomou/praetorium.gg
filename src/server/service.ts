@@ -355,6 +355,8 @@ export class PraetoriumService {
     const target = others.find((player) => player.id === playerId)
     if (creator?.id !== userId || !others.every(isPracticeSeat) || !target)
       throw new Response('only a place you play takes an army from its faction and detachment', { status: 403 })
+    // A sequence past the log was never seen, so nothing was checked there: the log could reach it before the append.
+    if (expectedSeq > (history.log.at(-1)?.seq ?? 0)) throw new Response('that battle sequence has not happened yet', { status: 409 })
     const state = foldHistory({ ...history, log: battleLogThroughSeq(history.log, expectedSeq) })
     if (state.status !== 'setup') throw new Response('the battle has started', { status: 409 })
     if (state.settings.teamBattle) throw new Response('every army in a team battle needs a list', { status: 409 })
