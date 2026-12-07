@@ -27,7 +27,8 @@ import {
 } from './battle'
 import { UNIT_GROUPS } from './unitGroups'
 import { NON_MATCHED_PLAY_KINDS } from './name'
-import { rosterReminderSchema, ROSTER_REMINDERS_MAX } from './reminders'
+import { reminderTimingSchema, rosterReminderSchema, ROSTER_REMINDERS_MAX } from './reminders'
+import { CP_GAIN_CONDITIONS, CP_GAINS_MAX } from './abilityCp'
 import { MISSION_SELECTION_KINDS } from './missionSelections'
 import { UNIT_NICKNAME_MAX_LENGTH, UNIT_NOTE_MAX_LENGTH } from './unitNotes'
 import { PROFILE_NAME_MAX_LENGTH } from './profileName'
@@ -411,6 +412,16 @@ export const commandSchema: z.ZodType<Command> = z.discriminatedUnion('kind', [
                 transportCapacity: printedTransportSchema.optional(),
                 keywords: z.array(z.string().max(100)).max(60).optional(),
                 startsEmbarkedIn: id.optional(),
+                cpGains: z
+                  .array(
+                    z.object({
+                      ability: name,
+                      timing: reminderTimingSchema,
+                      condition: z.enum(CP_GAIN_CONDITIONS).optional(),
+                    }),
+                  )
+                  .max(CP_GAINS_MAX)
+                  .optional(),
               }),
             )
             .max(200),
