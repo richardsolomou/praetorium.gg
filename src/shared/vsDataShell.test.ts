@@ -317,11 +317,7 @@ describe('a shell for an entry the options map leaves partly unmatched', () => {
     )
     const united = { 'overseer/overseer-upgrades|united': { options: { 'host.unit.upgrades': { 'host.united': 1 } } } }
     const vs = { models: { 'host.unit.overseer': 1 }, options: { 'host.unit.weapons': { 'host.staff': 1 } } }
-    const takenBy = (
-      entry: { unmatched: string[]; choices: Record<string, { options: Record<string, Record<string, number>> }> },
-      tree: VsTree,
-    ) => {
-      const mapped = vsShellOf({ overseer: { unit: 'host.unit', ...entry } })
+    const armed = (mapped: VsRosterWithShell, tree: VsTree) => {
       const built = buildPick(
         { ...loaded, vsRoster: { ...release, ...mapped } },
         { entryId: 'overseer', vs },
@@ -335,7 +331,27 @@ describe('a shell for an entry the options map leaves partly unmatched', () => {
     }
 
     it('shows none of the default its unmapped weapon gives up where no choice of that slot is left to empty it', () =>
-      expect(takenBy({ unmatched: ['overseer/overseer-weapons|staff'], choices: united }, 'loadout')).not.toContain('claws'))
+      expect(
+        armed(vsShellOf({ overseer: { unit: 'host.unit', unmatched: ['overseer/overseer-weapons|staff'], choices: united } }), 'loadout'),
+      ).not.toContain('claws'))
+
+    // A datasheet several books share stands for another VS Data unit in some of them, as a Titan in a Chaos book does.
+    it("arms the choices its book's shell files, where the bare entry's shell is another unit's", () => {
+      const staff = (vsOption: string, choice: string) => ({
+        'overseer/overseer-weapons|staff': { options: { [vsOption]: { [choice]: 1 } } },
+      })
+      const mapped = vsShellOf({
+        'cat/overseer': { unit: 'host.unit', unmatched: [], choices: staff('host.unit.weapons', 'host.staff') },
+        overseer: { unit: 'other.unit', unmatched: [], choices: staff('other.unit.weapons', 'other.staff') },
+      })
+      expect(armed(mapped, 'priced')).toContain('staff')
+    })
+  })
+
+  it("decides a book's shell of an entry on that entry's tree", () => {
+    const at = { ...loaded, vsRoster: partly('cat/wardens', 'warden/warden-weapons|warden-axe') }
+    completeSteps(vsShellDecisions(at))
+    expect(vsShellIn(at, 'cat', 'wardens')).toBeDefined()
   })
 
   it('gives none where a matched choice hides an ability by a modifier', () => expect(shellOf('dread', smoke)).toBeUndefined())
