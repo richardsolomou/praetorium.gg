@@ -229,13 +229,16 @@ function refiled(current: RosterTags, folders: Folders, filed: Record<string, st
   const before = current.folders ?? {}
   const was = current.filed ?? {}
   const pathOf = (all: Folders, folderId: string | undefined) => (folderId ? folderPath(all, folderId) : [])
-  const moved = [...new Set([...Object.keys(was), ...Object.keys(filed)])]
+  const spelling = new Map(rosterTagNames(current).map((name) => [tagKey(name), name]))
   const tagged = { ...current.tagged }
-  for (const rosterId of moved) {
+  for (const rosterId of new Set([...Object.keys(was), ...Object.keys(filed)])) {
     const old = pathOf(before, was[rosterId])
-    const now = pathOf(folders, filed[rosterId]).map((name) => spelled(current, name))
-    if (old.join('\n') === now.join('\n')) continue
-    const names = uniqueBy([...(tagged[rosterId] ?? []).filter((name) => !old.some((gone) => sameTagName(gone, name))), ...now], tagKey)
+    const now = pathOf(folders, filed[rosterId])
+    // Only the names that change: a folder above that stays, and whose tag the player took off, stays off.
+    const gone = old.filter((name) => !now.some((kept) => sameTagName(kept, name)))
+    const added = now.filter((name) => !old.some((had) => sameTagName(had, name))).map((name) => spelling.get(tagKey(name)) ?? name)
+    if (!gone.length && !added.length) continue
+    const names = uniqueBy([...(tagged[rosterId] ?? []).filter((name) => !gone.some((off) => sameTagName(off, name))), ...added], tagKey)
     if (names.length) tagged[rosterId] = names
     else delete tagged[rosterId]
   }
@@ -259,8 +262,12 @@ function applyFolderChange(current: RosterTags, change: FolderChange): RosterTag
       if (!folders[change.id]) return current
       return refiled(current, { ...folders, [change.id]: { ...folders[change.id]!, name: folderTagName(change.name) } }, filed)
     case 'move':
-      // Never into itself or a folder inside it.
-      if (!folders[change.id] || (change.parentId && folderAndInside(folders, change.id).has(change.parentId))) return current
+      // Never into itself, a folder inside it, or a folder another device deleted.
+      if (
+        !folders[change.id] ||
+        (change.parentId && (!folders[change.parentId] || folderAndInside(folders, change.id).has(change.parentId)))
+      )
+        return current
       return refiled(current, { ...folders, [change.id]: { ...folders[change.id]!, parentId: change.parentId } }, filed)
     case 'remove': {
       // The folders inside go too, and their lists move up to the folder it was in.

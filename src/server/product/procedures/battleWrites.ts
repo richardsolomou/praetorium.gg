@@ -776,7 +776,9 @@ export async function changeRosterFoldersIn(tx: Context, args: unknown[]) {
   // A tag change names rosters the player has; a folder change an older app queued may name one deleted since, which it
   // skips as the folders did.
   const legacy = 'id' in decoded || decoded.kind === 'file'
-  if (!legacy && targets.some((id) => !groupOf.has(id))) throw new SenderError('That roster is not yours, or was deleted.')
+  // A group's own key stays the key while its variants outlive the base they were made from.
+  const known = new Set([...groupOf.keys(), ...groupOf.values()])
+  if (!legacy && targets.some((id) => !known.has(id))) throw new SenderError('That roster is not yours, or was deleted.')
   // A variant's id, as list_my_rosters gives it, tags its group.
   const change = targets.length ? { ...decoded, rosterIds: targets.map((id) => groupOf.get(id) ?? id) } : decoded
   const next = changedRosterTags(await storedRosterTags(tx, userId, groupOf), change, new Set(groupOf.values()))

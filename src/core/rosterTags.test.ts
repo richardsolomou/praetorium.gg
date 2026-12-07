@@ -36,7 +36,7 @@ it('reads a folder named like the lists with no tag, beside one named for it, as
 it('files a list from an older app’s queue in the folder and every folder above it, keeping its own tags', () => {
   const read = readRosterTags(savedFolders)
   const painted = apply(read, { kind: 'add', rosterIds: ['orks'], names: ['Painting'] })!
-  expect(apply(painted, { kind: 'file', rosterIds: ['orks'], folderId: 'rtt' })?.tagged.orks).toEqual(['Painting', 'RTT', 'GT', 'Events'])
+  expect(apply(painted, { kind: 'file', rosterIds: ['orks'], folderId: 'rtt' })?.tagged.orks).toEqual(['GT', 'Painting', 'RTT', 'Events'])
   expect(apply(painted, { kind: 'file', rosterIds: ['orks'], folderId: null })?.tagged.orks).toEqual(['Painting'])
 })
 
@@ -45,17 +45,29 @@ it('files nothing in a folder another device deleted', () => {
   expect(apply(read, { kind: 'file', rosterIds: ['orks'], folderId: 'deleted' })).toEqual(read)
 })
 
-it('renames, deletes and moves an old folder from an older app’s queue only for the lists that were in it', () => {
-  const read = readRosterTags(savedFolders)
+it('renames an old folder from an older app’s queue only for the lists that were in it', () => {
   // Two folders were named GT; only the top-level one's list is renamed.
-  expect(apply(read, { kind: 'rename', id: 'other-gt', name: 'Grand Tournament' })?.tagged).toEqual({
+  expect(apply(readRosterTags(savedFolders), { kind: 'rename', id: 'other-gt', name: 'Grand Tournament' })?.tagged).toEqual({
     necrons: ['RTT', 'GT', 'Events'],
     orks: ['Grand Tournament'],
   })
-  expect(apply(read, { kind: 'remove', id: 'other-gt' })?.tagged).toEqual({ necrons: ['RTT', 'GT', 'Events'] })
-  // Deleting GT deletes RTT inside it, and its list moves up to Events.
-  expect(apply(read, { kind: 'remove', id: 'gt' })?.tagged).toEqual({ necrons: ['Events'], orks: ['GT'] })
-  expect(apply(read, { kind: 'move', id: 'rtt', parentId: null })?.tagged.necrons).toEqual(['RTT'])
+})
+
+it('deletes an old folder from an older app’s queue only from the lists that were in it', () => {
+  expect(apply(readRosterTags(savedFolders), { kind: 'remove', id: 'other-gt' })?.tagged).toEqual({ necrons: ['RTT', 'GT', 'Events'] })
+})
+
+it('moves the lists of a deleted old folder, and the folders inside it, up to the folder it was in', () => {
+  expect(apply(readRosterTags(savedFolders), { kind: 'remove', id: 'gt' })?.tagged).toEqual({ necrons: ['Events'], orks: ['GT'] })
+})
+
+it('moves an old folder from an older app’s queue with its lists', () => {
+  expect(apply(readRosterTags(savedFolders), { kind: 'move', id: 'rtt', parentId: null })?.tagged.necrons).toEqual(['RTT'])
+})
+
+it('leaves off a parent’s tag the player took off when an older app renames a folder inside it', () => {
+  const withoutEvents = apply(readRosterTags(savedFolders), { kind: 'delete', name: 'Events' })!
+  expect(apply(withoutEvents, { kind: 'rename', id: 'rtt', name: 'Round 1' })?.tagged.necrons).toEqual(['GT', 'Round 1'])
 })
 
 it('files lists in a folder an older app made and queued in the same session', () => {

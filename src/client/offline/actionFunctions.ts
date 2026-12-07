@@ -65,13 +65,14 @@ export const abilityReminders = () => accountRead(abilityRemindersKey(), () => s
 export const savedAbilityReminders = async () => (await localDocument<AbilityReminder[]>(queryResource(abilityRemindersKey()))) ?? []
 export const playerDefaults = () => accountRead(playerDefaultsKey(), () => server.playerDefaults())
 /** A failed read answers this account's saved tags when the device holds them, so the library keeps its tags. */
+/** This device's saved tags, or the folders it saved before tags under the folders' key. */
+const savedRosterTags = async () =>
+  (await localDocument<unknown>(queryResource(rosterTagsKey()))) ?? (await localDocument<unknown>(queryResource(['roster-folders'])))
 export const rosterTags = async () => {
   try {
     return readRosterTags(await accountRead(rosterTagsKey(), () => server.rosterTags()))
   } catch (error) {
-    // A device that saved its folders before tags kept them under the folders' key.
-    const saved =
-      (await localDocument<unknown>(queryResource(rosterTagsKey()))) ?? (await localDocument<unknown>(queryResource(['roster-folders'])))
+    const saved = await savedRosterTags()
     // A changed account cancels the read rather than answering the new account's copy.
     if (saved === undefined || error instanceof CancelledError) throw error
     // A copy saved before tags holds folders.
@@ -324,7 +325,7 @@ export async function changeRosterFolders(
   if (!localEngine()) return server.changeRosterFolders(args)
   const change = offlineActionSchemas.changeRosterFolders.parse(args.data)
   const resource = queryResource(rosterTagsKey())
-  const stored = await localDocument<unknown>(resource)
+  const stored = await savedRosterTags()
   const saved = stored ? readRosterTags(stored) : NO_ROSTER_TAGS
   // The server applies the change to what it holds then, so the tags kept here only show it until the next read.
   await defer('changeRosterFolders', change, resource, undefined, {
