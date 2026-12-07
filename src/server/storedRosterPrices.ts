@@ -3,7 +3,7 @@ import { pricingCatalogueId } from '../core/armySummaries'
 import { chunks } from '../core/collections'
 import { type PriceRevisions, ROSTER_PRICES_MAX, type StoredRosterPrice } from '../core/storedRosterPrices'
 import { app } from './app'
-import { ASSESSMENT_VERSION, pricingFingerprint } from './pricingFingerprint'
+import { priceRevision, pricingFingerprint } from './pricingFingerprint'
 import { rosterFromRow } from './rosterPersistence'
 import { cachedRosterAssessmentsFor } from './rosterPrices'
 import type { RosterVerdict } from './rosterStatus'
@@ -27,8 +27,7 @@ const inputOf = (roster: OwnedPriceable) => pricingFingerprint(roster, null)
  */
 export function priceRevisionFor(catalogueId: string) {
   const prices = app().pricesRevision(pricingCatalogueId(catalogueId))
-  const every = prices && app().everyPricesRevision()
-  return prices && every ? `${ASSESSMENT_VERSION}:${prices}:${every}` : null
+  return priceRevision(prices, prices && app().everyPricesRevision())
 }
 
 /**

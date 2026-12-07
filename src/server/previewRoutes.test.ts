@@ -105,7 +105,7 @@ describe('reference preview images', () => {
 
   it('draws a datasheet with its points', async () => {
     expect(await (await fetchImage(datasheetImage, { catalogueId: 'necrons', slug: 'warriors' })).json()).toMatchObject({
-      card: { kind: 'reference', name: 'Necron Warriors', faction: 'Necrons', points: '90 pts' },
+      card: { kind: 'reference', name: 'Necron Warriors', faction: 'Necrons', points: '90 pts', mark: { colour: '#3dff7a', icon: null } },
     })
   })
 

@@ -41,7 +41,7 @@ import { pushSenderFromEnvironment } from './push'
 import { webPushSenderFromEnvironment } from './webPush'
 import { pushNotifier, silentNotifier, storingNotifier } from './pushNotifier'
 import { noticeRosterPointsChanges } from './rosterPointsNotices'
-import { earlierArmySummariesJob } from './armySummaries'
+import { armySummariesJob } from './armySummaries'
 import { productionCatalogueRuntime } from './catalogueRuntime'
 import { completeStepsCooperatively, referenceCatalogue } from './canonicalCatalogue'
 import { loadCatalogueHistory } from './catalogueHistory'
@@ -277,7 +277,7 @@ const warmPlayedArmies = () =>
     .then(({ playedArmiesPage }) => playedArmiesPage(null, { before: null }, { warm: true }))
     .catch((error: unknown) => reportServerFailure({ event: 'played_armies_warm_failed', error }, 'warn'))
 
-// Discover's counts price every public list and read every public battle's picks, which takes seconds cold.
+// Discover's counts price every public list, which takes seconds cold.
 const warmDiscoverCounts = () =>
   Promise.all([import('./discoverIndex'), import('../core/discoverCounts')])
     .then(([{ discoverCountsFor }, { discoverCountsSchema }]) => discoverCountsFor(discoverCountsSchema.parse({}), null, { warm: true }))
@@ -754,14 +754,16 @@ export function app(): App {
       noticePointsChanges()
       setInterval(noticePointsChanges, 60 * 60 * 1000).unref()
     }
-    const storeSummaries = earlierArmySummariesJob()
-    const storeEarlierArmySummaries = () =>
+    const storeSummaries = armySummariesJob()
+    const storeArmySummaries = () =>
       void startup
         .ready()
         .then(storeSummaries)
         .catch((error: unknown) => reportServerFailure({ event: 'army_summaries_job_failed', error }))
-    storeEarlierArmySummaries()
-    setInterval(storeEarlierArmySummaries, 60 * 60 * 1000).unref()
+    storeArmySummaries()
+    // Each minute, so a finished battle's army is priced about as soon as Discover's minute-long hold lets it count; a run
+    // with nothing changed reads one revision.
+    setInterval(storeArmySummaries, 60 * 1000).unref()
     return instance
   }
   const instance = globalSingleton('praetorium.app', createApp)

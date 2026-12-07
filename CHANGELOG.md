@@ -1,5 +1,38 @@
 # praetorium
 
+## 0.301.6 (2026-12-07)
+
+### Patch Changes
+
+- 9541a28: [simulator] Rules that the combat simulator applied from their card text are applied again, after a rules data update had marked them as not calculated.
+
+## 0.301.5 (2026-12-07)
+
+### Patch Changes
+
+- 48bf297: [app] Achievement messages now have a close button, so you can dismiss one without opening your achievements.
+- 5681b3f: [app] Collection cards are much shorter: your photo sits beside each datasheet, and its owned, built and painted counters stack in lined-up rows.
+- 48bf297: [app] Collection photos now show your whole model instead of cutting off its top or bottom.
+
+## 0.301.4 (2026-12-07)
+
+### Patch Changes
+
+- bffbb58: [assistant] Ask your assistant where to place each home, expansion and central objective for your mission layout.
+
+## 0.301.3 (2026-12-06)
+
+### Patch Changes
+
+- 121069e: [app] Shared links to lists, datasheets, detachments and faction pages now show the faction's icon and colour in their preview picture, and battle previews show each army's faction icon beside its name and large behind its side.
+- c485136: [reference] T'au Empire marks and page headers now show their blue instead of grey.
+
+## 0.301.2 (2026-12-06)
+
+### Patch Changes
+
+- 416f426: [rosters] Choose an Overlord's weapon and Resurrection Orb separately.
+
 ## 0.301.1 (2026-12-06)
 
 ### Patch Changes
@@ -2034,9 +2067,3 @@
 
 - e7e431b: [battles] Players appear on the leaderboard with a place from their first battle, instead of after five.
 - 9fe0e79: [rosters] The unit picker's top-four trophy is bronze, silver or gold by how many of the faction's top-four lists take the unit.
-
-## 0.274.14 (2026-11-23)
-
-### Patch Changes
-
-- a972d48: [reference] The four Pantheon of Woe stratagems no longer show a community summary.

@@ -1,6 +1,7 @@
 import { createFileRoute } from '@tanstack/react-router'
 import { rosterPreview } from '../../../client/linkPreview'
 import { app } from '../../../server/app'
+import { previewFactions } from '../../../server/previewFaction'
 import { previewResponse } from '../../../server/previewImage'
 import { cachedRosterPrice } from '../../../server/rosterPrices'
 import { rosterIdSchema } from '../../../contracts/schemas'
@@ -17,7 +18,8 @@ export const Route = createFileRoute('/api/previews/rosters/$id')({
           if (!access) return null
           const { roster } = access
           const faction = (await instance.factionIndexFor())?.factions.find((one) => one.id === roster.catalogueId) ?? null
-          return { card: rosterPreview(roster, faction, await cachedRosterPrice(roster)).card, maxAge: 0 }
+          const [price, factionMark] = await Promise.all([cachedRosterPrice(roster), previewFactions()])
+          return { card: rosterPreview(roster, faction, price, faction ? factionMark(faction) : null).card, maxAge: 0 }
         }),
     },
   },
