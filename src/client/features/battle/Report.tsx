@@ -113,16 +113,14 @@ export function Report({
         {visible.length ? (
           <ol className="w-full space-y-3">
             {groupsOf(visible, date).map((group, index, groups) => (
-              // A CP an ability gained at round rollover shares its command's seq but opens the next round's group.
-              <Fragment key={`${group.entries[0]!.seq}:${group.moment}`}>
+              <Fragment key={group.entries[0]!.seq}>
                 {index === 0 || groups[index - 1]!.day !== group.day ? <li className="text-xs text-faint">{group.day}</li> : null}
                 <li data-report-group>
                   <p className="border-b border-edge pb-1 text-xs font-medium text-dim">{group.moment}</p>
                   <ol className="mt-1.5 space-y-1">
                     {group.entries.map((entry) => (
                       <li
-                        // A CP an ability gained shares the seq of the command that reached its moment, and is credited to its side.
-                        key={`${entry.seq}:${entry.by}:${entry.text}`}
+                        key={entry.seq}
                         className={cn(
                           'grid w-full grid-cols-[4.25rem_minmax(0,1fr)] gap-2 text-sm sm:gap-3',
                           openedAt !== null && entry.seq > openedAt && 'animate-in duration-300 ease-settle fade-in-0 slide-in-from-top-2',

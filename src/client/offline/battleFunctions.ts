@@ -78,8 +78,7 @@ export function workspaceScreen(
   // A referee's mission is the side they act from, the opener's, as the service draws it.
   const viewerSide = state.players.find((player) => player.id === actingSeat(state, viewerId))?.side
   const report = state.status === 'finished' ? workspaceReport(workspace, rules) : []
-  // A command's own line comes first; the CP abilities gained as it reached their moments follow it under the same seq.
-  const labels = new Map(report.toReversed().map((entry) => [entry.seq, entry.text]))
+  const labels = new Map(report.map((entry) => [entry.seq, entry.text]))
   return {
     kind: 'battle',
     view,
@@ -224,7 +223,7 @@ export async function submit(args: Parameters<typeof server.submit>[0]): ReturnT
         capturedRoster.picks.map((pick) => pick.entryId),
       ),
     )
-    // The service freezes them again as it syncs; frozen here too, the device's own fold adds them while offline.
+    // The service freezes them again as it syncs; frozen here too, the device's own fold offers them while offline.
     const withGains = withFrozenCpGains(fielded, catalogue)
     const roster = forPlayer ? rosterWithoutUnitNotes(withGains) : withGains
     command =
@@ -484,7 +483,7 @@ export async function createSealedEventBattle(
     args.data.secondOpponentId,
   )
   // Each sealed list freezes its typed CP gains on this device where it holds the list's army data, as the service does
-  // when the battle syncs, so the device's own fold adds them meanwhile.
+  // when the battle syncs, so the device's own fold offers them meanwhile.
   const initialCommands = await Promise.all(
     prepared.initialCommands.map(async (command) => {
       const construction =

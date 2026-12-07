@@ -3,13 +3,10 @@ import type { AddressInfo } from 'node:net'
 import { gunzipSync } from 'node:zlib'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { hostVariable, projectTokenVariable } from '../contracts/posthog'
-import { type Command, commandRefusal, reduceBattle } from '../core/battle'
-import { ALICE, BOB, log, NAMES, PLAYERS, started as beganLog } from '../core/battle.fixtures'
+import { type Command, reduceBattle } from '../core/battle'
+import { ALICE, log, NAMES, PLAYERS, started as beganLog } from '../core/battle.fixtures'
 import { type BattleView, battleView } from '../core/battleView'
 import { captureBattleCommand } from './battleTelemetry'
-import { submitBattleCommand } from './battleSubmission'
-import type { RepositoryPort } from './productRepository'
-import { PraetoriumService } from './service'
 import { createTelemetry } from './telemetry'
 
 type CaptureMessage = { distinctId: string; event: string; properties?: object }
@@ -18,8 +15,6 @@ const mocks = vi.hoisted(() => ({
   capture: vi.fn(),
   // The capture spy, or for one test the real SDK.
   telemetry: null as unknown,
-  // The battle service a submission reaches, for the test that submits through it.
-  battles: null as unknown as { submit: (...args: unknown[]) => Promise<unknown> },
   // Bases with one variant each, a list standing alone, and a variant whose base was deleted, leaving it alone in its group.
   rosters: new Map([
     ['base', { id: 'base', userId: 'player', baseRosterId: null }],
@@ -42,9 +37,7 @@ vi.mock('./app', () => ({
         return mocks.rosters.get(id)
       },
     },
-    rulesFor: async () => null,
     service: {
-      submit: (...args: unknown[]) => mocks.battles.submit(...args),
       rosterService: {
         // Like the real read, a group comes back only from its owner's library.
         rosterGroup: async (userId: string, roster: { id: string; baseRosterId: string | null }) =>
@@ -66,63 +59,19 @@ beforeEach(() => {
   }
 })
 
-it('reports the CP abilities gained on their own with the command that reached their moment, and only with it', async () => {
-  const strategist = {
-    ability: 'Grand Strategist',
-    timing: { moment: 'phase-start' as const, phase: 'command' as const, turn: 'your-turn' as const },
-  }
-  const fielded: Command = {
-    kind: 'attach-roster',
-    roster: {
-      name: 'Necrons',
-      text: 'Imotekh',
-      built: {
-        catalogueId: 'cat',
-        revision: 'rev',
-        limit: 2000,
-        detachment: null,
-        disposition: null,
-        units: [{ key: 'u0', name: 'Imotekh', points: 100, models: 1, cpGains: [strategist] }],
-      },
-    },
-  }
-  const players = NAMES.map((player, side) => ({ ...player, side, automated: false }))
-  const history = {
-    battle: { id: 'battle', token: 'token', createdAt: 0 },
-    players,
-    log: log([ALICE, fielded], [BOB, { kind: 'attach-roster', roster: { name: 'Marines', text: 'Marines' } }]),
-  }
-  // Like the repository, the append answers stale past the sequence it was asked at, folds the stored log, refuses what
-  // the battle refuses and appends the rest.
-  const repository = {
-    battleHistoryByToken: async () => ({ ...history, log: [...history.log] }),
-    battleByToken: async () => ({ ...history, log: [...history.log] }),
-    submit: async ({ userId, expectedSeq, command }: { userId: string; expectedSeq: number; command: Command }) => {
-      const state = reduceBattle(PLAYERS, history.log, [0, 1])
-      if (expectedSeq !== state.seq) return { result: { outcome: 'stale', seq: state.seq }, log: history.log }
-      const refusal = commandRefusal(state, userId, command)
-      if (refusal) return { result: { outcome: 'refused', code: refusal.code, reason: refusal.message }, log: history.log }
-      history.log = [...history.log, { seq: state.seq + 1, by: userId, at: 0, command }]
-      return { result: { outcome: 'appended', seq: state.seq + 1 }, log: history.log }
-    },
-  }
-  mocks.battles = new PraetoriumService(
-    repository as unknown as RepositoryPort,
-    () => 10,
-    () => 0,
-  ) as never
+it('reports a CP claimed from an ability, and no other CP gain', async () => {
   const sent: unknown[] = []
-  for (const command of [{ kind: 'begin-battle', firstPlayerId: ALICE }, { kind: 'advance' }] satisfies Command[]) {
+  for (const [command, answer] of [
+    [{ kind: 'adjust-cp', delta: 1, ability: 'Grand Strategist' }, appended],
+    [{ kind: 'adjust-cp', delta: 1 }, appended],
+    [{ kind: 'adjust-cp', delta: 1, ability: 'Grand Strategist' }, { result: { outcome: 'refused', code: 'cp-gain-limit', reason: '' } }],
+  ] satisfies [Command, Parameters<typeof captureBattleCommand>[3]][]) {
     mocks.capture.mockReset()
-    const { result } = await submitBattleCommand(ALICE, { token: 'token', expectedSeq: history.log.length, command })
-    const event = submitted()
-    sent.push([result.outcome, event ? (event.ability_cp ?? 'none') : 'no event'])
+    await captureBattleCommand('player', 'battle-id', command, answer, 1, 'direct')
+    sent.push(submitted()?.ability_cp ?? 'none')
   }
 
-  expect(sent).toEqual([
-    ['appended', 1],
-    ['appended', 'none'],
-  ])
+  expect(sent).toEqual([1, 'none', 'none'])
 })
 
 it('reports the formation a unit was set to', async () => {

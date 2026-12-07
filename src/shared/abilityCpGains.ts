@@ -70,8 +70,8 @@ function readCpGains(loaded: LoadedCatalogue, roster: GainRoster) {
 }
 
 /**
- * A fielded list with each unit's typed CP gains frozen into it (`cpGains`), which the fold adds as the battle reaches their
- * moments; whatever a sender put there is dropped. It reads the picks the fold plays (`fieldedPicks`), and freezes nothing
+ * A fielded list with each unit's typed CP gains frozen into it (`cpGains`), which the battle offers its side as it reaches
+ * their moments (`dueAbilityCpGain`); whatever a sender put there is dropped. It reads the picks the fold plays (`fieldedPicks`), and freezes nothing
  * where they no longer build into the units the list froze, one for one.
  */
 export function withFrozenCpGains<T extends Roster>(roster: T, loaded: LoadedCatalogue): T {

@@ -121,8 +121,6 @@ type SubmitAnswer = {
   finished?: BattleEndReason
   /** Set when this command turned a draft into a battle for the first time: every place filled and every army chosen. */
   filled?: true
-  /** The CP abilities gained on their own as this command reached their moments, when it was appended and they gained any. */
-  abilityCp?: number
 }
 type SubmitArgs = [
   token: string,
@@ -694,8 +692,7 @@ export class PraetoriumService {
   }
 
   private replayTimeline(history: BattleHistory, report: readonly ReportEntry[]): ReplayPoint[] {
-    // A command's own line comes first; the CP abilities gained as it reached their moments follow it under the same seq.
-    const labels = new Map(report.toReversed().map((entry) => [entry.seq, entry.text]))
+    const labels = new Map(report.map((entry) => [entry.seq, entry.text]))
     const kinds = new Map(history.log.map((entry) => [entry.seq, entry.command.kind]))
     return battleTimeline(...battleFoldArgs(history.players, history.log)).map((point) => ({
       ...point,
@@ -783,12 +780,11 @@ export class PraetoriumService {
   async submit(...args: SubmitArgs): Promise<SubmitAnswer> {
     const [, userId, , , rules] = args
     const { result, previous, history, application, listed, refereeName } = await this.append(...args)
-    const { screen, state } = this.seatedScreen(history, userId, rules, refereeName)
+    const { screen } = this.seatedScreen(history, userId, rules, refereeName)
     return {
       result,
       screen,
       battleId: history.battle.id,
-      ...addedAbilityCp(result, state),
       ...application,
       ...finishing(result, previous, screen),
       ...(listed ? { filled: listed } : {}),
@@ -799,13 +795,12 @@ export class PraetoriumService {
   async submitWithWorkspace(...args: SubmitArgs): Promise<SubmitAnswer & { workspace?: BattleWorkspace }> {
     const [, userId, , , rules] = args
     const { result, previous, history, application, listed, refereeName } = await this.append(...args)
-    const { screen, state } = this.seatedScreen(history, userId, rules, refereeName)
+    const { screen } = this.seatedScreen(history, userId, rules, refereeName)
     return {
       result,
       screen,
       workspace: this.workspace(history, userId, refereeName),
       battleId: history.battle.id,
-      ...addedAbilityCp(result, state),
       ...application,
       ...finishing(result, previous, screen),
       ...(listed ? { filled: listed } : {}),
@@ -1028,13 +1023,6 @@ function adminBattleSummary(history: BattleCard): AdminBattle {
     round: history.digest.round,
     players: history.players.map(({ id, name, side }) => ({ id, name, side })),
   }
-}
-
-/** How many CP abilities gained on their own as an appended command reached their moments, for its telemetry. */
-function addedAbilityCp(result: SubmitResult, state: BattleState): { abilityCp?: number } {
-  if (result.outcome !== 'appended') return {}
-  const added = state.abilityCp.filter((gain) => gain.seq === result.seq).length
-  return added ? { abilityCp: added } : {}
 }
 
 /** How an appended command finished the battle, read from the folds on either side of it rather than from its kind. */
