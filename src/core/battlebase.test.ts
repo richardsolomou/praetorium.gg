@@ -94,6 +94,11 @@ AUTRES UNITÉS
   - 4 Particle beamers`
       expect(fromBattleBaseText(typed, { setupOptional: true })).toBeNull()
     })
+
+    it('leaves a headless list that mixes dashed and plain units to the plain list reader', () => {
+      const mixed = 'CHARACTERS\n\n- Lokhust Lord – 80 pts\n\nBATTLELINE\n\nImmortals (140 pts)'
+      expect(fromBattleBaseText(mixed, { setupOptional: true })).toBeNull()
+    })
   })
 
   it('reads the chapter and disposition after a parent faction in New Recruit text', () => {

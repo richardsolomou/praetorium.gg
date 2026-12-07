@@ -141,6 +141,54 @@ PERSONNAGES
     })
   })
 
+  it('reports notes and labelled lines that lost their indent instead of reading them as units', () => {
+    const parsed = fromPlainListText(`CHARACTERS
+Notes: bring dice
+- Lokhust Lord – 80 pts
+Amélioration : Demanding Leader – 10 pts
+Proxy: spare model
+
+BATTLELINE
+- Immortals (10) – 140 pts
+Still painting these`)
+
+    expect(parsed).toMatchObject({
+      unread: ['Notes: bring dice'],
+      units: [
+        {
+          name: 'Lokhust Lord',
+          selections: [{ name: 'Enhancements: Demanding Leader', count: 1 }],
+          unread: ['Proxy: spare model'],
+        },
+        { name: 'Immortals', unread: ['Still painting these'] },
+      ],
+    })
+    expect(parsed?.units).toHaveLength(2)
+  })
+
+  it('splits a hyphenated faction from its detachment at the longer dash, and reads a price before wargear joined by "et"', () => {
+    expect(
+      fromPlainListText(`Xenos - Necrons – Pantheon of Woe
+
+AUTRES UNITÉS
+- Tomb Blades (5) – 125 pts – 4 multi-rayonneurs et 1 Ailettes de bouclier`),
+    ).toMatchObject({
+      faction: 'Xenos - Necrons',
+      detachment: 'Pantheon of Woe',
+      units: [
+        {
+          name: 'Tomb Blades',
+          models: 5,
+          points: 125,
+          selections: [
+            { name: 'multi-rayonneurs', count: 4 },
+            { name: 'Ailettes de bouclier', count: 1 },
+          ],
+        },
+      ],
+    })
+  })
+
   it.each([
     ['a single heading with no setup', 'Notes for Saturday\nCHARACTERS\nLokhust Lord – 80 pts'],
     ['a single heading under two lines of prose', 'Notes for Saturday\nBring dice\nCHARACTERS\nLokhust Lord – 80 pts'],

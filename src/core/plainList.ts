@@ -17,12 +17,15 @@ const pointsOnly = /^(\d[\d .,'’]*) ?(?:pts?|points?)$/i
 const trailingPrice = / [–—-] ?(\d[\d .,'’]*) ?(?:pts?|points?)$|\((\d[\d .,'’]*) ?(?:pts?|points?)\)$/i
 /** Spaced, so a hyphenated name, as "Arco-Flagellants", is never cut. */
 const dash = / [–—-] /
+const longDash = / [–—] /
 const bullet = /^[-•] ?/
 const warlordMark = /\((?:Warlord|Seigneur de guerre)\)/i
 const modelCount = /\((\d+)\)/
 const enhancement = /^(?:Am[ée]liorations?|Optimisations?|Enhancements?) ?: ?(.+)$/i
 const enhancementCost = / ?(?:[–—-] ?\d[\d .,'’]* ?(?:pts?|points?)|\(\+?\d[\d .,'’]* ?(?:pts?|points?)\))$/i
 const counted = /^\d+ ?x? /i
+/** No datasheet's name holds a colon, so a labelled line, as "Proxy: spare model", never names a unit. */
+const labelled = /^[^:]+:\s/
 
 const isSection = (line: string) => {
   const heading = line.replace(/ ?:$/, '')
@@ -88,10 +91,10 @@ export function fromPlainListText(input: string): TextRoster | null {
   // Lines of their own over the battle size name the faction, then the detachment.
   let faction = loose.shift() ?? ''
   let statedDetachment: string | undefined
-  const [army, named] = splitAtDash(faction)
   // A lone line can name both, as "NECRONS – PANTHEON OF WOE". A hyphen, which a faction's own name can hold, as
-  // "Xenos - Necrons", splits only where it repeats the headed detachment.
-  if (!loose.length && named && (/ [–—] /.test(faction) || (headedDetachment !== undefined && sameName(named, headedDetachment)))) {
+  // "Xenos - Necrons – Pantheon of Woe", splits only where no longer dash does or where it repeats the headed detachment.
+  const [army, named] = splitAtDash(faction, longDash.test(faction) ? longDash : dash)
+  if (!loose.length && named && (longDash.test(faction) || (headedDetachment !== undefined && sameName(named, headedDetachment)))) {
     faction = army
     statedDetachment = named
   }
@@ -102,18 +105,24 @@ export function fromPlainListText(input: string): TextRoster | null {
   const units: TextRosterUnit[] = []
   let current: TextRosterUnit | null = null
   let unitIndent = 0
+  // Whether the section's first unit came on a bullet, after which a line without one is a note.
+  let sectionBulleted: boolean | null = null
   for (const { indent, text } of lines.slice(firstSection)) {
     if (!text) continue
     if (isSection(text)) {
       sections++
       current = null
+      sectionBulleted = null
       continue
     }
     const line = text.replace(bullet, '')
-    if (current && indent > unitIndent) {
-      underUnit(current, line)
+    // A line that lost its indent, as a flush-left "Proxy: spare model", still belongs to the unit above it.
+    if ((current && indent > unitIndent) || labelled.test(line) || (sectionBulleted && !bullet.test(text))) {
+      if (current) underUnit(current, line)
+      else unread.push(text)
       continue
     }
+    sectionBulleted ??= bullet.test(text)
     current = unitOf(line)
     unitIndent = indent
     if (current) units.push(current)
@@ -136,16 +145,28 @@ export function fromPlainListText(input: string): TextRoster | null {
 }
 
 /** A line split at its first spaced dash, or whole. */
-function splitAtDash(text: string): [string, string | undefined] {
-  const at = text.search(dash)
+function splitAtDash(text: string, separator = dash): [string, string | undefined] {
+  const at = text.search(separator)
   return at < 0 ? [text, undefined] : [text.slice(0, at), text.slice(at + 3)]
 }
 
-/** "Immortals (10) – 140 pts", "Lokhust Lord (Warlord)" or "Tomb Blades (5) – 4 Particle beamers, 1 Shield vanes". */
+/**
+ * "Immortals (10) – 140 pts", "Lokhust Lord (Warlord)", "Tomb Blades (5) – 4 Particle beamers, 1 Shield vanes" or both,
+ * as "Tomb Blades (5) – 125 pts – 4 Particle beamers".
+ */
 function unitOf(line: string): TextRosterUnit | null {
   const priced = line.match(trailingPrice)
+  let points = priced ? pointsIn(priced[1] ?? priced[2]!) : undefined
   let named = priced ? line.slice(0, priced.index).trim() : line
-  const [left, wargear] = splitAtDash(named)
+  const [left, rest] = splitAtDash(named)
+  let wargear = rest
+  if (!priced && wargear) {
+    const [first, after] = splitAtDash(wargear)
+    if (after && pointsOnly.test(first)) {
+      points = pointsIn(first)
+      wargear = after
+    }
+  }
   named = left
   const warlord = warlordMark.test(named)
   named = named.replace(warlordMark, ' ')
@@ -158,7 +179,7 @@ function unitOf(line: string): TextRosterUnit | null {
     leading: null,
     warlord,
     ...(models ? { models: Number(models) } : {}),
-    ...(priced ? { points: pointsIn(priced[1] ?? priced[2]!) } : {}),
+    ...(points === undefined ? {} : { points }),
   }
   if (wargear) addCountedPieces(unit, pieces(wargear))
   return unit
@@ -172,5 +193,11 @@ function underUnit(unit: TextRosterUnit, line: string) {
   else (unit.unread ??= []).push(line)
 }
 
-/** Listed wargear, each piece's count read with or without its "x", as "4x Multi-meltas and 1x Shield vanes". */
-const pieces = (text: string) => listedPieces(text).map((piece) => piece.trim().replace(/^(\d+) ?x /i, '$1 '))
+/**
+ * Listed wargear, each piece's count read with or without its "x", as "4x Multi-meltas and 1x Shield vanes". French joins a
+ * counted piece with "et", as "4 multi-rayonneurs et 1 Ailettes de bouclier", which only a number after it splits.
+ */
+const pieces = (text: string) =>
+  listedPieces(text)
+    .flatMap((part) => part.split(/\s+et\s+(?=\d)/i))
+    .map((piece) => piece.trim().replace(/^(\d+) ?x /i, '$1 '))

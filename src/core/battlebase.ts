@@ -152,7 +152,14 @@ export function fromBattleBaseText(input: string, { setupOptional = false } = {}
   const exportedBy = /Exported with (?:BattleBase|Praetorium\.gg)/i.test(input)
   // A player can cut or rewrite the setup above the units, and the importer then works the faction out from the units.
   const firstSection = lines.findIndex((line) => WTC_SECTION.test(line))
-  const headless = setupOptional && !exportedBy && detachmentAt < 0 && (!titlePrice || !faction || !sizeLine) && firstSection >= 0
+  // A dashed unit marks a hand-typed list, which the plain list reader takes whole.
+  const headless =
+    setupOptional &&
+    !exportedBy &&
+    detachmentAt < 0 &&
+    (!titlePrice || !faction || !sizeLine) &&
+    firstSection >= 0 &&
+    !lines.slice(firstSection).some((line) => /^-\s/.test(line))
   if (headless) setupEnd = firstSection
   const body = lines.slice(setupEnd)
   if (!exportedBy && ((detachmentAt < 0 && (!titlePrice || !faction || !sizeLine) && !headless) || !body.some(isUnit))) return null
