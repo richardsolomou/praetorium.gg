@@ -322,9 +322,13 @@ export async function removeAbilityReminder(
   return null
 }
 export async function changeRosterTags(args: Parameters<typeof server.changeRosterTags>[0]): ReturnType<typeof server.changeRosterTags> {
-  const defer = deferredForAccount(false)
   if (!localEngine()) return server.changeRosterTags(args)
-  const change = offlineActionSchemas.changeRosterTags.parse(args.data)
+  const { expectedOwner, ...input } = args.data
+  // The account can change while the offline adapter is loading, before it captures the queue owner.
+  if (expectedOwner !== undefined && localOwner()?.id !== expectedOwner)
+    throw new Error('Another account signed in, so that tag change was not saved.')
+  const defer = deferredForAccount(false)
+  const change = offlineActionSchemas.changeRosterTags.parse(input)
   const resource = queryResource(rosterTagsKey())
   const saved = (await savedRosterTags()) ?? NO_ROSTER_TAGS
   // The server applies the change to what it holds then, so the tags kept here only show it until the next read.

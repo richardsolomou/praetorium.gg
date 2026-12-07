@@ -126,7 +126,7 @@ type DeviceLibrary = { guest: GuestDraft | null; pending: boolean; onChange: (gu
  * A visitor's actions that would make a second list, or that need an account, ask them to sign up instead.
  */
 export function RosterLibraryPage({
-  search,
+  search: address,
   sort,
   grouping = 'none',
   notices = false,
@@ -150,9 +150,6 @@ export function RosterLibraryPage({
 }) {
   const [selectedSort, setSelectedSort] = useRosterCookieChoice(sort, ROSTER_SORT_COOKIE, keptRosterSort)
   const [selectedGrouping, setSelectedGrouping] = useRosterCookieChoice(grouping, ROSTER_GROUPING_COOKIE, keptRosterGrouping)
-  const pageKey = JSON.stringify([search, selectedSort, selectedGrouping])
-  const [page, setPage] = useState({ key: pageKey, visibleCount: ROSTER_LIBRARY_BATCH_SIZE })
-  const visibleCount = page.key === pageKey ? page.visibleCount : ROSTER_LIBRARY_BATCH_SIZE
   const [now] = useState(() => Date.now())
   const { data: me } = useQuery(meQuery())
   const guest = me ? null : (device?.guest ?? null)
@@ -170,33 +167,40 @@ export function RosterLibraryPage({
   const available = hydrated ? availableResult.data : undefined
   const navigate = useNavigate()
   const { favourites } = useFavouriteFactions(Boolean(me))
-  const facets = facetsOf(search, LIBRARY_FACETS)
+  const tagOwner = me?.id
   // Tags read only for the rosters the library holds, so one deleted here takes its tags with it.
   const tagActions = useRosterTags(
-    Boolean(me),
+    tagOwner,
     hydrated && savedResult.data ? new Set(saved.map((roster) => roster.baseRosterId ?? roster.id)) : undefined,
   )
   const [picking, setPicking] = useState<TagTarget | null>(null)
   const [managingTags, setManagingTags] = useState(false)
   // Tags belong to one account: when another signs in, in this tab or another, an open picker or Manage tags closes
   // rather than acting on the new account's tags.
-  const tagOwner = me?.id
   const [taggingFor, setTaggingFor] = useState(tagOwner)
+  const [droppedTag, setDroppedTag] = useState<RosterLibrarySearch['tag']>()
+  const leavingTagOwner = Boolean(taggingFor && taggingFor !== tagOwner)
   if (taggingFor !== tagOwner) {
+    if (leavingTagOwner) setDroppedTag(address.tag)
     setTaggingFor(tagOwner)
     setPicking(null)
     setManagingTags(false)
+  } else if (droppedTag !== undefined && address.tag !== droppedTag) {
+    setDroppedTag(undefined)
   }
-  // A tag filter names the account's own tags, so it leaves the address when another account takes over this tab. A tag
-  // link opened before anyone signs in keeps its filter.
-  const filteredFor = useRef(tagOwner)
-  const dropTagFilter = useEffectEvent(() => {
-    if (search.tag) void navigate({ to: '/rosters', search: { ...search, tag: undefined }, replace: true, resetScroll: false })
+  // Hide the previous account's tag before navigation updates the address. A tag link opened while signed out still works.
+  const hideTag = leavingTagOwner || (droppedTag !== undefined && address.tag === droppedTag)
+  const search = hideTag ? { ...address, tag: undefined } : address
+  const dropTagFilter = useEffectEvent((tag: RosterLibrarySearch['tag']) => {
+    if (address.tag === tag) void navigate({ to: '/rosters', search: { ...address, tag: undefined }, replace: true, resetScroll: false })
   })
   useEffect(() => {
-    if (filteredFor.current && filteredFor.current !== tagOwner) dropTagFilter()
-    filteredFor.current = tagOwner
-  }, [tagOwner])
+    if (droppedTag !== undefined) dropTagFilter(droppedTag)
+  }, [droppedTag])
+  const facets = facetsOf(search, LIBRARY_FACETS)
+  const pageKey = JSON.stringify([search, selectedSort, selectedGrouping])
+  const [page, setPage] = useState({ key: pageKey, visibleCount: ROSTER_LIBRARY_BATCH_SIZE })
+  const visibleCount = page.key === pageKey ? page.visibleCount : ROSTER_LIBRARY_BATCH_SIZE
   /** How many lists, variants included, carry each tag, as the Tags filter counts them. */
   const tagUsage = countBy(saved.flatMap(tagActions.namesOf), (name) => name)
   // Only a search, a period or a facet narrows the lists; the new-roster flags say where the player is.

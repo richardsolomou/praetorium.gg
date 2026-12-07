@@ -3,6 +3,7 @@ import { NO_ROSTER_TAGS, rosterTagChangeSchema } from '../../core/rosterTags'
 import { offlineActionSchemas } from '../../contracts/offlineActions'
 import { groupCollection } from '../../core/collection'
 import { createServerFn } from '@tanstack/react-start'
+import { z } from 'zod'
 import { randomToken } from '../random'
 import { getRequest, getRequestHeaders } from '@tanstack/react-start/server'
 import {
@@ -112,8 +113,18 @@ export const changeRosterFolders = createServerFn({ method: 'POST' })
   .handler(({ data }) => signedInAction(productActions.changeRosterFolders, data))
 
 export const changeRosterTags = createServerFn({ method: 'POST' })
-  .validator(rosterTagChangeSchema)
-  .handler(({ data }) => signedInAction(productActions.changeRosterTags, data))
+  .validator(({ expectedOwner, ...change }: z.input<typeof rosterTagChangeSchema> & { expectedOwner?: string }) => ({
+    expectedOwner: z.string().optional().parse(expectedOwner),
+    change: rosterTagChangeSchema.parse(change),
+  }))
+  .handler(({ data }) =>
+    mutationRpc(async () => {
+      const userId = await requireUserId()
+      if (data.expectedOwner !== undefined && data.expectedOwner !== userId)
+        throw new Error('Another account signed in, so that tag change was not saved.')
+      return productActions.changeRosterTags(userId, data.change)
+    }),
+  )
 
 export const setPlayerDefaults = createServerFn({ method: 'POST' })
   .validator(playerDefaultsSchema)

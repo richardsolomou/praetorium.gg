@@ -41,7 +41,8 @@ type Listed = { id: string; baseRosterId?: string | null }
  * device takes its tags with it at once. Each change shows at once and is saved on its own, so the server applies it to
  * whatever it holds by then rather than to what this device last read; once the last save settles, the tags are read back.
  */
-export function useRosterTags(signedIn: boolean, groups: ReadonlySet<string> | undefined) {
+export function useRosterTags(ownerId: string | undefined, groups: ReadonlySet<string> | undefined) {
+  const signedIn = Boolean(ownerId)
   const queryClient = useQueryClient()
   const { queryKey } = rosterTagsQuery()
   const query = useQuery({ ...rosterTagsQuery(), enabled: signedIn })
@@ -52,18 +53,19 @@ export function useRosterTags(signedIn: boolean, groups: ReadonlySet<string> | u
     scope: { id: 'roster-tags' },
     // A change waits its turn behind the saves before it, so it keeps the account that made it and is never saved for
     // another account that signed in meanwhile, which may use the same tag names.
-    mutationFn: ({ change, owner }: { change: RosterTagChange; owner: string | undefined }) => {
+    mutationFn: ({ change, owner }: { change: RosterTagChange; owner: string }) => {
       if (localOwner()?.id !== owner) throw new Error('Another account signed in, so that tag change was not saved.')
-      return changeRosterTags({ data: change })
+      return changeRosterTags({ data: { ...change, expectedOwner: owner } })
     },
     onSettled: () => {
       if (queryClient.isMutating({ mutationKey: queryKey }) <= 1) void queryClient.invalidateQueries({ queryKey })
     },
   })
   const apply = (change: RosterTagChange) => {
+    if (!ownerId || localOwner()?.id !== ownerId) return
     const current = queryClient.getQueryData(queryKey)
     if (current) queryClient.setQueryData(queryKey, applyRosterTagChange(current, change))
-    save.mutate({ change, owner: localOwner()?.id })
+    save.mutate({ change, owner: ownerId })
   }
   /** The tags on a list, a variant carrying its base's. */
   const namesOf = (roster: Listed) => tagsOn(saved, roster.baseRosterId ?? roster.id)
@@ -255,8 +257,7 @@ export function TagPicker({
             </ComboboxList>
           ) : refusal ? null : (
             <p className="px-1 text-xs text-dim">
-              {/* A tag left off a full roster is not offered, so the roster's limit is why, not the tags being on. */}
-              {tags.names.some((used) => carrying(used) < rosterIds.length) && !rosterIds.every(room)
+              {!rosterIds.every(room)
                 ? `A roster can carry ${ROSTER_TAGS_PER_LIST_MAX} tags. Remove one to add another.`
                 : tags.names.length
                   ? 'Every tag is on already. Type a name to add a new one.'
