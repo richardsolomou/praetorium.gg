@@ -790,21 +790,22 @@ function rosterCombatRules(
     const aliases = loaded.vsRoster?.abilities?.records
     const recordOf = (ability: Pick<(typeof sheet.abilities)[number], 'id' | 'vsDataId'>, entryId = selectedPick.entryId) =>
       ability.vsDataId ? `ability:${ability.vsDataId}` : aliases && vsDataRecordOfBsdata(aliases, ability.id, entryId)
+    const reads = (ruleId: string) =>
+      candidates.some((rule) => rule.id === ruleId && (rule.reading?.compiled || rule.reading?.legacy.length))
     const readsOnSheet = (id: string) =>
       Boolean(factsOf(id)?.combat) &&
-      sheet.abilities.some(
-        (ability) =>
-          recordOf(ability) === `ability:${id}` &&
-          candidates.some((rule) => rule.id === `unit:${ability.id}` && (rule.reading?.compiled || rule.reading?.legacy.length)),
-      )
-    // Another member of the attached unit whose own sheet holds the record reads it there, and its copy can reach the
-    // whole unit, so the army's copy on this member would count it twice.
+      sheet.abilities.some((ability) => recordOf(ability) === `ability:${id}` && reads(`unit:${ability.id}`))
+    // Another member of the attached unit whose own sheet holds the record, and whose copy reaches this member and reads
+    // there, would count it twice beside the army's copy. A copy that doesn't read here, as a Commander's For the Greater
+    // Good on the Crisis Battlesuits it leads, leaves the army's copy in place.
     const heldByAttached = (id: string) =>
       Boolean(factsOf(id)?.combat) &&
       others.some(
         ({ unit, source }) =>
           attached.includes(unit.pickIndex) &&
-          (source?.abilities ?? []).some((ability) => recordOf(ability, data.picks[unit.pickIndex]!.entryId) === `ability:${id}`),
+          (source?.abilities ?? []).some(
+            (ability) => recordOf(ability, data.picks[unit.pickIndex]!.entryId) === `ability:${id}` && reads(`roster:${ability.id}`),
+          ),
       )
     // An army rule reaches the army's own units, never an ally's: Inquisitor Draxus leading Skitarii takes no Doctrina
     // Imperatives, though its record names no keyword for the units it reaches.
