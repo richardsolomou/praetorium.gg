@@ -2,6 +2,7 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { describe, expect, it } from 'vitest'
+import type { LegacySet } from '../../src/core/legacyIds'
 import { allowlisted, allowlistSchema, writeAllowlisted } from './allowlistWrite'
 
 const dominion = '1695-8d01-1159-9a13'
@@ -128,7 +129,7 @@ describe('a set group', () => {
 
   // As Incubi: one shrine token was mapped key by key, and two are one VS Data choice of their own.
   const tokenKey = 'tokens|token'
-  const tokenSets = {
+  const tokenSets: Record<string, LegacySet[]> = {
     tokens: [
       { held: {}, options: {} },
       { held: { token: 1 }, options: { wargear: { token: 1 } } },

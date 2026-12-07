@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import rawUnits from '../../catalogue/legacy-ids/units.json' with { type: 'json' }
-import { type LegacySlot, legacyIdsSchema } from '../core/legacyIds'
+import { type LegacySet, type LegacySlot, legacyIdsSchema } from '../core/legacyIds'
 import type { Selection } from '../core/evaluate'
 import { buildUnit } from '../core/roster'
 import { shelfOf } from '../server/catalogue.fixtures'
@@ -154,7 +154,7 @@ describe('a set group', () => {
   // A Hekaton Land Fortress's sponsons, as `options.json` reads them whole: each held set beside the VS Data selections it is.
   const oneSponson = 'hekaton.twin-bolt-cannon'
   const bothSponsons = 'hekaton.2-twin-bolt-cannon'
-  const sets = {
+  const sets: Record<string, LegacySet[]> = {
     sponsons: [
       { held: { bolt: 2 }, options: {} },
       { held: { beamer: 1, bolt: 1 }, options: { [oneSponson]: { beamer: 1 } } },
