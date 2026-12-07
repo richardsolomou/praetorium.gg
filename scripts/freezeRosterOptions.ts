@@ -572,8 +572,9 @@ for (const entry of composition.editions.filter((candidate) => candidate.base)) 
     }
     /**
      * A divided group read slot by slot (`legacySlotSelections`), where each of its places is a VS Data option replacing
-     * one item and taking one choice at most, as a Warhound Titan's arms are: one slot an option, each slot's own the
-     * group's option holding the item it replaces, and the group's others it takes by the choice holding the same items.
+     * one item and taking one choice at most in the whole unit (the shell spreads one choice a slot), as a Warhound
+     * Titan's arms are: one slot an option, each slot's own the group's option holding the item it replaces, and the
+     * group's others it takes by the choice holding the same items.
      * Only on the first fielding at the unit's first size, which the reader counts from, and only where as many slots as
      * the group has room read every pick BSData accepts that they can read into one VS Data's checker accepts too, the
      * first fielding as `base` reads it. Undefined, with why, otherwise.
@@ -599,6 +600,7 @@ for (const entry of composition.editions.filter((candidate) => candidate.base)) 
         .filter(
           (option) =>
             option.max === 1 &&
+            option.most === 1 &&
             Object.values(option.replaces).reduce((sum, n) => sum + n, 0) === 1 &&
             (!owner || !option.carrier || owner.includes(option.carrier)) &&
             !unit.defaults[option.id],

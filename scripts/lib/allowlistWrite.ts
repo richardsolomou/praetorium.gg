@@ -137,7 +137,15 @@ export function allowlisted(frozen: Readonly<Record<string, Entry>>, derived: Re
     }
     const entry = units[entryId]!
     for (const [key, translation] of Object.entries(found.choices)) {
-      if (key in entry.choices || !take(entryId, key, translation, `${prefix}\tkey added\t${key}`)) continue
+      if (key in entry.choices) continue
+      // A frozen slotted group stays slotted: keys beside its slots would read it twice, and the reader skips them.
+      const slotted = Object.keys(entry.slots ?? {}).find((group) => key.startsWith(`${group}|`))
+      if (slotted) {
+        pending.push(`${prefix}\tkey added\t${key}\t${canonical(translation)}\trefused while slots:${slotted} is frozen`)
+        refuse(entryId, key, `refused while slots:${slotted} is frozen`)
+        continue
+      }
+      if (!take(entryId, key, translation, `${prefix}\tkey added\t${key}`)) continue
       entry.choices[key] = translation
       entry.unmatched = entry.unmatched.filter((unmatched) => unmatched !== key)
     }

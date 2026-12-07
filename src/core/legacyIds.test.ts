@@ -166,6 +166,11 @@ it('swaps one arm of a slotted group and keeps the other its own weapon', () => 
   expect(legacyOptionSelections(warhound, {}, firstArms, [])?.selections).toEqual({ [plasmaArm]: { vulcan: 1 } })
 })
 
+it('leaves a slotted pick unread when it holds a weapon no arm takes', () => {
+  // Filling the group from the first fielding would read two vulcans and lose the saved weapon.
+  expect(legacyOptionSelections(warhound, { spreads: { arms: { laser: 1 } } }, firstArms, [])).toBeNull()
+})
+
 it('splits two of one weapon in a slotted group across the arms that take it', () => {
   const pick = { spreads: { arms: { vulcan: 0, turbo: 2 } } }
   expect(legacyOptionSelections(warhound, pick, firstArms, [])?.selections).toEqual({

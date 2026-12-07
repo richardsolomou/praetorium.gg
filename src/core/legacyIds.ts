@@ -182,12 +182,16 @@ export function legacyOptionSelections(
   }
   const read = (key: string, times: number) => skipped(key) || keyed(key, times)
   // A slotted group is read whole, its slots in place of whatever `base` says of their options: its counts as the pick
-  // saves them, any option it doesn't list held as first fielded, or where those overfill the group the listed alone.
+  // saves them, any option it doesn't list held as first fielded, or where those overfill the group the listed alone. A
+  // saved option no slot reads leaves the pick unread.
   for (const [group, slots] of Object.entries(entry.slots ?? {})) {
     for (const { option } of slots) delete selections[option]
     if (skipped(`${group}|`)) continue
     const saved = spreads[group]
-    const held = Object.fromEntries(slottedOptions(slots).map((option) => [option, saved?.[option] ?? firstHeld(group, option)]))
+    const options = slottedOptions(slots)
+    // An option no slot reads can't be placed, and filling the group from the first fielding instead would drop it.
+    if (Object.entries(saved ?? {}).some(([option, n]) => n > 0 && !options.includes(option))) return null
+    const held = Object.fromEntries(options.map((option) => [option, saved?.[option] ?? firstHeld(group, option)]))
     const slotted = legacySlotSelections(slots, held) ?? (saved ? legacySlotSelections(slots, saved) : null)
     if (!slotted) return null
     add(slotted, 1)
