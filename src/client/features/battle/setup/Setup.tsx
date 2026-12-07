@@ -421,17 +421,14 @@ export function Setup({ view, mission, missions, send: sendCommand, attachRoster
    * Until the battle starts, the creator gives the places they play back to the link, all together so no table mixes
    * played and invited places, or takes a joined player out.
    */
-  const releases = (side: number) => {
-    if (!places || watching || view.sealedEventToken || view.viewerId !== view.creatorId) return []
-    const others = view.players.filter((player) => player.side === side && !player.isViewer)
-    return [
-      ...(others.some(isPracticeSeat)
-        ? [{ label: played > 1 ? 'Invite players instead' : 'Invite a player instead', run: () => giveBack.mutate() }]
-        : []),
-      ...others
-        .filter((player) => !isPracticeSeat(player))
-        .map((player) => ({ label: `Remove ${player.name}`, run: () => setRemoving(player) })),
-    ]
+  const releasing = Boolean(places) && !watching && !view.sealedEventToken && view.viewerId === view.creatorId
+  const inviteInstead = (side: number) =>
+    releasing && view.players.some((player) => player.side === side && !player.isViewer && isPracticeSeat(player))
+      ? { label: played > 1 ? 'Invite players instead' : 'Invite a player instead', run: () => giveBack.mutate() }
+      : undefined
+  const removePlayer = (playerId: string) => {
+    const player = releasing ? view.players.find((candidate) => candidate.id === playerId) : undefined
+    return player && !player.isViewer && !isPracticeSeat(player) ? () => setRemoving(player) : undefined
   }
   const share = () => {
     if (!draft?.invite) shareLink.mutate()
@@ -479,7 +476,8 @@ export function Setup({ view, mission, missions, send: sendCommand, attachRoster
                           ? () => changePlaces(side, 1, playingAll ? () => fill.mutate() : undefined)
                           : undefined,
                       onRemovePlace: removePlace,
-                      releases,
+                      inviteInstead,
+                      onRemovePlayer: removePlayer,
                       problems: (side) => (armyProblem?.side === side ? armyProblemText : undefined),
                     }
               }

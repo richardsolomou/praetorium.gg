@@ -94,6 +94,16 @@ export type TextFacts = {
   attachment?: AttachmentClaim
   /** The units a Leader may join through this unit instead, by the name the text gives them. */
   substitutes?: string[]
+  /**
+   * The Army Faction a rule holds under alone, as Harbingers of Dread holds in a CHAOS KNIGHTS list: a datasheet's copy of
+   * it reads nowhere else, as on a War Dog in a Titanicus Traitoris list.
+   */
+  armyFaction?: string
+  /**
+   * The Faction keyword an army rule gives units with one of `units` in place of their own, which makes them the army's
+   * own units, as Cults of the Dark Gods makes a Chaos Space Marines list's KHORNE BERZERKERS HERETIC ASTARTES.
+   */
+  factionReplacement?: { units: string[]; keyword: string }
   /** The ability grants the text's words state, and those its normalised words state where they read differently. */
   abilityGrants?: AbilityGrantStatement
   normalizedAbilityGrants?: AbilityGrantStatement

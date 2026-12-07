@@ -1,5 +1,11 @@
 # praetorium
 
+## 0.303.2 (2026-12-07)
+
+### Patch Changes
+
+- 3b4c495: [battles] Battle setup now shows each player with their own army, lines both sides up the same way, and stacks them on phones so they are easier to read.
+
 ## 0.303.1 (2026-12-07)
 
 ### Patch Changes

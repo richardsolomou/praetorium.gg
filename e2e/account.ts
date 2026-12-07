@@ -727,8 +727,12 @@ export async function attachRoster(page: Page, name: string, { forPlayer, side }
   const player = side === undefined ? (forPlayer ?? (await accountName(page))) : undefined
   const card =
     player === undefined ? page.locator(`[data-face-off-side="${side}"]`) : page.locator('[data-face-off-side]').filter({ hasText: player })
-  const named = player === undefined ? '.+’s army' : `${escapeRegExp(player)}’s army|Change roster for ${escapeRegExp(player)}`
-  const chooser = card.getByRole('button', { name: new RegExp(`^(Choose army|Choose ${named})$`) })
+  const chooser = card.getByRole('button', {
+    name:
+      player === undefined
+        ? /^Choose army( for .+)?$/
+        : new RegExp(`^(Choose army|Choose army for ${escapeRegExp(player)}|Change roster for ${escapeRegExp(player)})$`),
+  })
   const attached = card.getByText(name, { exact: true }).first()
   const dialog = page.getByRole('dialog', { name: /roster$/ })
   const choice = dialog.getByRole('button', { name: new RegExp(`^${escapeRegExp(name)}\\b`) })
