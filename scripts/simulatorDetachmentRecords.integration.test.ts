@@ -6,6 +6,7 @@ import { pickerUnitsFor } from '../src/shared/pickerUnits'
 import { combatRuleRecord, type CombatRule } from '../src/core/combatRules'
 import { rosterCombatants } from '../src/shared/rosterCombatants'
 import type { LoadedRules } from '../src/shared/rules'
+import type { TextFacts } from '../src/core/textFacts'
 import { textFactsOfVsData } from '../src/shared/vsDataEffects'
 import { vsFirstPickOf } from '../src/shared/vsDataPicks'
 import { sharedSnapshot } from './lib/catalogueSnapshotLoad'
@@ -175,5 +176,46 @@ describe.skipIf(!fs.existsSync(path.join(directory, 'definitions')))('the rules 
       (combatantOf(custodes, [emissaries], unit, noCombat)?.rules ?? []).some((rule) => rule.name === 'Heralds of the Throne'),
     )
     expect(listed).toEqual([false, true])
+  })
+
+  /** The snapshot with these facts laid over records' own, as the summaries hold what VS Data's `detail` blocks state. */
+  const withFacts = (changes: Record<string, Partial<TextFacts>>): LoadedCatalogue => {
+    const facts = { ...loaded.vsRoster!.facts }
+    for (const [id, change] of Object.entries(changes)) facts[`ability:${id}`] = { ...facts[`ability:${id}`], ...change }
+    return { ...loaded, vsRoster: { ...loaded.vsRoster!, facts } }
+  }
+  const lists = (read: CombatRule[], name: string) => read.some((rule) => rule.name === name)
+
+  // Harbingers of Dread holds with CHAOS KNIGHTS as the Army Faction alone, so a War Dog's own copy reads in a Chaos Knights
+  // list and not in a Titanicus Traitoris one. Dark Pacts holds with HERETIC ASTARTES, but Shadow Legion's Disciples of
+  // Be'lakor gives it to the Heretic Astartes units a Chaos Daemons list takes.
+  it('reads a datasheet’s copy of an army rule only under the Army Faction its record names', { timeout: 60_000 }, () => {
+    const daemons = book('Chaos - Chaos Daemons')
+    const named = withFacts({
+      'chaos-knights.harbingers-of-dread': { armyFaction: 'CHAOS KNIGHTS' },
+      'chaos-space-marines.dark-pacts': { armyFaction: 'HERETIC ASTARTES' },
+    })
+    expect([
+      lists(combatantOf(book('Chaos - Titanicus Traitoris'), [], 'War Dog Karnivore', named)?.rules ?? [], 'Harbingers of Dread'),
+      lists(combatantOf(book('Chaos - Chaos Knights'), [], 'War Dog Karnivore', named)?.rules ?? [], 'Harbingers of Dread'),
+      lists(combatantOf(daemons, [option(daemons, 'Shadow Legion')], 'Chaos Lord', named)?.rules ?? [], 'Dark Pacts'),
+    ]).toEqual([false, true, true])
+  })
+
+  // Cults of the Dark Gods gives a Chaos Space Marines list's Khorne Berzerkers HERETIC ASTARTES in place of WORLD EATERS,
+  // so they are the army's own units and take its army rules, as Plague Marines do in place of DEATH GUARD.
+  it('gives the army’s rules to a unit an army rule makes the army’s own', { timeout: 60_000 }, () => {
+    const marines = book('Chaos - Chaos Space Marines')
+    const cults = withFacts({
+      'chaos-space-marines.cults-of-the-dark-gods': {
+        factionReplacement: {
+          units: ['KHORNE BERZERKERS', 'NOISE MARINES', 'PLAGUE MARINES', 'RUBRIC MARINES'],
+          keyword: 'HERETIC ASTARTES',
+        },
+      },
+    })
+    const takesDarkPacts = (unit: string) =>
+      (combatantOf(marines, [], unit, cults)?.rules ?? []).some((rule) => rule.id.startsWith('army:') && rule.name === 'Dark Pacts')
+    expect(['Khorne Berzerkers', 'Plague Marines'].map(takesDarkPacts)).toEqual([true, true])
   })
 })
