@@ -17,7 +17,7 @@ export function CollectionEntryCounts({ entryId, name }: { entryId: string; name
   const painted = built === null ? null : (progress?.[entryId]?.painted ?? 0)
   return (
     <span data-onboarding="collection-counts" className="@container block">
-      <span className="grid grid-cols-1 items-center justify-start gap-x-2 gap-y-1.5 @[12.5rem]:grid-cols-[auto_auto_auto]">
+      <span className="grid grid-cols-1 items-center justify-start gap-x-2 gap-y-1.5 @[13.5rem]:grid-cols-[auto_auto_auto]">
         <CollectionCount entryId={entryId} name={name} row caption="Owned" />
         <ModelCounter
           count={built}

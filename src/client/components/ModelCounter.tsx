@@ -129,7 +129,7 @@ export function ModelCounter({
   ) : null
   if (row)
     return (
-      <span className="col-span-full flex flex-wrap items-center gap-x-2 gap-y-1 @[12.5rem]:grid @[12.5rem]:grid-cols-subgrid">
+      <span className="col-span-full flex flex-wrap items-center gap-x-2 gap-y-1 @[13.5rem]:grid @[13.5rem]:grid-cols-subgrid">
         <span className="text-xs text-dim">{caption}</span>
         {counter}
         <span>{maxButton}</span>

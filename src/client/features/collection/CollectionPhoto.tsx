@@ -84,7 +84,7 @@ export function CollectionPhoto({
         // Where the card's details wrap under the photo, a square would stand alone above them, so it is a one-line strip.
         <button
           type="button"
-          className="flex aspect-square w-20 shrink-0 flex-col items-center justify-center gap-1 rounded-xl border border-dashed border-runner bg-sunken/60 text-xs text-dim hover:border-info hover:text-info @[22rem]/card:w-24 @max-[18.25rem]/card:aspect-auto @max-[18.25rem]/card:min-h-10 @max-[18.25rem]/card:w-full @max-[18.25rem]/card:flex-row @max-[18.25rem]/card:gap-2 @max-[18.25rem]/card:text-sm"
+          className="flex aspect-square w-20 shrink-0 flex-col items-center justify-center gap-1 rounded-xl border border-dashed border-runner bg-sunken/60 text-xs text-dim hover:border-info hover:text-info @[22rem]/card:w-24 @max-[19.25rem]/card:aspect-auto @max-[19.25rem]/card:min-h-10 @max-[19.25rem]/card:w-full @max-[19.25rem]/card:flex-row @max-[19.25rem]/card:gap-2 @max-[19.25rem]/card:text-sm"
           onClick={() => setOpen(true)}
         >
           {/* The visible words start the button's name, so a player can say what they see to press it. */}

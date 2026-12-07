@@ -226,7 +226,7 @@ export function CollectionPage() {
                       <div className="contents">
                         <CollectionPhoto entryId={sheet.id} name={sheet.name} army={armySheets.get(sheet.catalogueId)} large />
                       </div>
-                      <div className="flex min-w-0 grow basis-50 flex-col gap-2.5">
+                      <div className="flex min-w-0 grow basis-54 flex-col gap-2.5">
                         <div className="flex items-start gap-2">
                           <FactionReferenceLink
                             to="/factions/$catalogueId/datasheets/$entryId"
