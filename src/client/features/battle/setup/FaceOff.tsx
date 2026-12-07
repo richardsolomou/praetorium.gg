@@ -80,6 +80,8 @@ export function FaceOff({
         const removePlace = controls?.onRemovePlace(index)
         const inviteInstead = controls?.inviteInstead(index)
         const factionOnly = controls?.factionOnly
+        const sideNames = [...armies.map((army) => army.playerName), ...Array.from({ length: empty }, (_, at) => emptyName(at))]
+        const sideLabel = sideNames.length ? `Side ${index + 1}: ${sideNames.join(' and ')}` : `Side ${index + 1}`
         return (
           <Fragment key={index}>
             {index ? (
@@ -87,7 +89,12 @@ export function FaceOff({
                 vs
               </span>
             ) : null}
-            <div data-face-off-side={index} className={cn('flex min-w-0 flex-col gap-1.5 border-t-2 pt-3', tint(index).edge)}>
+            {/* A fieldset so a screen reader announces where each side starts, which matters most in 2v1 and 2v2. */}
+            <fieldset
+              data-face-off-side={index}
+              aria-label={sideLabel}
+              className={cn('flex min-w-0 flex-col gap-1.5 border-t-2 pt-3', tint(index).edge)}
+            >
               {/* Each place is its own row, so a player's name sits over their own list rather than everyone's. */}
               <div className="flex flex-col divide-y divide-edge">
                 {armies.map((army, at) => {
@@ -162,9 +169,8 @@ export function FaceOff({
                             <>
                               <Button
                                 variant="outline"
-                                size="sm"
-                                className="mt-1 self-stretch"
-                                aria-label={armies.length > 1 ? `Choose ${army.playerName}’s army` : undefined}
+                                className="mt-1 h-11 self-stretch"
+                                aria-label={armies.length > 1 ? `Choose army for ${army.playerName}` : undefined}
                                 onClick={() => controls.onChoose(army)}
                               >
                                 Choose army
@@ -173,8 +179,7 @@ export function FaceOff({
                                 <>
                                   <Button
                                     variant="ghost"
-                                    size="sm"
-                                    className="self-stretch text-dim"
+                                    className="h-10 self-stretch text-dim"
                                     disabled={!factionOnly.ready}
                                     onClick={() => factionOnly.open(army)}
                                   >
@@ -215,7 +220,7 @@ export function FaceOff({
                         </span>
                         {emptyName(at)}
                       </span>
-                      {removePlace ? (
+                      {removePlace && at === empty - 1 ? (
                         <RemovePlace
                           label={`Remove the ${emptyName(at).toLowerCase()} place`}
                           onClick={removePlace}
@@ -228,13 +233,7 @@ export function FaceOff({
                       controls.shared ? (
                         <span className="text-xs text-dim">Link shared · waiting for them to join</span>
                       ) : (
-                        <Button
-                          variant="outline"
-                          size="sm"
-                          className="mt-1 self-stretch"
-                          disabled={controls.busy}
-                          onClick={controls.onShare}
-                        >
+                        <Button variant="outline" className="mt-1 h-11 self-stretch" disabled={controls.busy} onClick={controls.onShare}>
                           <QrCode /> Share a link
                         </Button>
                       )
@@ -270,7 +269,7 @@ export function FaceOff({
                   <UserRoundPlus /> Add ally
                 </Button>
               ) : null}
-            </div>
+            </fieldset>
           </Fragment>
         )
       })}
