@@ -9,6 +9,7 @@ import { calculateRosterPrice } from '../src/shared/pricing'
 import type { LoadedRules } from '../src/shared/rules'
 import { vsFirstPickOf } from '../src/shared/vsDataPicks'
 import { rosterCombatants } from '../src/shared/rosterCombatants'
+import { combatUnitsFor } from '../src/shared/combatUnits'
 import type { RosterPick } from '../src/core/roster'
 import type { Datasheet } from '../src/contracts/catalogue'
 import type { CombatCarrier } from '../src/core/combatLoadout'
@@ -91,10 +92,14 @@ describe.skipIf(!fs.existsSync(path.join(directory, 'definitions')))('a unit onl
     const sodality = 'vs:adeptus-custodes.custodian-guard-sodality-with-adrasite-spears'
     const sodalityName = 'Custodian Guard Sodality with Adrasite Spears [Legends]'
     const custodes = () => loaded.factions.find((faction) => faction.name === 'Imperium - Adeptus Custodes')!.id
-    const list = () => ({ catalogueId: custodes(), detachmentIds: [loaded.detachments.get(custodes())!.options[0]!.id] })
+    const listOf = (faction: string) => {
+      const catalogueId = loaded.factions.find((candidate) => candidate.name === faction)!.id
+      return { catalogueId, detachmentIds: [loaded.detachments.get(catalogueId)!.options[0]!.id] }
+    }
+    const list = () => listOf('Imperium - Adeptus Custodes')
     const pick = (entryId: string) => ({ entryId, vs: vsFirstPickOf(loaded, list(), entryId) })
-    const fight = (picks: RosterPick[]) =>
-      rosterCombatants(loaded, rules, { ...list(), picks, pickIndices: picks.map((_, index) => index), inactivePicks: [] })
+    const fight = (picks: RosterPick[], fought = list()) =>
+      rosterCombatants(loaded, rules, { ...fought, picks, pickIndices: picks.map((_, index) => index), inactivePicks: [] })
     /** The weapon profiles a fielded unit's models fire, by name and type, as a spear's ranged and melee profiles. */
     const fired = (fielded: { selected: Datasheet; carriers: CombatCarrier[] } | null | undefined) => {
       const profiles = new Map(fielded?.selected.profiles.map((profile) => [profile.id, `${profile.name} (${profile.type})`]))
@@ -103,26 +108,50 @@ describe.skipIf(!fs.existsSync(path.join(directory, 'definitions')))('a unit onl
     }
 
     it('fields a unit only VS Data defines with the weapons and stat lines VS Data gives it', { timeout: 60_000 }, () => {
+      const [shelf] = combatUnitsFor(loaded, rules, new Set([custodes()]))
       const [fielded] = fight([pick(sodality)])
-      expect([fielded?.selected.name, fired(fielded), Boolean(fielded?.selected.defence?.length)]).toEqual([
-        sodalityName,
-        ['Adrasite Spear (Melee Weapons)', 'Adrasite Spear (Ranged Weapons)'],
-        true,
-      ])
+      expect([
+        Boolean(shelf?.units.find((unit) => unit.id === sodality)?.vs),
+        fielded?.selected.name,
+        fired(fielded),
+        Boolean(fielded?.selected.defence?.length),
+      ]).toEqual([true, sodalityName, ['Adrasite Spear (Melee Weapons)', 'Adrasite Spear (Ranged Weapons)'], true])
     })
 
-    it('fights as one unit with a Leader joined to it', { timeout: 60_000 }, () => {
-      const captain = pickerUnitsFor(loaded, rules, custodes(), '').find((unit) => unit.name === 'Shield-Captain')!.id
-      const [guard, leader] = fight([pick(sodality), { ...pick(captain), attachedTo: 0 }])
+    it('fights as one unit with a Leader it offers joined to it', { timeout: 60_000 }, () => {
+      const [alone] = fight([pick(sodality)])
+      const captain = alone?.attachmentOptions.find((option) => option.name === 'Shield-Captain')
+      const [guard, leader] = fight([pick(sodality), { ...pick(captain?.entryId ?? ''), attachedTo: 0 }])
       expect([
+        captain?.kind,
         guard?.companions.map((member) => [member.selected.name, fired(member)]),
         leader?.companions.map((member) => [member.selected.name, fired(member)]),
         guard?.attachmentErrors,
       ]).toEqual([
+        'leader',
         [['Shield-Captain', ['Pyrithite Spear (Melee Weapons)', 'Pyrithite Spear (Ranged Weapons)']]],
         [[sodalityName, ['Adrasite Spear (Melee Weapons)', 'Adrasite Spear (Ranged Weapons)']]],
         [],
       ])
+    })
+
+    // The Sanctifiers' Ministorum Sermon holds only while a MINISTORUM PRIEST covers them, and both are units only VS Data
+    // defines in a Sisters list, so each reads the other's rules only by the sheet and keywords VS Data gives it.
+    it("reads a joined unit's rules and keywords where VS Data alone defines both", { timeout: 60_000 }, () => {
+      const sisters = listOf('Imperium - Adepta Sororitas')
+      const sanctifiers = {
+        entryId: 'vs:imperial-agents.sanctifiers',
+        vs: vsFirstPickOf(loaded, sisters, 'vs:imperial-agents.sanctifiers'),
+      }
+      const [alone] = fight([sanctifiers], sisters)
+      const priest = alone?.attachmentOptions.find((option) => option.name === 'Ministorum Priest')
+      const [guard, leader] = fight([sanctifiers, { entryId: priest?.entryId ?? '', vs: priest?.vs, attachedTo: 0 }], sisters)
+      const ruleOf = (fielded: typeof guard, name: string) => fielded?.rules.find((rule) => rule.name === name)
+      expect([
+        ruleOf(guard, 'Holy Hatred')?.source,
+        ruleOf(leader, 'Ministorum Sermon')?.source,
+        ruleOf(leader, 'Ministorum Sermon')?.reading?.compiled?.defaultChoice,
+      ]).toEqual(['Ministorum Priest', 'Sanctifiers', 1])
     })
   })
 })
