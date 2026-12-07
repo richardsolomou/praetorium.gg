@@ -12,6 +12,8 @@ Ask about missions, rules, detachments and datasheets by name, rule number, keyw
 
 For a mission matchup, the assistant gets both players' primary missions, the deployments and the terrain layouts for that pairing, the same as the matchup page. It can also look up a force disposition and the detachments that offer it, and help you choose fixed or tactical secondary missions against your opponent from the secondary cards' scoring.
 
+Ask where to place the objectives on your chosen layout and which ones count as home, expansion or central. Home and expansion objectives are listed for the attacker or defender. The number of objectives can vary between layouts that use the same deployment.
+
 Praetorium gives assistants a guide for each kind of task, such as building, importing or grading a list, planning a matchup, choosing secondaries or tracking a battle, and tells them to read it first. Praetorium's data is 11th edition, so assistants are told to take every rule and number from it rather than from what they remember of earlier editions. Some assistants also show these guides as ready-made prompts, such as **Build a roster** and **Plan a matchup**.
 
 ## Plan an army
