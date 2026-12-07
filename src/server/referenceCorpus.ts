@@ -19,7 +19,7 @@ import type { LoadedCatalogue } from '../shared/catalogueIndex'
 import { dispositionMatchups, gameReferencesFor } from '../shared/gameReferences'
 import { detachmentsOffering, type DispositionFaction } from '../shared/factionReferences'
 import type { LoadedRules } from '../shared/rules'
-import { COMBAT_PATROL_MATCHUP_ID, KOTC_MATCHUP_ID } from '../contracts/terrain'
+import { COMBAT_PATROL_MATCHUP_ID, KOTC_MATCHUP_ID, type MissionObjective } from '../contracts/terrain'
 import { referenceText } from './referenceText'
 import { factionReferenceHref, type ReferenceFaction } from '../core/factionReferenceRoute'
 import { completeSteps, type Steps } from '../shared/steps'
@@ -376,6 +376,18 @@ function secondaryDocuments(
   })
 }
 
+function objectiveLines(objectives: readonly MissionObjective[] | null | undefined): string[] {
+  if (objectives === undefined) return []
+  if (!objectives) return ['Layout objective set unavailable.']
+  return [
+    'Objective coordinates are measured from the top-left corner of the board.',
+    ...objectives.map(({ position, ...marker }) => {
+      const role = marker.type === 'central' ? 'Central' : `${marker.type === 'home' ? 'Home' : 'Expansion'} (${marker.player})`
+      return `- ${role} at (${position.x}, ${position.y}) inches.`
+    }),
+  ]
+}
+
 function deploymentDocuments(
   files: CorpusFiles,
   references: GameReferences,
@@ -383,7 +395,9 @@ function deploymentDocuments(
   revisions: CanonicalCatalogue['revisions'],
 ): ReferenceDocument[] {
   return rules.deployments.map((deployment) => {
-    const layout = rules.terrainLayouts.find((candidate) => candidate.deploymentId === deployment.id)
+    const layouts = rules.terrainLayouts.filter((candidate) => candidate.deploymentId === deployment.id)
+    const [layout] = layouts
+    const objectiveLayouts = layouts.filter((candidate) => candidate.objectives !== undefined)
     const pageUrl = layout ? terrainUrl(references, layout.matchupId, layout.id).split('#')[0]! : '/missions'
     const url = `${pageUrl}#deployment-${deployment.id}`
     return {
@@ -393,7 +407,12 @@ function deploymentDocuments(
       faction: null,
       url,
       // Combat Patrol zones are measured from the pack's printed maps, not drawn by Battlemaster.
-      ...battlefieldSources(revisions, layout?.matchupId, deployment.zones.length > 0 && layout?.matchupId !== COMBAT_PATROL_MATCHUP_ID),
+      ...battlefieldSources(
+        revisions,
+        layout?.matchupId,
+        objectiveLayouts.some((candidate) => candidate.objectives) ||
+          (deployment.zones.length > 0 && layout?.matchupId !== COMBAT_PATROL_MATCHUP_ID),
+      ),
       sections: present([
         section(
           files,
@@ -403,7 +422,9 @@ function deploymentDocuments(
           [
             deployment.description,
             ...deployment.zones.map((zone) => `${zone.name} (${zone.player}): ${zone.points.length} boundary points.`),
-            `${deployment.objectives.length} objective markers.`,
+            ...(objectiveLayouts.length
+              ? objectiveLayouts.flatMap((candidate) => [`### ${candidate.name}`, ...objectiveLines(candidate.objectives)])
+              : [`${deployment.objectives.length} objective markers.`]),
           ],
           deployment.id,
         ),
@@ -439,6 +460,7 @@ function terrainDocuments(
             (piece) => `${piece.name}: ${piece.type} at ${piece.position.x}, ${piece.position.y}; rotation ${piece.rotation} degrees.`,
           ),
           layout.geometry ? `${layout.geometry.areas.length} exact terrain areas are available from the structured record.` : null,
+          ...objectiveLines(layout.objectives),
         ]),
       ]),
     }

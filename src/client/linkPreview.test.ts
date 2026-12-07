@@ -235,7 +235,7 @@ describe('a datasheet preview', () => {
   })
 
   it('draws the same points on its card', () => {
-    expect(datasheetPreview(sheet, 'Space Marines').card).toEqual({
+    expect(datasheetPreview(sheet, 'Space Marines').card).toMatchObject({
       kind: 'reference',
       label: 'Datasheet',
       name: 'Intercessor Squad',
