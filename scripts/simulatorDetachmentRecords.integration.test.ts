@@ -114,6 +114,30 @@ describe.skipIf(!fs.existsSync(path.join(directory, 'definitions')))('the rules 
     ]).toEqual([1, true])
   })
 
+  // Skitarii Vanguard led by Inquisitor Draxus, an ally, and a Skitarii Marshal. Doctrina Imperatives is the Skitarii units'
+  // own rule, which their sheets read; its record names no keyword for the units it reaches.
+  it('gives an ally no army rule, and adds no army copy beside a unit copy of the same rule', { timeout: 60_000 }, () => {
+    const admech = book('Imperium - Adeptus Mechanicus')
+    const units = pickerUnitsFor(loaded, rules, admech, '')
+    const pick = (name: string, attachedTo?: number) => {
+      const entryId = units.find((unit) => unit.name === name)!.id
+      const vs = vsFirstPickOf(loaded, { catalogueId: admech, detachmentIds: [] }, entryId)
+      return { entryId, ...(vs ? { vs } : {}), ...(attachedTo === undefined ? {} : { attachedTo }) }
+    }
+    const picks = [pick('Skitarii Vanguard'), pick('Inquisitor Draxus', 0), pick('Skitarii Marshal', 0)]
+    const [combatant] = rosterCombatants(loaded, rules, {
+      catalogueId: admech,
+      detachmentIds: [],
+      picks,
+      pickIndices: [0],
+      inactivePicks: [],
+    })
+    const doctrina = [combatant!.rules, ...combatant!.companions.map((member) => member.rules)].map((read) =>
+      read.filter((rule) => rule.name === 'Doctrina Imperatives').map((rule) => rule.id.split(':')[0]),
+    )
+    expect(doctrina).toEqual([['unit'], [], ['unit']])
+  })
+
   // A unit's own copy of an army rule stands in for it only by reading the rule's record. Once that record has no facts,
   // Dark Pacts' copy on a Chaos Lord reads its words, so the army rule is listed as not calculated beside it.
   it('reads an army rule beside a unit’s copy that reads other than its record', { timeout: 60_000 }, () => {

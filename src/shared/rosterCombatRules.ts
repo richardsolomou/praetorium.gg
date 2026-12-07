@@ -1,5 +1,6 @@
 import { vsDataRecordOfBsdata } from './vsData'
 import { vsArmyRules, vsDetachmentRecord, vsDetachmentStratagems } from './detachmentRecords'
+import { alliedSource } from './vsDataOffers'
 import { foughtList, type FoughtList } from './rosterDetachments'
 import { attachmentErrors } from '../core/attach'
 import { uniqueBy } from '../core/collections'
@@ -787,8 +788,8 @@ function rosterCombatRules(
     // aliases verify its datasheet profile is (`vsDataRecordOfBsdata`), never a name alike. It stands in for the record
     // only where the record states a combat block, which the copy then reads (`heldRecordCombat`), never its words.
     const aliases = loaded.vsRoster?.abilities?.records
-    const recordOf = (ability: (typeof sheet.abilities)[number]) =>
-      ability.vsDataId ? `ability:${ability.vsDataId}` : aliases && vsDataRecordOfBsdata(aliases, ability.id, selectedPick.entryId)
+    const recordOf = (ability: Pick<(typeof sheet.abilities)[number], 'id' | 'vsDataId'>, entryId = selectedPick.entryId) =>
+      ability.vsDataId ? `ability:${ability.vsDataId}` : aliases && vsDataRecordOfBsdata(aliases, ability.id, entryId)
     const readsOnSheet = (id: string) =>
       Boolean(factsOf(id)?.combat) &&
       sheet.abilities.some(
@@ -796,14 +797,26 @@ function rosterCombatRules(
           recordOf(ability) === `ability:${id}` &&
           candidates.some((rule) => rule.id === `unit:${ability.id}` && (rule.reading?.compiled || rule.reading?.legacy.length)),
       )
-    for (const rule of vsArmyRules(loaded, data.catalogueId)) {
+    // Another member of the attached unit whose own sheet holds the record reads it there, and its copy can reach the
+    // whole unit, so the army's copy on this member would count it twice.
+    const heldByAttached = (id: string) =>
+      Boolean(factsOf(id)?.combat) &&
+      others.some(
+        ({ unit, source }) =>
+          attached.includes(unit.pickIndex) &&
+          (source?.abilities ?? []).some((ability) => recordOf(ability, data.picks[unit.pickIndex]!.entryId) === `ability:${id}`),
+      )
+    // An army rule reaches the army's own units, never an ally's: Inquisitor Draxus leading Skitarii takes no Doctrina
+    // Imperatives, though its record names no keyword for the units it reaches.
+    const allied = Boolean(alliedSource(loaded, data.catalogueId, selectedPick.entryId))
+    for (const rule of allied ? [] : vsArmyRules(loaded, data.catalogueId)) {
       const facts = recorded(factsOf(rule.id))
       if (!facts) continue
       // Orders reach any unit an officer chooses, as the army's own rule, so every unit fields it and officers' own copies
       // step aside; any other army rule reaches the army's units as a Detachment's does, the placement VS Data reads it in
-      // (its `army` contexts), unless the unit prints it as its own ability and reads it there already.
+      // (its `army` contexts), unless the unit, or a member attached to it, prints it as its own ability and reads it there.
       const orders = Boolean(facts.combat?.judging.orders)
-      if (!orders && readsOnSheet(rule.id)) continue
+      if (!orders && (readsOnSheet(rule.id) || heldByAttached(rule.id))) continue
       add(
         {
           id: `army:${rule.id}`,
