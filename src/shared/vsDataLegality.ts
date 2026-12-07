@@ -6,6 +6,7 @@ import { heldRecordCombat } from './vsDataEffects'
 import { vsDataRecordOfBsdata, type BsdataRecords } from './vsData'
 import { hasWarlordToggle, type UnitChoice, type UnitToggle } from '../core/unitChoices'
 import { remember } from '../core/collections'
+import { migratedDatasheetIds } from '../core/retiredCatalogueIds'
 import type { VsAttachment } from '../core/attach'
 import { vsAttachmentHosts, vsAttachmentsIndex } from './vsDataAttachments'
 import { datasheetOf, idsIn, inBook, VS_ONLY_ENTRY, type VsDataIds } from './vsDataPoints'
@@ -111,7 +112,12 @@ export function vsRosterData(
   }
   // A unit no catalogue datasheet stands for is held under its own ID, which is how a saved pick names it.
   const mapped = new Set(Object.values(units))
-  for (const unit of definitions.all('unit')) if (!mapped.has(unit.id)) units[`${VS_ONLY_ENTRY}${unit.id}`] = unit.id
+  // One lists added by that ID before a datasheet stood for it keeps it, which a roster migration reads as the datasheet:
+  // BSData can hide that datasheet, as Captain on Bike [Legends]'s, so the ID is the one the picker can offer.
+  for (const unit of definitions.all('unit')) {
+    const entryId = `${VS_ONLY_ENTRY}${unit.id}`
+    if (!mapped.has(unit.id) || migratedDatasheetIds.has(entryId)) units[entryId] = unit.id
+  }
   const books = Object.fromEntries(idsIn(ids.books, edition))
   alliedUnits(definitions, units, books)
   return {

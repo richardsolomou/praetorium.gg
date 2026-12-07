@@ -1,7 +1,7 @@
 import type { z } from 'zod'
 import type { legacyOptionsSchema } from '../core/legacyIds'
 import { buildUnit, type VsPick } from '../core/roster'
-import { resolve } from '../core/catalogue'
+import { nameOf as definitionName, resolve } from '../core/catalogue'
 import type { Selection } from '../core/evaluate'
 import { defaultSelection } from '../core/expand'
 import { unitChoices } from '../core/unitChoices'
@@ -10,6 +10,9 @@ import type { LoadedCatalogue } from './catalogueIndex'
 import type { Steps } from './steps'
 import { groupBy, remember } from '../core/collections'
 import type { VsRosterData } from './vsDataLegality'
+import type { VsDataDefinitions } from '../core/vsDataConstruction'
+import type { VsRosterUnit } from '../core/vsDataRoster'
+import { vsKnownWargear, vsSpelling, vsWargear } from './wargearSpellings'
 
 /**
  * For each datasheet entry VS Data defines exactly, the catalogue option each VS Data choice stands for, read backwards
@@ -33,6 +36,8 @@ export type VsRosterWithShell = VsRosterData & {
 
 export function vsShellOf(
   units: z.infer<typeof legacyOptionsSchema>['units'],
+  takers: Readonly<Record<string, readonly string[]>> = {},
+  nameOf: (optionId: string) => string | undefined = () => undefined,
 ): Required<Pick<VsRosterWithShell, 'shell' | 'partialShell'>> {
   const shell: VsShell = {}
   const partialShell: Record<string, true> = {}
@@ -57,6 +62,19 @@ export function vsShellOf(
   const depth = ([key]: [string, string]) => key.split('/').length
   for (const byOption of Object.values(shell))
     for (const byChoice of Object.values(byOption)) for (const held of Object.values(byChoice)) held.sort((a, b) => depth(a) - depth(b))
+  // The map files a choice under one VS Data option, yet several can take it, as a sergeant's and a trooper's: each other
+  // taker with no catalogue option of its own reads the same ones, unless the entry leaves an option of that name
+  // unmatched, which is the taker's own slot: a pick re-made there beats one armed on another model or group.
+  for (const [entryId, byOption] of Object.entries(shell)) {
+    const named = (optionId: string) => nameOf(optionId)?.toLowerCase()
+    const unread = new Set(units[entryId]!.unmatched.flatMap((key) => named(key.slice(key.lastIndexOf('|') + 1)) ?? []))
+    for (const [option, byChoice] of Object.entries(byOption))
+      for (const [choice, held] of Object.entries(byChoice)) {
+        if (held.some(([, optionId]) => unread.has(named(optionId) ?? ''))) continue
+        for (const taker of takers[choice] ?? [])
+          if (taker !== option && !byOption[taker]?.[choice]) (byOption[taker] ??= {})[choice] = held
+      }
+  }
   return { shell, partialShell }
 }
 
@@ -134,6 +152,9 @@ export function vsShellIn(loaded: LoadedCatalogue, entryId: string) {
   const decided = remember(kept, vsRoster, () => new Map<string, boolean>())
   return remember(decided, entryId, () => !vsShellRejection(shell, entryId, loaded)) ? shell : undefined
 }
+
+/** Whether the loaded definitions leave a datasheet entry partly unmatched, so `vsShellIn` decides its shell before keeping it. */
+export const vsPartlyUnmatched = (loaded: LoadedCatalogue, entryId: string) => Boolean(rosterOf(loaded)?.partialShell?.[entryId])
 
 /** Reads every partly unmatched entry's shell a step at a time, so no later read has to decide one. */
 export function* vsShellDecisions(loaded: LoadedCatalogue): Steps<void> {
@@ -252,6 +273,31 @@ export function vsShellLoadout(
     for (const key of groups) if (!spreads[key]) spreads[key] = Object.fromEntries(slots.optionsOf(key).map((optionId) => [optionId, 0]))
   }
   return { spreads: Object.keys(spreads).length ? spreads : null, unmapped }
+}
+
+/**
+ * A VS pick's loadout tree holding only the wargear the pick carries: each piece of the tree VS Data gives the pick's unit
+ * that the pick holds none of is taken out, as a default a choice no catalogue option stands for gave up. A piece VS Data
+ * names otherwise is kept.
+ */
+export function vsCarriedOnly(
+  tree: Selection,
+  index: LoadedCatalogue['index'],
+  definitions: VsDataDefinitions,
+  picked: VsRosterUnit,
+): Selection {
+  const known = vsKnownWargear(definitions, picked.unit)
+  const carried = vsWargear(definitions, picked)
+  const keep = (taken: Selection): Selection => {
+    const definition = index.definitions.get(taken.id)
+    const key =
+      definition && resolve(definition, index).type === 'upgrade'
+        ? vsSpelling(definitionName(definition, index.definitions), known)
+        : undefined
+    if (key && known.has(key) && (carried.get(key) ?? 0) <= 0) return { ...taken, count: 0 }
+    return taken.selections ? { ...taken, selections: taken.selections.map(keep) } : taken
+  }
+  return keep(tree)
 }
 
 /** The choices a VS pick takes that no catalogue option stands for, which its tree can't follow (`vsShellLoadout`). */
