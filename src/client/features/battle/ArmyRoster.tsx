@@ -203,8 +203,6 @@ export function ArmyRoster({ army, side, finished, actionable, pending, blocked 
           </span>{' '}
           models
         </p>
-      ) : roster.built ? (
-        <p className="mt-1 text-2xs text-dim">{NO_UNITS}</p>
       ) : null}
 
       <BattlePromptDialog

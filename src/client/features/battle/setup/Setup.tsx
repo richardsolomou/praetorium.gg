@@ -136,6 +136,8 @@ export function Setup({ view, mission, missions, send: sendCommand, attachRoster
   // The chooser opens over the page from an army's card.
   const [, chooseRoster] = useHistoryDialog('choose-roster')
   const [, chooseFactionOnly] = useHistoryDialog('faction-only-army')
+  // The size a faction-only army takes: null until the battle has one, as a battle sized by its lists before the viewer's.
+  const factionOnlySize = factionOnlyFormat(view, view.creatorId)
   // A draft is listed once its table fills, and joining or leaving changes who sees its link, so either reads it again.
   const { data: draft } = useDraft(view.token, `${stillFilling(view)}:${view.players.length}`)
   const shareLink = useShareBattle(view.token)
@@ -470,7 +472,7 @@ export function Setup({ view, mission, missions, send: sendCommand, attachRoster
                       // An opponent without a list here, whose place the viewer plays; a team battle needs a list for every army.
                       factionOnly:
                         playingAll && !view.settings.teamBattle
-                          ? { ready: factionOnlyFormat(view, view.creatorId) !== null, open: (army) => chooseFactionOnly(army.playerId) }
+                          ? { ready: factionOnlySize !== null, open: (army) => chooseFactionOnly(army.playerId) }
                           : undefined,
                       onAddAlly: (side) =>
                         changePlaces && places![side] === 1
@@ -776,7 +778,9 @@ export function Setup({ view, mission, missions, send: sendCommand, attachRoster
           {attachRoster && !watching ? (
             <>
               <ArmyChooser view={view} sides={table} attachRoster={attachRoster} pending={busy} problem={problem} />
-              <FactionOnlyArmyChooser view={view} attachRoster={attachRoster} pending={busy} problem={problem} />
+              {factionOnlySize ? (
+                <FactionOnlyArmyChooser limit={factionOnlySize.limit} attachRoster={attachRoster} pending={busy} problem={problem} />
+              ) : null}
             </>
           ) : null}
           {reading ? <MissionDetailsDialog details={reading} onOpenChange={(shown) => !shown && setReading(null)} /> : null}

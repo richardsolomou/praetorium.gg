@@ -52,16 +52,7 @@ export async function factionOnlyArmy(army: {
   // with the checks that need units.
   if (army.detachmentIds.length > detachmentLimit(army.limit))
     throw new Response(`${ROSTER_NOT_USABLE}: it takes more Detachments than this battle size allows`, { status: 409 })
-  const [catalogue, rules] = await Promise.all([requireCatalogue(army.catalogueId), app().rulesFor(army.catalogueId)])
-  const faction = catalogue.factions.find((entry) => entry.id === army.catalogueId)
-  const list = {
-    ...army,
-    id: '',
-    name: faction ? factionDisplayName(faction.name, rules?.factionNames) : '',
-    disposition: null,
-    picks: [],
-    waivedRules: [],
-  }
+  const list = { ...army, id: '', name: '', disposition: null, picks: [], waivedRules: [] }
   const { id: _none, ...snapshot } = await frozenRoster(list, [], { factionOnly: true })
   return snapshot
 }
@@ -73,7 +64,7 @@ type UsableRoster = Parameters<typeof rosterSnapshot>[0] &
 /**
  * A list priced, checked, and frozen the way a battle fields it, whoever holds it, with its player's alerts. A sealed
  * list's points answer to its event instead, where allies who share points may spend past their own saved total, and a
- * faction-only army skips the checks that need units (`factionOnlyArmy`).
+ * faction-only army skips the checks that need units and takes its faction's name (`factionOnlyArmy`).
  */
 async function frozenRoster(
   saved: UsableRoster,
@@ -95,8 +86,13 @@ async function frozenRoster(
     saved.catalogueId,
     saved.picks.map((pick) => pick.entryId),
   )
+  const faction = options.factionOnly ? catalogue.factions.find((entry) => entry.id === saved.catalogueId) : undefined
   const snapshot = rosterSnapshot(
-    { ...saved, reminders: fieldingReminders(catalogue, rules, saved, priced.units, settings) },
+    {
+      ...saved,
+      ...(faction && { name: factionDisplayName(faction.name, rules.factionNames) }),
+      reminders: fieldingReminders(catalogue, rules, saved, priced.units, settings),
+    },
     priced,
     details,
   )

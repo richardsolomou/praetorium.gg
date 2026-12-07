@@ -349,7 +349,7 @@ export class PraetoriumService {
     const history = await mustFindBattle(this.repository, token)
     const [creator, ...others] = history.players
     const target = others.find((player) => player.id === playerId)
-    if (creator?.id !== userId || !others.length || !others.every(isPracticeSeat) || !target)
+    if (creator?.id !== userId || !others.every(isPracticeSeat) || !target)
       throw new Response('only a place you play takes an army from its faction and detachment', { status: 403 })
     const state = foldHistory(history)
     if (state.status !== 'setup') throw new Response('the battle has started', { status: 409 })
