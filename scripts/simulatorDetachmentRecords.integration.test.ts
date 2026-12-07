@@ -33,6 +33,18 @@ describe.skipIf(!fs.existsSync(path.join(directory, 'definitions')))('the rules 
   }
   const rulesOf = (catalogueId: string, detachmentIds: string[], unit?: string) =>
     combatantOf(catalogueId, detachmentIds, unit)?.rules ?? []
+  /** The rules of a unit led by `leaders`, and of each leader in turn, as the simulator reads the attached unit. */
+  const ledRules = (catalogueId: string, unit: string, leaders: string[]) => {
+    const units = pickerUnitsFor(loaded, rules, catalogueId, '')
+    const pick = (name: string, attachedTo?: number) => {
+      const entryId = units.find((candidate) => candidate.name === name)!.id
+      const vs = vsFirstPickOf(loaded, { catalogueId, detachmentIds: [] }, entryId)
+      return { entryId, ...(vs ? { vs } : {}), ...(attachedTo === undefined ? {} : { attachedTo }) }
+    }
+    const picks = [pick(unit), ...leaders.map((leader) => pick(leader, 0))]
+    const [combatant] = rosterCombatants(loaded, rules, { catalogueId, detachmentIds: [], picks, pickIndices: [0], inactivePicks: [] })
+    return [combatant!.rules, ...combatant!.companions.map((member) => member.rules)]
+  }
 
   beforeAll(() => {
     ;({ catalogue: loaded, rules } = sharedSnapshot(directory))
@@ -117,25 +129,22 @@ describe.skipIf(!fs.existsSync(path.join(directory, 'definitions')))('the rules 
   // Skitarii Vanguard led by Inquisitor Draxus, an ally, and a Skitarii Marshal. Doctrina Imperatives is the Skitarii units'
   // own rule, which their sheets read; its record names no keyword for the units it reaches.
   it('gives an ally no army rule, and adds no army copy beside a unit copy of the same rule', { timeout: 60_000 }, () => {
-    const admech = book('Imperium - Adeptus Mechanicus')
-    const units = pickerUnitsFor(loaded, rules, admech, '')
-    const pick = (name: string, attachedTo?: number) => {
-      const entryId = units.find((unit) => unit.name === name)!.id
-      const vs = vsFirstPickOf(loaded, { catalogueId: admech, detachmentIds: [] }, entryId)
-      return { entryId, ...(vs ? { vs } : {}), ...(attachedTo === undefined ? {} : { attachedTo }) }
-    }
-    const picks = [pick('Skitarii Vanguard'), pick('Inquisitor Draxus', 0), pick('Skitarii Marshal', 0)]
-    const [combatant] = rosterCombatants(loaded, rules, {
-      catalogueId: admech,
-      detachmentIds: [],
-      picks,
-      pickIndices: [0],
-      inactivePicks: [],
-    })
-    const doctrina = [combatant!.rules, ...combatant!.companions.map((member) => member.rules)].map((read) =>
-      read.filter((rule) => rule.name === 'Doctrina Imperatives').map((rule) => rule.id.split(':')[0]),
+    const doctrina = ledRules(book('Imperium - Adeptus Mechanicus'), 'Skitarii Vanguard', ['Inquisitor Draxus', 'Skitarii Marshal']).map(
+      (read) => read.filter((rule) => rule.name === 'Doctrina Imperatives').map((rule) => rule.id.split(':')[0]),
     )
     expect(doctrina).toEqual([['unit'], [], ['unit']])
+  })
+
+  // A Commander's own copy of For the Greater Good doesn't read on the Crisis Battlesuits it leads, so the army's copy
+  // stays on both, beside each sheet's unread copy, as it does on an unled unit.
+  it('keeps an army rule on a led unit whose leader’s copy of it does not read there', { timeout: 60_000 }, () => {
+    const greaterGood = ledRules(book("Xenos - T'au Empire"), 'Crisis Fireknife Battlesuits', ['Commander in Coldstar Battlesuit']).map(
+      (read) => read.filter((rule) => rule.name.toLowerCase() === 'for the greater good').map((rule) => rule.id.split(':')[0]),
+    )
+    expect(greaterGood).toEqual([
+      ['unit', 'army'],
+      ['unit', 'army'],
+    ])
   })
 
   // A unit's own copy of an army rule stands in for it only by reading the rule's record. Once that record has no facts,
