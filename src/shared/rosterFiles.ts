@@ -26,6 +26,7 @@ import { fromNewRecruitMarkdown } from '../core/newRecruitMarkdown'
 import { fromWtcText } from '../core/wtcText'
 import { fromMiniHeadquartersText } from '../core/miniHeadquarters'
 import { fromSectionedListText } from '../core/sectionedList'
+import { fromPlainListText } from '../core/plainList'
 import type { RosterSource } from '../core/savedRoster'
 import { defaultSelection } from '../core/expand'
 import { buildUnit } from '../core/roster'
@@ -143,6 +144,7 @@ export type RosterTextFormat =
   | '40k-app'
   | 'miniheadquarters'
   | 'sectioned-list'
+  | 'plain-list'
 
 // One import reads its text several times: for its format, its faction, its units' faction, and to match it.
 let lastRead: { file: string; found: ReturnType<typeof readImport> } | undefined
@@ -210,6 +212,9 @@ function readImport(file: string): { parsed: TextRoster; format: RosterTextForma
       parsed: battleBase,
       format: praetorium ? 'praetorium' : /Exported with BattleBase/i.test(file) ? 'battlebase' : 'roster-file',
     }
+  // Last, as it reads only what every export reader left: a list typed by hand under the app's section headings.
+  const plain = fromPlainListText(file)
+  if (plain) return { parsed: plain, format: 'plain-list' }
   return null
 }
 
@@ -227,20 +232,28 @@ export function importRosterFaction(file: string) {
 }
 
 /** The faction a text's units belong to, for a text whose stated faction no book answers to, as one translated by the official app. */
-export function importRosterUnitFaction(file: string, loaded: LoadedCatalogue, names: ImportNames = NO_IMPORT_NAMES) {
+export function importRosterUnitFaction(
+  file: string,
+  loaded: LoadedCatalogue,
+  names: ImportNames = NO_IMPORT_NAMES,
+  translations: CatalogueTranslations = NO_TRANSLATIONS,
+) {
   const parsed = parsedImport(file)?.parsed
-  return parsed ? unitFaction(parsed, loaded, { ...NO_IMPORT_NAMES, ...names }) : null
+  return parsed ? unitFaction(parsed, loaded, { ...NO_IMPORT_NAMES, ...names }, translations) : null
 }
 
-const unitFaction = (parsed: TextRoster, loaded: LoadedCatalogue, names: ImportNames) => {
+const unitFaction = (parsed: TextRoster, loaded: LoadedCatalogue, names: ImportNames, translations: CatalogueTranslations) => {
   const units = parsed.units.map((unit) => unit.name)
+  // A list typed in another language names its units as the official app translates them.
+  const translated = (name: string) => englishNames(name, translations)
   const id =
-    factionOfDatasheets(units, importReachOf(loaded), names) ??
+    factionOfDatasheets(units, importReachOf(loaded), names, translated) ??
     (parsed.defaultLoadouts
       ? factionOfDatasheets(
           units.map((name) => listForgeSimpleBaseNames(name)[0] ?? name),
           importReachOf(loaded),
           names,
+          translated,
         )
       : null)
   return loaded.factions.find((faction) => faction.id === id) ?? null
@@ -715,7 +728,8 @@ function importTextRoster(
   const names = parsed.units.map((unit) => unit.name)
   const chapterId = loaded && stated ? chapterOfDatasheets(names, stated.id, importReachOf(loaded), appNames) : null
   const faction =
-    loaded && (loaded.factions.find((candidate) => candidate.id === chapterId) ?? stated ?? unitFaction(parsed, loaded, appNames))
+    loaded &&
+    (loaded.factions.find((candidate) => candidate.id === chapterId) ?? stated ?? unitFaction(parsed, loaded, appNames, translations))
   if (!loaded || !faction) {
     return {
       name: title,
@@ -723,7 +737,8 @@ function importTextRoster(
       catalogueName: parsed.faction,
       detachmentIds: [],
       units: [],
-      unknown: [{ name: parsed.faction, reason: unmatchedFactionReason(parsed.faction, factionNames) }],
+      // A list typed by hand can name no faction, leaving its units to say which army it is.
+      unknown: [{ name: parsed.faction || 'Unnamed faction', reason: unmatchedFactionReason(parsed.faction, factionNames) }],
       unplaced: [],
       prints: [],
       keptSizes: new Set<number>(),

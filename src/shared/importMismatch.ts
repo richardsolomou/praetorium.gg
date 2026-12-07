@@ -291,13 +291,21 @@ function datasheetFactions(reach: ImportReach, names: ImportNames): ReadonlyMap<
  * The one faction offering more of these datasheets than any other, and more than half of them.
  *
  * The official app translates the faction's name but prints datasheets in English, so a
- * list whose faction is named in another language still says which army it is.
+ * list whose faction is named in another language still says which army it is. A list typed
+ * in that language names its datasheets as the app translates them, which `translated` gives
+ * back in English; each datasheet still counts once for a faction.
  */
-export function factionOfDatasheets(names: readonly string[], reach: ImportReach, spellings: ImportNames): string | null {
+export function factionOfDatasheets(
+  names: readonly string[],
+  reach: ImportReach,
+  spellings: ImportNames,
+  translated: (name: string) => readonly string[] = () => [],
+): string | null {
   const factions = new Set(reach.factions.map((faction) => faction.id))
+  const byName = datasheetFactions(reach, spellings)
   const counts = new Map<string, number>()
   for (const name of names)
-    for (const id of datasheetFactions(reach, spellings).get(normalized(name)) ?? [])
+    for (const id of new Set([name, ...translated(name)].flatMap((each) => byName.get(normalized(each)) ?? [])))
       if (factions.has(id)) counts.set(id, (counts.get(id) ?? 0) + 1)
   const most = Math.max(0, ...counts.values())
   const leaders = [...counts].filter(([, count]) => count === most)
