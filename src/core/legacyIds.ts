@@ -43,7 +43,15 @@ export const legacyIdsSchema = z.object({
  * keeping every key it held (those that no longer translate in `unmatched`), only when `units.json` moves its datasheet
  * to another unit, or when a `base` of `'unmatched'` now maps; a moved datasheet whose new unit cannot be read takes a
  * `base` of `'unmatched'` and no choices, every key it held in `unmatched`.
+ *
+ * A group the squad divides whose places VS Data gives an option each, as a Warhound Titan's two arms, is read by its
+ * `slots` instead (`legacySlotSelections`), since one translation per key would put two of one weapon on one arm. Each
+ * slot is a VS Data option that replaces one item and takes one choice at most, with the catalogue option that stands
+ * for that item (`own`) and each other catalogue option of the group it can take, by the choice it takes. A key of a
+ * slotted group is in no `choices`, and in `unmatched` only where no slot takes its option. Slots are only added, for a
+ * group none of whose keys `choices` holds.
  */
+export const legacySlotSchema = z.object({ option: z.string(), own: z.string(), takes: z.record(z.string(), z.string()) })
 export const legacyOptionsSchema = z.object({
   format: z.literal('praetorium.legacy-options.v1'),
   units: z.record(
@@ -57,9 +65,11 @@ export const legacyOptionsSchema = z.object({
         z.union([z.object({ options: z.record(z.string(), z.record(z.string(), z.number())) }), z.object({ allegiance: z.string() })]),
       ),
       unmatched: z.array(z.string()),
+      slots: z.record(z.string(), z.array(legacySlotSchema)).optional(),
     }),
   ),
 })
+export type LegacySlot = z.infer<typeof legacySlotSchema>
 
 /**
  * A frozen map from a catalogue model kind (the ID of a model entry a BSData datasheet builds, keyed as `options.json` keys
@@ -171,11 +181,71 @@ export function legacyOptionSelections(
     return choice !== undefined && choices[choice] === holds.get(choice)
   }
   const read = (key: string, times: number) => skipped(key) || keyed(key, times)
+  // A slotted group is read whole, its slots in place of whatever `base` says of their options: its counts as the pick
+  // saves them, any option it doesn't list held as first fielded, or where those overfill the group the listed alone. A
+  // saved option no slot reads leaves the pick unread.
+  for (const [group, slots] of Object.entries(entry.slots ?? {})) {
+    for (const { option } of slots) delete selections[option]
+    if (skipped(`${group}|`)) continue
+    const saved = spreads[group]
+    const options = slottedOptions(slots)
+    // An option no slot reads can't be placed, and filling the group from the first fielding instead would drop it.
+    if (Object.entries(saved ?? {}).some(([option, n]) => n > 0 && !options.includes(option))) return null
+    const held = Object.fromEntries(options.map((option) => [option, saved?.[option] ?? firstHeld(group, option)]))
+    const slotted = legacySlotSelections(slots, held) ?? (saved ? legacySlotSelections(slots, saved) : null)
+    if (!slotted) return null
+    add(slotted, 1)
+  }
   for (const [key, option] of Object.entries(choices)) if (!read(`${key}|${option}`, 1)) return null
-  for (const [key, counts] of Object.entries(spreads))
+  for (const [key, counts] of Object.entries(spreads)) {
+    if (entry.slots?.[key]) continue
     for (const [option, n] of Object.entries(counts)) {
       const times = n - firstHeld(key, option)
       if (times && !read(`${key}|${option}`, times)) return null
     }
+  }
   return { selections, ...(allegiance ? { allegiance } : {}) }
+}
+
+/** The catalogue options of a slotted group: each slot's own and every other it takes. */
+export const slottedOptions = (slots: readonly LegacySlot[]) =>
+  [...new Set(slots.flatMap(({ own, takes }) => [own, ...Object.keys(takes)]))].toSorted()
+
+/**
+ * The VS Data selections a slotted group holding `held` (catalogue option → count) stands for: one held option on each
+ * slot, nothing where a slot keeps its own and the choice it takes otherwise. Of the ways to place them, the one keeping
+ * the most slots their own, then the first in slot order trying each slot's own and then its options in ID order. Null
+ * where the group doesn't hold one option a slot, or no way places every one on a slot that takes it.
+ */
+export function legacySlotSelections(slots: readonly LegacySlot[], held: Readonly<Record<string, number>>): Selections | null {
+  const left = new Map(Object.entries(held).filter(([, n]) => n > 0))
+  if ([...left.values()].reduce((sum, n) => sum + n, 0) !== slots.length) return null
+  const best: { placed: string[] | null; kept: number } = { placed: null, kept: -1 }
+  const placed: string[] = []
+  const place = (at: number, kept: number) => {
+    if (at === slots.length) {
+      if (kept > best.kept) Object.assign(best, { placed: [...placed], kept })
+      return
+    }
+    const slot = slots[at]!
+    for (const option of [slot.own, ...Object.keys(slot.takes).toSorted()]) {
+      const n = left.get(option) ?? 0
+      if (!n) continue
+      left.set(option, n - 1)
+      placed.push(option)
+      place(at + 1, kept + (option === slot.own ? 1 : 0))
+      placed.pop()
+      left.set(option, n)
+    }
+  }
+  place(0, 0)
+  return (
+    best.placed &&
+    Object.fromEntries(
+      best.placed.flatMap((option, at) => {
+        const slot = slots[at]!
+        return option === slot.own ? [] : [[slot.option, { [slot.takes[option]!]: 1 }]]
+      }),
+    )
+  )
 }
