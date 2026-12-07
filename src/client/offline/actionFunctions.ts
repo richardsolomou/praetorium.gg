@@ -69,7 +69,9 @@ export const rosterTags = async () => {
   try {
     return readRosterTags(await accountRead(rosterTagsKey(), () => server.rosterTags()))
   } catch (error) {
-    const saved = await localDocument<unknown>(queryResource(rosterTagsKey()))
+    // A device that saved its folders before tags kept them under the folders' key.
+    const saved =
+      (await localDocument<unknown>(queryResource(rosterTagsKey()))) ?? (await localDocument<unknown>(queryResource(['roster-folders'])))
     // A changed account cancels the read rather than answering the new account's copy.
     if (saved === undefined || error instanceof CancelledError) throw error
     // A copy saved before tags holds folders.

@@ -45,13 +45,17 @@ it('files nothing in a folder another device deleted', () => {
   expect(apply(read, { kind: 'file', rosterIds: ['orks'], folderId: 'deleted' })).toEqual(read)
 })
 
-it('renames the tag an old folder became when an older app renames the folder', () => {
+it('renames, deletes and moves an old folder from an older app’s queue only for the lists that were in it', () => {
   const read = readRosterTags(savedFolders)
-  expect(apply(read, { kind: 'rename', id: 'other-gt', name: 'Grand Tournament' })?.tagged.necrons).toEqual([
-    'RTT',
-    'Grand Tournament',
-    'Events',
-  ])
+  // Two folders were named GT; only the top-level one's list is renamed.
+  expect(apply(read, { kind: 'rename', id: 'other-gt', name: 'Grand Tournament' })?.tagged).toEqual({
+    necrons: ['RTT', 'GT', 'Events'],
+    orks: ['Grand Tournament'],
+  })
+  expect(apply(read, { kind: 'remove', id: 'other-gt' })?.tagged).toEqual({ necrons: ['RTT', 'GT', 'Events'] })
+  // Deleting GT deletes RTT inside it, and its list moves up to Events.
+  expect(apply(read, { kind: 'remove', id: 'gt' })?.tagged).toEqual({ necrons: ['Events'], orks: ['GT'] })
+  expect(apply(read, { kind: 'move', id: 'rtt', parentId: null })?.tagged.necrons).toEqual(['RTT'])
 })
 
 it('files lists in a folder an older app made and queued in the same session', () => {

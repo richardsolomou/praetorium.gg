@@ -240,6 +240,8 @@ test('renaming a tag to another tag’s name asks first, then merges them for ev
     await expect(tagsOf(other, 'Dynasty 2k')).toHaveText(/^\s*Tags:\s*Casual\s*$/, { timeout: 5_000 })
   }).toPass()
   await other.goto('/rosters?tag=gt')
+  // The loaded library, not its skeleton, so the absence is the filter's answer.
+  await expect(other.getByText('No rosters match these filters')).toBeVisible()
   await expect(other.locator('[data-roster="Dynasty 2k"]')).toHaveCount(0)
   await elsewhere.close()
 })

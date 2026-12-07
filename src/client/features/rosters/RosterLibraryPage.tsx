@@ -775,9 +775,12 @@ export function RosterLibraryPage({
               values.flatMap((value) => (value !== tagKey(from) ? [value] : to ? [tagKey(to)] : [])),
               (value) => value,
             )
+          const out = swap(facet.out)
+          // A tag merged into one the filter leaves out is left out too, never both asked for and left out.
+          const included = swap(facet.in).filter((value) => !out.includes(value))
           void navigate({
             to: '/rosters',
-            search: { ...search, tag: facetText({ ...facet, in: swap(facet.in), out: swap(facet.out) }) },
+            search: { ...search, tag: facetText({ ...facet, in: included, out }) },
             replace: true,
             resetScroll: false,
           })

@@ -752,10 +752,10 @@ const rosterGroups = async (tx: Context, userId: string) =>
  * The player's tags on the rosters they still have. Folders saved before tags read as tags, and the next change saves them
  * in the new shape; tags on a deleted roster stay stored until then, but no reader sees them.
  */
-export const storedRosterTags = async (tx: Context, userId: string) => {
+export const storedRosterTags = async (tx: Context, userId: string, groupOf?: ReadonlyMap<string, string>) => {
   const row = await tx.db.rosterFolders.userId.find(userId)
   if (!row) return NO_ROSTER_TAGS
-  return liveRosterTags(readRosterTags(JSON.parse(row.folders)), new Set((await rosterGroups(tx, userId)).values()))
+  return liveRosterTags(readRosterTags(JSON.parse(row.folders)), new Set((groupOf ?? (await rosterGroups(tx, userId))).values()))
 }
 
 export async function saveRosterTags(tx: Context, userId: string, tags: RosterTags, now: bigint) {
@@ -772,10 +772,14 @@ export async function changeRosterFoldersIn(tx: Context, args: unknown[]) {
   if (!validId(userId)) throw new SenderError('Invalid roster tags')
   const decoded = decodePayload(rosterTagOrFolderChangeSchema, text, 'Invalid roster tags')
   const groupOf = await rosterGroups(tx, userId)
+  const targets = 'rosterIds' in decoded ? (decoded.rosterIds ?? []) : []
+  // A tag change names rosters the player has; a folder change an older app queued may name one deleted since, which it
+  // skips as the folders did.
+  const legacy = 'id' in decoded || decoded.kind === 'file'
+  if (!legacy && targets.some((id) => !groupOf.has(id))) throw new SenderError('That roster is not yours, or was deleted.')
   // A variant's id, as list_my_rosters gives it, tags its group.
-  const change =
-    'rosterIds' in decoded && decoded.rosterIds ? { ...decoded, rosterIds: decoded.rosterIds.map((id) => groupOf.get(id) ?? id) } : decoded
-  const next = changedRosterTags(await storedRosterTags(tx, userId), change, new Set(groupOf.values()))
+  const change = targets.length ? { ...decoded, rosterIds: targets.map((id) => groupOf.get(id) ?? id) } : decoded
+  const next = changedRosterTags(await storedRosterTags(tx, userId, groupOf), change, new Set(groupOf.values()))
   if (!next) throw new SenderError('That tag change would pass the tag limits, or merge a renamed tag into another unasked.')
   return saveRosterTags(tx, userId, next, now)
 }

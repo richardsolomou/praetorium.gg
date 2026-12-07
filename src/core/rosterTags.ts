@@ -31,8 +31,8 @@ const tagName = nameText.refine((name) => !isReservedTagName(name), `${UNTAGGED_
 /**
  * A player's tags: the names each list carries. A tag is only a name in use, so it lasts while a list carries it, and every
  * list spells it the same way. A variant carries its base's tags, so only bases are tagged, and a list with no tags has no
- * entry. `folders` keeps the folders saved before tags, each with the tag it became, so a folder change an older app
- * queued still finds its tag and the folders above it.
+ * entry. `folders` keeps the folders saved before tags, each with the tag it became, and `filed` the folder each list was
+ * in, so a folder change an older app queued changes only the tags that folder gave its lists.
  */
 export const rosterTagsSchema = z
   .strictObject({
@@ -42,6 +42,10 @@ export const rosterTagsSchema = z
     folders: z
       .record(id, z.strictObject({ name: tagName, parentId: id.nullable() }))
       .refine((folders) => Object.keys(folders).length <= FOLDERS_MAX, 'too many folders')
+      .optional(),
+    filed: z
+      .record(id, id)
+      .refine((filed) => Object.keys(filed).length <= TAGGED_ROSTERS_MAX, 'too many filed rosters')
       .optional(),
   })
   .refine(({ tagged }) => {
@@ -140,6 +144,7 @@ function tagsFromFolders({ folders, filed }: z.infer<typeof folderDocumentSchema
       }),
     ),
     folders: named,
+    filed: Object.fromEntries(Object.entries(filed).filter(([, folderId]) => named[folderId])),
   }
 }
 
@@ -153,6 +158,7 @@ export function readRosterTags(saved: unknown): RosterTags {
 export const liveRosterTags = (tags: RosterTags, groups: ReadonlySet<string>): RosterTags => ({
   ...tags,
   tagged: Object.fromEntries(Object.entries(tags.tagged).filter(([group]) => groups.has(group))),
+  ...(tags.filed ? { filed: Object.fromEntries(Object.entries(tags.filed).filter(([group]) => groups.has(group))) } : {}),
 })
 
 /** `name` as the player's lists already spell it, or as given when none carries it. */
@@ -167,15 +173,6 @@ function withNames(current: RosterTags, rosterIds: readonly string[], names: (ex
   }
   return { ...current, tagged }
 }
-
-const renamedFolders = (folders: Folders | undefined, renamed: (name: string) => string | null): Folders | undefined =>
-  folders &&
-  Object.fromEntries(
-    Object.entries(folders).flatMap(([folderId, folder]) => {
-      const name = renamed(folder.name)
-      return name ? [[folderId, { ...folder, name }]] : []
-    }),
-  )
 
 /** The change applied, or null when it cannot apply, such as a rename into a tag in use that does not ask to merge. */
 function applyOne(current: RosterTags, change: RosterTagChange): RosterTags | null {
@@ -194,48 +191,101 @@ function applyOne(current: RosterTags, change: RosterTagChange): RosterTags | nu
       // Renamed to its own name in another case, a tag is respelled.
       const to = into ?? change.to.trim()
       const renamed = (name: string) => (sameTagName(name, change.from) ? to : name)
-      return {
-        ...withNames(current, Object.keys(current.tagged), (existing) => existing.map(renamed)),
-        folders: renamedFolders(current.folders, renamed),
-      }
+      const next = withNames(current, Object.keys(current.tagged), (existing) => existing.map(renamed))
+      // An old folder that became this tag is renamed with it, so a queued filing into it gives the new name.
+      return current.folders
+        ? {
+            ...next,
+            folders: Object.fromEntries(
+              Object.entries(current.folders).map(([at, folder]) => [at, { ...folder, name: renamed(folder.name) }]),
+            ),
+          }
+        : next
     }
-    case 'delete': {
-      const kept = (name: string) => !sameTagName(name, change.name)
-      return {
-        ...withNames(current, Object.keys(current.tagged), (existing) => existing.filter(kept)),
-        folders: renamedFolders(current.folders, (name) => (kept(name) ? name : null)),
-      }
-    }
+    case 'delete':
+      return withNames(current, Object.keys(current.tagged), (existing) => existing.filter((name) => !sameTagName(name, change.name)))
   }
 }
 
+/** Every folder inside `folderId`, however deep, and the folder itself. */
+function folderAndInside(folders: Folders, folderId: string) {
+  const inside = new Set([folderId])
+  for (let grew = true; grew;) {
+    grew = false
+    for (const [at, folder] of Object.entries(folders))
+      if (folder.parentId && inside.has(folder.parentId) && !inside.has(at)) {
+        inside.add(at)
+        grew = true
+      }
+  }
+  return inside
+}
+
 /**
- * What a folder change means for tags, found through the folders the document keeps. Filing a list takes off the tags of
- * the folders it may have been in and puts on its new folder's and those above it, leaving tags it carries for itself.
- * Moving a folder changes nothing: its lists already carry the names of the folders above it.
+ * Moves the old folders and filings to `folders` and `filed`, and each list from the names its old folder and those
+ * above it gave it to the names its new one gives, leaving every other tag it carries as it is.
  */
-function applyFolderChange(current: RosterTags, change: FolderChange): RosterTags | null {
+function refiled(current: RosterTags, folders: Folders, filed: Record<string, string>): RosterTags {
+  const before = current.folders ?? {}
+  const was = current.filed ?? {}
+  const pathOf = (all: Folders, folderId: string | undefined) => (folderId ? folderPath(all, folderId) : [])
+  const moved = [...new Set([...Object.keys(was), ...Object.keys(filed)])]
+  const tagged = { ...current.tagged }
+  for (const rosterId of moved) {
+    const old = pathOf(before, was[rosterId])
+    const now = pathOf(folders, filed[rosterId]).map((name) => spelled(current, name))
+    if (old.join('\n') === now.join('\n')) continue
+    const names = uniqueBy([...(tagged[rosterId] ?? []).filter((name) => !old.some((gone) => sameTagName(gone, name))), ...now], tagKey)
+    if (names.length) tagged[rosterId] = names
+    else delete tagged[rosterId]
+  }
+  return { tagged, folders, filed }
+}
+
+/**
+ * What a folder change an older app queued means for tags: the folders and filings change as they did in that app, and
+ * each list they reach trades its old folder's names for its new folder's. A list's own tags stay, so a tag added on a
+ * newer device survives an older device's filing, and a folder deleted, moved or renamed reaches only the lists in it.
+ */
+function applyFolderChange(current: RosterTags, change: FolderChange): RosterTags {
   const folders = current.folders ?? {}
+  const filed = current.filed ?? {}
   switch (change.kind) {
     case 'add': {
-      const name = spelled(current, folderTagName(change.name))
-      const added = { ...current, folders: { ...folders, [change.id]: { name, parentId: change.parentId } } }
-      return change.rosterIds ? applyFolderChange(added, { kind: 'file', rosterIds: change.rosterIds, folderId: change.id }) : added
+      const added = { ...folders, [change.id]: { name: folderTagName(change.name), parentId: change.parentId } }
+      return refiled(current, added, { ...filed, ...Object.fromEntries((change.rosterIds ?? []).map((rosterId) => [rosterId, change.id])) })
     }
     case 'rename':
-      return folders[change.id]
-        ? applyOne(current, { kind: 'rename', from: folders[change.id]!.name, to: folderTagName(change.name), merge: true })
-        : current
+      if (!folders[change.id]) return current
+      return refiled(current, { ...folders, [change.id]: { ...folders[change.id]!, name: folderTagName(change.name) } }, filed)
     case 'move':
-      return current
-    case 'remove':
-      return folders[change.id] ? applyOne(current, { kind: 'delete', name: folders[change.id]!.name }) : current
+      // Never into itself or a folder inside it.
+      if (!folders[change.id] || (change.parentId && folderAndInside(folders, change.id).has(change.parentId))) return current
+      return refiled(current, { ...folders, [change.id]: { ...folders[change.id]!, parentId: change.parentId } }, filed)
+    case 'remove': {
+      // The folders inside go too, and their lists move up to the folder it was in.
+      if (!folders[change.id]) return current
+      const gone = folderAndInside(folders, change.id)
+      const parentId = folders[change.id]!.parentId
+      return refiled(
+        current,
+        Object.fromEntries(Object.entries(folders).filter(([at]) => !gone.has(at))),
+        Object.fromEntries(
+          Object.entries(filed).flatMap(([rosterId, folderId]) =>
+            !gone.has(folderId) ? [[rosterId, folderId]] : parentId ? [[rosterId, parentId]] : [],
+          ),
+        ),
+      )
+    }
     case 'file': {
       // A folder another device deleted takes nothing.
       if (change.folderId && !folders[change.folderId]) return current
-      const wasFolder = (name: string) => Object.values(folders).some((folder) => sameTagName(folder.name, name))
-      const path = change.folderId ? folderPath(folders, change.folderId) : []
-      return withNames(current, change.rosterIds, (existing) => [...existing.filter((name) => !wasFolder(name)), ...path])
+      const next = { ...filed }
+      for (const rosterId of change.rosterIds) {
+        if (change.folderId) next[rosterId] = change.folderId
+        else delete next[rosterId]
+      }
+      return refiled(current, folders, next)
     }
   }
 }
