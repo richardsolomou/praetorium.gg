@@ -320,13 +320,30 @@
           }
         }
       },
+      "slots": {
+        "30eb-02c8-78f2-8361/b8fa-acab-2bbd-df6d": [
+          {
+            "option": "chaos-titan-legions.chaos-warbringer-nemesis-titan.chaos-warbringer-nemesis-titan-reaver-gatling-blaster",
+            "own": "beb7-2dd8-7fe5-aef4",
+            "takes": {
+              "4e4a-a537-9256-1fce": "chaos-titan-legions.chaos-warbringer-nemesis-titan.reaver-laser-blaster",
+              "5543-60ce-38f2-fd21": "chaos-titan-legions.chaos-warbringer-nemesis-titan.reaver-melta-cannon",
+              "dfbf-f81d-55a4-58d6": "chaos-titan-legions.chaos-warbringer-nemesis-titan.reaver-volcano-cannon"
+            }
+          },
+          {
+            "option": "chaos-titan-legions.chaos-warbringer-nemesis-titan.chaos-warbringer-nemesis-titan-reaver-laser-blaster",
+            "own": "4e4a-a537-9256-1fce",
+            "takes": {
+              "beb7-2dd8-7fe5-aef4": "chaos-titan-legions.chaos-warbringer-nemesis-titan.reaver-gatling-blaster",
+              "5543-60ce-38f2-fd21": "chaos-titan-legions.chaos-warbringer-nemesis-titan.reaver-melta-cannon",
+              "dfbf-f81d-55a4-58d6": "chaos-titan-legions.chaos-warbringer-nemesis-titan.reaver-volcano-cannon"
+            }
+          }
+        ]
+      },
       "unit": "chaos-titan-legions.chaos-warbringer-nemesis-titan",
-      "unmatched": [
-        "30eb-02c8-78f2-8361/b8fa-acab-2bbd-df6d|4e4a-a537-9256-1fce",
-        "30eb-02c8-78f2-8361/b8fa-acab-2bbd-df6d|5543-60ce-38f2-fd21",
-        "30eb-02c8-78f2-8361/b8fa-acab-2bbd-df6d|beb7-2dd8-7fe5-aef4",
-        "30eb-02c8-78f2-8361/b8fa-acab-2bbd-df6d|dfbf-f81d-55a4-58d6"
-      ]
+      "unmatched": []
     },
     "03fe-a162-4c02-f07b/2c2f-442e-aaac-eea5": {
       "base": {
@@ -348,14 +365,32 @@
           }
         }
       },
+      "slots": {
+        "b4b1-10b8-0941-97d0/bebc-1c05-79ee-864": [
+          {
+            "option": "chaos-titan-legions.chaos-warlord-titan.chaos-warlord-titan-arioch-power-claw",
+            "own": "49e4-a425-ec23-ec3d",
+            "takes": {
+              "3fdd-684e-3fd3-f143": "chaos-titan-legions.chaos-warlord-titan.belicosa-volcano-cannon",
+              "ab37-e894-cd2c-7c7e": "chaos-titan-legions.chaos-warlord-titan.macro-gatling-blaster",
+              "8844-c4a-80cc-2acc": "chaos-titan-legions.chaos-warlord-titan.mori-quake-cannon",
+              "403d-7cf-5147-cdb2": "chaos-titan-legions.chaos-warlord-titan.sunfury-plasma-annihilator"
+            }
+          },
+          {
+            "option": "chaos-titan-legions.chaos-warlord-titan.chaos-warlord-titan-macro-gatling-blaster",
+            "own": "ab37-e894-cd2c-7c7e",
+            "takes": {
+              "49e4-a425-ec23-ec3d": "chaos-titan-legions.chaos-warlord-titan.arioch-power-claw",
+              "3fdd-684e-3fd3-f143": "chaos-titan-legions.chaos-warlord-titan.belicosa-volcano-cannon",
+              "8844-c4a-80cc-2acc": "chaos-titan-legions.chaos-warlord-titan.mori-quake-cannon",
+              "403d-7cf-5147-cdb2": "chaos-titan-legions.chaos-warlord-titan.sunfury-plasma-annihilator"
+            }
+          }
+        ]
+      },
       "unit": "chaos-titan-legions.chaos-warlord-titan",
-      "unmatched": [
-        "b4b1-10b8-0941-97d0/bebc-1c05-79ee-864|3fdd-684e-3fd3-f143",
-        "b4b1-10b8-0941-97d0/bebc-1c05-79ee-864|403d-7cf-5147-cdb2",
-        "b4b1-10b8-0941-97d0/bebc-1c05-79ee-864|49e4-a425-ec23-ec3d",
-        "b4b1-10b8-0941-97d0/bebc-1c05-79ee-864|8844-c4a-80cc-2acc",
-        "b4b1-10b8-0941-97d0/bebc-1c05-79ee-864|ab37-e894-cd2c-7c7e"
-      ]
+      "unmatched": []
     },
     "03fe-a162-4c02-f07b/3d92-c50-b2c2-1635": {
       "base": {
@@ -366,14 +401,31 @@
         }
       },
       "choices": {},
+      "slots": {
+        "9bab-d72b-c7bd-96c0/c009-c6dd-bfe2-f61f": [
+          {
+            "option": "chaos-titan-legions.chaos-reaver-titan.chaos-reaver-titan-reaver-gatling-blaster",
+            "own": "2545-b5ae-cee8-9563",
+            "takes": {
+              "2017-e76f-d8fe-434e": "chaos-titan-legions.chaos-reaver-titan.reaver-laser-blaster",
+              "fce9-1859-d02-e0b6": "chaos-titan-legions.chaos-reaver-titan.reaver-melta-cannon",
+              "8cec-19a1-6e8d-90d2": "chaos-titan-legions.chaos-reaver-titan.reaver-volcano-cannon",
+              "1f9c-1176-b34c-540e": "chaos-titan-legions.chaos-reaver-titan.reaver-power-fist"
+            }
+          },
+          {
+            "option": "chaos-titan-legions.chaos-reaver-titan.chaos-reaver-titan-reaver-laser-blaster",
+            "own": "2017-e76f-d8fe-434e",
+            "takes": {
+              "2545-b5ae-cee8-9563": "chaos-titan-legions.chaos-reaver-titan.reaver-gatling-blaster",
+              "fce9-1859-d02-e0b6": "chaos-titan-legions.chaos-reaver-titan.reaver-melta-cannon",
+              "8cec-19a1-6e8d-90d2": "chaos-titan-legions.chaos-reaver-titan.reaver-volcano-cannon"
+            }
+          }
+        ]
+      },
       "unit": "chaos-titan-legions.chaos-reaver-titan",
-      "unmatched": [
-        "9bab-d72b-c7bd-96c0/c009-c6dd-bfe2-f61f|1f9c-1176-b34c-540e",
-        "9bab-d72b-c7bd-96c0/c009-c6dd-bfe2-f61f|2017-e76f-d8fe-434e",
-        "9bab-d72b-c7bd-96c0/c009-c6dd-bfe2-f61f|2545-b5ae-cee8-9563",
-        "9bab-d72b-c7bd-96c0/c009-c6dd-bfe2-f61f|8cec-19a1-6e8d-90d2",
-        "9bab-d72b-c7bd-96c0/c009-c6dd-bfe2-f61f|fce9-1859-d02-e0b6"
-      ]
+      "unmatched": []
     },
     "03fe-a162-4c02-f07b/b12e-420e-73a8-6121": {
       "base": {
@@ -384,13 +436,30 @@
         }
       },
       "choices": {},
+      "slots": {
+        "073f-b834-4bb7-983c/67aa-cbe0-95c0-673f": [
+          {
+            "option": "chaos-titan-legions.chaos-warhound-titan.chaos-warhound-titan-warhound-plasma-blastgun",
+            "own": "ad16-60c0-a420-4295",
+            "takes": {
+              "6b81-c1fe-9fec-803f": "chaos-titan-legions.chaos-warhound-titan.warhound-vulcan-mega-bolter",
+              "5f9e-bc47-6590-f83a": "chaos-titan-legions.chaos-warhound-titan.warhound-inferno-gun",
+              "edca-c231-b8ed-93ff": "chaos-titan-legions.chaos-warhound-titan.warhound-turbo-laser-destructor"
+            }
+          },
+          {
+            "option": "chaos-titan-legions.chaos-warhound-titan.chaos-warhound-titan-warhound-vulcan-mega-bolter",
+            "own": "6b81-c1fe-9fec-803f",
+            "takes": {
+              "5f9e-bc47-6590-f83a": "chaos-titan-legions.chaos-warhound-titan.warhound-inferno-gun",
+              "ad16-60c0-a420-4295": "chaos-titan-legions.chaos-warhound-titan.warhound-plasma-blastgun",
+              "edca-c231-b8ed-93ff": "chaos-titan-legions.chaos-warhound-titan.warhound-turbo-laser-destructor"
+            }
+          }
+        ]
+      },
       "unit": "chaos-titan-legions.chaos-warhound-titan",
-      "unmatched": [
-        "073f-b834-4bb7-983c/67aa-cbe0-95c0-673f|5f9e-bc47-6590-f83a",
-        "073f-b834-4bb7-983c/67aa-cbe0-95c0-673f|6b81-c1fe-9fec-803f",
-        "073f-b834-4bb7-983c/67aa-cbe0-95c0-673f|ad16-60c0-a420-4295",
-        "073f-b834-4bb7-983c/67aa-cbe0-95c0-673f|edca-c231-b8ed-93ff"
-      ]
+      "unmatched": []
     },
     "0488-7b45-6b67-5d97": {
       "choices": {},
@@ -1504,13 +1573,30 @@
           }
         }
       },
+      "slots": {
+        "30eb-02c8-78f2-8361/b8fa-acab-2bbd-df6d": [
+          {
+            "option": "chaos-titan-legions.chaos-warbringer-nemesis-titan.chaos-warbringer-nemesis-titan-reaver-gatling-blaster",
+            "own": "beb7-2dd8-7fe5-aef4",
+            "takes": {
+              "4e4a-a537-9256-1fce": "chaos-titan-legions.chaos-warbringer-nemesis-titan.reaver-laser-blaster",
+              "5543-60ce-38f2-fd21": "chaos-titan-legions.chaos-warbringer-nemesis-titan.reaver-melta-cannon",
+              "dfbf-f81d-55a4-58d6": "chaos-titan-legions.chaos-warbringer-nemesis-titan.reaver-volcano-cannon"
+            }
+          },
+          {
+            "option": "chaos-titan-legions.chaos-warbringer-nemesis-titan.chaos-warbringer-nemesis-titan-reaver-laser-blaster",
+            "own": "4e4a-a537-9256-1fce",
+            "takes": {
+              "beb7-2dd8-7fe5-aef4": "chaos-titan-legions.chaos-warbringer-nemesis-titan.reaver-gatling-blaster",
+              "5543-60ce-38f2-fd21": "chaos-titan-legions.chaos-warbringer-nemesis-titan.reaver-melta-cannon",
+              "dfbf-f81d-55a4-58d6": "chaos-titan-legions.chaos-warbringer-nemesis-titan.reaver-volcano-cannon"
+            }
+          }
+        ]
+      },
       "unit": "chaos-titan-legions.chaos-warbringer-nemesis-titan",
-      "unmatched": [
-        "30eb-02c8-78f2-8361/b8fa-acab-2bbd-df6d|4e4a-a537-9256-1fce",
-        "30eb-02c8-78f2-8361/b8fa-acab-2bbd-df6d|5543-60ce-38f2-fd21",
-        "30eb-02c8-78f2-8361/b8fa-acab-2bbd-df6d|beb7-2dd8-7fe5-aef4",
-        "30eb-02c8-78f2-8361/b8fa-acab-2bbd-df6d|dfbf-f81d-55a4-58d6"
-      ]
+      "unmatched": []
     },
     "1069-10ff-3ba9-873b/2c2f-442e-aaac-eea5": {
       "base": {
@@ -1532,14 +1618,32 @@
           }
         }
       },
+      "slots": {
+        "b4b1-10b8-0941-97d0/bebc-1c05-79ee-864": [
+          {
+            "option": "chaos-titan-legions.chaos-warlord-titan.chaos-warlord-titan-arioch-power-claw",
+            "own": "49e4-a425-ec23-ec3d",
+            "takes": {
+              "3fdd-684e-3fd3-f143": "chaos-titan-legions.chaos-warlord-titan.belicosa-volcano-cannon",
+              "ab37-e894-cd2c-7c7e": "chaos-titan-legions.chaos-warlord-titan.macro-gatling-blaster",
+              "8844-c4a-80cc-2acc": "chaos-titan-legions.chaos-warlord-titan.mori-quake-cannon",
+              "403d-7cf-5147-cdb2": "chaos-titan-legions.chaos-warlord-titan.sunfury-plasma-annihilator"
+            }
+          },
+          {
+            "option": "chaos-titan-legions.chaos-warlord-titan.chaos-warlord-titan-macro-gatling-blaster",
+            "own": "ab37-e894-cd2c-7c7e",
+            "takes": {
+              "49e4-a425-ec23-ec3d": "chaos-titan-legions.chaos-warlord-titan.arioch-power-claw",
+              "3fdd-684e-3fd3-f143": "chaos-titan-legions.chaos-warlord-titan.belicosa-volcano-cannon",
+              "8844-c4a-80cc-2acc": "chaos-titan-legions.chaos-warlord-titan.mori-quake-cannon",
+              "403d-7cf-5147-cdb2": "chaos-titan-legions.chaos-warlord-titan.sunfury-plasma-annihilator"
+            }
+          }
+        ]
+      },
       "unit": "chaos-titan-legions.chaos-warlord-titan",
-      "unmatched": [
-        "b4b1-10b8-0941-97d0/bebc-1c05-79ee-864|3fdd-684e-3fd3-f143",
-        "b4b1-10b8-0941-97d0/bebc-1c05-79ee-864|403d-7cf-5147-cdb2",
-        "b4b1-10b8-0941-97d0/bebc-1c05-79ee-864|49e4-a425-ec23-ec3d",
-        "b4b1-10b8-0941-97d0/bebc-1c05-79ee-864|8844-c4a-80cc-2acc",
-        "b4b1-10b8-0941-97d0/bebc-1c05-79ee-864|ab37-e894-cd2c-7c7e"
-      ]
+      "unmatched": []
     },
     "1069-10ff-3ba9-873b/3d92-c50-b2c2-1635": {
       "base": {
@@ -1550,14 +1654,31 @@
         }
       },
       "choices": {},
+      "slots": {
+        "9bab-d72b-c7bd-96c0/c009-c6dd-bfe2-f61f": [
+          {
+            "option": "chaos-titan-legions.chaos-reaver-titan.chaos-reaver-titan-reaver-gatling-blaster",
+            "own": "2545-b5ae-cee8-9563",
+            "takes": {
+              "2017-e76f-d8fe-434e": "chaos-titan-legions.chaos-reaver-titan.reaver-laser-blaster",
+              "fce9-1859-d02-e0b6": "chaos-titan-legions.chaos-reaver-titan.reaver-melta-cannon",
+              "8cec-19a1-6e8d-90d2": "chaos-titan-legions.chaos-reaver-titan.reaver-volcano-cannon",
+              "1f9c-1176-b34c-540e": "chaos-titan-legions.chaos-reaver-titan.reaver-power-fist"
+            }
+          },
+          {
+            "option": "chaos-titan-legions.chaos-reaver-titan.chaos-reaver-titan-reaver-laser-blaster",
+            "own": "2017-e76f-d8fe-434e",
+            "takes": {
+              "2545-b5ae-cee8-9563": "chaos-titan-legions.chaos-reaver-titan.reaver-gatling-blaster",
+              "fce9-1859-d02-e0b6": "chaos-titan-legions.chaos-reaver-titan.reaver-melta-cannon",
+              "8cec-19a1-6e8d-90d2": "chaos-titan-legions.chaos-reaver-titan.reaver-volcano-cannon"
+            }
+          }
+        ]
+      },
       "unit": "chaos-titan-legions.chaos-reaver-titan",
-      "unmatched": [
-        "9bab-d72b-c7bd-96c0/c009-c6dd-bfe2-f61f|1f9c-1176-b34c-540e",
-        "9bab-d72b-c7bd-96c0/c009-c6dd-bfe2-f61f|2017-e76f-d8fe-434e",
-        "9bab-d72b-c7bd-96c0/c009-c6dd-bfe2-f61f|2545-b5ae-cee8-9563",
-        "9bab-d72b-c7bd-96c0/c009-c6dd-bfe2-f61f|8cec-19a1-6e8d-90d2",
-        "9bab-d72b-c7bd-96c0/c009-c6dd-bfe2-f61f|fce9-1859-d02-e0b6"
-      ]
+      "unmatched": []
     },
     "1069-10ff-3ba9-873b/b12e-420e-73a8-6121": {
       "base": {
@@ -1568,13 +1689,30 @@
         }
       },
       "choices": {},
+      "slots": {
+        "073f-b834-4bb7-983c/67aa-cbe0-95c0-673f": [
+          {
+            "option": "chaos-titan-legions.chaos-warhound-titan.chaos-warhound-titan-warhound-plasma-blastgun",
+            "own": "ad16-60c0-a420-4295",
+            "takes": {
+              "6b81-c1fe-9fec-803f": "chaos-titan-legions.chaos-warhound-titan.warhound-vulcan-mega-bolter",
+              "5f9e-bc47-6590-f83a": "chaos-titan-legions.chaos-warhound-titan.warhound-inferno-gun",
+              "edca-c231-b8ed-93ff": "chaos-titan-legions.chaos-warhound-titan.warhound-turbo-laser-destructor"
+            }
+          },
+          {
+            "option": "chaos-titan-legions.chaos-warhound-titan.chaos-warhound-titan-warhound-vulcan-mega-bolter",
+            "own": "6b81-c1fe-9fec-803f",
+            "takes": {
+              "5f9e-bc47-6590-f83a": "chaos-titan-legions.chaos-warhound-titan.warhound-inferno-gun",
+              "ad16-60c0-a420-4295": "chaos-titan-legions.chaos-warhound-titan.warhound-plasma-blastgun",
+              "edca-c231-b8ed-93ff": "chaos-titan-legions.chaos-warhound-titan.warhound-turbo-laser-destructor"
+            }
+          }
+        ]
+      },
       "unit": "chaos-titan-legions.chaos-warhound-titan",
-      "unmatched": [
-        "073f-b834-4bb7-983c/67aa-cbe0-95c0-673f|5f9e-bc47-6590-f83a",
-        "073f-b834-4bb7-983c/67aa-cbe0-95c0-673f|6b81-c1fe-9fec-803f",
-        "073f-b834-4bb7-983c/67aa-cbe0-95c0-673f|ad16-60c0-a420-4295",
-        "073f-b834-4bb7-983c/67aa-cbe0-95c0-673f|edca-c231-b8ed-93ff"
-      ]
+      "unmatched": []
     },
     "1087-e992-6b82-3b8": {
       "choices": {
@@ -2175,13 +2313,30 @@
           }
         }
       },
+      "slots": {
+        "30eb-02c8-78f2-8361/b8fa-acab-2bbd-df6d": [
+          {
+            "option": "chaos-titan-legions.chaos-warbringer-nemesis-titan.chaos-warbringer-nemesis-titan-reaver-gatling-blaster",
+            "own": "beb7-2dd8-7fe5-aef4",
+            "takes": {
+              "4e4a-a537-9256-1fce": "chaos-titan-legions.chaos-warbringer-nemesis-titan.reaver-laser-blaster",
+              "5543-60ce-38f2-fd21": "chaos-titan-legions.chaos-warbringer-nemesis-titan.reaver-melta-cannon",
+              "dfbf-f81d-55a4-58d6": "chaos-titan-legions.chaos-warbringer-nemesis-titan.reaver-volcano-cannon"
+            }
+          },
+          {
+            "option": "chaos-titan-legions.chaos-warbringer-nemesis-titan.chaos-warbringer-nemesis-titan-reaver-laser-blaster",
+            "own": "4e4a-a537-9256-1fce",
+            "takes": {
+              "beb7-2dd8-7fe5-aef4": "chaos-titan-legions.chaos-warbringer-nemesis-titan.reaver-gatling-blaster",
+              "5543-60ce-38f2-fd21": "chaos-titan-legions.chaos-warbringer-nemesis-titan.reaver-melta-cannon",
+              "dfbf-f81d-55a4-58d6": "chaos-titan-legions.chaos-warbringer-nemesis-titan.reaver-volcano-cannon"
+            }
+          }
+        ]
+      },
       "unit": "chaos-titan-legions.chaos-warbringer-nemesis-titan",
-      "unmatched": [
-        "30eb-02c8-78f2-8361/b8fa-acab-2bbd-df6d|4e4a-a537-9256-1fce",
-        "30eb-02c8-78f2-8361/b8fa-acab-2bbd-df6d|5543-60ce-38f2-fd21",
-        "30eb-02c8-78f2-8361/b8fa-acab-2bbd-df6d|beb7-2dd8-7fe5-aef4",
-        "30eb-02c8-78f2-8361/b8fa-acab-2bbd-df6d|dfbf-f81d-55a4-58d6"
-      ]
+      "unmatched": []
     },
     "1269-0678-4365-6471": {
       "choices": {},
@@ -3108,13 +3263,30 @@
           }
         }
       },
+      "slots": {
+        "30eb-02c8-78f2-8361/b8fa-acab-2bbd-df6d": [
+          {
+            "option": "titan-legions.warbringer-nemesis-titan.warbringer-nemesis-titan-reaver-gatling-blaster",
+            "own": "beb7-2dd8-7fe5-aef4",
+            "takes": {
+              "4e4a-a537-9256-1fce": "titan-legions.warbringer-nemesis-titan.reaver-laser-blaster",
+              "5543-60ce-38f2-fd21": "titan-legions.warbringer-nemesis-titan.reaver-melta-cannon",
+              "dfbf-f81d-55a4-58d6": "titan-legions.warbringer-nemesis-titan.reaver-volcano-cannon"
+            }
+          },
+          {
+            "option": "titan-legions.warbringer-nemesis-titan.warbringer-nemesis-titan-reaver-laser-blaster",
+            "own": "4e4a-a537-9256-1fce",
+            "takes": {
+              "beb7-2dd8-7fe5-aef4": "titan-legions.warbringer-nemesis-titan.reaver-gatling-blaster",
+              "5543-60ce-38f2-fd21": "titan-legions.warbringer-nemesis-titan.reaver-melta-cannon",
+              "dfbf-f81d-55a4-58d6": "titan-legions.warbringer-nemesis-titan.reaver-volcano-cannon"
+            }
+          }
+        ]
+      },
       "unit": "titan-legions.warbringer-nemesis-titan",
-      "unmatched": [
-        "30eb-02c8-78f2-8361/b8fa-acab-2bbd-df6d|4e4a-a537-9256-1fce",
-        "30eb-02c8-78f2-8361/b8fa-acab-2bbd-df6d|5543-60ce-38f2-fd21",
-        "30eb-02c8-78f2-8361/b8fa-acab-2bbd-df6d|beb7-2dd8-7fe5-aef4",
-        "30eb-02c8-78f2-8361/b8fa-acab-2bbd-df6d|dfbf-f81d-55a4-58d6"
-      ]
+      "unmatched": []
     },
     "156f-73c-f98a-58c5": {
       "choices": {},
@@ -4267,14 +4439,32 @@
         }
       },
       "choices": {},
+      "slots": {
+        "8a89-f3d5-f974-56c9/63b9-7717-d040-5129": [
+          {
+            "option": "orks.grot-mega-tank.grot-mega-tank-dual-big-shoota",
+            "own": "e81a-4309-ab7f-12b3",
+            "takes": {
+              "e141-ac14-32c0-34f8": "orks.grot-mega-tank.dual-grotzooka",
+              "6b6d-51b9-b812-c520": "orks.grot-mega-tank.dual-kustom-mega-blasta",
+              "ef28-3822-b537-22f2": "orks.grot-mega-tank.dual-rokkit-launcha",
+              "2ff-3362-a51f-a276": "orks.grot-mega-tank.dual-skorcha"
+            }
+          },
+          {
+            "option": "orks.grot-mega-tank.grot-mega-tank-dual-grotzooka",
+            "own": "e141-ac14-32c0-34f8",
+            "takes": {
+              "e81a-4309-ab7f-12b3": "orks.grot-mega-tank.dual-big-shoota",
+              "6b6d-51b9-b812-c520": "orks.grot-mega-tank.dual-kustom-mega-blasta",
+              "ef28-3822-b537-22f2": "orks.grot-mega-tank.dual-rokkit-launcha",
+              "2ff-3362-a51f-a276": "orks.grot-mega-tank.dual-skorcha"
+            }
+          }
+        ]
+      },
       "unit": "orks.grot-mega-tank",
-      "unmatched": [
-        "8a89-f3d5-f974-56c9/63b9-7717-d040-5129|2ff-3362-a51f-a276",
-        "8a89-f3d5-f974-56c9/63b9-7717-d040-5129|6b6d-51b9-b812-c520",
-        "8a89-f3d5-f974-56c9/63b9-7717-d040-5129|e141-ac14-32c0-34f8",
-        "8a89-f3d5-f974-56c9/63b9-7717-d040-5129|e81a-4309-ab7f-12b3",
-        "8a89-f3d5-f974-56c9/63b9-7717-d040-5129|ef28-3822-b537-22f2"
-      ]
+      "unmatched": []
     },
     "1ee4-62ac-f8e3-cf62": {
       "choices": {
@@ -6156,14 +6346,32 @@
           }
         }
       },
+      "slots": {
+        "b4b1-10b8-0941-97d0/bebc-1c05-79ee-864": [
+          {
+            "option": "chaos-titan-legions.chaos-warlord-titan.chaos-warlord-titan-arioch-power-claw",
+            "own": "49e4-a425-ec23-ec3d",
+            "takes": {
+              "3fdd-684e-3fd3-f143": "chaos-titan-legions.chaos-warlord-titan.belicosa-volcano-cannon",
+              "ab37-e894-cd2c-7c7e": "chaos-titan-legions.chaos-warlord-titan.macro-gatling-blaster",
+              "8844-c4a-80cc-2acc": "chaos-titan-legions.chaos-warlord-titan.mori-quake-cannon",
+              "403d-7cf-5147-cdb2": "chaos-titan-legions.chaos-warlord-titan.sunfury-plasma-annihilator"
+            }
+          },
+          {
+            "option": "chaos-titan-legions.chaos-warlord-titan.chaos-warlord-titan-macro-gatling-blaster",
+            "own": "ab37-e894-cd2c-7c7e",
+            "takes": {
+              "49e4-a425-ec23-ec3d": "chaos-titan-legions.chaos-warlord-titan.arioch-power-claw",
+              "3fdd-684e-3fd3-f143": "chaos-titan-legions.chaos-warlord-titan.belicosa-volcano-cannon",
+              "8844-c4a-80cc-2acc": "chaos-titan-legions.chaos-warlord-titan.mori-quake-cannon",
+              "403d-7cf-5147-cdb2": "chaos-titan-legions.chaos-warlord-titan.sunfury-plasma-annihilator"
+            }
+          }
+        ]
+      },
       "unit": "chaos-titan-legions.chaos-warlord-titan",
-      "unmatched": [
-        "b4b1-10b8-0941-97d0/bebc-1c05-79ee-864|3fdd-684e-3fd3-f143",
-        "b4b1-10b8-0941-97d0/bebc-1c05-79ee-864|403d-7cf-5147-cdb2",
-        "b4b1-10b8-0941-97d0/bebc-1c05-79ee-864|49e4-a425-ec23-ec3d",
-        "b4b1-10b8-0941-97d0/bebc-1c05-79ee-864|8844-c4a-80cc-2acc",
-        "b4b1-10b8-0941-97d0/bebc-1c05-79ee-864|ab37-e894-cd2c-7c7e"
-      ]
+      "unmatched": []
     },
     "26f9-f5fb-b25f-64e5": {
       "choices": {
@@ -7782,14 +7990,32 @@
           }
         }
       },
+      "slots": {
+        "b4b1-10b8-0941-97d0/bebc-1c05-79ee-864": [
+          {
+            "option": "titan-legions.warlord-titan.warlord-titan-arioch-power-claw",
+            "own": "49e4-a425-ec23-ec3d",
+            "takes": {
+              "3fdd-684e-3fd3-f143": "titan-legions.warlord-titan.belicosa-volcano-cannon",
+              "ab37-e894-cd2c-7c7e": "titan-legions.warlord-titan.macro-gatling-blaster",
+              "8844-c4a-80cc-2acc": "titan-legions.warlord-titan.mori-quake-cannon",
+              "403d-7cf-5147-cdb2": "titan-legions.warlord-titan.sunfury-plasma-annihilator"
+            }
+          },
+          {
+            "option": "titan-legions.warlord-titan.warlord-titan-macro-gatling-blaster",
+            "own": "ab37-e894-cd2c-7c7e",
+            "takes": {
+              "49e4-a425-ec23-ec3d": "titan-legions.warlord-titan.arioch-power-claw",
+              "3fdd-684e-3fd3-f143": "titan-legions.warlord-titan.belicosa-volcano-cannon",
+              "8844-c4a-80cc-2acc": "titan-legions.warlord-titan.mori-quake-cannon",
+              "403d-7cf-5147-cdb2": "titan-legions.warlord-titan.sunfury-plasma-annihilator"
+            }
+          }
+        ]
+      },
       "unit": "titan-legions.warlord-titan",
-      "unmatched": [
-        "b4b1-10b8-0941-97d0/bebc-1c05-79ee-864|3fdd-684e-3fd3-f143",
-        "b4b1-10b8-0941-97d0/bebc-1c05-79ee-864|403d-7cf-5147-cdb2",
-        "b4b1-10b8-0941-97d0/bebc-1c05-79ee-864|49e4-a425-ec23-ec3d",
-        "b4b1-10b8-0941-97d0/bebc-1c05-79ee-864|8844-c4a-80cc-2acc",
-        "b4b1-10b8-0941-97d0/bebc-1c05-79ee-864|ab37-e894-cd2c-7c7e"
-      ]
+      "unmatched": []
     },
     "2c38-c9f2-c944-27c1": {
       "choices": {},
@@ -9517,15 +9743,32 @@
           }
         }
       },
+      "slots": {
+        "bede-984a-c688-c3ca/db6a-f4c0-ff50-0154": [
+          {
+            "option": "orks.kill-tank.kill-tank-dual-big-shoota",
+            "own": "1518-4c71-c79c-a42e",
+            "takes": {
+              "a927-6517-791f-3d96": "orks.kill-tank.skorcha",
+              "f2d6-b5c8-52d4-ed95": "orks.kill-tank.rokkit-launcha"
+            }
+          },
+          {
+            "option": "orks.kill-tank.kill-tank-skorcha",
+            "own": "a927-6517-791f-3d96",
+            "takes": {
+              "1518-4c71-c79c-a42e": "orks.kill-tank.dual-big-shoota",
+              "f2d6-b5c8-52d4-ed95": "orks.kill-tank.rokkit-launcha"
+            }
+          }
+        ]
+      },
       "unit": "orks.kill-tank",
       "unmatched": [
         "bede-984a-c688-c3ca/31d0-4344-7209-1e17/4324-c37e-742d-8457/ecbc-806b-0554-7399|6725-2c36-f90b-a49d",
         "bede-984a-c688-c3ca/31d0-4344-7209-1e17/4324-c37e-742d-8457/ecbc-806b-0554-7399|f13b-eab9-3f42-6f90",
         "bede-984a-c688-c3ca/31d0-4344-7209-1e17/4324-c37e-742d-8457/ecbc-806b-0554-7399|f660-a76f-7e43-e406",
-        "bede-984a-c688-c3ca/31d0-4344-7209-1e17/4324-c37e-742d-8457/f472-2bc5-2a27-3000|59ae-5593-9b7c-2c73",
-        "bede-984a-c688-c3ca/db6a-f4c0-ff50-0154|1518-4c71-c79c-a42e",
-        "bede-984a-c688-c3ca/db6a-f4c0-ff50-0154|a927-6517-791f-3d96",
-        "bede-984a-c688-c3ca/db6a-f4c0-ff50-0154|f2d6-b5c8-52d4-ed95"
+        "bede-984a-c688-c3ca/31d0-4344-7209-1e17/4324-c37e-742d-8457/f472-2bc5-2a27-3000|59ae-5593-9b7c-2c73"
       ]
     },
     "33b3-aedd-9cc0-f799": {
@@ -11047,14 +11290,32 @@
           }
         }
       },
+      "slots": {
+        "b4b1-10b8-0941-97d0/bebc-1c05-79ee-864": [
+          {
+            "option": "titan-legions.warlord-titan.warlord-titan-arioch-power-claw",
+            "own": "49e4-a425-ec23-ec3d",
+            "takes": {
+              "3fdd-684e-3fd3-f143": "titan-legions.warlord-titan.belicosa-volcano-cannon",
+              "ab37-e894-cd2c-7c7e": "titan-legions.warlord-titan.macro-gatling-blaster",
+              "8844-c4a-80cc-2acc": "titan-legions.warlord-titan.mori-quake-cannon",
+              "403d-7cf-5147-cdb2": "titan-legions.warlord-titan.sunfury-plasma-annihilator"
+            }
+          },
+          {
+            "option": "titan-legions.warlord-titan.warlord-titan-macro-gatling-blaster",
+            "own": "ab37-e894-cd2c-7c7e",
+            "takes": {
+              "49e4-a425-ec23-ec3d": "titan-legions.warlord-titan.arioch-power-claw",
+              "3fdd-684e-3fd3-f143": "titan-legions.warlord-titan.belicosa-volcano-cannon",
+              "8844-c4a-80cc-2acc": "titan-legions.warlord-titan.mori-quake-cannon",
+              "403d-7cf-5147-cdb2": "titan-legions.warlord-titan.sunfury-plasma-annihilator"
+            }
+          }
+        ]
+      },
       "unit": "titan-legions.warlord-titan",
-      "unmatched": [
-        "b4b1-10b8-0941-97d0/bebc-1c05-79ee-864|3fdd-684e-3fd3-f143",
-        "b4b1-10b8-0941-97d0/bebc-1c05-79ee-864|403d-7cf-5147-cdb2",
-        "b4b1-10b8-0941-97d0/bebc-1c05-79ee-864|49e4-a425-ec23-ec3d",
-        "b4b1-10b8-0941-97d0/bebc-1c05-79ee-864|8844-c4a-80cc-2acc",
-        "b4b1-10b8-0941-97d0/bebc-1c05-79ee-864|ab37-e894-cd2c-7c7e"
-      ]
+      "unmatched": []
     },
     "380f-9b52-6d93-eb4b": {
       "choices": {},
@@ -12518,14 +12779,31 @@
         }
       },
       "choices": {},
+      "slots": {
+        "9bab-d72b-c7bd-96c0/c009-c6dd-bfe2-f61f": [
+          {
+            "option": "titan-legions.reaver-titan.reaver-titan-reaver-gatling-blaster",
+            "own": "2545-b5ae-cee8-9563",
+            "takes": {
+              "2017-e76f-d8fe-434e": "titan-legions.reaver-titan.reaver-laser-blaster",
+              "fce9-1859-d02-e0b6": "titan-legions.reaver-titan.reaver-melta-cannon",
+              "8cec-19a1-6e8d-90d2": "titan-legions.reaver-titan.reaver-volcano-cannon",
+              "1f9c-1176-b34c-540e": "titan-legions.reaver-titan.reaver-power-fist"
+            }
+          },
+          {
+            "option": "titan-legions.reaver-titan.reaver-titan-reaver-laser-blaster-2",
+            "own": "2017-e76f-d8fe-434e",
+            "takes": {
+              "2545-b5ae-cee8-9563": "titan-legions.reaver-titan.reaver-gatling-blaster",
+              "fce9-1859-d02-e0b6": "titan-legions.reaver-titan.reaver-melta-cannon",
+              "8cec-19a1-6e8d-90d2": "titan-legions.reaver-titan.reaver-volcano-cannon"
+            }
+          }
+        ]
+      },
       "unit": "titan-legions.reaver-titan",
-      "unmatched": [
-        "9bab-d72b-c7bd-96c0/c009-c6dd-bfe2-f61f|1f9c-1176-b34c-540e",
-        "9bab-d72b-c7bd-96c0/c009-c6dd-bfe2-f61f|2017-e76f-d8fe-434e",
-        "9bab-d72b-c7bd-96c0/c009-c6dd-bfe2-f61f|2545-b5ae-cee8-9563",
-        "9bab-d72b-c7bd-96c0/c009-c6dd-bfe2-f61f|8cec-19a1-6e8d-90d2",
-        "9bab-d72b-c7bd-96c0/c009-c6dd-bfe2-f61f|fce9-1859-d02-e0b6"
-      ]
+      "unmatched": []
     },
     "3e0e-a813-a6ff-e8e9": {
       "choices": {
@@ -14200,13 +14478,30 @@
           }
         }
       },
+      "slots": {
+        "30eb-02c8-78f2-8361/b8fa-acab-2bbd-df6d": [
+          {
+            "option": "chaos-titan-legions.chaos-warbringer-nemesis-titan.chaos-warbringer-nemesis-titan-reaver-gatling-blaster",
+            "own": "beb7-2dd8-7fe5-aef4",
+            "takes": {
+              "4e4a-a537-9256-1fce": "chaos-titan-legions.chaos-warbringer-nemesis-titan.reaver-laser-blaster",
+              "5543-60ce-38f2-fd21": "chaos-titan-legions.chaos-warbringer-nemesis-titan.reaver-melta-cannon",
+              "dfbf-f81d-55a4-58d6": "chaos-titan-legions.chaos-warbringer-nemesis-titan.reaver-volcano-cannon"
+            }
+          },
+          {
+            "option": "chaos-titan-legions.chaos-warbringer-nemesis-titan.chaos-warbringer-nemesis-titan-reaver-laser-blaster",
+            "own": "4e4a-a537-9256-1fce",
+            "takes": {
+              "beb7-2dd8-7fe5-aef4": "chaos-titan-legions.chaos-warbringer-nemesis-titan.reaver-gatling-blaster",
+              "5543-60ce-38f2-fd21": "chaos-titan-legions.chaos-warbringer-nemesis-titan.reaver-melta-cannon",
+              "dfbf-f81d-55a4-58d6": "chaos-titan-legions.chaos-warbringer-nemesis-titan.reaver-volcano-cannon"
+            }
+          }
+        ]
+      },
       "unit": "chaos-titan-legions.chaos-warbringer-nemesis-titan",
-      "unmatched": [
-        "30eb-02c8-78f2-8361/b8fa-acab-2bbd-df6d|4e4a-a537-9256-1fce",
-        "30eb-02c8-78f2-8361/b8fa-acab-2bbd-df6d|5543-60ce-38f2-fd21",
-        "30eb-02c8-78f2-8361/b8fa-acab-2bbd-df6d|beb7-2dd8-7fe5-aef4",
-        "30eb-02c8-78f2-8361/b8fa-acab-2bbd-df6d|dfbf-f81d-55a4-58d6"
-      ]
+      "unmatched": []
     },
     "46d8-abc8-ef3a-9f85/2c2f-442e-aaac-eea5": {
       "base": {
@@ -14228,14 +14523,32 @@
           }
         }
       },
+      "slots": {
+        "b4b1-10b8-0941-97d0/bebc-1c05-79ee-864": [
+          {
+            "option": "chaos-titan-legions.chaos-warlord-titan.chaos-warlord-titan-arioch-power-claw",
+            "own": "49e4-a425-ec23-ec3d",
+            "takes": {
+              "3fdd-684e-3fd3-f143": "chaos-titan-legions.chaos-warlord-titan.belicosa-volcano-cannon",
+              "ab37-e894-cd2c-7c7e": "chaos-titan-legions.chaos-warlord-titan.macro-gatling-blaster",
+              "8844-c4a-80cc-2acc": "chaos-titan-legions.chaos-warlord-titan.mori-quake-cannon",
+              "403d-7cf-5147-cdb2": "chaos-titan-legions.chaos-warlord-titan.sunfury-plasma-annihilator"
+            }
+          },
+          {
+            "option": "chaos-titan-legions.chaos-warlord-titan.chaos-warlord-titan-macro-gatling-blaster",
+            "own": "ab37-e894-cd2c-7c7e",
+            "takes": {
+              "49e4-a425-ec23-ec3d": "chaos-titan-legions.chaos-warlord-titan.arioch-power-claw",
+              "3fdd-684e-3fd3-f143": "chaos-titan-legions.chaos-warlord-titan.belicosa-volcano-cannon",
+              "8844-c4a-80cc-2acc": "chaos-titan-legions.chaos-warlord-titan.mori-quake-cannon",
+              "403d-7cf-5147-cdb2": "chaos-titan-legions.chaos-warlord-titan.sunfury-plasma-annihilator"
+            }
+          }
+        ]
+      },
       "unit": "chaos-titan-legions.chaos-warlord-titan",
-      "unmatched": [
-        "b4b1-10b8-0941-97d0/bebc-1c05-79ee-864|3fdd-684e-3fd3-f143",
-        "b4b1-10b8-0941-97d0/bebc-1c05-79ee-864|403d-7cf-5147-cdb2",
-        "b4b1-10b8-0941-97d0/bebc-1c05-79ee-864|49e4-a425-ec23-ec3d",
-        "b4b1-10b8-0941-97d0/bebc-1c05-79ee-864|8844-c4a-80cc-2acc",
-        "b4b1-10b8-0941-97d0/bebc-1c05-79ee-864|ab37-e894-cd2c-7c7e"
-      ]
+      "unmatched": []
     },
     "46d8-abc8-ef3a-9f85/3d92-c50-b2c2-1635": {
       "base": {
@@ -14246,14 +14559,31 @@
         }
       },
       "choices": {},
+      "slots": {
+        "9bab-d72b-c7bd-96c0/c009-c6dd-bfe2-f61f": [
+          {
+            "option": "chaos-titan-legions.chaos-reaver-titan.chaos-reaver-titan-reaver-gatling-blaster",
+            "own": "2545-b5ae-cee8-9563",
+            "takes": {
+              "2017-e76f-d8fe-434e": "chaos-titan-legions.chaos-reaver-titan.reaver-laser-blaster",
+              "fce9-1859-d02-e0b6": "chaos-titan-legions.chaos-reaver-titan.reaver-melta-cannon",
+              "8cec-19a1-6e8d-90d2": "chaos-titan-legions.chaos-reaver-titan.reaver-volcano-cannon",
+              "1f9c-1176-b34c-540e": "chaos-titan-legions.chaos-reaver-titan.reaver-power-fist"
+            }
+          },
+          {
+            "option": "chaos-titan-legions.chaos-reaver-titan.chaos-reaver-titan-reaver-laser-blaster",
+            "own": "2017-e76f-d8fe-434e",
+            "takes": {
+              "2545-b5ae-cee8-9563": "chaos-titan-legions.chaos-reaver-titan.reaver-gatling-blaster",
+              "fce9-1859-d02-e0b6": "chaos-titan-legions.chaos-reaver-titan.reaver-melta-cannon",
+              "8cec-19a1-6e8d-90d2": "chaos-titan-legions.chaos-reaver-titan.reaver-volcano-cannon"
+            }
+          }
+        ]
+      },
       "unit": "chaos-titan-legions.chaos-reaver-titan",
-      "unmatched": [
-        "9bab-d72b-c7bd-96c0/c009-c6dd-bfe2-f61f|1f9c-1176-b34c-540e",
-        "9bab-d72b-c7bd-96c0/c009-c6dd-bfe2-f61f|2017-e76f-d8fe-434e",
-        "9bab-d72b-c7bd-96c0/c009-c6dd-bfe2-f61f|2545-b5ae-cee8-9563",
-        "9bab-d72b-c7bd-96c0/c009-c6dd-bfe2-f61f|8cec-19a1-6e8d-90d2",
-        "9bab-d72b-c7bd-96c0/c009-c6dd-bfe2-f61f|fce9-1859-d02-e0b6"
-      ]
+      "unmatched": []
     },
     "46d8-abc8-ef3a-9f85/b12e-420e-73a8-6121": {
       "base": {
@@ -14264,13 +14594,30 @@
         }
       },
       "choices": {},
+      "slots": {
+        "073f-b834-4bb7-983c/67aa-cbe0-95c0-673f": [
+          {
+            "option": "chaos-titan-legions.chaos-warhound-titan.chaos-warhound-titan-warhound-plasma-blastgun",
+            "own": "ad16-60c0-a420-4295",
+            "takes": {
+              "6b81-c1fe-9fec-803f": "chaos-titan-legions.chaos-warhound-titan.warhound-vulcan-mega-bolter",
+              "5f9e-bc47-6590-f83a": "chaos-titan-legions.chaos-warhound-titan.warhound-inferno-gun",
+              "edca-c231-b8ed-93ff": "chaos-titan-legions.chaos-warhound-titan.warhound-turbo-laser-destructor"
+            }
+          },
+          {
+            "option": "chaos-titan-legions.chaos-warhound-titan.chaos-warhound-titan-warhound-vulcan-mega-bolter",
+            "own": "6b81-c1fe-9fec-803f",
+            "takes": {
+              "5f9e-bc47-6590-f83a": "chaos-titan-legions.chaos-warhound-titan.warhound-inferno-gun",
+              "ad16-60c0-a420-4295": "chaos-titan-legions.chaos-warhound-titan.warhound-plasma-blastgun",
+              "edca-c231-b8ed-93ff": "chaos-titan-legions.chaos-warhound-titan.warhound-turbo-laser-destructor"
+            }
+          }
+        ]
+      },
       "unit": "chaos-titan-legions.chaos-warhound-titan",
-      "unmatched": [
-        "073f-b834-4bb7-983c/67aa-cbe0-95c0-673f|5f9e-bc47-6590-f83a",
-        "073f-b834-4bb7-983c/67aa-cbe0-95c0-673f|6b81-c1fe-9fec-803f",
-        "073f-b834-4bb7-983c/67aa-cbe0-95c0-673f|ad16-60c0-a420-4295",
-        "073f-b834-4bb7-983c/67aa-cbe0-95c0-673f|edca-c231-b8ed-93ff"
-      ]
+      "unmatched": []
     },
     "46f-4b79-2b39-41ac": {
       "choices": {
@@ -16114,13 +16461,30 @@
           }
         }
       },
+      "slots": {
+        "30eb-02c8-78f2-8361/b8fa-acab-2bbd-df6d": [
+          {
+            "option": "chaos-titan-legions.chaos-warbringer-nemesis-titan.chaos-warbringer-nemesis-titan-reaver-gatling-blaster",
+            "own": "beb7-2dd8-7fe5-aef4",
+            "takes": {
+              "4e4a-a537-9256-1fce": "chaos-titan-legions.chaos-warbringer-nemesis-titan.reaver-laser-blaster",
+              "5543-60ce-38f2-fd21": "chaos-titan-legions.chaos-warbringer-nemesis-titan.reaver-melta-cannon",
+              "dfbf-f81d-55a4-58d6": "chaos-titan-legions.chaos-warbringer-nemesis-titan.reaver-volcano-cannon"
+            }
+          },
+          {
+            "option": "chaos-titan-legions.chaos-warbringer-nemesis-titan.chaos-warbringer-nemesis-titan-reaver-laser-blaster",
+            "own": "4e4a-a537-9256-1fce",
+            "takes": {
+              "beb7-2dd8-7fe5-aef4": "chaos-titan-legions.chaos-warbringer-nemesis-titan.reaver-gatling-blaster",
+              "5543-60ce-38f2-fd21": "chaos-titan-legions.chaos-warbringer-nemesis-titan.reaver-melta-cannon",
+              "dfbf-f81d-55a4-58d6": "chaos-titan-legions.chaos-warbringer-nemesis-titan.reaver-volcano-cannon"
+            }
+          }
+        ]
+      },
       "unit": "chaos-titan-legions.chaos-warbringer-nemesis-titan",
-      "unmatched": [
-        "30eb-02c8-78f2-8361/b8fa-acab-2bbd-df6d|4e4a-a537-9256-1fce",
-        "30eb-02c8-78f2-8361/b8fa-acab-2bbd-df6d|5543-60ce-38f2-fd21",
-        "30eb-02c8-78f2-8361/b8fa-acab-2bbd-df6d|beb7-2dd8-7fe5-aef4",
-        "30eb-02c8-78f2-8361/b8fa-acab-2bbd-df6d|dfbf-f81d-55a4-58d6"
-      ]
+      "unmatched": []
     },
     "5108-f98-63c2-53cb/2c2f-442e-aaac-eea5": {
       "base": {
@@ -16142,14 +16506,32 @@
           }
         }
       },
+      "slots": {
+        "b4b1-10b8-0941-97d0/bebc-1c05-79ee-864": [
+          {
+            "option": "chaos-titan-legions.chaos-warlord-titan.chaos-warlord-titan-arioch-power-claw",
+            "own": "49e4-a425-ec23-ec3d",
+            "takes": {
+              "3fdd-684e-3fd3-f143": "chaos-titan-legions.chaos-warlord-titan.belicosa-volcano-cannon",
+              "ab37-e894-cd2c-7c7e": "chaos-titan-legions.chaos-warlord-titan.macro-gatling-blaster",
+              "8844-c4a-80cc-2acc": "chaos-titan-legions.chaos-warlord-titan.mori-quake-cannon",
+              "403d-7cf-5147-cdb2": "chaos-titan-legions.chaos-warlord-titan.sunfury-plasma-annihilator"
+            }
+          },
+          {
+            "option": "chaos-titan-legions.chaos-warlord-titan.chaos-warlord-titan-macro-gatling-blaster",
+            "own": "ab37-e894-cd2c-7c7e",
+            "takes": {
+              "49e4-a425-ec23-ec3d": "chaos-titan-legions.chaos-warlord-titan.arioch-power-claw",
+              "3fdd-684e-3fd3-f143": "chaos-titan-legions.chaos-warlord-titan.belicosa-volcano-cannon",
+              "8844-c4a-80cc-2acc": "chaos-titan-legions.chaos-warlord-titan.mori-quake-cannon",
+              "403d-7cf-5147-cdb2": "chaos-titan-legions.chaos-warlord-titan.sunfury-plasma-annihilator"
+            }
+          }
+        ]
+      },
       "unit": "chaos-titan-legions.chaos-warlord-titan",
-      "unmatched": [
-        "b4b1-10b8-0941-97d0/bebc-1c05-79ee-864|3fdd-684e-3fd3-f143",
-        "b4b1-10b8-0941-97d0/bebc-1c05-79ee-864|403d-7cf-5147-cdb2",
-        "b4b1-10b8-0941-97d0/bebc-1c05-79ee-864|49e4-a425-ec23-ec3d",
-        "b4b1-10b8-0941-97d0/bebc-1c05-79ee-864|8844-c4a-80cc-2acc",
-        "b4b1-10b8-0941-97d0/bebc-1c05-79ee-864|ab37-e894-cd2c-7c7e"
-      ]
+      "unmatched": []
     },
     "5108-f98-63c2-53cb/3d92-c50-b2c2-1635": {
       "base": {
@@ -16160,14 +16542,31 @@
         }
       },
       "choices": {},
+      "slots": {
+        "9bab-d72b-c7bd-96c0/c009-c6dd-bfe2-f61f": [
+          {
+            "option": "chaos-titan-legions.chaos-reaver-titan.chaos-reaver-titan-reaver-gatling-blaster",
+            "own": "2545-b5ae-cee8-9563",
+            "takes": {
+              "2017-e76f-d8fe-434e": "chaos-titan-legions.chaos-reaver-titan.reaver-laser-blaster",
+              "fce9-1859-d02-e0b6": "chaos-titan-legions.chaos-reaver-titan.reaver-melta-cannon",
+              "8cec-19a1-6e8d-90d2": "chaos-titan-legions.chaos-reaver-titan.reaver-volcano-cannon",
+              "1f9c-1176-b34c-540e": "chaos-titan-legions.chaos-reaver-titan.reaver-power-fist"
+            }
+          },
+          {
+            "option": "chaos-titan-legions.chaos-reaver-titan.chaos-reaver-titan-reaver-laser-blaster",
+            "own": "2017-e76f-d8fe-434e",
+            "takes": {
+              "2545-b5ae-cee8-9563": "chaos-titan-legions.chaos-reaver-titan.reaver-gatling-blaster",
+              "fce9-1859-d02-e0b6": "chaos-titan-legions.chaos-reaver-titan.reaver-melta-cannon",
+              "8cec-19a1-6e8d-90d2": "chaos-titan-legions.chaos-reaver-titan.reaver-volcano-cannon"
+            }
+          }
+        ]
+      },
       "unit": "chaos-titan-legions.chaos-reaver-titan",
-      "unmatched": [
-        "9bab-d72b-c7bd-96c0/c009-c6dd-bfe2-f61f|1f9c-1176-b34c-540e",
-        "9bab-d72b-c7bd-96c0/c009-c6dd-bfe2-f61f|2017-e76f-d8fe-434e",
-        "9bab-d72b-c7bd-96c0/c009-c6dd-bfe2-f61f|2545-b5ae-cee8-9563",
-        "9bab-d72b-c7bd-96c0/c009-c6dd-bfe2-f61f|8cec-19a1-6e8d-90d2",
-        "9bab-d72b-c7bd-96c0/c009-c6dd-bfe2-f61f|fce9-1859-d02-e0b6"
-      ]
+      "unmatched": []
     },
     "5108-f98-63c2-53cb/b12e-420e-73a8-6121": {
       "base": {
@@ -16178,13 +16577,30 @@
         }
       },
       "choices": {},
+      "slots": {
+        "073f-b834-4bb7-983c/67aa-cbe0-95c0-673f": [
+          {
+            "option": "chaos-titan-legions.chaos-warhound-titan.chaos-warhound-titan-warhound-plasma-blastgun",
+            "own": "ad16-60c0-a420-4295",
+            "takes": {
+              "6b81-c1fe-9fec-803f": "chaos-titan-legions.chaos-warhound-titan.warhound-vulcan-mega-bolter",
+              "5f9e-bc47-6590-f83a": "chaos-titan-legions.chaos-warhound-titan.warhound-inferno-gun",
+              "edca-c231-b8ed-93ff": "chaos-titan-legions.chaos-warhound-titan.warhound-turbo-laser-destructor"
+            }
+          },
+          {
+            "option": "chaos-titan-legions.chaos-warhound-titan.chaos-warhound-titan-warhound-vulcan-mega-bolter",
+            "own": "6b81-c1fe-9fec-803f",
+            "takes": {
+              "5f9e-bc47-6590-f83a": "chaos-titan-legions.chaos-warhound-titan.warhound-inferno-gun",
+              "ad16-60c0-a420-4295": "chaos-titan-legions.chaos-warhound-titan.warhound-plasma-blastgun",
+              "edca-c231-b8ed-93ff": "chaos-titan-legions.chaos-warhound-titan.warhound-turbo-laser-destructor"
+            }
+          }
+        ]
+      },
       "unit": "chaos-titan-legions.chaos-warhound-titan",
-      "unmatched": [
-        "073f-b834-4bb7-983c/67aa-cbe0-95c0-673f|5f9e-bc47-6590-f83a",
-        "073f-b834-4bb7-983c/67aa-cbe0-95c0-673f|6b81-c1fe-9fec-803f",
-        "073f-b834-4bb7-983c/67aa-cbe0-95c0-673f|ad16-60c0-a420-4295",
-        "073f-b834-4bb7-983c/67aa-cbe0-95c0-673f|edca-c231-b8ed-93ff"
-      ]
+      "unmatched": []
     },
     "511f-9b96-1078-becb": {
       "choices": {
@@ -21419,13 +21835,30 @@
         }
       },
       "choices": {},
+      "slots": {
+        "073f-b834-4bb7-983c/67aa-cbe0-95c0-673f": [
+          {
+            "option": "chaos-titan-legions.chaos-warhound-titan.chaos-warhound-titan-warhound-plasma-blastgun",
+            "own": "ad16-60c0-a420-4295",
+            "takes": {
+              "6b81-c1fe-9fec-803f": "chaos-titan-legions.chaos-warhound-titan.warhound-vulcan-mega-bolter",
+              "5f9e-bc47-6590-f83a": "chaos-titan-legions.chaos-warhound-titan.warhound-inferno-gun",
+              "edca-c231-b8ed-93ff": "chaos-titan-legions.chaos-warhound-titan.warhound-turbo-laser-destructor"
+            }
+          },
+          {
+            "option": "chaos-titan-legions.chaos-warhound-titan.chaos-warhound-titan-warhound-vulcan-mega-bolter",
+            "own": "6b81-c1fe-9fec-803f",
+            "takes": {
+              "5f9e-bc47-6590-f83a": "chaos-titan-legions.chaos-warhound-titan.warhound-inferno-gun",
+              "ad16-60c0-a420-4295": "chaos-titan-legions.chaos-warhound-titan.warhound-plasma-blastgun",
+              "edca-c231-b8ed-93ff": "chaos-titan-legions.chaos-warhound-titan.warhound-turbo-laser-destructor"
+            }
+          }
+        ]
+      },
       "unit": "chaos-titan-legions.chaos-warhound-titan",
-      "unmatched": [
-        "073f-b834-4bb7-983c/67aa-cbe0-95c0-673f|5f9e-bc47-6590-f83a",
-        "073f-b834-4bb7-983c/67aa-cbe0-95c0-673f|6b81-c1fe-9fec-803f",
-        "073f-b834-4bb7-983c/67aa-cbe0-95c0-673f|ad16-60c0-a420-4295",
-        "073f-b834-4bb7-983c/67aa-cbe0-95c0-673f|edca-c231-b8ed-93ff"
-      ]
+      "unmatched": []
     },
     "6733-60f-2fbe-e3bd": {
       "choices": {},
@@ -24431,13 +24864,30 @@
         }
       },
       "choices": {},
+      "slots": {
+        "073f-b834-4bb7-983c/67aa-cbe0-95c0-673f": [
+          {
+            "option": "titan-legions.warhound-titan.warhound-titan-warhound-plasma-blastgun",
+            "own": "ad16-60c0-a420-4295",
+            "takes": {
+              "6b81-c1fe-9fec-803f": "titan-legions.warhound-titan.warhound-vulcan-mega-bolter",
+              "5f9e-bc47-6590-f83a": "titan-legions.warhound-titan.warhound-inferno-gun",
+              "edca-c231-b8ed-93ff": "titan-legions.warhound-titan.warhound-turbo-laser-destructor"
+            }
+          },
+          {
+            "option": "titan-legions.warhound-titan.warhound-titan-warhound-vulcan-mega-bolter",
+            "own": "6b81-c1fe-9fec-803f",
+            "takes": {
+              "5f9e-bc47-6590-f83a": "titan-legions.warhound-titan.warhound-inferno-gun",
+              "ad16-60c0-a420-4295": "titan-legions.warhound-titan.warhound-plasma-blastgun",
+              "edca-c231-b8ed-93ff": "titan-legions.warhound-titan.warhound-turbo-laser-destructor"
+            }
+          }
+        ]
+      },
       "unit": "titan-legions.warhound-titan",
-      "unmatched": [
-        "073f-b834-4bb7-983c/67aa-cbe0-95c0-673f|5f9e-bc47-6590-f83a",
-        "073f-b834-4bb7-983c/67aa-cbe0-95c0-673f|6b81-c1fe-9fec-803f",
-        "073f-b834-4bb7-983c/67aa-cbe0-95c0-673f|ad16-60c0-a420-4295",
-        "073f-b834-4bb7-983c/67aa-cbe0-95c0-673f|edca-c231-b8ed-93ff"
-      ]
+      "unmatched": []
     },
     "7541-4d29-df98-afc4": {
       "choices": {},
@@ -26114,13 +26564,30 @@
           }
         }
       },
+      "slots": {
+        "30eb-02c8-78f2-8361/b8fa-acab-2bbd-df6d": [
+          {
+            "option": "titan-legions.warbringer-nemesis-titan.warbringer-nemesis-titan-reaver-gatling-blaster",
+            "own": "beb7-2dd8-7fe5-aef4",
+            "takes": {
+              "4e4a-a537-9256-1fce": "titan-legions.warbringer-nemesis-titan.reaver-laser-blaster",
+              "5543-60ce-38f2-fd21": "titan-legions.warbringer-nemesis-titan.reaver-melta-cannon",
+              "dfbf-f81d-55a4-58d6": "titan-legions.warbringer-nemesis-titan.reaver-volcano-cannon"
+            }
+          },
+          {
+            "option": "titan-legions.warbringer-nemesis-titan.warbringer-nemesis-titan-reaver-laser-blaster",
+            "own": "4e4a-a537-9256-1fce",
+            "takes": {
+              "beb7-2dd8-7fe5-aef4": "titan-legions.warbringer-nemesis-titan.reaver-gatling-blaster",
+              "5543-60ce-38f2-fd21": "titan-legions.warbringer-nemesis-titan.reaver-melta-cannon",
+              "dfbf-f81d-55a4-58d6": "titan-legions.warbringer-nemesis-titan.reaver-volcano-cannon"
+            }
+          }
+        ]
+      },
       "unit": "titan-legions.warbringer-nemesis-titan",
-      "unmatched": [
-        "30eb-02c8-78f2-8361/b8fa-acab-2bbd-df6d|4e4a-a537-9256-1fce",
-        "30eb-02c8-78f2-8361/b8fa-acab-2bbd-df6d|5543-60ce-38f2-fd21",
-        "30eb-02c8-78f2-8361/b8fa-acab-2bbd-df6d|beb7-2dd8-7fe5-aef4",
-        "30eb-02c8-78f2-8361/b8fa-acab-2bbd-df6d|dfbf-f81d-55a4-58d6"
-      ]
+      "unmatched": []
     },
     "7f4b-9c76-78fe-6dc0": {
       "choices": {},
@@ -35421,14 +35888,32 @@
         }
       },
       "choices": {},
+      "slots": {
+        "8429-5740-f1fd-0046/f9a1-251a-ee9f-707f": [
+          {
+            "option": "chaos-knights.war-dog-moirax.war-dog-moirax-graviton-pulsar",
+            "own": "6721-d47f-74bf-6ffc",
+            "takes": {
+              "82bb-5188-3701-a846": "chaos-knights.war-dog-moirax.volkite-veuglaire",
+              "cf3a-bab9-317c-17d6": "chaos-knights.war-dog-moirax.conversion-beam-cannon",
+              "3909-f5fb-f7d7-8f": "chaos-knights.war-dog-moirax.lightning-lock",
+              "e9ea-196b-4d4d-83b1": "chaos-knights.war-dog-moirax.rad-cleanser-and-siege-claw"
+            }
+          },
+          {
+            "option": "chaos-knights.war-dog-moirax.war-dog-moirax-volkite-veuglaire",
+            "own": "82bb-5188-3701-a846",
+            "takes": {
+              "cf3a-bab9-317c-17d6": "chaos-knights.war-dog-moirax.conversion-beam-cannon",
+              "6721-d47f-74bf-6ffc": "chaos-knights.war-dog-moirax.graviton-pulsar",
+              "3909-f5fb-f7d7-8f": "chaos-knights.war-dog-moirax.lightning-lock",
+              "e9ea-196b-4d4d-83b1": "chaos-knights.war-dog-moirax.rad-cleanser-and-siege-claw"
+            }
+          }
+        ]
+      },
       "unit": "chaos-knights.war-dog-moirax",
-      "unmatched": [
-        "8429-5740-f1fd-0046/f9a1-251a-ee9f-707f|3909-f5fb-f7d7-8f",
-        "8429-5740-f1fd-0046/f9a1-251a-ee9f-707f|6721-d47f-74bf-6ffc",
-        "8429-5740-f1fd-0046/f9a1-251a-ee9f-707f|82bb-5188-3701-a846",
-        "8429-5740-f1fd-0046/f9a1-251a-ee9f-707f|cf3a-bab9-317c-17d6",
-        "8429-5740-f1fd-0046/f9a1-251a-ee9f-707f|e9ea-196b-4d4d-83b1"
-      ]
+      "unmatched": []
     },
     "ac92-1f43-46e4-bfa7": {
       "choices": {
@@ -36267,13 +36752,30 @@
         }
       },
       "choices": {},
+      "slots": {
+        "073f-b834-4bb7-983c/67aa-cbe0-95c0-673f": [
+          {
+            "option": "titan-legions.warhound-titan.warhound-titan-warhound-plasma-blastgun",
+            "own": "ad16-60c0-a420-4295",
+            "takes": {
+              "6b81-c1fe-9fec-803f": "titan-legions.warhound-titan.warhound-vulcan-mega-bolter",
+              "5f9e-bc47-6590-f83a": "titan-legions.warhound-titan.warhound-inferno-gun",
+              "edca-c231-b8ed-93ff": "titan-legions.warhound-titan.warhound-turbo-laser-destructor"
+            }
+          },
+          {
+            "option": "titan-legions.warhound-titan.warhound-titan-warhound-vulcan-mega-bolter",
+            "own": "6b81-c1fe-9fec-803f",
+            "takes": {
+              "5f9e-bc47-6590-f83a": "titan-legions.warhound-titan.warhound-inferno-gun",
+              "ad16-60c0-a420-4295": "titan-legions.warhound-titan.warhound-plasma-blastgun",
+              "edca-c231-b8ed-93ff": "titan-legions.warhound-titan.warhound-turbo-laser-destructor"
+            }
+          }
+        ]
+      },
       "unit": "titan-legions.warhound-titan",
-      "unmatched": [
-        "073f-b834-4bb7-983c/67aa-cbe0-95c0-673f|5f9e-bc47-6590-f83a",
-        "073f-b834-4bb7-983c/67aa-cbe0-95c0-673f|6b81-c1fe-9fec-803f",
-        "073f-b834-4bb7-983c/67aa-cbe0-95c0-673f|ad16-60c0-a420-4295",
-        "073f-b834-4bb7-983c/67aa-cbe0-95c0-673f|edca-c231-b8ed-93ff"
-      ]
+      "unmatched": []
     },
     "b14b-a1bf-b27f-5c18": {
       "choices": {},
@@ -38516,11 +39018,26 @@
           "options": {}
         }
       },
+      "slots": {
+        "9f99-ca6b-b3d9-7fc1/51ee-1291-3fcc-97a5": [
+          {
+            "option": "tau-empire.taunar-supremacy-armour.taunar-supremacy-armour-fusion-eradicator",
+            "own": "989a-c4d7-9753-a99b",
+            "takes": {
+              "88f3-ea64-a043-fe7a": "tau-empire.taunar-supremacy-armour.tri-axis-ion-cannon"
+            }
+          },
+          {
+            "option": "tau-empire.taunar-supremacy-armour.taunar-supremacy-armour-tri-axis-ion-cannon",
+            "own": "88f3-ea64-a043-fe7a",
+            "takes": {
+              "989a-c4d7-9753-a99b": "tau-empire.taunar-supremacy-armour.fusion-eradicator"
+            }
+          }
+        ]
+      },
       "unit": "tau-empire.taunar-supremacy-armour",
-      "unmatched": [
-        "9f99-ca6b-b3d9-7fc1/51ee-1291-3fcc-97a5|88f3-ea64-a043-fe7a",
-        "9f99-ca6b-b3d9-7fc1/51ee-1291-3fcc-97a5|989a-c4d7-9753-a99b"
-      ]
+      "unmatched": []
     },
     "bdf4-db32-430e-c4b5": {
       "choices": {
@@ -39721,12 +40238,28 @@
           }
         }
       },
+      "slots": {
+        "38f0-331d-e634-569b/183a-1860-f466-74c7/30e8-aa98-9607-a007/5988-5974-f522-3e54": [
+          {
+            "option": "tau-empire.crisis-starscythe-battlesuits.crisis-starscythe-shasvre-burst-cannon",
+            "own": "2b4b-6b4e-001a-4c3c",
+            "takes": {
+              "7988-2344-a087-e5a0": "tau-empire.crisis-starscythe-battlesuits.tau-flamer"
+            }
+          },
+          {
+            "option": "tau-empire.crisis-starscythe-battlesuits.crisis-starscythe-shasvre-tau-flamer",
+            "own": "7988-2344-a087-e5a0",
+            "takes": {
+              "2b4b-6b4e-001a-4c3c": "tau-empire.crisis-starscythe-battlesuits.burst-cannon"
+            }
+          }
+        ]
+      },
       "unit": "tau-empire.crisis-starscythe-battlesuits",
       "unmatched": [
         "18ef-28de-78cd-e9e1/6371-43ca-0a8b-79a7/a1f2-2246-32c2-b3b7|aec0-6731-a113-a8c5",
-        "18ef-28de-78cd-e9e1/6371-43ca-0a8b-79a7/a1f2-2246-32c2-b3b7|e0ad-d61c-64db-98f5",
-        "38f0-331d-e634-569b/183a-1860-f466-74c7/30e8-aa98-9607-a007/5988-5974-f522-3e54|2b4b-6b4e-001a-4c3c",
-        "38f0-331d-e634-569b/183a-1860-f466-74c7/30e8-aa98-9607-a007/5988-5974-f522-3e54|7988-2344-a087-e5a0"
+        "18ef-28de-78cd-e9e1/6371-43ca-0a8b-79a7/a1f2-2246-32c2-b3b7|e0ad-d61c-64db-98f5"
       ]
     },
     "c3b2-b8eb-da6b-b5ce": {
@@ -41230,13 +41763,30 @@
           }
         }
       },
+      "slots": {
+        "30eb-02c8-78f2-8361/b8fa-acab-2bbd-df6d": [
+          {
+            "option": "chaos-titan-legions.chaos-warbringer-nemesis-titan.chaos-warbringer-nemesis-titan-reaver-gatling-blaster",
+            "own": "beb7-2dd8-7fe5-aef4",
+            "takes": {
+              "4e4a-a537-9256-1fce": "chaos-titan-legions.chaos-warbringer-nemesis-titan.reaver-laser-blaster",
+              "5543-60ce-38f2-fd21": "chaos-titan-legions.chaos-warbringer-nemesis-titan.reaver-melta-cannon",
+              "dfbf-f81d-55a4-58d6": "chaos-titan-legions.chaos-warbringer-nemesis-titan.reaver-volcano-cannon"
+            }
+          },
+          {
+            "option": "chaos-titan-legions.chaos-warbringer-nemesis-titan.chaos-warbringer-nemesis-titan-reaver-laser-blaster",
+            "own": "4e4a-a537-9256-1fce",
+            "takes": {
+              "beb7-2dd8-7fe5-aef4": "chaos-titan-legions.chaos-warbringer-nemesis-titan.reaver-gatling-blaster",
+              "5543-60ce-38f2-fd21": "chaos-titan-legions.chaos-warbringer-nemesis-titan.reaver-melta-cannon",
+              "dfbf-f81d-55a4-58d6": "chaos-titan-legions.chaos-warbringer-nemesis-titan.reaver-volcano-cannon"
+            }
+          }
+        ]
+      },
       "unit": "chaos-titan-legions.chaos-warbringer-nemesis-titan",
-      "unmatched": [
-        "30eb-02c8-78f2-8361/b8fa-acab-2bbd-df6d|4e4a-a537-9256-1fce",
-        "30eb-02c8-78f2-8361/b8fa-acab-2bbd-df6d|5543-60ce-38f2-fd21",
-        "30eb-02c8-78f2-8361/b8fa-acab-2bbd-df6d|beb7-2dd8-7fe5-aef4",
-        "30eb-02c8-78f2-8361/b8fa-acab-2bbd-df6d|dfbf-f81d-55a4-58d6"
-      ]
+      "unmatched": []
     },
     "c8da-e875-58f7-f6d6/2c2f-442e-aaac-eea5": {
       "base": {
@@ -41258,14 +41808,32 @@
           }
         }
       },
+      "slots": {
+        "b4b1-10b8-0941-97d0/bebc-1c05-79ee-864": [
+          {
+            "option": "chaos-titan-legions.chaos-warlord-titan.chaos-warlord-titan-arioch-power-claw",
+            "own": "49e4-a425-ec23-ec3d",
+            "takes": {
+              "3fdd-684e-3fd3-f143": "chaos-titan-legions.chaos-warlord-titan.belicosa-volcano-cannon",
+              "ab37-e894-cd2c-7c7e": "chaos-titan-legions.chaos-warlord-titan.macro-gatling-blaster",
+              "8844-c4a-80cc-2acc": "chaos-titan-legions.chaos-warlord-titan.mori-quake-cannon",
+              "403d-7cf-5147-cdb2": "chaos-titan-legions.chaos-warlord-titan.sunfury-plasma-annihilator"
+            }
+          },
+          {
+            "option": "chaos-titan-legions.chaos-warlord-titan.chaos-warlord-titan-macro-gatling-blaster",
+            "own": "ab37-e894-cd2c-7c7e",
+            "takes": {
+              "49e4-a425-ec23-ec3d": "chaos-titan-legions.chaos-warlord-titan.arioch-power-claw",
+              "3fdd-684e-3fd3-f143": "chaos-titan-legions.chaos-warlord-titan.belicosa-volcano-cannon",
+              "8844-c4a-80cc-2acc": "chaos-titan-legions.chaos-warlord-titan.mori-quake-cannon",
+              "403d-7cf-5147-cdb2": "chaos-titan-legions.chaos-warlord-titan.sunfury-plasma-annihilator"
+            }
+          }
+        ]
+      },
       "unit": "chaos-titan-legions.chaos-warlord-titan",
-      "unmatched": [
-        "b4b1-10b8-0941-97d0/bebc-1c05-79ee-864|3fdd-684e-3fd3-f143",
-        "b4b1-10b8-0941-97d0/bebc-1c05-79ee-864|403d-7cf-5147-cdb2",
-        "b4b1-10b8-0941-97d0/bebc-1c05-79ee-864|49e4-a425-ec23-ec3d",
-        "b4b1-10b8-0941-97d0/bebc-1c05-79ee-864|8844-c4a-80cc-2acc",
-        "b4b1-10b8-0941-97d0/bebc-1c05-79ee-864|ab37-e894-cd2c-7c7e"
-      ]
+      "unmatched": []
     },
     "c8da-e875-58f7-f6d6/3d92-c50-b2c2-1635": {
       "base": {
@@ -41276,14 +41844,31 @@
         }
       },
       "choices": {},
+      "slots": {
+        "9bab-d72b-c7bd-96c0/c009-c6dd-bfe2-f61f": [
+          {
+            "option": "chaos-titan-legions.chaos-reaver-titan.chaos-reaver-titan-reaver-gatling-blaster",
+            "own": "2545-b5ae-cee8-9563",
+            "takes": {
+              "2017-e76f-d8fe-434e": "chaos-titan-legions.chaos-reaver-titan.reaver-laser-blaster",
+              "fce9-1859-d02-e0b6": "chaos-titan-legions.chaos-reaver-titan.reaver-melta-cannon",
+              "8cec-19a1-6e8d-90d2": "chaos-titan-legions.chaos-reaver-titan.reaver-volcano-cannon",
+              "1f9c-1176-b34c-540e": "chaos-titan-legions.chaos-reaver-titan.reaver-power-fist"
+            }
+          },
+          {
+            "option": "chaos-titan-legions.chaos-reaver-titan.chaos-reaver-titan-reaver-laser-blaster",
+            "own": "2017-e76f-d8fe-434e",
+            "takes": {
+              "2545-b5ae-cee8-9563": "chaos-titan-legions.chaos-reaver-titan.reaver-gatling-blaster",
+              "fce9-1859-d02-e0b6": "chaos-titan-legions.chaos-reaver-titan.reaver-melta-cannon",
+              "8cec-19a1-6e8d-90d2": "chaos-titan-legions.chaos-reaver-titan.reaver-volcano-cannon"
+            }
+          }
+        ]
+      },
       "unit": "chaos-titan-legions.chaos-reaver-titan",
-      "unmatched": [
-        "9bab-d72b-c7bd-96c0/c009-c6dd-bfe2-f61f|1f9c-1176-b34c-540e",
-        "9bab-d72b-c7bd-96c0/c009-c6dd-bfe2-f61f|2017-e76f-d8fe-434e",
-        "9bab-d72b-c7bd-96c0/c009-c6dd-bfe2-f61f|2545-b5ae-cee8-9563",
-        "9bab-d72b-c7bd-96c0/c009-c6dd-bfe2-f61f|8cec-19a1-6e8d-90d2",
-        "9bab-d72b-c7bd-96c0/c009-c6dd-bfe2-f61f|fce9-1859-d02-e0b6"
-      ]
+      "unmatched": []
     },
     "c8da-e875-58f7-f6d6/b12e-420e-73a8-6121": {
       "base": {
@@ -41294,13 +41879,30 @@
         }
       },
       "choices": {},
+      "slots": {
+        "073f-b834-4bb7-983c/67aa-cbe0-95c0-673f": [
+          {
+            "option": "chaos-titan-legions.chaos-warhound-titan.chaos-warhound-titan-warhound-plasma-blastgun",
+            "own": "ad16-60c0-a420-4295",
+            "takes": {
+              "6b81-c1fe-9fec-803f": "chaos-titan-legions.chaos-warhound-titan.warhound-vulcan-mega-bolter",
+              "5f9e-bc47-6590-f83a": "chaos-titan-legions.chaos-warhound-titan.warhound-inferno-gun",
+              "edca-c231-b8ed-93ff": "chaos-titan-legions.chaos-warhound-titan.warhound-turbo-laser-destructor"
+            }
+          },
+          {
+            "option": "chaos-titan-legions.chaos-warhound-titan.chaos-warhound-titan-warhound-vulcan-mega-bolter",
+            "own": "6b81-c1fe-9fec-803f",
+            "takes": {
+              "5f9e-bc47-6590-f83a": "chaos-titan-legions.chaos-warhound-titan.warhound-inferno-gun",
+              "ad16-60c0-a420-4295": "chaos-titan-legions.chaos-warhound-titan.warhound-plasma-blastgun",
+              "edca-c231-b8ed-93ff": "chaos-titan-legions.chaos-warhound-titan.warhound-turbo-laser-destructor"
+            }
+          }
+        ]
+      },
       "unit": "chaos-titan-legions.chaos-warhound-titan",
-      "unmatched": [
-        "073f-b834-4bb7-983c/67aa-cbe0-95c0-673f|5f9e-bc47-6590-f83a",
-        "073f-b834-4bb7-983c/67aa-cbe0-95c0-673f|6b81-c1fe-9fec-803f",
-        "073f-b834-4bb7-983c/67aa-cbe0-95c0-673f|ad16-60c0-a420-4295",
-        "073f-b834-4bb7-983c/67aa-cbe0-95c0-673f|edca-c231-b8ed-93ff"
-      ]
+      "unmatched": []
     },
     "c8f-979d-913b-2bad": {
       "choices": {
@@ -43897,13 +44499,30 @@
           }
         }
       },
+      "slots": {
+        "30eb-02c8-78f2-8361/b8fa-acab-2bbd-df6d": [
+          {
+            "option": "chaos-titan-legions.chaos-warbringer-nemesis-titan.chaos-warbringer-nemesis-titan-reaver-gatling-blaster",
+            "own": "beb7-2dd8-7fe5-aef4",
+            "takes": {
+              "4e4a-a537-9256-1fce": "chaos-titan-legions.chaos-warbringer-nemesis-titan.reaver-laser-blaster",
+              "5543-60ce-38f2-fd21": "chaos-titan-legions.chaos-warbringer-nemesis-titan.reaver-melta-cannon",
+              "dfbf-f81d-55a4-58d6": "chaos-titan-legions.chaos-warbringer-nemesis-titan.reaver-volcano-cannon"
+            }
+          },
+          {
+            "option": "chaos-titan-legions.chaos-warbringer-nemesis-titan.chaos-warbringer-nemesis-titan-reaver-laser-blaster",
+            "own": "4e4a-a537-9256-1fce",
+            "takes": {
+              "beb7-2dd8-7fe5-aef4": "chaos-titan-legions.chaos-warbringer-nemesis-titan.reaver-gatling-blaster",
+              "5543-60ce-38f2-fd21": "chaos-titan-legions.chaos-warbringer-nemesis-titan.reaver-melta-cannon",
+              "dfbf-f81d-55a4-58d6": "chaos-titan-legions.chaos-warbringer-nemesis-titan.reaver-volcano-cannon"
+            }
+          }
+        ]
+      },
       "unit": "chaos-titan-legions.chaos-warbringer-nemesis-titan",
-      "unmatched": [
-        "30eb-02c8-78f2-8361/b8fa-acab-2bbd-df6d|4e4a-a537-9256-1fce",
-        "30eb-02c8-78f2-8361/b8fa-acab-2bbd-df6d|5543-60ce-38f2-fd21",
-        "30eb-02c8-78f2-8361/b8fa-acab-2bbd-df6d|beb7-2dd8-7fe5-aef4",
-        "30eb-02c8-78f2-8361/b8fa-acab-2bbd-df6d|dfbf-f81d-55a4-58d6"
-      ]
+      "unmatched": []
     },
     "d265-877b-e03d-30ca/2c2f-442e-aaac-eea5": {
       "base": {
@@ -43925,14 +44544,32 @@
           }
         }
       },
+      "slots": {
+        "b4b1-10b8-0941-97d0/bebc-1c05-79ee-864": [
+          {
+            "option": "chaos-titan-legions.chaos-warlord-titan.chaos-warlord-titan-arioch-power-claw",
+            "own": "49e4-a425-ec23-ec3d",
+            "takes": {
+              "3fdd-684e-3fd3-f143": "chaos-titan-legions.chaos-warlord-titan.belicosa-volcano-cannon",
+              "ab37-e894-cd2c-7c7e": "chaos-titan-legions.chaos-warlord-titan.macro-gatling-blaster",
+              "8844-c4a-80cc-2acc": "chaos-titan-legions.chaos-warlord-titan.mori-quake-cannon",
+              "403d-7cf-5147-cdb2": "chaos-titan-legions.chaos-warlord-titan.sunfury-plasma-annihilator"
+            }
+          },
+          {
+            "option": "chaos-titan-legions.chaos-warlord-titan.chaos-warlord-titan-macro-gatling-blaster",
+            "own": "ab37-e894-cd2c-7c7e",
+            "takes": {
+              "49e4-a425-ec23-ec3d": "chaos-titan-legions.chaos-warlord-titan.arioch-power-claw",
+              "3fdd-684e-3fd3-f143": "chaos-titan-legions.chaos-warlord-titan.belicosa-volcano-cannon",
+              "8844-c4a-80cc-2acc": "chaos-titan-legions.chaos-warlord-titan.mori-quake-cannon",
+              "403d-7cf-5147-cdb2": "chaos-titan-legions.chaos-warlord-titan.sunfury-plasma-annihilator"
+            }
+          }
+        ]
+      },
       "unit": "chaos-titan-legions.chaos-warlord-titan",
-      "unmatched": [
-        "b4b1-10b8-0941-97d0/bebc-1c05-79ee-864|3fdd-684e-3fd3-f143",
-        "b4b1-10b8-0941-97d0/bebc-1c05-79ee-864|403d-7cf-5147-cdb2",
-        "b4b1-10b8-0941-97d0/bebc-1c05-79ee-864|49e4-a425-ec23-ec3d",
-        "b4b1-10b8-0941-97d0/bebc-1c05-79ee-864|8844-c4a-80cc-2acc",
-        "b4b1-10b8-0941-97d0/bebc-1c05-79ee-864|ab37-e894-cd2c-7c7e"
-      ]
+      "unmatched": []
     },
     "d265-877b-e03d-30ca/3d92-c50-b2c2-1635": {
       "base": {
@@ -43943,14 +44580,31 @@
         }
       },
       "choices": {},
+      "slots": {
+        "9bab-d72b-c7bd-96c0/c009-c6dd-bfe2-f61f": [
+          {
+            "option": "chaos-titan-legions.chaos-reaver-titan.chaos-reaver-titan-reaver-gatling-blaster",
+            "own": "2545-b5ae-cee8-9563",
+            "takes": {
+              "2017-e76f-d8fe-434e": "chaos-titan-legions.chaos-reaver-titan.reaver-laser-blaster",
+              "fce9-1859-d02-e0b6": "chaos-titan-legions.chaos-reaver-titan.reaver-melta-cannon",
+              "8cec-19a1-6e8d-90d2": "chaos-titan-legions.chaos-reaver-titan.reaver-volcano-cannon",
+              "1f9c-1176-b34c-540e": "chaos-titan-legions.chaos-reaver-titan.reaver-power-fist"
+            }
+          },
+          {
+            "option": "chaos-titan-legions.chaos-reaver-titan.chaos-reaver-titan-reaver-laser-blaster",
+            "own": "2017-e76f-d8fe-434e",
+            "takes": {
+              "2545-b5ae-cee8-9563": "chaos-titan-legions.chaos-reaver-titan.reaver-gatling-blaster",
+              "fce9-1859-d02-e0b6": "chaos-titan-legions.chaos-reaver-titan.reaver-melta-cannon",
+              "8cec-19a1-6e8d-90d2": "chaos-titan-legions.chaos-reaver-titan.reaver-volcano-cannon"
+            }
+          }
+        ]
+      },
       "unit": "chaos-titan-legions.chaos-reaver-titan",
-      "unmatched": [
-        "9bab-d72b-c7bd-96c0/c009-c6dd-bfe2-f61f|1f9c-1176-b34c-540e",
-        "9bab-d72b-c7bd-96c0/c009-c6dd-bfe2-f61f|2017-e76f-d8fe-434e",
-        "9bab-d72b-c7bd-96c0/c009-c6dd-bfe2-f61f|2545-b5ae-cee8-9563",
-        "9bab-d72b-c7bd-96c0/c009-c6dd-bfe2-f61f|8cec-19a1-6e8d-90d2",
-        "9bab-d72b-c7bd-96c0/c009-c6dd-bfe2-f61f|fce9-1859-d02-e0b6"
-      ]
+      "unmatched": []
     },
     "d265-877b-e03d-30ca/b12e-420e-73a8-6121": {
       "base": {
@@ -43961,13 +44615,30 @@
         }
       },
       "choices": {},
+      "slots": {
+        "073f-b834-4bb7-983c/67aa-cbe0-95c0-673f": [
+          {
+            "option": "chaos-titan-legions.chaos-warhound-titan.chaos-warhound-titan-warhound-plasma-blastgun",
+            "own": "ad16-60c0-a420-4295",
+            "takes": {
+              "6b81-c1fe-9fec-803f": "chaos-titan-legions.chaos-warhound-titan.warhound-vulcan-mega-bolter",
+              "5f9e-bc47-6590-f83a": "chaos-titan-legions.chaos-warhound-titan.warhound-inferno-gun",
+              "edca-c231-b8ed-93ff": "chaos-titan-legions.chaos-warhound-titan.warhound-turbo-laser-destructor"
+            }
+          },
+          {
+            "option": "chaos-titan-legions.chaos-warhound-titan.chaos-warhound-titan-warhound-vulcan-mega-bolter",
+            "own": "6b81-c1fe-9fec-803f",
+            "takes": {
+              "5f9e-bc47-6590-f83a": "chaos-titan-legions.chaos-warhound-titan.warhound-inferno-gun",
+              "ad16-60c0-a420-4295": "chaos-titan-legions.chaos-warhound-titan.warhound-plasma-blastgun",
+              "edca-c231-b8ed-93ff": "chaos-titan-legions.chaos-warhound-titan.warhound-turbo-laser-destructor"
+            }
+          }
+        ]
+      },
       "unit": "chaos-titan-legions.chaos-warhound-titan",
-      "unmatched": [
-        "073f-b834-4bb7-983c/67aa-cbe0-95c0-673f|5f9e-bc47-6590-f83a",
-        "073f-b834-4bb7-983c/67aa-cbe0-95c0-673f|6b81-c1fe-9fec-803f",
-        "073f-b834-4bb7-983c/67aa-cbe0-95c0-673f|ad16-60c0-a420-4295",
-        "073f-b834-4bb7-983c/67aa-cbe0-95c0-673f|edca-c231-b8ed-93ff"
-      ]
+      "unmatched": []
     },
     "d2dd-cc52-0ced-3b78": {
       "choices": {},
@@ -45090,10 +45761,26 @@
           }
         }
       },
+      "slots": {
+        "8a97-0161-5e7c-076c/5305-e471-6851-5424/e1df-0571-2ae2-ffa7/e17f-45c5-b242-a5d1": [
+          {
+            "option": "tau-empire.crisis-fireknife-battlesuits.crisis-fireknife-shasvre-missile-pod",
+            "own": "0926-4604-2901-2eae",
+            "takes": {
+              "5442-d1a8-bd84-861b": "tau-empire.crisis-fireknife-battlesuits.plasma-rifle"
+            }
+          },
+          {
+            "option": "tau-empire.crisis-fireknife-battlesuits.crisis-fireknife-shasvre-plasma-rifle",
+            "own": "5442-d1a8-bd84-861b",
+            "takes": {
+              "0926-4604-2901-2eae": "tau-empire.crisis-fireknife-battlesuits.missile-pod"
+            }
+          }
+        ]
+      },
       "unit": "tau-empire.crisis-fireknife-battlesuits",
       "unmatched": [
-        "8a97-0161-5e7c-076c/5305-e471-6851-5424/e1df-0571-2ae2-ffa7/e17f-45c5-b242-a5d1|0926-4604-2901-2eae",
-        "8a97-0161-5e7c-076c/5305-e471-6851-5424/e1df-0571-2ae2-ffa7/e17f-45c5-b242-a5d1|5442-d1a8-bd84-861b",
         "db78-ea1-7fc2-2fac/26e8-3116-91aa-ea5b/57b3-be86-424c-07a3|0ea4-6323-6103-5675",
         "db78-ea1-7fc2-2fac/26e8-3116-91aa-ea5b/57b3-be86-424c-07a3|3b76-4791-cbc3-2534"
       ]
@@ -46685,13 +47372,30 @@
           }
         }
       },
+      "slots": {
+        "30eb-02c8-78f2-8361/b8fa-acab-2bbd-df6d": [
+          {
+            "option": "chaos-titan-legions.chaos-warbringer-nemesis-titan.chaos-warbringer-nemesis-titan-reaver-gatling-blaster",
+            "own": "beb7-2dd8-7fe5-aef4",
+            "takes": {
+              "4e4a-a537-9256-1fce": "chaos-titan-legions.chaos-warbringer-nemesis-titan.reaver-laser-blaster",
+              "5543-60ce-38f2-fd21": "chaos-titan-legions.chaos-warbringer-nemesis-titan.reaver-melta-cannon",
+              "dfbf-f81d-55a4-58d6": "chaos-titan-legions.chaos-warbringer-nemesis-titan.reaver-volcano-cannon"
+            }
+          },
+          {
+            "option": "chaos-titan-legions.chaos-warbringer-nemesis-titan.chaos-warbringer-nemesis-titan-reaver-laser-blaster",
+            "own": "4e4a-a537-9256-1fce",
+            "takes": {
+              "beb7-2dd8-7fe5-aef4": "chaos-titan-legions.chaos-warbringer-nemesis-titan.reaver-gatling-blaster",
+              "5543-60ce-38f2-fd21": "chaos-titan-legions.chaos-warbringer-nemesis-titan.reaver-melta-cannon",
+              "dfbf-f81d-55a4-58d6": "chaos-titan-legions.chaos-warbringer-nemesis-titan.reaver-volcano-cannon"
+            }
+          }
+        ]
+      },
       "unit": "chaos-titan-legions.chaos-warbringer-nemesis-titan",
-      "unmatched": [
-        "30eb-02c8-78f2-8361/b8fa-acab-2bbd-df6d|4e4a-a537-9256-1fce",
-        "30eb-02c8-78f2-8361/b8fa-acab-2bbd-df6d|5543-60ce-38f2-fd21",
-        "30eb-02c8-78f2-8361/b8fa-acab-2bbd-df6d|beb7-2dd8-7fe5-aef4",
-        "30eb-02c8-78f2-8361/b8fa-acab-2bbd-df6d|dfbf-f81d-55a4-58d6"
-      ]
+      "unmatched": []
     },
     "df9a-59b2-f464-59ad/2c2f-442e-aaac-eea5": {
       "base": {
@@ -46713,14 +47417,32 @@
           }
         }
       },
+      "slots": {
+        "b4b1-10b8-0941-97d0/bebc-1c05-79ee-864": [
+          {
+            "option": "chaos-titan-legions.chaos-warlord-titan.chaos-warlord-titan-arioch-power-claw",
+            "own": "49e4-a425-ec23-ec3d",
+            "takes": {
+              "3fdd-684e-3fd3-f143": "chaos-titan-legions.chaos-warlord-titan.belicosa-volcano-cannon",
+              "ab37-e894-cd2c-7c7e": "chaos-titan-legions.chaos-warlord-titan.macro-gatling-blaster",
+              "8844-c4a-80cc-2acc": "chaos-titan-legions.chaos-warlord-titan.mori-quake-cannon",
+              "403d-7cf-5147-cdb2": "chaos-titan-legions.chaos-warlord-titan.sunfury-plasma-annihilator"
+            }
+          },
+          {
+            "option": "chaos-titan-legions.chaos-warlord-titan.chaos-warlord-titan-macro-gatling-blaster",
+            "own": "ab37-e894-cd2c-7c7e",
+            "takes": {
+              "49e4-a425-ec23-ec3d": "chaos-titan-legions.chaos-warlord-titan.arioch-power-claw",
+              "3fdd-684e-3fd3-f143": "chaos-titan-legions.chaos-warlord-titan.belicosa-volcano-cannon",
+              "8844-c4a-80cc-2acc": "chaos-titan-legions.chaos-warlord-titan.mori-quake-cannon",
+              "403d-7cf-5147-cdb2": "chaos-titan-legions.chaos-warlord-titan.sunfury-plasma-annihilator"
+            }
+          }
+        ]
+      },
       "unit": "chaos-titan-legions.chaos-warlord-titan",
-      "unmatched": [
-        "b4b1-10b8-0941-97d0/bebc-1c05-79ee-864|3fdd-684e-3fd3-f143",
-        "b4b1-10b8-0941-97d0/bebc-1c05-79ee-864|403d-7cf-5147-cdb2",
-        "b4b1-10b8-0941-97d0/bebc-1c05-79ee-864|49e4-a425-ec23-ec3d",
-        "b4b1-10b8-0941-97d0/bebc-1c05-79ee-864|8844-c4a-80cc-2acc",
-        "b4b1-10b8-0941-97d0/bebc-1c05-79ee-864|ab37-e894-cd2c-7c7e"
-      ]
+      "unmatched": []
     },
     "df9a-59b2-f464-59ad/3d92-c50-b2c2-1635": {
       "base": {
@@ -46731,14 +47453,31 @@
         }
       },
       "choices": {},
+      "slots": {
+        "9bab-d72b-c7bd-96c0/c009-c6dd-bfe2-f61f": [
+          {
+            "option": "chaos-titan-legions.chaos-reaver-titan.chaos-reaver-titan-reaver-gatling-blaster",
+            "own": "2545-b5ae-cee8-9563",
+            "takes": {
+              "2017-e76f-d8fe-434e": "chaos-titan-legions.chaos-reaver-titan.reaver-laser-blaster",
+              "fce9-1859-d02-e0b6": "chaos-titan-legions.chaos-reaver-titan.reaver-melta-cannon",
+              "8cec-19a1-6e8d-90d2": "chaos-titan-legions.chaos-reaver-titan.reaver-volcano-cannon",
+              "1f9c-1176-b34c-540e": "chaos-titan-legions.chaos-reaver-titan.reaver-power-fist"
+            }
+          },
+          {
+            "option": "chaos-titan-legions.chaos-reaver-titan.chaos-reaver-titan-reaver-laser-blaster",
+            "own": "2017-e76f-d8fe-434e",
+            "takes": {
+              "2545-b5ae-cee8-9563": "chaos-titan-legions.chaos-reaver-titan.reaver-gatling-blaster",
+              "fce9-1859-d02-e0b6": "chaos-titan-legions.chaos-reaver-titan.reaver-melta-cannon",
+              "8cec-19a1-6e8d-90d2": "chaos-titan-legions.chaos-reaver-titan.reaver-volcano-cannon"
+            }
+          }
+        ]
+      },
       "unit": "chaos-titan-legions.chaos-reaver-titan",
-      "unmatched": [
-        "9bab-d72b-c7bd-96c0/c009-c6dd-bfe2-f61f|1f9c-1176-b34c-540e",
-        "9bab-d72b-c7bd-96c0/c009-c6dd-bfe2-f61f|2017-e76f-d8fe-434e",
-        "9bab-d72b-c7bd-96c0/c009-c6dd-bfe2-f61f|2545-b5ae-cee8-9563",
-        "9bab-d72b-c7bd-96c0/c009-c6dd-bfe2-f61f|8cec-19a1-6e8d-90d2",
-        "9bab-d72b-c7bd-96c0/c009-c6dd-bfe2-f61f|fce9-1859-d02-e0b6"
-      ]
+      "unmatched": []
     },
     "df9a-59b2-f464-59ad/b12e-420e-73a8-6121": {
       "base": {
@@ -46749,13 +47488,30 @@
         }
       },
       "choices": {},
+      "slots": {
+        "073f-b834-4bb7-983c/67aa-cbe0-95c0-673f": [
+          {
+            "option": "chaos-titan-legions.chaos-warhound-titan.chaos-warhound-titan-warhound-plasma-blastgun",
+            "own": "ad16-60c0-a420-4295",
+            "takes": {
+              "6b81-c1fe-9fec-803f": "chaos-titan-legions.chaos-warhound-titan.warhound-vulcan-mega-bolter",
+              "5f9e-bc47-6590-f83a": "chaos-titan-legions.chaos-warhound-titan.warhound-inferno-gun",
+              "edca-c231-b8ed-93ff": "chaos-titan-legions.chaos-warhound-titan.warhound-turbo-laser-destructor"
+            }
+          },
+          {
+            "option": "chaos-titan-legions.chaos-warhound-titan.chaos-warhound-titan-warhound-vulcan-mega-bolter",
+            "own": "6b81-c1fe-9fec-803f",
+            "takes": {
+              "5f9e-bc47-6590-f83a": "chaos-titan-legions.chaos-warhound-titan.warhound-inferno-gun",
+              "ad16-60c0-a420-4295": "chaos-titan-legions.chaos-warhound-titan.warhound-plasma-blastgun",
+              "edca-c231-b8ed-93ff": "chaos-titan-legions.chaos-warhound-titan.warhound-turbo-laser-destructor"
+            }
+          }
+        ]
+      },
       "unit": "chaos-titan-legions.chaos-warhound-titan",
-      "unmatched": [
-        "073f-b834-4bb7-983c/67aa-cbe0-95c0-673f|5f9e-bc47-6590-f83a",
-        "073f-b834-4bb7-983c/67aa-cbe0-95c0-673f|6b81-c1fe-9fec-803f",
-        "073f-b834-4bb7-983c/67aa-cbe0-95c0-673f|ad16-60c0-a420-4295",
-        "073f-b834-4bb7-983c/67aa-cbe0-95c0-673f|edca-c231-b8ed-93ff"
-      ]
+      "unmatched": []
     },
     "dfb5-f763-308d-e0d9": {
       "choices": {},
@@ -47065,14 +47821,31 @@
         }
       },
       "choices": {},
+      "slots": {
+        "9bab-d72b-c7bd-96c0/c009-c6dd-bfe2-f61f": [
+          {
+            "option": "titan-legions.reaver-titan.reaver-titan-reaver-gatling-blaster",
+            "own": "2545-b5ae-cee8-9563",
+            "takes": {
+              "2017-e76f-d8fe-434e": "titan-legions.reaver-titan.reaver-laser-blaster",
+              "fce9-1859-d02-e0b6": "titan-legions.reaver-titan.reaver-melta-cannon",
+              "8cec-19a1-6e8d-90d2": "titan-legions.reaver-titan.reaver-volcano-cannon",
+              "1f9c-1176-b34c-540e": "titan-legions.reaver-titan.reaver-power-fist"
+            }
+          },
+          {
+            "option": "titan-legions.reaver-titan.reaver-titan-reaver-laser-blaster-2",
+            "own": "2017-e76f-d8fe-434e",
+            "takes": {
+              "2545-b5ae-cee8-9563": "titan-legions.reaver-titan.reaver-gatling-blaster",
+              "fce9-1859-d02-e0b6": "titan-legions.reaver-titan.reaver-melta-cannon",
+              "8cec-19a1-6e8d-90d2": "titan-legions.reaver-titan.reaver-volcano-cannon"
+            }
+          }
+        ]
+      },
       "unit": "titan-legions.reaver-titan",
-      "unmatched": [
-        "9bab-d72b-c7bd-96c0/c009-c6dd-bfe2-f61f|1f9c-1176-b34c-540e",
-        "9bab-d72b-c7bd-96c0/c009-c6dd-bfe2-f61f|2017-e76f-d8fe-434e",
-        "9bab-d72b-c7bd-96c0/c009-c6dd-bfe2-f61f|2545-b5ae-cee8-9563",
-        "9bab-d72b-c7bd-96c0/c009-c6dd-bfe2-f61f|8cec-19a1-6e8d-90d2",
-        "9bab-d72b-c7bd-96c0/c009-c6dd-bfe2-f61f|fce9-1859-d02-e0b6"
-      ]
+      "unmatched": []
     },
     "e213-0676-347e-9292": {
       "choices": {},
@@ -48946,14 +49719,32 @@
         }
       },
       "choices": {},
+      "slots": {
+        "408d-111e-6929-a352/ae03-c1d6-edf4-574f": [
+          {
+            "option": "imperial-knights.armiger-moirax.armiger-moirax-graviton-pulsar",
+            "own": "6496-9e76-13ee-bec8",
+            "takes": {
+              "d21e-d3c2-dfff-ec6d": "imperial-knights.armiger-moirax.volkite-veuglaire",
+              "b7c9-95ee-4488-9de8": "imperial-knights.armiger-moirax.lightning-lock",
+              "30be-cbba-e2ec-ceeb": "imperial-knights.armiger-moirax.conversion-beam-cannon",
+              "caa0-3ec6-7d48-139": "imperial-knights.armiger-moirax.rad-cleanser-and-siege-claw"
+            }
+          },
+          {
+            "option": "imperial-knights.armiger-moirax.armiger-moirax-volkite-veuglaire",
+            "own": "d21e-d3c2-dfff-ec6d",
+            "takes": {
+              "6496-9e76-13ee-bec8": "imperial-knights.armiger-moirax.graviton-pulsar",
+              "b7c9-95ee-4488-9de8": "imperial-knights.armiger-moirax.lightning-lock",
+              "30be-cbba-e2ec-ceeb": "imperial-knights.armiger-moirax.conversion-beam-cannon",
+              "caa0-3ec6-7d48-139": "imperial-knights.armiger-moirax.rad-cleanser-and-siege-claw"
+            }
+          }
+        ]
+      },
       "unit": "imperial-knights.armiger-moirax",
-      "unmatched": [
-        "408d-111e-6929-a352/ae03-c1d6-edf4-574f|30be-cbba-e2ec-ceeb",
-        "408d-111e-6929-a352/ae03-c1d6-edf4-574f|6496-9e76-13ee-bec8",
-        "408d-111e-6929-a352/ae03-c1d6-edf4-574f|b7c9-95ee-4488-9de8",
-        "408d-111e-6929-a352/ae03-c1d6-edf4-574f|caa0-3ec6-7d48-139",
-        "408d-111e-6929-a352/ae03-c1d6-edf4-574f|d21e-d3c2-dfff-ec6d"
-      ]
+      "unmatched": []
     },
     "f044-7d53-b48f-f6b5": {
       "base": "unmatched",
@@ -49628,14 +50419,31 @@
         }
       },
       "choices": {},
+      "slots": {
+        "9bab-d72b-c7bd-96c0/c009-c6dd-bfe2-f61f": [
+          {
+            "option": "chaos-titan-legions.chaos-reaver-titan.chaos-reaver-titan-reaver-gatling-blaster",
+            "own": "2545-b5ae-cee8-9563",
+            "takes": {
+              "2017-e76f-d8fe-434e": "chaos-titan-legions.chaos-reaver-titan.reaver-laser-blaster",
+              "fce9-1859-d02-e0b6": "chaos-titan-legions.chaos-reaver-titan.reaver-melta-cannon",
+              "8cec-19a1-6e8d-90d2": "chaos-titan-legions.chaos-reaver-titan.reaver-volcano-cannon",
+              "1f9c-1176-b34c-540e": "chaos-titan-legions.chaos-reaver-titan.reaver-power-fist"
+            }
+          },
+          {
+            "option": "chaos-titan-legions.chaos-reaver-titan.chaos-reaver-titan-reaver-laser-blaster",
+            "own": "2017-e76f-d8fe-434e",
+            "takes": {
+              "2545-b5ae-cee8-9563": "chaos-titan-legions.chaos-reaver-titan.reaver-gatling-blaster",
+              "fce9-1859-d02-e0b6": "chaos-titan-legions.chaos-reaver-titan.reaver-melta-cannon",
+              "8cec-19a1-6e8d-90d2": "chaos-titan-legions.chaos-reaver-titan.reaver-volcano-cannon"
+            }
+          }
+        ]
+      },
       "unit": "chaos-titan-legions.chaos-reaver-titan",
-      "unmatched": [
-        "9bab-d72b-c7bd-96c0/c009-c6dd-bfe2-f61f|1f9c-1176-b34c-540e",
-        "9bab-d72b-c7bd-96c0/c009-c6dd-bfe2-f61f|2017-e76f-d8fe-434e",
-        "9bab-d72b-c7bd-96c0/c009-c6dd-bfe2-f61f|2545-b5ae-cee8-9563",
-        "9bab-d72b-c7bd-96c0/c009-c6dd-bfe2-f61f|8cec-19a1-6e8d-90d2",
-        "9bab-d72b-c7bd-96c0/c009-c6dd-bfe2-f61f|fce9-1859-d02-e0b6"
-      ]
+      "unmatched": []
     },
     "f1f4-72d3-d4f4-97de": {
       "choices": {},

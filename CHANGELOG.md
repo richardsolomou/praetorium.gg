@@ -1,5 +1,11 @@
 # praetorium
 
+## 0.303.1 (2026-12-07)
+
+### Patch Changes
+
+- c799b67: [rosters] Titans, Moirax and other units that swap one weapon on each arm now show the weapons you picked on each arm, not their default loadout.
+
 ## 0.303.0 (2026-12-07)
 
 ### Minor Changes
