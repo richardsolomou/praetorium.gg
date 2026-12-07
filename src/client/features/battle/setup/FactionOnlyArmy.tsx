@@ -37,6 +37,11 @@ export function FactionOnlyArmyChooser({
     setWasOpen(open)
     setSent(false)
   }
+  // A refusal is about the choice that was sent, so changing the choice clears it.
+  const choose = (next: typeof EMPTY) => {
+    setSetup(next)
+    setSent(false)
+  }
   const indexRead = useQuery({ ...factionIndexQuery(), enabled: open })
   const factionRead = useQuery({ ...factionQuery(setup.catalogueId), enabled: open && Boolean(setup.catalogueId) })
   const faction = factionRead.data ?? null
@@ -75,7 +80,7 @@ export function FactionOnlyArmyChooser({
               factionOptions={indexRead.data?.factions ?? []}
               faction={faction}
               catalogueId={setup.catalogueId}
-              onChange={(catalogueId) => setSetup({ catalogueId, detachmentIds: [] })}
+              onChange={(catalogueId) => choose({ catalogueId, detachmentIds: [] })}
             />
           </div>
           <DetachmentsField
@@ -83,9 +88,9 @@ export function FactionOnlyArmyChooser({
             open={open}
             faction={faction}
             setup={list}
-            onToggle={(id) => setSetup({ ...setup, detachmentIds: toggled(id) })}
+            onToggle={(id) => choose({ ...setup, detachmentIds: toggled(id) })}
             onRemoveUnavailable={() =>
-              setSetup({ ...setup, detachmentIds: setup.detachmentIds.filter((id) => !unavailableIds.includes(id)) })
+              choose({ ...setup, detachmentIds: setup.detachmentIds.filter((id) => !unavailableIds.includes(id)) })
             }
           />
         </DialogBody>
