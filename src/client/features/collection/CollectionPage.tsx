@@ -212,21 +212,17 @@ export function CollectionPage() {
                   totals={shelved(sheets.map((sheet) => sheet.id))}
                   pending={counts.isPending || progress.isPending}
                 />
-                {/* Each datasheet leads with the player's photo. Three columns at most, so a column stays wide enough for
-                    the owned, built and painted counters to sit side by side rather than stack. Each card shares the
-                    grid's rows, so a row's photo slot is as tall as its tallest photo: a row without one keeps its add
-                    strip to a line. */}
-                <ul className="grid grid-cols-1 gap-x-6 @xl/army:grid-cols-2 @3xl/army:grid-cols-3">
+                {/* Each datasheet sits beside a square of the player's photo. A column needs room for the photo, a caption
+                    and a counter side by side, so two columns start at a wider shelf than a card alone would need. */}
+                <ul className="grid grid-cols-1 gap-x-6 @2xl/army:grid-cols-2 @5xl/army:grid-cols-3">
                   {sheets.map((sheet) => (
                     <li
                       key={sheet.id}
                       data-unit={sheet.name}
-                      className="row-span-2 grid grid-rows-subgrid gap-3 border-b border-edge pt-2 pb-6 @xl/army:pt-4"
+                      className="grid grid-cols-[6rem_minmax(0,1fr)] items-start gap-3 border-b border-edge py-4"
                     >
-                      <div className="grid">
-                        <CollectionPhoto entryId={sheet.id} name={sheet.name} army={armySheets.get(sheet.catalogueId)} large />
-                      </div>
-                      <div className="flex flex-col gap-3">
+                      <CollectionPhoto entryId={sheet.id} name={sheet.name} army={armySheets.get(sheet.catalogueId)} large />
+                      <div className="flex min-w-0 flex-col gap-2.5">
                         <div className="flex items-start gap-2">
                           <FactionReferenceLink
                             to="/factions/$catalogueId/datasheets/$entryId"

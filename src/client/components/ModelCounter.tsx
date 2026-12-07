@@ -12,6 +12,7 @@ export function ModelCounter({
   compact = false,
   caption,
   maxAction = false,
+  row = false,
   blocked,
   onChange,
 }: {
@@ -24,6 +25,11 @@ export function ModelCounter({
   compact?: boolean
   caption?: string
   maxAction?: boolean
+  /**
+   * One row of a parent grid with three columns (caption, counter, Max), so stacked counters line up. The cap's reason is
+   * left to screen readers, as it would show on every finished pile and push the row out of line.
+   */
+  row?: boolean
   /** Why More is disabled at `max`, shown while it is: the cap and what sets it. */
   blocked: string
   onChange: (count: number) => void | Promise<unknown>
@@ -105,26 +111,40 @@ export function ModelCounter({
         onClick={!unavailable && current !== null && current < max ? () => void save(current + 1) : undefined}
         describedBy={atMax ? reasonId : undefined}
       />
-      {atMax && caption ? <BlockedReason id={reasonId}>{blocked}</BlockedReason> : null}
+      {atMax && caption && !row ? <BlockedReason id={reasonId}>{blocked}</BlockedReason> : null}
     </span>
   )
+  const maxButton = maxAction ? (
+    <Button
+      variant="ghost"
+      size="xs"
+      className="h-4 px-1 text-[0.625rem] text-primary"
+      aria-label={`Max ${label} models`}
+      disabled={unavailable || current === max}
+      onClick={() => void save(max)}
+    >
+      Max
+    </Button>
+  ) : null
+  if (row)
+    return (
+      <span className="col-span-3 grid grid-cols-subgrid items-center">
+        <span className="text-xs text-dim">{caption}</span>
+        {counter}
+        <span>{maxButton}</span>
+        {atMax ? (
+          <span id={reasonId} className="sr-only">
+            {blocked}
+          </span>
+        ) : null}
+      </span>
+    )
   return caption ? (
     // The bottom padding is the room the reason hangs into at the cap.
     <span className="flex min-w-0 flex-wrap items-center justify-between gap-2 pb-3.5 @[15rem]:flex-col @[15rem]:items-center @[15rem]:gap-1">
       <span className="inline-flex h-4 items-center gap-1 text-xs text-dim">
         <span>{caption}</span>
-        {maxAction ? (
-          <Button
-            variant="ghost"
-            size="xs"
-            className="h-4 px-1 text-[0.625rem] text-primary"
-            aria-label={`Max ${label} models`}
-            disabled={unavailable || current === max}
-            onClick={() => void save(max)}
-          >
-            Max
-          </Button>
-        ) : null}
+        {maxButton}
       </span>
       {counter}
     </span>
