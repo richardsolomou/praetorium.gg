@@ -46,6 +46,9 @@ const migrationDatasheets = migrations.map((migration) => new Map(Object.entries
 const migrationCatalogues = migrations.map((migration) => new Map(Object.entries(migration.catalogues)))
 const migrationDetachments = migrations.map((migration) => new Map(Object.entries(migration.detachments)))
 
+/** Every saved datasheet ID a roster migration reads as another datasheet. */
+export const migratedDatasheetIds: ReadonlySet<string> = new Set(migrations.flatMap((migration) => Object.keys(migration.datasheets)))
+
 /**
  * Every saved ID one of the maps reads as something else: a book, detachment or datasheet, a saved option, or
  * a segment of a saved choice or toggle key. A snapshot that drops one of these has already been handled.

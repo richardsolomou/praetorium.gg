@@ -602,13 +602,26 @@ export const saveRosterSchema = rosterContentSchema
 
 const attachSavedRosterSchema = z.object({ kind: z.literal('attach-saved-roster'), rosterId: id, playerId: id.optional() }).strict()
 /**
+ * An army for a place the battle's creator plays, from its faction and Detachments alone: the server builds it with no
+ * units and saves it nowhere (`factionOnlyArmy`). The battle sets its size, and the Mission step its Force Disposition.
+ */
+const attachArmyOnlySchema = z
+  .object({
+    kind: z.literal('attach-army-only'),
+    playerId: id,
+    catalogueId: id,
+    detachmentIds: z.array(detachmentIdSchema).max(DETACHMENTS_MAX),
+  })
+  .strict()
+  .overwrite(sentRosterIds)
+/**
  * `expectedSeq` is the client's claim about the history it has already seen.
  * Sending it is what makes a command conditional on nothing having happened since.
  */
 export const submitSchema = z.object({
   token,
   expectedSeq: z.number().int().min(0),
-  command: z.union([commandSchema, attachSavedRosterSchema]),
+  command: z.union([commandSchema, attachSavedRosterSchema, attachArmyOnlySchema]),
 })
 
 /** A Praetorium, BattleBase or New Recruit text export, which no roster comes close to filling. */

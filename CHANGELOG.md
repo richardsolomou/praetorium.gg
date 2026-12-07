@@ -1,5 +1,127 @@
 # praetorium
 
+## 0.303.0 (2026-12-07)
+
+### Minor Changes
+
+- 43687bc: [reference] The Legends Assault Squad with Jump Packs and Land Speeder Tornado now show Hammer of Wrath and Strafing Enfilade, and the simulator calculates them.
+- 43687bc: [simulator] The simulator now calculates Doom Inescapable, Fields of Fire, Desperate Pledge, Autoreactive Camouflage, Flare Shields and Leader-beasts.
+
+### Patch Changes
+
+- 43687bc: [rosters] Crucible characters can no longer take Enhancements.
+- 43687bc: [rosters] Furies, Giant Chaos Spawn and Spined Chaos Beast now ask you to choose a Daemonic Allegiance.
+- 43687bc: [simulator] The simulator now calculates the Outrider Squad's Full-throttle Assault, giving the Thunder Hammer its own bonus.
+- 43687bc: [rosters] Some Legends and Forge World vehicles and fortifications, such as the Kannonwagon and Barracuda, can now take their full number of extra weapons.
+- 43687bc: [simulator] The simulator no longer applies Mobile Sensor Relays in the Brandfast Oathband, since it can't yet check which units it reaches.
+- 43687bc: [simulator] The simulator no longer lists rules that don't change attacks, such as Reanimation Protocols and Battle Focus, as not calculated.
+- 43687bc: [assistant] Your assistant can again say where to place each objective for your mission layout.
+
+## 0.302.0 (2026-12-07)
+
+### Minor Changes
+
+- 6e7a94c: [battles] When you play both sides, field your opponent's army from just its faction and detachment, without building them a list.
+- 4273a98: [rosters] Tag your lists, several each, and filter the library by tag; your folders become tags.
+
+## 0.301.9 (2026-12-07)
+
+### Patch Changes
+
+- d6e644a: [rosters] A Chaos Titan in another Chaos army's list is checked with the carapace weapon you picked, and a Ministorum Priest in an Astra Militarum or Adepta Sororitas list and a Corvus Blackstar in a Deathwatch list with the wargear you picked, as long as the app can match each choice.
+
+## 0.301.8 (2026-12-07)
+
+### Patch Changes
+
+- 596056e: [simulator] The simulator takes army rules, Detachment rules and Detachment Stratagems from VS Data, calculates several more of them, and lists the ones it can't calculate yet instead of leaving them out.
+
+## 0.301.7 (2026-12-07)
+
+### Patch Changes
+
+- 4c8f558: [rosters] The Legends Captain on Bike's datasheet shows its own Rites of Battle and Relic Shield instead of the current Captain on Bike's Strategic Acumen.
+- 3e9635d: [rosters] A Legends Captain on Bike added to a list in the last day stays in the list as the same unit.
+- 5329d9f: [rosters] A unit whose wargear choice can't be matched yet no longer shows the weapon that choice replaces on its datasheet.
+
+## 0.301.6 (2026-12-07)
+
+### Patch Changes
+
+- 9541a28: [simulator] Rules that the combat simulator applied from their card text are applied again, after a rules data update had marked them as not calculated.
+
+## 0.301.5 (2026-12-07)
+
+### Patch Changes
+
+- 48bf297: [app] Achievement messages now have a close button, so you can dismiss one without opening your achievements.
+- 5681b3f: [app] Collection cards are much shorter: your photo sits beside each datasheet, and its owned, built and painted counters stack in lined-up rows.
+- 48bf297: [app] Collection photos now show your whole model instead of cutting off its top or bottom.
+
+## 0.301.4 (2026-12-07)
+
+### Patch Changes
+
+- bffbb58: [assistant] Ask your assistant where to place each home, expansion and central objective for your mission layout.
+
+## 0.301.3 (2026-12-06)
+
+### Patch Changes
+
+- 121069e: [app] Shared links to lists, datasheets, detachments and faction pages now show the faction's icon and colour in their preview picture, and battle previews show each army's faction icon beside its name and large behind its side.
+- c485136: [reference] T'au Empire marks and page headers now show their blue instead of grey.
+
+## 0.301.2 (2026-12-06)
+
+### Patch Changes
+
+- 416f426: [rosters] Choose an Overlord's weapon and Resurrection Orb separately.
+
+## 0.301.1 (2026-12-06)
+
+### Patch Changes
+
+- b4393c2: [app] Lone Operative shows the granting ability's conditions in the reference and roster builder when that summary is available.
+
+## 0.301.0 (2026-12-06)
+
+### Minor Changes
+
+- b913ece: [rosters] A roster's menu and the selection bar now list your folders under Move to folder, so you can file lists in one click.
+
+## 0.300.7 (2026-12-06)
+
+### Patch Changes
+
+- 77f27f2: [rosters] Saved lists' stored points and Discover's points range now update when a release changes the names a datasheet or Enhancement is priced by.
+- 227e6c7: [rosters] The roster grades window no longer says your connection dropped once your grades have loaded, and no longer offers to try again on a roster too large to assess.
+- d9d57b9: [battles] Read the full names of selected guards in Burden of Trust, with player names shown in team games.
+
+## 0.300.6 (2026-12-06)
+
+### Patch Changes
+
+- f4efe74: [battles] Choosing a roster during setup no longer asks you to choose it again when your opponent ticks their own setup at the same moment.
+
+## 0.300.5 (2026-12-06)
+
+### Patch Changes
+
+- 236d9da: [simulator] The "Praetorium has been updated" notice now waits until you close the combat simulator, so its Refresh button can't wipe a simulation you're setting up.
+
+## 0.300.4 (2026-12-06)
+
+### Patch Changes
+
+- dcee8ba: [app] Search now closes when you move to another page without picking a result, such as through a guide step's link or the back button.
+
+## 0.300.3 (2026-12-06)
+
+### Patch Changes
+
+- 5887284: [reference] On a faction's Datasheets page, a filter or heart pressed right after the page opens now sticks instead of being undone as the page finishes loading.
+- 3df87e8: [app] Opening your collection, a league's or sealed event's results, or its revealed rosters in the iOS app no longer triggers a page error from the export button, and a tap right after the page loads copies instead of doing nothing.
+
 ## 0.300.2 (2026-12-06)
 
 ### Patch Changes
@@ -1989,9 +2111,3 @@
 
 - e7e431b: [battles] Players appear on the leaderboard with a place from their first battle, instead of after five.
 - 9fe0e79: [rosters] The unit picker's top-four trophy is bronze, silver or gold by how many of the faction's top-four lists take the unit.
-
-## 0.274.14 (2026-11-23)
-
-### Patch Changes
-
-- a972d48: [reference] The four Pantheon of Woe stratagems no longer show a community summary.

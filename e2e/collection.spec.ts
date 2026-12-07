@@ -577,11 +577,25 @@ test('faction collection rows keep every counter reachable across screen and tex
   await setOwned(page, 'Necron Warriors', '20')
   await setBuilt(page, 'Necron Warriors', '12')
   await setCount(progress(page, 'Necron Warriors', 'painted'), '8')
+  // A card with a photo lays out apart from one without, so one card of each goes through every width.
+  const dialog = page.getByRole('dialog', { name: 'Your Technomancer', exact: true })
+  await retryUntilVisible(dialog, () => page.getByRole('button', { name: 'Add photos of your Technomancer', exact: true }).click())
+  await dialog.getByLabel('Choose photos of your Technomancer').setInputFiles(png('technomancer.png'))
+  await loaded(dialog.getByRole('button', { name: 'Your photo 1 of Technomancer', exact: true }).locator('img'))
+  await page.keyboard.press('Escape')
+  await expect(dialog).toHaveCount(0)
   const necrons = page.getByRole('region', { name: 'Necrons', exact: true })
-  for (const width of [1440, 768, 390, 320]) {
+  await loaded(necrons.locator('[data-unit="Technomancer"] img').last())
+  for (const width of [1440, 768, 390, 356, 320]) {
     await page.setViewportSize({ width, height: 900 })
     await expectNoHorizontalOverflow(page.locator('main'))
     for (const row of await necrons.locator('[data-unit]').all()) await expectNoHorizontalOverflow(row)
+    if (width === 356) {
+      // Before the app font loads, or where it is missing, the wider system font must still leave every counter in its card.
+      const fallbackFont = await page.addStyleTag({ content: '* { font-family: system-ui, sans-serif !important }' })
+      for (const row of await necrons.locator('[data-unit]').all()) await expectNoHorizontalOverflow(row)
+      await fallbackFont.evaluate((style) => style.remove())
+    }
     await necrons.scrollIntoViewIfNeeded()
     await screenshot(page, `faction-collection-${width}.png`, { fullPage: true })
   }

@@ -39,6 +39,7 @@ const materializeFiles = [
   'scripts/lib/catalogueComposition.ts',
   'src/server/catalogueComposition.ts',
   'src/server/vsDataRelease.ts',
+  'src/shared/frozenNames.ts',
   'src/shared/vsData.ts',
 ]
 

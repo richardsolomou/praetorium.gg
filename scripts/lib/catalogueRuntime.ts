@@ -9,6 +9,7 @@ import {
   catalogueRuntimeFingerprint,
   runtimeManifestSchema,
   MAX_RUNTIME_FILE_BYTES,
+  type RuntimeCanonical,
   type RuntimeConstruction,
 } from '../../src/server/catalogueRuntime'
 import { loadSnapshot } from './catalogueSnapshotLoad'
@@ -25,7 +26,7 @@ export function writeCatalogueRuntime(directory: string, output: string) {
     null,
     EVERY_VERSION,
   )
-  const canonical = versions.canonicalCatalogue(
+  const canonical = versions.servingCatalogue(
     referenceCatalogue(
       directory,
       () => catalogue,
@@ -34,10 +35,10 @@ export function writeCatalogueRuntime(directory: string, output: string) {
   )
   if (!canonical) throw new Error('Runtime reference is unavailable')
   const positions = <T>(records: T[]) => new Map(records.map((record, index) => [record, index]))
-  const datasheets = positions(canonical.datasheets)
-  const detachments = positions(canonical.detachments)
-  const issues = positions(canonical.issues)
-  const indexes = <T>(records: T[], offsets: Map<T, number>) =>
+  const datasheets = positions<object>(canonical.datasheets)
+  const detachments = positions<object>(canonical.detachments)
+  const issues = positions<object>(canonical.issues)
+  const indexes = (records: object[], offsets: Map<object, number>) =>
     records.map((record) => {
       const index = offsets.get(record)
       if (index === undefined) throw new Error('Runtime reference is missing an edition record')
@@ -64,12 +65,19 @@ export function writeCatalogueRuntime(directory: string, output: string) {
     for (const { edition } of readCatalogueComposition(directory)?.editions ?? []) {
       const id = editionCatalogueId(edition.id, edition.catalogueIds[0]!)
       const selected = versions.canonicalFor(id)!
-      write(`${edition.id}.canonical`, {
-        ...selected,
-        datasheets: indexes(selected.datasheets, datasheets),
-        detachments: indexes(selected.detachments, detachments),
-        issues: indexes(selected.issues, issues),
-      })
+      // The startup reference holds a default version's records in full and only lookups of any other's.
+      write(
+        `${edition.id}.canonical`,
+        edition.default
+          ? ({
+              ...selected,
+              indexed: true,
+              datasheets: indexes(selected.datasheets, datasheets),
+              detachments: indexes(selected.detachments, detachments),
+              issues: indexes(selected.issues, issues),
+            } satisfies RuntimeCanonical)
+          : (selected satisfies RuntimeCanonical),
+      )
     }
     fs.writeFileSync(
       path.join(staging, 'manifest.json'),

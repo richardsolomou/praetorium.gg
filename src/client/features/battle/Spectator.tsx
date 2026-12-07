@@ -76,6 +76,7 @@ export function Spectator({
   lead,
 }: Props) {
   const [selectedSeq, setSelectedSeq] = useState<number | null>(null)
+  const replayUsed = useRef(false)
   const seq = selectedSeq ?? timeline.at(-1)?.seq ?? currentView.seq
   const selectedIndex = Math.max(
     0,
@@ -212,7 +213,14 @@ export function Spectator({
       <ReplayTimeline
         points={timeline}
         index={selectedIndex}
-        onSelect={(next) => setSelectedSeq(next === timeline.at(-1)?.seq ? null : next)}
+        onSelect={(next) => {
+          const historical = next !== timeline.at(-1)?.seq
+          if (historical && !replayUsed.current) {
+            replayUsed.current = true
+            posthog.capture('battle_replay_used', { status: currentView.status })
+          }
+          setSelectedSeq(historical ? next : null)
+        }}
         loading={replay.isFetching}
         error={replay.isError || replay.data?.kind === 'unavailable'}
       />

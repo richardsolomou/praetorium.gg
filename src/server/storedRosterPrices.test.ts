@@ -1,5 +1,4 @@
 import { beforeEach, expect, it, vi } from 'vitest'
-import { pricingCatalogueId } from '../core/armySummaries'
 import { ASSESSMENT_VERSION, pricingFingerprint } from './pricingFingerprint'
 import { refillRosterPrices, rosterPricesFor } from './storedRosterPrices'
 
@@ -36,7 +35,7 @@ const row = {
   rosterId: 'list',
   userId: 'owner',
   updatedAt: 2,
-  catalogueId: pricingCatalogueId(BOOK),
+  catalogueId: BOOK,
   input: pricingFingerprint(roster, null),
   revision: `${ASSESSMENT_VERSION}:prices:every`,
   points: 1_990,

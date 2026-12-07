@@ -146,9 +146,17 @@ export const battleChoices = pgTable(
   (table) => [index('battle_choices_user_id_idx').on(table.userId)],
 )
 
+/** Folders saved before tags. A player's first tag read takes their tags from it; nothing writes it any more. */
 export const rosterFolders = pgTable('roster_folders', {
   userId: text('user_id').primaryKey(),
   folders: text('folders').notNull(),
+  at: bigint('at', { mode: 'bigint' }).notNull(),
+})
+
+/** A player's roster tags: `{ tagged }`, the names each variant group carries (`src/core/rosterTags.ts`). */
+export const rosterTags = pgTable('roster_tags', {
+  userId: text('user_id').primaryKey(),
+  tags: text('tags').notNull(),
   at: bigint('at', { mode: 'bigint' }).notNull(),
 })
 

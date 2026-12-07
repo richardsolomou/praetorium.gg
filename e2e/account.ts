@@ -198,6 +198,21 @@ export async function chooseLibraryAction(page: Page, roster: string, item: stri
   await choice.click()
 }
 
+/** Adds `names` to a library row's tags through Tags…, each typed and entered, then closes the picker. */
+export async function tagLibraryRoster(page: Page, roster: string, names: readonly string[]) {
+  await chooseLibraryAction(page, roster, 'Tags…')
+  const search = page.getByLabel('Find or add a tag')
+  // The picker opens on its search, so typing needs no click.
+  await expect(search).toBeFocused()
+  for (const name of names) {
+    await page.keyboard.type(name)
+    await page.keyboard.press('Enter')
+    await expect(page.getByRole('list', { name: 'Tags', exact: true }).getByText(name, { exact: false })).toBeVisible()
+  }
+  await page.keyboard.press('Escape')
+  await expect(search).toBeHidden()
+}
+
 /** Opens a library row's share dialog, which holds its visibility, link, export, exchange code and print. */
 export async function openLibraryShare(page: Page, roster: string) {
   await chooseLibraryAction(page, roster, /^Share…/)
@@ -1108,8 +1123,12 @@ export async function chooseOption(page: Page, control: string, name: string | R
   await retryUntilVisible(option, async () => {
     if ((await combobox.getAttribute('aria-expanded')) !== 'true') await combobox.click()
   })
-  await option.click()
-  await expect(option).toBeHidden()
+  // On a busy runner a press can reach a list the browser has not drawn yet and leave it open with the option only
+  // highlighted, so press it again until the list closes; a press that took closes it, and the option is not pressed twice.
+  await expect(async () => {
+    if (await option.isVisible()) await option.click()
+    await expect(option).toBeHidden({ timeout: 5_000 })
+  }).toPass({ timeout: 30_000 })
 }
 
 export async function openRosterSetup(page: Page) {

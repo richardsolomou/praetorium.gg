@@ -30,10 +30,12 @@ import {
   type BattleEndReason,
   type Command,
   commandArmy,
+  factionOnlyFormat,
   fieldedPicks,
+  mayRebase,
   reduceBattle,
+  rebasesOver,
   type Roster,
-  sameRandomDraw,
   type SubmitResult,
   openPlaces,
   pointsBudgetOf,
@@ -42,6 +44,7 @@ import {
 import { type BattleView, battleView } from '../core/battleView'
 import { battleReport, type ReportEntry } from '../core/battleReport'
 import { battleClock, type BattleClock } from '../core/battleClock'
+import { ROSTER_NOT_USABLE } from '../core/rosterUse'
 import { battleLogThroughSeq, battleTimeline, type ReplayPoint } from '../core/battleReplay'
 import { compactReplayFrames } from '../core/replayFrames'
 import type { WebPushSubscription } from '../core/notifications'
@@ -125,6 +128,8 @@ type SubmitArgs = [
   command: Command,
   rules?: LoadedRules | null,
   sync?: { operationId: string; fingerprint: string; recordedAt: number },
+  /** False for a command checked against the history at `expectedSeq` alone, which must land there or answer stale. */
+  rebase?: boolean,
 ]
 
 export class PraetoriumService {
@@ -335,6 +340,31 @@ export class PraetoriumService {
     const actor = await this.actingSeat(history, userId)
     const player = playerId ?? actor
     return actor && player && isSeated(history, player) ? player : null
+  }
+
+  /**
+   * The size of the army the battle's creator fields for `playerId` from its faction and Detachments alone
+   * (`factionOnlyFormat`). Only the creator sends one, while they set up a duel whose every other place they play, and
+   * only for one of those places: a seat a player or guest holds fields that player's own list, and a referee fields
+   * the players' lists. It checks the history at `expectedSeq`, the one the sender saw, and the append, which never
+   * rebases it, lands there or answers stale with the current battle, so an army fielded meanwhile is never replaced.
+   */
+  async factionOnlyArmyFormat(token: string, userId: string, playerId: string, expectedSeq: number) {
+    const history = await mustFindBattle(this.repository, token)
+    const [creator, ...others] = history.players
+    const target = others.find((player) => player.id === playerId)
+    if (creator?.id !== userId || !others.every(isPracticeSeat) || !target)
+      throw new Response('only a place you play takes an army from its faction and detachment', { status: 403 })
+    // A sequence past the log was never seen, so nothing was checked there: the log could reach it before the append.
+    if (expectedSeq > (history.log.at(-1)?.seq ?? 0)) throw new Response('that battle sequence has not happened yet', { status: 409 })
+    const state = foldHistory({ ...history, log: battleLogThroughSeq(history.log, expectedSeq) })
+    if (state.status !== 'setup') throw new Response('the battle has started', { status: 409 })
+    if (state.settings.teamBattle) throw new Response('every army in a team battle needs a list', { status: 409 })
+    if (state.players.find((player) => player.id === playerId)?.roster)
+      throw new Response(`${ROSTER_NOT_USABLE}: that place already has an army; remove it first`, { status: 409 })
+    const format = factionOnlyFormat(state, userId)
+    if (!format) throw new Response('choose your own army first, which sets the battle size', { status: 409 })
+    return format
   }
 
   /**
@@ -779,7 +809,7 @@ export class PraetoriumService {
   }
 
   /** Appends as the sender's seat, which for the battle's referee is its opener's, so the fold and its rules need no other actor. */
-  private async append(...[token, userId, expectedSeq, command, rules, sync]: SubmitArgs) {
+  private async append(...[token, userId, expectedSeq, command, rules, sync, rebase = true]: SubmitArgs) {
     const { history, actor } = await this.mustAct(token, userId)
     if (command.kind === 'lock-sealed-event-rosters') throw new Response('sealed roster locks are created by the server', { status: 403 })
     if (command.kind === 'appoint-referee') throw new Response('a referee is appointed as the battle is created', { status: 403 })
@@ -789,13 +819,15 @@ export class PraetoriumService {
       groupId && !(await this.repository.battleGroups(history.battle.id)).options.some((group) => group.id === groupId)
         ? refuse('group-members-only', 'every player must be a member of the group')
         : null
-    // Both sides act in the Command Phase, so an opponent's command would otherwise make
-    // the automatic draw stale although it never touched this side's hand.
-    if (!sync && command.kind === 'draw-secondaries' && !command.selected) {
+    // The other seat acts alongside this one (both sides in the Command Phase, both
+    // checklists in setup), so its writes would otherwise make an automatic draw or a
+    // roster choice stale although they never touched what that command reads.
+    // `rebasesOver` says which commands may; only a stale one of those pays for the two folds.
+    // A queued offline command keeps its sequence, so it never rebases.
+    if (!sync && rebase && mayRebase(command) && (history.log.at(-1)?.seq ?? 0) > expectedSeq) {
       const fold = (log: typeof history.log) => reduceBattle(...battleFoldArgs(history.players, log))
       const current = fold(history.log)
-      if (current.seq > expectedSeq && sameRandomDraw(fold(battleLogThroughSeq(history.log, expectedSeq)), current, actor, command))
-        expectedSeq = current.seq
+      if (rebasesOver(fold(battleLogThroughSeq(history.log, expectedSeq)), current, actor, command)) expectedSeq = current.seq
     }
     // The log comes back with the answer, so a refusal and a lost race both report
     // the state that refused them rather than the one the caller was holding —

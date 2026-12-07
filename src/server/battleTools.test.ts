@@ -138,13 +138,15 @@ it('submits New Orders against the player’s real deck at the requested sequenc
     4,
     { kind: 'use-new-orders', stratagemKey: 'new-orders', secondaryKey: held.key, secondary: available },
     null,
+    undefined,
+    true,
   )
 })
 
 it('submits a battle command with the current sequence and account identity', async () => {
   submit.mockResolvedValueOnce({ result: { outcome: 'appended' } })
   await battleAction({ kind: 'set-painted', painted: true })
-  expect(submit).toHaveBeenLastCalledWith('battle-1', 'player-1', 4, { kind: 'set-painted', painted: true }, null)
+  expect(submit).toHaveBeenLastCalledWith('battle-1', 'player-1', 4, { kind: 'set-painted', painted: true }, null, undefined, true)
 })
 
 it('counts a battle an agent creates as a direct creation of that battle', async () => {

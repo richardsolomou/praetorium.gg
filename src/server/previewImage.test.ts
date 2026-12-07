@@ -2,14 +2,16 @@ import { describe, expect, it } from 'vitest'
 import type { PreviewCard } from '../contracts/linkPreview'
 import { previewResponse, previewSvg, renderPreview } from './previewImage'
 
-const battle = (player: string): PreviewCard => ({
+const icon = `data:image/svg+xml;base64,${btoa('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M0 0h24v24H0z"/></svg>')}`
+
+const battle = (player: string): Extract<PreviewCard, { kind: 'battle' }> => ({
   kind: 'battle',
   stage: 'Live',
   status: 'Round 2 · Shooting phase',
   footer: '2000 points',
   sides: [
-    { score: 34, armies: [{ player, faction: 'Necrons', colour: null }] },
-    { score: 21, armies: [{ player: 'Bob', faction: 'Orks', colour: null }] },
+    { score: 34, armies: [{ player, faction: 'Necrons', colour: null, mark: null }] },
+    { score: 21, armies: [{ player: 'Bob', faction: 'Orks', colour: null, mark: null }] },
   ],
 })
 
@@ -32,6 +34,42 @@ describe('preview images', () => {
 
   it('draw a typed name as outlines rather than markup', async () => {
     expect(await previewSvg(battle('<script>alert("owned")</script>'))).not.toMatch(/script|alert|owned/)
+  })
+
+  it('draw a faction icon held only as an address as if it had none, so the renderer never reaches for it', async () => {
+    const list = (address: string | null): PreviewCard => ({
+      kind: 'roster',
+      name: 'Awakened Dynasty',
+      faction: 'Necrons',
+      detachments: null,
+      points: '2000 points',
+      spent: null,
+      mark: { colour: '#3dff7a', icon: address },
+    })
+    expect(await previewSvg(list('https://icons.example/necrons.svg'))).toBe(await previewSvg(list(null)))
+  })
+
+  it("draw a side's background from its first army with an icon it can draw", async () => {
+    const doubles: PreviewCard = {
+      ...battle('Alice'),
+      sides: [
+        {
+          score: 34,
+          armies: [
+            {
+              player: 'Alice',
+              faction: 'Adeptus Titanicus',
+              colour: null,
+              mark: { colour: '#bf7340', icon: 'https://icons.example/titan.svg' },
+            },
+            { player: 'Ann', faction: 'Necrons', colour: null, mark: { colour: '#3dff7a', icon } },
+          ],
+        },
+        { score: 21, armies: [{ player: 'Bob', faction: 'Orks', colour: null, mark: null }] },
+      ],
+    }
+    // Once beside Ann's faction and once behind the side.
+    expect((await previewSvg(doubles)).split(icon)).toHaveLength(3)
   })
 
   it('serve a found card as a cacheable PNG', async () => {

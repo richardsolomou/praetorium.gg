@@ -32,7 +32,8 @@ import { baseFootprints } from './hobbyKitBases'
 import { HobbyKitCard } from '../../../components/HobbyKitCard'
 import { changeDetail } from '../../../catalogueChanges'
 import { useDateFormatting } from '../../../dates'
-import { FactionMark, factionColour } from '../../../components/FactionMark'
+import { FactionMark } from '../../../components/FactionMark'
+import { factionColour } from '../../../../core/factionColours'
 import { DatasheetAddMenu } from './DatasheetAddMenu'
 import { AddToRoster } from '../../rosters/ReferenceRosterActions'
 import { DatasheetPhotos } from './DatasheetPhotos'
@@ -192,6 +193,7 @@ export function Abilities({ abilities, rules }: { abilities: DisplayAbility[]; r
                   }
                   note={ability.source ? `Added by ${ability.source}` : undefined}
                   condition={ability.condition}
+                  grantSource={ability.source}
                   highlightNote={false}
                 />
               </span>

@@ -51,7 +51,7 @@ const queryFamilies = {
     'friend-battles',
     'played-armies',
     'trending-rosters',
-    'roster-folders',
+    'roster-tags',
     'achievement-news',
   ],
   'sealed-events': [
@@ -123,6 +123,7 @@ const operationScopes = {
   saveRoster: ['rosters'],
   deleteRoster: ['rosters'],
   changeRosterFolders: ['settings'],
+  changeRosterTags: ['settings'],
   battleCommand: ['battles'],
   setOwned: ['collection'],
   setCollectionModels: ['collection'],

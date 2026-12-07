@@ -68,6 +68,14 @@ it('loads one faction catalogue for several saved roster totals', async () => {
   })
 })
 
+it('keeps no assessment priced while a live catalogue refresh moved the revision its key names', async () => {
+  // The refresh lands after the key is read and before pricing finishes.
+  reads.factionIndexFor.mockResolvedValueOnce({ revision: 'before-refresh' }).mockResolvedValue({ revision: 'after-refresh' })
+  await cachedRosterAssessmentsFor([priceable('refreshed')])
+  reads.factionIndexFor.mockResolvedValue({ revision: 'before-refresh' })
+  expect(await heldRosterAssessments([priceable('refreshed')])).toEqual([undefined])
+})
+
 it('reuses current totals without loading the faction again', async () => {
   await cachedRosterTotalsFor([roster('batch-repeat')])
   await cachedRosterTotalsFor([roster('batch-repeat')])
