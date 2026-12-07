@@ -1637,7 +1637,11 @@ function calculateRoster(
         }
         if (vs && sheet) {
           // A bearer of the wargear stands on the line the sheet prints for it, not on its model's own.
-          const onLines = vsCarriersOnBearerLines(carriers, sheet.profiles, vsPrintedBearerLines(loaded, unit.entryId, vs.unit))
+          const onLines = vsCarriersOnBearerLines(
+            carriers,
+            sheet.profiles,
+            vsPrintedBearerLines(loaded, catalogueId, unit.entryId, vs.unit),
+          )
           const fielded = fieldedWoundsOf(onLines, sheet)
           const lines = linesOn(sheet, onLines)
           // Wounds that differ between its models are a battle's to track only where every line names its own.

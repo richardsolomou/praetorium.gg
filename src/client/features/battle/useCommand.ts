@@ -1,7 +1,9 @@
 import { type QueryClient, useQueryClient } from '@tanstack/react-query'
 import { posthog } from 'posthog-js'
 import { type RefObject, useCallback, useEffect, useRef, useState } from 'react'
+import type { z } from 'zod'
 import type { Command, SubmitResult } from '../../../core/battle'
+import type { submitSchema } from '../../../contracts/schemas'
 import { isRosterNotUsable } from '../../../core/rosterUse'
 import { OfflineRefusal } from '../../offline/offlineRefusal'
 import { isSignedOut } from '../../../core/session'
@@ -16,10 +18,10 @@ import { battleCommandsPending, sendingBattleCommands } from '../../pendingWrite
 import { predictedBattle, savedBattleAt } from '../../offline/battleFunctions'
 import { asSentence } from '../../text'
 
-/** A saved list the server prices and freezes before it is attached. */
-export type RosterAttachment = { kind: 'attach-saved-roster'; rosterId: string; playerId?: string }
+/** An army the server builds before it is attached: a saved list it prices and freezes, or one from a faction alone. */
+export type RosterAttachment = Extract<z.infer<typeof submitSchema>['command'], { kind: 'attach-saved-roster' | 'attach-army-only' }>
 type SubmittedCommand = Command | RosterAttachment
-const isRosterAttachment = (command: SubmittedCommand) => command.kind === 'attach-saved-roster'
+const isRosterAttachment = (command: SubmittedCommand) => command.kind === 'attach-saved-roster' || command.kind === 'attach-army-only'
 export type SendCommand = (
   command: Command,
   /** `blocking: false` leaves other controls enabled while it is in flight, for presses meant to be repeated. */

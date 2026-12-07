@@ -4,7 +4,7 @@ import type { submitSchema } from '../contracts/schemas'
 import { app } from './app'
 import type { PraetoriumService } from './service'
 import { captureBattleCommand } from './battleTelemetry'
-import { rosterForUse } from './rosterUsage'
+import { factionOnlyArmy, rosterForUse } from './rosterUsage'
 
 /** A battle command from a page or an agent, with the capture both share; durable sync has its own entry point. */
 export async function submitBattleCommand(
@@ -12,7 +12,7 @@ export async function submitBattleCommand(
   data: z.infer<typeof submitSchema> & { workspace?: boolean },
 ): Promise<Omit<Awaited<ReturnType<PraetoriumService['submitWithWorkspace']>>, 'battleId'>> {
   const startedAt = performance.now()
-  const command = await submittedBattleCommand(actorId, data.token, data.command)
+  const command = await submittedBattleCommand(actorId, data.token, data.command, data.expectedSeq)
   const instance = app()
   const { battleId, ...answer } = await instance.service[data.workspace ? 'submitWithWorkspace' : 'submit'](
     data.token,
@@ -20,6 +20,9 @@ export async function submitBattleCommand(
     data.expectedSeq,
     command,
     await instance.rulesFor(),
+    undefined,
+    // A faction-only army was checked at the sender's sequence alone (`factionOnlyArmyFormat`), so it never rebases.
+    data.command.kind !== 'attach-army-only',
   )
   await captureBattleCommand(actorId, battleId, command, answer, performance.now() - startedAt, 'direct')
   return answer
@@ -29,6 +32,7 @@ export async function submittedBattleCommand(
   userId: string,
   token: string,
   submitted: z.infer<typeof submitSchema>['command'],
+  expectedSeq: number,
 ): Promise<Command> {
   if (submitted.kind === 'attach-saved-roster') {
     const { snapshot } = await fieldedRoster(userId, token, submitted.rosterId, submitted.playerId)
@@ -38,6 +42,19 @@ export async function submittedBattleCommand(
       prep: null,
       painted: true,
       ...(submitted.playerId ? { playerId: submitted.playerId } : {}),
+    }
+  }
+  // Fielded as any list is, so the log holds only `attach-roster`; who may send one is checked before it is built, against
+  // the history the sender saw, where the append then lands or answers stale.
+  if (submitted.kind === 'attach-army-only') {
+    const { playerId, catalogueId, detachmentIds } = submitted
+    const format = await app().service.factionOnlyArmyFormat(token, userId, playerId, expectedSeq)
+    return {
+      kind: 'attach-roster',
+      roster: await factionOnlyArmy({ catalogueId, detachmentIds, ...format }),
+      prep: null,
+      painted: true,
+      playerId,
     }
   }
   if (submitted.kind === 'attach-roster' && submitted.roster.built) {

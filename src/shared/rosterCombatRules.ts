@@ -187,7 +187,7 @@ function vsFielding(
 ) {
   if (!sheet || !carriers) return { sheet, carriers }
   const { entryId } = pick
-  const printed = vsPrintedBearerLines(loaded, entryId, pick.vs)
+  const printed = vsPrintedBearerLines(loaded, catalogueId, entryId, pick.vs)
   const weapons = (datasheetIn(loaded, catalogueId, entryId)?.profiles ?? []).filter(isWeaponProfile)
   const catalogueCarriers = catalogue()
   const firing = vsCarriersFiring(carriers, [...sheet.profiles.filter(isWeaponProfile), ...weapons], catalogueCarriers)
@@ -779,9 +779,24 @@ function rosterCombatRules(
     // facts read a combat block VS Data never wrote as `combat: null`, so it reads as one VS Data holds back
     // (`UNREAD_COMBAT`), as does each placement a record's block reads nothing for (`withUnreadPlacements`).
     const factsOf = (id: string): TextFacts | undefined => vsRecordFactsOf(loaded, `ability:${id}`)
+    // A rule VS Data says fights only by what it grants, each of which the unit's sheet already holds, is applied there, as
+    // Heralds of the Throne's Fights First, which the catalogue gives an Emissaries Imperatus list's Custodes units.
+    const same = (a: string, b: string) => a.toLowerCase() === b.toLowerCase()
+    const grantsHeld = (facts: TextFacts) =>
+      facts.noCombat &&
+      facts.fightBlocks?.join() === 'grants' &&
+      !facts.unreadEffects &&
+      !facts.pickedGrants &&
+      Boolean(facts.abilityGrants?.grants.length) &&
+      facts.abilityGrants!.grants.every((grant) => {
+        const given = 'written' in grant ? grant.written : grant.name
+        return 'keyword' in grant && grant.keyword
+          ? sheet.keywords.some((keyword) => same(keyword, given))
+          : sheet.abilities.some((ability) => same(ability.name, given))
+      })
     const recorded = (facts: TextFacts | undefined): (TextFacts & { combat: CombatFacts }) | null => {
       if (!facts) return { combat: UNREAD_COMBAT }
-      if (actsOutsideCombat(facts)) return null
+      if (actsOutsideCombat(facts) || grantsHeld(facts)) return null
       return { ...facts, combat: facts.combat ? withUnreadPlacements(facts.combat) : UNREAD_COMBAT }
     }
     // The unit's own copy of a record, by identity alone: its VS Data id where it has one, else the record VS Data's

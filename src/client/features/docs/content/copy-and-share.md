@@ -38,17 +38,21 @@ In the library, each variant sits under its base on the base's card, in order, n
 
 Locking, **Make its own roster** and changing several lists at once all need a connection.
 
-## Folders
+## Tags
 
-Your folders sit as a row of chips above your rosters. **All** lists every roster, with each one's folder named on its row. A folder's chip lists everything in it, including the folders inside it, and **Not in a folder** lists the rosters you haven't filed. Opening a folder that holds folders of its own adds a row of their chips beneath, up to five deep.
+Tags are labels you put on your lists, such as **Tournament** or **Needs painting**. A list can carry up to 20, and a list's first two show on its row, with a count for the rest that names them when you hover it.
 
-**New folder** at the end of a row makes a folder at that level, and **New folder inside…** in a folder's menu makes one inside it. Open a folder and use the menu beside its name, or right-click its chip, to rename, move or delete it. Drag a roster onto a chip to move it there, or pick a folder under **Move to folder** in its menu; **New folder…** at the bottom makes a folder and moves the roster into it. Choose **Move folder…** in a folder's menu to put it inside another folder or back at the top level. A variant always goes with its base list and stays in its folder when it becomes its own roster, and a duplicate stays in the same folder as the list it came from.
+Choose **Tags…** in a list's menu to add or remove them. Type to find a tag you already use, most-used first, or type a new name and press Enter to make it. A tag exists while a list carries it: take it off every list and it's gone. Names match whatever their case, so typing "casual" when you have "Casual" adds **Casual**. **Untagged** is kept for lists with no tags.
 
-Deleting a folder deletes the folders inside it too, and every roster in them moves up to where the folder was; no roster is deleted. A search or filter narrows whichever folder is open, and each chip counts its matches.
+The **Tags** filter shows lists with any or all of the tags you pick, or the **Untagged** ones. **Manage tags…** at the bottom of the filter lists every tag with how many lists carry it, and renames, merges or deletes one on every list at once. Renaming a tag to another tag's name merges the two, after asking. Deleting a tag removes no list. A tag you rename, merge or delete there leaves the Tags filter, so pick it again by its new name if you want it. Saved views keep your other filters but never your tags, which stay as you chose them when you apply one.
+
+A variant carries its base list's tags and keeps them when it becomes its own roster, and a duplicate carries the tags of the list it came from.
+
+Folders you made before tags are now tags: each list carries its folder's name and the name of every folder above it. An older version of the app can still show your folders but can't change them: a folder change it saved is refused with a note to update, and the list keeps its tags.
 
 ## Change several lists at once
 
-**Select** in the library lets you tick up to 100 lists and **Archive** or **Unarchive**, **Lock** or **Unlock**, move them to a folder under **Move to folder**, change **Visibility**, or **Delete** them. On a phone these are under **Actions**. Open **Archived** to tick archived lists.
+**Select** in the library lets you tick up to 100 lists and **Archive** or **Unarchive**, **Lock** or **Unlock**, add or remove tags under **Tags…**, change **Visibility**, or **Delete** them. On a phone these are under **Actions**. Open **Archived** to tick archived lists.
 
 ## Your collection
 

@@ -1,5 +1,35 @@
 # praetorium
 
+## 0.303.0 (2026-12-07)
+
+### Minor Changes
+
+- 43687bc: [reference] The Legends Assault Squad with Jump Packs and Land Speeder Tornado now show Hammer of Wrath and Strafing Enfilade, and the simulator calculates them.
+- 43687bc: [simulator] The simulator now calculates Doom Inescapable, Fields of Fire, Desperate Pledge, Autoreactive Camouflage, Flare Shields and Leader-beasts.
+
+### Patch Changes
+
+- 43687bc: [rosters] Crucible characters can no longer take Enhancements.
+- 43687bc: [rosters] Furies, Giant Chaos Spawn and Spined Chaos Beast now ask you to choose a Daemonic Allegiance.
+- 43687bc: [simulator] The simulator now calculates the Outrider Squad's Full-throttle Assault, giving the Thunder Hammer its own bonus.
+- 43687bc: [rosters] Some Legends and Forge World vehicles and fortifications, such as the Kannonwagon and Barracuda, can now take their full number of extra weapons.
+- 43687bc: [simulator] The simulator no longer applies Mobile Sensor Relays in the Brandfast Oathband, since it can't yet check which units it reaches.
+- 43687bc: [simulator] The simulator no longer lists rules that don't change attacks, such as Reanimation Protocols and Battle Focus, as not calculated.
+- 43687bc: [assistant] Your assistant can again say where to place each objective for your mission layout.
+
+## 0.302.0 (2026-12-07)
+
+### Minor Changes
+
+- 6e7a94c: [battles] When you play both sides, field your opponent's army from just its faction and detachment, without building them a list.
+- 4273a98: [rosters] Tag your lists, several each, and filter the library by tag; your folders become tags.
+
+## 0.301.9 (2026-12-07)
+
+### Patch Changes
+
+- d6e644a: [rosters] A Chaos Titan in another Chaos army's list is checked with the carapace weapon you picked, and a Ministorum Priest in an Astra Militarum or Adepta Sororitas list and a Corvus Blackstar in a Deathwatch list with the wargear you picked, as long as the app can match each choice.
+
 ## 0.301.8 (2026-12-07)
 
 ### Patch Changes

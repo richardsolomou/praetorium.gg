@@ -127,6 +127,7 @@ export {
   pickedOptionalRules,
   borrowedDispositionError,
   detachmentPointsError,
+  factionOnlyFormat,
   fitsBattleSize,
   evenArmyPoints,
   armyPointsFor,

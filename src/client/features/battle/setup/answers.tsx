@@ -2,7 +2,7 @@ import type { ReactNode } from 'react'
 import { cn } from '@/lib/utils'
 import { FIXED_SECONDARIES } from '../../../../core/battle'
 import { attachedUnitList } from '../../../../core/attachedUnits'
-import { fixedHandShort, missionCardsReady, type Side } from '../../../sides'
+import { fixedHandShort, missionCardsReady, NO_UNITS, type Side, unitless } from '../../../sides'
 import { countLabel } from '../../../text'
 import { prebattleCounts } from './PrebattleUnits'
 
@@ -61,9 +61,12 @@ export function SecondariesAnswer({ side, ready }: { side: Side; ready: boolean 
   return <Answer value="Tactical" detail={missionCardsReady(side) ? 'Drawn as the battle runs' : 'Dealing the deck'} />
 }
 
+/** A side with nothing to place: armies fielded without units never will have any. */
+const noUnits = (side: Side) => (side.armies.length && side.armies.every(unitless) ? NO_UNITS : 'No units yet')
+
 export function ReservesAnswer({ side }: { side: Side }) {
   const units = side.armies.flatMap((army) => attachedUnitList(army.units))
-  if (!units.length) return <Answer value="No units yet" tone="quiet" />
+  if (!units.length) return <Answer value={noUnits(side)} tone="quiet" />
   const held = units.filter((unit) => unit.host.formation !== 'battlefield').length
   return (
     <Answer
@@ -75,7 +78,7 @@ export function ReservesAnswer({ side }: { side: Side }) {
 
 export function PrebattleAnswer({ side, rule }: { side: Side; rule: 'infiltrators' | 'scouts' }) {
   const { onTable, carrying } = prebattleCounts(side, rule)
-  if (!onTable) return <Answer value="No units yet" tone="quiet" />
+  if (!onTable) return <Answer value={noUnits(side)} tone="quiet" />
   return rule === 'infiltrators' ? (
     <Answer value={`${onTable} to deploy`} detail={carrying ? `${carrying} infiltrating` : 'None infiltrating'} />
   ) : (

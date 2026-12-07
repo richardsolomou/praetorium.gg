@@ -35,6 +35,21 @@ it('files a catalogue option under no other VS Data option the shared takers lea
   expect(vsRosterDefinitionsIn(root, () => undefined)?.shell?.['3049-3ebe-9129-ff02']?.[klawSlot]).toBeUndefined()
 })
 
+it("files a Chosen champion's power fist under the troopers' option, which arms the same catalogue pick", () => {
+  // The options map files the power fist under the champion's accursed weapon; a trooper's accursed weapon takes it too.
+  const unit = 'chaos-space-marines.chosen'
+  const fist = 'chaos-space-marines.chosen.power-fist'
+  const champion = 'chaos-space-marines.chosen.chosen-champion-accursed-weapon'
+  const trooper = 'chaos-space-marines.chosen.chosen-accursed-weapon'
+  const root = snapshot({
+    [champion]: { unit, carrier: 'chaos-space-marines.chosen.chosen-champion', choices: [fist] },
+    [trooper]: { unit, carrier: 'chaos-space-marines.chosen.chosen', choices: [fist] },
+  })
+  const shell = vsRosterDefinitionsIn(root, () => undefined)?.shell?.['9204-3e94-d0f2-74d']
+  expect(shell?.[champion]?.[fist]).toBeDefined()
+  expect(shell?.[trooper]?.[fist]).toEqual(shell?.[champion]?.[fist])
+})
+
 it("files each snapshot's shared choices from its own construction file", () => {
   // The options map files the Stormraven's twin lascannon under its turret; its wargear option takes it too.
   const wargear = 'space-marines.stormraven-gunship.stormraven-gunship-wargear'

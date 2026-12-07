@@ -39,7 +39,7 @@ import {
   endLoans,
   friendshipBetween,
   idInput,
-  keepVariantsFiled,
+  keepVariantsTagged,
   moveHeartsToFavourites,
   pageCursorInput,
   playedInPublic,
@@ -589,7 +589,7 @@ export const splitRosterVariant = procedure({ id: t.string(), userId: t.string()
   const moved = roster.baseRosterId ? [] : others.map((row, at) => ({ ...row, baseRosterId: at ? others[0]!.id : undefined }))
   for (const row of [...moved, { ...roster, baseRosterId: undefined }])
     await tx.db.rosters.id.update({ ...row, updatedAt: nextVersion((await tx.db.rosters.id.find(row.id)) ?? null, now) })
-  await keepVariantsFiled(tx, userId, group, roster.baseRosterId ? [id] : [others[0]!.id], now)
+  await keepVariantsTagged(tx, userId, group, roster.baseRosterId ? [id] : [others[0]!.id], now)
   await touchProduct(tx, userId, 'rosters')
   if ([roster, ...others].some((row) => row.visibility !== 'private')) await touchPublic(tx, 'rosters')
   return true

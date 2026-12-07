@@ -1,6 +1,6 @@
 import { z } from 'zod'
 import * as schemas from './schemas'
-import { rosterFolderChangeSchema } from '../core/rosterFolders'
+import { rosterTagChangeSchema } from '../core/rosterTags'
 
 export const offlineActionSchemas = {
   setOwned: schemas.ownedSchema,
@@ -16,7 +16,9 @@ export const offlineActionSchemas = {
   setAbilityReminder: schemas.setAbilityReminderSchema,
   removeAbilityReminder: schemas.removeAbilityReminderSchema,
   setPlayerDefaults: schemas.playerDefaultsSchema,
-  changeRosterFolders: rosterFolderChangeSchema,
+  // A folder change an app from before tags queued, kept only so the server can refuse it with a call to update.
+  changeRosterFolders: z.looseObject({ kind: z.enum(['add', 'rename', 'move', 'remove', 'file']) }),
+  changeRosterTags: rosterTagChangeSchema,
   setPushNotifications: schemas.pushPreferenceSchema,
   updateOnboardingProgress: schemas.onboardingUpdateSchema,
   requestFriend: schemas.friendSchema,
