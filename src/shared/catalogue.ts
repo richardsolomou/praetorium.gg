@@ -1062,7 +1062,7 @@ function walk(loaded: LoadedCatalogue, catalogueId: string, entryId: string, con
       withoutPrintedBearerLines(
         displayProfiles,
         bearersOf,
-        vsPrintedBearerLines(loaded, entryId, context?.vsAtSelection?.[context.unitSelectionIndex ?? -1]),
+        vsPrintedBearerLines(loaded, catalogueId, entryId, context?.vsAtSelection?.[context.unitSelectionIndex ?? -1]),
       ),
     ),
     bearerSaves: bearerSavesOf(grantedInvulnerableSaves, displayProfiles, savedOn),
@@ -1357,7 +1357,7 @@ const boughtOptionIds = (loaded: LoadedCatalogue, catalogueId: string) =>
  * gives none here until VS Data says which.
  */
 function invulnerableSavesWithDetachments(context: DatasheetContext, loaded: LoadedCatalogue, catalogueId: string) {
-  const saves = invulnerableSavesInSelectedUnit(context, loaded)
+  const saves = invulnerableSavesInSelectedUnit(context, loaded, catalogueId)
   const { selections, unitSelectionIndex } = context
   const unit = unitSelectionIndex === undefined ? undefined : selections[unitSelectionIndex]
   if (unitSelectionIndex === undefined || !unit) return saves
@@ -1825,7 +1825,11 @@ function weaponAbilitiesInAttachedUnit(context: DatasheetContext, loaded: Loaded
   return [...found.values()]
 }
 
-function invulnerableSavesInSelectedUnit(context: DatasheetContext, loaded: LoadedCatalogue): GrantedInvulnerableSave[] {
+function invulnerableSavesInSelectedUnit(
+  context: DatasheetContext,
+  loaded: LoadedCatalogue,
+  catalogueId: string,
+): GrantedInvulnerableSave[] {
   const { selections, unitSelectionIndex } = context
   if (unitSelectionIndex === undefined) return []
   const { index } = loaded
@@ -1842,7 +1846,9 @@ function invulnerableSavesInSelectedUnit(context: DatasheetContext, loaded: Load
   // stands for alone, placed by the models' names.
   const vsOnly = vsOnlyAt(context, unitSelectionIndex)
   const printed =
-    holding && vsOnly ? vsPrintedBearerLines(loaded, selections[unitSelectionIndex]!.id, context.vsAtSelection?.[unitSelectionIndex]) : null
+    holding && vsOnly
+      ? vsPrintedBearerLines(loaded, catalogueId, selections[unitSelectionIndex]!.id, context.vsAtSelection?.[unitSelectionIndex])
+      : null
   for (const { ability, name, facts } of (vsOnly ? holding?.held() : holding?.unshown()) ?? []) {
     if (!facts?.invulnerableSave) continue
     const groups = holding!.bearers(ability)
@@ -2313,13 +2319,14 @@ function withoutPrintedBearerLines(
  */
 export function vsPrintedBearerLines(
   loaded: LoadedCatalogue,
+  catalogueId: string,
   entryId: string,
   picked: Pick<VsRosterUnit, 'options'> | undefined,
 ): Map<string, Set<string>> {
   const found = new Map<string, Set<string>>()
   const definitions = picked ? vsDefinitionsOf(loaded) : null
   if (!picked || !definitions) return found
-  const shell = vsShellIn(loaded, entryId)
+  const shell = vsShellIn(loaded, catalogueId, entryId)
   if (!shell) return found
   const rulesOf = (id: string, seen = new Set<string>()): string[] => {
     if (seen.has(id)) return []

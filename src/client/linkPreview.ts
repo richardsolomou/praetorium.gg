@@ -1,5 +1,5 @@
 import type { JSX } from 'react'
-import { PREVIEW_SIZE, type PreviewCard, SITE } from '../contracts/linkPreview'
+import { PREVIEW_SIZE, type PreviewCard, type PreviewFaction, SITE } from '../contracts/linkPreview'
 import type { Datasheet } from '../contracts/catalogue'
 import type { RosterVisibility } from '../core/savedRoster'
 import type { ServiceRecord } from '../core/serviceRecord'
@@ -168,6 +168,7 @@ export function rosterPreview(
   roster: { name: string; limit: number },
   faction: { displayName: string } | null,
   price: { label: string; points: number; detachments: readonly { name: string }[] } | null,
+  mark: PreviewFaction | null = null,
 ): LinkPreview {
   const name = clip(roster.name.trim() || price?.label || 'Army list')
   const points = price ? `${price.points} / ${roster.limit} points` : `${roster.limit} points`
@@ -183,25 +184,30 @@ export function rosterPreview(
       detachments,
       points,
       spent: price ? { points: price.points, limit: roster.limit } : null,
+      mark,
     },
   }
 }
 
 /** A datasheet as its name, faction and unconditional points. */
-export function datasheetPreview(sheet: Pick<Datasheet, 'name' | 'points' | 'costs' | 'baseSize'>, faction: string): LinkPreview {
+export function datasheetPreview(
+  sheet: Pick<Datasheet, 'name' | 'points' | 'costs' | 'baseSize'>,
+  faction: string,
+  mark: PreviewFaction | null = null,
+): LinkPreview {
   const points = datasheetPoints(sheet)
   return {
     title: `${sheet.name} datasheet${points ? ` (${points})` : ''} — ${faction}`,
     description: datasheetDescription(sheet, faction),
-    card: { kind: 'reference', label: 'Datasheet', name: sheet.name, faction, points },
+    card: { kind: 'reference', label: 'Datasheet', name: sheet.name, faction, points, mark },
   }
 }
 
-export function detachmentPreview(name: string, faction: string): LinkPreview {
+export function detachmentPreview(name: string, faction: string, mark: PreviewFaction | null = null): LinkPreview {
   return {
     title: `${name} detachment — ${faction}`,
     description: `${name} rules, enhancements and stratagems for ${faction}.`,
-    card: { kind: 'reference', label: 'Detachment', name, faction, points: null },
+    card: { kind: 'reference', label: 'Detachment', name, faction, points: null, mark },
   }
 }
 
@@ -231,10 +237,16 @@ export function playerPreview(
 }
 
 /** A reference page in the words its own head uses: `name` is what the card shows large, under `section`. */
-const referencePage = (section: string, name: string, title: string, description: string): LinkPreview => ({
+const referencePage = (
+  section: string,
+  name: string,
+  title: string,
+  description: string,
+  mark: PreviewFaction | null = null,
+): LinkPreview => ({
   title,
   description,
-  card: { kind: 'page', section: clip(section), title: clip(name), description },
+  card: { kind: 'page', section: clip(section), title: clip(name), description, mark },
 })
 
 export const ruleDocumentPreview = (document: string) =>
@@ -267,13 +279,14 @@ export const dispositionPreview = (name: string) =>
 
 export const docPreview = (doc: { title: string; description: string }) => referencePage('Docs', doc.title, doc.title, doc.description)
 
-export const factionPreview = (faction: string) =>
-  referencePage('Faction', faction, faction, `${faction} army rules, detachments, datasheets, loadouts and points.`)
+export const factionPreview = (faction: string, mark: PreviewFaction | null = null) =>
+  referencePage('Faction', faction, faction, `${faction} army rules, detachments, datasheets, loadouts and points.`, mark)
 
-export const dataUpdatesPreview = (faction: string) =>
+export const dataUpdatesPreview = (faction: string, mark: PreviewFaction | null = null) =>
   referencePage(
     'Data updates',
     faction,
     `${faction} points and datasheet changes`,
     `Every ${faction} points, datasheet and detachment change in the Warhammer 40,000 army data, newest first.`,
+    mark,
   )

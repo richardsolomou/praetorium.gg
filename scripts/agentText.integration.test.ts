@@ -13,6 +13,7 @@ import { hasTextTokens, type TextPointer } from '../src/core/sourceText'
 import { completeSteps } from '../src/shared/steps'
 import { vsDataSummariesSteps } from '../src/server/vsDataSummaries'
 import { namesIn, normal, sourceProse, stringsIn } from './lib/sourceProse.fixtures'
+import { isFull } from '../src/server/referenceLookups'
 
 const source = process.env.CATALOGUE_DIR ?? 'catalogue-data'
 const exists = fs.existsSync(source)
@@ -99,7 +100,7 @@ describe.skipIf(!exists)('what agents get from Praetorium', () => {
         yourDisposition: dispositions[0]!.title,
         opponentDisposition: dispositions.at(-1)!.title,
       })
-    const [attacker, defender] = corpus.catalogue.datasheets
+    const [attacker, defender] = corpus.catalogue.datasheets.filter(isFull)
     await call('simulate_combat', {
       attacker: { faction: attacker!.catalogueId, unit: attacker!.name },
       defender: { faction: defender!.catalogueId, unit: defender!.name },

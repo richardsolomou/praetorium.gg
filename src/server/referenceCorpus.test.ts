@@ -13,6 +13,8 @@ import { bookOf, card, withCards } from './catalogue.fixtures'
 import { compileCanonicalCatalogue } from './canonicalCatalogue'
 import { VS_DATA_ATTRIBUTION } from '../shared/vsData'
 import { KOTC_MATCHUP_ID } from '../contracts/terrain'
+import { missionMatchup, referenceRecord } from './referenceService'
+import { missionMatchupSchema } from './referenceSchemas'
 
 /** A faction whose detachments offer no force disposition. */
 const noDetachments = { icon: null, referenceDetachmentIds: [], detachments: [] }
@@ -376,6 +378,115 @@ function missionCorpus(rules = missionRules) {
     ],
   })!
 }
+
+function rulesWithObjectiveLayouts() {
+  const [layout] = missionRules.terrainLayouts
+  const mission = missionRules.missions.get('chapter-approved-2026-2027|disruption|take-and-hold')!
+  const marker = { id: 'center-ruin', type: 'central', position: { x: 30, y: 22 } } as const
+  const first = {
+    ...layout!,
+    name: 'Disruption / Take and Hold - Layout A',
+    objectives: [marker],
+    geometry: {
+      board: { width: 60, height: 44 },
+      areas: [
+        {
+          id: 'center-ruin',
+          name: 'Center ruin',
+          points: [
+            { x: 27, y: 19 },
+            { x: 33, y: 19 },
+            { x: 30, y: 25 },
+          ],
+          markers: [],
+          objective: { position: marker.position, group: null, central: true },
+          group: null,
+          measurements: [],
+          parts: [],
+        },
+      ],
+    },
+  }
+  const second = {
+    ...layout!,
+    id: 'layout-b',
+    name: 'Disruption / Disruption - Layout B',
+    matchupId: 'disruption-vs-disruption',
+    variant: 2,
+    geometry: null,
+    objectives: null,
+  }
+  return {
+    marker,
+    first,
+    second,
+    rules: {
+      ...missionRules,
+      missions: new Map([...missionRules.missions, ['chapter-approved-2026-2027|take-and-hold|disruption', mission]]),
+      terrainLayouts: [first, second],
+    },
+  }
+}
+
+it('serves the objective set of the selected layout and lists both sets on the shared deployment', () => {
+  const { marker, first, second, rules } = rulesWithObjectiveLayouts()
+  const corpus = missionCorpus(rules)
+  const result = missionMatchup(corpus, rules, {
+    yourDisposition: 'Disruption',
+    opponentDisposition: 'Take and Hold',
+    includeObjectives: true,
+  })
+  expect(missionMatchupSchema.parse('matchup' in result ? result.matchup : null)).toMatchObject({
+    terrain: [{ id: 'layout-a', deploymentId: 'hammer-and-anvil', objectives: [marker] }],
+    deployments: [{ id: 'hammer-and-anvil' }],
+  })
+  expect(referenceRecord(corpus, rules, 'terrain:layout-a')).toMatchObject({ data: { objectives: [marker] } })
+  expect(referenceRecord(corpus, rules, 'deployment:hammer-and-anvil')).toMatchObject({
+    data: {
+      objectiveSets: [
+        { terrainId: 'layout-a', matchupId: first.matchupId, objectives: [marker] },
+        { terrainId: 'layout-b', matchupId: second.matchupId, objectives: null },
+      ],
+    },
+  })
+  expect(referenceDocumentMarkdown(corpus.byId.get('terrain:layout-a')!)).toContain('Central at (30, 22) inches.')
+  const deploymentText = referenceDocumentMarkdown(corpus.byId.get('deployment:hammer-and-anvil')!)
+  expect(deploymentText).toContain(
+    '### Disruption / Take and Hold - Layout A\nObjective coordinates are measured from the top-left corner of the board.\n- Central at (30, 22) inches.',
+  )
+  expect(deploymentText).toContain('### Disruption / Disruption - Layout B\nLayout objective set unavailable.')
+})
+
+it.each([{}, { includeObjectives: false }])('keeps the default matchup terrain shape (%j)', (options) => {
+  const { rules } = rulesWithObjectiveLayouts()
+  const result = missionMatchup(missionCorpus(rules), rules, {
+    yourDisposition: 'Disruption',
+    opponentDisposition: 'Take and Hold',
+    ...options,
+  })
+  expect(result).toHaveProperty('matchup.terrain.0.id', 'layout-a')
+  expect(result).not.toHaveProperty('matchup.terrain.0.objectives')
+  expect(result).not.toHaveProperty('matchup.terrain.0.objectiveSource')
+})
+
+it.each([null, undefined])('reports an unavailable objective set in an opted-in matchup (%s)', (objectives) => {
+  const { first, rules } = rulesWithObjectiveLayouts()
+  const unavailable = { ...rules, terrainLayouts: [{ ...first, objectives }] }
+  const result = missionMatchup(missionCorpus(unavailable), unavailable, {
+    yourDisposition: 'Disruption',
+    opponentDisposition: 'Take and Hold',
+    includeObjectives: true,
+  })
+  expect(result).toHaveProperty('matchup.terrain.0.objectives', null)
+})
+
+it('credits Battlemaster on a primary mission that includes its objective placements', () => {
+  const { rules } = rulesWithObjectiveLayouts()
+  const corpus = missionCorpus(rules)
+  expect(referenceRecord(corpus, rules, 'mission:chapter-approved-2026-2027:death-trap')).toMatchObject({
+    document: { revisions: { battlemaster: 'one' }, attribution: expect.arrayContaining(['Terrain geometry provided by Battlemaster']) },
+  })
+})
 
 it('includes the force disposition matrix and primary mission scoring', () => {
   const corpus = missionCorpus()

@@ -101,7 +101,7 @@ export const productActions = {
     return null
   }),
   forgetMatchup: action(schemas.forgetMatchup, async (owner, data) => {
-    await app().service.preferencesService.forgetMatchup(owner, data.shared)
+    if (await app().service.preferencesService.forgetMatchup(owner, data.shared)) captureMutation(owner, 'combat_simulator_recent_removed')
     return null
   }),
   setAbilityReminder: action(schemas.setAbilityReminder, async (owner, data) => {
@@ -205,10 +205,12 @@ export const productActions = {
   submitSealedEventRoster: action(submitRosterSchema, submitSealedEventRoster),
   setSealedEventTeamDisposition: action(schemas.setSealedEventTeamDisposition, async (owner, data) => {
     await app().service.sealedEventService.setSealedEventTeamDisposition(data.token, owner, data.disposition, data.eventToken)
+    captureMutation(owner, 'sealed_event_team_disposition_set')
     return null
   }),
   setSealedEventTeamWarlord: action(schemas.setSealedEventTeamWarlord, async (owner, data) => {
     await app().service.sealedEventService.setSealedEventTeamWarlord(data.token, owner, data.userId, data.eventToken)
+    captureMutation(owner, 'sealed_event_team_warlord_set')
     return null
   }),
   revealSealedEvent: action(schemas.revealSealedEvent, async (owner, data) => {
