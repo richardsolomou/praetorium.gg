@@ -187,7 +187,7 @@ function vsFielding(
 ) {
   if (!sheet || !carriers) return { sheet, carriers }
   const { entryId } = pick
-  const printed = vsPrintedBearerLines(loaded, entryId, pick.vs)
+  const printed = vsPrintedBearerLines(loaded, catalogueId, entryId, pick.vs)
   const weapons = (datasheetIn(loaded, catalogueId, entryId)?.profiles ?? []).filter(isWeaponProfile)
   const catalogueCarriers = catalogue()
   const firing = vsCarriersFiring(carriers, [...sheet.profiles.filter(isWeaponProfile), ...weapons], catalogueCarriers)
