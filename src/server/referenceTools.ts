@@ -222,7 +222,10 @@ export function registerReferenceTools(server: AgentTools) {
           .max(REFERENCE_FILTER_MAX_LENGTH)
           .describe('Your force disposition, such as Take and Hold.'),
         opponentDisposition: z.string().trim().min(1).max(REFERENCE_FILTER_MAX_LENGTH).describe('The opponent’s force disposition.'),
-        includeObjectives: z.boolean().optional().describe('Include the objective marker positions and scoring types on each terrain layout.'),
+        includeObjectives: z
+          .boolean()
+          .optional()
+          .describe('Include the objective marker positions and scoring types on each terrain layout.'),
       },
       outputSchema: missionMatchupSchema.shape,
       annotations: READ_ONLY_TOOL,
