@@ -1,5 +1,13 @@
 # praetorium
 
+## 0.301.7 (2026-12-07)
+
+### Patch Changes
+
+- 4c8f558: [rosters] The Legends Captain on Bike's datasheet shows its own Rites of Battle and Relic Shield instead of the current Captain on Bike's Strategic Acumen.
+- 3e9635d: [rosters] A Legends Captain on Bike added to a list in the last day stays in the list as the same unit.
+- 5329d9f: [rosters] A unit whose wargear choice can't be matched yet no longer shows the weapon that choice replaces on its datasheet.
+
 ## 0.301.6 (2026-12-07)
 
 ### Patch Changes
