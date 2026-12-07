@@ -26,8 +26,9 @@ import { type RosterRead, rosterIdCandidateOf, rosterIdRewriteOf } from './lib/r
  * would be asked to replace an unchanged sealed list: the copy's sealed events say which are revealed, and
  * `rewrite_roster_ids` checks the reveal again when sending. `--send` then writes the rewrites to
  * `DATABASE_URL` through `rewrite_roster_ids`, 20 lists a transaction, once every batch is built and the gate passes; a
- * list saved since the copy is skipped and keeps its IDs, and the run exits nonzero so it runs again on a fresh copy. A failed batch stops the run and prints
- * counts and the error's class and code alone, since a database error can carry the rows it bound.
+ * list saved since the copy is skipped and keeps its IDs, and the run exits nonzero so a fresh copy checks for any left.
+ * A failed batch stops the run and prints counts and the error's class and code alone, since a database error can carry
+ * the rows it bound.
  *
  *   pnpm exec tsx scripts/rewriteRosterIds.ts [catalogue directory] --copy data-dev/production-lists.ndjson.gz
  *   DATABASE_URL=… pnpm exec tsx scripts/rewriteRosterIds.ts [catalogue directory] --copy … --send
@@ -165,8 +166,9 @@ if (failures.length) {
     console.log(`send failed: ${failure}`)
     process.exitCode = 1
   } else if (totals.skipped) {
-    // A save that keeps its IDs, such as a visibility change, leaves a list holding them: only a fresh copy reaches it.
-    console.log('lists saved since the copy still hold their IDs: fetch a fresh copy and run again')
+    // A save that keeps its IDs, such as a visibility change, leaves a list holding them, and only a fresh copy reaches
+    // it; a list a run before this one rewrote, or one deleted since, counts as skipped too, and a fresh copy drops it.
+    console.log('skipped lists were saved, rewritten or deleted since the copy: dry-run a fresh copy, and send it if any remain')
     process.exitCode = 1
   }
 }

@@ -108,7 +108,7 @@ it('leaves a list holding an ID a map moves to the rewrite, so it sends no false
     [list('stale', 'marines', [{ entryId: 'profile-unit-4eef-e313-1eea-94a6-d358-df4a-1c2f-4bff' }])],
     [mark('stale', 'r0', 990)],
   )
-  expect([await run(), priced, held.get('stale')?.points]).toEqual([0, [], 990])
+  expect([await run(), held.get('stale')]).toEqual([0, mark('stale', 'r0', 990)])
 })
 
 it('says nothing when a mark from before prices revisions holds the same total', async () => {
