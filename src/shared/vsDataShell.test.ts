@@ -351,7 +351,7 @@ describe('a shell for an entry the options map leaves partly unmatched', () => {
   it("decides a book's shell of an entry on that entry's tree", () => {
     const at = {
       ...loaded,
-      vsRoster: { ...partly('cat/wardens', 'warden/warden-weapons|warden-axe'), units: { 'cat/wardens': 'host.unit' } },
+      vsRoster: { ...partly('cat/wardens', 'warden/warden-weapons|warden-axe'), units: { 'cat/wardens': null } },
     }
     completeSteps(vsShellDecisions(at))
     expect(vsShellIn(at, 'cat', 'wardens')).toBeDefined()

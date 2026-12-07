@@ -148,7 +148,7 @@ const kept = new WeakMap<VsRosterWithShell, Map<string, boolean>>()
  */
 function shellKey(vsRoster: VsRosterWithShell | undefined, catalogueId: string, entryId: string) {
   const scoped = `${catalogueId.slice(catalogueId.indexOf('~') + 1)}/${entryId}`
-  return vsRoster && scoped in vsRoster.units ? scoped : entryId
+  return Object.hasOwn(vsRoster?.units ?? {}, scoped) ? scoped : entryId
 }
 
 /** The shell filed under a key, which a partly unmatched entry's holds only where `vsShellRejection` keeps it. */
