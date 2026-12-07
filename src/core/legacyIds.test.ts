@@ -141,3 +141,40 @@ it('reads keys beneath a composition the pick never saved as saved, where the un
   const built = [{ key: composition, room: 1, chosen: 'pc-e37294357ffee1c00c5eeca0' }]
   expect(legacyOptionSelections(allarus, pick, () => 0, built)?.selections).toEqual({ wargear: { item: 2 } })
 })
+
+// A Warhound Titan's arms: one catalogue group with room for two weapons, first fielded as two vulcan mega-bolters, where
+// VS Data gives each arm its own option, the plasma blastgun's arm first fielded with a vulcan in its place (`base`).
+const plasmaArm = 'warhound.plasma-blastgun-arm'
+const vulcanArm = 'warhound.vulcan-mega-bolter-arm'
+const warhound: LegacyOptions[string] = {
+  unit: 'titan-legions.warhound-titan',
+  base: { options: { [plasmaArm]: { vulcan: 1 } } },
+  choices: {},
+  unmatched: [],
+  slots: {
+    arms: [
+      { option: plasmaArm, own: 'plasma', takes: { vulcan: 'vulcan', inferno: 'inferno', turbo: 'turbo' } },
+      { option: vulcanArm, own: 'vulcan', takes: { plasma: 'plasma', inferno: 'inferno', turbo: 'turbo' } },
+    ],
+  },
+}
+const firstArms = (_key: string, option: string) => (option === 'vulcan' ? 2 : 0)
+
+it('swaps one arm of a slotted group and keeps the other its own weapon', () => {
+  const pick = { spreads: { arms: { vulcan: 1, turbo: 1 } } }
+  expect(legacyOptionSelections(warhound, pick, firstArms, [])?.selections).toEqual({ [plasmaArm]: { turbo: 1 } })
+  expect(legacyOptionSelections(warhound, {}, firstArms, [])?.selections).toEqual({ [plasmaArm]: { vulcan: 1 } })
+})
+
+it('leaves a slotted pick unread when it holds a weapon no arm takes', () => {
+  // Filling the group from the first fielding would read two vulcans and lose the saved weapon.
+  expect(legacyOptionSelections(warhound, { spreads: { arms: { laser: 1 } } }, firstArms, [])).toBeNull()
+})
+
+it('splits two of one weapon in a slotted group across the arms that take it', () => {
+  const pick = { spreads: { arms: { vulcan: 0, turbo: 2 } } }
+  expect(legacyOptionSelections(warhound, pick, firstArms, [])?.selections).toEqual({
+    [plasmaArm]: { turbo: 1 },
+    [vulcanArm]: { turbo: 1 },
+  })
+})

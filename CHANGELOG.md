@@ -1,5 +1,22 @@
 # praetorium
 
+## 0.303.0 (2026-12-07)
+
+### Minor Changes
+
+- 43687bc: [reference] The Legends Assault Squad with Jump Packs and Land Speeder Tornado now show Hammer of Wrath and Strafing Enfilade, and the simulator calculates them.
+- 43687bc: [simulator] The simulator now calculates Doom Inescapable, Fields of Fire, Desperate Pledge, Autoreactive Camouflage, Flare Shields and Leader-beasts.
+
+### Patch Changes
+
+- 43687bc: [rosters] Crucible characters can no longer take Enhancements.
+- 43687bc: [rosters] Furies, Giant Chaos Spawn and Spined Chaos Beast now ask you to choose a Daemonic Allegiance.
+- 43687bc: [simulator] The simulator now calculates the Outrider Squad's Full-throttle Assault, giving the Thunder Hammer its own bonus.
+- 43687bc: [rosters] Some Legends and Forge World vehicles and fortifications, such as the Kannonwagon and Barracuda, can now take their full number of extra weapons.
+- 43687bc: [simulator] The simulator no longer applies Mobile Sensor Relays in the Brandfast Oathband, since it can't yet check which units it reaches.
+- 43687bc: [simulator] The simulator no longer lists rules that don't change attacks, such as Reanimation Protocols and Battle Focus, as not calculated.
+- 43687bc: [assistant] Your assistant can again say where to place each objective for your mission layout.
+
 ## 0.302.0 (2026-12-07)
 
 ### Minor Changes

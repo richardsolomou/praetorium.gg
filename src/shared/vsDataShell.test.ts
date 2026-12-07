@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import rawUnits from '../../catalogue/legacy-ids/units.json' with { type: 'json' }
-import { legacyIdsSchema } from '../core/legacyIds'
+import { type LegacySlot, legacyIdsSchema } from '../core/legacyIds'
 import type { Selection } from '../core/evaluate'
 import { buildUnit } from '../core/roster'
 import { shelfOf } from '../server/catalogue.fixtures'
@@ -115,6 +115,38 @@ describe('vsShellOf for a choice the entry’s base already takes', () => {
 describe('vsShellSpreads', () => {
   it('leaves a pick that takes nothing to its own catalogue choices', () => {
     expect(vsShellSpreads(shell.squad, {})).toBeNull()
+  })
+})
+
+describe('a slotted group', () => {
+  // A Warhound Titan's arms: one catalogue group holding two weapons, where VS Data gives each arm its own option.
+  const plasmaArm = 'warhound.plasma-blastgun-arm'
+  const vulcanArm = 'warhound.vulcan-mega-bolter-arm'
+  const slots: Record<string, LegacySlot[]> = {
+    arms: [
+      { option: plasmaArm, own: 'plasma', takes: { vulcan: 'vulcan', inferno: 'inferno', turbo: 'turbo' } },
+      { option: vulcanArm, own: 'vulcan', takes: { plasma: 'plasma', inferno: 'inferno', turbo: 'turbo' } },
+    ],
+  }
+  const base = { options: { [plasmaArm]: { vulcan: 1 } } }
+  const titan = vsShellOf({ warhound: { unit: 'titan-legions.warhound-titan', base, choices: {}, unmatched: [], slots } })
+  const spreadsOf = (options: Record<string, Record<string, number>>) =>
+    vsShellSpreads(titan.shell.warhound, options, titan.slotted?.warhound)
+
+  it('files each weapon under every arm that takes it', () => {
+    expect(titan.shell.warhound?.[plasmaArm]?.turbo).toEqual([['arms', 'turbo']])
+    expect(titan.shell.warhound?.[vulcanArm]?.turbo).toEqual([['arms', 'turbo']])
+  })
+
+  it('arms each arm a pick leaves alone with its own weapon', () => {
+    expect(spreadsOf({})).toEqual({ arms: { plasma: 1, vulcan: 1, inferno: 0, turbo: 0 } })
+    expect(spreadsOf({ [vulcanArm]: { inferno: 1 } })).toEqual({ arms: { plasma: 1, vulcan: 0, inferno: 1, turbo: 0 } })
+  })
+
+  it('arms two of one weapon where both arms take it', () => {
+    expect(spreadsOf({ [plasmaArm]: { turbo: 1 }, [vulcanArm]: { turbo: 1 } })).toEqual({
+      arms: { plasma: 0, vulcan: 0, inferno: 0, turbo: 2 },
+    })
   })
 })
 

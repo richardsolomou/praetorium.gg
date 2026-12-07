@@ -93,6 +93,19 @@ describe('an allowlisted freeze', () => {
   })
 })
 
+describe('a slotted group', () => {
+  const slots = { arms: [{ option: 'arm', own: 'plasma', takes: { vulcan: 'vulcan' } }] }
+  const armKey = 'arms|vulcan'
+  const armValue = { options: { arm: { vulcan: 1 } } }
+  const slottedFrozen = { [dominion]: { unit, choices: {}, unmatched: [], slots } }
+  const keyed = { [dominion]: { unit, choices: { [armKey]: armValue }, unmatched: [] } }
+
+  it('refuses a listed key of a frozen slotted group, so the group never holds both', () => {
+    const run = allowlisted(slottedFrozen, keyed, [fill(armKey, armValue)])
+    expect([armKey in run.units[dominion]!.choices, run.units[dominion]!.slots, run.errors.length]).toEqual([false, slots, 1])
+  })
+})
+
 describe('a moved entry', () => {
   it('keeps the frozen entry when a held value does not derive on the new unit', () => {
     expect(allowlisted(frozen, moved, [fill('entry', { unit: movedTo })]).units[dominion]).toEqual(frozen[dominion])
