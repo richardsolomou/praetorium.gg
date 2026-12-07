@@ -80,9 +80,7 @@ async function frozenRoster(
   // An army known by its faction alone has no units to answer what asks for them, as a Warlord or two Infantry units do;
   // its faction, Detachments and points still answer theirs: VS Data's Detachment checks, and pricing's own Detachment
   // and points errors.
-  const checked = options.factionOnly
-    ? { ...priced, errors: vsDataDetachmentErrors(catalogue.vsRoster, saved) ?? [] }
-    : priced
+  const checked = options.factionOnly ? { ...priced, errors: vsDataDetachmentErrors(catalogue.vsRoster, saved) ?? [] } : priced
   const problem = rosterProblems(checked, saved).find(({ kind }) => !options.sealing || kind !== 'over-limit')
   if (problem) throw new Response(`${ROSTER_NOT_USABLE}: ${problem.message}`, { status: 409 })
   const details = unitBattleDetailsIn(
