@@ -1,5 +1,18 @@
 # praetorium
 
+## 0.301.3 (2026-12-06)
+
+### Patch Changes
+
+- 121069e: [app] Shared links to lists, datasheets, detachments and faction pages now show the faction's icon and colour in their preview picture, and battle previews show each army's faction icon beside its name and large behind its side.
+- c485136: [reference] T'au Empire marks and page headers now show their blue instead of grey.
+
+## 0.301.2 (2026-12-06)
+
+### Patch Changes
+
+- 416f426: [rosters] Choose an Overlord's weapon and Resurrection Orb separately.
+
 ## 0.301.1 (2026-12-06)
 
 ### Patch Changes
