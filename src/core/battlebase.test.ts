@@ -74,6 +74,26 @@ describe('BattleBase text import', () => {
     it('stays unread for the other layouts that try this reader first', () => {
       expect(fromBattleBaseText(cut)).toBeNull()
     })
+
+    // A list typed by hand under its own section headings is no export, even with its setup optional: read as one, it
+    // has no faction line, and the import fails on an unnamed faction instead of reaching the reader for plain lists.
+    it('leaves a hand-typed list with dashed units to its own reader', () => {
+      const typed = `DÉTACHEMENT
+Pantheon of Woe
+Force de frappe – Take and Hold
+
+PERSONNAGES
+- Lokhust Lord (Seigneur de guerre) – 80 pts
+  - Amélioration : Demanding Leader – 10 pts
+
+BATTLELINE
+- Immortals (10) – 140 pts
+
+AUTRES UNITÉS
+- Tomb Blades (5) – 125 pts
+  - 4 Particle beamers`
+      expect(fromBattleBaseText(typed, { setupOptional: true })).toBeNull()
+    })
   })
 
   it('reads the chapter and disposition after a parent faction in New Recruit text', () => {
