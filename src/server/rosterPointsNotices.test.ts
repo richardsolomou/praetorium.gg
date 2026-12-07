@@ -29,7 +29,14 @@ vi.mock('./rosterPrices', () => ({
   },
 }))
 
-const list = (id: string, catalogueId: string) => ({ id, catalogueId, userId: 'u', name: id })
+const list = (id: string, catalogueId: string, picks: { entryId: string }[] = []) => ({
+  id,
+  catalogueId,
+  detachmentIds: [],
+  picks,
+  userId: 'u',
+  name: id,
+})
 const mark = (rosterId: string, revision: string, points = 1_000, updatedAt = 1): RosterPointsMark => ({
   rosterId,
   userId: 'u',
@@ -93,6 +100,15 @@ it('reprices a list on an earlier rules version saved since its mark', async () 
 it('tells a player once that a correction repriced their list on an earlier rules version', async () => {
   const { run } = store([list('older', 'older~marines')], [mark('older', 'older-before', 990)])
   expect([await run(), await run()]).toEqual([1, 0])
+})
+
+it('leaves a list holding an ID a map moves to the rewrite, so it sends no false notice', async () => {
+  // A Marine codex datasheet ID retired-ids.json replaces.
+  const { held, run } = store(
+    [list('stale', 'marines', [{ entryId: 'profile-unit-4eef-e313-1eea-94a6-d358-df4a-1c2f-4bff' }])],
+    [mark('stale', 'r0', 990)],
+  )
+  expect([await run(), priced, held.get('stale')?.points]).toEqual([0, [], 990])
 })
 
 it('says nothing when a mark from before prices revisions holds the same total', async () => {

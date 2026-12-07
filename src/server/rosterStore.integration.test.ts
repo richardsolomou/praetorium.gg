@@ -720,13 +720,19 @@ describe.skipIf(!process.env.DATABASE_URL)('roster store', () => {
   it('stores a save on a folded rules version with the IDs the maps give, as stored rosters read as stored', async () => {
     // An older device's MFM 1.5 Ultramarines list: its book folds into a retired book ID the retired-ID map moves again.
     const store = new ProductOperator(fresh.database)
+    const model = 'space-marines.captain-on-bike-legends.captain-on-bike'
+    const vs = { models: { [model]: 1 }, options: {}, warlord: model }
     const input = {
       ...lockedInput(randomUUID()),
       catalogueId: 'legacy-profiles~a603-5039-f08d-e841',
       // Blade of Ultramar, and Assault Brethren as the borrowed Detachment.
       detachmentId: '["profile-detachment-option-a603-5039-f08d-e841-4699-0367-67ff-7a60"]',
       borrowedDetachmentId: 'profile-detachment-option-a603-5039-f08d-e841-f261-3980-2765-e3be',
-      picks: '[{"entryId":"profile-unit-4eef-e313-1eea-94a6-d358-df4a-1c2f-4bff","note":"Kept"}]',
+      // A retired datasheet, and Captain on Bike [Legends] by the VS Data ID it was offered under, with its VS loadout.
+      picks: JSON.stringify([
+        { entryId: 'profile-unit-4eef-e313-1eea-94a6-d358-df4a-1c2f-4bff', note: 'Kept' },
+        { entryId: 'vs:space-marines.captain-on-bike-legends', vs },
+      ]),
     }
     await store.saveRoster(input)
     const stored = await store.roster(input.id)
@@ -734,12 +740,15 @@ describe.skipIf(!process.env.DATABASE_URL)('roster store', () => {
       catalogueId: stored?.catalogueId,
       detachmentId: stored?.detachmentId,
       borrowedDetachmentId: stored?.borrowedDetachmentId,
-      picks: stored?.picks,
+      picks: stored && JSON.parse(stored.picks),
     }).toEqual({
       catalogueId: '4029-9237-e8db-af55',
       detachmentId: '["6d9d-6462-1738-6bb3"]',
       borrowedDetachmentId: '549e-86b2-b786-c802',
-      picks: '[{"entryId":"287a-5c60-5a7e-80a8","note":"Kept"}]',
+      picks: [
+        { entryId: '287a-5c60-5a7e-80a8', note: 'Kept' },
+        { entryId: '3497-256c-f286-a424', vs },
+      ],
     })
   })
   /**

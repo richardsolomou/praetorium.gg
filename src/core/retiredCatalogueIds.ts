@@ -182,6 +182,26 @@ function mappedPick(pick: RosterPick, sheets: typeof datasheets): RosterPick {
   }
 }
 
+/**
+ * Whether the maps still move an ID a stored roster holds: one `scripts/rewriteRosterIds.ts` has not reached since a release
+ * changed them. It reads as stored, so its book may no longer name a unit it holds.
+ */
+export function holdsMovedIds(roster: {
+  catalogueId: string
+  detachmentIds: readonly string[]
+  borrowedDetachmentId?: string | null
+  picks: readonly RosterPick[]
+}) {
+  const ids = (read: typeof roster) =>
+    JSON.stringify([
+      read.catalogueId,
+      read.detachmentIds,
+      read.borrowedDetachmentId ?? null,
+      read.picks.map((pick) => [pick.catalogueId ?? null, pick.entryId, pick.choices ?? null, pick.spreads ?? null, pick.toggles ?? null]),
+    ])
+  return ids(currentRosterIds(roster)) !== ids(roster)
+}
+
 /** A saved list read against current IDs: a list on a folded rules version reads on the version it folded into. */
 export function currentRosterIds<
   T extends {
