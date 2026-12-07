@@ -178,7 +178,8 @@ export function CollectionPage() {
               searchPlaceholder="Search datasheets…"
               loading={units.isPending}
               onUnitChange={(_, entryId) => add(entryId)}
-              index={(units.data ?? []).map((book) => ({ ...book, units: book.units.filter((unit) => !owned.has(unit.id)) }))}
+              // A unit only VS Data defines (`vs`) is the simulator's alone; a collection holds datasheets.
+              index={(units.data ?? []).map((book) => ({ ...book, units: book.units.filter((unit) => !unit.vs && !owned.has(unit.id)) }))}
             />
           </div>
         </div>

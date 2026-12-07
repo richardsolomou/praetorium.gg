@@ -42,7 +42,8 @@ function saveRule(sheet: Datasheet, save: VsDataInvulnerableSave): CombatRule {
   }
 }
 
-function withSaves<T extends Member>(member: T, saves: readonly VsDataInvulnerableSave[] | undefined): T {
+/** A member with `saves`, VS Data's typed invulnerable saves for its sheet, read as `withVsDataSaves` reads a served unit's. */
+export function withSaves<T extends Member>(member: T, saves: readonly VsDataInvulnerableSave[] | undefined): T {
   if (!saves?.length || member.rules.some((rule) => rule.id.startsWith(VS_DATA_SAVE))) return member
   const always = saves.filter((save) => !save.against && !save.conditional)
   const unitProfiles = member.selected.profiles.filter((profile) => datasheetProfileKind(profile.type) === 'unit')

@@ -317,9 +317,8 @@ export function vsProfilesIndex(
   // A unit no datasheet stands for is fielded by its own ID (`VS_ONLY_ENTRY`), whose lines `vsUnitOf` reads as VS Data
   // prints them, a Legends unit's too, since no printed datasheet stands for it.
   for (const { id, data } of definitions.all('unit')) {
-    if (definitions.unavailable.has(id) || HELD_UNITS.has(id) || !definitions.modelsOf(id).length) continue
+    if (Object.hasOwn(lines, id) || definitions.unavailable.has(id) || HELD_UNITS.has(id) || !definitions.modelsOf(id).length) continue
     if (!unitCostRows(definitions.points, data.faction, id)?.length) continue
-    if (lines[id]) continue
     const found = linesOf(id)
     if (found.unit.length || found.weapons.length) lines[id] = found
   }
@@ -334,7 +333,7 @@ export function vsProfilesIndex(
 export function vsUnitOf(index: VsProfilesIndex | undefined, catalogueId: string, entryId: string) {
   if (isVsOnlyEntry(entryId)) {
     const unit = entryId.slice(VS_ONLY_ENTRY.length)
-    return index?.lines[unit] ? unit : undefined
+    return index && Object.hasOwn(index.lines, unit) ? unit : undefined
   }
   const throughDatasheet = index?.battleFromDatasheet ?? index?.agreeing
   return inBook(throughDatasheet, catalogueId, entryId) ? undefined : inBook(index?.units, catalogueId, entryId)
