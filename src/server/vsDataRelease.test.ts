@@ -739,6 +739,20 @@ it('holds back an effect block Praetorium cannot read as unresolved', () => {
   })
 })
 
+// A rule may act in a fight through a field Praetorium does not know, so compaction keeps a marker of it beside the
+// blocks it reads, and the simulator never takes such a rule as acting only outside a fight.
+it('keeps a field it cannot read as a marker beside the blocks it reads', () => {
+  fs.rmSync(directory, { recursive: true })
+  const fields = { roster: { movement: ['advance-and-charge'] }, givenWeapon: { name: 'Spectral blade' }, detail: 'Words.' }
+  writeFiles(directory, vsDataReleaseFiles([{ ...record, data: { facts: { format: 'vs-data-facts', version: '1', fields } } }]))
+  const file = `${directory}.json`
+  compactVsDataRelease(directory, file)
+  expect(JSON.parse(fs.readFileSync(vsDataEffectsPath(file), 'utf8')).effects['ability:necrons.test.phase-shift']).toEqual({
+    roster: { movement: ['advance-and-charge'] },
+    unread: ['givenWeapon'],
+  })
+})
+
 describe('an attachment block that gives a role', () => {
   // Attachment legality places a role only on a list of units alone, so any other role must stop the release.
   const compacted = (attachment: Record<string, unknown>) => {
@@ -999,6 +1013,35 @@ it('keeps the actions a mission pack says when each can start, leaving out one i
   const compact = JSON.parse(fs.readFileSync(file, 'utf8'))
   fs.rmSync(file)
   expect(compact.missionPacks[0].actions).toEqual([{ ...action, aliases: [] }])
+})
+
+it('joins the separate objective setup to its pack and layout when compacting a release', () => {
+  const layouts = ['test-layout-a', 'test-layout-b'].map((id) => ({ id, name: id, deployments: [], aliases: [] }))
+  const first = { home: ['attacker'], expansion: ['defender'], central: 2, page: '4' }
+  const pack = {
+    kind: 'mission-pack',
+    id: 'test-pack',
+    aliases: [],
+    category: 'mission-packs',
+    data: missionPack({ layouts }),
+  }
+  const setup = {
+    kind: 'mission-objective-setup',
+    id: 'test-pack',
+    aliases: [],
+    category: 'mission-objectives',
+    data: { layouts: { 'test-layout-a': first, 'test-layout-b': { ...first, page: 5 } } },
+  }
+  writeFiles(directory, vsDataReleaseFiles([record, pack, setup]))
+  const file = `${directory}.json`
+  compactVsDataRelease(directory, file)
+  const compact = JSON.parse(fs.readFileSync(file, 'utf8'))
+  fs.rmSync(file)
+  expect(compact.missionPacks[0].hasObjectiveSetups).toBe(true)
+  expect(compact.missionPacks[0].layouts.map((layout: { objectiveSetup?: unknown }) => layout.objectiveSetup)).toEqual([
+    { home: first.home, expansion: first.expansion, central: 2, source: { title: 'An app build', page: '4' } },
+    undefined,
+  ])
 })
 
 it('names a model’s wargear by its own record where another kind of record shares its ID', () => {

@@ -3,7 +3,8 @@ import { stepThrough } from '../shared/steps'
 import { unitSummaries, unitsIn } from '../shared/cataloguePicker'
 import { isReferenceDatasheet, type LoadedCatalogue } from '../shared/catalogueIndex'
 import { coreRulesFirst } from '../shared/ruleDocuments'
-import type { CanonicalCatalogue, FactionDatasheet } from '../contracts/catalogue'
+import type { FactionDatasheet } from '../contracts/catalogue'
+import { isFull, type ServingCatalogue } from './referenceLookups'
 import { datasheetInBySlug, datasheetSearchFieldsIn } from '../shared/catalogue'
 import { datasheetPageBySlug } from '../core/datasheetSlug'
 import { describeDatasheetAbilities } from '../shared/datasheetDescriptions'
@@ -11,7 +12,7 @@ import type { LoadedRules } from '../shared/rules'
 import { ruleIndexOf, ruleSectionOf } from './rulesCore'
 
 type ReferenceSources = {
-  canonicalCatalogue: () => CanonicalCatalogue | null
+  canonicalCatalogue: () => ServingCatalogue | null
   catalogue: () => LoadedCatalogue | null
   rules: () => LoadedRules | null
 }
@@ -20,7 +21,8 @@ export function referenceDatasheetBySlug(sources: ReferenceSources, data: { cata
   const canonical = sources.canonicalCatalogue()
   if (canonical) {
     return datasheetPageBySlug(
-      canonical.datasheets.filter((sheet) => sheet.catalogueId === data.catalogueId),
+      // The combined reference keeps lookups only under the IDs of a version that loads on demand, read from its own reference.
+      canonical.datasheets.filter(isFull).filter((sheet) => sheet.catalogueId === data.catalogueId),
       data.slug,
     )
   }

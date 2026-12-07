@@ -660,6 +660,7 @@ export function ListBuilder({
   const datasheetCatalogueId = preview?.catalogueId ?? loadoutCatalogueId
   const loadout = (
     <Loadout
+      rosterEditor
       battleChoices={`roster:${savedId || draftId}`}
       catalogueId={loadoutCatalogueId}
       listCatalogueId={catalogueId}

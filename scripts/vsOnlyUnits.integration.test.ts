@@ -2,6 +2,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { beforeAll, describe, expect, it } from 'vitest'
 import { saveRosterSchema } from '../src/contracts/schemas'
+import { rosterFromRow } from '../src/server/rosterPersistence'
 import type { LoadedCatalogue } from '../src/shared/catalogueIndex'
 import { pickerUnitsFor } from '../src/shared/pickerUnits'
 import { calculateRosterPrice } from '../src/shared/pricing'
@@ -11,6 +12,8 @@ import { sharedSnapshot } from './lib/catalogueSnapshotLoad'
 
 const directory = process.env.CATALOGUE_DIR ?? 'catalogue-data'
 const megaDread = 'vs:orks.mega-dread'
+const legendsCaptain = { entryId: '3497-256c-f286-a424', vs: 'vs:space-marines.captain-on-bike-legends' }
+const legendsCaptainModel = 'space-marines.captain-on-bike-legends.captain-on-bike'
 
 describe.skipIf(!fs.existsSync(path.join(directory, 'definitions')))('a unit only VS Data defines', () => {
   let loaded: LoadedCatalogue
@@ -35,5 +38,47 @@ describe.skipIf(!fs.existsSync(path.join(directory, 'definitions')))('a unit onl
     })
     const price = calculateRosterPrice({ ...saved, units: saved.picks }, loaded, rules)!
     expect(price.units.map((unit) => [unit.name, unit.points])).toEqual([['Mega Dread [Legends]', 225]])
+  })
+
+  describe('Captain on Bike [Legends], which a datasheet stands for since VS Data defined it alone', () => {
+    const spaceMarines = () => loaded.factions.find((faction) => faction.name === 'Imperium - Adeptus Astartes - Space Marines')!.id
+    const detachmentIds = () => [loaded.detachments.get(spaceMarines())!.options[0]!.id]
+
+    it('is offered to a Space Marines list as a VS pick at its VS Data points', () => {
+      const catalogueId = spaceMarines()
+      const offered = pickerUnitsFor(loaded, rules, catalogueId, '', 2000, [], detachmentIds()).find(
+        (unit) => unit.name === 'Captain on Bike [Legends]',
+      )
+      const vs = offered && vsFirstPickOf(loaded, { catalogueId, detachmentIds: detachmentIds() }, offered.id)
+      const price =
+        offered &&
+        calculateRosterPrice(
+          { catalogueId, detachmentIds: detachmentIds(), disposition: null, limit: 2000, units: [{ entryId: offered.id, vs }] },
+          loaded,
+          rules,
+        )
+      expect([Boolean(vs), price?.units[0]?.points]).toEqual([true, 95])
+    })
+
+    it('reads a list saved with its VS Data ID as the datasheet, at its VS Data points', () => {
+      const vs = { models: { [legendsCaptainModel]: 1 }, options: {}, warlord: legendsCaptainModel }
+      const roster = rosterFromRow({
+        id: 'list',
+        name: '',
+        automaticName: true,
+        catalogueId: spaceMarines(),
+        detachmentId: JSON.stringify(detachmentIds()),
+        disposition: null,
+        limit: 2000,
+        pointsBudget: null,
+        createdAt: 0,
+        updatedAt: 0,
+        printedDefaults: true,
+        picks: JSON.stringify([{ entryId: legendsCaptain.vs, vs }]),
+        prep: null,
+      } as Parameters<typeof rosterFromRow>[0])
+      const price = calculateRosterPrice({ ...roster, units: roster.picks }, loaded, rules)
+      expect([roster.picks[0]!.entryId, price?.units[0]?.points, price?.errors]).toEqual([legendsCaptain.entryId, 95, []])
+    })
   })
 })
