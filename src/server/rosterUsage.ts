@@ -18,6 +18,7 @@ import { servedVsDataUnits, vsDataUnitsOf } from './servedVsData'
 import type { VsDataSummaries } from './vsDataSummaries'
 import { calculateRosterPrice, savedRosterPriceInput } from '../shared/pricing'
 import { factionDisplayName } from '../shared/factionNames'
+import { vsDataDetachmentErrors } from '../shared/vsDataLegality'
 
 import { rosterProblems } from '../core/rosterLegality'
 
@@ -77,8 +78,11 @@ async function frozenRoster(
   const priced = calculateRosterPrice(savedRosterPriceInput(saved), catalogue, rules)
   if (!priced) throw new Response('army data is not available', { status: 409 })
   // An army known by its faction alone has no units to answer what asks for them, as a Warlord or two Infantry units do;
-  // its faction, Detachments and points still answer theirs.
-  const checked = options.factionOnly ? { ...priced, errors: [] } : priced
+  // its faction, Detachments and points still answer theirs: VS Data's Detachment checks, and pricing's own Detachment
+  // and points errors.
+  const checked = options.factionOnly
+    ? { ...priced, errors: vsDataDetachmentErrors(catalogue.vsRoster, saved) ?? [] }
+    : priced
   const problem = rosterProblems(checked, saved).find(({ kind }) => !options.sealing || kind !== 'over-limit')
   if (problem) throw new Response(`${ROSTER_NOT_USABLE}: ${problem.message}`, { status: 409 })
   const details = unitBattleDetailsIn(
