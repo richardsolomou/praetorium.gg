@@ -1,0 +1,213 @@
+import { GAME_SIZES } from './battleFormat'
+import { addCountedPieces, defaultListName, listedPieces, WTC_SECTION, type TextRoster, type TextRosterUnit } from './textRoster'
+
+/** The official app's unit sections in French, with or without their accents. */
+const FRENCH_SECTION =
+  /^(?:UNIT[ÉE]S ATTACH[ÉE]ES?|PERSONNAGES?|H[ÉE]ROS [ÉE]PIQUES?|LIGNE|TRANSPORTS? ASSIGN[ÉE]S?|AUTRES UNIT[ÉE]S?|AUTRES FICHES TECHNIQUES?|UNIT[ÉE]S ALLI[ÉE]ES?)$/iu
+const detachmentHeading = /^D[ÉE]TACHE?MENTS?(?: ?:)?$/iu
+/** Each battle size by the names players write it under, in English and French. */
+const SIZE_NAMES: readonly [RegExp, (typeof GAME_SIZES)[number]['name']][] = [
+  [/^King of the Colosseum$/i, 'King of the Colosseum'],
+  [/^Incursion$/i, 'Incursion'],
+  [/^(?:Strike Force|Force de frappe)$/i, 'Strike Force'],
+  [/^(?:Onslaught|Assaut|Offensive)$/i, 'Onslaught'],
+]
+// Lines are read with their spaces collapsed, so no pattern meets a run of them. A number can be grouped, as "2 000".
+const pointsOnly = /^(\d[\d .,'’]*) ?(?:pts?|points?)$/i
+const trailingPrice = / [–—-] ?(\d[\d .,'’]*) ?(?:pts?|points?)$|\((\d[\d .,'’]*) ?(?:pts?|points?)\)$/i
+/** Spaced, so a hyphenated name, as "Arco-Flagellants", is never cut. */
+const dash = / [–—-] /
+const longDash = / [–—] /
+const bullet = /^[-•] ?/
+const warlordMark = /\((?:Warlord|Seigneur de guerre)\)/i
+const modelCount = /\((\d+)\)/
+const enhancement = /^(?:Am[ée]liorations?|Optimisations?|Enhancements?) ?: ?(.+)$/i
+const enhancementCost = / ?(?:[–—-] ?\d[\d .,'’]* ?(?:pts?|points?)|\(\+?\d[\d .,'’]* ?(?:pts?|points?)\))$/i
+const counted = /^\d+ ?x? /i
+/**
+ * No datasheet's name holds a colon, so a line labelled before any spaced dash, as "Proxy: spare model", never names a
+ * unit. A label after one, as "Lokhust Lord – 80 pts – Enhancement: Demanding Leader", belongs to the unit.
+ */
+const labelled = /^[^:]+:\s/
+
+const isSection = (line: string) => {
+  const heading = line.replace(/ ?:$/, '')
+  return WTC_SECTION.test(heading) || FRENCH_SECTION.test(heading)
+}
+const pointsIn = (text: string) => Number(text.replaceAll(/\D/g, ''))
+const sameName = (a: string, b: string) => a.toLowerCase() === b.toLowerCase()
+
+function battleSize(text: string) {
+  const name = SIZE_NAMES.find(([pattern]) => pattern.test(text))?.[1]
+  const size = name && GAME_SIZES.find((candidate) => candidate.name === name)
+  return size ? { sizeName: size.name, limit: size.limit } : null
+}
+
+/**
+ * A list a player typed by hand, or had written for them, under the official app's unit sections in English or French,
+ * as shared in a message: "CHARACTERS" over "- Lokhust Lord (Warlord) – 80 pts", with its enhancement and counted
+ * wargear on deeper bullets or its wargear after a dash, as "Tomb Blades (5) – 4 Particle beamers". Above the units it
+ * can name its faction and detachment, as "NECRONS – PANTHEON OF WOE" or a line each, a "DETACHMENT" heading over the
+ * detachment, and its battle size with its points or force disposition, as "Force de frappe – Take and Hold". Names can be
+ * French, which the importer matches through the catalogue's translations.
+ */
+export function fromPlainListText(input: string): TextRoster | null {
+  const lines = input
+    .replaceAll('\r', '')
+    .split('\n')
+    .map((raw) => ({ indent: raw.search(/\S/), text: raw.trim().replaceAll(/\s+/g, ' ') }))
+  const firstSection = lines.findIndex(({ text }) => isSection(text))
+  if (firstSection < 0) return null
+
+  let name: string | undefined
+  let reportedPoints: number | undefined
+  let headedDetachment: string | undefined
+  let disposition: string | null = null
+  let size: { sizeName: string; limit: number } | null = null
+  let detachmentNext = false
+  const loose: string[] = []
+  const unread: string[] = []
+  for (const { text } of lines.slice(0, firstSection)) {
+    if (!text) continue
+    if (detachmentHeading.test(text)) {
+      detachmentNext = true
+      continue
+    }
+    const [left, right] = splitAtDash(text)
+    const sized = battleSize(left)
+    if (sized) {
+      size = sized
+      if (right && pointsOnly.test(right)) size.limit = pointsIn(right)
+      else if (right) disposition = right
+      continue
+    }
+    if (detachmentNext) {
+      headedDetachment = text
+      detachmentNext = false
+      continue
+    }
+    if (right && pointsOnly.test(right)) {
+      name = left
+      reportedPoints = pointsIn(right)
+    } else (size ? unread : loose).push(text)
+  }
+  // Lines of their own over the battle size name the faction, then the detachment.
+  let faction = loose.shift() ?? ''
+  let statedDetachment: string | undefined
+  // A lone line can name both, as "NECRONS – PANTHEON OF WOE". A hyphen, which a faction's own name can hold, as
+  // "Xenos - Necrons – Pantheon of Woe", splits only where no longer dash does or where it repeats the headed detachment.
+  const [army, named] = splitAtDash(faction, longDash.test(faction) ? longDash : dash)
+  if (!loose.length && named && (longDash.test(faction) || (headedDetachment !== undefined && sameName(named, headedDetachment)))) {
+    faction = army
+    statedDetachment = named
+  }
+  const detachment = headedDetachment ?? statedDetachment ?? loose.shift() ?? null
+  unread.unshift(...loose)
+
+  let sections = 0
+  const units: TextRosterUnit[] = []
+  let current: TextRosterUnit | null = null
+  let unitIndent = 0
+  for (const { indent, text } of lines.slice(firstSection)) {
+    if (!text) continue
+    if (isSection(text)) {
+      sections++
+      current = null
+      continue
+    }
+    const line = text.replace(bullet, '')
+    // A line that lost its indent, as a flush-left "Proxy: spare model", still belongs to the unit above it.
+    if ((current && indent > unitIndent) || labelled.test(splitAtDash(line)[0])) {
+      if (current) underUnit(current, line)
+      else unread.push(text)
+      continue
+    }
+    current = unitOf(line)
+    unitIndent = indent
+    if (current) units.push(current)
+    else unread.push(text)
+  }
+  // Prose that happens to hold a heading is no list: one section needs a battle size or a detachment named above it.
+  if (!units.length || (sections < 2 && !size && !headedDetachment && !statedDetachment)) return null
+
+  return {
+    name: name ?? (faction ? defaultListName(faction, reportedPoints) : 'Imported list'),
+    ...(reportedPoints === undefined ? {} : { reportedPoints }),
+    faction,
+    detachment,
+    disposition,
+    limit: size?.limit ?? null,
+    ...(size ? { sizeName: size.sizeName } : {}),
+    units,
+    ...(unread.length ? { unread } : {}),
+  }
+}
+
+/** A line split at its first spaced dash, or whole. */
+function splitAtDash(text: string, separator = dash): [string, string | undefined] {
+  const at = text.search(separator)
+  return at < 0 ? [text, undefined] : [text.slice(0, at), text.slice(at + 3)]
+}
+
+/**
+ * "Immortals (10) – 140 pts", "Lokhust Lord (Warlord)", "Tomb Blades (5) – 4 Particle beamers, 1 Shield vanes" or both,
+ * as "Tomb Blades (5) – 125 pts – 4 Particle beamers", or an enhancement after the price, as "Lokhust Lord – 80 pts –
+ * Enhancement: Demanding Leader".
+ */
+function unitOf(line: string): TextRosterUnit | null {
+  const priced = line.match(trailingPrice)
+  let points = priced ? pointsIn(priced[1] ?? priced[2]!) : undefined
+  let named = priced ? line.slice(0, priced.index).trim() : line
+  const [left, rest] = splitAtDash(named)
+  let wargear = rest
+  if (wargear) {
+    const [first, after] = splitAtDash(wargear)
+    if (after && pointsOnly.test(first)) {
+      points = pointsIn(first)
+      wargear = after
+    }
+  }
+  named = left
+  const warlord = warlordMark.test(named)
+  named = named.replace(warlordMark, ' ')
+  const models = named.match(modelCount)?.[1]
+  named = named.replace(modelCount, ' ').replaceAll(/\s+/g, ' ').trim()
+  if (!named) return null
+  const unit: TextRosterUnit = {
+    name: named,
+    selections: [],
+    leading: null,
+    warlord,
+    ...(models ? { models: Number(models) } : {}),
+    ...(points === undefined ? {} : { points }),
+  }
+  if (wargear) {
+    const enhanced = enhancementOf(wargear)
+    if (enhanced) unit.selections.push(enhanced)
+    else addCountedPieces(unit, pieces(wargear))
+  }
+  return unit
+}
+
+/** The enhancement a text names, as "Amélioration : Demanding Leader – 10 pts", without its cost. */
+function enhancementOf(text: string) {
+  const named = text.match(enhancement)?.[1]
+  return named ? { name: `Enhancements: ${named.replace(enhancementCost, '').trim()}`, count: 1 } : null
+}
+
+/** A line under a unit: its enhancement, its counted wargear, or anything else, which is reported. */
+function underUnit(unit: TextRosterUnit, line: string) {
+  const enhanced = enhancementOf(line)
+  if (enhanced) unit.selections.push(enhanced)
+  else if (counted.test(line)) addCountedPieces(unit, pieces(line))
+  else (unit.unread ??= []).push(line)
+}
+
+/**
+ * Listed wargear, each piece's count read with or without its "x", as "4x Multi-meltas and 1x Shield vanes". French joins a
+ * counted piece with "et", as "4 multi-rayonneurs et 1 Ailettes de bouclier", which only a number after it splits.
+ */
+const pieces = (text: string) =>
+  listedPieces(text)
+    .flatMap((part) => part.split(/\s+et\s+(?=\d)/i))
+    .map((piece) => piece.trim().replace(/^(\d+) ?x /i, '$1 '))
