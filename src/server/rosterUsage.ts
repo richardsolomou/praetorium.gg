@@ -1,4 +1,4 @@
-import { fieldedPicks, type Command, type Roster } from '../core/battle'
+import { detachmentLimit, fieldedPicks, type Command, type Roster } from '../core/battle'
 import { catalogueEditionId } from '../core/catalogueEdition'
 import { frozenReminders, rosterSnapshot } from '../core/rosterSnapshot'
 import { rosterWithoutUnitNotes } from '../core/unitNotes'
@@ -17,6 +17,8 @@ import { withVsDataSaves } from '../shared/vsDataSaves'
 import { servedVsDataUnits, vsDataUnitsOf } from './servedVsData'
 import type { VsDataSummaries } from './vsDataSummaries'
 import { calculateRosterPrice, savedRosterPriceInput } from '../shared/pricing'
+import { factionDisplayName } from '../shared/factionNames'
+import { vsDataDetachmentErrors } from '../shared/vsDataLegality'
 
 import { rosterProblems } from '../core/rosterLegality'
 
@@ -37,29 +39,62 @@ export async function rosterForUse(userId: string, rosterId: string, options: { 
   return { saved, snapshot: { ...(options.for ? rosterWithoutUnitNotes(frozen) : frozen), ...(lentBy ? { lentBy } : {}) } }
 }
 
+/**
+ * The army a place its creator plays brings when the table knows only its faction and Detachments: fielded as a saved list
+ * with no units would be, named after its faction, and saved nowhere, so the battle's log holds the only copy.
+ */
+export async function factionOnlyArmy(army: {
+  catalogueId: string
+  detachmentIds: readonly string[]
+  limit: number
+  pointsBudget: number | null
+}) {
+  // The one army-wide count it can still break, as King of the Colosseum's single Detachment, which `frozenRoster` skips
+  // with the checks that need units.
+  if (army.detachmentIds.length > detachmentLimit(army.limit))
+    throw new Response(`${ROSTER_NOT_USABLE}: it takes more Detachments than this battle size allows`, { status: 409 })
+  const list = { ...army, id: '', name: '', disposition: null, picks: [], waivedRules: [] }
+  const { id: _none, ...snapshot } = await frozenRoster(list, [], { factionOnly: true })
+  return snapshot
+}
+
 type UsableRoster = Parameters<typeof rosterSnapshot>[0] &
   Parameters<typeof savedRosterPriceInput>[0] &
   Parameters<typeof rosterProblems>[1]
 
 /**
  * A list priced, checked, and frozen the way a battle fields it, whoever holds it, with its player's alerts. A sealed
- * list's points answer to its event instead, where allies who share points may spend past their own saved total.
+ * list's points answer to its event instead, where allies who share points may spend past their own saved total, and a
+ * faction-only army skips the checks that need units and takes its faction's name (`factionOnlyArmy`).
  */
-async function frozenRoster(saved: UsableRoster, settings: readonly AbilityReminder[], options: { sealing?: boolean } = {}) {
+async function frozenRoster(
+  saved: UsableRoster,
+  settings: readonly AbilityReminder[],
+  options: { sealing?: boolean; factionOnly?: boolean } = {},
+) {
   const catalogue = await requireCatalogue(saved.catalogueId)
   const rules = await app().rulesFor(saved.catalogueId)
   if (!rules) throw new Response('army rules data is not available', { status: 409 })
   const priced = calculateRosterPrice(savedRosterPriceInput(saved), catalogue, rules)
   if (!priced) throw new Response('army data is not available', { status: 409 })
-  const problem = rosterProblems(priced, saved).find(({ kind }) => !options.sealing || kind !== 'over-limit')
+  // An army known by its faction alone has no units to answer what asks for them, as a Warlord or two Infantry units do;
+  // its faction, Detachments and points still answer theirs: VS Data's Detachment checks, and pricing's own Detachment
+  // and points errors.
+  const checked = options.factionOnly ? { ...priced, errors: vsDataDetachmentErrors(catalogue.vsRoster, saved) ?? [] } : priced
+  const problem = rosterProblems(checked, saved).find(({ kind }) => !options.sealing || kind !== 'over-limit')
   if (problem) throw new Response(`${ROSTER_NOT_USABLE}: ${problem.message}`, { status: 409 })
   const details = unitBattleDetailsIn(
     catalogue,
     saved.catalogueId,
     saved.picks.map((pick) => pick.entryId),
   )
+  const faction = options.factionOnly ? catalogue.factions.find((entry) => entry.id === saved.catalogueId) : undefined
   const snapshot = rosterSnapshot(
-    { ...saved, reminders: fieldingReminders(catalogue, rules, saved, priced.units, settings) },
+    {
+      ...saved,
+      ...(faction && { name: factionDisplayName(faction.name, rules.factionNames) }),
+      reminders: fieldingReminders(catalogue, rules, saved, priced.units, settings),
+    },
     priced,
     details,
   )

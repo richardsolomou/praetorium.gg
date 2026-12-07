@@ -6,10 +6,8 @@ import { errorMessage } from '../../queryClient'
 import { RulesVersionLabel } from '../../components/RulesVersionLabel'
 import { prepareFactionUnits } from '../../functions'
 import { Link } from '@tanstack/react-router'
-import { BookOpen, Check } from 'lucide-react'
 import { useEffect, useId, useState } from 'react'
 import { Switch } from '@/components/ui/switch'
-import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogBody, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '../../components/Dialog'
 import { Input } from '@/components/ui/input'
@@ -21,41 +19,31 @@ import {
   borrowedDispositionError,
   customPointsBudget,
   detachmentLimit,
-  detachmentPointsError,
-  detachmentPointBudget,
-  enforces,
   type FormatRuleId,
   battleSizeOptionLabel,
   GAME_SIZES,
   optionalRules,
   pickedOptionalRules,
-  isKotcLimit,
   type OptionalRuleId,
   BORROWED_DISPOSITION_BUDGET,
   plays,
   pointsBudgetError,
   ROSTER_NAME_MAX_LENGTH,
 } from '../../../core/battle'
-import { matchesSearch } from '../../text'
 import { rosterLabel } from '../../../core/rosterLabel'
 import { ROSTER_VISIBILITIES, type RosterVisibility } from '../../../core/savedRoster'
 import { VISIBILITY_DETAIL, VISIBILITY_NAME, VISIBILITY_REACH } from './visibility'
 import { factionQuery } from '../../queries'
-import { DetachmentReference } from '../reference/factions/DetachmentReference'
 import { advanceOnboarding } from '../onboarding/onboarding'
-import { SearchField } from '../../components/SearchField'
 import { SearchableSelect, type SearchableGroup } from '../../components/SearchableSelect'
 import { PointsTotalError, PointsTotalInput } from '../../components/PointsTotalInput'
-import { factionSelectGroups } from './builder/factions'
 import { OptionalRulesDialog } from './OptionalRulesDialog'
-import { type DetachmentRefusal, detachmentRefusal, dispositionsFor, dispositionTag } from '../../components/rosterSetup'
-import { useFavouriteFactions } from '../../favouriteFactions'
-import { favouriteDetachmentsFirst, useFavouriteDetachments } from '../../favouriteDetachments'
-import { FavouriteDetachmentToggle } from '../reference/factions/FavouriteDetachmentToggle'
+import { dispositionsFor, dispositionTag } from '../../components/rosterSetup'
 import { type CatalogueEdition, rulesVersionLabel } from '../../../core/catalogueEdition'
 import { currentCatalogueFamilyId } from '../../../core/retiredCatalogueIds'
 import { onFoldedEdition } from '../../../core/editionMigrations'
 import { Problem } from '../../components/Problem'
+import { ChoiceMark, DetachmentsField, detachmentChoice, FactionField } from './ArmyChoiceFields'
 
 type Detachment = {
   id: string
@@ -129,14 +117,6 @@ type Props = {
   guest?: boolean
 }
 
-/**
- * Whether a detachment answers what was typed, by its own name or a disposition it
- * offers — "reconnaissance" is a reason to pick one, and the chips already say so.
- */
-function matchesQuery(detachment: Pick<Detachment, 'name' | 'dispositions'>, query: string) {
-  return [detachment.name, ...detachment.dispositions.map((disposition) => disposition.name)].some((text) => matchesSearch(text, query))
-}
-
 const BATTLE_SIZE_GROUPS: SearchableGroup[] = [
   {
     label: '',
@@ -177,11 +157,7 @@ export function RosterSetupDialog({
       await onSave(rosterSetupOf(review.candidate), review, { keepOriginal: offerKeepOriginal && keepOriginal })
     },
   })
-  const [detachmentQuery, setDetachmentQuery] = useState('')
-  const [reference, setReference] = useState<{ catalogueId: string; detachmentId: string; slug: string; name: string } | null>(null)
   const [editingOptionalRules, setEditingOptionalRules] = useState(false)
-  const { favourites } = useFavouriteFactions(open)
-  const { favourites: favouriteDetachments } = useFavouriteDetachments(open)
   const { data: loadedFaction } = useQuery({
     ...factionQuery(draft.catalogueId),
     enabled: open && Boolean(draft.catalogueId) && initialFaction?.id !== draft.catalogueId,
@@ -192,31 +168,16 @@ export function RosterSetupDialog({
     if (open && draft.catalogueId) prepareFactionUnits(draft.catalogueId)
   }, [open, draft.catalogueId])
 
-  useEffect(() => {
-    if (!reference) return
-    const reset = () => document.getElementById('detachment-reference-dialog')?.scrollTo({ top: 0 })
-    reset()
-    requestAnimationFrame(reset)
-  }, [reference])
-
   const changeDraft = (next: RosterSetup) => {
     setDraft(next)
     onDraftChange?.(next)
   }
 
   const loadingFaction = Boolean(draft.catalogueId && !faction)
-  // The restrictions themselves are switched off from the picker, over the book they
-  // act on. What is waived still shapes this dialog, because a size that no longer
-  // caps detachments or their points is offering the player a different set.
-  const singleDetachment = isKotcLimit(draft.limit) && enforces(draft.waivedRules, 'detachments')
-  const selected = faction?.detachments.filter((detachment) => draft.detachmentIds.includes(detachment.id)) ?? []
-  const unavailableDetachmentIds = faction
-    ? draft.detachmentIds.filter((id) => !faction.detachments.some((detachment) => detachment.id === id))
-    : []
+  const { selected, unavailableIds: unavailableDetachmentIds, spent, pointsError, toggled } = detachmentChoice(faction, draft)
   // The King of the Colosseum optional rule. Nothing offers it unasked: a roster only sees it
   // at a size that plays it, and it borrows a disposition alone — never the detachment's
   // rules, enhancements or stratagems.
-  const spent = selected.reduce((sum, detachment) => sum + (detachment.points ?? 0), 0)
   const ownPoints = selected.some((detachment) => detachment.points == null) ? null : spent
   const offeredOptionalRules = optionalRules(draft.limit)
   const pickedRules = pickedOptionalRules(draft.limit, draft.optionalRules)
@@ -242,26 +203,6 @@ export function RosterSetupDialog({
     takesNone?.dispositions ??
     dispositionsFor(faction?.detachments ?? [], borrowed ? [...draft.detachmentIds, borrowed.id] : draft.detachmentIds)
   const selectedDisposition = dispositions.length === 1 ? (dispositions[0]?.id ?? null) : draft.disposition
-  const allowance = detachmentPointBudget(draft.limit, faction?.battleSizes)
-  const pointsError = detachmentPointsError(selected, allowance, draft.waivedRules)
-  const showAllowance = allowance !== null && (selected.length !== 1 || spent <= allowance)
-  // Choosing another detachment replaces a single-detachment list's only one, so nothing taken stands in its way.
-  const refusals = new Map(
-    (faction?.detachments ?? []).flatMap((detachment) => {
-      const refusal = draft.detachmentIds.includes(detachment.id)
-        ? null
-        : detachmentRefusal(detachment, singleDetachment ? [] : selected, draft.limit, draft.waivedRules, faction?.battleSizes)
-      return refusal ? [[detachment.id, refusal] as const] : []
-    }),
-  )
-  // A refused detachment keeps its place, greyed, so choosing or dropping one never moves the rest.
-  const offeredDetachments = favouriteDetachmentsFirst(faction?.detachments ?? [], faction?.id ?? '', favouriteDetachments)
-  // A detachment already bought stays on the shelf whatever is typed: the shelf is
-  // the only place it can be given back, and a query that hid it would leave the
-  // points spent with no way to undo them.
-  const availableDetachments = offeredDetachments.filter(
-    (detachment) => draft.detachmentIds.includes(detachment.id) || matchesQuery(detachment, detachmentQuery),
-  )
   const placeholder =
     namePlaceholder ||
     rosterLabel({
@@ -270,10 +211,6 @@ export function RosterSetupDialog({
       limit: draft.limit,
     })
   const factionChanged = currentCatalogueFamilyId(value.catalogueId) !== currentCatalogueFamilyId(draft.catalogueId)
-  const groups = factionSelectGroups(
-    factionOptions.filter((entry) => entry.isDefault !== false),
-    favourites,
-  )
   const editions = factionOptions
     .filter(
       (entry) =>
@@ -286,11 +223,7 @@ export function RosterSetupDialog({
 
   const toggleDetachment = (id: string) => {
     advanceOnboarding('roster', 'roster-detachment', 'roster-create')
-    const ids = draft.detachmentIds.includes(id)
-      ? draft.detachmentIds.filter((candidate) => candidate !== id)
-      : singleDetachment
-        ? [id]
-        : [...draft.detachmentIds, id].slice(0, detachmentLimit(draft.limit, draft.waivedRules))
+    const ids = toggled(id)
     const offered = dispositionsFor(faction?.detachments ?? [], ids)
     changeDraft({
       ...draft,
@@ -362,22 +295,15 @@ export function RosterSetupDialog({
     <div className="space-y-5">
       <div className={`grid gap-4 ${editions.length > 1 ? 'sm:grid-cols-3' : 'sm:grid-cols-2'}`}>
         <div data-onboarding="setup-faction">
-          <Label className="eyebrow block" htmlFor="setup-faction">
-            Faction
-          </Label>
-          <SearchableSelect
+          <FactionField
             id="setup-faction"
+            open={open}
             disabled={mode === 'convert'}
-            groups={groups}
-            selectedFaction={faction ?? undefined}
-            value={
-              factionOptions.find(
-                (entry) => entry.isDefault !== false && currentCatalogueFamilyId(entry.id) === currentCatalogueFamilyId(draft.catalogueId),
-              )?.id ?? draft.catalogueId
-            }
-            onValueChange={(catalogueId) => {
+            factionOptions={factionOptions}
+            faction={faction}
+            catalogueId={draft.catalogueId}
+            onChange={(catalogueId) => {
               advanceOnboarding('roster', 'roster-faction', 'roster-size')
-              setDetachmentQuery('')
               changeDraft({
                 ...draft,
                 catalogueId,
@@ -385,9 +311,6 @@ export function RosterSetupDialog({
                 disposition: null,
               })
             }}
-            placeholder="Pick a faction"
-            searchPlaceholder="Search factions…"
-            className="mt-1 h-auto min-h-11 py-2"
           />
         </div>
         {editions.length > 1 ? (
@@ -411,10 +334,7 @@ export function RosterSetupDialog({
                   })),
                 },
               ]}
-              onValueChange={(catalogueId) => {
-                setDetachmentQuery('')
-                changeDraft({ ...draft, catalogueId })
-              }}
+              onValueChange={(catalogueId) => changeDraft({ ...draft, catalogueId })}
               className="mt-1 h-11"
             />
             {hasUnits && value.catalogueId !== draft.catalogueId && !factionChanged ? (
@@ -465,106 +385,20 @@ export function RosterSetupDialog({
         </div>
       </div>
 
-      <fieldset data-onboarding="setup-detachments">
-        <div className="flex items-end justify-between gap-3">
-          <legend className="rubric">Detachments</legend>
-          {takesNone ? null : (
-            <span className={`readout text-xs ${pointsError ? 'text-destructive' : 'text-dim'}`}>
-              {spent}
-              {showAllowance ? `/${allowance}` : ''} DP used
-            </span>
-          )}
-        </div>
-        {takesNone ? <p className="mt-2 text-sm text-dim">{faction.displayName} armies take no detachment.</p> : null}
-        {unavailableDetachmentIds.length ? (
-          <Problem className="mt-2 rounded-lg border border-destructive/60 bg-destructive/10 p-3">
-            {takesNone
-              ? `This roster has ${unavailableDetachmentIds.length === 1 ? 'a detachment' : 'detachments'}, which this army cannot take.`
-              : `This roster has ${unavailableDetachmentIds.length === 1 ? 'a detachment' : 'detachments'} that this faction no longer offers.`}
-            <Button
-              variant="ghost"
-              size="xs"
-              className="ml-2 h-auto p-0 text-destructive underline hover:text-destructive"
-              onClick={() =>
-                changeDraft({
-                  ...draft,
-                  detachmentIds: selected.map((detachment) => detachment.id),
-                  disposition: null,
-                })
-              }
-            >
-              Remove unavailable
-            </Button>
-          </Problem>
-        ) : null}
-        {offeredDetachments.length ? (
-          <SearchField
-            className="mt-2"
-            value={detachmentQuery}
-            onChange={setDetachmentQuery}
-            placeholder="Find a detachment"
-            label="Find a detachment"
-            clearLabel="Empty the detachment filter"
-            inputClassName="h-11"
-          />
-        ) : null}
-        <div className="mt-2 grid border-t border-edge sm:grid-cols-2 sm:gap-x-4">
-          {availableDetachments.map((detachment) => {
-            const chosen = draft.detachmentIds.includes(detachment.id)
-            const refusal = refusals.get(detachment.id)
-            return (
-              <div
-                key={detachment.id}
-                className={`flex items-center gap-1 border-b border-edge pr-1 transition-colors ${chosen ? 'bg-parchment/6' : refusal ? '' : 'hover:bg-raised'}`}
-              >
-                {refusal ? (
-                  <UnavailableDetachment detachment={detachment} refusal={refusal} />
-                ) : (
-                  <button
-                    type="button"
-                    aria-label={`Select ${detachment.name}`}
-                    aria-pressed={chosen}
-                    onClick={() => toggleDetachment(detachment.id)}
-                    className="flex min-w-0 flex-1 items-center gap-3 py-2.5 pl-2 text-left"
-                  >
-                    <ChoiceMark chosen={chosen} />
-                    <DetachmentSummary detachment={detachment} />
-                    <span className={`readout shrink-0 text-xs ${chosen ? 'text-parchment' : 'text-dim'}`}>
-                      {detachment.points ?? '—'} DP
-                    </span>
-                  </button>
-                )}
-                <Button
-                  variant="ghost"
-                  size="icon-sm"
-                  aria-label={`View ${detachment.name} detachment reference`}
-                  title="Detachment reference"
-                  className="shrink-0 text-faint hover:text-bone"
-                  onClick={() => {
-                    if (!faction) return
-                    setReference({
-                      catalogueId: faction.id,
-                      detachmentId: detachment.id,
-                      slug: detachment.slug,
-                      name: detachment.name,
-                    })
-                  }}
-                >
-                  <BookOpen />
-                </Button>
-                {faction ? (
-                  <FavouriteDetachmentToggle catalogueId={faction.id} detachmentId={detachment.id} name={detachment.name} />
-                ) : null}
-              </div>
-            )
-          })}
-        </div>
-        {draft.catalogueId ? null : <p className="mt-2 text-sm text-dim">Choose a faction to see its detachments.</p>}
-        {offeredDetachments.length && !availableDetachments.length ? (
-          <p className="mt-2 text-sm text-dim">No detachments match this search.</p>
-        ) : null}
-        {pointsError ? <Problem className="mt-2 text-xs">{pointsError}</Problem> : null}
-      </fieldset>
+      <DetachmentsField
+        key={draft.catalogueId}
+        open={open}
+        faction={faction}
+        setup={draft}
+        onToggle={toggleDetachment}
+        onRemoveUnavailable={() =>
+          changeDraft({
+            ...draft,
+            detachmentIds: selected.map((detachment) => detachment.id),
+            disposition: null,
+          })
+        }
+      />
 
       {offeredOptionalRules.length ? (
         <div>
@@ -774,94 +608,8 @@ export function RosterSetupDialog({
             )}
           </DialogBody>
           <DialogFooter className="flex-row flex-wrap items-center justify-end">{actions}</DialogFooter>
-          {/* Nested so Escape closes the reference first and leaves the setup open beneath it. */}
-          <Dialog open={Boolean(reference)} onOpenChange={(next) => !next && setReference(null)}>
-            <DialogContent id="detachment-reference-dialog" initialFocus={false} size="lg">
-              <DialogHeader className="sr-only">
-                <DialogTitle>{reference?.name ?? 'Detachment reference'}</DialogTitle>
-                <DialogDescription>Detachment rules, enhancements, and stratagems.</DialogDescription>
-              </DialogHeader>
-              <DialogBody>
-                {reference ? (
-                  <DetachmentReference
-                    catalogueId={reference.catalogueId}
-                    detachmentId={reference.detachmentId}
-                    slug={reference.slug}
-                    faction={faction?.id === reference.catalogueId ? faction : undefined}
-                  />
-                ) : null}
-              </DialogBody>
-            </DialogContent>
-          </Dialog>
         </DialogContent>
       </Dialog>
     </>
-  )
-}
-
-/** The round mark a chosen option fills, the same on detachments and dispositions. */
-export function ChoiceMark({ chosen }: { chosen: boolean }) {
-  return (
-    <span
-      aria-hidden
-      className={`grid size-5 shrink-0 place-items-center rounded-full border ${chosen ? 'border-parchment bg-parchment text-parchment-ink' : 'border-runner-hi'}`}
-    >
-      {chosen ? <Check className="size-3.5" strokeWidth={3} /> : null}
-    </span>
-  )
-}
-
-function DetachmentSummary({ detachment, refused = false }: { detachment: Detachment; refused?: boolean }) {
-  return (
-    <span className={`min-w-0 flex-1 ${refused ? 'opacity-60' : ''}`}>
-      <span className="block text-sm leading-tight font-medium text-bone">{detachment.name}</span>
-      <span className="mt-1 flex flex-wrap gap-1 empty:hidden">
-        {detachment.dispositions.map((entry) => (
-          <span key={entry.id} className={dispositionTag(entry.id)}>
-            {entry.name}
-          </span>
-        ))}
-      </span>
-    </span>
-  )
-}
-
-/**
- * Fades in place with its reason behind a tap, so choosing another detachment never moves a row; its DP turns
- * amber when the points are what refuse it. It stays focusable, and a screen reader hears the reason.
- */
-function UnavailableDetachment({ detachment, refusal }: { detachment: Detachment; refusal: DetachmentRefusal }) {
-  const [open, setOpen] = useState(false)
-  const reasonId = useId()
-  return (
-    <Tooltip open={open} onOpenChange={setOpen}>
-      <TooltipTrigger
-        closeOnClick={false}
-        render={
-          <button
-            type="button"
-            aria-disabled="true"
-            aria-label={`Select ${detachment.name}, unavailable`}
-            aria-describedby={reasonId}
-            onClick={() => setOpen(true)}
-            className="flex min-w-0 flex-1 cursor-not-allowed items-center gap-3 py-2.5 pl-2 text-left"
-          />
-        }
-      >
-        <span className="opacity-60">
-          <ChoiceMark chosen={false} />
-        </span>
-        <DetachmentSummary detachment={detachment} refused />
-        <span className={`readout shrink-0 text-xs ${refusal.kind === 'points' ? 'text-discarded' : 'text-faint'}`}>
-          {detachment.points ?? '—'} DP
-        </span>
-        <span id={reasonId} className="sr-only">
-          {refusal.reason}
-        </span>
-      </TooltipTrigger>
-      <TooltipContent role="tooltip" side="bottom" className="max-w-60 text-xs">
-        {refusal.reason}
-      </TooltipContent>
-    </Tooltip>
   )
 }
