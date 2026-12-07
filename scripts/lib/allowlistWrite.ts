@@ -1,12 +1,20 @@
 import fs from 'node:fs'
 import { z } from 'zod'
+import { type LegacySlot, slottedOptions } from '../../src/core/legacyIds'
 
-type Entry = { unit: string; base?: unknown; floor?: unknown; choices: Record<string, unknown>; unmatched: string[] }
+type Entry = {
+  unit: string
+  base?: unknown
+  floor?: unknown
+  choices: Record<string, unknown>
+  unmatched: string[]
+  slots?: Record<string, LegacySlot[]>
+}
 
 /**
  * `catalogue/legacy-ids/options-allowlist.json`: each fill a review read, as a choice key, `base` for an entry's opened
- * base, or `entry` for a new or moved entry (its unit, base and floor), with the value the review saw: `null` for a base
- * that needs no selections.
+ * base, `entry` for a new or moved entry (its unit, base and floor), or `slots:<group>` for a group read slot by slot,
+ * with the value the review saw: `null` for a base that needs no selections.
  */
 export const allowlistSchema = z
   .object({
@@ -57,7 +65,12 @@ export function allowlisted(frozen: Readonly<Record<string, Entry>>, derived: Re
   const errors: string[] = []
   const conflicts: string[] = []
   for (const [entryId, held] of Object.entries(frozen))
-    units[entryId] = { ...held, choices: { ...held.choices }, unmatched: [...held.unmatched] }
+    units[entryId] = {
+      ...held,
+      choices: { ...held.choices },
+      unmatched: [...held.unmatched],
+      ...(held.slots ? { slots: { ...held.slots } } : {}),
+    }
   const listed = new Map<string, unknown>()
   for (const { entry, key, value } of fills) {
     if (listed.has(`${entry}\t${key}`)) errors.push(`${entry} ${key}: listed twice`)
@@ -109,7 +122,12 @@ export function allowlisted(frozen: Readonly<Record<string, Entry>>, derived: Re
           }
         continue
       }
-      units[entryId] = { ...header(found), choices: { ...held?.choices }, unmatched: [...(held?.unmatched ?? [])] }
+      units[entryId] = {
+        ...header(found),
+        choices: { ...held?.choices },
+        unmatched: [...(held?.unmatched ?? [])],
+        ...(held?.slots ? { slots: { ...held.slots } } : {}),
+      }
     } else {
       for (const [index, [key]] of differing.entries())
         if (key in found.choices) conflicts.push(`${prefix}\t${differences[index]}`)
@@ -123,6 +141,28 @@ export function allowlisted(frozen: Readonly<Record<string, Entry>>, derived: Re
       entry.choices[key] = translation
       entry.unmatched = entry.unmatched.filter((unmatched) => unmatched !== key)
     }
+    // A group is slotted only while no key of it is mapped, and a slotted group's slots are held like a mapped key.
+    for (const [group, slots] of Object.entries(found.slots ?? {})) {
+      const key = `slots:${group}`
+      const frozenSlots = entry.slots?.[group]
+      if (frozenSlots) {
+        if (canonical(frozenSlots) !== canonical(slots))
+          conflicts.push(`${prefix}\t${key} frozen as ${canonical(frozenSlots)}; this run derives ${canonical(slots)}`)
+        continue
+      }
+      const mapped = Object.keys(entry.choices).filter((choiceKey) => choiceKey.startsWith(`${group}|`))
+      if (mapped.length) {
+        pending.push(`${prefix}\t${key} refused while ${mapped.length} keys of the group are mapped`)
+        refuse(entryId, key, `refused while ${mapped.length} keys of the group are mapped`)
+        continue
+      }
+      if (!take(entryId, key, slots, `${prefix}\tslots added\t${group}`)) continue
+      entry.slots = { ...entry.slots, [group]: slots }
+      const read = new Set(slottedOptions(slots).map((optionId) => `${group}|${optionId}`))
+      entry.unmatched = entry.unmatched.filter((unmatched) => !read.has(unmatched))
+    }
+    for (const group of Object.keys(entry.slots ?? {}))
+      if (!found.slots?.[group]) kept.push(`${prefix}\tslots:${group} frozen; this run derives none`)
     for (const key of found.unmatched)
       if (!(key in entry.choices) && !entry.unmatched.includes(key)) pending.push(`${prefix}\tnewly unmatched\t${key}`)
   }
@@ -134,6 +174,7 @@ export function allowlisted(frozen: Readonly<Record<string, Entry>>, derived: Re
     if (found.unmatched.includes(key)) return 'this run leaves it unmatched'
     if (key === 'base') return 'this run opens no base for it'
     if (key === 'entry') return 'neither new nor moved'
+    if (key.startsWith('slots:')) return found.slots?.[key.slice('slots:'.length)] ? 'already written' : 'not a group this run slots'
     return 'not a key this run derives'
   }
   for (const listedFill of listed.keys()) {

@@ -21,7 +21,7 @@ import { type BoughtEnhancements, boughtEnhancements, withBoughtChoices } from '
 import { boughtDetachmentIds } from './rosterDetachments'
 import { type VsRosterData, vsRecordFactsOf, vsRosterDefinitions } from './vsDataLegality'
 import { inBook, isVsOnlyEntry } from './vsDataPoints'
-import { vsCarriedOnly, vsPartlyUnmatched, vsShellIn, vsShellLoadout, vsShellSpreads, vsShellUnmapped } from './vsDataShell'
+import { vsCarriedOnly, vsPartlyUnmatched, vsShellIn, vsShellLoadout, vsShellSpreads, vsShellUnmapped, vsSlottedIn } from './vsDataShell'
 import { keywordName } from '../core/text'
 
 /** The current rules version's VS Data roster definitions, options and wargear included; null where VS Data checks none. */
@@ -198,19 +198,25 @@ function builtVsPick(
     // own catalogue choices arm it instead, as a spread only adds a choice and would leave the wargear it replaces selected.
     const own = Object.keys(pick.choices ?? {}).length > 0 || Object.keys(pick.spreads ?? {}).length > 0
     const shell = vsShellIn(loaded, list.catalogueId, pick.entryId)
+    const slotted = vsSlottedIn(loaded, list.catalogueId, pick.entryId)
     const spreads = own
       ? null
       : tree === 'priced'
-        ? vsShellSpreads(shell, vs.options)
-        : vsShellLoadout(shell, vs.options, {
-            replaces: (option) =>
-              Object.keys(definitions.optionsOf(unit).find((candidate) => candidate.id === option)?.data.replaces ?? {}).length > 0,
-            // Only a single slot is emptied: a group several models fill keeps its default for those the choice leaves.
-            optionsOf: (key) => {
-              const choice = slotChoicesOf(loaded, pick.entryId).find((candidate) => candidate.key === key)
-              return choice?.room === 1 ? choice.options.map((option) => option.id) : []
+        ? vsShellSpreads(shell, vs.options, slotted)
+        : vsShellLoadout(
+            shell,
+            vs.options,
+            {
+              replaces: (option) =>
+                Object.keys(definitions.optionsOf(unit).find((candidate) => candidate.id === option)?.data.replaces ?? {}).length > 0,
+              // Only a single slot is emptied: a group several models fill keeps its default for those the choice leaves.
+              optionsOf: (key) => {
+                const choice = slotChoicesOf(loaded, pick.entryId).find((candidate) => candidate.key === key)
+                return choice?.room === 1 ? choice.options.map((option) => option.id) : []
+              },
             },
-          }).spreads
+            slotted,
+          ).spreads
     const built = buildVsUnit(
       { ...pick, vs, ...(spreads ? { choices: {}, spreads } : {}) },
       loaded.index,
