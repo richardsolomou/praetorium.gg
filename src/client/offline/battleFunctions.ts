@@ -189,6 +189,8 @@ export async function submit(args: Parameters<typeof server.submit>[0]): ReturnT
   if (!local) throw new OfflineRefusal('Connect to download the rules before playing offline.')
   const { rules, revision } = local
   let command = submitSchema.parse(args.data).command
+  // PROTOTYPE: an army from its faction and detachments is built on the server only.
+  if (command.kind === 'attach-army-only') throw new OfflineRefusal('Connect to set an army from its faction and detachment.')
   let capturedRoster: LocalRoster | undefined
   if (command.kind === 'attach-saved-roster' || (command.kind === 'attach-roster' && command.roster.built)) {
     const id = command.kind === 'attach-saved-roster' ? command.rosterId : command.roster.id

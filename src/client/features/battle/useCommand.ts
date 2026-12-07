@@ -17,9 +17,20 @@ import { predictedBattle, savedBattleAt } from '../../offline/battleFunctions'
 import { asSentence } from '../../text'
 
 /** A saved list the server prices and freezes before it is attached. */
-export type RosterAttachment = { kind: 'attach-saved-roster'; rosterId: string; playerId?: string }
+export type RosterAttachment =
+  | { kind: 'attach-saved-roster'; rosterId: string; playerId?: string }
+  // PROTOTYPE: an army from its faction and detachments alone, which the server builds without saving a list.
+  | {
+      kind: 'attach-army-only'
+      playerId: string
+      name: string
+      catalogueId: string
+      detachmentIds: string[]
+      disposition: string | null
+      limit: number
+    }
 type SubmittedCommand = Command | RosterAttachment
-const isRosterAttachment = (command: SubmittedCommand) => command.kind === 'attach-saved-roster'
+const isRosterAttachment = (command: SubmittedCommand) => command.kind === 'attach-saved-roster' || command.kind === 'attach-army-only'
 export type SendCommand = (
   command: Command,
   /** `blocking: false` leaves other controls enabled while it is in flight, for presses meant to be repeated. */

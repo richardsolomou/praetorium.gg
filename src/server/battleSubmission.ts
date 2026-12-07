@@ -4,7 +4,7 @@ import type { submitSchema } from '../contracts/schemas'
 import { app } from './app'
 import type { PraetoriumService } from './service'
 import { captureBattleCommand } from './battleTelemetry'
-import { rosterForUse } from './rosterUsage'
+import { armyOnlyForUse, rosterForUse } from './rosterUsage'
 
 /** A battle command from a page or an agent, with the capture both share; durable sync has its own entry point. */
 export async function submitBattleCommand(
@@ -39,6 +39,11 @@ export async function submittedBattleCommand(
       painted: true,
       ...(submitted.playerId ? { playerId: submitted.playerId } : {}),
     }
+  }
+  // PROTOTYPE: a place you play fields an army from its faction and detachments, with no saved list behind it.
+  if (submitted.kind === 'attach-army-only') {
+    const { kind: _kind, playerId, ...army } = submitted
+    return { kind: 'attach-roster', roster: await armyOnlyForUse(army), prep: null, painted: false, playerId }
   }
   if (submitted.kind === 'attach-roster' && submitted.roster.built) {
     if (!submitted.roster.id) throw new Response('choose a saved roster', { status: 400 })

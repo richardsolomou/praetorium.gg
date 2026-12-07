@@ -601,6 +601,18 @@ export const saveRosterSchema = rosterContentSchema
   .overwrite(sentRosterIds)
 
 const attachSavedRosterSchema = z.object({ kind: z.literal('attach-saved-roster'), rosterId: id, playerId: id.optional() }).strict()
+/** PROTOTYPE: an army fielded from a faction and its detachments alone, built on the server with no saved list. */
+const attachArmyOnlySchema = z
+  .object({
+    kind: z.literal('attach-army-only'),
+    playerId: id,
+    name: z.string().max(100),
+    catalogueId: z.string().min(1).max(200),
+    detachmentIds: z.array(z.string().min(1).max(200)).max(5),
+    disposition: z.string().max(200).nullable(),
+    limit: z.number().int().positive(),
+  })
+  .strict()
 /**
  * `expectedSeq` is the client's claim about the history it has already seen.
  * Sending it is what makes a command conditional on nothing having happened since.
@@ -608,7 +620,7 @@ const attachSavedRosterSchema = z.object({ kind: z.literal('attach-saved-roster'
 export const submitSchema = z.object({
   token,
   expectedSeq: z.number().int().min(0),
-  command: z.union([commandSchema, attachSavedRosterSchema]),
+  command: z.union([commandSchema, attachSavedRosterSchema, attachArmyOnlySchema]),
 })
 
 /** A Praetorium, BattleBase or New Recruit text export, which no roster comes close to filling. */

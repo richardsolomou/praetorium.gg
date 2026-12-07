@@ -32,6 +32,7 @@ export function RosterChooser({
   pending,
   onChoose,
   error,
+  onArmyOnly,
 }: {
   open: boolean
   onOpenChange: (open: boolean) => void
@@ -51,6 +52,8 @@ export function RosterChooser({
   pending: boolean
   onChoose: (roster: SavedRoster, problem?: RosterProblem | null) => void
   error: string | null
+  /** PROTOTYPE: sets this army as a faction and detachment with no list. */
+  onArmyOnly?: () => void
 }) {
   const changingSize = useRef(false)
   const filter = useRosterChoiceFilter({ rosters, lent })
@@ -81,6 +84,14 @@ export function RosterChooser({
         </DialogHeader>
         <DialogBody>
           {error ? <Problem>{error}</Problem> : null}
+          {onArmyOnly ? (
+            <div className="flex flex-wrap items-center justify-between gap-3 border-y border-edge py-3">
+              <p className="min-w-0 flex-1 text-sm text-dim">No list for this army? Pick just its faction and detachment.</p>
+              <Button variant="outline" size="sm" onClick={onArmyOnly}>
+                Faction and detachment only
+              </Button>
+            </div>
+          ) : null}
           {playerLists.length && forPlayer ? (
             <>
               <SectionHeading title={`${forPlayer}’s public rosters`} count={playerLists.length} className="mb-0" />

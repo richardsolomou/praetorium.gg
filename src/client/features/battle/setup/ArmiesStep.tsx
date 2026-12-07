@@ -22,6 +22,7 @@ import { rosterWaivers, WaiverConfirmDialog } from '../../../components/FormatWa
 import { CHOOSABLE, CHOSEN } from './chrome'
 import type { RosterAttachment } from '../useCommand'
 import { RosterChooser } from './RosterChooser'
+import { openArmyOnly, useArmyOnlyVariant } from './ArmyOnlyPrototype'
 import { useHistoryDialog } from '../../../useHistoryDialog'
 
 type SavedRoster = QueryData<typeof savedRosterSummariesQuery>[number]
@@ -57,6 +58,16 @@ export function ArmyChooser({ view, sides, attachRoster, pending, problem }: Pro
     setConfirming(null)
     setOverLimit(null)
   }
+  // PROTOTYPE: variant A offers the army-only setup inside the chooser for a place you play.
+  const variant = useArmyOnlyVariant()
+  const armyOnly =
+    variant === 'A' && choosing?.automated
+      ? () => {
+          const id = choosing.playerId
+          closeChooser()
+          openArmyOnly(id)
+        }
+      : undefined
   const rosterQuery = useQuery(savedRosterSummariesQuery())
   const saved = (rosterQuery.data ?? []).filter((roster) => !roster.archived)
   const lentQuery = useQuery(rostersLentToMeQuery())
@@ -108,6 +119,7 @@ export function ArmyChooser({ view, sides, attachRoster, pending, problem }: Pro
           else void attach(savedRoster)
         }}
         error={rosterQuery.error ? errorMessage(rosterQuery.error) : problem}
+        onArmyOnly={armyOnly}
       />
       <WaiverConfirmDialog
         roster={confirming}

@@ -31,6 +31,7 @@ import type { RosterAttachment, SendCommand } from '../useCommand'
 import { advanceOnboarding } from '../../onboarding/onboarding'
 import { Battlefield, ChosenBattlefield } from './Battlefield'
 import { ArmyChooser } from './ArmiesStep'
+import { ArmyOnlyDialog, ArmyOnlySwitcher } from './ArmyOnlyPrototype'
 import { FaceOff } from './FaceOff'
 import {
   OpponentStep,
@@ -766,7 +767,12 @@ export function Setup({ view, mission, missions, send: sendCommand, attachRoster
             </SpineStep>
           </ol>
           {attachRoster && !watching ? (
-            <ArmyChooser view={view} sides={table} attachRoster={attachRoster} pending={busy} problem={problem} />
+            <>
+              <ArmyChooser view={view} sides={table} attachRoster={attachRoster} pending={busy} problem={problem} />
+              {/* PROTOTYPE */}
+              <ArmyOnlyDialog view={view} attachRoster={attachRoster} />
+              <ArmyOnlySwitcher />
+            </>
           ) : null}
           {reading ? <MissionDetailsDialog details={reading} onOpenChange={(shown) => !shown && setReading(null)} /> : null}
           {combatSelection ? <BattleCombatDialog view={view} selection={combatSelection} onClose={() => setCombatSelection(null)} /> : null}

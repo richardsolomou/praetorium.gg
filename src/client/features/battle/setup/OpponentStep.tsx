@@ -32,8 +32,9 @@ import { shareButtonLabel, useShareLink } from '../../../useShareLink'
 import { cn } from '@/lib/utils'
 import { tint } from '../battleTints'
 import { OUTLINE_TAG } from '../../../components/rosterSetup'
+import { openArmyOnly, useArmyOnlyVariant } from './ArmyOnlyPrototype'
 
-type Way = 'link' | 'friend' | 'both'
+type Way = 'link' | 'friend' | 'both' | 'offline'
 type Draft = NonNullable<ReturnType<typeof useDraft>['data']>
 
 /** The draft state of a battle, read again whenever `table` changes; invalidating the battle's key reaches every version. */
@@ -112,15 +113,26 @@ export function OpponentStep({
   const removable = view.viewerId === view.creatorId
   // Playing both sides takes every open place, so it is offered only before anyone else has joined.
   const alone = view.players.length === 1 && open > 0
+  // PROTOTYPE: variant B gives an opponent without the app its own way in.
+  const variant = useArmyOnlyVariant()
   const ways = [
     { value: 'link' as const, name: 'Share a link', detail: 'A QR code or link. They sign in and join.' },
     ...(people.length ? [{ value: 'friend' as const, name: 'Invite a friend', detail: 'They get a notification and join from it.' }] : []),
     ...(alone
       ? [{ value: 'both' as const, name: 'Play both sides', detail: 'You choose every army and play them all on this device.' }]
       : []),
+    ...(alone && variant === 'B'
+      ? [
+          {
+            value: 'offline' as const,
+            name: 'They don’t use Praetorium',
+            detail: 'Pick their faction and detachment. You track both sides on this device.',
+          },
+        ]
+      : []),
   ]
   // A way the table no longer offers falls back to the link, and so does playing both sides once it is undone.
-  const offered = chosenWay && ways.some((option) => option.value === chosenWay) && (chosenWay !== 'both' || both.isPending || both.error)
+  const offered = chosenWay && ways.some((option) => option.value === chosenWay) && ((chosenWay !== 'both' && chosenWay !== 'offline') || both.isPending || both.error)
   const way = offered ? chosenWay : invite?.invited.length && people.length ? 'friend' : 'link'
   if (playingAll) return <PlayingEverySide view={view} pending={both.isPending} error={both.error} onStopped={refresh} />
   return (
@@ -138,12 +150,13 @@ export function OpponentStep({
               onChange={(chosen) => {
                 setWay(chosen)
                 if (chosen === 'both') both.mutate(undefined, { onSuccess: () => posthog.capture('battle_both_sides_played') })
+                if (chosen === 'offline') both.mutate(undefined, { onSuccess: () => openArmyOnly('opponent') })
               }}
             />
           ) : null}
           {way === 'friend' ? (
             <InviteFriend token={token} people={people} invited={invite?.invited ?? []} onInvited={refresh} />
-          ) : way === 'both' ? (
+          ) : way === 'both' || way === 'offline' ? (
             both.error ? (
               <Problem error={both.error} />
             ) : (

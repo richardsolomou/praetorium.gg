@@ -37,6 +37,45 @@ export async function rosterForUse(userId: string, rosterId: string, options: { 
   return { saved, snapshot: { ...(options.for ? rosterWithoutUnitNotes(frozen) : frozen), ...(lentBy ? { lentBy } : {}) } }
 }
 
+/**
+ * PROTOTYPE: the army a place you play brings when the table knows only its faction and detachments. It is priced,
+ * checked and frozen as a saved list with no units would be, but nothing is saved: the battle's log holds the only copy.
+ */
+export async function armyOnlyForUse(army: {
+  name: string
+  catalogueId: string
+  detachmentIds: string[]
+  disposition: string | null
+  limit: number
+}) {
+  const now = new Date(0).toISOString()
+  const saved = currentRosterIds({
+    id: '',
+    name: army.name,
+    automaticName: false,
+    catalogueId: army.catalogueId,
+    detachmentIds: army.detachmentIds,
+    disposition: army.disposition,
+    limit: army.limit,
+    pointsBudget: null,
+    createdAt: now,
+    updatedAt: now,
+    picks: [],
+    prep: null,
+    waivedRules: [],
+    optionalRules: [],
+    borrowedDetachmentId: null,
+    baseRosterId: null,
+    copiedFromRosterId: null,
+    locked: false,
+    archived: false,
+    visibility: 'private',
+    source: 'editable',
+  }) as unknown as UsableRoster
+  const { id: _none, ...snapshot } = await frozenRoster(saved, [])
+  return snapshot
+}
+
 type UsableRoster = Parameters<typeof rosterSnapshot>[0] &
   Parameters<typeof savedRosterPriceInput>[0] &
   Parameters<typeof rosterProblems>[1]

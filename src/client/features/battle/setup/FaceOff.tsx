@@ -17,6 +17,7 @@ import type { BattleCombatSelection } from '../../simulator/BattleCombatDialog'
 import { CHOOSABLE, CHOSEN, DispositionChip, useDispositionNames } from './chrome'
 import { OUTLINE_TAG } from '../../../components/rosterSetup'
 import { canChooseFor, WarlordToggle } from './ArmiesStep'
+import { openArmyOnly, useArmyOnlyVariant } from './ArmyOnlyPrototype'
 
 const ignoreCommand: SendCommand = () => {}
 const points = (value: number) => value.toLocaleString('en')
@@ -56,6 +57,7 @@ export function FaceOff({
   /** Lets a reader with no seat open a list in place, as they would once the battle runs. */
   onSimulate?: (selection: BattleCombatSelection) => void
 }) {
+  const variant = useArmyOnlyVariant()
   const viewerSide = sides.find((side) => side.isViewer)?.index ?? 0
   return (
     <div className="relative grid grid-cols-[minmax(0,1fr)_2rem_minmax(0,1fr)] items-stretch sm:grid-cols-[minmax(0,1fr)_3rem_minmax(0,1fr)]">
@@ -164,6 +166,12 @@ export function FaceOff({
               {unchosen ? (
                 <Button variant="outline" size="sm" className="mt-1 self-stretch" onClick={() => controls!.onChoose(unchosen)}>
                   {chosen.length ? `Choose ${unchosen.playerName}’s army` : 'Choose army'}
+                </Button>
+              ) : null}
+              {/* PROTOTYPE: variant C puts the army-only setup on the card of a place you play. */}
+              {unchosen?.automated && variant === 'C' ? (
+                <Button variant="ghost" size="sm" className="self-stretch text-dim" onClick={() => openArmyOnly(unchosen.playerId)}>
+                  Faction and detachment only
                 </Button>
               ) : null}
               {chosen.map((army) => (
