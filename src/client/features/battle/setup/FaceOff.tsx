@@ -191,19 +191,19 @@ export function FaceOff({
                           <span className="max-w-full font-display text-lg leading-tight font-semibold text-dim sm:text-xl">
                             No army yet
                           </span>
-                          {controls && canChooseFor(view, army) ? (
-                            army.automated && factionOnly ? (
-                              <>
-                                {/* The two ways to field this army sit side by side, wrapping on a narrow screen. */}
-                                <div className="mt-1 flex flex-wrap gap-2">
-                                  <Button
-                                    variant="outline"
-                                    className="h-auto min-h-11 flex-1 py-2 text-center whitespace-normal"
-                                    aria-label={armies.length > 1 ? `Choose army for ${army.playerName}` : undefined}
-                                    onClick={() => controls.onChoose(army)}
-                                  >
-                                    Choose army
-                                  </Button>
+                          {mine ? (
+                            <>
+                              {/* The ways to field this army sit side by side, wrapping on a narrow screen. */}
+                              <div className="mt-1 flex flex-wrap gap-2">
+                                <Button
+                                  variant="outline"
+                                  className="h-auto min-h-11 flex-1 py-2 text-center whitespace-normal"
+                                  aria-label={armies.length > 1 ? `Choose army for ${army.playerName}` : undefined}
+                                  onClick={() => mine.onChoose(army)}
+                                >
+                                  Choose army
+                                </Button>
+                                {army.automated && factionOnly ? (
                                   <Button
                                     variant="outline"
                                     className="h-auto min-h-11 flex-1 py-2 text-center whitespace-normal"
@@ -212,21 +212,12 @@ export function FaceOff({
                                   >
                                     Pick faction only
                                   </Button>
-                                </div>
-                                {factionOnly.ready ? null : (
-                                  <span className="text-xs text-dim">Choose your army first: it sets the battle size.</span>
-                                )}
-                              </>
-                            ) : (
-                              <Button
-                                variant="outline"
-                                className="mt-1 h-11 self-stretch"
-                                aria-label={armies.length > 1 ? `Choose army for ${army.playerName}` : undefined}
-                                onClick={() => controls.onChoose(army)}
-                              >
-                                Choose army
-                              </Button>
-                            )
+                                ) : null}
+                              </div>
+                              {army.automated && factionOnly && !factionOnly.ready ? (
+                                <span className="text-xs text-dim">Choose your army first: it sets the battle size.</span>
+                              ) : null}
+                            </>
                           ) : null}
                         </>
                       )}
@@ -327,9 +318,6 @@ function ArmyLine({
 }) {
   const roster = army.roster!
   const manual = view.settings.manual === true
-  const sealed = Boolean(view.sealedEventToken)
-  const warlord = Boolean(controls && side.warlordChoices.length > 1 && side.warlordChoices.includes(army.playerId))
-  const battleReady = !manual && (Boolean(controls) || army.painted)
   return (
     <div className="flex flex-col gap-1.5">
       {roster.built ? <ArmyIdentity army={army} className="text-xs" /> : null}
@@ -343,28 +331,28 @@ function ArmyLine({
       </span>
       <WaiverNote rules={rosterWaivers(roster.built)} />
       {/* Anyone at the table may set these, because one device often stands in for all of them. */}
-      {sealed || warlord || battleReady ? (
-        <div className="flex flex-wrap items-center gap-1.5">
-          {sealed ? <span className={`${OUTLINE_TAG} border-achieved/60 text-achieved`}>Sealed roster</span> : null}
-          {warlord && controls ? <WarlordToggle side={side} army={army} send={controls.send} /> : null}
-          {manual ? null : controls ? (
-            <Button
-              variant="outline"
-              size="xs"
-              disabled={controls.busy}
-              aria-pressed={army.painted}
-              className={cn('gap-1', army.painted ? CHOSEN : CHOOSABLE)}
-              aria-label={`${army.painted ? 'Remove' : 'Add'} the battle ready bonus for ${army.playerName}`}
-              onClick={() => controls.send({ kind: 'set-painted', painted: !army.painted, playerId: army.playerId })}
-            >
-              {army.painted ? <Check className="size-3" aria-hidden /> : null}
-              Battle ready
-            </Button>
-          ) : army.painted ? (
-            <span className={`${OUTLINE_TAG} border-achieved/60 text-achieved`}>Battle ready</span>
-          ) : null}
-        </div>
-      ) : null}
+      <div className="flex flex-wrap items-center gap-1.5 empty:hidden">
+        {view.sealedEventToken ? <span className={`${OUTLINE_TAG} border-achieved/60 text-achieved`}>Sealed roster</span> : null}
+        {controls && side.warlordChoices.length > 1 && side.warlordChoices.includes(army.playerId) ? (
+          <WarlordToggle side={side} army={army} send={controls.send} />
+        ) : null}
+        {manual ? null : controls ? (
+          <Button
+            variant="outline"
+            size="xs"
+            disabled={controls.busy}
+            aria-pressed={army.painted}
+            className={cn('gap-1', army.painted ? CHOSEN : CHOOSABLE)}
+            aria-label={`${army.painted ? 'Remove' : 'Add'} the battle ready bonus for ${army.playerName}`}
+            onClick={() => controls.send({ kind: 'set-painted', painted: !army.painted, playerId: army.playerId })}
+          >
+            {army.painted ? <Check className="size-3" aria-hidden /> : null}
+            Battle ready
+          </Button>
+        ) : army.painted ? (
+          <span className={`${OUTLINE_TAG} border-achieved/60 text-achieved`}>Battle ready</span>
+        ) : null}
+      </div>
       {children}
     </div>
   )
