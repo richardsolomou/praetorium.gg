@@ -18,7 +18,7 @@ Read access lets the assistant:
 - list your battles, 25 at a time, narrowed the way the battles page narrows them, such as by result, army, opponent, mission pack or date, and read the current state of one you're seated in
 - read your record as your profile shows it, such as win rates by detachment and mission pack, and your leaderboard places
 - read a battle invite, find a draft to resume, read a finished battle's report, and see who you can start a battle with
-- read the models in your collection and wishlist, and see your saved folders and unit loadouts
+- read the models in your collection and wishlist, and see your roster tags and unit loadouts
 - list your [feedback conversations](/support) and their replies, so it can check whether you've already reported something
 - read your groups, leagues, tournaments and hidden-list games: what's due, your table and opponent, standings and results. The same rules as the site decide which sealed lists you can open. It can also see who holds a loan of your roster and which lists friends lent you.
 
@@ -34,7 +34,7 @@ Management access also lets it:
 
 - join the chosen side of a battle invite, create or retire an invite link, send a friend an in-app invite, or manage players in a battle draft you created
 - update owned, built, painted and wanted models and which datasheets your models can be fielded as, or import your collection in bulk
-- lock or unlock a roster, separate a variant, lend a list to a friend, or end a roster loan. It can also apply a bulk roster change, organize folders, and save, rename or delete a unit loadout
+- lock or unlock a roster, separate a variant, lend a list to a friend, or end a roster loan. It can also apply a bulk roster change, organize roster tags, and save, rename or delete a unit loadout
 - create and manage groups, review membership requests, draw and publish leagues, set deadlines and chess clocks, and report an agreed league result if you organize the group
 - create tournaments and hidden-list games, manage entrants and teams, unseal or reveal lists where you have permission, pair rounds, check players in, drop no-shows, swap seats, assign battlefields, and report or reopen scores as the organizer
 - choose your side in a hidden-list game, withdraw from a tournament or league, and submit your team's picks in team Swiss

@@ -39,6 +39,8 @@ const effectSchema = z.strictObject({
   weaponLacks: keyword.optional(),
   lostWeaponAbility: keyword.optional(),
   weapon: z.string().min(1).optional(),
+  /** Weapons the effect leaves out, as Full Throttle Assault's +1 Damage leaves out the Thunder Hammer. */
+  excludedWeapons: z.array(z.string().min(1)).min(1).optional(),
   characteristic: z
     .strictObject({
       name: z.enum(['range', 'attacks', 'ballistic-skill', 'weapon-skill', 'strength', 'armour-penetration', 'damage']),
@@ -541,6 +543,7 @@ const SELECTORS = new Set([
   'phases',
   'bearerOnly',
   'weapon',
+  'excludedWeapons',
   'targetKeywords',
   'excludedTargetKeywords',
   'modelKeywords',
@@ -979,6 +982,7 @@ function shownChangeOf(effect: VsDataEffect, where: Omit<WeaponChange, 'profileT
         !effect.targetKeywords &&
         !effect.excludedTargetKeywords &&
         !effect.weapon &&
+        !effect.excludedWeapons &&
         !effect.weaponHas &&
         !effect.weaponLacks &&
         !effect.condition &&
@@ -993,7 +997,9 @@ function shownChangeOf(effect: VsDataEffect, where: Omit<WeaponChange, 'profileT
   // A change under a condition of the attack is no characteristic of the weapon; one against some targets is only as a
   // weapon ability naming them, as a datasheet prints Lethal Hits: Non-Monster/Vehicle.
   const targeted = Boolean(effect.targetKeywords || effect.excludedTargetKeywords)
-  if (effect.condition || effect.lostWeaponAbility || (effect.targetKeywords && effect.excludedTargetKeywords)) return { stats: [] }
+  // A change some weapons are left out of is no line a datasheet prints for the rest, so the simulator applies it alone.
+  if (effect.condition || effect.lostWeaponAbility || effect.excludedWeapons || (effect.targetKeywords && effect.excludedTargetKeywords))
+    return { stats: [] }
   if (targeted && !effect.weaponAbility) return { stats: [] }
   const targets = effect.targetKeywords ?? effect.excludedTargetKeywords
   const ability =
@@ -1193,6 +1199,7 @@ export function textFactsOfVsData(blocks: Readonly<Record<string, unknown>>): Te
   )
   // VS Data states a rule takes no part in combat by a null block; a missing one says nothing either way.
   const statesNoCombat = blocks.combat === null
+  const fightBlocks = statesNoCombat ? (['grants', 'invulnerableSave'] as const).filter((block) => blocks[block] !== undefined) : []
   const unreadCombat = blocks.combat !== undefined && !combat && !statesNoCombat
   // A block Praetorium holds back as unresolved, or a field it does not know at all (`unread`), may do anything.
   const unreadEffects =
@@ -1288,6 +1295,7 @@ export function textFactsOfVsData(blocks: Readonly<Record<string, unknown>>): Te
       : {}),
     ...(references ? { references } : {}),
     ...(statesNoCombat ? { noCombat: true } : {}),
+    ...(fightBlocks.length ? { fightBlocks } : {}),
     ...(unreadEffects ? { unreadEffects: true } : {}),
     combat: combat ? combatOf(combat) : unreadCombat ? UNREAD_COMBAT : null,
   }
@@ -1305,7 +1313,7 @@ const OUTSIDE_COMBAT = new Set<keyof TextFacts>([
   'substitutes',
   'movementTools',
 ])
-const NO_EFFECT = new Set<keyof TextFacts>(['references', 'reminder', 'combat', 'noCombat'])
+const NO_EFFECT = new Set<keyof TextFacts>(['references', 'reminder', 'combat', 'noCombat', 'fightBlocks'])
 const isUnresolvedBlock = (value: unknown) => Boolean(value) && typeof value === 'object' && 'unresolved' in (value as object)
 
 /**
@@ -1316,8 +1324,9 @@ const isUnresolvedBlock = (value: unknown) => Boolean(value) && typeof value ===
  * this set does not know, keeps the rule listed as not calculated.
  */
 export function actsOutsideCombat(facts: TextFacts): boolean {
-  // VS Data's word that the rule takes no part stands over any field of it Praetorium cannot read.
-  if (facts.noCombat) return true
+  // VS Data's word that the rule takes no part stands over any field of it Praetorium cannot read, but not over the
+  // grants or invulnerable save it states beside it, which a fight can read.
+  if (facts.noCombat) return !facts.fightBlocks
   if (facts.unreadEffects) return false
   if (facts.combat) return false
   const kinds = (Object.keys(facts) as (keyof TextFacts)[]).filter((kind) => facts[kind] !== undefined && !NO_EFFECT.has(kind))

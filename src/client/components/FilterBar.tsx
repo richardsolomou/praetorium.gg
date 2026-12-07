@@ -1,4 +1,4 @@
-import { Ban, Bookmark, Check, ChevronDown, ListFilter, SlidersHorizontal, Trash2, X } from 'lucide-react'
+import { Ban, Bookmark, Check, ChevronDown, ListFilter, Minus, SlidersHorizontal, Trash2, X } from 'lucide-react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useCallback, useEffect, useId, useRef, useState, type ReactNode } from 'react'
 import { toast } from 'sonner'
@@ -58,6 +58,13 @@ export type FilterDimension = {
   unavailable?: (value: string) => string | null
   /** A button beside each value `offers` it for that refines it, as a unit's loadout refines the unit. */
   edit?: { label: (option: SearchableOption) => string; onEdit: (value: string) => void; offers: (value: string) => boolean }
+  /** Under the choices, such as a way to manage the values themselves. */
+  footer?: ReactNode
+  /**
+   * Kept out of saved views, which stay on the device: a value as private as a player's own tag names could otherwise
+   * reach the next account to sign in there. Applying a view keeps what this filter has chosen; clearing clears it.
+   */
+  unsaved?: boolean
 }
 
 const SEARCHABLE_FROM = 8
@@ -170,6 +177,9 @@ export function FilterBar({
   const periodActive = Boolean(period && periodLabel(period.value))
   const filled = Object.fromEntries(Object.entries(address).filter((entry): entry is [string, FacetAddress] => Boolean(entry[1])))
   const active = Object.keys(filled).length > 0
+  const unsaved = new Set(dimensions.filter((dimension) => dimension.unsaved).map((dimension) => dimension.key))
+  const saveable = Object.fromEntries(Object.entries(filled).filter(([key]) => !unsaved.has(key)))
+  const kept = Object.fromEntries(Object.entries(filled).filter(([key]) => unsaved.has(key)))
   const isPinned = (dimension: FilterDimension) => preferences.pinned?.includes(dimension.key) ?? Boolean(dimension.pinned)
   // A filter in use always shows, or a saved view or shared link could narrow the list with nothing on screen to say so.
   const shown = dimensions.filter(
@@ -198,12 +208,12 @@ export function FilterBar({
         />
         <SavedViews
           views={preferences.views}
-          canSave={active}
-          onApply={onApply}
+          canSave={Object.keys(saveable).length > 0}
+          onApply={(view) => onApply({ ...view, ...kept })}
           onSave={(name) =>
             save({
               ...preferences,
-              views: [...preferences.views.filter((view) => view.name !== name), { name, address: filled }].slice(-MAX_SAVED_VIEWS),
+              views: [...preferences.views.filter((view) => view.name !== name), { name, address: saveable }].slice(-MAX_SAVED_VIEWS),
             })
           }
           onDelete={(name) => save({ ...preferences, views: preferences.views.filter((view) => view.name !== name) })}
@@ -544,9 +554,30 @@ function FacetChoices({
         </div>
       ))}
       {groups.length ? null : <p className="px-1 py-2 text-xs text-dim">Nothing matches that.</p>}
+      {dimension.footer ? <div className="border-t border-edge pt-2">{dimension.footer}</div> : null}
     </>
   )
 }
+
+/** A choice's tick box: chosen, not, or chosen for only some of what it applies to. */
+export function ChoiceBox({ state }: { state: 'on' | 'off' | 'some' }) {
+  return (
+    <span
+      aria-hidden
+      className={cn(
+        'mt-0.5 flex size-4 shrink-0 items-center justify-center rounded-sm border',
+        state === 'off' ? 'border-runner' : 'border-parchment bg-parchment text-parchment-ink',
+      )}
+    >
+      {state === 'on' ? <Check className="size-3" /> : state === 'some' ? <Minus className="size-3" /> : null}
+    </span>
+  )
+}
+
+/** A row of choices: the choice itself, then any buttons beside it. A name that wraps keeps its box beside its first line. */
+export const CHOICE_ROW = 'flex items-stretch rounded-md hover:bg-raised'
+export const CHOICE = 'flex min-h-9 min-w-0 flex-1 items-start gap-2 px-1.5 py-2 text-left text-sm'
+export const CHOICE_SIDE_BUTTON = 'flex w-9 shrink-0 items-start justify-center pt-2.5 text-faint hover:text-bone'
 
 function FacetRow({
   option,
@@ -570,24 +601,15 @@ function FacetRow({
   const reasonId = useId()
   const choice = (
     <>
-      <span
-        aria-hidden
-        className={cn(
-          'mt-0.5 flex size-4 shrink-0 items-center justify-center rounded-sm border',
-          included ? 'border-parchment bg-parchment text-parchment-ink' : 'border-runner',
-        )}
-      >
-        {included ? <Check className="size-3" /> : null}
-      </span>
+      <ChoiceBox state={included ? 'on' : 'off'} />
       {option.faction ? <FactionMark faction={option.faction} size="sm" /> : option.icon}
       <span className={cn('min-w-0 flex-1 break-words', excluded && 'text-discarded line-through')}>{option.content ?? option.label}</span>
       {option.detail ? <span className="readout mt-0.5 text-2xs text-faint">{option.detail}</span> : null}
     </>
   )
-  // A name that wraps keeps its box beside its first line.
-  const rowClass = 'flex min-h-9 min-w-0 flex-1 items-start gap-2 px-1.5 py-2 text-left text-sm'
+  const rowClass = CHOICE
   return (
-    <li className="flex items-stretch rounded-md hover:bg-raised">
+    <li className={CHOICE_ROW}>
       {refusal ? (
         // Its reason waits behind a tap, so a refused value never moves the rows below it; a screen reader hears it.
         <Tooltip open={explaining} onOpenChange={setExplaining}>
@@ -625,7 +647,7 @@ function FacetRow({
           aria-label={edit.label(option)}
           title={edit.label(option)}
           onClick={() => edit.onEdit(option.value)}
-          className="flex w-9 shrink-0 items-start justify-center pt-2.5 text-faint hover:text-bone"
+          className={CHOICE_SIDE_BUTTON}
         >
           <SlidersHorizontal className="size-3.5" aria-hidden />
         </button>

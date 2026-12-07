@@ -5,7 +5,7 @@ import { cn } from '@/lib/utils'
 import { Button } from '@/components/ui/button'
 import { armyPointsFor, pointsBudgetOf, sharedSidePoints, type Command } from '../../../../core/battle'
 import type { BattleView } from '../../../../core/battleView'
-import type { Army, Side } from '../../../sides'
+import { type Army, NO_UNITS, type Side, unitless } from '../../../sides'
 import { countLabel } from '../../../text'
 import { WaiverNote, rosterWaivers } from '../../../components/FormatWaivers'
 import { ArmyIdentity } from '../ArmyIdentity'
@@ -45,6 +45,11 @@ export function FaceOff({
     send: (command: Command) => void
     onShare: () => void
     onChoose: (army: Army) => void
+    /**
+     * Present where a place the viewer plays may field an army from its faction and Detachments alone; `ready` once the
+     * battle has a size for it, which a battle sized by its lists takes from the viewer's own.
+     */
+    factionOnly?: { ready: boolean; open: (army: Army) => void }
     /** Present for a side that can take another player. */
     onAddAlly: (side: number) => (() => void) | undefined
     /** Present for a side whose second place can go: an empty one, or one the viewer plays themselves. */
@@ -73,6 +78,7 @@ export function FaceOff({
         const addAlly = controls?.onAddAlly(index)
         const removePlace = controls?.onRemovePlace(index)
         const releases = controls?.releases(index) ?? []
+        const factionOnly = controls?.factionOnly
         return (
           <Fragment key={index}>
             {index ? (
@@ -165,6 +171,20 @@ export function FaceOff({
                 <Button variant="outline" size="sm" className="mt-1 self-stretch" onClick={() => controls!.onChoose(unchosen)}>
                   {chosen.length ? `Choose ${unchosen.playerName}’s army` : 'Choose army'}
                 </Button>
+              ) : null}
+              {unchosen?.automated && factionOnly ? (
+                <>
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    className="self-stretch text-dim"
+                    disabled={!factionOnly.ready}
+                    onClick={() => factionOnly.open(unchosen)}
+                  >
+                    Faction and detachment only
+                  </Button>
+                  {factionOnly.ready ? null : <span className="text-xs text-dim">Choose your army first: it sets the battle size.</span>}
+                </>
               ) : null}
               {chosen.map((army) => (
                 <ArmyLine
@@ -264,9 +284,11 @@ function ArmyLine({
       {roster.built ? <ArmyIdentity army={army} className={cn('text-xs', mirrored && 'justify-end')} /> : null}
       {roster.lentBy ? <span className="text-xs text-dim">Lent by {roster.lentBy.name}</span> : null}
       <span className="readout text-xs text-dim">
-        {roster.built
-          ? `${points(army.points ?? 0)}${limit === null ? '' : ` of ${points(limit)}`} pts · ${countLabel(army.unitCount, 'unit')}`
-          : 'Imported army'}
+        {!roster.built
+          ? 'Imported army'
+          : unitless(army)
+            ? NO_UNITS
+            : `${points(army.points ?? 0)}${limit === null ? '' : ` of ${points(limit)}`} pts · ${countLabel(army.unitCount, 'unit')}`}
       </span>
       <WaiverNote rules={rosterWaivers(roster.built)} />
       {/* Anyone at the table may set these, because one device often stands in for all of them. */}

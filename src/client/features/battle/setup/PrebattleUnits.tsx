@@ -5,7 +5,7 @@ import { attachedUnitList, joinedWith, type AttachedUnit } from '../../../../cor
 import { canTransport, transportLabel } from '../../../../core/battle'
 import { formatList } from '../../../../core/text'
 import { FilterChip } from '../../../components/FilterChip'
-import type { Army, Side } from '../../../sides'
+import { type Army, NO_UNITS, type Side, unitless } from '../../../sides'
 import { parseStored, useStoredValue, writeStoredValue } from '../../../storedValue'
 import { shelvesOf } from '../../../unitGroups'
 import { formationLabel, SetupSidePanel } from './chrome'
@@ -42,11 +42,16 @@ export function PrebattleUnits({ sides }: { sides: Side[] }) {
             const standing = units.filter(onTable)
             const carrying = standing.filter((unit) => unit.prebattleRules.includes('scouts'))
             return (
-              <ArmyUnits key={army.playerId} army={army} chip={`${standing.length} on the table`} multiple={side.armies.length > 1}>
+              <ArmyUnits
+                key={army.playerId}
+                army={army}
+                chip={unitless(army) ? '' : `${standing.length} on the table`}
+                multiple={side.armies.length > 1}
+              >
                 {carrying.length ? (
                   <Shelves army={army} units={units} listed={carrying} rule="scouts" />
                 ) : (
-                  <p className="text-xs text-dim">No unit has a pre-battle move.</p>
+                  <p className="text-xs text-dim">{unitless(army) ? NO_UNITS : 'No unit has a pre-battle move.'}</p>
                 )}
               </ArmyUnits>
             )
@@ -99,7 +104,7 @@ export function DeployUnits({ sides, storageKey }: { sides: Side[]; storageKey: 
                 <ArmyUnits
                   key={army.playerId}
                   army={army}
-                  chip={`${down.length} of ${standing.length} placed`}
+                  chip={unitless(army) ? '' : `${down.length} of ${standing.length} placed`}
                   multiple={side.armies.length > 1}
                 >
                   {listed.length ? (
@@ -113,11 +118,13 @@ export function DeployUnits({ sides, storageKey }: { sides: Side[]; storageKey: 
                     />
                   ) : (
                     <p className="text-xs text-dim">
-                      {!standing.length
-                        ? 'No unit starts on the table.'
-                        : shown === 'placed'
-                          ? 'Nothing placed yet.'
-                          : 'Every unit is placed.'}
+                      {unitless(army)
+                        ? NO_UNITS
+                        : !standing.length
+                          ? 'No unit starts on the table.'
+                          : shown === 'placed'
+                            ? 'Nothing placed yet.'
+                            : 'Every unit is placed.'}
                     </p>
                   )}
                 </ArmyUnits>

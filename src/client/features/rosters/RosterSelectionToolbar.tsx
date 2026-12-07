@@ -1,16 +1,5 @@
-import {
-  Archive,
-  ArchiveRestore,
-  ChevronDown,
-  EllipsisVertical,
-  Eye,
-  FolderInput,
-  Lock,
-  LockOpen,
-  type LucideIcon,
-  Trash2,
-  X,
-} from 'lucide-react'
+import { useRef } from 'react'
+import { Archive, ArchiveRestore, ChevronDown, EllipsisVertical, Eye, Lock, LockOpen, Tags, type LucideIcon, Trash2, X } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import {
   DropdownMenu,
@@ -26,7 +15,6 @@ import { Problem } from '../../components/Problem'
 import type { SavedRoster } from './rosterLibrary'
 import { VISIBILITY_ICON, VISIBILITY_NAME, VISIBILITY_REACH } from './visibility'
 import { DropdownMenuItem, DropdownMenuSubTrigger } from '../../components/Menu'
-import { FOLDER_MENU, type FolderMove, FolderMoveItems, MoveToFolderSubmenu } from './RosterFolders'
 
 type Choice = { action: RosterBatchAction; label: string; icon: LucideIcon; ids: string[] }
 
@@ -40,7 +28,7 @@ export function RosterSelectionToolbar({
   error,
   onChange,
   onDelete,
-  move,
+  onEditTags,
   allSelected,
   onSelectAll,
   onDone,
@@ -50,11 +38,14 @@ export function RosterSelectionToolbar({
   error: unknown
   onChange: (action: RosterBatchAction, ids: string[]) => void
   onDelete: () => void
-  move: FolderMove
+  /** Opens the tags of every selected list together, beside `anchor`. */
+  onEditTags: (anchor: Element) => void
   allSelected: boolean
   onSelectAll: (all: boolean) => void
   onDone: () => void
 }) {
+  // The phone's menu closes as Tags… opens, so its picker opens beside the bar.
+  const toolbar = useRef<HTMLDivElement>(null)
   const ids = (applies: (roster: SavedRoster) => boolean) => selected.filter(applies).map((roster) => roster.id)
   const choices = (
     [
@@ -90,6 +81,7 @@ export function RosterSelectionToolbar({
 
   return (
     <div
+      ref={toolbar}
       role="toolbar"
       aria-label="Selected rosters"
       className="sticky top-(--app-header) z-10 mt-2 flex flex-wrap items-center gap-2 rounded-lg border border-edge bg-sunken px-3 py-2"
@@ -114,14 +106,9 @@ export function RosterSelectionToolbar({
                 <choice.icon /> {label(choice)}
               </Button>
             ))}
-            <DropdownMenu>
-              <DropdownMenuTrigger render={<Button size="sm" variant="outline" disabled={pending} />}>
-                <FolderInput /> Move to folder <ChevronDown />
-              </DropdownMenuTrigger>
-              <DropdownMenuContent align="end" className={FOLDER_MENU}>
-                <FolderMoveItems move={move} />
-              </DropdownMenuContent>
-            </DropdownMenu>
+            <Button size="sm" variant="outline" disabled={pending} onClick={(event) => onEditTags(event.currentTarget)}>
+              <Tags /> Tags…
+            </Button>
             <DropdownMenu>
               <DropdownMenuTrigger render={<Button size="sm" variant="outline" disabled={pending} />}>
                 <Eye /> Visibility <ChevronDown />
@@ -144,7 +131,9 @@ export function RosterSelectionToolbar({
                   <choice.icon /> {label(choice)}
                 </DropdownMenuItem>
               ))}
-              <MoveToFolderSubmenu move={move} />
+              <DropdownMenuItem onClick={() => toolbar.current && onEditTags(toolbar.current)}>
+                <Tags /> Tags…
+              </DropdownMenuItem>
               <DropdownMenuSub>
                 <DropdownMenuSubTrigger>
                   <Eye /> Visibility

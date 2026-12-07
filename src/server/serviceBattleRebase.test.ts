@@ -22,7 +22,7 @@ const setup: [string, Command][] = [
 const changed = roster('Dark Angels')
 
 /** The sequence the product database is asked to append Alice's `command` at, when she worked it out before `since`. */
-async function appendedAt(seen: [string, Command][], since: [string, Command][], command: Command) {
+async function appendedAt(seen: [string, Command][], since: [string, Command][], command: Command, rebase = true) {
   const history = {
     battle: { id: 'battle', token: 'token', createdAt: 0 },
     players: NAMES.map((player, side) => ({ ...player, side, automated: false })),
@@ -38,7 +38,7 @@ async function appendedAt(seen: [string, Command][], since: [string, Command][],
     () => 10,
     () => 0,
   )
-  await service.submit('token', ALICE, seen.length, command)
+  await service.submit('token', ALICE, seen.length, command, undefined, undefined, rebase)
   return vi.mocked(repository.submit).mock.calls[0]![0].expectedSeq
 }
 
@@ -59,6 +59,11 @@ it('attaches a roster against the newer history when the opponent only ticked th
     [BOB, { kind: 'set-setup-checked', step: 1, checked: true }],
   ]
   expect(await appendedAt(setup, since, changed)).toBe(setup.length + since.length)
+})
+
+it('keeps a roster checked at the sender’s sequence there, though the opponent only ticked their setup', async () => {
+  const since: [string, Command][] = [[BOB, { kind: 'set-painted', painted: false }]]
+  expect(await appendedAt(setup, since, changed, false)).toBe(setup.length)
 })
 
 it('stays stale when the same seat changed its roster meanwhile', async () => {

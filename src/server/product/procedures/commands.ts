@@ -41,7 +41,7 @@ import {
   appendOrganizerCommand,
   battleState,
   cancelFriendInviteIn,
-  changeRosterFoldersIn,
+  changeRosterTagsIn,
   clearSquads,
   clearTeamPicks,
   createBattleIn,
@@ -1353,7 +1353,7 @@ export function syncProductActions() {
     delete_ability_reminder: deleteAbilityReminderIn,
     set_push_enabled: setPushEnabledIn,
     set_player_defaults: setPlayerDefaultsIn,
-    change_roster_folders: changeRosterFoldersIn,
+    change_roster_tags: changeRosterTagsIn,
     sealed_event_command: sealedEventCommandIn,
   } satisfies Record<SyncProductActionName, unknown>
 }
