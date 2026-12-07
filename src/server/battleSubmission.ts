@@ -12,7 +12,7 @@ export async function submitBattleCommand(
   data: z.infer<typeof submitSchema> & { workspace?: boolean },
 ): Promise<Omit<Awaited<ReturnType<PraetoriumService['submitWithWorkspace']>>, 'battleId'>> {
   const startedAt = performance.now()
-  const command = await submittedBattleCommand(actorId, data.token, data.command)
+  const command = await submittedBattleCommand(actorId, data.token, data.command, data.expectedSeq)
   const instance = app()
   const { battleId, ...answer } = await instance.service[data.workspace ? 'submitWithWorkspace' : 'submit'](
     data.token,
@@ -29,6 +29,7 @@ export async function submittedBattleCommand(
   userId: string,
   token: string,
   submitted: z.infer<typeof submitSchema>['command'],
+  expectedSeq: number,
 ): Promise<Command> {
   if (submitted.kind === 'attach-saved-roster') {
     const { snapshot } = await fieldedRoster(userId, token, submitted.rosterId, submitted.playerId)
@@ -40,10 +41,11 @@ export async function submittedBattleCommand(
       ...(submitted.playerId ? { playerId: submitted.playerId } : {}),
     }
   }
-  // Fielded as any list is, so the log holds only `attach-roster`; who may send one is checked before it is built.
+  // Fielded as any list is, so the log holds only `attach-roster`; who may send one is checked before it is built, against
+  // the history the sender saw, which the append is then conditional on.
   if (submitted.kind === 'attach-army-only') {
     const { playerId, catalogueId, detachmentIds } = submitted
-    const format = await app().service.factionOnlyArmyFormat(token, userId, playerId)
+    const format = await app().service.factionOnlyArmyFormat(token, userId, playerId, expectedSeq)
     return {
       kind: 'attach-roster',
       roster: await factionOnlyArmy({ catalogueId, detachmentIds, ...format }),

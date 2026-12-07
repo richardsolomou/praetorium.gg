@@ -343,17 +343,22 @@ export class PraetoriumService {
    * The size of the army the battle's creator fields for `playerId` from its faction and Detachments alone
    * (`factionOnlyFormat`). Only the creator sends one, while they set up a duel whose every other place they play, and
    * only for one of those places: a seat a player or guest holds fields that player's own list, and a referee fields
-   * the players' lists.
+   * the players' lists. It checks the history at `expectedSeq`, the one the sender saw, so the append conditional on it
+   * lands on what was checked, and it never replaces an army fielded meanwhile.
    */
-  async factionOnlyArmyFormat(token: string, userId: string, playerId: string) {
+  async factionOnlyArmyFormat(token: string, userId: string, playerId: string, expectedSeq: number) {
     const history = await mustFindBattle(this.repository, token)
     const [creator, ...others] = history.players
     const target = others.find((player) => player.id === playerId)
     if (creator?.id !== userId || !others.every(isPracticeSeat) || !target)
       throw new Response('only a place you play takes an army from its faction and detachment', { status: 403 })
+    if ((history.log.at(-1)?.seq ?? 0) !== expectedSeq)
+      throw new Response('the battle changed since you opened this: try again', { status: 409 })
     const state = foldHistory(history)
     if (state.status !== 'setup') throw new Response('the battle has started', { status: 409 })
     if (state.settings.teamBattle) throw new Response('every army in a team battle needs a list', { status: 409 })
+    if (state.players.find((player) => player.id === playerId)?.roster)
+      throw new Response('that place already has an army: remove it first', { status: 409 })
     const format = factionOnlyFormat(state, userId)
     if (!format) throw new Response('choose your own army first, which sets the battle size', { status: 409 })
     return format
