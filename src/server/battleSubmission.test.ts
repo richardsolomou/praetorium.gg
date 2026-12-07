@@ -192,7 +192,10 @@ it('checks a faction-only army against the history its sender saw, which the app
   // At sequence 1 the place had no army, so the army is built for it there; the write never rebases past sequence 2.
   expect(await fieldedMeanwhile()(ALICE, PRACTICE, ['one'], 1)).toMatchObject({ kind: 'attach-roster', playerId: PRACTICE })
   // A sequence the log has not reached was never checked, and the log could reach it before the append.
-  await expect(fieldedMeanwhile()(ALICE, PRACTICE, ['one'], 3)).rejects.toMatchObject({ status: 409 })
+  const empty = duel([{ id: ALICE }, { id: PRACTICE, automated: true }], 2000)
+  expect(await empty(ALICE, PRACTICE, ['one'], 2).catch((error: Response) => error.text())).toBe(
+    'that battle sequence has not happened yet',
+  )
 })
 
 it('refuses a faction-only army whose Detachments cost more than the battle size allows', async () => {
