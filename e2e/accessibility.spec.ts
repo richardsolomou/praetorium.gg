@@ -32,15 +32,18 @@ test('opening a battle is operable from the keyboard', async ({ page }) => {
   await page.keyboard.press('Enter')
   await expect(page).toHaveURL(/\/battles\/[^/]+$/)
   await expect(page.getByRole('heading', { name: /^Set up the battle/ })).toBeVisible()
-  // Setup answers from the keyboard too: the settled Tracking step expands and takes its choice, with Opponent above it open.
+  // Setup answers from the keyboard too: the settled Tracking step expands and switches to Manual, which drops the Mission step.
+  const mission = page.getByRole('heading', { level: 2, name: 'Mission', exact: true })
+  await expect(mission).toBeVisible()
   await page.getByRole('button', { name: 'Expand Tracking' }).focus()
   await page.keyboard.press('Enter')
-  const guided = page.locator('#setup-format').getByRole('button', { name: /^Guided/ })
+  const manual = page.locator('#setup-format').getByRole('button', { name: /^Manual/ })
   await expect(async () => {
-    await guided.focus()
+    await manual.focus()
     await page.keyboard.press('Enter')
-    await expect(page.locator('#setup-opponent')).toHaveAttribute('data-locked', 'false', { timeout: 2_000 })
+    await expect(manual).toHaveAttribute('aria-pressed', 'true', { timeout: 2_000 })
   }).toPass({ timeout: 20_000 })
+  await expect(mission).toBeHidden()
 })
 
 test('reduced motion removes meaningful transitions', async ({ page }) => {

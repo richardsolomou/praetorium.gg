@@ -29,8 +29,12 @@ test('a draft battle fills through its link and leaves the drafts once every arm
   // Opponent is the first step and Tracking the second, though the log keeps Tracking's index first.
   const steps = host.locator('main ol > li')
   for (const [at, name] of ['Opponent', 'Tracking'].entries()) {
-    await expect(steps.nth(at).getByRole('heading', { level: 2 })).toHaveText(name)
-    await expect(steps.nth(at).locator('.step-number')).toHaveText(String(at + 1))
+    const heading = steps.nth(at).getByRole('heading', { level: 2 })
+    const number = steps.nth(at).locator('.step-number')
+    await expect(heading).toHaveText(name)
+    await expect(heading).toBeVisible()
+    await expect(number).toHaveText(String(at + 1))
+    await expect(number).toBeVisible()
   }
   // Guided is chosen from the start, so the Opponent step is open without answering Tracking.
   await expandStep(host, 'format')
