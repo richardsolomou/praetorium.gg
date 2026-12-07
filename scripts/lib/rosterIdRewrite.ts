@@ -21,6 +21,16 @@ export type RosterRead = ReturnType<typeof rosterFromRow>
 
 const mappedFields = (pick: RosterPick) => JSON.stringify(MAPPED.map((field) => pick[field] ?? null))
 
+/**
+ * A read as text with each pick's fields in one order: the maps add a field, such as `spreads`, after the stored ones,
+ * where the reader's schema puts it before them. The order within a field stays, since pricing reads `spreads` in order.
+ */
+const readText = (read: Pick<RosterRead, 'picks'>) =>
+  JSON.stringify({
+    ...read,
+    picks: read.picks.map((pick) => Object.fromEntries(Object.entries(pick).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)))),
+  })
+
 /** Whether a stored row holds an ID other than `target` gives it, comparing the mapped fields alone. */
 function moves(row: Row, target: Pick<RosterRead, 'catalogueId' | 'detachmentIds' | 'borrowedDetachmentId' | 'picks'>) {
   const stored = JSON.parse(row.picks) as RosterPick[]
@@ -68,7 +78,7 @@ export function rosterIdRewriteOf(
   }
   const reread = rosterFromRow(rewritten)
   const failures = [
-    ...(JSON.stringify(reread) !== JSON.stringify(target) ? ['READ DIFFERENCE: the rewritten row reads otherwise'] : []),
+    ...(readText(reread) !== readText(target) ? ['READ DIFFERENCE: the rewritten row reads otherwise'] : []),
     ...(priced(reread) !== priced(target) ? ['PRICE DIFFERENCE: the rewritten row prices, checks or builds otherwise'] : []),
     // The rewritten row must hold the IDs the maps give: one they move again would need a second run.
     ...(moves(rewritten, currentRosterIds(reread)) ? ['CHAIN: a rewritten ID reads as another'] : []),

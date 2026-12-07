@@ -48,6 +48,14 @@ it('rewrites a stale stored row to the ID the maps give, keeping its other field
   })
 })
 
+it('passes a pick whose moved choice the maps turn into a spread after its note, which the reader orders first', () => {
+  // The Kill Tank's old rokkit launcha choice, which roster-migrations.json counts twice as a spread.
+  const key = 'bede-984a-c688-c3ca/db6a-f4c0-ff50-0154'
+  const stale = row([{ entryId: '331d-9059-d87-480', choices: { [key]: '5113-76ee-1ef7-8ade' }, note: 'Kept' }])
+  const found = rosterIdRewriteOf(stale, rosterIdCandidateOf(stale)!, priced)
+  expect({ fields: found.fields, failures: found.failures }).toEqual({ fields: ['picks'], failures: [] })
+})
+
 it('rewrites nothing on a row that holds only current IDs', () => {
   expect(rosterIdCandidateOf(row([{ entryId: REPLACEMENT }]))).toBeNull()
 })
