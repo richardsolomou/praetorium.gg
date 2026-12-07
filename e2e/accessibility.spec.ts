@@ -38,8 +38,15 @@ test('opening a battle is operable from the keyboard', async ({ page }) => {
   await page.getByRole('button', { name: 'Expand Tracking' }).focus()
   await page.keyboard.press('Enter')
   const manual = page.locator('#setup-format').getByRole('button', { name: /^Manual/ })
+  await expect(manual).toBeVisible()
+  // Tab from the Tracking toggle to Manual, as a keyboard player would.
+  for (let tabs = 0; tabs < 10; tabs++) {
+    if (await manual.evaluate((element) => element === document.activeElement)) break
+    await page.keyboard.press('Tab')
+  }
+  await expect(manual).toBeFocused()
   await expect(async () => {
-    await manual.focus()
+    await expect(manual).toBeFocused({ timeout: 2_000 })
     await page.keyboard.press('Enter')
     await expect(manual).toHaveAttribute('aria-pressed', 'true', { timeout: 2_000 })
   }).toPass({ timeout: 20_000 })
