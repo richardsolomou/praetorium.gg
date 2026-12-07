@@ -830,4 +830,36 @@ describe.skipIf(!process.env.DATABASE_URL)('roster store', () => {
       { rewritten: 0, sealed: 0, skipped: 1 },
     ])
   })
+  it('tags a variant group by the id of its deleted base, and refuses a roster the player does not have', async () => {
+    const store = new ProductOperator(fresh.database)
+    const userId = randomUUID()
+    const [base, variant] = [randomUUID(), randomUUID()]
+    const now = Date.now()
+    const input = (id: string, baseRosterId: string | null, at: number) => ({
+      id,
+      userId,
+      name: 'Tagged roster',
+      catalogueId: 'catalogue-proof',
+      detachmentId: null,
+      disposition: null,
+      limit: 1_000,
+      picks: '[]',
+      prep: null,
+      tags: '[]',
+      waivedRules: '[]',
+      optionalRules: '[]',
+      borrowedDetachmentId: null,
+      baseRosterId,
+      visibility: 'private' as const,
+      source: 'editable' as const,
+      now: now + at,
+    })
+    await store.saveRoster(input(base, null, 1))
+    await store.saveRoster(input(variant, base, 2))
+    await store.deleteRoster(base, userId)
+    // The variant keeps the deleted base's id as its group, which the library's pickers send.
+    await store.changeRosterFolders(userId, { kind: 'add', rosterIds: [base], names: ['GT'] }, now + 3)
+    expect((await store.rosterFolders(userId)).tagged).toEqual({ [base]: ['GT'] })
+    await expect(store.changeRosterFolders(userId, { kind: 'add', rosterIds: [randomUUID()], names: ['GT'] }, now + 4)).rejects.toThrow()
+  })
 })

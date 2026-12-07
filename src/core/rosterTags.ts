@@ -256,7 +256,12 @@ function applyFolderChange(current: RosterTags, change: FolderChange): RosterTag
   switch (change.kind) {
     case 'add': {
       const added = { ...folders, [change.id]: { name: folderTagName(change.name), parentId: change.parentId } }
-      return refiled(current, added, { ...filed, ...Object.fromEntries((change.rosterIds ?? []).map((rosterId) => [rosterId, change.id])) })
+      const rosterIds = change.rosterIds ?? []
+      return filedInto(
+        refiled(current, added, { ...filed, ...Object.fromEntries(rosterIds.map((rosterId) => [rosterId, change.id])) }),
+        rosterIds,
+        change.id,
+      )
     }
     case 'rename':
       if (!folders[change.id]) return current
@@ -292,9 +297,17 @@ function applyFolderChange(current: RosterTags, change: FolderChange): RosterTag
         if (change.folderId) next[rosterId] = change.folderId
         else delete next[rosterId]
       }
-      return refiled(current, folders, next)
+      return change.folderId
+        ? filedInto(refiled(current, folders, next), change.rosterIds, change.folderId)
+        : refiled(current, folders, next)
     }
   }
+}
+
+/** A list filed into a folder carries that folder's own tag, even one the player took off while the list was below it. */
+const filedInto = (current: RosterTags, rosterIds: readonly string[], folderId: string) => {
+  const name = spelled(current, current.folders![folderId]!.name)
+  return withNames(current, rosterIds, (existing) => [...existing, name])
 }
 
 const isFolderChange = (change: RosterTagOrFolderChange): change is FolderChange =>

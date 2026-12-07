@@ -65,6 +65,16 @@ it('moves an old folder from an older app’s queue with its lists', () => {
   expect(apply(readRosterTags(savedFolders), { kind: 'move', id: 'rtt', parentId: null })?.tagged.necrons).toEqual(['RTT'])
 })
 
+it('changes nothing when an older app moves an old folder into one another device deleted', () => {
+  const read = readRosterTags(savedFolders)
+  expect(apply(read, { kind: 'move', id: 'rtt', parentId: 'deleted' })).toEqual(read)
+})
+
+it('puts a folder’s own tag back on a list an older app files straight into it', () => {
+  const withoutEvents = apply(readRosterTags(savedFolders), { kind: 'remove', rosterIds: ['necrons'], names: ['Events'] })!
+  expect(apply(withoutEvents, { kind: 'file', rosterIds: ['necrons'], folderId: 'events' })?.tagged.necrons).toEqual(['Events'])
+})
+
 it('leaves off a parent’s tag the player took off when an older app renames a folder inside it', () => {
   const withoutEvents = apply(readRosterTags(savedFolders), { kind: 'delete', name: 'Events' })!
   expect(apply(withoutEvents, { kind: 'rename', id: 'rtt', name: 'Round 1' })?.tagged.necrons).toEqual(['GT', 'Round 1'])

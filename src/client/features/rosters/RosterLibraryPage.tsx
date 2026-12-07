@@ -1,6 +1,6 @@
 import { GuideHelp } from '../onboarding/GuideHelp'
 import { useQuery } from '@tanstack/react-query'
-import { Link, useNavigate } from '@tanstack/react-router'
+import { Link, useNavigate, useRouter } from '@tanstack/react-router'
 import { useEffect, useEffectEvent, useRef, useState, type ReactNode } from 'react'
 import { FileUp, ListChecks, Plus, ScrollText, Settings2 } from 'lucide-react'
 import { ManageTagsDialog, type RosterTagActions, TagPicker, type TagTarget, useRosterTags } from './RosterTags'
@@ -169,6 +169,7 @@ export function RosterLibraryPage({
   const saved = me ? ((hydrated ? savedResult.data : undefined) ?? []) : guest ? [guestRosterSummary(guest)] : []
   const available = hydrated ? availableResult.data : undefined
   const navigate = useNavigate()
+  const router = useRouter()
   const { favourites } = useFavouriteFactions(Boolean(me))
   const facets = facetsOf(search, LIBRARY_FACETS)
   // Tags read only for the rosters the library holds, so one deleted here takes its tags with it.
@@ -767,23 +768,23 @@ export function RosterLibraryPage({
         tags={tagActions}
         usage={tagUsage}
         // A filter on a renamed, merged or deleted tag follows it, rather than naming a tag that no longer exists.
-        // The address is read as the save lands, so filters the player changed meanwhile stay as they left them.
+        // The address is read as the save lands, so filters the player changed meanwhile stay as they left them, and a
+        // player who has moved on from the library is left where they are.
         onRetagged={(from, to) => {
+          const { pathname, search: current } = router.state.location
+          const facet = parseFacet((current as RosterLibrarySearch).tag)
+          if (pathname !== '/rosters' || !facet || ![...facet.in, ...facet.out].includes(tagKey(from))) return
           const swap = (values: string[]) =>
             uniqueBy(
               values.flatMap((value) => (value !== tagKey(from) ? [value] : to ? [tagKey(to)] : [])),
               (value) => value,
             )
+          const out = swap(facet.out)
+          // A tag merged into one the filter leaves out is left out too, never both asked for and left out.
+          const included = swap(facet.in).filter((value) => !out.includes(value))
           void navigate({
             to: '/rosters',
-            search: (current: RosterLibrarySearch) => {
-              const facet = parseFacet(current.tag)
-              if (!facet || ![...facet.in, ...facet.out].includes(tagKey(from))) return current
-              const out = swap(facet.out)
-              // A tag merged into one the filter leaves out is left out too, never both asked for and left out.
-              const included = swap(facet.in).filter((value) => !out.includes(value))
-              return { ...current, tag: facetText({ ...facet, in: included, out }) }
-            },
+            search: { ...(current as RosterLibrarySearch), tag: facetText({ ...facet, in: included, out }) },
             replace: true,
             resetScroll: false,
           })
