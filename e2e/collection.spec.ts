@@ -582,14 +582,15 @@ test('faction collection rows keep every counter reachable across screen and tex
     await page.setViewportSize({ width, height: 900 })
     await expectNoHorizontalOverflow(page.locator('main'))
     for (const row of await necrons.locator('[data-unit]').all()) await expectNoHorizontalOverflow(row)
+    if (width === 356) {
+      // Before the app font loads, or where it is missing, the wider system font must still leave every counter in its card.
+      const fallbackFont = await page.addStyleTag({ content: '* { font-family: system-ui, sans-serif !important }' })
+      for (const row of await necrons.locator('[data-unit]').all()) await expectNoHorizontalOverflow(row)
+      await fallbackFont.evaluate((style) => style.remove())
+    }
     await necrons.scrollIntoViewIfNeeded()
     await screenshot(page, `faction-collection-${width}.png`, { fullPage: true })
   }
-  // Before the app font loads, or where it is missing, the wider system font must still leave every counter in its card.
-  await page.setViewportSize({ width: 356, height: 900 })
-  const fallbackFont = await page.addStyleTag({ content: '* { font-family: system-ui, sans-serif !important }' })
-  for (const row of await necrons.locator('[data-unit]').all()) await expectNoHorizontalOverflow(row)
-  await fallbackFont.evaluate((style) => style.remove())
   await page.addStyleTag({ content: 'html { font-size: 200% }' })
   await expectNoHorizontalOverflow(page.locator('main'))
   await expectNoHorizontalOverflow(necrons)
