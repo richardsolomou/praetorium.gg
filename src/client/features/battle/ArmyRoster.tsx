@@ -9,7 +9,7 @@ import { casualtyOutcome, type Command, transportLabel, type UnitState } from '.
 import { battleUnitCounts } from '../../../core/attachedUnits'
 import type { SendCommand } from './useCommand'
 import { armyShelves } from './armyUnits'
-import type { Army, Side } from '../../sides'
+import { type Army, NO_UNITS, type Side } from '../../sides'
 import { ArmyIdentity } from './ArmyIdentity'
 import { Section } from '../rosters/builder/Section'
 import { UnitCard } from '../rosters/builder/UnitCard'
@@ -157,6 +157,9 @@ export function ArmyRoster({ army, side, finished, actionable, pending, blocked 
         </Section>
       ) : null}
     </div>
+  ) : roster.built ? (
+    // A list fielded from its faction and Detachments alone.
+    <p className="text-sm text-dim">{NO_UNITS}</p>
   ) : (
     /* A list attached before the battle knew how to read one is still the army. */
     <pre className="overflow-auto rounded-lg border border-edge bg-sunken p-3 font-rules text-sm whitespace-pre-wrap select-text">
@@ -200,6 +203,8 @@ export function ArmyRoster({ army, side, finished, actionable, pending, blocked 
           </span>{' '}
           models
         </p>
+      ) : roster.built ? (
+        <p className="mt-1 text-2xs text-dim">{NO_UNITS}</p>
       ) : null}
 
       <BattlePromptDialog

@@ -116,7 +116,13 @@ export function OpponentStep({
     { value: 'link' as const, name: 'Share a link', detail: 'A QR code or link. They sign in and join.' },
     ...(people.length ? [{ value: 'friend' as const, name: 'Invite a friend', detail: 'They get a notification and join from it.' }] : []),
     ...(alone
-      ? [{ value: 'both' as const, name: 'Play both sides', detail: 'You choose every army and play them all on this device.' }]
+      ? [
+          {
+            value: 'both' as const,
+            name: 'Play both sides',
+            detail: 'You choose every army and play them all on this device. An opponent’s can be just a faction and detachment.',
+          },
+        ]
       : []),
   ]
   // A way the table no longer offers falls back to the link, and so does playing both sides once it is undone.

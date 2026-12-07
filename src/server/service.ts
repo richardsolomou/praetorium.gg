@@ -30,6 +30,7 @@ import {
   type BattleEndReason,
   type Command,
   commandArmy,
+  factionOnlyFormat,
   fieldedPicks,
   mayRebase,
   reduceBattle,
@@ -336,6 +337,26 @@ export class PraetoriumService {
     const actor = await this.actingSeat(history, userId)
     const player = playerId ?? actor
     return actor && player && isSeated(history, player) ? player : null
+  }
+
+  /**
+   * The size of the army the battle's creator fields for `playerId` from its faction and Detachments alone
+   * (`factionOnlyFormat`). Only the creator sends one, while they set up a duel whose every other place they play, and
+   * only for one of those places: a seat a player or guest holds fields that player's own list, and a referee fields
+   * the players' lists.
+   */
+  async factionOnlyArmyFormat(token: string, userId: string, playerId: string) {
+    const history = await mustFindBattle(this.repository, token)
+    const [creator, ...others] = history.players
+    const target = others.find((player) => player.id === playerId)
+    if (creator?.id !== userId || !others.length || !others.every(isPracticeSeat) || !target)
+      throw new Response('only a place you play takes an army from its faction and detachment', { status: 403 })
+    const state = foldHistory(history)
+    if (state.status !== 'setup') throw new Response('the battle has started', { status: 409 })
+    if (state.settings.teamBattle) throw new Response('every army in a team battle needs a list', { status: 409 })
+    const format = factionOnlyFormat(state, userId)
+    if (!format) throw new Response('choose your own army first, which sets the battle size', { status: 409 })
+    return format
   }
 
   /**

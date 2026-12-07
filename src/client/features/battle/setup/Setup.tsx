@@ -23,6 +23,7 @@ import {
   teamArmyProblems,
   shortSides,
   battleCapacity,
+  factionOnlyFormat,
 } from '../../../../core/battle'
 import { battleCommandsSettled } from '../../../pendingWrites'
 import { battleGroupsQuery, battleQuery, gameReferencesQuery } from '../../../queries'
@@ -32,6 +33,7 @@ import { advanceOnboarding } from '../../onboarding/onboarding'
 import { Battlefield, ChosenBattlefield } from './Battlefield'
 import { ArmyChooser } from './ArmiesStep'
 import { FaceOff } from './FaceOff'
+import { FactionOnlyArmyChooser } from './FactionOnlyArmy'
 import {
   OpponentStep,
   playsEverySide,
@@ -133,6 +135,7 @@ export function Setup({ view, mission, missions, send: sendCommand, attachRoster
   const collapse = (id: SectionId, folded: boolean) => setFolding((current) => ({ ...current, [id]: folded }))
   // The chooser opens over the page from an army's card.
   const [, chooseRoster] = useHistoryDialog('choose-roster')
+  const [, chooseFactionOnly] = useHistoryDialog('faction-only-army')
   // A draft is listed once its table fills, and joining or leaving changes who sees its link, so either reads it again.
   const { data: draft } = useDraft(view.token, `${stillFilling(view)}:${view.players.length}`)
   const shareLink = useShareBattle(view.token)
@@ -464,6 +467,11 @@ export function Setup({ view, mission, missions, send: sendCommand, attachRoster
                       send,
                       onShare: share,
                       onChoose: (army) => chooseRoster(army.playerId),
+                      // An opponent without a list here, whose place the viewer plays; a team battle needs a list for every army.
+                      factionOnly:
+                        playingAll && !view.settings.teamBattle
+                          ? { ready: factionOnlyFormat(view, view.creatorId) !== null, open: (army) => chooseFactionOnly(army.playerId) }
+                          : undefined,
                       onAddAlly: (side) =>
                         changePlaces && places![side] === 1
                           ? () => changePlaces(side, 1, playingAll ? () => fill.mutate() : undefined)
@@ -766,7 +774,10 @@ export function Setup({ view, mission, missions, send: sendCommand, attachRoster
             </SpineStep>
           </ol>
           {attachRoster && !watching ? (
-            <ArmyChooser view={view} sides={table} attachRoster={attachRoster} pending={busy} problem={problem} />
+            <>
+              <ArmyChooser view={view} sides={table} attachRoster={attachRoster} pending={busy} problem={problem} />
+              <FactionOnlyArmyChooser view={view} attachRoster={attachRoster} pending={busy} problem={problem} />
+            </>
           ) : null}
           {reading ? <MissionDetailsDialog details={reading} onOpenChange={(shown) => !shown && setReading(null)} /> : null}
           {combatSelection ? <BattleCombatDialog view={view} selection={combatSelection} onClose={() => setCombatSelection(null)} /> : null}

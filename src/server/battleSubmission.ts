@@ -4,7 +4,7 @@ import type { submitSchema } from '../contracts/schemas'
 import { app } from './app'
 import type { PraetoriumService } from './service'
 import { captureBattleCommand } from './battleTelemetry'
-import { rosterForUse } from './rosterUsage'
+import { factionOnlyArmy, rosterForUse } from './rosterUsage'
 
 /** A battle command from a page or an agent, with the capture both share; durable sync has its own entry point. */
 export async function submitBattleCommand(
@@ -38,6 +38,18 @@ export async function submittedBattleCommand(
       prep: null,
       painted: true,
       ...(submitted.playerId ? { playerId: submitted.playerId } : {}),
+    }
+  }
+  // Fielded as any list is, so the log holds only `attach-roster`; who may send one is checked before it is built.
+  if (submitted.kind === 'attach-army-only') {
+    const { playerId, catalogueId, detachmentIds } = submitted
+    const format = await app().service.factionOnlyArmyFormat(token, userId, playerId)
+    return {
+      kind: 'attach-roster',
+      roster: await factionOnlyArmy({ catalogueId, detachmentIds, ...format }),
+      prep: null,
+      painted: true,
+      playerId,
     }
   }
   if (submitted.kind === 'attach-roster' && submitted.roster.built) {

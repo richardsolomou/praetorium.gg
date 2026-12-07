@@ -5,7 +5,7 @@ import { attachedUnitList, joinedWith, type AttachedUnit } from '../../../../cor
 import { canTransport, transportLabel } from '../../../../core/battle'
 import { formatList } from '../../../../core/text'
 import { FilterChip } from '../../../components/FilterChip'
-import type { Army, Side } from '../../../sides'
+import { type Army, NO_UNITS, type Side } from '../../../sides'
 import { parseStored, useStoredValue, writeStoredValue } from '../../../storedValue'
 import { shelvesOf } from '../../../unitGroups'
 import { formationLabel, SetupSidePanel } from './chrome'
@@ -113,11 +113,13 @@ export function DeployUnits({ sides, storageKey }: { sides: Side[]; storageKey: 
                     />
                   ) : (
                     <p className="text-xs text-dim">
-                      {!standing.length
-                        ? 'No unit starts on the table.'
-                        : shown === 'placed'
-                          ? 'Nothing placed yet.'
-                          : 'Every unit is placed.'}
+                      {!army.units.length
+                        ? NO_UNITS
+                        : !standing.length
+                          ? 'No unit starts on the table.'
+                          : shown === 'placed'
+                            ? 'Nothing placed yet.'
+                            : 'Every unit is placed.'}
                     </p>
                   )}
                 </ArmyUnits>

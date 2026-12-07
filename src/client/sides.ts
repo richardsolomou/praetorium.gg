@@ -29,6 +29,9 @@ export type SideMission = {
  * their units, and their battle-ready bonus. Everything a side shares lives on the
  * side, not here.
  */
+/** What a screen that lists an army's units says of a built army with none, as one fielded from its faction alone. */
+export const NO_UNITS = 'No units recorded'
+
 export type Army = {
   playerId: string
   playerName: string
