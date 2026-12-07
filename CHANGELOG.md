@@ -1,5 +1,13 @@
 # praetorium
 
+## 0.301.5 (2026-12-07)
+
+### Patch Changes
+
+- 48bf297: [app] Achievement messages now have a close button, so you can dismiss one without opening your achievements.
+- 5681b3f: [app] Collection cards are much shorter: your photo sits beside each datasheet, and its owned, built and painted counters stack in lined-up rows.
+- 48bf297: [app] Collection photos now show your whole model instead of cutting off its top or bottom.
+
 ## 0.301.4 (2026-12-07)
 
 ### Patch Changes
