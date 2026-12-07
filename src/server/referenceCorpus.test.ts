@@ -469,9 +469,9 @@ it.each([{}, { includeObjectives: false }])('keeps the default matchup terrain s
   expect(result).not.toHaveProperty('matchup.terrain.0.objectiveSource')
 })
 
-it('reports an unavailable objective set in an opted-in matchup', () => {
+it.each([null, undefined])('reports an unavailable objective set in an opted-in matchup (%s)', (objectives) => {
   const { first, rules } = rulesWithObjectiveLayouts()
-  const unavailable = { ...rules, terrainLayouts: [{ ...first, objectives: null }] }
+  const unavailable = { ...rules, terrainLayouts: [{ ...first, objectives }] }
   const result = missionMatchup(missionCorpus(unavailable), unavailable, {
     yourDisposition: 'Disruption',
     opponentDisposition: 'Take and Hold',

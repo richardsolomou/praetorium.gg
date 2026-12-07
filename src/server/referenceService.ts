@@ -383,7 +383,7 @@ function deploymentObjectiveSets(layouts: readonly TerrainLayout[], deploymentId
 }
 
 /** The terrain layouts two force dispositions play on, and the deployments those layouts use. */
-function matchupSetup(corpus: ReferenceCorpus, rules: LoadedRules, you: string, opponent: string, includeObjectives = true) {
+function matchupSetup(corpus: ReferenceCorpus, rules: LoadedRules, you: string, opponent: string, includeObjectives?: boolean) {
   const deployments = byId(rules.deployments)
   const matchupIds = terrainMatchupIds([you, opponent])
   const layouts = rules.terrainLayouts.filter((layout) => matchupIds.includes(layout.matchupId))
@@ -394,7 +394,10 @@ function matchupSetup(corpus: ReferenceCorpus, rules: LoadedRules, you: string, 
     deploymentId: layout.deploymentId,
     referenceId: `terrain:${layout.id}`,
     url: corpus.byId.get(`terrain:${layout.id}`)?.url ?? null,
-    ...(includeObjectives ? { objectives: layout.objectives, objectiveSource: layout.objectiveSource } : {}),
+    // Standalone mission records omit the option and keep the layout's existing representation.
+    ...(includeObjectives === false
+      ? {}
+      : { objectives: includeObjectives ? (layout.objectives ?? null) : layout.objectives, objectiveSource: layout.objectiveSource }),
   }))
   const deploymentIds = new Set(terrain.flatMap((layout) => (layout.deploymentId ? [layout.deploymentId] : [])))
   return {
