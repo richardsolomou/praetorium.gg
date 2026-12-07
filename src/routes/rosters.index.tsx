@@ -34,7 +34,7 @@ import {
 } from '../client/queries'
 import { pageHead } from '../client/linkPreview'
 import { PageLoading } from '../client/components/PageState'
-import { facetSearch, periodSearch, searchText } from '../client/searchParams'
+import { facetSearch, periodSearch, searchFlag, searchText } from '../client/searchParams'
 import { rosterStartSearch } from '../client/features/rosters/rosterStart'
 
 function rostersSearch(search: Record<string, unknown>): RostersSearch {
@@ -52,7 +52,7 @@ function rostersSearch(search: Record<string, unknown>): RostersSearch {
   }
   // An address from before tags naming the lists in no folder opens the untagged ones; one naming a folder opens the
   // library, since folders are tags now.
-  const unfiled = search.unfiled === true || search.unfiled === 'true'
+  const unfiled = searchFlag(search.unfiled)
   return {
     ...text,
     ...facetSearch({ ...(unfiled ? { tag: UNTAGGED } : {}), ...search }, LIBRARY_FACETS),

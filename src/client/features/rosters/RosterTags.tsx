@@ -116,7 +116,7 @@ export function TagPicker({
   onClose: () => void
 }) {
   const [typed, setTyped] = useState('')
-  const popup = useRef<HTMLDivElement>(null)
+  const search = useRef<HTMLInputElement>(null)
   const rosterIds = target?.rosterIds ?? []
   const carries = (id: string, name: string) => tags.namesOf({ id }).some((used) => sameTagName(used, name))
   const carrying = (name: string) => rosterIds.filter((id) => carries(id, name)).length
@@ -164,15 +164,15 @@ export function TagPicker({
       }}
     >
       <PopoverContent
-        ref={popup}
         anchor={target?.anchor}
         align="end"
         // Opening it is for typing, so the search takes the focus rather than the first chip's ×.
-        initialFocus={() => popup.current?.querySelector('input') ?? true}
+        initialFocus={search}
         className="w-80 max-w-[calc(100vw-1.5rem)]"
       >
         {chosen.length ? (
-          <ul aria-label="Tags" className="flex flex-wrap gap-1.5">
+          // Many long tags across a selection scroll, so the search below them stays on a phone screen.
+          <ul aria-label="Tags" className="flex max-h-32 flex-wrap gap-1.5 overflow-y-auto">
             {chosen.map((used) => {
               const count = carrying(used)
               const some = count < rosterIds.length
@@ -211,10 +211,9 @@ export function TagPicker({
             tags.add(rosterIds, [option.value])
             setTyped('')
           }}
-          itemToStringLabel={(option) => option.label}
-          itemToStringValue={(option) => option.value}
         >
           <ComboboxInput
+            ref={search}
             placeholder="Find or add a tag…"
             aria-label="Find or add a tag"
             maxLength={ROSTER_TAG_NAME_MAX_LENGTH}
