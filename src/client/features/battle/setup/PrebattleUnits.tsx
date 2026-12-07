@@ -42,11 +42,16 @@ export function PrebattleUnits({ sides }: { sides: Side[] }) {
             const standing = units.filter(onTable)
             const carrying = standing.filter((unit) => unit.prebattleRules.includes('scouts'))
             return (
-              <ArmyUnits key={army.playerId} army={army} chip={`${standing.length} on the table`} multiple={side.armies.length > 1}>
+              <ArmyUnits
+                key={army.playerId}
+                army={army}
+                chip={unitless(army) ? '' : `${standing.length} on the table`}
+                multiple={side.armies.length > 1}
+              >
                 {carrying.length ? (
                   <Shelves army={army} units={units} listed={carrying} rule="scouts" />
                 ) : (
-                  <p className="text-xs text-dim">No unit has a pre-battle move.</p>
+                  <p className="text-xs text-dim">{unitless(army) ? NO_UNITS : 'No unit has a pre-battle move.'}</p>
                 )}
               </ArmyUnits>
             )
