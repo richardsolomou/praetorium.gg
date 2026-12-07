@@ -234,7 +234,8 @@ export function TagPicker({
                   ) : (
                     <ChoiceBox state={carrying(option.value) ? 'some' : 'off'} />
                   )}
-                  <span className="min-w-0 flex-1 break-words">{option.label}</span>
+                  {/* A new name is what the player typed, which replays mask as they mask the field it came from. */}
+                  <span className={cn('min-w-0 flex-1 break-words', option.create && 'ph-no-capture')}>{option.label}</span>
                   {option.create ? null : <span className="readout mt-0.5 text-2xs text-faint">{usage.get(option.value) ?? 0}</span>}
                 </ComboboxItem>
               )}

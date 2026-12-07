@@ -935,6 +935,7 @@ function RosterLibraryFilters({
   // Read only in the browser, like the page's lists, so a chosen disposition is named the same way the server drew it.
   const { data: loaded } = useQuery(gameReferencesQuery())
   const references = useHydrated() ? loaded : undefined
+  const { tag: _tag, ...withoutTags } = search
   const tally = <T,>(values: T[]) => countBy(values, (value) => value)
   const countOf = (counts: ReadonlyMap<unknown, number>, value: unknown) => String(counts.get(value) ?? 0)
   // Everything here is in the browser already, so the choices are what the library holds and each can say how many.
@@ -1011,8 +1012,10 @@ function RosterLibraryFilters({
         value: periodSearch(search),
         onChange: (next) => onChange({ ...search, period: undefined, from: undefined, to: undefined, ...next }),
       }}
-      address={search}
-      onApply={onChange}
+      // A saved view never holds tags: views stay on the device, so a shared browser could hand one player's tag names to
+      // the next account. Applying or clearing a view keeps the tags the player has chosen, as it kept the open folder.
+      address={withoutTags}
+      onApply={(next) => onChange({ ...next, ...(search.tag ? { tag: search.tag } : {}) })}
       sort={sort}
     />
   )

@@ -44,7 +44,7 @@ Tags are labels you put on your lists, such as **Tournament** or **Needs paintin
 
 Choose **Tags…** in a list's menu to add or remove them. Type to find a tag you already use, most-used first, or type a new name and press Enter to make it. A tag exists while a list carries it: take it off every list and it's gone. Names match whatever their case, so typing "casual" when you have "Casual" adds **Casual**. **Untagged** is kept for lists with no tags.
 
-The **Tags** filter shows lists with any or all of the tags you pick, or the **Untagged** ones. **Manage tags…** at the bottom of the filter lists every tag with how many lists carry it, and renames, merges or deletes one on every list at once. Renaming a tag to another tag's name merges the two, after asking. Deleting a tag removes no list. A tag you rename, merge or delete there leaves the Tags filter, so pick it again by its new name if you want it.
+The **Tags** filter shows lists with any or all of the tags you pick, or the **Untagged** ones. **Manage tags…** at the bottom of the filter lists every tag with how many lists carry it, and renames, merges or deletes one on every list at once. Renaming a tag to another tag's name merges the two, after asking. Deleting a tag removes no list. A tag you rename, merge or delete there leaves the Tags filter, so pick it again by its new name if you want it. Saved views keep your other filters but never your tags, which stay as you chose them when you apply one.
 
 A variant carries its base list's tags and keeps them when it becomes its own roster, and a duplicate carries the tags of the list it came from.
 

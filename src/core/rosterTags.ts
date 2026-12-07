@@ -31,8 +31,9 @@ const tagName = nameText.refine((name) => !isReservedTagName(name), `${UNTAGGED_
 /**
  * A player's tags: the names each list carries. A tag is only a name in use, so it lasts while a list carries it, and every
  * list spells it the same way. A variant carries its base's tags, so only bases are tagged, and a list with no tags has no
- * entry. `folders` keeps the folders saved before tags, each with the tag it became, and `filed` the folder each list was
- * in, so a folder change an older app queued changes only the tags that folder gave its lists.
+ * entry. `folders` keeps the folders saved before tags, each with the tag it became, `filed` the folder each list was in,
+ * and `given` the names its folders gave a list rather than the player, so a folder change an older app queued takes off
+ * only what a folder put on, never a tag of the same name the player added themselves.
  */
 export const rosterTagsSchema = z
   .strictObject({
@@ -46,6 +47,10 @@ export const rosterTagsSchema = z
     filed: z
       .record(id, id)
       .refine((filed) => Object.keys(filed).length <= TAGGED_ROSTERS_MAX, 'too many filed rosters')
+      .optional(),
+    given: z
+      .record(id, z.array(tagName).min(1).max(ROSTER_TAGS_PER_LIST_MAX))
+      .refine((given) => Object.keys(given).length <= TAGGED_ROSTERS_MAX, 'too many filed rosters')
       .optional(),
   })
   .refine(({ tagged }) => {
@@ -145,6 +150,13 @@ function tagsFromFolders({ folders, filed }: z.infer<typeof folderDocumentSchema
     ),
     folders: named,
     filed: Object.fromEntries(Object.entries(filed).filter(([, folderId]) => named[folderId])),
+    // Every migrated name came from a folder.
+    given: Object.fromEntries(
+      Object.entries(filed).flatMap(([rosterId, folderId]) => {
+        const names = folderPath(named, folderId)
+        return names.length ? [[rosterId, names]] : []
+      }),
+    ),
   }
 }
 
@@ -159,7 +171,20 @@ export const liveRosterTags = (tags: RosterTags, groups: ReadonlySet<string>): R
   ...tags,
   tagged: Object.fromEntries(Object.entries(tags.tagged).filter(([group]) => groups.has(group))),
   ...(tags.filed ? { filed: Object.fromEntries(Object.entries(tags.filed).filter(([group]) => groups.has(group))) } : {}),
+  ...(tags.given ? { given: Object.fromEntries(Object.entries(tags.given).filter(([group]) => groups.has(group))) } : {}),
 })
+
+/** Keeps `given` to names the lists still carry, so a name the player took off or renamed is no longer a folder's. */
+function tidyGiven(tags: RosterTags): RosterTags {
+  if (!tags.given) return tags
+  const given = Object.fromEntries(
+    Object.entries(tags.given).flatMap(([rosterId, names]) => {
+      const kept = names.filter((name) => tags.tagged[rosterId]?.includes(name))
+      return kept.length ? [[rosterId, kept]] : []
+    }),
+  )
+  return { ...tags, given }
+}
 
 /** `name` as the player's lists already spell it, or as given when none carries it. */
 const spelled = (current: RosterTags, name: string) => rosterTagNames(current).find((used) => sameTagName(used, name)) ?? name.trim()
@@ -179,7 +204,19 @@ function applyOne(current: RosterTags, change: RosterTagChange): RosterTags | nu
   switch (change.kind) {
     case 'add': {
       const names = change.names.map((name) => spelled(current, name))
-      return withNames(current, change.rosterIds, (existing) => [...existing, ...names])
+      const added = withNames(current, change.rosterIds, (existing) => [...existing, ...names])
+      // A name the player adds is theirs, even one a folder gave first.
+      return current.given
+        ? {
+            ...added,
+            given: Object.fromEntries(
+              Object.entries(current.given).map(([rosterId, given]) => [
+                rosterId,
+                change.rosterIds.includes(rosterId) ? given.filter((name) => !names.some((own) => sameTagName(own, name))) : given,
+              ]),
+            ),
+          }
+        : added
     }
     case 'remove':
       return withNames(current, change.rosterIds, (existing) =>
@@ -193,14 +230,23 @@ function applyOne(current: RosterTags, change: RosterTagChange): RosterTags | nu
       const renamed = (name: string) => (sameTagName(name, change.from) ? to : name)
       const next = withNames(current, Object.keys(current.tagged), (existing) => existing.map(renamed))
       // An old folder that became this tag is renamed with it, so a queued filing into it gives the new name.
-      return current.folders
-        ? {
-            ...next,
-            folders: Object.fromEntries(
-              Object.entries(current.folders).map(([at, folder]) => [at, { ...folder, name: renamed(folder.name) }]),
-            ),
-          }
-        : next
+      return {
+        ...next,
+        ...(current.folders
+          ? {
+              folders: Object.fromEntries(
+                Object.entries(current.folders).map(([at, folder]) => [at, { ...folder, name: renamed(folder.name) }]),
+              ),
+            }
+          : {}),
+        ...(current.given
+          ? {
+              given: Object.fromEntries(
+                Object.entries(current.given).map(([rosterId, given]) => [rosterId, uniqueBy(given.map(renamed), tagKey)]),
+              ),
+            }
+          : {}),
+      }
     }
     case 'delete':
       return withNames(current, Object.keys(current.tagged), (existing) => existing.filter((name) => !sameTagName(name, change.name)))
@@ -231,18 +277,28 @@ function refiled(current: RosterTags, folders: Folders, filed: Record<string, st
   const pathOf = (all: Folders, folderId: string | undefined) => (folderId ? folderPath(all, folderId) : [])
   const spelling = new Map(rosterTagNames(current).map((name) => [tagKey(name), name]))
   const tagged = { ...current.tagged }
+  const given = { ...current.given }
+  const has = (names: readonly string[], name: string) => names.some((other) => sameTagName(other, name))
   for (const rosterId of new Set([...Object.keys(was), ...Object.keys(filed)])) {
     const old = pathOf(before, was[rosterId])
     const now = pathOf(folders, filed[rosterId])
     // Only the names that change: a folder above that stays, and whose tag the player took off, stays off.
-    const gone = old.filter((name) => !now.some((kept) => sameTagName(kept, name)))
-    const added = now.filter((name) => !old.some((had) => sameTagName(had, name))).map((name) => spelling.get(tagKey(name)) ?? name)
+    const gone = old.filter((name) => !has(now, name))
+    const added = now.filter((name) => !has(old, name)).map((name) => spelling.get(tagKey(name)) ?? name)
     if (!gone.length && !added.length) continue
-    const names = uniqueBy([...(tagged[rosterId] ?? []).filter((name) => !gone.some((off) => sameTagName(off, name))), ...added], tagKey)
+    const existing = tagged[rosterId] ?? []
+    // A document from before `given` was kept counts its old folder's names as given.
+    const folderGave = current.given ? (given[rosterId] ?? []) : old
+    const off = gone.filter((name) => has(folderGave, name))
+    const fresh = added.filter((name) => !has(existing, name))
+    const names = uniqueBy([...existing.filter((name) => !has(off, name)), ...added], tagKey)
+    const nowGiven = uniqueBy([...folderGave.filter((name) => !has(off, name)), ...fresh], tagKey)
     if (names.length) tagged[rosterId] = names
     else delete tagged[rosterId]
+    if (nowGiven.length) given[rosterId] = nowGiven
+    else delete given[rosterId]
   }
-  return { tagged, folders, filed }
+  return { tagged, folders, filed, given }
 }
 
 /**
@@ -307,7 +363,11 @@ function applyFolderChange(current: RosterTags, change: FolderChange): RosterTag
 /** A list filed into a folder carries that folder's own tag, even one the player took off while the list was below it. */
 const filedInto = (current: RosterTags, rosterIds: readonly string[], folderId: string) => {
   const name = spelled(current, current.folders![folderId]!.name)
-  return withNames(current, rosterIds, (existing) => [...existing, name])
+  const given = { ...current.given }
+  for (const rosterId of rosterIds)
+    if (!current.tagged[rosterId]?.some((own) => sameTagName(own, name)))
+      given[rosterId] = uniqueBy([...(given[rosterId] ?? []), name], tagKey)
+  return { ...withNames(current, rosterIds, (existing) => [...existing, name]), given }
 }
 
 const isFolderChange = (change: RosterTagOrFolderChange): change is FolderChange =>
@@ -319,8 +379,9 @@ const isFolderChange = (change: RosterTagOrFolderChange): change is FolderChange
  * `groups`, the variant groups the player still has, tags on deleted lists are dropped as it goes.
  */
 export function changedRosterTags(current: RosterTags, change: RosterTagOrFolderChange, groups?: ReadonlySet<string>): RosterTags | null {
-  const changed = isFolderChange(change) ? applyFolderChange(current, change) : applyOne(current, change)
-  if (!changed) return null
+  const applied = isFolderChange(change) ? applyFolderChange(current, change) : applyOne(current, change)
+  if (!applied) return null
+  const changed = tidyGiven(applied)
   const next = groups ? liveRosterTags(changed, groups) : changed
   return rosterTagsSchema.safeParse(next).success ? next : null
 }

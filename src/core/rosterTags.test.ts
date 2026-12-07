@@ -40,6 +40,20 @@ it('files a list from an older app’s queue in the folder and every folder abov
   expect(apply(painted, { kind: 'file', rosterIds: ['orks'], folderId: null })?.tagged.orks).toEqual(['Painting'])
 })
 
+it('keeps a tag the player added by hand when an older app files the list into a folder of that name and out again', () => {
+  const folders = {
+    folders: [
+      { id: 'events', name: 'Events', parentId: null },
+      { id: 'paint', name: 'Painting', parentId: null },
+    ],
+    filed: { orks: 'events' },
+  }
+  const painted = apply(readRosterTags(folders), { kind: 'add', rosterIds: ['orks'], names: ['Painting'] })!
+  const filed = apply(painted, { kind: 'file', rosterIds: ['orks'], folderId: 'paint' })!
+  expect(filed.tagged.orks).toEqual(['Painting'])
+  expect(apply(filed, { kind: 'file', rosterIds: ['orks'], folderId: null })?.tagged.orks).toEqual(['Painting'])
+})
+
 it('files nothing in a folder another device deleted', () => {
   const read = readRosterTags(savedFolders)
   expect(apply(read, { kind: 'file', rosterIds: ['orks'], folderId: 'deleted' })).toEqual(read)
