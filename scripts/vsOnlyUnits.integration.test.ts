@@ -95,19 +95,18 @@ describe.skipIf(!fs.existsSync(path.join(directory, 'definitions')))('a unit onl
     const pick = (entryId: string) => ({ entryId, vs: vsFirstPickOf(loaded, list(), entryId) })
     const fight = (picks: RosterPick[]) =>
       rosterCombatants(loaded, rules, { ...list(), picks, pickIndices: picks.map((_, index) => index), inactivePicks: [] })
-    /** The weapon profiles a fielded unit's models fire, by name. */
+    /** The weapon profiles a fielded unit's models fire, by name and type, as a spear's ranged and melee profiles. */
     const fired = (fielded: { selected: Datasheet; carriers: CombatCarrier[] } | null | undefined) => {
-      const names = new Map(fielded?.selected.profiles.map((profile) => [profile.id, profile.name]))
-      return [...new Set(fielded?.carriers.flatMap((carrier) => carrier.weapons.flatMap((weapon) => weapon.profileIds ?? [])))].map((id) =>
-        names.get(id),
-      )
+      const profiles = new Map(fielded?.selected.profiles.map((profile) => [profile.id, `${profile.name} (${profile.type})`]))
+      const ids = fielded?.carriers.flatMap((carrier) => carrier.weapons.flatMap((weapon) => weapon.profileIds ?? []))
+      return [...new Set(ids?.map((id) => profiles.get(id)))].toSorted()
     }
 
     it('fields a unit only VS Data defines with the weapons and stat lines VS Data gives it', { timeout: 60_000 }, () => {
       const [fielded] = fight([pick(sodality)])
       expect([fielded?.selected.name, fired(fielded), Boolean(fielded?.selected.defence?.length)]).toEqual([
         sodalityName,
-        ['Adrasite Spear'],
+        ['Adrasite Spear (Melee Weapons)', 'Adrasite Spear (Ranged Weapons)'],
         true,
       ])
     })
@@ -119,7 +118,11 @@ describe.skipIf(!fs.existsSync(path.join(directory, 'definitions')))('a unit onl
         guard?.companions.map((member) => [member.selected.name, fired(member)]),
         leader?.companions.map((member) => [member.selected.name, fired(member)]),
         guard?.attachmentErrors,
-      ]).toEqual([[['Shield-Captain', ['Pyrithite Spear']]], [[sodalityName, ['Adrasite Spear']]], []])
+      ]).toEqual([
+        [['Shield-Captain', ['Pyrithite Spear (Melee Weapons)', 'Pyrithite Spear (Ranged Weapons)']]],
+        [[sodalityName, ['Adrasite Spear (Melee Weapons)', 'Adrasite Spear (Ranged Weapons)']]],
+        [],
+      ])
     })
   })
 })
