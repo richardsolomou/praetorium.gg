@@ -317,7 +317,7 @@ describe('a shell for an entry the options map leaves partly unmatched', () => {
     )
     const united = { 'overseer/overseer-upgrades|united': { options: { 'host.unit.upgrades': { 'host.united': 1 } } } }
     const vs = { models: { 'host.unit.overseer': 1 }, options: { 'host.unit.weapons': { 'host.staff': 1 } } }
-    const armed = (mapped: VsRosterWithShell, tree: VsTree) => {
+    const armed = (mapped: Partial<VsRosterWithShell>, tree: VsTree) => {
       const built = buildPick(
         { ...loaded, vsRoster: { ...release, ...mapped } },
         { entryId: 'overseer', vs },
@@ -344,12 +344,15 @@ describe('a shell for an entry the options map leaves partly unmatched', () => {
         'cat/overseer': { unit: 'host.unit', unmatched: [], choices: staff('host.unit.weapons', 'host.staff') },
         overseer: { unit: 'other.unit', unmatched: [], choices: staff('other.unit.weapons', 'other.staff') },
       })
-      expect(armed(mapped, 'priced')).toContain('staff')
+      expect(armed({ ...mapped, units: { ...release.units, 'cat/overseer': 'host.unit' } }, 'priced')).toContain('staff')
     })
   })
 
   it("decides a book's shell of an entry on that entry's tree", () => {
-    const at = { ...loaded, vsRoster: partly('cat/wardens', 'warden/warden-weapons|warden-axe') }
+    const at = {
+      ...loaded,
+      vsRoster: { ...partly('cat/wardens', 'warden/warden-weapons|warden-axe'), units: { 'cat/wardens': 'host.unit' } },
+    }
     completeSteps(vsShellDecisions(at))
     expect(vsShellIn(at, 'cat', 'wardens')).toBeDefined()
   })
