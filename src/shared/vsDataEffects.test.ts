@@ -594,6 +594,24 @@ it('reads a null combat block as taking no part in combat, and a missing one as 
   ]).toEqual([true, [null, true, true], [null, undefined, false], true])
 })
 
+// What a rule grants, or an invulnerable save of any shape, can still act in a fight beside VS Data's null combat block.
+it('keeps a rule that takes no part in combat listed for its grants and its invulnerable save', () => {
+  const grant = (ability: string, recipient: string) => ({ ability, named: true, recipientKeywords: [recipient], to: 'unit' })
+  // Infernal Pacts' shape: grants and a save only some models have against some attacks.
+  const pacts = textFactsOfVsData({
+    combat: null,
+    grants: { abilities: [grant('Daemonic Illusions', 'SCINTILLATING LEGIONS'), grant('Mortal Sorcery', 'THOUSAND SONS')] },
+    invulnerableSave: { against: 'ranged', conditional: true, keywords: ['THOUSAND SONS PSYKER'], roll: 4 },
+  })
+  const grantsOnly = textFactsOfVsData({ combat: null, grants: { abilities: [grant('Fights First', 'ADEPTUS CUSTODES')] } })
+  expect([pacts.fightBlocks, actsOutsideCombat(pacts), grantsOnly.fightBlocks, actsOutsideCombat(grantsOnly)]).toEqual([
+    ['grants', 'invulnerableSave'],
+    false,
+    ['grants'],
+    false,
+  ])
+})
+
 // A record Praetorium cannot read all of may act in a fight, however much of it it can read.
 it('leaves no rule out with an effect it cannot read, nor one that only removes a keyword', () => {
   // A rule whose one effect it reads is movement outside a fight, which alone it would leave out.
