@@ -56,8 +56,8 @@ const index = buildIndex(
                     id: 'pintles',
                     name: 'Pintles',
                     selectionEntries: [
-                      upgrade('This model can be equipped with 1 flamer.'),
-                      upgrade('This model can be equipped with 1 stubber.'),
+                      upgrade('flamer', 1, { name: 'This model can be equipped with 1 flamer.' }),
+                      upgrade('stubber', 1, { name: 'This model can be equipped with 1 stubber.' }),
                     ],
                   },
                 ],
@@ -189,11 +189,12 @@ describe('isUnitCompositionChoice', () => {
 })
 
 describe('unitToggles', () => {
-  it('finds the Warlord on the model a unit is made of, untaken', () => {
-    const toggles = unitToggles('captain', defaultSelection('captain', index)!, index)
+  it.each([false, true])('finds the Warlord on the model a unit is made of, taken: %s', (selected) => {
+    const hero = { id: 'hero', count: 1, selections: [{ id: 'halo', count: 1 }, ...(selected ? [{ id: 'hero-warlord', count: 1 }] : [])] }
+    const toggles = unitToggles('captain', { id: 'captain', count: 1, selections: [hero] }, index)
     expect({ toggles, warlord: hasWarlordToggle(toggles) }).toEqual({
-      toggles: [{ key: 'hero/hero-warlord', name: 'Warlord', selected: false }],
-      warlord: false,
+      toggles: [{ key: 'hero/hero-warlord', name: 'Warlord', selected }],
+      warlord: selected,
     })
   })
 
@@ -232,12 +233,12 @@ describe('unitChoices', () => {
   })
 
   it('lets a vehicle take uncapped extras together, but only one mount from a group a capped group holds', () => {
-    const pintles = ['This model can be equipped with 1 flamer.', 'This model can be equipped with 1 stubber.']
+    const pintle = (id: string) => option(id, 1, { name: `This model can be equipped with 1 ${id}.` })
     expect(choicesOf('tank')).toEqual([
       choice('extras', 'Extras', [option('missile', 1), option('bolter', 1)], { room: 2 }),
       choice('turret/mounts', 'Mounts', [option('cannon', 1), option('laser', 1)]),
       // Options that each add one piece of wargear stay independent wherever they sit.
-      choice('turret/pintles', 'Pintles', [option(pintles[0]!, 1), option(pintles[1]!, 1)], { room: 2 }),
+      choice('turret/pintles', 'Pintles', [pintle('flamer'), pintle('stubber')], { room: 2 }),
     ])
   })
 
