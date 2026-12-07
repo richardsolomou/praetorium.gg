@@ -54,8 +54,10 @@ export function FaceOff({
     onAddAlly: (side: number) => (() => void) | undefined
     /** Present for a side whose second place can go: an empty one, or one the viewer plays themselves. */
     onRemovePlace: (side: number) => (() => void) | undefined
-    /** What gives this side's places back to the link before the battle starts. */
-    releases: (side: number) => { label: string; run: () => void }[]
+    /** Present for a side whose places the viewer plays and can give back to the link before the battle starts. */
+    inviteInstead: (side: number) => { label: string; run: () => void } | undefined
+    /** Present for a joined player the viewer can take out before the battle starts. */
+    onRemovePlayer: (playerId: string) => (() => void) | undefined
     problems: (side: number) => string | undefined
   }
   /** Lets a reader with no seat open a list in place, as they would once the battle runs. */
@@ -63,7 +65,7 @@ export function FaceOff({
 }) {
   const viewerSide = sides.find((side) => side.isViewer)?.index ?? 0
   return (
-    <div className="relative grid grid-cols-[minmax(0,1fr)_2rem_minmax(0,1fr)] items-stretch sm:grid-cols-[minmax(0,1fr)_3rem_minmax(0,1fr)]">
+    <div className="relative grid grid-cols-1 items-stretch gap-y-2 md:grid-cols-[minmax(0,1fr)_3rem_minmax(0,1fr)]">
       {[0, 1].map((index) => {
         const side = sides.find((candidate) => candidate.index === index)
         const armies = side?.armies ?? []
@@ -71,176 +73,203 @@ export function FaceOff({
         const empty = open[index]!
         // An empty side is the opponent's until someone joins it; any other empty place is an ally's.
         const emptyName = (at: number) => (index !== viewerSide && !armies.length && at === 0 ? 'Opponent' : 'Ally')
-        const unchosen = controls ? armies.find((army) => !army.roster && canChooseFor(view, army)) : undefined
         const shared = sharedSidePoints(view, index)
         const spent = chosen.reduce((total, army) => total + (army.roster?.built ? (army.points ?? 0) : 0), 0)
         const problem = controls?.problems(index)
         const addAlly = controls?.onAddAlly(index)
         const removePlace = controls?.onRemovePlace(index)
-        const releases = controls?.releases(index) ?? []
+        const inviteInstead = controls?.inviteInstead(index)
         const factionOnly = controls?.factionOnly
+        const sideNames = [...armies.map((army) => army.playerName), ...Array.from({ length: empty }, (_, at) => emptyName(at))]
+        const sideLabel = sideNames.length ? `Side ${index + 1}: ${sideNames.join(' and ')}` : `Side ${index + 1}`
         return (
           <Fragment key={index}>
             {index ? (
-              <span aria-hidden className="grid place-items-center text-sm text-faint">
+              <span aria-hidden className="grid place-items-center py-0.5 text-sm text-faint">
                 vs
               </span>
             ) : null}
-            <div
+            {/* A fieldset so a screen reader announces where each side starts, which matters most in 2v1 and 2v2. */}
+            <fieldset
               data-face-off-side={index}
-              className={cn('flex min-w-0 flex-col gap-1.5 border-t-2 pt-3', tint(index).edge, index && 'items-end text-right')}
+              aria-label={sideLabel}
+              className={cn('flex min-w-0 flex-col gap-1.5 border-t-2 pt-3', tint(index).edge)}
             >
-              <p
-                className={cn(
-                  'flex flex-wrap items-center gap-x-2 gap-y-1 text-sm font-semibold',
-                  tint(index).text,
-                  index && 'justify-end',
-                )}
-              >
-                {armies.map((army, at) => (
-                  <span key={army.playerId} className="inline-flex min-w-0 items-center gap-x-2">
-                    {at ? <span className="text-dim">&amp;</span> : null}
-                    <PlayerName
-                      army={army}
-                      badge={
-                        army.automated && controls ? (
-                          <span className={`${OUTLINE_TAG} ml-1.5 align-middle border-edge font-normal text-dim`}>Played by you</span>
-                        ) : null
-                      }
-                    />
-                    {removePlace && !empty && at === armies.length - 1 ? (
-                      <RemovePlace label={`Remove ${army.playerName}’s place`} onClick={removePlace} busy={controls?.busy} />
-                    ) : null}
-                  </span>
-                ))}
-                {Array.from({ length: empty }, (_, at) => (
-                  <span key={`open-${at}`} className="inline-flex min-w-0 items-center gap-x-2">
-                    {armies.length || at ? <span className="text-dim">&amp;</span> : null}
-                    <span data-open-place className="inline-flex min-w-0 items-center gap-1.5 text-dim">
-                      <span
-                        aria-hidden
-                        className="grid size-6 shrink-0 place-items-center rounded-full border border-dashed border-runner-hi"
-                      >
-                        <UserRound className="size-3.5" />
-                      </span>
-                      {emptyName(at)}
-                    </span>
-                    {removePlace ? (
-                      <RemovePlace label={`Remove the ${emptyName(at).toLowerCase()} place`} onClick={removePlace} busy={controls?.busy} />
-                    ) : null}
-                  </span>
-                ))}
-              </p>
-              <span
-                className={cn(
-                  'max-w-full font-display text-lg leading-tight font-semibold break-words sm:text-2xl',
-                  !chosen.length && 'text-dim',
-                )}
-              >
-                {chosen.length
-                  ? chosen.map((army, at) => (
-                      <Fragment key={army.playerId}>
-                        {at ? ' & ' : null}
-                        {onSimulate ? (
-                          army.roster!.name
-                        ) : (
-                          /* The list as fielded, which the battle lets either side read even where the saved roster is private. */
-                          <Link
-                            to="/rosters/$id"
-                            params={{ id: army.playerId }}
-                            search={{ battle: view.token }}
-                            className="underline decoration-faint decoration-2 underline-offset-4 hover:decoration-current"
+              {/* Each place is its own row, so a player's name sits over their own list rather than everyone's. */}
+              <div className="flex flex-col divide-y divide-edge">
+                {armies.map((army, at) => {
+                  const removePlayer = controls?.onRemovePlayer(army.playerId)
+                  return (
+                    <div key={army.playerId} className="flex min-w-0 flex-col gap-1.5 py-3 first:pt-0 last:pb-0">
+                      <p className={cn('flex items-center gap-2 text-sm font-semibold', tint(index).text)}>
+                        <PlayerName
+                          army={army}
+                          badge={
+                            army.automated && controls ? (
+                              <span className={`${OUTLINE_TAG} ml-1.5 align-middle border-edge font-normal text-dim`}>Played by you</span>
+                            ) : null
+                          }
+                        />
+                        {removePlace && !empty && at === armies.length - 1 ? (
+                          <RemovePlace label={`Remove ${army.playerName}’s place`} onClick={removePlace} busy={controls?.busy} />
+                        ) : null}
+                      </p>
+                      {army.roster ? (
+                        <>
+                          <span className="max-w-full font-display text-lg leading-tight font-semibold break-words sm:text-xl">
+                            {onSimulate ? (
+                              army.roster.name
+                            ) : (
+                              /* The list as fielded, which the battle lets either side read even where the saved roster is private. */
+                              <Link
+                                to="/rosters/$id"
+                                params={{ id: army.playerId }}
+                                search={{ battle: view.token }}
+                                className="underline decoration-faint decoration-2 underline-offset-4 hover:decoration-current"
+                              >
+                                {army.roster.name}
+                              </Link>
+                            )}
+                          </span>
+                          <ArmyLine
+                            view={view}
+                            side={side!}
+                            army={army}
+                            limit={
+                              shared !== null
+                                ? null
+                                : view.settings.teamBattle
+                                  ? armyPointsFor(view, index)
+                                  : army.roster.built
+                                    ? pointsBudgetOf(army.roster.built)
+                                    : null
+                            }
+                            controls={controls}
                           >
-                            {army.roster!.name}
-                          </Link>
-                        )}
-                      </Fragment>
-                    ))
-                  : 'No army yet'}
-              </span>
-              {controls && empty && !controls.playingAll ? (
-                controls.shared ? (
-                  <span className="text-xs text-dim">Link shared · waiting for them to join</span>
-                ) : (
-                  <Button variant="outline" size="sm" className="mt-1 self-stretch" disabled={controls.busy} onClick={controls.onShare}>
-                    <QrCode /> Share a link
-                  </Button>
-                )
-              ) : null}
-              {unchosen ? (
-                <Button variant="outline" size="sm" className="mt-1 self-stretch" onClick={() => controls!.onChoose(unchosen)}>
-                  {chosen.length ? `Choose ${unchosen.playerName}’s army` : 'Choose army'}
-                </Button>
-              ) : null}
-              {unchosen?.automated && factionOnly ? (
-                <>
-                  <Button
-                    variant="ghost"
-                    size="sm"
-                    className="self-stretch text-dim"
-                    disabled={!factionOnly.ready}
-                    onClick={() => factionOnly.open(unchosen)}
-                  >
-                    Faction and detachment only
-                  </Button>
-                  {factionOnly.ready ? null : <span className="text-xs text-dim">Choose your army first: it sets the battle size.</span>}
-                </>
-              ) : null}
-              {chosen.map((army) => (
-                <ArmyLine
-                  key={army.playerId}
-                  view={view}
-                  side={side!}
-                  army={army}
-                  limit={
-                    shared !== null
-                      ? null
-                      : view.settings.teamBattle
-                        ? armyPointsFor(view, index)
-                        : army.roster?.built
-                          ? pointsBudgetOf(army.roster.built)
-                          : null
-                  }
-                  controls={controls}
-                  mirrored={index === 1}
-                >
-                  {onSimulate ? (
-                    <ArmyRoster
-                      token={view.token}
-                      army={army}
-                      side={side!}
-                      finished={false}
-                      actionable={false}
-                      pending={false}
-                      send={ignoreCommand}
-                      onSimulate={onSimulate}
-                    />
-                  ) : null}
-                </ArmyLine>
-              ))}
+                            {onSimulate ? (
+                              <ArmyRoster
+                                token={view.token}
+                                army={army}
+                                side={side!}
+                                finished={false}
+                                actionable={false}
+                                pending={false}
+                                send={ignoreCommand}
+                                onSimulate={onSimulate}
+                              />
+                            ) : null}
+                          </ArmyLine>
+                        </>
+                      ) : (
+                        <>
+                          <span className="max-w-full font-display text-lg leading-tight font-semibold text-dim sm:text-xl">
+                            No army yet
+                          </span>
+                          {controls && canChooseFor(view, army) ? (
+                            <>
+                              <Button
+                                variant="outline"
+                                className="mt-1 h-11 self-stretch"
+                                aria-label={armies.length > 1 ? `Choose army for ${army.playerName}` : undefined}
+                                onClick={() => controls.onChoose(army)}
+                              >
+                                Choose army
+                              </Button>
+                              {army.automated && factionOnly ? (
+                                <>
+                                  <Button
+                                    variant="ghost"
+                                    className="h-10 self-stretch text-dim"
+                                    disabled={!factionOnly.ready}
+                                    onClick={() => factionOnly.open(army)}
+                                  >
+                                    Faction and detachment only
+                                  </Button>
+                                  {factionOnly.ready ? null : (
+                                    <span className="text-xs text-dim">Choose your army first: it sets the battle size.</span>
+                                  )}
+                                </>
+                              ) : null}
+                            </>
+                          ) : null}
+                        </>
+                      )}
+                      {removePlayer ? (
+                        <Button
+                          variant="ghost"
+                          size="sm"
+                          className="-ml-2 self-start text-dim"
+                          disabled={controls?.busy}
+                          onClick={removePlayer}
+                        >
+                          Remove {army.playerName}
+                        </Button>
+                      ) : null}
+                    </div>
+                  )
+                })}
+                {Array.from({ length: empty }, (_, at) => (
+                  <div key={`open-${at}`} className="flex min-w-0 flex-col gap-1.5 py-3 first:pt-0 last:pb-0">
+                    <p className="flex items-center gap-2 text-sm font-semibold">
+                      <span data-open-place className="inline-flex min-w-0 items-center gap-1.5 text-dim">
+                        <span
+                          aria-hidden
+                          className="grid size-6 shrink-0 place-items-center rounded-full border border-dashed border-runner-hi"
+                        >
+                          <UserRound className="size-3.5" />
+                        </span>
+                        {emptyName(at)}
+                      </span>
+                      {removePlace && at === empty - 1 ? (
+                        <RemovePlace
+                          label={`Remove the ${emptyName(at).toLowerCase()} place`}
+                          onClick={removePlace}
+                          busy={controls?.busy}
+                        />
+                      ) : null}
+                    </p>
+                    <span className="max-w-full font-display text-lg leading-tight font-semibold text-dim sm:text-xl">No army yet</span>
+                    {controls && !controls.playingAll && at === 0 ? (
+                      controls.shared ? (
+                        <span className="text-xs text-dim">Link shared · waiting for them to join</span>
+                      ) : (
+                        <Button variant="outline" className="mt-1 h-11 self-stretch" disabled={controls.busy} onClick={controls.onShare}>
+                          <QrCode /> Share a link
+                        </Button>
+                      )
+                    ) : null}
+                  </div>
+                ))}
+              </div>
               {shared !== null ? (
-                <span className={cn('readout text-xs', spent > shared ? 'text-discarded' : 'text-dim')}>
+                <span className={cn('readout mt-3 border-t border-edge pt-2 text-xs', spent > shared ? 'text-discarded' : 'text-dim')}>
                   {points(spent)} of {points(shared)} pts shared{spent > shared ? ` · ${points(spent - shared)} over` : ''}
                 </span>
               ) : null}
               {problem ? <p className="text-xs text-discarded">{problem}</p> : null}
-              {releases.map((release) => (
-                <Button key={release.label} variant="ghost" size="sm" className="text-dim" disabled={controls?.busy} onClick={release.run}>
-                  {release.label}
+              {inviteInstead ? (
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  className="-ml-2 self-start text-dim"
+                  disabled={controls?.busy}
+                  onClick={inviteInstead.run}
+                >
+                  {inviteInstead.label}
                 </Button>
-              ))}
+              ) : null}
               {addAlly ? (
                 <Button
                   variant="ghost"
                   size="sm"
-                  className={cn('mt-auto text-dim hover:text-bone', index ? 'self-end' : '-ml-2 self-start')}
+                  className="mt-auto -ml-2 self-start text-dim hover:text-bone"
                   disabled={controls?.busy}
                   onClick={addAlly}
                 >
                   <UserRoundPlus /> Add ally
                 </Button>
               ) : null}
-            </div>
+            </fieldset>
           </Fragment>
         )
       })}
@@ -250,7 +279,7 @@ export function FaceOff({
 
 function RemovePlace({ label, onClick, busy }: { label: string; onClick: () => void; busy?: boolean }) {
   return (
-    <Button variant="ghost" size="icon-xs" aria-label={label} className="-ml-1 text-dim" disabled={busy} onClick={onClick}>
+    <Button variant="ghost" size="icon-xs" aria-label={label} className="ml-auto shrink-0 text-dim" disabled={busy} onClick={onClick}>
       <X />
     </Button>
   )
@@ -263,7 +292,6 @@ function ArmyLine({
   army,
   limit,
   controls,
-  mirrored,
   children,
 }: {
   view: BattleView
@@ -272,7 +300,6 @@ function ArmyLine({
   /** Its own points limit, or null where allies share their side's. */
   limit: number | null
   controls: Parameters<typeof FaceOff>[0]['controls']
-  mirrored: boolean
   children: ReactNode
 }) {
   const nameDisposition = useDispositionNames()
@@ -280,8 +307,8 @@ function ArmyLine({
   const manual = view.settings.manual === true
   const mine = controls && canChooseFor(view, army)
   return (
-    <div className={cn('flex flex-col gap-1.5', mirrored && 'items-end')}>
-      {roster.built ? <ArmyIdentity army={army} className={cn('text-xs', mirrored && 'justify-end')} /> : null}
+    <div className="flex flex-col gap-1.5">
+      {roster.built ? <ArmyIdentity army={army} className="text-xs" /> : null}
       {roster.lentBy ? <span className="text-xs text-dim">Lent by {roster.lentBy.name}</span> : null}
       <span className="readout text-xs text-dim">
         {!roster.built
@@ -292,7 +319,7 @@ function ArmyLine({
       </span>
       <WaiverNote rules={rosterWaivers(roster.built)} />
       {/* Anyone at the table may set these, because one device often stands in for all of them. */}
-      <div className={cn('flex flex-wrap items-center gap-1.5', mirrored && 'justify-end')}>
+      <div className="flex flex-wrap items-center gap-1.5">
         {view.sealedEventToken ? <span className={`${OUTLINE_TAG} border-achieved/60 text-achieved`}>Sealed roster</span> : null}
         {side.armies.length === 1 || !side.disposition ? (
           <DispositionChip disposition={nameDisposition(roster.built?.disposition)} />

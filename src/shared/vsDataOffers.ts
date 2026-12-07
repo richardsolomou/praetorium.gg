@@ -199,6 +199,31 @@ export function alliedSource(loaded: LoadedCatalogue, catalogueId: string, entry
   return source === null ? undefined : loaded.vs ? source : (catalogue ?? source)
 }
 
+/** A Faction keyword as records and datasheets spell it alike: TITANICUS TRAITORIS, thousand-sons, T’AU EMPIRE. */
+export const armyFactionKey = (keyword: string) => keyword.toUpperCase().replaceAll('-', ' ').replaceAll('’', "'")
+
+const armyFactions = new WeakMap<LoadedCatalogue, Map<string, ReadonlySet<string> | null>>()
+
+/**
+ * The Faction keywords a book's list can hold as its Army Faction (`armyFactionKey`): every one the datasheets of its own
+ * factions print, as ADEPTUS ASTARTES and BLOOD ANGELS for Blood Angels, and TITANICUS TRAITORIS alone for Titanicus
+ * Traitoris. Null where VS Data places no book.
+ */
+export function vsArmyFactionKeywords(loaded: LoadedCatalogue, catalogueId: string): ReadonlySet<string> | null {
+  const byBook = remember(armyFactions, loaded, () => new Map<string, ReadonlySet<string> | null>())
+  return remember(byBook, catalogueId, () => {
+    const placed = vsDataBook(loaded.vsRoster, catalogueId)
+    return (
+      placed &&
+      new Set(
+        placed.definitions
+          .all('unit')
+          .flatMap((unit) => (placed.own.has(unit.data.faction) ? (unit.data.factionKeywords ?? []).map(armyFactionKey) : [])),
+      )
+    )
+  })
+}
+
 /**
  * The Detachments a book's lists may take, and none for a Titan army, even one whose book VS Data cannot otherwise
  * place, as Titanicus Traitoris's. A current book whose lists VS Data places lists its own and its parent faction's
