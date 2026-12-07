@@ -6,6 +6,7 @@ import { pickerUnitsFor } from '../src/shared/pickerUnits'
 import { combatRuleRecord, type CombatRule } from '../src/core/combatRules'
 import { rosterCombatants } from '../src/shared/rosterCombatants'
 import type { LoadedRules } from '../src/shared/rules'
+import { textFactsOfVsData } from '../src/shared/vsDataEffects'
 import { vsFirstPickOf } from '../src/shared/vsDataPicks'
 import { sharedSnapshot } from './lib/catalogueSnapshotLoad'
 
@@ -158,5 +159,21 @@ describe.skipIf(!fs.existsSync(path.join(directory, 'definitions')))('the rules 
     const unread: LoadedCatalogue = { ...loaded, vsRoster: { ...loaded.vsRoster!, facts } }
     const combatant = combatantOf(thousandSons, [changehost], undefined, unread)
     expect(combatRuleRecord([combatant?.rules ?? []], {}).unsupported).toContain('Daemonic Illusions (Aura)')
+  })
+
+  // A rule VS Data says takes no part in combat beyond granting Fights First is applied where the unit's sheet already has
+  // it, as the catalogue gives an Emissaries Imperatus list's Custodes units, and listed as not calculated where it doesn't.
+  it('lists a no-combat rule for its grants only where the unit lacks them', { timeout: 60_000 }, () => {
+    const custodes = book('Imperium - Adeptus Custodes')
+    const emissaries = option(custodes, 'Emissaries Imperatus')
+    const heralds = 'ability:adeptus-custodes.emissaries-imperatus.heralds-of-the-throne'
+    // As VS Data publishes it from v0.18.32: its grant beside a null combat block.
+    const grant = { ability: 'Fights First', named: true, recipientKeywords: ['ADEPTUS CUSTODES'], to: 'unit' }
+    const facts = { ...loaded.vsRoster!.facts, [heralds]: textFactsOfVsData({ combat: null, grants: { abilities: [grant] } }) }
+    const noCombat: LoadedCatalogue = { ...loaded, vsRoster: { ...loaded.vsRoster!, facts } }
+    const listed = ['Custodian Guard Sodality', 'Warhound Titan'].map((unit) =>
+      (combatantOf(custodes, [emissaries], unit, noCombat)?.rules ?? []).some((rule) => rule.name === 'Heralds of the Throne'),
+    )
+    expect(listed).toEqual([false, true])
   })
 })
