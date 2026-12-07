@@ -3027,50 +3027,72 @@ describe('a readable export of an Enhancement VS Data names', () => {
 })
 
 describe('a Tabletop Simulator export of a unit only VS Data defines', () => {
-  const priced = (key: number, entryId: string, name: string) => ({
-    key,
-    entryId,
-    size: { models: 5 },
-    name,
-    choices: [],
-    points: 100,
-    group: 'other' as const,
-    attachment: null,
-    enhancements: [],
-    upgrades: [],
-    wargear: [],
-    toggles: [],
-  })
+  // The Canoptek Reanimator has no catalogue datasheet here: VS Data alone defines and prices it, as it does a new datasheet.
+  const record = (name: string, data: Record<string, unknown>) => ({ name, data: { formatVersion: 2, ...data } })
+  const reanimator = 'necrons.canoptek-reanimator'
+  const vsRoster = {
+    ...vsRosterData(
+      {
+        release: 'test',
+        rulesVersion: { edition: '11th', update: 'MFM 1.6' },
+        unavailable: [],
+        points: [
+          {
+            id: 'mfm-1-6',
+            factions: [
+              {
+                id: 'necrons',
+                detachments: [],
+                units: [
+                  { id: reanimator, name: 'Canoptek Reanimator', tiers: [{ copies: { from: 1 }, costs: [{ models: 1, points: 75 }] }] },
+                ],
+              },
+            ],
+          },
+        ],
+        definitions: {
+          faction: { necrons: record('Necrons', {}) },
+          unit: { [reanimator]: record('Canoptek Reanimator', { faction: 'necrons', keywords: ['VEHICLE'], sizes: [1] }) },
+          model: { [`${reanimator}.reanimator`]: record('Canoptek Reanimator', { unit: reanimator, min: 1, max: 1, wargear: {} }) },
+        },
+      },
+      { books: { necrons: 'necrons' }, detachments: {}, units: {}, enhancements: {} },
+      null,
+      () => undefined,
+    ),
+    rulesVersion: 'mfm-1-6',
+  }
+  const fielded: LoadedCatalogue = { ...loaded, vsRoster, vs: vsCurrentOf(vsRoster, 'mfm-1-6') }
 
   it('names the unit the file leaves out, and no unit the catalogue defines', () => {
-    const file = exportRosterFile(
-      {
-        catalogueId: 'necrons',
-        detachmentIds: [],
-        disposition: null,
-        limit: 2000,
-        name: 'New datasheets',
-        format: 'ros',
-        units: [
-          { entryId: 'immortals' },
-          // A unit only VS Data defines is saved as a VS pick, keyed by its VS Data unit, as the builder adds it.
-          { entryId: 'vs:necrons.canoptek-reanimator', vs: { models: { 'necrons.canoptek-reanimator.reanimator': 1 }, options: {} } },
-        ],
-      },
-      loaded,
-      {
-        points: 200,
-        disposition: null,
-        detachments: [],
-        units: [priced(0, 'immortals', 'Immortals'), priced(1, 'vs:necrons.canoptek-reanimator', 'Canoptek Reanimator')],
-      },
-      [],
-    )
+    const data = {
+      catalogueId: 'necrons',
+      detachmentIds: [],
+      disposition: null,
+      limit: 2000,
+      name: 'New datasheets',
+      format: 'ros' as const,
+      units: [
+        { entryId: 'immortals' },
+        // A unit only VS Data defines is saved as a VS pick, keyed by its VS Data unit, as the builder adds it.
+        { entryId: `vs:${reanimator}`, vs: { models: { [`${reanimator}.reanimator`]: 1 }, options: {} } },
+      ],
+    }
+    const priced = calculateRosterPrice(data, fielded, null)!
+    const file = exportRosterFile(data, fielded, { ...priced, disposition: priced.disposition ?? null }, [])
     const roster = new new Window().DOMParser().parseFromString(file.text, 'application/xml')
     expect({
+      priced: priced.units.map((unit) => [unit.entryId, unit.points]),
       inFile: [...roster.querySelectorAll('roster > forces > force > selections > selection')].map((unit) => unit.getAttribute('entryId')),
       leftOutOfFile: file.leftOutOfFile,
-    }).toEqual({ inFile: ['immortals'], leftOutOfFile: ['Canoptek Reanimator'] })
+    }).toEqual({
+      priced: [
+        ['immortals', expect.any(Number)],
+        [`vs:${reanimator}`, 75],
+      ],
+      inFile: ['immortals'],
+      leftOutOfFile: ['Canoptek Reanimator'],
+    })
   })
 })
 
