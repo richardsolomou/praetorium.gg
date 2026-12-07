@@ -841,9 +841,14 @@ function rosterCombatRules(
     // army's own where one of its army rules gives the unit the army's Faction keyword, as Cults of the Dark Gods gives a
     // Chaos Space Marines list's Khorne Berzerkers.
     const armyRules = vsArmyRules(loaded, data.catalogueId)
-    const joins = armyRules.some((rule) =>
-      factsOf(rule.id)?.factionReplacement?.units.some((selector) => matchesKeywordSelector(selector, sheet.keywords)),
-    )
+    const joins = armyRules.some((rule) => {
+      const replacement = factsOf(rule.id)?.factionReplacement
+      return Boolean(
+        replacement &&
+        armyFactions?.has(armyFactionKey(replacement.keyword)) &&
+        replacement.units.some((selector) => matchesKeywordSelector(selector, sheet.keywords)),
+      )
+    })
     const allied = Boolean(alliedSource(loaded, data.catalogueId, selectedPick.entryId)) && !joins
     for (const rule of allied ? [] : armyRules) {
       const facts = recorded(factsOf(rule.id))
