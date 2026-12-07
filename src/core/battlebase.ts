@@ -91,7 +91,12 @@ export function fromBattleBaseText(input: string, { setupOptional = false } = {}
   )
   const pointsWord = [...tally].reduce((best, next) => (next[1] > best[1] ? next : best), ['points', 0])[0]
   const inPoints = (at: number) => prices[at]?.unit === pointsWord
-  const isUnit = (line: string) => !selection.test(line) && price(line)?.unit === pointsWord
+  // No app writes a unit on a "- " bullet or its bare price after a dash, as "- Immortals (10) – 140 pts": that is a list
+  // typed by hand, which its own reader takes.
+  const isUnit = (line: string) => {
+    const priced = selection.test(line) || /^-\s/.test(line) ? null : price(line)
+    return priced?.unit === pointsWord && (priced.bracketed || !/[–—-]$/.test(priced.name))
+  }
   const nextAt = (from: number) => lines.findIndex((line, at) => at > from && line)
   const paragraphEnd = (at: number) => {
     while (at < lines.length && lines[at]) at++

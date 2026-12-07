@@ -1,5 +1,11 @@
 # praetorium
 
+## 0.304.1 (2026-12-07)
+
+### Patch Changes
+
+- 83592ae: [rosters] Lists typed by hand in English or French under the official app's section headings now import, units, enhancements and wargear included.
+
 ## 0.304.0 (2026-12-07)
 
 ### Minor Changes
