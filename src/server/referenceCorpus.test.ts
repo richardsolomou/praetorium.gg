@@ -469,6 +469,17 @@ it.each([{}, { includeObjectives: false }])('keeps the default matchup terrain s
   expect(result).not.toHaveProperty('matchup.terrain.0.objectiveSource')
 })
 
+it('reports an unavailable objective set in an opted-in matchup', () => {
+  const { first, rules } = rulesWithObjectiveLayouts()
+  const unavailable = { ...rules, terrainLayouts: [{ ...first, objectives: null }] }
+  const result = missionMatchup(missionCorpus(unavailable), unavailable, {
+    yourDisposition: 'Disruption',
+    opponentDisposition: 'Take and Hold',
+    includeObjectives: true,
+  })
+  expect(result).toHaveProperty('matchup.terrain.0.objectives', null)
+})
+
 it('credits Battlemaster on a primary mission that includes its objective placements', () => {
   const { rules } = rulesWithObjectiveLayouts()
   const corpus = missionCorpus(rules)
