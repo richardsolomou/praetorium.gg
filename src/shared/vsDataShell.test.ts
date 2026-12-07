@@ -271,7 +271,7 @@ describe('a shell for an entry the options map leaves partly unmatched', () => {
   const decided = (on: LoadedCatalogue, vsRoster: VsRosterWithShell, entryId: string) => {
     const at = { ...on, vsRoster }
     completeSteps(vsShellDecisions(at))
-    return vsShellIn(at, entryId)
+    return vsShellIn(at, 'cat', entryId)
   }
   const shellOf = (entryId: string, key: string) => decided(loaded, partly(entryId, key), entryId)
   const smoke = 'dread-model/dread-wargear|smoke'
@@ -369,7 +369,8 @@ describe('a shell for an entry the options map leaves partly unmatched', () => {
       ['wardens', 'warden/warden-weapons|warden-axe'],
       ['jetbike-riders', 'rider/rider-wargear|grav-talon'],
     ]
-    const firstRead = ([entryId, key]: [string, string]) => Boolean(vsShellIn({ ...loaded, vsRoster: partly(entryId, key) }, entryId))
+    const firstRead = ([entryId, key]: [string, string]) =>
+      Boolean(vsShellIn({ ...loaded, vsRoster: partly(entryId, key) }, 'cat', entryId))
     const warmedUp = ([entryId, key]: [string, string]) => Boolean(decided(loaded, partly(entryId, key), entryId))
     expect(cases.map(firstRead)).toEqual(cases.map(warmedUp))
   })

@@ -142,24 +142,41 @@ const rosterOf = (loaded: LoadedCatalogue): VsRosterWithShell | undefined => loa
 const kept = new WeakMap<VsRosterWithShell, Map<string, boolean>>()
 
 /**
- * The shell of a datasheet entry, where the loaded definitions carry one. A partly unmatched entry's holds only where
- * `vsShellRejection` keeps it in this loaded catalogue, decided on its first read and remembered.
+ * The key a book's datasheet entry is filed under: `<book>/<entry>` where the units map scopes the entry in that book, as
+ * a Titan datasheet the Chaos books share stands for a Chaos Titan there, else the entry. The options map scopes an entry
+ * exactly where the units map does, so the shell is always that of the VS Data unit the pick is built as (`inBook`).
  */
-export function vsShellIn(loaded: LoadedCatalogue, entryId: string) {
-  const vsRoster = rosterOf(loaded)
-  const shell = vsRoster?.shell?.[entryId]
-  if (!shell || !vsRoster?.partialShell?.[entryId]) return shell
-  const decided = remember(kept, vsRoster, () => new Map<string, boolean>())
-  return remember(decided, entryId, () => !vsShellRejection(shell, entryId, loaded)) ? shell : undefined
+function shellKey(vsRoster: VsRosterWithShell | undefined, catalogueId: string, entryId: string) {
+  const scoped = `${catalogueId.slice(catalogueId.indexOf('~') + 1)}/${entryId}`
+  return vsRoster && scoped in vsRoster.units ? scoped : entryId
 }
 
-/** Whether the loaded definitions leave a datasheet entry partly unmatched, so `vsShellIn` decides its shell before keeping it. */
-export const vsPartlyUnmatched = (loaded: LoadedCatalogue, entryId: string) => Boolean(rosterOf(loaded)?.partialShell?.[entryId])
+/** The shell filed under a key, which a partly unmatched entry's holds only where `vsShellRejection` keeps it. */
+function shellAt(loaded: LoadedCatalogue, key: string) {
+  const vsRoster = rosterOf(loaded)
+  const shell = vsRoster?.shell?.[key]
+  if (!shell || !vsRoster?.partialShell?.[key]) return shell
+  const decided = remember(kept, vsRoster, () => new Map<string, boolean>())
+  return remember(decided, key, () => !vsShellRejection(shell, key, loaded)) ? shell : undefined
+}
+
+/**
+ * The shell of a book's datasheet entry, where the loaded definitions carry one. A partly unmatched entry's holds only
+ * where `vsShellRejection` keeps it in this loaded catalogue, decided on its first read and remembered.
+ */
+export const vsShellIn = (loaded: LoadedCatalogue, catalogueId: string, entryId: string) =>
+  shellAt(loaded, shellKey(rosterOf(loaded), catalogueId, entryId))
+
+/** Whether the loaded definitions leave a book's datasheet entry partly unmatched, so `vsShellIn` decides its shell before keeping it. */
+export const vsPartlyUnmatched = (loaded: LoadedCatalogue, catalogueId: string, entryId: string) => {
+  const vsRoster = rosterOf(loaded)
+  return Boolean(vsRoster?.partialShell?.[shellKey(vsRoster, catalogueId, entryId)])
+}
 
 /** Reads every partly unmatched entry's shell a step at a time, so no later read has to decide one. */
 export function* vsShellDecisions(loaded: LoadedCatalogue): Steps<void> {
-  for (const entryId of Object.keys(rosterOf(loaded)?.partialShell ?? {})) {
-    vsShellIn(loaded, entryId)
+  for (const key of Object.keys(rosterOf(loaded)?.partialShell ?? {})) {
+    shellAt(loaded, key)
     yield
   }
 }
@@ -171,7 +188,7 @@ export function vsDecidedRoster(loaded: LoadedCatalogue): VsRosterWithShell | un
   const { partialShell: _partial, shell = {}, ...rest } = vsRoster
   return {
     ...rest,
-    shell: Object.fromEntries(Object.keys(shell).flatMap((entryId) => (vsShellIn(loaded, entryId) ? [[entryId, shell[entryId]!]] : []))),
+    shell: Object.fromEntries(Object.keys(shell).flatMap((key) => (shellAt(loaded, key) ? [[key, shell[key]!]] : []))),
   }
 }
 
@@ -179,10 +196,13 @@ export function vsDecidedRoster(loaded: LoadedCatalogue): VsRosterWithShell | un
  * Why placing a partly unmatched entry's shell would change the models or abilities its tree fields, while the unmatched
  * choices stay as the tree has them: a choice that arms a model the tree doesn't field, or that picks a model, among the
  * choices the tree's own selection offers; or, at any of its sizes, one that changes the abilities its datasheet shows.
- * Undefined where every choice keeps the tree's models and abilities.
+ * Undefined where every choice keeps the tree's models and abilities. A book's own shell (`<book>/<entry>`) is read on
+ * the entry's tree in that book.
  */
-export function vsShellRejection(shell: VsShell[string], entryId: string, loaded: LoadedCatalogue) {
+export function vsShellRejection(shell: VsShell[string], filedAs: string, loaded: LoadedCatalogue) {
   const { index } = loaded
+  const entryId = filedAs.slice(filedAs.indexOf('/') + 1)
+  const book = filedAs.includes('/') ? filedAs.slice(0, filedAs.indexOf('/')) : undefined
   const selection = defaultSelection(entryId, index)
   if (!selection) return 'no tree'
   const fielded = new Set<string>()
@@ -205,7 +225,8 @@ export function vsShellRejection(shell: VsShell[string], entryId: string, loaded
       }
   // A choice whose catalogue option carries an ability the VS pick may not, or drops one it keeps, shows the wrong sheet.
   // The datasheet reader gives the abilities as a player sees them, after the modifiers the selection sets off.
-  const catalogueId = [...index.datasheets].find(([, entries]) => entries.has(entryId))?.[0]
+  const catalogueId =
+    book && index.datasheets.get(book)?.has(entryId) ? book : [...index.datasheets].find(([, entries]) => entries.has(entryId))?.[0]
   const unit = buildUnit(entryId, index)
   if (!catalogueId || !unit) return 'no tree'
   const abilitiesOf = (tree: Selection) =>
