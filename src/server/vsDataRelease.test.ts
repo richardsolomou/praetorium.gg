@@ -756,12 +756,12 @@ it('keeps a field it cannot read as a marker beside the blocks it reads', () => 
 // The battle reads a CP gain, so compaction keeps it as a block, and the simulator leaves out a rule that only gains CP
 // and moves rather than list it as not calculated.
 it('reads a CP gain as a block that acts outside a fight', () => {
-  fs.rmSync(directory, { recursive: true })
+  const release = path.join(directory, 'release')
   const cpGain = { timing: { at: 'phase-start', phase: 'command', turn: 'own' }, condition: 'on-battlefield' }
   const fields = { roster: { movement: ['advance-and-charge'] }, cpGain }
-  writeFiles(directory, vsDataReleaseFiles([{ ...record, data: { facts: { format: 'vs-data-facts', version: '1', fields } } }]))
-  const file = `${directory}.json`
-  compactVsDataRelease(directory, file)
+  writeFiles(release, vsDataReleaseFiles([{ ...record, data: { facts: { format: 'vs-data-facts', version: '1', fields } } }]))
+  const file = path.join(directory, 'summary.json')
+  compactVsDataRelease(release, file)
   const blocks = JSON.parse(fs.readFileSync(vsDataEffectsPath(file), 'utf8')).effects['ability:necrons.test.phase-shift']
   expect([blocks, actsOutsideCombat(textFactsOfVsData(blocks))]).toEqual([fields, true])
 })
