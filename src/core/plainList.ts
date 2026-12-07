@@ -24,7 +24,10 @@ const modelCount = /\((\d+)\)/
 const enhancement = /^(?:Am[ée]liorations?|Optimisations?|Enhancements?) ?: ?(.+)$/i
 const enhancementCost = / ?(?:[–—-] ?\d[\d .,'’]* ?(?:pts?|points?)|\(\+?\d[\d .,'’]* ?(?:pts?|points?)\))$/i
 const counted = /^\d+ ?x? /i
-/** No datasheet's name holds a colon, so a labelled line, as "Proxy: spare model", never names a unit. */
+/**
+ * No datasheet's name holds a colon, so a line labelled before any spaced dash, as "Proxy: spare model", never names a
+ * unit. A label after one, as "Lokhust Lord – 80 pts – Enhancement: Demanding Leader", belongs to the unit.
+ */
 const labelled = /^[^:]+:\s/
 
 const isSection = (line: string) => {
@@ -105,24 +108,20 @@ export function fromPlainListText(input: string): TextRoster | null {
   const units: TextRosterUnit[] = []
   let current: TextRosterUnit | null = null
   let unitIndent = 0
-  // Whether the section's first unit came on a bullet, after which a line without one is a note.
-  let sectionBulleted: boolean | null = null
   for (const { indent, text } of lines.slice(firstSection)) {
     if (!text) continue
     if (isSection(text)) {
       sections++
       current = null
-      sectionBulleted = null
       continue
     }
     const line = text.replace(bullet, '')
     // A line that lost its indent, as a flush-left "Proxy: spare model", still belongs to the unit above it.
-    if ((current && indent > unitIndent) || labelled.test(line) || (sectionBulleted && !bullet.test(text))) {
+    if ((current && indent > unitIndent) || labelled.test(splitAtDash(line)[0])) {
       if (current) underUnit(current, line)
       else unread.push(text)
       continue
     }
-    sectionBulleted ??= bullet.test(text)
     current = unitOf(line)
     unitIndent = indent
     if (current) units.push(current)
@@ -152,7 +151,8 @@ function splitAtDash(text: string, separator = dash): [string, string | undefine
 
 /**
  * "Immortals (10) – 140 pts", "Lokhust Lord (Warlord)", "Tomb Blades (5) – 4 Particle beamers, 1 Shield vanes" or both,
- * as "Tomb Blades (5) – 125 pts – 4 Particle beamers".
+ * as "Tomb Blades (5) – 125 pts – 4 Particle beamers", or an enhancement after the price, as "Lokhust Lord – 80 pts –
+ * Enhancement: Demanding Leader".
  */
 function unitOf(line: string): TextRosterUnit | null {
   const priced = line.match(trailingPrice)
@@ -181,14 +181,24 @@ function unitOf(line: string): TextRosterUnit | null {
     ...(models ? { models: Number(models) } : {}),
     ...(points === undefined ? {} : { points }),
   }
-  if (wargear) addCountedPieces(unit, pieces(wargear))
+  if (wargear) {
+    const enhanced = enhancementOf(wargear)
+    if (enhanced) unit.selections.push(enhanced)
+    else addCountedPieces(unit, pieces(wargear))
+  }
   return unit
+}
+
+/** The enhancement a text names, as "Amélioration : Demanding Leader – 10 pts", without its cost. */
+function enhancementOf(text: string) {
+  const named = text.match(enhancement)?.[1]
+  return named ? { name: `Enhancements: ${named.replace(enhancementCost, '').trim()}`, count: 1 } : null
 }
 
 /** A line under a unit: its enhancement, its counted wargear, or anything else, which is reported. */
 function underUnit(unit: TextRosterUnit, line: string) {
-  const enhanced = line.match(enhancement)?.[1]
-  if (enhanced) unit.selections.push({ name: `Enhancements: ${enhanced.replace(enhancementCost, '').trim()}`, count: 1 })
+  const enhanced = enhancementOf(line)
+  if (enhanced) unit.selections.push(enhanced)
   else if (counted.test(line)) addCountedPieces(unit, pieces(line))
   else (unit.unread ??= []).push(line)
 }

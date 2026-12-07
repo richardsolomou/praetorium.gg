@@ -149,8 +149,7 @@ Amélioration : Demanding Leader – 10 pts
 Proxy: spare model
 
 BATTLELINE
-- Immortals (10) – 140 pts
-Still painting these`)
+- Immortals (10) – 140 pts`)
 
     expect(parsed).toMatchObject({
       unread: ['Notes: bring dice'],
@@ -160,33 +159,69 @@ Still painting these`)
           selections: [{ name: 'Enhancements: Demanding Leader', count: 1 }],
           unread: ['Proxy: spare model'],
         },
-        { name: 'Immortals', unread: ['Still painting these'] },
+        { name: 'Immortals' },
       ],
     })
     expect(parsed?.units).toHaveLength(2)
   })
 
-  it('splits a hyphenated faction from its detachment at the longer dash, and reads a price before wargear joined by "et"', () => {
+  it('reads units with and without a bullet in one section', () => {
+    expect(
+      fromPlainListText(`NECRONS – PANTHEON OF WOE
+
+CHARACTERS
+- Lokhust Lord – 80 pts
+Chronomancer (Warlord) – 65 pts
+Overlord (85 pts)`)?.units,
+    ).toMatchObject([
+      { name: 'Lokhust Lord', points: 80 },
+      { name: 'Chronomancer', warlord: true, points: 65 },
+      { name: 'Overlord', points: 85 },
+    ])
+  })
+
+  it("reads an enhancement after a unit's price", () => {
+    expect(
+      fromPlainListText(`NECRONS – PANTHEON OF WOE
+
+CHARACTERS
+- Lokhust Lord – 80 pts – Enhancement: Demanding Leader`)?.units,
+    ).toMatchObject([{ name: 'Lokhust Lord', points: 80, selections: [{ name: 'Enhancements: Demanding Leader', count: 1 }] }])
+  })
+
+  it('splits a hyphenated faction from its detachment at the longer dash', () => {
     expect(
       fromPlainListText(`Xenos - Necrons – Pantheon of Woe
 
+CHARACTERS
+Lokhust Lord`),
+    ).toMatchObject({ faction: 'Xenos - Necrons', detachment: 'Pantheon of Woe' })
+  })
+
+  it("reads a price before wargear on a unit's line", () => {
+    expect(
+      fromPlainListText(`NECRONS – PANTHEON OF WOE
+
+OTHER DATASHEETS
+- Tomb Blades (5) – 125 pts – 4 Particle beamers`)?.units,
+    ).toMatchObject([{ name: 'Tomb Blades', models: 5, points: 125, selections: [{ name: 'Particle beamers', count: 4 }] }])
+  })
+
+  it('splits French counted wargear joined by "et"', () => {
+    expect(
+      fromPlainListText(`NECRONS – PANTHEON OF WOE
+
 AUTRES UNITÉS
-- Tomb Blades (5) – 125 pts – 4 multi-rayonneurs et 1 Ailettes de bouclier`),
-    ).toMatchObject({
-      faction: 'Xenos - Necrons',
-      detachment: 'Pantheon of Woe',
-      units: [
-        {
-          name: 'Tomb Blades',
-          models: 5,
-          points: 125,
-          selections: [
-            { name: 'multi-rayonneurs', count: 4 },
-            { name: 'Ailettes de bouclier', count: 1 },
-          ],
-        },
-      ],
-    })
+- Lames sépulcrales (5) – 4 multi-rayonneurs et 1 Ailettes de bouclier`)?.units,
+    ).toMatchObject([
+      {
+        name: 'Lames sépulcrales',
+        selections: [
+          { name: 'multi-rayonneurs', count: 4 },
+          { name: 'Ailettes de bouclier', count: 1 },
+        ],
+      },
+    ])
   })
 
   it.each([
