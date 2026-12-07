@@ -71,7 +71,7 @@ const cases: Case[] = [
     events: [['favourite_datasheet_updated', { favourite: false }]],
   },
   {
-    kind: 'changeRosterFolders',
+    kind: 'changeRosterTags',
     input: { kind: 'add', rosterIds: ['list'], names: ['Events'] },
     result: { tagged: { list: ['Events'] } },
     events: [['roster_tags_changed', { change: 'add', tags: 1, tagged: 1 }]],
@@ -263,12 +263,23 @@ beforeEach(() => {
 })
 
 it('covers every queued operation outside the database-backed removal test', () => {
-  // playerPreferences.integration.test.ts covers forgetMatchup against real sync receipts.
+  // playerPreferences.integration.test.ts covers forgetMatchup against real sync receipts, and a folder change from an app
+  // before tags is refused rather than captured.
   expect([...new Set(cases.map(({ kind }) => kind))].sort()).toEqual(
     Object.keys(offlineActionSchemas)
-      .filter((kind) => kind !== 'forgetMatchup')
+      .filter((kind) => kind !== 'forgetMatchup' && kind !== 'changeRosterFolders')
       .sort(),
   )
+})
+
+it('refuses a folder change an app from before tags sends, telling the player to update, and captures nothing', async () => {
+  const refusal = await productActions
+    .changeRosterFolders('actor', { kind: 'file', rosterIds: ['list'], folderId: null })
+    .catch((error: unknown) => error)
+  expect(refusal).toBeInstanceOf(Response)
+  expect((refusal as Response).status).toBe(409)
+  expect(await (refusal as Response).text()).toMatch(/Update Praetorium/)
+  expect(mocks.capture).not.toHaveBeenCalled()
 })
 
 it.each(cases)('keeps the direct $kind event contract consistent', async ({ kind, input, result, method, events }) => {

@@ -48,7 +48,7 @@ The **Tags** filter shows lists with any or all of the tags you pick, or the **U
 
 A variant carries its base list's tags and keeps them when it becomes its own roster, and a duplicate carries the tags of the list it came from.
 
-Folders you made before tags are now tags: each list carries its folder's name and the name of every folder above it.
+Folders you made before tags are now tags: each list carries its folder's name and the name of every folder above it. An older version of the app can still show your folders but can't change them: a folder change it saved is refused with a note to update, and the list keeps its tags.
 
 ## Change several lists at once
 

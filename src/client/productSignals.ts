@@ -123,6 +123,7 @@ const operationScopes = {
   saveRoster: ['rosters'],
   deleteRoster: ['rosters'],
   changeRosterFolders: ['settings'],
+  changeRosterTags: ['settings'],
   battleCommand: ['battles'],
   setOwned: ['collection'],
   setCollectionModels: ['collection'],

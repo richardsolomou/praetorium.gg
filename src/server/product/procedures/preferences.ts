@@ -36,7 +36,7 @@ import {
   addFavouriteDetachmentIn,
   addFavouriteFactionIn,
   byJoined,
-  changeRosterFoldersIn,
+  changeRosterTagsIn,
   decodePayload,
   eventHost,
   eventTitle,
@@ -284,10 +284,16 @@ export const playerDefaults = readProcedure({ userId: t.string() }, async (tx, {
   return row ? { rosterVisibility: row.rosterVisibility, battleSize: row.battleSize } : DEFAULT_PLAYER_DEFAULTS
 })
 
-export const rosterFoldersByUser = readProcedure({ userId: t.string() }, async (tx, { userId }) => storedRosterTags(tx, userId))
+/** The folders saved before tags, as an app opened before them reads them; nothing changes them any more. */
+export const rosterFoldersByUser = readProcedure({ userId: t.string() }, async (tx, { userId }) => {
+  const stored = await tx.db.rosterFolders.userId.find(userId)
+  return stored ? (JSON.parse(stored.folders) as unknown) : { folders: [], filed: {} }
+})
 
-export const changeRosterFolders = procedure({ userId: t.string(), change: t.string(), now: t.u64() }, (tx, input) =>
-  changeRosterFoldersIn(tx, [input.userId, input.change, input.now]),
+export const rosterTagsByUser = readProcedure({ userId: t.string() }, async (tx, { userId }) => storedRosterTags(tx, userId))
+
+export const changeRosterTags = procedure({ userId: t.string(), change: t.string(), now: t.u64() }, (tx, input) =>
+  changeRosterTagsIn(tx, [input.userId, input.change, input.now]),
 )
 
 export const setPlayerDefaults = procedure(

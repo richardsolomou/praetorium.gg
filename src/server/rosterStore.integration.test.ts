@@ -859,8 +859,8 @@ describe.skipIf(!process.env.DATABASE_URL)('roster store', () => {
     await store.saveRoster(taggedInput(userId, variant, base, now + 2))
     await store.deleteRoster(base, userId)
     // The variant keeps the deleted base's id as its group, which the library's pickers send.
-    await store.changeRosterFolders(userId, { kind: 'add', rosterIds: [base], names: ['GT'] }, now + 3)
-    expect((await store.rosterFolders(userId)).tagged).toEqual({ [base]: ['GT'] })
+    await store.changeRosterTags(userId, { kind: 'add', rosterIds: [base], names: ['GT'] }, now + 3)
+    expect((await store.rosterTags(userId)).tagged).toEqual({ [base]: ['GT'] })
   })
 
   it('refuses a tag on a roster the player does not have', async () => {
@@ -868,9 +868,9 @@ describe.skipIf(!process.env.DATABASE_URL)('roster store', () => {
     const userId = randomUUID()
     const roster = randomUUID()
     await store.saveRoster(taggedInput(userId, roster, null, Date.now()))
-    await expect(store.changeRosterFolders(userId, { kind: 'add', rosterIds: [randomUUID()], names: ['GT'] }, Date.now())).rejects.toThrow(
+    await expect(store.changeRosterTags(userId, { kind: 'add', rosterIds: [randomUUID()], names: ['GT'] }, Date.now())).rejects.toThrow(
       'That roster is not yours, or was deleted.',
     )
-    expect((await store.rosterFolders(userId)).tagged).toEqual({})
+    expect((await store.rosterTags(userId)).tagged).toEqual({})
   })
 })

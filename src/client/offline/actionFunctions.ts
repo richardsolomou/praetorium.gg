@@ -64,10 +64,10 @@ export const abilityReminders = () => accountRead(abilityRemindersKey(), () => s
 /** The alerts a list fielded on this device carries: the ones it last read or set, and none if it never read them. */
 export const savedAbilityReminders = async () => (await localDocument<AbilityReminder[]>(queryResource(abilityRemindersKey()))) ?? []
 export const playerDefaults = () => accountRead(playerDefaultsKey(), () => server.playerDefaults())
-/** A failed read answers this account's saved tags when the device holds them, so the library keeps its tags. */
 /** This device's saved tags, or the folders it saved before tags under the folders' key. */
 const savedRosterTags = async () =>
   (await localDocument<unknown>(queryResource(rosterTagsKey()))) ?? (await localDocument<unknown>(queryResource(['roster-folders'])))
+/** A failed read answers this account's saved tags when the device holds them, so the library keeps its tags. */
 export const rosterTags = async () => {
   try {
     return readRosterTags(await accountRead(rosterTagsKey(), () => server.rosterTags()))
@@ -318,17 +318,15 @@ export async function removeAbilityReminder(
   })
   return null
 }
-export async function changeRosterFolders(
-  args: Parameters<typeof server.changeRosterFolders>[0],
-): ReturnType<typeof server.changeRosterFolders> {
+export async function changeRosterTags(args: Parameters<typeof server.changeRosterTags>[0]): ReturnType<typeof server.changeRosterTags> {
   const defer = deferredForAccount(false)
-  if (!localEngine()) return server.changeRosterFolders(args)
-  const change = offlineActionSchemas.changeRosterFolders.parse(args.data)
+  if (!localEngine()) return server.changeRosterTags(args)
+  const change = offlineActionSchemas.changeRosterTags.parse(args.data)
   const resource = queryResource(rosterTagsKey())
   const stored = await savedRosterTags()
   const saved = stored ? readRosterTags(stored) : NO_ROSTER_TAGS
   // The server applies the change to what it holds then, so the tags kept here only show it until the next read.
-  await defer('changeRosterFolders', change, resource, undefined, {
+  await defer('changeRosterTags', change, resource, undefined, {
     update: (current) => applyRosterTagChange(current ? readRosterTags(current) : saved, change),
   })
   return applyRosterTagChange(saved, change)

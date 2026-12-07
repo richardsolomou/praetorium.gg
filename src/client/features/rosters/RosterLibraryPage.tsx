@@ -178,21 +178,17 @@ export function RosterLibraryPage({
   )
   const [picking, setPicking] = useState<TagTarget | null>(null)
   const [managingTags, setManagingTags] = useState(false)
+  // Tags belong to one account: when another signs in, in this tab or another, an open picker or Manage tags closes
+  // rather than acting on the new account's tags.
+  const tagOwner = me?.id
+  const [taggingFor, setTaggingFor] = useState(tagOwner)
+  if (taggingFor !== tagOwner) {
+    setTaggingFor(tagOwner)
+    setPicking(null)
+    setManagingTags(false)
+  }
   /** How many lists, variants included, carry each tag, as the Tags filter counts them. */
   const tagUsage = countBy(saved.flatMap(tagActions.namesOf), (name) => name)
-  // A folder link from before tags opens the folder's tag once the tags are read.
-  const folderLink = search.folder
-  const openFolderTag = useEffectEvent(() => {
-    const name = folderLink ? tagActions.folderTag(folderLink) : undefined
-    void navigate({
-      to: '/rosters',
-      search: { ...search, folder: undefined, ...(name ? { tag: facetText({ in: [tagKey(name)], out: [] }) } : {}) },
-      replace: true,
-    })
-  })
-  useEffect(() => {
-    if (folderLink && tagActions.read) openFolderTag()
-  }, [folderLink, tagActions.read])
   // Only a search, a period or a facet narrows the lists; the new-roster flags say where the player is.
   const filtering = Boolean(search.q || search.period || search.from || search.to || LIBRARY_FACETS.some((key) => search[key]))
   const facetUses = (facet: Facet | undefined, value: string) => Boolean(facet?.in.includes(value) || facet?.out.includes(value))
@@ -935,7 +931,6 @@ function RosterLibraryFilters({
   // Read only in the browser, like the page's lists, so a chosen disposition is named the same way the server drew it.
   const { data: loaded } = useQuery(gameReferencesQuery())
   const references = useHydrated() ? loaded : undefined
-  const { tag: _tag, ...withoutTags } = search
   const tally = <T,>(values: T[]) => countBy(values, (value) => value)
   const countOf = (counts: ReadonlyMap<unknown, number>, value: unknown) => String(counts.get(value) ?? 0)
   // Everything here is in the browser already, so the choices are what the library holds and each can say how many.
@@ -948,6 +943,8 @@ function RosterLibraryFilters({
     {
       key: 'tag',
       label: 'Tags',
+      // A player's tag names stay out of saved views, which a shared browser keeps for the next account.
+      unsaved: true,
       // In the bar once the player has a tag; with none it offers nothing, so it stays out of the bar and Customise alike.
       pinned: true,
       multiple: true,
@@ -1012,10 +1009,8 @@ function RosterLibraryFilters({
         value: periodSearch(search),
         onChange: (next) => onChange({ ...search, period: undefined, from: undefined, to: undefined, ...next }),
       }}
-      // A saved view never holds tags: views stay on the device, so a shared browser could hand one player's tag names to
-      // the next account. Applying or clearing a view keeps the tags the player has chosen, as it kept the open folder.
-      address={withoutTags}
-      onApply={(next) => onChange({ ...next, ...(search.tag ? { tag: search.tag } : {}) })}
+      address={search}
+      onApply={onChange}
       sort={sort}
     />
   )

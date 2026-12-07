@@ -18,6 +18,7 @@ import {
   rosterTagNames,
   sameTagName,
   tagKey,
+  tagsOn,
   type RosterTagChange,
   UNTAGGED_NAME,
 } from '../../../core/rosterTags'
@@ -26,7 +27,7 @@ import { ConfirmDialog } from '../../components/ConfirmDialog'
 import { Dialog, DialogBody, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '../../components/Dialog'
 import { SearchableSelect, ungrouped } from '../../components/SearchableSelect'
 import { SearchField } from '../../components/SearchField'
-import { changeRosterFolders } from '../../functions'
+import { changeRosterTags } from '../../functions'
 import { OfflineRefusal } from '../../offline/offlineRefusal'
 import { rosterTagsQuery } from '../../queries'
 import { countLabel, matchesSearch } from '../../text'
@@ -49,8 +50,8 @@ export function useRosterTags(signedIn: boolean, groups: ReadonlySet<string> | u
   const saved = groups ? liveRosterTags(read, groups) : read
   const save = useMutation({
     mutationKey: queryKey,
-    scope: { id: 'roster-folders' },
-    mutationFn: (change: RosterTagChange) => changeRosterFolders({ data: change }),
+    scope: { id: 'roster-tags' },
+    mutationFn: (change: RosterTagChange) => changeRosterTags({ data: change }),
     onSettled: () => {
       if (queryClient.isMutating({ mutationKey: queryKey }) <= 1) void queryClient.invalidateQueries({ queryKey })
     },
@@ -61,7 +62,7 @@ export function useRosterTags(signedIn: boolean, groups: ReadonlySet<string> | u
     save.mutate(change)
   }
   /** The tags on a list, a variant carrying its base's. */
-  const namesOf = (roster: Listed) => saved.tagged[roster.baseRosterId ?? roster.id] ?? []
+  const namesOf = (roster: Listed) => tagsOn(saved, roster.baseRosterId ?? roster.id)
   return {
     names: rosterTagNames(saved),
     namesOf,
@@ -73,9 +74,6 @@ export function useRosterTags(signedIn: boolean, groups: ReadonlySet<string> | u
       const names = namesOf(roster)
       return names.length ? names.map(tagKey) : [UNTAGGED]
     },
-    /** The tag a folder from before tags became, for a link that still names the folder. */
-    folderTag: (folderId: string) => read.folders?.[folderId]?.name,
-    read: query.data !== undefined,
     pending: signedIn && query.isPending,
     /**
      * No tags were ever read, so none can be told apart. A failed refresh keeps the last read, and offline with no saved
@@ -197,7 +195,9 @@ export function TagPicker({
         <Combobox<TagOption>
           inline
           open
-          autoHighlight
+          // Only the tag typed, or a new one, is chosen on Enter; with neither, Enter never picks a longer tag that contains
+          // what was typed.
+          autoHighlight={lead.length > 0}
           items={options}
           filteredItems={options}
           value={null}

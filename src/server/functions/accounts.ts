@@ -1,5 +1,6 @@
 import { productActions, signedInAction } from '../productActions'
-import { NO_ROSTER_TAGS, rosterTagOrFolderChangeSchema } from '../../core/rosterTags'
+import { NO_ROSTER_TAGS, rosterTagChangeSchema } from '../../core/rosterTags'
+import { offlineActionSchemas } from '../../contracts/offlineActions'
 import { groupCollection } from '../../core/collection'
 import { createServerFn } from '@tanstack/react-start'
 import { randomToken } from '../random'
@@ -96,17 +97,23 @@ export const playerDefaults = createServerFn({ method: 'GET' }).handler(() =>
   rpc(async () => app().repository.playerDefaults(await requireUserId())),
 )
 
-/** A tab opened before tags reads its folders here, and finds none until it reloads into tags. */
-export const rosterFolders = createServerFn({ method: 'GET' }).handler(() => ({ folders: [], filed: {} }))
-
-export const rosterTags = createServerFn({ method: 'GET' }).handler(() =>
-  rpc(() => forSignedIn(NO_ROSTER_TAGS, (id) => app().repository.rosterFolders(id))),
+/** A tab opened before tags reads its folders here, as they were; it cannot change them. */
+export const rosterFolders = createServerFn({ method: 'GET' }).handler(() =>
+  rpc(() => forSignedIn({ folders: [], filed: {} }, (id) => app().repository.rosterFolders(id))),
 )
 
+export const rosterTags = createServerFn({ method: 'GET' }).handler(() =>
+  rpc(() => forSignedIn(NO_ROSTER_TAGS, (id) => app().repository.rosterTags(id))),
+)
+
+/** A folder change from a tab opened before tags, which is refused with a call to update. */
 export const changeRosterFolders = createServerFn({ method: 'POST' })
-  // An app opened before tags still sends folder changes.
-  .validator(rosterTagOrFolderChangeSchema)
+  .validator(offlineActionSchemas.changeRosterFolders)
   .handler(({ data }) => signedInAction(productActions.changeRosterFolders, data))
+
+export const changeRosterTags = createServerFn({ method: 'POST' })
+  .validator(rosterTagChangeSchema)
+  .handler(({ data }) => signedInAction(productActions.changeRosterTags, data))
 
 export const setPlayerDefaults = createServerFn({ method: 'POST' })
   .validator(playerDefaultsSchema)

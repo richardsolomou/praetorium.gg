@@ -457,7 +457,7 @@ async function readBack(repository: ProductRepository, product: ProductOperator,
     else await repository.replaceCalendarFeed(userId, randomToken(), Date.now())
     await repository.onboardingProgress(userId)
     await repository.playerDefaults(userId)
-    await repository.rosterFolders(userId)
+    await repository.rosterTags(userId)
     await repository.sealedEntrySources(userId)
     await repository.setListFilterPreferences(
       userId,
@@ -620,7 +620,7 @@ async function seedInto(
   const wandererUserId = accountId(PREVIEW_WANDERER_EMAIL)
   await befriend(strangerUserId, wandererUserId)
   // On a side account, so the libraries the browser tests read keep their shape.
-  await repository.changeRosterFolders(wandererUserId, { kind: 'add', rosterIds: ['preview-wanderer-orks'], names: ['Orks'] }, now())
+  await repository.changeRosterTags(wandererUserId, { kind: 'add', rosterIds: ['preview-wanderer-orks'], names: ['Orks'] }, now())
 
   for (const catalogueId of [PREVIEW_ROSTERS[0]!.catalogueId, PREVIEW_ROSTERS[4]!.catalogueId, PREVIEW_ROSTERS[6]!.catalogueId]) {
     await repository.addFavouriteFaction({ userId: previewUserId, catalogueId, now: now() })

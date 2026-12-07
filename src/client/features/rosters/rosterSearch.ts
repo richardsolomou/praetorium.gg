@@ -23,10 +23,7 @@ export const LIBRARY_FACETS = [
   'state',
   'played',
 ] as const
-/** `folder` is a folder link from before tags, which the library swaps for its tag. */
-export type RosterLibrarySearch = PeriodFilter & { q?: string; folder?: string } & Partial<
-    Record<(typeof LIBRARY_FACETS)[number], FacetAddress>
-  >
+export type RosterLibrarySearch = PeriodFilter & { q?: string } & Partial<Record<(typeof LIBRARY_FACETS)[number], FacetAddress>>
 
 export const DISCOVERY_FACETS = [
   'faction',

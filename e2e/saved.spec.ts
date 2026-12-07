@@ -265,7 +265,7 @@ test('on the narrowest phone, a selection takes tags through Actions and the pic
   await expect(tagsOf(page, 'Another list')).toHaveText(new RegExp(longName))
 })
 
-test('folders saved before tags open as tags, as do links to a folder and to the lists in no folder', async ({ page }) => {
+test('folders saved before tags open as tags and stay as they were saved', async ({ page }) => {
   const { account, dynasty } = await twoLists(page, 'Old folders')
   // A document as the folder app saved it: Dynasty 2k in GT, inside Events.
   const folders = {
@@ -276,15 +276,24 @@ test('folders saved before tags open as tags, as do links to a folder and to the
     filed: { [dynasty]: 'old-gt' },
   }
   const userId = await userIdFor(account.email)
-  await productSql`INSERT INTO roster_folders (user_id, folders, at) VALUES (${userId}, ${JSON.stringify(folders)}, ${Date.now()})`
+  const saved = JSON.stringify(folders)
+  await productSql`INSERT INTO roster_folders (user_id, folders, at) VALUES (${userId}, ${saved}, ${Date.now()})`
 
+  // A link to an old folder opens the library, which shows the folders as tags.
   await page.goto('/rosters?folder=old-events')
-  await expect(page).toHaveURL(/[?&]tag=events(&|$)/)
   await expect(tagsOf(page, 'Dynasty 2k')).toHaveText(/^\s*Tags:\s*GT\s*Events\s*$/)
-  await expect(page.locator('[data-roster="Another list"]')).toHaveCount(0)
   await page.goto('/rosters?unfiled=true')
   await expect(page.locator('[data-roster="Another list"]')).toBeVisible()
   await expect(page.locator('[data-roster="Dynasty 2k"]')).toHaveCount(0)
+
+  // A tag change saves the tags apart, leaving the folders as the folder app left them for a version that still reads them.
+  await page.goto('/rosters')
+  await tagLibraryRoster(page, 'Another list', ['Painting'])
+  await page.reload()
+  await expect(tagsOf(page, 'Another list')).toHaveText(/^\s*Tags:\s*Painting\s*$/)
+  await expect(tagsOf(page, 'Dynasty 2k')).toHaveText(/^\s*Tags:\s*GT\s*Events\s*$/)
+  const [stored] = await productSql<{ folders: string }>`SELECT folders FROM roster_folders WHERE user_id = ${userId}`
+  expect(stored.folders).toBe(saved)
 })
 
 test('a roster variant is numbered and grouped under its base without renaming', async ({ browser, page }) => {

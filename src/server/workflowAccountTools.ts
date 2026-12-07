@@ -222,13 +222,14 @@ export const workflowAccountTools = {
     'List my roster tags',
     'Returns the tag names on each saved roster group, keyed by the roster ids from list_my_rosters. A variant carries its base’s tags. A tag exists only while a roster carries it.',
     empty,
-    async (owner) => ({ tagged: (await app().repository.rosterFolders(owner)).tagged }),
+    async (owner) => ({ tagged: (await app().repository.rosterTags(owner)).tagged }),
   ),
   change_roster_tags: write(
     'Organize my roster tags',
     'Adds or removes tag names on rosters by id from list_my_rosters, or renames or deletes a tag on every roster that carries it. Names match whatever their case, and a name already in use keeps its spelling. Untagged is kept for rosters with no tags. A roster carries at most 20 tags and a player keeps at most 200. Renaming a tag to another tag’s name merges them only with merge true; without it the rename is refused.',
     z.object({ change: rosterTagChangeSchema }),
-    async (owner, { change }) => productActions.changeRosterFolders(owner, change),
+    // Only the names on each list, as list_roster_tags gives them.
+    async (owner, { change }) => ({ tagged: (await productActions.changeRosterTags(owner, change)).tagged }),
     publicChange,
   ),
   list_saved_unit_loadouts: read(

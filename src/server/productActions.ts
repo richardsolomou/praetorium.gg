@@ -11,6 +11,9 @@ import { requireUserId } from './playerSession'
 import { mutationRpc } from './rpc'
 import { rosterVariantProperties } from './rosterTelemetry'
 
+/** What an app from before tags hears when it changes a folder. */
+const FOLDERS_ARE_TAGS = 'Folders are now tags. Update Praetorium, then tag your rosters there.'
+
 function action<S extends z.ZodType, R>(schema: S, work: (owner: string, data: z.output<S>) => Promise<R>) {
   return (owner: string, input: unknown) => work(owner, schema.parse(input))
 }
@@ -115,8 +118,13 @@ export const productActions = {
     captureMutation(owner, 'ability_reminder_removed')
     return null
   }),
-  changeRosterFolders: action(schemas.changeRosterFolders, async (owner, data) => {
-    const tags = await app().service.preferencesService.changeRosterFolders(owner, data)
+  // Folders are tags now, so a folder change an app from before them sends or queued is refused, telling the player to
+  // update; the folders it changed stay as they were.
+  changeRosterFolders: action(schemas.changeRosterFolders, async () => {
+    throw new Response(FOLDERS_ARE_TAGS, { status: 409 })
+  }),
+  changeRosterTags: action(schemas.changeRosterTags, async (owner, data) => {
+    const tags = await app().service.preferencesService.changeRosterTags(owner, data)
     captureMutation(owner, 'roster_tags_changed', {
       change: data.kind,
       tags: rosterTagNames(tags).length,
