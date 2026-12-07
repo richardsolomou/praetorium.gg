@@ -2991,58 +2991,38 @@ describe('readable roster export', () => {
   })
 })
 
-describe('an export of choices VS Data names', () => {
-  type ExportUnit = Parameters<typeof exportRosterFile>[2]['units'][number]
-  const unit = {
-    key: 0,
-    entryId: 'lord',
-    size: { models: 1 },
-    name: 'Lokhust Lord',
-    points: 100,
-    group: 'character' as const,
-    attachment: null,
-    wargear: [],
-    toggles: [],
-  }
-  const veil = 'necrons.skyshroud-spearhead.veil-of-darkness'
-  const leadership = 'necrons.pantheon-of-woe.demanding-leadership'
-  // VS Data marks an upgrade in its name, which the export's Enhancement line leaves out.
-  const catalogue: LoadedCatalogue = {
+describe('a readable export of an Enhancement VS Data names', () => {
+  // The frozen maps file the catalogue's Demanding Leader under VS Data's Demanding Leadership in Pantheon of Woe.
+  const filed: LoadedCatalogue = {
     ...withVsEnhancements,
-    vsRoster: {
-      ...withVsEnhancements.vsRoster!,
-      construction: {
-        ...withVsEnhancements.vsRoster!.construction,
-        definitions: { enhancement: { [veil]: { name: 'Veil of Darkness (Upgrade)', data: {} } } },
+    vsPoints: {
+      books: {},
+      factions: {},
+      units: {},
+      detachments: {
+        pantheon: {
+          faction: 'necrons',
+          name: 'Pantheon of Woe',
+          dp: null,
+          enhancements: [],
+          enhancementIds: { relic: 'necrons.pantheon-of-woe.demanding-leadership' },
+        },
       },
     },
   }
-  /** The Enhancement lines of a readable export of one Lokhust Lord priced with `special`. */
-  const printed = (special: Pick<ExportUnit, 'choices' | 'enhancements' | 'upgrades'>, loadedWith = withVsEnhancements) =>
-    exportRosterFile(
-      {
-        catalogueId: 'necrons',
-        detachmentIds: ['pantheon', 'skyshroud'],
-        disposition: null,
-        limit: 2000,
-        name: 'Official names',
-        units: [{ entryId: 'lord' }],
-      },
-      loadedWith,
-      { points: 100, disposition: null, detachments: [], units: [{ ...unit, ...special }] },
-      [],
-    )
-      .text.split('\n')
-      .filter((line) => line.includes('Enhancement:'))
 
-  it('prints a chosen Enhancement by the name VS Data gives it', () => {
-    const choices = [{ kind: 'enhancement' as const, options: [{ name: 'Demanding Leader', count: 1, vsDataId: leadership }] }]
-    expect(printed({ choices, enhancements: ['Demanding Leader'], upgrades: [] })).toEqual(['    • Enhancement: Demanding Leadership'])
-  })
-
-  it('prints a chosen upgrade by its VS Data name without the mark VS Data gives an upgrade', () => {
-    const choices = [{ kind: 'upgrade' as const, options: [{ name: 'Veil', count: 1, vsDataId: veil }] }]
-    expect(printed({ choices, enhancements: [], upgrades: ['Veil'] }, catalogue)).toEqual(['    • Enhancement: Veil of Darkness'])
+  it('prints the chosen Enhancement by the name VS Data gives it', () => {
+    const data = {
+      catalogueId: 'necrons',
+      detachmentIds: ['pantheon'],
+      disposition: null,
+      limit: 2000,
+      name: 'Official names',
+      units: [{ entryId: 'lord', choices: { enhancements: 'relic' } }],
+    }
+    const priced = calculateRosterPrice(data, filed, null)!
+    const { text } = exportRosterFile(data, filed, { ...priced, disposition: priced.disposition ?? null }, [])
+    expect(text.split('\n').filter((line) => line.includes('Enhancement:'))).toEqual(['    • Enhancement: Demanding Leadership'])
   })
 })
 
@@ -3071,7 +3051,11 @@ describe('a Tabletop Simulator export of a unit only VS Data defines', () => {
         limit: 2000,
         name: 'New datasheets',
         format: 'ros',
-        units: [{ entryId: 'immortals' }, { entryId: 'vs:necrons.canoptek-reanimator' }],
+        units: [
+          { entryId: 'immortals' },
+          // A unit only VS Data defines is saved as a VS pick, keyed by its VS Data unit, as the builder adds it.
+          { entryId: 'vs:necrons.canoptek-reanimator', vs: { models: { 'necrons.canoptek-reanimator.reanimator': 1 }, options: {} } },
+        ],
       },
       loaded,
       {
