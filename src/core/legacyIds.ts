@@ -50,8 +50,19 @@ export const legacyIdsSchema = z.object({
  * for that item (`own`) and each other catalogue option of the group it can take, by the choice it takes. A key of a
  * slotted group is in no `choices`, and in `unmatched` only where no slot takes its option. Slots are only added, for a
  * group none of whose keys `choices` holds.
+ *
+ * A group where one VS Data choice stands for several catalogue picks at once, as a Hekaton Land Fortress's two twin ion
+ * beamers or a Chaos Rhino's combi-weapon held with its havoc launcher, is read whole by its `sets` instead
+ * (`legacySetSelections`): each set the group can hold beside the VS Data selections it is, absolute for the group's VS
+ * Data options. A held set no row holds is unread, as Upstart Gretchin holding both melee weapons is, since VS Data takes
+ * one. A key of a set group is in no `choices`, and in `unmatched` only where no row holds its option. Sets are only
+ * added, for a group none of whose keys `choices` holds and that has no `slots`.
  */
 export const legacySlotSchema = z.object({ option: z.string(), own: z.string(), takes: z.record(z.string(), z.string()) })
+export const legacySetSchema = z.object({
+  held: z.record(z.string(), z.number()),
+  options: z.record(z.string(), z.record(z.string(), z.number())),
+})
 export const legacyOptionsSchema = z.object({
   format: z.literal('praetorium.legacy-options.v1'),
   units: z.record(
@@ -66,10 +77,12 @@ export const legacyOptionsSchema = z.object({
       ),
       unmatched: z.array(z.string()),
       slots: z.record(z.string(), z.array(legacySlotSchema)).optional(),
+      sets: z.record(z.string(), z.array(legacySetSchema)).optional(),
     }),
   ),
 })
 export type LegacySlot = z.infer<typeof legacySlotSchema>
+export type LegacySet = z.infer<typeof legacySetSchema>
 
 /**
  * A frozen map from a catalogue model kind (the ID of a model entry a BSData datasheet builds, keyed as `options.json` keys
@@ -181,30 +194,61 @@ export function legacyOptionSelections(
     return choice !== undefined && choices[choice] === holds.get(choice)
   }
   const read = (key: string, times: number) => skipped(key) || keyed(key, times)
-  // A slotted group is read whole, its slots in place of whatever `base` says of their options: its counts as the pick
+  // A slotted or set group is read whole, in place of whatever `base` says of its VS Data options: its counts as the pick
   // saves them, any option it doesn't list held as first fielded, or where those overfill the group the listed alone. A
-  // saved option no slot reads leaves the pick unread.
-  for (const [group, slots] of Object.entries(entry.slots ?? {})) {
-    for (const { option } of slots) delete selections[option]
+  // saved option the group doesn't read leaves the pick unread.
+  const whole = [
+    ...Object.entries(entry.slots ?? {}).map(([group, slots]) => ({
+      group,
+      vsOptions: slots.map(({ option }) => option),
+      options: slottedOptions(slots),
+      selectionsOf: (held: Readonly<Record<string, number>>) => legacySlotSelections(slots, held),
+    })),
+    ...Object.entries(entry.sets ?? {}).map(([group, rows]) => ({
+      group,
+      vsOptions: setVsOptions(rows),
+      options: setOptions(rows),
+      selectionsOf: (held: Readonly<Record<string, number>>) => legacySetSelections(rows, held),
+    })),
+  ]
+  for (const { group, vsOptions, options, selectionsOf } of whole) {
+    for (const option of vsOptions) delete selections[option]
     if (skipped(`${group}|`)) continue
     const saved = spreads[group]
-    const options = slottedOptions(slots)
-    // An option no slot reads can't be placed, and filling the group from the first fielding instead would drop it.
     if (Object.entries(saved ?? {}).some(([option, n]) => n > 0 && !options.includes(option))) return null
     const held = Object.fromEntries(options.map((option) => [option, saved?.[option] ?? firstHeld(group, option)]))
-    const slotted = legacySlotSelections(slots, held) ?? (saved ? legacySlotSelections(slots, saved) : null)
-    if (!slotted) return null
-    add(slotted, 1)
+    const wholeRead = selectionsOf(held) ?? (saved ? selectionsOf(saved) : null)
+    if (!wholeRead) return null
+    add(wholeRead, 1)
   }
   for (const [key, option] of Object.entries(choices)) if (!read(`${key}|${option}`, 1)) return null
   for (const [key, counts] of Object.entries(spreads)) {
-    if (entry.slots?.[key]) continue
+    if (entry.slots?.[key] || entry.sets?.[key]) continue
     for (const [option, n] of Object.entries(counts)) {
       const times = n - firstHeld(key, option)
       if (times && !read(`${key}|${option}`, times)) return null
     }
   }
   return { selections, ...(allegiance ? { allegiance } : {}) }
+}
+
+/** The catalogue options of a set group: every one some row holds. */
+export const setOptions = (rows: readonly LegacySet[]) => [...new Set(rows.flatMap(({ held }) => Object.keys(held)))].toSorted()
+
+/** The VS Data options of a set group: every one some row selects on. */
+export const setVsOptions = (rows: readonly LegacySet[]) => [...new Set(rows.flatMap(({ options }) => Object.keys(options)))].toSorted()
+
+const positive = (counts: Readonly<Record<string, number>>) =>
+  JSON.stringify(
+    Object.entries(counts)
+      .filter(([, n]) => n > 0)
+      .toSorted(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)),
+  )
+
+/** The VS Data selections a set group holding `held` (catalogue option → count) stands for: its row's; null with none. */
+export function legacySetSelections(rows: readonly LegacySet[], held: Readonly<Record<string, number>>): Selections | null {
+  const key = positive(held)
+  return rows.find((row) => positive(row.held) === key)?.options ?? null
 }
 
 /** The catalogue options of a slotted group: each slot's own and every other it takes. */

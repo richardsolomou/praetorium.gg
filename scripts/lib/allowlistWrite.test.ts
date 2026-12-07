@@ -106,6 +106,51 @@ describe('a slotted group', () => {
   })
 })
 
+describe('a set group', () => {
+  const sets = { arms: [{ held: { vulcan: 2 }, options: { arm: { 'two-vulcans': 1 } } }] }
+  const slots = { arms: [{ option: 'arm', own: 'plasma', takes: { vulcan: 'vulcan' } }] }
+  const armKey = 'arms|vulcan'
+  const armValue = { options: { arm: { vulcan: 1 } } }
+
+  it('refuses a listed key of a group frozen with sets', () => {
+    const frozenSets = { [dominion]: { unit, choices: {}, unmatched: [], sets } }
+    const run = allowlisted(frozenSets, { [dominion]: { unit, choices: { [armKey]: armValue }, unmatched: [] } }, [fill(armKey, armValue)])
+    expect([armKey in run.units[dominion]!.choices, run.units[dominion]!.sets, run.errors.length]).toEqual([false, sets, 1])
+  })
+
+  it('refuses listed sets for a group frozen with slots, so a group is read whole one way', () => {
+    const frozenSlots = { [dominion]: { unit, choices: {}, unmatched: [], slots } }
+    const run = allowlisted(frozenSlots, { [dominion]: { unit, choices: {}, unmatched: [], sets } }, [
+      { entry: dominion, key: 'sets:arms', value: sets.arms },
+    ])
+    expect([run.units[dominion]!.sets, run.errors]).toEqual([undefined, [`${dominion} sets:arms: refused while slots:arms is frozen`]])
+  })
+
+  // As Incubi: one shrine token was mapped key by key, and two are one VS Data choice of their own.
+  const tokenKey = 'tokens|token'
+  const tokenSets = {
+    tokens: [
+      { held: {}, options: {} },
+      { held: { token: 1 }, options: { wargear: { token: 1 } } },
+      { held: { token: 2 }, options: { wargear: { 'two-tokens': 1 } } },
+    ],
+  }
+  const mappedAs = (value: object) => ({ [dominion]: { unit, choices: { [tokenKey]: value }, unmatched: [] } })
+  const setsFill = { entry: dominion, key: 'sets:tokens', value: tokenSets.tokens }
+  const derivedSets = { [dominion]: { unit, choices: {}, unmatched: [], sets: tokenSets } }
+
+  it('takes over the mapped keys of a group where each reads as the row holding it alone', () => {
+    const run = allowlisted(mappedAs({ options: { wargear: { token: 1 } } }), derivedSets, [setsFill])
+    expect([run.units[dominion]!.choices, run.units[dominion]!.sets, run.errors, run.kept]).toEqual([{}, tokenSets, [], []])
+  })
+
+  it('refuses sets for a group whose mapped key reads otherwise than its row', () => {
+    const otherwise = { options: { 'other-wargear': { token: 1 } } }
+    const run = allowlisted(mappedAs(otherwise), derivedSets, [setsFill])
+    expect([run.units[dominion]!.choices, run.units[dominion]!.sets, run.errors.length]).toEqual([{ [tokenKey]: otherwise }, undefined, 1])
+  })
+})
+
 describe('a moved entry', () => {
   it('keeps the frozen entry when a held value does not derive on the new unit', () => {
     expect(allowlisted(frozen, moved, [fill('entry', { unit: movedTo })]).units[dominion]).toEqual(frozen[dominion])

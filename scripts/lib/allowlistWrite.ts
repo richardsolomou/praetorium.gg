@@ -1,6 +1,6 @@
 import fs from 'node:fs'
 import { z } from 'zod'
-import { type LegacySlot, slottedOptions } from '../../src/core/legacyIds'
+import { type LegacySet, type LegacySlot, setOptions, setVsOptions, slottedOptions } from '../../src/core/legacyIds'
 
 type Entry = {
   unit: string
@@ -9,12 +9,19 @@ type Entry = {
   choices: Record<string, unknown>
   unmatched: string[]
   slots?: Record<string, LegacySlot[]>
+  sets?: Record<string, LegacySet[]>
 }
+
+/** The ways a group is read whole, each with the catalogue options it reads. */
+const WHOLE = [
+  { kind: 'slots', optionsOf: (value: unknown) => slottedOptions(value as LegacySlot[]) },
+  { kind: 'sets', optionsOf: (value: unknown) => setOptions(value as LegacySet[]) },
+] as const
 
 /**
  * `catalogue/legacy-ids/options-allowlist.json`: each fill a review read, as a choice key, `base` for an entry's opened
- * base, `entry` for a new or moved entry (its unit, base and floor), or `slots:<group>` for a group read slot by slot,
- * with the value the review saw: `null` for a base that needs no selections.
+ * base, `entry` for a new or moved entry (its unit, base and floor), `slots:<group>` for a group read slot by slot, or
+ * `sets:<group>` for one read set by set, with the value the review saw: `null` for a base that needs no selections.
  */
 export const allowlistSchema = z
   .object({
@@ -44,6 +51,28 @@ export const sorted = (value: unknown): unknown =>
     : value
 /** A value as a fill pins it, an absent base (no selections) as `null`. */
 const canonical = (value: unknown) => JSON.stringify(sorted(value ?? null))
+type Counts = Record<string, number>
+const positive = (counts: Readonly<Counts>) => Object.fromEntries(Object.entries(counts).filter(([, n]) => n > 0))
+
+/**
+ * Whether a frozen per-key value reads as the row holding its option alone does, so the group's sets can stand in for
+ * it: the base's selections on the group's VS Data options with the key's added, and nothing outside them.
+ */
+function agreesWithSets(base: unknown, rows: readonly LegacySet[], key: string, value: unknown) {
+  if (base === 'unmatched' || !value || typeof value !== 'object' || !('options' in value)) return false
+  const optionId = key.slice(key.lastIndexOf('|') + 1)
+  const row = rows.find(({ held }) => canonical(positive(held)) === canonical({ [optionId]: 1 }))
+  if (!row) return false
+  const vsOptions = setVsOptions(rows)
+  const added = value.options as Record<string, Counts>
+  if (Object.keys(added).some((option) => !vsOptions.includes(option))) return false
+  const baseOptions = (base as { options?: Record<string, Counts> } | undefined)?.options ?? {}
+  return vsOptions.every((option) => {
+    const read: Counts = { ...baseOptions[option] }
+    for (const [choice, n] of Object.entries(added[option] ?? {})) read[choice] = (read[choice] ?? 0) + n
+    return canonical(positive(read)) === canonical(positive(row.options[option] ?? {}))
+  })
+}
 const header = ({ unit, base, floor }: Entry) => ({
   unit,
   ...(base === undefined ? {} : { base }),
@@ -70,6 +99,7 @@ export function allowlisted(frozen: Readonly<Record<string, Entry>>, derived: Re
       choices: { ...held.choices },
       unmatched: [...held.unmatched],
       ...(held.slots ? { slots: { ...held.slots } } : {}),
+      ...(held.sets ? { sets: { ...held.sets } } : {}),
     }
   const listed = new Map<string, unknown>()
   for (const { entry, key, value } of fills) {
@@ -127,6 +157,7 @@ export function allowlisted(frozen: Readonly<Record<string, Entry>>, derived: Re
         choices: { ...held?.choices },
         unmatched: [...(held?.unmatched ?? [])],
         ...(held?.slots ? { slots: { ...held.slots } } : {}),
+        ...(held?.sets ? { sets: { ...held.sets } } : {}),
       }
     } else {
       for (const [index, [key]] of differing.entries())
@@ -138,39 +169,60 @@ export function allowlisted(frozen: Readonly<Record<string, Entry>>, derived: Re
     const entry = units[entryId]!
     for (const [key, translation] of Object.entries(found.choices)) {
       if (key in entry.choices) continue
-      // A frozen slotted group stays slotted: keys beside its slots would read it twice, and the reader skips them.
-      const slotted = Object.keys(entry.slots ?? {}).find((group) => key.startsWith(`${group}|`))
-      if (slotted) {
-        pending.push(`${prefix}\tkey added\t${key}\t${canonical(translation)}\trefused while slots:${slotted} is frozen`)
-        refuse(entryId, key, `refused while slots:${slotted} is frozen`)
+      // A group frozen whole stays whole: keys beside its slots or sets would read it twice, and the reader skips them.
+      const whole = WHOLE.flatMap(({ kind }) =>
+        Object.keys(entry[kind] ?? {}).flatMap((group) => (key.startsWith(`${group}|`) ? [`${kind}:${group}`] : [])),
+      )[0]
+      if (whole) {
+        pending.push(`${prefix}\tkey added\t${key}\t${canonical(translation)}\trefused while ${whole} is frozen`)
+        refuse(entryId, key, `refused while ${whole} is frozen`)
         continue
       }
       if (!take(entryId, key, translation, `${prefix}\tkey added\t${key}`)) continue
       entry.choices[key] = translation
       entry.unmatched = entry.unmatched.filter((unmatched) => unmatched !== key)
     }
-    // A group is slotted only while no key of it is mapped, and a slotted group's slots are held like a mapped key.
-    for (const [group, slots] of Object.entries(found.slots ?? {})) {
-      const key = `slots:${group}`
-      const frozenSlots = entry.slots?.[group]
-      if (frozenSlots) {
-        if (canonical(frozenSlots) !== canonical(slots))
-          conflicts.push(`${prefix}\t${key} frozen as ${canonical(frozenSlots)}; this run derives ${canonical(slots)}`)
-        continue
+    // A group is read whole only while no key of it is mapped and it isn't read whole the other way, and a group read
+    // whole is held like a mapped key. Sets may take over a group's mapped keys where each reads as its own row does,
+    // since every pick of one key then reads as before.
+    for (const { kind, optionsOf } of WHOLE) {
+      const other = kind === 'slots' ? 'sets' : 'slots'
+      for (const [group, value] of Object.entries(found[kind] ?? {})) {
+        const key = `${kind}:${group}`
+        const frozenValue = entry[kind]?.[group]
+        if (frozenValue) {
+          if (canonical(frozenValue) !== canonical(value))
+            conflicts.push(`${prefix}\t${key} frozen as ${canonical(frozenValue)}; this run derives ${canonical(value)}`)
+          continue
+        }
+        const mapped = Object.keys(entry.choices).filter((choiceKey) => choiceKey.startsWith(`${group}|`))
+        const replaced =
+          kind === 'sets' &&
+          mapped.every((choiceKey) => agreesWithSets(entry.base, value as LegacySet[], choiceKey, entry.choices[choiceKey]))
+        const reason = entry[other]?.[group]
+          ? `refused while ${other}:${group} is frozen`
+          : mapped.length && !replaced
+            ? `refused while ${mapped.length} keys of the group are mapped${kind === 'sets' ? ' and read otherwise' : ''}`
+            : undefined
+        if (reason) {
+          pending.push(`${prefix}\t${key} ${reason}`)
+          refuse(entryId, key, reason)
+          continue
+        }
+        const replacing = mapped.length ? `, replacing ${mapped.length} mapped keys` : ''
+        if (!take(entryId, key, value, `${prefix}\t${kind} added${replacing}\t${group}`)) continue
+        ;((entry[kind] ??= {}) as Record<string, unknown>)[group] = value
+        for (const choiceKey of mapped) {
+          delete entry.choices[choiceKey]
+          const line = kept.findIndex((keptLine) => keptLine.startsWith(`${prefix}\t${choiceKey} frozen as `))
+          if (line >= 0) kept.splice(line, 1)
+        }
+        const read = new Set(optionsOf(value).map((optionId) => `${group}|${optionId}`))
+        entry.unmatched = entry.unmatched.filter((unmatched) => !read.has(unmatched))
       }
-      const mapped = Object.keys(entry.choices).filter((choiceKey) => choiceKey.startsWith(`${group}|`))
-      if (mapped.length) {
-        pending.push(`${prefix}\t${key} refused while ${mapped.length} keys of the group are mapped`)
-        refuse(entryId, key, `refused while ${mapped.length} keys of the group are mapped`)
-        continue
-      }
-      if (!take(entryId, key, slots, `${prefix}\tslots added\t${group}`)) continue
-      entry.slots = { ...entry.slots, [group]: slots }
-      const read = new Set(slottedOptions(slots).map((optionId) => `${group}|${optionId}`))
-      entry.unmatched = entry.unmatched.filter((unmatched) => !read.has(unmatched))
+      for (const group of Object.keys(entry[kind] ?? {}))
+        if (!found[kind]?.[group]) kept.push(`${prefix}\t${kind}:${group} frozen; this run derives none`)
     }
-    for (const group of Object.keys(entry.slots ?? {}))
-      if (!found.slots?.[group]) kept.push(`${prefix}\tslots:${group} frozen; this run derives none`)
     for (const key of found.unmatched)
       if (!(key in entry.choices) && !entry.unmatched.includes(key)) pending.push(`${prefix}\tnewly unmatched\t${key}`)
   }
@@ -183,6 +235,7 @@ export function allowlisted(frozen: Readonly<Record<string, Entry>>, derived: Re
     if (key === 'base') return 'this run opens no base for it'
     if (key === 'entry') return 'neither new nor moved'
     if (key.startsWith('slots:')) return found.slots?.[key.slice('slots:'.length)] ? 'already written' : 'not a group this run slots'
+    if (key.startsWith('sets:')) return found.sets?.[key.slice('sets:'.length)] ? 'already written' : 'not a group this run sets'
     return 'not a key this run derives'
   }
   for (const listedFill of listed.keys()) {

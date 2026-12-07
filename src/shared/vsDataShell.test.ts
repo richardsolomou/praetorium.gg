@@ -131,7 +131,7 @@ describe('a slotted group', () => {
   const base = { options: { [plasmaArm]: { vulcan: 1 } } }
   const titan = vsShellOf({ warhound: { unit: 'titan-legions.warhound-titan', base, choices: {}, unmatched: [], slots } })
   const spreadsOf = (options: Record<string, Record<string, number>>) =>
-    vsShellSpreads(titan.shell.warhound, options, titan.slotted?.warhound)
+    vsShellSpreads(titan.shell.warhound, options, titan.groups?.warhound)
 
   it('files each weapon under every arm that takes it', () => {
     expect(titan.shell.warhound?.[plasmaArm]?.turbo).toEqual([['arms', 'turbo']])
