@@ -1316,10 +1316,12 @@ export function textFactsOfVsData(blocks: Readonly<Record<string, unknown>>): Te
 }
 
 /**
- * The fact kinds whose effect is wholly outside a fight: arriving from reserves, building or joining the army, and moving
- * outside a fight. `references` and `reminder` state no effect, so they place a rule neither in nor out of one.
+ * The fact kinds whose effect is wholly outside a fight: arriving from reserves, building or joining the army, moving
+ * outside a fight, and gaining CP at a moment of the battle. `references` and `reminder` state no effect, so they place a
+ * rule neither in nor out of one.
  */
 const OUTSIDE_COMBAT = new Set<keyof TextFacts>([
+  'cpGain',
   'reserveSelectors',
   'reserveExemption',
   'unitGeneration',
