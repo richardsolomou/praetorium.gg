@@ -12,7 +12,10 @@ import { mutationRpc } from './rpc'
 import { rosterVariantProperties } from './rosterTelemetry'
 
 /** What an app from before tags hears when it changes a folder. */
-const FOLDERS_ARE_TAGS = 'Folders are now tags. Update Praetorium, then tag your rosters there.'
+// Worded for both who meet it: a player on an app from before tags, and one whose updated app syncs a folder change the
+// older one queued.
+const FOLDERS_ARE_TAGS =
+  'Folders are now tags, so this folder change was not saved. Tag your rosters in the library instead, after you update Praetorium if it still shows folders.'
 
 function action<S extends z.ZodType, R>(schema: S, work: (owner: string, data: z.output<S>) => Promise<R>) {
   return (owner: string, input: unknown) => work(owner, schema.parse(input))

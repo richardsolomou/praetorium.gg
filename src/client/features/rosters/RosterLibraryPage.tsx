@@ -757,8 +757,10 @@ export function RosterLibraryPage({
         ) : null}
       </PageContent>
 
-      <TagPicker target={picking} tags={tagActions} usage={tagUsage} onClose={() => setPicking(null)} />
+      {/* Keyed by the account, so another signing in drops anything half done, a confirmation included. */}
+      <TagPicker key={tagOwner} target={picking} tags={tagActions} usage={tagUsage} onClose={() => setPicking(null)} />
       <ManageTagsDialog
+        key={tagOwner}
         open={managingTags}
         tags={tagActions}
         usage={tagUsage}

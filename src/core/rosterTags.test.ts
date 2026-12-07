@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest'
-import { changedRosterTags, readRosterTags, rosterTagChangeSchema, tagsFromFolders, tagsOn, type RosterTags } from './rosterTags'
+import { changedRosterTags, rosterTagChangeSchema, tagsFromFolders, tagsOn, type RosterTags } from './rosterTags'
 
 const tags: RosterTags = { tagged: { necrons: ['Events'], orks: ['Events', 'Casual'] } }
 
@@ -29,10 +29,6 @@ it('takes a folder named like the lists with no tag, beside one named for it, as
     filed: { necrons: 'reserved', orks: 'named' },
   }
   expect(tagsFromFolders(folders).tagged).toEqual({ necrons: ['Untagged folder'], orks: ['Untagged folder'] })
-})
-
-it('reads saved tags as they are', () => {
-  expect(readRosterTags(tags)).toEqual(tags)
 })
 
 it('reads only a list’s own tags, so an id such as constructor reads none', () => {

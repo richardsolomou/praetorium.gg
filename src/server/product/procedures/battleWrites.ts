@@ -14,8 +14,8 @@ import {
   changedRosterTags,
   liveRosterTags,
   NO_ROSTER_TAGS,
-  readRosterTags,
   rosterTagChangeSchema,
+  rosterTagsSchema,
   tagsFromFolders,
   tagsOn,
   type RosterTags,
@@ -757,7 +757,7 @@ const rosterGroups = async (tx: Context, userId: string) =>
 export const storedRosterTags = async (tx: Context, userId: string, groupOf?: ReadonlyMap<string, string>) => {
   const row = await tx.db.rosterTags.userId.find(userId)
   const folders = row ? undefined : await tx.db.rosterFolders.userId.find(userId)
-  const tags = row ? readRosterTags(JSON.parse(row.tags)) : folders ? tagsFromFolders(JSON.parse(folders.folders)) : NO_ROSTER_TAGS
+  const tags = row ? rosterTagsSchema.parse(JSON.parse(row.tags)) : folders ? tagsFromFolders(JSON.parse(folders.folders)) : NO_ROSTER_TAGS
   return liveRosterTags(tags, new Set((groupOf ?? (await rosterGroups(tx, userId))).values()))
 }
 
@@ -781,7 +781,8 @@ export async function changeRosterTagsIn(tx: Context, args: unknown[]) {
   if (targets.some((id) => !known.has(id))) throw new SenderError('That roster is not yours, or was deleted.')
   // A variant's id, as list_my_rosters gives it, tags its group.
   const change = 'rosterIds' in decoded ? { ...decoded, rosterIds: targets.map((id) => groupOf.get(id) ?? id) } : decoded
-  const next = changedRosterTags(await storedRosterTags(tx, userId, groupOf), change, new Set(groupOf.values()))
+  // The stored tags are on live groups only, and every target is one, so the change can name no deleted list.
+  const next = changedRosterTags(await storedRosterTags(tx, userId, groupOf), change)
   if (!next) throw new SenderError('That tag change would pass the tag limits, or merge a renamed tag into another unasked.')
   return saveRosterTags(tx, userId, next, now)
 }

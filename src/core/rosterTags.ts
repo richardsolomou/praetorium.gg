@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { uniqueBy } from './collections'
+import { byId, uniqueBy } from './collections'
 
 export const ROSTER_TAG_NAME_MAX_LENGTH = 40
 export const ROSTER_TAGS_PER_LIST_MAX = 20
@@ -19,10 +19,14 @@ export const sameTagName = (left: string, right: string) => tagKey(left) === tag
 export const UNTAGGED_NAME = 'Untagged'
 export const isReservedTagName = (name: string) => sameTagName(name, UNTAGGED_NAME)
 
+/** Half of a character, which a link cannot carry, so the Tags filter could not name it. */
+const LONE_SURROGATE = /[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/
 /** Any name a player typed, such as an old folder's or the tag a change names. */
 const nameText = z.string().trim().min(1).max(ROSTER_TAG_NAME_MAX_LENGTH)
 /** A name a list may carry. */
-const tagName = nameText.refine((name) => !isReservedTagName(name), `${UNTAGGED_NAME} is kept for rosters with no tags`)
+const tagName = nameText
+  .refine((name) => !isReservedTagName(name), `${UNTAGGED_NAME} is kept for rosters with no tags`)
+  .refine((name) => !LONE_SURROGATE.test(name), 'a tag name holds half a character')
 
 /**
  * A player's tags: the names each list carries. A tag is only a name in use, so it lasts while a list carries it, and every
@@ -85,8 +89,14 @@ export const rosterFolderDocumentSchema = z.object({
   filed: z.record(id, id),
 })
 
-/** A folder's name as a tag: one named like the lists with no tag says it was a folder, as no tag may take that name. */
-const folderTagName = (name: string) => (isReservedTagName(name) ? `${name.trim()} folder` : name.trim())
+/**
+ * A folder's name as a tag: one named like the lists with no tag says it was a folder, as no tag may take that name, and
+ * half a character, which a folder name could hold, is dropped.
+ */
+const folderTagName = (name: string) => {
+  const whole = name.replaceAll(new RegExp(LONE_SURROGATE, 'g'), '').trim() || 'Folder'
+  return isReservedTagName(whole) ? `${whole} folder` : whole
+}
 
 /**
  * Tags from saved folders. Each list carries its folder's name and the name of every folder above it, so a parent's tag
@@ -95,7 +105,7 @@ const folderTagName = (name: string) => (isReservedTagName(name) ? `${name.trim(
  */
 export function tagsFromFolders(saved: unknown): RosterTags {
   const { folders, filed } = rosterFolderDocumentSchema.parse(saved)
-  const folderById = new Map(folders.map((folder) => [folder.id, folder]))
+  const folderById = byId(folders)
   const spelling = new Map<string, string>()
   for (const folder of folders) {
     const name = folderTagName(folder.name)
@@ -118,12 +128,6 @@ export function tagsFromFolders(saved: unknown): RosterTags {
       }),
     ),
   }
-}
-
-/** Reads a saved tags document, or, for a device copy kept before tags, the folders it held. */
-export function readRosterTags(saved: unknown): RosterTags {
-  const tags = rosterTagsSchema.safeParse(saved)
-  return tags.success ? tags.data : tagsFromFolders(saved)
 }
 
 /** Only the lists in `groups`, the variant groups the player still has. */
@@ -172,14 +176,11 @@ function applyOne(current: RosterTags, change: RosterTagChange): RosterTags | nu
 
 /**
  * Applies one change, or answers null when it cannot: a list would pass the number of tags it may carry, the player the
- * number of tags they may keep, or a rename would merge unasked. With `groups`, the variant groups the player still has,
- * tags on deleted lists are dropped as it goes.
+ * number of tags they may keep, or a rename would merge unasked.
  */
-export function changedRosterTags(current: RosterTags, change: RosterTagChange, groups?: ReadonlySet<string>): RosterTags | null {
-  const changed = applyOne(current, change)
-  if (!changed) return null
-  const next = groups ? liveRosterTags(changed, groups) : changed
-  return rosterTagsSchema.safeParse(next).success ? next : null
+export function changedRosterTags(current: RosterTags, change: RosterTagChange): RosterTags | null {
+  const next = applyOne(current, change)
+  return next && rosterTagsSchema.safeParse(next).success ? next : null
 }
 
 /** Applies a change, or keeps the tags as they are when it cannot apply, as a device does until the server answers. */

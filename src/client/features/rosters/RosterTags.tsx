@@ -11,7 +11,6 @@ import {
   isReservedTagName,
   liveRosterTags,
   NO_ROSTER_TAGS,
-  readRosterTags,
   ROSTER_TAG_NAME_MAX_LENGTH,
   ROSTER_TAGS_MAX,
   ROSTER_TAGS_PER_LIST_MAX,
@@ -44,8 +43,7 @@ type Listed = { id: string; baseRosterId?: string | null }
 export function useRosterTags(signedIn: boolean, groups: ReadonlySet<string> | undefined) {
   const queryClient = useQueryClient()
   const { queryKey } = rosterTagsQuery()
-  // A screen saved before tags holds folders, which read as tags.
-  const query = useQuery({ ...rosterTagsQuery(), enabled: signedIn, select: readRosterTags })
+  const query = useQuery({ ...rosterTagsQuery(), enabled: signedIn })
   const read = query.data ?? NO_ROSTER_TAGS
   const saved = groups ? liveRosterTags(read, groups) : read
   const save = useMutation({
@@ -58,7 +56,7 @@ export function useRosterTags(signedIn: boolean, groups: ReadonlySet<string> | u
   })
   const apply = (change: RosterTagChange) => {
     const current = queryClient.getQueryData(queryKey)
-    if (current) queryClient.setQueryData(queryKey, applyRosterTagChange(readRosterTags(current), change))
+    if (current) queryClient.setQueryData(queryKey, applyRosterTagChange(current, change))
     save.mutate(change)
   }
   /** The tags on a list, a variant carrying its base's. */
@@ -117,6 +115,8 @@ export function TagPicker({
 }) {
   const [typed, setTyped] = useState('')
   const search = useRef<HTMLInputElement>(null)
+  /** Why the highlighted choice is highlighted: the player moved to it, or the list put it there. */
+  const highlightedBy = useRef<string>('none')
   const rosterIds = target?.rosterIds ?? []
   const carries = (id: string, name: string) => tags.namesOf({ id }).some((used) => sameTagName(used, name))
   const carrying = (name: string) => rosterIds.filter((id) => carries(id, name)).length
@@ -206,6 +206,9 @@ export function TagPicker({
             // Choosing a tag clears the search for the next one, rather than filling it with the choice.
             if (reason !== 'item-press') setTyped(text)
           }}
+          onItemHighlighted={(_, { reason }) => {
+            highlightedBy.current = reason
+          }}
           onValueChange={(option) => {
             if (!option) return
             tags.add(rosterIds, [option.value])
@@ -214,6 +217,11 @@ export function TagPicker({
         >
           <ComboboxInput
             ref={search}
+            onKeyDown={(event) => {
+              // A highlight the list set for a name typed earlier can outlast it, so with no tag typed to lead, Enter
+              // takes only a choice the player moved to.
+              if (event.key === 'Enter' && !lead.length && highlightedBy.current === 'none') event.preventBaseUIHandler()
+            }}
             placeholder="Find or add a tag…"
             aria-label="Find or add a tag"
             maxLength={ROSTER_TAG_NAME_MAX_LENGTH}
@@ -224,7 +232,7 @@ export function TagPicker({
             <ComboboxList aria-label="Tags to add" className="-mx-1 max-h-52 p-0">
               {(option: TagOption) => (
                 <ComboboxItem
-                  key={option.create ? 'create' : option.value}
+                  key={option.value}
                   value={option}
                   className={cn(CHOICE, 'pr-1.5 data-highlighted:bg-raised', option.create && 'text-parchment')}
                 >
@@ -275,6 +283,17 @@ export function ManageTagsDialog({
   const [renaming, setRenaming] = useState<{ name: string; to: string } | null>(null)
   const [merging, setMerging] = useState<string | null>(null)
   const [confirming, setConfirming] = useState<{ kind: 'merge'; from: string; to: string } | { kind: 'delete'; name: string } | null>(null)
+  // Closing lets go of a search, a rename or a question half done, so opening again starts afresh.
+  const [wasOpen, setWasOpen] = useState(open)
+  if (wasOpen !== open) {
+    setWasOpen(open)
+    if (!open) {
+      setTyped('')
+      setRenaming(null)
+      setMerging(null)
+      setConfirming(null)
+    }
+  }
   const shown = tags.names.filter((name) => matchesSearch(name, typed)).toSorted((left, right) => left.localeCompare(right))
   const lists = (name: string) => countLabel(usage.get(name) ?? 0, 'roster')
   const into = (from: string, to: string) => tags.names.find((name) => !sameTagName(name, from) && sameTagName(name, to))
@@ -301,7 +320,8 @@ export function ManageTagsDialog({
                       if (existing) setConfirming({ kind: 'merge', from: name, to: existing })
                       else if (to && to !== name) {
                         tags.rename(name, to)
-                        onTagChanged(name)
+                        // Respelled in another case, it is the same tag, which a filter keeps.
+                        if (!sameTagName(name, to)) onTagChanged(name)
                       }
                       setRenaming(null)
                     }}

@@ -47,7 +47,7 @@ import {
 } from '../queries/queryKeys'
 import type { RecentMatchup } from '../../core/recentMatchups'
 import { withAbilityReminder, type AbilityReminder } from '../../core/reminders'
-import { applyRosterTagChange, NO_ROSTER_TAGS, readRosterTags } from '../../core/rosterTags'
+import { applyRosterTagChange, NO_ROSTER_TAGS, tagsFromFolders, type RosterTags } from '../../core/rosterTags'
 import { withoutRecentMatchup, withRecentMatchup } from '../../contracts/recentMatchups'
 import { onboardingAnswer } from '../../contracts/onboarding'
 import { OfflineRefusal } from './offlineRefusal'
@@ -64,19 +64,22 @@ export const abilityReminders = () => accountRead(abilityRemindersKey(), () => s
 /** The alerts a list fielded on this device carries: the ones it last read or set, and none if it never read them. */
 export const savedAbilityReminders = async () => (await localDocument<AbilityReminder[]>(queryResource(abilityRemindersKey()))) ?? []
 export const playerDefaults = () => accountRead(playerDefaultsKey(), () => server.playerDefaults())
-/** This device's saved tags, or the folders it saved before tags under the folders' key. */
-const savedRosterTags = async () =>
-  (await localDocument<unknown>(queryResource(rosterTagsKey()))) ?? (await localDocument<unknown>(queryResource(['roster-folders'])))
+/** This device's saved tags, or, when it saved only folders before tags, those folders as tags. */
+const savedRosterTags = async () => {
+  const tags = await localDocument<RosterTags>(queryResource(rosterTagsKey()))
+  if (tags) return tags
+  const folders = await localDocument<unknown>(queryResource(['roster-folders']))
+  return folders ? tagsFromFolders(folders) : undefined
+}
 /** A failed read answers this account's saved tags when the device holds them, so the library keeps its tags. */
 export const rosterTags = async () => {
   try {
-    return readRosterTags(await accountRead(rosterTagsKey(), () => server.rosterTags()))
+    return await accountRead(rosterTagsKey(), () => server.rosterTags())
   } catch (error) {
     const saved = await savedRosterTags()
     // A changed account cancels the read rather than answering the new account's copy.
     if (saved === undefined || error instanceof CancelledError) throw error
-    // A copy saved before tags holds folders.
-    return readRosterTags(saved)
+    return saved
   }
 }
 export const friendships = () => cachedRead(friendshipsKey(), () => server.friendships())
@@ -323,11 +326,10 @@ export async function changeRosterTags(args: Parameters<typeof server.changeRost
   if (!localEngine()) return server.changeRosterTags(args)
   const change = offlineActionSchemas.changeRosterTags.parse(args.data)
   const resource = queryResource(rosterTagsKey())
-  const stored = await savedRosterTags()
-  const saved = stored ? readRosterTags(stored) : NO_ROSTER_TAGS
+  const saved = (await savedRosterTags()) ?? NO_ROSTER_TAGS
   // The server applies the change to what it holds then, so the tags kept here only show it until the next read.
   await defer('changeRosterTags', change, resource, undefined, {
-    update: (current) => applyRosterTagChange(current ? readRosterTags(current) : saved, change),
+    update: (current) => applyRosterTagChange((current as RosterTags | undefined) ?? saved, change),
   })
   return applyRosterTagChange(saved, change)
 }

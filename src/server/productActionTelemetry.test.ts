@@ -278,7 +278,7 @@ it('refuses a folder change an app from before tags sends, telling the player to
     .catch((error: unknown) => error)
   expect(refusal).toBeInstanceOf(Response)
   expect((refusal as Response).status).toBe(409)
-  expect(await (refusal as Response).text()).toMatch(/Update Praetorium/)
+  expect(await (refusal as Response).text()).toMatch(/Folders are now tags/)
   expect(mocks.capture).not.toHaveBeenCalled()
 })
 
