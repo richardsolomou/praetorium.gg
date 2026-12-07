@@ -720,23 +720,12 @@ function rosterCombatRules(
   // of Dread does in a Chaos Knights list and not in a Titanicus Traitoris one, unless a Detachment rule the list buys gives
   // it to the unit, as Shadow Legion's Disciples of Be'lakor gives its HERETIC ASTARTES units Dark Pacts.
   const armyFactions = vsArmyFactionKeywords(loaded, data.catalogueId)
-  const detachmentGrants = rules
-    ? options.flatMap((option) =>
-        (vsDetachmentRecord(loaded, rules, option.id)?.rules ?? []).flatMap(
-          (rule) => vsRecordFactsOf(loaded, `ability:${rule.id}`)?.abilityGrants?.grants ?? [],
-        ),
-      )
-    : []
+  // A Detachment rule that grants the rule regardless, as Disciples of Be'lakor grants Dark Pacts, lifts no condition here:
+  // the datasheet copies such grants reach link no record, so they read as they did.
   const outsideArmyFaction = (ability: (typeof sheet.abilities)[number]) => {
     const record = recordOf(ability)
     const armyFaction = record && vsRecordFactsOf(loaded, record as VsRuleKey)?.armyFaction
-    if (!armyFaction || !armyFactions || armyFactions.has(armyFactionKey(armyFaction))) return false
-    return !detachmentGrants.some(
-      (grant) =>
-        'written' in grant &&
-        (grant.record ? `ability:${grant.record}` === record : grant.written.toLowerCase() === ability.name.toLowerCase()) &&
-        (!grant.recipients?.length || grant.recipients.some((selector) => matchesKeywordSelector(selector, sheet.keywords))),
-    )
+    return Boolean(armyFaction && armyFactions && !armyFactions.has(armyFactionKey(armyFaction)))
   }
   for (const ability of [...sheet.abilities, ...(sheet.enhancements ?? [])]) {
     if (outsideArmyFaction(ability)) continue

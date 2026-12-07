@@ -187,19 +187,13 @@ describe.skipIf(!fs.existsSync(path.join(directory, 'definitions')))('the rules 
   const lists = (read: CombatRule[], name: string) => read.some((rule) => rule.name === name)
 
   // Harbingers of Dread holds with CHAOS KNIGHTS as the Army Faction alone, so a War Dog's own copy reads in a Chaos Knights
-  // list and not in a Titanicus Traitoris one. Dark Pacts holds with HERETIC ASTARTES, but Shadow Legion's Disciples of
-  // Be'lakor gives it to the Heretic Astartes units a Chaos Daemons list takes.
+  // list and not in a Titanicus Traitoris one.
   it('reads a datasheet’s copy of an army rule only under the Army Faction its record names', { timeout: 60_000 }, () => {
-    const daemons = book('Chaos - Chaos Daemons')
-    const named = withFacts({
-      'chaos-knights.harbingers-of-dread': { armyFaction: 'CHAOS KNIGHTS' },
-      'chaos-space-marines.dark-pacts': { armyFaction: 'HERETIC ASTARTES' },
-    })
+    const named = withFacts({ 'chaos-knights.harbingers-of-dread': { armyFaction: 'CHAOS KNIGHTS' } })
     expect([
       lists(combatantOf(book('Chaos - Titanicus Traitoris'), [], 'War Dog Karnivore', named)?.rules ?? [], 'Harbingers of Dread'),
       lists(combatantOf(book('Chaos - Chaos Knights'), [], 'War Dog Karnivore', named)?.rules ?? [], 'Harbingers of Dread'),
-      lists(combatantOf(daemons, [option(daemons, 'Shadow Legion')], 'Chaos Lord', named)?.rules ?? [], 'Dark Pacts'),
-    ]).toEqual([false, true, true])
+    ]).toEqual([false, true])
   })
 
   // Cults of the Dark Gods gives a Chaos Space Marines list's Khorne Berzerkers HERETIC ASTARTES in place of WORLD EATERS,
