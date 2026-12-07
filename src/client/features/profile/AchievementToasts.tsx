@@ -33,6 +33,7 @@ export function AchievementToasts({ userId }: { userId: string }) {
         ),
         // Sonner sizes its icon slot for a 16px glyph; the medal needs room to read.
         classNames: { icon: 'size-8! mr-1!' },
+        closeButton: true,
         action: {
           label: 'View',
           onClick: () => void navigate({ to: '/users/$userId', params: { userId }, search: { tab: 'achievements' } }),

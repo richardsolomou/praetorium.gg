@@ -213,26 +213,36 @@ export function CollectionPage() {
                   pending={counts.isPending || progress.isPending}
                 />
                 {/* Each datasheet leads with the player's photo. Three columns at most, so a column stays wide enough for
-                    the owned, built and painted counters to sit side by side rather than stack. */}
+                    the owned, built and painted counters to sit side by side rather than stack. Each card shares the
+                    grid's rows, so a row's photo slot is as tall as its tallest photo: a row without one keeps its add
+                    strip to a line. */}
                 <ul className="grid grid-cols-1 gap-x-6 @xl/army:grid-cols-2 @3xl/army:grid-cols-3">
                   {sheets.map((sheet) => (
-                    <li key={sheet.id} data-unit={sheet.name} className="flex flex-col gap-3 border-b border-edge pt-2 pb-6 @xl/army:pt-4">
-                      <CollectionPhoto entryId={sheet.id} name={sheet.name} army={armySheets.get(sheet.catalogueId)} large />
-                      <div className="flex items-start gap-2">
-                        <FactionReferenceLink
-                          to="/factions/$catalogueId/datasheets/$entryId"
-                          params={{ catalogueId: sheet.catalogueId, entryId: sheet.slug }}
-                          className="min-w-0 flex-1 break-words text-base font-semibold text-bone underline-offset-4 hover:text-info hover:underline"
-                        >
-                          {sheet.name}
-                        </FactionReferenceLink>
-                        <EntryMenu name={sheet.name} onCountsAs={() => setLinking(sheet)} onRemove={() => setRemoving(sheet)} />
+                    <li
+                      key={sheet.id}
+                      data-unit={sheet.name}
+                      className="row-span-2 grid grid-rows-subgrid gap-3 border-b border-edge pt-2 pb-6 @xl/army:pt-4"
+                    >
+                      <div className="grid">
+                        <CollectionPhoto entryId={sheet.id} name={sheet.name} army={armySheets.get(sheet.catalogueId)} large />
                       </div>
-                      {counts.isPending || progress.isPending ? null : (
-                        <ShelfLine owned={countOf(sheet.id)} {...(progress.data?.[sheet.id] ?? { built: 0, painted: 0 })} />
-                      )}
-                      <CollectionEntryCounts entryId={sheet.id} name={sheet.name} />
-                      <CollectionCountsAs entryId={sheet.id} candidates={armySheets.get(sheet.catalogueId) ?? []} />
+                      <div className="flex flex-col gap-3">
+                        <div className="flex items-start gap-2">
+                          <FactionReferenceLink
+                            to="/factions/$catalogueId/datasheets/$entryId"
+                            params={{ catalogueId: sheet.catalogueId, entryId: sheet.slug }}
+                            className="min-w-0 flex-1 break-words text-base font-semibold text-bone underline-offset-4 hover:text-info hover:underline"
+                          >
+                            {sheet.name}
+                          </FactionReferenceLink>
+                          <EntryMenu name={sheet.name} onCountsAs={() => setLinking(sheet)} onRemove={() => setRemoving(sheet)} />
+                        </div>
+                        {counts.isPending || progress.isPending ? null : (
+                          <ShelfLine owned={countOf(sheet.id)} {...(progress.data?.[sheet.id] ?? { built: 0, painted: 0 })} />
+                        )}
+                        <CollectionEntryCounts entryId={sheet.id} name={sheet.name} />
+                        <CollectionCountsAs entryId={sheet.id} candidates={armySheets.get(sheet.catalogueId) ?? []} />
+                      </div>
                     </li>
                   ))}
                 </ul>

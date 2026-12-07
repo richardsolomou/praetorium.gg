@@ -14,7 +14,7 @@ const noSheets: readonly { id: string; name: string }[] = []
 
 /**
  * A collection row's photo, opening the player's photos of that datasheet: its first thumbnail or a camera beside the name,
- * or, `large`, the first photo across the row's width with a short strip to add one when there is none.
+ * or, `large`, the whole first photo across the row's width with a one-line strip to add one when there is none.
  *
  * A row whose models count as other datasheets lists each of them apart, so a photo of a magnetised build is filed as that build.
  * A datasheet the row no longer counts as keeps its section while photos are filed under it, without space to add more.
@@ -64,8 +64,15 @@ export function CollectionPhoto({
           aria-label={label}
           onClick={() => setOpen(true)}
         >
-          {/* The original, not the 240px thumbnail, which blurs at this width. */}
-          <img src={collectionPhotoPath(own[0])} alt="" loading="lazy" className="size-full object-cover" />
+          {/* The original, not the 240px thumbnail, which blurs at this width. The whole photo shows, so a tall model keeps its
+              head and base; a blurred, dimmed copy fills the rest of the tile instead of bars. */}
+          <img
+            src={collectionPhotoPath(own[0])}
+            alt=""
+            loading="lazy"
+            className="absolute inset-0 size-full scale-110 object-cover blur-xl brightness-50"
+          />
+          <img src={collectionPhotoPath(own[0])} alt="" loading="lazy" className="relative size-full object-contain" />
           {own.length > 1 ? (
             <span className="readout absolute right-2 bottom-2 rounded-md bg-void/80 px-1.5 py-0.5 text-xs text-bone">
               {countLabel(own.length, 'photo')}
@@ -73,11 +80,10 @@ export function CollectionPhoto({
           ) : null}
         </button>
       ) : (
-        // A short strip while each datasheet has its own row; photo-sized once the army shelf sets them side by side,
-        // so names and counters line up with their neighbours'.
+        // One line on its own; the army shelf stretches it to a neighbour's photo, so names and counters line up across a row.
         <button
           type="button"
-          className="flex h-24 w-full items-center justify-center gap-2 rounded-xl border border-dashed border-runner bg-sunken/60 text-sm text-dim hover:border-info hover:text-info @xl/army:aspect-[3/2] @xl/army:h-auto"
+          className="flex min-h-10 w-full items-center justify-center gap-2 rounded-xl border border-dashed border-runner bg-sunken/60 text-sm text-dim hover:border-info hover:text-info"
           onClick={() => setOpen(true)}
         >
           {/* The visible words start the button's name, so a player can say what they see to press it. */}
