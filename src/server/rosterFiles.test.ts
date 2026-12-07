@@ -2991,6 +2991,105 @@ describe('readable roster export', () => {
   })
 })
 
+describe('an export of choices VS Data names', () => {
+  type ExportUnit = Parameters<typeof exportRosterFile>[2]['units'][number]
+  const unit = {
+    key: 0,
+    entryId: 'lord',
+    size: { models: 1 },
+    name: 'Lokhust Lord',
+    points: 100,
+    group: 'character' as const,
+    attachment: null,
+    wargear: [],
+    toggles: [],
+  }
+  const veil = 'necrons.skyshroud-spearhead.veil-of-darkness'
+  const leadership = 'necrons.pantheon-of-woe.demanding-leadership'
+  // VS Data marks an upgrade in its name, which the export's Enhancement line leaves out.
+  const catalogue: LoadedCatalogue = {
+    ...withVsEnhancements,
+    vsRoster: {
+      ...withVsEnhancements.vsRoster!,
+      construction: {
+        ...withVsEnhancements.vsRoster!.construction,
+        definitions: { enhancement: { [veil]: { name: 'Veil of Darkness (Upgrade)', data: {} } } },
+      },
+    },
+  }
+  /** The Enhancement lines of a readable export of one Lokhust Lord priced with `special`. */
+  const printed = (special: Pick<ExportUnit, 'choices' | 'enhancements' | 'upgrades'>, loadedWith = withVsEnhancements) =>
+    exportRosterFile(
+      {
+        catalogueId: 'necrons',
+        detachmentIds: ['pantheon', 'skyshroud'],
+        disposition: null,
+        limit: 2000,
+        name: 'Official names',
+        units: [{ entryId: 'lord' }],
+      },
+      loadedWith,
+      { points: 100, disposition: null, detachments: [], units: [{ ...unit, ...special }] },
+      [],
+    )
+      .text.split('\n')
+      .filter((line) => line.includes('Enhancement:'))
+
+  it('prints a chosen Enhancement by the name VS Data gives it', () => {
+    const choices = [{ kind: 'enhancement' as const, options: [{ name: 'Demanding Leader', count: 1, vsDataId: leadership }] }]
+    expect(printed({ choices, enhancements: ['Demanding Leader'], upgrades: [] })).toEqual(['    • Enhancement: Demanding Leadership'])
+  })
+
+  it('prints a chosen upgrade by its VS Data name without the mark VS Data gives an upgrade', () => {
+    const choices = [{ kind: 'upgrade' as const, options: [{ name: 'Veil', count: 1, vsDataId: veil }] }]
+    expect(printed({ choices, enhancements: [], upgrades: ['Veil'] }, catalogue)).toEqual(['    • Enhancement: Veil of Darkness'])
+  })
+})
+
+describe('a Tabletop Simulator export of a unit only VS Data defines', () => {
+  const priced = (key: number, entryId: string, name: string) => ({
+    key,
+    entryId,
+    size: { models: 5 },
+    name,
+    choices: [],
+    points: 100,
+    group: 'other' as const,
+    attachment: null,
+    enhancements: [],
+    upgrades: [],
+    wargear: [],
+    toggles: [],
+  })
+
+  it('names the unit the file leaves out, and no unit the catalogue defines', () => {
+    const file = exportRosterFile(
+      {
+        catalogueId: 'necrons',
+        detachmentIds: [],
+        disposition: null,
+        limit: 2000,
+        name: 'New datasheets',
+        format: 'ros',
+        units: [{ entryId: 'immortals' }, { entryId: 'vs:necrons.canoptek-reanimator' }],
+      },
+      loaded,
+      {
+        points: 200,
+        disposition: null,
+        detachments: [],
+        units: [priced(0, 'immortals', 'Immortals'), priced(1, 'vs:necrons.canoptek-reanimator', 'Canoptek Reanimator')],
+      },
+      [],
+    )
+    const roster = new new Window().DOMParser().parseFromString(file.text, 'application/xml')
+    expect({
+      inFile: [...roster.querySelectorAll('roster > forces > force > selections > selection')].map((unit) => unit.getAttribute('entryId')),
+      leftOutOfFile: file.leftOutOfFile,
+    }).toEqual({ inFile: ['immortals'], leftOutOfFile: ['Canoptek Reanimator'] })
+  })
+})
+
 describe('text import sizing', () => {
   it('counts the models a text names before the wargear they carry', () => {
     const file =
@@ -3287,6 +3386,12 @@ ${footer}`
 
   it.each<[ImportFallback, string, LoadedCatalogue, ImportVsMaps]>([
     ['unmapped', 'the maps have no entry for its datasheet', withVsTombBlades(), { ...maps, options: {} }],
+    [
+      'unmapped',
+      "the maps' entry for its datasheet names another VS Data unit",
+      withVsTombBlades(),
+      { ...maps, options: { 'tomb-blades': { ...maps.options['tomb-blades']!, unit: 'necrons.canoptek-wraiths' } } },
+    ],
     ['unread', 'the map has no translation of its choice', withVsTombBlades(), mapsOf({ 'model/weapon|blaster': { options: {} } })],
     [
       'refused',
