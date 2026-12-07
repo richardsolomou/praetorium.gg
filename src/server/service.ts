@@ -37,6 +37,7 @@ import {
   rebasesOver,
   type Roster,
   type SubmitResult,
+  type BattleState,
   openPlaces,
   pointsBudgetOf,
   pointsSpent,
@@ -120,6 +121,8 @@ type SubmitAnswer = {
   finished?: BattleEndReason
   /** Set when this command turned a draft into a battle for the first time: every place filled and every army chosen. */
   filled?: true
+  /** The CP abilities gained on their own as this command reached their moments, when it was appended and they gained any. */
+  abilityCp?: number
 }
 type SubmitArgs = [
   token: string,
@@ -632,8 +635,8 @@ export class PraetoriumService {
     // A referee sits in no seat but plays every army, so they read the screen a seat reads, without its owner's data.
     const viewerId = userId && (await this.actingSeat(history, userId)) ? userId : SPECTATOR_ID
     const refereeName = await this.refereeName(history)
-    if (viewerId !== SPECTATOR_ID) return this.seatedScreen(history, viewerId, rules, refereeName)
-    const screen = this.battleScreen(history, viewerId, rules, refereeName)
+    if (viewerId !== SPECTATOR_ID) return this.seatedScreen(history, viewerId, rules, refereeName).screen
+    const { screen } = this.battleScreen(history, viewerId, rules, refereeName)
     // Everyone else either watches or is told no. Nobody arrives here to sit down:
     // the seats were filled when the battle was created.
     if (!mayWatch(history)) return { kind: 'unavailable' }
@@ -676,7 +679,7 @@ export class PraetoriumService {
   async liveBattle(token: string): Promise<{ view: BattleView; clock: BattleClock } | null> {
     const history = await this.repository.battleHistoryByToken(token)
     if (!history || !mayWatch(history)) return null
-    const { view, clock } = this.battleScreen(history, SPECTATOR_ID, null, await this.refereeName(history))
+    const { view, clock } = this.battleScreen(history, SPECTATOR_ID, null, await this.refereeName(history)).screen
     return { view, clock }
   }
 
@@ -691,7 +694,8 @@ export class PraetoriumService {
   }
 
   private replayTimeline(history: BattleHistory, report: readonly ReportEntry[]): ReplayPoint[] {
-    const labels = new Map(report.map((entry) => [entry.seq, entry.text]))
+    // A command's own line comes first; the CP abilities gained as it reached their moments follow it under the same seq.
+    const labels = new Map(report.toReversed().map((entry) => [entry.seq, entry.text]))
     const kinds = new Map(history.log.map((entry) => [entry.seq, entry.command.kind]))
     return battleTimeline(...battleFoldArgs(history.players, history.log)).map((point) => ({
       ...point,
@@ -721,7 +725,7 @@ export class PraetoriumService {
       ...compactReplayFrames(
         seqs.map((seq) => {
           const log = battleLogThroughSeq(history.log, seq)
-          const frame = this.battleScreen({ ...history, log }, viewerId, rules, refereeName)
+          const frame = this.battleScreen({ ...history, log }, viewerId, rules, refereeName).screen
           return {
             kind: 'replay' as const,
             view: frame.view,
@@ -744,9 +748,7 @@ export class PraetoriumService {
   /** The seated screen with the fold it was drawn from, so a reader can ask `validate` what the battle accepts next. */
   async seatedBattle(token: string, userId: string, rules?: BattleReadRules | null) {
     const { history } = await this.mustAct(token, userId)
-    const state = reduceBattle(...battleFoldArgs(history.players, history.log))
-    if (rules) hydrateAuthoritativeAwards(state, rules)
-    return { screen: this.seatedScreen(history, userId, rules, await this.refereeName(history)), state }
+    return this.seatedScreen(history, userId, rules, await this.refereeName(history))
   }
 
   async battleWorkspace(
@@ -758,7 +760,7 @@ export class PraetoriumService {
     const refereeName = await this.refereeName(history)
     const workspace = this.workspace(history, userId, refereeName)
     if (!workspace) throw new Response('this battle exceeds the offline history limit', { status: 409 })
-    return { workspace, screen: this.seatedScreen(history, userId, rules, refereeName) }
+    return { workspace, screen: this.seatedScreen(history, userId, rules, refereeName).screen }
   }
 
   /** The history a device keeps, with only `userId`'s own alerts and unit notes: a referee's has nobody's. */
@@ -781,11 +783,12 @@ export class PraetoriumService {
   async submit(...args: SubmitArgs): Promise<SubmitAnswer> {
     const [, userId, , , rules] = args
     const { result, previous, history, application, listed, refereeName } = await this.append(...args)
-    const screen = this.seatedScreen(history, userId, rules, refereeName)
+    const { screen, state } = this.seatedScreen(history, userId, rules, refereeName)
     return {
       result,
       screen,
       battleId: history.battle.id,
+      ...addedAbilityCp(result, state),
       ...application,
       ...finishing(result, previous, screen),
       ...(listed ? { filled: listed } : {}),
@@ -796,12 +799,13 @@ export class PraetoriumService {
   async submitWithWorkspace(...args: SubmitArgs): Promise<SubmitAnswer & { workspace?: BattleWorkspace }> {
     const [, userId, , , rules] = args
     const { result, previous, history, application, listed, refereeName } = await this.append(...args)
-    const screen = this.seatedScreen(history, userId, rules, refereeName)
+    const { screen, state } = this.seatedScreen(history, userId, rules, refereeName)
     return {
       result,
       screen,
       workspace: this.workspace(history, userId, refereeName),
       battleId: history.battle.id,
+      ...addedAbilityCp(result, state),
       ...application,
       ...finishing(result, previous, screen),
       ...(listed ? { filled: listed } : {}),
@@ -911,25 +915,30 @@ export class PraetoriumService {
     return seats.battle.id
   }
 
+  /** The seated screen, with the fold it was drawn from. */
   private seatedScreen(
     history: BattleHistory,
     userId: string,
     rules?: BattleReadRules | null,
     refereeName: string | null = null,
-  ): SeatedScreen {
-    const screen = this.battleScreen(history, userId, rules, refereeName)
-    return screen.view.status === 'finished'
-      ? { ...screen, timeline: this.replayTimeline(history, this.viewerReport(history, rules)) }
-      : screen
+  ): { screen: SeatedScreen; state: BattleState } {
+    const { screen, state } = this.battleScreen(history, userId, rules, refereeName)
+    return {
+      screen:
+        screen.view.status === 'finished'
+          ? { ...screen, timeline: this.replayTimeline(history, this.viewerReport(history, rules)) }
+          : screen,
+      state,
+    }
   }
 
-  /** The only place a visibility-filtered battle view is built. */
+  /** The only place a visibility-filtered battle view is built, with the fold it was drawn from. */
   private battleScreen(
     history: BattleHistory,
     userId: string,
     rules?: BattleReadRules | null,
     refereeName: string | null = null,
-  ): SeatedScreen {
+  ): { screen: SeatedScreen; state: BattleState } {
     const fold = battleFoldArgs(history.players, history.log)
     const state = reduceBattle(...fold)
     if (rules) hydrateAuthoritativeAwards(state, rules)
@@ -938,11 +947,14 @@ export class PraetoriumService {
     // A referee's mission is the side they act from, the opener's, as setup completes its steps from it.
     const viewerSide = state.players.find((player) => player.id === actingSeat(state, userId))?.side
     return {
-      kind: 'battle',
-      view,
-      clock: battleClock(...fold),
-      mission: viewerSide === undefined ? null : missionForSide(viewerSide),
-      missions: [...new Set(view.players.map((player) => player.side))].map((side) => ({ side, mission: missionForSide(side) })),
+      screen: {
+        kind: 'battle',
+        view,
+        clock: battleClock(...fold),
+        mission: viewerSide === undefined ? null : missionForSide(viewerSide),
+        missions: [...new Set(view.players.map((player) => player.side))].map((side) => ({ side, mission: missionForSide(side) })),
+      },
+      state,
     }
   }
 
@@ -1016,6 +1028,13 @@ function adminBattleSummary(history: BattleCard): AdminBattle {
     round: history.digest.round,
     players: history.players.map(({ id, name, side }) => ({ id, name, side })),
   }
+}
+
+/** How many CP abilities gained on their own as an appended command reached their moments, for its telemetry. */
+function addedAbilityCp(result: SubmitResult, state: BattleState): { abilityCp?: number } {
+  if (result.outcome !== 'appended') return {}
+  const added = state.abilityCp.filter((gain) => gain.seq === result.seq).length
+  return added ? { abilityCp: added } : {}
 }
 
 /** How an appended command finished the battle, read from the folds on either side of it rather than from its kind. */

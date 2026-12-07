@@ -1,8 +1,8 @@
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { compilerFingerprint, treeFingerprint } from './compilerSources'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { catalogueAuthoring, compilerFingerprint, treeFingerprint } from './compilerSources'
 
 describe('catalogue compiler fingerprint', () => {
   let root: string
@@ -118,6 +118,25 @@ describe('catalogue authoring fingerprint', () => {
       fs.writeFileSync(path.join(root, 'catalogue/patches/rules.json'), '{"text":"updated"}')
       expect(treeFingerprint(root, ['catalogue'])).not.toBe(before)
     } finally {
+      fs.rmSync(root, { recursive: true, force: true })
+    }
+  })
+
+  it('changes when VS Data effects compaction changes while the configuration stays the same', () => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), 'compiler-authoring-'))
+    const cwd = vi.spyOn(process, 'cwd').mockReturnValue(root)
+    const write = (file: string, content: string) => {
+      fs.mkdirSync(path.dirname(path.join(root, file)), { recursive: true })
+      fs.writeFileSync(path.join(root, file), content)
+    }
+    try {
+      write('catalogue/retired-ids.json', '{}')
+      write('src/shared/vsDataEffects.ts', 'export const effects = []')
+      const before = catalogueAuthoring()
+      write('src/shared/vsDataEffects.ts', "export const effects = ['cp-gain']")
+      expect(catalogueAuthoring()).not.toBe(before)
+    } finally {
+      cwd.mockRestore()
       fs.rmSync(root, { recursive: true, force: true })
     }
   })
