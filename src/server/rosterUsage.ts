@@ -1,4 +1,4 @@
-import { fieldedPicks, type Command, type Roster } from '../core/battle'
+import { detachmentLimit, fieldedPicks, type Command, type Roster } from '../core/battle'
 import { catalogueEditionId } from '../core/catalogueEdition'
 import { frozenReminders, rosterSnapshot } from '../core/rosterSnapshot'
 import { rosterWithoutUnitNotes } from '../core/unitNotes'
@@ -48,6 +48,10 @@ export async function factionOnlyArmy(army: {
   limit: number
   pointsBudget: number | null
 }) {
+  // The one army-wide count it can still break, as King of the Colosseum's single Detachment, which `frozenRoster` skips
+  // with the checks that need units.
+  if (army.detachmentIds.length > detachmentLimit(army.limit))
+    throw new Response(`${ROSTER_NOT_USABLE}: it takes more Detachments than this battle size allows`, { status: 409 })
   const [catalogue, rules] = await Promise.all([requireCatalogue(army.catalogueId), app().rulesFor(army.catalogueId)])
   const faction = catalogue.factions.find((entry) => entry.id === army.catalogueId)
   const list = {

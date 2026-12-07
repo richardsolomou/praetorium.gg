@@ -5,7 +5,7 @@ import { attachedUnitList, joinedWith, type AttachedUnit } from '../../../../cor
 import { canTransport, transportLabel } from '../../../../core/battle'
 import { formatList } from '../../../../core/text'
 import { FilterChip } from '../../../components/FilterChip'
-import { type Army, NO_UNITS, type Side } from '../../../sides'
+import { type Army, NO_UNITS, type Side, unitless } from '../../../sides'
 import { parseStored, useStoredValue, writeStoredValue } from '../../../storedValue'
 import { shelvesOf } from '../../../unitGroups'
 import { formationLabel, SetupSidePanel } from './chrome'
@@ -99,7 +99,7 @@ export function DeployUnits({ sides, storageKey }: { sides: Side[]; storageKey: 
                 <ArmyUnits
                   key={army.playerId}
                   army={army}
-                  chip={army.units.length ? `${down.length} of ${standing.length} placed` : ''}
+                  chip={unitless(army) ? '' : `${down.length} of ${standing.length} placed`}
                   multiple={side.armies.length > 1}
                 >
                   {listed.length ? (
@@ -113,7 +113,7 @@ export function DeployUnits({ sides, storageKey }: { sides: Side[]; storageKey: 
                     />
                   ) : (
                     <p className="text-xs text-dim">
-                      {!army.units.length
+                      {unitless(army)
                         ? NO_UNITS
                         : !standing.length
                           ? 'No unit starts on the table.'

@@ -125,9 +125,8 @@ export function DetachmentsField({
   onToggle: (detachmentId: string) => void
   onRemoveUnavailable: () => void
 }) {
-  // What was typed, for the faction it was typed over: another faction or rules version starts the search again.
-  const [query, setQuery] = useState({ catalogueId: setup.catalogueId, text: '' })
-  const detachmentQuery = query.catalogueId === setup.catalogueId ? query.text : ''
+  // Its callers key it by the faction's catalogue, so another faction or rules version starts the search again.
+  const [detachmentQuery, setDetachmentQuery] = useState('')
   const [reference, setReference] = useState<{ catalogueId: string; detachmentId: string; slug: string; name: string } | null>(null)
   const { favourites: favouriteDetachments } = useFavouriteDetachments(open)
   const { singleDetachment, selected, unavailableIds, allowance, spent, pointsError } = detachmentChoice(faction, setup)
@@ -189,7 +188,7 @@ export function DetachmentsField({
         <SearchField
           className="mt-2"
           value={detachmentQuery}
-          onChange={(text) => setQuery({ catalogueId: setup.catalogueId, text })}
+          onChange={setDetachmentQuery}
           placeholder="Find a detachment"
           label="Find a detachment"
           clearLabel="Empty the detachment filter"

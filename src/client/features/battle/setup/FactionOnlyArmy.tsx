@@ -2,6 +2,7 @@ import { useQuery } from '@tanstack/react-query'
 import { useState } from 'react'
 import { Button } from '@/components/ui/button'
 import { DEFAULT_GAME_LIMIT, factionOnlyFormat } from '../../../../core/battle'
+import { FACTION_ONLY_OFFLINE } from '../../../offline/offlineRefusal'
 import type { BattleView } from '../../../../core/battleView'
 import { Dialog, DialogBody, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '../../../components/Dialog'
 import { Problem } from '../../../components/Problem'
@@ -32,8 +33,9 @@ export function FactionOnlyArmyChooser({
   const format = factionOnlyFormat(view, view.creatorId)
   const open = playerId !== null && format !== null
   const [setup, setSetup] = useState(EMPTY)
-  const { data: index } = useQuery({ ...factionIndexQuery(), enabled: open })
-  const { data: faction = null } = useQuery({ ...factionQuery(setup.catalogueId), enabled: open && Boolean(setup.catalogueId) })
+  const indexRead = useQuery({ ...factionIndexQuery(), enabled: open })
+  const factionRead = useQuery({ ...factionQuery(setup.catalogueId), enabled: open && Boolean(setup.catalogueId) })
+  const faction = factionRead.data ?? null
   const list = { ...setup, limit: format?.limit ?? DEFAULT_GAME_LIMIT, waivedRules: [] }
   const { toggled, unavailableIds, pointsError } = detachmentChoice(faction, list)
   const incomplete =
@@ -56,23 +58,31 @@ export function FactionOnlyArmyChooser({
           </DialogDescription>
         </DialogHeader>
         <DialogBody className="space-y-5">
-          {problem ? <Problem>{problem}</Problem> : null}
+          {problem ? (
+            <Problem>{problem}</Problem>
+          ) : indexRead.isError || factionRead.isError ? (
+            // Offline with no faction data saved, the picker has nothing to offer, and fielding needs the service anyway.
+            <Problem>{FACTION_ONLY_OFFLINE}</Problem>
+          ) : null}
           <div>
             <FactionField
               id="faction-only-faction"
               open={open}
-              factionOptions={index?.factions ?? []}
+              factionOptions={indexRead.data?.factions ?? []}
               faction={faction}
               catalogueId={setup.catalogueId}
               onChange={(catalogueId) => setSetup({ catalogueId, detachmentIds: [] })}
             />
           </div>
           <DetachmentsField
+            key={setup.catalogueId}
             open={open}
             faction={faction}
             setup={list}
             onToggle={(id) => setSetup({ ...setup, detachmentIds: toggled(id) })}
-            onRemoveUnavailable={() => setSetup({ ...setup, detachmentIds: [] })}
+            onRemoveUnavailable={() =>
+              setSetup({ ...setup, detachmentIds: setup.detachmentIds.filter((id) => !unavailableIds.includes(id)) })
+            }
           />
         </DialogBody>
         <DialogFooter className="flex-row flex-wrap items-center justify-end">

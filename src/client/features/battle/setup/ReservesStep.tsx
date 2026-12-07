@@ -18,7 +18,7 @@ import {
 import type { BattleView } from '../../../../core/battleView'
 import { RuleText, SummaryById, SummaryByName } from '../../../components/RuleText'
 import { DatasheetUnit, datasheetUnit } from '../../../components/UnitFromVsData'
-import { type Army, NO_UNITS, type Side } from '../../../sides'
+import { type Army, NO_UNITS, type Side, unitless } from '../../../sides'
 import { formationLabel, SetupNote, SetupSidePanel } from './chrome'
 import { reserveSections, reserveUnitLabel } from './reservesModel'
 import { asSentence, countLabel } from '../../../text'
@@ -102,15 +102,15 @@ function ArmySetup({ army, multiple, moves }: { army: Army; multiple: boolean; m
           {multiple ? <span className="block text-3xs text-dim">{army.playerName}</span> : null}
         </span>
         <span className="flex max-w-full shrink-0 flex-wrap justify-end gap-x-3 text-xs text-dim">
-          {army.units.length ? <span>{countLabel(units.length, 'unit')}</span> : null}
-          {multiple || reserveLimit === undefined || !army.units.length ? null : (
+          {unitless(army) ? null : <span>{countLabel(units.length, 'unit')}</span>}
+          {multiple || reserveLimit === undefined || unitless(army) ? null : (
             <span className="readout">
               {reservePoints}/{reserveLimit} reserve points
             </span>
           )}
         </span>
       </div>
-      {army.roster && !army.units.length ? <p className="text-sm text-dim">{NO_UNITS}</p> : null}
+      {unitless(army) ? <p className="text-sm text-dim">{NO_UNITS}</p> : null}
       <DroppedEmbarks army={army} units={units} />
       {sections.map((section) => (
         <section key={section.label} className="space-y-1">

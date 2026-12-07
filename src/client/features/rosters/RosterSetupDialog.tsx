@@ -386,6 +386,7 @@ export function RosterSetupDialog({
       </div>
 
       <DetachmentsField
+        key={draft.catalogueId}
         open={open}
         faction={faction}
         setup={draft}
