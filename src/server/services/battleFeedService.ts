@@ -26,11 +26,6 @@ const FILTER_SCAN_PAGES = 6
 const PLAYED_COUNTS_HOLD_MS = 60_000
 /** The public battles the Played walk reads at once, in the feed's largest pages. */
 const PLAYED_COUNT_BATTLES = 500
-/**
- * The pages of newest battles whose armies a read that prices each one takes (`newestPlayedArmies`): pricing reads every
- * army's battle log, too slow for an interactive read of the whole feed. The walk itself reads every page.
- */
-const PLAYED_COUNT_PAGES = 20
 /** `revision` is its battle's `battle_changes` revision when the army was read, which every change to the log or seats moves. */
 type FieldedArmy = PlayedArmy & { battleId: string; revision: number }
 /** What the Played tab counts of one army (`discoveryCounts`). */
@@ -245,23 +240,9 @@ export class BattleFeedService {
   }
 
   /**
-   * The armies of the newest public battles a read that prices each army takes, with who sat in each, and whether older
-   * battles follow the last page it reads. It reads no further than those pages.
-   */
-  async newestPlayedArmies(factions: readonly BattleFaction[] = []) {
-    const armies: { seated: readonly string[]; army: FieldedArmy }[] = []
-    let pages = 0
-    for await (const { armies: read, more } of this.playedArmyPages(factions)) {
-      armies.push(...read)
-      if (++pages === PLAYED_COUNT_PAGES) return { armies, partial: more }
-    }
-    return { armies, partial: false }
-  }
-
-  /**
-   * Every army the public battles fielded, read from their digests a page of battles at a time with who sat in each, and
-   * whether another page follows; uncapped, for background work that must reach every battle. `shared: false` reads every
-   * page past the shared answer cache, which can briefly hold one from before a battle finished.
+   * Every army the public battles fielded, read from their digests a page of battles at a time with who sat in each;
+   * uncapped, since it reads no battle log. `shared: false` reads every page past the shared answer cache, which can
+   * briefly hold one from before a battle finished.
    */
   async *playedArmyPages(factions: readonly BattleFaction[], shared = true) {
     const factionsById = byId(factions)
@@ -274,7 +255,7 @@ export class BattleFeedService {
         for (const army of playedArmies(card, card.digest, battleSummary(card, card.digest, null, null, factionsById)))
           armies.push({ seated, army: { ...army, battleId: card.battle.id, revision: card.revision } })
       }
-      yield { armies, more: Boolean(nextCursor) }
+      yield { armies }
       before = nextCursor ?? undefined
     } while (before)
   }
