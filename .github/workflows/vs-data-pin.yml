@@ -1,0 +1,46 @@
+name: VS Data pin
+
+# A summaries pin moves simulations, grades and verdicts, so a pull request that moves one needs the `vs-data-pin` label,
+# added once the release passes the production-copy gate. VS Data live's own pin PRs (`chore/vs-data-*`) are exempt: it
+# merges them only once no VS Data coverage count falls.
+on:
+  # No paths filter, so the check reports on every pull request and can be required.
+  pull_request:
+    types: [opened, synchronize, reopened, labeled, unlabeled]
+
+concurrency:
+  group: vs-data-pin-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  label:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - name: Require the label for a moved summaries pin
+        env:
+          LABELLED: ${{ contains(github.event.pull_request.labels.*.name, 'vs-data-pin') }}
+          LIVE: ${{ startsWith(github.head_ref, 'chore/vs-data-') && github.event.pull_request.head.repo.full_name == github.repository }}
+        # The event's base SHA goes stale once main moves; the merge commit's first parent is what the PR merges into.
+        run: |
+          set -euo pipefail
+          releases='[.summaries.release, .summaries.earlier[]?.release]'
+          base="$(git show HEAD^1:catalogue/sources.json | jq -c "$releases")"
+          head="$(jq -c "$releases" catalogue/sources.json)"
+          if [[ "$base" == "$head" ]]; then
+            echo "The summaries pins are unchanged"
+          elif [[ "$LIVE" == true ]]; then
+            echo "VS Data live's pin PR moves the summaries pins: $base -> $head"
+          elif [[ "$LABELLED" == true ]]; then
+            echo "The vs-data-pin label approves moving the summaries pins: $base -> $head"
+          else
+            echo "::error file=catalogue/sources.json::This PR moves the VS Data summaries pins ($base -> $head). Add the vs-data-pin label once the release passes the production-copy gate."
+            exit 1
+          fi
