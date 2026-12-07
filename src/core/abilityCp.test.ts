@@ -40,8 +40,8 @@ const claim = (ability: string, playerId?: PlayerId): Command => ({
   ...(playerId ? { playerId } : {}),
 })
 const cp = (state: BattleState, id: PlayerId) => state.players.find((player) => player.id === id)!.cp
-/** What each side is offered, lowest side first. */
-const offers = (state: BattleState) => [dueAbilityCpGain(state, 0), dueAbilityCpGain(state, 1)]
+/** The ability each side is offered, lowest side first. */
+const offers = (state: BattleState) => [dueAbilityCpGain(state, 0)?.ability ?? null, dueAbilityCpGain(state, 1)?.ability ?? null]
 
 /** Alice and Bob fielding these units, Alice going first, then whatever follows. */
 const duel = (alice: Partial<SubmittedUnit>[], bob: Partial<SubmittedUnit>[] = [{}], ...after: [string, Command][]) =>
@@ -83,6 +83,24 @@ describe('CP an ability gains at a fixed moment', () => {
       [null, 'Grand Strategist'],
     ])
     expect([cp(bobTurn, ALICE), cp(bobTurn, BOB)]).toEqual([2, 2])
+  })
+
+  it('names the holder as the table does, with its condition when it has one', () => {
+    const state = reduceBattle(
+      PLAYERS,
+      duel(
+        [{ nickname: 'The Stormlord', cpGains: [strategist] }],
+        [{ cpGains: [atTurnEnd] }],
+        ...turns(6, ALICE),
+        [BOB, { kind: 'settle-opponent-turn' }],
+        ...turns(5, BOB),
+      ),
+    )
+
+    expect([dueAbilityCpGain(state, 0), dueAbilityCpGain(state, 1)]).toEqual([
+      { ability: 'Grand Strategist', unit: 'The Stormlord · Unit 0', condition: 'on-battlefield' },
+      { ability: 'Diviner of Futures', unit: 'Unit 0' },
+    ])
   })
 
   it('stays offered through the battle round until a claim names it, which adds 1 CP and spends the round’s extra CP', () => {

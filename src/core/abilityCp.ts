@@ -13,8 +13,8 @@ export const CP_GAINS_MAX = 10
 
 /**
  * An ability's 1 CP at a fixed moment of the battle, frozen with the unit holding it when its list is fielded, as VS Data's
- * `cpGain` types it: the ability's name, which the one-tap claim names the gain by, the moment in a reminder's form, and
- * its condition.
+ * `cpGain` types it: the ability's name, which the CP gain prompt and its claim name the gain by, the moment in a
+ * reminder's form, and its condition.
  */
 export type FrozenCpGain = { ability: string; timing: ReminderTiming; condition?: CpGainCondition }
 

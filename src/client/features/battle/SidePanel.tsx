@@ -161,22 +161,8 @@ export const SidePanel = memo(function SidePanel({
   )
 })
 
-/** The one additional command point a side can gain each round, offered by name when an ability's moment has come. */
+/** The one additional command point a side can gain each round. */
 export function GainCp({ side, pending, send, className }: Pick<Props, 'side' | 'pending' | 'send'> & { className?: string }) {
-  const due = side.canGainCp ? side.dueCpGain : null
-  if (due)
-    return (
-      <Button
-        size="xs"
-        className={cn('max-w-48', className)}
-        disabled={pending}
-        title={`Gain 1 CP from ${due}`}
-        aria-label={`+1 CP from ${due}`}
-        onClick={() => send({ kind: 'adjust-cp', delta: 1, playerId: side.captain.id, ability: due })}
-      >
-        <span className="truncate">+1 CP · {due}</span>
-      </Button>
-    )
   return (
     <Button
       variant="secondary"

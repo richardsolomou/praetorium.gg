@@ -8,6 +8,7 @@ import {
   sideDispositionChoices,
   sideWarlord,
   dueAbilityCpGain,
+  type DueCpGain,
   sideWarlordChoices,
   sidePaintedPoints,
   type PlayerId,
@@ -129,8 +130,8 @@ export type BattleView = {
     cpSpent: number
     cpByRound: number[]
     canGainCp: boolean
-    /** The ability whose 1 CP the side may claim now in one tap (`dueAbilityCpGain`); absent from an older server's view. */
-    dueCpGain?: string | null
+    /** The typed CP gain the side may claim now (`dueAbilityCpGain`), which the player is prompted for; absent from an older server's view. */
+    dueCpGain?: DueCpGain | null
     primary: number
     secondary: number
     total: number

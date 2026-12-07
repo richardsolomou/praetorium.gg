@@ -38,11 +38,19 @@ import { formatName, lostMissionCards, sideName, type Side, type SideMission, si
 import { asSecondary, battleSizeText } from '../../../core/battle'
 import type { BattleClock } from '../../../core/battleClock'
 import type { BattleView, MissionChoiceView } from '../../../core/battleView'
-import { remindersDueAt, reminderTimingLabel, roundReminderMoment, type ReminderTiming, type RosterReminder } from '../../../core/reminders'
+import {
+  phaseName,
+  remindersDueAt,
+  reminderTimingLabel,
+  roundReminderMoment,
+  type ReminderTiming,
+  type RosterReminder,
+} from '../../../core/reminders'
 import { useWatchBattle } from './useWatchBattle'
 import { BattleMenu } from './BattleMenu'
 import { type MissedActionDraft, MissedActionDialog } from './MissedActionDialog'
 import { ReminderDialog } from './ReminderDialog'
+import { CpGainDialog, cpGainDismissalKey } from './CpGainDialog'
 import { reminderSummarySource } from './reminderSummaries'
 import type { WhenDrawn } from '../../../contracts/missions'
 import { DrawDialog, type DrawSelection } from './DrawDialog'
@@ -596,6 +604,30 @@ export function Tracker({ view, clock, missions, send, pending, problem }: Props
     !summaryOpen
       ? reminderPrompt
       : null
+  // An ability's CP is asked about only once every other prompt and reminder has closed, for a side the viewer plays, the
+  // side in its turn first. Skips are kept with the reminders' dismissals, so a reload doesn't ask again.
+  const cpGainSide =
+    dismissalsReady &&
+    !reminderPrompt &&
+    !combatSelection &&
+    !(missedDraft && missedMoments.length) &&
+    !activeScoringOpen &&
+    !owedScoringOpen &&
+    !discardOpen &&
+    !drawOpen &&
+    !missionChoiceOpen &&
+    !summaryOpen
+      ? table
+          .filter(
+            (side) =>
+              side.played &&
+              side.canGainCp &&
+              side.dueCpGain &&
+              !reminderDismissed(cpGainDismissalKey(side.index, side.dueCpGain.ability), reminderContext),
+          )
+          .toSorted((left, right) => Number(right.isActive) - Number(left.isActive))[0]
+      : undefined
+  const cpGainDue = cpGainSide?.dueCpGain
 
   return (
     <BattleMinimizeContext.Provider value={registerMinimized}>
@@ -896,6 +928,18 @@ export function Tracker({ view, clock, missions, send, pending, problem }: Props
               for (const reminder of reminderShown.reminders) rememberReminder(reminder.key, 'phase', reminderShown.context)
               if (reminderShown.advanceAfterDismissal && sameMoment(reminderShown.context, momentOf(view))) advanceNow()
             }}
+          />
+        ) : null}
+
+        {cpGainSide && cpGainDue ? (
+          <CpGainDialog
+            key={`${cpGainSide.index}:${cpGainDue.ability}`}
+            side={cpGainSide}
+            due={cpGainDue}
+            moment={`Round ${view.round} · ${phaseName(view.phase)} phase`}
+            pending={pending}
+            send={send}
+            onSkip={(scope) => rememberReminder(cpGainDismissalKey(cpGainSide.index, cpGainDue.ability), scope, reminderContext)}
           />
         ) : null}
       </main>

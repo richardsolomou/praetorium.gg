@@ -1,4 +1,4 @@
-import { FIXED_SECONDARIES, pointsSpent } from '../core/battle'
+import { FIXED_SECONDARIES, pointsSpent, type DueCpGain } from '../core/battle'
 import type { BattleView } from '../core/battleView'
 
 type ViewPlayer = BattleView['players'][number]
@@ -90,8 +90,8 @@ export type Side = {
   isActive: boolean
   cp: number
   canGainCp: boolean
-  /** The ability whose 1 CP the side may claim now, which the +1 CP button offers to record by name. */
-  dueCpGain: string | null
+  /** The typed CP gain the side may claim now, which the CP gain prompt offers to record by its ability's name. */
+  dueCpGain: DueCpGain | null
   primary: number
   finalPrimary: number
   secondary: number

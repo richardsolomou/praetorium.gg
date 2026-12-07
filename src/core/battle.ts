@@ -80,7 +80,8 @@ import {
 } from './battleSecondaries'
 import { playedMoment, momentOrder, missedMomentRefusal, missedScoreRefusal } from './battleMoments'
 import { flooredPicks } from './printedDefaults'
-import { cpGainAt, type CpBoundary, type FrozenCpGain } from './abilityCp'
+import { cpGainAt, type CpBoundary, type CpGainCondition, type FrozenCpGain } from './abilityCp'
+import { nicknamedUnit } from './unitNotes'
 import type { ReminderMoment } from './reminders'
 
 export { PHASES, type Phase, TURN_SCOPES, type TurnScope, type StratagemWindow, BATTLE_ROUNDS } from './battlePhases'
@@ -338,7 +339,7 @@ export type SubmittedUnit = {
   embarksWithBodyguard?: boolean
   /** The space each model takes in a transport it rides by `embarksWithBodyguard`, when its ability fixes one. */
   embarkedSpace?: number
-  /** The CP its abilities gain at a fixed moment, by VS Data's `cpGain`, which its side claims in one tap; absent from older logs. */
+  /** The CP its abilities gain at a fixed moment, by VS Data's `cpGain`, which its side is prompted to claim; absent from older logs. */
   cpGains?: FrozenCpGain[]
 }
 
@@ -659,7 +660,7 @@ export type Command =
   | ({ kind: 'select-secret'; secondary: Secondary } & OnBehalfOf)
   | ({ kind: 'reveal-secret' } & OnBehalfOf)
   | { kind: 'begin-battle'; firstPlayerId: PlayerId; attackerId?: PlayerId }
-  /** `ability` names what a gain came from, such as a typed CP gain claimed in one tap (`dueAbilityCpGain`). */
+  /** `ability` names what a gain came from, such as a typed CP gain claimed from its prompt (`dueAbilityCpGain`). */
   | ({ kind: 'adjust-cp'; delta: number; ability?: string } & OnBehalfOf & Missed)
   | ({ kind: 'resolve-tactical-hand'; keys?: string[]; gainCp?: boolean } & OnBehalfOf)
   | ({ kind: 'score'; category: 'primary' | 'secondary'; delta: number } & OnBehalfOf)
@@ -2436,14 +2437,17 @@ function reachMoment(state: BattleState, moment: ReminderMoment, phase: Phase | 
   state.cpMoments.push({ moment, round: state.round, phase, side })
 }
 
+/** A typed CP gain `side` may claim now: the ability, the unit holding it as the table names it, and what it asks of it. */
+export type DueCpGain = { ability: string; unit: string; condition?: CpGainCondition }
+
 /**
- * The ability whose 1 CP `side` may claim now, for the one tap that records it as an `adjust-cp` naming it: in a guided
- * battle under way, while the side's 1 CP beyond Core CP this battle round is unspent (`bonusCpRefusal`), the first gain
- * held on the side (`cpGains`, in seat and list order) whose moment the battle has reached this round, by a holder that
- * still qualifies: not destroyed, set up on the battlefield for an `on-battlefield` gain, the side's Warlord for a
+ * The gain whose 1 CP `side` may claim now, for the prompt that records it as an `adjust-cp` naming its ability: in a
+ * guided battle under way, while the side's 1 CP beyond Core CP this battle round is unspent (`bonusCpRefusal`), the first
+ * gain held on the side (`cpGains`, in seat and list order) whose moment the battle has reached this round, by a holder
+ * that still qualifies: not destroyed, set up on the battlefield for an `on-battlefield` gain, the side's Warlord for a
  * `warlord` one. Null when none is due. A manually tracked battle records its CP by hand, as it does Core CP.
  */
-export function dueAbilityCpGain(state: BattleState, side: number): string | null {
+export function dueAbilityCpGain(state: BattleState, side: number): DueCpGain | null {
   if (state.settings.manual || state.status !== 'playing') return null
   if (bonusCpRefusal(sideCaptain(state, side), state.round, 1)) return null
   for (const player of state.players) {
@@ -2453,7 +2457,11 @@ export function dueAbilityCpGain(state: BattleState, side: number): string | nul
       for (const gain of unit.cpGains ?? []) {
         if (gain.condition === 'on-battlefield' && unit.formation !== 'battlefield') continue
         if (gain.condition === 'warlord' && !(unit.warlord && sideWarlord(state, side) === player.id)) continue
-        if (state.cpMoments.some((moment) => cpGainAt(gain.timing, moment, side))) return gain.ability
+        if (!state.cpMoments.some((moment) => cpGainAt(gain.timing, moment, side))) continue
+        const unitName = nicknamedUnit(unit.name, unit.nickname)
+        return gain.condition
+          ? { ability: gain.ability, unit: unitName, condition: gain.condition }
+          : { ability: gain.ability, unit: unitName }
       }
     }
   }
