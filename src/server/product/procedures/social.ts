@@ -7,7 +7,7 @@ import {
 } from '../../../shared/frozenCombatBudget'
 import { z } from 'zod'
 import { pointsBudgetError, customPointsBudget, applyEntry, validate, type Command } from '../../../core/battle'
-import { ROSTER_SOURCES, ROSTER_VISIBILITIES } from '../../../core/savedRoster'
+import { ROSTER_SOURCES, ROSTER_VISIBILITIES, detachmentIds } from '../../../core/savedRoster'
 import { migrateStoredRoster } from '../../../core/savedRosterMigrations'
 import { currentRosterIds } from '../../../core/retiredCatalogueIds'
 import { picksSchema } from '../../../contracts/schemas'
@@ -781,22 +781,22 @@ export function parseRoster(payload: string) {
   return current
 }
 
-/** A stored or sent roster row with the IDs the maps give it (`currentRosterIds`); its picks stay as sent when none move. */
-export function withCurrentIds<T extends { catalogueId: string; detachmentId: string; borrowedDetachmentId: string | null; picks: string }>(
-  row: T,
-): T {
+/**
+ * A stored or sent roster row with the IDs the maps give it (`currentRosterIds`); a field none of them moves stays as it
+ * came, an older row's bare Detachment ID included.
+ */
+export function withCurrentIds<
+  T extends { catalogueId: string; detachmentId?: string | null; borrowedDetachmentId?: string | null; picks: string },
+>(row: T): T {
   const picks = JSON.parse(row.picks) as RosterPick[]
-  const read = currentRosterIds({
-    catalogueId: row.catalogueId,
-    detachmentIds: JSON.parse(row.detachmentId) as string[],
-    borrowedDetachmentId: row.borrowedDetachmentId,
-    picks,
-  })
+  const detachments = detachmentIds(row.detachmentId)
+  const borrowed = row.borrowedDetachmentId ?? null
+  const read = currentRosterIds({ catalogueId: row.catalogueId, detachmentIds: detachments, borrowedDetachmentId: borrowed, picks })
   return {
     ...row,
     catalogueId: read.catalogueId,
-    detachmentId: JSON.stringify(read.detachmentIds),
-    borrowedDetachmentId: read.borrowedDetachmentId ?? null,
+    ...(JSON.stringify(read.detachmentIds) === JSON.stringify(detachments) ? {} : { detachmentId: JSON.stringify(read.detachmentIds) }),
+    ...((read.borrowedDetachmentId ?? null) === borrowed ? {} : { borrowedDetachmentId: read.borrowedDetachmentId ?? null }),
     picks: JSON.stringify(read.picks) === JSON.stringify(picks) ? row.picks : JSON.stringify(read.picks),
   }
 }
