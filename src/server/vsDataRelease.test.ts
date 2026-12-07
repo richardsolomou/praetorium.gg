@@ -766,6 +766,40 @@ it('reads a CP gain as a block that acts outside a fight', () => {
   expect([blocks, actsOutsideCombat(textFactsOfVsData(blocks))]).toEqual([fields, true])
 })
 
+// The Army Faction a rule holds under and the Faction keyword it gives are stated only in `detail`, which compaction
+// otherwise drops; a datasheet's copy of the rule and an allied unit's army rules read them.
+it('keeps the Army Faction and the Faction keyword a record’s detail states beside its blocks', () => {
+  fs.rmSync(directory, { recursive: true })
+  const ofDetail = (id: string, detail: unknown) => ({
+    ...record,
+    id: `necrons.test.${id}`,
+    data: { facts: { format: 'vs-data-facts', version: '1', fields: { combat: null, detail } } },
+  })
+  writeFiles(
+    directory,
+    vsDataReleaseFiles([
+      ofDetail('own', { armyFaction: 'NECRONS', kind: 'aura' }),
+      ofDetail('conditioned', { condition: { armyFaction: 'NECRONS' } }),
+      ofDetail('replaced', { replace: { CRYPTEK: 'NECRONS', LYCHGUARD: 'NECRONS' }, replacementFactionKeyword: 'NECRONS' }),
+      ofDetail('worded', 'Words.'),
+    ]),
+  )
+  const file = `${directory}.json`
+  compactVsDataRelease(directory, file)
+  const { effects } = JSON.parse(fs.readFileSync(vsDataEffectsPath(file), 'utf8'))
+  expect([
+    effects['ability:necrons.test.own'],
+    effects['ability:necrons.test.conditioned'],
+    effects['ability:necrons.test.replaced'],
+    effects['ability:necrons.test.worded'],
+  ]).toEqual([
+    { combat: null, armyFaction: 'NECRONS' },
+    { combat: null, armyFaction: 'NECRONS' },
+    { combat: null, factionReplacement: { units: ['CRYPTEK', 'LYCHGUARD'], keyword: 'NECRONS' } },
+    { combat: null },
+  ])
+})
+
 describe('an attachment block that gives a role', () => {
   // Attachment legality places a role only on a list of units alone, so any other role must stop the release.
   const compacted = (attachment: Record<string, unknown>) => {

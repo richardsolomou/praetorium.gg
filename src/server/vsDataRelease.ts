@@ -634,6 +634,26 @@ const describe = ({ edition, update }: VsDataRulesVersion) => `${edition} ${upda
  * Praetorium finds them. A record whose facts are in the unversioned format has no typed blocks.
  */
 const RECORD_FIELDS = new Set(['detail', 'stratagem', 'enhancement', 'award'])
+const keywordSchema = z.string().min(1)
+/**
+ * The two conditions a record states only in its `detail`, which compaction otherwise drops: the Army Faction its rule
+ * holds under alone (`armyFaction`, or `condition.armyFaction` as the Towering Example records state it), and the Faction
+ * keyword it gives units in place of their own (`replace`'s keys, `replacementFactionKeyword`), as Cults of the Dark Gods.
+ */
+function detailConditionsOf(detail: unknown) {
+  if (!detail || typeof detail !== 'object') return {}
+  const fields = detail as Record<string, unknown>
+  const condition = fields.condition && typeof fields.condition === 'object' ? (fields.condition as Record<string, unknown>) : {}
+  const armyFaction = keywordSchema.safeParse(fields.armyFaction ?? condition.armyFaction)
+  const replaced = z.record(keywordSchema, z.unknown()).safeParse(fields.replace)
+  const keyword = keywordSchema.safeParse(fields.replacementFactionKeyword)
+  return {
+    ...(armyFaction.success ? { armyFaction: armyFaction.data } : {}),
+    ...(replaced.success && keyword.success && Object.keys(replaced.data).length
+      ? { factionReplacement: { units: Object.keys(replaced.data), keyword: keyword.data } }
+      : {}),
+  }
+}
 function effectsOf(released: readonly unknown[], update: string, identity: readonly z.infer<typeof identitySchema>['entries'][number][]) {
   const names = new Map(identity.flatMap((entry) => (entry.name ? [[vsDataKey(entry), entry.name] as const] : [])))
   const effects: VsDataEffectsFile['effects'] = {}
@@ -653,6 +673,7 @@ function effectsOf(released: readonly unknown[], update: string, identity: reado
       (field) => !RECORD_FIELDS.has(field) && !(EFFECT_BLOCKS as readonly string[]).includes(field),
     )
     if (unread.length) blocks.unread = unread
+    Object.assign(blocks, detailConditionsOf(facts.data.fields.detail))
     if (!Object.keys(blocks).length) continue
     const references = z.array(refSchema).optional().parse(blocks.references)
     if (references) blocks.references = [...new Set(references.flatMap((reference) => names.get(vsDataKey(reference)) ?? []))]

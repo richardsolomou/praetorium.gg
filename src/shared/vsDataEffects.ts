@@ -1160,6 +1160,19 @@ function blockOf<Block extends (typeof EFFECT_BLOCKS)[number]>(blocks: Readonly<
     : (value as Exclude<z.infer<(typeof vsDataEffectBlocksSchema.shape)[Block]>, { unresolved: string }> | undefined)
 }
 
+const detailConditionsSchema = z.object({
+  armyFaction: z.string().optional().catch(undefined),
+  factionReplacement: z
+    .object({ units: z.array(z.string()), keyword: z.string() })
+    .optional()
+    .catch(undefined),
+})
+/** The conditions compaction carries from a record's `detail`, beside its blocks: neither is an effect of its own. */
+function detailConditions(blocks: Readonly<Record<string, unknown>>): Pick<TextFacts, 'armyFaction' | 'factionReplacement'> {
+  const { armyFaction, factionReplacement } = detailConditionsSchema.parse(blocks)
+  return { ...(armyFaction ? { armyFaction } : {}), ...(factionReplacement ? { factionReplacement } : {}) }
+}
+
 /**
  * The facts one VS Data record's effect blocks state, in the shape Praetorium's rules read. A block VS Data holds back as
  * unresolved states nothing, so what it would cover reads as not calculated, as an unread text does.
@@ -1256,6 +1269,7 @@ export function textFactsOfVsData(blocks: Readonly<Record<string, unknown>>): Te
       ? { abilityGrants: statementOf([...(grants?.abilities ?? []), ...shown], grants?.keywords) }
       : {}),
     ...(grants && grants.normalized !== undefined ? { normalizedAbilityGrants: statementOf(grants.normalized?.abilities) } : {}),
+    ...detailConditions(blocks),
     ...(removes?.abilities?.length ? { abilityRemovals: removes.abilities.map(({ ability, to }) => ({ ability, recipient: to })) } : {}),
     ...(removes?.keywords?.length
       ? { keywordRemovals: removes.keywords.map(({ keyword: removed, to }) => ({ keyword: removed, recipient: to })) }
@@ -1337,7 +1351,15 @@ const OUTSIDE_COMBAT = new Set<keyof TextFacts>([
   'substitutes',
   'movementTools',
 ])
-const NO_EFFECT = new Set<keyof TextFacts>(['references', 'reminder', 'combat', 'noCombat', 'fightBlocks'])
+const NO_EFFECT = new Set<keyof TextFacts>([
+  'references',
+  'reminder',
+  'combat',
+  'noCombat',
+  'fightBlocks',
+  'armyFaction',
+  'factionReplacement',
+])
 const isUnresolvedBlock = (value: unknown) => Boolean(value) && typeof value === 'object' && 'unresolved' in (value as object)
 
 /**
