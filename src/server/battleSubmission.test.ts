@@ -4,6 +4,8 @@ import { app } from './app'
 import { submittedBattleCommand } from './battleSubmission'
 import { ANNA, BEN, REFEREE, refereed } from './referee.fixtures'
 import { ALICE, BOB, log } from '../core/battle.fixtures'
+import type { Command } from '../core/battle'
+import { vsRosterData, type VsRosterData } from '../shared/vsDataLegality'
 import { bookOf } from './catalogue.fixtures'
 import type { RepositoryPort } from './productRepository'
 import { PraetoriumService } from './service'
@@ -31,7 +33,7 @@ async function withList(owner: string, visibility: Visibility) {
     rulesFor: async () => rules,
   } as never)
   return (sender: string, playerId?: string) =>
-    submittedBattleCommand(sender, token, { kind: 'attach-saved-roster', rosterId: list.id, ...(playerId ? { playerId } : {}) })
+    submittedBattleCommand(sender, token, { kind: 'attach-saved-roster', rosterId: list.id, ...(playerId ? { playerId } : {}) }, 0)
 }
 
 it('lets the referee field a seated player’s public list for them', async () => {
@@ -64,10 +66,15 @@ it('leaves the referee’s notes off a list they field for a player, as a player
 const PRACTICE = 'practice'
 
 /**
- * A duel at `limit` points whose first seat started it, with a book of one unit and two Detachments VS Data prices at 1
- * and 3 DP. The service reads its seats and log; only the catalogue and the rules are stand-ins.
+ * A duel at `limit` points whose first seat started it, after `before`, with a book of one unit and three Detachments VS
+ * Data prices at 1, 2 and 3 DP, which `vsRoster` checks if given. The service reads its seats and log; only the catalogue
+ * and the rules are stand-ins, and each answers only for its own battle and book.
  */
-function duel(seats: { id: string; automated?: boolean }[], limit: number) {
+function duel(
+  seats: { id: string; automated?: boolean }[],
+  limit: number,
+  { vsRoster, before = [] }: { vsRoster?: VsRosterData; before?: [string, Command][] } = {},
+) {
   const history = {
     battle: { id: 'battle', token: 'token', createdAt: 0 },
     players: seats.map((seat, side) => ({
@@ -78,19 +85,22 @@ function duel(seats: { id: string; automated?: boolean }[], limit: number) {
       side,
       automated: seat.automated ?? false,
     })),
-    log: log([
-      seats[0]!.id,
-      {
-        kind: 'configure-battle',
-        limit,
-        missionPackId: null,
-        terrainLayoutId: null,
-        twistId: null,
-        clockLimitMinutes: null,
-        teamBattle: false,
-        playerCount: 2,
-      },
-    ]),
+    log: log(
+      [
+        seats[0]!.id,
+        {
+          kind: 'configure-battle',
+          limit,
+          missionPackId: null,
+          terrainLayoutId: null,
+          twistId: null,
+          clockLimitMinutes: null,
+          teamBattle: false,
+          playerCount: 2,
+        },
+      ],
+      ...before,
+    ),
   }
   const catalogue = bookOf({
     name: 'Adeptus Mechanicus',
@@ -106,6 +116,7 @@ function duel(seats: { id: string; automated?: boolean }[], limit: number) {
             name: 'Detachment',
             selectionEntries: [
               { id: 'one', name: 'First', type: 'upgrade' },
+              { id: 'two', name: 'Third', type: 'upgrade' },
               { id: 'three', name: 'Second', type: 'upgrade' },
             ],
           },
@@ -119,17 +130,21 @@ function duel(seats: { id: string; automated?: boolean }[], limit: number) {
     units: {},
     detachments: {
       one: { faction: 'host', name: 'First', dp: 1, enhancements: [] },
+      two: { faction: 'host', name: 'Third', dp: 2, enhancements: [] },
       three: { faction: 'host', name: 'Second', dp: 3, enhancements: [] },
     },
   }
-  const repository = { battleHistoryByToken: async () => structuredClone(history) } as unknown as RepositoryPort
+  if (vsRoster) catalogue.vsRoster = vsRoster
+  const repository = {
+    battleHistoryByToken: async (token: string) => (token === 'token' ? structuredClone(history) : undefined),
+  } as unknown as RepositoryPort
   vi.mocked(app).mockReturnValue({
     service: new PraetoriumService(
       repository,
       () => 0,
       () => 0,
     ),
-    catalogueFor: async () => catalogue,
+    catalogueFor: async (catalogueId: string) => (catalogueId === 'cat' ? catalogue : undefined),
     rulesFor: async () => ({
       factionKeys: new Map(),
       factionNames: new Map(),
@@ -137,8 +152,9 @@ function duel(seats: { id: string; automated?: boolean }[], limit: number) {
       detachmentDetails: new Map(),
     }),
   } as never)
-  return (sender: string, playerId: string, detachmentIds = ['one']) =>
-    submittedBattleCommand(sender, 'token', { kind: 'attach-army-only', playerId, catalogueId: 'cat', detachmentIds })
+  const seen = history.log.at(-1)!.seq
+  return (sender: string, playerId: string, detachmentIds = ['one'], expectedSeq = seen) =>
+    submittedBattleCommand(sender, 'token', { kind: 'attach-army-only', playerId, catalogueId: 'cat', detachmentIds }, expectedSeq)
 }
 
 it('fields a place its creator plays from a faction and Detachment alone, though its rules ask for units it has none of', async () => {
@@ -157,10 +173,48 @@ it('keeps a faction-only army to the places the battle’s creator plays', async
   refusals.push(await practice(ALICE, ALICE).catch((error: Response) => error.status))
   const people = duel([{ id: ALICE }, { id: BOB }], 2000)
   refusals.push(await people(ALICE, BOB).catch((error: Response) => error.status))
-  expect(refusals).toEqual([403, 403, 403])
+  // Only on the history its sender saw, and never over an army fielded meanwhile.
+  refusals.push(await practice(ALICE, PRACTICE, ['one'], 0).catch((error: Response) => error.status))
+  const fielded = duel([{ id: ALICE }, { id: PRACTICE, automated: true }], 2000, {
+    before: [[ALICE, { kind: 'attach-roster', roster: { name: 'Orks', text: '10 Boyz' }, playerId: PRACTICE }]],
+  })
+  refusals.push(await fielded(ALICE, PRACTICE).catch((error: Response) => error.status))
+  expect(refusals).toEqual([403, 403, 403, 409, 409])
 })
 
 it('refuses a faction-only army whose Detachments cost more than the battle size allows', async () => {
   const field = duel([{ id: ALICE }, { id: PRACTICE, automated: true }], 2000)
   await expect(field(ALICE, PRACTICE, ['one', 'three'])).rejects.toMatchObject({ status: 409 })
+})
+
+it('refuses a faction-only army two of whose Detachments VS Data keeps apart, though their points fit', async () => {
+  const record = (name: string, data: Record<string, unknown>) => ({ name, data: { formatVersion: 2, ...data } })
+  const vsRoster = vsRosterData(
+    {
+      release: 'test',
+      rulesVersion: { edition: '11th', update: 'test' },
+      unavailable: [],
+      points: [],
+      definitions: {
+        faction: { host: record('Host', {}) },
+        detachment: {
+          'host.one': record('First', { faction: 'host', group: 'SHIELD HOST' }),
+          'host.two': record('Third', { faction: 'host', group: 'SHIELD HOST' }),
+          'host.three': record('Second', { faction: 'host' }),
+        },
+        unit: { 'host.skitarii': record('Skitarii', { faction: 'host', keywords: ['INFANTRY'], sizes: [10] }) },
+      },
+    },
+    {
+      books: { cat: 'host' },
+      detachments: { one: 'host.one', two: 'host.two', three: 'host.three' },
+      units: { skitarii: 'host.skitarii' },
+      enhancements: {},
+    },
+    null,
+    () => 'Skitarii',
+  )
+  const field = duel([{ id: ALICE }, { id: PRACTICE, automated: true }], 2000, { vsRoster })
+  const refusal = await field(ALICE, PRACTICE, ['one', 'two']).catch((error: Response) => error.text())
+  expect(refusal).toContain('Third cannot be taken with First, as both are SHIELD HOST')
 })
