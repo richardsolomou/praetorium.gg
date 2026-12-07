@@ -41,7 +41,7 @@ import {
   friendSealedEventRostersKey,
   outdatedSealedEventEntriesKey,
   playerDefaultsKey,
-  rosterFoldersKey,
+  rosterTagsKey,
   recentMatchupsKey,
   abilityRemindersKey,
 } from '../queries/queryKeys'
@@ -65,11 +65,11 @@ export const abilityReminders = () => accountRead(abilityRemindersKey(), () => s
 export const savedAbilityReminders = async () => (await localDocument<AbilityReminder[]>(queryResource(abilityRemindersKey()))) ?? []
 export const playerDefaults = () => accountRead(playerDefaultsKey(), () => server.playerDefaults())
 /** A failed read answers this account's saved tags when the device holds them, so the library keeps its tags. */
-export const rosterFolders = async () => {
+export const rosterTags = async () => {
   try {
-    return readRosterTags(await accountRead(rosterFoldersKey(), () => server.rosterFolders()))
+    return readRosterTags(await accountRead(rosterTagsKey(), () => server.rosterTags()))
   } catch (error) {
-    const saved = await localDocument<unknown>(queryResource(rosterFoldersKey()))
+    const saved = await localDocument<unknown>(queryResource(rosterTagsKey()))
     // A changed account cancels the read rather than answering the new account's copy.
     if (saved === undefined || error instanceof CancelledError) throw error
     // A copy saved before tags holds folders.
@@ -321,7 +321,7 @@ export async function changeRosterFolders(
   const defer = deferredForAccount(false)
   if (!localEngine()) return server.changeRosterFolders(args)
   const change = offlineActionSchemas.changeRosterFolders.parse(args.data)
-  const resource = queryResource(rosterFoldersKey())
+  const resource = queryResource(rosterTagsKey())
   const stored = await localDocument<unknown>(resource)
   const saved = stored ? readRosterTags(stored) : NO_ROSTER_TAGS
   // The server applies the change to what it holds then, so the tags kept here only show it until the next read.

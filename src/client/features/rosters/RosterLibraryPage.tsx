@@ -54,7 +54,8 @@ import { matchesRosterAssessment, rosterAssessmentFilterActive, ROSTER_SEARCH_MA
 import { ROSTER_VISIBILITIES } from '../../../core/savedRoster'
 import { VISIBILITY_NAME } from './visibility'
 import { GAME_SIZES, battleSizeOptionLabel, pointsLabel } from '../../../core/battle'
-import { countBy, toggled } from '../../../core/collections'
+import { countBy, toggled, uniqueBy } from '../../../core/collections'
+import { tagKey } from '../../../core/rosterTags'
 import { matchesSearch } from '../../text'
 import { RosterRow, rosterMenus } from './RosterRow'
 import { RosterLoanDialog } from './RosterLoanDialog'
@@ -170,7 +171,11 @@ export function RosterLibraryPage({
   const navigate = useNavigate()
   const { favourites } = useFavouriteFactions(Boolean(me))
   const facets = facetsOf(search, LIBRARY_FACETS)
-  const tagActions = useRosterTags(Boolean(me))
+  // Tags read only for the rosters the library holds, so one deleted here takes its tags with it.
+  const tagActions = useRosterTags(
+    Boolean(me),
+    hydrated && savedResult.data ? new Set(saved.map((roster) => roster.baseRosterId ?? roster.id)) : undefined,
+  )
   const [picking, setPicking] = useState<TagTarget | null>(null)
   const [managingTags, setManagingTags] = useState(false)
   /** How many lists, variants included, carry each tag, as the Tags filter counts them. */
@@ -181,7 +186,7 @@ export function RosterLibraryPage({
     const name = folderLink ? tagActions.folderTag(folderLink) : undefined
     void navigate({
       to: '/rosters',
-      search: { ...search, folder: undefined, ...(name ? { tag: facetText({ in: [name], out: [] }) } : {}) },
+      search: { ...search, folder: undefined, ...(name ? { tag: facetText({ in: [tagKey(name)], out: [] }) } : {}) },
       replace: true,
     })
   })
@@ -452,15 +457,7 @@ export function RosterLibraryPage({
         onDelete={() => setDeleting({ rosters: [roster], together: false })}
         onNeedsAccount={guest ? account.ask : undefined}
         selection={selectionOf(roster)}
-        onEditTags={
-          guest
-            ? undefined
-            : () =>
-                setPicking({
-                  rosterIds: [roster.baseRosterId ?? roster.id],
-                  anchor: () => document.querySelector(`[data-roster-id="${CSS.escape(roster.id)}"]`),
-                })
-        }
+        onEditTags={guest ? undefined : (anchor) => setPicking({ rosterIds: [roster.baseRosterId ?? roster.id], anchor })}
         variantOf={layout === 'variant' ? head.roster.id : undefined}
         variantHeading={layout === 'variant' ? headingOf(roster) : undefined}
         tags={layout === 'variant' ? undefined : tagActions.namesOf(roster)}
@@ -765,7 +762,28 @@ export function RosterLibraryPage({
       </PageContent>
 
       <TagPicker target={picking} tags={tagActions} usage={tagUsage} onClose={() => setPicking(null)} />
-      <ManageTagsDialog open={managingTags} tags={tagActions} usage={tagUsage} onClose={() => setManagingTags(false)} />
+      <ManageTagsDialog
+        open={managingTags}
+        tags={tagActions}
+        usage={tagUsage}
+        // A filter on a renamed, merged or deleted tag follows it, rather than naming a tag that no longer exists.
+        onRetagged={(from, to) => {
+          const facet = facets.tag
+          if (!facet || ![...facet.in, ...facet.out].includes(tagKey(from))) return
+          const swap = (values: string[]) =>
+            uniqueBy(
+              values.flatMap((value) => (value !== tagKey(from) ? [value] : to ? [tagKey(to)] : [])),
+              (value) => value,
+            )
+          void navigate({
+            to: '/rosters',
+            search: { ...search, tag: facetText({ ...facet, in: swap(facet.in), out: swap(facet.out) }) },
+            replace: true,
+            resetScroll: false,
+          })
+        }}
+        onClose={() => setManagingTags(false)}
+      />
       <AlertDialog open={Boolean(deleting)} onOpenChange={(open) => !open && setDeleting(null)}>
         <AlertDialogContent>
           <AlertDialogHeader>
@@ -942,7 +960,7 @@ function RosterLibraryFilters({
         ? ungrouped([
             ...tags.names
               .toSorted((left, right) => left.localeCompare(right))
-              .map((name) => ({ label: name, value: name, detail: countOf(tagUsage, name) })),
+              .map((name) => ({ label: name, value: tagKey(name), detail: countOf(tagUsage, name) })),
             { label: 'Untagged', value: UNTAGGED, detail: String(rosters.filter((roster) => !tags.namesOf(roster).length).length) },
           ])
         : [],

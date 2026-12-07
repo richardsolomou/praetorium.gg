@@ -17,7 +17,7 @@ import {
   Trash2,
   Unlink,
 } from 'lucide-react'
-import type { ComponentProps } from 'react'
+import { useRef, type ComponentProps } from 'react'
 import { Button } from '@/components/ui/button'
 import type { NamedRosterDifferences } from '../../../core/rosterDifferences'
 import { VisibilityTag } from './VisibilityTag'
@@ -124,8 +124,8 @@ export function RosterRow({
   /** A visitor's list on this device, whose account-only actions ask them to sign up instead. */
   onNeedsAccount?: (reason: AccountReason) => void
   selection?: RosterRowSelection
-  /** Tags the list, with its variants; absent for a visitor's list on this device. */
-  onEditTags?: () => void
+  /** Tags the list, with its variants, in a picker beside the row; absent for a visitor's list on this device. */
+  onEditTags?: (anchor: () => Element | null) => void
   /** The base a variant row belongs to, so dragging it out takes the variant alone. */
   variantOf?: string
   /** A variant row's name as the Variants panel gives it: "Variant 2", or the list's own name once renamed. */
@@ -134,6 +134,8 @@ export function RosterRow({
   tags?: readonly string[]
 }) {
   const title = rosterTitle(roster, faction, label)
+  // The row's menu holds the row's element, so the picker finds the row through its link.
+  const link = useRef<HTMLAnchorElement>(null)
   const items: RosterActionRow = {
     roster,
     title,
@@ -146,7 +148,7 @@ export function RosterRow({
     onGrade,
     onDelete,
     onNeedsAccount,
-    onEditTags,
+    onEditTags: onEditTags && (() => onEditTags(() => link.current?.closest('article') ?? null)),
     legal: points != null && !pointsLoading && !problem,
   }
 
@@ -156,7 +158,6 @@ export function RosterRow({
       render={
         <article
           data-roster={title}
-          data-roster-id={roster.id}
           data-variant={layout === 'variant' || undefined}
           data-selected={selection?.checked || undefined}
           className={`relative flex items-center gap-1 px-1 ${libraryRowFrame[layout]} data-selected:bg-raised`}
@@ -164,6 +165,7 @@ export function RosterRow({
       }
     >
       <Link
+        ref={link}
         to="/rosters/$id"
         params={{ id: roster.id }}
         className="flex min-w-0 flex-1 flex-wrap items-center gap-2 p-1"

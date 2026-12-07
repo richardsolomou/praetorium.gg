@@ -1,4 +1,4 @@
-import type { Route } from '@playwright/test'
+import type { Page, Route } from '@playwright/test'
 import { expect, test } from './test'
 import { recordEvents } from './telemetry.harness'
 import { add, arrangeByRole, expectNoHorizontalOverflow } from './builder.harness'
@@ -177,34 +177,50 @@ test('automatic roster names are saved with edits and a player can override or r
   await screenshot(page, 'automatic-roster-reloaded.png')
 })
 
-test('a roster takes tags from its menu, and the library filters and manages them', async ({ browser, page }) => {
-  await signUp(page, 'Tags')
+/** Two saved lists in a new account, on the library page. */
+async function twoLists(page: Page, name: string) {
+  const account = await signUp(page, name)
   await seededRoster(page, { faction: 'Necrons', detachment: 'Awakened Dynasty', name: 'Dynasty 2k' })
+  const dynasty = lastPathSegment(page.url())
   await seededRoster(page, { faction: 'Necrons', detachment: 'Awakened Dynasty', name: 'Another list' })
   await page.goto('/rosters')
-  const tagsOf = (roster: string) => page.locator(`[data-roster="${roster}"] [data-slot="roster-tags"]`)
+  return { account, dynasty }
+}
 
-  // Enter makes a new tag, and a name typed in another case takes the spelling already in use.
+const tagsOf = (page: Page, roster: string) => page.locator(`[data-roster="${roster}"] [data-slot="roster-tags"]`)
+
+test('the tag picker makes a tag on Enter and reuses the spelling in use whatever the case', async ({ page }) => {
+  await twoLists(page, 'Tag spelling')
   await tagLibraryRoster(page, 'Dynasty 2k', ['GT', 'Casual'])
   await tagLibraryRoster(page, 'Another list', ['casual'])
-  await expect(tagsOf('Another list')).toHaveText(/Casual/)
-  await expect(tagsOf('Dynasty 2k')).toHaveText(/GT.*Casual/)
+  await expect(tagsOf(page, 'Dynasty 2k')).toHaveText(/^\s*Tags:\s*GT\s*Casual\s*$/)
+  await expect(tagsOf(page, 'Another list')).toHaveText(/^\s*Tags:\s*Casual\s*$/)
+})
 
-  // Untagged names the lists with no tag, so no tag may take it.
+test('the tag picker refuses Untagged, which names the lists with no tag', async ({ page }) => {
+  await twoLists(page, 'Tag reserved')
   await chooseLibraryAction(page, 'Another list', 'Tags…')
   await page.keyboard.type('untagged')
   await expect(page.getByText('Untagged is kept for rosters with no tags.')).toBeVisible()
-  await expect(page.getByRole('button', { name: /^Create/ })).toHaveCount(0)
-  await page.keyboard.press('Escape')
-  await page.keyboard.press('Escape')
+  await expect(page.getByRole('option', { name: /^Create/ })).toHaveCount(0)
+  await page.keyboard.press('Enter')
+  await expect(tagsOf(page, 'Another list')).toHaveCount(0)
+})
 
-  // The Tags filter narrows the library, and its address names the tag.
-  await page.goto('/rosters?tag=GT')
+test('the Tags filter narrows the library by tag or to the untagged lists', async ({ page }) => {
+  await twoLists(page, 'Tag filter')
+  await tagLibraryRoster(page, 'Dynasty 2k', ['GT'])
+  await page.goto('/rosters?tag=gt')
   await expect(page.locator('[data-roster="Dynasty 2k"]')).toBeVisible()
   await expect(page.locator('[data-roster="Another list"]')).toHaveCount(0)
+  await page.goto('/rosters?tag=untagged')
+  await expect(page.locator('[data-roster="Another list"]')).toBeVisible()
+  await expect(page.locator('[data-roster="Dynasty 2k"]')).toHaveCount(0)
+})
 
-  // Renaming a tag to another's name asks first, then merges them on every list.
-  await page.goto('/rosters')
+test('renaming a tag to another tag’s name asks first, then merges them for every browser', async ({ browser, page }) => {
+  await twoLists(page, 'Tag merge')
+  await tagLibraryRoster(page, 'Dynasty 2k', ['GT', 'Casual'])
   await page.locator('[data-filter="tag"]').getByRole('button', { name: 'Tags', exact: true }).click()
   await page.getByRole('button', { name: 'Manage tags…' }).click()
   const manage = page.getByRole('dialog', { name: 'Manage tags' })
@@ -214,20 +230,22 @@ test('a roster takes tags from its menu, and the library filters and manages the
   await manage.getByLabel('New name for GT').press('Enter')
   await page.getByRole('alertdialog').getByRole('button', { name: 'Merge' }).click()
   await manage.getByRole('button', { name: 'Done' }).click()
-  // The Tags filter it opened from is still open behind it.
-  await page.keyboard.press('Escape')
-  await expect(tagsOf('Dynasty 2k')).toHaveText(/^\s*Tags:\s*Casual\s*$/)
+  await expect(tagsOf(page, 'Dynasty 2k')).toHaveText(/^\s*Tags:\s*Casual\s*$/)
   // Another browser, with none of this one's queued saves, sees the merge once the server holds it.
   const { cookies } = await page.context().storageState()
   const elsewhere = await browser.newContext({ storageState: { cookies, origins: [] } })
   const other = await elsewhere.newPage()
   await expect(async () => {
-    await other.goto('/rosters?tag=Casual')
-    await expect(other.locator('[data-roster]')).toHaveCount(2, { timeout: 5_000 })
+    await other.goto('/rosters')
+    await expect(tagsOf(other, 'Dynasty 2k')).toHaveText(/^\s*Tags:\s*Casual\s*$/, { timeout: 5_000 })
   }).toPass()
+  await other.goto('/rosters?tag=gt')
+  await expect(other.locator('[data-roster="Dynasty 2k"]')).toHaveCount(0)
   await elsewhere.close()
+})
 
-  // On the narrowest phone, a selection takes tags through Actions, and the picker stays on the screen.
+test('on the narrowest phone, a selection takes tags through Actions and the picker stays on the screen', async ({ page }) => {
+  await twoLists(page, 'Tag phone')
   await page.setViewportSize({ width: 320, height: 720 })
   await page.getByRole('button', { name: 'Select', exact: true }).click()
   await page.getByRole('checkbox', { name: 'Select Another list' }).check()
@@ -235,32 +253,32 @@ test('a roster takes tags from its menu, and the library filters and manages the
   await page.getByRole('menuitem', { name: 'Tags…', exact: true }).click()
   const search = page.getByLabel('Find or add a tag')
   await expect(search).toBeFocused()
-  const picker = await search.locator('xpath=ancestor::*[@data-slot="popover-content"]').boundingBox()
+  const picker = await page.locator('[data-slot="popover-content"]').boundingBox()
   expect(picker!.x).toBeGreaterThanOrEqual(0)
   expect(picker!.x + picker!.width).toBeLessThanOrEqual(320)
-  await page.keyboard.type('December Championship Preparation Rnd A')
+  const longName = 'December Championship Preparation Rnd A'
+  await page.keyboard.type(longName)
   await page.keyboard.press('Enter')
   await page.keyboard.press('Escape')
-  await expect(tagsOf('Another list')).toHaveText(/Casual.*December Championship Preparation Rnd A/)
+  await expect(tagsOf(page, 'Another list')).toHaveText(new RegExp(longName))
 })
 
-test('folders from before tags, and links to them, open as tags', async ({ page }) => {
-  const account = await signUp(page, 'Old folders')
-  await seededRoster(page, { faction: 'Necrons', detachment: 'Awakened Dynasty', name: 'Dynasty 2k' })
-  const dynasty = lastPathSegment(page.url())
-  await seededRoster(page, { faction: 'Necrons', detachment: 'Awakened Dynasty', name: 'Another list' })
-  // A folder change an app from before tags queued offline, naming its new folder by id.
-  const product = await productOperator()
-  await product.changeRosterFolders(
-    await userIdFor(account.email),
-    { kind: 'add', id: 'old-folder', name: 'GT', parentId: null, rosterIds: [dynasty] },
-    Date.now(),
-  )
+test('folders saved before tags open as tags, as do links to a folder and to the lists in no folder', async ({ page }) => {
+  const { account, dynasty } = await twoLists(page, 'Old folders')
+  // A document as the folder app saved it: Dynasty 2k in GT, inside Events.
+  const folders = {
+    folders: [
+      { id: 'old-events', name: 'Events', parentId: null },
+      { id: 'old-gt', name: 'GT', parentId: 'old-events' },
+    ],
+    filed: { [dynasty]: 'old-gt' },
+  }
+  const userId = await userIdFor(account.email)
+  await productSql`INSERT INTO roster_folders (user_id, folders, at) VALUES (${userId}, ${JSON.stringify(folders)}, ${Date.now()})`
 
-  // A link to that folder opens its tag, and a link to the lists in no folder opens the untagged ones.
-  await page.goto('/rosters?folder=old-folder')
-  await expect(page).toHaveURL(/[?&]tag=GT(&|$)/)
-  await expect(page.locator('[data-roster="Dynasty 2k"]')).toBeVisible()
+  await page.goto('/rosters?folder=old-events')
+  await expect(page).toHaveURL(/[?&]tag=events(&|$)/)
+  await expect(tagsOf(page, 'Dynasty 2k')).toHaveText(/^\s*Tags:\s*GT\s*Events\s*$/)
   await expect(page.locator('[data-roster="Another list"]')).toHaveCount(0)
   await page.goto('/rosters?unfiled=true')
   await expect(page.locator('[data-roster="Another list"]')).toBeVisible()
@@ -563,19 +581,19 @@ test('a roster saved on the root ID of a current book opens its builder from the
   await expect(page.getByText('Army book replaced')).toHaveCount(0)
 })
 
-test('a failed folder read is shown as an error, then Try again restores the library', async ({ page }) => {
-  // No idle prefetch, so the library page makes the only folder read and no saved copy covers its failure.
+test('a failed tag read is shown as an error, then Try again restores the library', async ({ page }) => {
+  // No idle prefetch, so the library page makes the only tag read and no saved copy covers its failure.
   await page.addInitScript(() => {
     window.requestIdleCallback = () => 0
   })
-  await signUp(page, 'Folder failure')
+  await signUp(page, 'Tag failure')
   await seededRoster(page, { faction: 'Necrons', detachment: 'Awakened Dynasty', name: 'Kept list' })
   await page.goto('/leaderboard')
-  // Built server functions are named by hash, so the folder read is picked out by its answer.
+  // Built server functions are named by hash, so the tag read is picked out by its answer.
   const failFolders = async (route: Route) => {
     const response = await route.fetch()
     const body = await response.text()
-    if (body.includes('folders') && body.includes('filed')) await route.abort('failed')
+    if (body.includes('tagged')) await route.abort('failed')
     else await route.fulfill({ response, body })
   }
   await page.route('**/_serverFn/**', failFolders)

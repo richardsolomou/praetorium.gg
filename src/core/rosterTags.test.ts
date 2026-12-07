@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest'
-import { applyRosterTagChange, readRosterTags, rosterTagOrFolderChangeSchema, type RosterTags } from './rosterTags'
+import { changedRosterTags, readRosterTags, rosterTagOrFolderChangeSchema, type RosterTags } from './rosterTags'
 
 /** Folders as the app saved them before tags: Events › GT › RTT, a second "gt" at the top level, and an empty folder. */
 const savedFolders = {
@@ -15,50 +15,71 @@ const savedFolders = {
 
 const tags: RosterTags = { tagged: { necrons: ['Events'], orks: ['Events', 'Casual'] } }
 
-/** Applies a change as the server receives one: checked against the schema queued and sent changes pass. */
-const apply = (current: RosterTags, change: unknown) => applyRosterTagChange(current, rosterTagOrFolderChangeSchema.parse(change))
+/** Applies a change as the server receives one, checked against the schema queued and sent changes pass. */
+const apply = (current: RosterTags, change: unknown) => changedRosterTags(current, rosterTagOrFolderChangeSchema.parse(change))
 
 it('reads saved folders as tags, each list carrying its folder and every folder above it', () => {
   expect(readRosterTags(savedFolders).tagged).toEqual({ necrons: ['RTT', 'GT', 'Events'], orks: ['GT'] })
 })
 
-it('reads saved tags as they are', () => {
-  expect(readRosterTags(tags)).toEqual(tags)
+it('reads a folder named like the lists with no tag, beside one named for it, as one tag', () => {
+  const folders = {
+    folders: [
+      { id: 'reserved', name: 'Untagged', parentId: null },
+      { id: 'named', name: 'untagged folder', parentId: null },
+    ],
+    filed: { necrons: 'reserved', orks: 'named' },
+  }
+  expect(readRosterTags(folders).tagged).toEqual({ necrons: ['Untagged folder'], orks: ['Untagged folder'] })
 })
 
-it('applies a folder change an older app queued, finding the folder by the name it became', () => {
+it('files a list from an older app’s queue in the folder and every folder above it, keeping its own tags', () => {
   const read = readRosterTags(savedFolders)
-  expect(apply(read, { kind: 'file', rosterIds: ['necrons'], folderId: 'events' }).tagged.necrons).toEqual(['Events'])
-  expect(apply(read, { kind: 'file', rosterIds: ['necrons'], folderId: null }).tagged.necrons).toBeUndefined()
-  expect(apply(read, { kind: 'file', rosterIds: ['orks'], folderId: 'empty' }).tagged.orks).toEqual(['Someday'])
-  expect(apply(read, { kind: 'file', rosterIds: ['orks'], folderId: 'deleted' })).toBe(read)
-  expect(apply(read, { kind: 'rename', id: 'other-gt', name: 'Grand Tournament' }).tagged.necrons).toEqual([
+  const painted = apply(read, { kind: 'add', rosterIds: ['orks'], names: ['Painting'] })!
+  expect(apply(painted, { kind: 'file', rosterIds: ['orks'], folderId: 'rtt' })?.tagged.orks).toEqual(['Painting', 'RTT', 'GT', 'Events'])
+  expect(apply(painted, { kind: 'file', rosterIds: ['orks'], folderId: null })?.tagged.orks).toEqual(['Painting'])
+})
+
+it('files nothing in a folder another device deleted', () => {
+  const read = readRosterTags(savedFolders)
+  expect(apply(read, { kind: 'file', rosterIds: ['orks'], folderId: 'deleted' })).toEqual(read)
+})
+
+it('renames the tag an old folder became when an older app renames the folder', () => {
+  const read = readRosterTags(savedFolders)
+  expect(apply(read, { kind: 'rename', id: 'other-gt', name: 'Grand Tournament' })?.tagged.necrons).toEqual([
     'RTT',
     'Grand Tournament',
     'Events',
   ])
-  expect(apply(read, { kind: 'move', id: 'rtt', parentId: null })).toBe(read)
 })
 
 it('files lists in a folder an older app made and queued in the same session', () => {
-  const added = apply(tags, { kind: 'add', id: 'kotc', name: 'KotC', parentId: 'events' })
-  expect(apply(added, { kind: 'file', rosterIds: ['necrons'], folderId: 'kotc' }).tagged.necrons).toEqual(['KotC'])
+  const added = apply(tags, { kind: 'add', id: 'kotc', name: 'KotC', parentId: null })!
+  expect(apply(added, { kind: 'file', rosterIds: ['necrons'], folderId: 'kotc' })?.tagged.necrons).toEqual(['Events', 'KotC'])
 })
 
 it('keeps the spelling a tag has, whatever case a new use types', () => {
-  expect(apply(tags, { kind: 'add', rosterIds: ['necrons'], names: ['casual', 'EVENTS'] }).tagged.necrons).toEqual(['Events', 'Casual'])
+  expect(apply(tags, { kind: 'add', rosterIds: ['necrons'], names: ['casual', 'EVENTS'] })?.tagged.necrons).toEqual(['Events', 'Casual'])
 })
 
-it('merges a tag renamed to another tag’s name, so a list carrying both keeps one', () => {
-  expect(apply(tags, { kind: 'rename', from: 'Casual', to: 'events' }).tagged).toEqual({ necrons: ['Events'], orks: ['Events'] })
+it('merges a tag into another only when the rename asks to, so a list carrying both keeps one', () => {
+  expect(apply(tags, { kind: 'rename', from: 'Casual', to: 'events' })).toBeNull()
+  expect(apply(tags, { kind: 'rename', from: 'Casual', to: 'events', merge: true })?.tagged).toEqual({
+    necrons: ['Events'],
+    orks: ['Events'],
+  })
+})
+
+it('refuses a tag on a list that already carries as many as it may', () => {
+  const full: RosterTags = { tagged: { necrons: Array.from({ length: 20 }, (_, at) => `Tag ${at}`) } }
+  expect(apply(full, { kind: 'add', rosterIds: ['necrons'], names: ['One more'] })).toBeNull()
 })
 
 it('keeps the name of the lists with no tag for them alone', () => {
   expect(() => rosterTagOrFolderChangeSchema.parse({ kind: 'add', rosterIds: ['necrons'], names: ['untagged'] })).toThrow()
   expect(() => rosterTagOrFolderChangeSchema.parse({ kind: 'rename', from: 'Casual', to: 'UNTAGGED' })).toThrow()
-  const folders = { folders: [{ id: 'old', name: 'Untagged', parentId: null }], filed: { necrons: 'old' } }
-  expect(readRosterTags(folders).tagged.necrons).toEqual(['Untagged folder'])
-  expect(apply(tags, { kind: 'add', id: 'queued', name: 'untagged', parentId: null, rosterIds: ['necrons'] }).tagged.necrons).toEqual([
+  expect(apply(tags, { kind: 'add', id: 'queued', name: 'untagged', parentId: null, rosterIds: ['necrons'] })?.tagged.necrons).toEqual([
     'Events',
     'untagged folder',
   ])

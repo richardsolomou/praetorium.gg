@@ -96,7 +96,10 @@ export const playerDefaults = createServerFn({ method: 'GET' }).handler(() =>
   rpc(async () => app().repository.playerDefaults(await requireUserId())),
 )
 
-export const rosterFolders = createServerFn({ method: 'GET' }).handler(() =>
+/** A tab opened before tags reads its folders here, and finds none until it reloads into tags. */
+export const rosterFolders = createServerFn({ method: 'GET' }).handler(() => ({ folders: [], filed: {} }))
+
+export const rosterTags = createServerFn({ method: 'GET' }).handler(() =>
   rpc(() => forSignedIn(NO_ROSTER_TAGS, (id) => app().repository.rosterFolders(id))),
 )
 

@@ -1,20 +1,23 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Check, Merge, Pencil, Plus, Trash2, X } from 'lucide-react'
-import { useRef, useState, type KeyboardEvent } from 'react'
+import { useRef, useState } from 'react'
 import { Button } from '@/components/ui/button'
+import { Combobox, ComboboxInput, ComboboxItem, ComboboxList } from '@/components/ui/combobox'
 import { Input } from '@/components/ui/input'
 import { Popover, PopoverContent } from '@/components/ui/popover'
 import { cn } from '@/lib/utils'
 import {
   applyRosterTagChange,
+  isReservedTagName,
+  liveRosterTags,
   NO_ROSTER_TAGS,
   readRosterTags,
-  isReservedTagName,
   ROSTER_TAG_NAME_MAX_LENGTH,
   ROSTER_TAGS_MAX,
   ROSTER_TAGS_PER_LIST_MAX,
   rosterTagNames,
   sameTagName,
+  tagKey,
   type RosterTagChange,
   UNTAGGED_NAME,
 } from '../../../core/rosterTags'
@@ -25,7 +28,7 @@ import { SearchableSelect, ungrouped } from '../../components/SearchableSelect'
 import { SearchField } from '../../components/SearchField'
 import { changeRosterFolders } from '../../functions'
 import { OfflineRefusal } from '../../offline/offlineRefusal'
-import { rosterFoldersQuery } from '../../queries'
+import { rosterTagsQuery } from '../../queries'
 import { countLabel, matchesSearch } from '../../text'
 import { UNTAGGED } from './rosterSearch'
 import { TAG_CHIP } from './RosterSummary'
@@ -33,15 +36,17 @@ import { TAG_CHIP } from './RosterSummary'
 type Listed = { id: string; baseRosterId?: string | null }
 
 /**
- * The player's tags. Each change shows at once and is saved on its own, so the server applies it to whatever it holds
- * by then rather than to what this device last read; once the last save settles, the tags are read back.
+ * The player's tags on the lists in `groups`, the variant groups the library still holds, so a list deleted on this
+ * device takes its tags with it at once. Each change shows at once and is saved on its own, so the server applies it to
+ * whatever it holds by then rather than to what this device last read; once the last save settles, the tags are read back.
  */
-export function useRosterTags(signedIn: boolean) {
+export function useRosterTags(signedIn: boolean, groups: ReadonlySet<string> | undefined) {
   const queryClient = useQueryClient()
-  const { queryKey } = rosterFoldersQuery()
+  const { queryKey } = rosterTagsQuery()
   // A screen saved before tags holds folders, which read as tags.
-  const query = useQuery({ ...rosterFoldersQuery(), enabled: signedIn, select: readRosterTags })
-  const saved = query.data ?? NO_ROSTER_TAGS
+  const query = useQuery({ ...rosterTagsQuery(), enabled: signedIn, select: readRosterTags })
+  const read = query.data ?? NO_ROSTER_TAGS
+  const saved = groups ? liveRosterTags(read, groups) : read
   const save = useMutation({
     mutationKey: queryKey,
     scope: { id: 'roster-folders' },
@@ -60,13 +65,16 @@ export function useRosterTags(signedIn: boolean) {
   return {
     names: rosterTagNames(saved),
     namesOf,
-    /** What the Tags filter knows a list by: its tags, or Untagged when it has none. */
+    /**
+     * What the Tags filter knows a list by: its tags whatever their case, so renaming `GT` to `gt` keeps a filter on it,
+     * or Untagged when it has none.
+     */
     filterValuesOf: (roster: Listed) => {
       const names = namesOf(roster)
-      return names.length ? names : [UNTAGGED]
+      return names.length ? names.map(tagKey) : [UNTAGGED]
     },
     /** The tag a folder from before tags became, for a link that still names the folder. */
-    folderTag: (folderId: string) => saved.folders?.[folderId],
+    folderTag: (folderId: string) => read.folders?.[folderId]?.name,
     read: query.data !== undefined,
     pending: signedIn && query.isPending,
     /**
@@ -78,7 +86,8 @@ export function useRosterTags(signedIn: boolean) {
     error: save.error,
     add: (rosterIds: readonly string[], names: readonly string[]) => apply({ kind: 'add', rosterIds: [...rosterIds], names: [...names] }),
     remove: (rosterIds: readonly string[], name: string) => apply({ kind: 'remove', rosterIds: [...rosterIds], names: [name] }),
-    rename: (from: string, to: string) => apply({ kind: 'rename', from, to }),
+    /** Renames a tag; into another tag's name only when `merge` says the player agreed to merge them. */
+    rename: (from: string, to: string, merge = false) => apply({ kind: 'rename', from, to, ...(merge ? { merge } : {}) }),
     delete: (name: string) => apply({ kind: 'delete', name }),
   }
 }
@@ -88,10 +97,13 @@ export type RosterTagActions = ReturnType<typeof useRosterTags>
 /** The lists a picker tags, one or every selected one, and what it opens beside. They are bases; variants follow them. */
 export type TagTarget = { rosterIds: string[]; anchor: () => Element | null }
 
+type TagOption = { value: string; label: string; create: boolean }
+
 /**
  * Tags lists as Notion's multi-select does: their tags as chips to take off, then a search over the tags in use, the most
  * used first, with a new name made as it is typed. Each change saves as it is made. A tag only some of the lists carry
- * shows as partly chosen, and choosing it puts it on the rest.
+ * shows as partly chosen, and choosing it puts it on the rest. The search and its choices are the app's combobox, which
+ * keeps the highlighted choice in view and announces it.
  */
 export function TagPicker({
   target,
@@ -106,46 +118,44 @@ export function TagPicker({
   onClose: () => void
 }) {
   const [typed, setTyped] = useState('')
-  const [highlight, setHighlight] = useState(0)
   const popup = useRef<HTMLDivElement>(null)
   const rosterIds = target?.rosterIds ?? []
-  const carrying = (name: string) => rosterIds.filter((id) => tags.namesOf({ id }).some((used) => sameTagName(used, name))).length
+  const carries = (id: string, name: string) => tags.namesOf({ id }).some((used) => sameTagName(used, name))
+  const carrying = (name: string) => rosterIds.filter((id) => carries(id, name)).length
+  const room = (id: string) => tags.namesOf({ id }).length < ROSTER_TAGS_PER_LIST_MAX
+  /** Whether every list that lacks the tag has room for another. */
+  const fits = (name: string) => rosterIds.every((id) => carries(id, name) || room(id))
   const chosen = tags.names.filter((name) => carrying(name))
   const name = typed.trim()
+  const exact = tags.names.find((used) => sameTagName(used, name))
   const offered = tags.names
-    .filter((used) => carrying(used) < rosterIds.length && matchesSearch(used, typed))
+    .filter((used) => carrying(used) < rosterIds.length && fits(used) && matchesSearch(used, typed))
     .toSorted((left, right) => (usage.get(right) ?? 0) - (usage.get(left) ?? 0) || left.localeCompare(right))
-  const isNew = Boolean(name) && !tags.names.some((used) => sameTagName(used, name))
-  const full = rosterIds.some((id) => tags.namesOf({ id }).length >= ROSTER_TAGS_PER_LIST_MAX)
-  // Why nothing can be added, said rather than refused without a word.
-  const refusal = full
-    ? `A roster can carry ${ROSTER_TAGS_PER_LIST_MAX} tags. Remove one to add another.`
-    : isNew && isReservedTagName(name)
-      ? `${UNTAGGED_NAME} is kept for rosters with no tags.`
-      : isNew && tags.names.length >= ROSTER_TAGS_MAX
-        ? `You have ${ROSTER_TAGS_MAX} tags, as many as you can keep. Delete one in Manage tags to make another.`
-        : null
-  // A new name leads, so Enter makes what was typed rather than the nearest tag that contains it.
-  const create = isNew && !refusal ? name : null
-  const options = full
+  // Why what was typed cannot be added, said rather than refused without a word.
+  const refusal = !name
+    ? null
+    : exact
+      ? fits(exact)
+        ? null
+        : `A roster can carry ${ROSTER_TAGS_PER_LIST_MAX} tags. Remove one to add ${exact}.`
+      : isReservedTagName(name)
+        ? `${UNTAGGED_NAME} is kept for rosters with no tags.`
+        : tags.names.length >= ROSTER_TAGS_MAX
+          ? `You have ${ROSTER_TAGS_MAX} tags, as many as you can keep. Delete one in Manage tags to make another.`
+          : !rosterIds.every(room)
+            ? `A roster can carry ${ROSTER_TAGS_PER_LIST_MAX} tags. Remove one to add another.`
+            : null
+  // The tag typed leads, so Enter adds it, or makes it when it is new, rather than the nearest tag that contains it.
+  const lead: TagOption[] = refusal
     ? []
-    : [...(create ? [{ create: true, name: create }] : []), ...offered.map((used) => ({ create: false, name: used }))]
-  const at = Math.min(highlight, Math.max(options.length - 1, 0))
-  const choose = (option: (typeof options)[number] | undefined) => {
-    if (!option) return
-    tags.add(rosterIds, [option.name])
-    setTyped('')
-    setHighlight(0)
-  }
-  const onKeyDown = (event: KeyboardEvent) => {
-    if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
-      event.preventDefault()
-      setHighlight((at + (event.key === 'ArrowDown' ? 1 : options.length - 1)) % Math.max(options.length, 1))
-    } else if (event.key === 'Enter') {
-      event.preventDefault()
-      choose(options[at])
-    }
-  }
+    : exact
+      ? carrying(exact) < rosterIds.length
+        ? [{ value: exact, label: exact, create: false }]
+        : []
+      : name
+        ? [{ value: name, label: `Create “${name}”`, create: true }]
+        : []
+  const options = [...lead, ...offered.filter((used) => used !== exact).map((used) => ({ value: used, label: used, create: false }))]
   return (
     <Popover
       open={Boolean(target)}
@@ -184,45 +194,57 @@ export function TagPicker({
             })}
           </ul>
         ) : null}
-        <SearchField
-          value={typed}
-          onChange={(next) => {
-            setTyped(next)
-            setHighlight(0)
+        <Combobox<TagOption>
+          inline
+          open
+          autoHighlight
+          items={options}
+          filteredItems={options}
+          value={null}
+          inputValue={typed}
+          onInputValueChange={(text, { reason }) => {
+            // Choosing a tag clears the search for the next one, rather than filling it with the choice.
+            if (reason !== 'item-press') setTyped(text)
           }}
-          placeholder="Find or add a tag…"
-          label="Find or add a tag"
-          clearLabel="Clear"
-          maxLength={ROSTER_TAG_NAME_MAX_LENGTH}
-          onKeyDown={onKeyDown}
-        />
-        {refusal ? <p className="px-1 text-xs text-dim">{refusal}</p> : null}
-        {options.length ? (
-          <ul aria-label="Tags to add" className="-mx-1 grid max-h-52 grid-cols-1 gap-px overflow-y-auto">
-            {options.map((option, index) => (
-              <li key={option.create ? 'create' : option.name} className={cn(CHOICE_ROW, index === at && 'bg-raised')}>
-                <button
-                  type="button"
-                  className={cn(CHOICE, option.create && 'text-parchment')}
-                  onMouseEnter={() => setHighlight(index)}
-                  onClick={() => choose(option)}
+          onValueChange={(option) => {
+            if (!option) return
+            tags.add(rosterIds, [option.value])
+            setTyped('')
+          }}
+          itemToStringLabel={(option) => option.label}
+          itemToStringValue={(option) => option.value}
+        >
+          <ComboboxInput
+            placeholder="Find or add a tag…"
+            aria-label="Find or add a tag"
+            maxLength={ROSTER_TAG_NAME_MAX_LENGTH}
+            showTrigger={false}
+          />
+          {refusal ? <p className="px-1 text-xs text-dim">{refusal}</p> : null}
+          {options.length ? (
+            <ComboboxList aria-label="Tags to add" className="-mx-1 max-h-52 p-0">
+              {(option: TagOption) => (
+                <ComboboxItem
+                  key={option.create ? 'create' : option.value}
+                  value={option}
+                  className={cn(CHOICE, 'pr-1.5 data-highlighted:bg-raised', option.create && 'text-parchment')}
                 >
                   {option.create ? (
                     <Plus className="mt-0.5 size-4 shrink-0" aria-hidden />
                   ) : (
-                    <ChoiceBox state={carrying(option.name) ? 'some' : 'off'} />
+                    <ChoiceBox state={carrying(option.value) ? 'some' : 'off'} />
                   )}
-                  <span className="min-w-0 flex-1 break-words">{option.create ? `Create “${option.name}”` : option.name}</span>
-                  {option.create ? null : <span className="readout mt-0.5 text-2xs text-faint">{usage.get(option.name) ?? 0}</span>}
-                </button>
-              </li>
-            ))}
-          </ul>
-        ) : refusal ? null : (
-          <p className="px-1 text-xs text-dim">
-            {tags.names.length ? 'Every tag is on already. Type a name to add a new one.' : 'Type a name to add a tag.'}
-          </p>
-        )}
+                  <span className="min-w-0 flex-1 break-words">{option.label}</span>
+                  {option.create ? null : <span className="readout mt-0.5 text-2xs text-faint">{usage.get(option.value) ?? 0}</span>}
+                </ComboboxItem>
+              )}
+            </ComboboxList>
+          ) : refusal ? null : (
+            <p className="px-1 text-xs text-dim">
+              {tags.names.length ? 'Every tag is on already. Type a name to add a new one.' : 'Type a name to add a tag.'}
+            </p>
+          )}
+        </Combobox>
       </PopoverContent>
     </Popover>
   )
@@ -239,11 +261,14 @@ export function ManageTagsDialog({
   open,
   tags,
   usage,
+  onRetagged,
   onClose,
 }: {
   open: boolean
   tags: RosterTagActions
   usage: ReadonlyMap<string, number>
+  /** A tag was renamed into `to`, or deleted when `to` is null, so a filter on it can follow. */
+  onRetagged: (from: string, to: string | null) => void
   onClose: () => void
 }) {
   const [typed, setTyped] = useState('')
@@ -274,7 +299,10 @@ export function ManageTagsDialog({
                       if (isReservedTagName(to)) return
                       const existing = into(name, to)
                       if (existing) setConfirming({ kind: 'merge', from: name, to: existing })
-                      else if (to && to !== name) tags.rename(name, to)
+                      else if (to && to !== name) {
+                        tags.rename(name, to)
+                        onRetagged(name, to)
+                      }
                       setRenaming(null)
                     }}
                   >
@@ -394,8 +422,13 @@ export function ManageTagsDialog({
         destructive={confirming?.kind === 'delete'}
         onClose={() => setConfirming(null)}
         onConfirm={() => {
-          if (confirming?.kind === 'merge') tags.rename(confirming.from, confirming.to)
-          else if (confirming) tags.delete(confirming.name)
+          if (confirming?.kind === 'merge') {
+            tags.rename(confirming.from, confirming.to, true)
+            onRetagged(confirming.from, confirming.to)
+          } else if (confirming) {
+            tags.delete(confirming.name)
+            onRetagged(confirming.name, null)
+          }
           setConfirming(null)
         }}
       />

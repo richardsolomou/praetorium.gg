@@ -226,7 +226,7 @@ export const workflowAccountTools = {
   ),
   change_roster_tags: write(
     'Organize my roster tags',
-    'Adds, removes or sets tag names on rosters by id from list_my_rosters, or renames or deletes a tag on every roster that carries it. Names match whatever their case, and a name already in use keeps its spelling. Renaming a tag to another tag’s name merges them. Use set with no names to remove every tag from rosters.',
+    'Adds or removes tag names on rosters by id from list_my_rosters, or renames or deletes a tag on every roster that carries it. Names match whatever their case, and a name already in use keeps its spelling. Untagged is kept for rosters with no tags. A roster carries at most 20 tags and a player keeps at most 200. Renaming a tag to another tag’s name merges them only with merge true; without it the rename is refused.',
     z.object({ change: rosterTagChangeSchema }),
     async (owner, { change }) => productActions.changeRosterFolders(owner, change),
     publicChange,

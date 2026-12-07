@@ -11,7 +11,6 @@ import { noticeRecipients, type NoticeSubject, noticeSubjectSchema, type StoredN
 import { rosterPointsMarksSchema } from '../../../core/rosterPointsMarks'
 import { rosterConversionsSchema, rosterIdRewritesSchema } from '../../../core/rosterConversions'
 import { DEFAULT_PLAYER_DEFAULTS } from '../../../core/playerDefaults'
-import { NO_ROSTER_TAGS, readRosterTags } from '../../../core/rosterTags'
 import { LIST_FILTER_SCOPES, LIST_PREFERENCES_MAX_LENGTH, listPreferencesSchema } from '../../../core/listFilter'
 import {
   BATTLE_CHOICE_PICKS_MAX_LENGTH,
@@ -57,6 +56,7 @@ import {
   removeFavouriteFactionIn,
   setPlayerDefaultsIn,
   setPushEnabledIn,
+  storedRosterTags,
   timestampArg,
   touchBorrowers,
   touchProduct,
@@ -284,10 +284,7 @@ export const playerDefaults = readProcedure({ userId: t.string() }, async (tx, {
   return row ? { rosterVisibility: row.rosterVisibility, battleSize: row.battleSize } : DEFAULT_PLAYER_DEFAULTS
 })
 
-export const rosterFoldersByUser = readProcedure({ userId: t.string() }, async (tx, { userId }) => {
-  const stored = await tx.db.rosterFolders.userId.find(userId)
-  return stored ? readRosterTags(JSON.parse(stored.folders)) : NO_ROSTER_TAGS
-})
+export const rosterFoldersByUser = readProcedure({ userId: t.string() }, async (tx, { userId }) => storedRosterTags(tx, userId))
 
 export const changeRosterFolders = procedure({ userId: t.string(), change: t.string(), now: t.u64() }, (tx, input) =>
   changeRosterFoldersIn(tx, [input.userId, input.change, input.now]),

@@ -51,7 +51,7 @@ const queryFamilies = {
     'friend-battles',
     'played-armies',
     'trending-rosters',
-    'roster-folders',
+    'roster-tags',
     'achievement-news',
   ],
   'sealed-events': [

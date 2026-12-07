@@ -11,7 +11,8 @@ import {
 } from '../../../core/battle'
 import { isPlayerDefaults } from '../../../core/playerDefaults'
 import {
-  applyRosterTagChange,
+  changedRosterTags,
+  liveRosterTags,
   NO_ROSTER_TAGS,
   readRosterTags,
   rosterTagOrFolderChangeSchema,
@@ -743,10 +744,18 @@ export async function setPushEnabledIn(tx: Context, args: unknown[]) {
   return enabled
 }
 
+/** Each of the player's rosters, by id, with the variant group it is tagged under. */
+const rosterGroups = async (tx: Context, userId: string) =>
+  new Map((await tx.db.rosters.userId.filter(userId)).map((row) => [row.id, row.baseRosterId ?? row.id]))
+
+/**
+ * The player's tags on the rosters they still have. Folders saved before tags read as tags, and the next change saves them
+ * in the new shape; tags on a deleted roster stay stored until then, but no reader sees them.
+ */
 export const storedRosterTags = async (tx: Context, userId: string) => {
   const row = await tx.db.rosterFolders.userId.find(userId)
-  // Folders saved before tags read as tags; the next change saves them in the new shape.
-  return row ? readRosterTags(JSON.parse(row.folders)) : NO_ROSTER_TAGS
+  if (!row) return NO_ROSTER_TAGS
+  return liveRosterTags(readRosterTags(JSON.parse(row.folders)), new Set((await rosterGroups(tx, userId)).values()))
 }
 
 export async function saveRosterTags(tx: Context, userId: string, tags: RosterTags, now: bigint) {
@@ -761,17 +770,22 @@ export async function saveRosterTags(tx: Context, userId: string, tags: RosterTa
 export async function changeRosterFoldersIn(tx: Context, args: unknown[]) {
   const [userId, text, now] = z.tuple([textArg, z.string().max(20_000), timestampArg]).parse(args)
   if (!validId(userId)) throw new SenderError('Invalid roster tags')
-  const change = decodePayload(rosterTagOrFolderChangeSchema, text, 'Invalid roster tags')
-  const groups = new Set((await tx.db.rosters.userId.filter(userId)).map((row) => row.baseRosterId ?? row.id))
-  return saveRosterTags(tx, userId, applyRosterTagChange(await storedRosterTags(tx, userId), change, groups), now)
+  const decoded = decodePayload(rosterTagOrFolderChangeSchema, text, 'Invalid roster tags')
+  const groupOf = await rosterGroups(tx, userId)
+  // A variant's id, as list_my_rosters gives it, tags its group.
+  const change =
+    'rosterIds' in decoded && decoded.rosterIds ? { ...decoded, rosterIds: decoded.rosterIds.map((id) => groupOf.get(id) ?? id) } : decoded
+  const next = changedRosterTags(await storedRosterTags(tx, userId), change, new Set(groupOf.values()))
+  if (!next) throw new SenderError('That tag change would pass the tag limits, or merge a renamed tag into another unasked.')
+  return saveRosterTags(tx, userId, next, now)
 }
 
 /** A list taken out of its variant group keeps the group's tags, and so do the variants left behind when the base leaves. */
 export async function keepVariantsTagged(tx: Context, userId: string, group: string, rosterIds: readonly string[], now: bigint) {
   const tags = await storedRosterTags(tx, userId)
-  const tagIds = tags.tagged[group]
-  if (!tagIds) return
-  await saveRosterTags(tx, userId, { ...tags, tagged: { ...tags.tagged, ...Object.fromEntries(rosterIds.map((id) => [id, tagIds])) } }, now)
+  const names = tags.tagged[group]
+  if (!names) return
+  await saveRosterTags(tx, userId, { ...tags, tagged: { ...tags.tagged, ...Object.fromEntries(rosterIds.map((id) => [id, names])) } }, now)
 }
 
 export async function setPlayerDefaultsIn(tx: Context, args: unknown[]) {

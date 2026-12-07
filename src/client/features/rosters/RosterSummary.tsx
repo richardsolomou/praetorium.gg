@@ -227,7 +227,8 @@ function RosterUpdateChips({ updates }: { updates?: RosterUpdates }) {
 }
 
 /** A tag as its list shows it, in the library rows and the tag picker alike. */
-export const TAG_CHIP = `${OUTLINE_TAG} inline-flex items-center gap-1 border-runner-hi text-bone`
+// A long name wraps within its row rather than pushing past a phone's edge.
+export const TAG_CHIP = `${OUTLINE_TAG} inline-flex max-w-full items-center gap-1 border-runner-hi text-bone whitespace-normal [overflow-wrap:anywhere]`
 
 /** How many of a list's tags its row names before the rest wait behind a count. */
 const TAGS_SHOWN = 2
