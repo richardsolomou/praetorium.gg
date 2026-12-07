@@ -9,6 +9,7 @@ import { vsRosterData, type VsRosterData } from '../shared/vsDataLegality'
 import { bookOf } from './catalogue.fixtures'
 import type { RepositoryPort } from './productRepository'
 import { PraetoriumService } from './service'
+import { ROSTER_NOT_USABLE } from '../core/rosterUse'
 
 vi.mock('./app', () => ({ app: vi.fn() }))
 
@@ -66,8 +67,8 @@ it('leaves the referee’s notes off a list they field for a player, as a player
 const PRACTICE = 'practice'
 
 /**
- * A duel at `limit` points whose first seat started it, after `before`, with a book of one unit and three Detachments VS
- * Data prices at 1, 2 and 3 DP, which `vsRoster` checks if given. The service reads its seats and log; only the catalogue
+ * A duel at `limit` points whose first seat started it, after `before`, with a book of one unit and three Detachments
+ * `vsPoints` prices at 1, 2 and 3 DP, which `vsRoster` checks if given. The service reads its seats and log; only the catalogue
  * and the rules are stand-ins, and each answers only for its own battle and book.
  */
 function duel(
@@ -115,9 +116,9 @@ function duel(
             id: 'choices',
             name: 'Detachment',
             selectionEntries: [
-              { id: 'one', name: 'First', type: 'upgrade' },
-              { id: 'two', name: 'Third', type: 'upgrade' },
-              { id: 'three', name: 'Second', type: 'upgrade' },
+              { id: 'one', name: 'One', type: 'upgrade' },
+              { id: 'two', name: 'Two', type: 'upgrade' },
+              { id: 'three', name: 'Three', type: 'upgrade' },
             ],
           },
         ],
@@ -129,9 +130,9 @@ function duel(
     factions: {},
     units: {},
     detachments: {
-      one: { faction: 'host', name: 'First', dp: 1, enhancements: [] },
-      two: { faction: 'host', name: 'Third', dp: 2, enhancements: [] },
-      three: { faction: 'host', name: 'Second', dp: 3, enhancements: [] },
+      one: { faction: 'host', name: 'One', dp: 1, enhancements: [] },
+      two: { faction: 'host', name: 'Two', dp: 2, enhancements: [] },
+      three: { faction: 'host', name: 'Three', dp: 3, enhancements: [] },
     },
   }
   if (vsRoster) catalogue.vsRoster = vsRoster
@@ -173,13 +174,23 @@ it('keeps a faction-only army to the places the battle’s creator plays', async
   refusals.push(await practice(ALICE, ALICE).catch((error: Response) => error.status))
   const people = duel([{ id: ALICE }, { id: BOB }], 2000)
   refusals.push(await people(ALICE, BOB).catch((error: Response) => error.status))
-  // Only on the history its sender saw, and never over an army fielded meanwhile.
-  refusals.push(await practice(ALICE, PRACTICE, ['one'], 0).catch((error: Response) => error.status))
-  const fielded = duel([{ id: ALICE }, { id: PRACTICE, automated: true }], 2000, {
+  expect(refusals).toEqual([403, 403, 403])
+})
+
+/** A practice duel whose creator has since fielded a list for the practice place, at sequence 2. */
+const fieldedMeanwhile = () =>
+  duel([{ id: ALICE }, { id: PRACTICE, automated: true }], 2000, {
     before: [[ALICE, { kind: 'attach-roster', roster: { name: 'Orks', text: '10 Boyz' }, playerId: PRACTICE }]],
   })
-  refusals.push(await fielded(ALICE, PRACTICE).catch((error: Response) => error.status))
-  expect(refusals).toEqual([403, 403, 403, 409, 409])
+
+it('refuses a faction-only army for a place that has an army, as a roster the player can act on', async () => {
+  const refusal = await fieldedMeanwhile()(ALICE, PRACTICE).catch((error: Response) => error.text())
+  expect(refusal).toBe(`${ROSTER_NOT_USABLE}: that place already has an army; remove it first`)
+})
+
+it('checks a faction-only army against the history its sender saw, which the append then answers stale', async () => {
+  // At sequence 1 the place had no army, so the army is built for it there; the write never rebases past sequence 2.
+  expect(await fieldedMeanwhile()(ALICE, PRACTICE, ['one'], 1)).toMatchObject({ kind: 'attach-roster', playerId: PRACTICE })
 })
 
 it('refuses a faction-only army whose Detachments cost more than the battle size allows', async () => {
@@ -187,7 +198,7 @@ it('refuses a faction-only army whose Detachments cost more than the battle size
   await expect(field(ALICE, PRACTICE, ['one', 'three'])).rejects.toMatchObject({ status: 409 })
 })
 
-it('refuses a faction-only army two of whose Detachments VS Data keeps apart, though their points fit', async () => {
+it('refuses a faction-only army two of whose Detachments VS Data keeps apart, or one taken twice, though their points fit', async () => {
   const record = (name: string, data: Record<string, unknown>) => ({ name, data: { formatVersion: 2, ...data } })
   const vsRoster = vsRosterData(
     {
@@ -198,9 +209,9 @@ it('refuses a faction-only army two of whose Detachments VS Data keeps apart, th
       definitions: {
         faction: { host: record('Host', {}) },
         detachment: {
-          'host.one': record('First', { faction: 'host', group: 'SHIELD HOST' }),
-          'host.two': record('Third', { faction: 'host', group: 'SHIELD HOST' }),
-          'host.three': record('Second', { faction: 'host' }),
+          'host.one': record('One', { faction: 'host', group: 'SHIELD HOST' }),
+          'host.two': record('Two', { faction: 'host', group: 'SHIELD HOST' }),
+          'host.three': record('Three', { faction: 'host' }),
         },
         unit: { 'host.skitarii': record('Skitarii', { faction: 'host', keywords: ['INFANTRY'], sizes: [10] }) },
       },
@@ -216,5 +227,6 @@ it('refuses a faction-only army two of whose Detachments VS Data keeps apart, th
   )
   const field = duel([{ id: ALICE }, { id: PRACTICE, automated: true }], 2000, { vsRoster })
   const refusal = await field(ALICE, PRACTICE, ['one', 'two']).catch((error: Response) => error.text())
-  expect(refusal).toContain('Third cannot be taken with First, as both are SHIELD HOST')
+  expect(refusal).toContain('Two cannot be taken with One, as both are SHIELD HOST')
+  await expect(field(ALICE, PRACTICE, ['one', 'one'])).rejects.toMatchObject({ status: 409 })
 })
