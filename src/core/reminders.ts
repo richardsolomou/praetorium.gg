@@ -1,7 +1,9 @@
 import { groupBy } from './collections'
 import { capitalised, plainQuotes } from './text'
 import { z } from 'zod'
-import { type Phase, type Stratagem, type StratagemWindow, TURN_SCOPES, type TurnScope } from './battle'
+import type { Phase, Stratagem, StratagemWindow, TurnScope } from './battle'
+// From the phases module, not the fold's, so the fold can read `reminderDue` without a cycle at load.
+import { TURN_SCOPES } from './battlePhases'
 import { routeSlug } from './slug'
 
 const REMINDER_MOMENTS = ['phase-start', 'phase-end', 'turn-start', 'turn-end', 'round-start', 'round-end'] as const
@@ -87,7 +89,9 @@ type FixedEnhancement = { id: string }
 
 /**
  * The alerts a battle fields from a player's settings: one per unit holding each unit ability, one per army rule the
- * roster fields. `shown` lists, by unit key, the abilities each unit's datasheet shows.
+ * roster fields. `shown` lists, by unit key, the abilities each unit's datasheet shows. An army rule that gains CP only
+ * through the Warlord, by alert key in `warlordRules`, alerts as the Warlord's unit, by its key there, so it stops once
+ * the Warlord is destroyed.
  */
 export function fieldedReminders(
   settings: readonly AbilityReminder[],
@@ -96,6 +100,7 @@ export function fieldedReminders(
     units: readonly { key: number; name: string; choices: readonly ChosenOption[]; fixedEnhancements?: readonly FixedEnhancement[] }[]
   },
   shown: readonly (readonly [number, readonly string[]])[],
+  warlordRules: ReadonlyMap<string, number> = new Map(),
 ): RosterReminder[] {
   const sheets = new Map(shown)
   const units = roster.units.map((unit) => ({
@@ -107,6 +112,8 @@ export function fieldedReminders(
       // A unit holds the alert's ability where the alert is the one saved for an ability it shows (`savedAbilityReminder`).
       const holders = units.filter((unit) => unit.abilities.some((key) => savedAbilityReminder(settings, key)?.key === setting.key))
       const kind = reminderKind(setting.key)
+      const warlord = kind === 'faction' ? holders.find((unit) => unit.key === warlordRules.get(setting.key)) : undefined
+      if (warlord) return [{ ...setting, key: `${setting.key}:${warlord.key}`, unit: { index: warlord.key, name: warlord.name } }]
       if (kind === 'detachment' || (kind === 'faction' && holders.length)) return [{ ...setting, key: `${setting.key}:army` }]
       if (kind === 'faction') return []
       return holders.map((unit) => ({ ...setting, key: `${setting.key}:${unit.key}`, unit: { index: unit.key, name: unit.name } }))

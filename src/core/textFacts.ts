@@ -3,6 +3,7 @@ import type { StatedAllowance } from './battleChoices'
 import type { CombatFacts } from './combatReading'
 import type { RecoveryReading } from './combatRecovery'
 import type { ReminderSuggestion } from './reminders'
+import type { FrozenCpGain } from './abilityCp'
 import type { UnitGeneration } from './rosterGrades'
 import type { FixedAdvance } from './unitReach'
 import { hasTextTokens, textKey, textTokensIn, withoutText } from './sourceText'
@@ -136,6 +137,8 @@ export type TextFacts = {
   /** An enhancement that upgrades a weapon it names after "following weapon:". */
   linkedWeapon?: true
   reminder?: ReminderSuggestion
+  /** The 1 CP the rule gains at a fixed moment of the battle, by VS Data's `cpGain`, which a fielded unit holding it freezes. */
+  cpGain?: Omit<FrozenCpGain, 'ability'>
   /** The units the text adds to its army, and the movement it allows, as the roster grades read them. */
   unitGeneration?: UnitGeneration[]
   movementTools?: string[]
