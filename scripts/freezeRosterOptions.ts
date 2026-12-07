@@ -7,7 +7,7 @@ import { evaluate, type Selection } from '../src/core/evaluate'
 import { buildUnit, type CatalogueUnit } from '../src/core/roster'
 import { isUnitCompositionChoice, type UnitChoice } from '../src/core/unitChoices'
 import { wargearOf } from '../src/core/wargear'
-import { legacyModelsSchema, legacyOptionsSchema } from '../src/core/legacyIds'
+import { type LegacySlot, legacyModelsSchema, legacyOptionsSchema, legacySlotSelections, slottedOptions } from '../src/core/legacyIds'
 import { datasheetOf } from '../src/shared/vsDataPoints'
 import { vsDataDefinitions } from '../src/core/vsDataConstruction'
 import { checkVsUnit } from '../src/core/vsDataRoster'
@@ -54,8 +54,8 @@ type VsUnit = {
   /** Each allegiance the unit may take, by its name as `same` reads it. */
   allegiances: Map<string, string>
 }
-/** `most` is the most selections the option takes in the unit at its largest. */
-type VsOption = { id: string; carrier: string | undefined; choices: string[]; replaces: Counts; most: number }
+/** `most` is the most selections the option takes in the unit at its largest, `max` the most on one carrier. */
+type VsOption = { id: string; carrier: string | undefined; choices: string[]; replaces: Counts; most: number; max: number }
 
 function readRelease(directory: string) {
   const read = (file: string): unknown => JSON.parse(fs.readFileSync(path.join(directory, file), 'utf8'))
@@ -128,6 +128,7 @@ function readRelease(directory: string) {
       choices: data.choices as string[],
       replaces: (data.replaces ?? {}) as Counts,
       most: Math.max(choose.max * blocks, ...bySize.map(({ max }) => max)),
+      max: choose.max,
     })
   }
   /** A wargear ID as the named items it holds, keyed as `wargearKey` reads a name. */
@@ -350,6 +351,7 @@ type UnitOptions = {
   floor?: Record<string, string | Counts>
   choices: Record<string, Translation>
   unmatched: string[]
+  slots?: Record<string, LegacySlot[]>
 }
 /** The choices and spreads a unit is built with. */
 type State = { choices: Readonly<Record<string, string>>; spreads: Readonly<Record<string, Readonly<Counts>>> }
@@ -357,7 +359,18 @@ type Option = Pick<UnitChoice['options'][number], 'id' | 'name' | 'count' | 'min
 const out: Record<string, UnitOptions> = {}
 const uncovered: string[] = []
 const debug: string[] = []
-const tally = { datasheets: 0, mapped: 0, noChange: 0, allegiances: 0, unmatched: 0, unreached: 0, base: 0, baseUnmatched: 0, floors: 0 }
+const tally = {
+  datasheets: 0,
+  mapped: 0,
+  noChange: 0,
+  allegiances: 0,
+  unmatched: 0,
+  unreached: 0,
+  base: 0,
+  baseUnmatched: 0,
+  floors: 0,
+  slotted: 0,
+}
 /** How many choices a choice can be read beneath: a squad's loadout, then the weapons it opens. */
 const DEPTH = 2
 /** Every size BSData fields a unit at. */
@@ -431,6 +444,8 @@ for (const entry of composition.editions.filter((candidate) => candidate.base)) 
     }
     const made0 = joined(unit.defaults, typeof result.base === 'object' ? result.base.options : {})
     const unmatched = new Set<string>()
+    /** Keys a slotted group reads (`result.slots`), so in neither `choices` nor `unmatched`. */
+    const slotted = new Set<string>()
     const seen = new Set<string>()
     /** Whether a group the squad divides holds all it can on `from`, so taking one more gives one up. */
     const full = (from: CatalogueUnit, choice: UnitChoice) =>
@@ -549,6 +564,87 @@ for (const entry of composition.editions.filter((candidate) => candidate.base)) 
       shape(0, choice.room, [])
       return bad
     }
+    const bagKey = (bag: ReadonlyMap<string, number>) => JSON.stringify([...bag].toSorted(([a], [b]) => byId(a, b)))
+    const leavesOf = (counts: Readonly<Counts>) => {
+      const bag: Bag = new Map()
+      for (const [id, n] of Object.entries(counts)) release.leaves(id, n, bag)
+      return bag
+    }
+    /**
+     * A divided group read slot by slot (`legacySlotSelections`), where each of its places is a VS Data option replacing
+     * one item and taking one choice at most in the whole unit (the shell spreads one choice a slot), as a Warhound
+     * Titan's arms are: one slot an option, each slot's own the group's option holding the item it replaces, and the
+     * group's others it takes by the choice holding the same items.
+     * Only on the first fielding at the unit's first size, which the reader counts from, and only where as many slots as
+     * the group has room read every pick BSData accepts that they can read into one VS Data's checker accepts too, the
+     * first fielding as `base` reads it. Undefined, with why, otherwise.
+     */
+    const slotsOf = (
+      choice: UnitChoice,
+      readings: readonly { key: string; option: Option; delta: ReadonlyMap<string, number> }[],
+      owner: readonly string[] | undefined,
+      made: Readonly<Record<string, Counts>>,
+      state: State,
+      from: CatalogueUnit,
+    ): LegacySlot[] | string => {
+      // What each option holds: the items one more of it gains, or for the one the group gives up, the items each loses.
+      const changed = readings.filter(({ delta }) => delta.size)
+      const lost = changed.map(({ delta }) => new Map([...delta].flatMap(([key, n]) => (n < 0 ? [[key, -n] as const] : []))))
+      if (!lost.length || lost.some((bag) => bagKey(bag) !== bagKey(lost[0]!))) return 'its options give up different items'
+      const items = new Map<string, string>()
+      for (const { option, delta } of readings)
+        if (!delta.size) {
+          if (option.id === choice.chosen) items.set(option.id, bagKey(lost[0]!))
+        } else items.set(option.id, bagKey(new Map([...delta].filter(([, n]) => n > 0))))
+      const slots = unit.options
+        .filter(
+          (option) =>
+            option.max === 1 &&
+            option.most === 1 &&
+            Object.values(option.replaces).reduce((sum, n) => sum + n, 0) === 1 &&
+            (!owner || !option.carrier || owner.includes(option.carrier)) &&
+            !unit.defaults[option.id],
+        )
+        .toSorted((a, b) => byId(a.id, b.id))
+        .flatMap((option): LegacySlot[] => {
+          const replaced = bagKey(leavesOf(option.replaces))
+          const own = [...items].find(([, held]) => held === replaced)?.[0]
+          if (!own) return []
+          const takes: Record<string, string> = {}
+          for (const [optionId, held] of items) {
+            if (optionId === own) continue
+            const taken = option.choices.find((wargear) => bagKey(leavesOf({ [wargear]: 1 })) === held)
+            if (taken) takes[optionId] = taken
+          }
+          return [{ option: option.id, own, takes }]
+        })
+      if (slots.length !== choice.room) return `${slots.length} VS Data options replace one of its items, for room ${choice.room}`
+      if (!slots.some(({ takes }) => Object.keys(takes).length)) return 'no slot takes another option'
+      const off = Object.fromEntries(Object.entries(made).filter(([option]) => !slots.some((slot) => slot.option === option)))
+      const first = Object.fromEntries(choice.options.filter(({ count }) => count > 0).map(({ id, count }) => [id, count]))
+      const firstRead = legacySlotSelections(slots, first)
+      const based = Object.fromEntries(Object.entries(made).filter(([option]) => slots.some((slot) => slot.option === option)))
+      if (JSON.stringify(sorted(firstRead)) !== JSON.stringify(sorted(based))) return 'its first fielding reads otherwise than base'
+      const errorsOf = (built: CatalogueUnit) =>
+        new Set(evaluate([built.selection], index).errors.map((error) => `${error.entryId}|${error.message}`))
+      const before = errorsOf(from)
+      const options = choice.options.filter((option) => !enhancementIds.has(option.id))
+      const failing: string[] = []
+      const shape = (at: number, left: number, held: Counts) => {
+        if (at === options.length) {
+          if (left) return
+          const read = legacySlotSelections(slots, held)
+          if (!read || validOn(off, read)) return
+          const built = build({ ...state, spreads: { ...state.spreads, [choice.key]: held } })
+          if (built && [...errorsOf(built)].every((error) => before.has(error))) failing.push(JSON.stringify(held))
+          return
+        }
+        const option = options[at]!
+        for (let n = option.min; n <= Math.min(option.max, left); n++) shape(at + 1, left - n, { ...held, [option.id]: n })
+      }
+      shape(0, choice.room, {})
+      return failing.length ? `VS Data refuses ${failing.length} picks it reads, as ${failing[0]}` : slots
+    }
     // The option a floor pick's unmade choice takes, where it is not the first fielding's.
     const floorBuilt = buildUnit(entryId, index, undefined, {}, { floor: true })
     const floor: Record<string, string | Counts> = {}
@@ -596,7 +692,7 @@ for (const entry of composition.editions.filter((candidate) => candidate.base)) 
           continue
         const readings = options.flatMap((option) => {
           const key = `${choice.key}|${option.id}`
-          if (key in result.choices || unmatched.has(key)) return []
+          if (key in result.choices || unmatched.has(key) || slotted.has(key)) return []
           if (ordinary(from, choice, option)) return [{ key, option, state, built: from, delta: new Map<string, number>() }]
           // The reader counts a divided group from its first fielding at the unit's first size, so one only other sizes
           // field must start empty.
@@ -648,11 +744,26 @@ for (const entry of composition.editions.filter((candidate) => candidate.base)) 
               debug.push(`${unitId}\t${choice.name}: ${option.name}\t${JSON.stringify(Object.fromEntries(delta))}`)
           }
         }
-        if (choice.room > 1)
-          for (const key of refused(choice, found, made, state, from)) {
+        const bad = choice.room > 1 ? refused(choice, found, made, state, from) : new Set<string>()
+        // A group refused key by key is read slot by slot where it can be, every key of it then read by its slots alone.
+        const slots = bad.size && atFirstSize && !composing ? slotsOf(choice, readings, owner, made, state, from) : undefined
+        if (Array.isArray(slots)) {
+          ;(result.slots ??= {})[choice.key] = slots
+          tally.slotted++
+          const read = new Set(slottedOptions(slots).map((optionId) => `${choice.key}|${optionId}`))
+          for (const { key } of readings) {
+            found.delete(key)
+            if (read.has(key)) {
+              slotted.add(key)
+              unmatched.delete(key)
+            } else unmatched.add(key)
+          }
+          if (process.env.OPTIONS_DEBUG) debug.push(`${unitId}\t${choice.name}: slotted\t${JSON.stringify(slots)}`)
+        } else
+          for (const key of bad) {
             found.delete(key)
             unmatched.add(key)
-            if (process.env.OPTIONS_DEBUG) debug.push(`${unitId}\t${choice.name}: refused\t${key}`)
+            if (process.env.OPTIONS_DEBUG) debug.push(`${unitId}\t${choice.name}: refused\t${key}${slots ? `\tnot slotted: ${slots}` : ''}`)
           }
         for (const [key, translation] of found) {
           result.choices[key] = translation
@@ -725,7 +836,7 @@ for (const entry of composition.editions.filter((candidate) => candidate.base)) 
         }
     }
     for (const key of seen)
-      if (!(key in result.choices) && !unmatched.has(key)) {
+      if (!(key in result.choices) && !unmatched.has(key) && !slotted.has(key)) {
         unmatched.add(key)
         tally.unreached++
       }
