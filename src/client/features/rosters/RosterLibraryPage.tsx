@@ -771,9 +771,11 @@ export function RosterLibraryPage({
         // The address is read as the save lands, so filters the player changed meanwhile stay as they left them, and a
         // player who has moved on from the library is left where they are.
         onRetagged={(from, to) => {
-          const { pathname, search: current } = router.state.location
-          const facet = parseFacet((current as RosterLibrarySearch).tag)
-          if (pathname !== '/rosters' || !facet || ![...facet.in, ...facet.out].includes(tagKey(from))) return
+          const { matches, location } = router.state
+          const current = location.search as RosterLibrarySearch
+          const facet = parseFacet(current.tag)
+          const inLibrary = matches.some((match) => match.routeId === '/rosters/')
+          if (!inLibrary || !facet || ![...facet.in, ...facet.out].includes(tagKey(from))) return
           const swap = (values: string[]) =>
             uniqueBy(
               values.flatMap((value) => (value !== tagKey(from) ? [value] : to ? [tagKey(to)] : [])),
@@ -784,7 +786,7 @@ export function RosterLibraryPage({
           const included = swap(facet.in).filter((value) => !out.includes(value))
           void navigate({
             to: '/rosters',
-            search: { ...(current as RosterLibrarySearch), tag: facetText({ ...facet, in: included, out }) },
+            search: { ...current, tag: facetText({ ...facet, in: included, out }) },
             replace: true,
             resetScroll: false,
           })

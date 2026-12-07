@@ -75,6 +75,12 @@ it('puts a folder’s own tag back on a list an older app files straight into it
   expect(apply(withoutEvents, { kind: 'file', rosterIds: ['necrons'], folderId: 'events' })?.tagged.necrons).toEqual(['Events'])
 })
 
+it('puts a new folder’s tag on a list an older app files into it, though another folder had that name', () => {
+  const withoutEvents = apply(readRosterTags(savedFolders), { kind: 'remove', rosterIds: ['necrons'], names: ['Events'] })!
+  const added = apply(withoutEvents, { kind: 'add', id: 'new-events', name: 'Events', parentId: null, rosterIds: ['necrons'] })
+  expect(added?.tagged.necrons).toEqual(['Events'])
+})
+
 it('leaves off a parent’s tag the player took off when an older app renames a folder inside it', () => {
   const withoutEvents = apply(readRosterTags(savedFolders), { kind: 'delete', name: 'Events' })!
   expect(apply(withoutEvents, { kind: 'rename', id: 'rtt', name: 'Round 1' })?.tagged.necrons).toEqual(['GT', 'Round 1'])
