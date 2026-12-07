@@ -771,10 +771,13 @@ export function RosterLibraryPage({
         // The address is read as the save lands, so filters the player changed meanwhile stay as they left them, and a
         // player who has moved on from the library is left where they are.
         onRetagged={(from, to) => {
-          const { matches, location } = router.state
+          const { matches, location, status } = router.state
           const current = location.search as RosterLibrarySearch
           const facet = parseFacet(current.tag)
-          const inLibrary = matches.some((match) => match.routeId === '/rosters/')
+          const samePath = (left: string, right: string) => left.replace(/\/$/, '').toLowerCase() === right.replace(/\/$/, '').toLowerCase()
+          // Mid-navigation the old matches still name the library while the address already leads elsewhere.
+          const inLibrary =
+            status === 'idle' && matches.some((match) => match.routeId === '/rosters/' && samePath(match.pathname, location.pathname))
           if (!inLibrary || !facet || ![...facet.in, ...facet.out].includes(tagKey(from))) return
           const swap = (values: string[]) =>
             uniqueBy(
