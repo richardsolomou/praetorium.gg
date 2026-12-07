@@ -8,6 +8,10 @@ import { pickerUnitsFor } from '../src/shared/pickerUnits'
 import { calculateRosterPrice } from '../src/shared/pricing'
 import type { LoadedRules } from '../src/shared/rules'
 import { vsFirstPickOf } from '../src/shared/vsDataPicks'
+import { rosterCombatants } from '../src/shared/rosterCombatants'
+import type { RosterPick } from '../src/core/roster'
+import type { Datasheet } from '../src/contracts/catalogue'
+import type { CombatCarrier } from '../src/core/combatLoadout'
 import { sharedSnapshot } from './lib/catalogueSnapshotLoad'
 
 const directory = process.env.CATALOGUE_DIR ?? 'catalogue-data'
@@ -79,6 +83,43 @@ describe.skipIf(!fs.existsSync(path.join(directory, 'definitions')))('a unit onl
       } as Parameters<typeof rosterFromRow>[0])
       const price = calculateRosterPrice({ ...roster, units: roster.picks }, loaded, rules)
       expect([roster.picks[0]!.entryId, price?.units[0]?.points, price?.errors]).toEqual([legendsCaptain.entryId, 95, []])
+    })
+  })
+
+  // A Custodian Guard Sodality has no catalogue datasheet, so the simulator fields it from VS Data's records alone.
+  describe('in the simulator', () => {
+    const sodality = 'vs:adeptus-custodes.custodian-guard-sodality-with-adrasite-spears'
+    const sodalityName = 'Custodian Guard Sodality with Adrasite Spears [Legends]'
+    const custodes = () => loaded.factions.find((faction) => faction.name === 'Imperium - Adeptus Custodes')!.id
+    const list = () => ({ catalogueId: custodes(), detachmentIds: [loaded.detachments.get(custodes())!.options[0]!.id] })
+    const pick = (entryId: string) => ({ entryId, vs: vsFirstPickOf(loaded, list(), entryId) })
+    const fight = (picks: RosterPick[]) =>
+      rosterCombatants(loaded, rules, { ...list(), picks, pickIndices: picks.map((_, index) => index), inactivePicks: [] })
+    /** The weapon profiles a fielded unit's models fire, by name. */
+    const fired = (fielded: { selected: Datasheet; carriers: CombatCarrier[] } | null | undefined) => {
+      const names = new Map(fielded?.selected.profiles.map((profile) => [profile.id, profile.name]))
+      return [...new Set(fielded?.carriers.flatMap((carrier) => carrier.weapons.flatMap((weapon) => weapon.profileIds ?? [])))].map((id) =>
+        names.get(id),
+      )
+    }
+
+    it('fields a unit only VS Data defines with the weapons and stat lines VS Data gives it', { timeout: 60_000 }, () => {
+      const [fielded] = fight([pick(sodality)])
+      expect([fielded?.selected.name, fired(fielded), Boolean(fielded?.selected.defence?.length)]).toEqual([
+        sodalityName,
+        ['Adrasite Spear'],
+        true,
+      ])
+    })
+
+    it('fights as one unit with a Leader joined to it', { timeout: 60_000 }, () => {
+      const captain = pickerUnitsFor(loaded, rules, custodes(), '').find((unit) => unit.name === 'Shield-Captain')!.id
+      const [guard, leader] = fight([pick(sodality), { ...pick(captain), attachedTo: 0 }])
+      expect([
+        guard?.companions.map((member) => [member.selected.name, fired(member)]),
+        leader?.companions.map((member) => [member.selected.name, fired(member)]),
+        guard?.attachmentErrors,
+      ]).toEqual([[['Shield-Captain', ['Pyrithite Spear']]], [[sodalityName, ['Adrasite Spear']]], []])
     })
   })
 })
