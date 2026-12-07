@@ -99,7 +99,7 @@ export function DeployUnits({ sides, storageKey }: { sides: Side[]; storageKey: 
                 <ArmyUnits
                   key={army.playerId}
                   army={army}
-                  chip={`${down.length} of ${standing.length} placed`}
+                  chip={army.units.length ? `${down.length} of ${standing.length} placed` : ''}
                   multiple={side.armies.length > 1}
                 >
                   {listed.length ? (

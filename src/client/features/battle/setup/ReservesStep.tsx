@@ -103,7 +103,7 @@ function ArmySetup({ army, multiple, moves }: { army: Army; multiple: boolean; m
         </span>
         <span className="flex max-w-full shrink-0 flex-wrap justify-end gap-x-3 text-xs text-dim">
           {army.units.length ? <span>{countLabel(units.length, 'unit')}</span> : null}
-          {multiple || reserveLimit === undefined ? null : (
+          {multiple || reserveLimit === undefined || !army.units.length ? null : (
             <span className="readout">
               {reservePoints}/{reserveLimit} reserve points
             </span>
