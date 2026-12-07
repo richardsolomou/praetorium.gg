@@ -1,5 +1,12 @@
 # praetorium
 
+## 0.302.0 (2026-12-07)
+
+### Minor Changes
+
+- 6e7a94c: [battles] When you play both sides, field your opponent's army from just its faction and detachment, without building them a list.
+- 4273a98: [rosters] Tag your lists, several each, and filter the library by tag; your folders become tags.
+
 ## 0.301.9 (2026-12-07)
 
 ### Patch Changes
