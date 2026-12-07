@@ -62,7 +62,7 @@ import { formatList } from '../../../text'
 import { MissionAnswer, PrebattleAnswer, ReservesAnswer, SecondariesAnswer } from './answers'
 import { FormatStep } from './FormatStep'
 import { MissionStep } from './MissionStep'
-import { SECTION_IDS, type Configure, type SectionId } from './sections'
+import { SECTION_IDS, STEP_ORDER, type Configure, type SectionId } from './sections'
 import { SetupBar } from './SetupBar'
 import { SetupHeader } from './SetupHeader'
 import { SpineStep } from './SpineStep'
@@ -323,8 +323,8 @@ export function Setup({ view, mission, missions, send: sendCommand, attachRoster
     'first-turn': Boolean(view.firstPlayerId),
     'pre-battle': Boolean(firstSide),
   }
-  /** Steps are reached in order: nothing after Opponent until someone is on their way. */
-  const reached = (id: SectionId) => id === 'format' || id === 'opponent' || complete.opponent || Boolean(draft?.invite)
+  /** Steps are reached in order: nothing after Opponent and Tracking until someone is on their way. */
+  const reached = (id: SectionId) => id === 'opponent' || id === 'format' || complete.opponent || Boolean(draft?.invite)
   const locked: Record<SectionId, boolean> = {
     format: false,
     opponent: !reached('opponent'),
@@ -361,11 +361,11 @@ export function Setup({ view, mission, missions, send: sendCommand, attachRoster
       const ticking = !settled[id]
       send({ kind: 'set-setup-checked', step: SECTION_IDS.indexOf(id), checked: ticking })
       collapse(id, ticking)
-      if (ticking) land(SECTION_IDS.slice(SECTION_IDS.indexOf(id) + 1).find((later) => !skipped(later) && !settled[later]))
+      if (ticking) land(STEP_ORDER.slice(STEP_ORDER.indexOf(id) + 1).find((later) => !skipped(later) && !settled[later]))
     },
   })
   /** The first step the table still owes an answer to, which the bar takes the reader to. */
-  const next = SECTION_IDS.find((id) => !locked[id] && !complete[id] && !NOTHING_OWED.has(id) && !skipped(id))
+  const next = STEP_ORDER.find((id) => !locked[id] && !complete[id] && !NOTHING_OWED.has(id) && !skipped(id))
   const step = (id: SectionId) => ({
     id,
     complete: complete[id],
@@ -505,35 +505,9 @@ export function Setup({ view, mission, missions, send: sendCommand, attachRoster
 
           <ol className="mt-10">
             <SpineStep
-              {...step('format')}
-              number={1}
-              name="Tracking"
-              onboarding="battle-setup-size"
-              needed={!complete.format}
-              hint={
-                !sizeFixed && view.settings.limit === null
-                  ? 'Choose the battle size.'
-                  : !manual && !chosenPack
-                    ? 'Choose a mission pack.'
-                    : undefined
-              }
-              summary={
-                <>
-                  <span className="font-semibold">{manual ? 'Manual' : 'Guided'}</span>
-                  <span className="text-dim">
-                    {' '}
-                    · {sizeName}
-                    {group ? ` · ${group}` : ''}
-                  </span>
-                </>
-              }
-            >
-              <FormatStep view={view} send={send} configure={configure} busy={busy} sizeFixed={sizeFixed} />
-            </SpineStep>
-
-            <SpineStep
               {...step('opponent')}
-              number={2}
+              number={1}
+              onboarding="battle-setup-size"
               name={watching || view.refereeing || view.players.length + openCount > 2 ? 'Players' : 'Opponent'}
               needed={openCount > 0 && !draft?.invite && !playingAll}
               hint={
@@ -564,6 +538,32 @@ export function Setup({ view, mission, missions, send: sendCommand, attachRoster
               }
             >
               {places ? <OpponentStep view={view} open={openCount} draft={draft} both={fill} /> : null}
+            </SpineStep>
+
+            <SpineStep
+              {...step('format')}
+              number={2}
+              name="Tracking"
+              needed={!complete.format}
+              hint={
+                !sizeFixed && view.settings.limit === null
+                  ? 'Choose the battle size.'
+                  : !manual && !chosenPack
+                    ? 'Choose a mission pack.'
+                    : undefined
+              }
+              summary={
+                <>
+                  <span className="font-semibold">{manual ? 'Manual' : 'Guided'}</span>
+                  <span className="text-dim">
+                    {' '}
+                    · {sizeName}
+                    {group ? ` · ${group}` : ''}
+                  </span>
+                </>
+              }
+            >
+              <FormatStep view={view} send={send} configure={configure} busy={busy} sizeFixed={sizeFixed} />
             </SpineStep>
 
             <SpineStep

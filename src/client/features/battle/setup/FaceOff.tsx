@@ -1,5 +1,5 @@
 import { Link } from '@tanstack/react-router'
-import { Check, QrCode, Trash2, UserRound, UserRoundPlus, X } from 'lucide-react'
+import { Check, Link2, QrCode, Trash2, UserRound, UserRoundPlus, X } from 'lucide-react'
 import { Fragment, type ReactNode } from 'react'
 import { cn } from '@/lib/utils'
 import { Button } from '@/components/ui/button'
@@ -166,7 +166,32 @@ export function FaceOff({
                             No army yet
                           </span>
                           {controls && canChooseFor(view, army) ? (
-                            <>
+                            army.automated && factionOnly ? (
+                              <>
+                                {/* The two ways to field this army sit side by side, wrapping on a narrow screen. */}
+                                <div className="mt-1 flex flex-wrap gap-2">
+                                  <Button
+                                    variant="outline"
+                                    className="h-auto min-h-11 flex-1 py-2 text-center whitespace-normal"
+                                    aria-label={armies.length > 1 ? `Choose army for ${army.playerName}` : undefined}
+                                    onClick={() => controls.onChoose(army)}
+                                  >
+                                    Choose army
+                                  </Button>
+                                  <Button
+                                    variant="outline"
+                                    className="h-auto min-h-11 flex-1 py-2 text-center whitespace-normal"
+                                    disabled={!factionOnly.ready}
+                                    onClick={() => factionOnly.open(army)}
+                                  >
+                                    Faction and detachment only
+                                  </Button>
+                                </div>
+                                {factionOnly.ready ? null : (
+                                  <span className="text-xs text-dim">Choose your army first: it sets the battle size.</span>
+                                )}
+                              </>
+                            ) : (
                               <Button
                                 variant="outline"
                                 className="mt-1 h-11 self-stretch"
@@ -175,33 +200,12 @@ export function FaceOff({
                               >
                                 Choose army
                               </Button>
-                              {army.automated && factionOnly ? (
-                                <>
-                                  <Button
-                                    variant="ghost"
-                                    className="h-10 self-stretch text-dim"
-                                    disabled={!factionOnly.ready}
-                                    onClick={() => factionOnly.open(army)}
-                                  >
-                                    Faction and detachment only
-                                  </Button>
-                                  {factionOnly.ready ? null : (
-                                    <span className="text-xs text-dim">Choose your army first: it sets the battle size.</span>
-                                  )}
-                                </>
-                              ) : null}
-                            </>
+                            )
                           ) : null}
                         </>
                       )}
                       {removePlayer ? (
-                        <Button
-                          variant="ghost"
-                          size="sm"
-                          className="-ml-2 self-start text-dim"
-                          disabled={controls?.busy}
-                          onClick={removePlayer}
-                        >
+                        <Button variant="outline" size="sm" className="self-start" disabled={controls?.busy} onClick={removePlayer}>
                           Remove {army.playerName}
                         </Button>
                       ) : null}
@@ -247,27 +251,20 @@ export function FaceOff({
                 </span>
               ) : null}
               {problem ? <p className="text-xs text-discarded">{problem}</p> : null}
-              {inviteInstead ? (
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  className="-ml-2 self-start text-dim"
-                  disabled={controls?.busy}
-                  onClick={inviteInstead.run}
-                >
-                  {inviteInstead.label}
-                </Button>
-              ) : null}
-              {addAlly ? (
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  className="mt-auto -ml-2 self-start text-dim hover:text-bone"
-                  disabled={controls?.busy}
-                  onClick={addAlly}
-                >
-                  <UserRoundPlus /> Add ally
-                </Button>
+              {/* What the side's places can still change, in one bar at the foot of the side. */}
+              {addAlly || inviteInstead ? (
+                <div className="mt-auto flex flex-wrap items-center gap-2 border-t border-edge/60 pt-2.5">
+                  {addAlly ? (
+                    <Button variant="outline" size="sm" disabled={controls?.busy} onClick={addAlly}>
+                      <UserRoundPlus /> Add ally
+                    </Button>
+                  ) : null}
+                  {inviteInstead ? (
+                    <Button variant="outline" size="sm" disabled={controls?.busy} onClick={inviteInstead.run}>
+                      <Link2 /> {inviteInstead.label}
+                    </Button>
+                  ) : null}
+                </div>
               ) : null}
             </fieldset>
           </Fragment>

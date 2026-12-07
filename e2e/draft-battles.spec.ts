@@ -26,6 +26,10 @@ test('a draft battle fills through its link and leaves the drafts once every arm
   const path = new URL(url).pathname
   const draft = host.getByRole('heading', { name: /^Set up the battle/ }).getByText('Draft', { exact: true })
   await expect(draft).toBeVisible()
+  // Opponent is the first step and Tracking the second, though the log keeps Tracking's index first.
+  const steps = host.locator('main ol > li > section[id^="setup-"]')
+  await expect(steps.nth(0)).toHaveAttribute('id', 'setup-opponent')
+  await expect(steps.nth(1)).toHaveAttribute('id', 'setup-format')
   // Guided is chosen from the start, so the Opponent step is open without answering Tracking.
   await expandStep(host, 'format')
   await expect(
