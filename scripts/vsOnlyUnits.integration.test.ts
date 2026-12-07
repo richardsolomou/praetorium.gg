@@ -99,7 +99,7 @@ describe.skipIf(!fs.existsSync(path.join(directory, 'definitions')))('a unit onl
     const fired = (fielded: { selected: Datasheet; carriers: CombatCarrier[] } | null | undefined) => {
       const profiles = new Map(fielded?.selected.profiles.map((profile) => [profile.id, `${profile.name} (${profile.type})`]))
       const ids = fielded?.carriers.flatMap((carrier) => carrier.weapons.flatMap((weapon) => weapon.profileIds ?? []))
-      return [...new Set(ids?.map((id) => profiles.get(id)))].toSorted()
+      return [...new Set(ids?.map((id) => profiles.get(id) ?? id))].toSorted((left, right) => left.localeCompare(right))
     }
 
     it('fields a unit only VS Data defines with the weapons and stat lines VS Data gives it', { timeout: 60_000 }, () => {
