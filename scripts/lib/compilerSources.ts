@@ -41,6 +41,7 @@ const materializeFiles = [
   'src/server/vsDataRelease.ts',
   'src/shared/frozenNames.ts',
   'src/shared/vsData.ts',
+  'src/shared/vsDataEffects.ts',
 ]
 
 /** Identifies the catalogue configuration a compiler materializes with, and the code that materializes it. */
