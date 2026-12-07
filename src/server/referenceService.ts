@@ -1,6 +1,7 @@
 import type { CanonicalDatasheet, CanonicalDetachment, UnitSummary } from '../contracts/catalogue'
 import { datasheetWithSummaries, detachmentWithSummaries, missionCardWithSummaries, withSummary } from './referenceSummaries'
 import type { ReferenceDocument } from '../contracts/reference'
+import type { TerrainLayout } from '../contracts/terrain'
 import type { DatasheetRelationship } from '../core/datasheet'
 import { publishedFacts } from '../core/sourceText'
 import { byId, countBy, remember } from '../core/collections'
@@ -319,12 +320,26 @@ export function referenceRecord(
   } else if (id.startsWith('mission:') && references) {
     const [, packId, missionId] = id.split(':')
     const mission = references.packs.find((candidate) => candidate.id === packId)?.missions.find((candidate) => candidate.id === missionId)
-    data = mission ? { ...missionWithSummaries(finder, mission), setups: missionSetups(corpus, rules, mission.matchups) } : null
+    if (!mission) return null
+    const setups = missionSetups(corpus, rules, mission.matchups)
+    return {
+      document: {
+        ...document,
+        ...objectiveProvenance(
+          corpus,
+          document,
+          setups.flatMap((setup) => setup.terrain),
+        ),
+      },
+      data: { ...missionWithSummaries(finder, mission), setups },
+    }
   } else if (id.startsWith('disposition:') && references) {
     const disposition = references.dispositions.find((candidate) => candidate.id === id.slice('disposition:'.length))
     data = disposition ? dispositionRecord(corpus, references, disposition, factions) : null
   } else if (id.startsWith('deployment:') && rules) {
-    data = rules.deployments.find((candidate) => candidate.id === id.slice('deployment:'.length))
+    const deployment = rules.deployments.find((candidate) => candidate.id === id.slice('deployment:'.length))
+    const objectiveSets = deployment ? deploymentObjectiveSets(rules.terrainLayouts, deployment.id) : []
+    data = deployment && (objectiveSets.length ? { ...deployment, objectiveSets } : deployment)
   } else if (id.startsWith('terrain:') && rules) {
     data = rules.terrainLayouts.find((candidate) => candidate.id === id.slice('terrain:'.length))
   }
@@ -359,20 +374,31 @@ function missionSetups(corpus: ReferenceCorpus, rules: LoadedRules | null, match
   )
 }
 
+function deploymentObjectiveSets(layouts: readonly TerrainLayout[], deploymentId: string) {
+  return layouts.flatMap(({ id, matchupId, variant, deploymentId: deployment, objectives, objectiveSource }) =>
+    deployment === deploymentId && objectives !== undefined
+      ? [{ terrainId: id, terrainReferenceId: `terrain:${id}`, matchupId, variant, objectives, objectiveSource }]
+      : [],
+  )
+}
+
 /** The terrain layouts two force dispositions play on, and the deployments those layouts use. */
-function matchupSetup(corpus: ReferenceCorpus, rules: LoadedRules, you: string, opponent: string) {
+function matchupSetup(corpus: ReferenceCorpus, rules: LoadedRules, you: string, opponent: string, includeObjectives?: boolean) {
   const deployments = byId(rules.deployments)
   const matchupIds = terrainMatchupIds([you, opponent])
-  const terrain = rules.terrainLayouts
-    .filter((layout) => matchupIds.includes(layout.matchupId))
-    .map((layout) => ({
-      id: layout.id,
-      name: layout.name,
-      variant: layout.variant,
-      deploymentId: layout.deploymentId,
-      referenceId: `terrain:${layout.id}`,
-      url: corpus.byId.get(`terrain:${layout.id}`)?.url ?? null,
-    }))
+  const layouts = rules.terrainLayouts.filter((layout) => matchupIds.includes(layout.matchupId))
+  const terrain = layouts.map((layout) => ({
+    id: layout.id,
+    name: layout.name,
+    variant: layout.variant,
+    deploymentId: layout.deploymentId,
+    referenceId: `terrain:${layout.id}`,
+    url: corpus.byId.get(`terrain:${layout.id}`)?.url ?? null,
+    // Standalone mission records omit the option and keep the layout's existing representation.
+    ...(includeObjectives === false
+      ? {}
+      : { objectives: includeObjectives ? (layout.objectives ?? null) : layout.objectives, objectiveSource: layout.objectiveSource }),
+  }))
   const deploymentIds = new Set(terrain.flatMap((layout) => (layout.deploymentId ? [layout.deploymentId] : [])))
   return {
     terrain,
@@ -382,6 +408,19 @@ function matchupSetup(corpus: ReferenceCorpus, rules: LoadedRules, you: string, 
       referenceId: `deployment:${deploymentId}`,
       url: corpus.byId.get(`deployment:${deploymentId}`)?.url ?? null,
     })),
+  }
+}
+
+function objectiveProvenance(
+  corpus: ReferenceCorpus,
+  { revisions, attribution }: Pick<ReferenceDocument, 'revisions' | 'attribution'>,
+  terrain: ReturnType<typeof matchupSetup>['terrain'],
+) {
+  const objectiveLayout = terrain.find((layout) => layout.objectives)
+  const source = objectiveLayout ? corpus.byId.get(objectiveLayout.referenceId) : undefined
+  return {
+    revisions: { ...revisions, ...source?.revisions },
+    attribution: [...new Set([...attribution, ...(source?.attribution ?? [])])],
   }
 }
 
@@ -451,7 +490,7 @@ function namedIn<T extends Named>(candidates: readonly T[], value: string, label
 const currentPack = <T extends Named>(packs: readonly T[]): { found: T } | { error: string } =>
   packs[0] ? { found: packs[0] } : { error: 'No mission pack is available.' }
 
-export type MissionMatchupQuery = { pack?: string; yourDisposition: string; opponentDisposition: string }
+export type MissionMatchupQuery = { pack?: string; yourDisposition: string; opponentDisposition: string; includeObjectives?: boolean }
 
 /** Each side's primary mission for a pairing in a pack, and the terrain and deployments it is played on. */
 export function missionMatchup(corpus: ReferenceCorpus, rules: LoadedRules, query: MissionMatchupQuery) {
@@ -480,15 +519,19 @@ export function missionMatchup(corpus: ReferenceCorpus, rules: LoadedRules, quer
       mission: { ...missionWithSummaries(corpus.summaries, card), ...missionCitation(...ids, mission) },
     }
   }
+  const setup = matchupSetup(corpus, rules, you.found.id, opponent.found.id, query.includeObjectives === true)
   return {
     matchup: {
       pack: { id: pack.found.id, name: pack.found.name, referenceId: `mission-pack:${pack.found.id}`, url: `/missions/${pack.found.id}` },
       url: matchupUrl(...ids),
       you: side(you.found, yours),
       opponent: side(opponent.found, theirs),
-      ...matchupSetup(corpus, rules, you.found.id, opponent.found.id),
-      revisions: packDocument?.revisions ?? corpus.catalogue.revisions,
-      attribution: packDocument?.attribution ?? [],
+      ...setup,
+      ...objectiveProvenance(
+        corpus,
+        { revisions: packDocument?.revisions ?? corpus.catalogue.revisions, attribution: packDocument?.attribution ?? [] },
+        setup.terrain,
+      ),
     },
   }
 }

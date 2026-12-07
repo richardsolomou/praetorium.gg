@@ -70,7 +70,7 @@
   "get_event_roster": ["token", "eventToken", "userId"],
   "get_league_fixtures": ["token", "round"],
   "get_linked_battlebase_account": [],
-  "get_mission_matchup": ["pack", "yourDisposition", "opponentDisposition"],
+  "get_mission_matchup": ["pack", "yourDisposition", "opponentDisposition", "includeObjectives"],
   "get_my_battle": ["token"],
   "get_my_battle_report": ["token", "after"],
   "get_my_collection": ["faction"],
