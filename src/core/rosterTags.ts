@@ -79,7 +79,8 @@ export type RosterTagChange = z.infer<typeof rosterTagChangeSchema>
 // Before tags, lists were filed in nested folders, saved as a document in `roster_folders`. A player's first read takes
 // their tags from it once; nothing writes it again, so an earlier app version still reads it as it left it.
 
-const folderDocumentSchema = z.object({
+/** Folders as the app before tags saved them, which a tab opened before tags still reads. */
+export const rosterFolderDocumentSchema = z.object({
   folders: z.array(z.object({ id, name: nameText, parentId: id.nullable() })),
   filed: z.record(id, id),
 })
@@ -93,7 +94,7 @@ const folderTagName = (name: string) => (isReservedTagName(name) ? `${name.trim(
  * first of them is, and a folder holding no list leaves no tag.
  */
 export function tagsFromFolders(saved: unknown): RosterTags {
-  const { folders, filed } = folderDocumentSchema.parse(saved)
+  const { folders, filed } = rosterFolderDocumentSchema.parse(saved)
   const folderById = new Map(folders.map((folder) => [folder.id, folder]))
   const spelling = new Map<string, string>()
   for (const folder of folders) {

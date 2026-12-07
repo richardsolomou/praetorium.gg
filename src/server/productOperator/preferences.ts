@@ -3,7 +3,7 @@ import type { PlayerDefaults } from '../../core/playerDefaults'
 import type { CalendarFeedDates } from '../../core/calendarFeed'
 import { listPreferencesSchema, type ListFilterScope, type ListPreferences } from '../../core/listFilter'
 import { playerDefaultsSchema } from '../../contracts/schemas'
-import { rosterTagsSchema, type RosterTagChange } from '../../core/rosterTags'
+import { rosterFolderDocumentSchema, rosterTagsSchema, type RosterTagChange } from '../../core/rosterTags'
 import { recentMatchupSchema, type RecentMatchup } from '../../core/recentMatchups'
 import { abilityReminderSchema, type AbilityReminder } from '../../core/reminders'
 import { battleChoicePicksSchema, type BattleChoicePicks } from '../../core/battleChoicePicks'
@@ -125,7 +125,7 @@ export function withPreferences<B extends ProductBase>(Base: B) {
 
     /** The folders saved before tags, untouched, for an app opened before tags. */
     async rosterFolders(userId: string) {
-      return this.read('roster_folders_by_user', [userId], z.unknown())
+      return this.read('roster_folders_by_user', [userId], rosterFolderDocumentSchema)
     }
 
     async rosterTags(userId: string) {
