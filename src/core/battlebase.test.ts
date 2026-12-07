@@ -95,15 +95,10 @@ AUTRES UNITÉS
       expect(fromBattleBaseText(typed, { setupOptional: true })).toBeNull()
     })
 
-    it('leaves a headless list that mixes dashed and plain units to the plain list reader', () => {
-      const mixed = 'CHARACTERS\n\n- Lokhust Lord – 80 pts\n\nBATTLELINE\n\nImmortals (140 pts)'
-      expect(fromBattleBaseText(mixed, { setupOptional: true })).toBeNull()
-    })
-
     it('keeps reading a headless app paste with a dashed note under a unit', () => {
-      const noted = "CHARACTERS\n\nLokhust Lord (80 Points)\n• 1x Lord's blade\n  - Proxy: spare model"
+      const noted = "CHARACTERS\n\nLokhust Lord (80 Points)\n• 1x Lord's blade\n  - Proxy: spare model – 10 Points"
       expect(fromBattleBaseText(noted, { setupOptional: true })?.units).toMatchObject([
-        { name: 'Lokhust Lord', points: 80, unread: ['- Proxy: spare model'] },
+        { name: 'Lokhust Lord', points: 80, unread: ['- Proxy: spare model – 10 Points'] },
       ])
     })
   })

@@ -160,7 +160,7 @@ function unitOf(line: string): TextRosterUnit | null {
   let named = priced ? line.slice(0, priced.index).trim() : line
   const [left, rest] = splitAtDash(named)
   let wargear = rest
-  if (!priced && wargear) {
+  if (wargear) {
     const [first, after] = splitAtDash(wargear)
     if (after && pointsOnly.test(first)) {
       points = pointsIn(first)

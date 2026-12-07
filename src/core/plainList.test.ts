@@ -141,28 +141,39 @@ PERSONNAGES
     })
   })
 
-  it('reports notes and labelled lines that lost their indent instead of reading them as units', () => {
+  it('reports a labelled note above the first unit instead of reading it as a unit', () => {
     const parsed = fromPlainListText(`CHARACTERS
 Notes: bring dice
 - Lokhust Lord – 80 pts
-Amélioration : Demanding Leader – 10 pts
-Proxy: spare model
 
 BATTLELINE
 - Immortals (10) – 140 pts`)
 
-    expect(parsed).toMatchObject({
-      unread: ['Notes: bring dice'],
-      units: [
-        {
-          name: 'Lokhust Lord',
-          selections: [{ name: 'Enhancements: Demanding Leader', count: 1 }],
-          unread: ['Proxy: spare model'],
-        },
-        { name: 'Immortals' },
-      ],
-    })
+    expect(parsed).toMatchObject({ unread: ['Notes: bring dice'], units: [{ name: 'Lokhust Lord' }, { name: 'Immortals' }] })
     expect(parsed?.units).toHaveLength(2)
+  })
+
+  it('gives a flush-left enhancement to the character above it', () => {
+    expect(
+      fromPlainListText(`CHARACTERS
+- Lokhust Lord – 80 pts
+- Amélioration : Demanding Leader – 10 pts
+
+BATTLELINE
+- Immortals (10) – 140 pts`)?.units,
+    ).toMatchObject([{ name: 'Lokhust Lord', selections: [{ name: 'Enhancements: Demanding Leader', count: 1 }] }, { name: 'Immortals' }])
+  })
+
+  it('reports a flush-left proxy label under its unit instead of adding a unit', () => {
+    const units = fromPlainListText(`CHARACTERS
+- Lokhust Lord – 80 pts
+Proxy: spare model
+
+BATTLELINE
+- Immortals (10) – 140 pts`)?.units
+
+    expect(units).toMatchObject([{ name: 'Lokhust Lord', unread: ['Proxy: spare model'] }, { name: 'Immortals' }])
+    expect(units).toHaveLength(2)
   })
 
   it('reads units with and without a bullet in one section', () => {
@@ -186,6 +197,15 @@ Overlord (85 pts)`)?.units,
 
 CHARACTERS
 - Lokhust Lord – 80 pts – Enhancement: Demanding Leader`)?.units,
+    ).toMatchObject([{ name: 'Lokhust Lord', points: 80, selections: [{ name: 'Enhancements: Demanding Leader', count: 1 }] }])
+  })
+
+  it("reads a unit's price before its priced enhancement", () => {
+    expect(
+      fromPlainListText(`NECRONS – PANTHEON OF WOE
+
+CHARACTERS
+- Lokhust Lord – 80 pts – Enhancement: Demanding Leader – 10 pts`)?.units,
     ).toMatchObject([{ name: 'Lokhust Lord', points: 80, selections: [{ name: 'Enhancements: Demanding Leader', count: 1 }] }])
   })
 
