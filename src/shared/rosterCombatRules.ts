@@ -1,15 +1,16 @@
 import { vsDataRecordOfBsdata } from './vsData'
 import { vsArmyRules, vsDetachmentRecord, vsDetachmentStratagems } from './detachmentRecords'
-import { alliedSource } from './vsDataOffers'
+import { alliedSource, armyFactionKey, vsArmyFactionKeywords } from './vsDataOffers'
 import { foughtList, type FoughtList } from './rosterDetachments'
 import { attachmentErrors } from '../core/attach'
 import { uniqueBy } from '../core/collections'
+import { matchesKeywordSelector } from '../core/keywords'
 import { attachedUnit, attachmentHost } from '../core/attachedUnits'
 import { hasTextTokens } from '../core/sourceText'
 import { readText, type TextFacts, type TextFactsByKey } from '../core/textFacts'
 import { recoveryIn, type CombatRecovery } from '../core/combatRecovery'
 import { heldRecordCombat } from './vsDataEffects'
-import { vsHeldRuleFactsOf, vsRecordFactsOf } from './vsDataLegality'
+import { vsHeldRuleFactsOf, vsRecordFactsOf, type VsRuleKey } from './vsDataLegality'
 import { actsOutsideCombat, recordedPhases, UNREAD_COMBAT, withUnreadPlacements } from './vsDataEffects'
 import { COMBAT_PHASES } from '../core/combat'
 import { titleCaseAbility } from './catalogueAbilityGrants'
@@ -708,7 +709,26 @@ function rosterCombatRules(
     const judged = judgedCombatRule(placed, placement, recorded === undefined ? undefined : recordedCombatText(recorded))
     if (judged) candidates.push(namedForItsRange(judged))
   }
+  // The unit's own copy of a record, by identity alone: its VS Data id where it has one, else the record VS Data's aliases
+  // verify its datasheet profile is (`vsDataRecordOfBsdata`), never a name alike.
+  const aliases = loaded.vsRoster?.abilities?.records
+  const recordOf = (ability: Pick<(typeof sheet.abilities)[number], 'id' | 'vsDataId'>, entryId = selectedPick.entryId) =>
+    ability.vsDataId ? `ability:${ability.vsDataId}` : aliases && vsDataRecordOfBsdata(aliases, ability.id, entryId)
+  // The Detachments the list buys, which `foughtCombatant` reads it under alone.
+  const options = loaded.detachments.get(data.catalogueId)?.options.filter((option) => data.detachmentIds.includes(option.id)) ?? []
+  // A datasheet's copy of an army rule holds only in a list of the Army Faction its record names, as a War Dog's Harbingers
+  // of Dread does in a Chaos Knights list and not in a Titanicus Traitoris one, unless a Detachment rule the list buys gives
+  // it to the unit, as Shadow Legion's Disciples of Be'lakor gives its HERETIC ASTARTES units Dark Pacts.
+  const armyFactions = vsArmyFactionKeywords(loaded, data.catalogueId)
+  // A Detachment rule that grants the rule regardless, as Disciples of Be'lakor grants Dark Pacts, lifts no condition here:
+  // the datasheet copies such grants reach link no record, so they read as they did.
+  const outsideArmyFaction = (ability: (typeof sheet.abilities)[number]) => {
+    const record = recordOf(ability)
+    const armyFaction = record && vsRecordFactsOf(loaded, record as VsRuleKey)?.armyFaction
+    return Boolean(armyFaction && armyFactions && !armyFactions.has(armyFactionKey(armyFaction)))
+  }
   for (const ability of [...sheet.abilities, ...(sheet.enhancements ?? [])]) {
+    if (outsideArmyFaction(ability)) continue
     // A VS pick's carriers hold the abilities their wargear brings by this id, so an effect only its bearer gains reaches them alone.
     const vsFacts = ability.vsDataId ? (vsRecordFactsOf(loaded, `ability:${ability.vsDataId}`) ?? {}) : undefined
     if (!ability.description && !vsFacts) continue
@@ -767,8 +787,7 @@ function rosterCombatRules(
     }
   }
   if (rules) {
-    // `foughtCombatant` reads the list under the Detachments it buys alone, so only they bring rules and Stratagems.
-    const options = loaded.detachments.get(data.catalogueId)?.options.filter((option) => data.detachmentIds.includes(option.id)) ?? []
+    // Only the Detachments the list buys (`options`) bring rules and Stratagems.
     const core = rules.core.flatMap((stratagem) => {
       const detail = rules.coreDetails.find((card) => card.id === stratagem.key)
       return detail ? [{ ...detail, name: stratagem.name, cp: stratagem.cp, phases: stratagem.phases ?? [] }] : []
@@ -799,12 +818,8 @@ function rosterCombatRules(
       if (actsOutsideCombat(facts) || grantsHeld(facts)) return null
       return { ...facts, combat: facts.combat ? withUnreadPlacements(facts.combat) : UNREAD_COMBAT }
     }
-    // The unit's own copy of a record, by identity alone: its VS Data id where it has one, else the record VS Data's
-    // aliases verify its datasheet profile is (`vsDataRecordOfBsdata`), never a name alike. It stands in for the record
-    // only where the record states a combat block, which the copy then reads (`heldRecordCombat`), never its words.
-    const aliases = loaded.vsRoster?.abilities?.records
-    const recordOf = (ability: Pick<(typeof sheet.abilities)[number], 'id' | 'vsDataId'>, entryId = selectedPick.entryId) =>
-      ability.vsDataId ? `ability:${ability.vsDataId}` : aliases && vsDataRecordOfBsdata(aliases, ability.id, entryId)
+    // A unit's own copy of a record stands in for the record only where the record states a combat block, which the copy
+    // then reads (`heldRecordCombat`), never its words.
     const readsOnSheet = (id: string) =>
       Boolean(factsOf(id)?.combat) &&
       sheet.abilities.some(
@@ -822,9 +837,20 @@ function rosterCombatRules(
           (source?.abilities ?? []).some((ability) => recordOf(ability, data.picks[unit.pickIndex]!.entryId) === `ability:${id}`),
       )
     // An army rule reaches the army's own units, never an ally's: Inquisitor Draxus leading Skitarii takes no Doctrina
-    // Imperatives, though its record names no keyword for the units it reaches.
-    const allied = Boolean(alliedSource(loaded, data.catalogueId, selectedPick.entryId))
-    for (const rule of allied ? [] : vsArmyRules(loaded, data.catalogueId)) {
+    // Imperatives, though its record names no keyword for the units it reaches. A unit another faction's book holds is the
+    // army's own where one of its army rules gives the unit the army's Faction keyword, as Cults of the Dark Gods gives a
+    // Chaos Space Marines list's Khorne Berzerkers.
+    const armyRules = vsArmyRules(loaded, data.catalogueId)
+    const joins = armyRules.some((rule) => {
+      const replacement = factsOf(rule.id)?.factionReplacement
+      return Boolean(
+        replacement &&
+        armyFactions?.has(armyFactionKey(replacement.keyword)) &&
+        replacement.units.some((selector) => matchesKeywordSelector(selector, sheet.keywords)),
+      )
+    })
+    const allied = Boolean(alliedSource(loaded, data.catalogueId, selectedPick.entryId)) && !joins
+    for (const rule of allied ? [] : armyRules) {
       const facts = recorded(factsOf(rule.id))
       if (!facts) continue
       // Orders reach any unit an officer chooses, as the army's own rule, so every unit fields it and officers' own copies
