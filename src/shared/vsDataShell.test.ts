@@ -66,6 +66,19 @@ describe('vsShellOf for a choice the entry’s base already takes', () => {
     expect(seer({ 'unit/gun|lance': lance }, ['unit/gun|axe'])?.['host.seer.wargear']?.['host.cannon']).toEqual([['unit/gun', 'cannon']])
   })
 
+  it('gives back VS Data’s default where a pick takes none of the option’s choices', () => {
+    // The catalogue's laser undoes the base's cannon, as a Falcon's Scatter Laser does its shuriken cannon.
+    const laser = { options: { 'host.seer.wargear': { 'host.cannon': -1 } } }
+    const pod = { options: { 'host.seer.extras': { 'host.pod': 1 } } }
+    const filed = seer({ 'unit/gun|lance': lance, 'unit/gun|laser': laser, 'unit/extras|pod': pod })
+    expect(vsShellSpreads(filed, {})).toEqual({ 'unit/gun': { laser: 1 } })
+    expect(vsShellSpreads(filed, { 'host.seer.extras': { 'host.pod': 1 } })).toEqual({
+      'unit/extras': { pod: 1 },
+      'unit/gun': { laser: 1 },
+    })
+    expect(vsShellSpreads(filed, { 'host.seer.wargear': { 'host.lance': 1 } })).toEqual({ 'unit/gun': { lance: 1 } })
+  })
+
   it('arms a saved pick’s catalogue tree with the base’s weapon beside one the map already filed', () => {
     // The seer's cannon is its gun's first option; a pick taking it with the pod builds both into the tree pricing reads.
     const upgrade = (id: string) => ({ id, name: id, type: 'upgrade' as const, collective: true })

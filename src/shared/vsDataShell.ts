@@ -18,7 +18,8 @@ import { vsKnownWargear, vsSpelling, vsWargear } from './wargearSpellings'
 /**
  * For each datasheet entry VS Data defines exactly, the catalogue option each VS Data choice stands for, read backwards
  * from the frozen options map: a catalogue option whose one gain is a single VS Data choice stands for that choice, and
- * one that changes nothing stands for the base choice the rest of its group gives up (`baseTakes`).
+ * one that changes nothing stands for the base choice the rest of its group gives up (`baseTakes`). The catalogue option
+ * that gives a base choice back stands for the VS Data option's default, filed under the choice `''` (`baseGivenBack`).
  * `entry → VS option → VS choice → [choice key, option ID]`, one pair per catalogue group that offers it, in the map's order.
  */
 export type VsShell = Record<string, Record<string, Record<string, [string, string][]>>>
@@ -58,6 +59,7 @@ export function vsShellOf(
       if (gains.length === 1 && gains[0]!.count === 1) file(held, gains[0]!)
     }
     for (const [held, taken] of baseTakes(entry.base, diffs)) if (!shell[entryId]?.[taken.option]?.[taken.choice]) file(held, taken)
+    for (const [held, option] of baseGivenBack(entry.base, diffs)) file(held, { option, choice: '' })
   }
   // A choice a model takes and one of its weapons nested deeper both stand for it: the model's group, nearest the unit, comes first.
   const depth = ([key]: [string, string]) => key.split('/').length
@@ -111,6 +113,28 @@ function baseTakes(
       givenUp.every((each) => each.some(({ option, choice }) => option === taken.option && choice === taken.choice)),
     )
     return always.length === 1 ? [[unchanged[0]!.held, { option: always[0]!.option, choice: always[0]!.choice }]] : []
+  })
+}
+
+/**
+ * The catalogue options that give back the one choice the entry's base takes in a VS Data option, as a Falcon's Scatter
+ * Laser undoes the base's shuriken cannon: each option whose diff is exactly that choice taken away. A pick that takes
+ * none of the option's choices fields VS Data's default there, which these options are.
+ */
+function baseGivenBack(
+  base: z.infer<typeof legacyOptionsSchema>['units'][string]['base'],
+  diffs: { held: string; diff: Diff }[],
+): [string, string][] {
+  if (!base || base === 'unmatched') return []
+  return Object.entries(base.options).flatMap(([option, choices]) => {
+    const taken = Object.entries(choices).filter(([, count]) => count !== 0)
+    if (taken.length !== 1) return []
+    const [choice, count] = taken[0]!
+    return diffs.flatMap(({ held, diff }) =>
+      diff.length === 1 && diff[0]!.option === option && diff[0]!.choice === choice && diff[0]!.count === -count
+        ? [[held, option] as [string, string]]
+        : [],
+    )
   })
 }
 
@@ -253,9 +277,10 @@ export function vsShellRejection(shell: VsShell[string], filedAs: string, loaded
 
 /**
  * A VS pick's taken choices as the catalogue spreads that arm its datasheet's tree for pricing and legality, each on the
- * first group the map files it under; null when it takes none, so a pick's own catalogue choices (an imported one's) arm
- * the tree, or when a taken choice has no catalogue option standing for it, so the catalogue never charges or checks a
- * loadout it can only partly build. The trees readers take are `vsShellLoadout`'s.
+ * first group the map files it under, with each default the entry's base replaces given back (`vsShellLoadout`); null
+ * when that arms nothing, so a pick's own catalogue choices (an imported one's) arm the tree, or when a taken choice has
+ * no catalogue option standing for it, so the catalogue never charges or checks a loadout it can only partly build. The
+ * trees readers take are `vsShellLoadout`'s.
  */
 export function vsShellSpreads(
   shell: VsShell[string] | undefined,
@@ -274,7 +299,9 @@ export type VsShellSlots = { replaces: (option: string) => boolean; optionsOf: (
  * A VS pick's loadout as the spreads that arm the tree its readers take (the simulator, grades, datasheet weapon counts):
  * each taken choice the map files, on its own. One it doesn't file is reported in `unmapped`. Where that choice replaces
  * a default, the group its option's other choices are filed under is left empty rather than arming the default the pick
- * gave up, so long as no other choice fills it. Pricing and legality take `vsShellSpreads`.
+ * gave up, so long as no other choice fills it. Where the pick takes none of an option's choices, the catalogue option
+ * filed for that option's default (`''`) arms its group, so long as nothing else fills it: the catalogue's first fielding
+ * holds the entry's base there, not VS Data's default. Pricing and legality take `vsShellSpreads`.
  */
 export function vsShellLoadout(
   shell: VsShell[string] | undefined,
@@ -295,6 +322,11 @@ export function vsShellLoadout(
     if (!slots?.replaces(option)) continue
     const groups = new Set(Object.values(shell?.[option] ?? {}).flatMap((held) => (held[0] ? [held[0][0]] : [])))
     for (const key of groups) if (!spreads[key]) spreads[key] = Object.fromEntries(slots.optionsOf(key).map((optionId) => [optionId, 0]))
+  }
+  for (const [option, byChoice] of Object.entries(shell ?? {})) {
+    const [key, optionId] = byChoice['']?.[0] ?? []
+    if (!key || !optionId || spreads[key] || Object.values(options[option] ?? {}).some((count) => count > 0)) continue
+    spreads[key] = { [optionId]: 1 }
   }
   return { spreads: Object.keys(spreads).length ? spreads : null, unmapped }
 }
