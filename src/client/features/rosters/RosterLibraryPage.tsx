@@ -187,6 +187,16 @@ export function RosterLibraryPage({
     setPicking(null)
     setManagingTags(false)
   }
+  // A tag filter names the account's own tags, so it leaves the address when another account takes over this tab. A tag
+  // link opened before anyone signs in keeps its filter.
+  const filteredFor = useRef(tagOwner)
+  const dropTagFilter = useEffectEvent(() => {
+    if (search.tag) void navigate({ to: '/rosters', search: { ...search, tag: undefined }, replace: true, resetScroll: false })
+  })
+  useEffect(() => {
+    if (filteredFor.current && filteredFor.current !== tagOwner) dropTagFilter()
+    filteredFor.current = tagOwner
+  }, [tagOwner])
   /** How many lists, variants included, carry each tag, as the Tags filter counts them. */
   const tagUsage = countBy(saved.flatMap(tagActions.namesOf), (name) => name)
   // Only a search, a period or a facet narrows the lists; the new-roster flags say where the player is.
@@ -758,9 +768,9 @@ export function RosterLibraryPage({
       </PageContent>
 
       {/* Keyed by the account, so another signing in drops anything half done, a confirmation included. */}
-      <TagPicker key={tagOwner} target={picking} tags={tagActions} usage={tagUsage} onClose={() => setPicking(null)} />
+      <TagPicker key={`tag-picker:${tagOwner}`} target={picking} tags={tagActions} usage={tagUsage} onClose={() => setPicking(null)} />
       <ManageTagsDialog
-        key={tagOwner}
+        key={`manage-tags:${tagOwner}`}
         open={managingTags}
         tags={tagActions}
         usage={tagUsage}

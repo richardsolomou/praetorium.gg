@@ -282,6 +282,7 @@ test('folders saved before tags open as tags and stay as they were saved', async
   // A link to an old folder opens the library, which shows the folders as tags.
   await page.goto('/rosters?folder=old-events')
   await expect(tagsOf(page, 'Dynasty 2k')).toHaveText(/^\s*Tags:\s*GT\s*Events\s*$/)
+  await expect(page.locator('[data-roster="Another list"]')).toBeVisible()
   await page.goto('/rosters?unfiled=true')
   await expect(page.locator('[data-roster="Another list"]')).toBeVisible()
   await expect(page.locator('[data-roster="Dynasty 2k"]')).toHaveCount(0)

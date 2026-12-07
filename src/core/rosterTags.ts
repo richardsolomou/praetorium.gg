@@ -135,9 +135,6 @@ export const liveRosterTags = (tags: RosterTags, groups: ReadonlySet<string>): R
   tagged: Object.fromEntries(Object.entries(tags.tagged).filter(([group]) => groups.has(group))),
 })
 
-/** `name` as the player's lists already spell it, or as given when none carries it. */
-const spelled = (current: RosterTags, name: string) => rosterTagNames(current).find((used) => sameTagName(used, name)) ?? name.trim()
-
 /** The tags with `names` applied to each of `rosterIds`; built anew, so no id can reach the object's prototype. */
 function withNames(current: RosterTags, rosterIds: readonly string[], names: (existing: readonly string[]) => string[]): RosterTags {
   const tagged = new Map(Object.entries(current.tagged))
@@ -153,7 +150,9 @@ function withNames(current: RosterTags, rosterIds: readonly string[], names: (ex
 function applyOne(current: RosterTags, change: RosterTagChange): RosterTags | null {
   switch (change.kind) {
     case 'add': {
-      const names = change.names.map((name) => spelled(current, name))
+      // A tag in use keeps the spelling the player's lists carry.
+      const used = rosterTagNames(current)
+      const names = change.names.map((name) => used.find((spelling) => sameTagName(spelling, name)) ?? name.trim())
       return withNames(current, change.rosterIds, (existing) => [...existing, ...names])
     }
     case 'remove':

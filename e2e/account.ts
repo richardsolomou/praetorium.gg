@@ -210,7 +210,7 @@ export async function tagLibraryRoster(page: Page, roster: string, names: readon
     await expect(page.getByRole('list', { name: 'Tags', exact: true }).getByText(name, { exact: false })).toBeVisible()
   }
   await page.keyboard.press('Escape')
-  await expect(search).toHaveCount(0)
+  await expect(search).toBeHidden()
 }
 
 /** Opens a library row's share dialog, which holds its visibility, link, export, exchange code and print. */

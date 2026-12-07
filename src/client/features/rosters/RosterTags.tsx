@@ -27,6 +27,7 @@ import { Dialog, DialogBody, DialogContent, DialogFooter, DialogHeader, DialogTi
 import { SearchableSelect, ungrouped } from '../../components/SearchableSelect'
 import { SearchField } from '../../components/SearchField'
 import { changeRosterTags } from '../../functions'
+import { localOwner } from '../../offline/localRuntime'
 import { OfflineRefusal } from '../../offline/offlineRefusal'
 import { rosterTagsQuery } from '../../queries'
 import { countLabel, matchesSearch } from '../../text'
@@ -49,7 +50,12 @@ export function useRosterTags(signedIn: boolean, groups: ReadonlySet<string> | u
   const save = useMutation({
     mutationKey: queryKey,
     scope: { id: 'roster-tags' },
-    mutationFn: (change: RosterTagChange) => changeRosterTags({ data: change }),
+    // A change waits its turn behind the saves before it, so it keeps the account that made it and is never saved for
+    // another account that signed in meanwhile, which may use the same tag names.
+    mutationFn: ({ change, owner }: { change: RosterTagChange; owner: string | undefined }) => {
+      if (localOwner()?.id !== owner) throw new Error('Another account signed in, so that tag change was not saved.')
+      return changeRosterTags({ data: change })
+    },
     onSettled: () => {
       if (queryClient.isMutating({ mutationKey: queryKey }) <= 1) void queryClient.invalidateQueries({ queryKey })
     },
@@ -57,7 +63,7 @@ export function useRosterTags(signedIn: boolean, groups: ReadonlySet<string> | u
   const apply = (change: RosterTagChange) => {
     const current = queryClient.getQueryData(queryKey)
     if (current) queryClient.setQueryData(queryKey, applyRosterTagChange(current, change))
-    save.mutate(change)
+    save.mutate({ change, owner: localOwner()?.id })
   }
   /** The tags on a list, a variant carrying its base's. */
   const namesOf = (roster: Listed) => tagsOn(saved, roster.baseRosterId ?? roster.id)
@@ -249,7 +255,12 @@ export function TagPicker({
             </ComboboxList>
           ) : refusal ? null : (
             <p className="px-1 text-xs text-dim">
-              {tags.names.length ? 'Every tag is on already. Type a name to add a new one.' : 'Type a name to add a tag.'}
+              {/* A tag left off a full roster is not offered, so the roster's limit is why, not the tags being on. */}
+              {tags.names.some((used) => carrying(used) < rosterIds.length) && !rosterIds.every(room)
+                ? `A roster can carry ${ROSTER_TAGS_PER_LIST_MAX} tags. Remove one to add another.`
+                : tags.names.length
+                  ? 'Every tag is on already. Type a name to add a new one.'
+                  : 'Type a name to add a tag.'}
             </p>
           )}
         </Combobox>
@@ -284,21 +295,18 @@ export function ManageTagsDialog({
   const [merging, setMerging] = useState<string | null>(null)
   const [confirming, setConfirming] = useState<{ kind: 'merge'; from: string; to: string } | { kind: 'delete'; name: string } | null>(null)
   // Closing lets go of a search, a rename or a question half done, so opening again starts afresh.
-  const [wasOpen, setWasOpen] = useState(open)
-  if (wasOpen !== open) {
-    setWasOpen(open)
-    if (!open) {
-      setTyped('')
-      setRenaming(null)
-      setMerging(null)
-      setConfirming(null)
-    }
+  const close = () => {
+    setTyped('')
+    setRenaming(null)
+    setMerging(null)
+    setConfirming(null)
+    onClose()
   }
   const shown = tags.names.filter((name) => matchesSearch(name, typed)).toSorted((left, right) => left.localeCompare(right))
   const lists = (name: string) => countLabel(usage.get(name) ?? 0, 'roster')
   const into = (from: string, to: string) => tags.names.find((name) => !sameTagName(name, from) && sameTagName(name, to))
   return (
-    <Dialog open={open} onOpenChange={(next) => !next && onClose()}>
+    <Dialog open={open} onOpenChange={(next) => !next && close()}>
       <DialogContent fit>
         <DialogHeader>
           <DialogTitle>Manage tags</DialogTitle>
@@ -426,7 +434,7 @@ export function ManageTagsDialog({
           )}
         </DialogBody>
         <DialogFooter>
-          <Button onClick={onClose}>Done</Button>
+          <Button onClick={close}>Done</Button>
         </DialogFooter>
       </DialogContent>
       <ConfirmDialog
