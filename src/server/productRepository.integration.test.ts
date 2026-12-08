@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import { expect, it } from 'vitest'
+import { concededBattle, CREATOR, IMPORTED_ARMIES, OPPONENT } from '../core/battlebaseBattle.fixtures'
 import { BCP_40K, bcpTable } from '../core/bcpBattle'
 import { guestSeatId } from '../core/newBattle'
 import { user } from '../db/authSchema'
@@ -290,7 +291,9 @@ it.skipIf(!process.env.DATABASE_URL)('keeps both reported scores when a BCP oppo
       now: now.getTime(),
       imported: { source: 'bcp', sourceId: 'pairing-1', times: [now.getTime()], players: ['bcp-creator', 'bcp-opponent'] },
     })
-    expect(await repository.linkExternalAccount({ source: 'bcp', playerId: 'bcp-opponent', userId: opponentId, name: 'Opponent' })).toBe(1)
+    expect(await repository.linkExternalAccount({ source: 'bcp', playerId: 'bcp-opponent', userId: opponentId, name: 'Opponent' })).toEqual(
+      ['pairing-1'],
+    )
 
     const state = foldHistory((await repository.battleHistoryByToken(battleToken))!)
     expect(state.players.map((player) => [player.id, player.primary])).toEqual([
@@ -364,7 +367,7 @@ for (const linked of ['before', 'after'] as const)
       try {
         if (linked === 'before') await linkOpponent()
         expect(await importBcp(repository, creatorId, 'bcp-creator', 'pairing1')).toBe('imported')
-        if (linked === 'after') expect(await linkOpponent()).toBe(1)
+        if (linked === 'after') expect(await linkOpponent()).toEqual(['pairing1'])
 
         // The opponent importing the same table finds themselves already in it rather than making another.
         expect(await importBcp(repository, opponentId, 'bcp-opponent', 'pairing1')).toBe('alreadyImported')
@@ -415,6 +418,85 @@ it.skipIf(!process.env.DATABASE_URL)('refuses an import from a BCP account the p
     expect(await importBcp(repository, creatorId, 'bcp-creator', 'pairing1')).toBe('imported')
     await expect(importBcp(repository, opponentId, 'bcp-opponent', 'pairing1')).rejects.toThrow('Invalid imported battle')
     expect((await bcpBattlesOf(repository, creatorId)).map((battle) => Object.keys(battle.seats).includes(opponentId))).toEqual([false])
+  } finally {
+    await local.close()
+  }
+})
+
+/** Two players with no linked accounts, and a link of a BattleBase account to either. */
+async function battlebasePlayers() {
+  const local = await freshDatabase()
+  const repository = new ProductRepository(new AccountRepository(local.database), new ProductOperator(local.database))
+  const [creatorId, opponentId] = [randomUUID(), randomUUID()]
+  const now = new Date()
+  await local.database.insert(user).values([
+    { id: creatorId, name: 'Creator', email: `${creatorId}@example.com`, emailVerified: true, createdAt: now, updatedAt: now },
+    { id: opponentId, name: 'Opponent', email: `${opponentId}@example.com`, emailVerified: true, createdAt: now, updatedAt: now },
+  ])
+  const link = (userId: string, playerId: string) =>
+    repository.linkExternalAccount({ source: 'battlebase', playerId, userId, name: playerId })
+  return { local, repository, creatorId, opponentId, link }
+}
+
+/** One player's import of the fixture BattleBase battle through the service, as a BattleBase import brings each battle in. */
+function importBattlebase(repository: ProductRepository, userId: string, battlebaseId: string) {
+  return new PraetoriumService(repository, Date.now, () => 0).importBattlebaseBattle(userId, battlebaseId, concededBattle(), () => ({
+    armies: IMPORTED_ARMIES,
+    pack: null,
+    stratagemNames: ['Command Re-roll', 'Methodical Murder'],
+  }))
+}
+
+/** Who sits in each of a player's battles. */
+async function seatsOf(repository: ProductRepository, userId: string) {
+  const { battles } = await repository.battlesByUser(userId)
+  return Promise.all(
+    battles.map(async (card) =>
+      foldHistory((await repository.battleHistoryByToken(card.battle.token))!)
+        .players.map((player) => player.id)
+        .toSorted(),
+    ),
+  )
+}
+
+for (const linked of ['before', 'after'] as const)
+  it.skipIf(!process.env.DATABASE_URL)(
+    `shares one BattleBase battle when the opponent links ${linked} the import, and brings nothing in twice`,
+    async () => {
+      const { local, repository, creatorId, opponentId, link } = await battlebasePlayers()
+      try {
+        await link(creatorId, CREATOR)
+        if (linked === 'before') expect(await link(opponentId, OPPONENT)).toEqual([])
+        expect(await importBattlebase(repository, creatorId, CREATOR)).toBe('imported')
+        // Linking afterwards seats the opponent on the guest seat of the battle already brought in.
+        if (linked === 'after') expect(await link(opponentId, OPPONENT)).toEqual([concededBattle().id])
+        expect(await importBattlebase(repository, opponentId, OPPONENT)).toBe('alreadyImported')
+        expect(await importBattlebase(repository, creatorId, CREATOR)).toBe('alreadyImported')
+        const both = [[creatorId, opponentId].toSorted()]
+        expect([await seatsOf(repository, creatorId), await seatsOf(repository, opponentId)]).toEqual([both, both])
+      } finally {
+        await local.close()
+      }
+    },
+  )
+
+it.skipIf(!process.env.DATABASE_URL)('refuses a BattleBase import from an account the player does not hold', async () => {
+  const { local, repository, creatorId, opponentId, link } = await battlebasePlayers()
+  try {
+    // An account nobody linked brings nothing in.
+    await expect(importBattlebase(repository, opponentId, OPPONENT)).rejects.toThrow('Invalid imported battle')
+    await link(creatorId, CREATOR)
+    expect(await importBattlebase(repository, creatorId, CREATOR)).toBe('imported')
+    // Once another player proves the account, its earlier holder keeps the battle but imports nothing more under it.
+    await link(opponentId, CREATOR)
+    await expect(importBattlebase(repository, creatorId, CREATOR)).rejects.toThrow('Invalid imported battle')
+    // The new holder finds the account's seat already taken.
+    expect(await importBattlebase(repository, opponentId, CREATOR)).toBe('skipped')
+    const creatorSeats = await seatsOf(repository, creatorId)
+    expect([
+      creatorSeats.map((seats) => seats.includes(creatorId) && !seats.includes(opponentId)),
+      await seatsOf(repository, opponentId),
+    ]).toEqual([[true], []])
   } finally {
     await local.close()
   }

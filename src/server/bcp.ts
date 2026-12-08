@@ -103,14 +103,23 @@ export const bcpAccountLabel = (account: BcpUser) =>
     PROFILE_NAME_MAX_LENGTH,
   )
 
+/** A page of a player's registrations, each read on its own so one BCP records oddly leaves the rest of the page readable. */
+const players = z.object({ data: z.array(z.unknown()), nextKey: z.string().nullish() })
+/** A registration for an event. */
+const eventRegistration = z.looseObject({ eventId: bcpId })
 /**
- * A player's registrations. BCP lists team and standalone registrations here too, which name no
- * event at all, so those are passed over; an event id of any other kind is BCP answering oddly.
+ * A team or standalone registration, which BCP lists among the rest and which names no event. Like
+ * every registration BCP answers, it carries an id of its own and its player's.
  */
-const players = z.object({ data: z.array(z.looseObject({ eventId: bcpId.nullish() })), nextKey: z.string().nullish() })
+const otherRegistration = z.looseObject({ eventId: z.null().optional(), id: bcpId, userId: bcpId })
 const seat = z.looseObject({ user: z.looseObject({ id: bcpId }).nullish() })
-/** A table with an id, whoever sat at it; the rest stays unparsed until `bcpTable` reads it. A bye has no second seat. */
-const bcpRowSchema = z.looseObject({ id: bcpId, player1: seat.nullish(), player2: seat.nullish() })
+/**
+ * A table with an id, whoever sat at it; the rest stays unparsed until `bcpTable` reads it. A seat
+ * nobody sat in, as the second of a bye, is null; a table naming neither seat is one BCP recorded oddly.
+ */
+const bcpRowSchema = z
+  .looseObject({ id: bcpId, player1: seat.nullish(), player2: seat.nullish() })
+  .refine((row) => row.player1 !== undefined || row.player2 !== undefined)
 /** Each table is read on its own, so one BCP records oddly leaves the rest of its round readable. */
 const pairings = z.object({ active: z.array(z.unknown()) })
 
@@ -119,13 +128,15 @@ const pairings = z.object({ active: z.array(z.unknown()) })
  * unparsed past who sat there.
  *
  * `truncated` says the run reached its limit, having spent its budget or found more events than it
- * reads in one run. `leftOut` says it passed over events or rounds it could not read: one BCP no
- * longer has (a 404, as for an event since deleted that the history still lists), one BCP failed to
- * answer or answered oddly, or a table it recorded oddly. Either way the run keeps what it read.
+ * reads in one run. `leftOut` says it passed over registrations, events or rounds it could not read:
+ * one BCP no longer has (a 404, as for an event since deleted that the history still lists), one BCP
+ * failed to answer or answered oddly, or a registration or table it recorded oddly. Either way the
+ * run keeps what it read.
  *
  * `roundsRead` counts the rounds of eligible events whose tables it read. A run that read none and
  * was cut short or failed somewhere fails, so an account is never linked to an empty history the
- * importer never got to read: 503 when its budget ran out, else 502. Events and rounds BCP no longer
+ * importer never got to read: 503 when its budget ran out, else 502. A page of registrations or a
+ * round none of whose entries reads is a failure. Events and rounds BCP no longer
  * has are gone for good, so they alone never fail a run, which would lock out a player whose only
  * other events are not 40k; a player with no eligible games and nothing failed links with none.
  */
@@ -134,7 +145,7 @@ export async function bcpBattles(bcpUserId: string, budget = bcpBudget()) {
   let spent = false
   let truncated = false
   let leftOut = false
-  /** An event or round BCP failed to answer or answered oddly, as opposed to one it no longer has. */
+  /** A page, event or round BCP failed to answer or answered oddly, as opposed to one it no longer has. */
   let failed = false
 
   const eventIds: string[] = []
@@ -157,7 +168,19 @@ export async function bcpBattles(bcpUserId: string, budget = bcpBudget()) {
       spent = budget.deadline.aborted
       break
     }
-    for (const entry of page.data) if (entry.eventId) eventIds.push(entry.eventId)
+    let usable = 0
+    for (const entry of page.data) {
+      const registration = eventRegistration.safeParse(entry)
+      if (registration.success) eventIds.push(registration.data.eventId)
+      // A registration recorded oddly is passed over alone, keeping the rest of the history.
+      else if (!otherRegistration.safeParse(entry).success) {
+        leftOut = true
+        continue
+      }
+      usable++
+    }
+    // Registrations none of which reads is BCP answering in a shape this no longer knows, not a page without events.
+    if (page.data.length > 0 && usable === 0) failed = true
     cursor = page.nextKey
     // An empty page is the end of the history, whatever cursor comes with it.
     if (!cursor || page.data.length === 0) break
@@ -263,6 +286,16 @@ export function matchBcpChallenge(userId: string, bcpUserId: string, bio: string
   const challenge = challenges.get(userId)
   if (!challenge || challenge.bcpUserId !== bcpUserId || challenge.expiresAt <= Date.now() || !bio?.includes(challenge.code)) return null
   return { code: challenge.code, expectedLink: challenge.expectedLink }
+}
+
+/**
+ * Whether `code` is still the unexpired code this account was shown for this BCP account. A run
+ * checks it again just before it links, since the code can expire, or give way to one for another
+ * account, while the run reads the history.
+ */
+export function hasBcpChallenge(userId: string, bcpUserId: string, code: string) {
+  const challenge = challenges.get(userId)
+  return challenge !== undefined && challenge.bcpUserId === bcpUserId && challenge.code === code && challenge.expiresAt > Date.now()
 }
 
 /**

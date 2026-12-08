@@ -64,7 +64,7 @@ const BCP: Omit<TrackerImportProps<Linked, Details>, 'picker' | 'onBusy' | 'onDo
       ) : null}
       {details.leftOut ? (
         <p className="text-sm">
-          Best Coast Pairings didn’t answer for some of your events or rounds, or no longer has them, so any games there were left out.
+          Best Coast Pairings didn’t answer for some of your events, rounds or games, or no longer has them, so those were left out.
         </p>
       ) : null}
       <p className="text-sm text-dim">

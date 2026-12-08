@@ -6,6 +6,7 @@ import {
   bcpBudget,
   bcpUser,
   discardBcpChallenge,
+  hasBcpChallenge,
   invalidateBcpChallenges,
   issueBcpChallenge,
   matchBcpChallenge,
@@ -79,17 +80,21 @@ export async function importBcpHistory(userId: string, bcpUserId?: string) {
     const loaded = instance.catalogue()
     if (!loaded) throw new Response('Army data is unavailable. Try again later.', { status: 503 })
     const { battles, truncated, leftOut } = await bcpBattles(account.id, budget)
-    let joined = 0
-    // Set only when this run proves the account, which it links before importing anything.
+    /** The games linking seated the player in, by their BCP table id: set only when this run proves the account, which it links before importing anything. */
+    let linkedSeats = new Set<string>()
     if (proof) {
+      // The code can expire, or give way to one this player asked for since, while the history is read; it then proves nothing more.
+      if (!hasBcpChallenge(userId, account.id, proof.code)) return { outcome: 'unverified' as const }
       try {
-        joined = await instance.repository.linkExternalAccount({
-          source: 'bcp',
-          playerId: account.id,
-          userId,
-          name: account.name,
-          expectedLink: proof.expectedLink,
-        })
+        linkedSeats = new Set(
+          await instance.repository.linkExternalAccount({
+            source: 'bcp',
+            playerId: account.id,
+            userId,
+            name: account.name,
+            expectedLink: proof.expectedLink,
+          }),
+        )
       } catch (error) {
         if (!(error instanceof ProductRequestError && error.message.endsWith(EXTERNAL_LINK_CHANGED))) throw error
         // The account or the player's own link changed since this code was shown, so it proves nothing
@@ -104,20 +109,28 @@ export async function importBcpHistory(userId: string, bcpUserId?: string) {
       invalidateBcpChallenges(account.id, proof.expectedLink.revision)
     }
     const translations = instance.catalogueTranslations()
+    /** The games linking seated the player in that this run read too, each counted once among those it joined. */
+    const reported = new Set<string>()
     const outcomes = inTurn(battles, async ({ event, pairing }) => {
       const table = bcpTable(event, pairing, account.id)
       if (typeof table === 'string') return table === 'unfinished' ? table : 'skipped'
-      return instance.service.importBcpBattle(userId, account.id, table, {
+      const outcome = await instance.service.importBcpBattle(userId, account.id, table, {
         own: bcpArmyRoster(table.ownFaction, table.limit, loaded, translations),
         opponent: bcpArmyRoster(table.opponentFaction, table.limit, loaded, translations),
       })
+      // The player sits there because this run's link seated them, so they joined the game rather than having it already.
+      if (outcome === 'alreadyImported' && linkedSeats.has(table.sourceId) && !reported.has(table.sourceId)) {
+        reported.add(table.sourceId)
+        return 'joined' as const
+      }
+      return outcome
     })
     // Each game streams its outcome as it comes in; the totals follow the last.
     const counts = Promise.all(outcomes).then((done) => {
       const tally = { imported: 0, joined: 0, alreadyImported: 0, unfinished: 0, skipped: 0 }
       for (const outcome of done) tally[outcome]++
-      // Linking can claim seats anywhere in the account's history, beyond what this run read.
-      return { ...tally, joined: tally.joined + joined, alreadyImported: Math.max(0, tally.alreadyImported - joined) }
+      // Linking can seat the player in games beyond what this run read; those count as joined too.
+      return { ...tally, joined: tally.joined + linkedSeats.size - reported.size }
     })
     // The run holds its player and account until its last game is in, failed or not.
     void counts.then(release, release)

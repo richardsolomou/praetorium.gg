@@ -486,10 +486,10 @@ async function externalOwner(ctx: Context, source: ImportSource, playerId: strin
 
 /**
  * Seats an account in every copied battle its player sat in as a guest. A seat it cannot take is
- * left as it is: a battle it already sits in, or one still being played. Returns how many it took.
+ * left as it is: a battle it already sits in, or one still being played. Returns the battles it took a seat in.
  */
 export async function seatExternalPlayer(ctx: Context, player: string, userId: string, battleId?: string) {
-  let seated = 0
+  const seated: string[] = []
   for (const row of await ctx.db.importedSeats.player.filter(player)) {
     if (battleId !== undefined && row.battleId !== battleId) continue
     const [, seatId] = JSON.parse(row.key) as [string, string]
@@ -505,7 +505,7 @@ export async function seatExternalPlayer(ctx: Context, player: string, userId: s
     )
       continue
     await claimSeat(ctx, seat, userId, seats)
-    seated++
+    seated.push(row.battleId)
   }
   return seated
 }
@@ -528,7 +528,7 @@ export async function claimImportedIn(ctx: Context, input: z.infer<typeof claimI
   if (!row) return 'absent'
   if (await ctx.db.battleUsers.key.find(JSON.stringify([row.battleId, input.userId]))) return 'seated'
   const seated = await seatExternalPlayer(ctx, externalPlayerKey(input.source, input.playerId), input.userId, row.battleId)
-  return seated ? 'claimed' : 'unavailable'
+  return seated.length ? 'claimed' : 'unavailable'
 }
 
 /**
@@ -536,6 +536,8 @@ export async function claimImportedIn(ctx: Context, input: z.infer<typeof claimI
  * in every battle already copied from it where they sat as a guest. A later proof moves the
  * account to whoever gave it; battles the earlier owner was already seated in stay theirs. A
  * player links one Best Coast Pairings account, so proving another replaces the one linked before.
+ * Returns the ids on the tracker of the battles it seated them in, so an import that links the
+ * account can tell those from battles already theirs.
  */
 export const linkExternalAccount = procedure({ payload: t.string() }, async (tx, { payload }) => {
   const input = decodePayload(linkExternalInput, payload, 'Invalid external account')
@@ -577,7 +579,12 @@ export const linkExternalAccount = procedure({ payload: t.string() }, async (tx,
   await tx.db.externalAccounts.insert({ key, userId: input.userId, name: input.name })
   await bumpRevision(tx, externalRevisionScope(key))
   await bumpRevision(tx, externalUserRevisionScope(input.source, input.userId))
-  return seatExternalPlayer(tx, key, input.userId)
+  const sourceIds: string[] = []
+  for (const battleId of await seatExternalPlayer(tx, key, input.userId)) {
+    const copied = await tx.db.battleImports.battleId.find(battleId)
+    if (copied) sourceIds.push((JSON.parse(copied.key) as [string, string])[1])
+  }
+  return sourceIds
 })
 
 /** How many times the account under `key` was linked or unlinked, as a non-negative integer string. */

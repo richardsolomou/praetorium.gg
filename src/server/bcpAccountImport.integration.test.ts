@@ -111,6 +111,7 @@ describe.skipIf(!process.env.DATABASE_URL)('importing from Best Coast Pairings',
   afterAll(() => fresh?.close())
   afterEach(() => {
     vi.unstubAllGlobals()
+    vi.useRealTimers()
     clearBcpChallenges()
   })
 
@@ -224,6 +225,67 @@ describe.skipIf(!process.env.DATABASE_URL)('importing from Best Coast Pairings',
     ]
     expect((await battlesOf(me!.id)).map((battle) => battle.seats)).toEqual([seats])
     expect((await battlesOf(them!.id)).map((battle) => battle.seats)).toEqual([seats])
+  })
+
+  it('counts a game the player already had as already imported, though linking seats them in games this run never read', async () => {
+    const [me, them] = await players(2)
+    const hold = (playerId: string) => repository.linkExternalAccount({ source: 'bcp', playerId, userId: them!.id, name: playerId })
+    const had = randomUUID()
+    const older = randomUUID()
+    const tables: Table[] = [{ id: had, seats: [them!.bcp, `bcp-${randomUUID()}`], points: [72, 60] }]
+    const bios: Record<string, string> = {}
+    serveBcp(bios, tables)
+    // They held the account once and brought a game in, then moved to another account.
+    await hold(them!.bcp)
+    expect(await imported(them!.id)).toMatchObject({ counts: { imported: 1 } })
+    await hold(`bcp-${randomUUID()}`)
+    // Meanwhile an opponent brought in another of their games, which this run never reads, as one
+    // further back than the history it reaches.
+    bios[me!.bcp] = await bcpChallenge(me!.id, me!.bcp)
+    tables.push({ id: older, seats: [me!.bcp, them!.bcp], points: [55, 70] })
+    await imported(me!.id, me!.bcp)
+    tables.pop()
+
+    bios[them!.bcp] = await bcpChallenge(them!.id, them!.bcp)
+    expect(await imported(them!.id, them!.bcp)).toMatchObject({
+      outcomes: ['alreadyImported'],
+      counts: { imported: 0, joined: 1, alreadyImported: 1, unfinished: 0, skipped: 0 },
+    })
+    expect((await battlesOf(them!.id)).length).toBe(2)
+  })
+
+  it.each([
+    [
+      'expires',
+      async (_userId: string) => {
+        vi.useFakeTimers({ toFake: ['Date'] })
+        vi.setSystemTime(Date.now() + 30 * 60_000)
+      },
+    ],
+    [
+      'gives way to a code for another account',
+      async (userId: string) => {
+        await bcpChallenge(userId, `bcp-${randomUUID()}`)
+      },
+    ],
+  ])('refuses to link once the code %s while the history is read', async (_case, change) => {
+    const [me, them] = await players(2)
+    const bcp = serveBcp({ [me!.bcp]: await bcpChallenge(me!.id, me!.bcp) }, [
+      { id: randomUUID(), seats: [me!.bcp, them!.bcp], points: [72, 60] },
+    ])
+    let open = () => {}
+    bcp.gate = new Promise<void>((resolve) => {
+      open = () => resolve()
+    })
+    const reached = new Promise<void>((resolve) => {
+      bcp.reached = () => resolve()
+    })
+    const proving = importBcpHistory(me!.id, me!.bcp)
+    await reached
+    await change(me!.id)
+    open()
+    expect(await proving).toEqual({ outcome: 'unverified' })
+    expect([await links(me!.id), await battlesOf(me!.id), await revisionsOf(me!.id)]).toEqual([[], [], []])
   })
 
   it('keeps one Best Coast Pairings account linked for each player', async () => {

@@ -239,7 +239,10 @@ export function withBattles<B extends ProductBase>(Base: B) {
       )
     }
 
-    /** `expectedLink`, when given, refuses the link unless `externalAccountLinkState` still reads exactly that. */
+    /**
+     * `expectedLink`, when given, refuses the link unless `externalAccountLinkState` still reads exactly that.
+     * Returns the ids on `source` of the copied battles the link seated the player in.
+     */
     async linkExternalAccount(input: {
       source: ImportSource
       playerId: string
@@ -247,7 +250,7 @@ export function withBattles<B extends ProductBase>(Base: B) {
       name: string
       expectedLink?: ExternalLinkState
     }) {
-      return this.read('link_external_account', [JSON.stringify(input)], z.number().int().nonnegative())
+      return this.read('link_external_account', [JSON.stringify(input)], z.array(z.string()))
     }
 
     /** The account's link revision, who holds it, which account on `source` `userId` holds, each null for none, and that one's revision. */

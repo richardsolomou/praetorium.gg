@@ -33,7 +33,7 @@ Each finished Warhammer 40,000 tournament game you played one against one become
 
 An imported game is public, like any battle. Your opponent's name doesn't come across: until they link their own Best Coast Pairings account, they show as "BCP opponent".
 
-One import reads up to a set number of events, newest first. If it reaches that limit, it brings in part of your Best Coast Pairings history, says so, and leaves the remaining events out. If Best Coast Pairings doesn't answer for an event or round, or no longer has it, the import brings in the rest, says so, and leaves those games out. Importing again later brings in any it answers then.
+One import looks through your Best Coast Pairings registrations up to a set number of pages, then reads the newest of the events it found first, up to a set number of requests. If it reaches either limit, it brings in part of your Best Coast Pairings history, says so, and leaves the remaining events out. If Best Coast Pairings doesn't answer for an event, round or game, or no longer has it, the import brings in the rest, says so, and leaves those games out. Importing again later brings in any it answers then.
 
 ## Your opponent
 
