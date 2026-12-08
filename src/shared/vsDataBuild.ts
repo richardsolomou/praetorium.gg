@@ -345,12 +345,17 @@ export function vsPickKeywords(
   return vsPickKeywordsFor(loaded, list, units)(position)
 }
 
-/** Reuses the VS Data roster when reading keywords for more than one pick. */
+/**
+ * Reuses the VS Data roster when reading keywords for more than one pick. Only the Detachments the list buys give a pick
+ * keywords (`boughtDetachmentIds`), as a catalogue pick's are read: a stale list may store one its book doesn't offer,
+ * which its legality still reports.
+ */
 export function vsPickKeywordsFor(
   loaded: LoadedCatalogue,
-  list: { catalogueId: string; detachmentIds: readonly string[]; limit: number },
+  stored: { catalogueId: string; detachmentIds: readonly string[]; limit: number },
   units: readonly { entryId: string; vs?: BuiltUnit['vs'] }[],
 ): (position: number) => string[] | null {
+  const list = { ...stored, detachmentIds: boughtDetachmentIds(loaded, stored.catalogueId, stored.detachmentIds) }
   let definitions: VsDataDefinitions | null | undefined
   let roster: VsRoster | undefined
   return (position) => {
@@ -365,13 +370,15 @@ export function vsPickKeywordsFor(
 
 /**
  * What each VS pick in a list is shelved by: the release that built it, its unit there, and its own keywords in the
- * list, read in that release, as a pick kept in the rules version it was saved in is built and priced there.
+ * list, read in that release, as a pick kept in the rules version it was saved in is built and priced there. Its keywords
+ * are those the Detachments the list buys give it, as `vsPickKeywordsFor` reads them.
  */
 export function vsPickShelfReadFor(
   loaded: LoadedCatalogue,
-  list: { catalogueId: string; detachmentIds: readonly string[]; limit: number },
+  stored: { catalogueId: string; detachmentIds: readonly string[]; limit: number },
   units: readonly { entryId: string; vs?: BuiltUnit['vs'] }[],
 ): (position: number) => { definitions: VsDataDefinitions; unit: string; keywords: string[] } | null {
+  const list = { ...stored, detachmentIds: boughtDetachmentIds(loaded, stored.catalogueId, stored.detachmentIds) }
   const rosters = new Map<string, { definitions: VsDataDefinitions; roster: VsRoster } | null>()
   return (position) => {
     const built = units[position]?.vs

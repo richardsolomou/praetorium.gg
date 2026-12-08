@@ -123,7 +123,8 @@ export function keywordsOf(definitions: VsDataDefinitions, roster: VsRoster, pic
   if (!unit) return []
   const sizeOnly = picked.size !== undefined && !picked.models
   const own = unitKeywords(unit.data, roster, picked.allegiance, sizeOnly ? undefined : carried(definitions, picked))
-  const keywords = [...own, ...detachmentKeywordsOf(definitions, roster.detachments, own).filter((keyword) => !own.includes(keyword))]
+  const held = new Set(upper(own))
+  const keywords = [...own, ...detachmentKeywordsOf(definitions, roster.detachments, own).filter((keyword) => !held.has(keyword))]
   return sizeOnly ? keywords : withKeywordChanges(definitions, picked, keywords)
 }
 

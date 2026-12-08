@@ -514,6 +514,8 @@ describe('the keywords a Detachment rule grants', () => {
           ],
         }),
         'host.brutes': hostUnit('Brutes', { keywords: ['INFANTRY', 'HOST', 'BRUTES'] }),
+        // A keyword VS Data spells in another case than the grant's.
+        'host.ogres': hostUnit('Ogres', { keywords: ['INFANTRY', 'HOST', 'OGRES', 'Battleline'] }),
         'host.engine': hostUnit('Engine', { keywords: ['VEHICLE', 'HOST', 'ENGINE'] }),
         'host.seer': hostUnit('Seer', {
           keywords: ['INFANTRY', 'CHARACTER', 'HOST'],
@@ -527,7 +529,7 @@ describe('the keywords a Detachment rule grants', () => {
         }),
       },
       model: Object.fromEntries(
-        ['grunts', 'brutes', 'engine', 'seer', 'hero', 'tank'].map((name) => [
+        ['grunts', 'brutes', 'ogres', 'engine', 'seer', 'hero', 'tank'].map((name) => [
           `host.${name}.${name}`,
           record(name, { unit: `host.${name}`, min: 1, max: 1, wargear: {} }),
         ]),
@@ -536,7 +538,7 @@ describe('the keywords a Detachment rule grants', () => {
   }
   const facts = {
     'ability:host.horde.mob-rule': textFactsOfVsData({
-      grants: { keywords: [{ keyword: 'BATTLELINE', recipientKeywords: ['GRUNTS', 'BRUTES'], to: 'unit' }] },
+      grants: { keywords: [{ keyword: 'BATTLELINE', recipientKeywords: ['GRUNTS', 'BRUTES', 'OGRES'], to: 'unit' }] },
     }),
     'ability:host.forge.boons': textFactsOfVsData({
       grants: { keywords: [{ keyword: 'SOUL FORGE', recipientKeywords: ['HOST VEHICLE'], to: 'unit' }] },
@@ -564,9 +566,10 @@ describe('the keywords a Detachment rule grants', () => {
   const codes = (detachment: string, units: VsRoster['units']) =>
     checkVsRoster(definitions, list(detachment, units)).map(({ code }) => code)
 
-  it('makes the units its rule names Battleline, once beside their own conditional keyword, and no other', () => {
+  it('makes the units its rule names Battleline, once beside a Battleline keyword of their own in any case, and no other', () => {
     expect(keywords('host.horde', 'brutes')).toContain('BATTLELINE')
     expect(keywords('host.horde', 'grunts').filter((keyword) => keyword === 'BATTLELINE')).toHaveLength(1)
+    expect(keywords('host.horde', 'ogres').filter((keyword) => keyword.toUpperCase() === 'BATTLELINE')).toHaveLength(1)
     expect(keywords('host.horde', 'engine')).not.toContain('BATTLELINE')
     expect(keywords('host.plain', 'brutes')).not.toContain('BATTLELINE')
   })

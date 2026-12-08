@@ -67,9 +67,9 @@ export function rosterDatasheet(
 }
 
 /**
- * A catalogue pick's sheets in its list without the keywords its VS Data unit grants only under conditions the list
- * doesn't meet (`unmetKeywordsAt`) and with those its Detachments' rules give it (`detachmentKeywordsIn`), as its unit card
- * and the simulator read it, an allied pick's by its list's; a VS pick's sheets as they are.
+ * A pick's sheets in its list with the keywords its Detachments' rules give it (`detachmentKeywordsIn`), and a catalogue
+ * pick's without those its VS Data unit grants only under conditions the list doesn't meet (`unmetKeywordsAt`), as its
+ * unit card and the simulator read it, an allied pick's by its list's.
  */
 function fieldedSheets<Views extends Record<string, FieldedSheet | null | undefined>>(
   loaded: LoadedCatalogue,
@@ -86,9 +86,10 @@ function fieldedSheets<Views extends Record<string, FieldedSheet | null | undefi
   // The builder and the print pack read a pick with its own book (`catalogueId`) and name the list's beside it where the
   // two differ, as an ally's do; a saved list's read names the list's own. Either way the conditions are the list's: its
   // book, and the Detachments it buys, as an ally's unit card reads them.
-  if (context.vsUnits[data.pickIndex]) return views
   const list = { ...data, catalogueId: data.listCatalogueId ?? data.catalogueId }
-  const unmet = unmetKeywordsAt(loaded, list, context, data.pickIndex)
+  // A VS pick's sheet keeps every keyword its catalogue tree reads, as VS Data's own conditions hold it, and takes those its
+  // Detachments' rules give it, as its card in pricing does.
+  const unmet = context.vsUnits[data.pickIndex] ? new Set<string>() : unmetKeywordsAt(loaded, list, context, data.pickIndex)
   const given = detachmentKeywordsIn(loaded, list)
   const read = Object.entries(views).map(([key, sheet]) => [key, sheet && fieldedSheet(sheet, unmet, given)] as const)
   return read.every(([key, sheet]) => sheet === views[key]) ? views : (Object.fromEntries(read) as Views)
