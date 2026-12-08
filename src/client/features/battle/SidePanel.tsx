@@ -3,7 +3,7 @@ import { EllipsisVertical } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { MAX_EXEMPT_CP } from '../../../core/battle'
-import { DropdownMenuItem } from '../../components/Menu'
+import { DropdownMenuItem, MenuSection } from '../../components/Menu'
 import { cn } from '@/lib/utils'
 import type { SendCommand } from './useCommand'
 import type { BattleView } from '../../../core/battleView'
@@ -204,16 +204,17 @@ export function GainCp({
           <EllipsisVertical />
         </DropdownMenuTrigger>
         <DropdownMenuContent align="end" className="w-64">
-          <p className="px-2 py-1.5 text-xs text-dim">Rules exempt from the 1 CP per round limit</p>
-          {EXEMPT_CP_STEPS.map((delta) => (
-            <DropdownMenuItem
-              key={delta}
-              disabled={pending}
-              onClick={() => send({ kind: 'adjust-cp', delta, exempt: true, playerId: side.captain.id })}
-            >
-              Gain {delta} CP
-            </DropdownMenuItem>
-          ))}
+          <MenuSection label="Rules exempt from the 1 CP per round limit">
+            {EXEMPT_CP_STEPS.map((delta) => (
+              <DropdownMenuItem
+                key={delta}
+                disabled={pending}
+                onClick={() => send({ kind: 'adjust-cp', delta, exempt: true, playerId: side.captain.id })}
+              >
+                Gain {delta} CP
+              </DropdownMenuItem>
+            ))}
+          </MenuSection>
         </DropdownMenuContent>
       </DropdownMenu>
     </div>

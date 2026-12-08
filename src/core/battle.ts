@@ -1487,19 +1487,20 @@ export function commandRefusal(state: BattleState, by: PlayerId, command: Comman
     case 'adjust-cp': {
       if (state.status !== 'playing') return refuse('battle-not-running', 'the battle is not running')
       if (!Number.isInteger(command.delta) || command.delta === 0) return refuse('invalid-amount', 'command points move in whole steps')
+      // Ability, exempt and late gains all measure against the guided battle round's allowance, which a manually tracked
+      // battle doesn't keep.
+      if ((command.ability !== undefined || command.exempt || command.missed) && state.settings.manual)
+        return refuse('manual-tracking', 'a manually tracked battle records command points as they change')
       // A gain the rules exempt from the 1 CP a battle round beyond Core CP, as some abilities and missions grant, leaves that
-      // allowance (`bonusCpRefusal`) for the round's other gains. A manually tracked battle caps no gains, so has none.
+      // allowance (`bonusCpRefusal`) for the round's other gains.
       if (command.exempt) {
-        if (state.settings.manual) return refuse('manual-tracking', 'a manually tracked battle records command points as they change')
         if (command.ability !== undefined)
           return refuse('invalid-amount', 'an ability’s command point counts towards the battle round’s limit')
         if (command.delta < 1 || command.delta > MAX_EXEMPT_CP)
           return refuse('invalid-amount', `exempt command point gains are 1 to ${MAX_EXEMPT_CP} CP`)
-        return command.missed ? missedMomentRefusal(state, command.missed) : null
       }
       // A claim naming an ability is the 1 CP its prompt offers, in its own battle round, while that ability is still due.
       if (command.ability !== undefined) {
-        if (state.settings.manual) return refuse('manual-tracking', 'a manually tracked battle records command points as they change')
         if (command.missed) return refuse('missed-unsupported', 'an ability’s command point is claimed in the battle round it comes')
         if (command.delta !== 1) return refuse('invalid-amount', 'an ability gains 1 command point')
         const capped = bonusCpRefusal(player, state.round, 1)
@@ -1508,14 +1509,13 @@ export function commandRefusal(state: BattleState, by: PlayerId, command: Comman
           return refuse('ability-not-due', 'that ability gains no command point now')
       }
       if (command.missed) {
-        if (state.settings.manual) return refuse('manual-tracking', 'a manually tracked battle records command points as they change')
         const refusal = missedMomentRefusal(state, command.missed)
         if (refusal) return refusal
         if (command.delta < 0) return refuse('missed-unsupported', 'only a missed command point gain can be recorded late')
       }
       if (player.cp + command.delta < 0) return refuse('not-enough-cp', 'not enough command points')
-      if (state.settings.manual) return null
-      return command.delta > 0 ? bonusCpRefusal(player, command.missed?.round ?? state.round, command.delta) : null
+      if (state.settings.manual || command.exempt || command.delta < 0) return null
+      return bonusCpRefusal(player, command.missed?.round ?? state.round, command.delta)
     }
     case 'resolve-tactical-hand': {
       if (state.status !== 'playing') return refuse('battle-not-running', 'the battle is not running')
@@ -2184,7 +2184,7 @@ function apply(state: BattleState, by: PlayerId, command: Command, seq: number, 
       return
     }
     case 'adjust-cp': {
-      adjustCp(state, player, command.delta, command.missed, command.exempt)
+      adjustCp(state, player, command)
       return
     }
     case 'resolve-tactical-hand': {
@@ -2193,7 +2193,7 @@ function apply(state: BattleState, by: PlayerId, command: Command, seq: number, 
         ...player.secondaryStatus,
         ...Object.fromEntries(keys.map((key) => [key, 'discarded' as const])),
       }
-      if (command.gainCp) adjustCp(state, player, 1)
+      if (command.gainCp) adjustCp(state, player, { delta: 1 })
       return
     }
     case 'score': {
@@ -2467,7 +2467,11 @@ function bonusCpRefusal(player: PlayerState, round: number, delta: number): Refu
 }
 
 /** An exempt gain counts toward `cpGained` and the round's CP, never its additional-gain allowance. */
-function adjustCp(state: BattleState, player: PlayerState, delta: number, missed?: BattleMoment, exempt?: true) {
+function adjustCp(
+  state: BattleState,
+  player: PlayerState,
+  { delta, missed, exempt }: { delta: number; missed?: BattleMoment; exempt?: true },
+) {
   const round = missed?.round ?? state.round
   player.cp += delta
   if (delta > 0) {

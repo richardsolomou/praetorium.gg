@@ -205,14 +205,12 @@ describe('missed command point gains', () => {
   })
 
   it('leave the round’s additional point unspent when exempt', () => {
-    const history = accepted(armed(...roundTwo(), [ALICE, { kind: 'adjust-cp', delta: 1 }]), {
-      kind: 'adjust-cp',
-      delta: 3,
-      exempt: true,
-      missed: at(1, 'end', BOB),
-    })
-    expect([alice(history).bonusCpByRound[0], alice(history).cpByRound[0]]).toEqual([0, alice(armed(...roundTwo())).cpByRound[0]! + 3])
-    expect(refusal(history, { kind: 'adjust-cp', delta: 1, missed: at(1, 'end', BOB) })).toBeNull()
+    const roundOneCp = (history: [string, Command][]) => battleView({ token: 't' }, NAMES, state(history), ALICE).players[0]!.cpByRound[0]!
+    const before = armed(...roundTwo(), [ALICE, { kind: 'adjust-cp', delta: 1 }])
+    const exempt = accepted(before, { kind: 'adjust-cp', delta: 3, exempt: true, missed: at(1, 'end', BOB) })
+    const late = accepted(exempt, { kind: 'adjust-cp', delta: 1, missed: at(1, 'end', BOB) })
+
+    expect([roundOneCp(exempt), roundOneCp(late)]).toEqual([roundOneCp(before) + 3, roundOneCp(before) + 4])
   })
 
   it('refuse an exempt gain for a moment not yet played', () => {
