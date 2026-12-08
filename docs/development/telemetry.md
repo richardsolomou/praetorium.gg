@@ -59,6 +59,7 @@ Store link clicks measure departures to the store. Installs and views of an OS w
 - Keep crawler `$http_log` capture unsampled.
 - Page renders and API routes record `http_server.requests` and `http_server.duration` by route pattern (`/battles/$token`, never the address), and a request that took 5 seconds or more or that the server failed also logs a `slow request` or `request failed` warning. Those warnings are the request history to search after an incident; server functions record `server_function.*` instead.
 - A server failure no request waits on, such as a scheduled refresh or a push delivery, goes through `reportServerFailure`, which keeps the detail in the server log and sends PostHog only its event name and error class. Server-only modules the warm plugin bundles stay off it, since they cannot import the telemetry adapter.
+- The device's construction worker sends `offline_construction_built` once per rules version it loads and builds cold, unsampled, with `duration_ms` (decode plus build) and `waited`, whether a disconnected read or a loadout search was waiting for it; a connected read goes to the server meanwhile. A device read's own `duration_ms`, on `roster_priced` and `roster_datasheet_loaded`, starts after that build.
 - A state only the player can resolve on their device, such as reconnecting or reviewing a sync conflict, throws `OfflineRefusal`, which exception capture skips.
 - Verify with `e2e/telemetry.spec.ts`; after deployment, inspect real events, since arrival alone proves neither privacy nor identity linkage.
 

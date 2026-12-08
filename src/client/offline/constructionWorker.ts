@@ -241,6 +241,15 @@ function answered(current: Running, answer: ConstructionWorkerAnswer) {
     settle(current)
     return rest(current)
   }
+  if ('built' in answer) {
+    // A disconnected read and a loadout search wait for the build; a connected read goes to the server meanwhile.
+    const key = buildKey(answer.catalogueId)
+    posthog.capture('offline_construction_built', {
+      duration_ms: answer.built,
+      waited: current.waiters.some((waiter) => waiter.keys.includes(key)),
+    })
+    return
+  }
   const pending = current.pending.get(answer.id)
   current.pending.delete(answer.id)
   rest(current)
