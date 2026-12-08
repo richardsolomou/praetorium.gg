@@ -7,7 +7,19 @@ import { useClientValue } from './useClientValue'
 /** Why there is nothing to copy, shown to the player as it is in place of the write's failure. */
 export class CopyRefusal extends Error {}
 
-/** Clipboard writes whose outcome is shown, where only the latest attempt may set `copied` or `problem`. */
+/** A superseded copy's text, refused so its `ClipboardItem` never reaches the clipboard. */
+class SupersededCopy extends Error {}
+
+/**
+ * The app's latest clipboard write. There is one clipboard behind every copy, so starting one anywhere supersedes the rest;
+ * it counts during the tap itself, ahead of any render a busy button waits for, so two taps in one tick still take turns.
+ */
+let clipboardWrite = 0
+
+/**
+ * Clipboard writes whose outcome is shown, where only the latest attempt may set `copied` or `problem`, and only the app's
+ * latest copy may write: an earlier one, from this or any other copy, gives way rather than land after it.
+ */
 export function useCopyText() {
   const [copied, setCopied] = useState(false)
   const [problem, setProblem] = useState<string | null>(null)
@@ -19,7 +31,8 @@ export function useCopyText() {
   }, [])
   /**
    * Resolves whether the write reached the clipboard; it must start during the tap, which browsers require of a write.
-   * `write` resolves false when it gave way to a later attempt without writing.
+   * `write` resolves false when it gave way to a later attempt without writing; a write overtaken once it finished
+   * resolves false too, as the clipboard no longer holds it.
    */
   const settle = async (
     write: (latest: () => boolean) => Promise<boolean | void>,
@@ -27,10 +40,12 @@ export function useCopyText() {
   ) => {
     reset()
     const current = attempt.current
-    const latest = () => current === attempt.current
+    // `reset` only moves this copy's attempt on; starting a copy anywhere moves the app's write on.
+    const writeId = ++clipboardWrite
+    const latest = () => current === attempt.current && writeId === clipboardWrite
     try {
-      if ((await write(latest)) === false) return false
-      if (latest()) setCopied(true)
+      if ((await write(latest)) === false || !latest()) return false
+      setCopied(true)
       return true
     } catch (error) {
       const refused = error instanceof CopyRefusal
@@ -53,13 +68,19 @@ export function useCopyText() {
         if (!latest()) return false
         return navigator.clipboard.writeText(value)
       }
-      const blob = text.then((value) => new Blob([value], { type: 'text/plain' }))
+      const blob = text.then((value) => {
+        // The item was handed to the browser during the tap, so a copy started since can only stop it by failing it.
+        if (!latest()) throw new SupersededCopy()
+        return new Blob([value], { type: 'text/plain' })
+      })
       // A write refused before the browser reads the item leaves `blob` unobserved, so its own rejection is caught here;
       // the write still rejects when `blob` does.
       void blob.catch(() => undefined)
       try {
         await navigator.clipboard.write([new ClipboardItem({ 'text/plain': blob })])
       } catch (error) {
+        // A copy started since owns the outcome, so this one's failure, its own stop included, is not the player's.
+        if (!latest()) return false
         // The browser reports a failed item as its own error, so the text's reason, such as a `CopyRefusal`, comes first.
         await text
         throw error

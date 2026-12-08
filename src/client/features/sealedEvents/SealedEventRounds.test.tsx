@@ -148,18 +148,29 @@ it('tells apart the players the fresh read names alike, though the page still ha
   page.unmount()
 })
 
-/** A browser's clipboard item, which holds the text it was given, still on its way or arrived. */
+/** A browser clipboard: an item is taken when the write starts, and holds the clipboard once its text arrives. */
 class FakeClipboardItem {
   constructor(readonly items: Record<string, Promise<Blob> | Blob>) {}
   getType(type: string) {
     return Promise.resolve(this.items[type]!)
   }
 }
+const clipboard = {
+  started: null as FakeClipboardItem | null,
+  held: null as FakeClipboardItem | null,
+  write: async ([item]: FakeClipboardItem[]) => {
+    clipboard.started = item!
+    await item!.getType('text/plain')
+    clipboard.held = item!
+  },
+  writeText: async (text: string) => void (clipboard.held = new FakeClipboardItem({ 'text/plain': new Blob([text]) })),
+}
 
 it('in the app, starts the clipboard write during the tap and copies the whole file once the fresh read answers', async () => {
   window.PraetoriumNative = { bridgeVersion: 3 }
-  const write = vi.fn(async ([item]: FakeClipboardItem[]) => void (await item!.getType('text/plain')))
-  Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { write, writeText: vi.fn() } })
+  clipboard.started = null
+  clipboard.held = null
+  Object.defineProperty(navigator, 'clipboard', { configurable: true, value: clipboard })
   vi.stubGlobal('ClipboardItem', FakeClipboardItem)
   let answer = () => {}
   server.held = new Promise((resolve) => (answer = () => resolve()))
@@ -170,19 +181,20 @@ it('in the app, starts the clipboard write during the tap and copies the whole f
 
   act(() => copyButton.click())
   // iOS keeps the tap's permission only for a write started during it, so it cannot wait for the read.
-  expect(write).toHaveBeenCalledTimes(1)
+  expect(clipboard.started).not.toBeNull()
+  expect(clipboard.held).toBeNull()
 
   await act(async () => {
     answer()
     for (let turn = 0; turn < 50; turn++) await Promise.resolve()
   })
-  const [[item]] = write.mock.calls[0]!
-  const records = parseCsv(await (await item!.getType('text/plain')).text())
+  const records = parseCsv((await (await clipboard.held?.getType('text/plain'))?.text()) ?? '')
   expect(records[0]).toEqual(['Event', 'Autumn Open'])
   expect(records.slice(-2)).toEqual([
     ['Round', 'Table', 'Player 1', 'Player 1 VP', 'Player 2', 'Player 2 VP', 'Result'],
     ['1', '1', 'Ada', '80', 'Bo', '65', 'Win — Ada'],
   ])
+  expect(copyButton.textContent).toContain('Copied rounds')
   expect(downloads).toHaveLength(0)
   page.unmount()
 })

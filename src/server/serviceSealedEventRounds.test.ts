@@ -1,6 +1,6 @@
 import { expect, it, vi } from 'vitest'
 import type { Command } from '../core/battle'
-import { log, roster } from '../core/battle.fixtures'
+import { builtRoster, log } from '../core/battle.fixtures'
 import { SEALED_EVENT_RESULTS_BATTLE_LIMIT } from '../core/sealedEventResults'
 import { battleCard } from './battleCard.fixtures'
 import type { RepositoryPort } from './productRepository'
@@ -45,16 +45,17 @@ it.each(['not-ready', 'stale'])('tells nobody when pairing is %s', async (result
 })
 
 /**
- * A sealed event's battle as the repository's feed returns it, folded from its log: both lists in and sealed for the
- * event, as creating the table does, then `play`, its last command at `at`.
+ * A sealed event's battle as the repository's feed returns it, folded from its log: sized, both built lists in at that size
+ * and sealed for the event, as creating the table does, then `play`, its last command at `at`.
  */
 const card = (token: string, [a, b]: [string, string], at: number, ...play: [string, Command][]) =>
   battleCard({
     battle: { id: token, token, createdAt: 0 },
     players: [a, b].map((id, side) => ({ id, name: id, side, automated: false })),
     log: log(
-      [a, roster(`${a}’s army`)],
-      [b, roster(`${b}’s army`)],
+      [a, { kind: 'configure-battle', limit: 2000, missionPackId: null, terrainLayoutId: null, twistId: null, clockLimitMinutes: null }],
+      [a, builtRoster(`${a}’s army`, ['Intercessors'])],
+      [b, builtRoster(`${b}’s army`, ['Plague Marines'])],
       [a, { kind: 'lock-sealed-event-rosters', sealedEventToken: 'tournament', eventToken: 'event' }],
       ...play,
     ),

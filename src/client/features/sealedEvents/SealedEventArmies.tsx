@@ -132,7 +132,8 @@ export function SealedEventArmies({
       if (done) posthog.capture('roster_export_copied', { format: 'readable', source: 'tournament' })
     })
   }
-  // One clipboard write at a time across the export and every row, so a slow earlier read never lands after a later one.
+  // The buttons wait while a copy is on its way; `useCopyText` itself keeps a slow earlier read from landing after a later
+  // copy, even one tapped before this render.
   const busy = exported.isPending || pendingCopy !== null
   const copyAction = (entry: RevealedEntry) => {
     if (!entry.army || sample) return null
