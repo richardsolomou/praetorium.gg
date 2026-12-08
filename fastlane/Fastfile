@@ -1,9 +1,7 @@
-default_platform(:ios)
 opt_out_usage
 
 platform :ios do
   lane :upload do |options|
-    app_identifier = 'gg.praetorium'
     key_path = ENV.fetch('APP_STORE_CONNECT_KEY_PATH')
 
     api_key = app_store_connect_api_key(
@@ -14,11 +12,28 @@ platform :ios do
 
     upload_to_testflight(
       api_key: api_key,
-      app_identifier: app_identifier,
-      ipa: options.fetch(:ipa),
+      app_identifier: 'gg.praetorium',
+      ipa: options.fetch(:archive),
       distribute_external: false,
       skip_waiting_for_build_processing: false,
       wait_processing_timeout_duration: 3600
+    )
+  end
+end
+
+platform :android do
+  # Canary builds reach internal testers at once; stable builds go to the closed track for promotion to production.
+  lane :upload do |options|
+    upload_to_play_store(
+      package_name: 'gg.praetorium',
+      aab: options.fetch(:archive),
+      track: options.fetch(:channel) == 'stable' ? 'alpha' : 'internal',
+      json_key_data: ENV.fetch('GOOGLE_PLAY_SERVICE_ACCOUNT_JSON'),
+      skip_upload_apk: true,
+      skip_upload_metadata: true,
+      skip_upload_changelogs: true,
+      skip_upload_images: true,
+      skip_upload_screenshots: true
     )
   end
 end
