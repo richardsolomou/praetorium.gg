@@ -100,7 +100,7 @@ export function detachmentReference(loaded: LoadedCatalogue, rules: LoadedRules,
   const vsDataId = loaded.vsRoster?.detachments[option.id]
   const vsRules = vsDetachmentRules(loaded, catalogueId, option.id)
   // A rule VS Data holds under another Army Faction than the book's does nothing in its lists, so it suggests no alert,
-  // from its record or from its card's words.
+  // from its record or from its card's words: its empty suggestion keeps the alert editor from reading the words.
   const outside = (vsDetachmentRecord(loaded, null, option.id)?.rules ?? []).filter((rule) => !vsRules?.some(({ id }) => id === rule.id))
   return {
     ...detail,
@@ -112,7 +112,7 @@ export function detachmentReference(loaded: LoadedCatalogue, rules: LoadedRules,
     rules: detachmentRuleCards.map((rule) => {
       const sameRule = (candidate: { id: string; name: string }) =>
         rule.vsDataId ? rule.vsDataId === candidate.id : sameRuleName(rule.name, candidate.name)
-      if (outside.some(sameRule)) return rule
+      if (outside.some(sameRule)) return { ...rule, reminder: { timings: [] } }
       const vs = vsRules?.find(sameRule)
       const reminder = vs?.facts?.reminder ?? (rule.description ? reminderIn(rule.description, loaded.index.textFacts) : undefined)
       return reminder ? { ...rule, reminder } : rule

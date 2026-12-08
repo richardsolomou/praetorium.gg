@@ -89,7 +89,8 @@ export function rosterDatasheetContext(
   const selected = placed.find((unit) => unit.pickIndex === data.pickIndex)
   if (!selected) return undefined
   const attached = attachedUnit(data.picks, data.pickIndex)
-  const vsList = vsListOf(loaded, data.catalogueId, data.detachmentIds)
+  // The list's faction and Detachments decide the keywords each pick takes, an allied pick's too.
+  const vsList = vsListOf(loaded, data.listCatalogueId ?? data.catalogueId, data.detachmentIds)
   return {
     ...roster,
     vsAtSelection: Object.fromEntries(
