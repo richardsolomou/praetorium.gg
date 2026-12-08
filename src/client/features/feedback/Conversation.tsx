@@ -278,7 +278,7 @@ function Bubble({
           )}
         >
           {read ? read.body : mine ? message.content : <TeamMessage content={message.content} />}
-          {read && (read.version || read.about || read.datasheet || read.simulatorUrl || read.screenshot) ? (
+          {read?.version ? (
             <span className="mt-2 flex flex-wrap gap-1.5 border-t border-edge pt-2 whitespace-normal">
               {read.version ? <span className={`${OUTLINE_TAG} border-edge text-dim`}>Version {read.version}</span> : null}
               {read.about ? (
@@ -320,6 +320,7 @@ function Bubble({
 /** The team writes replies in markdown, so a pasted image or link shows as one rather than as its syntax. */
 const TEAM_MARKDOWN: Components = {
   p: ({ children }) => <p className="whitespace-pre-wrap">{children}</p>,
+  pre: ({ children }) => <pre className="whitespace-pre-wrap">{children}</pre>,
   a: ({ href, children }) => (
     <a href={href} target="_blank" rel="noreferrer" className="text-info underline underline-offset-2 hover:text-bone">
       {children}

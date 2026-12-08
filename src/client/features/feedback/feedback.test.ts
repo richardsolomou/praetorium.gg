@@ -91,30 +91,33 @@ describe('readTicketMessage', () => {
     })
   })
 
-  it('takes an assistant’s simulator link out of the message as an app path', () => {
+  it('takes an assistant’s simulator link out of its report as an app path', () => {
     const message = [
-      'Simulator: please calculate Fights First',
+      'Fights First is not calculated',
       '',
       'Not calculated: Fights First',
-      'Simulator: https://praetorium.gg/simulator?state=eyJhIjoxfQ',
+      'Simulator: https://praetorium.gg/simulator?s=eyJhIjoxfQ',
       'Data: abc123',
     ].join('\n')
     expect(readTicketMessage(feedbackTicketMessage({ kind: 'Problem', message, assistant: true }))).toEqual({
-      body: 'Simulator: please calculate Fights First\n\nNot calculated: Fights First\nData: abc123',
+      body: 'Fights First is not calculated\n\nNot calculated: Fights First\nData: abc123',
       kind: 'Problem',
       version,
-      simulatorUrl: '/simulator?state=eyJhIjoxfQ',
+      simulatorUrl: '/simulator?s=eyJhIjoxfQ',
       screenshot: false,
     })
   })
 
-  it('takes a relative simulator link without leaving a blank line behind', () => {
-    const content = feedbackTicketMessage({ kind: 'Problem', message: 'Wrong damage\n\nSimulator: /simulator?state=x', assistant: true })
-    expect(readTicketMessage(content)).toMatchObject({ body: 'Wrong damage', simulatorUrl: '/simulator?state=x' })
+  it('takes a relative simulator link out of an assistant’s report', () => {
+    const message = 'Wrong damage\n\nSimulator: /simulator?s=eyJhIjoxfQ\nData: abc123'
+    expect(readTicketMessage(feedbackTicketMessage({ kind: 'Problem', message, assistant: true }))).toMatchObject({
+      body: 'Wrong damage\n\nData: abc123',
+      simulatorUrl: '/simulator?s=eyJhIjoxfQ',
+    })
   })
 
-  it('leaves a link elsewhere in the message', () => {
-    const message = 'Simulator: https://example.com/other\nSimulator: javascript:alert(1)'
+  it('leaves a simulator line a player wrote in their message', () => {
+    const message = 'Wrong damage\n\nSimulator: https://example.com/simulator?s=x\nData: abc123'
     expect(readTicketMessage(feedbackTicketMessage({ kind: 'Problem', message }))).toMatchObject({
       body: message,
       simulatorUrl: undefined,

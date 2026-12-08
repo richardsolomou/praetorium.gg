@@ -16,6 +16,8 @@ import {
 import { add, attach, expectInsideHorizontalBounds, expectNoHorizontalOverflow } from './builder.harness'
 import { chooseCombatUnit } from './combat'
 import { screenshot } from './screenshots'
+import { feedbackTicketMessage } from '../src/contracts/feedback'
+import { encodeSimulatorState } from '../src/contracts/simulatorState'
 
 async function openRostersToImport(page: Page, name: string) {
   await signUp(page, uniqueName(name))
@@ -691,31 +693,78 @@ test('a reply appears in an open conversation without reloading it', async ({ pa
   await expect(conversation.getByText('Looking into it')).toBeVisible({ timeout: 15_000 })
 })
 
-test('long links in a conversation wrap inside it, and a simulator link opens as a chip', async ({ page }) => {
+test('an assistant’s report opens its simulator link from a chip, and long words wrap inside the conversation', async ({ page }) => {
   const support = await supportOnFactions(page)
-  const dialog = await openFeedback(page)
-  const state = `eyJ${'A'.repeat(800)}`
-  await messageBox(dialog).fill(`Damage looks wrong\n\nSimulator: https://praetorium.gg/simulator?state=${state}`)
-  await dialog.getByRole('button', { name: 'Send feedback', exact: true }).click()
+  const librarian = {
+    catalogueId: 'e0af-67df-9d63-8fb7',
+    pick: { catalogueId: 'e0af-67df-9d63-8fb7', entryId: '85b1-eb9a-17a6-e5be' },
+    rules: {},
+  }
+  const state = encodeSimulatorState({ v: 1, sides: [librarian, librarian], swapped: false })
+  // The report as send_feedback stores it, with a first line too long to fit the title or the bubble unbroken.
+  const subject = `Damage${'-wrong'.repeat(60)}`
+  const opening = feedbackTicketMessage({
+    kind: 'Problem',
+    message: [subject, '', 'Not calculated: Fights First', `Simulator: https://praetorium.gg/simulator?s=${state}`, 'Data: abc123'].join(
+      '\n',
+    ),
+    assistant: true,
+  })
+  const id = await page.evaluate((content) => {
+    const ticket = crypto.randomUUID()
+    const created_at = new Date().toISOString()
+    const { tickets } = (window as unknown as { support: { tickets: unknown[] } }).support
+    tickets.unshift({
+      id: ticket,
+      status: 'new',
+      unread: 0,
+      messages: [{ id: crypto.randomUUID(), content, author_type: 'customer', created_at, is_private: false }],
+    })
+    return ticket
+  }, opening)
+  await page.evaluate((ticket) => {
+    history.pushState({}, '', `/support?conversation=${ticket}`)
+    dispatchEvent(new PopStateEvent('popstate'))
+  }, id)
+
   const panel = page.getByRole('dialog')
-  await panel.getByRole('button', { name: 'View conversation' }).click()
   const conversation = panel.getByRole('region', { name: 'Conversation' })
-  await expect(conversation.getByRole('link', { name: 'Open in simulator' })).toHaveAttribute('href', `/simulator?state=${state}`)
+  const chip = conversation.getByRole('link', { name: 'Open in simulator' })
+  await expect(chip).toHaveAttribute('href', `/simulator?s=${state}`)
   await expect(panel.getByText(state)).toHaveCount(0)
+  await expect(conversation.getByText('Data: abc123')).toBeVisible()
 
   const playerToken = `player-${'b'.repeat(600)}`
   await conversation.getByLabel('Reply').fill(playerToken)
   await conversation.getByRole('button', { name: 'Send reply' }).click()
   await expect(conversation.getByText(playerToken)).toBeVisible()
   const teamToken = `team-${'c'.repeat(600)}`
-  await support.reply((await support.tickets())[0].id, teamToken)
+  await support.reply(id, `Can you run this?\n\n\`\`\`\n${teamToken}\n\`\`\``)
   await expect(conversation.getByText(teamToken)).toBeVisible({ timeout: 15_000 })
 
-  // A player's bubble overflowing to the left leaves the scroller's scrollWidth unchanged, so each bubble is measured too.
-  const bubbles = conversation.getByText(/^Damage looks wrong|^player-b+$|^team-c+$/)
-  await expect(bubbles).toHaveCount(3)
-  await expectInsideHorizontalBounds(panel, bubbles)
-  await expectNoHorizontalOverflow(conversation.getByRole('log').locator('..'))
+  // A player's bubble overflowing to the left leaves the dialog's scrollWidth unchanged, so each part is measured too.
+  const parts = [
+    panel.getByRole('heading', { name: /^Damage-wrong/ }),
+    conversation.getByText(/^Damage-wrong/),
+    conversation.getByText(/^Version /),
+    chip,
+    conversation.getByText(playerToken),
+    conversation.getByText(/^Can you run this\?/),
+    conversation.getByText(teamToken),
+  ]
+  for (const viewport of [{ width: 1280, height: 900 }, PHONE]) {
+    await page.setViewportSize(viewport)
+    for (const part of parts) {
+      await expect(part).toHaveCount(1)
+      await expectInsideHorizontalBounds(panel, part)
+    }
+    await expectNoHorizontalOverflow(panel)
+  }
+
+  const [simulator] = await Promise.all([page.waitForEvent('popup'), chip.click()])
+  await expect(simulator).toHaveURL(new RegExp(`/simulator\\?s=${state}$`))
+  await expect(simulator.getByRole('region', { name: 'Attacker', exact: true })).toContainText('Librarian')
+  await expect(simulator.getByRole('region', { name: 'Defender', exact: true })).toContainText('Librarian')
 })
 
 test('a link from a reply email opens that conversation over the support page', async ({ page }) => {
