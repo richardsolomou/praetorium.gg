@@ -40,6 +40,7 @@ import { datasheetsOf } from '../src/shared/catalogueIndex'
 import { rosterDetachments } from '../src/shared/rosterDetachments'
 import { calculateCombat, DEFAULT_COMBAT_OPTIONS } from '../src/core/combat'
 import { combatAttacks } from '../src/core/combatScenario'
+import { activeCombatRules } from '../src/core/combatRules'
 import { combatUnitTarget } from '../src/core/combatUnit'
 import { combatKeyword, normalizeCombatKeyword, WEAPON_ABILITY_KINDS } from '../src/core/combatKeywords'
 import { rosterCombatant } from '../src/shared/rosterCombatRules'
@@ -746,14 +747,18 @@ for (const faction of loaded.factions) {
 // The defenders every attacker is measured against, as the simulator fields them: big guns saturate against Intercessors,
 // so a vehicle tells their loadouts apart.
 const marines = loaded.factions.find((faction) => faction.name === 'Imperium - Adeptus Astartes - Space Marines')!.id
+// Each keeps its keywords, which an attacker's rule can ask of it, as a Lethal Hits that excludes VEHICLES.
 const defenderTarget = (name: string) => {
   const entryId = unitIdsIn(loaded, marines).find((id) => loaded.index.definitions.get(id)?.name === name)!
   const defender = rosterCombatant(loaded, rules, { catalogueId: marines, detachmentIds: [], picks: [{ entryId }], pickIndex: 0 })!
-  return combatUnitTarget({ sheet: defender.selected, carriers: defender.carriers, models: defender.models }).target!
+  return {
+    target: combatUnitTarget({ sheet: defender.selected, carriers: defender.carriers, models: defender.models }).target!,
+    keywords: defender.selected.keywords,
+  }
 }
 const targets = [
-  { name: 'Intercessors', target: defenderTarget('Intercessor Squad') },
-  { name: 'a Land Raider', target: defenderTarget('Land Raider') },
+  { name: 'Intercessors', ...defenderTarget('Intercessor Squad') },
+  { name: 'a Land Raider', ...defenderTarget('Land Raider') },
 ]
 
 let units = 0
@@ -1148,18 +1153,27 @@ for (const { catalogueId, entryId, unitId } of listing.values()) {
     if (statChanges.length) differ(CARRIED_STATS, unitId, [...new Set(statChanges)].join('; '))
 
     // The simulator fields a VS pick by VS Data's carriers, so each weapon has to find its profile as the catalogue's does.
+    // Each fights with its rules as they start active, as the simulator fields it: a VS pick's sheet leaves a leader's
+    // buffs to its rules, which a BSData pick's profiles already count.
     count('simulator')
     const attacksOf = (pick: RosterPick) => {
       const unit = rosterCombatant(loaded, rules, { catalogueId: faction.id, detachmentIds: [], picks: [pick], pickIndex: 0 })
-      const attacker = unit && { sheet: unit.selected, carriers: unit.carriers, models: unit.models }
-      return attacker && combatAttacks(attacker, { keywords: [], rules: [] }, {}, { ranged: [], melee: [] })
+      const attacker = unit && {
+        sheet: unit.selected,
+        carriers: unit.carriers,
+        models: unit.models,
+        rules: activeCombatRules(unit.rules, {}),
+      }
+      return (keywords: readonly string[]) => attacker && combatAttacks(attacker, { keywords, rules: [] }, {}, { ranged: [], melee: [] })
     }
-    const damage = (attacks: ReturnType<typeof attacksOf>, target: (typeof targets)[number]['target']) =>
+    const damage = (attacks: ReturnType<ReturnType<typeof attacksOf>>, target: (typeof targets)[number]['target']) =>
       attacks
         ? (['ranged', 'melee'] as const)
             .map((phase) => {
               const attack = attacks[phase].base
               if (!attack) return `${phase} none`
+              // Weapon profiles alone, without the unit's re-rolls (`combatRuleOptions`): those come from what each build
+              // carries, as the catalogue's default Wulfen take a Death Totem a VS pick starts without, which no profile shows.
               const mean = calculateCombat({ ...attack, target, options: { ...DEFAULT_COMBAT_OPTIONS, phase } }).meanDamage
               return `${phase} ${mean.toFixed(2)}`
             })
@@ -1167,9 +1181,9 @@ for (const { catalogueId, entryId, unitId } of listing.values()) {
         : 'none'
     const bsAttacks = attacksOf({ entryId })
     const vsAttacks = attacksOf({ entryId, vs: { models: {}, options: {}, ...firstPick } })
-    for (const { name, target } of targets) {
-      const bsDamage = damage(bsAttacks, target)
-      const vsDamage = damage(vsAttacks, target)
+    for (const { name, target, keywords } of targets) {
+      const bsDamage = damage(bsAttacks(keywords), target)
+      const vsDamage = damage(vsAttacks(keywords), target)
       if (bsDamage !== vsDamage) differ('simulator', unitId, `BSData ${bsDamage}, VS Data ${vsDamage} against ${name}`)
     }
 
