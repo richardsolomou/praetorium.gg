@@ -2660,6 +2660,56 @@ describe('a squad resized between its smallest and largest builds', () => {
     })
     expect(saved({ 'squad/trooper/arms': { rifle: 4, maul: 0 } }, 6)).toEqual({ 'Sergeant pistol': 1, 'Bolt rifle': 5 })
   })
+
+  // The same, with the specialist in a group of its own that holds one: a choice offering only him is no way to size it.
+  it('adds no specialist from a choice of his own that a saved pick did not ask for', () => {
+    const index = indexOf({
+      sharedSelectionEntries: [
+        {
+          id: 'squad',
+          name: 'Squad',
+          type: 'unit',
+          selectionEntryGroups: [
+            {
+              id: 'troopers',
+              name: '5-10 Troopers',
+              constraints: bounded('troopers', 5, 10),
+              selectionEntries: [
+                {
+                  id: 'trooper',
+                  name: 'Trooper',
+                  type: 'model',
+                  constraints: bounded('trooper', 5, 10),
+                  selectionEntryGroups: [
+                    {
+                      id: 'arms',
+                      name: 'Weapon',
+                      defaultSelectionEntryId: 'rifle',
+                      constraints: bounded('arms', 1, 1),
+                      selectionEntries: [
+                        { id: 'rifle', name: 'Rifle', type: 'upgrade' },
+                        { id: 'flamer', name: 'Flamer', type: 'upgrade' },
+                      ],
+                    },
+                  ],
+                },
+              ],
+            },
+            {
+              id: 'special',
+              name: 'Gunner',
+              constraints: bounded('special', 0, 1),
+              selectionEntries: [armed('gunner', 'Gunner', 'Heavy gun', bounded('gunner', 0, 1))],
+            },
+          ],
+        },
+      ],
+    })
+    const built = buildUnit('squad', index, 6, undefined, { spreads: { 'troopers/trooper/arms': { rifle: 4, flamer: 1 } } })!
+
+    expect(evaluate([built.selection], index).errors).toEqual([])
+    expect(Object.fromEntries(wargearOf(built.selection, index).map((piece) => [piece.name, piece.count]))).toEqual({ Rifle: 5, Flamer: 1 })
+  })
 })
 
 describe('a specialist that lowers its squadmates’ minimum', () => {

@@ -614,6 +614,8 @@ function withModelComposition(
     if ((explicit.has(choice.key) && !isUnitCompositionChoice(choice)) || choice.room !== 1) continue
     const options = choice.bundlesModels ? nearestBundlesFirst(choice, index) : choice.options
     for (const option of options) {
+      // A saved pick takes no model it did not save, here as in `withOptionalModels`: its squad grows in its own resize.
+      if (unsavedModel(context?.spreads, choice.key, option.id, index)) continue
       const candidate = fit(withChoice(selection, choice.key, option.id, index))
       if (modelCountOf(candidate, index) === models) return candidate
       const completed = withOptionalModels(candidate, models, index, context?.spreads)
@@ -693,6 +695,20 @@ function withOptionalModels(
     remaining -= added
   }
   return remaining ? selection : result
+}
+
+/** A model a saved pick's choice offers that the pick neither saved nor takes by default, so sizing must not add it. */
+function unsavedModel(
+  spreads: Readonly<Record<string, Record<string, number>>> | undefined,
+  key: string,
+  optionId: string,
+  index: CatalogueIndex,
+): boolean {
+  if (!spreads || !Object.keys(spreads).length || (spreads[key]?.[optionId] ?? 0) > 0) return false
+  const option = index.definitions.get(optionId)
+  const group = index.definitions.get(key.split('/').at(-1) ?? '')
+  if (group && 'defaultSelectionEntryId' in group && group.defaultSelectionEntryId === optionId) return false
+  return option !== undefined && resolve(option, index).type === 'model'
 }
 
 /**
