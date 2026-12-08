@@ -16,7 +16,9 @@ import {
   pointsRound,
   FIXED_SECONDARIES,
   isKotcLimit,
+  isFactionOnlyArmy,
 } from '../core/battle'
+import { isPracticeSeat } from '../core/newBattle'
 import { KOTC_BATTLEFIELD_MATCHUP_IDS } from '../contracts/terrain'
 import { terrainMatchupIds } from '../contracts/terrainReference'
 import type { MissionAward } from '../core/scoring'
@@ -158,6 +160,9 @@ export function setupReferenceError(state: ReturnType<typeof reduceBattle>, rule
   })
   if (!prepared) return refuse('mission-cards-unprepared', 'every side must prepare its mission cards')
   const deploymentId = state.deploymentId
+  // A practice battle whose every army is a faction alone has no units to deploy, so it may skip the battlefield; one it
+  // chose is checked as any other.
+  if (!deploymentId && !state.settings.terrainLayoutId && rosterlessPractice(state)) return null
   if (!deploymentId) return refuse('missing-deployment', 'choose a deployment')
   if (!rules.deployments.some((deployment) => sameMissionId(deployment.id, deploymentId)))
     return refuse('unknown-deployment', 'that deployment is not available')
@@ -177,6 +182,10 @@ export function setupReferenceError(state: ReturnType<typeof reduceBattle>, rule
   if (!terrain.geometry) return refuse('terrain-geometry-missing', 'exact terrain data is not available yet')
   return null
 }
+
+/** A battle against a place its creator plays whose every army is a faction and Detachments alone (`isFactionOnlyArmy`). */
+const rosterlessPractice = (state: BattleState) =>
+  state.players.length > 0 && state.players.some(isPracticeSeat) && state.players.every(isFactionOnlyArmy)
 
 function completeDeck(cards: { key: string }[] | null | undefined, expected: Set<string>): boolean {
   return cards?.length === expected.size && cards.every((card) => expected.has(currentMissionId(card.key)))

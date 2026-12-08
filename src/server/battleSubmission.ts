@@ -47,8 +47,8 @@ export async function submittedBattleCommand(
   // Fielded as any list is, so the log holds only `attach-roster`; who may send one is checked before it is built, against
   // the history the sender saw, where the append then lands or answers stale.
   if (submitted.kind === 'attach-army-only') {
-    const { playerId, catalogueId, detachmentIds } = submitted
-    const format = await app().service.factionOnlyArmyFormat(token, userId, playerId, expectedSeq)
+    const { playerId, catalogueId, detachmentIds, limit } = submitted
+    const format = await app().service.factionOnlyArmyFormat(token, userId, playerId, expectedSeq, limit)
     return {
       kind: 'attach-roster',
       roster: await factionOnlyArmy({ catalogueId, detachmentIds, ...format }),

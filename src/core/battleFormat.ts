@@ -297,20 +297,21 @@ export function fitsBattleSize(settings: Pick<BattleSettings, 'limit' | 'teamBat
 
 /**
  * The size an army fielded from its faction and Detachments alone is built at, as the table sets it: the battle's, or,
- * where the battle takes its size from the lists, the list its creator fielded, with that list's points limit. Null
- * until there is one to take.
+ * where the battle takes its size from the lists, the list either side already fielded, with that list's points
+ * budget. Null until there is one to take, when the faction-only army itself names the size.
  */
-export function factionOnlyFormat(
-  state: {
-    settings: Pick<BattleSettings, 'limit' | 'sizeFromRosters'>
-    players: readonly { id: string; roster: { built?: TableBuilt } | null }[]
-  },
-  creatorId: string,
-): { limit: number; pointsBudget: number | null } | null {
-  const built = state.players.find((player) => player.id === creatorId)?.roster?.built
-  const limit = state.settings.sizeFromRosters ? built?.limit : state.settings.limit
-  return limit == null ? null : { limit, pointsBudget: built?.pointsBudget ?? null }
+export function factionOnlyFormat(state: {
+  settings: Pick<BattleSettings, 'limit' | 'sizeFromRosters'>
+  players: readonly { roster: { built?: TableBuilt } | null }[]
+}): { limit: number; pointsBudget: number | null } | null {
+  if (!state.settings.sizeFromRosters) return state.settings.limit === null ? null : { limit: state.settings.limit, pointsBudget: null }
+  const built = state.players.find((player) => player.roster?.built)?.roster?.built
+  return built ? { limit: built.limit, pointsBudget: built.pointsBudget ?? null } : null
 }
+
+/** A faction-only army: a list built here with no saved ID and no units, which a saved list with no units never is. */
+export const isFactionOnlyArmy = (army: { roster: { id?: string; built?: unknown } | null; units: readonly unknown[] }) =>
+  Boolean(army.roster?.built) && !army.roster?.id && !army.units.length
 
 /** How many armies a side brings: its places when the battle counts them, so an ally still to join counts, else who sits there. */
 const sideArmies = (state: TableArmies & { settings?: Pick<BattleSettings, 'places'> }, side: number) =>

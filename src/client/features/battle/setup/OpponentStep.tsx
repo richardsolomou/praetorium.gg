@@ -120,9 +120,9 @@ export function OpponentStep({
           {
             value: 'both' as const,
             name: 'Play both sides',
-            // A team battle needs a list for every army, so only a duel's opponent can be fielded from its faction alone.
+            // A team battle needs a list for every army, so only a duel's armies can be fielded from their faction alone.
             detail: `You choose every army and play them all on this device.${
-              view.settings.teamBattle ? '' : ' Your opponent’s army can be just a faction and detachment.'
+              view.settings.teamBattle ? '' : ' Either army can be just a faction and detachment.'
             }`,
           },
         ]

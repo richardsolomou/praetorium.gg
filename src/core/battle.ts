@@ -130,6 +130,7 @@ export {
   borrowedDispositionError,
   detachmentPointsError,
   factionOnlyFormat,
+  isFactionOnlyArmy,
   fitsBattleSize,
   evenArmyPoints,
   armyPointsFor,

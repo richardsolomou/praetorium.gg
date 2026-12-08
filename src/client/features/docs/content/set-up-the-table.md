@@ -15,6 +15,8 @@ Work down the steps until the bar at the bottom reads **Ready**, then choose **S
 
 Manual battles skip the mission, battlefield, defender, secondaries, reserves, deployment and pre-battle steps.
 
+A battle whose armies are all [faction only](/docs/start-a-battle#bring-your-opponent-in) skips the reserves, deployment and pre-battle steps, and leaves the battlefield and defender optional.
+
 The battle keeps each army as it was when you attached it. Editing or deleting the saved roster afterwards doesn't change this battle.
 
 ## Using the setup page
