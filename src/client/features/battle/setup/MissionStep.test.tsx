@@ -6,7 +6,7 @@ import { afterEach, expect, it, vi } from 'vitest'
 import { reduceBattle, type Command } from '../../../../core/battle'
 import { ALICE, BOB, log, NAMES } from '../../../../core/battle.fixtures'
 import { battleView } from '../../../../core/battleView'
-import { gameReferencesQuery } from '../../../queries'
+import { type gameReferencesQuery, type QueryData } from '../../../queries'
 import { sides } from '../../../sides'
 import { dispositionWaits, MissionAnswer } from './answers'
 import { MissionStep } from './MissionStep'
@@ -17,6 +17,12 @@ const DISPOSITIONS = [
   { id: 'take-and-hold', name: 'Take and Hold', text: null },
   { id: 'purge-the-foe', name: 'Purge the Foe', text: null },
 ]
+const REFERENCES: NonNullable<QueryData<typeof gameReferencesQuery>> = {
+  dispositions: DISPOSITIONS,
+  packs: [],
+  secondaries: [],
+  deployments: [],
+}
 const CHOOSE = 'Choose a Force Disposition to set the primary.'
 const WAITING = 'Waiting for the other side’s Force Disposition.'
 const NO_MISSION = 'No mission for this matchup.'
@@ -64,7 +70,8 @@ afterEach(async () => {
 
 async function render(node: ReactNode) {
   const client = new QueryClient()
-  client.setQueryData(gameReferencesQuery().queryKey, { dispositions: DISPOSITIONS, packs: [], secondaries: [], deployments: [] })
+  // The key gameReferencesQuery reads; its double-wrapped options lose the DataTag setQueryData would infer from.
+  client.setQueryData(['game-references'], REFERENCES)
   const container = document.createElement('div')
   document.body.append(container)
   const root = createRoot(container)
@@ -157,7 +164,7 @@ it('says the matchup has no mission only once both sides have chosen', async () 
 
 it('summarises an undecided side as needing its choice and a decided one as waiting on its opponent', async () => {
   expect(await answers(battle({ side: 1, disposition: 'purge-the-foe' }))).toEqual([
-    ['Choose a Force Disposition'],
+    ['Choose a disposition'],
     ['Waiting on opponent', 'Purge the Foe'],
   ])
 })
