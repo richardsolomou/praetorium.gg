@@ -129,15 +129,14 @@ describe('a set group', () => {
 
   // As Incubi: one shrine token was mapped key by key, and two are one VS Data choice of their own.
   const tokenKey = 'tokens|token'
-  const tokenSets: Record<string, LegacySet[]> = {
-    tokens: [
-      { held: {}, options: {} },
-      { held: { token: 1 }, options: { wargear: { token: 1 } } },
-      { held: { token: 2 }, options: { wargear: { 'two-tokens': 1 } } },
-    ],
-  }
+  const tokenRows: LegacySet[] = [
+    { held: {}, options: {} },
+    { held: { token: 1 }, options: { wargear: { token: 1 } } },
+    { held: { token: 2 }, options: { wargear: { 'two-tokens': 1 } } },
+  ]
+  const tokenSets = { tokens: tokenRows }
   const mappedAs = (value: object) => ({ [dominion]: { unit, choices: { [tokenKey]: value }, unmatched: [] } })
-  const setsFill = { entry: dominion, key: 'sets:tokens', value: tokenSets.tokens }
+  const setsFill = { entry: dominion, key: 'sets:tokens', value: tokenRows }
   const derivedSets = { [dominion]: { unit, choices: {}, unmatched: [], sets: tokenSets } }
 
   it('takes over the mapped keys of a group where each reads as the row holding it alone', () => {
