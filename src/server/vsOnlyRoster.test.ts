@@ -143,8 +143,15 @@ describe('the builder’s loadout of a VS pick with no catalogue tree', () => {
   const veteran = 'space-marines.vs-only-veteran'
   const sororitas = { catalogueId: 'b39e-4401-8f3e-fdf7', faction: 'adepta-sororitas' } as const
   const priest = { entryId: 'bae0-e71d-e269-e7af', unit: 'adepta-sororitas.ministorum-priest' } as const
-  const sole = (unit: string, name: string, wargear: readonly string[]) => ({
-    unit: { [unit]: record(name, { faction: unit.slice(0, unit.indexOf('.')), coreAbilities: [], keywords: ['INFANTRY'], sizes: [1] }) },
+  const sole = (unit: string, name: string, wargear: readonly string[], keywords: readonly string[] = []) => ({
+    unit: {
+      [unit]: record(name, {
+        faction: unit.slice(0, unit.indexOf('.')),
+        coreAbilities: [],
+        keywords: ['INFANTRY', ...keywords],
+        sizes: [1],
+      }),
+    },
     model: {
       [`${unit}.model`]: record(name, {
         unit,
@@ -155,7 +162,7 @@ describe('the builder’s loadout of a VS pick with no catalogue tree', () => {
     },
   })
   const veteranRecords = sole(veteran, 'Test Veteran', ['gun', 'fist'])
-  const priestRecords = sole(priest.unit, 'Ministorum Priest', ['pistol'])
+  const priestRecords = sole(priest.unit, 'Ministorum Priest', ['pistol'], ['MINISTORUM'])
   // The squad's stat line and weapons, with the Bolt Rifle as strong as `strength`.
   const squadLines = (strength: number) => ({
     'unit-profile': { [`${squad}.line`]: record('Intercessor Squad', { unit: squad, ...stats }) },
@@ -167,10 +174,12 @@ describe('the builder’s loadout of a VS pick with no catalogue tree', () => {
   })
   // A rule of the list's Detachment that gives every unit of the list Stealth.
   const doctrine = `${gladiusTaskForce.id}.test-doctrine`
+  // And one that gives Fights First to MINISTORUM units, an attached unit holding one among them.
+  const zeal = `${gladiusTaskForce.id}.test-zeal`
   const released = vsOnlyLoaded({
     definitions: {
       faction: { [sororitas.faction]: record('Adepta Sororitas') },
-      detachment: { [gladiusTaskForce.id]: record('Gladius Task Force', { faction: spaceMarines.faction, rules: [doctrine] }) },
+      detachment: { [gladiusTaskForce.id]: record('Gladius Task Force', { faction: spaceMarines.faction, rules: [doctrine, zeal] }) },
       unit: { ...veteranRecords.unit, ...priestRecords.unit },
       model: { ...veteranRecords.model, ...priestRecords.model },
       wargear: {
@@ -210,7 +219,12 @@ describe('the builder’s loadout of a VS pick with no catalogue tree', () => {
     index: { ...catalogue.index, definitions },
     vsRoster: {
       ...released.vsRoster!,
-      facts: { [`ability:${doctrine}`]: textFactsOfVsData({ grants: { abilities: [{ ability: 'Stealth', to: 'unit', named: true }] } }) },
+      facts: {
+        [`ability:${doctrine}`]: textFactsOfVsData({ grants: { abilities: [{ ability: 'Stealth', to: 'unit', named: true }] } }),
+        [`ability:${zeal}`]: textFactsOfVsData({
+          grants: { abilities: [{ ability: 'Fights First', to: 'unit', named: true, recipientKeywords: ['MINISTORUM'] }] },
+        }),
+      },
     },
     // VS Data's stat lines by its own unit IDs, as the release loader indexes every unit it prices.
     vsProfiles: vsProfilesIndex(vsRosterDefinitions(released.vsRoster!), {}, null, [], () => undefined),
@@ -286,6 +300,21 @@ describe('the builder’s loadout of a VS pick with no catalogue tree', () => {
     expect([strength(sheets.selected), strength(sheets.available)]).toEqual(['5', '5'])
   })
 
+  it('reads a release’s lines from its records where the host built no index of them', () => {
+    const sheets = loadout([swapped], 0, { ...read, vsProfiles: undefined })
+    expect([weapons(sheets.selected), weapons(sheets.available)]).toEqual([
+      [
+        ['Bolt Rifle', 4],
+        ['Chainsword', 1],
+      ],
+      [
+        ['Bolt Rifle', null],
+        ['Chainsword', null],
+        ['Grenade Launcher', null],
+      ],
+    ])
+  })
+
   it('reads a `vs:` entry, and keeps its weapons where two modes of one are named alike', () => {
     const sheets = loadout([picked(`vs:${veteran}`)], 0)
     expect([sheets.selected?.name, weapons(sheets.selected), weapons(sheets.available), Boolean(sheets.vsCarriers)]).toEqual([
@@ -302,14 +331,35 @@ describe('the builder’s loadout of a VS pick with no catalogue tree', () => {
       ],
       true,
     ])
+    // Each mode keeps its own Strength.
+    const fistStrengths = (sheet: { profiles: { name: string; values: { name: string; value: string }[] }[] } | null | undefined) =>
+      (sheet?.profiles ?? [])
+        .filter((profile) => profile.name === 'Test Fist')
+        .map((profile) => profile.values.find((value) => value.name === 'S')?.value)
+        .toSorted((left = '', right = '') => Number(left) - Number(right))
+    expect([fistStrengths(sheets.selected), fistStrengths(sheets.available)]).toEqual([
+      ['4', '8'],
+      ['4', '8'],
+    ])
   })
 
   it('reads an ally by its own book, which its entry is mapped in, and with the Detachment its list buys from the list’s', () => {
-    const sheets = loadout([swapped, picked(priest.entryId, sororitas.catalogueId)], 1)
+    const ally = picked(priest.entryId, sororitas.catalogueId)
+    const sheets = loadout([swapped, ally], 1)
+    const holds = (name: string, sheet: { abilities: { name: string }[] } | null | undefined) =>
+      Boolean(sheet?.abilities.some((ability) => ability.name === name))
     expect({
       name: sheets.selected?.name,
       weapons: weapons(sheets.selected),
-      granted: [sheets.selected, sheets.available].map((sheet) => sheet?.abilities.some((ability) => ability.name === 'Stealth')),
+      granted: [sheets.selected, sheets.available].map((sheet) => holds('Stealth', sheet)),
     }).toEqual({ name: 'Ministorum Priest', weapons: [['Test Pistol', 1]], granted: [true, true] })
+    // A unit of the list's own book attached to the ally takes the grant the ally's MINISTORUM brings their attached unit,
+    // which holds only while the ally reads as its own book's unit, the other pick read here.
+    const attached = loadout([swapped, ally, { ...picked(`vs:${veteran}`), attachedTo: 1 }], 2)
+    const alone = loadout([swapped, ally, picked(`vs:${veteran}`)], 2)
+    expect([attached, alone].map((views) => [holds('Fights First', views.selected), holds('Fights First', views.available)])).toEqual([
+      [true, true],
+      [false, false],
+    ])
   })
 })

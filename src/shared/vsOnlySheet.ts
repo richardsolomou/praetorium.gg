@@ -188,17 +188,18 @@ type UnitLines = VsProfilesIndex['lines'][string]['unit']
 export const vsReleaseOf = (loaded: LoadedCatalogue, vs: Pick<VsBuiltUnit, 'rulesVersion'>) =>
   (vs.rulesVersion && savedVersionOf(loaded, vs.rulesVersion)) || loaded
 
-/** Each retained release's stat lines, read once per release (`vsLinesOf`). */
-const retainedLines = new WeakMap<object, VsProfilesIndex>()
+/** Each release's stat lines read from its records, once per release (`vsLinesOf`). */
+const recordedLines = new WeakMap<object, VsProfilesIndex>()
 
 /**
- * The stat lines `release` prints: the list's own where it is the list's release, else read from that release's records,
- * as `savedVersionOf` swaps only its roster data, with weapon keywords spelled by the list's glossary.
+ * The stat lines `release` prints: the list's prebuilt index where it is the list's release and the host built one, else
+ * read from that release's records, as `savedVersionOf` swaps only its roster data and a host builds no index for a
+ * release other than the base, with weapon keywords spelled by the list's glossary.
  */
 function vsLinesOf(loaded: LoadedCatalogue, release: LoadedCatalogue): VsProfilesIndex | undefined {
   const { vsRoster } = release
-  if (release === loaded || !vsRoster) return loaded.vsProfiles
-  return remember(retainedLines, vsRoster, () =>
+  if ((release === loaded && loaded.vsProfiles) || !vsRoster) return loaded.vsProfiles
+  return remember(recordedLines, vsRoster, () =>
     vsProfilesIndex(vsRosterDefinitions(vsRoster), {}, null, loaded.keywords ?? [], () => undefined),
   )
 }

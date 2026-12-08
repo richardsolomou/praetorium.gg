@@ -3,7 +3,7 @@ import type { RosterPick } from '../core/roster'
 import type { VsBuiltUnit } from '../core/vsDataBuild'
 import type { LoadedCatalogue } from './catalogueIndex'
 import type { LoadedRules } from './rules'
-import { rosterDatasheetContext, rosterDatasheetSelections } from './rosterDatasheetContext'
+import { attachmentOfUntreedPick, rosterDatasheetContext, rosterDatasheetSelections } from './rosterDatasheetContext'
 import { datasheetViewsIn, datasheetIn, withDetachmentGrants } from './catalogue'
 import { describeDatasheetAbilities } from './datasheetDescriptions'
 import { datacardOf } from './datasheetJoin'
@@ -100,8 +100,9 @@ export function rosterDatasheet(
 
 /**
  * The views of a VS pick with no catalogue tree (`vsOnlyLoadout`) in its list: with the abilities its list's Detachment
- * rules give it by the models and keywords VS Data fields it with, as the simulator reads it (`withDetachmentGrants`), and
- * the keywords they give it (`fieldedSheets`). The list buys its Detachments from its own book, an allied pick's included.
+ * rules give it by the models and keywords VS Data fields it with and the units it stands with, as the simulator reads
+ * it (`withDetachmentGrants`), and the keywords they give it (`fieldedSheets`). The list buys its Detachments from its
+ * own book, an allied pick's included.
  */
 function vsOwnViews(
   loaded: LoadedCatalogue,
@@ -113,6 +114,8 @@ function vsOwnViews(
   if (!read) return null
   const context = {
     selections: roster.selections,
+    // The units it stands with, as pricing reads them, which a grant to a bodyguard's keyword or a Leader asks.
+    ...attachmentOfUntreedPick(loaded, data, roster, data.pickIndex),
     vsUnit: vs.unit,
     vsDefinitions: vsDefinitionsOf(vsReleaseOf(loaded, vs)) ?? undefined,
     ...(data.listCatalogueId ? { listCatalogueId: data.listCatalogueId } : {}),
