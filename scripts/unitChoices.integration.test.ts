@@ -80,7 +80,8 @@ describe.skipIf(!fs.existsSync(path.join(directory, 'definitions')))('options an
       [`${defiler}.defiler-heavy-baleflamer`]: { [`${defiler}.electroscourge`]: 1 },
     }
 
-    it("arms a Grand Master in Nemesis Dreadknight with its pick's greathammer, and reports the wargear the map doesn't file", () => {
+    // Its heavy incinerator and heavy psycannon are one VS Data choice, which the map reads through the set holding both.
+    it("arms a Grand Master in Nemesis Dreadknight with its pick's greathammer and the two weapons its one choice names", () => {
       const options = {
         [`${dreadknight}.grand-master-in-nemesis-dreadknight-dreadfists`]: { [`${dreadknight}.nemesis-daemon-greathammer`]: 1 },
         [`${dreadknight}.grand-master-in-nemesis-dreadknight-wargear`]: { [`${dreadknight}.heavy-incinerator-and-heavy-psycannon`]: 1 },
@@ -89,17 +90,9 @@ describe.skipIf(!fs.existsSync(path.join(directory, 'definitions')))('options an
         wargear: loadoutOf(
           '50c4-3e83-fe54-97c4',
           vsPick('3066-9274-c887-86b', dreadknight, 'grand-master-in-nemesis-dreadknight', options),
-        ),
+        ).toSorted(),
         unmapped: vsShellUnmapped(vsShellIn(loaded, '50c4-3e83-fe54-97c4', '3066-9274-c887-86b'), options),
-      }).toEqual({
-        wargear: ['Nemesis daemon greathammer'],
-        unmapped: [
-          {
-            option: `${dreadknight}.grand-master-in-nemesis-dreadknight-wargear`,
-            choice: `${dreadknight}.heavy-incinerator-and-heavy-psycannon`,
-          },
-        ],
-      })
+      }).toEqual({ wargear: ['Heavy incinerator', 'Heavy psycannon', 'Nemesis daemon greathammer'], unmapped: [] })
     })
 
     // The Electroscourge replaces the heavy baleflamer; with no catalogue option for it, the slot stays empty rather than
@@ -110,6 +103,9 @@ describe.skipIf(!fs.existsSync(path.join(directory, 'definitions')))('options an
         'Hades battle cannon',
         'Hades lascannon',
         'Shearing claws',
+      ])
+      expect(vsShellUnmapped(vsShellIn(loaded, 'c8da-e875-58f7-f6d6', '429b-856c-7cb8-f6a2'), lascannonAndElectroscourge)).toEqual([
+        { option: `${defiler}.defiler-heavy-baleflamer`, choice: `${defiler}.electroscourge` },
       ])
     })
 
