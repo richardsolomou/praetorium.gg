@@ -695,12 +695,12 @@ test('a reply appears in an open conversation without reloading it', async ({ pa
 
 test('an assistant’s report opens its simulator link from a chip, and long words wrap inside the conversation', async ({ page }) => {
   const support = await supportOnFactions(page)
-  const librarian = {
+  const intercessors = {
     catalogueId: 'e0af-67df-9d63-8fb7',
     pick: { catalogueId: 'e0af-67df-9d63-8fb7', entryId: '85b1-eb9a-17a6-e5be' },
     rules: {},
   }
-  const state = encodeSimulatorState({ v: 1, sides: [librarian, librarian], swapped: false })
+  const state = encodeSimulatorState({ v: 1, sides: [intercessors, intercessors], swapped: false })
   // The report as send_feedback stores it, with a first line too long to fit the title or the bubble unbroken.
   const subject = `Damage${'-wrong'.repeat(60)}`
   const opening = feedbackTicketMessage({
@@ -762,9 +762,10 @@ test('an assistant’s report opens its simulator link from a chip, and long wor
   }
 
   const [simulator] = await Promise.all([page.waitForEvent('popup'), chip.click()])
-  await expect(simulator).toHaveURL(new RegExp(`/simulator\\?s=${state}$`))
-  await expect(simulator.getByRole('region', { name: 'Attacker', exact: true })).toContainText('Librarian')
-  await expect(simulator.getByRole('region', { name: 'Defender', exact: true })).toContainText('Librarian')
+  // The simulator canonicalizes s on load, so only the route is checked here; the chip's href above pins the state.
+  await expect(simulator).toHaveURL(/\/simulator\?s=/)
+  await expect(simulator.getByRole('region', { name: 'Attacker', exact: true })).toContainText('Intercessor Squad')
+  await expect(simulator.getByRole('region', { name: 'Defender', exact: true })).toContainText('Intercessor Squad')
 })
 
 test('a link from a reply email opens that conversation over the support page', async ({ page }) => {
