@@ -1,6 +1,5 @@
 import { useQuery } from '@tanstack/react-query'
 import { Link } from '@tanstack/react-router'
-import { useId } from 'react'
 import { Button } from '@/components/ui/button'
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible'
 import { collectionDatasheets } from '../../../core/collection'
@@ -35,22 +34,21 @@ export function RosterReadiness({
   const sheets = useQuery({ ...combatUnitsQuery(), enabled: linked, select: collectionDatasheets })
   // A launch from saved state has these before the server's page does, so the section waits for hydration.
   const hydrated = useHydrated()
-  const summaryId = useId()
   if (!hydrated || !counts.data || !progress.data || !wishes.data || !countsAs.data) return null
   const readiness = rosterReadiness(units, { counts: counts.data, progress: progress.data, wishes: wishes.data, countsAs: countsAs.data })
   const empty = !Object.keys(counts.data).length
   return (
     <Collapsible render={<section aria-label="Your collection" data-roster-readiness />} className="border-t border-edge pt-1.5">
-      {/* The whole row opens the section, since players tap the heading or the summary as often as the chevron. */}
+      {/* The whole row opens the section, since players tap the heading or the summary as often as the chevron. Its visible
+          text names the button, so the summary is read with it. */}
       <h2 className={list ? 'eyebrow text-dim' : 'rubric'}>
-        <CollapsibleTrigger
-          aria-label="Toggle Your collection"
-          aria-describedby={summaryId}
-          className={`group flex w-full items-center gap-1 text-left hover:text-bone ${list ? 'py-0.5' : 'py-1.5'}`}
-        >
-          <DisclosureChevron />
+        <CollapsibleTrigger className={`group flex w-full items-center gap-1 text-left hover:text-bone ${list ? 'py-0.5' : 'py-1.5'}`}>
+          {/* The chevron keeps the footprint of the icon button it used to sit in, so the row lines up as before. */}
+          <span className="-ml-1.5 flex size-6 shrink-0 items-center justify-center">
+            <DisclosureChevron />
+          </span>
           <span className="mr-auto">Your collection</span>
-          <span id={summaryId} className="ml-3 font-sans text-xs font-normal tracking-normal text-dim" data-readiness-summary>
+          <span className="ml-3 font-sans text-xs font-normal tracking-normal text-dim" data-readiness-summary>
             {empty ? 'Not counted yet' : summary(readiness)}
           </span>
         </CollapsibleTrigger>
