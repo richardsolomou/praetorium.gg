@@ -6,8 +6,9 @@ import { keywordName } from '../core/text'
 import { hasWarlordToggle } from '../core/unitChoices'
 import type { VsBuiltUnit } from '../core/vsDataBuild'
 import { countedKeywordsOf, type VsRoster } from '../core/vsDataRoster'
-import type { LoadedCatalogue } from './catalogueIndex'
-import { detachmentKeywordsIn, unmetKeywordsAt, withoutUnmet } from './fieldedKeywords'
+import { keywordsIn } from './catalogue'
+import { datasheetsOf, type LoadedCatalogue } from './catalogueIndex'
+import { detachmentKeywordsIn, unmetKeywordsAt, vsKeywordsWithName, withoutUnmet } from './fieldedKeywords'
 import { rosterDetachments } from './rosterDetachments'
 import { buildPick, vsDefinitionsOf, vsListOf, vsOwnSelections } from './vsDataBuild'
 import { attachmentIndexFor } from './vsBookAttachments'
@@ -100,17 +101,21 @@ export function leadsInList(
   const list = { ...data, catalogueId: data.listCatalogueId ?? data.catalogueId }
   const fielded = (names: string[]) =>
     detachmentKeywordsIn(loaded, list)(withoutUnmet(names, unmetKeywordsAt(loaded, list, roster, pickIndex)))
+  // A VS pick's keep the catalogue's keyword naming its datasheet, which attachment conditions may name it by, as
+  // pricing's do (`vsKeywordsWithName`).
+  const pickCatalogueId = pick.catalogueId ?? data.catalogueId
+  const named = (vs: string[]) =>
+    vsKeywordsWithName(
+      { name: loaded.index.definitions.get(pick.entryId)?.name ?? '' },
+      vs,
+      datasheetsOf(loaded.index, pickCatalogueId).has(pick.entryId) ? keywordsIn(loaded, pickCatalogueId, pick.entryId) : [],
+    )
   const keywords =
     vsPick && definitions && roster.vsRoster
-      ? countedKeywordsOf(definitions, roster.vsRoster, vsPick.unit).map(keywordName)
+      ? named(countedKeywordsOf(definitions, roster.vsRoster, vsPick.unit).map(keywordName))
       : at === undefined
         ? undefined
-        : fielded(
-            keywordNames(
-              keywordIds(roster.selections, at, loaded.index, { primaryCatalogueId: pick.catalogueId ?? data.catalogueId }),
-              loaded.index,
-            ),
-          )
+        : fielded(keywordNames(keywordIds(roster.selections, at, loaded.index, { primaryCatalogueId: pickCatalogueId }), loaded.index))
   return (
     attachmentRoleInArmy(
       pick.entryId,

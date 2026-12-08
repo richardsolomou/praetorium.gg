@@ -2658,6 +2658,37 @@ describe('the abilities a Detachment VS Data defines grants', () => {
       })?.abilities.some((granted) => granted.source === 'Data Screed'),
     ).toBe(true))
 
+  it('reads a VS bodyguard unit by VS Data’s keywords alone, not those its catalogue tree holds', () =>
+    expect(
+      datasheetIn(loaded, 'cat', 'priest', {
+        selections: [{ id: 'cohort' }, { id: 'rangers' }, { id: 'priest' }],
+        unitSelectionIndex: 2,
+        companions: [1],
+        host: 1,
+        leads: () => true,
+        // VS Data fields these Rangers as SKITARII without INFANTRY, which their catalogue tree prints.
+        vsAtSelection: { 1: { unit: 'host.adepts', models: { 'host.adepts.adept': 1 }, options: {} } },
+      })
+        ?.abilities.flatMap(({ source }) => (source ? [source] : []))
+        .toSorted(),
+    ).toEqual(['Data Screed', 'Retinue', 'Transference']))
+
+  it('gives some models’ grant that holds while attached only while their unit is attached', () => {
+    const shelf = shelfWith(undefined, {
+      'host.cohort.shroud': ['Shroud', [{ ability: 'Shroud', models: 'TECH-PRIEST', to: 'models', whileAttached: true }]],
+    })
+    const attached = datasheetIn(shelf, 'cat', 'priest', {
+      selections: [{ id: 'cohort' }, { id: 'rangers' }, { id: 'priest' }],
+      unitSelectionIndex: 2,
+      companions: [1],
+      host: 1,
+    })
+    expect([
+      attached?.abilities.some((granted) => granted.source === 'Shroud'),
+      grantedTo('priest', shelf)?.some((granted) => granted.source === 'Shroud'),
+    ]).toEqual([true, false])
+  })
+
   it('gives no ability for a keyword a rule grants', () =>
     expect(
       grantedTo(

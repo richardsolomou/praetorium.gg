@@ -309,12 +309,9 @@ export function contextualAbilityNamesIn(
   >,
   { ownRules = true } = {},
 ): string[] {
-  // A pick with no catalogue tree holds its Detachment's grants by the keywords the list reads it with, and so does a VS
-  // pick, whose models VS Data fields however its catalogue tree, built at its default loadout, reads.
-  const at = context.unitSelectionIndex
-  const vsPick = context.vsUnit ?? (at === undefined ? undefined : context.vsAtSelection?.[at])
-  const detachmentGrants = () =>
-    detachmentGrantNamesIn(loaded, catalogueId, context, at === undefined || vsPick ? context.unitKeywords : undefined)
+  // Each pick holds its Detachment's grants by the keywords the list fields it with where the caller gives them, as
+  // pricing does: those its Detachments give it included, and a VS pick's as VS Data fields its models.
+  const detachmentGrants = () => detachmentGrantNamesIn(loaded, catalogueId, context, context.unitKeywords)
   const root = loaded.index.definitions.get(entryId)
   if (!root) return [...new Set(detachmentGrants())]
   const selected =
@@ -1647,7 +1644,7 @@ function abilitiesFromDetachments(
       if (grant.recipient === 'models' && !matchesKeywordSelector(grant.models, keywords)) return false
       return unitNamed(grant.recipients)
     })
-    const beside = reaching.some((grant) => 'written' in grant && (grant.attached || grant.target !== undefined)) ? others() : []
+    const beside = reaching.some((grant) => grant.attached || grant.target !== undefined) ? others() : []
     const references = [...keywords, ...beside.flatMap((unit) => [...unit.keywords, ...unit.names])]
     // VS Data names each ability as printed (`named`), so a deployment ability it grants holds by that name alone, and a
     // name only containing one, as Localised Stealth Projectors, stays whole (`parseAbilityGrants`).
@@ -1773,11 +1770,9 @@ function detachmentGrantsIn(loaded: LoadedCatalogue, catalogueId: string, contex
             loaded,
           )
   const ownKeywords = () => {
+    // VS Data's alone, so a keyword its catalogue tree holds and VS Data doesn't qualifies nothing.
     const fielded = vsPick && vsCompanionOf(loaded, context, vsPick, context.unitKeywords)?.keywords
-    if (!fielded?.length) return own()
-    // The list's reading of the pick, given or by its VS roster, is its whole; VS Data's record alone lacks what the
-    // list gives it, as its faction keyword, which its tree or the sheet's own keywords hold.
-    return context.unitKeywords || context.vsRoster ? fielded : [...new Set([...fielded, ...own()])]
+    return fielded?.length ? fielded : own()
   }
   return abilitiesFromDetachments(loaded, context.listCatalogueId ?? catalogueId, context.selections, () => ({
     keywords: ownKeywords(),
@@ -1801,7 +1796,8 @@ function detachmentGrantsIn(loaded: LoadedCatalogue, catalogueId: string, contex
         const picked = context.vsAtSelection?.[companion]
         const vs = picked ? vsCompanionOf(loaded, context, picked) : null
         return {
-          keywords: [...new Set([...selectorNamesOf(byIndex[companion] ?? [], loaded), ...(vs?.keywords ?? [])])],
+          // A VS pick's are VS Data's alone, so one its stale catalogue tree holds qualifies nothing.
+          keywords: vs?.keywords.length ? vs.keywords : selectorNamesOf(byIndex[companion] ?? [], loaded),
           names: [...names.map(normalizeKeywordSelector), ...(vs?.names ?? [])],
           host: companion === context.host,
         }

@@ -1108,13 +1108,17 @@ function grantOf(grant: z.infer<typeof grantSchema>): WrittenAbilityGrant {
     ...(grant.recipientKeywords ? { recipients: grant.recipientKeywords } : {}),
     ...(grant.record ? { record: grant.record } : {}),
   }
-  if (grant.to === 'models') return { name: grant.ability, recipient: 'models', models: grant.models!, ...qualifiers }
+  // Some models' grant holds while attached, or beside its counterpart, as a unit's does.
+  const attachment = {
+    ...(grant.whileAttached ? { attached: true as const } : {}),
+    ...(grant.counterpart ? { target: grant.counterpart.length ? grant.counterpart.join(' or ') : NONE } : {}),
+  }
+  if (grant.to === 'models') return { name: grant.ability, recipient: 'models', models: grant.models!, ...attachment, ...qualifiers }
   return {
     written: grant.ability,
     recipient: grant.to,
     ...(grant.named ? { explicit: true } : {}),
-    ...(grant.whileAttached ? { attached: true } : {}),
-    ...(grant.counterpart ? { target: grant.counterpart.length ? grant.counterpart.join(' or ') : NONE } : {}),
+    ...attachment,
     ...(grant.linked ? { linked: true } : {}),
     ...qualifiers,
   }

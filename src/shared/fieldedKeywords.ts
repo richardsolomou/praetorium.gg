@@ -3,6 +3,7 @@ import type { RosterPick } from '../core/roster'
 import type { VsBuiltUnit } from '../core/vsDataBuild'
 import { detachmentKeywordsOf } from '../core/vsDataRoster'
 import { normalizedName, withoutFactionPrefix } from '../core/name'
+import { routeSlug } from '../core/slug'
 import { keywordName } from '../core/text'
 import type { LoadedCatalogue } from './catalogueIndex'
 import { boughtDetachmentIds } from './rosterDetachments'
@@ -96,6 +97,16 @@ export function withKeywords(names: string[], added: readonly string[]): string[
   const held = new Set(names.map(keywordKey))
   const given = added.filter((name) => !held.has(keywordKey(name)))
   return given.length ? [...names, ...given] : names
+}
+
+/**
+ * A VS pick's keywords, with the catalogue's keyword naming its own datasheet where VS Data gives none, as rules and
+ * attachments still name units by it until VS Data settles whether the app prints them.
+ */
+export function vsKeywordsWithName(unit: { name: string }, vs: string[] | null, catalogue: string[]) {
+  if (!vs) return catalogue
+  const named = catalogue.filter((keyword) => routeSlug(keyword) === routeSlug(unit.name))
+  return [...vs, ...named.filter((keyword) => !vs.some((held) => routeSlug(held) === routeSlug(keyword)))]
 }
 
 /** `names` without those `unmet` holds, as `conditionalKeywordsUnmetIn` reads them. */

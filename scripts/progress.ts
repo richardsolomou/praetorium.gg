@@ -139,10 +139,20 @@ const unresolvedKinds = (release: Release, id: string) =>
  * The kinds of effect block players get from a Detachment's own `rules`, read by each rule's VS Data ID rather than its card's
  * text joined to facts: `weaponAbilities` by `weaponAbilitiesFromDetachments`, `combat` by `rosterCombatRules`,
  * `reminder` by `detachmentReference`, `invulnerableSave` by `invulnerableSavesWithDetachments`, `reserves` by
- * `calculateRoster`'s Strategic Reserves exemptions and `armyFaction` by `outsideArmyFaction`, which `vsDetachmentRules`
- * and `rosterCombatRules` leave a rule out by. A PR that moves another kind adds it here.
+ * `calculateRoster`'s Strategic Reserves exemptions, `armyFaction` by `outsideArmyFaction`, which `vsDetachmentRules`
+ * and `rosterCombatRules` leave a rule out by, and `grants`: abilities by `abilitiesFromDetachments`, the units the player
+ * picks as the battle begins by `calculateRoster`, and keywords by `detachmentKeywordsOf`. A PR that moves another kind
+ * adds it here.
  */
-const DETACHMENT_KINDS_READ_BY_ID = new Set(['weaponAbilities', 'combat', 'reminder', 'invulnerableSave', 'reserves', 'armyFaction'])
+const DETACHMENT_KINDS_READ_BY_ID = new Set([
+  'weaponAbilities',
+  'combat',
+  'reminder',
+  'invulnerableSave',
+  'reserves',
+  'armyFaction',
+  'grants',
+])
 
 /** Every datasheet VS Data defines and offers, done once the builder adds it as a VS pick, else why the parity tool keeps it back. */
 function datasheets(release: Release): Item[] {

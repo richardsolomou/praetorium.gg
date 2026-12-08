@@ -78,7 +78,7 @@ import { factionDisplayName } from './factionNames'
 import { detachmentDispositions, detachmentNamed } from './factionReferences'
 import type { VsDataDefinitions } from '../core/vsDataConstruction'
 import { contextualUnitLimit, detachmentsUnlocking, shelfIn, shelfOfNames, unitIdsIn, vsShelfOf } from './cataloguePicker'
-import { conditionalKeywordsUnmetIn, detachmentKeywordsIn, withoutUnmet } from './fieldedKeywords'
+import { conditionalKeywordsUnmetIn, detachmentKeywordsIn, vsKeywordsWithName, withoutUnmet } from './fieldedKeywords'
 import { boughtDetachmentIds, isDetachmentWrapperLimit, rosterDetachments } from './rosterDetachments'
 import { boughtEnhancements, unboughtEnhancementNeeds, withBoughtChoices } from './boughtEnhancements'
 import {
@@ -472,16 +472,6 @@ function vsSpecials(loaded: LoadedCatalogue, vs: NonNullable<BuiltUnit['vs']>): 
     upgrades: enhancement?.data.type === 'upgrade' ? names.map(withoutUpgrade) : [],
     specialSelections: new Set(names.map(routeSlug)),
   }
-}
-
-/**
- * A VS pick's keywords, with the catalogue's keyword naming its own datasheet where VS Data gives none, as rules and
- * attachments still name units by it until VS Data settles whether the app prints them.
- */
-function vsKeywordsWithName(unit: { name: string }, vs: string[] | null, catalogue: string[]) {
-  if (!vs) return catalogue
-  const named = catalogue.filter((keyword) => routeSlug(keyword) === routeSlug(unit.name))
-  return [...vs, ...named.filter((keyword) => !vs.some((held) => routeSlug(held) === routeSlug(keyword)))]
 }
 
 /** What a saved datasheet nothing names any more is called, so it never shows as its ID. */

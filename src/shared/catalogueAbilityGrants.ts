@@ -40,16 +40,22 @@ export function parseAbilityGrants(
     const names = [...new Set([...matched, ...listed, ...explicit])]
     // A link that names the same ability with another value is a correction the prose has not caught up with.
     if (!names.length) names.push(linkedAbilities.length === 1 && sameAbility(written, linkedAbilities[0]!) ? linkedAbilities[0]! : written)
-    return names
-      .filter((name) => explicitDeployment || mayUseUnlinked(name))
-      .map((name) => ({ name: titleCaseAbility(name), recipient, ...limits }))
+    return (
+      names
+        .filter((name) => explicitDeployment || mayUseUnlinked(name))
+        // VS Data names an explicit grant as printed, so Protocol (Beta) keeps its casing.
+        .map((name) => ({ name: explicitDeployment ? printedAbility(name) : titleCaseAbility(name), recipient, ...limits }))
+    )
   }
   return {
     matched: statement.matched,
     grants: statement.grants.flatMap((written): AbilityGrant[] => {
-      if (written.recipient === 'models') return [written]
       if (written.attached && !attached) return []
       if (written.target !== undefined && !attachmentTargetMatches(written.target, counterpartReferences)) return []
+      if (written.recipient === 'models') {
+        const { attached: _attached, target: _target, ...models } = written
+        return [models]
+      }
       if (written.linked && !allowUnlinkedDeployment && !linked(written.written)) return []
       return grant(written.written, written.recipient, written.explicit, {
         ...(written.condition ? { condition: written.condition } : {}),
@@ -130,6 +136,8 @@ function mentionsDeploymentAbility(written: string): boolean {
 function normalizeAbilityText(written: string): string {
   return written.replaceAll(/[″“”]/g, '"').normalize('NFKC').replaceAll('′′', '"')
 }
+
+const printedAbility = (name: string) => name.normalize('NFKC').replaceAll(/\s+/g, ' ').trim()
 
 export const titleCaseAbility = (name: string) =>
   name

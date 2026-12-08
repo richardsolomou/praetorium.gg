@@ -207,6 +207,10 @@ export type WrittenAbilityGrant =
       name: string
       recipient: 'models'
       models: string
+      /** Applies only while the model is attached. */
+      attached?: true
+      /** Applies only when the counterpart unit answers to this description. */
+      target?: string
       condition?: string
       conditional?: true
       option?: string
