@@ -279,7 +279,7 @@ function wargearSelections(
   const bag = new Map<string, number>()
   for (const { name, count } of wargearOf(selection, index)) {
     if (specials.has(wargearKey(name))) continue
-    add(bag, vsSpelling(name, known), count)
+    add(bag, vsSpelling(name, known, read.unit), count)
   }
   withoutCarried(bag, known)
   const fielded = vsModelCount(definitions, read.unit, read.models)

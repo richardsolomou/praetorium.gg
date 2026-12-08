@@ -43,7 +43,7 @@ const written = (bag: Bag) =>
 export function optionLoadouts(index: CatalogueIndex, definitions: VsDataDefinitions) {
   const bsdataBag = (selection: Selection, known: ReadonlySet<string>, unit: string) => {
     const bag: Bag = new Map()
-    for (const { name, count } of wargearOf(selection, index)) add(bag, vsSpelling(name, known), count)
+    for (const { name, count } of wargearOf(selection, index)) add(bag, vsSpelling(name, known, unit), count)
     const fielded = selectionModelCount(selection, index)
     withoutCarried(bag, known)
     withoutBsdataExtras(bag, unit, fielded.total, fielded.count)

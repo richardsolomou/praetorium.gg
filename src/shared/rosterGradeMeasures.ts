@@ -1,7 +1,7 @@
 import type { PriceInput } from '../contracts/schemas'
 import { attachedUnitList, attachmentHost } from '../core/attachedUnits'
 import { remember, uniqueBy } from '../core/collections'
-import type { CombatPhase } from '../core/combat'
+import { targetWounds, type CombatPhase } from '../core/combat'
 import {
   combatMatchup,
   strongestWeaponPreferences,
@@ -270,8 +270,16 @@ export function freeWargearChangesIn(loaded: LoadedCatalogue, rules: LoadedRules
   }
 }
 
-/** Every model's characteristic, summed over the unit and everything attached to it. */
+/**
+ * Every model's characteristic, summed over the unit and everything attached to it: Wounds as the simulator fields them,
+ * with any its wargear and rules add, as a shield bearer's, and objective control as its lines print it. A unit the
+ * simulator cannot field, as one with an invulnerable save it cannot read, counts its Wounds as its lines print them.
+ */
 export function unitTotal(snapshot: CombatantSnapshot, kind: 'wounds' | 'objective-control'): number | null {
+  if (kind === 'wounds') {
+    const { target } = combatUnitTarget(snapshot, 'ranged')
+    if (target) return targetWounds(target)
+  }
   let total = 0
   for (const member of [snapshot, ...(snapshot.companions ?? [])]) {
     const profiles = datasheetProfilesByKind(member.sheet).unit

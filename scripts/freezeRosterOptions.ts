@@ -316,14 +316,14 @@ function bsdataBag(
 ) {
   const enhancement = (id: string) => {
     const definition = enhancementIds.has(id) ? index.definitions.get(id) : undefined
-    return Boolean(definition) && !vsKeys.has(vsSpelling(nameOf(definition!, index.definitions), vsKeys))
+    return Boolean(definition) && !vsKeys.has(vsSpelling(nameOf(definition!, index.definitions), vsKeys, unit))
   }
   const kept = (node: Selection): Selection => ({
     ...node,
     selections: node.selections?.filter((child) => !enhancement(child.id)).map(kept),
   })
   const bag: Bag = new Map()
-  for (const { name, count } of wargearOf(kept(built.selection), index)) add(bag, vsSpelling(name, vsKeys), count)
+  for (const { name, count } of wargearOf(kept(built.selection), index)) add(bag, vsSpelling(name, vsKeys, unit), count)
   const fielded = selectionModelCount(built.selection, index)
   withoutCarried(bag, vsKeys)
   withoutBsdataExtras(bag, unit, fielded.total, fielded.count)
@@ -853,7 +853,7 @@ for (const entry of composition.editions.filter((candidate) => candidate.base)) 
           // the unit already carries.
           const selections = delta.size
             ? translated(owner ?? (isModel(option.id) ? modelsNamed(option.name) : undefined), delta, made)
-            : ordinary(from, choice, option) || composing || fromBag.has(vsSpelling(option.name, vsKeys))
+            : ordinary(from, choice, option) || composing || fromBag.has(vsSpelling(option.name, vsKeys, unitId))
               ? {}
               : null
           if (selections) found.set(key, { options: selections })

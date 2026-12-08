@@ -240,7 +240,7 @@ export function vsPrintReading(
       lines.push(selection)
       continue
     }
-    const key = vsKeySpelling(wargearKey(selection.name), keys)
+    const key = vsKeySpelling(wargearKey(selection.name), keys, id)
     const piece = pieces.get(key)
     if (!piece && Object.hasOwn(CARRIED, key)) {
       carried.add(key)

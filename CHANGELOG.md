@@ -1,5 +1,38 @@
 # praetorium
 
+## 0.310.9 (2026-12-08)
+
+### Patch Changes
+
+- 4fabfd5: [rosters] An imported list that prints a Sisters Novitiate Squad's novitiate melee weapons or a Decimus Kill Team's storm shield now gives the unit that wargear.
+- 2d97177: [simulator] A model that takes a Storm Shield now gains its Wound even when another model in the unit, such as its Sergeant, has a profile that already prints the shield's Wound.
+
+## 0.310.8 (2026-12-08)
+
+### Patch Changes
+
+- faeae88: [simulator] When several models in a unit take wargear such as a Storm Shield, the simulator and roster grades now give its benefit to each of them instead of only one.
+
+## 0.310.7 (2026-12-08)
+
+### Patch Changes
+
+- 1bd4a67: [rosters] Roster grades and the simulator's roster comparison now count the extra Wounds that wargear such as a Storm Shield gives its bearers, and grades now rate how well units such as Terminator Assault Squads and Saint Celestine survive, which they could not before.
+
+## 0.310.6 (2026-12-08)
+
+### Patch Changes
+
+- 15ec6cc: [rosters] Triumph of Saint Katherine, Belisarius Cawl, Lion El'Jonson and Fulgrim show the abilities one of their choices gives as held only while that choice is picked.
+- 15ec6cc: [rosters] Ravenwing Command Squads show the extra Objective Control their Astartes Banner gives.
+- 15ec6cc: [simulator] The combat simulator no longer gives Triumph of Saint Katherine Feel No Pain 6+ before you pick the icon that grants it.
+
+## 0.310.5 (2026-12-08)
+
+### Patch Changes
+
+- 01525d8: [app] The Google Play badge opens Praetorium's store page now that the Android app is out of beta.
+
 ## 0.310.4 (2026-12-08)
 
 ### Patch Changes

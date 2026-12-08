@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { rulesReferencedIn } from '../shared/catalogueRules'
-import { abilityNamesIn, datasheetIn, detachmentAbilitiesIn } from '../shared/catalogue'
+import { abilityNamesIn, datasheetIn, detachmentAbilitiesIn, heldOnlyWhileChosen } from '../shared/catalogue'
 import { describeDatasheetAbilities, describeDatasheetAbilitiesWithContributions } from '../shared/datasheetDescriptions'
 import { ability, bookOf, bookWithFacts, points, shelfOf } from './catalogue.fixtures'
 import type { LoadedRules } from '../shared/rules'
@@ -817,6 +817,49 @@ describe('the abilities and wargear a datasheet lists', () => {
     expect(describeDatasheetAbilities(book, 'cat', sheet, null)?.abilities[0]?.description).toBe('Ignore lost wounds.')
   })
 
+  // The simulator applies a Feel No Pain chip only by its bare name, so one an unchosen option gives must not carry it.
+  it('shows a Feel No Pain its own rule gives its unit always under its bare name, and one only an option gives as chosen', () => {
+    const ward = 'This model’s unit has the Feel No Pain 4+ ability.'
+    const icons = 'Pick an icon: while Rally Icon is chosen, units nearby have the Feel No Pain 6+ ability.'
+    const book = bookWithFacts(
+      {
+        selectionEntries: [
+          {
+            id: 'saint',
+            name: 'Saint',
+            type: 'model',
+            profiles: [
+              { id: 'ward', name: 'Ward', typeName: 'Abilities', characteristics: [{ name: 'Description', $text: ward }] },
+              { id: 'icons', name: 'Icons', typeName: 'Abilities', characteristics: [{ name: 'Description', $text: icons }] },
+            ],
+          },
+        ],
+      },
+      {
+        [ward]: { grants: { abilities: [{ ability: 'Feel No Pain 4+', to: 'unit', named: true }] } },
+        [icons]: {
+          grants: { abilities: [{ ability: 'Feel No Pain 6+', to: 'unit', named: true, option: 'Rally Icon', conditional: true }] },
+        },
+      },
+    )
+    const granted = datasheetIn(book, 'cat', 'saint', { selections: [{ id: 'saint' }], unitSelectionIndex: 0 })?.abilities.filter((shown) =>
+      shown.id.startsWith('granted:'),
+    )
+    expect(granted).toEqual([
+      { id: 'granted:ward', name: 'Feel No Pain 4+', source: 'Ward', description: null, kind: 'core' },
+      {
+        id: 'granted:icons',
+        name: 'Feel No Pain 6+*',
+        source: 'Icons',
+        description: null,
+        kind: 'core',
+        condition: 'while Rally Icon is chosen',
+      },
+    ])
+    // Parity with the catalogue leaves the chosen-only chip off the default datasheet, never the standing one.
+    expect(granted?.filter(heldOnlyWhileChosen).map((shown) => shown.name)).toEqual(['Feel No Pain 6+*'])
+  })
+
   /**
    * A keyword a detachment upgrade appends to a weapon arrives as a bare word: the
    * entry that printed the profile links the rules it was printed with, and nothing
@@ -1108,6 +1151,7 @@ describe('the weapon and characteristic changes VS Data shows for a VS pick', ()
   const blessed = 'host.herald.blessed'
   const wrath = 'host.chief.wrath'
   const oath = 'host.chief.oath'
+  const banner = 'host.riders.banner'
   const weaponOf = (id: string, name: string, typeName: string, keywords: string, attacks = '3') => ({
     id,
     name,
@@ -1195,6 +1239,12 @@ describe('the weapon and characteristic changes VS Data shows for a VS pick', ()
         type: 'unit',
         modifiers: [{ type: 'set' as const, field: 'insv', value: '4+', affects: 'self.entries.group.recursive.profiles.Unit' }],
         selectionEntries: [modelOf('warden-model', 'Warden', [])],
+      },
+      {
+        id: 'riders',
+        name: 'Riders',
+        type: 'unit',
+        profiles: [{ id: 'riders-line', name: 'Riders', typeName: 'Unit', characteristics: [{ name: 'OC', typeId: 'oc', $text: '2' }] }],
       },
       {
         id: 'mob',
@@ -1318,6 +1368,7 @@ describe('the weapon and characteristic changes VS Data shows for a VS pick', ()
                 allegiances: [{ choices: ['host.khorne'] }],
               }),
               'host.mob': record('Mob', { faction: 'host', keywords: [], sizes: [5] }),
+              'host.riders': record('Riders', { faction: 'host', keywords: [], sizes: [3], abilities: [banner] }),
               'host.herald': record('Herald', { faction: 'host', keywords: ['CHARACTER'], sizes: [1], abilities: [blessed] }),
               'host.chief': record('Chief', { faction: 'host', keywords: ['CHARACTER'], sizes: [1], abilities: [helm, precision, oath] }),
               'host.tombs': record('Blades', { faction: 'host', keywords: [], sizes: [3] }),
@@ -1333,6 +1384,8 @@ describe('the weapon and characteristic changes VS Data shows for a VS pick', ()
               'host.suit.suit': record('Suit', { unit: 'host.suit', min: 1, max: 1, wargear: {} }),
               'host.guard.guard': record('Guard', { unit: 'host.guard', min: 5, max: 5, wargear: { 'host.guard.rifle': 1 } }),
               'host.mob.mob': record('Mob', { unit: 'host.mob', min: 5, max: 5, wargear: {} }),
+              'host.riders.rider': record('Rider', { unit: 'host.riders', min: 2, max: 2, wargear: {} }),
+              'host.riders.ancient': record('Ancient', { unit: 'host.riders', min: 1, max: 1, wargear: {}, keywords: ['ANCIENT'] }),
               'host.herald.herald': record('Herald', { unit: 'host.herald', min: 1, max: 1, wargear: {}, keywords: ['DEMAGOGUE'] }),
               'host.chief.chief': record('Chief', {
                 unit: 'host.chief',
@@ -1396,6 +1449,7 @@ describe('the weapon and characteristic changes VS Data shows for a VS pick', ()
             mob: 'host.mob',
             herald: 'host.herald',
             lord: 'host.lord',
+            riders: 'host.riders',
           },
           enhancements: {},
         },
@@ -1455,6 +1509,31 @@ describe('the weapon and characteristic changes VS Data shows for a VS pick', ()
             ],
             trees: [[{ ask: { everyModelHas: 'CHARACTER' }, yes: 1, no: 2 }, { reading: 0 }, { reading: 1 }]],
             contexts: { 'own.one.known': 0, 'own.many.known': 0, 'leading.one.known': 0, 'leading.many.known': 0 },
+          },
+        }),
+        // A unit's own banner, which raises its Objective Control outright and another unit's only where it holds an ANCIENT.
+        [`ability:${banner}`]: textFactsOfVsData({
+          combat: {
+            applies: { reachesAttached: true },
+            readings: [
+              {
+                choices: [],
+                default: 0,
+                roles: ['defender'],
+                shown: {
+                  choices: [
+                    {
+                      conditions: [],
+                      effects: [{ role: 'defender', attacks: ['ranged', 'melee'], unitStat: { kind: 'objective-control', add: 1 } }],
+                    },
+                  ],
+                  default: 1,
+                },
+              },
+              { choices: [], default: 0 },
+            ],
+            trees: [[{ reading: 0 }], [{ ask: { unitHas: 'ANCIENT' }, yes: 1, no: 2 }, { reading: 0 }, { reading: 1 }]],
+            contexts: { 'own.many.known': 0, 'leading.many.known': 1, 'army.many.known': 1 },
           },
         }),
         [`ability:${wrath}`]: textFactsOfVsData({
@@ -1637,6 +1716,7 @@ describe('the weapon and characteristic changes VS Data shows for a VS pick', ()
           [blessed]: 'Blessed by the Plague God',
           [wrath]: 'Crusade of Wrath',
           [oath]: 'Oath',
+          [banner]: 'Rally Banner',
         },
       },
     },
@@ -1829,6 +1909,15 @@ describe('the weapon and characteristic changes VS Data shows for a VS pick', ()
       // The strongest Sustained Hits alone, whichever came first.
       ['Barbs', 'Range Melee, A 3, S 4, Keywords Sustained Hits 2'],
     ]))
+
+  it('raises every model’s characteristic by the unit’s own rule its reading changes outright', () =>
+    expect(
+      datasheetIn(loaded, 'cat', 'riders', {
+        selections: [{ id: 'riders' }] as never,
+        unitSelectionIndex: 0,
+        vsAtSelection: { 0: { unit: 'host.riders', models: { 'host.riders.rider': 2, 'host.riders.ancient': 1 }, options: {} } },
+      })?.profiles.find((profile) => profile.name === 'Riders')?.values,
+    ).toEqual([{ name: 'OC', value: '3', baseValue: '2', modifiers: ['Rally Banner'] }]))
 
   it('shows a lone bearer’s save once, for its model, where its line is every model’s', () => {
     const sheet = datasheetIn(loaded, 'cat', 'band', {
@@ -2123,8 +2212,8 @@ describe('a catalogue pick’s shield bearer on the line the catalogue prints fo
   // A squad of a trooper and a shield bearer whose line, named `bearerLine`, prints the shield's Wound, or where `gains`,
   // gains it while the shield is taken. VS Data's alias ties the sheet's Storm Shield to its piece, and the options map
   // files the piece under `filedUnder`.
-  type Shelf = { gains?: boolean; bearerLine?: string }
-  const shelf = (filedUnder: string, { gains = false, bearerLine }: Shelf = {}) => ({
+  type Shelf = { gains?: boolean; bearerLine?: string; piece?: string }
+  const shelf = (filedUnder: string, { gains = false, bearerLine, piece = 'Thunder hammer and storm shield' }: Shelf = {}) => ({
     ...bookOf({
       selectionEntries: [
         {
@@ -2142,8 +2231,8 @@ describe('a catalogue pick’s shield bearer on the line the catalogue prints fo
               selectionEntries: [
                 {
                   id: 'shield-entry',
-                  // A bundle, as the catalogue credits a change it makes to the bearer's line by the piece's name.
-                  name: 'Thunder hammer and storm shield',
+                  // A bundle unless named `piece`, as the catalogue credits a change it makes to the bearer's line by the piece's name.
+                  name: piece,
                   type: 'upgrade',
                   constraints: one('shield-entry'),
                   profiles: [ability('shield-ability', 'Storm Shield')],
@@ -2222,19 +2311,20 @@ describe('a catalogue pick’s shield bearer on the line the catalogue prints fo
       })!,
     )
   const fielding = { catalogueId: 'cat', detachmentIds: [], picks: [{ entryId: 'squad' }] }
-  // Before sheets held their bearers' lines, a battle's freeze held none.
-  const unrecorded = (json: string) =>
-    JSON.stringify(JSON.parse(json, (key, value: unknown) => (key === 'bearerLines' ? undefined : value)))
-  const frozenRead = (filedUnder: string, options: Shelf & { before?: boolean } = {}) => {
+  // A battle frozen before bearers read their own line's Wounds credits held no `woundsCredits`, and one frozen before
+  // sheets held their bearers' lines held no `bearerLines` either.
+  const era = { before: ['bearerLines', 'woundsCredits'], base: ['woundsCredits'] }
+  const frozenUnit = (filedUnder: string, options: Shelf & { frozen?: keyof typeof era } = {}) => {
     const frozen = frozenCombatIn(shelf(filedUnder, options), null, fielding)
-    const stored = options.before
-      ? {
-          table: frozen.table.map(unrecorded),
-          units: Object.fromEntries(Object.entries(frozen.units).map(([key, unit]) => [key, unrecorded(unit)])),
-        }
-      : frozen
-    return groupsOf(frozenCombatants(stored, fielding.picks, [0], [])![0]!)
+    const absent = options.frozen ? era[options.frozen] : []
+    const older = (json: string) => JSON.stringify(JSON.parse(json, (key, value: unknown) => (absent.includes(key) ? undefined : value)))
+    const stored = {
+      table: frozen.table.map(older),
+      units: Object.fromEntries(Object.entries(frozen.units).map(([key, unit]) => [key, older(unit)])),
+    }
+    return frozenCombatants(stored, fielding.picks, [0], [])![0]!
   }
+  const frozenRead = (filedUnder: string, options: Shelf & { frozen?: keyof typeof era } = {}) => groupsOf(frozenUnit(filedUnder, options))
 
   it('reads the shield’s Wound from the line printed under the model the map files the shield under, not twice', () =>
     expect(fielded('bearer')).toEqual([
@@ -2261,7 +2351,7 @@ describe('a catalogue pick’s shield bearer on the line the catalogue prints fo
     ]))
 
   it('reads it once in a battle frozen before sheets held their bearers’ lines, as that battle read it off the line named for it', () =>
-    expect(frozenRead('bearer', { before: true, bearerLine: 'Trooper w/ Storm Shield' })).toEqual([
+    expect(frozenRead('bearer', { frozen: 'before', bearerLine: 'Trooper w/ Storm Shield' })).toEqual([
       { models: 1, wounds: 3 },
       { models: 1, wounds: 4 },
     ]))
@@ -2271,6 +2361,20 @@ describe('a catalogue pick’s shield bearer on the line the catalogue prints fo
       { models: 1, wounds: 3 },
       { models: 1, wounds: 5 },
     ]))
+
+  // Both models hold the shield: the bearer on its line, which credits the shield's Wound by the rule's name, and the
+  // trooper on the squad's plain line, as a Deathwatch Terminator Squad's Sergeant and a Terminator. The piece is named
+  // as the rule: a bundle's credit names the bundle, which no freeze ever read for every bearer.
+  it.each([
+    { frozen: undefined, read: 'by each bearer’s own line', wounds: [4, 4] },
+    { frozen: 'base' as const, read: 'for every bearer, as one frozen since sheets held their bearers’ lines read it', wounds: [3, 4] },
+    { frozen: 'before' as const, read: 'for every bearer, as one frozen before, whose lines name no rule, read it', wounds: [3, 4] },
+  ])('reads a line’s Wounds credit $read', ({ frozen, wounds }) => {
+    const unit = frozenUnit('shield-entry', { gains: true, piece: 'Storm shield', frozen })
+    const held = unit.carriers.find((carrier) => carrier.abilities)?.abilities
+    const read = groupsOf({ ...unit, carriers: unit.carriers.map((carrier) => ({ ...carrier, abilities: held })) })
+    expect(read?.flatMap((group) => Array.from({ length: group.models }, () => group.wounds)).toSorted((a, b) => a - b)).toEqual(wounds)
+  })
 })
 
 describe('the invulnerable save a Detachment VS Data defines gives', () => {

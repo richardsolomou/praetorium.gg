@@ -57,6 +57,7 @@ import { vsDataRecordOfBsdata } from '../src/shared/vsData'
 import { vsRecordFactsOf } from '../src/shared/vsDataLegality'
 import { invulnerableSaveOf } from '../src/shared/textFacts'
 import { vsShellIn } from '../src/shared/vsDataShell'
+import { heldOnlyWhileChosen } from '../src/shared/catalogue'
 import type { ChoiceParityResult } from './lib/progress'
 import {
   abilitiesAgree,
@@ -648,10 +649,10 @@ const offer = (reach: Reach, key: string, n: number) => {
 }
 
 /** The BSData unit's reach, by VS Data's spelling where it has one. Allegiances are not wargear. */
-function bsdataReach(unit: Priced, vsKeys: ReadonlySet<string>, allegiances: ReadonlySet<string>) {
+function bsdataReach(unit: Priced, vsKeys: ReadonlySet<string>, allegiances: ReadonlySet<string>, vsUnit: string) {
   const reach = reached()
   // BSData holds a required allegiance, as a Daemon Prince's Khorne, as the wargear its tree starts with.
-  const held = new Set(unit.wargear.flatMap((piece) => (allegiances.has(same(piece.name)) ? [] : [vsSpelling(piece.name, vsKeys)])))
+  const held = new Set(unit.wargear.flatMap((piece) => (allegiances.has(same(piece.name)) ? [] : [vsSpelling(piece.name, vsKeys, vsUnit)])))
   for (const key of held) reach.names.add(key)
   for (const choice of unit.choices.filter((candidate) => !special(candidate))) {
     const total = new Map<string, number>()
@@ -662,7 +663,7 @@ function bsdataReach(unit: Priced, vsKeys: ReadonlySet<string>, allegiances: Rea
         ? pieces.map((piece) => ({ ...piece, count: piece.count / Math.max(1, option.count) }))
         : [{ name: option.name, count: 1 }]
       for (const piece of counts) {
-        const key = vsSpelling(piece.name, vsKeys)
+        const key = vsSpelling(piece.name, vsKeys, vsUnit)
         total.set(key, Math.max(total.get(key) ?? 0, piece.count * option.max))
       }
     }
@@ -681,7 +682,7 @@ const keysOf = (id: string) => {
 }
 
 /** How many of each piece every build of the BSData unit holds: what a wargear choice's options must take at least. */
-function bsdataLeast(unit: Priced, vsKeys: ReadonlySet<string>, allegiances: ReadonlySet<string>) {
+function bsdataLeast(unit: Priced, vsKeys: ReadonlySet<string>, allegiances: ReadonlySet<string>, vsUnit: string) {
   const least = new Map<string, number>()
   for (const choice of unit.choices.filter((candidate) => !special(candidate) && !isUnitCompositionChoice(candidate)))
     for (const option of choice.options) {
@@ -691,7 +692,7 @@ function bsdataLeast(unit: Priced, vsKeys: ReadonlySet<string>, allegiances: Rea
         ? pieces.map((piece) => ({ ...piece, count: piece.count / Math.max(1, option.count) }))
         : [{ name: option.name, count: 1 }]
       for (const piece of counts) {
-        const key = vsSpelling(piece.name, vsKeys)
+        const key = vsSpelling(piece.name, vsKeys, vsUnit)
         least.set(key, Math.max(least.get(key) ?? 0, piece.count * option.min))
       }
     }
@@ -786,20 +787,21 @@ type CatalogueBuild = { pick: RosterPick; unit: Priced }
 function legalReach(unit: {
   catalogueId: string
   entryId: string
+  unitId: string
   largest: number
   big: Priced
   bigPricing: ReturnType<typeof pricing>
   vsFieldings: readonly VsRosterUnit[]
   vsKeys: ReadonlySet<string>
 }) {
-  const { catalogueId, entryId, largest, big, vsKeys } = unit
+  const { catalogueId, entryId, unitId, largest, big, vsKeys } = unit
   const allowed = errorsOf(unit.bigPricing)
   const legalBuild = (pick: RosterPick): CatalogueBuild | null => {
     const priced = pricing(catalogueId, pick)
     const built = priced?.units[0]
     return built && [...errorsOf(priced)].every((error) => allowed.has(error)) ? { pick, unit: built } : null
   }
-  const keyOf = (name: string) => vsSpelling(name, vsKeys)
+  const keyOf = (name: string) => vsSpelling(name, vsKeys, unitId)
   const carries = (option: ChoiceOption, key: string) =>
     keyOf(option.name) === key || Boolean(option.pieceCounts?.some((piece) => keyOf(piece.name) === key))
   // One more of an option: a count where its choice holds several, else the option chosen. A count is written with the
@@ -888,7 +890,7 @@ function legalReach(unit: {
      * as the profile of a piece it holds, as an Inquisitor's Psychic Gifts print Psychic Shock Wave.
      */
     bsOffers: (key: string, allegiances: ReadonlySet<string>) => {
-      names ??= new Set(openedBuilds().flatMap((build) => [...bsdataReach(build.unit, vsKeys, allegiances).names]))
+      names ??= new Set(openedBuilds().flatMap((build) => [...bsdataReach(build.unit, vsKeys, allegiances, unitId).names]))
       if (names.has(key)) return true
       weapons ??= new Set(
         [start, ...openedBuilds()].flatMap(
@@ -1016,8 +1018,8 @@ for (const { catalogueId, entryId, unitId } of listing.values()) {
         entry.choices.map((id) => same(definitions.get('allegiance', id)?.name ?? id)),
       ),
     )
-    const bs = bsdataReach(big, vs.names, allegianceNames)
-    const legal = legalReach({ catalogueId: faction.id, entryId, largest, big, bigPricing, vsFieldings, vsKeys: vs.names })
+    const bs = bsdataReach(big, vs.names, allegianceNames, unitId)
+    const legal = legalReach({ catalogueId: faction.id, entryId, unitId, largest, big, bigPricing, vsFieldings, vsKeys: vs.names })
     for (const key of new Set([...bs.names, ...vs.names])) {
       if (!vs.names.has(key)) differ('wargear', unitId, `only BSData offers ${key}`)
       else if (!bs.names.has(key) && !legal.bsOffers(key, allegianceNames)) differ('wargear', unitId, `only VS Data offers ${key}`)
@@ -1033,7 +1035,7 @@ for (const { catalogueId, entryId, unitId } of listing.values()) {
     // A count the card fixes, as one Breacher's las-volley, which a VS Data option chosen freely lets a squad go without.
     count('wargear minimums')
     const vsAtLeast = vsLeast(vsBig)
-    for (const [key, n] of bsdataLeast(big, vs.names, allegianceNames))
+    for (const [key, n] of bsdataLeast(big, vs.names, allegianceNames, unitId))
       if (n > (vsAtLeast.get(key) ?? 0))
         differ('wargear minimums', unitId, `${key}: BSData at least ${n}, VS Data at least ${vsAtLeast.get(key) ?? 0} at ${largest}`)
 
@@ -1115,7 +1117,9 @@ for (const { catalogueId, entryId, unitId } of listing.values()) {
     }
     const vsSheetOf = (unit: VsRosterUnit, shown: readonly string[]) => sheetOf(vsPickOf(unit), bearingFor(unit), shown)
     // A weapon keyword BSData links to a weapon's option as an ability is a core rule VS Data keeps on the weapon's profile.
-    const abilityNames = (sheet: Sheet) => sheet.abilities.flatMap((ability) => (weaponRule(ability.name) ? [] : [ability.name]))
+    // A chip held only while one of its rule's options is chosen is no part of the default datasheet either.
+    const abilityNames = (sheet: Sheet) =>
+      sheet.abilities.flatMap((ability) => (weaponRule(ability.name) || heldOnlyWhileChosen(ability) ? [] : [ability.name]))
     const sheetKey = (sheet: Sheet, lines: readonly string[]) => JSON.stringify([lines.toSorted(), abilityNames(sheet).toSorted()])
     // What a VS build's carried wargear changes, the sheet credits to the ability that brings it, under VS Data's name or
     // that of the catalogue ability standing for it; with those values put back, a line the catalogue prints unchanged

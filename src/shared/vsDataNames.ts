@@ -112,7 +112,7 @@ export function vsWargearNames(loaded: LoadedCatalogue, catalogueId: string, ent
     if (name && !byKey.has(wargearKey(name))) byKey.set(wargearKey(name), name)
   }
   const keys = new Set(byKey.keys())
-  return (name) => byKey.get(vsSpelling(name, keys)) ?? name
+  return (name) => byKey.get(vsSpelling(name, keys, unit)) ?? name
 }
 
 /**
