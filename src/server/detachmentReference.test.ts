@@ -527,8 +527,8 @@ it("suggests an empty alert for a rule held under another Army Faction, so the e
     detachmentDetails: new Map(),
     dispositions: new Map(),
   } as Partial<LoadedRules> as LoadedRules
-  const reminderOf = (armyFaction: string) =>
-    detachmentReference(
+  const reminderOf = (armyFaction: string) => {
+    const ward = detachmentReference(
       {
         ...book,
         vsRoster: {
@@ -540,7 +540,9 @@ it("suggests an empty alert for a rule held under another Army Faction, so the e
       rules,
       'cat',
       'shield-host',
-    )?.rules.find((rule) => rule.name === 'Ward')?.reminder
+    )?.rules.find((rule) => rule.name === 'Ward')
+    return ward && 'reminder' in ward ? ward.reminder : undefined
+  }
 
   expect([reminderOf('Host'), reminderOf('Other Host')]).toEqual([{ timings }, { timings: [] }])
 })
