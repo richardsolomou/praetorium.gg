@@ -3,10 +3,12 @@ import path from 'node:path'
 import { beforeAll, describe, expect, it } from 'vitest'
 import type { Datasheet } from '../src/core/datasheet'
 import type { RosterPick } from '../src/core/roster'
+import { combatUnitTarget } from '../src/core/combatUnit'
 import { datasheetIn } from '../src/shared/catalogue'
 import type { LoadedCatalogue } from '../src/shared/catalogueIndex'
 import { rosterCombatant } from '../src/shared/rosterCombatRules'
 import { rosterDatasheetContext } from '../src/shared/rosterDatasheetContext'
+import { defaultSnapshot } from '../src/shared/rosterGradeMeasures'
 import type { LoadedRules } from '../src/shared/rules'
 import { vsFirstPickOf } from '../src/shared/vsDataPicks'
 import { sharedSnapshot } from './lib/catalogueSnapshotLoad'
@@ -32,18 +34,36 @@ describe.skipIf(!fs.existsSync(path.join(directory, 'definitions')))('the lines 
           ]
         : [],
     )
-  /** The player's and the simulator's Unit lines for a datasheet picked with `options`, and the player's bearer saves. */
-  const linesOf = (faction: string, unit: string, options: Record<string, Record<string, number>>, models: Record<string, number> = {}) => {
+  /**
+   * The player's and the simulator's Unit lines for a datasheet picked with `options`, the player's bearer saves, and the
+   * groups the simulator defends with. A model named in `omitted` has no count saved, as a mandatory one may not.
+   */
+  const linesOf = (
+    faction: string,
+    unit: string,
+    options: Record<string, Record<string, number>>,
+    models: Record<string, number> = {},
+    omitted: readonly string[] = [],
+  ) => {
     const catalogueId = [...loaded.index.datasheets.keys()].find((id) => (loaded.index.catalogues.get(id)?.name ?? '').endsWith(faction))!
     const list = { catalogueId, detachmentIds: [loaded.detachments.get(catalogueId)!.options[0]!.id] }
     const entryId = [...loaded.index.datasheets.get(catalogueId)!].find((id) => loaded.index.definitions.get(id)?.name === unit)!
     const first = vsFirstPickOf(loaded, list, entryId)!
-    const picks: RosterPick[] = [
-      { entryId, vs: { ...first, models: { ...first.models, ...models }, options: { ...first.options, ...options } } },
-    ]
+    const counts = Object.fromEntries(Object.entries({ ...first.models, ...models }).filter(([model]) => !omitted.includes(model)))
+    const picks: RosterPick[] = [{ entryId, vs: { ...first, models: counts, options: { ...first.options, ...options } } }]
     const sheet = datasheetIn(loaded, catalogueId, entryId, rosterDatasheetContext(loaded, { ...list, picks, pickIndex: 0 }))
-    const combatant = rosterCombatant(loaded, rules, { ...list, picks, pickIndex: 0 }, undefined, { attachmentChoices: false })
-    return { sheet: shown(sheet?.profiles), bearerSaves: sheet?.bearerSaves ?? [], combat: shown(combatant?.selected.profiles) }
+    const combatant = rosterCombatant(loaded, rules, { ...list, picks, pickIndex: 0 }, undefined, { attachmentChoices: false })!
+    const { target, error } = combatUnitTarget(defaultSnapshot(combatant))
+    return {
+      sheet: shown(sheet?.profiles),
+      bearerSaves: sheet?.bearerSaves ?? [],
+      combat: shown(combatant.selected.profiles),
+      target:
+        error ??
+        target!.groups.map(
+          (group) => `${group.models}: Sv ${group.save}+, W ${group.wounds}${group.invulnerable ? `, InSv ${group.invulnerable}+` : ''}`,
+        ),
+    }
   }
 
   const sarcophagus = { 'adepta-sororitas.mortifiers.mortifier-wargear': { 'adepta-sororitas.mortifiers.anchorite-sarcophagus': 1 } }
@@ -52,32 +72,42 @@ describe.skipIf(!fs.existsSync(path.join(directory, 'definitions')))('the lines 
     expect(linesOf('Adepta Sororitas', 'Mortifiers', sarcophagus)).toMatchObject({
       sheet: ['Mortifier w/ sarcophagus: M 7", Sv 3+, W 5, InSv 6+'],
       combat: ['Mortifier w/ sarcophagus: M 7", Sv 4+, W 5, InSv 6+'],
+      target: ['1: Sv 4+, W 5, InSv 6+'],
     }))
 
   it('prints a Mortifier beside one with the sarcophagus on its own line', () =>
-    expect(linesOf('Adepta Sororitas', 'Mortifiers', sarcophagus, { 'adepta-sororitas.mortifiers.mortifier': 2 }).sheet).toEqual([
-      'Mortifier: M 8", Sv 4+, W 5, InSv 6+',
-      'Mortifier w/ sarcophagus: M 7", Sv 3+, W 5, InSv 6+',
-    ]))
+    expect(linesOf('Adepta Sororitas', 'Mortifiers', sarcophagus, { 'adepta-sororitas.mortifiers.mortifier': 2 })).toMatchObject({
+      sheet: ['Mortifier: M 8", Sv 4+, W 5, InSv 6+', 'Mortifier w/ sarcophagus: M 7", Sv 3+, W 5, InSv 6+'],
+      target: ['2: Sv 4+, W 5, InSv 6+'],
+    }))
+
+  const bullgryn = 'astra-militarum.bullgryn-squad'
+  const bruteShields = (option: string, count = 1) => ({ [`${bullgryn}.${option}`]: { [`${bullgryn}.brute-shield`]: count } })
+  const oneBruteShield = {
+    sheet: ['Bullgryn (Brute Shield): M 6", Sv 3+, W 3, InSv 4+', 'Bullgryn (Slabshield): M 6", Sv 3+, W 4'],
+    bearerSaves: [],
+    target: ['1: Sv 3+, W 3, InSv 4+', '2: Sv 3+, W 4'],
+  }
 
   it('keeps the Bullgryn holding Slabshields at 4 Wounds beside a Bone ’ead that swaps its own for a Brute Shield', () =>
-    expect(
-      linesOf('Astra Militarum', 'Bullgryn Squad', {
-        'astra-militarum.bullgryn-squad.bullgryn-bone-ead-slabshield': { 'astra-militarum.bullgryn-squad.brute-shield': 1 },
-      }),
-    ).toMatchObject({
+    expect(linesOf('Astra Militarum', 'Bullgryn Squad', bruteShields('bullgryn-bone-ead-slabshield'))).toMatchObject({
+      ...oneBruteShield,
       sheet: ['Bullgryn (Brute shield): M 6", Sv 3+, W 3, InSv 4+', 'Bullgryn (Slabshield): M 6", Sv 3+, W 4'],
-      bearerSaves: [],
     }))
 
   it('splits the Bullgryn who swap a Slabshield for a Brute Shield from those who keep theirs', () =>
+    expect(linesOf('Astra Militarum', 'Bullgryn Squad', bruteShields('bullgryn-slabshield'))).toMatchObject(oneBruteShield))
+
+  it('counts a Bone ’ead whose count the pick leaves out among the Bullgryn keeping their Slabshields', () =>
     expect(
-      linesOf('Astra Militarum', 'Bullgryn Squad', {
-        'astra-militarum.bullgryn-squad.bullgryn-slabshield': { 'astra-militarum.bullgryn-squad.brute-shield': 1 },
-      }),
-    ).toMatchObject({
+      linesOf('Astra Militarum', 'Bullgryn Squad', bruteShields('bullgryn-slabshield'), {}, [`${bullgryn}.bullgryn-bone-ead`]),
+    ).toMatchObject(oneBruteShield))
+
+  it('prints no Brute Shield on the Bone ’ead keeping its Slabshield once every other Bullgryn swaps', () =>
+    expect(linesOf('Astra Militarum', 'Bullgryn Squad', bruteShields('bullgryn-slabshield', 2))).toMatchObject({
       sheet: ['Bullgryn (Brute Shield): M 6", Sv 3+, W 3, InSv 4+', 'Bullgryn (Slabshield): M 6", Sv 3+, W 4'],
       bearerSaves: [],
+      target: ['2: Sv 3+, W 3, InSv 4+', '1: Sv 3+, W 4'],
     }))
 
   it('moves and saves Shieldvanes’ bearer apart, the save in play left to the rule so it is made once', () =>
@@ -86,6 +116,7 @@ describe.skipIf(!fs.existsSync(path.join(directory, 'definitions')))('the lines 
     ).toMatchObject({
       sheet: ['Tomb Blade: M 12", Sv 4+, W 2', 'Tomb Blade (Shieldvanes): M 8", Sv 3+, W 2'],
       combat: ['Tomb Blade: M 12", Sv 4+, W 2', 'Tomb Blade (Shieldvanes): M 8", Sv 4+, W 2'],
+      target: ['3: Sv 4+, W 2'],
     }))
 
   it.each([
@@ -103,6 +134,6 @@ describe.skipIf(!fs.existsSync(path.join(directory, 'definitions')))('the lines 
       linesOf('au Empire', `Crisis ${kind} Battlesuits`, {
         [`${unit}.crisis-${kind.toLowerCase()}-shasui-wargear`]: { [`${unit}.shield-drone`]: 1 },
       }),
-    ).toMatchObject({ sheet: lines, combat: lines })
+    ).toMatchObject({ sheet: lines, combat: lines, target: [`2: Sv 3+, W 4${save}`, `1: Sv 3+, W 5${save}`] })
   })
 })

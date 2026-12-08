@@ -80,6 +80,7 @@ import { vsDataRecordOfBsdata } from './vsData'
 import type { VsDataDefinitions } from '../core/vsDataConstruction'
 import {
   keywordsOf as vsKeywordsOf,
+  modelCounts as vsModelCounts,
   type VsRoster,
   type VsRosterUnit,
   vsAbilityBearers,
@@ -917,7 +918,10 @@ function walk(loaded: LoadedCatalogue, catalogueId: string, entryId: string, con
   const vsLines = vsStatLinesOf(loaded.vsProfiles, catalogueId, entryId, name, printedProfiles)
   // The VS Data models each Unit line stands for, which a VS pick's saves land by.
   const vsLineModels = vsOnly ? vsStatLineModelsOf(loaded.vsProfiles, catalogueId, entryId, name, printedProfiles) : []
-  const vsModels = vsPicked ? (vsDefinitionsOf(loaded)?.modelsOf(vsPicked.unit) ?? []) : []
+  const vsDefinitions = vsPicked ? vsDefinitionsOf(loaded) : null
+  const vsModels = vsPicked ? (vsDefinitions?.modelsOf(vsPicked.unit) ?? []) : []
+  // How many of each VS Data model the pick fields, an omitted one at its minimum, as its bearers are counted.
+  const vsFielded = vsPicked && vsDefinitions ? vsModelCounts(vsDefinitions, vsPicked) : new Map<string, number>()
   const everyModel = vsModels.map((model) => model.id)
   const vsModelNames = new Map(vsModels.map((model) => [model.id, model.name]))
   const vsLineOf = (at: number) => {
@@ -1035,9 +1039,9 @@ function walk(loaded: LoadedCatalogue, catalogueId: string, entryId: string, con
               const named = (line: string) => sameModel(plainQuotes(model), plainQuotes(line))
               return named(changedName.value) || !shownLineNames.some(named)
             }),
-            fielded: (id) => vsPicked?.models?.[id] ?? 0,
+            fielded: (id) => vsFielded.get(id) ?? 0,
           })
-        : { grants: [], shared: false }
+        : bearerSplitsOf([], { names: () => [], marked: () => false, models: [], fielded: () => 0 })
     const characteristicValues =
       profileType === 'Unit'
         ? withGrantedCharacteristics(
@@ -1059,7 +1063,10 @@ function walk(loaded: LoadedCatalogue, catalogueId: string, entryId: string, con
         changes: grant.changes.filter((change) => change.bearerOnly),
       }
       const changed = withGrantedCharacteristics(characteristicValues, [borne], profile.name!, '')
-      return changed.some((value, index) => value !== characteristicValues[index]) ? [{ grant, values: changed }] : []
+      if (!changed.some((value, index) => value !== characteristicValues[index])) return []
+      // The bearers never hold the save of a piece they took this one in place of, as a Bone 'ead keeping its Slabshield
+      // beside Bullgryn who swapped theirs for Brute Shields.
+      return [{ grant, values: withoutSavesOf(changed, grant.displacedBy) }]
     })
     // The line the bearers' marks leave keeps the catalogue's own name, and on a line several models share, the one piece
     // its other models take in place of the change's own, as the Bullgryn who swap their Slabshield for a Brute Shield,
@@ -2521,6 +2528,14 @@ function woundsChangedFor(loaded: LoadedCatalogue, entryId: string) {
 }
 
 const samePiece = (one: string, other: string) => plainQuotes(one).toLowerCase() === plainQuotes(other).toLowerCase()
+
+/** A line's values without the invulnerable save any of `pieces` gives, back to the one it prints of its own if any. */
+function withoutSavesOf(values: Datasheet['profiles'][number]['values'], pieces: readonly string[]) {
+  return values.flatMap((value) => {
+    if (value.name !== 'InSv' || !value.modifiers?.some((source) => pieces.some((piece) => samePiece(source, piece)))) return [value]
+    return value.baseValue ? [{ name: value.name, value: value.baseValue }] : []
+  })
+}
 
 /**
  * The grants whose bearer-only changes only some of a Unit line's models take, each of which prints on a line of its own
