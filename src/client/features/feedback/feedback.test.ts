@@ -3,9 +3,11 @@ import {
   feedbackTicketMessage,
   IMPORT_REPORT_MAX_LENGTH,
   messagePreview,
+  readConversationOpening,
   readTicketMessage,
   ticketSubject,
 } from '../../../contracts/feedback'
+import { encodeSimulatorState } from '../../../contracts/simulatorState'
 import { version } from '../../../../package.json'
 import { importFailureReport, importReportEntries } from './feedback'
 
@@ -24,6 +26,9 @@ describe('feedbackTicketMessage', () => {
     ).toBe('Screenshot: https://praetorium.gg/api/feedback-screenshots/a')
   })
 })
+
+const side = { catalogueId: 'c', pick: { catalogueId: 'c', entryId: 'e' }, rules: {} }
+const matchup = encodeSimulatorState({ v: 1, sides: [side, side], swapped: false })
 
 describe('readTicketMessage', () => {
   it('separates what the player wrote from the details the app added', () => {
@@ -91,41 +96,51 @@ describe('readTicketMessage', () => {
     })
   })
 
-  it('takes an assistant’s simulator link out of its report as an app path', () => {
-    const message = [
-      'Fights First is not calculated',
-      '',
-      'Not calculated: Fights First',
-      'Simulator: https://praetorium.gg/simulator?s=eyJhIjoxfQ',
-      'Data: abc123',
-    ].join('\n')
-    expect(readTicketMessage(feedbackTicketMessage({ kind: 'Problem', message, assistant: true }))).toEqual({
-      body: 'Fights First is not calculated\n\nNot calculated: Fights First\nData: abc123',
-      kind: 'Problem',
-      version,
-      simulatorUrl: '/simulator?s=eyJhIjoxfQ',
-      screenshot: false,
-    })
-  })
-
-  it('takes a relative simulator link out of an assistant’s report', () => {
-    const message = 'Wrong damage\n\nSimulator: /simulator?s=eyJhIjoxfQ\nData: abc123'
-    expect(readTicketMessage(feedbackTicketMessage({ kind: 'Problem', message, assistant: true }))).toMatchObject({
-      body: 'Wrong damage\n\nData: abc123',
-      simulatorUrl: '/simulator?s=eyJhIjoxfQ',
-    })
-  })
-
-  it('leaves a simulator line a player wrote in their message', () => {
-    const message = 'Wrong damage\n\nSimulator: https://example.com/simulator?s=x\nData: abc123'
-    expect(readTicketMessage(feedbackTicketMessage({ kind: 'Problem', message }))).toMatchObject({
-      body: message,
-      simulatorUrl: undefined,
-    })
+  it('keeps an assistant’s simulator link in the body, so reports in the same words about different matchups stay apart', () => {
+    const message = `Wrong damage\n\nSimulator: https://praetorium.gg/simulator?s=${matchup}\nData: abc123`
+    const content = feedbackTicketMessage({ kind: 'Problem', message, assistant: true })
+    expect(readTicketMessage(content).body).toBe(message)
+    expect(messagePreview(content)).toBe(`Wrong damage Simulator: https://praetorium.gg/simulator?s=${matchup} Data: abc123`)
   })
 
   it('leaves a message the app did not compose as it is', () => {
     expect(readTicketMessage('Thanks!\n\nIdea · elsewhere')).toEqual({ body: 'Thanks!\n\nIdea · elsewhere', screenshot: false })
+  })
+})
+
+describe('readConversationOpening', () => {
+  const report = (link: string, assistant = true) =>
+    feedbackTicketMessage({ kind: 'Problem', message: `Wrong damage\n\nSimulator: ${link}\nData: abc123`, assistant })
+
+  it('moves an assistant’s simulator link out of the body as an app path', () => {
+    expect(readConversationOpening(report(`https://praetorium.gg/simulator?s=${matchup}`))).toEqual({
+      body: 'Wrong damage\n\nData: abc123',
+      kind: 'Problem',
+      version,
+      simulatorUrl: `/simulator?s=${matchup}`,
+      screenshot: false,
+    })
+    expect(readConversationOpening(report(`/simulator?s=${matchup}`))).toMatchObject({
+      body: 'Wrong damage\n\nData: abc123',
+      simulatorUrl: `/simulator?s=${matchup}`,
+    })
+  })
+
+  it.each(['https://praetorium.gg/simulator?s=', 'https://praetorium.gg/simulator?s=invalid'])(
+    'leaves a link whose matchup does not decode in the body: %s',
+    (link) => {
+      expect(readConversationOpening(report(link))).toMatchObject({
+        body: `Wrong damage\n\nSimulator: ${link}\nData: abc123`,
+        simulatorUrl: undefined,
+      })
+    },
+  )
+
+  it('leaves a simulator line a player wrote in their message', () => {
+    expect(readConversationOpening(report(`https://praetorium.gg/simulator?s=${matchup}`, false))).toMatchObject({
+      body: `Wrong damage\n\nSimulator: https://praetorium.gg/simulator?s=${matchup}\nData: abc123`,
+      simulatorUrl: undefined,
+    })
   })
 })
 

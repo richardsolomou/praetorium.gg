@@ -693,65 +693,80 @@ test('a reply appears in an open conversation without reloading it', async ({ pa
   await expect(conversation.getByText('Looking into it')).toBeVisible({ timeout: 15_000 })
 })
 
-test('an assistant’s report opens its simulator link from a chip, and long words wrap inside the conversation', async ({ page }) => {
-  const support = await supportOnFactions(page)
+type SeededMessage = { content: string; author_type: 'customer' | 'human'; author_name?: string }
+
+/** Opens a conversation stubbed Support already holds, so a test reads its messages without waiting on a reply poll. */
+async function openSeededConversation(page: Page, messages: SeededMessage[]) {
+  const id = await page.evaluate((seeded) => {
+    const ticket = crypto.randomUUID()
+    const created_at = new Date().toISOString()
+    const { tickets } = (window as unknown as { support: { tickets: unknown[] } }).support
+    tickets.unshift({
+      id: ticket,
+      status: 'pending',
+      unread: 0,
+      messages: seeded.map((message) => ({ id: crypto.randomUUID(), created_at, is_private: false, ...message })),
+    })
+    return ticket
+  }, messages)
+  await page.evaluate((ticket) => {
+    history.pushState({}, '', `/support?conversation=${ticket}`)
+    dispatchEvent(new PopStateEvent('popstate'))
+  }, id)
+  const panel = page.getByRole('dialog')
+  return { panel, conversation: panel.getByRole('region', { name: 'Conversation' }) }
+}
+
+test('an assistant’s report opens its simulator matchup from a chip', async ({ page }) => {
+  await supportOnFactions(page)
   const intercessors = {
     catalogueId: 'e0af-67df-9d63-8fb7',
     pick: { catalogueId: 'e0af-67df-9d63-8fb7', entryId: '85b1-eb9a-17a6-e5be' },
     rules: {},
   }
   const state = encodeSimulatorState({ v: 1, sides: [intercessors, intercessors], swapped: false })
-  // The report as send_feedback stores it, with a first line too long to fit the title or the bubble unbroken.
-  const subject = `Damage${'-wrong'.repeat(60)}`
+  // The report as send_feedback stores it, with the simulator link and data revision closing the message.
   const opening = feedbackTicketMessage({
     kind: 'Problem',
-    message: [subject, '', 'Not calculated: Fights First', `Simulator: https://praetorium.gg/simulator?s=${state}`, 'Data: abc123'].join(
-      '\n',
-    ),
+    message: ['Fights First is not calculated', '', `Simulator: https://praetorium.gg/simulator?s=${state}`, 'Data: abc123'].join('\n'),
     assistant: true,
   })
-  const id = await page.evaluate((content) => {
-    const ticket = crypto.randomUUID()
-    const created_at = new Date().toISOString()
-    const { tickets } = (window as unknown as { support: { tickets: unknown[] } }).support
-    tickets.unshift({
-      id: ticket,
-      status: 'new',
-      unread: 0,
-      messages: [{ id: crypto.randomUUID(), content, author_type: 'customer', created_at, is_private: false }],
-    })
-    return ticket
-  }, opening)
-  await page.evaluate((ticket) => {
-    history.pushState({}, '', `/support?conversation=${ticket}`)
-    dispatchEvent(new PopStateEvent('popstate'))
-  }, id)
+  const { panel, conversation } = await openSeededConversation(page, [{ content: opening, author_type: 'customer' }])
 
-  const panel = page.getByRole('dialog')
-  const conversation = panel.getByRole('region', { name: 'Conversation' })
   const chip = conversation.getByRole('link', { name: 'Open in simulator' })
   await expect(chip).toHaveAttribute('href', `/simulator?s=${state}`)
   await expect(panel.getByText(state)).toHaveCount(0)
   await expect(conversation.getByText('Data: abc123')).toBeVisible()
 
-  const playerToken = `player-${'b'.repeat(600)}`
-  await conversation.getByLabel('Reply').fill(playerToken)
-  await conversation.getByRole('button', { name: 'Send reply' }).click()
-  await expect(conversation.getByText(playerToken)).toBeVisible()
-  const teamToken = `team-${'c'.repeat(600)}`
-  await support.reply(id, `Can you run this?\n\n\`\`\`\n${teamToken}\n\`\`\``)
-  await expect(conversation.getByText(teamToken)).toBeVisible({ timeout: 15_000 })
+  const [simulator] = await Promise.all([page.waitForEvent('popup'), chip.click()])
+  // The simulator canonicalizes s on load, so only the route is checked here; the chip's href above pins the state.
+  await expect(simulator).toHaveURL(/\/simulator\?s=/)
+  await expect(simulator.getByRole('region', { name: 'Attacker', exact: true })).toContainText('Intercessor Squad')
+  await expect(simulator.getByRole('region', { name: 'Defender', exact: true })).toContainText('Intercessor Squad')
+})
 
-  // A player's bubble overflowing to the left leaves the dialog's scrollWidth unchanged, so each part is measured too.
+test('long unbroken words wrap inside a conversation on desktop and phone', async ({ page }) => {
+  await supportOnFactions(page)
+  const subject = `Damage${'w'.repeat(120)}`
+  const pasted = `https://example.com/${'u'.repeat(300)}`
+  const about = `Error${'X'.repeat(200)}`
+  const playerToken = `player${'b'.repeat(400)}`
+  const teamToken = `team${'c'.repeat(400)}`
+  const { panel, conversation } = await openSeededConversation(page, [
+    { content: feedbackTicketMessage({ kind: 'Problem', message: `${subject}\n\n${pasted}`, about }), author_type: 'customer' },
+    { content: playerToken, author_type: 'customer' },
+    { content: `Can you run this?\n\n\`\`\`\n${teamToken}\n\`\`\``, author_type: 'human', author_name: 'Richard' },
+  ])
+
+  // A player's bubble overflowing to the left leaves every scrollWidth unchanged, so each part is measured too.
   const parts = [
-    panel.getByRole('heading', { name: /^Damage-wrong/ }),
-    conversation.getByText(/^Damage-wrong/),
-    conversation.getByText(/^Version /),
-    chip,
-    conversation.getByText(playerToken),
-    conversation.getByText(/^Can you run this\?/),
-    conversation.getByText(teamToken),
+    panel.getByRole('heading', { name: /^Damagew/ }),
+    conversation.getByText(/^Damagew/),
+    conversation.getByText(about, { exact: true }),
+    conversation.getByText(playerToken, { exact: true }),
+    conversation.getByText(teamToken, { exact: true }),
   ]
+  const scroller = conversation.getByRole('log', { name: 'Messages' }).locator('..')
   for (const viewport of [{ width: 1280, height: 900 }, PHONE]) {
     await page.setViewportSize(viewport)
     for (const part of parts) {
@@ -759,13 +774,8 @@ test('an assistant’s report opens its simulator link from a chip, and long wor
       await expectInsideHorizontalBounds(panel, part)
     }
     await expectNoHorizontalOverflow(panel)
+    await expectNoHorizontalOverflow(scroller)
   }
-
-  const [simulator] = await Promise.all([page.waitForEvent('popup'), chip.click()])
-  // The simulator canonicalizes s on load, so only the route is checked here; the chip's href above pins the state.
-  await expect(simulator).toHaveURL(/\/simulator\?s=/)
-  await expect(simulator.getByRole('region', { name: 'Attacker', exact: true })).toContainText('Intercessor Squad')
-  await expect(simulator.getByRole('region', { name: 'Defender', exact: true })).toContainText('Intercessor Squad')
 })
 
 test('a link from a reply email opens that conversation over the support page', async ({ page }) => {

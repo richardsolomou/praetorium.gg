@@ -13,7 +13,7 @@ import { PageState } from '../../components/PageState'
 import { Problem } from '../../components/Problem'
 import { useDateFormatting } from '../../dates'
 import { NEW_ISSUE } from '../../projectLinks'
-import { FEEDBACK_MESSAGE_MAX_LENGTH, readTicketMessage, ticketSubject } from '../../../contracts/feedback'
+import { FEEDBACK_MESSAGE_MAX_LENGTH, readConversationOpening, readTicketMessage, ticketSubject } from '../../../contracts/feedback'
 import { refreshSupport, replyToConversation, useSupportAvailable } from './support'
 import { supportMessagesQuery } from '../../queries'
 import { StatusChip } from './YourFeedback'
@@ -253,7 +253,7 @@ function Bubble({
 }) {
   const dates = useDateFormatting()
   const mine = message.author_type === 'customer'
-  const read = opening && mine ? readTicketMessage(message.content) : undefined
+  const read = opening && mine ? readConversationOpening(message.content) : undefined
   return (
     <div className={cn('flex gap-2.5', mine ? 'justify-end' : 'justify-start', !continued && 'pt-3')}>
       {!mine ? (
