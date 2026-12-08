@@ -12,17 +12,12 @@ import {
   unpricedRostersSchema,
 } from '../../../core/storedRosterPrices'
 import { ROSTER_BATCH_ACTIONS, ROSTER_BATCH_CHANGES, ROSTER_BATCH_MAX, ROSTER_LIBRARY_BATCH_SIZE } from '../../../core/rosterLibrary'
-import {
-  ARMY_SUMMARIES_MAX,
-  armySummaryLookupSchema,
-  pricingCatalogueId,
-  type StoredArmySummary,
-  storedArmySummarySchema,
-} from '../../../core/armySummaries'
+import { ARMY_SUMMARIES_MAX, armySummaryLookupSchema, type StoredArmySummary, storedArmySummarySchema } from '../../../core/armySummaries'
 import { lockedRosterRefusal, storedRosterContent } from '../../../core/rosterLock'
 import { ROSTER_VISIBILITIES } from '../../../core/savedRoster'
 import { migrateStoredRoster } from '../../../core/savedRosterMigrations'
 import { orderVariantGroup } from '../../../core/rosterVariants'
+import { picksSchema } from '../../../contracts/schemas'
 import type * as schema from '../../../db/schema'
 import { rosterPrices, rosters } from '../../../db/schema'
 import { pricingFingerprint } from '../../pricingFingerprint'
@@ -141,7 +136,7 @@ async function outsidePointsRange(tx: Context, revisions: PriceRevisions) {
  */
 function answers({ roster, input, catalogueId }: { roster: typeof rosters.$inferSelect; input: string; catalogueId: string }) {
   try {
-    return catalogueId === pricingCatalogueId(roster.catalogueId) && pricedInput(roster) === input
+    return catalogueId === roster.catalogueId && pricedInput(roster) === input
   } catch {
     return false
   }
@@ -411,6 +406,10 @@ export async function saveRosterIn(tx: Context, input: ReturnType<typeof parseRo
   const current = await tx.db.rosters.id.find(input.id)
   if (current?.userId !== undefined && current.userId !== input.userId) return 'forbidden'
   if (lockedEdit(current, input)) return 'locked'
+  // A moved choice can add to a spread past what the reader takes. Checked here rather than in the parser, so a sync's
+  // delete or replay of the same list still goes through.
+  if (input.picksMoved && (input.picks.length > 1_000_000 || !picksSchema.safeParse(JSON.parse(input.picks)).success))
+    throw new SenderError('Invalid roster')
   const now = BigInt(input.now)
   const fields = {
     name: input.name,

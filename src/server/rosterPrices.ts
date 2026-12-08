@@ -1,5 +1,4 @@
 import { setImmediate as yieldToEventLoop } from 'node:timers/promises'
-import { pricingCatalogueId } from '../core/armySummaries'
 import { catalogueEditionId } from '../core/catalogueEdition'
 import { RecentlyUsed, remember } from '../core/collections'
 import type { RosterPick } from '../core/roster'
@@ -149,7 +148,7 @@ export async function cachedRosterAssessmentsFor(rosters: readonly PricedRoster[
   const cold = new Map<string, string[]>()
   const order = [...missing.keys()].filter((catalogueId) => {
     if (app().rulesVersionLoaded(catalogueId)) return true
-    remember(cold, catalogueEditionId(pricingCatalogueId(catalogueId)) ?? '', () => []).push(catalogueId)
+    remember(cold, catalogueEditionId(catalogueId) ?? '', () => []).push(catalogueId)
     return false
   })
   order.push(...[...cold.values()].flat())
