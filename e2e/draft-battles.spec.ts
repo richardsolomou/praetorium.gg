@@ -1,12 +1,16 @@
 import { expect, test } from './test'
 import {
   attachRoster,
+  chooseBattleSize,
+  chooseFaction,
   chooseTracking,
   seededRoster,
   followLink,
   joinBattle,
   newBattle,
   playBothSides,
+  recordFirstTurn,
+  setupStep,
   shareBattleLink,
   signUp,
   uniqueName,
@@ -91,4 +95,57 @@ test('a place you play goes back to the link after its army is chosen, and a dra
   await host.getByRole('menuitem', { name: 'Delete battle' }).click()
   await host.getByRole('alertdialog', { name: 'Delete battle?' }).getByRole('button', { name: 'Delete battle' }).click()
   await expect(host.locator('[data-draft-resume]')).toHaveCount(0)
+})
+
+test('a faction-only King of the Colosseum duel leaves its battlefield optional, and a cleared one stays cleared', async ({ browser }) => {
+  const host = await (await browser.newContext()).newPage()
+  await signUp(host, uniqueName('Colosseum host'))
+  await newBattle(host)
+  await chooseTracking(host)
+  await playBothSides(host)
+  const dialog = host.getByRole('dialog', { name: 'Faction and detachment only' })
+  const field = async (side: 0 | 1, faction: string, detachment: string) => {
+    await host.locator(`[data-face-off-side="${side}"]`).getByRole('button', { name: 'Pick faction only' }).click()
+    await expect(dialog).toBeVisible()
+    // The first army names the size; the second plays at it.
+    if (side === 0) await chooseBattleSize(dialog, /King of the Colosseum/)
+    else await expect(dialog.getByRole('combobox', { name: 'Battle size' })).toHaveCount(0)
+    await chooseFaction(dialog, faction)
+    await dialog.getByRole('button', { name: `Select ${detachment}`, exact: true }).click()
+    await dialog.getByRole('button', { name: 'Use this army' }).click()
+    await expect(dialog).toBeHidden()
+  }
+  await field(0, 'Necrons', 'Awakened Dynasty')
+  await field(1, 'Orks', 'War Horde')
+
+  // Nothing is chosen for the table: the layout waits for a press, and only a chosen one can be cleared.
+  await expandStep(host, 'battlefield')
+  const step = host.locator('#setup-battlefield')
+  const select = step.getByRole('button', { name: 'Select King of the Colosseum 2.0', exact: true })
+  const clear = step.getByRole('button', { name: 'Clear battlefield' })
+  await expect(select).toBeVisible()
+  await expect(clear).toHaveCount(0)
+  await select.click()
+  await expect(step.getByRole('button', { name: 'Selected King of the Colosseum 2.0', exact: true })).toBeVisible()
+  await expect(clear).toBeVisible()
+  await clear.click()
+  await expect(clear).toHaveCount(0)
+  await expect(select).toBeVisible()
+  // A cleared battlefield is not chosen again by itself, even when the step mounts afresh.
+  await host.reload()
+  await expandStep(host, 'battlefield')
+  await expect(select).toBeVisible()
+  await expect(clear).toHaveCount(0)
+
+  await setupStep(host, 'Secondaries')
+  await expect(host.locator('[data-secondary-deck-ready]').first()).toBeAttached()
+  await expect(host.locator('[data-secondary-deck-ready="false"]')).toHaveCount(0)
+  await recordFirstTurn(host)
+  await host.getByRole('button', { name: 'Start battle' }).click()
+  await expect(
+    host
+      .getByRole('dialog', { name: /secondary missions$/ })
+      .or(host.getByRole('heading', { name: 'command phase' }))
+      .first(),
+  ).toBeVisible()
 })

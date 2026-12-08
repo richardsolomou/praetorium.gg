@@ -122,9 +122,13 @@ export function MissionSelectionDialog({
   ].filter((candidate) => !marked.has(candidate.key) && (maintainControl || !ownHomeObjectives.has(candidate.key)))
   const consecrating = choice.kind === 'consecrate'
   // A battlefield chosen without a Defender has zones but no owner for them, so nothing is left out as a home objective
-  // and the player confirms they skipped their own before the choice records.
+  // and the player confirms they skipped their own before the choice records. While the deployment reference is still
+  // loading the player can name objectives by hand, so the confirmation stays until a loaded deployment shows no zones.
   const homeZoneUnknown = Boolean(
-    !attacker && deployment?.zones.length && ((placementCopy && !placementCopy.terrain && !maintainControl) || consecrating),
+    !attacker &&
+    view.deploymentId &&
+    (!deployment || deployment.zones.length > 0) &&
+    ((placementCopy && !placementCopy.terrain && !maintainControl) || consecrating),
   )
   const homeNote = homeZoneUnknown ? (
     <p className="text-xs text-dim">Defender wasn’t recorded, so home zones aren’t excluded — skip your own home objective.</p>
@@ -396,7 +400,11 @@ export function MissionSelectionDialog({
                   ) : null}
                   {pairedObjectives.map((candidate) => {
                     const label = `${choice.kind === 'guards' ? 'Guard' : 'Consecration unit'} for ${candidate.name}`
-                    const pick = (value: string) => setGuards((current) => ({ ...current, [candidate.key]: value }))
+                    const pick = (value: string) => {
+                      setGuards((current) => ({ ...current, [candidate.key]: value }))
+                      // A changed pairing needs the player to rule out their own home objective again.
+                      setHomeExcluded(false)
+                    }
                     return (
                       <div
                         key={candidate.key}
@@ -450,10 +458,15 @@ export function MissionSelectionDialog({
                   if (!manual || marked.has(manual.key) || manualObjectives.some((candidate) => candidate.key === manual.key)) return
                   setManualObjectives((current) => [...current, manual])
                   setPlaced((current) => [...current, manual.key])
+                  setHomeExcluded(false)
                   setManualName('')
                 }}
                 picked={placed}
-                onToggle={(key) => setPlaced((current) => withMember(current, key))}
+                onToggle={(key) => {
+                  setPlaced((current) => withMember(current, key))
+                  // A changed set of places needs the player to rule out their own home objective again.
+                  setHomeExcluded(false)
+                }}
                 pending={pending}
               />
             )

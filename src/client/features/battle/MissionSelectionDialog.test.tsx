@@ -4,7 +4,7 @@ import { act } from 'react'
 import { createRoot } from 'react-dom/client'
 import { expect, it, vi } from 'vitest'
 import { reduceBattle, type Command } from '../../../core/battle'
-import { ALICE, attachedRoster, BOB, CAROL, log, NAMES, roster, started } from '../../../core/battle.fixtures'
+import { ALICE, attachedRoster, BOB, CAROL, factionOnly, log, NAMES, roster, started } from '../../../core/battle.fixtures'
 import { battleView, type MissionChoiceView } from '../../../core/battleView'
 import type { Deployment, TerrainLayout } from '../../../contracts/terrain'
 import { deploymentsQuery, terrainReferencesQuery } from '../../queries'
@@ -250,9 +250,34 @@ it.each([
 })
 
 it('waits for the player to rule out their own home objective when no Defender was recorded', async () => {
-  const view = battleView({ token: 'test' }, NAMES, reduceBattle([ALICE, BOB], log(...started())), ALICE)
-  view.deploymentId = 'deployment'
-  view.attackerId = null
+  // Alice tracks both faction-only armies on her device and begins without recording a Defender.
+  const state = reduceBattle(
+    [ALICE, BOB],
+    log(
+      [
+        ALICE,
+        {
+          kind: 'configure-battle',
+          limit: 2000,
+          missionPackId: null,
+          terrainLayoutId: null,
+          twistId: null,
+          teamBattle: false,
+          playerCount: 2,
+          places: [1, 1],
+          clockLimitMinutes: null,
+        },
+      ],
+      [ALICE, factionOnly('Space Marines')],
+      [ALICE, { ...factionOnly('Orks'), playerId: BOB }],
+      [ALICE, { kind: 'set-deployment', patternId: 'deployment' }],
+      [ALICE, { kind: 'begin-battle', firstPlayerId: ALICE }],
+    ),
+    [0, 1],
+    [BOB],
+  )
+  const view = battleView({ token: 'test' }, NAMES, state, ALICE)
+  expect([view.attackerId, view.deploymentId]).toEqual([null, 'deployment'])
   const deployment: Deployment = {
     id: 'deployment',
     name: 'Deployment',
@@ -304,6 +329,13 @@ it('waits for the player to rule out their own home objective when no Defender w
     expect(record.disabled).toBe(true)
     const confirmation = dialog.querySelector<HTMLElement>('[role="switch"]')!
     expect(confirmation.closest('div')?.textContent).toBe('None of these is my own home objective')
+    await act(async () => confirmation.click())
+    expect(record.disabled).toBe(false)
+    // Adding a place, which could be the player's own home objective, asks them to rule it out again.
+    await act(async () => places[0]!.click())
+    expect(record.disabled).toBe(true)
+    await act(async () => places[0]!.click())
+    expect(record.disabled).toBe(true)
     await act(async () => confirmation.click())
     expect(record.disabled).toBe(false)
     await act(async () => record.click())
