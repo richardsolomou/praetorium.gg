@@ -26,10 +26,12 @@ const vsRoster = {
         unit: {
           'host.ratlings': record('Ratlings', { faction: 'host', keywords: ['INFANTRY', 'RATLINGS'], sizes: [1] }),
           'host.bullgryns': record('Bullgryns', { faction: 'host', keywords: ['INFANTRY', 'BULLGRYN SQUAD'], sizes: [1] }),
+          'host.ogryns': record('Ogryns', { faction: 'host', keywords: ['INFANTRY', 'OGRYN'], sizes: [1] }),
         },
         model: {
           'host.ratlings.model': record('Ratling', { unit: 'host.ratlings', min: 1, max: 1, wargear: {} }),
           'host.bullgryns.model': record('Bullgryn', { unit: 'host.bullgryns', min: 1, max: 1, wargear: {} }),
+          'host.ogryns.model': record('Ogryn', { unit: 'host.ogryns', min: 1, max: 1, wargear: {} }),
         },
         detachment: {
           'host.auxiliaries': record('Auxiliaries', { faction: 'host', rules: ['host.auxiliaries.principles'] }),
@@ -41,18 +43,19 @@ const vsRoster = {
     {
       books: { cat: 'host', 'cat-1': 'other' },
       detachments: { auxiliaries: 'host.auxiliaries', plain: 'host.plain', forge: 'other.forge' },
-      units: { ratlings: 'host.ratlings', bullgryns: 'host.bullgryns' },
+      units: { ratlings: 'host.ratlings', bullgryns: 'host.bullgryns', ogryns: 'host.ogryns' },
       enhancements: {},
     },
     null,
-    (id) => ({ ratlings: 'Ratlings', bullgryns: 'Bullgryns' })[id],
+    (id) => ({ ratlings: 'Ratlings', bullgryns: 'Bullgryns', ogryns: 'Ogryns' })[id],
   ),
   facts: {
-    'ability:host.auxiliaries.principles': abhuman(['RATLINGS', 'BULLGRYN SQUAD']),
+    'ability:host.auxiliaries.principles': abhuman(['RATLINGS', 'BULLGRYN SQUAD', 'OGRYN']),
     'ability:other.forge.boons': abhuman(['RATLINGS']),
   },
 }
-// The catalogue's Ratlings hold no Abhuman keyword; its Bullgryns hold it already, spelt in capitals.
+// The catalogue's Ratlings hold no Abhuman keyword; its Bullgryns hold it already, spelt in capitals; its Ogryns lack the
+// OGRYN keyword the rule names them by, which VS Data's hold.
 const categoryEntries = ['Infantry', 'Ratlings', 'Bullgryn Squad', 'ABHUMAN'].map((name) => ({ id: `keyword-${name}`, name }))
 const categoriesOf = (...names: string[]) =>
   names.map((name, at) => ({ id: `link-${name}`, targetId: `keyword-${name}`, name, primary: at === 0 }))
@@ -61,6 +64,7 @@ const shelf = shelfOf({
   selectionEntries: [
     { id: 'ratlings', name: 'Ratlings', type: 'unit', categoryLinks: categoriesOf('Infantry', 'Ratlings') },
     { id: 'bullgryns', name: 'Bullgryns', type: 'unit', categoryLinks: categoriesOf('Infantry', 'Bullgryn Squad', 'ABHUMAN') },
+    { id: 'ogryns', name: 'Ogryns', type: 'unit', categoryLinks: categoriesOf('Infantry') },
   ],
 })
 const loaded = { ...shelf, vsRoster, vs: vsCurrentOf(vsRoster, 'mfm-1-6') } as unknown as LoadedCatalogue
@@ -101,5 +105,13 @@ describe('a keyword a Detachment rule gives the units it names', () => {
       holds(sheetKeywords(vsPick('bullgryns'), ['auxiliaries'])),
       holds(sheetKeywords({ entryId: 'bullgryns' }, ['auxiliaries'])),
     ]).toEqual([1, 1])
+  })
+
+  it("reaches a VS pick's sheet by the keywords VS Data fields it with, where its catalogue datasheet lacks them", () => {
+    expect([
+      holds(sheetKeywords(vsPick('ogryns'), ['auxiliaries'])),
+      holds(cardKeywords(vsPick('ogryns'), ['auxiliaries'])),
+      holds(sheetKeywords({ entryId: 'ogryns' }, ['auxiliaries'])),
+    ]).toEqual([1, 1, 0])
   })
 })

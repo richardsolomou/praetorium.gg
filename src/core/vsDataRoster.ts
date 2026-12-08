@@ -20,7 +20,18 @@ export type VsRosterUnit = {
   warlord?: string
   allegiance?: string
 }
-export type VsRoster = { faction: string; detachments: string[]; battleSize?: string; units: VsRosterUnit[] }
+export type VsRoster = {
+  faction: string
+  detachments: string[]
+  /**
+   * The Detachments whose rules give units keywords (`detachmentKeywordsOf`), where the list buys fewer than it stores: a
+   * stale list may store one its book doesn't offer, which `detachments` keeps for the checker to report but which gives
+   * nothing. Every one of `detachments` where absent.
+   */
+  grantingDetachments?: string[]
+  battleSize?: string
+  units: VsRosterUnit[]
+}
 
 export type VsProblemCode =
   | 'not-current'
@@ -124,7 +135,10 @@ export function keywordsOf(definitions: VsDataDefinitions, roster: VsRoster, pic
   const sizeOnly = picked.size !== undefined && !picked.models
   const own = unitKeywords(unit.data, roster, picked.allegiance, sizeOnly ? undefined : carried(definitions, picked))
   const held = new Set(upper(own))
-  const keywords = [...own, ...detachmentKeywordsOf(definitions, roster.detachments, own).filter((keyword) => !held.has(keyword))]
+  const keywords = [
+    ...own,
+    ...detachmentKeywordsOf(definitions, roster.grantingDetachments ?? roster.detachments, own).filter((keyword) => !held.has(keyword)),
+  ]
   return sizeOnly ? keywords : withKeywordChanges(definitions, picked, keywords)
 }
 

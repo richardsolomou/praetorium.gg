@@ -6,6 +6,7 @@ import { datasheetViewsIn, datasheetIn } from './catalogue'
 import { describeDatasheetAbilities } from './datasheetDescriptions'
 import { datacardOf } from './datasheetJoin'
 import { detachmentKeywordsIn, fieldedSheet, unmetKeywordsAt } from './fieldedKeywords'
+import { vsPickKeywords } from './vsDataBuild'
 
 type FieldedSheet = { keywords: string[]; modelKeywords?: { models: string[]; keywords: string[] }[] }
 
@@ -88,9 +89,20 @@ function fieldedSheets<Views extends Record<string, FieldedSheet | null | undefi
   // book, and the Detachments it buys, as an ally's unit card reads them.
   const list = { ...data, catalogueId: data.listCatalogueId ?? data.catalogueId }
   // A VS pick's sheet keeps every keyword its catalogue tree reads, as VS Data's own conditions hold it, and takes those its
-  // Detachments' rules give it, as its card in pricing does.
-  const unmet = context.vsUnits[data.pickIndex] ? new Set<string>() : unmetKeywordsAt(loaded, list, context, data.pickIndex)
-  const given = detachmentKeywordsIn(loaded, list)
+  // Detachments' rules give it as its card in pricing does: by the keywords VS Data fields it with, which its catalogue
+  // tree may lack.
+  const vs = context.vsUnits[data.pickIndex]
+  const unmet = vs ? new Set<string>() : unmetKeywordsAt(loaded, list, context, data.pickIndex)
+  const fielded = vs
+    ? vsPickKeywords(
+        loaded,
+        list,
+        data.picks.map((pick, at) => ({ entryId: pick.entryId, vs: context.vsUnits[at] })),
+        data.pickIndex,
+      )
+    : null
+  const givenIn = detachmentKeywordsIn(loaded, list)
+  const given = fielded ? (names: string[]) => givenIn(names, fielded) : givenIn
   const read = Object.entries(views).map(([key, sheet]) => [key, sheet && fieldedSheet(sheet, unmet, given)] as const)
   return read.every(([key, sheet]) => sheet === views[key]) ? views : (Object.fromEntries(read) as Views)
 }

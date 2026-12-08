@@ -643,11 +643,12 @@ const OWN_PROBLEMS = new Set<VsProblem['code']>([
 /**
  * What is wrong with each unit the list fields by VS Data IDs, for a list VS Data cannot place, whose roster the
  * catalogue checks instead: VS Data's checker on the list as far as it reads it (its book's faction, else the first
- * such unit's, and each Detachment it defines), keeping only what concerns each such unit alone.
+ * such unit's, and each Detachment it defines), keeping only what concerns each such unit alone. Only the Detachments it
+ * buys (`boughtDetachmentIds`, where it stores others) give its units keywords.
  */
 export function vsPickErrors(
   data: VsRosterData | undefined,
-  list: { catalogueId: string; detachmentIds: readonly string[]; limit: number },
+  list: { catalogueId: string; detachmentIds: readonly string[]; boughtDetachmentIds?: readonly string[]; limit: number },
   units: readonly CheckedUnit[],
 ): VsDataError[] {
   const picks = units.flatMap((unit) => (unit.vs ? [{ unit, read: unit.vs }] : []))
@@ -657,12 +658,16 @@ export function vsPickErrors(
     data.books[list.catalogueId.slice(list.catalogueId.indexOf('~') + 1)] ??
     definitions.get('unit', picks[0]!.read.unit)?.data.faction ??
     ''
-  const detachments = list.detachmentIds.flatMap((id) => {
-    const vs = data.detachments[id]
-    return vs && definitions.get('detachment', vs) ? [vs] : []
-  })
+  const defined = (ids: readonly string[]) =>
+    ids.flatMap((id) => {
+      const vs = data.detachments[id]
+      return vs && definitions.get('detachment', vs) ? [vs] : []
+    })
+  const detachments = defined(list.detachmentIds)
+  const bought = list.boughtDetachmentIds
+  const granting = bought && bought !== list.detachmentIds ? { grantingDetachments: defined(bought) } : {}
   const battleSize = definitions.all('battle-size').find((size) => size.data.points === list.limit)?.id
-  const roster = { faction, detachments, ...(battleSize ? { battleSize } : {}), units: picks.map(({ read }) => read) }
+  const roster = { faction, detachments, ...granting, ...(battleSize ? { battleSize } : {}), units: picks.map(({ read }) => read) }
   const unpriced = { units: [], points: 0, detachmentPoints: 0, unpriced: [] }
   return checkVsRoster(definitions, roster, unpriced)
     .filter((problem) => problem.unit !== undefined && OWN_PROBLEMS.has(problem.code))

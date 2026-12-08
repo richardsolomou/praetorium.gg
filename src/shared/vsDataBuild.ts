@@ -79,9 +79,14 @@ export function vsOwnSelections(loaded: LoadedCatalogue, entryId: string, vs: Vs
 /** The VS Data IDs a list of `catalogueId` with `detachmentIds` reads as, the IDs VS Data does not know left out. */
 export function vsListOf(loaded: LoadedCatalogue, catalogueId: string, detachmentIds: readonly string[]) {
   const data = loaded.vsRoster
+  const vsIds = (ids: readonly string[]) => ids.flatMap((id) => data?.detachments[id] ?? [])
+  // A stale list may store a Detachment its book doesn't offer, which VS Data's checker reports but whose rules give its
+  // units no keywords (`grantingDetachments`).
+  const bought = boughtDetachmentIds(loaded, catalogueId, detachmentIds)
   return {
     faction: data?.books[catalogueId.slice(catalogueId.indexOf('~') + 1)],
-    detachments: detachmentIds.flatMap((id) => data?.detachments[id] ?? []),
+    detachments: vsIds(detachmentIds),
+    ...(bought === detachmentIds ? {} : { grantingDetachments: vsIds(bought) }),
   }
 }
 
@@ -271,10 +276,10 @@ function vsSizesOf(loaded: LoadedCatalogue, catalogueId: string, entryId: string
 function vsRosterOf(
   loaded: LoadedCatalogue,
   definitions: VsDataDefinitions,
-  list: { catalogueId: string; detachmentIds: readonly string[]; limit: number },
+  list: { catalogueId: string; detachmentIds: readonly string[]; limit?: number },
   units: readonly { entryId: string; vs?: BuiltUnit['vs'] }[],
 ) {
-  const { faction, detachments } = vsListOf(loaded, list.catalogueId, list.detachmentIds)
+  const { faction, ...listed } = vsListOf(loaded, list.catalogueId, list.detachmentIds)
   const battleSize = definitions.all('battle-size').find((size) => size.data.points === list.limit)?.id
   // Where each unit sits in the VS roster; a unit VS Data does not know has no place, though it still counts in the list.
   const at = new Map<number, number>()
@@ -285,7 +290,7 @@ function vsRosterOf(
     at.set(position, read.length)
     read.push(unit.vs?.unit ?? { unit: id })
   })
-  const roster: VsRoster = { faction: faction ?? '', detachments, ...(battleSize ? { battleSize } : {}), units: read }
+  const roster: VsRoster = { faction: faction ?? '', ...listed, ...(battleSize ? { battleSize } : {}), units: read }
   return { roster, at }
 }
 
@@ -338,7 +343,7 @@ function pricesIn(
  */
 export function vsPickKeywords(
   loaded: LoadedCatalogue,
-  list: { catalogueId: string; detachmentIds: readonly string[]; limit: number },
+  list: { catalogueId: string; detachmentIds: readonly string[]; limit?: number },
   units: readonly { entryId: string; vs?: BuiltUnit['vs'] }[],
   position: number,
 ): string[] | null {
@@ -352,7 +357,7 @@ export function vsPickKeywords(
  */
 export function vsPickKeywordsFor(
   loaded: LoadedCatalogue,
-  stored: { catalogueId: string; detachmentIds: readonly string[]; limit: number },
+  stored: { catalogueId: string; detachmentIds: readonly string[]; limit?: number },
   units: readonly { entryId: string; vs?: BuiltUnit['vs'] }[],
 ): (position: number) => string[] | null {
   const list = { ...stored, detachmentIds: boughtDetachmentIds(loaded, stored.catalogueId, stored.detachmentIds) }

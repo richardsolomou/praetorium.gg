@@ -420,6 +420,12 @@ function savedVersionNotes(loaded: LoadedCatalogue, picked: readonly { name: str
   })
 }
 
+/** The list beside the Detachments it buys, which alone give its VS picks keywords where it stores others (`vsPickErrors`). */
+const withBought = (loaded: LoadedCatalogue, data: PriceInput) => ({
+  ...data,
+  boughtDetachmentIds: boughtDetachmentIds(loaded, data.catalogueId, data.detachmentIds),
+})
+
 /** What is wrong with a pick read in its saved rules version, by that version's VS Data: its own models and wargear. */
 function savedVersionErrors(
   loaded: LoadedCatalogue,
@@ -434,7 +440,7 @@ function savedVersionErrors(
       const vs = kept.has(unit.key) ? picked.find((candidate) => candidate.key === unit.key)?.vs?.unit : undefined
       return vs ? [{ ...unit, vs }] : []
     })
-    return vsPickErrors(savedVersionOf(loaded, rulesVersion)?.vsRoster, data, units)
+    return vsPickErrors(savedVersionOf(loaded, rulesVersion)?.vsRoster, withBought(loaded, data), units)
   })
 }
 
@@ -1319,7 +1325,7 @@ function calculateRoster(
       : []),
     ...(!isKotcLimit(data.limit) && enforces(data.waivedRules, 'warlord') ? armyWarlordErrors(picked) : []),
     ...detachmentLocks,
-    ...(vsData === null ? vsPickErrors(loaded.vsRoster, data, checkedUnits) : []),
+    ...(vsData === null ? vsPickErrors(loaded.vsRoster, withBought(loaded, data), checkedUnits) : []),
     ...savedVersionErrors(loaded, data, picked, checkedUnits),
     ...pointCaps,
     ...enhancementsPerUnitErrors,
