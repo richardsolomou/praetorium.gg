@@ -65,22 +65,36 @@ export class SealedEventResultsService {
     viewerId: string | null = null,
     includeTableBattles = false,
   ) {
-    const sealedEvent = await this.sealedEventService.sealedEvent(sealedEventToken, viewerId, eventToken)
-    if (!sealedEvent?.revealedAt) return null
-    const { battles, nextCursor } = await this.sealedEventBattles(
-      sealedEventToken,
-      eventToken,
-      { limit: SEALED_EVENT_RESULTS_BATTLE_LIMIT },
-      rules,
-      factions,
-      viewerId,
-    )
+    const first = await this.sealedEventService.sealedEvent(sealedEventToken, viewerId, eventToken)
+    if (!first?.revealedAt) return null
+    const readBattles = () =>
+      this.sealedEventBattles(sealedEventToken, eventToken, { limit: SEALED_EVENT_RESULTS_BATTLE_LIMIT }, rules, factions, viewerId)
+    let sealedEvent = first
+    let read = await readBattles()
+    // A withdrawal unlinks its player's battle, which can then finish: read between the event and its battles, that battle
+    // would still sit at the old table and hand the withdrawn player a win. So a Swiss event reads its pairings again after
+    // the battles, and trusts the battles only when nothing changed around them, retrying once before it gives no tables.
+    let torn = false
+    if (sealedEvent.rounds !== null)
+      for (let attempt = 1; ; attempt++) {
+        const after = await this.sealedEventService.sealedEvent(sealedEventToken, viewerId, eventToken)
+        if (!after?.revealedAt) return null
+        if (sameSwissSnapshot(sealedEvent, after)) break
+        if (attempt === 2) {
+          torn = true
+          break
+        }
+        sealedEvent = after
+        read = await readBattles()
+      }
+    const { battles, nextCursor } = read
     const entrantIds = sealedEvent.entries.filter((entry) => entry.status === 'accepted').map((entry) => entry.userId)
     const { teams } = sealedEvent
     // One read of every table serves the standings, the team meetings and the rounds export alike.
     const tables = swissMatches(sealedEvent.pairings, battles, nextCursor !== null)
     const meetings = teams ? squadSwissMatches(sealedEvent.squadMatches, tables, teams.size, teams.scoring) : []
     const swissRounds = sealedEvent.rounds !== null
+    const exportable = swissRounds && !torn
     const teamName = (squadId: string | null | undefined) => sealedEvent.squads.find((squad) => squad.id === squadId)?.name ?? null
     return {
       ...sealedEventResults(entrantIds, battles),
@@ -95,10 +109,10 @@ export class SealedEventResultsService {
         : null,
       meetings,
       swiss: swissRounds ? swissStandings(entrantIds, tables, droppedIds(sealedEvent.entries), sealedEvent.scheduleFirst) : null,
-      tables: swissRounds ? tables : null,
+      tables: exportable ? tables : null,
       // Who sits at those tables and which teams sat out, from the same read, so a rounds export names every seat as the
       // tables stood: a second read could land either side of a withdrawal.
-      entrants: swissRounds
+      entrants: exportable
         ? sealedEvent.entries.map((entry) => ({
             userId: entry.userId,
             name: entry.name,
@@ -107,7 +121,7 @@ export class SealedEventResultsService {
           }))
         : null,
       teamByes:
-        swissRounds && teams
+        exportable && teams
           ? sealedEvent.squadMatches
               .filter((match) => match.bId === null)
               .map((match) => ({ round: match.round, team: teamName(match.aId) }))
@@ -237,6 +251,23 @@ export class SealedEventResultsService {
       now: this.clock(),
     })
   }
+}
+
+type SealedEventRead = NonNullable<Awaited<ReturnType<SealedEventService['sealedEvent']>>>
+
+/** Whether two lists hold the same rows, in order, by `keys`. */
+const sameRows = <Row>(one: readonly Row[], other: readonly Row[], keys: readonly (keyof Row)[]) =>
+  one.length === other.length && one.every((row, index) => keys.every((key) => row[key] === other[index]?.[key]))
+
+/** Whether two reads of a Swiss event agree on everything its tables are built from: pairings, drops, teams and their byes. */
+function sameSwissSnapshot(before: SealedEventRead, after: SealedEventRead) {
+  return (
+    before.rounds === after.rounds &&
+    sameRows(before.pairings, after.pairings, ['round', 'table', 'aId', 'bId', 'battleToken']) &&
+    sameRows(before.entries, after.entries, ['userId', 'status', 'dropped', 'squadId', 'name']) &&
+    sameRows(before.squadMatches, after.squadMatches, ['round', 'aId', 'bId']) &&
+    sameRows(before.squads, after.squads, ['id', 'name'])
+  )
 }
 
 const droppedIds = (entries: readonly { userId: string; dropped: boolean }[]) =>

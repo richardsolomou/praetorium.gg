@@ -99,14 +99,16 @@ type Card = ReturnType<typeof card>
 
 /**
  * The results of a tournament `sealedEvent` whose battles are `cards`, read as the repository pages its feed: the latest
- * activity first, ties by ID, and a cursor from the last card a capped read returned.
+ * activity first, ties by ID, and a cursor from the last card a capped read returned. A list of tournaments is what each
+ * read of it returns in turn, the last for every read after.
  */
-function resultsOf(sealedEvent: object, cards: readonly Card[]) {
+function resultsOf(sealedEvent: object | readonly object[], cards: readonly Card[]) {
   const feed = cards.toSorted((one, other) => other.at - one.at || other.battle.id.localeCompare(one.battle.id))
   const ours = (token: string, eventToken: string | undefined) => token === 'tournament' && eventToken === 'event'
+  const reads = Array.isArray(sealedEvent) ? [...sealedEvent] : [sealedEvent]
   const repository = {
     sealedEventByToken: async (token: string, _viewerId: string | null, eventToken?: string) =>
-      ours(token, eventToken) ? sealedEvent : null,
+      ours(token, eventToken) ? (reads.length > 1 ? reads.shift() : reads[0]) : null,
     battlesBySealedEvent: async (token: string, eventToken: string, page: { limit: number }) => {
       if (!ours(token, eventToken)) return { battles: [], nextCursor: null }
       const battles = feed.slice(0, page.limit)
@@ -224,4 +226,28 @@ it('has a table whose battle was deleted since it was paired not started, when t
   )
   expect(results).toMatchObject({ partial: false })
   expect(results?.tables).toEqual([{ round: 1, table: 1, a: 'ada', b: 'bo', status: 'not-started', outcome: null, vp: [0, 0] }])
+})
+
+/** A round-one table of Ada against Bo, its battle `battleToken`, with `dropped` withdrawn. */
+const withdrawal = (battleToken: string | null, dropped: readonly string[]) => ({
+  ...tournament,
+  rounds: 3,
+  pairings: [{ key: '1-1', round: 1, table: 1, aId: 'ada', bId: 'bo', battleToken }],
+  entries: [entrant('ada', 'Ada'), entrant('bo', 'Bo')].map((entry) => ({ ...entry, dropped: dropped.includes(entry.userId) })),
+})
+// Ada's battle, which her withdrawal unlinked from the table, finished afterwards with Bo conceding it.
+const unlinked = card('b-1', ['ada', 'bo'], 100, begun('ada'), ['bo', { kind: 'end-battle', reason: 'conceded', concededBy: 'bo' }])
+
+it('reads a withdrawal that lands while the battles are read before scoring the table, not from the battle it unlinked', async () => {
+  const results = await resultsOf([withdrawal('b-1', []), withdrawal(null, ['ada']), withdrawal(null, ['ada'])], [unlinked])
+  expect(results?.tables).toEqual([{ round: 1, table: 1, a: 'ada', b: 'bo', status: 'not-started', outcome: null, vp: [0, 0] }])
+  expect(results?.entrants).toEqual([
+    { userId: 'ada', name: 'Ada', dropped: true, team: null },
+    { userId: 'bo', name: 'Bo', dropped: false, team: null },
+  ])
+})
+
+it('has no tables to export while the pairings keep changing around every read of the battles', async () => {
+  const results = await resultsOf([withdrawal('b-1', []), withdrawal(null, ['ada']), withdrawal(null, ['ada', 'bo'])], [unlinked])
+  expect(results).toMatchObject({ tables: null, entrants: null, teamByes: null })
 })

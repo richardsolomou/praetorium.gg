@@ -198,6 +198,29 @@ describe('sealedEvent rounds CSV', () => {
     ])
   })
 
+  it('puts every name on one line, so a pasted copy splits no cell and runs none as a formula', () => {
+    const text = sealedEventRoundsCsv({
+      event: 'Autumn\tOpen\r\n=1+1',
+      capturedAt: new Date('2026-10-26T12:00:00Z'),
+      partial: false,
+      tables: [finished(1, 1, 'ada', 'bo', 'a', [1, 0])],
+      entrants: new Map([
+        ['ada', { name: 'Ada\t=1+1', dropped: false, team: 'Team\r\n@CMD()' }],
+        ['bo', { name: '\t+SUM(A1)', dropped: false, team: '\n' }],
+      ]),
+      teamByes: [{ round: 1, team: '\t-2' }],
+    })
+    // Only the line breaks between records remain.
+    expect(text.replaceAll('\r\n', '')).not.toMatch(/[\t\r\n]/)
+    expect(parseCsv(text)).toEqual([
+      ['Event', 'Autumn Open =1+1'],
+      ['Captured', '2026-10-26T12:00:00.000Z'],
+      ['Round', 'Table', 'Team 1', 'Player 1', 'Player 1 VP', 'Team 2', 'Player 2', 'Player 2 VP', 'Result'],
+      ['1', '1', 'Team @CMD()', 'Ada =1+1', '1', 'A team', "'+SUM(A1)", '0', 'Win — Ada =1+1'],
+      ['1', '', "'-2", '', '', '', '', '', 'Bye'],
+    ])
+  })
+
   it('keeps a player’s name from running as a formula', () => {
     expect(rounds([finished(1, 1, 'ada', 'bo', 'a', [1, 0])], { names: { ada: '=HYPERLINK("x")', bo: 'Bo' } }).body[1]).toEqual([
       '1',

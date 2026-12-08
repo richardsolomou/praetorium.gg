@@ -4,9 +4,15 @@ import { swissForfeit, type SwissTable } from './swiss'
 
 type ResultsCsvRow = { place: number; player: string; figures: readonly number[] }
 
+/**
+ * A name on one line: a copy pastes as plain text, and a spreadsheet splits a cell at a tab or line break inside it, which
+ * would start a cell past the formula guard. Trimmed, so a name that led with one still reaches that guard.
+ */
+const plain = (value: string) => value.replace(/[\t\r\n]+/g, ' ').trim()
+
 /** The lines that head every export of an event: its name, when it was captured and whether it is complete. */
 const heading = (event: string, capturedAt: Date, partial: boolean) => [
-  ['Event', event],
+  ['Event', plain(event)],
   ['Captured', capturedAt.toISOString()],
   ...(partial ? [['Completeness', `Only the latest ${SEALED_EVENT_RESULTS_BATTLE_LIMIT} battles are included.`]] : []),
   [],
@@ -57,8 +63,8 @@ export function sealedEventRoundsCsv({
   entrants: ReadonlyMap<string, RoundsEntrant>
   teamByes?: readonly { round: number; team: string | null }[]
 }) {
-  const name = (userId: string) => entrants.get(userId)?.name ?? 'A player'
-  const team = (userId: string) => entrants.get(userId)?.team ?? 'A team'
+  const name = (userId: string) => plain(entrants.get(userId)?.name ?? '') || 'A player'
+  const team = (userId: string) => plain(entrants.get(userId)?.team ?? '') || 'A team'
   const dropped = new Set([...entrants].filter(([, entrant]) => entrant.dropped).map(([userId]) => userId))
   const teams = teamByes !== undefined
   const rows: { round: number; table: number | null; cells: readonly (string | number)[] }[] = [
@@ -71,7 +77,11 @@ export function sealedEventRoundsCsv({
       return { round: table.round, table: table.table, cells: [...cells, result.label] }
     }),
     // A team's bye sits at no table: its meeting's number would collide with a player table of that round.
-    ...(teamByes ?? []).map((bye) => ({ round: bye.round, table: null, cells: [bye.team ?? 'A team', '', '', '', '', '', 'Bye'] })),
+    ...(teamByes ?? []).map((bye) => ({
+      round: bye.round,
+      table: null,
+      cells: [plain(bye.team ?? '') || 'A team', '', '', '', '', '', 'Bye'],
+    })),
   ]
   const columns = teams
     ? ['Team 1', 'Player 1', 'Player 1 VP', 'Team 2', 'Player 2', 'Player 2 VP']
