@@ -17,16 +17,18 @@ type Results = { meetings: never[]; tables: readonly SwissTable[] | null; partia
 type Entrant = { userId: string; name: string; dropped: boolean; team: string | null }
 
 const { server } = vi.hoisted(() => ({
-  // The service: the event's tables and who sits at them as they stand now.
-  server: { tables: [] as unknown[], entrants: [] as unknown[] },
+  // The service: the event's tables and who sits at them as they stand now, and an answer held back until it is let go.
+  server: { tables: [] as unknown[], entrants: [] as unknown[], held: null as Promise<void> | null },
 }))
 vi.mock('posthog-js', () => ({ posthog: { capture: () => {}, captureException: () => {} } }))
 vi.mock('../../functions', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../functions')>()),
-  sealedEventResults: async ({ data }: { data: { token: string; eventToken: string } }) =>
-    data.token === 'tournament' && data.eventToken === 'event'
+  sealedEventResults: async ({ data }: { data: { token: string; eventToken: string } }) => {
+    await server.held
+    return data.token === 'tournament' && data.eventToken === 'event'
       ? { meetings: [], tables: server.tables, entrants: server.entrants, teamByes: null, partial: false }
-      : null,
+      : null
+  },
 }))
 
 /** Every file the browser was handed: the anchor's name, and the blob its link points at. */
@@ -45,7 +47,10 @@ beforeEach(() => {
 })
 afterEach(() => {
   downloads.length = 0
+  server.held = null
   vi.restoreAllMocks()
+  vi.unstubAllGlobals()
+  delete window.PraetoriumNative
 })
 
 const base = sampleTournament('rounds')
@@ -140,5 +145,44 @@ it('tells apart the players the fresh read names alike, though the page still ha
   const page = await rounds({ meetings: [], tables: [playing], partial: false })
   const records = await exported(page)
   expect(records.at(-1)).toEqual(['1', '1', 'Ada · ada', '80', 'Ada · bo', '65', 'Win — Ada · ada'])
+  page.unmount()
+})
+
+/** A browser's clipboard item, which holds the text it was given, still on its way or arrived. */
+class FakeClipboardItem {
+  constructor(readonly items: Record<string, Promise<Blob> | Blob>) {}
+  getType(type: string) {
+    return Promise.resolve(this.items[type]!)
+  }
+}
+
+it('in the app, starts the clipboard write during the tap and copies the whole file once the fresh read answers', async () => {
+  window.PraetoriumNative = { bridgeVersion: 3 }
+  const write = vi.fn(async ([item]: FakeClipboardItem[]) => void (await item!.getType('text/plain')))
+  Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { write, writeText: vi.fn() } })
+  vi.stubGlobal('ClipboardItem', FakeClipboardItem)
+  let answer = () => {}
+  server.held = new Promise((resolve) => (answer = () => resolve()))
+  server.tables = [finished]
+  server.entrants = [entrant('ada', 'Ada'), entrant('bo', 'Bo')]
+  const page = await rounds({ meetings: [], tables: [playing], partial: false })
+  const copyButton = [...page.container.querySelectorAll('button')].find((button) => button.textContent?.includes('Copy rounds'))!
+
+  act(() => copyButton.click())
+  // iOS keeps the tap's permission only for a write started during it, so it cannot wait for the read.
+  expect(write).toHaveBeenCalledTimes(1)
+
+  await act(async () => {
+    answer()
+    for (let turn = 0; turn < 50; turn++) await Promise.resolve()
+  })
+  const [[item]] = write.mock.calls[0]!
+  const records = parseCsv(await (await item!.getType('text/plain')).text())
+  expect(records[0]).toEqual(['Event', 'Autumn Open'])
+  expect(records.slice(-2)).toEqual([
+    ['Round', 'Table', 'Player 1', 'Player 1 VP', 'Player 2', 'Player 2 VP', 'Result'],
+    ['1', '1', 'Ada', '80', 'Bo', '65', 'Win — Ada'],
+  ])
+  expect(downloads).toHaveLength(0)
   page.unmount()
 })

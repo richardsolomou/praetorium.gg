@@ -78,7 +78,7 @@ export class SealedEventResultsService {
     const entrantIds = sealedEvent.entries.filter((entry) => entry.status === 'accepted').map((entry) => entry.userId)
     const { teams } = sealedEvent
     // One read of every table serves the standings, the team meetings and the rounds export alike.
-    const tables = swissMatches(sealedEvent.pairings, battles)
+    const tables = swissMatches(sealedEvent.pairings, battles, nextCursor !== null)
     const meetings = teams ? squadSwissMatches(sealedEvent.squadMatches, tables, teams.size, teams.scoring) : []
     const swissRounds = sealedEvent.rounds !== null
     const teamName = (squadId: string | null | undefined) => sealedEvent.squads.find((squad) => squad.id === squadId)?.name ?? null
@@ -137,10 +137,10 @@ export class SealedEventResultsService {
     const pairs = teams
       ? swissPairings(
           sealedEvent.squads.map((squad) => squad.id),
-          squadSwissMatches(sealedEvent.squadMatches, swissMatches(sealedEvent.pairings, battles), teams.size, teams.scoring),
+          squadSwissMatches(sealedEvent.squadMatches, swissMatches(sealedEvent.pairings, battles, false), teams.size, teams.scoring),
           Math.random,
         )
-      : swissPairings(players, swissMatches(sealedEvent.pairings, battles), Math.random, droppedIds(sealedEvent.entries))
+      : swissPairings(players, swissMatches(sealedEvent.pairings, battles, false), Math.random, droppedIds(sealedEvent.entries))
     const round = swissRound(sealedEvent) + 1
     const result = await this.repository.pairSealedEventRound({
       token: sealedEventToken,
@@ -244,11 +244,13 @@ const droppedIds = (entries: readonly { userId: string; dropped: boolean }[]) =>
 
 /**
  * Each paired table as a Swiss result, read from the battle it started, and how far that battle has got; a table still
- * playing has no outcome yet. A linked battle the read left out is `unavailable` rather than unplayed.
+ * playing has no outcome yet. When the read of `battles` was `capped`, a linked battle it left out is `unavailable` rather
+ * than unplayed; an uncapped read holds every battle, so one missing from it was deleted and the table is not started.
  */
 export function swissMatches(
   pairings: readonly { round: number; table: number; aId: string; bId: string | null; battleToken: string | null }[],
   battles: readonly (StandingBattle & { token: string })[],
+  capped: boolean,
 ): SwissTable[] {
   const byToken = new Map(battles.map((battle) => [battle.token, battle]))
   return pairings.map((pairing): SwissTable => {
@@ -256,7 +258,7 @@ export function swissMatches(
     const unscored = { outcome: null, vp: [0, 0] as const }
     if (!pairing.battleToken || !pairing.bId) return { ...seats, ...unscored, status: 'not-started' }
     const battle = byToken.get(pairing.battleToken)
-    if (!battle) return { ...seats, ...unscored, status: 'unavailable' }
+    if (!battle) return { ...seats, ...unscored, status: capped ? 'unavailable' : 'not-started' }
     if (battle.status !== 'finished') return { ...seats, ...unscored, status: battle.status }
     const sideA = battle.sides[battle.playerIds.indexOf(pairing.aId)] ?? 0
     const sideB = battle.sides[battle.playerIds.indexOf(pairing.bId)] ?? 1

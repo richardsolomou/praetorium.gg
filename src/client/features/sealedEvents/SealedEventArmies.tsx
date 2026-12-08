@@ -15,7 +15,6 @@ import { safeFileName } from '../../downloadFile'
 import { factionFor } from '../../factions'
 import { openRevealedSealedEventRosters } from '../../functions'
 import { factionIndexQuery, gameReferencesQuery } from '../../queries'
-import { revealedSealedEventRostersKey } from '../../queries/queryKeys'
 import { useHydrated } from '../../useClientValue'
 import { CopyRefusal, useCopyText, useExportText } from '../../useCopyText'
 import { dispositionIn } from '../battle/setup/chrome'
@@ -73,27 +72,14 @@ export function SealedEventArmies({
   const { data: factions } = useQuery(factionIndexQuery())
   const { data: references } = useQuery(gameReferencesQuery())
   const { exportText, native, copied, problem } = useExportText()
-  // Until hydrated, `native` is the server's false: a tap then would fetch the rosters before copying, which iOS refuses.
+  // Until hydrated, `native` is the server's false, so the app would offer an export that then copies.
   const hydrated = useHydrated()
   const entries = groups.flatMap((group) => group.entries)
+  // Every tap reads the lists afresh, so one unsealed or sealed again since the page loaded is never handed over from
+  // before the change. The read goes to the clipboard as text still on its way, a write started during the tap, which
+  // keeps the tap's permission in the app, where iOS refuses a write started once the network answers.
   const openRosters = () => openRevealedSealedEventRosters({ data: { token, eventToken } })
   type SealedRosters = Awaited<ReturnType<typeof openRosters>>
-  // The app copies rather than downloads, and iOS refuses a clipboard write that waits on the network after the tap, so
-  // it holds every revealed list ahead of the tap, read again whenever an entrant's seal changes. The web reads afresh on
-  // every tap instead, so a list unsealed or sealed again elsewhere is never handed over from before the change.
-  const preloaded = useQuery({
-    queryKey: [
-      ...revealedSealedEventRostersKey(token, eventToken),
-      entries.map((entry) => `${entry.userId}:${entry.sealedAt ?? ''}`).join(','),
-    ],
-    queryFn: openRosters,
-    staleTime: Infinity,
-    enabled: native && !sample,
-  })
-  // In the app, a tap waits for the held lists, and for any read of a seal that changed since they were read. A failed
-  // read again keeps the old lists as its data, so only a settled, current read is ever copied from.
-  const held = native && preloaded.isSuccess && !preloaded.isFetching && !preloaded.isStale ? preloaded.data : undefined
-  const ready = hydrated && (!native || held !== undefined)
   const dispositionName = (id: string) => dispositionIn(references, id)?.name
   const factionName = (entry: RevealedEntry, roster: Roster) => {
     const catalogueId = roster.built?.catalogueId ?? ''
@@ -110,14 +96,15 @@ export function SealedEventArmies({
       if (roster === null) return { player, absent: 'This roster can’t be shown.' }
       return { player, roster, faction: factionName(entry, roster) }
     })
+    const text = sealedEventRosterBundle({ event, capturedAt: new Date(), rosters, dispositionName, version })
     posthog.capture('sealed_event_rosters_exported', { rosters: sealed.size })
-    return sealedEventRosterBundle({ event, capturedAt: new Date(), rosters, dispositionName, version })
+    return text
   }
   // The export starts during the tap, so the app's copy keeps the tap's permission; the mutation only tracks it.
   const exported = useMutation({ mutationFn: (started: Promise<void>) => started })
   const exportRosters = () =>
     exported.mutate(
-      exportText(held ? bundle(held) : openRosters().then(bundle), {
+      exportText(openRosters().then(bundle), {
         name: `${safeFileName(event, 'event')}-rosters.txt`,
         type: 'text/plain;charset=utf-8',
         operation: 'sealed_event_rosters_export_copy',
@@ -139,7 +126,7 @@ export function SealedEventArmies({
       return sealedRosterText(roster, factionName(entry, roster), dispositionName, version)
     }
     const outcome = { failure: 'Copy failed. Try again.', operation: 'sealed_event_roster_copy' }
-    const written = held ? listCopy.copy(() => text(held), outcome) : listCopy.copy(openRosters().then(text), outcome)
+    const written = listCopy.copy(openRosters().then(text), outcome)
     void written.then((done) => {
       setPendingCopy((current) => (current?.id === id ? null : current))
       if (done) posthog.capture('roster_export_copied', { format: 'readable', source: 'tournament' })
@@ -159,7 +146,8 @@ export function SealedEventArmies({
             // The label names the player, which autocapture must not record.
             className="ph-no-capture text-dim hover:text-info pointer-coarse:size-11"
             aria-label={copiedThis ? `Copied ${label(entry)}’s list` : `Copy ${label(entry)}’s list`}
-            disabled={!ready || pending}
+            // One copy at a time, so a slow earlier read never lands on the clipboard after a later list.
+            disabled={!hydrated || pendingCopy !== null}
             onClick={() => copyList(entry)}
           />
         }
@@ -177,7 +165,7 @@ export function SealedEventArmies({
         <div className="ml-auto flex items-center gap-3">
           {revealedBy ? <p className="text-xs text-dim">Revealed by {revealedBy}</p> : null}
           {sample ? null : (
-            <Button variant="outline" size="sm" disabled={!ready || exported.isPending} onClick={exportRosters}>
+            <Button variant="outline" size="sm" disabled={!hydrated || exported.isPending} onClick={exportRosters}>
               <Download /> {native ? (copied ? 'Copied rosters' : 'Copy rosters') : 'Export rosters'}
             </Button>
           )}

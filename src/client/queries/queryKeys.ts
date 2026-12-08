@@ -105,7 +105,6 @@ export const sealedEventsKey = () => ['sealed-events']
 export const sealedEventReadsKey = (token: string) => ['sealed-event', token]
 export const sealedEventKey = (token: string, eventToken?: string) => [...sealedEventReadsKey(token), eventToken ?? 'current']
 export const sealedEventResultsKey = (token: string, eventToken: string) => [...sealedEventReadsKey(token), 'results', eventToken]
-export const revealedSealedEventRostersKey = (token: string, eventToken: string) => [...sealedEventReadsKey(token), 'rosters', eventToken]
 export const sealedEventRosterSharingKey = (token: string, eventToken: string, userId: string) => [
   'sealed-event-roster-sharing',
   token,

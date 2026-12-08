@@ -105,6 +105,7 @@ beforeEach(() => {
 afterEach(() => {
   vi.unstubAllGlobals()
   capture.mockClear()
+  delete window.PraetoriumNative
 })
 
 /** The tournament page's rosters section as a reader on the web sees it, revealed with Ada's and Bo's lists. */
@@ -209,5 +210,27 @@ it('refuses a list the service no longer holds, copying nothing', async () => {
   expect(await clipboardText()).toBe('Copied earlier')
   expect(page.container.querySelector('[role="alert"]')?.textContent).toBe('This roster can’t be copied right now.')
   expect(capture).not.toHaveBeenCalledWith('roster_export_copied', copied)
+  page.unmount()
+})
+
+it('in the app, reads the list afresh on the tap and starts the clipboard write during it, one list at a time', async () => {
+  window.PraetoriumNative = { bridgeVersion: 3 }
+  const page = await tournament()
+  // Nothing is read ahead of the tap, so a list sealed again since the page loaded is the one copied.
+  expect(server.reads).toHaveLength(0)
+  server.rosters = [
+    { userId: 'ada', roster: sealed('Iron Tide Reforged') },
+    { userId: 'bo', roster: sealed('Bo’s Host') },
+  ]
+  page.tapCopyAda()
+  expect(clipboard.started).not.toBeNull()
+  expect(server.reads).toHaveLength(1)
+  const boButton = page.container.querySelector<HTMLButtonElement>('button[aria-label$="Bo’s list"]')!
+  expect(boButton.disabled).toBe(true)
+
+  await settle(() => server.reads[0]!.answer())
+  expect(await clipboardText()).toMatch(/^Iron Tide Reforged \(80 Points\)\n/)
+  expect(boButton.disabled).toBe(false)
+  expect(capture).toHaveBeenCalledWith('roster_export_copied', copied)
   page.unmount()
 })

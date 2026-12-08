@@ -17,18 +17,25 @@ export function useCopyText() {
     setCopied(false)
     setProblem(null)
   }, [])
-  /** Resolves whether the write reached the clipboard; it must start during the tap, which browsers require of a write. */
-  const settle = async (write: () => Promise<void>, { failure, operation }: { failure: string; operation: string }) => {
+  /**
+   * Resolves whether the write reached the clipboard; it must start during the tap, which browsers require of a write.
+   * `write` resolves false when it gave way to a later attempt without writing.
+   */
+  const settle = async (
+    write: (latest: () => boolean) => Promise<boolean | void>,
+    { failure, operation }: { failure: string; operation: string },
+  ) => {
     reset()
     const current = attempt.current
+    const latest = () => current === attempt.current
     try {
-      await write()
-      if (current === attempt.current) setCopied(true)
+      if ((await write(latest)) === false) return false
+      if (latest()) setCopied(true)
       return true
     } catch (error) {
       const refused = error instanceof CopyRefusal
       if (!refused) posthog.captureException(error, { operation })
-      if (current === attempt.current) setProblem(refused ? error.message : failure)
+      if (latest()) setProblem(refused ? error.message : failure)
       return false
     }
   }
@@ -38,10 +45,14 @@ export function useCopyText() {
    * tap's permission only for a write started during it. A browser without `ClipboardItem` writes the text once it arrives.
    */
   const copy = (text: string | (() => string) | Promise<string>, outcome: { failure: string; operation: string }) =>
-    settle(async () => {
+    settle(async (latest) => {
       if (!(text instanceof Promise)) return navigator.clipboard.writeText(typeof text === 'string' ? text : text())
-      if (typeof ClipboardItem === 'undefined' || typeof navigator.clipboard.write !== 'function')
-        return navigator.clipboard.writeText(await text)
+      if (typeof ClipboardItem === 'undefined' || typeof navigator.clipboard.write !== 'function') {
+        const value = await text
+        // A copy started since has the clipboard, or will once its own text arrives; this older text must not replace it.
+        if (!latest()) return false
+        return navigator.clipboard.writeText(value)
+      }
       const blob = text.then((value) => new Blob([value], { type: 'text/plain' }))
       // A write refused before the browser reads the item leaves `blob` unobserved, so its own rejection is caught here;
       // the write still rejects when `blob` does.

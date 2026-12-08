@@ -44,13 +44,55 @@ it.each(['not-ready', 'stale'])('tells nobody when pairing is %s', async (result
   expect((await pairRound(result)).mock.calls).toEqual([])
 })
 
-/** A sealed event's battle as the repository's feed returns it, folded from its log: both lists in, then `play`. */
-const card = (token: string, [a, b]: [string, string], ...play: [string, Command][]) =>
+/**
+ * A sealed event's battle as the repository's feed returns it, folded from its log: both lists in, then `play`, its last
+ * command at `at`.
+ */
+const card = (token: string, [a, b]: [string, string], at: number, ...play: [string, Command][]) =>
   battleCard({
     battle: { id: token, token, createdAt: 0 },
     players: [a, b].map((id, side) => ({ id, name: id, side, automated: false })),
     log: log([a, roster(`${a}’s army`)], [b, roster(`${b}’s army`)], ...play),
+    at,
   })
+type Card = ReturnType<typeof card>
+
+/**
+ * The results of a tournament `sealedEvent` whose battles are `cards`, read as the repository pages its feed: the latest
+ * activity first, ties by ID, and a cursor from the last card a capped read returned.
+ */
+function resultsOf(sealedEvent: object, cards: readonly Card[]) {
+  const feed = cards.toSorted((one, other) => other.at - one.at || other.battle.id.localeCompare(one.battle.id))
+  const ours = (token: string, eventToken: string | undefined) => token === 'tournament' && eventToken === 'event'
+  const repository = {
+    sealedEventByToken: async (token: string, _viewerId: string | null, eventToken?: string) =>
+      ours(token, eventToken) ? sealedEvent : null,
+    battlesBySealedEvent: async (token: string, eventToken: string, page: { limit: number }) => {
+      if (!ours(token, eventToken)) return { battles: [], nextCursor: null }
+      const battles = feed.slice(0, page.limit)
+      const last = battles.at(-1)
+      return { battles, nextCursor: feed.length > page.limit && last ? { at: last.at, id: last.battle.id } : null }
+    },
+  } as unknown as RepositoryPort
+  const service = new PraetoriumService(
+    repository,
+    () => 0,
+    () => 0,
+    { notify: vi.fn() },
+  )
+  return service.sealedEventResultsService.sealedEventResults('tournament', 'event')
+}
+
+const tournament = {
+  organizerIds: ['organizer'],
+  eventToken: 'event',
+  revealedAt: 1,
+  scheduleFirst: false,
+  teams: null,
+  squads: [],
+  squadMatches: [],
+}
+const entrant = (userId: string, name: string) => ({ userId, name, status: 'accepted', submitted: true, dropped: false })
 const begun = (first: string): [string, Command] => [first, { kind: 'begin-battle', firstPlayerId: first }]
 const scores = (player: string, delta: number): [string, Command] => [player, { kind: 'score', category: 'primary', delta }]
 
@@ -67,14 +109,8 @@ async function tablesOf(rounds: 10 | null) {
   // The last round's table 5 has no battle yet.
   const battleToken = (round: number, table: number) => (round === 10 && table === 5 ? null : `r${round}t${table}`)
   const sealedEvent = {
-    organizerIds: ['organizer'],
-    eventToken: 'event',
+    ...tournament,
     rounds,
-    revealedAt: 1,
-    scheduleFirst: false,
-    teams: null,
-    squads: [],
-    squadMatches: [],
     // Open play pairs no tables.
     pairings:
       rounds === null
@@ -83,47 +119,29 @@ async function tablesOf(rounds: 10 | null) {
             const [aId, bId] = seats(round, table)
             return { key: `${round}-${table}`, round, table, aId, bId, battleToken: battleToken(round, table) }
           }),
-    entries: Array.from({ length: 104 }, (_, index) => ({
-      userId: player(index),
-      name: `Player ${index}`,
-      status: 'accepted',
-      submitted: true,
-      dropped: false,
-    })),
+    entries: Array.from({ length: 104 }, (_, index) => entrant(player(index), `Player ${index}`)),
   }
   const reported = (a: string, b: string): [string, Command] => [a, { kind: 'report-result', vp: { [a]: 60, [b]: 40 } }]
   const battle = (round: number, table: number) => {
     const [a, b] = seats(round, table)
     const token = battleToken(round, table)
     if (token === null) return []
-    if (round < 10 || table > 5) return [card(token, [a, b], begun(a), reported(a, b))]
+    // Each round's tables last played after the round before's, so the first round's first tables are the oldest.
+    const at = 1_000 * round + table
+    if (round < 10 || table > 5) return [card(token, [a, b], at, begun(a), reported(a, b))]
     // The higher score conceded, so the result follows the concession.
     if (table === 1)
-      return [card(token, [a, b], begun(a), scores(a, 80), scores(b, 20), [b, { kind: 'end-battle', reason: 'conceded', concededBy: a }])]
-    if (table === 2) return [card(token, [a, b], begun(a), [a, { kind: 'report-result', vp: { [a]: 70, [b]: 45 } }])]
-    if (table === 3) return [card(token, [a, b], begun(a), scores(a, 10))]
-    return [card(token, [a, b])]
+      return [
+        card(token, [a, b], at, begun(a), scores(a, 80), scores(b, 20), [b, { kind: 'end-battle', reason: 'conceded', concededBy: a }]),
+      ]
+    if (table === 2) return [card(token, [a, b], at, begun(a), [a, { kind: 'report-result', vp: { [a]: 70, [b]: 45 } }])]
+    if (table === 3) return [card(token, [a, b], at, begun(a), scores(a, 10))]
+    return [card(token, [a, b], at)]
   }
-  // The event's battles, newest round first, so the first round's last tables fall past the capped read.
-  const feed = schedule
-    .toSorted((one, other) => other.round - one.round || one.table - other.table)
-    .flatMap(({ round, table }) => battle(round, table))
-  const ours = (token: string, eventToken: string | undefined) => token === 'tournament' && eventToken === 'event'
-  const repository = {
-    sealedEventByToken: async (token: string, _viewerId: string | null, eventToken?: string) =>
-      ours(token, eventToken) ? sealedEvent : null,
-    battlesBySealedEvent: async (token: string, eventToken: string, page: { limit: number }) =>
-      ours(token, eventToken)
-        ? { battles: feed.slice(0, page.limit), nextCursor: feed.length > page.limit ? { at: 0, id: 'older' } : null }
-        : { battles: [], nextCursor: null },
-  } as unknown as RepositoryPort
-  const service = new PraetoriumService(
-    repository,
-    () => 0,
-    () => 0,
-    { notify: vi.fn() },
+  return resultsOf(
+    sealedEvent,
+    schedule.flatMap(({ round, table }) => battle(round, table)),
   )
-  return service.sealedEventResultsService.sealedEventResults('tournament', 'event')
 }
 
 it('says how each Swiss table stands for the rounds export, beside whether the read was partial', async () => {
@@ -139,11 +157,11 @@ it('says how each Swiss table stands for the rounds export, beside whether the r
     { round: 10, table: 4, a: 'p3', b: 'p64', status: 'setup', outcome: null, vp: [0, 0] },
     { round: 10, table: 5, a: 'p4', b: 'p65', status: 'not-started', outcome: null, vp: [0, 0] },
   ])
-  // 519 battles against the cap: the oldest, the first round's last tables, are past the read.
+  // 519 battles against the cap: the oldest, the first round's first tables, are past the read.
   const past = 519 - SEALED_EVENT_RESULTS_BATTLE_LIMIT
   const unread = results?.tables?.filter((table) => table.status === 'unavailable').map(({ round, table }) => `${round}-${table}`)
-  expect(unread).toEqual(Array.from({ length: past }, (_, index) => `1-${53 - past + index}`))
-  expect(results?.tables?.find((table) => table.round === 1 && table.table === 52 - past)).toMatchObject({
+  expect(unread).toEqual(Array.from({ length: past }, (_, index) => `1-${index + 1}`))
+  expect(results?.tables?.find((table) => table.round === 1 && table.table === past + 1)).toMatchObject({
     status: 'finished',
     outcome: 'a',
   })
@@ -151,4 +169,18 @@ it('says how each Swiss table stands for the rounds export, beside whether the r
 
 it('has no tables to export without Swiss rounds', async () => {
   expect(await tablesOf(null)).toMatchObject({ tables: null, entrants: null, teamByes: null, swiss: null, partial: true })
+})
+
+it('has a table whose battle was deleted since it was paired not started, when the read held every battle', async () => {
+  const results = await resultsOf(
+    {
+      ...tournament,
+      rounds: 3,
+      pairings: [{ key: '1-1', round: 1, table: 1, aId: 'ada', bId: 'bo', battleToken: 'deleted' }],
+      entries: [entrant('ada', 'Ada'), entrant('bo', 'Bo')],
+    },
+    [],
+  )
+  expect(results).toMatchObject({ partial: false })
+  expect(results?.tables).toEqual([{ round: 1, table: 1, a: 'ada', b: 'bo', status: 'not-started', outcome: null, vp: [0, 0] }])
 })

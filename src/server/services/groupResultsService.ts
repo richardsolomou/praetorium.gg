@@ -234,6 +234,7 @@ export class GroupResultsService {
           swissMatches(
             fixtures.filter((fixture) => fixture.status !== 'void' && fixture.status !== 'bye'),
             battles,
+            false,
           ),
         )
       : []
@@ -310,7 +311,7 @@ export class GroupResultsService {
     })
     return swissStandings(
       league.players.map((player) => player.userId),
-      swissMatches(fixtures, battles),
+      swissMatches(fixtures, battles, false),
     )
   }
 
