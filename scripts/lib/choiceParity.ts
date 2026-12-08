@@ -1,6 +1,7 @@
 import type { VsDataDefinitions } from '../../src/core/vsDataConstruction'
-import type { VsRosterUnit } from '../../src/core/vsDataRoster'
-import { vsResized, vsUnitProblems, vsWithChoice } from '../../src/core/vsDataUnit'
+import { modelBounds, modelCounts, type VsRosterUnit } from '../../src/core/vsDataRoster'
+import { vsRegrouped, vsResized, vsUnitProblems, vsWithChoice } from '../../src/core/vsDataUnit'
+import { withInvulnerableColumn } from '../../src/core/datasheetStructure'
 
 /**
  * A datasheet a catalogue lists: its catalogue, entry, the VS Data unit it is in that book, whether that unit is the
@@ -58,6 +59,157 @@ export function bearerSaveLines(vs: readonly UnitLine[], catalogue: readonly str
   )
 }
 
+/** A save only some of a model's kind gain from the wargear they bear (`Datasheet['bearerSaves']`). */
+export type BearerSave = { model: string; bearers: number; value: string; source: string }
+
+/**
+ * What places a VS build's bearer saves: for each name a selected choice holds (its own, its pieces', the abilities they
+ * bring), every name that choice holds, and how many of each model the build fields, all by `plainName`.
+ */
+export type Bearing = { granting: ReadonlyMap<string, readonly string[]>; fielded: ReadonlyMap<string, number> }
+
+/** A name as lines, models and pieces are compared: lower case, with straight apostrophes. */
+const plainName = (text: string) => text.replace(/[’‘]/g, "'").toLowerCase()
+
+/** A VS build's `Bearing`: the names each selected choice holds, and its models' counts by name. */
+export function bearingOf(choices: readonly (readonly string[])[], models: readonly { name: string; count: number }[]): Bearing {
+  const granting = new Map<string, string[]>()
+  for (const names of choices)
+    for (const name of names)
+      granting.set(plainName(name), [...new Set([...(granting.get(plainName(name)) ?? []), ...names.map(plainName)])])
+  return { granting, fielded: new Map(models.map(({ name, count }) => [plainName(name), count])) }
+}
+
+/** A line named for what some of a model's kind bear: its model and that wargear ("Navis Armsman w/ heavy shotgun"). */
+const qualifiedName = (name: string) => {
+  const found = name.match(/^(.+?) (?:\((.+)\)|w\/ (.+))$/)
+  return found ? { base: plainName(found[1]!), borne: plainName(found[2] ?? found[3]!) } : null
+}
+const saveOn = (line: UnitLine) => line.values.find((value) => value.name === 'InSv')?.value
+/** Whether a line's wargear is what grants a save: the save's source, or a piece of the selected choice that brings it. */
+const namesGrant = (borne: string, save: BearerSave, bearing: Bearing) =>
+  borne === plainName(save.source) ||
+  (bearing.granting.get(plainName(save.source)) ?? []).some((piece) => piece === borne || piece.endsWith(` ${borne}`))
+
+/**
+ * The build's models a line stands for: the longest model name the line's model is or starts ("Vanguard Veteran
+ * Sergeant" for "Vanguard Veteran Sergeant (Combat Shield)", not the Veteran), else every model whose name starts with
+ * the line's ("Deathwatch Veteran (Storm Shield)" for each Deathwatch Veteran with its weapons), else none.
+ */
+const modelsOfLine = (line: string, models: readonly string[]) => {
+  const base = qualifiedName(line)?.base ?? plainName(line)
+  const within = models.filter((model) => base === model || base.startsWith(`${model} `))
+  if (within.length) return [within.reduce((longest, model) => (model.length > longest.length ? model : longest))]
+  return models.filter((model) => model.startsWith(`${base} `))
+}
+
+/**
+ * A VS build's Unit lines with each save only its bearers gain (`bearerSaves`) on the line the catalogue prints it on.
+ * That is the one line of the bearer's model named for the wargear granting the save ("Deathwatch Veteran (Storm
+ * Shield)", "Navis Armsman w/ heavy shotgun" for an Endurant Shield taken with the heavy shotgun); else, where every
+ * model of its kind bears it, as a lone Sergeant's Combat Shield, the one line named for that model ("Vanguard Veteran
+ * Sergeant with Jump Pack"). A line shared with models that lack it never takes it. A save no line takes, or several
+ * could, is `unplaced`, for the comparison to show.
+ */
+export function withBearerSaves(
+  lines: readonly UnitLine[],
+  saves: readonly BearerSave[],
+  bearing: Bearing,
+): { lines: UnitLine[]; unplaced: BearerSave[] } {
+  const takes = new Map<UnitLine, string>()
+  const unplaced: BearerSave[] = []
+  for (const save of saves) {
+    const model = plainName(save.model)
+    const free = (line: UnitLine) => saveOn(line) === undefined || saveOn(line) === save.value
+    // Lines stand for models by the longest name they hold (`modelsOfLine`), so "Vanguard Veteran (Combat Shield)" is
+    // no Sergeant's where the Sergeant has a line of its own.
+    const models = [...new Set([...bearing.fielded.keys(), model])]
+    const named = lines.filter((line) => {
+      const bearer = qualifiedName(line.name)
+      return bearer !== null && free(line) && modelsOfLine(line.name, models).includes(model) && namesGrant(bearer.borne, save, bearing)
+    })
+    // A line of the model's alone, not one it shares with models of other kinds.
+    const whole =
+      named.length || save.bearers !== bearing.fielded.get(model)
+        ? []
+        : lines.filter((line) => free(line) && modelsOfLine(line.name, models).join() === model)
+    const line = named.length === 1 ? named[0] : !named.length && whole.length === 1 ? whole[0] : undefined
+    if (!line || (takes.has(line) && takes.get(line) !== save.value)) unplaced.push(save)
+    else if (saveOn(line) === undefined) takes.set(line, save.value)
+  }
+  return {
+    lines: lines.map((line) => {
+      const value = takes.get(line)
+      return value ? { ...line, values: withInvulnerableColumn(line.values, { name: 'InSv', value }) } : line
+    }),
+    unplaced,
+  }
+}
+
+/**
+ * Whether a catalogue Unit line printing a save is the line of a VS build's bearer of it, which the VS build lists in
+ * `bearerSaves` instead: the line is named for wargear granting that save, prints that save, and its other values are
+ * those of the VS line standing for the bearer's model, one named for it or else the build's only line. Where the line
+ * names one of the build's models, that is the bearer's, so a Sergeant's shield reaches no Veteran's line; or, where the
+ * bearer shares the build's only line, the model that line is named for, as "Corsair Voidscarred (Mistshield)" is a
+ * Felarch's beside the Voidscarred's one line.
+ */
+export function bearerLineReached(catalogue: UnitLine, vs: readonly UnitLine[], saves: readonly BearerSave[], bearing: Bearing) {
+  const bearer = qualifiedName(catalogue.name)
+  const printed = saveOn(catalogue)
+  if (!bearer || printed === undefined) return false
+  const apart = (line: UnitLine) =>
+    line.values.flatMap((value) => (value.name === 'InSv' ? [] : [`${value.name}=${value.value}`])).join('/')
+  const models = [...bearing.fielded.keys()]
+  const standsFor = modelsOfLine(catalogue.name, models)
+  return saves.some((save) => {
+    if (save.value !== printed || !namesGrant(bearer.borne, save, bearing)) return false
+    const model = plainName(save.model)
+    // Both lines are read alike (`modelsOfLine`), so a Sergeant's VS line stands for no Veteran either.
+    const named = vs.filter((line) => modelsOfLine(line.name, models).includes(model))
+    const shared = !named.length && vs.length === 1
+    return (shared ? vs : named).some(
+      (line) =>
+        apart(line) === apart(catalogue) &&
+        (!standsFor.length ||
+          standsFor.includes(model) ||
+          (shared && modelsOfLine(line.name, models).some((other) => standsFor.includes(other)))),
+    )
+  })
+}
+
+/**
+ * What differs between a VS build's sheet and a catalogue one, each item one characteristic, line or ability, for a
+ * ruling to name the difference it settles: "Huron Blackheart OC: BSData 1, VS Data 2", "only VS Data has ability X",
+ * "only BSData has line Y", and each bearer save the VS sheet places on no line. Lines pair by name, in order.
+ */
+export function sheetDelta(
+  vs: { lines: readonly UnitLine[]; abilities: readonly string[]; unplaced?: readonly BearerSave[] },
+  catalogue: { lines: readonly UnitLine[]; abilities: readonly string[] },
+) {
+  const delta: string[] = []
+  const left = [...catalogue.lines]
+  for (const line of vs.lines) {
+    const at = left.findIndex((other) => other.name === line.name)
+    if (at < 0) {
+      delta.push(`only VS Data has line ${line.name}`)
+      continue
+    }
+    const [other] = left.splice(at, 1)
+    const names = [...new Set([...other!.values, ...line.values].map((value) => value.name))]
+    for (const name of names) {
+      const bs = other!.values.find((value) => value.name === name)?.value
+      const own = line.values.find((value) => value.name === name)?.value
+      if (bs !== own) delta.push(`${line.name} ${name}: BSData ${bs ?? 'none'}, VS Data ${own ?? 'none'}`)
+    }
+  }
+  for (const line of left) delta.push(`only BSData has line ${line.name}`)
+  for (const name of vs.abilities) if (!catalogue.abilities.includes(name)) delta.push(`only VS Data has ability ${name}`)
+  for (const name of catalogue.abilities) if (!vs.abilities.includes(name)) delta.push(`only BSData has ability ${name}`)
+  for (const save of vs.unplaced ?? []) delta.push(`${save.model}'s ${save.source} ${save.value} is on no line`)
+  return delta
+}
+
 /**
  * The rulings a full comparison leaves unused: each no difference matched, by its reason, and each unit a ruling names
  * by ID that none of its matched differences came from, by its reason and the ID. `matched` holds, by a ruling's place,
@@ -110,4 +262,75 @@ export function vsPairFielding(
     if (!vsUnitProblems(definitions, both).length) return both
   }
   return null
+}
+
+/**
+ * For each model the unit's first fielding leaves out, the first legal fielding that holds one, at the smallest of the
+ * unit's `sizes` that has any: the first fielding resized, then each composition the unit declares with room for the
+ * model, then the first fielding with one, two or more of the model in place of others. What that model alone brings,
+ * as a Corsair Voidscarred Soul Weaver's Channeller Stones, is reached by no other build.
+ */
+export function vsAlternateFieldings(definitions: VsDataDefinitions, first: VsRosterUnit, sizes: readonly number[]): VsRosterUnit[] {
+  const models = definitions.modelsOf(first.unit)
+  const fielded = modelCounts(definitions, first)
+  const compositions = definitions.get('unit', first.unit)?.data.compositions ?? []
+  // Others give way largest first, as the first fielding holds them.
+  const order = models.toSorted((one, other) => (fielded.get(other.id) ?? 0) - (fielded.get(one.id) ?? 0))
+  function* candidates(model: (typeof models)[number], size: number) {
+    const resized = vsResized(definitions, first, size)
+    yield resized
+    const counts = modelCounts(definitions, resized)
+    const regrouped = (next: Map<string, number>) => vsRegrouped(definitions, { ...resized, models: Object.fromEntries(next) }, size)
+    const total = (next: ReadonlyMap<string, number>) => [...next.values()].reduce((sum, n) => sum + n, 0)
+    for (const composition of compositions) {
+      // Each model within both the composition's bounds and its own at this size, so no refit moves a model past its
+      // own maximum onto one the composition leaves out.
+      const bounds = new Map(
+        models.map((other) => {
+          const own = modelBounds(other.data, size)
+          return [
+            other.id,
+            { min: Math.max(own.min, composition[other.id]?.min ?? 0), max: Math.min(own.max, composition[other.id]?.max ?? 0) },
+          ]
+        }),
+      )
+      const room = bounds.get(model.id)!
+      if (room.max < 1 || [...bounds.values()].some((bound) => bound.min > bound.max)) continue
+      const next = new Map(models.map((other) => [other.id, bounds.get(other.id)!.min]))
+      next.set(model.id, Math.max(1, room.min))
+      // The rest of the size goes to the others the composition has room for, then to the model.
+      for (const other of [...order.filter((candidate) => candidate.id !== model.id), model]) {
+        const left = size - total(next)
+        if (left <= 0) break
+        next.set(other.id, next.get(other.id)! + Math.min(left, Math.max(0, bounds.get(other.id)!.max - next.get(other.id)!)))
+      }
+      if (total(next) === size) yield regrouped(next)
+    }
+    // n of the model in place of others: taken from the others largest first, else all from any one of them, so where a
+    // group holds only one of two models, the model can stand in for the other rather than for a model of a third kind.
+    for (let n = 1; n <= modelBounds(model.data, size).max; n++) {
+      const needed = n - (counts.get(model.id) ?? 0)
+      const others = order.filter((other) => other.id !== model.id)
+      const givers = [others, ...others.flatMap((other) => ((counts.get(other.id) ?? 0) >= needed ? [[other]] : []))]
+      for (const giving of givers) {
+        const next = new Map(counts)
+        next.set(model.id, n)
+        let over = needed
+        for (const other of giving) {
+          if (over <= 0) break
+          const given = Math.min(over, next.get(other.id) ?? 0)
+          next.set(other.id, (next.get(other.id) ?? 0) - given)
+          over -= given
+        }
+        if (over <= 0) yield regrouped(next)
+      }
+    }
+  }
+  return models.flatMap((model) => {
+    if ((fielded.get(model.id) ?? 0) > 0) return []
+    for (const size of sizes.toSorted((a, b) => a - b))
+      for (const fielding of candidates(model, size))
+        if ((modelCounts(definitions, fielding).get(model.id) ?? 0) > 0 && !vsUnitProblems(definitions, fielding).length) return [fielding]
+    return []
+  })
 }

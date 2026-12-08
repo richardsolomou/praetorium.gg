@@ -55,8 +55,11 @@ function rosterSummaries(rows: readonly (SummaryRow | FullRow)[]) {
   })
 }
 
-/** A variant's base can be private or unlisted, so another reader is never told which list it is. */
-const readerSummaries = (rows: readonly FullRow[]) =>
+/**
+ * A variant's base can be private or unlisted, so another reader, a borrower included, is never told which list it is.
+ * The owner's answer to sharing a list is theirs alone.
+ */
+const readerSummaries = (rows: Parameters<typeof rosterSummaries>[0]) =>
   rosterSummaries(rows).map((summary) => ({ ...summary, baseRosterId: null, sharingDeclined: false }))
 
 /**
@@ -313,10 +316,9 @@ export class RosterService {
     const rows = await this.repository.rostersLentTo(userId)
     const owners = await this.repository.namesByIds(rows.map((row) => row.ownerId))
     const lent = rows.filter((row) => owners.has(row.ownerId))
-    const summaries = rosterSummaries(lent)
+    const summaries = readerSummaries(lent)
     return lent.map((row, index) => ({
-      // The owner's answer to sharing it is theirs alone.
-      summary: { ...summaries[index]!, sharingDeclined: false },
+      summary: summaries[index]!,
       owner: owners.get(row.ownerId)!,
       lentAt: row.lentAt,
       priceable: rosterFromRow({ ...row, userId: row.ownerId, prep: null, tags: '[]', copiedFromRosterId: null }),

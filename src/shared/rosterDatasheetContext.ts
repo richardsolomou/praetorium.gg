@@ -97,8 +97,8 @@ export function rosterDatasheetContext(
       placed.flatMap((unit) => (roster.vsUnits[unit.pickIndex] ? [[unit.selectionIndex, roster.vsUnits[unit.pickIndex]!.unit]] : [])),
     ),
     vsRoster: {
+      ...vsList,
       faction: vsList.faction ?? '',
-      detachments: vsList.detachments,
       units: Object.values(roster.vsUnits).map((vs) => vs.unit),
     },
     unitSelectionIndex: selected.selectionIndex,

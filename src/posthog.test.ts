@@ -1,7 +1,7 @@
 import type { PostHog } from 'posthog-js'
 import { afterEach, expect, it, vi } from 'vitest'
 
-const client = vi.hoisted(() => ({ __loaded: false, capture: vi.fn() }))
+const client = vi.hoisted(() => ({ __loaded: false, capture: vi.fn(), config: {}, _is_bot: vi.fn(() => false) }))
 vi.mock('posthog-js', () => ({ posthog: client }))
 
 import {
@@ -9,6 +9,7 @@ import {
   applicationPostHogOptions,
   browserEventContext,
   captureWhenLoaded,
+  dropBotLogs,
   dropUnactionableExceptions,
   dropWhileImpersonating,
   maskLogUrls,
@@ -159,7 +160,14 @@ it('installs filtering and context on the SDK send boundary', () => {
     maskPrivateUrls,
     browserEventContext,
   ])
-  expect(POSTHOG_BROWSER_OPTIONS.logs).toMatchObject({ serviceName: 'praetorium', beforeSend: maskLogUrls })
+  expect(POSTHOG_BROWSER_OPTIONS.logs).toMatchObject({ serviceName: 'praetorium', beforeSend: [dropBotLogs, maskLogUrls] })
+})
+
+it("drops a crawler's console errors, whose events the SDK already drops", () => {
+  const record = { body: 'Minified React error #418', level: 'error' as const }
+  expect(dropBotLogs(record)).toBe(record)
+  client._is_bot.mockReturnValueOnce(true)
+  expect(dropBotLogs(record)).toBeNull()
 })
 
 const consentUrl =

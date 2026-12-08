@@ -318,10 +318,12 @@ export type VsDataDefinitions = {
 /**
  * The keywords one ability takes away and gives, each to its `recipient`; the removals apply first. A grant `held` is a
  * keyword the holder always has; any other only keeps a removal off, as an ability of that name or one held under a condition.
+ * One naming `recipients`, as a Detachment rule does, is held by each unit they name, not by the rule's holder
+ * (`detachmentKeywordsOf`).
  */
 export type VsKeywordChanges = {
   removed: readonly { keyword: string; recipient: string }[]
-  granted: readonly { keyword: string; recipient: string; held?: true }[]
+  granted: readonly { keyword: string; recipient: string; held?: true; recipients?: readonly string[] }[]
 }
 
 export function vsDataDefinitions(

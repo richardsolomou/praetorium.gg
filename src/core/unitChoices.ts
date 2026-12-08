@@ -803,7 +803,7 @@ export const VS_ALLEGIANCE = 'allegiance'
  * `warlordElsewhere` where another of its units, VS pick or not, holds the Warlord.
  */
 export type VsChoiceContext = {
-  roster?: Pick<VsRoster, 'faction' | 'detachments'> & { units?: VsRoster['units'] }
+  roster?: Pick<VsRoster, 'faction' | 'detachments' | 'grantingDetachments'> & { units?: VsRoster['units'] }
   warlordElsewhere?: boolean
   /** Whether the list buys an Enhancement or Upgrade, where it decides that apart from the Detachments it holds. */
   offered?: (enhancement: string) => boolean
@@ -812,6 +812,7 @@ export type VsChoiceContext = {
 const rosterOf = (context: VsChoiceContext): VsRoster => ({
   faction: context.roster?.faction ?? '',
   detachments: context.roster?.detachments ?? [],
+  ...(context.roster?.grantingDetachments ? { grantingDetachments: context.roster.grantingDetachments } : {}),
   units: context.roster?.units ?? [],
 })
 const wargearName = (definitions: VsDataDefinitions, id: string) => definitions.get('wargear', id)?.name ?? id
