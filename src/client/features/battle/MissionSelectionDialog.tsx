@@ -122,7 +122,7 @@ export function MissionSelectionDialog({
   const consecrating = choice.kind === 'consecrate'
   // A battlefield chosen without a Defender has zones but no owner for them, so nothing is left out as a home objective.
   const homeNote =
-    !attacker && deployment?.zones.length && ((placementCopy && !maintainControl) || consecrating) ? (
+    !attacker && deployment?.zones.length && ((placementCopy && !placementCopy.terrain && !maintainControl) || consecrating) ? (
       <p className="text-xs text-dim">Defender wasn’t recorded, so home zones aren’t excluded — skip your own home objective.</p>
     ) : null
   const pairedObjectives = [...objectives, ...manualObjectives].filter(

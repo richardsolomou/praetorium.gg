@@ -333,22 +333,6 @@ describe('setup', () => {
     expect(validate(accounts, ALICE, { kind: 'begin-battle', firstPlayerId: ALICE })).toBe('choose a saved list for this battle')
   })
 
-  it('never refuses a sealed event’s list with no units, which sealing strips of its saved ID', () => {
-    const sealedList = (playerId: string): Command => {
-      const { id: _savedId, ...sealedRoster } = (savedList(playerId) as Extract<Command, { kind: 'attach-roster' }>).roster
-      return { kind: 'attach-roster', playerId, roster: sealedRoster }
-    }
-    const sealed = reduceBattle(
-      PLAYERS,
-      log(
-        [ALICE, sealedList(ALICE)],
-        [BOB, sealedList(BOB)],
-        [ALICE, { kind: 'lock-sealed-event-rosters', sealedEventToken: 'tournament' }],
-      ),
-    )
-    expect(validate(sealed, ALICE, { kind: 'begin-battle', firstPlayerId: ALICE })).toBeNull()
-  })
-
   it('refuses a faction-only army for a table that no longer takes one, where the append checks the live seats', () => {
     // The practice place went back to the link in another tab while the army was on its way.
     const draft = reduceBattle([ALICE], log())

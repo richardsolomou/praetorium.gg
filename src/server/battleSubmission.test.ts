@@ -213,7 +213,9 @@ it('takes the battle size a faction-only army asks for while nothing at the tabl
     'choose a battle size',
     'choose a battle size',
   ])
-  // A size that is no game size never reaches the service from a client.
+})
+
+it('refuses a faction-only army request whose size is no game size before it reaches the service', () => {
   const sent = (limit: number) =>
     submitSchema.safeParse({
       token: 'token',

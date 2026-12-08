@@ -1,8 +1,11 @@
 import { randomUUID } from 'node:crypto'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { freshDatabase } from '../db/testDatabase'
+import { AccountRepository } from './accountRepository'
 import { ProductOperator } from './productOperator'
-import { attachedRoster } from '../core/battle.fixtures'
+import { ProductRepository } from './productRepository'
+import { PraetoriumService } from './service'
+import { attachedRoster, factionOnly } from '../core/battle.fixtures'
 import type { Command } from '../core/battle'
 
 describe.skipIf(!process.env.DATABASE_URL)('battle drafts', () => {
@@ -194,5 +197,33 @@ describe.skipIf(!process.env.DATABASE_URL)('battle drafts', () => {
       undefined,
       joined.id,
     ])
+  })
+
+  it('refuses a faction-only army whose practice place went back to the link after the creator chose it', async () => {
+    const operator = new ProductOperator(fresh.database)
+    const repository = new ProductRepository(new AccountRepository(fresh.database), operator)
+    const service = new PraetoriumService(
+      repository,
+      () => Date.now(),
+      () => 0,
+    )
+    const creatorId = randomUUID()
+    const practiceId = randomUUID()
+    await operator.registerPracticeOpponent(practiceId)
+    const { battleId, token } = await service.startDraft(creatorId, null)
+    await service.playBothSides(token, creatorId)
+    const seq = (await operator.battleForOperator(battleId)).log.length
+    // The creator chose the army while the place was still one they played.
+    const format = await service.factionOnlyArmyFormat(token, creatorId, creatorId, seq, 2000)
+    // Another tab hands the place back to the link; that appends nothing, so the army arrives at the sequence it saw.
+    await service.removeBattlePlayer(token, creatorId, practiceId)
+    const { result } = await service.submit(token, creatorId, seq, factionOnly('Orks'))
+    const reloaded = await operator.battleForOperator(battleId)
+    expect({
+      format,
+      seqAfterRemoval: reloaded.log.length,
+      code: result.outcome === 'refused' ? result.code : result.outcome,
+      attached: reloaded.log.some((entry) => entry.command.kind === 'attach-roster'),
+    }).toEqual({ format: { limit: 2000, pointsBudget: null }, seqAfterRemoval: seq, code: 'faction-only-army', attached: false })
   })
 })

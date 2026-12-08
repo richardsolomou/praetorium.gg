@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { pointsBudgetOf, validate, withinArmyPoints } from '../../../core/battle'
+import { commandRefusal, pointsBudgetOf, withinArmyPoints } from '../../../core/battle'
 import { clockLimitMinutes, commandSchema, rosterSnapshotOrNull } from '../../../core/commands'
 import { HIDDEN_LIST_GAME_SIDES, hiddenListGameTimeZoneSchema, isGroupOrganizer } from '../../../core/group'
 import { GROUP_LEAGUE_PLAYERS_MAX } from '../../../core/groupLeague'
@@ -1302,10 +1302,15 @@ export async function sealedEventCommandIn(tx: Context, args: unknown[]) {
       tx,
       { id: input.id, token: input.battleToken, now: input.now, by: input.userId, seats },
       initialCommands,
-      (state, command) =>
-        command.kind === 'set-battle-group' && command !== counts
-          ? 'a group is chosen during setup'
-          : validate(state, input.userId, command, command.kind === 'fix-battlefield' || command.kind === 'fix-clock'),
+      (state, command) => {
+        if (command.kind === 'set-battle-group' && command !== counts) return 'a group is chosen during setup'
+        const refusal = commandRefusal(state, input.userId, command, command.kind === 'fix-battlefield' || command.kind === 'fix-clock')
+        // Sealing strips a list's saved ID, so a sealed list with no units reads as faction-only, and each
+        // attach-roster runs before lock-sealed-event-rosters marks the table sealed. The server built these
+        // lists from accepted entries, so that refusal never applies here.
+        if (command.kind === 'attach-roster' && refusal?.code === 'faction-only-army') return null
+        return refusal?.message ?? null
+      },
     )
     // A fixture's battle belongs to its league, which frees the fixture again if the battle is deleted.
     await tx.db.eventBattles.insert({ battleId: input.id, eventId: opened?.league.id ?? event.id })

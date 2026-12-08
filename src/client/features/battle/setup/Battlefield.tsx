@@ -23,9 +23,11 @@ type Props = {
   allowedIds?: string[]
   /** The two dispositions these layouts are for, named the way the pack names them. */
   matchup?: string
+  /** This table may play without a battlefield, so a cleared one stays cleared instead of the only layout coming back. */
+  optional?: boolean
 }
 
-export function Battlefield({ view, send, pending, allowedIds, matchup }: Props) {
+export function Battlefield({ view, send, pending, allowedIds, matchup, optional }: Props) {
   const [inspecting, setInspecting] = useState<string | null>(null)
   // The battle version whose fixed battlefield was already sent, so a failed attempt offers a retry instead of repeating.
   const [attemptedSeq, setAttemptedSeq] = useState<number | null>(null)
@@ -53,10 +55,10 @@ export function Battlefield({ view, send, pending, allowedIds, matchup }: Props)
     fixed && sameMissionId(view.settings.terrainLayoutId, fixed.terrain.id) && sameMissionId(view.deploymentId, fixed.deployment.id)
 
   useEffect(() => {
-    if (!fixedTerrainId || !fixedPatternId || fixedSelected || pending || attemptedSeq === view.seq) return
+    if (optional || !fixedTerrainId || !fixedPatternId || fixedSelected || pending || attemptedSeq === view.seq) return
     const seq = view.seq
     send({ kind: 'set-battlefield', patternId: fixedPatternId, terrainLayoutId: fixedTerrainId }, { complete: () => setAttemptedSeq(seq) })
-  }, [attemptedSeq, fixedTerrainId, fixedPatternId, fixedSelected, pending, send, view.seq])
+  }, [attemptedSeq, fixedTerrainId, fixedPatternId, fixedSelected, optional, pending, send, view.seq])
 
   if (!matchupIds.length) {
     if (view.players.some((player) => player.dispositionChoices.length > 1 && !player.disposition))

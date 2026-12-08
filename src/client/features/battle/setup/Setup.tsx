@@ -688,6 +688,7 @@ export function Setup({ view, mission, missions, send: sendCommand, attachRoster
                   pending={busy}
                   allowedIds={mission?.deploymentIds}
                   matchup={matchupName(table, nameDisposition)}
+                  optional={optional('battlefield')}
                 />
               ) : null}
               {/* An optional layout chosen before the Force Dispositions changed can go back to none. */}
