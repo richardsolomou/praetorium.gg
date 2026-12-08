@@ -6,6 +6,26 @@
   },
   {
     "joiner": "Ancient on Bike [Legends]",
+    "host": "Company Veterans on Bikes [Legends]",
+    "ruling": "bikers to Company Veterans on Bikes"
+  },
+  {
+    "joiner": "Apothecary on Bike [Legends]",
+    "host": "Company Veterans on Bikes [Legends]",
+    "ruling": "bikers to Company Veterans on Bikes"
+  },
+  {
+    "joiner": "Company Champion on Bike [Legends]",
+    "host": "Company Veterans on Bikes [Legends]",
+    "ruling": "bikers to Company Veterans on Bikes"
+  },
+  {
+    "joiner": "Techmarine on Bike [Legends]",
+    "host": "Company Veterans on Bikes [Legends]",
+    "ruling": "bikers to Company Veterans on Bikes"
+  },
+  {
+    "joiner": "Ancient on Bike [Legends]",
     "host": "Ravenwing Black Knights",
     "ruling": "bikers to Ravenwing Black Knights"
   },
@@ -105,6 +125,11 @@
     "ruling": "Eldrad/Farseer to Warlock Conclave"
   },
   {
+    "joiner": "Exalted Champion [Legends]",
+    "host": "Red Corsairs Raiders",
+    "ruling": "Exalted Champion to Red Corsairs Raiders"
+  },
+  {
     "joiner": "Ferren Areios [Legends]",
     "host": "Deathwatch Veterans",
     "ruling": "Ferren/PCC to ICC and Deathwatch Veterans"
@@ -168,6 +193,11 @@
     "joiner": "Wardens of Ultramar",
     "host": "Assault Squad [Legends]",
     "ruling": "four ruled hosts"
+  },
+  {
+    "joiner": "Hyperscientist [Crucible]",
+    "host": "Lychguard",
+    "ruling": "Hyperscientist to Lychguard"
   },
   {
     "joiner": "Kaius Konorius",
