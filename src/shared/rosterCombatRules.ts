@@ -50,7 +50,7 @@ import { vsOnlyCarriers, vsOnlyEntryNamed, vsOnlyJoiners, vsOnlyLines, vsOnlySav
 import { withSaves } from './vsDataSaves'
 import { vsFirstPickOf } from './vsDataPicks'
 import { isVsOnlyEntry } from './vsDataPoints'
-import type { VsBuiltUnit } from '../core/vsDataBuild'
+import { vsAbilityId, type VsBuiltUnit } from '../core/vsDataBuild'
 import { attachmentIndexFor } from './vsBookAttachments'
 import { rosterAttachmentErrors } from './pricing'
 import type { LoadedRules } from './rules'
@@ -809,6 +809,13 @@ function rosterCombatRules(
     const armyFaction = record && vsRecordFactsOf(loaded, record as VsRuleKey)?.armyFaction
     return Boolean(armyFaction && armyFactions && !armyFactions.has(armyFactionKey(armyFaction)))
   }
+  // A VS pick's carriers hold the abilities their wargear brings by VS Data's id (`vsAbilityId`), which a wargear ability
+  // the catalogue prints, as a Bullgryn's Brute Shield, names by its record, so its bearer-only effects reach its bearers
+  // alone rather than every model.
+  const heldById = (ability: (typeof sheet.abilities)[number]) => {
+    const record = selectedPick.vs && !ability.vsDataId ? recordOf(ability) : undefined
+    return record?.startsWith('ability:') ? vsAbilityId(record.slice('ability:'.length)) : ability.id
+  }
   for (const ability of [...sheet.abilities, ...(sheet.enhancements ?? [])]) {
     if (outsideArmyFaction(ability)) continue
     // A VS pick's carriers hold the abilities their wargear brings by this id, so an effect only its bearer gains reaches them alone.
@@ -823,7 +830,7 @@ function rosterCombatRules(
         description: ability.description ?? '',
         scope: 'unit',
         ...(ability.kind === 'upgrade' && ability.source ? { appliedAs: [ability.source] } : {}),
-        ...(ability.kind === 'wargear' ? { heldBy: ability.id } : {}),
+        ...(ability.kind === 'wargear' ? { heldBy: heldById(ability) } : {}),
         // Projection applies a Feel No Pain as a core ability, and one limited to models with a keyword, or to the leader, to those models alone.
         included:
           (ability.kind === 'core' && /^Feel No Pain [2-6]\+$/.test(ability.name)) ||

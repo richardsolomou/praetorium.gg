@@ -941,6 +941,18 @@ function walk(loaded: LoadedCatalogue, catalogueId: string, entryId: string, con
       ? [modifiedProfileField(profile.name, 'name', profile.typeName, [...lineage, profile.id], owner, modifiers).value]
       : [],
   )
+  // The VS Data models each Unit line stands for: those of its VS Data line no other line of the sheet is named for, as
+  // the Bullgryn's line is its Bone 'ead's too.
+  const lineModelsAt = walkedProfiles.map(({ profile, lineage, owner }, at) => {
+    if (profile.typeName !== 'Unit' || !profile.name) return null
+    const shown = modifiedProfileField(profile.name, 'name', profile.typeName, [...lineage, profile.id], owner, modifiers).value
+    return (vsLineOf(at)?.models ?? []).filter((id) => {
+      const model = vsModelNames.get(id)
+      if (model === undefined) return false
+      const named = (line: string) => sameModel(plainQuotes(model), plainQuotes(line))
+      return named(shown) || !shownLineNames.some(named)
+    })
+  })
   const displayProfiles = walkedProfiles.flatMap(({ profile, lineage, owner }, at) => {
     if (!profile.name || !profile.typeName) return []
     const profileType = profile.typeName
@@ -1031,17 +1043,11 @@ function walk(loaded: LoadedCatalogue, catalogueId: string, entryId: string, con
         ? bearerSplitsOf(grantedCharacteristics, {
             names: (grant) => [changedName.value, ...(renamedFor(grant) ? [profile.name!] : [])],
             marked: (grant) => !annotation || annotatedFor(grant),
-            // The VS Data models a line stands for: those of its VS Data line no other line of the sheet is named for, as
-            // the Bullgryn's line is its Bone 'ead's too.
-            models: (vsLine?.models ?? []).filter((id) => {
-              const model = vsModelNames.get(id)
-              if (model === undefined) return false
-              const named = (line: string) => sameModel(plainQuotes(model), plainQuotes(line))
-              return named(changedName.value) || !shownLineNames.some(named)
-            }),
+            models: lineModelsAt[at]!,
+            alone: lineModelsAt.every((models, other) => other === at || !models?.some((id) => lineModelsAt[at]!.includes(id))),
             fielded: (id) => vsFielded.get(id) ?? 0,
           })
-        : bearerSplitsOf([], { names: () => [], marked: () => false, models: [], fielded: () => 0 })
+        : bearerSplitsOf([], { names: () => [], marked: () => false, models: [], alone: true, fielded: () => 0 })
     const characteristicValues =
       profileType === 'Unit'
         ? withGrantedCharacteristics(
@@ -2539,7 +2545,7 @@ function withoutSavesOf(values: Datasheet['profiles'][number]['values'], pieces:
 
 /**
  * The grants whose bearer-only changes only some of a Unit line's models take, each of which prints on a line of its own
- * for its bearers, as the catalogue prints them: by count where the line stands for several VS Data models (`shared`), as
+ * for its bearers, as the catalogue prints them: by count where the line alone stands for several VS Data models (`shared`), as
  * the Bullgryn's one line for its Bone 'ead too, where a Slabshield some of them swap for a Brute Shield splits it; else
  * where the line's model, by any name it goes by, is among those only some of which bear it, on a line no note marks or
  * one marked for that piece (`marked`).
@@ -2550,10 +2556,12 @@ function bearerSplitsOf(
     names: (grant: GrantedCharacteristics) => readonly string[]
     marked: (grant: GrantedCharacteristics) => boolean
     models: readonly string[]
+    /** No other line of the sheet stands for any of `models`, as the catalogue's lines for a squad's loadouts all do. */
+    alone: boolean
     fielded: (model: string) => number
   },
 ) {
-  const shared = line.models.length > 1
+  const shared = line.models.length > 1 && line.alone
   const total = line.models.reduce((sum, model) => sum + line.fielded(model), 0)
   const grants = granted.filter((grant) => {
     if (!grant.changes.some((change) => change.bearerOnly)) return false

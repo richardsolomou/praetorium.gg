@@ -36,7 +36,8 @@ describe.skipIf(!fs.existsSync(path.join(directory, 'definitions')))('the lines 
     )
   /**
    * The player's and the simulator's Unit lines for a datasheet picked with `options`, the player's bearer saves, and the
-   * groups the simulator defends with. A model named in `omitted` has no count saved, as a mandatory one may not.
+   * groups the simulator defends with against shooting, its rules applied. A model named in `omitted` has no count
+   * saved, as a mandatory one may not.
    */
   const linesOf = (
     faction: string,
@@ -53,7 +54,7 @@ describe.skipIf(!fs.existsSync(path.join(directory, 'definitions')))('the lines 
     const picks: RosterPick[] = [{ entryId, vs: { ...first, models: counts, options: { ...first.options, ...options } } }]
     const sheet = datasheetIn(loaded, catalogueId, entryId, rosterDatasheetContext(loaded, { ...list, picks, pickIndex: 0 }))
     const combatant = rosterCombatant(loaded, rules, { ...list, picks, pickIndex: 0 }, undefined, { attachmentChoices: false })!
-    const { target, error } = combatUnitTarget(defaultSnapshot(combatant))
+    const { target, error } = combatUnitTarget(defaultSnapshot(combatant), 'ranged')
     return {
       sheet: shown(sheet?.profiles),
       bearerSaves: sheet?.bearerSaves ?? [],
@@ -72,13 +73,13 @@ describe.skipIf(!fs.existsSync(path.join(directory, 'definitions')))('the lines 
     expect(linesOf('Adepta Sororitas', 'Mortifiers', sarcophagus)).toMatchObject({
       sheet: ['Mortifier w/ sarcophagus: M 7", Sv 3+, W 5, InSv 6+'],
       combat: ['Mortifier w/ sarcophagus: M 7", Sv 4+, W 5, InSv 6+'],
-      target: ['1: Sv 4+, W 5, InSv 6+'],
+      target: ['1: Sv 3+, W 5, InSv 6+'],
     }))
 
   it('prints a Mortifier beside one with the sarcophagus on its own line', () =>
     expect(linesOf('Adepta Sororitas', 'Mortifiers', sarcophagus, { 'adepta-sororitas.mortifiers.mortifier': 2 })).toMatchObject({
       sheet: ['Mortifier: M 8", Sv 4+, W 5, InSv 6+', 'Mortifier w/ sarcophagus: M 7", Sv 3+, W 5, InSv 6+'],
-      target: ['2: Sv 4+, W 5, InSv 6+'],
+      target: ['1: Sv 4+, W 5, InSv 6+', '1: Sv 3+, W 5, InSv 6+'],
     }))
 
   const bullgryn = 'astra-militarum.bullgryn-squad'
@@ -116,8 +117,30 @@ describe.skipIf(!fs.existsSync(path.join(directory, 'definitions')))('the lines 
     ).toMatchObject({
       sheet: ['Tomb Blade: M 12", Sv 4+, W 2', 'Tomb Blade (Shieldvanes): M 8", Sv 3+, W 2'],
       combat: ['Tomb Blade: M 12", Sv 4+, W 2', 'Tomb Blade (Shieldvanes): M 8", Sv 4+, W 2'],
-      target: ['3: Sv 4+, W 2'],
+      target: ['2: Sv 4+, W 2', '1: Sv 3+, W 2'],
     }))
+
+  const terminators = 'space-marines.terminator-assault-squad'
+  const stormShields = (...holders: string[]) =>
+    Object.fromEntries(
+      holders.map((holder) => [`${terminators}.${holder}-twin-lightning-claws`, { [`${terminators}.storm-shield-and-thunder-hammer`]: 1 }]),
+    )
+  const terminatorLines = [
+    'Assault Terminator w/ Storm Shield: M 5", Sv 2+, W 4, InSv 4+',
+    'Assault Terminator w/ Lightning Claws: M 5", Sv 2+, W 3, InSv 4+',
+    'Assault Terminator Sergeant w/ Storm Shield: M 5", Sv 2+, W 4, InSv 4+',
+  ]
+
+  it('splits none of the lines the catalogue prints for each Assault Terminator loadout by the Sergeant’s Storm Shield', () =>
+    expect(linesOf('Adeptus Astartes - Space Marines', 'Terminator Assault Squad', stormShields('terminator-sergeant'))).toMatchObject({
+      sheet: terminatorLines,
+      target: ['4: Sv 2+, W 3, InSv 4+', '1: Sv 2+, W 4, InSv 4+'],
+    }))
+
+  it('keeps the Sergeant’s Storm Shield Wound beside a Terminator taking one too', () =>
+    expect(
+      linesOf('Adeptus Astartes - Space Marines', 'Terminator Assault Squad', stormShields('terminator-sergeant', 'terminator')),
+    ).toMatchObject({ sheet: terminatorLines, target: ['3: Sv 2+, W 3, InSv 4+', '2: Sv 2+, W 4, InSv 4+'] }))
 
   it.each([
     ['Fireknife', ''],
