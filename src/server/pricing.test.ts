@@ -1738,6 +1738,23 @@ describe('catalogue-backed deployment rules', () => {
       expect(price(noCard(), { entryId: 'warboss' }, withoutFacts)?.strategicReserveFactsComplete).toBe(false)
     })
 
+    const withFacts = (facts: Record<string, object>) => ({ ...loaded, vsRoster: { ...loaded.vsRoster!, facts } }) as typeof book
+
+    it('reads its card where VS Data holds no facts for one of its rules', () => {
+      const priced = price(flyboyzRules(), { entryId: 'warboss' }, withFacts({}))
+      expect(priced?.strategicReserveFactsComplete).toBe(true)
+      expect(exemptions(priced)).toEqual([
+        ['Dakkajet', true],
+        ['Boyz', false],
+        ['Warboss', false],
+      ])
+    })
+
+    it("does not count its facts complete where VS Data leaves a rule's reserves unresolved, card or not", () => {
+      const unresolved = withFacts({ 'ability:orks.flyboyz.loons': { reserveUnread: true } })
+      expect(price(flyboyzRules(), { entryId: 'warboss' }, unresolved)?.strategicReserveFactsComplete).toBe(false)
+    })
+
     it("keeps an Enhancement's exemption, read from its own description, beside the rules' by ID", () => {
       const rules = flyboyzRules([
         {

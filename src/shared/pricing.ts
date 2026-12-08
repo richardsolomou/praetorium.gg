@@ -900,20 +900,21 @@ function calculateRoster(
     return { option, detail, ...describedEnhancements(loaded, data.catalogueId, option, detail) }
   })
   const mfmDetachments = chosen.flatMap((option) => mfmDetachmentFor(loaded, data.catalogueId, option) ?? [])
-  // Which units a Detachment's rules keep out of the Strategic Reserves cap: those VS Data names it rules for read each
-  // rule's `reserves` facts by its ID, so a missing or unread card leaves them known; any other, and every one where the
-  // rules version holds no VS Data facts to read a rule by, reads its card's text. An Enhancement's exemption reads its
-  // own description either way.
-  const reserveRules = detachmentSpecials.map((special) => ({
-    ...special,
-    vsRules: loaded.vsRoster?.facts ? vsDetachmentRules(loaded, special.option.id) : null,
-  }))
+  // Which units a Detachment's rules keep out of the Strategic Reserves cap: one VS Data names rules for, and holds facts
+  // for every one of, reads each rule's `reserves` facts by its ID, so a missing or unread card leaves them known; any
+  // other reads its card's text. An Enhancement's exemption reads its own description either way.
+  const reserveRules = detachmentSpecials.map((special) => {
+    const vsRules = loaded.vsRoster?.facts ? vsDetachmentRules(loaded, special.option.id) : null
+    return { ...special, vsRules: vsRules?.every(({ facts }) => facts) ? vsRules : null }
+  })
   // A Detachment read by ID without its card offers no Enhancements to check, so each one the list holds is checked instead
   // (`heldEnhancementsDescribed`), as one whose description is unread may exempt its bearer.
   const cardlessDetachment = reserveRules.some(({ detail, vsRules }) => Boolean(vsRules) && !detail)
   const cardFactsComplete =
     Boolean(rules) &&
     reserveRules.every(({ option, detail, catalogue, described, vsRules }) => {
+      // A `reserves` block VS Data leaves unresolved may exempt any unit, and the card no longer stands for it.
+      if (vsRules?.some(({ facts }) => facts?.reserveUnread)) return false
       if (!vsRules && (!detail || detail.rules.some((rule) => !rule.description))) return false
       const offered = [...(detail?.enhancements ?? []), ...(detail?.upgrades ?? [])]
       return (
