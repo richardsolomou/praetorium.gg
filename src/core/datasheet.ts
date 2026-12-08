@@ -1,6 +1,7 @@
 import type { NonMatchedPlayKind } from './name'
 import type { PrintedTransport } from './transport'
 import type { ReminderSuggestion } from './reminders'
+import { splitWeaponKeywords } from './ruleReference'
 export type AbilityKind = 'core' | 'faction' | 'datasheet' | 'rule' | 'upgrade' | 'wargear'
 
 export type DatasheetRelationship = {
@@ -14,6 +15,11 @@ export type DatasheetRelationship = {
 
 export type Datasheet = {
   id: string
+  /**
+   * The VS Data unit the sheet is, where the server knew it while the book and rules version were at hand. Optional, so an
+   * answer saved before it, as an offline download holds, still reads.
+   */
+  vsUnitId?: string
   slug: string
   referenceRoute: { catalogueId: string; slug: string } | null
   name: string
@@ -132,3 +138,40 @@ export const costConditions = (cost: CostRow) =>
   [cost.keyword, cost.faction, cost.detachment, cost.allied ? `as ${cost.allied}` : null, cost.mix, cost.copies].filter(
     (condition): condition is string => Boolean(condition),
   )
+
+/** The kinds of VS Data record a weapon keyword or a core ability chip is, whose summary its tooltip shows. */
+export const KEYWORD_RECORD_KINDS = ['weapon-ability', 'core-ability'] as const
+
+/** A weapon keyword as a profile prints it, with the VS Data ability it is by `kind:id`, or null where VS Data has none. */
+export type ProfileKeyword = { key: string | null; label: string }
+
+const slugOf = (text: string) => text.replaceAll(/[^a-z0-9]+/g, '-').replaceAll(/^-|-$/g, '')
+
+/**
+ * The VS Data weapon or core ability a printed keyword is, by its `kind:id` among the records `has` holds, or null. A
+ * value it takes, as `SUSTAINED HITS D3`, `ANTI-INFANTRY 3+` or `Deadly Demise D6+2`, and a qualifier, as `LETHAL HITS:
+ * non-VEHICLE`, read as the ability itself; an Anti keyword is the one Anti ability where VS Data keeps no record of its
+ * own. The one place a printed keyword becomes a record, which tooltips, summaries and bracketed runs all read through.
+ */
+export function keywordRecordKey(printed: string, has: (key: string) => boolean): string | null {
+  const lower = printed
+    .replace(/^\[|\]$/g, '')
+    .normalize('NFKC')
+    .toLowerCase()
+    .trim()
+  const plain = (name: string) => name.replace(/(?:\s+(?:\d*d\d+(?:\+\d+)?|\d+\+?|x\+?))+$/, '')
+  const forms = [lower, lower.split(':')[0]!].flatMap((name) => [plain(name).replace(/^anti-.*/, 'anti'), plain(name), name])
+  const slugs = [...new Set(forms.map(slugOf).filter(Boolean))]
+  return slugs.flatMap((slug) => KEYWORD_RECORD_KINDS.map((kind) => `${kind}:${slug}`)).find(has) ?? null
+}
+
+/** Each keyword a weapon profile's Keywords characteristic prints, with the VS Data ability it is (`keywordRecordKey`). */
+export const profileKeywords = (value: string | undefined, has: (key: string) => boolean): ProfileKeyword[] =>
+  splitWeaponKeywords(value).map((label) => ({ key: keywordRecordKey(label, has), label }))
+
+/**
+ * The VS Data record an ability chip is by its own id, as a VS pick's core ability is `core-ability:feel-no-pain`, which
+ * its tooltip reads exactly rather than by its name; undefined for a catalogue ability.
+ */
+export const abilityRecordKey = (ability: Pick<Datasheet['abilities'][number], 'id'>) =>
+  KEYWORD_RECORD_KINDS.some((kind) => ability.id.startsWith(`${kind}:`)) ? ability.id : undefined

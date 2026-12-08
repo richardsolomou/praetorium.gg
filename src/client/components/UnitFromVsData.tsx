@@ -11,9 +11,12 @@ import { useAbilitySummaries, useRuleSummaries } from '../ruleSummaries'
 import { abilitySummaryIn, datasheetAbilitySummary, unitsInBook } from '../../shared/vsDataAbilities'
 import { bold, counted, line, type Line, listed } from '../../shared/vsDataUnitLines'
 
-/** What VS Data's roster and transport data say of one datasheet's unit: undefined while asked for, null where it has none. */
-export function useVsDataUnit(catalogueId: string, entryId: string, enabled = true): VsDataUnit | null | undefined {
-  return unitIn(useVsDataUnits(catalogueId, enabled), entryId)
+/**
+ * What VS Data's roster and transport data say of one datasheet's unit: undefined while asked for, null where it has none.
+ * Read by its entry in the book, then by the VS Data unit the sheet names (`Datasheet.vsUnitId`) where it gives one.
+ */
+export function useVsDataUnit(catalogueId: string, entryId: string, enabled = true, vsUnitId?: string): VsDataUnit | null | undefined {
+  return unitIn(useVsDataUnits(catalogueId, enabled), entryId, vsUnitId)
 }
 
 /** The VS Data units of the rules version `catalogueId` is of, as its book reads them (`unitsInBook`). */
@@ -29,8 +32,17 @@ function useEditionUnits(edition: string | null, enabled: boolean): VsDataUnits 
   return data ?? (isPending ? undefined : null)
 }
 
-const unitIn = (units: VsDataUnits | null | undefined, entryId: string) =>
-  units === undefined ? undefined : (units?.units[entryId] ?? null)
+type ServedUnit = VsDataUnits['units'][string]
+// Each answer's units by their own VS Data id, as the answer keys each by the entries that name it (`vsDataSummariesSteps`).
+const unitsById = new WeakMap<VsDataUnits['units'], ReadonlyMap<string, ServedUnit>>()
+/** A served unit by its own VS Data id, whichever entry the answer keys it by. */
+export function vsDataUnitById(units: Pick<VsDataUnits, 'units'>, id: string): ServedUnit | undefined {
+  const byId = remember(unitsById, units.units, () => new Map(Object.values(units.units).map((unit) => [unit.id, unit])))
+  return byId.get(id)
+}
+
+const unitIn = (units: VsDataUnits | null | undefined, entryId: string, vsUnitId?: string) =>
+  units === undefined ? undefined : (units?.units[entryId] ?? (units && vsUnitId ? vsDataUnitById(units, vsUnitId) : undefined) ?? null)
 
 /**
  * Whose abilities the rules texts inside it are, so one VS Data reaches only through their owner can be found: a

@@ -8,8 +8,15 @@ import { unitTransport, useUnitAbilitySummary, useVsDataUnit } from './UnitFromV
  * as a rules version without VS Data's construction keeps the catalogue's.
  * Null where there is none of these, so its section can be left out.
  */
-export function useTransportCapacity(catalogueId: string, entryId: string, rule: boolean, abilities: readonly { name: string }[]) {
-  const unit = useVsDataUnit(catalogueId, entryId)
+export function useTransportCapacity(
+  catalogueId: string,
+  entryId: string,
+  rule: boolean,
+  abilities: readonly { name: string }[],
+  /** The sheet's own VS Data unit (`Datasheet.vsUnitId`), read where its entry names none. */
+  vsUnitId?: string,
+) {
+  const unit = useVsDataUnit(catalogueId, entryId, true, vsUnitId)
   const summary = useUnitAbilitySummary('Transport', rule)
   const deck = unit?.transport?.firingDeck
   const lines = [

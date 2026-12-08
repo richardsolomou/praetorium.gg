@@ -1,6 +1,7 @@
 import { useQueries, useQuery } from '@tanstack/react-query'
 import { MISSION_SUMMARIES, RULE_SUMMARIES, type RuleSummaries, type RuleSummary } from '../contracts/rules'
 import { TEXT_HOMES_MAX } from '../contracts/schemas'
+import { keywordRecordKey, type ProfileKeyword, profileKeywords } from '../core/datasheet'
 import { abilityKeysNamed, recordsPrinting, tokensAtHome, wholeRuleTokens } from '../shared/ruleSummaries'
 import { ruleAbilitySummariesQuery, ruleCoreSummaryQuery, ruleSummariesQuery, textHomesQuery } from './queries/references'
 
@@ -56,14 +57,23 @@ export function useRuleEntrySummaries() {
 }
 
 /**
- * The summary of the weapon or core ability a keyword names, by its name: undefined while asked for, null where VS Data
- * has no such ability.
+ * The summary of the weapon or core ability a keyword names, by its name read as one record (`keywordRecordKey`):
+ * undefined while asked for, null where VS Data has no such ability. Kept for callers that hold only a name.
  */
 export function useKeywordSummary(name: string): RuleSummary | null | undefined {
   const { data, isPending } = useQuery(ruleAbilitySummariesQuery())
   if (!data) return isPending ? undefined : null
-  const keys = abilityKeysNamed(name).filter((key) => !key.startsWith('core-rule:'))
-  return keys.map((key) => data[key]).find(Boolean) ?? null
+  const key = keywordRecordKey(name, (candidate) => Boolean(data[candidate]))
+  return key ? (data[key] ?? null) : null
+}
+
+/**
+ * Each keyword a weapon profile prints, with the VS Data ability it is by `kind:id` (`profileKeywords`), so its tooltip
+ * reads that record exactly; every key is null until the abilities are answered, and stays null where VS Data has none.
+ */
+export function useProfileKeywords(value: string): ProfileKeyword[] {
+  const { data } = useQuery(ruleAbilitySummariesQuery())
+  return profileKeywords(value, (key) => Boolean(data?.[key]))
 }
 
 type AbilityAsked = { key: string } | { name: string }

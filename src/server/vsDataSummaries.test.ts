@@ -374,6 +374,19 @@ it('reads a detachment rule only BSData prints by its BSData id, for its own fac
   ).toEqual([summary, summary])
 })
 
+it('serves a unit no BSData alias names under the entry a VS pick holds it by, and an aliased one only by its alias', () => {
+  const unit = (id: string, aliases: string[]) => ({ kind: 'unit', id, name: id, aliases, category: 'rosters', data: { sizes: [1] } })
+  const { summaries } = snapshot(
+    [{ update: 'MFM 1.6', summary: 'Pick one of your units to hit more often.' }],
+    [unit('necrons.test-aliased', ['bsdata.aa11.bb22']), unit('necrons.test-only', [])],
+  )
+  const { units } = summaries!.unitsIn(null)
+  expect(Object.entries(units).flatMap(([key, { id }]) => (id.startsWith('necrons.test-') ? [[key, id]] : []))).toEqual([
+    ['aa11-bb22', 'necrons.test-aliased'],
+    ['vs:necrons.test-only', 'necrons.test-only'],
+  ])
+})
+
 it('serves the mission pack’s summaries, which no source file holds', () => {
   const missions = { records: { 'mission-award:pack.card.o1-s1': { blocks: [], questions: [] } }, texts: {}, entries: {} }
   const summaries = {
