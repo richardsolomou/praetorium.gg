@@ -4,6 +4,7 @@ import { evaluate, type Selection } from './evaluate'
 import { defaultSelection, withChoice } from './expand'
 import { buildUnit } from './roster'
 import { allAt, withSpread } from './selection'
+import { unitChoices } from './unitChoices'
 import { modelCountOf } from './unitSize'
 import { withUnitSpread } from './unitSpread'
 import { wargearOf } from './wargear'
@@ -1723,6 +1724,7 @@ describe('a squad-wide weapon group on a model the squad takes only to carry it'
     buildUnit('paladins', index, models, undefined, { spreads: { [HEAVY]: counts } })!
   const held = (unit: ReturnType<typeof built>) =>
     Object.fromEntries(unit.choices.find((choice) => choice.key === HEAVY)!.options.map((option) => [option.id, option.count]))
+  const carriers = (tree: Selection) => allAt(tree, ['squad', 'gunner']).reduce((total, model) => total + (model.count ?? 1), 0)
   const gunners = (unit: ReturnType<typeof built>) =>
     unit.choices.find((choice) => choice.key === 'squad')!.options.find((option) => option.id === 'gunner')!.count
 
@@ -1768,7 +1770,19 @@ describe('a squad-wide weapon group on a model the squad takes only to carry it'
     // Two psycannons on the two standing carriers already break the cap; four would only break it further.
     const armed = built(index, 10, { incinerator: 2 }).selection
     const spread = withUnitSpread(armed, HEAVY, { incinerator: 0, psycannon: 4, psilencer: 0 }, index)
-    expect(allAt(spread, ['squad', 'gunner']).reduce((total, model) => total + (model.count ?? 1), 0)).toBe(2)
+    expect(carriers(spread)).toBe(2)
+    // The cap stands on the carrier, not the psycannon, and the choice still offers only what it allows.
+    const choice = unitChoices('paladins', armed, index).find((candidate) => candidate.key === HEAVY)!
+    expect(choice.options.find((option) => option.id === 'psycannon')?.max).toBe(1)
+    expect(evaluate([withUnitSpread(armed, HEAVY, { incinerator: 1, psycannon: 1, psilencer: 0 }, index)], index).errors).toEqual([])
+  })
+
+  it('tells a broken cap of this squad from the same one broken by another squad in the list', () => {
+    const index = paladins({ guarded: true })
+    const other = withUnitSpread(built(index, 10, { incinerator: 2 }).selection, HEAVY, { incinerator: 0, psycannon: 2 }, index)
+    expect(evaluate([other], index).errors).not.toEqual([])
+    const squad = buildUnit('paladins', index, 10)!.selection
+    expect(carriers(withUnitSpread(squad, HEAVY, { psycannon: 4 }, index, { roster: [other] }))).toBe(1)
   })
 
   it('reads a per-model cap on the carriers the option would stand on', () => {
@@ -1784,5 +1798,6 @@ describe('a squad-wide weapon group on a model the squad takes only to carry it'
 
   it('counts no carrier for a weapon the group no longer offers', () => {
     expect(gunners(built(paladins(), 10, { psycannon: 1, retired: 3 }))).toBe(1)
+    expect(gunners(built(paladins(), 10, { retired: 3 }))).toBe(0)
   })
 })

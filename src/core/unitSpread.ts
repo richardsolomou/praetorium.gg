@@ -135,24 +135,40 @@ function spreadAcrossCarriers(
 ): Selection {
   const spread = (carriers?: number) =>
     keepingTheSquad(selection, spreadOptions(selection, path, counts, group, index, options, carriers), path, index)
-  const present = at(selection, path.slice(0, -1))?.count ?? 1
+  const holder = at(selection, path.slice(0, -1))
+  const present = holder?.count ?? 1
   const wanted = carriersAskedFor(selection, path, counts, group, index, options)
+  // Only weapons the group no longer offers take no carrier, as a saved list's retired psycannon does not.
+  const offered = childrenOf(group, index).some((option) => (counts[option.id] ?? 0) > 0)
+  if (wanted !== null && !holder && !offered) return selection
   if (wanted === null || wanted <= present) return spread()
-  // Read with the list around it, as a choice's limits are, so a list-wide rule counts too.
-  const errors = (tree: Selection) =>
-    evaluate([...(options.roster ?? []), tree], index, { primaryCatalogueId: options.primaryCatalogueId }).errors.map(
-      (error) => `${error.entryId} ${error.message}`,
-    )
   // Judged against the unit before the spread: the spread on the carriers it has can already break the cap more carriers
   // would break further, as two psycannons where the squad may take one.
-  const broken = new Set(errors(selection))
+  const broken = errorsOf(selection, index, options)
   const fewest = spread()
   const size = modelCountOf(fewest, index)
   for (let carriers = wanted; carriers > present; carriers--) {
     const tree = spread(carriers)
-    if (modelCountOf(tree, index) === size && errors(tree).every((error) => broken.has(error))) return tree
+    if (modelCountOf(tree, index) === size && !addsError(broken, errorsOf(tree, index, options))) return tree
   }
   return fewest
+}
+
+/**
+ * The errors a unit raises read with the list around it, as a choice's limits are, so a list-wide rule counts too.
+ * Counted, so the same error on another of the list's squads never stands for one this unit raises.
+ */
+function errorsOf(tree: Selection, index: CatalogueIndex, options: EvaluateOptions) {
+  const counted = new Map<string, number>()
+  for (const error of evaluate([...(options.roster ?? []), tree], index, { primaryCatalogueId: options.primaryCatalogueId }).errors) {
+    const key = `${error.entryId} ${error.message}`
+    counted.set(key, (counted.get(key) ?? 0) + 1)
+  }
+  return counted
+}
+
+function addsError(before: ReadonlyMap<string, number>, after: ReadonlyMap<string, number>) {
+  return [...after].some(([key, count]) => count > (before.get(key) ?? 0))
 }
 
 /**
@@ -212,7 +228,15 @@ export function carriedReach(
   const present = fielded(selection, path.slice(0, -1))
   let carriers = 0
   for (const option of childrenOf(group, index)) {
-    const tree = withUnitSpread(selection, path.join('/'), { [option.id]: bounds.each * bounds.most }, index, options)
+    const asked = (count: number) => withUnitSpread(selection, path.join('/'), { [option.id]: count }, index, options)
+    // The spread fields what it is asked on the carriers it has, so the most it reaches is the most that raises no error
+    // the first one does not, whichever entry carries the error: one psycannon where the squad may take one. Whether
+    // the first may be taken at all is the choice's own reading.
+    const allowed = errorsOf(asked(1), index, options)
+    let tree = asked(bounds.each * bounds.most)
+    for (let count = fielded(tree, [...path, option.id]) - 1; count >= 1 && addsError(allowed, errorsOf(tree, index, options)); count--) {
+      tree = asked(count)
+    }
     const stood = fielded(tree, path.slice(0, -1))
     most.set(option.id, fielded(tree, [...path, option.id]))
     // Only a tree that adds carriers reads differently; one that merely swaps what they carry would judge the swap instead.
