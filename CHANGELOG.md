@@ -1,5 +1,11 @@
 # praetorium
 
+## 0.310.8 (2026-12-08)
+
+### Patch Changes
+
+- faeae88: [simulator] When several models in a unit take wargear such as a Storm Shield, the simulator and roster grades now give its benefit to each of them instead of only one.
+
 ## 0.310.7 (2026-12-08)
 
 ### Patch Changes
