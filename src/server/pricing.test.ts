@@ -1704,28 +1704,38 @@ describe('catalogue-backed deployment rules', () => {
         abilities: { records: { byId: {}, bySheet: {} }, names: { 'orks.flyboyz.loons': 'Skyborne Loons' } },
       },
     } as typeof book
-    const price = (rules: LoadedRules) =>
+    const withEnhancement = { entryId: 'warboss', choices: { enhancements: 'master' } }
+    const price = (rules: LoadedRules, warboss: RosterPick = withEnhancement, catalogue: LoadedCatalogue = loaded) =>
       calculateRosterPrice(
         {
           catalogueId: 'cat',
           detachmentIds: ['flyboyz'],
           disposition: null,
           limit: 2_000,
-          units: [{ entryId: 'dakkajet' }, { entryId: 'boyz' }, { entryId: 'warboss', choices: { enhancements: 'master' } }],
+          units: [{ entryId: 'dakkajet' }, { entryId: 'boyz' }, warboss],
         },
-        loaded,
+        catalogue,
         rules,
       )
     const exemptions = (priced: ReturnType<typeof price>) => priced?.units.map((unit) => [unit.name, unit.strategicReserveExempt ?? false])
+    const noCard = () => ({ ...flyboyzRules(), detachmentDetails: new Map() })
 
     it('reads the units its rules exempt from the Strategic Reserves cap by rule ID, with no card', () => {
-      const priced = price({ ...flyboyzRules(), detachmentDetails: new Map() })
+      const priced = price(noCard(), { entryId: 'warboss' })
       expect(priced?.strategicReserveFactsComplete).toBe(true)
       expect(exemptions(priced)).toEqual([
         ['Dakkajet', true],
         ['Boyz', false],
         ['Warboss', false],
       ])
+    })
+
+    it('does not count its facts complete with no card while the list holds an Enhancement whose description is unread', () =>
+      expect(price(noCard())?.strategicReserveFactsComplete).toBe(false))
+
+    it('reads its card, not its rule IDs, where the rules version holds no VS Data facts', () => {
+      const withoutFacts = { ...book, vsRoster } as typeof book
+      expect(price(noCard(), { entryId: 'warboss' }, withoutFacts)?.strategicReserveFactsComplete).toBe(false)
     })
 
     it("keeps an Enhancement's exemption, read from its own description, beside the rules' by ID", () => {

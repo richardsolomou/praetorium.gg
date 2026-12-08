@@ -901,10 +901,17 @@ function calculateRoster(
   })
   const mfmDetachments = chosen.flatMap((option) => mfmDetachmentFor(loaded, data.catalogueId, option) ?? [])
   // Which units a Detachment's rules keep out of the Strategic Reserves cap: those VS Data names it rules for read each
-  // rule's `reserves` facts by its ID, so a missing or unread card leaves them known; any other reads its card's text.
-  // An Enhancement's exemption reads its own description either way.
-  const reserveRules = detachmentSpecials.map((special) => ({ ...special, vsRules: vsDetachmentRules(loaded, special.option.id) }))
-  const strategicReserveFactsComplete =
+  // rule's `reserves` facts by its ID, so a missing or unread card leaves them known; any other, and every one where the
+  // rules version holds no VS Data facts to read a rule by, reads its card's text. An Enhancement's exemption reads its
+  // own description either way.
+  const reserveRules = detachmentSpecials.map((special) => ({
+    ...special,
+    vsRules: loaded.vsRoster?.facts ? vsDetachmentRules(loaded, special.option.id) : null,
+  }))
+  // A Detachment read by ID without its card offers no Enhancements to check, so each one the list holds is checked instead
+  // (`heldEnhancementsDescribed`), as one whose description is unread may exempt its bearer.
+  const cardlessDetachment = reserveRules.some(({ detail, vsRules }) => Boolean(vsRules) && !detail)
+  const cardFactsComplete =
     Boolean(rules) &&
     reserveRules.every(({ option, detail, catalogue, described, vsRules }) => {
       if (!vsRules && (!detail || detail.rules.some((rule) => !rule.description))) return false
@@ -920,6 +927,10 @@ function calculateRoster(
       : reserveSelectorsIn(detail?.rules.map((rule) => rule.description) ?? [], loaded.index.textFacts),
   )
   const enhancementDescriptions = new Map(detachmentSpecials.flatMap(({ described }) => [...described]))
+  const heldEnhancementsDescribed = (held: Iterable<{ enhancements: readonly string[] }>) =>
+    [...held].every(({ enhancements }) =>
+      enhancements.every((enhancement) => findEnhancementDescription(enhancementDescriptions, chosen, enhancement) !== null),
+    )
   // On the current rules version, whether a catalogue option is an Enhancement or an upgrade, and whose it is, are VS
   // Data's: the record the frozen maps file it under in a chosen Detachment. An earlier rules version, and a download saved
   // before the maps, read the cards' and the field manual's names instead.
@@ -1424,7 +1435,7 @@ function calculateRoster(
     builtAsSaved: !savedChanges.length,
     /** The list's attachment errors alone, as its check reads them, which the simulator reads too. */
     attachmentErrors: attachmentErrorsSaidOnce,
-    strategicReserveFactsComplete,
+    strategicReserveFactsComplete: cardFactsComplete && (!cardlessDetachment || heldEnhancementsDescribed(specialsByKey.values())),
     points,
     errors,
     unhandled: [

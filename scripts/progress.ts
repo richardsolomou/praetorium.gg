@@ -130,6 +130,11 @@ const hasEffects = (release: Release, id: string) => Object.keys(release.effects
 /** The kinds of effect block a rule's VS Data record carries, `references` being links to other records rather than an effect. */
 const effectKinds = (release: Release, id: string) =>
   Object.keys(release.effects[`ability:${id}`] ?? {}).filter((kind) => kind !== 'references')
+/** The kinds of effect block a rule's VS Data record leaves `{ unresolved }`, which a reader by its ID has nothing to act on. */
+const unresolvedKinds = (release: Release, id: string) =>
+  Object.entries(release.effects[`ability:${id}`] ?? {}).flatMap(([kind, block]) =>
+    block && typeof block === 'object' && 'unresolved' in block ? [kind] : [],
+  )
 /**
  * The kinds of effect block players get from a Detachment's own `rules`, read by each rule's VS Data ID rather than its card's
  * text joined to facts: `weaponAbilities` by `weaponAbilitiesFromDetachments`, `combat` by `rosterCombatRules`,
@@ -184,6 +189,7 @@ function detachments(release: Release): Item[] {
 /**
  * Detachments whose rules reach players through VS Data: each rule carries effect blocks, and every kind of them is read by
  * the rule's own ID through the Detachment's `rules`, not by its card's text with the catalogue's reading to fall back on.
+ * A block VS Data leaves `{ unresolved }` states nothing for that reader, so its Detachment is not reached yet.
  */
 function detachmentsReached(release: Release): Item[] {
   const read = new Set(idsIn(detachmentIds, release.base ? null : release.id).values())
@@ -193,6 +199,7 @@ function detachmentsReached(release: Release): Item[] {
     const unread = [...new Set(rules.flatMap((rule) => effectKinds(release, rule)))].filter(
       (kind) => !DETACHMENT_KINDS_READ_BY_ID.has(kind),
     )
+    const unresolved = [...new Set(rules.flatMap((rule) => unresolvedKinds(release, rule)))]
     const reason = !read.has(detachment.id)
       ? 'no catalogue Detachment reads it yet'
       : !rules.length
@@ -201,7 +208,9 @@ function detachmentsReached(release: Release): Item[] {
           ? `no VS Data effect blocks for ${empty.join(', ')}`
           : unread.length
             ? `its ${unread.toSorted().join(', ')} still read from card text`
-            : undefined
+            : unresolved.length
+              ? `VS Data leaves its ${unresolved.toSorted().join(', ')} unresolved`
+              : undefined
     return { name: detachment.name, done: !reason, reason }
   })
 }
