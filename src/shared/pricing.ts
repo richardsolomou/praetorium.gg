@@ -1363,26 +1363,26 @@ function calculateRoster(
   // chosen detachment's rule, or one of a unit's own abilities, wargear or Enhancements.
   const offeredPicks = uniqueBy(
     [
-      ...detachmentRuleReads.flatMap(({ detail, vsRules, outsideRules }) =>
-        vsRules
-          ? vsRules.flatMap(({ id, name, facts }) => {
-              // A pick is saved under its rule's name, so a rule the card prints keeps the card's name, and a saved pick
-              // still finds it. The card VS Data's aliases tie to the rule is it, wherever it sits; only then may an untagged
-              // card stand for it by name.
-              const card =
-                detail?.rules.find((rule) => rule.vsDataId === id) ??
-                detail?.rules.find((rule) => !rule.vsDataId && sameRuleName(rule.name, name))
-              return (facts?.pickedGrants ?? []).map((grant) => ({ rule: card?.name ?? name, grant }))
-            })
-          : (detail?.rules ?? []).flatMap((rule) =>
-              // A card stands for a rule VS Data leaves out for its Army Faction as it would for one VS Data reads: by
-              // the ID its aliases tie to the card, else, untagged, by name. Such a rule gives this list nothing to pick.
-              rule.description &&
-              !outsideRules.some((outside) => (rule.vsDataId ? rule.vsDataId === outside.id : sameRuleName(rule.name, outside.name)))
-                ? pickedGrantsOf(rule.description, loaded.index.textFacts).map((grant) => ({ rule: rule.name, grant }))
-                : [],
-            ),
-      ),
+      ...detachmentRuleReads.flatMap(({ detail, vsRules, outsideRules }) => {
+        // The card that stands for a VS rule: the one VS Data's aliases tie to it, wherever it sits; only where none is may
+        // an untagged card stand for it by name.
+        const cardFor = (id: string, name: string) =>
+          detail?.rules.find((rule) => rule.vsDataId === id) ??
+          detail?.rules.find((rule) => !rule.vsDataId && sameRuleName(rule.name, name))
+        // A pick is saved under its rule's name, so a rule the card prints keeps the card's name, and a saved pick still
+        // finds it.
+        if (vsRules)
+          return vsRules.flatMap(({ id, name, facts }) =>
+            (facts?.pickedGrants ?? []).map((grant) => ({ rule: cardFor(id, name)?.name ?? name, grant })),
+          )
+        // The card for a rule VS Data leaves out for its Army Faction gives this list nothing to pick.
+        const outsideCards = new Set(outsideRules.flatMap(({ id, name }) => cardFor(id, name) ?? []))
+        return (detail?.rules ?? []).flatMap((rule) =>
+          rule.description && !outsideCards.has(rule)
+            ? pickedGrantsOf(rule.description, loaded.index.textFacts).map((grant) => ({ rule: rule.name, grant }))
+            : [],
+        )
+      }),
       ...picked.flatMap((unit) => [
         ...offeredPicksIn(loaded, catalogueOfUnit(unit), unit.entryId, {
           selections,

@@ -1835,6 +1835,16 @@ describe('catalogue-backed deployment rules', () => {
         { name: 'Verminous Haze', description: hazeText! },
       ]
       expect(picksOf(catalogue, rulesWith(cards))).toEqual([[{ rule: 'Verminous Haze', ability: 'infiltrators', count: 2 }], undefined])
+      // The card VS Data's aliases tie to the rule left out is the one left out, so an untagged card that only shares
+      // that rule's name still gives its pick.
+      const renamed = [
+        { name: 'Auxilia Pact', description: auxiliaText!, vsDataId: auxilia },
+        { name: 'Brood Brothers Auxilia', description: hazeText! },
+      ]
+      expect(picksOf(catalogue, rulesWith(renamed))).toEqual([
+        [{ rule: 'Brood Brothers Auxilia', ability: 'infiltrators', count: 2 }],
+        undefined,
+      ])
     })
   })
 
