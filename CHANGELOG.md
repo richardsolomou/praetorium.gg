@@ -1,5 +1,11 @@
 # praetorium
 
+## 0.308.2 (2026-12-08)
+
+### Patch Changes
+
+- f8b20f5: [reference] A datasheet now lists an ability once when the catalogue words it two ways, as the Captain's Relic Shield or the Warbringer Nemesis Titan's Titanic Fire Support.
+
 ## 0.308.1 (2026-12-08)
 
 ### Patch Changes
