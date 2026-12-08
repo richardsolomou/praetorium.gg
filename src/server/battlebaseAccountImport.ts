@@ -33,7 +33,7 @@ export async function importBattlebaseHistory(userId: string, username?: string,
     signal,
   )
   const joined = proving
-    ? await instance.repository.linkExternalAccount({ source: 'battlebase', playerId: player.id, userId, name: player.username })
+    ? (await instance.repository.linkExternalAccount({ source: 'battlebase', playerId: player.id, userId, name: player.username })).length
     : 0
   const nextCursor = page && battles.length === ASSISTANT_IMPORT_PAGE ? battles.at(-1)!.id : null
   const read = importFactions(factions, loaded)
