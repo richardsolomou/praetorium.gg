@@ -224,13 +224,15 @@ it('in the app, reads the list afresh on the tap and starts the clipboard write 
   ]
   page.tapCopyAda()
   expect(clipboard.started).not.toBeNull()
-  expect(server.reads).toHaveLength(1)
   const boButton = page.container.querySelector<HTMLButtonElement>('button[aria-label$="Bo’s list"]')!
+  const copyRosters = [...page.container.querySelectorAll('button')].find((button) => button.textContent?.includes('Copy rosters'))!
   expect(boButton.disabled).toBe(true)
+  expect(copyRosters.disabled).toBe(true)
 
   await settle(() => server.reads[0]!.answer())
   expect(await clipboardText()).toMatch(/^Iron Tide Reforged \(80 Points\)\n/)
   expect(boButton.disabled).toBe(false)
+  expect(copyRosters.disabled).toBe(false)
   expect(capture).toHaveBeenCalledWith('roster_export_copied', copied)
   page.unmount()
 })

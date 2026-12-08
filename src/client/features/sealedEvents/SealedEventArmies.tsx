@@ -132,6 +132,8 @@ export function SealedEventArmies({
       if (done) posthog.capture('roster_export_copied', { format: 'readable', source: 'tournament' })
     })
   }
+  // One clipboard write at a time across the export and every row, so a slow earlier read never lands after a later one.
+  const busy = exported.isPending || pendingCopy !== null
   const copyAction = (entry: RevealedEntry) => {
     if (!entry.army || sample) return null
     const pending = pendingCopy?.userId === entry.userId
@@ -146,8 +148,7 @@ export function SealedEventArmies({
             // The label names the player, which autocapture must not record.
             className="ph-no-capture text-dim hover:text-info pointer-coarse:size-11"
             aria-label={copiedThis ? `Copied ${label(entry)}’s list` : `Copy ${label(entry)}’s list`}
-            // One copy at a time, so a slow earlier read never lands on the clipboard after a later list.
-            disabled={!hydrated || pendingCopy !== null}
+            disabled={!hydrated || busy}
             onClick={() => copyList(entry)}
           />
         }
@@ -165,7 +166,7 @@ export function SealedEventArmies({
         <div className="ml-auto flex items-center gap-3">
           {revealedBy ? <p className="text-xs text-dim">Revealed by {revealedBy}</p> : null}
           {sample ? null : (
-            <Button variant="outline" size="sm" disabled={!hydrated || exported.isPending} onClick={exportRosters}>
+            <Button variant="outline" size="sm" disabled={!hydrated || busy} onClick={exportRosters}>
               <Download /> {native ? (copied ? 'Copied rosters' : 'Copy rosters') : 'Export rosters'}
             </Button>
           )}
