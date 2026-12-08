@@ -1,5 +1,5 @@
 import { expect, test } from './test'
-import { addUnit, seededRoster, PHONE, signUp, uniqueName } from './account'
+import { addUnit, seededRoster, PHONE, signUp, takeWargear, uniqueName } from './account'
 import { productOperator, lastPathSegment } from './storage'
 import type { RosterPick } from '../src/core/roster'
 import { closePicker } from './builder.harness'
@@ -22,7 +22,8 @@ test('Fireknife suits keep both weapons and up to two different drones per model
   const group = (model: RegExp) => loadout.getByLabel(model).locator('xpath=ancestor::p[1]/..')
   const leader = group(/Shas.vre models/)
   const squad = group(/Shas.ui models/)
-  // The leader is one suit: each weapon is a row of its own, taken or put down by pressing it.
+  // The leader is one suit: a weapon swap is taken from the dropdown of the weapon it replaces, and each drone is a row
+  // of its own, taken or put down by pressing it.
   const row = (where: typeof leader, gear: string) => where.locator(`li[role="button"][aria-label="${gear}"]`)
   const drone = (where: typeof leader, gear: string) => where.getByLabel(`${gear} count`, { exact: true })
   const press = (where: typeof leader, label: string) => where.getByRole('button', { name: label, exact: true })
@@ -30,7 +31,7 @@ test('Fireknife suits keep both weapons and up to two different drones per model
 
   await expect(card.getByText(wargear(3, 'Missile pod'))).toBeVisible()
   await expect(card.getByText(wargear(3, 'Plasma rifle'))).toBeVisible()
-  await row(leader, 'Plasma rifle').click()
+  await takeWargear(leader, 'Plasma rifle')
   await expect(card.getByText(wargear(4, 'Plasma rifle'))).toBeVisible()
   await expect(card.getByText(wargear(2, 'Missile pod'))).toBeVisible()
 

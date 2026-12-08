@@ -1,5 +1,15 @@
 # praetorium
 
+## 0.309.3 (2026-12-08)
+
+### Patch Changes
+
+- a9114ae: [rosters] A unit's datasheet now shows the right Move, Save, Wounds and invulnerable save for models whose wargear changes them, as a Mortifier's Anchorite Sarcophagus, and puts the models carrying it on a line of their own when only some do, as Bullgryn with a Brute Shield or one Crisis Shas'ui with a Shield Drone.
+- db74214: [simulator] Wargear that protects only the models carrying it, as a Brute Shield or Shieldvanes, now protects only those models when the unit is picked through VS Data.
+- cbe2a89: [rosters] A Detachment that needs a particular Warlord, such as Devoted of Ynnead with Yvraine, no longer shows an error once that unit is your Warlord.
+- 11a2bd2: [reference] Opening a Space Marines datasheet under a chapter, or an allied unit under the army that fields it, now shows its page instead of saying it is not in the current data.
+- 614d3cc: [battles] The menu for gaining extra command points now sits to the left of the +1 CP button, like the stratagem menus below it, and lists its choices without a heading.
+
 ## 0.309.2 (2026-12-08)
 
 ### Patch Changes

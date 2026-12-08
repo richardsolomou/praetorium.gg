@@ -144,6 +144,11 @@ export type TextFacts = {
   /** The units the text adds to its army, and the movement it allows, as the roster grades read them. */
   unitGeneration?: UnitGeneration[]
   movementTools?: string[]
+  /**
+   * The movement VS Data's `movement` entries allow only units of their `recipientKeywords`, any one selector of which a
+   * unit's keywords must match, as a Detachment's rule scopes it to some of the army.
+   */
+  scopedMovementTools?: { tool: string; recipients: string[] }[]
   /** The distance the text always Advances its own unit, or its one model, in place of the roll. */
   fixedAdvance?: FixedAdvance
   /** What the text allows a unit's battle choices, as a second Order, and the options it offers by their plural, as Orders. */
