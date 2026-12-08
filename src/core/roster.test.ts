@@ -2724,8 +2724,8 @@ describe('a squad resized between its smallest and largest builds', () => {
     defaultSelectionEntryId: kept,
     constraints: bounded(id, 1, 1),
     selectionEntries: [
-      { id: kept, name: kept, type: 'upgrade' },
-      { id: other, name: other, type: 'upgrade' },
+      { id: kept, name: kept, type: 'upgrade' as const },
+      { id: other, name: other, type: 'upgrade' as const },
     ],
   })
 
