@@ -1782,8 +1782,9 @@ describe('catalogue-backed deployment rules', () => {
     // army, and no facts for the other, so the card is read; the card's rule for the one left out still gives no pick.
     it("reads no pick from the card's rule for one VS Data leaves out for its Army Faction", () => {
       const auxilia = 'death-guard.flyblown-host.auxilia'
+      // Each a well-formed token, so the two texts keep their own facts (`factsKey`).
       const [auxiliaText, hazeText] = ['0123456789abcdef', 'fedcba9876543210'].map((hash) =>
-        textToken({ file: 'rules', transform: 'prose', hash }),
+        textToken({ file: '0123abcd', transform: 'prose', hash }),
       )
       const twoRules = vsRosterData(
         {
