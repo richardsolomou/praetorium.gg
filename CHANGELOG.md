@@ -1,5 +1,11 @@
 # praetorium
 
+## 0.307.0 (2026-12-08)
+
+### Minor Changes
+
+- c0aae44: [battles] You can now import your finished Warhammer 40,000 tournament games from Best Coast Pairings, with both factions and the final scores, dated when the round was paired, else when its result was last entered, else on the event's date.
+
 ## 0.306.4 (2026-12-08)
 
 ### Patch Changes

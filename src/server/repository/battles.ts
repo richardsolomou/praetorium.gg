@@ -42,6 +42,7 @@ export function withBattles<B extends RepositoryBase>(Base: B) {
     'battleTokenByGuestInvite',
     'sweepDrafts',
     'claimImportedBattle',
+    'importBattle',
     'deleteBattleForOperator',
     'deleteBattle',
     'battleGroups',
