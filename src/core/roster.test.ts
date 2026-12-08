@@ -2525,6 +2525,35 @@ describe('a squad resized between its smallest and largest builds', () => {
     for (const models of [4, 5, 6]) expect(carried('reavers', index, models)).toEqual({ 'Splinter rifle': models - 1, 'Champion rifle': 1 })
   })
 
+  // The same riders stating only their minimum, so that the group alone caps them.
+  it('grows riders the group alone caps rather than adding a special weapon', () => {
+    const index = indexOf({
+      sharedSelectionEntries: [
+        {
+          id: 'reavers',
+          name: 'Reavers',
+          type: 'unit',
+          selectionEntryGroups: [
+            {
+              id: 'riders',
+              name: '2-5 Reavers',
+              constraints: bounded('riders', 2, 5),
+              selectionEntries: [
+                armed('rider', 'Reaver', 'Splinter rifle', [
+                  { id: 'rider-min', type: 'min', value: 2, field: 'selections', scope: 'parent' },
+                ]),
+                armed('blaster', 'Reaver with Blaster', 'Blaster', bounded('blaster', 0, 2)),
+              ],
+            },
+            leader('champion', 'Champion rifle'),
+          ],
+        },
+      ],
+    })
+
+    for (const models of [4, 6]) expect(carried('reavers', index, models)).toEqual({ 'Splinter rifle': models - 1, 'Champion rifle': 1 })
+  })
+
   // Neophyte Hybrids: the group defaults to a body it must field four of, listed beside an icon and heavy weapons.
   it('grows the default body rather than adding an icon or a heavy weapon', () => {
     const index = indexOf({

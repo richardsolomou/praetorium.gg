@@ -1259,3 +1259,83 @@ describe('a leader who carries the weapon his squad took', () => {
     expect(held(models, 'trooper-disintegrator')).toEqual({ 'Grenade launcher': models, Disintegrator: models, 'Weavefield crest': 1 })
   })
 })
+
+it('counts a crewman inside a chosen option through that option’s row alone', () => {
+  // A sergeant's heavy weapon brings the crewman who carries it, drawn with the squad's profile: the option's row counts
+  // the launcher, and the crewman standing inside it must not add his as well.
+  const squadProfile = (id: string) => [{ id: `${id}-profile`, name: 'Squad', typeName: 'Unit' }]
+  const one = (id: string) => [
+    { id: `${id}-min`, type: 'min' as const, value: 1, field: 'selections', scope: 'parent' },
+    { id: `${id}-max`, type: 'max' as const, value: 1, field: 'selections', scope: 'parent' },
+  ]
+  const index = indexOf({
+    sharedSelectionEntries: [
+      {
+        id: 'squad',
+        name: 'Squad',
+        type: 'unit',
+        selectionEntries: [
+          {
+            id: 'sergeant',
+            name: 'Sergeant',
+            type: 'model',
+            profiles: squadProfile('sergeant'),
+            constraints: one('sergeant'),
+            selectionEntryGroups: [
+              {
+                id: 'heavy',
+                name: 'Heavy weapon',
+                defaultSelectionEntryId: 'launcher',
+                constraints: one('heavy'),
+                selectionEntries: [
+                  { id: 'bolter', name: 'Bolter', type: 'upgrade' },
+                  {
+                    id: 'launcher',
+                    name: 'Missile launcher',
+                    type: 'upgrade',
+                    selectionEntries: [
+                      {
+                        id: 'crewman',
+                        name: 'Crewman',
+                        type: 'model',
+                        profiles: squadProfile('crewman'),
+                        constraints: one('crewman'),
+                        selectionEntries: [
+                          { id: 'crew-launcher', name: 'Missile launcher', type: 'upgrade', constraints: one('crew-launcher') },
+                        ],
+                      },
+                    ],
+                  },
+                ],
+              },
+            ],
+          },
+          {
+            id: 'marine',
+            name: 'Marine',
+            type: 'model',
+            profiles: squadProfile('marine'),
+            constraints: [{ id: 'marine-min', type: 'min', value: 4, field: 'selections', scope: 'parent' }],
+            selectionEntryGroups: [
+              {
+                id: 'marine-weapon',
+                name: 'Marine weapon',
+                defaultSelectionEntryId: 'rifle',
+                constraints: one('marine-weapon'),
+                selectionEntries: [
+                  { id: 'rifle', name: 'Rifle', type: 'upgrade' },
+                  { id: 'flamer', name: 'Flamer', type: 'upgrade' },
+                ],
+              },
+            ],
+          },
+        ],
+      },
+    ],
+  })
+  const built = buildUnit('squad', index)!
+  const kinds = modelKindsOf('squad', built.selection, index)
+
+  expect(kinds.flatMap((kind) => kind.rows.map((row) => row.name))).toContain('Missile launcher')
+  expect(kinds.flatMap((kind) => kind.fixed.map((piece) => piece.name))).not.toContain('Missile launcher')
+})

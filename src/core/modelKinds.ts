@@ -179,7 +179,8 @@ function forcedWargear(memberId: string, selection: Selection, choices: readonly
   return wargearOf(free, index).map((piece) => piece.name)
 }
 
-type Member = { id: string; name: string; choiceKey: string | null; baseCount: number; within?: ModelRowSource }
+/** `path` is where the model stands in the unit, for telling which choices reach it. */
+type Member = { id: string; name: string; choiceKey: string | null; baseCount: number; within?: ModelRowSource; path: readonly string[] }
 
 /** One entry the catalogue offers as a model, and the profile it names it by, if any. */
 type Loadout = { profile: string | null; member: Member }
@@ -197,7 +198,13 @@ export function modelKindsOf(entryId: string, selection: Selection, index: Catal
   for (const choice of choices) {
     for (const option of choice.options) {
       if (option.profile === undefined) continue
-      remember(option.profile, { id: option.id, name: option.name, choiceKey: choice.key, baseCount: 0 })
+      remember(option.profile, {
+        id: option.id,
+        name: option.name,
+        choiceKey: choice.key,
+        baseCount: 0,
+        path: [...choice.key.split('/'), option.id],
+      })
     }
     const owner = choice.owner
     if (!owner) continue
@@ -208,6 +215,7 @@ export function modelKindsOf(entryId: string, selection: Selection, index: Catal
       name: owner.name,
       choiceKey: null,
       baseCount: depth < 0 ? 0 : allAt(selection, trail.slice(0, depth + 1)).reduce((total, model) => total + (model.count ?? 1), 0),
+      path: depth < 0 ? [owner.id] : trail.slice(0, depth + 1),
     })
   }
   // The models the data insists on complete a set of cards; they do not begin one.
@@ -332,12 +340,18 @@ export function modelKindsOf(entryId: string, selection: Selection, index: Catal
     // lascannon, so the boltgun is not the whole kind's, and naming it nowhere left
     // a ten-man squad reading as though only the sergeant had one.
     //
-    // A row of the same name counts only the models its own choices reach. A Hesyr
-    // carries whichever ranged weapon his Hearthguard took, outside any choice of his,
-    // so the squad's row of that weapon leaves his out, and skipping it on the name
-    // alone read a five-model unit as four plasma guns.
-    const counts = (row: ModelRow, member: Member) =>
-      modelRowSources(row).some((source) => source.optionId === member.id || source.choiceKey.split('/').includes(member.id))
+    // A row of the same name counts only the models its own choices reach: a choice
+    // the model holds, or an option the model stands inside, as a crewman comes with
+    // the heavy weapon he carries. A Hesyr carries whichever ranged weapon his
+    // Hearthguard took, outside any choice of his, so the squad's row of that weapon
+    // leaves his out, and skipping it on the name alone read five models as four
+    // plasma guns.
+    const counts = (row: ModelRow, member: Member) => {
+      const at = `${member.path.join('/')}/`
+      return modelRowSources(row).some(
+        ({ choiceKey, optionId }) => at.startsWith(`${choiceKey}/${optionId}/`) || `${choiceKey}/`.startsWith(at),
+      )
+    }
     const apart = new Map<string, number>()
     members.forEach((member, position) => {
       if (member.choiceKey || !member.baseCount) return
@@ -407,6 +421,7 @@ function standingModels(
             name: inner.name ?? child.id,
             choiceKey: null,
             baseCount: held,
+            path: here,
             ...(option ? { within: { choiceKey: option.choiceKey, optionId: option.optionId } } : {}),
           },
         })

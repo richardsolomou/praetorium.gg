@@ -696,9 +696,11 @@ function modelSlots(selection: Selection, body: readonly string[], index: Catalo
       const held = present.get(child.id)
       if (inner.type === 'model') {
         const min = requiredCount(child.definition, index)
-        const max = maximumCount(child.definition, index)
         const current = held?.count ?? 0
-        if ((min === 0 || (held && here.join('/') === body.join('/'))) && max !== null && max > current)
+        const isBody = Boolean(held) && here.join('/') === body.join('/')
+        // A body often states only its minimum and leaves the maximum to its group, whose room then bounds it.
+        const max = maximumCount(child.definition, index) ?? (isBody && target.type === undefined ? maximumCount(definition, index) : null)
+        if ((min === 0 || isBody) && max !== null && max > current)
           found.push({ path: here, definition: child.definition, current, max, required: min > 0 })
         continue
       }
