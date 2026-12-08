@@ -1,5 +1,6 @@
 import { useQuery } from '@tanstack/react-query'
 import { Link } from '@tanstack/react-router'
+import { useId } from 'react'
 import { Button } from '@/components/ui/button'
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible'
 import { collectionDatasheets } from '../../../core/collection'
@@ -34,26 +35,26 @@ export function RosterReadiness({
   const sheets = useQuery({ ...combatUnitsQuery(), enabled: linked, select: collectionDatasheets })
   // A launch from saved state has these before the server's page does, so the section waits for hydration.
   const hydrated = useHydrated()
+  const summaryId = useId()
   if (!hydrated || !counts.data || !progress.data || !wishes.data || !countsAs.data) return null
   const readiness = rosterReadiness(units, { counts: counts.data, progress: progress.data, wishes: wishes.data, countsAs: countsAs.data })
   const empty = !Object.keys(counts.data).length
   return (
     <Collapsible render={<section aria-label="Your collection" data-roster-readiness />} className="border-t border-edge pt-1.5">
-      <div className={`flex w-full items-center justify-between gap-3 ${list ? 'py-0.5' : 'py-1.5'}`}>
-        <span className="flex items-center gap-1">
-          <CollapsibleTrigger
-            render={<Button variant="ghost" size="icon-xs" aria-label="Toggle Your collection" className="group -ml-1.5" />}
-          >
-            <DisclosureChevron />
-          </CollapsibleTrigger>
-          <h2 className={list ? 'eyebrow text-dim' : 'rubric'}>Your collection</h2>
-        </span>
-        <span className="flex items-center gap-1.5">
-          <span className="text-xs text-dim" data-readiness-summary>
+      {/* The whole row opens the section, since players tap the heading or the summary as often as the chevron. */}
+      <h2 className={list ? 'eyebrow text-dim' : 'rubric'}>
+        <CollapsibleTrigger
+          aria-label="Toggle Your collection"
+          aria-describedby={summaryId}
+          className={`group flex w-full items-center gap-1 text-left hover:text-bone ${list ? 'py-0.5' : 'py-1.5'}`}
+        >
+          <DisclosureChevron />
+          <span className="mr-auto">Your collection</span>
+          <span id={summaryId} className="ml-3 font-sans text-xs font-normal tracking-normal text-dim" data-readiness-summary>
             {empty ? 'Not counted yet' : summary(readiness)}
           </span>
-        </span>
-      </div>
+        </CollapsibleTrigger>
+      </h2>
       <CollapsibleContent>
         <div className="space-y-2 pb-3">
           <p className="text-xs text-dim">
