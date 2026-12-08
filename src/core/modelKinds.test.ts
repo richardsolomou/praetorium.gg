@@ -1113,7 +1113,7 @@ describe('a model that carries two of one weapon', () => {
 describe('a leader who carries the weapon his squad took', () => {
   // Einhyr Hearthguard: the Hesyr shares his squad's profile and carries whichever ranged weapon the squad took. The data
   // offers him the plasma gun alone while the squad holds plasma guns, so his is no choice of his; once the squad takes
-  // disintegrators, both are offered to him.
+  // disintegrators, both are offered to him. His crest is a choice of his own, which keeps him a model apart from his squad.
   const most = (id: string, value: number): Constraint[] => [{ id: `${id}-max`, type: 'max', value, field: 'selections', scope: 'parent' }]
   const exactly = (id: string, value: number): Constraint[] => [
     { id: `${id}-min`, type: 'min', value, field: 'selections', scope: 'parent' },
@@ -1145,6 +1145,16 @@ describe('a leader who carries the weapon his squad took', () => {
             constraints: exactly('hesyr', 1),
             selectionEntries: [launcher('hesyr-launcher')],
             selectionEntryGroups: [
+              {
+                id: 'hesyr-crest',
+                name: 'Crest',
+                defaultSelectionEntryId: 'weavefield',
+                constraints: exactly('hesyr-crest', 1),
+                selectionEntries: [
+                  { id: 'weavefield', name: 'Weavefield crest', type: 'upgrade', constraints: most('weavefield', 1) },
+                  { id: 'teleport', name: 'Teleport crest', type: 'upgrade', constraints: most('teleport', 1) },
+                ],
+              },
               {
                 id: 'hesyr-ranged',
                 name: 'Ranged weapon',
@@ -1241,11 +1251,11 @@ describe('a leader who carries the weapon his squad took', () => {
   }
 
   it.each([5, 10])('counts the Hesyr’s plasma gun beside his squad’s at %i models', (models) => {
-    expect(held(models, 'trooper-plasma')).toEqual({ 'Grenade launcher': models, 'Plasma gun': models })
+    expect(held(models, 'trooper-plasma')).toEqual({ 'Grenade launcher': models, 'Plasma gun': models, 'Weavefield crest': 1 })
   })
 
   // Here the squad's row already counts the Hesyr through his own choice, so his weapon must not be added again.
   it.each([5, 10])('counts the Hesyr’s disintegrator once at %i models', (models) => {
-    expect(held(models, 'trooper-disintegrator')).toEqual({ 'Grenade launcher': models, Disintegrator: models })
+    expect(held(models, 'trooper-disintegrator')).toEqual({ 'Grenade launcher': models, Disintegrator: models, 'Weavefield crest': 1 })
   })
 })
