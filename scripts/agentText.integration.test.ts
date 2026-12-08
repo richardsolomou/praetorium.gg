@@ -7,7 +7,7 @@ import { readCatalogueComposition } from '../src/server/catalogueComposition'
 import { loadRules } from '../src/server/rules'
 import { recordIdsIn, textSourceFiles, textSourcePaths } from '../src/server/sourceTexts'
 import { compiledGlobalSearchIndex, type GlobalSearchIndex } from '../src/server/globalSearch'
-import type { ReferenceSearchResponse } from '../src/contracts/reference'
+import type { ReferenceSearchResponse, ServedRuleSummary } from '../src/contracts/reference'
 import { combatUnitsFor } from '../src/shared/combatUnits'
 import { factionsFor } from '../src/shared/factionReferences'
 import { hasTextTokens, type TextPointer } from '../src/core/sourceText'
@@ -30,6 +30,9 @@ const { referenceRecordResponse, referenceSearchResponse } = await import('../sr
 const { TEXT_NOT_PUBLISHED } = await import('../src/server/referenceCorpus')
 const { textLocationsIn } = await import('../src/server/publishedTextFiles')
 const { REFERENCE_QUERY_MAX_LENGTH, REFERENCE_RESULT_MAX, searchReference } = await import('../src/server/referenceSearch')
+
+/** A served summary's words without its Markdown bold and list markers, as the search index reads the summary. */
+const summaryWords = (summary: ServedRuleSummary) => summary.text.replace(/\*\*|^\s*(?:-|\d+\.)\s+/gm, '')
 
 /** The leading words of `text` that fit a search query. */
 const leadingWords = (text: string) =>
@@ -54,8 +57,8 @@ describe.skipIf(!exists)('what agents get from Praetorium', () => {
   const answers: { name: string; value: unknown }[] = []
   let prose: Set<string>
   let localFile: Map<string, string>
-  /** A search only what one ability's VS Data summary says answers, and the section of its datasheet that summary is on. */
-  let summarised: { answer: string; document: string; ability: string } | null = null
+  /** A search only what one published section's VS Data summary says answers, and that section with its summary. */
+  let summarised: { answer: string; document: string; section: string; summary: ServedRuleSummary } | null = null
 
   beforeAll(async () => {
     const catalogue = loadCatalogue(root)!
@@ -64,6 +67,9 @@ describe.skipIf(!exists)('what agents get from Praetorium', () => {
     // Built once, as the app's catalogue loader does: the corpus is cached only while these stay the same objects.
     const summaries = completeSteps(vsDataSummariesSteps(root, canonical?.ruleDocuments ?? rules?.ruleDocuments ?? []))
     const textLocations = textLocationsIn(root)
+    // The same index without summaries, so what abilities say has nothing to match. Compiled first: the index cache
+    // keeps the last one built, which should be the app's.
+    const withoutSummaries: GlobalSearchIndex = compiledGlobalSearchIndex(catalogue, rules)
     // Searched by what abilities and cards do, as the app's index is compiled from the same summaries.
     const searchIndex: GlobalSearchIndex = compiledGlobalSearchIndex(catalogue, rules, summaries)
     snapshot.value = {
@@ -93,28 +99,34 @@ describe.skipIf(!exists)('what agents get from Praetorium', () => {
       await call('search_reference', { query, limit: 25 })
     const { activeReferenceCorpus } = await import('../src/server/referenceApi')
     const corpus = (await activeReferenceCorpus())!
-    // Words an ability's summary says, read from the snapshot, that no name or section text of the reference answers, so
-    // only the summary-built index finds its datasheet within one page of results.
-    const byUrl = new Map(corpus.documents.map((document) => [document.url, document]))
-    const candidate = searchIndex.datasheets
-      .flatMap((sheet) =>
-        (sheet.fields.abilityDescriptions ?? []).map((ability) => {
-          const document = byUrl.get(sheet.result.href)
-          const section = document?.sections.find((entry) => entry.title.toLowerCase() === ability.name.toLowerCase())
-          return { document, section, ability: ability.name, query: leadingWords(ability.description) }
-        }),
+    // Words a datasheet section's published summary says, read from the corpus rather than from the index under test,
+    // that neither the reference's own names and section text nor an index without summaries answer: only the index
+    // built from summaries finds that datasheet, and at that very section, within one page of results.
+    const candidate = corpus.documents
+      .filter((document) => document.kind === 'datasheet')
+      .flatMap((document) =>
+        document.sections.flatMap((section) =>
+          section.ruleSummary
+            ? [{ document, section, summary: section.ruleSummary, query: leadingWords(summaryWords(section.ruleSummary)) }]
+            : [],
+        ),
       )
       .find(({ document, section, query }) => {
-        if (!document || !section?.ruleSummary || query.length < 2 || query.length > REFERENCE_QUERY_MAX_LENGTH) return false
+        if (query.length < 2 || query.length > REFERENCE_QUERY_MAX_LENGTH) return false
         const input = { query, kinds: [document.kind], limit: REFERENCE_RESULT_MAX }
-        const finds = (catalogueIndex?: GlobalSearchIndex) =>
-          searchReference(corpus, input, catalogueIndex).results.some((result) => result.id === document.id)
-        return !finds() && finds(searchIndex)
+        const hit = (catalogueIndex?: GlobalSearchIndex) =>
+          searchReference(corpus, input, catalogueIndex).results.find((result) => result.id === document.id)
+        return !hit() && hit(searchIndex)?.section.id === section.id && !hit(withoutSummaries)
       })
-    if (candidate?.document) {
+    if (candidate) {
       const input = { query: candidate.query, kinds: [candidate.document.kind], limit: REFERENCE_RESULT_MAX }
       await call('search_reference', input)
-      summarised = { answer: `search_reference ${JSON.stringify(input)}`, document: candidate.document.id, ability: candidate.ability }
+      summarised = {
+        answer: `search_reference ${JSON.stringify(input)}`,
+        document: candidate.document.id,
+        section: candidate.section.id,
+        summary: candidate.summary,
+      }
     }
     for (const document of corpus.documents) {
       await call('get_reference', { id: document.id })
@@ -156,8 +168,8 @@ describe.skipIf(!exists)('what agents get from Praetorium', () => {
     expect(summarised).not.toBeNull()
     const answer = answers.find(({ name }) => name === summarised!.answer)?.value as { structuredContent: ReferenceSearchResponse }
     const found = answer.structuredContent.results.find((result) => result.id === summarised!.document)
-    expect(found?.section.title.toLowerCase()).toBe(summarised!.ability.toLowerCase())
-    expect(found?.section.ruleSummary).toBeDefined()
+    expect(found?.section.id).toBe(summarised!.section)
+    expect(found?.section.ruleSummary).toEqual(summarised!.summary)
   })
 
   it('carries no rules text and no token', { timeout: 120_000 }, () => {
