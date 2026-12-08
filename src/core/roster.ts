@@ -603,12 +603,15 @@ function withModelComposition(
   explicit: ReadonlySet<string>,
   fit: (selection: Selection) => Selection,
   index: CatalogueIndex,
-  context?: ChoiceOptions,
+  context?: BuildContext,
 ): Selection {
   if (modelCountOf(selection, index) === models) return selection
   const scaled = withProportionalModels(selection, models, index)
   if (modelCountOf(scaled, index) === models) return scaled
-  const fitted = withOptionalModels(selection, models, index)
+  // A saved pick's bodies grow only once its spreads are applied, so they leave room for the models it saved: grown
+  // here first, ten Intercessors saved with a grenade launcher filled with plain Intercessors and had none left for it.
+  const growsBodies = !Object.keys(context?.spreads ?? {}).length
+  const fitted = withOptionalModels(selection, models, index, growsBodies)
   if (modelCountOf(fitted, index) === models) return fitted
   for (const choice of unitChoices(entryId, selection, index, context)) {
     if ((explicit.has(choice.key) && !isUnitCompositionChoice(choice)) || choice.room !== 1) continue
@@ -616,7 +619,7 @@ function withModelComposition(
     for (const option of options) {
       const candidate = fit(withChoice(selection, choice.key, option.id, index))
       if (modelCountOf(candidate, index) === models) return candidate
-      const completed = withOptionalModels(candidate, models, index)
+      const completed = withOptionalModels(candidate, models, index, growsBodies)
       if (modelCountOf(completed, index) === models) return completed
     }
   }
@@ -638,8 +641,11 @@ function withProportionalModels(selection: Selection, models: number, index: Cat
 
 type ModelSlot = { path: string[]; definition: Definition; current: number; max: number; required: boolean }
 
-/** Fills bounded model slots when they are the exact remainder of a requested composition. */
-function withOptionalModels(selection: Selection, models: number, index: CatalogueIndex): Selection {
+/**
+ * Fills bounded model slots when they are the exact remainder of a requested composition. Without `growsBodies`, only
+ * the models a squad may go without are grown, and its bodies are left to the squad's own resize.
+ */
+function withOptionalModels(selection: Selection, models: number, index: CatalogueIndex, growsBodies: boolean): Selection {
   let remaining = models - modelCountOf(selection, index)
   if (remaining <= 0) return selection
 
@@ -652,10 +658,11 @@ function withOptionalModels(selection: Selection, models: number, index: Catalog
     if (parent && 'defaultSelectionEntryId' in parent && parent.defaultSelectionEntryId === slot.path.at(-1)) return 0
     return slot.required ? 1 : 2
   }
-  let result = selection
-  for (const slot of modelSlots(selection, sizeOf(selection, index).path, index).toSorted(
+  const slots = modelSlots(selection, growsBodies ? sizeOf(selection, index).path : [], index).toSorted(
     (one, other) => growthOrder(one) - growthOrder(other),
-  )) {
+  )
+  let result = selection
+  for (const slot of slots) {
     if (!remaining) break
     const parentPath = slot.path.slice(0, -1)
     const parent = index.definitions.get(parentPath.at(-1) ?? '')

@@ -2602,6 +2602,62 @@ describe('a squad resized between its smallest and largest builds', () => {
 
     expect(carried('squighogs', index, 5)).toEqual({ 'Big choppa': 1, Stikka: 4 })
   })
+
+  // Intercessors saved at ten with a grenade launcher, and Bullgryn saved with mauls: the bodies grow around what the
+  // pick saved instead of filling the squad before its specialist and its weapons are laid out.
+  it('keeps the specialist and the weapons a saved pick asked for', () => {
+    const index = indexOf({
+      sharedSelectionEntries: [
+        {
+          id: 'intercessors',
+          name: 'Intercessor Squad',
+          type: 'unit',
+          selectionEntryGroups: [
+            {
+              id: 'squad',
+              name: 'Intercessors',
+              constraints: bounded('squad', 5, 10),
+              selectionEntries: [
+                armed('sergeant', 'Intercessor Sergeant', 'Sergeant pistol', bounded('sergeant', 1, 1)),
+                {
+                  id: 'trooper',
+                  name: 'Intercessor',
+                  type: 'model',
+                  constraints: bounded('trooper', 4, 9),
+                  selectionEntryGroups: [
+                    {
+                      id: 'arms',
+                      name: 'Weapon',
+                      defaultSelectionEntryId: 'rifle',
+                      constraints: bounded('arms', 1, 1),
+                      selectionEntries: [
+                        { id: 'rifle', name: 'Bolt rifle', type: 'upgrade' },
+                        { id: 'maul', name: 'Maul', type: 'upgrade' },
+                      ],
+                    },
+                  ],
+                },
+                armed('launcher', 'Intercessor w/ Grenade Launcher', 'Grenade launcher', bounded('launcher', 0, 2)),
+              ],
+            },
+          ],
+        },
+      ],
+    })
+    const saved = (spreads: Record<string, Record<string, number>>) => {
+      const built = buildUnit('intercessors', index, 10, undefined, { spreads })!
+      expect(evaluate([built.selection], index).errors).toEqual([])
+      return Object.fromEntries(wargearOf(built.selection, index).map((piece) => [piece.name, piece.count]))
+    }
+
+    expect(saved({ squad: { launcher: 1 } })).toEqual({ 'Sergeant pistol': 1, 'Bolt rifle': 8, 'Grenade launcher': 1 })
+    expect(saved({ squad: { launcher: 1 }, 'squad/trooper/arms': { rifle: 5, maul: 3 } })).toEqual({
+      'Sergeant pistol': 1,
+      'Bolt rifle': 5,
+      Maul: 3,
+      'Grenade launcher': 1,
+    })
+  })
 })
 
 describe('a specialist that lowers its squadmates’ minimum', () => {
