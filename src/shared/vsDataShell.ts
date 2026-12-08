@@ -358,13 +358,6 @@ export function vsShellLoadout(
   groups?: VsGroups,
 ): { spreads: Record<string, Record<string, number>> | null; unmapped: { option: string; choice: string }[] } {
   const spreads: Record<string, Record<string, number>> = {}
-  const filed = new Set(
-    Object.values(shell ?? {}).flatMap((byChoice) =>
-      Object.values(byChoice)
-        .flat()
-        .map(([key, id]) => `${key}|${id}`),
-    ),
-  )
   const missed: { option: string; choice: string }[] = []
   // A set reads only the choices its rows name; the rest of a VS Data option it shares is spread key by key below.
   const owned = Object.values(groups?.sets ?? {}).map(setChoices)
@@ -392,6 +385,8 @@ export function vsShellLoadout(
   }
   const slotted = new Set(Object.values(groups?.slots ?? {}).flatMap((held) => held.map(({ option }) => option)))
   const placed = (option: string, choice: string) => slotted.has(option) || owned.some((choices) => choices.get(option)?.has(choice))
+  const whole = (key: string) => Boolean(groups?.slots?.[key] || groups?.sets?.[key])
+  const hung = new Map<string, number>()
   for (const [option, choices] of Object.entries(options))
     for (const [choice, count] of Object.entries(choices)) {
       if (count <= 0 || placed(option, choice)) continue
@@ -399,15 +394,32 @@ export function vsShellLoadout(
       if (!key || !optionId) continue
       const group = (spreads[key] ??= {})
       group[optionId] = (group[optionId] ?? 0) + count
-      // A group nested under another's option applies only while that option is taken, as a Gravis Captain's relic blade
-      // swaps the relic chainsword its boltstorm gauntlet option brings, so the option it hangs from is taken with it.
-      for (let path = key.split('/'); path.length > 2; path = path.slice(0, -2)) {
-        const [parent, parentOption] = [path.slice(0, -2).join('/'), path.at(-2)!]
-        if (!filed.has(`${parent}|${parentOption}`)) break
-        const above = (spreads[parent] ??= {})
-        above[parentOption] = (above[parentOption] ?? 0) + count
-      }
+      hung.set(key, (hung.get(key) ?? 0) + count)
     }
+  // A group nested under another's option (`<group>/<option>/<nested>`) applies only while that option is taken, as a
+  // Gravis Captain's relic blade swaps the relic chainsword its boltstorm gauntlet option brings, so the option it hangs
+  // from is taken too: as many times as the nested group's choices are, raised to that rather than added to, so a pick
+  // that takes the option itself and a choice nested under it fields the option once. A slotted or set group already
+  // holds what the pick takes, so none is raised.
+  const filed = new Set(
+    Object.values(shell ?? {}).flatMap((byChoice) =>
+      Object.values(byChoice)
+        .flat()
+        .map(([key, optionId]) => `${key}|${optionId}`),
+    ),
+  )
+  const hang = (key: string, needed: number) => {
+    const path = key.split('/')
+    if (path.length <= 2) return
+    const parent = path.slice(0, -2).join('/')
+    const parentOption = path.at(-2)!
+    if (!filed.has(`${parent}|${parentOption}`) || whole(parent)) return
+    const above = (spreads[parent] ??= {})
+    if ((above[parentOption] ?? 0) >= needed) return
+    above[parentOption] = needed
+    hang(parent, needed)
+  }
+  for (const [key, needed] of hung) hang(key, needed)
   const unmapped = vsShellUnmapped(shell, options)
   for (const miss of missed)
     if (!unmapped.some(({ option, choice }) => option === miss.option && choice === miss.choice)) unmapped.push(miss)
@@ -416,7 +428,6 @@ export function vsShellLoadout(
     const keys = new Set(Object.values(shell?.[option] ?? {}).flatMap((held) => (held[0] ? [held[0][0]] : [])))
     for (const key of keys) if (!spreads[key]) spreads[key] = Object.fromEntries(slots.optionsOf(key).map((optionId) => [optionId, 0]))
   }
-  const whole = (key: string) => Boolean(groups?.slots?.[key] || groups?.sets?.[key])
   for (const [option, byChoice] of Object.entries(shell ?? {})) {
     const [key, optionId] = byChoice['']?.[0] ?? []
     if (!key || !optionId || spreads[key] || whole(key) || slotted.has(option)) continue

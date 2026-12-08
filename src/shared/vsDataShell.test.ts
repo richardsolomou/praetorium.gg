@@ -147,6 +147,40 @@ describe('vsShellSpreads', () => {
       'unit/wargear': { gauntlet: 1 },
     })
   })
+
+  it('fields the option a nested choice hangs from once where the pick also takes that option itself', () => {
+    const [arm, relic] = ['host.captain.arm', 'host.captain.relic']
+    const captain = vsShellOf({
+      captain: {
+        unit: 'host.captain',
+        unmatched: [],
+        choices: {
+          'unit/wargear|gauntlet': { options: { [arm]: { 'host.gauntlet': 1 } } },
+          'unit/wargear/gauntlet/relic|blade': { options: { [relic]: { 'host.blade': 1 } } },
+        },
+      },
+    }).shell.captain
+    expect(vsShellSpreads(captain, { [arm]: { 'host.gauntlet': 1 }, [relic]: { 'host.blade': 1 } })).toEqual({
+      'unit/wargear': { gauntlet: 1 },
+      'unit/wargear/gauntlet/relic': { blade: 1 },
+    })
+  })
+
+  it('leaves a slotted group as its slots hold it when a choice nested under one of its options is taken', () => {
+    const [arm, feed] = ['host.titan.arm', 'host.titan.feed']
+    const titan = vsShellOf({
+      titan: {
+        unit: 'host.titan',
+        unmatched: [],
+        choices: { 'arms/turbo/feed|belt': { options: { [feed]: { 'host.belt': 1 } } } },
+        slots: { arms: [{ option: arm, own: 'vulcan', takes: { turbo: 'host.turbo' } }] },
+      },
+    })
+    expect(vsShellSpreads(titan.shell.titan, { [feed]: { 'host.belt': 1 } }, titan.groups?.titan)).toEqual({
+      arms: { vulcan: 1, turbo: 0 },
+      'arms/turbo/feed': { belt: 1 },
+    })
+  })
 })
 
 describe('a slotted group', () => {
