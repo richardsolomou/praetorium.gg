@@ -1,6 +1,7 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import { expect, it } from 'vitest'
+import { loadWargear } from '../src/core/transport'
 import type { TransportCapacity } from '../src/core/vsDataConstruction'
 import { unitBattleDetailsIn as catalogueBattleDetailsIn } from '../src/shared/catalogue'
 import { unitIdsIn } from '../src/shared/cataloguePicker'
@@ -129,12 +130,16 @@ it.skipIf(!read)(
     expect(catalogue?.transportCapacity?.conditions).toHaveLength(1)
     expect(unitBattleDetailsIn(uncovered, tau, [shieldline])).toEqual([catalogue])
     // VS Data's capacity with a load for other wargear only: the printed platform load it lacks keeps the catalogue's reading,
-    // as a frozen capacity's missing load would leave the platform carrying the default.
+    // which holds both loads, as a frozen capacity's missing load would leave the platform carrying the default. VS Data hangs
+    // a load on wargear or on a model, as it does the platform's.
     const [load] = platform!
-    const platformName = definitions.wargear![load!.wargear!]!.name.toLowerCase()
-    const [other] = Object.entries(definitions.wargear!).find(([, { name }]) => name.toLowerCase() !== platformName)!
+    const named = (name: string) => loadWargear({ wargear: name })
+    const platformName = named((load!.wargear ? definitions.wargear : definitions.model)![load!.wargear ?? load!.model!]!.name)
+    const [other, { name: otherName }] = Object.entries(definitions.wargear!).find(([, { name }]) => named(name) !== platformName)!
     const partial = withCapacity({ ...capacity, whenEquipped: [{ wargear: other, pool: load!.pool }] })
-    expect(unitBattleDetailsIn(partial, tau, [shieldline])).toEqual(catalogueBattleDetailsIn(partial, tau, [shieldline]))
+    const [frozen] = unitBattleDetailsIn(partial, tau, [shieldline])
+    expect(frozen).toEqual(catalogueBattleDetailsIn(partial, tau, [shieldline])[0])
+    expect(frozen?.transportCapacity?.conditions.map(loadWargear)).toEqual([named(otherName), platformName])
     // VS Data's own load for the platform stands, with no Transport ability linked.
     expect(unitBattleDetailsIn(unlinked(read!), tau, [shieldline])[0]?.transportCapacity?.conditions).toHaveLength(1)
   },

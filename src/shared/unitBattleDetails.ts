@@ -72,9 +72,10 @@ function vsDetailsOf(loaded: LoadedCatalogue, catalogueId: string, entryId: stri
   if (!transportCapacity) return undefined
   // A catalogue datasheet's transport VS Data links no Transport ability to still freezes VS Data's wounds and capacity,
   // which the embark checks read, with the printed rule's token standing for the summary the Reserves step shows. Where
-  // the catalogue's reading holds a load for wargear VS Data's capacity has none for (`withPrintedWargear`), that reading
-  // stands whole until VS Data's facts give the load: a frozen typed capacity outranks the rule, so a load it lacks would
-  // leave that wargear carrying the default.
+  // the catalogue's reading holds a load for wargear VS Data's capacity has none for, as `withPrintedWargear` adds each
+  // printed load VS Data lacks beside VS Data's own, that reading stands whole until VS Data's facts give the load: a
+  // frozen typed capacity outranks the rule, so a load it lacks would leave that wargear carrying the default. Both sides
+  // name a load by its wargear or model, as `vsTransport` names VS Data's.
   const [printed] = catalogueBattleDetailsIn(loaded, catalogueId, [entryId])
   const covered = new Set(transportCapacity.conditions.map(loadWargear))
   if (printed?.transportCapacity?.conditions.some((condition) => !covered.has(loadWargear(condition)))) return undefined
