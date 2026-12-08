@@ -240,6 +240,19 @@ it('still asks a guided battle for its battlefield', () => {
   expect(setupReferenceError(guided, loaded)?.code).toBe('missing-deployment')
 })
 
+it('starts a practice battle whose every army is a faction and Detachment alone without a battlefield, but checks one it chose', () => {
+  const loaded = { ...rules, deployments: [], terrainLayouts: [], primaries: [], secondaries: [] } as unknown as LoadedRules
+  const armies: [string, Command][] = [
+    [ALICE, builtRoster('First', [])],
+    [BOB, builtRoster('Second', [])],
+  ]
+  const rosterless = (...after: [string, Command][]) => reduceBattle(PLAYERS, log(...armies, ...after), undefined, [BOB])
+  expect([
+    setupReferenceError(rosterless(), loaded)?.code ?? null,
+    setupReferenceError(rosterless([ALICE, { kind: 'set-deployment', patternId: 'nowhere' }]), loaded)?.code,
+  ]).toEqual([null, 'unknown-deployment'])
+})
+
 it('meets the current pack with the Game Datacards IDs a battle saved its battlefield by', () => {
   const saved = reduceBattle(PLAYERS, log([ALICE, builtRoster('First', [])], [BOB, builtRoster('Second', [])]))
   const dispositions = [0, 1].flatMap((side) => sideDisposition(saved, side) ?? [])

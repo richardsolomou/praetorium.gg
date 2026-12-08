@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { detachmentPointBudget, detachmentPointsError, formatRules } from './battleFormat'
+import { detachmentPointBudget, detachmentPointsError, factionOnlyFormat, formatRules } from './battleFormat'
 
 const recorded = [{ points: 2_000, detachmentPoints: 1, enhancements: 4 }]
 
@@ -12,6 +12,22 @@ describe('battle sizes', () => {
     expect(formatRules(2_000, null, recorded).find((rule) => rule.id === 'detachment-points')?.hint).toBe(
       'Take one detachment at any cost, or multiple for up to 1 DP total',
     )
+  })
+})
+
+describe('faction-only army size', () => {
+  it('takes a battle sized by its lists from either side’s list with its budget, and has none before one', () => {
+    const table = (opponent: { limit: number; pointsBudget: number } | null) => ({
+      settings: { limit: null, sizeFromRosters: true },
+      players: [
+        { id: 'creator', roster: null },
+        { id: 'opponent', roster: opponent && { built: opponent } },
+      ],
+    })
+    expect([factionOnlyFormat(table(null)), factionOnlyFormat(table({ limit: 2000, pointsBudget: 1750 }))]).toEqual([
+      null,
+      { limit: 2000, pointsBudget: 1750 },
+    ])
   })
 })
 
