@@ -8,6 +8,7 @@ import { pickerUnitsFor } from '../src/shared/pickerUnits'
 import { calculateRosterPrice } from '../src/shared/pricing'
 import type { LoadedRules } from '../src/shared/rules'
 import { vsFirstPickOf } from '../src/shared/vsDataPicks'
+import { isVsOnlyEntry } from '../src/shared/vsDataPoints'
 import { rosterCombatants } from '../src/shared/rosterCombatants'
 import { combatUnitsFor } from '../src/shared/combatUnits'
 import type { RosterPick } from '../src/core/roster'
@@ -152,6 +153,25 @@ describe.skipIf(!fs.existsSync(path.join(directory, 'definitions')))('a unit onl
         ruleOf(leader, 'Ministorum Sermon')?.source,
         ruleOf(leader, 'Ministorum Sermon')?.reading?.compiled?.defaultChoice,
       ]).toEqual(['Ministorum Priest', 'Sanctifiers', 1])
+    })
+
+    // In a Sisters list the Ministorum Priest is a unit only VS Data defines, and a Sisters of Battle Squad the catalogue's,
+    // so the unit they make holds a member of each.
+    it('reads the rules a unit only VS Data defines brings to a catalogue unit it leads', { timeout: 60_000 }, () => {
+      const sisters = listOf('Imperium - Adepta Sororitas')
+      const squad = {
+        entryId: pickerUnitsFor(loaded, rules, sisters.catalogueId, '').find((unit) => unit.name === 'Sisters of Battle Squad')?.id ?? '',
+      }
+      const [alone] = fight([squad], sisters)
+      const priest = alone?.attachmentOptions.find((option) => option.name === 'Ministorum Priest' && isVsOnlyEntry(option.entryId))
+      const [led] = fight([squad, { entryId: priest?.entryId ?? '', vs: priest?.vs, attachedTo: 0 }], sisters)
+      const hatred = led?.rules.find((rule) => rule.name === 'Holy Hatred')
+      expect([Boolean(priest?.vs), hatred?.source, hatred?.reading?.compiled?.defaultChoice, led?.attachmentErrors]).toEqual([
+        true,
+        'Ministorum Priest',
+        1,
+        [],
+      ])
     })
   })
 })

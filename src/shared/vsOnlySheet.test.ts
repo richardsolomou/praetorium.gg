@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { carrierModelProfiles, type CombatCarrier } from '../core/combatLoadout'
-import type { CombatRule } from '../core/combatRules'
+import { effectModels, type CombatRule } from '../core/combatRules'
 import { datasheetFixture } from '../core/datasheet.fixtures'
 import type { VsProfilesIndex } from './vsDataProfiles'
 import { withSaves } from './vsDataSaves'
@@ -44,14 +44,13 @@ const sheet = datasheetFixture({
 })
 const carrier = (model: string, name: string, models: number): CombatCarrier => ({ name, model, models, weapons: [] })
 
+const carriers = () =>
+  vsOnlyCarriers(lines, [carrier('host.squad.sergeant', 'Squad Leader', 1), carrier('host.squad.trooper', 'Squad Member', 4)])
+
 describe('a unit only VS Data defines of several stat lines', () => {
   it('counts each model on its own line', () => {
-    const carriers = vsOnlyCarriers(lines, [
-      carrier('host.squad.sergeant', 'Squad Leader', 1),
-      carrier('host.squad.trooper', 'Squad Member', 4),
-    ])
     expect(
-      carriers.map((placed) => [placed.models, carrierModelProfiles(placed, sheet.profiles).map((at) => sheet.profiles[at]!.name)]),
+      carriers().map((placed) => [placed.models, carrierModelProfiles(placed, sheet.profiles).map((at) => sheet.profiles[at]!.name)]),
     ).toEqual([
       [1, ['Sergeant']],
       [4, ['Trooper']],
@@ -69,6 +68,20 @@ describe('a unit only VS Data defines of several stat lines', () => {
         ['Invulnerable save 5+', ['ranged'], 1],
         ['Invulnerable save 4+', ['ranged', 'melee'], 0],
       ],
+    ])
+  })
+
+  it('protects only the models of the line whose save it is', () => {
+    const { rules } = withSaves({ selected: sheet, rules: [] as CombatRule[] }, vsOnlySaves(lines))
+    const placed = carriers()
+    expect(
+      rules.map((rule) => {
+        const reached = effectModels(rule.reading!.compiled!.choices[0]!.effects[0]!, rule, { sheet, carriers: placed })
+        return placed.map((at) => (reached ? reached(at) : at.models))
+      }),
+    ).toEqual([
+      [0, 4],
+      [0, 4],
     ])
   })
 })
