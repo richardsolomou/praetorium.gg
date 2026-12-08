@@ -131,18 +131,26 @@ it('reports the keys it prepared once a faction is ready', async () => {
 })
 
 it('reports how long a rules version took to load and build, once per cold build', async () => {
-  // Reading each of the two parts and building each move the clock on, so only a timing that spans all three reads 4.4 s.
+  // The real source selection and builder, over a catalogue they can build. Reading each of the two parts and the build
+  // each move the clock on, so only a timing that spans all three reads 4.4 s.
+  const actual = await vi.importActual<typeof import('./constructionSource')>('./constructionSource')
+  const files = [{ gameSystem: { id: 'gs', name: 'Test', costTypes: [{ id: 'pts', name: 'pts' }] } }]
   let clock = 1000
   vi.spyOn(performance, 'now').mockImplementation(() => clock)
   const decode = mocks.part.getMockImplementation()!
-  mocks.part.mockImplementation((asset: string, limit: number) => {
+  mocks.part.mockImplementation(async (asset: string, limit: number) => {
     clock += 1000
-    return decode(asset, limit)
+    const decoded = await decode(asset, limit)
+    return asset === source.parts.catalogue ? { ...decoded, files } : decoded
   })
-  mocks.build.mockImplementation(() => {
-    clock += 2400
-    return { catalogue: {}, rules: {} }
-  })
+  mocks.source.mockImplementation(actual.constructionSource)
+  mocks.build.mockImplementation(
+    (saved: Parameters<typeof actual.buildConstruction>[0], data: Parameters<typeof actual.buildConstruction>[1]) => {
+      const construction = actual.buildConstruction(saved, data)
+      clock += 2400
+      return construction
+    },
+  )
   await prepare()
   await prepare('other')
   expect(posted.filter((answer) => 'built' in answer)).toEqual([{ built: 4400, catalogueId: 'cat' }])

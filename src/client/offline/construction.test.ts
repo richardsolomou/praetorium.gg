@@ -303,6 +303,14 @@ it('stops waiting for the device when the read is cancelled', async () => {
   await expect(answer).rejects.toThrow('left the page')
 })
 
+it('never waits on the device for a read cancelled before it starts', async () => {
+  connect()
+  const controller = new AbortController()
+  controller.abort(new Error('left the page'))
+  await expect(details(vi.fn(), controller.signal)).rejects.toThrow('left the page')
+  expect(mocks.device).not.toHaveBeenCalled()
+})
+
 it('does not ask the server for a cancelled read the device failed', async () => {
   connect()
   const controller = new AbortController()

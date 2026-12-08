@@ -239,8 +239,13 @@ it('records a cold build no read waited on while connected', async () => {
 
 it('records a cold build as not waited on while reads wait only for another rules version', async () => {
   disconnected()
+  const held = DOWNLOAD.download
+  mocks.held.mockReturnValue({ download: { ...held, construction: { ...held.construction, editions: { mfm: '/assets/m.bin' } } } })
+  worker.prepareDeviceConstruction('cat')
   start(() => worker.deviceConstructionRead('unitBattleDetails', { catalogueId: 'mfm~cat', entryIds: [] }, 'mfm~cat'))
   await loaded()
+  // The current rules' build, asked for in the background, finishes while only the other version's read waits.
+  expect(mocks.workers[0]!.of('prepare').map(({ keys }) => keys)).toEqual([['build:'], ['build:mfm']])
   mocks.workers[0]!.message({ built: 4400, catalogueId: 'cat' })
   expect(mocks.capture).toHaveBeenCalledWith('offline_construction_built', { duration_ms: 4400, waited: false })
 })
