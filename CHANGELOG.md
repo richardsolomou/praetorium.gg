@@ -1,5 +1,13 @@
 # praetorium
 
+## 0.307.2 (2026-12-08)
+
+### Patch Changes
+
+- b73baab: [reference] Fabius Bile now has the Heretic Astartes keyword, so Heretic Astartes Stratagems can target him.
+- 85e463f: [app] Leaving a page that doesn't exist no longer briefly shows the next page as missing while it loads.
+- a8215eb: [rosters] Tapping the Your collection heading or its summary on a roster now opens and closes the section, not only the arrow.
+
 ## 0.307.1 (2026-12-08)
 
 ### Patch Changes
