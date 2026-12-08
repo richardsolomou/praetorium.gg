@@ -61,6 +61,7 @@ import {
   vsEnhancementGrantsOf,
   vsPrintedBearerLines,
   vsDetachmentRules,
+  vsDetachmentRulesOutsideArmyFaction,
   fieldedWoundsOf,
   woundsOf,
 } from './catalogue'
@@ -912,6 +913,8 @@ function calculateRoster(
       // holds no facts for another of its rules.
       reserveUnread: named?.some(({ facts }) => facts?.reserveUnread) ?? false,
       vsRules: named?.every(({ facts }) => facts) ? named : null,
+      // The rules VS Data leaves out for their Army Faction, so a reading of the card leaves out the card's rule for each.
+      outsideRules: named ? vsDetachmentRulesOutsideArmyFaction(loaded, data.catalogueId, special.option.id) : [],
     }
   })
   // A Detachment read by ID without its card offers no Enhancements to check, so each one the list holds is checked instead
@@ -1360,7 +1363,7 @@ function calculateRoster(
   // chosen detachment's rule, or one of a unit's own abilities, wargear or Enhancements.
   const offeredPicks = uniqueBy(
     [
-      ...detachmentRuleReads.flatMap(({ detail, vsRules }) =>
+      ...detachmentRuleReads.flatMap(({ detail, vsRules, outsideRules }) =>
         vsRules
           ? vsRules.flatMap(({ id, name, facts }) => {
               // A pick is saved under its rule's name, so a rule the card prints keeps the card's name, and a saved pick
@@ -1372,7 +1375,12 @@ function calculateRoster(
               return (facts?.pickedGrants ?? []).map((grant) => ({ rule: card?.name ?? name, grant }))
             })
           : (detail?.rules ?? []).flatMap((rule) =>
-              rule.description ? pickedGrantsOf(rule.description, loaded.index.textFacts).map((grant) => ({ rule: rule.name, grant })) : [],
+              // A card stands for a rule VS Data leaves out for its Army Faction as it would for one VS Data reads: by
+              // the ID its aliases tie to the card, else, untagged, by name. Such a rule gives this list nothing to pick.
+              rule.description &&
+              !outsideRules.some((outside) => (rule.vsDataId ? rule.vsDataId === outside.id : sameRuleName(rule.name, outside.name)))
+                ? pickedGrantsOf(rule.description, loaded.index.textFacts).map((grant) => ({ rule: rule.name, grant }))
+                : [],
             ),
       ),
       ...picked.flatMap((unit) => [

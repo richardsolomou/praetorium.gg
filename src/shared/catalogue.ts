@@ -1421,20 +1421,41 @@ function invulnerableSavesWithDetachments(context: DatasheetContext, loaded: Loa
 }
 
 /**
+ * Every rule VS Data says a Detachment of the list has, with its name and facts and whether its record holds it under
+ * another Army Faction than the book's (`outsideArmyFaction`); null where VS Data names it none.
+ */
+function vsDetachmentRuleRecords(loaded: LoadedCatalogue, catalogueId: string, detachmentId: string) {
+  const id = loaded.vsRoster?.detachments[detachmentId]
+  const rules = id ? vsDefinitionsOf(loaded)?.get('detachment', id)?.data.rules : undefined
+  if (!rules?.length) return null
+  return rules.map((rule) => {
+    const facts = vsRecordFactsOf(loaded, `ability:${rule}`)
+    return {
+      id: rule,
+      name: loaded.vsRoster?.abilities?.names[rule] ?? rule,
+      facts,
+      outside: outsideArmyFaction(loaded, catalogueId, facts),
+    }
+  })
+}
+
+/**
  * The rules VS Data says a Detachment of the list has, with their names and facts; null where VS Data names it none. A
  * rule whose record holds it under another Army Faction than the book's (`outsideArmyFaction`) does nothing in this
  * list, so it is left out, though the Detachment still reads by VS Data alone.
  */
 export function vsDetachmentRules(loaded: LoadedCatalogue, catalogueId: string, detachmentId: string) {
-  const id = loaded.vsRoster?.detachments[detachmentId]
-  const rules = id ? vsDefinitionsOf(loaded)?.get('detachment', id)?.data.rules : undefined
-  if (!rules?.length) return null
-  return rules.flatMap((rule) => {
-    const facts = vsRecordFactsOf(loaded, `ability:${rule}`)
-    return outsideArmyFaction(loaded, catalogueId, facts)
-      ? []
-      : [{ id: rule, name: loaded.vsRoster?.abilities?.names[rule] ?? rule, facts }]
-  })
+  return vsDetachmentRuleRecords(loaded, catalogueId, detachmentId)?.flatMap(({ outside, ...rule }) => (outside ? [] : [rule])) ?? null
+}
+
+/**
+ * The rules of a Detachment of the list that `vsDetachmentRules` leaves out for their Army Faction, by ID and name, so a
+ * reading that falls back to the Detachment's card can leave out the card's rule for each too.
+ */
+export function vsDetachmentRulesOutsideArmyFaction(loaded: LoadedCatalogue, catalogueId: string, detachmentId: string) {
+  return (vsDetachmentRuleRecords(loaded, catalogueId, detachmentId) ?? []).flatMap(({ id, name, outside }) =>
+    outside ? [{ id, name }] : [],
+  )
 }
 
 function grantedAbilitiesInAttachedUnit(

@@ -1777,6 +1777,65 @@ describe('catalogue-backed deployment rules', () => {
     it('caps no count where VS Data gives the pick none', () => {
       expect(picksOf(withGrant({}), rulesWith(null))).toEqual([[{ rule: 'Verminous Haze', ability: 'infiltrators' }], undefined])
     })
+
+    // VS Data holds one of the rules under another Army Faction, as Brood Brothers Auxilia's outside a GENESTEALER CULTS
+    // army, and no facts for the other, so the card is read; the card's rule for the one left out still gives no pick.
+    it("reads no pick from the card's rule for one VS Data leaves out for its Army Faction", () => {
+      const auxilia = 'death-guard.flyblown-host.auxilia'
+      const [auxiliaText, hazeText] = ['0123456789abcdef', 'fedcba9876543210'].map((hash) =>
+        textToken({ file: 'rules', transform: 'prose', hash }),
+      )
+      const twoRules = vsRosterData(
+        {
+          release: 'test',
+          rulesVersion: { edition: '11th', update: 'test' },
+          unavailable: [],
+          points: [],
+          definitions: {
+            faction: { 'death-guard': { name: 'Death Guard', data: { formatVersion: 2 } } },
+            unit: {
+              'death-guard.poxwalkers': {
+                name: 'Poxwalkers',
+                data: { formatVersion: 2, faction: 'death-guard', factionKeywords: ['DEATH GUARD'], keywords: [], sizes: [1] },
+              },
+            },
+            detachment: {
+              'death-guard.flyblown-host': {
+                name: 'Flyblown Host',
+                data: { formatVersion: 2, faction: 'death-guard', rules: [auxilia, rule] },
+              },
+            },
+          },
+        },
+        { books: { cat: 'death-guard' }, detachments: { 'flyblown-host': 'death-guard.flyblown-host' }, units: {}, enhancements: {} },
+        null,
+        () => undefined,
+      )
+      const catalogue = {
+        ...book,
+        index: {
+          ...book.index,
+          textFacts: {
+            get: (key: string) =>
+              key === factsKey(auxiliaText!)
+                ? { pickedGrants: [{ ability: 'Scouts', recipients: ['PLAGUE MARINES'], count: 1 }] }
+                : key === factsKey(hazeText!)
+                  ? { pickedGrants: [{ ability: 'Infiltrators', recipients: ['PLAGUE MARINES'], count: 2 }] }
+                  : undefined,
+          },
+        },
+        vsRoster: {
+          ...twoRules,
+          facts: { [`ability:${auxilia}`]: { armyFaction: 'Genestealer Cults' } },
+          abilities: { records: { byId: {}, bySheet: {} }, names: { [auxilia]: 'Brood Brothers Auxilia', [rule]: 'Verminous Haze' } },
+        },
+      } as typeof book
+      const cards = [
+        { name: 'Brood Brothers Auxilia', description: auxiliaText!, vsDataId: auxilia },
+        { name: 'Verminous Haze', description: hazeText! },
+      ]
+      expect(picksOf(catalogue, rulesWith(cards))).toEqual([[{ rule: 'Verminous Haze', ability: 'infiltrators', count: 2 }], undefined])
+    })
   })
 
   it('marks a unit matching a compound detachment keyword exemption', () => {
