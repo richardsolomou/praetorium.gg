@@ -119,11 +119,11 @@ export function OpponentStep({
       ? [
           {
             value: 'both' as const,
-            name: 'Play both sides',
+            name: 'Track on this device',
             // A team battle needs a list for every army, so only a duel's armies can be fielded from their faction alone.
-            detail: `You choose every army and play them all on this device.${
-              view.settings.teamBattle ? '' : ' Either army can be just a faction and detachment.'
-            }`,
+            detail: view.settings.teamBattle
+              ? 'No other accounts needed. You record every side and choose every army from here.'
+              : 'No other accounts needed. You record every side from here, with saved lists or just faction and detachment.',
           },
         ]
       : []),
@@ -188,7 +188,7 @@ function PlayingEverySide({
   return (
     <div className="space-y-3">
       <p className="text-sm text-dim">
-        You play every side and choose every army on this device. A battle you play alone stays out of your record and the leaderboard.
+        You record every side and choose every army on this device. A battle tracked this way stays out of your record and the leaderboard.
       </p>
       {pending ? <output className="block text-sm text-dim">Adding your place…</output> : null}
       {error ? <Problem error={error} /> : null}
@@ -215,7 +215,7 @@ function Joined({ view, removable, onRemoved }: { view: BattleView; removable: b
                 {player.name}
               </PlayerTint>
               {player.automated ? (
-                <span className={`${OUTLINE_TAG} ml-1 align-middle border-edge font-normal text-dim`}>Played by you</span>
+                <span className={`${OUTLINE_TAG} ml-1 align-middle border-edge font-normal text-dim`}>On this device</span>
               ) : null}
             </span>
             {removable ? (

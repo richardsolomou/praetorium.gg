@@ -104,7 +104,7 @@ export function FaceOff({
                           army={army}
                           badge={
                             army.automated && controls ? (
-                              <span className={`${OUTLINE_TAG} ml-1.5 align-middle border-edge font-normal text-dim`}>Played by you</span>
+                              <span className={`${OUTLINE_TAG} ml-1.5 align-middle border-edge font-normal text-dim`}>On this device</span>
                             ) : null
                           }
                         />

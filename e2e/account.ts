@@ -588,7 +588,7 @@ export async function joinBattle(page: Page, link: string, side: 0 | 1) {
 export async function addAllyPlace(page: Page, side: 0 | 1) {
   const card = page.locator(`[data-face-off-side="${side}"]`)
   const add = card.getByRole('button', { name: 'Add ally' })
-  const playingAll = await page.locator('[data-face-off-side="1"]').getByText('Played by you').first().isVisible()
+  const playingAll = await page.locator('[data-face-off-side="1"]').getByText('On this device').first().isVisible()
   // A side of two takes no more, so the button goes once the place is there, whoever fills it.
   await expect(async () => {
     if (!(await add.isVisible())) return
@@ -598,13 +598,13 @@ export async function addAllyPlace(page: Page, side: 0 | 1) {
   if (playingAll) await expect(card.locator('[data-open-place]')).toHaveCount(0, { timeout: 15_000 })
 }
 
-/** Has this player play every side themselves, which fills every open place with one of their own. */
+/** Has this player track every side on this device, which fills every open place with one of their own. */
 export async function playBothSides(page: Page) {
   const step = page.locator('#setup-opponent')
-  const seated = page.locator('[data-face-off-side="1"]').getByText('Played by you')
+  const seated = page.locator('[data-face-off-side="1"]').getByText('On this device')
   await expect(async () => {
     if (await seated.isVisible()) return
-    await step.getByRole('button', { name: /^Play both sides/ }).click({ timeout: 1_000 })
+    await step.getByRole('button', { name: /^Track on this device/ }).click({ timeout: 1_000 })
     await expect(seated).toBeVisible({ timeout: 5_000 })
   }).toPass({ timeout: 30_000 })
 }

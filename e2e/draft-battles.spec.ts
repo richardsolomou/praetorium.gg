@@ -43,10 +43,10 @@ test('a draft battle fills through its link and leaves the drafts once every arm
   ).toHaveText(/^Guided/)
   await expect(host.locator('#setup-opponent')).toHaveAttribute('data-locked', 'false')
   await chooseTracking(host)
-  // Without friends, the opponent comes through a link, or the host plays both sides.
+  // Without friends, the opponent comes through a link, or the host tracks every side on this device.
   await expect(host.locator('#setup-opponent').getByRole('group', { name: 'How they join' }).getByRole('button')).toHaveText([
     /^Share a link/,
-    /^Play both sides/,
+    /^Track on this device/,
   ])
   await attachRoster(host, hostRoster)
 

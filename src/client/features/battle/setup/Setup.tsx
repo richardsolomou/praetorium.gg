@@ -545,7 +545,7 @@ export function Setup({ view, mission, missions, send: sendCommand, attachRoster
               }
               summary={
                 playingAll ? (
-                  <span className="font-semibold">You play every side</span>
+                  <span className="font-semibold">Tracked on this device</span>
                 ) : openCount ? (
                   <span className="text-dim">{openCount > 1 ? `${openCount} places open` : 'No opponent yet'}</span>
                 ) : (
@@ -642,11 +642,13 @@ export function Setup({ view, mission, missions, send: sendCommand, attachRoster
               onboarding="battle-setup-battlefield"
               needed={ready && !view.deploymentId && !optional('battlefield')}
               hint={
-                kotc
-                  ? 'Play in the Colosseum or on a Combat Patrol battlefield. Each sets the deployment zones and terrain for both sides.'
-                  : view.deploymentId
-                    ? 'One shared choice sets the deployment zones and the terrain for both sides.'
-                    : 'Choose a layout. It sets the deployment zones and the terrain for both sides.'
+                optional('battlefield') && !view.deploymentId
+                  ? 'Optional without lists. Choose a layout if you want the map and objective names.'
+                  : kotc
+                    ? 'Play in the Colosseum or on a Combat Patrol battlefield. Each sets the deployment zones and terrain for both sides.'
+                    : view.deploymentId
+                      ? 'One shared choice sets the deployment zones and the terrain for both sides.'
+                      : 'Choose a layout. It sets the deployment zones and the terrain for both sides.'
               }
               summary={
                 optional('battlefield') && !view.deploymentId ? (
@@ -673,9 +675,11 @@ export function Setup({ view, mission, missions, send: sendCommand, attachRoster
               onboarding="battle-setup-defender"
               needed={armiesIn && !view.attackerId && !optional('defender')}
               hint={
-                armiesIn
-                  ? 'Roll off. The winner chooses the defender, who deploys first.'
-                  : 'Once the armies are chosen, roll off. The winner chooses the defender.'
+                optional('defender') && !view.attackerId
+                  ? 'Optional without lists. Roll off if you want to record who deploys first.'
+                  : armiesIn
+                    ? 'Roll off. The winner chooses the defender, who deploys first.'
+                    : 'Once the armies are chosen, roll off. The winner chooses the defender.'
               }
               summary={
                 <>
