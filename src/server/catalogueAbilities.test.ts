@@ -8,6 +8,9 @@ import { vsRosterData } from '../shared/vsDataLegality'
 import { textFactsOfVsData } from '../shared/vsDataEffects'
 import { rosterCombatant } from '../shared/rosterCombatRules'
 import { rosterDatasheetContext } from '../shared/rosterDatasheetContext'
+import { rosterLoadoutDatasheets } from '../shared/rosterReads'
+import { vsDefinitionsOf } from '../shared/vsDataBuild'
+import { keywordsOf as vsKeywordsOf } from '../core/vsDataRoster'
 import { type CombatProjection, defaultSnapshot, unitTotal } from '../shared/rosterGradeMeasures'
 import { frozenCombatants, frozenCombatIn } from '../shared/frozenCombat'
 import { combatUnitTarget } from '../core/combatUnit'
@@ -2348,6 +2351,118 @@ describe('the invulnerable save a Detachment VS Data defines gives', () => {
     expect(saveOf('walker')).toEqual({ name: 'InSv', value: '5+', baseValue: '', modifiers: ['Ward'] }))
 
   it('gives no save to a unit without its keywords', () => expect(saveOf('trooper')).toBeUndefined())
+
+  // A book whose own datasheets print HOST, so a rule VS Data holds under the HOST Army Faction holds in its lists alone.
+  const hostSaveOf = (armyFaction: string) => {
+    const hosted = vsRosterData(
+      {
+        release: 'test',
+        rulesVersion: { edition: '11th', update: 'test' },
+        unavailable: [],
+        points: [],
+        definitions: {
+          faction: { host: record('Host', {}) },
+          unit: { 'host.sentinel': record('Sentinel', { faction: 'host', factionKeywords: ['HOST'], keywords: [], sizes: [1] }) },
+          detachment: { 'host.shield': record('Shield Host', { faction: 'host', rules: ['host.shield.ward'] }) },
+        },
+      },
+      { books: { cat: 'host' }, detachments: { shield: 'host.shield' }, units: {}, enhancements: {} },
+      null,
+      () => undefined,
+    )
+    const withFaction = {
+      ...book,
+      vsRoster: {
+        ...hosted,
+        facts: { 'ability:host.shield.ward': { invulnerableSaveFor: { value: '5+', keywords: ['VEHICLE'] }, armyFaction } },
+        abilities: { records: { byId: {}, bySheet: {} }, names: { 'host.shield.ward': 'Ward' } },
+      },
+    } as typeof book
+    return datasheetIn(withFaction, 'cat', 'walker', {
+      selections: [{ id: 'shield' }, { id: 'walker' }],
+      unitSelectionIndex: 1,
+    })?.profiles[0]?.values.find((value) => value.name === 'InSv')?.value
+  }
+
+  it('gives the save of a rule held under the army’s own Army Faction', () => expect(hostSaveOf('Host')).toBe('5+'))
+
+  it('gives no save from a rule held under another Army Faction', () => expect(hostSaveOf('Other Host')).toBeUndefined())
+
+  // An allied pick's sheet is read with its own book (Book 0) beside the list's (Book 1), whose Detachment it fights in
+  // and whose Army Faction, HOST, the rule holds under, though the ally's own book prints none.
+  const alliedShelf = (armyFaction: string) => {
+    const shelf = shelfOf(
+      { categoryEntries: [{ id: 'keyword-0', name: 'Vehicle' }], selectionEntries: [unitOf('walker', 'Walker', 0)] },
+      {
+        sharedSelectionEntries: [
+          {
+            id: 'detachment',
+            name: 'Detachment',
+            type: 'upgrade',
+            selectionEntryGroups: [
+              { id: 'detachments', name: 'Detachment', selectionEntries: [{ id: 'shield', name: 'Shield Host', type: 'upgrade' }] },
+            ],
+          },
+        ],
+      },
+    )
+    const allied = vsRosterData(
+      {
+        release: 'test',
+        rulesVersion: { edition: '11th', update: 'test' },
+        unavailable: [],
+        points: [],
+        definitions: {
+          faction: { host: record('Host', {}), ally: record('Ally', {}) },
+          unit: {
+            'host.sentinel': record('Sentinel', { faction: 'host', factionKeywords: ['HOST'], keywords: [], sizes: [1] }),
+            // A keyword its unit holds only in a HOST list, as an ally fielded in one.
+            'ally.scout': record('Scout', {
+              faction: 'ally',
+              factionKeywords: ['ALLY'],
+              keywords: [],
+              conditionalKeywords: [{ keywords: ['HOSTBOUND'], when: { faction: 'host' } }],
+              sizes: [1],
+            }),
+          },
+          detachment: { 'host.shield': record('Shield Host', { faction: 'host', rules: ['host.shield.ward'] }) },
+        },
+      },
+      { books: { cat: 'ally', 'cat-1': 'host' }, detachments: { shield: 'host.shield' }, units: {}, enhancements: {} },
+      null,
+      () => undefined,
+    )
+    return {
+      ...shelf,
+      vsRoster: {
+        ...allied,
+        facts: { 'ability:host.shield.ward': { invulnerableSaveFor: { value: '5+', keywords: ['VEHICLE'] }, armyFaction } },
+        abilities: { records: { byId: {}, bySheet: {} }, names: { 'host.shield.ward': 'Ward' } },
+      },
+    } as typeof shelf
+  }
+  const alliedList = {
+    catalogueId: 'cat',
+    listCatalogueId: 'cat-1',
+    entryId: 'walker',
+    detachmentIds: ['shield'],
+    picks: [{ entryId: 'walker', catalogueId: 'cat' }],
+    pickIndex: 0,
+  }
+  const alliedSaveOf = (armyFaction: string) =>
+    rosterLoadoutDatasheets(alliedShelf(armyFaction), alliedList, null).selected?.profiles[0]?.values.find((value) => value.name === 'InSv')
+      ?.value
+
+  it("gives an allied pick the save of its list's Detachment rule held under the list's Army Faction", () =>
+    expect([alliedSaveOf('Host'), alliedSaveOf('Ally')]).toEqual(['5+', undefined]))
+
+  it("reads an allied VS Data unit's keywords by its list's faction, which a Detachment rule's changes ask of it", () => {
+    const shelf = alliedShelf('Host')
+    const context = rosterDatasheetContext(shelf, alliedList)
+    expect(context && vsKeywordsOf(vsDefinitionsOf(shelf)!, context.vsRoster, { unit: 'ally.scout', models: {}, options: {} })).toContain(
+      'HOSTBOUND',
+    )
+  })
 
   const convoySaves = () =>
     datasheetIn(loaded, 'cat', 'convoy', {
