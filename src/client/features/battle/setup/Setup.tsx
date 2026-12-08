@@ -71,7 +71,7 @@ import { BattleCombatDialog, type BattleCombatSelection } from '../../simulator/
 import { tint } from '../battleTints'
 import { Problem } from '../../../components/Problem'
 import { formatList } from '../../../text'
-import { MissionAnswer, PrebattleAnswer, ReservesAnswer, SecondariesAnswer } from './answers'
+import { dispositionWaits, MissionAnswer, PrebattleAnswer, ReservesAnswer, SecondariesAnswer } from './answers'
 import { FormatStep } from './FormatStep'
 import { MissionStep } from './MissionStep'
 import { SECTION_IDS, STEP_ORDER, type Configure, type SectionId } from './sections'
@@ -192,6 +192,7 @@ export function Setup({ view, mission, missions, send: sendCommand, attachRoster
   const owed = table.flatMap((side) => side.armies).filter((army) => army.played && !army.roster)
   const awaited = table.flatMap((side) => side.armies).filter((army) => !army.played && !army.roster)
   const undecided = table.filter((side) => side.dispositionChoices.length > 1 && !side.disposition)
+  const dispositionWait = dispositionWaits(table)
   const leaderless = table.filter((side) => side.warlordChoices.length > 1 && !side.warlord)
   const missingCards = table.filter((side) => !missionCardsReady(side))
   const kotc = isKotcLimit(view.settings.limit)
@@ -618,6 +619,7 @@ export function Setup({ view, mission, missions, send: sendCommand, attachRoster
                 return (
                   <MissionAnswer
                     side={side}
+                    dispositionWait={dispositionWait(side)}
                     nameDisposition={nameDisposition}
                     onRead={primary && card ? () => setReading({ name: primary.name, card, type: 'Primary mission' }) : undefined}
                   />
@@ -630,7 +632,7 @@ export function Setup({ view, mission, missions, send: sendCommand, attachRoster
                   : !ready
                     ? 'The missions show once every army is in.'
                     : undecided.length
-                      ? 'Each side chooses one Force Disposition its detachments offer.'
+                      ? `Choose a Force Disposition for ${undecided.length === 1 ? sideName(undecided[0]!) : 'each side'} to set the primary missions.`
                       : twist && replacement
                         ? replacement.with === 'opponents'
                           ? `${twist.name}: each side plays the primary its opponent’s matchup lists.`
@@ -653,6 +655,7 @@ export function Setup({ view, mission, missions, send: sendCommand, attachRoster
                   twistPrimaryId={view.settings.twistPrimaryId ?? null}
                   twistPrimaries={view.settings.twistPrimaries === true}
                   sharedPrimaryOwed={sharedPrimaryOwed}
+                  dispositionWait={dispositionWait}
                   primaryCardFor={primaryCardFor}
                   onRead={setReading}
                 />
@@ -665,13 +668,16 @@ export function Setup({ view, mission, missions, send: sendCommand, attachRoster
               onboarding="battle-setup-battlefield"
               needed={ready && !view.deploymentId && !optional('battlefield')}
               hint={
-                optional('battlefield') && !view.deploymentId
-                  ? 'Optional without lists. Choose a layout if you want the map and objective names.'
-                  : kotc
-                    ? 'Play in the Colosseum or on a Combat Patrol battlefield. Each sets the deployment zones and terrain for both sides.'
-                    : view.deploymentId
-                      ? 'One shared choice sets the deployment zones and the terrain for both sides.'
-                      : 'Choose a layout. It sets the deployment zones and the terrain for both sides.'
+                // Outside the Colosseum the layouts follow the missions, so Battlefield waits on the Force Dispositions.
+                !kotc && ready && undecided.length
+                  ? 'Choose each side’s Force Disposition in Mission to see the layouts.'
+                  : optional('battlefield') && !view.deploymentId
+                    ? 'Optional without lists. Choose a layout if you want the map and objective names.'
+                    : kotc
+                      ? 'Play in the Colosseum or on a Combat Patrol battlefield. Each sets the deployment zones and terrain for both sides.'
+                      : view.deploymentId
+                        ? 'One shared choice sets the deployment zones and the terrain for both sides.'
+                        : 'Choose a layout. It sets the deployment zones and the terrain for both sides.'
               }
               summary={
                 optional('battlefield') && !view.deploymentId ? (

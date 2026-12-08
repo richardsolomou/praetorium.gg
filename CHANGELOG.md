@@ -1,5 +1,11 @@
 # praetorium
 
+## 0.306.1 (2026-12-08)
+
+### Patch Changes
+
+- 6ad2453: [battles] Battle setup now asks each side to choose its Force Disposition, with clear buttons and a note on what waits for it, instead of saying the matchup has no mission.
+
 ## 0.306.0 (2026-12-08)
 
 ### Minor Changes
