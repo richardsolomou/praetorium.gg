@@ -254,15 +254,16 @@ async function assessmentEvidence(input: NonNullable<Awaited<ReturnType<typeof a
       defence: sheet.defence?.map(profileFacts),
       bearerSaves: sheet.bearerSaves,
       weapons,
-      rules: [...sheet.abilities, ...(sheet.enhancements ?? [])].map(({ id, name, kind, description, vsDataId, models, condition }) => ({
-        name,
-        kind,
-        models,
-        condition,
-        summary: summaryText(
+      rules: [...sheet.abilities, ...(sheet.enhancements ?? [])].map(({ id, name, kind, description, vsDataId, models, condition }) => {
+        const summary = summaryText(
           (vsDataId && corpus.summaries.byId(catalogueId, vsDataId)) || corpus.summaries.rule(description, { name, id, owner }),
-        ),
-      })),
+        )
+        // A datasheet lists its army's rules among its abilities. Where a unit's rule has the same name and summary as one,
+        // it points at that army rule instead of repeating the summary, which armyRules gives once: repeated on every unit,
+        // it can fill a quarter of the budget. A same-named rule with its own wording keeps its own summary.
+        const armyRule = summary ? armyRules.findIndex((rule) => rule.name === name && rule.summary === summary) : -1
+        return armyRule < 0 ? { name, kind, models, condition, summary } : { name, kind, models, condition, summary: undefined, armyRule }
+      }),
       weaponRules: sheet.keywordRules
         .filter(({ name }) => keywords.some((keyword) => ruleReferenceMatches(keyword, name)))
         .map((rule) => ({ name: rule.name, summary: summaryText(corpus.summaries.keywordRule(rule, owner)) })),
@@ -330,12 +331,22 @@ async function assessmentEvidence(input: NonNullable<Awaited<ReturnType<typeof a
     unitRules: essential.unitRules.map(({ weapons: _weapons, ...rest }) => rest),
     omitted: `${omitted} Weapon profiles also exceed the budget. Use simulations for numeric combat claims.`,
   }
+  // The last step keeps which rules each unit has, but not what they do. A rule that is one of the army rules still
+  // points at it, whose summary armyRules keeps.
+  const ruleNames = {
+    ...withoutWeapons,
+    unitRules: withoutWeapons.unitRules.map(({ rules: summarised, ...rest }) => ({
+      ...rest,
+      rules: summarised.map(({ summary: _summary, ...rule }) => rule),
+    })),
+    omitted: `${withoutWeapons.omitted} Unit rule summaries also exceed the budget, so unit rules list names only: a missing summary does not mean the rule has no effect.`,
+  }
   const fullGrade = grades && { grade: gradeEvidence(grades, false) }
   const compactGrade = grades && { grade: gradeEvidence(grades, true) }
   const compacted = { ...essential, omitted }
   // Each step of roster evidence tries the full grade, then the compact one, then none, before dropping any of that
   // evidence: the grade never takes the place of roster evidence that fitted before it.
-  const candidates = [evidence, compacted, withoutWeapons].flatMap((step) =>
+  const candidates = [evidence, compacted, withoutWeapons, ruleNames].flatMap((step) =>
     fullGrade && compactGrade ? [{ ...step, ...fullGrade }, { ...step, ...compactGrade }, step] : [step],
   )
   let bytes = Infinity

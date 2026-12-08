@@ -6,6 +6,7 @@ import type { CatalogueEdition } from '../core/catalogueEdition'
 const { reads } = vi.hoisted(() => ({
   reads: {
     sync: () => ({ status: 'ready' }),
+    catalogueGeneration: {},
     catalogue: vi.fn(),
     rules: () => null,
     canonicalCatalogue: vi.fn(),
@@ -19,7 +20,13 @@ const { reads } = vi.hoisted(() => ({
 }))
 vi.mock('./app', () => ({ app: () => reads }))
 
-import { referenceDatasheetResponse, referenceDocumentResponse, referenceFactionsResponse, referenceRecordResponse } from './referenceApi'
+import {
+  referenceDatasheetResponse,
+  referenceDetachmentResponse,
+  referenceDocumentResponse,
+  referenceFactionsResponse,
+  referenceRecordResponse,
+} from './referenceApi'
 
 const loaded = shelfOf(
   {
@@ -72,6 +79,33 @@ it('keeps support factions out of global reference discovery', async () => {
   expect(body.factions.map((faction: { id: string }) => faction.id)).toEqual(['codex~child'])
 })
 
-it('refuses a qualified support book that is absent from the edition', async () => {
-  expect((await referenceDatasheetResponse(request(), 'codex~missing', 'captain')).status).toBe(503)
-})
+it.each([referenceDatasheetResponse, referenceDetachmentResponse])(
+  'answers not found for a qualified support book that is absent from the edition',
+  async (read) => {
+    expect((await read(request(), 'codex~missing', 'captain')).status).toBe(404)
+  },
+)
+
+it.each([referenceDatasheetResponse, referenceDetachmentResponse])(
+  'stays unavailable when catalogue refreshes overtake the reads of a qualified book',
+  async (read) => {
+    const overtaken = async (id: string) => {
+      reads.catalogueGeneration = {}
+      return loaded.index.catalogues.has(id) ? loaded : null
+    }
+    reads.catalogueFor.mockImplementationOnce(overtaken).mockImplementationOnce(overtaken)
+    expect((await read(request(), 'codex~parent', 'captain')).status).toBe(503)
+  },
+)
+
+it.each([referenceDatasheetResponse, referenceDetachmentResponse])(
+  'stays unavailable for a qualified book while the catalogue is not ready',
+  async (read) => {
+    const sync = vi.spyOn(reads, 'sync').mockReturnValue({ status: 'working' })
+    try {
+      expect((await read(request(), 'codex~missing', 'captain')).status).toBe(503)
+    } finally {
+      sync.mockRestore()
+    }
+  },
+)

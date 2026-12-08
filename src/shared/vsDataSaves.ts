@@ -24,17 +24,23 @@ export const summaryWords = (summary: RuleSummary) =>
     .map((runs) => runs.map((run) => run.text).join(''))
     .join(' ')
 
-/** The rule a save that holds only against some attacks, or only under a condition, is in combat. */
-function saveRule(sheet: Datasheet, save: VsDataInvulnerableSave): CombatRule {
+/**
+ * The rule a save that holds only against some attacks, or only under a condition, is in combat; one `model` alone holds
+ * protects that model's carriers alone, so a Trooper's save against ranged attacks leaves its Sergeant to their own.
+ * `qualifier` tells it apart from another save of its roll, as the simulator chooses and applies rules by name.
+ */
+function saveRule(sheet: Datasheet, save: VsDataInvulnerableSave, id: string, model?: string, qualifier?: string): CombatRule {
   const phases = save.against ? [save.against] : (['ranged', 'melee'] as const)
   const scope = save.against ? `Against ${save.against} attacks` : 'Against every attack'
   const label = save.conditional && save.summary ? summaryWords(save.summary) : scope
-  const choices: CombatRuleChoice[] = [{ label, effects: [{ role: 'defender', phases: [...phases], invulnerable: save.roll }] }]
+  const choices: CombatRuleChoice[] = [
+    { label, effects: [{ role: 'defender', phases: [...phases], invulnerable: save.roll, ...(model ? { modelKeywords: [model] } : {}) }] },
+  ]
   // A selection counts from 1, 0 leaving the rule off, as a conditional save is until a player turns it on.
   const defaultChoice = save.conditional ? 0 : 1
   return {
-    id: `${VS_DATA_SAVE}${save.profile}:${save.against ?? ''}`,
-    name: `Invulnerable save ${save.roll}+`,
+    id,
+    name: `Invulnerable save ${save.roll}+${qualifier ? ` (${qualifier})` : ''}`,
     source: sheet.name,
     description: label,
     scope: 'unit',
@@ -42,7 +48,8 @@ function saveRule(sheet: Datasheet, save: VsDataInvulnerableSave): CombatRule {
   }
 }
 
-function withSaves<T extends Member>(member: T, saves: readonly VsDataInvulnerableSave[] | undefined): T {
+/** A member with `saves`, VS Data's typed invulnerable saves for its sheet, read as `withVsDataSaves` reads a served unit's. */
+export function withSaves<T extends Member>(member: T, saves: readonly VsDataInvulnerableSave[] | undefined): T {
   if (!saves?.length || member.rules.some((rule) => rule.id.startsWith(VS_DATA_SAVE))) return member
   const always = saves.filter((save) => !save.against && !save.conditional)
   const unitProfiles = member.selected.profiles.filter((profile) => datasheetProfileKind(profile.type) === 'unit')
@@ -66,13 +73,46 @@ function withSaves<T extends Member>(member: T, saves: readonly VsDataInvulnerab
     }),
   }
   const ruled = saves.filter((save) => save.against || save.conditional)
+  // A condition by its words, else by its record, else by the profile printing it, so two conditions are alike only where
+  // they read alike.
+  const conditionOf = (save: VsDataInvulnerableSave) =>
+    save.conditional ? (save.summary ? summaryWords(save.summary) : (save.condition ?? save.profile)) : ''
+  const alike = (left: VsDataInvulnerableSave, right: VsDataInvulnerableSave) =>
+    left.roll === right.roll && left.against === right.against && conditionOf(left) === conditionOf(right)
+  // A save some of the unit's profiles hold and others don't is its model's alone; one every profile holds alike, as each
+  // Howling Banshee's against melee attacks, reaches the whole unit as it did.
+  const heldAlone = (save: VsDataInvulnerableSave) =>
+    unitProfiles.length > 1 &&
+    !unitProfiles.every((profile) => ruled.some((other) => alike(other, save) && (!other.model || sameModel(other.model, profile.name))))
+  const placed = ruled.map((save) => ({ save, model: save.model && heldAlone(save) ? save.model : undefined }))
+  // Saves of one roll that differ, by whom or what they protect against, are named apart; alike ones stay one rule.
+  const qualifierOf = ({ save, model }: (typeof placed)[number]) => {
+    const differs = placed.some((other) => other.save.roll === save.roll && (other.model !== model || !alike(other.save, save)))
+    if (!differs) return undefined
+    // Conditions that differ where all else is alike are counted, the same condition taking the same count.
+    const conditions = [
+      ...new Set(
+        placed
+          .filter((other) => other.save.roll === save.roll && other.model === model && other.save.against === save.against)
+          .map((other) => conditionOf(other.save)),
+      ),
+    ]
+    const counted = save.conditional && conditions.length > 1 && String(conditions.indexOf(conditionOf(save)) + 1)
+    return [model, save.against, save.conditional && 'conditional', counted].filter(Boolean).join(', ')
+  }
+  // Each rule by its profile and attacks, counted where several share both, so a player turns each on alone.
+  const idOf = ({ save }: (typeof placed)[number]) => `${VS_DATA_SAVE}${save.profile}:${save.against ?? ''}`
+  const ids = placed.map((entry, at) => {
+    const sharing = placed.flatMap((other, index) => (idOf(other) === idOf(entry) ? [index] : []))
+    return sharing.length > 1 ? `${idOf(entry)}:${sharing.indexOf(at) + 1}` : idOf(entry)
+  })
   return {
     ...member,
     selected,
     // VS Data's typed saves stand for the catalogue's written ones, so a save is not counted twice.
     rules: [
       ...member.rules.filter((rule) => !isWrittenInvulnerableSave(rule.name)),
-      ...ruled.map((save) => saveRule(member.selected, save)),
+      ...placed.map((entry, at) => saveRule(member.selected, entry.save, ids[at]!, entry.model, qualifierOf(entry))),
     ],
   }
 }

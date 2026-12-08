@@ -23,7 +23,7 @@ import {
 } from './battle'
 import { battleView } from './battleView'
 import { guestSeatId } from './newBattle'
-import { ALICE, BOB, CAROL, NAMES, PLAYERS, advance, builtRoster, log, roster, started } from './battle.fixtures'
+import { ALICE, BOB, CAROL, NAMES, PLAYERS, advance, builtRoster, factionOnly, log, roster, started } from './battle.fixtures'
 
 describe('setup', () => {
   const fourSeatState = (sides: number[], rosterLimits: number[] = [1_000, 1_000, 1_000, 1_000], nextLimit?: number) => {
@@ -38,10 +38,12 @@ describe('setup', () => {
       playerCount: 4,
       clockLimitMinutes: null,
     }
+    // Saved lists, which a team battle needs: a faction-only army has no saved ID.
     const list = (playerId: string, limit: number): Command => ({
       kind: 'attach-roster',
       playerId,
       roster: {
+        id: `${playerId}-list`,
         name: `${playerId} army`,
         text: 'units',
         built: { catalogueId: 'cat', revision: 'rev', limit, detachment: null, disposition: null, units: [] },
@@ -287,6 +289,55 @@ describe('setup', () => {
     expect(validate(state, ALICE, { kind: 'begin-battle', firstPlayerId: ALICE })).toBe('both armies need a list')
   })
 
+  // The creator fielded a faction-only army while the other place was one they played; then the table grew into a team
+  // battle, or the place went back to the link and an account joined, each newcomer bringing a saved list.
+  const savedList = (playerId: string): Command => ({
+    kind: 'attach-roster',
+    playerId,
+    roster: {
+      id: `${playerId}-list`,
+      name: `${playerId} army`,
+      text: 'units',
+      built: { catalogueId: 'cat', revision: 'rev', limit: 2_000, detachment: null, disposition: null, units: [] },
+    },
+  })
+
+  it('refuses to begin a team battle while the creator still holds a faction-only army', () => {
+    const ids = [ALICE, BOB, CAROL, 'dave']
+    const team = reduceBattle(
+      ids,
+      log(
+        [ALICE, factionOnly('Orks')],
+        [
+          ALICE,
+          {
+            kind: 'configure-battle',
+            limit: 2_000,
+            missionPackId: null,
+            terrainLayoutId: null,
+            twistId: null,
+            teamBattle: true,
+            playerCount: 4,
+            clockLimitMinutes: null,
+          },
+        ],
+        ...[BOB, CAROL, 'dave'].map((id) => [id, savedList(id)] as [string, Command]),
+      ),
+      [0, 0, 1, 1],
+    )
+    expect(validate(team, ALICE, { kind: 'begin-battle', firstPlayerId: ALICE })).toBe('every army in a team battle needs a list')
+  })
+
+  it('refuses to begin a duel between accounts while the creator still holds a faction-only army', () => {
+    const accounts = reduceBattle(PLAYERS, log([ALICE, factionOnly('Orks')], [BOB, savedList(BOB)]))
+    expect(validate(accounts, ALICE, { kind: 'begin-battle', firstPlayerId: ALICE })).toBe('choose a saved list for this battle')
+  })
+
+  it('takes a faction-only army for a practice duel', () => {
+    const practice = reduceBattle(PLAYERS, log(), undefined, [BOB])
+    expect(validate(practice, ALICE, factionOnly('Orks'))).toBeNull()
+  })
+
   it('refuses to take back a seat that has no army', () => {
     expect(validate(reduceBattle(PLAYERS, log()), ALICE, { kind: 'detach-roster' })).toBe('that seat has no army')
   })
@@ -451,6 +502,7 @@ describe('setup', () => {
     const army = (name: string, disposition: string, limit: number): Command => ({
       kind: 'attach-roster',
       roster: {
+        id: name,
         name,
         text: name,
         built: { catalogueId: 'cat', revision: 'rev', limit, detachment: null, disposition, units: [] },

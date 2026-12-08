@@ -2,7 +2,7 @@ import { execFileSync } from 'node:child_process'
 import { createRequire } from 'node:module'
 import path from 'node:path'
 import { z } from 'zod'
-import { iosDeliveryFingerprint } from './iosDelivery.ts'
+import { mobileDeliveryFingerprint } from './mobileDelivery.ts'
 import { isEntryPoint } from './lib/entryPoint.ts'
 import { git, isAncestor } from './lib/git.ts'
 import { stepOutput } from './lib/stepOutput.ts'
@@ -12,24 +12,33 @@ const payloadSchema = runtimeSchema.extend({ inputFingerprint: z.string().min(1)
 const deploymentSchema = z.object({ sha: z.string().regex(/^[a-f0-9]{40}$/), payload: payloadSchema })
 type Payload = z.infer<typeof payloadSchema>
 type Deployment = z.infer<typeof deploymentSchema>
+const platformSchema = z.enum(['ios', 'android'])
+type Platform = z.infer<typeof platformSchema>
+const fingerprintPolicy = z.object({ policy: z.literal('fingerprint') })
 
-export function iosNativeRuntime(root: string) {
+export function nativeRuntime(root: string, platform: Platform) {
   const mobile = path.join(root, 'mobile')
   const require = createRequire(path.join(mobile, 'package.json'))
   const { getConfig } = require('expo/config') as { getConfig: (projectRoot: string) => { exp: unknown } }
   const config = z
     .object({
       version: z.string().min(1),
-      runtimeVersion: z.object({ policy: z.literal('fingerprint') }),
-      ios: z
-        .object({ version: z.string().optional(), runtimeVersion: z.object({ policy: z.literal('fingerprint') }).optional() })
-        .optional(),
+      runtimeVersion: fingerprintPolicy,
+      ios: z.object({ version: z.string().optional(), runtimeVersion: fingerprintPolicy.optional() }).optional(),
+      android: z.object({ version: z.string().optional(), runtimeVersion: fingerprintPolicy.optional() }).optional(),
     })
     .parse(getConfig(mobile).exp)
   const resolved = JSON.parse(
     execFileSync(
       process.execPath,
-      [path.join(mobile, 'node_modules/expo-updates/bin/cli.js'), 'runtimeversion:resolve', '--platform', 'ios', '--workflow', 'managed'],
+      [
+        path.join(mobile, 'node_modules/expo-updates/bin/cli.js'),
+        'runtimeversion:resolve',
+        '--platform',
+        platform,
+        '--workflow',
+        'managed',
+      ],
       {
         cwd: mobile,
         encoding: 'utf8',
@@ -37,10 +46,10 @@ export function iosNativeRuntime(root: string) {
       },
     ),
   ) as { runtimeVersion: unknown }
-  return runtimeSchema.parse({ runtimeVersion: resolved.runtimeVersion, appVersion: config.ios?.version ?? config.version })
+  return runtimeSchema.parse({ runtimeVersion: resolved.runtimeVersion, appVersion: config[platform]?.version ?? config.version })
 }
 
-export function planIosDelivery(
+export function planMobileDelivery(
   root: string,
   revision: string,
   current: Payload,
@@ -52,7 +61,7 @@ export function planIosDelivery(
     if (!previous || previous.sha === revision) continue
     if (isAncestor(root, revision, previous.sha)) return { build: false, update: false }
     if (!isAncestor(root, previous.sha, revision))
-      throw new Error(`iOS revision ${revision} does not contain delivered revision ${previous.sha}`)
+      throw new Error(`Mobile revision ${revision} does not contain delivered revision ${previous.sha}`)
   }
   const build = forceBuild || binary?.payload.runtimeVersion !== current.runtimeVersion || binary.payload.appVersion !== current.appVersion
   return {
@@ -66,14 +75,18 @@ function github(...args: string[]) {
   return execFileSync('gh', ['api', ...args], { encoding: 'utf8' }).trim()
 }
 
-function environment(channel: string, kind: 'binary' | 'update') {
-  return `mobile-ios-${channel}${kind === 'binary' ? '-binary' : ''}`
+function environment(platform: Platform, channel: string, kind: 'binary' | 'update') {
+  return `mobile-${platform}-${channel}${kind === 'binary' ? '-binary' : ''}`
 }
 
-function delivered(channel: string, kind: 'binary' | 'update') {
+function delivered(platform: Platform, channel: string, kind: 'binary' | 'update') {
   const records = z
     .array(z.unknown())
-    .parse(JSON.parse(github(`repos/${process.env.GITHUB_REPOSITORY}/deployments?environment=${environment(channel, kind)}&per_page=1`)))
+    .parse(
+      JSON.parse(
+        github(`repos/${process.env.GITHUB_REPOSITORY}/deployments?environment=${environment(platform, channel, kind)}&per_page=1`),
+      ),
+    )
   if (!records.length) return null
   // The old stable receipt predates per-channel runtime and upload records.
   if (kind === 'update' && channel === 'stable' && z.object({ payload: z.object({}).strict() }).safeParse(records[0]).success) return null
@@ -95,44 +108,65 @@ export function verifyIosArchive(archive: string, expected: z.infer<typeof runti
     throw new Error('Built iOS app version does not match the delivery plan')
 }
 
+export function verifyAndroidBundle(bundle: string, expected: z.infer<typeof runtimeSchema>) {
+  const asset = (file: string) => execFileSync('unzip', ['-p', bundle, `base/assets/${file}`], { encoding: 'utf8' })
+  if (asset('fingerprint').trim() !== expected.runtimeVersion) throw new Error('Built Android runtime does not match the delivery plan')
+  const config = z
+    .object({ version: z.string(), android: z.object({ version: z.string().optional() }).optional() })
+    .parse(JSON.parse(asset('app.config')))
+  if ((config.android?.version ?? config.version) !== expected.appVersion)
+    throw new Error('Built Android app version does not match the delivery plan')
+}
+
 if (isEntryPoint(import.meta.url)) {
-  const [command, channel] = process.argv.slice(2)
+  const [command, ...args] = process.argv.slice(2)
   const root = process.cwd()
-  if (command === 'verify' && channel) {
-    verifyIosArchive(
-      channel,
-      runtimeSchema.parse({ runtimeVersion: process.env.IOS_RUNTIME_VERSION, appVersion: process.env.IOS_APP_VERSION }),
+  if (command === 'native-changed' && args[0]) {
+    const base = path.resolve(args[0])
+    stepOutput(
+      Object.fromEntries(
+        platformSchema.options.map((platform) => [
+          platform,
+          JSON.stringify(nativeRuntime(root, platform)) !== JSON.stringify(nativeRuntime(base, platform)),
+        ]),
+      ),
     )
-  } else if (command === 'native-changed' && channel) {
-    stepOutput({ changed: JSON.stringify(iosNativeRuntime(root)) !== JSON.stringify(iosNativeRuntime(path.resolve(channel))) })
+  } else if (command === 'verify') {
+    const platform = platformSchema.parse(args[0])
+    const expected = runtimeSchema.parse({ runtimeVersion: process.env.MOBILE_RUNTIME_VERSION, appVersion: process.env.MOBILE_APP_VERSION })
+    if (!args[1]) throw new Error('Expected a built archive')
+    if (platform === 'ios') verifyIosArchive(args[1], expected)
+    else verifyAndroidBundle(args[1], expected)
   } else {
-    if (channel !== 'canary' && channel !== 'stable') throw new Error('Expected the canary or stable iOS channel')
+    const platform = platformSchema.parse(args[0])
+    const channel = args[1]
+    if (channel !== 'canary' && channel !== 'stable') throw new Error('Expected the canary or stable channel')
     const revision = git(root, 'rev-parse', 'HEAD').trim()
     const main = process.env.GITHUB_REF === 'refs/heads/main'
     if (main && !isAncestor(root, revision, 'refs/remotes/origin/main')) {
-      throw new Error(`iOS revision ${revision} is not in origin/main; select its branch for a canary build`)
+      throw new Error(`Mobile revision ${revision} is not in origin/main; select its branch for a canary build`)
     }
     if (command === 'plan') {
-      const payload = { ...iosNativeRuntime(root), inputFingerprint: iosDeliveryFingerprint(root, revision) }
+      const payload = { ...nativeRuntime(root, platform), inputFingerprint: mobileDeliveryFingerprint(root, revision) }
       const plan = main
-        ? planIosDelivery(
+        ? planMobileDelivery(
             root,
             revision,
             payload,
-            delivered(channel, 'binary'),
-            delivered(channel, 'update'),
-            process.env.FORCE_IOS_BUILD === 'true',
+            delivered(platform, channel, 'binary'),
+            delivered(platform, channel, 'update'),
+            process.env.FORCE_MOBILE_BUILD === 'true',
           )
         : { build: true, update: false }
       stepOutput({ ...payload, ...plan })
     } else if (command === 'record') {
-      const kind = process.argv[4]
+      const kind = args[2]
       if (kind !== 'binary' && kind !== 'update') throw new Error('Expected a binary or update receipt')
       if (!main) throw new Error('Only main deliveries can be recorded')
       const payload = payloadSchema.parse({
-        runtimeVersion: process.env.IOS_RUNTIME_VERSION,
-        appVersion: process.env.IOS_APP_VERSION,
-        inputFingerprint: process.env.IOS_INPUT_FINGERPRINT,
+        runtimeVersion: process.env.MOBILE_RUNTIME_VERSION,
+        appVersion: process.env.MOBILE_APP_VERSION,
+        inputFingerprint: process.env.MOBILE_INPUT_FINGERPRINT,
       })
       const record = z.object({ id: z.number() }).parse(
         JSON.parse(
@@ -140,7 +174,7 @@ if (isEntryPoint(import.meta.url)) {
             encoding: 'utf8',
             input: JSON.stringify({
               ref: revision,
-              environment: environment(channel, kind),
+              environment: environment(platform, channel, kind),
               auto_merge: false,
               required_contexts: [],
               production_environment: channel === 'stable',
@@ -161,7 +195,9 @@ if (isEntryPoint(import.meta.url)) {
         `log_url=${process.env.GITHUB_SERVER_URL}/${process.env.GITHUB_REPOSITORY}/actions/runs/${process.env.GITHUB_RUN_ID}`,
       )
     } else {
-      throw new Error('Usage: iosDeliveryPlan.ts plan|record <canary|stable> [binary|update], or native-changed <base-root>')
+      throw new Error(
+        'Usage: mobileDeliveryPlan.ts plan|record <ios|android> <canary|stable> [binary|update], verify <ios|android> <archive>, or native-changed <base-root>',
+      )
     }
   }
 }

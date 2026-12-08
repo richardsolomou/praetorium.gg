@@ -5,6 +5,8 @@ import {
   FIXED_SECONDARIES,
   STRATAGEM_CP_MAX,
   isKotcLimit,
+  MAX_EXEMPT_CP,
+  rosterlessDuel,
   scoringDue,
   secondaryDrawTarget,
   sideCaptain,
@@ -45,8 +47,7 @@ function commandShape(kind: Command['kind']) {
 const PLAYER = 'The seat this is for, a players[].id from get_my_battle; omit for your own seat.'
 
 /** A command kind as agents read it: the domain's fields with what each one means. */
-function command(kind: Command['kind'], description: string, fields: Record<string, string> = {}) {
-  const shape = commandShape(kind)
+function command(kind: Command['kind'], description: string, fields: Record<string, string> = {}, shape = commandShape(kind)) {
   const described = Object.fromEntries(
     Object.entries(fields).map(([field, text]) => [field, (shape.shape[field] as z.ZodType).describe(text)]),
   )
@@ -184,10 +185,19 @@ export const agentCommandSchema = z.discriminatedUnion('kind', [
   ),
   drawSecondaries,
   command('acknowledge-draw', 'Command phase: the tactical side has read its newly drawn cards.', PLAYER_FIELD),
-  command('adjust-cp', 'Command points outside the automatic Command phase gain, such as the one extra CP a round.', {
-    delta: 'Whole CP to add (positive) or remove (negative).',
-    ...PLAYER_FIELD,
-  }),
+  command(
+    'adjust-cp',
+    'Command points outside the automatic Command phase gain, such as the one extra CP a round.',
+    {
+      delta: 'Whole CP to add (positive) or remove (negative).',
+      ability: 'With a gain of 1, one of players[].dueCpGains[].ability, which the report credits it to.',
+      exempt: `true for a gain of 1 to ${MAX_EXEMPT_CP} the rules exempt from the 1 extra CP a battle round, which leaves that allowance (players[].canGainCp) unspent; guided battles only, never with ability.`,
+      ...PLAYER_FIELD,
+    },
+    // Strict, so a misspelled `exempt` or `playerId` is refused rather than dropped, which would turn an exempt gain into one
+    // that spends the round's +1 CP, or credit the sender's own seat.
+    commandShape('adjust-cp').strict(),
+  ),
   command('use-stratagem', 'Spends CP on a stratagem in its phase; next.stratagems lists those usable now.', {
     key: 'The stratagem key from players[].stratagems[].key.',
     cp: 'What it cost this time, when the board changed its listed cost.',
@@ -422,6 +432,8 @@ function setupSteps(
   const sides = [...new Set(view.players.map((player) => player.side))].toSorted((left, right) => left - right)
   const captains = sides.map((side) => sideCaptain(state, side))
   const manual = view.settings.manual === true
+  // A duel of faction-only armies has no units to place, so its battlefield and Defender are optional and it skips Reserves and Deploy.
+  const rosterless = rosterlessDuel(state)
   const step = (name: string, done: boolean, send: string, extra: Record<string, unknown> = {}) => ({ step: name, done, send, ...extra })
   const cardsReady = (captain: (typeof captains)[number]) => {
     const missionId = screen.missions.find((entry) => entry.side === captain.side)?.mission?.id
@@ -460,10 +472,20 @@ function setupSteps(
               missions: screen.missions.map(({ side, mission }) => ({ side, mission: mission && { id: mission.id, name: mission.name } })),
             },
           ),
-          step('Battlefield', Boolean(view.deploymentId), 'set-battlefield with one of battlefields', { deploymentId: view.deploymentId }),
-          step('Defender', Boolean(view.attackerId), 'set-attacker after the roll-off', {
-            attacker: view.attackerId && named.get(view.attackerId),
-          }),
+          step(
+            'Battlefield',
+            rosterless || Boolean(view.deploymentId),
+            `${rosterless ? 'optional without lists: ' : ''}set-battlefield with one of battlefields`,
+            { deploymentId: view.deploymentId },
+          ),
+          step(
+            'Defender',
+            rosterless || Boolean(view.attackerId),
+            `${rosterless ? 'optional without lists: ' : ''}set-attacker after the roll-off`,
+            {
+              attacker: view.attackerId && named.get(view.attackerId),
+            },
+          ),
           step(
             'Secondaries',
             view.players.every((player) => player.roster) && captains.every(cardsReady),
@@ -477,12 +499,16 @@ function setupSteps(
               })),
             },
           ),
-          step(
-            'Reserves',
-            true,
-            'optional: pick-unit-grant for a unit a rule picks, then set-unit-formation for units not starting on the battlefield',
-          ),
-          step('Deploy', true, 'nothing to record: place the units at the table, defender first'),
+          ...(rosterless
+            ? []
+            : [
+                step(
+                  'Reserves',
+                  true,
+                  'optional: pick-unit-grant for a unit a rule picks, then set-unit-formation for units not starting on the battlefield',
+                ),
+                step('Deploy', true, 'nothing to record: place the units at the table, defender first'),
+              ]),
         ]),
     step('First turn', Boolean(view.firstPlayerId), 'set-first-turn after the roll-off', {
       first: view.firstPlayerId && named.get(view.firstPlayerId),
@@ -527,12 +553,13 @@ export function battleNext(
   if (state.status === 'setup') {
     const firstPlayerId = state.firstPlayerId ?? owner
     const begin: Command = { kind: 'begin-battle', firstPlayerId, ...(state.attackerId ? { attackerId: state.attackerId } : {}) }
+    const rosterless = rosterlessDuel(state)
     // The page also waits for the roll-offs the domain leaves to the table.
     const refusal =
       [
         validate(state, owner, begin),
         rules && setupReferenceError(state, rules)?.message,
-        !state.attackerId && !state.settings.manual && 'record the attacker with set-attacker',
+        !state.attackerId && !state.settings.manual && !rosterless && 'record the attacker with set-attacker',
         !state.firstPlayerId && 'record who takes the first turn with set-first-turn',
       ].find((reason): reason is string => typeof reason === 'string') ?? null
     const ready = view.players.every((player) => player.roster)

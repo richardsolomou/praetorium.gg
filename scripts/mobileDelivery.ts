@@ -33,7 +33,7 @@ export function mobileInput(file: string) {
   )
 }
 
-export function iosDeliveryFingerprint(root: string, revision: string, env: NodeJS.ProcessEnv = process.env) {
+export function mobileDeliveryFingerprint(root: string, revision: string, env: NodeJS.ProcessEnv = process.env) {
   const commit = git(root, 'rev-parse', '--verify', '--end-of-options', `${revision}^{commit}`).trim()
   const files = new Map(
     git(root, 'ls-tree', '-r', '-z', commit)
@@ -127,17 +127,17 @@ export function iosDeliveryFingerprint(root: string, revision: string, env: Node
   return hash.digest('hex')
 }
 
-export function iosDeliveryChanged(root: string, base: string, revision: string, pending: string[] = []) {
-  const current = iosDeliveryFingerprint(root, revision)
+export function mobileDeliveryChanged(root: string, base: string, revision: string, pending: string[] = []) {
+  const current = mobileDeliveryFingerprint(root, revision)
   return ![base, ...pending].some((previous) => {
     if (/^0+$/.test(previous)) return false
-    return isAncestor(root, revision, previous) || iosDeliveryFingerprint(root, previous) === current
+    return isAncestor(root, revision, previous) || mobileDeliveryFingerprint(root, previous) === current
   })
 }
 
 if (isEntryPoint(import.meta.url)) {
-  const [base, revision = 'HEAD'] = process.argv.slice(2)
-  if (!base) throw new Error('Usage: iosDelivery.ts <base-revision> [revision]')
-  const pending = JSON.parse(process.env.PENDING_IOS_REVISIONS ?? '[]') as string[]
-  stepOutput({ changed: iosDeliveryChanged(process.cwd(), base, revision, pending) })
+  const [revision, ...bases] = process.argv.slice(2)
+  if (!revision || !bases.length) throw new Error('Usage: mobileDelivery.ts <revision> <delivered-revision>...')
+  const pending = JSON.parse(process.env.PENDING_MOBILE_REVISIONS ?? '[]') as string[]
+  stepOutput({ changed: bases.some((base) => mobileDeliveryChanged(process.cwd(), base, revision, pending)) })
 }

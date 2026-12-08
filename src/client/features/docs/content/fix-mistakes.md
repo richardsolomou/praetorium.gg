@@ -4,7 +4,7 @@ The arrow beside the phase button (**Undo latest action**) reverses your last ac
 
 Undo doesn't reverse casualties. Use the opposite control: return a model, heal a wound or **Bring back** a destroyed unit.
 
-Forgot something? In a guided battle, **Battle options** › **Record a missed action** books a stratagem, victory points or the extra CP against an earlier phase of this round or the last. End-of-battle points can't be recorded late. A stratagem's **⋮** menu has **Record as missed…**, which opens the same dialog.
+Forgot something? In a guided battle, **Battle options** › **Record a missed action** books a stratagem, victory points or CP gained against an earlier phase of this round or the last. CP gained is the round's extra CP unless you choose **Exempt from limit**, for 1 to 3 CP a rule gives outside that limit. End-of-battle points can't be recorded late. A stratagem's **⋮** menu has **Record as missed…**, which opens the same dialog.
 
 ![Record a missed action highlighted in the Battle options menu, above the clock, reminder, sharing and ending controls.](screenshot:track-a-battle-battle-options 'Record a missed action, in Battle options')
 

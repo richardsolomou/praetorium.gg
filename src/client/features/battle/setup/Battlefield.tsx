@@ -23,9 +23,11 @@ type Props = {
   allowedIds?: string[]
   /** The two dispositions these layouts are for, named the way the pack names them. */
   matchup?: string
+  /** This table may play without a battlefield, so a cleared one stays cleared instead of the only layout coming back. */
+  optional?: boolean
 }
 
-export function Battlefield({ view, send, pending, allowedIds, matchup }: Props) {
+export function Battlefield({ view, send, pending, allowedIds, matchup, optional }: Props) {
   const [inspecting, setInspecting] = useState<string | null>(null)
   // The battle version whose fixed battlefield was already sent, so a failed attempt offers a retry instead of repeating.
   const [attemptedSeq, setAttemptedSeq] = useState<number | null>(null)
@@ -45,7 +47,7 @@ export function Battlefield({ view, send, pending, allowedIds, matchup }: Props)
     }) ?? []
   const available = options.filter((option) => option.terrain.geometry)
   const inspected = options.find((option) => option.terrain.id === inspecting)
-  const singleColosseum = kotc && options.length === 1
+  const singleColosseum = !optional && kotc && options.length === 1
   const fixed = singleColosseum ? available[0] : undefined
   const fixedTerrainId = fixed?.terrain.id
   const fixedPatternId = fixed?.deployment.id
@@ -59,8 +61,8 @@ export function Battlefield({ view, send, pending, allowedIds, matchup }: Props)
   }, [attemptedSeq, fixedTerrainId, fixedPatternId, fixedSelected, pending, send, view.seq])
 
   if (!matchupIds.length) {
-    if (view.players.some((player) => player.dispositionChoices.length > 1 && !player.disposition))
-      return <p className="text-sm text-dim">Choose each side’s Force Disposition in the Mission step to see its layouts.</p>
+    // The step's hint already says the layouts wait on the Force Dispositions.
+    if (view.players.some((player) => player.dispositionChoices.length > 1 && !player.disposition)) return null
     return <p className="text-sm text-dim">Both armies determine the three deployment and terrain layouts.</p>
   }
   const loading = patternsQuery.isPending || referencesQuery.isPending

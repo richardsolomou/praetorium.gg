@@ -287,38 +287,43 @@ function datasheetFactions(reach: ImportReach, names: ImportNames): ReadonlyMap<
   })
 }
 
+/** Each faction offering a unit under any of its candidate names, once. */
+const unitFactions = (candidates: readonly string[], byName: ReadonlyMap<string, readonly string[]>) => [
+  ...new Set(candidates.flatMap((name) => byName.get(normalized(name)) ?? [])),
+]
+
 /**
  * The one faction offering more of these datasheets than any other, and more than half of them.
  *
  * The official app translates the faction's name but prints datasheets in English, so a
- * list whose faction is named in another language still says which army it is.
+ * list whose faction is named in another language still says which army it is. A list typed
+ * in that language names its datasheets as the app translates them, so each unit comes with
+ * its candidate names, as written and in English; it still counts once for a faction.
  */
-export function factionOfDatasheets(names: readonly string[], reach: ImportReach, spellings: ImportNames): string | null {
+export function factionOfDatasheets(units: readonly (readonly string[])[], reach: ImportReach, spellings: ImportNames): string | null {
   const factions = new Set(reach.factions.map((faction) => faction.id))
+  const byName = datasheetFactions(reach, spellings)
   const counts = new Map<string, number>()
-  for (const name of names)
-    for (const id of datasheetFactions(reach, spellings).get(normalized(name)) ?? [])
-      if (factions.has(id)) counts.set(id, (counts.get(id) ?? 0) + 1)
+  for (const candidates of units)
+    for (const id of unitFactions(candidates, byName)) if (factions.has(id)) counts.set(id, (counts.get(id) ?? 0) + 1)
   const most = Math.max(0, ...counts.values())
   const leaders = [...counts].filter(([, count]) => count === most)
-  return leaders.length === 1 && most * 2 > names.length ? leaders[0]![0] : null
+  return leaders.length === 1 && most * 2 > units.length ? leaders[0]![0] : null
 }
 
 /**
  * The one other faction offering every one of these datasheets some faction offers, where the stated one offers some but
  * not all, as the Ultramarines for a list stated as Space Marines that fields Marneus Calgar. A list sharing no datasheet
- * with the faction it states is pasted against the wrong one, not a chapter of it.
+ * with the faction it states is pasted against the wrong one, not a chapter of it. Each unit comes with its candidate names.
  */
 export function chapterOfDatasheets(
-  names: readonly string[],
+  units: readonly (readonly string[])[],
   catalogueId: string,
   reach: ImportReach,
   spellings: ImportNames,
 ): string | null {
-  const offering = names.flatMap((name) => {
-    const ids = datasheetFactions(reach, spellings).get(normalized(name))
-    return ids?.length ? [ids] : []
-  })
+  const byName = datasheetFactions(reach, spellings)
+  const offering = units.map((candidates) => unitFactions(candidates, byName)).filter((ids) => ids.length)
   const own = offering.filter((ids) => ids.includes(catalogueId)).length
   if (!own || own === offering.length) return null
   const candidates = reach.factions.filter((faction) => faction.id !== catalogueId && offering.every((ids) => ids.includes(faction.id)))

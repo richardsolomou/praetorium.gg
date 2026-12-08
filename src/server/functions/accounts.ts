@@ -1,7 +1,9 @@
 import { productActions, signedInAction } from '../productActions'
-import { NO_ROSTER_FOLDERS, rosterFolderChangeSchema } from '../../core/rosterFolders'
+import { NO_ROSTER_TAGS, rosterTagChangeSchema } from '../../core/rosterTags'
+import { offlineActionSchemas } from '../../contracts/offlineActions'
 import { groupCollection } from '../../core/collection'
 import { createServerFn } from '@tanstack/react-start'
+import { z } from 'zod'
 import { randomToken } from '../random'
 import { getRequest, getRequestHeaders } from '@tanstack/react-start/server'
 import {
@@ -96,13 +98,33 @@ export const playerDefaults = createServerFn({ method: 'GET' }).handler(() =>
   rpc(async () => app().repository.playerDefaults(await requireUserId())),
 )
 
+/** A tab opened before tags reads its folders here, as they were; it cannot change them. */
 export const rosterFolders = createServerFn({ method: 'GET' }).handler(() =>
-  rpc(() => forSignedIn(NO_ROSTER_FOLDERS, (id) => app().repository.rosterFolders(id))),
+  rpc(() => forSignedIn({ folders: [], filed: {} }, (id) => app().repository.rosterFolders(id))),
 )
 
+export const rosterTags = createServerFn({ method: 'GET' }).handler(() =>
+  rpc(() => forSignedIn(NO_ROSTER_TAGS, (id) => app().repository.rosterTags(id))),
+)
+
+/** A folder change from a tab opened before tags, which is refused with a call to update. */
 export const changeRosterFolders = createServerFn({ method: 'POST' })
-  .validator(rosterFolderChangeSchema)
+  .validator(offlineActionSchemas.changeRosterFolders)
   .handler(({ data }) => signedInAction(productActions.changeRosterFolders, data))
+
+export const changeRosterTags = createServerFn({ method: 'POST' })
+  .validator(({ expectedOwner, ...change }: z.input<typeof rosterTagChangeSchema> & { expectedOwner?: string }) => ({
+    expectedOwner: z.string().optional().parse(expectedOwner),
+    change: rosterTagChangeSchema.parse(change),
+  }))
+  .handler(({ data }) =>
+    mutationRpc(async () => {
+      const userId = await requireUserId()
+      if (data.expectedOwner !== undefined && data.expectedOwner !== userId)
+        throw new Error('Another account signed in, so that tag change was not saved.')
+      return productActions.changeRosterTags(userId, data.change)
+    }),
+  )
 
 export const setPlayerDefaults = createServerFn({ method: 'POST' })
   .validator(playerDefaultsSchema)

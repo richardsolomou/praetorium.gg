@@ -1,6 +1,7 @@
+import { Check } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import type { Command } from '../../../../core/battle'
-import { dispositionTone, OUTLINE_TAG } from '../../../components/rosterSetup'
+import { dispositionTone } from '../../../components/rosterSetup'
 import { formatList } from '../../../text'
 import { type Side, sideName } from '../../../sides'
 import { DispositionChip } from './chrome'
@@ -9,7 +10,8 @@ import { DispositionChip } from './chrome'
  * The Force Disposition a side plays, as one row under its mission.
  *
  * A side whose lists offer several picks one here. On an allied side, who brought each
- * is in its tooltip, because the row is for the choice, not the roster.
+ * is in its tooltip, because the row is for the choice, not the roster. Until the side
+ * picks, every option shows at full strength, since its primary waits on the choice.
  */
 export function SideDispositionChoice({
   side,
@@ -30,35 +32,49 @@ export function SideDispositionChoice({
     ) : null
   }
 
+  const decided = Boolean(side.disposition)
   return (
-    <fieldset className="flex flex-wrap items-center gap-2">
-      <legend className="float-left mr-2 text-sm font-medium text-dim">
+    <fieldset className="space-y-2">
+      <legend className={cn('text-sm font-medium', decided ? 'text-dim' : 'text-bone')}>
         Force Disposition<span className="sr-only"> for {sideName(side)}</span>
       </legend>
-      {side.dispositionChoices.map((id) => {
-        const chosen = side.disposition === id
-        const named = nameDisposition(id)?.name ?? id
-        const broughtBy =
-          side.armies.length > 1 ? side.armies.filter((army) => army.roster?.built?.disposition === id).map((army) => army.playerName) : []
-        return (
-          <button
-            key={id}
-            type="button"
-            aria-pressed={chosen}
-            aria-label={`Play ${named} for ${sideName(side)}`}
-            title={broughtBy.length ? `Brought by ${formatList(broughtBy)}` : undefined}
-            className={cn(
-              OUTLINE_TAG,
-              'cursor-pointer transition-colors',
-              dispositionTone(id, chosen),
-              !chosen && 'opacity-70 hover:opacity-100',
-            )}
-            onClick={() => send({ kind: 'set-side-disposition', side: side.index, disposition: id })}
-          >
-            {named}
-          </button>
-        )
-      })}
+      <div className="flex flex-wrap gap-2">
+        {side.dispositionChoices.map((id) => {
+          const chosen = side.disposition === id
+          const named = nameDisposition(id)?.name ?? id
+          const broughtBy =
+            side.armies.length > 1
+              ? side.armies.filter((army) => army.roster?.built?.disposition === id).map((army) => army.playerName)
+              : []
+          return (
+            <button
+              key={id}
+              type="button"
+              aria-pressed={chosen}
+              aria-label={`Play ${named} for ${sideName(side)}`}
+              title={broughtBy.length ? `Brought by ${formatList(broughtBy)}` : undefined}
+              className={cn(
+                'inline-flex min-h-9 cursor-pointer items-center gap-2 rounded-lg border px-2.5 py-1.5 text-sm font-medium transition-colors',
+                dispositionTone(id, chosen),
+                decided && !chosen && 'opacity-70 hover:opacity-100',
+              )}
+              onClick={() => send({ kind: 'set-side-disposition', side: side.index, disposition: id })}
+            >
+              {/* The ring carries the choice in form as well as colour. */}
+              <span
+                aria-hidden
+                className={cn(
+                  'flex size-4 shrink-0 items-center justify-center rounded-full border',
+                  chosen ? 'border-bone bg-bone text-void' : 'border-current/60',
+                )}
+              >
+                {chosen ? <Check className="size-3" strokeWidth={3} /> : null}
+              </span>
+              {named}
+            </button>
+          )
+        })}
+      </div>
     </fieldset>
   )
 }

@@ -1,0 +1,11 @@
+diff --git a/definitions/Chaos - Chaos Space Marines.json b/definitions/Chaos - Chaos Space Marines.json
+--- a/definitions/Chaos - Chaos Space Marines.json
++++ b/definitions/Chaos - Chaos Space Marines.json
+@@ -9474,6 +9474,7 @@
+           }
+         ],
+         "categoryLinks": [
++          {"name": "Faction: Heretic Astartes", "id": "29de-d619-8c0f-95b8", "hidden": false, "primary": false, "targetId": "1e42-dfae-cbdd-207d"},
+           {"name": "Epic Hero", "id": "4537-768d-e071-ecbb", "hidden": false, "primary": true, "targetId": "4f3a-f0f7-6647-348d"},
+           {"name": "Chaos", "id": "6d51-9e60-94a3-73d0", "hidden": false, "primary": false, "targetId": "4c00-2578-faf5-6918"},
+           {"name": "Chaos Undivided", "id": "d147-76d2-0ae3-cc5c", "hidden": false, "primary": false, "targetId": "2c5c-6ca6-777-c633"},

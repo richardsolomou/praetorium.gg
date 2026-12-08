@@ -20,7 +20,7 @@ packageExtensions:
       '@babel/runtime': ^7.20.0
 overrides:
   'fflate@0.7.3': 0.7.5
-  '@expo/fingerprint>minimatch': 11.0.8
+  '@expo/fingerprint>minimatch': 11.0.10
   # Patched releases of transitive dependencies whose parents still allow the vulnerable ones (pnpm audit --prod).
   'ws@>=7.0.0 <7.5.14': ^7.5.14
   'ws@>=8.0.0 <8.23.0': ^8.23.0

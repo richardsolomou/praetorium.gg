@@ -20,7 +20,7 @@ The owner can pick admins from the members in **Edit group**, in the group page'
 
 ![The New game dialog with Hide lists until everyone has sealed, Duel, Solo vs pair and Doubles, an opponent, and Start battle.](screenshot:groups-new-game 'Hide lists until everyone has sealed turns a game into a hidden-list game')
 
-You can also pick the group under **Record for a group** in a battle's **Tracking** step. It only shows when everyone in the battle is a member, and you can change it until the battle starts. Games with a guest or where you play both sides can't count, and neither can manually tracked games.
+You can also pick the group under **Record for a group** in a battle's **Tracking** step. It only shows when everyone in the battle is a member, and you can change it until the battle starts. Games with a guest or tracked on one device can't count, and neither can manually tracked games.
 
 ### Referee a game
 

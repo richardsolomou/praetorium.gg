@@ -1,5 +1,5 @@
-name: Mobile iOS delivery
-run-name: iOS delivery ${{ inputs.revision || github.sha }}
+name: Mobile delivery
+run-name: Mobile delivery ${{ inputs.revision || github.sha }}
 
 on:
   workflow_dispatch:
@@ -18,184 +18,175 @@ on:
         default: false
 
 concurrency:
-  group: mobile-ios-delivery
+  group: mobile-delivery
   cancel-in-progress: false
 
 permissions:
   contents: read
   deployments: write
 
+env:
+  EAS_CLI: eas-cli@23.2.0
+  EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
+
 jobs:
-  deliver:
-    name: Deliver iOS
+  provision-ios:
+    name: Provision iOS signing
+    if: inputs.provision_extensions
     runs-on: xcode-27
-    timeout-minutes: 360
+    timeout-minutes: 30
     env:
-      MOBILE_REVISION: ${{ inputs.revision || github.sha }}
-      APP_STORE_CONNECT_ISSUER_ID: ${{ secrets.APP_STORE_CONNECT_ISSUER_ID }}
-      APP_STORE_CONNECT_KEY_ID: ${{ secrets.APP_STORE_CONNECT_KEY_ID }}
       EXPO_APPLE_TEAM_ID: A3X8464573
       EXPO_APPLE_TEAM_TYPE: INDIVIDUAL
       EXPO_NO_CAPABILITY_SYNC: '1'
-      EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.revision || github.sha }}
+      - uses: richardsolomou/ras-stack/actions/setup-js@v1
+      - uses: ./.github/actions/app-store-connect-key
+        with:
+          key-id: ${{ secrets.APP_STORE_CONNECT_KEY_ID }}
+          issuer-id: ${{ secrets.APP_STORE_CONNECT_ISSUER_ID }}
+          key-base64: ${{ secrets.APP_STORE_CONNECT_KEY_BASE64 }}
+      - name: Provision the iOS signing profiles
+        run: pnpm --package="$EAS_CLI" dlx -c 'node scripts/provisionExtensionsIos.js'
+
+  deliver:
+    name: Deliver ${{ matrix.platform }} ${{ matrix.channel }}
+    needs: [provision-ios]
+    # Provisioning is optional, but every build must wait for the profiles it creates.
+    if: ${{ !failure() && !cancelled() }}
+    strategy:
+      fail-fast: false
+      matrix:
+        platform: [ios, android]
+        channel: ${{ fromJSON(github.ref == 'refs/heads/main' && '["canary","stable"]' || '["canary"]') }}
+    runs-on: ${{ matrix.platform == 'ios' && 'xcode-27' || 'ubuntu-latest' }}
+    timeout-minutes: ${{ matrix.platform == 'ios' && 180 || 90 }}
+    env:
+      MOBILE_REVISION: ${{ inputs.revision || github.sha }}
+      PLATFORM: ${{ matrix.platform }}
+      MOBILE_UPDATE_CHANNEL: ${{ matrix.channel }}
+      EAS_ENVIRONMENT: ${{ matrix.channel == 'stable' && 'production' || 'preview' }}
+      EAS_PROFILE: ${{ matrix.channel == 'stable' && 'production' || format('canary-{0}', matrix.platform) }}
+      POSTHOG_CLI_DRY_RUN: ${{ matrix.channel == 'stable' && 'false' || 'true' }}
+      EXPO_APPLE_TEAM_ID: A3X8464573
+      EXPO_APPLE_TEAM_TYPE: INDIVIDUAL
+      EXPO_NO_CAPABILITY_SYNC: '1'
     steps:
       - uses: actions/checkout@v7
         with:
           ref: ${{ env.MOBILE_REVISION }}
           fetch-depth: 0
       - name: Resolve the mobile revision
-        run: echo "MOBILE_REVISION=$(git rev-parse HEAD)" >> "$GITHUB_ENV"
+        env:
+          EXTENSION: ${{ matrix.platform == 'ios' && 'ipa' || 'aab' }}
+        run: |
+          {
+            echo "MOBILE_REVISION=$(git rev-parse HEAD)"
+            echo "MOBILE_ARCHIVE=$RUNNER_TEMP/mobile-build/praetorium-$MOBILE_UPDATE_CHANNEL.$EXTENSION"
+          } >> "$GITHUB_ENV"
       - uses: richardsolomou/ras-stack/actions/setup-js@v1
-      - name: Plan the canary delivery
-        id: canary
+      - name: Plan the delivery
+        id: plan
         env:
           GH_TOKEN: ${{ github.token }}
-          FORCE_IOS_BUILD: ${{ inputs.force_build || inputs.provision_extensions }}
-          MOBILE_UPDATE_CHANNEL: canary
-          POSTHOG_CLI_DRY_RUN: 'true'
+          FORCE_MOBILE_BUILD: ${{ inputs.force_build || (matrix.platform == 'ios' && inputs.provision_extensions) }}
         working-directory: mobile
-        run: pnpm dlx eas-cli@23.2.0 env:exec preview 'pnpm --dir .. exec tsx scripts/iosDeliveryPlan.ts plan canary' --non-interactive
-      - name: Plan the stable delivery
-        id: stable
-        if: github.ref == 'refs/heads/main'
-        env:
-          GH_TOKEN: ${{ github.token }}
-          FORCE_IOS_BUILD: ${{ inputs.force_build || inputs.provision_extensions }}
-          MOBILE_UPDATE_CHANNEL: stable
-          POSTHOG_CLI_DRY_RUN: 'false'
-        working-directory: mobile
-        run: pnpm dlx eas-cli@23.2.0 env:exec production 'pnpm --dir .. exec tsx scripts/iosDeliveryPlan.ts plan stable' --non-interactive
+        run: pnpm dlx "$EAS_CLI" env:exec "$EAS_ENVIRONMENT" "pnpm --dir .. exec tsx scripts/mobileDeliveryPlan.ts plan $PLATFORM $MOBILE_UPDATE_CHANNEL" --non-interactive
       - name: Check the precompiled Expo modules link
-        if: steps.canary.outputs.build == 'true' || steps.stable.outputs.build == 'true'
+        if: matrix.platform == 'ios' && steps.plan.outputs.build == 'true'
         run: bash scripts/checkExpoPrecompiledLinks.sh
       - uses: ruby/setup-ruby@145243922b4465b78e04dd66294782c7de45901f # v1.345.0
-        if: steps.canary.outputs.build == 'true' || steps.stable.outputs.build == 'true'
+        if: steps.plan.outputs.build == 'true'
         with:
           ruby-version: '3.4'
           bundler-cache: true
       - name: Expose Fastlane to EAS local builds
-        if: steps.canary.outputs.build == 'true' || steps.stable.outputs.build == 'true'
+        if: matrix.platform == 'ios' && steps.plan.outputs.build == 'true'
         env:
           BUNDLE_BIN: ${{ runner.temp }}/bundle-bin
         run: |
           bundle binstubs fastlane
           echo "$BUNDLE_BIN" >> "$GITHUB_PATH"
-      - name: Create the App Store Connect key
-        if: steps.canary.outputs.build == 'true' || steps.stable.outputs.build == 'true' || steps.stable.outputs.update == 'true'
-        env:
-          APP_STORE_CONNECT_KEY_BASE64: ${{ secrets.APP_STORE_CONNECT_KEY_BASE64 }}
-        run: |
-          key_path="$RUNNER_TEMP/AuthKey_$APP_STORE_CONNECT_KEY_ID.p8"
-          printf '%s' "$APP_STORE_CONNECT_KEY_BASE64" | base64 --decode > "$key_path"
-          chmod 600 "$key_path"
-          {
-            echo "APP_STORE_CONNECT_KEY_PATH=$key_path"
-            echo "EXPO_ASC_API_KEY_PATH=$key_path"
-            echo "EXPO_ASC_KEY_ID=$APP_STORE_CONNECT_KEY_ID"
-            echo "EXPO_ASC_ISSUER_ID=$APP_STORE_CONNECT_ISSUER_ID"
-          } >> "$GITHUB_ENV"
-      - name: Provision the iOS signing profiles
-        if: inputs.provision_extensions && steps.canary.outputs.build == 'true'
-        run: pnpm --package=eas-cli@23.2.0 dlx -c 'node scripts/provisionExtensionsIos.js'
-      - name: Build the canary iOS application
-        if: steps.canary.outputs.build == 'true'
+      - uses: actions/setup-java@v6
+        if: matrix.platform == 'android' && steps.plan.outputs.build == 'true'
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: ./.github/actions/app-store-connect-key
+        if: matrix.platform == 'ios' && (steps.plan.outputs.build == 'true' || (matrix.channel == 'stable' && steps.plan.outputs.update == 'true'))
+        with:
+          key-id: ${{ secrets.APP_STORE_CONNECT_KEY_ID }}
+          issuer-id: ${{ secrets.APP_STORE_CONNECT_ISSUER_ID }}
+          key-base64: ${{ secrets.APP_STORE_CONNECT_KEY_BASE64 }}
+      # A local build otherwise spends minutes installing this plugin through npx.
+      - name: Restore the EAS local build plugin
+        if: steps.plan.outputs.build == 'true'
+        uses: actions/cache@v6
+        with:
+          path: ~/.npm/_npx
+          key: eas-local-build-${{ runner.os }}-${{ env.EAS_CLI }}
+      - name: Build the application
+        if: steps.plan.outputs.build == 'true'
         env:
           EAS_LOCAL_BUILD_SKIP_CLEANUP: '1'
-          EAS_LOCAL_BUILD_WORKINGDIR: ${{ runner.temp }}/eas-local-build-canary
+          EAS_LOCAL_BUILD_WORKINGDIR: ${{ runner.temp }}/eas-local-build
         working-directory: mobile
         run: |
-          mkdir -p "$RUNNER_TEMP/mobile-build"
-          pnpm dlx eas-cli@23.2.0 build --platform ios --profile canary-ios --local --output "$RUNNER_TEMP/mobile-build/praetorium-canary.ipa" --freeze-credentials --non-interactive
-      - name: Verify the canary iOS runtime
-        if: steps.canary.outputs.build == 'true'
+          mkdir -p "$(dirname "$MOBILE_ARCHIVE")"
+          pnpm dlx "$EAS_CLI" build --platform "$PLATFORM" --profile "$EAS_PROFILE" --local --output "$MOBILE_ARCHIVE" --freeze-credentials --non-interactive
+      - name: Verify the built runtime
+        if: steps.plan.outputs.build == 'true'
         env:
-          IOS_RUNTIME_VERSION: ${{ steps.canary.outputs.runtimeVersion }}
-          IOS_APP_VERSION: ${{ steps.canary.outputs.appVersion }}
-        run: pnpm exec tsx scripts/iosDeliveryPlan.ts verify "$RUNNER_TEMP/mobile-build/praetorium-canary.ipa"
-      - name: Upload the canary iOS application
-        if: steps.canary.outputs.build == 'true'
-        run: bundle exec fastlane ios upload ipa:"$RUNNER_TEMP/mobile-build/praetorium-canary.ipa"
-      - name: Record the uploaded canary binary
-        if: github.ref == 'refs/heads/main' && steps.canary.outputs.build == 'true'
-        uses: ./.github/actions/record-ios-delivery
+          MOBILE_RUNTIME_VERSION: ${{ steps.plan.outputs.runtimeVersion }}
+          MOBILE_APP_VERSION: ${{ steps.plan.outputs.appVersion }}
+        run: pnpm exec tsx scripts/mobileDeliveryPlan.ts verify "$PLATFORM" "$MOBILE_ARCHIVE"
+      - name: Upload the application
+        if: steps.plan.outputs.build == 'true'
+        env:
+          GOOGLE_PLAY_SERVICE_ACCOUNT_JSON: ${{ matrix.platform == 'android' && secrets.GOOGLE_PLAY_SERVICE_ACCOUNT_JSON || '' }}
+        run: bundle exec fastlane "$PLATFORM" upload archive:"$MOBILE_ARCHIVE" channel:"$MOBILE_UPDATE_CHANNEL"
+      - name: Record the uploaded binary
+        if: github.ref == 'refs/heads/main' && steps.plan.outputs.build == 'true'
+        uses: ./.github/actions/record-mobile-delivery
         with:
-          channel: canary
+          platform: ${{ matrix.platform }}
+          channel: ${{ matrix.channel }}
           kind: binary
-          plan: ${{ toJSON(steps.canary.outputs) }}
-      - name: Publish the compatible canary update
-        if: steps.canary.outputs.update == 'true'
-        env:
-          EAS_ENVIRONMENT: preview
-          MOBILE_UPDATE_CHANNEL: canary
-          POSTHOG_CLI_DRY_RUN: 'true'
+          plan: ${{ toJSON(steps.plan.outputs) }}
+      - name: Publish the compatible update
+        if: steps.plan.outputs.update == 'true'
         working-directory: mobile
-        run: pnpm dlx eas-cli@23.2.0 update --platform ios --channel "$MOBILE_UPDATE_CHANNEL" --environment "$EAS_ENVIRONMENT" --message "$MOBILE_REVISION" --non-interactive
-      - name: Record the delivered canary update
-        if: steps.canary.outputs.update == 'true'
-        uses: ./.github/actions/record-ios-delivery
-        with:
-          channel: canary
-          kind: update
-          plan: ${{ toJSON(steps.canary.outputs) }}
-      - name: Remove the canary build workspace
-        if: steps.canary.outputs.build == 'true'
-        run: rm -rf "${RUNNER_TEMP:?}/eas-local-build-canary"
-      - name: Build the stable iOS application
-        if: steps.stable.outputs.build == 'true'
-        env:
-          EAS_LOCAL_BUILD_SKIP_CLEANUP: '1'
-          EAS_LOCAL_BUILD_WORKINGDIR: ${{ runner.temp }}/eas-local-build-stable
-        working-directory: mobile
-        run: pnpm dlx eas-cli@23.2.0 build --platform ios --profile production --local --output "$RUNNER_TEMP/mobile-build/praetorium-stable.ipa" --freeze-credentials --non-interactive
-      - name: Verify the stable iOS runtime
-        if: steps.stable.outputs.build == 'true'
-        env:
-          IOS_RUNTIME_VERSION: ${{ steps.stable.outputs.runtimeVersion }}
-          IOS_APP_VERSION: ${{ steps.stable.outputs.appVersion }}
-        run: pnpm exec tsx scripts/iosDeliveryPlan.ts verify "$RUNNER_TEMP/mobile-build/praetorium-stable.ipa"
-      - name: Upload the stable iOS application
-        if: steps.stable.outputs.build == 'true'
-        run: bundle exec fastlane ios upload ipa:"$RUNNER_TEMP/mobile-build/praetorium-stable.ipa"
-      - name: Record the uploaded stable binary
-        if: github.ref == 'refs/heads/main' && steps.stable.outputs.build == 'true'
-        uses: ./.github/actions/record-ios-delivery
-        with:
-          channel: stable
-          kind: binary
-          plan: ${{ toJSON(steps.stable.outputs) }}
-      - name: Publish the compatible stable update
-        if: steps.stable.outputs.update == 'true'
-        env:
-          EAS_ENVIRONMENT: production
-          MOBILE_UPDATE_CHANNEL: stable
-          POSTHOG_CLI_DRY_RUN: 'false'
-        working-directory: mobile
-        run: pnpm dlx eas-cli@23.2.0 update --platform ios --channel "$MOBILE_UPDATE_CHANNEL" --environment "$EAS_ENVIRONMENT" --message "$MOBILE_REVISION" --non-interactive
-      # Metadata credentials change the fingerprinted eas.json, so sync after publishing both updates.
+        run: pnpm dlx "$EAS_CLI" update --platform "$PLATFORM" --channel "$MOBILE_UPDATE_CHANNEL" --environment "$EAS_ENVIRONMENT" --message "$MOBILE_REVISION" --non-interactive
+      # Metadata credentials change the fingerprinted eas.json, so sync after publishing the update.
       - name: Sync App Store metadata
-        if: steps.stable.outputs.update == 'true'
+        if: matrix.platform == 'ios' && matrix.channel == 'stable' && steps.plan.outputs.update == 'true'
         working-directory: mobile
         run: |
           jq --arg path "$APP_STORE_CONNECT_KEY_PATH" --arg id "$APP_STORE_CONNECT_KEY_ID" --arg issuer "$APP_STORE_CONNECT_ISSUER_ID" \
             '.submit.production.ios += {ascApiKeyPath: $path, ascApiKeyId: $id, ascApiKeyIssuerId: $issuer}' \
             eas.json > eas.json.tmp
           mv eas.json.tmp eas.json
-          pnpm dlx eas-cli@23.2.0 metadata:push --profile production --non-interactive
-      - name: Record the delivered stable update
-        if: steps.stable.outputs.update == 'true'
-        uses: ./.github/actions/record-ios-delivery
+          pnpm dlx "$EAS_CLI" metadata:push --profile production --non-interactive
+      - name: Record the delivered update
+        if: steps.plan.outputs.update == 'true'
+        uses: ./.github/actions/record-mobile-delivery
         with:
-          channel: stable
+          platform: ${{ matrix.platform }}
+          channel: ${{ matrix.channel }}
           kind: update
-          plan: ${{ toJSON(steps.stable.outputs) }}
-      - name: Store Xcode diagnostics
+          plan: ${{ toJSON(steps.plan.outputs) }}
+      - name: Store build diagnostics
         if: failure()
         uses: actions/upload-artifact@v7
         with:
-          name: ios-diagnostics
+          name: ${{ matrix.platform }}-${{ matrix.channel }}-diagnostics
           path: |
-            ${{ runner.temp }}/eas-local-build-*/**/*.xcresult
-            ${{ runner.temp }}/eas-local-build-*/**/*.log
+            ${{ runner.temp }}/eas-local-build/**/*.xcresult
+            ${{ runner.temp }}/eas-local-build/**/*.log
+            ${{ runner.temp }}/eas-local-build/**/build/reports
             ~/Library/Logs/gym
           retention-days: 7
           if-no-files-found: ignore

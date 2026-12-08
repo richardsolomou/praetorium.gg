@@ -16,6 +16,7 @@ import {
   pointsRound,
   FIXED_SECONDARIES,
   isKotcLimit,
+  rosterlessDuel,
 } from '../core/battle'
 import { KOTC_BATTLEFIELD_MATCHUP_IDS } from '../contracts/terrain'
 import { terrainMatchupIds } from '../contracts/terrainReference'
@@ -158,6 +159,9 @@ export function setupReferenceError(state: ReturnType<typeof reduceBattle>, rule
   })
   if (!prepared) return refuse('mission-cards-unprepared', 'every side must prepare its mission cards')
   const deploymentId = state.deploymentId
+  // A practice battle whose every army is a faction alone has no units to deploy, so it may skip the battlefield; one it
+  // chose is checked as any other.
+  if (!deploymentId && !state.settings.terrainLayoutId && rosterlessDuel(state)) return null
   if (!deploymentId) return refuse('missing-deployment', 'choose a deployment')
   if (!rules.deployments.some((deployment) => sameMissionId(deployment.id, deploymentId)))
     return refuse('unknown-deployment', 'that deployment is not available')

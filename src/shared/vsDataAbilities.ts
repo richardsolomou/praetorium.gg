@@ -33,14 +33,15 @@ const ownerOf = (units: UnitsOf<unknown> | null, subject: string) =>
 /**
  * The ability a BSData rule or profile is on `subject`: its own entry there where a profile several carry differs, else
  * VS Data's alias, or its owner's own record of that rule where the alias names another's, as a chaos book's Titan reads
- * its Chaos Titan's Titanic Fire Support where the shared profile's alias names the Imperial Titan's.
+ * its Chaos Titan's Titanic Fire Support where the shared profile's alias names the Imperial Titan's. An id no alias
+ * names may be a VS Data record's own, as a detachment upgrade's alert keys it.
  */
 function aliased<T>(units: UnitsOf<T>, subject: string, id: string | undefined) {
   if (!id) return undefined
   const frozen = units.aliases[`${subject}/${id}`]
   if (frozen !== undefined) return units.abilities[frozen]
   const shared = units.aliases[id]
-  if (!shared) return undefined
+  if (!shared) return units.abilities[id]
   const owner = ownerOf(units, subject)
   const own =
     owner && !shared.startsWith(`${owner}.`) ? units.abilities[`${owner}.${shared.slice(shared.lastIndexOf('.') + 1)}`] : undefined
