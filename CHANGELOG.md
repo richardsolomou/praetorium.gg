@@ -1,5 +1,11 @@
 # praetorium
 
+## 0.309.0 (2026-12-08)
+
+### Minor Changes
+
+- 686fa9f: [battles] Guided battles can now record command points that a rule says don't count towards the one extra point a round, up to 3 at a time, now or as a missed action.
+
 ## 0.308.6 (2026-12-08)
 
 ### Patch Changes
