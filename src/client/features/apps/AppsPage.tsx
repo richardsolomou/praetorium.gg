@@ -79,7 +79,9 @@ export function AppsPage() {
                 </Link>
               }
             >
-              <p className="text-sm text-dim">The same app: your rosters and battles, with the reference and simulator still working offline.</p>
+              <p className="text-sm text-dim">
+                The same app: your rosters and battles, with the reference and simulator still working offline.
+              </p>
               <GooglePlayBadge />
             </AppTile>
           </div>
