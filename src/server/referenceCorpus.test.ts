@@ -628,7 +628,7 @@ it('keeps missing source descriptions explicit in bounded documents', () => {
 })
 
 // A VS pick's ability the catalogue prints no text for is still a rule its section summarizes, by the VS Data record it
-// carries; one whose record has no summary says its description is unavailable and serves none.
+// carries, with no placeholder beside it; one whose record has no summary says its description is unavailable and serves none.
 it('summarizes a datasheet ability by the VS Data record it carries, with no printed text', () => {
   const loaded = bookOf({ name: 'Example Army', selectionEntries: [{ id: 'unit', name: 'Test Unit', type: 'unit' }] })
   loaded.factionContents.set('example-army', withCards('Example Army', new Map([['Test Unit', card()]])))
@@ -658,7 +658,7 @@ it('summarizes a datasheet ability by the VS Data record it carries, with no pri
       .filter((entry) => entry.id.startsWith('ability-'))
       .map(({ id, text, ruleSummary }) => ({ id, text, summary: ruleSummary?.text })),
   ).toEqual([
-    { id: 'ability-vs-signal', text: 'Description unavailable.', summary: 'Call in support.' },
+    { id: 'ability-vs-signal', text: '', summary: 'Call in support.' },
     { id: 'ability-vs-missing', text: 'Description unavailable.', summary: undefined },
   ])
 })

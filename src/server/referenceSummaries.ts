@@ -122,14 +122,18 @@ export function ruleSummaryFinder(
     },
     /**
      * `useVsDataSummaries`: a rule by its VS Data id in the rules version of `catalogueId`, then in the current one. A
-     * former id an active record is aliased under is that record, as on the page; a retired record's id, which no active
-     * record holds, reads the one record replacing it in that version (`summariesByKey`), as a stored key does.
+     * former id an active record is aliased under is that record, as on the page. With `followRetired`, a retired record's
+     * id, which no active record holds, reads the one record replacing it in that version (`summariesByKey`), as a stored
+     * key does: only a datasheet ability VS Data keys asks this, since a detachment card or Stratagem keeps its own name
+     * and would serve its successor's rules under it.
      */
-    byId: (catalogueId: string, id: string) => {
+    byId: (catalogueId: string, id: string, { followRetired = false }: { followRetired?: boolean } = {}) => {
       const edition = catalogueEditionId(catalogueId)
       const key = `ability:${id}`
       const inVersion = (version: string | null) =>
-        summaries ? (summaries.unitsIn(version).abilities[id] ?? summaries.summariesByKey(version, [key])[key] ?? null) : null
+        summaries
+          ? (summaries.unitsIn(version).abilities[id] ?? (followRetired ? summaries.summariesByKey(version, [key])[key] : null) ?? null)
+          : null
       return inVersion(edition) ?? (edition === null ? null : inVersion(null))
     },
     /** `useMissionSummary`. */
@@ -176,15 +180,15 @@ export function detachmentSummaries(finder: RuleSummaryFinder, detachment: Canon
 
 /**
  * A datasheet's abilities and keyword rules, each with the summary its page shows: an ability VS Data keys (`vsDataId`,
- * which the catalogue prints no text for) by that id in the sheet's rules version, as `SummaryById` reads it, else by
- * the rule its text prints or its owner's record of its name.
+ * which the catalogue prints no text for) by that id in the sheet's rules version, a retired id by the record replacing
+ * it, else by the rule its text prints or its owner's record of its name.
  */
 export function datasheetSummaries(finder: RuleSummaryFinder, sheet: CanonicalDatasheet) {
   const owner = datasheetOwner(sheet)
   return {
     abilities: sheet.abilities.map(
       (ability) =>
-        (ability.vsDataId ? finder.byId(sheet.catalogueId, ability.vsDataId) : null) ??
+        (ability.vsDataId ? finder.byId(sheet.catalogueId, ability.vsDataId, { followRetired: true }) : null) ??
         (ability.description ? finder.rule(ability.description, { name: ability.name, id: ability.id, owner }) : null),
     ),
     keywordRules: sheet.keywordRules.map((keywordRule) => finder.keywordRule(keywordRule, owner)),

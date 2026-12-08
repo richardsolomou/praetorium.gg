@@ -166,7 +166,8 @@ it('finds a rule by the words it prints where its owner holds no rule of its nam
 
 // A VS pick's ability the catalogue prints no text for carries the VS Data record it is (`vsDataId`), whose summary its
 // page shows by that id alone: a same-named one of another book is that book's record, a retired record's id reads the
-// one replacing it, and an id with no summary shows none.
+// one replacing it, and an id with no summary shows none. Only this lookup follows a retired id: a detachment card or
+// Stratagem keeps its own name, so the shared lookup by id still finds nothing for it.
 it('serves a datasheet ability VS Data keys the summary of its record, with no printed text', () => {
   const ability = (id: string, summary: string) => ({ kind: 'ability', id, name: 'Reassembly', aliases: [], summary })
   const { summaries } = snapshot(
@@ -198,8 +199,10 @@ it('serves a datasheet ability VS Data keys the summary of its record, with no p
       keyed('Unsummarized', 'necrons.warriors.missing'),
     ]),
     orks: served('orks', [keyed('Reassembly', 'orks.boyz.reassembly')]),
+    retiredById: ruleSummaryFinder(summaries).byId('necrons', 'necrons.warriors.old-protocols'),
   }).toEqual({
     necrons: ['Necron models stand back up.', 'The replacing rule.', null],
     orks: ['Ork models stand back up.'],
+    retiredById: null,
   })
 })
