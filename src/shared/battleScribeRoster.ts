@@ -11,6 +11,7 @@ import { describeDatasheetAbilities } from './datasheetDescriptions'
 import { placedUnits, rosterDatasheetContext, rosterDatasheetSelections } from './rosterDatasheetContext'
 import { vsDataUnitXml } from './vsDataBattleScribeRoster'
 import { vsDefinitionsOf, vsListOf } from './vsDataBuild'
+import { isVsOnlyEntry } from './vsDataPoints'
 import type { LoadedRules } from './rules'
 import { abilitiesXml, categoriesXml, costXml, profileXml, rosterXml, selectionXml } from './battleScribeXml'
 
@@ -32,8 +33,12 @@ export function battleScribeRoster(
   const roster = { catalogueId: data.catalogueId, detachmentIds: data.detachmentIds, picks: data.units }
   const prepared = rosterDatasheetSelections(loaded, roster)
   // A pick built as a VS Data pick is written from VS Data; any other from the catalogue's tree of it. A pick with no
-  // catalogue tree is left out of the file.
-  const placed = new Set(placedUnits(prepared.unitSelections).map((unit) => unit.pickIndex))
+  // catalogue tree is left out of the file, as is a unit only VS Data defines, which stands in the roster by its own ID.
+  const placed = new Set(
+    placedUnits(prepared.unitSelections).flatMap((unit) =>
+      isVsOnlyEntry(data.units[unit.pickIndex]?.entryId ?? '') ? [] : [unit.pickIndex],
+    ),
+  )
   const vsUnits = new Map(
     priced.units.flatMap((unit) => {
       const vs = prepared.vsUnits[unit.key]
@@ -46,7 +51,7 @@ export function battleScribeRoster(
   const units = priced.units.flatMap((unit) => {
     const pick = data.units[unit.key]
     const context = rosterDatasheetContext(loaded, { ...roster, pickIndex: unit.key }, prepared)
-    if (!pick || !context) return []
+    if (!pick || !context || !placed.has(unit.key)) return []
     const catalogueId = pick.catalogueId ?? data.catalogueId
     const sheet = describeDatasheetAbilities(loaded, catalogueId, selectedDatasheetIn(loaded, catalogueId, pick.entryId, context), rules)
     const nickname = textNickname(pick.nickname ?? '')

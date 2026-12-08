@@ -8,6 +8,7 @@ import { Chip, NoEffect, PhaseIcon } from './CombatControls'
 import { signedLabel } from '../../text'
 import { Stepper } from '../../components/Stepper'
 import {
+  attackerSaveCommandReroll,
   commandRerolls,
   grants,
   phases,
@@ -15,6 +16,8 @@ import {
   type CombatMatchupView,
   type MatchupModifiers,
   type PhaseScope,
+  withAttackerCommandReroll,
+  withDefenderCommandReroll,
 } from './matchupModifiers'
 import { DisclosureChevron } from '../../components/DisclosureChevron'
 
@@ -88,10 +91,16 @@ export const ManualModifiers = memo(function ManualModifiers({
     setAdjustments((current) => ({ ...current, weapons: { ...current.weapons, [scope]: { ...current.weapons?.[scope], [name]: value } } }))
   const changeTarget = <K extends keyof TargetAdjustment>(name: K, value: TargetAdjustment[K]) =>
     setAdjustments((current) => ({ ...current, target: { ...current.target, [name]: value } }))
+  // Settings saved before the save moved to the defender hold it among the attacker's choices; it stays the defender's.
+  const legacySaveReroll = attackerSaveCommandReroll(adjustments)
+  const changeCommandReroll = (scope: PhaseScope, value: CombatOptions['commandReroll']) =>
+    setAdjustments((current) => withAttackerCommandReroll(current, scope, value))
+  const changeSaveCommandReroll = (value: boolean | undefined) => setAdjustments((current) => withDefenderCommandReroll(current, value))
   const weaponAdjustment = (scope: PhaseScope) => adjustments.weapons?.[scope] ?? {}
+  // An old save among the attacker's choices shows under Defender, so it doesn't count towards the attacker's tabs.
   const activeCount = (scope: PhaseScope) =>
-    [...Object.values(adjustments[scope] ?? {}), ...Object.values(weaponAdjustment(scope))].filter(
-      (value) => value !== undefined && value !== 'direct',
+    [...Object.entries(adjustments[scope] ?? {}), ...Object.entries(weaponAdjustment(scope))].filter(
+      ([field, value]) => value !== undefined && value !== 'direct' && !(field === 'commandReroll' && value === 'save'),
     ).length
   return (
     <details
@@ -198,7 +207,7 @@ export const ManualModifiers = memo(function ManualModifiers({
                   <ChipFamily
                     value={adjustments[scope]?.commandReroll}
                     options={commandRerolls}
-                    onChange={(value) => change(scope, 'commandReroll', value)}
+                    onChange={(value) => changeCommandReroll(scope, value)}
                     ineffective={(option) => !modifierChoiceHasEffect(scope, 'attack', 'commandReroll', option)}
                   />
                 </ChipRow>
@@ -350,6 +359,12 @@ export const ManualModifiers = memo(function ManualModifiers({
               options={saveRerolls}
               onChange={(value) => changeTarget('saveReroll', value)}
               ineffective={(option) => !modifierChoiceHasEffect('all', 'target', 'saveReroll', option)}
+            />
+            <ChipFamily
+              value={adjustments.target?.commandReroll || legacySaveReroll || undefined}
+              options={[[true, 'Command Re-roll: save']]}
+              onChange={changeSaveCommandReroll}
+              ineffective={(option) => !legacySaveReroll && !modifierChoiceHasEffect('all', 'target', 'commandReroll', option)}
             />
             <ChipFamily
               value={adjustments.target?.damageReduction}

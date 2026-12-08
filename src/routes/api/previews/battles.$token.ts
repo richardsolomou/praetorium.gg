@@ -1,6 +1,7 @@
 import { createFileRoute } from '@tanstack/react-router'
 import { battlePreview } from '../../../client/battlePreview'
 import { app } from '../../../server/app'
+import { previewFactions } from '../../../server/previewFaction'
 import { previewResponse } from '../../../server/previewImage'
 import { tokenSchema } from '../../../contracts/schemas'
 
@@ -19,7 +20,7 @@ export const Route = createFileRoute('/api/previews/battles/$token')({
           if (screen?.kind !== 'spectator') return null
           const factions = new Map(((await instance.factionIndexFor())?.factions ?? []).map((faction) => [faction.id, faction.displayName]))
           return {
-            card: battlePreview(screen.view, (catalogueId) => factions.get(catalogueId) ?? null).card,
+            card: battlePreview(screen.view, (catalogueId) => factions.get(catalogueId) ?? null, await previewFactions()).card,
             maxAge: 0,
           }
         }),

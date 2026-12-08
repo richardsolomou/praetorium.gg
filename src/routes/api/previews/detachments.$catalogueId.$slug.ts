@@ -2,6 +2,7 @@ import { createFileRoute } from '@tanstack/react-router'
 import { detachmentPreview } from '../../../client/linkPreview'
 import { app } from '../../../server/app'
 import { detachmentReference } from '../../../shared/detachmentReference'
+import { previewFactions } from '../../../server/previewFaction'
 import { previewResponse } from '../../../server/previewImage'
 import { detachmentDetailSchema } from '../../../contracts/schemas'
 
@@ -19,7 +20,12 @@ export const Route = createFileRoute('/api/previews/detachments/$catalogueId/$sl
           if (!faction) return null
           const [catalogue, rules] = await Promise.all([instance.catalogueFor(faction.id), instance.rulesFor(faction.id)])
           const detachment = catalogue && rules ? detachmentReference(catalogue, rules, faction.id, params.slug) : null
-          return detachment ? { card: detachmentPreview(detachment.name, faction.displayName).card, maxAge: REFERENCE_SECONDS } : null
+          return detachment
+            ? {
+                card: detachmentPreview(detachment.name, faction.displayName, (await previewFactions())(faction)).card,
+                maxAge: REFERENCE_SECONDS,
+              }
+            : null
         }),
     },
   },

@@ -1,5 +1,6 @@
 import { Link } from '@tanstack/react-router'
 import { Check, Copy } from 'lucide-react'
+import { posthog } from 'posthog-js'
 import type { ReactNode } from 'react'
 import { Button } from '@/components/ui/button'
 import { HobbyKitCard } from '../../components/HobbyKitCard'
@@ -35,7 +36,10 @@ function McpAddress() {
           size="icon"
           variant="outline"
           aria-label={copied ? 'Address copied' : 'Copy address'}
-          onClick={() => void copy(MCP_SERVER, { failure: 'Copy failed. Select the address instead.', operation: 'copy mcp address' })}
+          onClick={async () => {
+            if (await copy(MCP_SERVER, { failure: 'Copy failed. Select the address instead.', operation: 'copy mcp address' }))
+              posthog.capture('mcp_address_copied')
+          }}
         >
           {copied ? <Check aria-hidden /> : <Copy aria-hidden />}
         </Button>

@@ -21,7 +21,7 @@ import { type BoughtEnhancements, boughtEnhancements, withBoughtChoices } from '
 import { boughtDetachmentIds } from './rosterDetachments'
 import { type VsRosterData, vsRecordFactsOf, vsRosterDefinitions } from './vsDataLegality'
 import { inBook, isVsOnlyEntry } from './vsDataPoints'
-import { vsShellIn, vsShellLoadout, vsShellSpreads } from './vsDataShell'
+import { vsCarriedOnly, vsGroupsIn, vsPartlyUnmatched, vsShellIn, vsShellLoadout, vsShellSpreads, vsShellUnmapped } from './vsDataShell'
 import { keywordName } from '../core/text'
 
 /** The current rules version's VS Data roster definitions, options and wargear included; null where VS Data checks none. */
@@ -197,20 +197,26 @@ function builtVsPick(
     // the abilities, characteristics and keywords read from it are the loadout's, not the default's. A translated pick's
     // own catalogue choices arm it instead, as a spread only adds a choice and would leave the wargear it replaces selected.
     const own = Object.keys(pick.choices ?? {}).length > 0 || Object.keys(pick.spreads ?? {}).length > 0
-    const shell = vsShellIn(loaded, pick.entryId)
-    const spreads = own
-      ? null
-      : tree === 'priced'
-        ? vsShellSpreads(shell, vs.options)
-        : vsShellLoadout(shell, vs.options, {
-            replaces: (option) =>
-              Object.keys(definitions.optionsOf(unit).find((candidate) => candidate.id === option)?.data.replaces ?? {}).length > 0,
-            // Only a single slot is emptied: a group several models fill keeps its default for those the choice leaves.
-            optionsOf: (key) => {
-              const choice = slotChoicesOf(loaded, pick.entryId).find((candidate) => candidate.key === key)
-              return choice?.room === 1 ? choice.options.map((option) => option.id) : []
+    const shell = vsShellIn(loaded, list.catalogueId, pick.entryId)
+    const groups = vsGroupsIn(loaded, list.catalogueId, pick.entryId)
+    const loadout =
+      own || tree === 'priced'
+        ? null
+        : vsShellLoadout(
+            shell,
+            vs.options,
+            {
+              replaces: (option) =>
+                Object.keys(definitions.optionsOf(unit).find((candidate) => candidate.id === option)?.data.replaces ?? {}).length > 0,
+              // Only a single slot is emptied: a group several models fill keeps its default for those the choice leaves.
+              optionsOf: (key) => {
+                const choice = slotChoicesOf(loaded, pick.entryId).find((candidate) => candidate.key === key)
+                return choice?.room === 1 ? choice.options.map((option) => option.id) : []
+              },
             },
-          }).spreads
+            groups,
+          )
+    const spreads = own ? null : loadout ? loadout.spreads : vsShellSpreads(shell, vs.options, groups)
     const built = buildVsUnit(
       { ...pick, vs, ...(spreads ? { choices: {}, spreads } : {}) },
       loaded.index,
@@ -222,11 +228,20 @@ function builtVsPick(
       context,
     )
     if (!built?.vs) return built
+    // A re-pick of a partly unmatched entry can leave a default its unmapped choice gave up in a slot no kept choice empties.
+    const repicked =
+      tree === 'loadout' &&
+      !own &&
+      vsPartlyUnmatched(loaded, list.catalogueId, pick.entryId) &&
+      (loadout?.unmapped ?? vsShellUnmapped(shell, vs.options)).length > 0
+    const selection =
+      repicked && built.selection ? vsCarriedOnly(built.selection, loaded.index, definitions, built.vs.unit) : built.selection
     // The player edits what VS Data offers the pick, so its choices and Warlord are VS Data's, not the catalogue tree's.
     const roster = { roster: { faction: faction ?? '', detachments }, warlordElsewhere: context.warlordElsewhere, offered }
     // A Warlord a datasheet must be, as Angron must, is VS Data's too (`warlord: 'required'`), so its toggle says so.
     return {
       ...built,
+      selection,
       choices: vsUnitChoices(definitions, built.vs.unit, roster),
       toggles: vsUnitToggles(definitions, built.vs.unit, roster),
     }

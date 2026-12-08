@@ -3,7 +3,7 @@ import type { PlayerDefaults } from '../../core/playerDefaults'
 import type { CalendarFeedDates } from '../../core/calendarFeed'
 import { listPreferencesSchema, type ListFilterScope, type ListPreferences } from '../../core/listFilter'
 import { playerDefaultsSchema } from '../../contracts/schemas'
-import { rosterFoldersSchema, type RosterFolderChange } from '../../core/rosterFolders'
+import { rosterFolderDocumentSchema, rosterTagsSchema, type RosterTagChange } from '../../core/rosterTags'
 import { recentMatchupSchema, type RecentMatchup } from '../../core/recentMatchups'
 import { abilityReminderSchema, type AbilityReminder } from '../../core/reminders'
 import { battleChoicePicksSchema, type BattleChoicePicks } from '../../core/battleChoicePicks'
@@ -90,7 +90,9 @@ export function withPreferences<B extends ProductBase>(Base: B) {
     }
 
     async forgetMatchup(userId: string, pairing: string) {
-      await this.call('forget_matchup', [userId, pairing])
+      // Older sync receipts for a removal stored null.
+      const result = await this.read('forget_matchup', [userId, pairing], z.object({ removed: z.boolean() }).nullish())
+      return result?.removed ?? false
     }
 
     async abilityRemindersByUser(userId: string) {
@@ -121,12 +123,17 @@ export function withPreferences<B extends ProductBase>(Base: B) {
       await this.call('set_battle_choices', [userId, scope, JSON.stringify(picks), now])
     }
 
+    /** The folders saved before tags, untouched, for an app opened before tags. */
     async rosterFolders(userId: string) {
-      return this.read('roster_folders_by_user', [userId], rosterFoldersSchema)
+      return this.read('roster_folders_by_user', [userId], rosterFolderDocumentSchema)
     }
 
-    async changeRosterFolders(userId: string, change: RosterFolderChange, now: number) {
-      return this.read('change_roster_folders', [userId, JSON.stringify(change), now], rosterFoldersSchema)
+    async rosterTags(userId: string) {
+      return this.read('roster_tags_by_user', [userId], rosterTagsSchema)
+    }
+
+    async changeRosterTags(userId: string, change: RosterTagChange, now: number) {
+      return this.read('change_roster_tags', [userId, JSON.stringify(change), now], rosterTagsSchema)
     }
 
     async playerDefaults(userId: string) {

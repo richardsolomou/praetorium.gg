@@ -1,7 +1,7 @@
 import { z } from 'zod'
 import * as forms from '../contracts/schemas'
 import { swissRound, tournamentNoShowIds } from '../core/sealedEvent'
-import { rosterFolderChangeSchema } from '../core/rosterFolders'
+import { rosterTagChangeSchema } from '../core/rosterTags'
 import { battleInvitePath } from '../core/notifications'
 import { read, write } from './accountToolDefinition'
 import { app } from './app'
@@ -218,17 +218,18 @@ export const workflowAccountTools = {
       return `Apply ${action} to ${names.map((name) => `“${name}”`).join(', ')}.`
     },
   ),
-  list_roster_folders: read(
-    'List my roster folders',
-    'Returns folder ids, names and parents, and the saved roster groups filed in each folder.',
+  list_roster_tags: read(
+    'List my roster tags',
+    'Returns the tag names on each saved roster group, keyed by the roster ids from list_my_rosters. A variant carries its base’s tags. A tag exists only while a roster carries it.',
     empty,
-    async (owner) => app().repository.rosterFolders(owner),
+    async (owner) => app().repository.rosterTags(owner),
   ),
-  change_roster_folders: write(
-    'Organize my roster folders',
-    'Adds, renames, moves or removes a folder, or files rosters in one. Use ids from list_roster_folders and list_my_rosters. For add, supply a new UUID and reuse it if retrying. Use parentId null for the top level or folderId null to unfile rosters.',
-    z.object({ change: rosterFolderChangeSchema }),
-    async (owner, { change }) => productActions.changeRosterFolders(owner, change),
+  change_roster_tags: write(
+    'Organize my roster tags',
+    'Adds or removes tag names on rosters by id from list_my_rosters, or renames or deletes a tag on every roster that carries it. Names match whatever their case, and a name already in use keeps its spelling. Untagged is kept for rosters with no tags. A roster carries at most 20 tags and a player keeps at most 200. Renaming a tag to another tag’s name merges them only with merge true; without it the rename is refused.',
+    z.object({ change: rosterTagChangeSchema }),
+    // The strict tags schema holds only the names on each list, as list_roster_tags gives them.
+    async (owner, { change }) => productActions.changeRosterTags(owner, change),
     publicChange,
   ),
   list_saved_unit_loadouts: read(

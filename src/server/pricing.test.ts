@@ -1652,6 +1652,144 @@ describe('catalogue-backed deployment rules', () => {
     })
   })
 
+  describe('a Detachment VS Data names its rules for', () => {
+    const record = (name: string, data: Record<string, unknown>) => ({ name, data: { formatVersion: 2, ...data } })
+    const vsRosterNaming = (rules: string[]) =>
+      vsRosterData(
+        {
+          release: 'test',
+          rulesVersion: { edition: '11th', update: 'test' },
+          unavailable: [],
+          points: [],
+          definitions: {
+            faction: { orks: record('Orks', {}) },
+            detachment: { 'orks.flyboyz': record('Flyboyz', { faction: 'orks', rules }) },
+          },
+        },
+        { books: { cat: 'orks' }, detachments: { flyboyz: 'orks.flyboyz' }, units: {}, enhancements: {} },
+        null,
+        () => undefined,
+      )
+    const vsRoster = vsRosterNaming(['orks.flyboyz.loons'])
+    const book = detachmentBook(
+      {
+        id: 'dakkajet',
+        name: 'Dakkajet',
+        type: 'unit',
+        costs: pointsCost(135),
+        categoryLinks: [
+          { id: 'orks-link', targetId: 'orks' },
+          { id: 'aircraft-link', targetId: 'aircraft' },
+        ],
+      },
+      { id: 'boyz', name: 'Boyz', type: 'unit', costs: pointsCost(80), categoryLinks: [{ id: 'orks-link', targetId: 'orks' }] },
+      {
+        id: 'warboss',
+        name: 'Warboss',
+        type: 'unit',
+        costs: pointsCost(75),
+        selectionEntryGroups: [
+          {
+            id: 'enhancements',
+            name: 'Enhancements',
+            constraints: [{ id: 'enhancements-max', type: 'max', value: 1, field: 'selections', scope: 'parent' }],
+            selectionEntries: [{ id: 'master', name: 'Master of Manoeuvre', type: 'upgrade', costs: enhancement() }],
+          },
+        ],
+      },
+    )
+    const loaded = {
+      ...book,
+      vsRoster: {
+        ...vsRoster,
+        facts: { 'ability:orks.flyboyz.loons': { reserveSelectors: ['ORKS AIRCRAFT'] } },
+        abilities: { records: { byId: {}, bySheet: {} }, names: { 'orks.flyboyz.loons': 'Skyborne Loons' } },
+      },
+    } as typeof book
+    const withEnhancement = { entryId: 'warboss', choices: { enhancements: 'master' } }
+    const price = (rules: LoadedRules, warboss: RosterPick = withEnhancement, catalogue: LoadedCatalogue = loaded) =>
+      calculateRosterPrice(
+        {
+          catalogueId: 'cat',
+          detachmentIds: ['flyboyz'],
+          disposition: null,
+          limit: 2_000,
+          units: [{ entryId: 'dakkajet' }, { entryId: 'boyz' }, warboss],
+        },
+        catalogue,
+        rules,
+      )
+    const exemptions = (priced: ReturnType<typeof price>) => priced?.units.map((unit) => [unit.name, unit.strategicReserveExempt ?? false])
+    const noCard = () => ({ ...flyboyzRules(), detachmentDetails: new Map() })
+
+    it('reads the units its rules exempt from the Strategic Reserves cap by rule ID, with no card', () => {
+      const priced = price(noCard(), { entryId: 'warboss' })
+      expect(priced?.strategicReserveFactsComplete).toBe(true)
+      expect(exemptions(priced)).toEqual([
+        ['Dakkajet', true],
+        ['Boyz', false],
+        ['Warboss', false],
+      ])
+    })
+
+    it('does not count its facts complete with no card while the list holds an Enhancement whose description is unread', () =>
+      expect(price(noCard())?.strategicReserveFactsComplete).toBe(false))
+
+    it('reads its card, not its rule IDs, where the rules version holds no VS Data facts', () => {
+      const withoutFacts = { ...book, vsRoster } as typeof book
+      expect(price(noCard(), { entryId: 'warboss' }, withoutFacts)?.strategicReserveFactsComplete).toBe(false)
+    })
+
+    const withFacts = (facts: Record<string, object>) => ({ ...loaded, vsRoster: { ...loaded.vsRoster!, facts } }) as typeof book
+
+    it('reads its card where VS Data holds no facts for one of its rules', () => {
+      const priced = price(flyboyzRules(), { entryId: 'warboss' }, withFacts({}))
+      expect(priced?.strategicReserveFactsComplete).toBe(true)
+      expect(exemptions(priced)).toEqual([
+        ['Dakkajet', true],
+        ['Boyz', false],
+        ['Warboss', false],
+      ])
+    })
+
+    it("does not count its facts complete where VS Data leaves a rule's reserves unresolved, card or not", () => {
+      const unresolved = withFacts({ 'ability:orks.flyboyz.loons': { reserveUnread: true } })
+      expect(price(flyboyzRules(), { entryId: 'warboss' }, unresolved)?.strategicReserveFactsComplete).toBe(false)
+    })
+
+    it('does not count its facts complete where one rule is unresolved and VS Data holds no facts for another', () => {
+      const twoRules = {
+        ...book,
+        vsRoster: {
+          ...vsRosterNaming(['orks.flyboyz.loons', 'orks.flyboyz.dakka']),
+          facts: { 'ability:orks.flyboyz.loons': { reserveUnread: true } },
+        },
+      } as typeof book
+      expect(price(flyboyzRules(), { entryId: 'warboss' }, twoRules)?.strategicReserveFactsComplete).toBe(false)
+    })
+
+    it("keeps an Enhancement's exemption, read from its own description, beside the rules' by ID", () => {
+      const rules = flyboyzRules([
+        {
+          name: 'Master of Manoeuvre',
+          points: 30,
+          description:
+            "If the bearer's unit starts the battle in Strategic Reserves, its points value does not count towards the combined points limit for units from your army that are in Strategic Reserve.",
+          eligibility: { anyOf: [[]], excluded: [] },
+        },
+      ])
+      // The card's rule reads as no exemption, so only the rule's VS Data record can exempt the Dakkajet.
+      rules.detachmentDetails.get('orks')!.get('flyboyz')!.rules[0]!.description = ''
+      const priced = price(rules)
+      expect(priced?.strategicReserveFactsComplete).toBe(true)
+      expect(exemptions(priced)).toEqual([
+        ['Dakkajet', true],
+        ['Boyz', false],
+        ['Warboss', true],
+      ])
+    })
+  })
+
   it('does not treat a selected detachment without joined rules detail as complete', () => {
     const loaded = detachmentBook({ id: 'dakkajet', name: 'Dakkajet', type: 'unit', costs: pointsCost(135) })
     const rules = { ...flyboyzRules(), detachmentDetails: new Map() }
@@ -2668,6 +2806,140 @@ describe('a unit’s own piece named as one of its Detachment’s Enhancements',
       wargear: unit?.wargear.map((piece) => piece.name),
       fixedEnhancements: unit?.fixedEnhancements ?? [],
     }).toEqual({ enhancements: [], wargear: ['Storm of Whispers', 'Fan'], fixedEnhancements: [] })
+  })
+})
+
+describe('a Detachment that needs a particular Warlord, held by a VS pick', () => {
+  const record = (name: string, data: Record<string, unknown>) => ({ name, data: { formatVersion: 2, ...data } })
+  // As Devoted of Ynnead's error until Yvraine holds the Warlord: it counts her Warlord across the roster, which VS Data's
+  // pick holds in its own stead while its tree leaves the catalogue's evaluation.
+  const loaded = bookOf({
+    selectionEntries: [
+      {
+        id: 'detachment',
+        name: 'Detachment',
+        type: 'upgrade',
+        selectionEntryGroups: [
+          {
+            id: 'detachments',
+            name: 'Detachment',
+            selectionEntries: [
+              {
+                id: 'ynnead',
+                name: 'Devoted of Ynnead',
+                type: 'upgrade',
+                modifiers: [
+                  {
+                    type: 'add',
+                    field: 'error',
+                    value: 'needs Yvraine as Warlord',
+                    conditions: [
+                      {
+                        type: 'lessThan',
+                        value: 1,
+                        field: 'selections',
+                        scope: 'roster',
+                        childId: 'yvraine-warlord',
+                        shared: true,
+                        includeChildSelections: true,
+                        includeChildForces: true,
+                      },
+                    ],
+                  },
+                ],
+              },
+            ],
+          },
+        ],
+      },
+      {
+        id: 'yvraine',
+        name: 'Yvraine',
+        type: 'unit',
+        costs: pointsCost(100),
+        selectionEntries: [{ id: 'yvraine-warlord', name: 'Warlord', type: 'upgrade' }],
+      },
+      {
+        // A catalogue pick her Warlord makes illegal, which only the read that counts her finds.
+        id: 'auxiliary',
+        name: 'Auxiliary',
+        type: 'unit',
+        costs: pointsCost(50),
+        modifiers: [
+          {
+            type: 'add',
+            field: 'error',
+            value: 'cannot serve beside Yvraine as Warlord',
+            conditions: [
+              {
+                type: 'atLeast',
+                value: 1,
+                field: 'selections',
+                scope: 'roster',
+                childId: 'yvraine-warlord',
+                shared: true,
+                includeChildSelections: true,
+                includeChildForces: true,
+              },
+            ],
+          },
+        ],
+      },
+    ],
+  })
+  const vsRoster = vsRosterData(
+    {
+      release: 'test',
+      rulesVersion: { edition: '11th', update: 'test' },
+      unavailable: [],
+      definitions: {
+        faction: { host: record('Host', {}) },
+        detachment: { 'host.ynnead': record('Devoted of Ynnead', { faction: 'host', requiredWarlords: ['host.yvraine.yvraine'] }) },
+        unit: { 'host.yvraine': record('Yvraine', { faction: 'host', keywords: ['CHARACTER'], sizes: [1] }) },
+        model: { 'host.yvraine.yvraine': record('Yvraine', { unit: 'host.yvraine', min: 1, max: 1, wargear: {} }) },
+      },
+      points: [
+        {
+          id: 'test',
+          factions: [
+            {
+              id: 'host',
+              detachments: [{ id: 'host.ynnead', dp: 1, enhancements: [] }],
+              units: [{ id: 'host.yvraine', name: 'Yvraine', tiers: [{ copies: { from: 1 }, costs: [{ models: 1, points: 100 }] }] }],
+            },
+          ],
+        },
+      ],
+    },
+    { books: { cat: 'host' }, detachments: { ynnead: 'host.ynnead' }, units: { yvraine: 'host.yvraine' }, enhancements: {} },
+    null,
+    (id) => (id === 'yvraine' ? 'Yvraine' : undefined),
+  )
+  const errorsWith = (warlord: string | undefined, others: { entryId: string }[] = []) =>
+    calculateRosterPrice(
+      {
+        catalogueId: 'cat',
+        detachmentIds: ['ynnead'],
+        disposition: null,
+        limit: 2_000,
+        units: [{ entryId: 'yvraine', vs: { models: { 'host.yvraine.yvraine': 1 }, options: {}, warlord } }, ...others],
+      },
+      { ...loaded, vsRoster },
+      rulesWithout,
+    )!.errors.map((error) => error.message)
+
+  it('is met once the pick holds it', () => {
+    expect(errorsWith('host.yvraine.yvraine')).not.toContain('needs Yvraine as Warlord')
+  })
+
+  it('stands while no unit holds it', () => {
+    expect(errorsWith(undefined)).toContain('needs Yvraine as Warlord')
+  })
+
+  it('keeps the error her Warlord raises on a catalogue pick', () => {
+    const errors = errorsWith('host.yvraine.yvraine', [{ entryId: 'auxiliary' }])
+    expect(errors).not.toContain('needs Yvraine as Warlord')
+    expect(errors).toContain('cannot serve beside Yvraine as Warlord')
   })
 })
 

@@ -70,9 +70,15 @@ export function inBook<T>(
   entryId: string,
 ): T | undefined {
   const get = (key: string) => (held instanceof Map ? held.get(key) : (held as Readonly<Record<string, T | null>> | undefined)?.[key])
-  const scoped = get(`${catalogueId.slice(catalogueId.indexOf('~') + 1)}/${entryId}`)
+  const scoped = get(bookKey(catalogueId, entryId))
   return (scoped === undefined ? get(entryId) : scoped) ?? undefined
 }
+
+/** The key `idsIn` keys a datasheet's unit under for the book `catalogueId` alone, which `inBook` reads first. */
+export const bookKey = (catalogueId: string, entryId: string) => `${catalogueId.slice(catalogueId.indexOf('~') + 1)}/${entryId}`
+
+/** The book a book's own key (`bookKey`) names, or none for a bare datasheet ID. */
+export const bookOfKey = (key: string) => (key.includes('/') ? key.slice(0, key.indexOf('/')) : undefined)
 
 /** The datasheet ID a key of `idsIn`'s units names, without its book. */
 export const datasheetOf = (key: string) => key.slice(key.indexOf('/') + 1)

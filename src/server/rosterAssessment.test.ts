@@ -1,13 +1,20 @@
 import { afterEach, expect, it, vi } from 'vitest'
-import { assessmentRequest } from '../contracts/rosterAssessment'
-import { bookOf } from './catalogue.fixtures'
+import { ROSTER_TOO_LARGE, assessmentRequest } from '../contracts/rosterAssessment'
+import type { RuleSummaries } from '../contracts/rules'
+import { bookOf, fixtureToken } from './catalogue.fixtures'
+import type { Catalogue } from '../core/catalogue'
 import type { RosterGrades } from '../core/rosterGrades'
+import { textTokensIn } from '../core/sourceText'
+import { ruleSummaryFinder } from './referenceSummaries'
+import type { VsDataSummaries } from './vsDataSummaries'
 
-const { sharedRoster, simulateRosterMatchup, calculateRosterGrades, army } = vi.hoisted(() => ({
+const { sharedRoster, simulateRosterMatchup, calculateRosterGrades, army, ruleDetail } = vi.hoisted(() => ({
   sharedRoster: vi.fn(),
   simulateRosterMatchup: vi.fn(),
   calculateRosterGrades: vi.fn(),
   army: { rule: 'Army tactic' },
+  // More summary text for the rule a published token prints, to give it a long summary.
+  ruleDetail: new Map<string, string>(),
 }))
 vi.mock('./app', () => ({
   app: () => ({
@@ -20,22 +27,14 @@ vi.mock('./app', () => ({
     factionsFor: async () => ({ factions: [] }),
     factionFor: async () => ({
       displayName: 'Army',
-      armyRules: [{ name: army.rule, description: 'Unpublished army rule wording.' }],
+      armyRules: [{ name: army.rule, description: printed.armyTactic }],
     }),
     service: { rosterService: { sharedRoster } },
   }),
 }))
 
 vi.mock('./referenceApi', () => ({
-  activeReferenceCorpus: async () => ({
-    catalogue: { detachments: [] },
-    summaries: {
-      rule: (_text: string, { name }: { name: string }) => ({
-        blocks: [{ paragraph: [{ text: `Summary of ${name}.` }] }],
-        questions: [],
-      }),
-    },
-  }),
+  activeReferenceCorpus: async () => ({ catalogue: { detachments: [] }, summaries: ruleSummaryFinder(summaryStore) }),
   referenceRecordFor: async () => ({ record: { data: { ruleSummary: 'A Scout squad can make a Scouts move.' } } }),
   referenceDocumentFor: vi.fn(),
   referenceMissionMatchupFor: vi.fn(),
@@ -56,16 +55,70 @@ vi.mock('./combatTools', async (importOriginal) => ({
 }))
 vi.mock('./rosterGrades', () => ({ calculateRosterGrades }))
 vi.mock('./rosterTools', () => ({
-  rosterSummary: async () => ({
+  rosterSummary: async ({ picks }: { picks: { entryId: string; models?: number }[] }) => ({
     faction: 'Army',
     detachments: [],
     problems: ['Unknown unit: player-entered text'],
     unchecked: [],
-    units: [{ name: 'Scouts', entry: 1, models: 1, wargear: [{ name: 'Scout rifle', count: 1 }], enhancements: [], upgrades: [] }],
+    // One unit per pick, as the export names it, so a long list's evidence carries every entry it submits.
+    units: picks.map(({ entryId, models = 1 }, index) => {
+      const entry = book.selectionEntries.find(({ id }) => id === entryId)
+      const weapons = entry?.profiles.filter(({ typeName }) => typeName === 'Ranged Weapons') ?? []
+      return {
+        name: entry?.name ?? entryId,
+        entry: index + 1,
+        models,
+        wargear: weapons.map(({ name }) => ({ name, count: models })),
+        enhancements: [],
+        upgrades: [],
+      }
+    }),
   }),
 }))
 
 import { generateRosterAssessment, rosterAssessmentStatus } from './rosterAssessment'
+
+// Rules texts as a snapshot publishes them: tokens naming no upstream words, each printing one rule of `summaryStore`.
+const printed = {
+  armyTactic: fixtureToken('army tactic'),
+  mountedTactic: fixtureToken('mounted army tactic'),
+  testShield: fixtureToken('test shield'),
+  squadDrill: fixtureToken('squad drill'),
+}
+// The VS Data record and summary of the rule each token prints, read when asked for, so a test can rename the army rule.
+const summaryRecords = () => [
+  { token: printed.armyTactic, id: 'ability:army.army-tactic', summary: `Summary of ${army.rule}.` },
+  {
+    token: printed.mountedTactic,
+    id: 'ability:army.mounted-army-tactic',
+    summary: 'Summary of Army tactic. Only while this unit is mounted.',
+  },
+  { token: printed.testShield, id: 'ability:army.test-shield', summary: 'Summary of Test shield.' },
+  { token: printed.squadDrill, id: 'ability:army.squad-drill', summary: 'Summary of Squad drill.' },
+]
+// The summaries `ruleSummaryFinder` reads, as one pinned release serves them: every printed token's record in its file.
+// With no holder, the finder keeps nothing, so each assessment reads the records as they are then.
+const summaryStore = {
+  holderOf: () => null,
+  editionOfFile: () => null,
+  unitsIn: () => ({ units: {}, abilities: {}, aliases: {} }),
+  abilities: () => ({}),
+  coreRules: () => ({}),
+  summariesIn: (file: string): RuleSummaries => {
+    const held = summaryRecords().map((record) => ({ ...record, at: textTokensIn(record.token)[0]! }))
+    const inFile = held.filter(({ at }) => at.file === file)
+    return {
+      records: Object.fromEntries(
+        inFile.map(({ id, token, summary }) => [
+          id,
+          { blocks: [{ paragraph: [{ text: `${summary}${ruleDetail.get(token) ?? ''}` }] }], questions: [] },
+        ]),
+      ),
+      texts: Object.fromEntries(inFile.map(({ id, at }) => [at.hash, [id]])),
+      entries: {},
+    }
+  },
+} as Partial<VsDataSummaries> as VsDataSummaries
 
 const profile = (id: string, name: string, typeName: string, values: Record<string, string>) => ({
   id,
@@ -73,7 +126,7 @@ const profile = (id: string, name: string, typeName: string, values: Record<stri
   typeName,
   characteristics: Object.entries(values).map(([label, $text]) => ({ name: label, $text })),
 })
-const catalogue = bookOf({
+const book = {
   id: 'army',
   selectionEntries: [
     {
@@ -83,11 +136,35 @@ const catalogue = bookOf({
       profiles: [
         profile('scout-stats', 'Scouts', 'Unit', { M: '6"', T: '4', Sv: '4+', W: '2', OC: '1' }),
         profile('scout-rifle', 'Scout rifle', 'Ranged Weapons', { Range: '24"', A: '1', BS: '3+', S: '4', AP: '0', D: '1' }),
-        profile('scout-shield', 'Test shield', 'Abilities', { Description: 'Unpublished unit rule wording.' }),
+        profile('scout-shield', 'Test shield', 'Abilities', { Description: printed.testShield }),
+        // Raw wording with no published token: it has no summary, and its words must never reach the model.
+        profile('scout-lore', 'Scout lore', 'Abilities', { Description: 'Unpublished raw rule wording.' }),
+      ],
+    },
+    // Datasheets that list the army rule as their own ability, as a faction's datasheets do.
+    ...Array.from({ length: 13 }, (_, index) => ({
+      id: `squad-${index}`,
+      name: `Squad ${index}`,
+      type: 'model' as const,
+      profiles: [
+        profile(`squad-${index}-stats`, `Squad ${index}`, 'Unit', { M: '6"', T: '4', Sv: '3+', W: '2', OC: '2' }),
+        profile(`squad-${index}-rifle`, 'Squad rifle', 'Ranged Weapons', { Range: '24"', A: '2', BS: '3+', S: '4', AP: '-1', D: '1' }),
+        profile(`squad-${index}-army`, 'Army tactic', 'Abilities', { Description: printed.armyTactic }),
+        profile(`squad-${index}-drill`, 'Squad drill', 'Abilities', { Description: printed.squadDrill }),
+      ],
+    })),
+    {
+      id: 'outriders',
+      name: 'Outriders',
+      type: 'model' as const,
+      profiles: [
+        profile('outrider-stats', 'Outriders', 'Unit', { M: '12"', T: '5', Sv: '3+', W: '4', OC: '2' }),
+        profile('outrider-army', 'Army tactic', 'Abilities', { Description: printed.mountedTactic }),
       ],
     },
   ],
-})
+} satisfies Partial<Catalogue>
+const catalogue = bookOf(book)
 
 const roster = {
   name: 'My list',
@@ -106,6 +183,7 @@ afterEach(() => {
   sharedRoster.mockReset()
   simulateRosterMatchup.mockReset()
   calculateRosterGrades.mockReset()
+  ruleDetail.clear()
   vi.unstubAllEnvs()
   vi.unstubAllGlobals()
 })
@@ -326,7 +404,10 @@ it('retries an invalid score, shares the result with simultaneous requests past 
   expect(scoringPrompt).toContain('Summary of Test shield.')
   expect(scoringPrompt).toContain('Scout rifle')
   expect(scoringPrompt).toContain('3+')
+  // Rules texts reach the model only as their summaries, never as the tokens that print them or as raw wording.
+  expect(scoringPrompt).toContain('Scout lore')
   expect(scoringPrompt).not.toContain('Unpublished')
+  for (const token of Object.values(printed)) expect(scoringPrompt).not.toContain(token)
 })
 
 const grades: RosterGrades = {
@@ -577,4 +658,88 @@ it('refreshes a review made without its grade once, after the grade lands, and s
   await expect(rosterAssessmentStatus(listSource)).resolves.toMatchObject({ current: true })
   await open('192.0.2.83')
   expect(scoringCalls(replies)).toHaveLength(scored + 1)
+})
+
+const squads = (count: number) => Array.from({ length: count }, (_, index) => ({ entryId: `squad-${index}`, models: 1 }))
+// Each run is a new roster version from a new address, so neither the cache nor the daily limit answers it.
+let squadRun = 0
+const reviewSquads = async (picks: { entryId: string; models: number }[]) => {
+  vi.stubEnv('ROSTER_AI_ACCOUNT_ID', 'test-account')
+  vi.stubEnv('ROSTER_AI_TOKEN', 'test-token')
+  const replies = vi.fn(async () => Response.json({ choices: [{ message: { content: JSON.stringify(gradedReview('roster')) } }] }))
+  vi.stubGlobal('fetch', replies)
+  squadRun++
+  const list = { ...roster, pointsBudget: 1850 + squadRun, picks }
+  sharedRoster.mockResolvedValue(list)
+  await generateRosterAssessment(
+    await assessmentRequest({ source: 'public', id: 'public-roster', roster: list }),
+    new Request('https://praetorium.gg', { headers: { 'X-Forwarded-For': `192.0.2.${100 + squadRun}` } }),
+  )
+  const { system, evidence } = scoringCalls(replies).at(-1)!
+  return {
+    system,
+    evidence: JSON.parse(evidence) as {
+      armyRules: { name: string; summary?: string }[]
+      unitRules: { unit: string; weapons?: unknown[]; rules: { name: string; kind: string; summary?: string; armyRule?: number }[] }[]
+      omitted?: string
+    },
+  }
+}
+const unitRule = (evidence: Awaited<ReturnType<typeof reviewSquads>>['evidence'], unit: string, rule: string) =>
+  evidence.unitRules.find((facts) => facts.unit === unit)!.rules.find(({ name }) => name === rule)!
+
+it('points a unit’s copy of an army rule at armyRules, and keeps a unit’s own wording of it', async () => {
+  const { evidence, system } = await reviewSquads([...squads(1), { entryId: 'outriders', models: 1 }])
+  // The model is told where a pointing rule's summary is.
+  expect(system).toContain('A unit rule with an armyRule index is that army rule: use the summary of armyRules[armyRule].')
+  expect(evidence.armyRules).toEqual([{ name: 'Army tactic', summary: 'Summary of Army tactic.' }])
+  expect(unitRule(evidence, 'Squad 0', 'Army tactic')).toMatchObject({ kind: expect.any(String), armyRule: 0 })
+  expect(unitRule(evidence, 'Squad 0', 'Army tactic')).not.toHaveProperty('summary')
+  expect(unitRule(evidence, 'Squad 0', 'Squad drill')).toMatchObject({ summary: 'Summary of Squad drill.' })
+  expect(unitRule(evidence, 'Squad 0', 'Squad drill')).not.toHaveProperty('armyRule')
+  expect(unitRule(evidence, 'Outriders', 'Army tactic')).toMatchObject({
+    summary: 'Summary of Army tactic. Only while this unit is mounted.',
+  })
+  expect(unitRule(evidence, 'Outriders', 'Army tactic')).not.toHaveProperty('armyRule')
+})
+
+it('fits a list whose datasheets all repeat a long army rule with its weapon profiles', async () => {
+  ruleDetail.set(printed.armyTactic, ' Detail.'.repeat(400))
+  const { evidence } = await reviewSquads(squads(13))
+  expect(evidence).not.toHaveProperty('omitted')
+  expect(evidence.armyRules[0]!.summary).toContain(' Detail.'.repeat(400))
+  expect(evidence.unitRules).toHaveLength(13)
+  for (const { weapons } of evidence.unitRules) expect(weapons).toHaveLength(1)
+})
+
+it('lists unit rules by name when their summaries outgrow the budget, still pointing at the army rules they are', async () => {
+  ruleDetail.set(printed.squadDrill, ' Detail.'.repeat(400))
+  const { evidence, system } = await reviewSquads([...squads(13), { entryId: 'outriders', models: 1 }])
+  expect(evidence.omitted).toContain('Unit rule summaries')
+  // The model is told a rule listed by name only still has an effect.
+  expect(system).toContain(
+    'A unit rule with neither a summary nor an armyRule index has no returned summary, which does not mean the rule has no effect.',
+  )
+  expect(evidence.armyRules[0]).toHaveProperty('summary', 'Summary of Army tactic.')
+  expect(evidence.unitRules).toHaveLength(14)
+  for (const { weapons, rules } of evidence.unitRules) {
+    expect(weapons).toBeUndefined()
+    for (const rule of rules) {
+      expect(rule).toMatchObject({ kind: expect.any(String) })
+      expect(rule).not.toHaveProperty('summary')
+    }
+  }
+  expect(unitRule(evidence, 'Squad 0', 'Army tactic')).toHaveProperty('armyRule', 0)
+  expect(unitRule(evidence, 'Squad 0', 'Squad drill')).not.toHaveProperty('armyRule')
+  // Its summary differs from the army rule's, so with the summary left out it must not point at the army rule.
+  expect(unitRule(evidence, 'Outriders', 'Army tactic')).not.toHaveProperty('armyRule')
+})
+
+it('refuses a list whose army rules alone outgrow the budget', async () => {
+  // The army rule keeps its summary at every step, so one too long for the budget refuses the list.
+  ruleDetail.set(printed.armyTactic, ' Detail.'.repeat(4_600))
+  const refusal: unknown = await reviewSquads(squads(1)).catch((error: unknown) => error)
+  expect(refusal).toBeInstanceOf(Response)
+  expect(refusal).toHaveProperty('status', 422)
+  expect(await (refusal as Response).text()).toBe(ROSTER_TOO_LARGE)
 })

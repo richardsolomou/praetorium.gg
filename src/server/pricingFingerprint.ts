@@ -1,12 +1,15 @@
 import { createHash } from 'node:crypto'
-import { pricingCatalogueId } from '../core/armySummaries'
+import editionMigrations from '../../catalogue/edition-migrations.json' with { type: 'json' }
+import bookNames from '../../catalogue/legacy-ids/book-names.json' with { type: 'json' }
+import retiredIds from '../../catalogue/retired-ids.json' with { type: 'json' }
+import rosterMigrations from '../../catalogue/roster-migrations.json' with { type: 'json' }
 import { savedRosterPriceInput } from '../shared/pricing'
 
 /**
  * The version of what a list's assessment means: its points, its legality verdict and its units' loadouts. Bump it with any
  * change to how those are computed from the same input, so stored summaries made the old way stop answering.
  */
-export const ASSESSMENT_VERSION = 1
+export const ASSESSMENT_VERSION = 3
 
 /**
  * A hash of everything pricing and its verdict read of a list: the price input, the catalogue it folds onto, the points
@@ -20,13 +23,35 @@ export const pricingFingerprint = (
   revision: string | null,
 ) =>
   createHash('sha256')
-    .update(
-      JSON.stringify([
-        ASSESSMENT_VERSION,
-        savedRosterPriceInput(roster),
-        pricingCatalogueId(roster.catalogueId),
-        roster.pointsBudget ?? null,
-        revision,
-      ]),
-    )
+    .update(JSON.stringify([ASSESSMENT_VERSION, savedRosterPriceInput(roster), roster.catalogueId, roster.pointsBudget ?? null, revision]))
     .digest('base64url')
+
+/**
+ * What a stored price or a finished battle's army's stored summary answers under for a list on a rules version whose
+ * prices revision is `prices`: how an assessment is computed, that revision, and `every` rules version's
+ * (`everyPricesRevision`), since a pick kept in the earlier version it was saved in is priced there and that revision also
+ * moves when a version stops being the default. Null without both, when nothing is stored.
+ */
+export const priceRevision = (prices: string | null, every: string | null) =>
+  prices && every ? `${ASSESSMENT_VERSION}:${prices}:${every}` : null
+
+/**
+ * A hash of the maps a finished battle's army's copy reads its logged IDs through (`playedCopy`). They ship with the code,
+ * not with any rules version's prices, so a corrected map moves no prices revision; this moves instead.
+ */
+const HISTORY_MAPS = createHash('sha256')
+  .update(JSON.stringify([retiredIds, rosterMigrations, editionMigrations, bookNames]))
+  .digest('base64url')
+
+/**
+ * The fingerprint of a finished battle's army: its battle's `battle_changes` revision, which moves with every change to the
+ * log that holds everything pricing reads of it, a removed command's included, the maps its copy reads that log through,
+ * the catalogue it prices on and `revision` (`priceRevision`), so it moves whenever its price can. It needs no picks, so the army's stored summary is matched from the battle feed's digest without
+ * reading the log. Null with no `revision`, when the army is priced but never stored.
+ */
+export const playedFingerprint = (army: { revision: number; catalogueId: string }, revision: string | null) =>
+  revision === null
+    ? null
+    : createHash('sha256')
+        .update(JSON.stringify(['played', army.revision, HISTORY_MAPS, army.catalogueId, revision]))
+        .digest('base64url')

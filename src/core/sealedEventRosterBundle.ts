@@ -35,7 +35,8 @@ export function sealedEventRosterBundle({
   return [[event, `Captured ${capturedAt.toISOString()}`, SEALED_COPIES_NOTICE].join('\n'), ...sections].join('\n\n') + '\n'
 }
 
-function sealedRosterText(roster: Roster, faction: string, dispositionName: (id: string) => string | undefined, version: string) {
+/** One sealed list as readable text, as the bundle writes each one but without its headings, from its sealed cards and totals. */
+export function sealedRosterText(roster: Roster, faction: string, dispositionName: (id: string) => string | undefined, version: string) {
   const built = roster.built
   if (!built) return roster.text
   const keys = built.units.map((unit) => unit.key)

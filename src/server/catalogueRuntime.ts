@@ -5,6 +5,7 @@ import { z } from 'zod'
 import { CANONICAL_CATALOGUE_COMPILER_VERSION } from './canonicalCatalogue'
 import { parseSharedJson } from './sharedJson'
 import type { CanonicalCatalogue, UnitSummary } from '../contracts/catalogue'
+import { isFull, type ServingCatalogue } from './referenceLookups'
 import type { GlobalSearchIndex } from '../core/referenceSearch'
 import type { factionsFor } from '../shared/factionReferences'
 import type { combatUnitsFor } from '../shared/combatUnits'
@@ -25,16 +26,23 @@ export const runtimeManifestSchema = z.object({
 export type RuntimeStartup = {
   baseCatalogueIds: string[]
   factions: ReturnType<typeof factionsFor>
-  canonical: CanonicalCatalogue
+  canonical: ServingCatalogue
   searchIndex: GlobalSearchIndex
   combatUnits: ReturnType<typeof combatUnitsFor>
 }
 type RuntimeKey = 'startup' | 'construction' | `${string}.canonical`
-type RuntimeCanonical = Omit<CanonicalCatalogue, 'datasheets' | 'detachments' | 'issues'> & {
-  datasheets: number[]
-  detachments: number[]
-  issues: number[]
-}
+/**
+ * A default rules version's reference as indexes into the startup reference, which holds its records in full; any other
+ * version's carries its own records, since the startup reference keeps only lookups of them.
+ */
+export type RuntimeCanonical =
+  | (Omit<CanonicalCatalogue, 'datasheets' | 'detachments' | 'issues'> & {
+      indexed: true
+      datasheets: number[]
+      detachments: number[]
+      issues: number[]
+    })
+  | CanonicalCatalogue
 /** Each book's construction summaries as indexes into one table of the distinct rows. */
 export type RuntimeConstruction = { rows: UnitSummary[]; books: Record<string, Record<keyof ConstructionSummaries, number[]>> }
 type RuntimeValue<K extends RuntimeKey> = K extends 'startup'
@@ -48,7 +56,7 @@ export type CatalogueRuntime = {
 }
 
 export function catalogueRuntimeFingerprint(directory: string) {
-  const fingerprint = createHash('sha256').update(`runtime-v6:canonical-${CANONICAL_CATALOGUE_COMPILER_VERSION}`)
+  const fingerprint = createHash('sha256').update(`runtime-v7:canonical-${CANONICAL_CATALOGUE_COMPILER_VERSION}`)
   for (const file of ['revision.json', 'composition.json', 'reference-policy.json']) {
     const target = path.join(directory, file)
     fingerprint.update(file).update(fs.existsSync(target) ? fs.readFileSync(target) : 'absent')
@@ -85,14 +93,18 @@ export function readCatalogueRuntime(directory: string, output: string): Catalog
         Object.entries(books).map(([id, { cards, picker }]) => [id, { cards: restore(cards, rows), picker: restore(picker, rows) }]),
       )
     }
-    const reference = (startup ?? (read('startup') as RuntimeStartup)).canonical
     const selected = parsed as RuntimeCanonical
-    return {
-      ...selected,
-      datasheets: restore(selected.datasheets, reference.datasheets),
-      detachments: restore(selected.detachments, reference.detachments),
-      issues: restore(selected.issues, reference.issues),
+    if (!('indexed' in selected)) {
+      // A version's own reference holds every record in full; one that holds a lookup would break each reader of it.
+      if (![...selected.datasheets, ...selected.detachments].every(isFull)) throw new Error(`Catalogue runtime holds a lookup in ${key}`)
+      return selected
     }
+    const { indexed: _indexed, ...rest } = selected
+    const reference = (startup ?? (read('startup') as RuntimeStartup)).canonical
+    const datasheets = restore(selected.datasheets, reference.datasheets)
+    const detachments = restore(selected.detachments, reference.detachments)
+    if (!datasheets.every(isFull) || !detachments.every(isFull)) throw new Error(`Catalogue runtime indexes a lookup in ${key}`)
+    return { ...rest, datasheets, detachments, issues: restore(selected.issues, reference.issues) }
   }
   return {
     read: <K extends RuntimeKey>(key: K): RuntimeValue<K> => read(key) as RuntimeValue<K>,

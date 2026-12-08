@@ -42,10 +42,12 @@ export function withBattles<B extends RepositoryBase>(Base: B) {
     'battleTokenByGuestInvite',
     'sweepDrafts',
     'claimImportedBattle',
+    'importBattle',
     'deleteBattleForOperator',
     'deleteBattle',
     'battleGroups',
     'battleChanges',
+    'battleChangesRevision',
     'submit',
   ])(Base) {
     /** The battle as created, which for a draft may be the untouched one its creator already had. */
@@ -95,14 +97,17 @@ export function withBattles<B extends RepositoryBase>(Base: B) {
       return { ...(await this.battleSeats(snapshot)), log: snapshot.log }
     }
 
-    private async feed(input: Parameters<ProductOperator['battleFeed']>[0]) {
-      const page = await this.product.battleFeed(input)
+    private async feed(input: Parameters<ProductOperator['battleFeed']>[0], shared = true) {
+      const page = await this.product.battleFeed(input, shared)
       const profiles = await this.seatProfiles(page.battles)
-      const battles: BattleCard[] = page.battles.map((row) => ({
+      // `revision` is the battle's `battle_changes` revision, which every change to its log or seats moves.
+      const battles: (BattleCard & { revision: number })[] = page.battles.map((row) => ({
         battle: row.battle,
         at: row.at,
         players: row.seats.map((seat) => seatPlayer(profiles, seat)),
         digest: row.digest,
+        // A page the previous release cached names none; -1 matches no stored summary, so its armies are priced live.
+        revision: row.revision ?? -1,
       }))
       return { battles, nextCursor: page.nextCursor }
     }
@@ -143,8 +148,12 @@ export function withBattles<B extends RepositoryBase>(Base: B) {
       return (await this.feed({ scope: 'group-league', groupToken, eventToken: pastLeagueId, limit: 500 })).battles
     }
 
-    async publicBattles(page: { limit: number; before?: BattlesCursor | null; viewerId?: string | null; order?: BattleOrder }) {
-      return this.feed({ scope: 'public', viewerId: page.viewerId, before: page.before, order: page.order, limit: page.limit })
+    /** `shared: false` reads past the shared answer cache (`ProductClient.read`). */
+    async publicBattles(
+      page: { limit: number; before?: BattlesCursor | null; viewerId?: string | null; order?: BattleOrder },
+      shared = true,
+    ) {
+      return this.feed({ scope: 'public', viewerId: page.viewerId, before: page.before, order: page.order, limit: page.limit }, shared)
     }
 
     async battlesByFriends(userId: string, page: { limit: number; before?: BattlesCursor | null; order?: BattleOrder }) {
@@ -161,10 +170,16 @@ export function withBattles<B extends RepositoryBase>(Base: B) {
     }
 
     /** Those of these battles the public feed still shows `viewerId` as played, rechecked as their logs are read, at most 500. */
-    async playedBattlesByIds(battleIds: readonly string[], viewerId: string | null): Promise<BattleHistory[]> {
+    /** With each battle's `battle_changes` revision, read with its log. */
+    async playedBattlesByIds(battleIds: readonly string[], viewerId: string | null): Promise<(BattleHistory & { revision: number })[]> {
       const snapshots = await this.product.playedBattlesForOperator(battleIds, viewerId)
       const profiles = await this.seatProfiles(snapshots)
-      return snapshots.map((row) => ({ battle: row.battle, players: row.seats.map((seat) => seatPlayer(profiles, seat)), log: row.log }))
+      return snapshots.map((row) => ({
+        battle: row.battle,
+        players: row.seats.map((seat) => seatPlayer(profiles, seat)),
+        log: row.log,
+        revision: row.revision,
+      }))
     }
 
     async battlesSeatedBy(userId: string, limit: number, viewerId: string | null) {

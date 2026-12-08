@@ -9,6 +9,7 @@ import {
   addUnit,
   openRosterSetup,
   chooseOption,
+  takeWargear,
   chooseBattleSize,
   PHONE,
 } from './account'
@@ -390,9 +391,9 @@ test('a tank is armed but not crowned', async ({ page }) => {
     .locator('[data-unit="Impulsor"]')
     .getByRole('button', { name: /^Impulsor/ })
     .click()
-  // VS Data's Impulsor carries its storm bolters until its sponsons are swapped, as the app prints it; the swaps card
-  // takes the launchers with a press on their row.
-  await waitForRosterSave(page, () => loadout.locator('li[role="button"][aria-label="Fragstorm Grenade Launchers"]').click())
+  // VS Data's Impulsor carries its storm bolters until its sponsons are swapped, as the app prints it; the launchers are
+  // taken from the storm bolters' dropdown.
+  await waitForRosterSave(page, () => takeWargear(loadout, 'Fragstorm Grenade Launchers'))
   await expect(page.locator('[data-unit="Impulsor"]')).toContainText('Fragstorm Grenade Launchers')
   await expect(loadout.getByRole('listitem', { name: 'Fragstorm Grenade Launchers', exact: true })).toHaveCount(1)
   await expect(loadout.getByText('2× Fragstorm Grenade Launchers', { exact: true })).toHaveCount(0)
@@ -410,6 +411,48 @@ test('a tank is armed but not crowned', async ({ page }) => {
   await expect(profile).toBeVisible()
   await expectNoPageOverflow(page)
   await expectNoHorizontalOverflow(loadout)
+})
+
+test('the Overlord takes a Resurrection Orb separately from its weapon', async ({ page }) => {
+  await page.setViewportSize({ width: 1600, height: 900 })
+  await openBuilder(page)
+  await waitForRosterSave(page, () => add(page, 'Overlord'))
+  const rosterUrl = page.url()
+
+  const overlordCard = page.locator('[data-unit="Overlord"]')
+  const overlord = overlordCard.getByRole('button', { name: /^Overlord/ })
+  const loadout = page.locator('aside[aria-label="Loadout"]')
+  const orbToggle = loadout.getByRole('button', { name: 'Resurrection Orb', exact: true })
+  const take = (name: string) => waitForRosterSave(page, () => loadout.getByRole('button', { name, exact: true }).click())
+  // The Overlord is one model, so its weapons come from the dropdown of what it holds; the Orb stays a toggle of its own.
+  const swap = (name: string) => waitForRosterSave(page, () => takeWargear(loadout, name))
+  const weaponMenu = loadout.getByRole('combobox', { name: /^Change / })
+
+  await overlord.click()
+  await expect(loadout.getByText('Resurrection Orb', { exact: true })).toBeVisible()
+  await expect(orbToggle).toHaveCount(0)
+  await weaponMenu.click()
+  await expect(page.getByRole('option', { name: 'Staff of light' })).toBeVisible()
+  await expect(page.getByRole('option', { name: /Resurrection Orb/ })).toHaveCount(0)
+  await page.keyboard.press('Escape')
+  await swap('Staff of light')
+  await expect(overlordCard).toContainText('Staff of light')
+  await expect(orbToggle).toHaveAttribute('aria-pressed', 'false')
+  await take('Resurrection Orb')
+  await expect(orbToggle).toHaveAttribute('aria-pressed', 'true')
+  await swap('Voidscythe')
+
+  await page.goto(rosterUrl)
+  await overlord.click()
+  await expect(overlordCard).toContainText('Voidscythe')
+  await expect(orbToggle).toHaveAttribute('aria-pressed', 'true')
+  await take('Resurrection Orb')
+  await expect(overlordCard).toContainText('Voidscythe')
+  await expect(orbToggle).toHaveAttribute('aria-pressed', 'false')
+  await take('Resurrection Orb')
+  await swap('Overlord’s blade and Tachyon arrow')
+  await expect(overlordCard).toContainText('Tachyon arrow')
+  await expect(orbToggle).toHaveCount(0)
 })
 
 test('the first character added is the warlord, which its unit editor can hand on', async ({ page }) => {
@@ -444,8 +487,9 @@ test('the first character added is the warlord, which its unit editor can hand o
     await expect(weapon).toHaveCount(1)
     await expect(weapon).toBeVisible()
   }
-  // A weapon the Overlord can take is pressed to take it.
-  await expect(loadout.getByRole('button', { name: 'Voidscythe', exact: true })).toBeVisible()
+  // A weapon the Overlord can take is in a dropdown and holds its place once taken.
+  await waitForRosterSave(page, () => takeWargear(loadout, 'Voidscythe'))
+  await expect(loadout.locator('li[aria-label="Voidscythe"][data-taken]')).toHaveCount(1)
   const stats = await profile.boundingBox()
   const lastStat = await profile.locator(':scope > div').last().boundingBox()
   expect(stats).not.toBeNull()
@@ -1014,21 +1058,17 @@ async function orkLoadoutVariants(page: Page) {
   await expectNoHorizontalOverflow(loadout)
   await waitForRosterSave(page, () => loadout.getByRole('button', { name: 'Fewer Rokkit Launcha', exact: true }).click())
   await expect(boyz).toContainText('9x Shoota')
-  // The Nob is one model: a swap is a row pressed in place of what it replaces, and the weapon replaced is pressed to
-  // put it back, while every row keeps its place.
+  // The Nob is one model: each weapon he holds is a row whose dropdown offers what may take its place, the weapon it
+  // replaced among them.
   const nob = loadout.getByLabel('Nob models', { exact: true }).locator('xpath=ancestor::p[1]/..')
-  const press = (name: string) => waitForRosterSave(page, () => nob.locator(`li[role="button"][aria-label="${name}"]`).click())
-  const rowNames = () => nob.locator('li[aria-label]').evaluateAll((rows) => rows.map((row) => row.getAttribute('aria-label')))
-  const originalRows = await rowNames()
+  const press = (name: string) => waitForRosterSave(page, () => takeWargear(nob, name))
   await press('Kustom Shoota')
-  await expect(nob.locator('li[role="button"][aria-label="Kustom Shoota"]')).toHaveCount(0)
+  await expect(nob.getByRole('combobox', { name: 'Change Kustom Shoota', exact: true })).toBeVisible()
   await expect(boyz).toContainText('Kustom Shoota')
   await expect(boyz).not.toContainText('Kombi-skorcha')
   await expect(loadout.getByLabel('Nob models', { exact: true })).toHaveText('1')
-  expect(await rowNames()).toEqual(originalRows)
   await press('Kombi-skorcha')
   await expect(boyz).toContainText('Kombi-skorcha')
-  expect(await rowNames()).toEqual(originalRows)
   await press('Power Klaw')
   await expect(boyz).toContainText('Power Klaw')
   await expect(boyz).not.toContainText('Kustom Choppa')
@@ -1041,7 +1081,8 @@ async function orkLoadoutVariants(page: Page) {
   await page.reload()
   await expect(boyz).toContainText('Big Choppa')
   await boyz.getByRole('button', { name: /^Boyz/ }).click()
-  await press('Kustom Choppa')
+  // The Big Choppa took both of the Nob's starting weapons, so his dropdown gives them back together.
+  await press('Kombi-skorcha and Kustom Choppa')
   await expect(boyz).toContainText('Kustom Choppa')
   await expect(boyz).toContainText('Kombi-skorcha')
   await page.getByRole('button', { name: 'View', exact: true }).click()
@@ -1167,13 +1208,11 @@ test('Death Guard champions expose their legal wargear', async ({ page }) => {
   const [openedPlagueMarines] = await Promise.all([page.waitForEvent('popup'), plagueMarinesDatasheet.click()])
   await expect(openedPlagueMarines).toHaveURL(/\/factions\/death-guard\/rules\/mfm-1-6\/datasheets\/plague-marines/)
   await openedPlagueMarines.close()
-  // The Champion is one model, so his power fist is a row pressed in place of his plague knives.
+  // The Champion is one model, so his power fist is taken from his plague knives' dropdown and holds their place.
   const plagueChampion = loadout.getByLabel('Plague Champion models').locator('xpath=ancestor::p[1]/..')
-  const fist = plagueChampion.locator('li[role="button"][aria-label="Power fist"]')
-  await expect(fist).toBeVisible()
-  await waitForRosterSave(page, () => fist.click())
+  await waitForRosterSave(page, () => takeWargear(plagueChampion, 'Power fist'))
   await expect(plagueChampion.locator('li[aria-label="Power fist"]')).toHaveAttribute('data-taken')
-  await expect(plagueChampion.locator('li[aria-label="Plague knives"]')).not.toHaveAttribute('data-taken')
+  await expect(plagueChampion.locator('li[aria-label="Plague knives"][data-taken]')).toHaveCount(0)
 })
 
 test('removing one loadout does not choose another piece of the same model as its replacement', async ({ page }) => {

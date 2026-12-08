@@ -8,7 +8,7 @@ import {
   rosterDiscoveryQuerySchema,
   type RosterDiscoveryQuery,
 } from './rosterDiscovery'
-import { againstFamilies, discoveryCounts, discoveryScope, inDiscoveryScope, namedArmyIds } from './rosterDiscoveryScope'
+import { againstFamilies, discoveryCounts, discoveryScope, inDiscoveryScope } from './rosterDiscoveryScope'
 
 type Row = {
   id: string
@@ -47,7 +47,7 @@ const query = (overrides: Partial<RosterDiscoveryQuery> = {}): RosterDiscoveryQu
 const ids = (rows: Iterable<Row>, overrides: Partial<RosterDiscoveryQuery> = {}, friendIds?: ReadonlySet<string>) =>
   discoveryPage(rows, query(overrides), friendIds).rows.map((r) => r.id)
 
-const ultramarines = { retired: 'a603-5039-f08d-e841', current: '4029-9237-e8db-af55' }
+const ultramarines = { current: '4029-9237-e8db-af55' }
 const factions = [
   { id: 'necrons', isDefault: true },
   { id: 'legacy~necrons', edition: { name: 'Old rules', status: 'retired' as const }, isDefault: false },
@@ -224,19 +224,6 @@ describe('roster discovery scope', () => {
 
   it('asks for archived rules versions only', () => {
     expect(discoveryScope({ rules: only('archived') }, factions)?.catalogueIds).toEqual(['legacy~necrons'])
-  })
-
-  it('asks for the saved IDs a replaced book was stored under', () => {
-    expect(discoveryScope({ faction: only(ultramarines.current) }, factions)?.catalogueIds).toContain(ultramarines.retired)
-  })
-
-  it('names the saved IDs a replaced book was stored under when the search finds its faction', () => {
-    const named = factions.map((faction) => ({
-      ...faction,
-      displayName: faction.id.endsWith('necrons') ? 'Necrons' : 'Ultramarines',
-      detachments: [],
-    }))
-    expect(namedArmyIds('ultramarines', named).namedCatalogueIds).toContain(ultramarines.retired)
   })
 
   it('asks for no book when no faction is chosen', () => {

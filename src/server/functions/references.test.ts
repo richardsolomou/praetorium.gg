@@ -8,7 +8,7 @@ vi.mock('@tanstack/react-start', () => {
 })
 vi.mock('../rpc', () => ({ rpc: (work: () => unknown) => work(), mutationRpc: (work: () => unknown) => work() }))
 vi.mock('../app', () => ({ app: () => mocks }))
-vi.mock('../snapshotCache', () => ({ cacheUntilSnapshotChanges: () => undefined }))
+vi.mock('../snapshotCache', () => ({ cacheUntilSnapshotChanges: (work: () => unknown) => work() }))
 vi.mock('../snapshotMemo', () => ({ memoUntilSnapshotChanges: (_scope: string, _data: unknown, work: () => unknown) => work() }))
 
 const invoke = datasheetBySlug as unknown as (input: { data: { catalogueId: string; slug: string } }) => Promise<unknown>

@@ -162,7 +162,7 @@ export function constructionRead<K extends ConstructionReadName, T>(
       hasLocalConstruction() ? serverTimeoutMs : SERVER_ONLY_TIMEOUT_MS,
     )
   const device =
-    typeof window === 'undefined' || serverFirst || SERVER_READS.has(name) ? null : deviceConstructionRead(name, data, catalogueId)
+    typeof window === 'undefined' || serverFirst || SERVER_READS.has(name) ? null : deviceConstructionRead(name, data, catalogueId, signal)
   if (!device) return remote()
   return untilAborted(device as Promise<T>, signal).catch(() => {
     signal?.throwIfAborted()

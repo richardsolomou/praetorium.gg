@@ -10,6 +10,7 @@ const sharedSnapshotSuites = [
   'appDefaultLoadouts',
   'attachmentRoles',
   'battleScribeRoster',
+  'bondsmanDuties',
   'bridgeheadStrike',
   'cardLimits',
   'carriedKeywords',
@@ -33,6 +34,7 @@ const sharedSnapshotSuites = [
   'unitChoices',
   'unitHeldWargear',
   'unitKeywords',
+  'vsBearerLines',
   'vsPicks',
 ].map((name) => `scripts/${name}.integration.test.ts`)
 
