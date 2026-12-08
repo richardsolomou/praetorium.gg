@@ -98,7 +98,7 @@ export const UNIT_SPELLINGS: Record<string, Record<string, string>> = {
 }
 
 /** VS Data's reviewed spellings of a BSData `wargearKey`, `unit`'s own first. */
-export function vsSpellingsOf(bsdataKey: string, unit?: string) {
+function vsSpellingsOf(bsdataKey: string, unit?: string) {
   const own = unit !== undefined && Object.hasOwn(UNIT_SPELLINGS, unit) ? UNIT_SPELLINGS[unit]![bsdataKey] : undefined
   return [own ?? [], SPELLINGS[bsdataKey] ?? []].flat()
 }
