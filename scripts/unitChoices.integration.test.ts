@@ -95,6 +95,24 @@ describe.skipIf(!fs.existsSync(path.join(directory, 'definitions')))('options an
       }).toEqual({ wargear: ['Heavy incinerator', 'Heavy psycannon', 'Nemesis daemon greathammer'], unmapped: [] })
     })
 
+    // Ten Scions take four special weapons, twice the five a unit's first size takes, so the group must read past that size.
+    it('arms ten Tempestus Scions with the four special weapons their pick takes', () => {
+      const scions = 'astra-militarum.tempestus-scions'
+      const pick = {
+        entryId: 'fe4d-4c95-5b84-2670',
+        vs: {
+          models: { [`${scions}.tempestor`]: 1, [`${scions}.tempestus-scion`]: 9 },
+          options: { [`${scions}.tempestus-scion-hot-shot-lasgun`]: { [`${scions}.plasma-gun`]: 2, [`${scions}.meltagun`]: 2 } },
+        },
+      }
+      const wargear = wargearOf(buildRosterPick(loaded, 'b0ae-12a5-c84-ea45', [], pick)!.selection!, loaded.index)
+      expect(Object.fromEntries(wargear.map(({ name, count }) => [name, count]))).toMatchObject({
+        'Hot-shot lasgun': 5,
+        Meltagun: 2,
+        'Plasma gun': 2,
+      })
+    })
+
     // The Electroscourge replaces the heavy baleflamer; with no catalogue option for it, the slot stays empty rather than
     // arming the baleflamer the pick gave up.
     it('leaves a Defiler no heavy baleflamer where its pick replaces it by an Electroscourge the map does not file', () => {
