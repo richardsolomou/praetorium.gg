@@ -331,11 +331,18 @@ export function modelKindsOf(entryId: string, selection: Selection, index: Catal
     // Marine's boltgun is the case: his squadmates gave theirs up for a flamer or a
     // lascannon, so the boltgun is not the whole kind's, and naming it nowhere left
     // a ten-man squad reading as though only the sergeant had one.
+    //
+    // A row of the same name counts only the models its own choices reach. A Hesyr
+    // carries whichever ranged weapon his Hearthguard took, outside any choice of his,
+    // so the squad's row of that weapon leaves his out, and skipping it on the name
+    // alone read a five-model unit as four plasma guns.
+    const counts = (row: ModelRow, member: Member) =>
+      modelRowSources(row).some((source) => source.optionId === member.id || source.choiceKey.split('/').includes(member.id))
     const apart = new Map<string, number>()
     members.forEach((member, position) => {
       if (member.choiceKey || !member.baseCount) return
       for (const name of carried[position] ?? []) {
-        if (shared.includes(name) || rows.some((row) => row.name === name)) continue
+        if (shared.includes(name) || rows.some((row) => row.name === name && counts(row, member))) continue
         apart.set(name, (apart.get(name) ?? 0) + member.baseCount * eachOf(member.id, name))
       }
     })

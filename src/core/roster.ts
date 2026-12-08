@@ -636,21 +636,26 @@ function withProportionalModels(selection: Selection, models: number, index: Cat
   return modelCountOf(scaled, index) === models ? scaled : selection
 }
 
-type ModelSlot = { path: string[]; definition: Definition; current: number; max: number }
+type ModelSlot = { path: string[]; definition: Definition; current: number; max: number; required: boolean }
 
-/** Fills bounded optional model slots when they are the exact remainder of a requested composition. */
+/** Fills bounded model slots when they are the exact remainder of a requested composition. */
 function withOptionalModels(selection: Selection, models: number, index: CatalogueIndex): Selection {
   let remaining = models - modelCountOf(selection, index)
   if (remaining <= 0) return selection
 
-  // A squad grows by the model its group defaults to before it takes on another kind, because the MFM adjustment in
-  // `src/shared/unitPoints.ts` is measured against that default build.
-  const defaultFirst = (slot: ModelSlot) => {
+  // A squad grows by the model its group defaults to, then by the body its size is counted in, before it takes on a
+  // kind it may go without, because the MFM adjustment in `src/shared/unitPoints.ts` is measured against that default
+  // build. Four Reavers are three riders and their Champion, not two riders and a Blaster, and eleven Neophyte Hybrids
+  // carry another firearm, not the Cult Icon.
+  const growthOrder = (slot: ModelSlot) => {
     const parent = index.definitions.get(slot.path.at(-2) ?? '')
-    return parent && 'defaultSelectionEntryId' in parent && parent.defaultSelectionEntryId === slot.path.at(-1) ? 0 : 1
+    if (parent && 'defaultSelectionEntryId' in parent && parent.defaultSelectionEntryId === slot.path.at(-1)) return 0
+    return slot.required ? 1 : 2
   }
   let result = selection
-  for (const slot of optionalModelSlots(selection, index).toSorted((one, other) => defaultFirst(one) - defaultFirst(other))) {
+  for (const slot of modelSlots(selection, sizeOf(selection, index).path, index).toSorted(
+    (one, other) => growthOrder(one) - growthOrder(other),
+  )) {
     if (!remaining) break
     const parentPath = slot.path.slice(0, -1)
     const parent = index.definitions.get(parentPath.at(-1) ?? '')
@@ -660,14 +665,22 @@ function withOptionalModels(selection: Selection, models: number, index: Catalog
     const added = Math.min(remaining, slot.max - slot.current, room)
     if (added <= 0) continue
     const count = slot.current + added
-    const shallow = withCounts(result, [{ path: slot.path, count }])
-    result = updateSelection(shallow, slot.path, () => expand(slot.path.at(-1)!, slot.definition, index, MAX_DEPTH, count, new Set(), 1))
+    // A body the squad already fields keeps what it was given, as the squad's own resize keeps it.
+    if (slot.required) result = withModelCount(result, slot.path, count, index)
+    else {
+      const shallow = withCounts(result, [{ path: slot.path, count }])
+      result = updateSelection(shallow, slot.path, () => expand(slot.path.at(-1)!, slot.definition, index, MAX_DEPTH, count, new Set(), 1))
+    }
     remaining -= added
   }
   return remaining ? selection : result
 }
 
-function optionalModelSlots(selection: Selection, index: CatalogueIndex): ModelSlot[] {
+/**
+ * The models a unit can field more of: those it may go without, and the body its size is counted in.
+ * Another model it must field, such as a second Nob, is the squad's companion and grows only with the squad.
+ */
+function modelSlots(selection: Selection, body: readonly string[], index: CatalogueIndex): ModelSlot[] {
   const found: ModelSlot[] = []
   const walk = (node: Selection, trail: string[], depth: number, seen: Set<string>) => {
     const definition = index.definitions.get(node.id)
@@ -685,7 +698,8 @@ function optionalModelSlots(selection: Selection, index: CatalogueIndex): ModelS
         const min = requiredCount(child.definition, index)
         const max = maximumCount(child.definition, index)
         const current = held?.count ?? 0
-        if (min === 0 && max !== null && max > current) found.push({ path: here, definition: child.definition, current, max })
+        if ((min === 0 || (held && here.join('/') === body.join('/'))) && max !== null && max > current)
+          found.push({ path: here, definition: child.definition, current, max, required: min > 0 })
         continue
       }
       if (inner.type === undefined && !held) {
@@ -695,7 +709,7 @@ function optionalModelSlots(selection: Selection, index: CatalogueIndex): ModelS
           const min = requiredCount(model.definition, index)
           const max = maximumCount(model.definition, index)
           if (min === 0 && max !== null && max > 0) {
-            found.push({ path: [...here, model.id], definition: model.definition, current: 0, max })
+            found.push({ path: [...here, model.id], definition: model.definition, current: 0, max, required: false })
           }
         }
         continue
