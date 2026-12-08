@@ -2443,4 +2443,26 @@ describe('the abilities a datasheet lists once for the VS Data ability they stan
         },
       )?.map(({ id }) => id),
     ).toEqual(['chaos']))
+
+  // A card shows its summary only beside the profile's text, so a copy with text outranks the book's own title alone.
+  it('lists once, as the copy with text, abilities of one record where the book’s own copy prints only a title', () =>
+    expect(
+      listed(
+        {
+          profiles: [
+            worded(ability('imperial', 'Titanic Fire Support'), 'The Imperial Titan’s words.'),
+            { ...ability('chaos', 'Titanic Fire Support'), characteristics: [] },
+          ],
+        },
+        { imperial: 'ability:imperial.titan.titanic-fire-support', chaos: 'ability:chaos.titan.titanic-fire-support' },
+        'datasheet',
+        {
+          units: { 'cat/sheet': 'chaos.titan' },
+          names: {
+            'imperial.titan.titanic-fire-support': 'Titanic Fire Support',
+            'chaos.titan.titanic-fire-support': 'Titanic Fire Support',
+          },
+        },
+      )?.map(({ id }) => id),
+    ).toEqual(['imperial']))
 })

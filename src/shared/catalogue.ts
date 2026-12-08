@@ -2735,8 +2735,8 @@ function vsAbilityRecordOf(loaded: LoadedCatalogue, catalogueId: string, entryId
 
 /**
  * The sheet's abilities, each once: first by name and text, then, but for core rules, those of one kind and name, a
- * trailing tag such as "[Legends]" aside, by the VS Data ability each stands for (`recordOf`), whose one summary the
- * sheet shows however the catalogue words it. VS Data links some differently named pieces to one record, as an earlier
+ * trailing tag such as "[Legends]" aside, by the VS Data ability each stands for (`recordOf`, or the one VS Data adds it
+ * as), whose one summary the sheet shows however the catalogue words it. VS Data links some differently named pieces to one record, as an earlier
  * rules version's Judiciar's Leader and Support, so the name keeps those apart. Of the copies merged, the sheet keeps,
  * in the first copy's place, the first with text, and of those the one whose own record that is, so combat reads the
  * record a chaos book's Titan holds. Wargear merges by record only where `mergeWargear` says.
@@ -2761,7 +2761,8 @@ function uniqueAbilities(
   const kept = new Map<string, { ability: Ability; rank: number }>()
   for (const ability of worded) {
     if (ability.kind === 'core' || (ability.kind === 'wargear' && !mergeWargear)) continue
-    const read = recordOf(ability.id)
+    // VS Data adds a piece the catalogue prints under another tag, as "Orbital Comms Array [Aura]", by its own record.
+    const read = recordOf(ability.id) ?? (ability.vsDataId ? { record: `ability:${ability.vsDataId}`, own: true } : undefined)
     if (!read) continue
     const name = ability.name
       .replace(/\s*\[[^\]]*\]\s*$/, '')
