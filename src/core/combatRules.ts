@@ -749,7 +749,11 @@ export function combatRuleProfiles(
 ): Datasheet {
   const scoped: { rule: ActiveCombatRule; role: CombatRuleEffect['role']; keywords: readonly string[] }[] = [
     ...rules.map((rule) => ({ rule, role, keywords: targetKeywords })),
-    ...opposingRules.map((rule) => ({ rule, role: role === 'attacker' ? 'defender' : 'attacker', keywords: sheet.keywords })),
+    ...opposingRules.map((rule) => ({
+      rule,
+      role: role === 'attacker' ? ('defender' as const) : ('attacker' as const),
+      keywords: sheet.keywords,
+    })),
   ]
   // The catalogue credits a change the unit's own entry makes to the unit's name rather than the ability's, as Ezekiel's
   // Attacks credit Ezekiel for the Book of Salvation. Such a credit stands for no ability in particular, so the unit's own
