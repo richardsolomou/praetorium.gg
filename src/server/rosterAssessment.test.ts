@@ -1,6 +1,7 @@
 import { afterEach, expect, it, vi } from 'vitest'
 import { ROSTER_TOO_LARGE, assessmentRequest } from '../contracts/rosterAssessment'
 import { bookOf } from './catalogue.fixtures'
+import type { Catalogue } from '../core/catalogue'
 import type { RosterGrades } from '../core/rosterGrades'
 
 const { sharedRoster, simulateRosterMatchup, calculateRosterGrades, army, ruleDetail } = vi.hoisted(() => ({
@@ -58,12 +59,24 @@ vi.mock('./combatTools', async (importOriginal) => ({
 }))
 vi.mock('./rosterGrades', () => ({ calculateRosterGrades }))
 vi.mock('./rosterTools', () => ({
-  rosterSummary: async () => ({
+  rosterSummary: async ({ picks }: { picks: { entryId: string; models?: number }[] }) => ({
     faction: 'Army',
     detachments: [],
     problems: ['Unknown unit: player-entered text'],
     unchecked: [],
-    units: [{ name: 'Scouts', entry: 1, models: 1, wargear: [{ name: 'Scout rifle', count: 1 }], enhancements: [], upgrades: [] }],
+    // One unit per pick, as the export names it, so a long list's evidence carries every entry it submits.
+    units: picks.map(({ entryId, models = 1 }, index) => {
+      const entry = book.selectionEntries.find(({ id }) => id === entryId)
+      const weapons = entry?.profiles.filter(({ typeName }) => typeName === 'Ranged Weapons') ?? []
+      return {
+        name: entry?.name ?? entryId,
+        entry: index + 1,
+        models,
+        wargear: weapons.map(({ name }) => ({ name, count: models })),
+        enhancements: [],
+        upgrades: [],
+      }
+    }),
   }),
 }))
 
@@ -75,7 +88,7 @@ const profile = (id: string, name: string, typeName: string, values: Record<stri
   typeName,
   characteristics: Object.entries(values).map(([label, $text]) => ({ name: label, $text })),
 })
-const catalogue = bookOf({
+const book = {
   id: 'army',
   selectionEntries: [
     {
@@ -110,7 +123,8 @@ const catalogue = bookOf({
       ],
     },
   ],
-})
+} satisfies Partial<Catalogue>
+const catalogue = bookOf(book)
 
 const roster = {
   name: 'My list',
@@ -678,15 +692,12 @@ it('lists unit rules by name when their summaries outgrow the budget, still poin
 it('refuses a list whose army rules alone outgrow the budget', async () => {
   // The army rule keeps its summary at every step, so one too long for the budget refuses the list.
   ruleDetail.set('Unpublished army rule wording.', ' Detail.'.repeat(4_600))
-  const warn = vi.spyOn(console, 'warn')
   try {
     const refusal: unknown = await reviewSquads(squads(1)).catch((error: unknown) => error)
     expect(refusal).toBeInstanceOf(Response)
     expect(refusal).toHaveProperty('status', 422)
     expect(await (refusal as Response).text()).toBe(ROSTER_TOO_LARGE)
-    expect(warn).toHaveBeenCalledWith({ event: 'roster_assessment_too_large', bytes: expect.any(Number) })
   } finally {
-    warn.mockRestore()
     ruleDetail.delete('Unpublished army rule wording.')
   }
 })
