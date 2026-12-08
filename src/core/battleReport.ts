@@ -227,7 +227,8 @@ function describe(
     }
     case 'adjust-cp': {
       // A gain claimed from an ability that gains CP at a fixed moment (`dueAbilityCpGains`) names it.
-      const from = command.delta > 0 && command.ability ? ` from ${command.ability}` : ''
+      // A gain exempt from the round's additional-CP limit says so, before any late-recording note.
+      const from = command.delta > 0 && command.ability ? ` from ${command.ability}` : command.exempt ? ' (exempt)' : ''
       if (targetId === by)
         return command.delta > 0 ? `${who} gains ${command.delta} CP${from}` : `${who} spends ${Math.abs(command.delta)} CP`
       return command.delta > 0

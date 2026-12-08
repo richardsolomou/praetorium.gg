@@ -183,6 +183,8 @@ export { mayRebase, rebasesOver } from './battleRebase'
 export { missedMoments } from './battleMoments'
 
 const COMMAND_PHASE_CP = 1
+/** The most CP one gain the rules exempt from the additional-gain limit may record (`adjust-cp` with `exempt`). */
+export const MAX_EXEMPT_CP = 3
 
 /**
  * The longest label naming where a stratagem came from.
@@ -666,8 +668,11 @@ export type Command =
   | ({ kind: 'select-secret'; secondary: Secondary } & OnBehalfOf)
   | ({ kind: 'reveal-secret' } & OnBehalfOf)
   | { kind: 'begin-battle'; firstPlayerId: PlayerId; attackerId?: PlayerId }
-  /** `ability` names what a gain came from, such as a typed CP gain claimed from its prompt (`dueAbilityCpGains`). */
-  | ({ kind: 'adjust-cp'; delta: number; ability?: string } & OnBehalfOf & Missed)
+  /**
+   * `ability` names what a gain came from, such as a typed CP gain claimed from its prompt (`dueAbilityCpGains`). `exempt`
+   * marks a gain of 1 to `MAX_EXEMPT_CP` the rules exempt from the 1 CP a battle round beyond Core CP.
+   */
+  | ({ kind: 'adjust-cp'; delta: number; ability?: string; exempt?: true } & OnBehalfOf & Missed)
   | ({ kind: 'resolve-tactical-hand'; keys?: string[]; gainCp?: boolean } & OnBehalfOf)
   | ({ kind: 'score'; category: 'primary' | 'secondary'; delta: number } & OnBehalfOf)
   | { kind: 'correct-player'; playerId: PlayerId; resource: 'cp' | 'primary' | 'secondary'; delta: number }
@@ -1482,6 +1487,16 @@ export function commandRefusal(state: BattleState, by: PlayerId, command: Comman
     case 'adjust-cp': {
       if (state.status !== 'playing') return refuse('battle-not-running', 'the battle is not running')
       if (!Number.isInteger(command.delta) || command.delta === 0) return refuse('invalid-amount', 'command points move in whole steps')
+      // A gain the rules exempt from the 1 CP a battle round beyond Core CP, as some abilities and missions grant, leaves that
+      // allowance (`bonusCpRefusal`) for the round's other gains. A manually tracked battle caps no gains, so has none.
+      if (command.exempt) {
+        if (state.settings.manual) return refuse('manual-tracking', 'a manually tracked battle records command points as they change')
+        if (command.ability !== undefined)
+          return refuse('invalid-amount', 'an ability’s command point counts towards the battle round’s limit')
+        if (command.delta < 1 || command.delta > MAX_EXEMPT_CP)
+          return refuse('invalid-amount', `exempt command point gains are 1 to ${MAX_EXEMPT_CP} CP`)
+        return command.missed ? missedMomentRefusal(state, command.missed) : null
+      }
       // A claim naming an ability is the 1 CP its prompt offers, in its own battle round, while that ability is still due.
       if (command.ability !== undefined) {
         if (state.settings.manual) return refuse('manual-tracking', 'a manually tracked battle records command points as they change')
@@ -2169,7 +2184,7 @@ function apply(state: BattleState, by: PlayerId, command: Command, seq: number, 
       return
     }
     case 'adjust-cp': {
-      adjustCp(state, player, command.delta, command.missed)
+      adjustCp(state, player, command.delta, command.missed, command.exempt)
       return
     }
     case 'resolve-tactical-hand': {
@@ -2451,12 +2466,13 @@ function bonusCpRefusal(player: PlayerState, round: number, delta: number): Refu
     : null
 }
 
-function adjustCp(state: BattleState, player: PlayerState, delta: number, missed?: BattleMoment) {
+/** An exempt gain counts toward `cpGained` and the round's CP, never its additional-gain allowance. */
+function adjustCp(state: BattleState, player: PlayerState, delta: number, missed?: BattleMoment, exempt?: true) {
   const round = missed?.round ?? state.round
   player.cp += delta
   if (delta > 0) {
     player.cpGained += delta
-    player.bonusCpByRound[round - 1] = (player.bonusCpByRound[round - 1] ?? 0) + delta
+    if (!exempt) player.bonusCpByRound[round - 1] = (player.bonusCpByRound[round - 1] ?? 0) + delta
   } else player.cpSpent += Math.abs(delta)
   recordCpChange(state, player, delta, missed)
 }
