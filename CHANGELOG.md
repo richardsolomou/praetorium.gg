@@ -1,5 +1,11 @@
 # praetorium
 
+## 0.308.1 (2026-12-08)
+
+### Patch Changes
+
+- 420131b: [rosters] An imported list whose printed points total differs from the total Praetorium works out now shows that total as a warning instead of a clean match.
+
 ## 0.308.0 (2026-12-08)
 
 ### Minor Changes
