@@ -3,7 +3,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync
 import os from 'node:os'
 import path from 'node:path'
 import { afterEach, beforeEach, expect, test } from 'vitest'
-import { planIosDelivery } from './iosDeliveryPlan'
+import { planMobileDelivery } from './mobileDeliveryPlan'
 
 let root: string
 let base: string
@@ -17,7 +17,7 @@ function commit(content: string) {
 }
 
 beforeEach(() => {
-  root = mkdtempSync(path.join(os.tmpdir(), 'praetorium-ios-plan-'))
+  root = mkdtempSync(path.join(os.tmpdir(), 'praetorium-mobile-plan-'))
   execFileSync('git', ['init', '--quiet'], { cwd: root })
   base = commit('base')
   execFileSync('git', ['update-ref', 'refs/remotes/origin/main', base], { cwd: root })
@@ -28,33 +28,33 @@ afterEach(() => rmSync(root, { recursive: true, force: true }))
 const payload = { runtimeVersion: 'runtime-a', appVersion: '1.0.0', inputFingerprint: 'inputs-a' }
 
 test('builds when no native binary has been recorded', () => {
-  expect(planIosDelivery(root, base, payload, null, null, false)).toEqual({ build: true, update: true })
+  expect(planMobileDelivery(root, base, payload, null, null, false)).toEqual({ build: true, update: true })
 })
 
 test('publishes an OTA update when JavaScript changed within the installed runtime', () => {
   const revision = commit('new JavaScript')
   expect(
-    planIosDelivery(root, revision, { ...payload, inputFingerprint: 'inputs-b' }, { sha: base, payload }, { sha: base, payload }, false),
+    planMobileDelivery(root, revision, { ...payload, inputFingerprint: 'inputs-b' }, { sha: base, payload }, { sha: base, payload }, false),
   ).toEqual({ build: false, update: true })
 })
 
 test('builds when the native runtime changes', () => {
-  expect(planIosDelivery(root, base, { ...payload, runtimeVersion: 'runtime-b' }, { sha: base, payload }, null, false).build).toBe(true)
+  expect(planMobileDelivery(root, base, { ...payload, runtimeVersion: 'runtime-b' }, { sha: base, payload }, null, false).build).toBe(true)
 })
 
 test('builds when the public app version changes despite an unchanged native runtime', () => {
-  expect(planIosDelivery(root, base, { ...payload, appVersion: '1.1.0' }, { sha: base, payload }, null, false).build).toBe(true)
+  expect(planMobileDelivery(root, base, { ...payload, appVersion: '1.1.0' }, { sha: base, payload }, null, false).build).toBe(true)
 })
 
 test('skips an already delivered revision', () => {
-  expect(planIosDelivery(root, base, payload, { sha: base, payload }, { sha: base, payload }, false)).toEqual({
+  expect(planMobileDelivery(root, base, payload, { sha: base, payload }, { sha: base, payload }, false)).toEqual({
     build: false,
     update: false,
   })
 })
 
 test('skips a later web-only revision with the same mobile inputs', () => {
-  expect(planIosDelivery(root, commit('web-only change'), payload, { sha: base, payload }, { sha: base, payload }, false)).toEqual({
+  expect(planMobileDelivery(root, commit('web-only change'), payload, { sha: base, payload }, { sha: base, payload }, false)).toEqual({
     build: false,
     update: false,
   })
@@ -63,19 +63,19 @@ test('skips a later web-only revision with the same mobile inputs', () => {
 test('retries OTA publication without rebuilding an uploaded binary', () => {
   const revision = commit('new native code')
   const current = { ...payload, inputFingerprint: 'inputs-b' }
-  expect(planIosDelivery(root, revision, current, { sha: revision, payload: current }, { sha: base, payload }, false)).toEqual({
+  expect(planMobileDelivery(root, revision, current, { sha: revision, payload: current }, { sha: base, payload }, false)).toEqual({
     build: false,
     update: true,
   })
 })
 
 test('an explicit manual build rebuilds an already delivered revision', () => {
-  expect(planIosDelivery(root, base, payload, { sha: base, payload }, { sha: base, payload }, true).build).toBe(true)
+  expect(planMobileDelivery(root, base, payload, { sha: base, payload }, { sha: base, payload }, true).build).toBe(true)
 })
 
 test.each(['binary', 'update'] as const)('does not roll back a newer %s from an older queued delivery', (kind) => {
   const newer = { sha: commit('newer release'), payload }
-  expect(planIosDelivery(root, base, payload, kind === 'binary' ? newer : null, kind === 'update' ? newer : null, false)).toEqual({
+  expect(planMobileDelivery(root, base, payload, kind === 'binary' ? newer : null, kind === 'update' ? newer : null, false)).toEqual({
     build: false,
     update: false,
   })
@@ -85,10 +85,10 @@ test('rejects history that does not contain the delivered revision', () => {
   const delivered = commit('delivered')
   execFileSync('git', ['checkout', '--quiet', '--detach', base], { cwd: root })
   const revision = commit('divergent release')
-  expect(() => planIosDelivery(root, revision, payload, { sha: delivered, payload }, null, false)).toThrow('does not contain')
+  expect(() => planMobileDelivery(root, revision, payload, { sha: delivered, payload }, null, false)).toThrow('does not contain')
 })
 
-function delivery(channel: string, kind: string, main = true, failApi = false) {
+function delivery(channel: string, kind: string, main = true, failApi = false, platform = 'ios') {
   const bin = path.join(root, 'test-bin')
   mkdirSync(bin)
   writeFileSync(
@@ -108,8 +108,8 @@ process.stdout.write(JSON.stringify(input ? { id: 42 } : {}))
     process.execPath,
     [
       path.join(repository, 'node_modules/tsx/dist/cli.mjs'),
-      path.join(repository, 'scripts/iosDeliveryPlan.ts'),
-      ...(kind === 'plan' ? ['plan', channel] : ['record', channel, kind]),
+      path.join(repository, 'scripts/mobileDeliveryPlan.ts'),
+      ...(kind === 'plan' ? ['plan', platform, channel] : ['record', platform, channel, kind]),
     ],
     {
       cwd: root,
@@ -121,9 +121,9 @@ process.stdout.write(JSON.stringify(input ? { id: 42 } : {}))
         GITHUB_REPOSITORY: 'test/app',
         GITHUB_SERVER_URL: 'https://github.com',
         GITHUB_RUN_ID: '123',
-        IOS_RUNTIME_VERSION: payload.runtimeVersion,
-        IOS_APP_VERSION: payload.appVersion,
-        IOS_INPUT_FINGERPRINT: payload.inputFingerprint,
+        MOBILE_RUNTIME_VERSION: payload.runtimeVersion,
+        MOBILE_APP_VERSION: payload.appVersion,
+        MOBILE_INPUT_FINGERPRINT: payload.inputFingerprint,
         TEST_CALLS: calls,
         TEST_API_FAIL: String(failApi),
       },
@@ -158,6 +158,10 @@ test.each(['canary', 'stable'])('records the uploaded %s binary independently of
 
 test('records an OTA receipt without replacing the binary receipt', () => {
   expect(delivery('stable', 'update').calls[0].input.environment).toBe('mobile-ios-stable')
+})
+
+test('records Android deliveries apart from iOS ones', () => {
+  expect(delivery('stable', 'binary', true, false, 'android').calls[0].input.environment).toBe('mobile-android-stable-binary')
 })
 
 test('marks a recorded delivery successful', () => {
