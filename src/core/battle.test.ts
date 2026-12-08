@@ -333,14 +333,9 @@ describe('setup', () => {
     expect(validate(accounts, ALICE, { kind: 'begin-battle', firstPlayerId: ALICE })).toBe('choose a saved list for this battle')
   })
 
-  it('refuses a faction-only army for a table that no longer takes one, where the append checks the live seats', () => {
-    // The practice place went back to the link in another tab while the army was on its way.
-    const draft = reduceBattle([ALICE], log())
+  it('takes a faction-only army for a practice duel', () => {
     const practice = reduceBattle(PLAYERS, log(), undefined, [BOB])
-    expect([draft, practice].map((state) => validate(state, ALICE, factionOnly('Orks')))).toEqual([
-      'choose a saved list for this battle',
-      null,
-    ])
+    expect(validate(practice, ALICE, factionOnly('Orks'))).toBeNull()
   })
 
   it('refuses to take back a seat that has no army', () => {

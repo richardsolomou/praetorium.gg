@@ -692,7 +692,7 @@ export function Setup({ view, mission, missions, send: sendCommand, attachRoster
                 />
               ) : null}
               {/* An optional layout chosen before the Force Dispositions changed can go back to none. */}
-              {optional('battlefield') && view.deploymentId && !watching && !view.battlefieldFixed ? (
+              {optional('battlefield') && view.deploymentId ? (
                 <Button variant="outline" size="sm" disabled={busy} onClick={() => send({ kind: 'set-deployment', patternId: null })}>
                   Clear battlefield
                 </Button>

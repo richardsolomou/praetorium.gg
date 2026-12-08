@@ -425,7 +425,7 @@ function setupSteps(
   const captains = sides.map((side) => sideCaptain(state, side))
   const manual = view.settings.manual === true
   // A duel of faction-only armies has no units to place, so its battlefield and Defender are optional and it skips Reserves and Deploy.
-  const rosterless = !manual && rosterlessDuel(state)
+  const rosterless = rosterlessDuel(state)
   const step = (name: string, done: boolean, send: string, extra: Record<string, unknown> = {}) => ({ step: name, done, send, ...extra })
   const cardsReady = (captain: (typeof captains)[number]) => {
     const missionId = screen.missions.find((entry) => entry.side === captain.side)?.mission?.id
@@ -545,7 +545,7 @@ export function battleNext(
   if (state.status === 'setup') {
     const firstPlayerId = state.firstPlayerId ?? owner
     const begin: Command = { kind: 'begin-battle', firstPlayerId, ...(state.attackerId ? { attackerId: state.attackerId } : {}) }
-    const rosterless = !state.settings.manual && rosterlessDuel(state)
+    const rosterless = rosterlessDuel(state)
     // The page also waits for the roll-offs the domain leaves to the table.
     const refusal =
       [
