@@ -4,6 +4,8 @@ import { freshDatabase } from '../db/testDatabase'
 import { ProductOperator } from './productOperator'
 import { offlineContext } from './offlineContext'
 import { DEFAULT_PLAYER_DEFAULTS, type PlayerDefaults } from '../core/playerDefaults'
+import { builtRoster } from '../core/battle.fixtures'
+import type { Command } from '../core/battle'
 import { z } from 'zod'
 
 describe.skipIf(!process.env.DATABASE_URL)('offline sync', () => {
@@ -316,6 +318,48 @@ describe.skipIf(!process.env.DATABASE_URL)('offline sync', () => {
       applied: [true, false],
       length: 2,
     })
+  })
+  it('appends an offline exempt command point gain once and acknowledges its retry without gaining it again', async () => {
+    const operator = store()
+    const owner = randomUUID()
+    const opponent = randomUUID()
+    const battleId = randomUUID()
+    const now = Date.now()
+    await operator.createBattle({ id: battleId, token: randomUUID(), userId: owner, opponentIds: [opponent], now })
+    for (const [by, command] of [
+      [owner, builtRoster('Ultramarines', ['Intercessors'])],
+      [opponent, builtRoster('Death Guard', ['Plague Marines'])],
+      [owner, { kind: 'begin-battle', firstPlayerId: opponent }],
+    ] as [string, Command][]) {
+      const expectedSeq = (await operator.battleForOperator(battleId)).log.length
+      expect((await operator.submit({ battleId, userId: by, expectedSeq, command, now })).result.outcome).toBe('appended')
+    }
+    const begun = (await operator.battleForOperator(battleId)).log.length
+    const input = {
+      battleId,
+      userId: owner,
+      expectedSeq: begun,
+      command: { kind: 'adjust-cp' as const, delta: 2, exempt: true as const },
+      now,
+      operationId: randomUUID(),
+      fingerprint,
+      recordedAt: now,
+    }
+    const first = await operator.submit(input)
+    const retry = await operator.submit(input)
+    const { log } = await operator.battleForOperator(battleId)
+    expect({
+      first: first.result,
+      retry: retry.result,
+      applied: [first.applied, retry.applied],
+      appended: log.slice(begun).map(({ seq, by, command, operationId }) => ({ seq, by, command, operationId })),
+    }).toEqual({
+      first: { outcome: 'appended', seq: begun + 1 },
+      retry: { outcome: 'appended', seq: begun + 1 },
+      applied: [true, false],
+      appended: [{ seq: begun + 1, by: owner, command: { kind: 'adjust-cp', delta: 2, exempt: true }, operationId: input.operationId }],
+    })
+    await expect(operator.submit({ ...input, fingerprint: 'b'.repeat(64) })).rejects.toThrow('Operation ID reused')
   })
   it('reports one new application across concurrent battle-command retries', async () => {
     const operator = store()

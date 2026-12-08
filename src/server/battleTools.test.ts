@@ -2,8 +2,7 @@ import { beforeEach, expect, it, vi } from 'vitest'
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
 import { WebStandardStreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/webStandardStreamableHttp.js'
 import { reduceBattle, type Command } from '../core/battle'
-import { ALICE, BOB, NAMES, PLAYERS, builtRoster, factionOnly, log, roster, started, turns } from '../core/battle.fixtures'
-import { battleFoldArgs } from '../core/offlineBattle'
+import { ALICE, BOB, NAMES, PLAYERS, factionOnly, log, roster, started, turns } from '../core/battle.fixtures'
 import type { MissionAward } from '../core/scoring'
 import { battleView } from '../core/battleView'
 
@@ -33,8 +32,8 @@ vi.mock('./app', () => ({
 }))
 
 import { AgentTools } from './agentTools'
-import { registerBattleTools } from './battleTools'
-import { ANNA, BEN, REFEREE, refereed } from './referee.fixtures'
+import { agentCommandSchema, registerBattleTools } from './battleTools'
+import { ANNA, BEN, begun } from './referee.fixtures'
 
 beforeEach(() => {
   capture.mockReset()
@@ -155,21 +154,6 @@ it('submits a battle command with the current sequence and account identity', as
   expect(submit).toHaveBeenLastCalledWith('battle-1', 'player-1', 4, { kind: 'set-painted', painted: true }, null, undefined, true)
 })
 
-/**
- * A battle the referee set up between Anna and Ben and began, in its first battle round with no side's additional command
- * point gained yet, so the domain would append an exempt or ordinary +1 CP.
- */
-async function begun() {
-  const { service, battles, token } = await refereed()
-  const opened = await service.screen(token, REFEREE)
-  const seq = opened.kind === 'battle' ? opened.view.seq : -1
-  await service.submit(token, REFEREE, seq, builtRoster('Ultramarines', ['Intercessors']))
-  await service.submit(token, REFEREE, seq + 1, { ...builtRoster('Death Guard', ['Plague Marines']), playerId: BEN } as Command)
-  await service.submit(token, REFEREE, seq + 2, { kind: 'begin-battle', firstPlayerId: BEN })
-  const history = battles.get(token)!
-  return { service, battles, token, status: reduceBattle(...battleFoldArgs(history.players as never, history.log)).status }
-}
-
 it('lets an agent record an exempt command point gain that leaves the round’s +1 CP open', async () => {
   const { service, battles, token, status } = await begun()
   // Route submits to the real service, so the gain is validated and appended as the server does.
@@ -213,6 +197,15 @@ it('lets an agent record an exempt command point gain that leaves the round’s 
   } finally {
     submit.mockReset()
   }
+})
+
+it('refuses a misspelled command point field rather than dropping it into an ordinary gain on the sender’s seat', () => {
+  const accepts = (command: object) => agentCommandSchema.safeParse(command).success
+  expect({
+    exempt: accepts({ kind: 'adjust-cp', delta: 2, exempt: true }),
+    misspelledExempt: accepts({ kind: 'adjust-cp', delta: 1, exmpt: true }),
+    misspelledPlayer: accepts({ kind: 'adjust-cp', delta: 1, playerID: BEN }),
+  }).toEqual({ exempt: true, misspelledExempt: false, misspelledPlayer: false })
 })
 
 it('counts a battle an agent creates as a direct creation of that battle', async () => {

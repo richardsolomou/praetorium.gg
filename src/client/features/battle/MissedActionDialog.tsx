@@ -123,7 +123,8 @@ export function MissedActionDialog({
   const summary = (() => {
     if (!side) return null
     if (action === 'stratagem') return stratagem ? `${stratagem.name} for ${cost} CP` : null
-    if (action === 'cp') return exempt ? `${gained} CP gained (exempt)` : '1 CP gained'
+    // Read off the command it confirms, so the summary can't name a gain the dialog won't send.
+    if (action === 'cp') return command?.kind === 'adjust-cp' ? `${command.delta} CP gained${command.exempt ? ' (exempt)' : ''}` : null
     return `${vp} VP for ${scoreKey === PRIMARY ? 'the primary mission' : (cards.find((card) => card.key === scoreKey)?.name ?? 'a mission')}`
   })()
 

@@ -2,10 +2,9 @@ import { expect, it, vi } from 'vitest'
 import { sealedEventRosterFixture } from './sealedEventRoster.fixtures'
 import { app } from './app'
 import { submitBattleCommand, submittedBattleCommand } from './battleSubmission'
-import { ANNA, BEN, REFEREE, refereed } from './referee.fixtures'
-import { ALICE, BOB, builtRoster, log } from '../core/battle.fixtures'
-import { reduceBattle, type Command } from '../core/battle'
-import { battleFoldArgs } from '../core/offlineBattle'
+import { ANNA, BEN, REFEREE, begun, refereed } from './referee.fixtures'
+import { ALICE, BOB, log } from '../core/battle.fixtures'
+import type { Command } from '../core/battle'
 import { vsRosterData, type VsRosterData } from '../shared/vsDataLegality'
 import { bookOf } from './catalogue.fixtures'
 import type { RepositoryPort } from './productRepository'
@@ -37,21 +36,6 @@ async function withList(owner: string, visibility: Visibility) {
   } as never)
   return (sender: string, playerId?: string) =>
     submittedBattleCommand(sender, token, { kind: 'attach-saved-roster', rosterId: list.id, ...(playerId ? { playerId } : {}) }, 0)
-}
-
-/**
- * A battle the referee set up between Anna and Ben and began, in its first battle round with no side's additional command
- * point gained yet, so the domain would append an exempt or ordinary +1 CP.
- */
-async function begun() {
-  const { service, battles, token } = await refereed()
-  const opened = await service.screen(token, REFEREE)
-  const seq = opened.kind === 'battle' ? opened.view.seq : -1
-  await service.submit(token, REFEREE, seq, builtRoster('Ultramarines', ['Intercessors']))
-  await service.submit(token, REFEREE, seq + 1, { ...builtRoster('Death Guard', ['Plague Marines']), playerId: BEN } as Command)
-  await service.submit(token, REFEREE, seq + 2, { kind: 'begin-battle', firstPlayerId: BEN })
-  const history = battles.get(token)!
-  return { service, battles, token, status: reduceBattle(...battleFoldArgs(history.players as never, history.log)).status }
 }
 
 it('records an exempt command point gain a player submits and leaves the round’s +1 CP open', async () => {

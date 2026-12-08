@@ -3,6 +3,7 @@
  * commands as the server does. Imported only by tests.
  */
 import { type Command, type LoggedCommand, reduceBattle, validate } from '../core/battle'
+import { builtRoster } from '../core/battle.fixtures'
 import { battleFoldArgs } from '../core/offlineBattle'
 import type { RepositoryPort } from './productRepository'
 import { PraetoriumService } from './service'
@@ -16,18 +17,21 @@ const NAMED = new Map([REFEREE, ANNA, BEN, CARA, DAN, 'member', 'stranger'].map(
 
 /**
  * A product database for one group, which validates and appends commands as the server does: by the sender the service
- * names, refusing anything `validate` refuses for that sender.
+ * names, refusing anything `validate` refuses for that sender. Like `submit_battle`, an offline command's retry answers
+ * with the sequence its operation already holds and appends nothing.
  */
 export function groupTable({ admins = [REFEREE], members = [REFEREE, ANNA, BEN, CARA, DAN, 'member'] } = {}) {
   // Who organizes the group as each request reads it, so a test can demote someone after the battle starts.
   const organizers = new Set(admins)
   const battles = new Map<string, { battle: { id: string; token: string; createdAt: number }; players: object[]; log: LoggedCommand[] }>()
-  const append = (token: string, by: string, command: Command) => {
+  // The payload fingerprint each offline operation was appended with, which `submit_battle` keeps in the stored body.
+  const fingerprints = new Map<string, string | undefined>()
+  const append = (token: string, by: string, command: Command, operationId?: string) => {
     const history = battles.get(token)!
     const state = reduceBattle(...battleFoldArgs(history.players as never, history.log))
     const refusal = validate(state, by, command)
     if (refusal) return refusal
-    history.log.push({ seq: state.seq + 1, by, at: history.log.length, command })
+    history.log.push({ seq: state.seq + 1, by, at: history.log.length, command, ...(operationId ? { operationId } : {}) })
     return null
   }
   const repository = {
@@ -75,17 +79,27 @@ export function groupTable({ admins = [REFEREE], members = [REFEREE, ANNA, BEN, 
     battleHistoryByToken: async (token: string) => structuredClone(battles.get(token)),
     battleByToken: async (token: string) => structuredClone(battles.get(token)),
     submit: async (
-      input: { battleId: string; userId: string; expectedSeq: number; command: Command },
+      input: { battleId: string; userId: string; expectedSeq: number; command: Command; operationId?: string; fingerprint?: string },
       _external: unknown,
       resolve: (state: ReturnType<typeof reduceBattle>, command: Command) => Command = (_, command) => command,
     ) => {
       const [token, history] = [...battles].find(([, candidate]) => candidate.battle.id === input.battleId)!
       const state = reduceBattle(...battleFoldArgs(history.players as never, history.log))
-      if (input.expectedSeq !== state.seq) return { result: { outcome: 'stale', seq: state.seq }, log: history.log }
-      const reason = append(token, input.userId, resolve(state, input.command))
+      const { operationId } = input
+      const held = operationId ? history.log.find((entry) => entry.operationId === operationId) : undefined
+      if (held) {
+        if (held.by !== input.userId || fingerprints.get(held.operationId!) !== input.fingerprint)
+          throw new Error('Operation ID reused for a different action')
+        return { result: { outcome: 'appended', seq: held.seq }, log: structuredClone(history.log), applied: false }
+      }
+      if (input.expectedSeq !== state.seq)
+        return { result: { outcome: 'stale', seq: state.seq }, log: history.log, ...(operationId ? { applied: false } : {}) }
+      const reason = append(token, input.userId, resolve(state, input.command), operationId)
+      if (operationId && !reason) fingerprints.set(operationId, input.fingerprint)
       return {
         result: reason ? { outcome: 'refused', code: 'unclassified', reason } : { outcome: 'appended', seq: state.seq + 1 },
         log: structuredClone(history.log),
+        ...(operationId ? { applied: !reason } : {}),
       }
     },
   } as unknown as RepositoryPort
@@ -104,4 +118,20 @@ export async function refereed() {
   const table = groupTable()
   const { token } = await table.service.refereeBattle(REFEREE, { groupToken: 'group', sides: [[ANNA], [BEN]], missionPackId: null })
   return { ...table, token }
+}
+
+/**
+ * A battle the referee set up between Anna and Ben and began, in its first battle round with no side's additional command
+ * point gained yet, so the domain would append an exempt or ordinary +1 CP.
+ */
+export async function begun() {
+  const table = await refereed()
+  const { service, battles, token } = table
+  const opened = await service.screen(token, REFEREE)
+  const seq = opened.kind === 'battle' ? opened.view.seq : -1
+  await service.submit(token, REFEREE, seq, builtRoster('Ultramarines', ['Intercessors']))
+  await service.submit(token, REFEREE, seq + 1, { ...builtRoster('Death Guard', ['Plague Marines']), playerId: BEN } as Command)
+  await service.submit(token, REFEREE, seq + 2, { kind: 'begin-battle', firstPlayerId: BEN })
+  const history = battles.get(token)!
+  return { ...table, status: reduceBattle(...battleFoldArgs(history.players as never, history.log)).status }
 }
