@@ -13,6 +13,7 @@ import { frozenCombatants, frozenCombatIn } from '../shared/frozenCombat'
 import { combatUnitTarget } from '../core/combatUnit'
 import type { CombatRuleEffect } from '../core/combatRules'
 import type { RosterPick, VsPick } from '../core/roster'
+import type { SelectionEntry } from '../core/catalogue'
 
 describe('the abilities and wargear a datasheet lists', () => {
   it('resolves a faction ability linked to a rule declared at the catalogue root', () => {
@@ -2312,4 +2313,103 @@ describe('the invulnerable save a Detachment VS Data defines gives', () => {
       ['Tank', '5+'],
       ['Crew', null],
     ]))
+})
+
+describe('the abilities a datasheet lists once for the VS Data ability they stand for', () => {
+  const vsRoster = vsRosterData(
+    {
+      release: 'test',
+      rulesVersion: { edition: '11th', update: 'test' },
+      unavailable: [],
+      points: [],
+      definitions: { faction: { host: { name: 'Host', data: { formatVersion: 2 } } } },
+    },
+    { books: { cat: 'host' }, detachments: {}, units: {}, enhancements: {} },
+    null,
+    () => undefined,
+  )
+  const worded = (profile: ReturnType<typeof ability>, text: string) => ({
+    ...profile,
+    characteristics: [{ name: 'Description', $text: text }],
+  })
+  const listed = (
+    unit: Partial<SelectionEntry>,
+    records: Record<string, string>,
+    kind: 'wargear' | 'datasheet',
+    { units = {}, names = {} }: { units?: Record<string, string>; names?: Record<string, string> } = {},
+  ) =>
+    datasheetIn(
+      {
+        ...bookOf({ selectionEntries: [{ id: 'sheet', name: 'Sheet', type: 'unit', ...unit }] }),
+        vsRoster: { ...vsRoster, units, facts: {}, abilities: { records: { byId: records, bySheet: {} }, names } },
+      },
+      'cat',
+      'sheet',
+    )
+      ?.abilities.filter((shown) => shown.kind === kind)
+      .map((shown) => shown.name)
+
+  const shields = (one: string, other: string) =>
+    listed(
+      {
+        selectionEntries: (
+          [
+            ['one', 'The bearer has +1 Wounds.'],
+            ['other', 'Add 1 to the bearer’s Wounds characteristic.'],
+          ] as const
+        ).map(([id, text]) => ({
+          id,
+          name: 'Relic Shield',
+          type: 'upgrade' as const,
+          profiles: [worded(ability(`${id}-ability`, 'Relic Shield'), text)],
+        })),
+      },
+      { 'one-ability': `ability:${one}`, 'other-ability': `ability:${other}` },
+      'wargear',
+    )
+
+  it('lists once the wargear abilities that stand for one VS Data ability, however the catalogue words them', () =>
+    expect(shields('host.sheet.relic-shield', 'host.sheet.relic-shield')).toEqual(['Relic Shield']))
+
+  it('keeps apart wargear abilities of one name that stand for different VS Data abilities', () =>
+    expect(shields('host.sheet.relic-shield', 'host.sheet.storm-shield')).toEqual(['Relic Shield', 'Relic Shield']))
+
+  it('lists once, by its first name, the datasheet abilities that stand for one VS Data ability', () =>
+    expect(
+      listed(
+        { profiles: [ability('plain', 'Court of the Archon'), ability('legends', 'Court of the Archon [Legends]')] },
+        { plain: 'ability:host.sheet.court-of-the-archon', legends: 'ability:host.sheet.court-of-the-archon' },
+        'datasheet',
+      ),
+    ).toEqual(['Court of the Archon']))
+
+  it('keeps apart differently named datasheet abilities that VS Data links to one record', () =>
+    expect(
+      listed(
+        { profiles: [ability('leader', 'Leader'), ability('support', 'Support')] },
+        { leader: 'ability:host.sheet.support', support: 'ability:host.sheet.support' },
+        'datasheet',
+      ),
+    ).toEqual(['Leader', 'Support']))
+
+  it('lists once the abilities whose records the book reads as its own unit’s one record of that rule', () =>
+    expect(
+      listed(
+        {
+          profiles: [
+            worded(ability('imperial', 'Titanic Fire Support'), 'The Imperial Titan’s words.'),
+            worded(ability('chaos', 'Titanic Fire Support'), 'The Chaos Titan’s words.'),
+          ],
+        },
+        { imperial: 'ability:imperial.titan.titanic-fire-support', chaos: 'ability:chaos.titan.titanic-fire-support' },
+        'datasheet',
+        {
+          units: { 'cat/sheet': 'chaos.titan' },
+          names: {
+            'imperial.titan.titanic-fire-support': 'Titanic Fire Support',
+            'chaos.titan.titanic-fire-support': 'Titanic Fire Support',
+          },
+        },
+      ),
+    ).toEqual(['Titanic Fire Support']))
 })
