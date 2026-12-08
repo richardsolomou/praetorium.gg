@@ -17,6 +17,7 @@ import { deploymentRules } from '../shared/rosterDeployment'
 import { isCatalogueSelfContradiction, kotcViolations } from '../shared/formatRestrictions'
 import { descriptionKey } from '../shared/datacards'
 import { vsRosterData, vsRosterDefinitions } from '../shared/vsDataLegality'
+import { textFactsOfVsData } from '../shared/vsDataEffects'
 import { rosterUseProblem } from '../core/rosterLegality'
 import { loadoutPicks } from '../core/rosterCopies'
 import { bookOf, categories, enhancement, points as pointsCost, shelfOf } from './catalogue.fixtures'
@@ -1626,6 +1627,145 @@ describe('catalogue-backed deployment rules', () => {
       [{ rule: 'Air Superiority', ability: 'deep-strike', count: 1 }],
       undefined,
     ])
+  })
+
+  describe("a pick a Detachment's VS Data rule gives as the battle begins", () => {
+    const rule = 'death-guard.flyblown-host.verminous-haze'
+    const book = bookOf({
+      name: 'Death Guard',
+      categoryEntries: [
+        { id: 'death-guard', name: 'Faction: Death Guard' },
+        { id: 'plague-marines-keyword', name: 'Plague Marines' },
+      ],
+      sharedSelectionEntries: [
+        {
+          id: 'detachment',
+          name: 'Detachment',
+          type: 'upgrade',
+          selectionEntryGroups: [
+            {
+              id: 'detachments',
+              name: 'Detachment',
+              selectionEntries: [{ id: 'flyblown-host', name: 'Flyblown Host', type: 'upgrade' }],
+            },
+          ],
+        },
+      ],
+      selectionEntries: [
+        {
+          id: 'plague-marines',
+          name: 'Plague Marines',
+          type: 'unit',
+          costs: pointsCost(90),
+          categoryLinks: [
+            { id: 'dg-link', targetId: 'death-guard' },
+            { id: 'plague-marines-link', targetId: 'plague-marines-keyword' },
+          ],
+        },
+        {
+          id: 'poxwalkers',
+          name: 'Poxwalkers',
+          type: 'unit',
+          costs: pointsCost(50),
+          categoryLinks: [{ id: 'dg-link', targetId: 'death-guard' }],
+        },
+      ],
+    })
+    const vsRoster = vsRosterData(
+      {
+        release: 'test',
+        rulesVersion: { edition: '11th', update: 'test' },
+        unavailable: [],
+        points: [],
+        definitions: {
+          faction: { 'death-guard': { name: 'Death Guard', data: { formatVersion: 2 } } },
+          detachment: {
+            'death-guard.flyblown-host': { name: 'Flyblown Host', data: { formatVersion: 2, faction: 'death-guard', rules: [rule] } },
+          },
+        },
+      },
+      { books: { cat: 'death-guard' }, detachments: { 'flyblown-host': 'death-guard.flyblown-host' }, units: {}, enhancements: {} },
+      null,
+      () => undefined,
+    )
+    // The rule's VS Data grant as the effects summary records it, read as a pricing read does.
+    const withGrant = (picked: object, names: Record<string, string> = { [rule]: 'Verminous Haze' }) =>
+      ({
+        ...book,
+        vsRoster: {
+          ...vsRoster,
+          facts: {
+            [`ability:${rule}`]: textFactsOfVsData({
+              grants: {
+                abilities: [{ ability: 'Infiltrators', to: 'unit', conditional: true, picked, recipientKeywords: ['PLAGUE MARINES'] }],
+              },
+            }),
+          },
+          abilities: { records: { byId: {}, bySheet: {} }, names },
+        },
+      }) as typeof book
+    const rulesWith = (card: { name: string; description: string; vsDataId?: string }[] | null) =>
+      ({
+        factionKeys: new Map([['death-guard', 'death-guard']]),
+        detachmentReferences: new Map([
+          ['death-guard', new Map([['flyblown-host', { enhancements: 0, upgrades: 0, stratagems: 0, points: 1, dispositions: [] }]])],
+        ]),
+        detachmentDetails: card
+          ? new Map([
+              [
+                'death-guard',
+                new Map([
+                  [
+                    'flyblown-host',
+                    {
+                      id: 'flyblown-host',
+                      name: 'Flyblown Host',
+                      points: 1,
+                      dispositions: [],
+                      rules: card,
+                      enhancements: [],
+                      upgrades: [],
+                      stratagems: [],
+                    },
+                  ],
+                ]),
+              ],
+            ])
+          : new Map(),
+      }) as Partial<LoadedRules> as LoadedRules
+    const picksOf = (catalogue: LoadedCatalogue, rules: LoadedRules) =>
+      calculateRosterPrice(
+        {
+          catalogueId: 'cat',
+          detachmentIds: ['flyblown-host'],
+          disposition: null,
+          limit: 2_000,
+          units: [{ entryId: 'plague-marines' }, { entryId: 'poxwalkers' }],
+        },
+        catalogue,
+        rules,
+      )?.units.map((unit) => unit.grantPicks)
+
+    it('reads the pick and its count by rule ID, with no card', () => {
+      expect(picksOf(withGrant({ count: 2 }), rulesWith(null))).toEqual([
+        [{ rule: 'Verminous Haze', ability: 'infiltrators', count: 2 }],
+        undefined,
+      ])
+    })
+
+    it("names the pick as the card prints its rule, so a pick saved under the card's name still finds it", () => {
+      // The card's text states nothing Praetorium reads, and VS Data names the rule by its ID alone.
+      const card = [{ name: 'Verminous Haze', description: 'Unread card text.', vsDataId: rule }]
+      expect(picksOf(withGrant({ count: 2 }, {}), rulesWith(card))).toEqual([
+        [{ rule: 'Verminous Haze', ability: 'infiltrators', count: 2 }],
+        undefined,
+      ])
+    })
+
+    // As Deceptors' rule, whose cap differs by battle size and which VS Data does not type yet.
+    it('caps no count where VS Data gives the pick none', () => {
+      expect(picksOf(withGrant({}), rulesWith(null))).toEqual([[{ rule: 'Verminous Haze', ability: 'infiltrators' }], undefined])
+    })
   })
 
   it('marks a unit matching a compound detachment keyword exemption', () => {
