@@ -726,15 +726,20 @@ for (const entry of composition.editions.filter((candidate) => candidate.base)) 
       if (failing.length) return `VS Data reads no selections for ${failing.length} sets BSData accepts, as ${failing[0]}`
       // Groups of many options held freely, as four support systems, would write a row for each of hundreds of sets.
       if (read.length > MOST_SETS) return `${read.length} sets, more than ${MOST_SETS}`
-      const vsOptions = new Set(read.flatMap(({ selections }) => Object.keys(selections)))
-      if (!vsOptions.size) return 'no set takes a VS Data selection'
+      // A set reads only the choices some set selects, so its options' other choices stay with the groups mapping them.
+      const touched = new Set(
+        read.flatMap(({ selections }) =>
+          Object.entries(selections).flatMap(([option, chosen]) => Object.keys(chosen).map((id) => `${option}|${id}`)),
+        ),
+      )
+      if (!touched.size) return 'no set takes a VS Data selection'
       const rows = read
         .map(({ held, selections }) => ({
           held,
           options: Object.fromEntries(
             Object.entries(joined(baseOptions, selections)).flatMap(([option, chosen]) => {
-              const taken = Object.fromEntries(Object.entries(chosen).filter(([, n]) => n !== 0))
-              return vsOptions.has(option) && Object.keys(taken).length ? [[option, taken]] : []
+              const taken = Object.fromEntries(Object.entries(chosen).filter(([id, n]) => n !== 0 && touched.has(`${option}|${id}`)))
+              return Object.keys(taken).length ? [[option, taken]] : []
             }),
           ),
         }))

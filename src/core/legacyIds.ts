@@ -53,8 +53,9 @@ export const legacyIdsSchema = z.object({
  *
  * A group where one VS Data choice stands for several catalogue picks at once, as a Hekaton Land Fortress's two twin ion
  * beamers or a Chaos Rhino's combi-weapon held with its havoc launcher, is read whole by its `sets` instead
- * (`legacySetSelections`): each set the group can hold beside the VS Data selections it is, absolute for the group's VS
- * Data options. A held set no row holds is unread, as Upstart Gretchin holding both melee weapons is, since VS Data takes
+ * (`legacySetSelections`): each set the group can hold beside the VS Data selections it is, absolute for the choices
+ * its rows name (`setChoices`). Other choices of the same VS Data options, as another group's mapped keys, are read key by
+ * key. A held set no row holds is unread, as Upstart Gretchin holding both melee weapons is, since VS Data takes
  * one. A key of a set group is in no `choices`, and in `unmatched` only where no row holds its option. Sets are only
  * added, for a group none of whose keys `choices` holds and that has no `slots`.
  */
@@ -197,22 +198,27 @@ export function legacyOptionSelections(
   // A slotted or set group is read whole, in place of whatever `base` says of its VS Data options: its counts as the pick
   // saves them, any option it doesn't list held as first fielded, or where those overfill the group the listed alone. A
   // saved option the group doesn't read leaves the pick unread.
+  // A slot owns its VS Data option whole; a set owns only the choices its rows name, since the option may also offer
+  // choices another group maps key by key.
   const whole = [
     ...Object.entries(entry.slots ?? {}).map(([group, slots]) => ({
       group,
-      vsOptions: slots.map(({ option }) => option),
+      owns: (option: string) => slots.some((slot) => slot.option === option),
       options: slottedOptions(slots),
       selectionsOf: (held: Readonly<Record<string, number>>) => legacySlotSelections(slots, held),
     })),
     ...Object.entries(entry.sets ?? {}).map(([group, rows]) => ({
       group,
-      vsOptions: setVsOptions(rows),
+      owns: (option: string, choice: string) => setChoices(rows).get(option)?.has(choice) ?? false,
       options: setOptions(rows),
       selectionsOf: (held: Readonly<Record<string, number>>) => legacySetSelections(rows, held),
     })),
   ]
-  for (const { group, vsOptions, options, selectionsOf } of whole) {
-    for (const option of vsOptions) delete selections[option]
+  for (const { group, owns, options, selectionsOf } of whole) {
+    for (const [option, chosen] of Object.entries(selections)) {
+      for (const choice of Object.keys(chosen)) if (owns(option, choice)) delete chosen[choice]
+      if (!Object.keys(chosen).length) delete selections[option]
+    }
     if (skipped(`${group}|`)) continue
     const saved = spreads[group]
     if (Object.entries(saved ?? {}).some(([option, n]) => n > 0 && !options.includes(option))) return null
@@ -235,8 +241,17 @@ export function legacyOptionSelections(
 /** The catalogue options of a set group: every one some row holds. */
 export const setOptions = (rows: readonly LegacySet[]) => [...new Set(rows.flatMap(({ held }) => Object.keys(held)))].toSorted()
 
-/** The VS Data options of a set group: every one some row selects on. */
-export const setVsOptions = (rows: readonly LegacySet[]) => [...new Set(rows.flatMap(({ options }) => Object.keys(options)))].toSorted()
+/**
+ * The VS Data choices a set group reads, by option: every one some row selects. A row is whole for these alone; its
+ * options' other choices are read key by key, as another group's.
+ */
+export function setChoices(rows: readonly LegacySet[]): ReadonlyMap<string, ReadonlySet<string>> {
+  const owned = new Map<string, Set<string>>()
+  for (const { options } of rows)
+    for (const [option, chosen] of Object.entries(options))
+      for (const choice of Object.keys(chosen)) (owned.get(option) ?? owned.set(option, new Set()).get(option)!).add(choice)
+  return owned
+}
 
 const positive = (counts: Readonly<Record<string, number>>) =>
   JSON.stringify(

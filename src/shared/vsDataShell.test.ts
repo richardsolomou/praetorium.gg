@@ -174,6 +174,34 @@ describe('a set group', () => {
     expect(spreadsOf({ [oneSponson]: { beamer: 1 } })).toEqual({ sponsons: { beamer: 1, bolt: 1 } })
     expect(spreadsOf({ [oneSponson]: { beamer: 1 }, [bothSponsons]: { 'two-beamers': 1 } })).toBeNull()
   })
+
+  // Hernkyn Pioneers: one VS Data option holds the ion beamer a heavy weapon set reads and the rollbar searchlight another
+  // group maps key by key.
+  const pioneerWargear = 'pioneers.wargear'
+  const pioneerSets: Record<string, LegacySet[]> = {
+    heavy: [
+      { held: {}, options: {} },
+      { held: { beamer: 1 }, options: { [pioneerWargear]: { 'ion-beamer': 1 } } },
+    ],
+  }
+  const pioneers = vsShellOf({
+    pioneers: {
+      unit: 'leagues-of-votann.hernkyn-pioneers',
+      choices: { 'rollbar|searchlight': { options: { [pioneerWargear]: { searchlight: 1 } } } },
+      unmatched: [],
+      sets: pioneerSets,
+    },
+  })
+  const pioneerSpreads = (options: Record<string, Record<string, number>>) =>
+    vsShellSpreads(pioneers.shell.pioneers, options, pioneers.groups?.pioneers)
+
+  it('spreads a mapped choice key by key beside a set group that shares its VS Data option', () => {
+    expect(pioneerSpreads({ [pioneerWargear]: { searchlight: 1 } })).toEqual({ heavy: { beamer: 0 }, rollbar: { searchlight: 1 } })
+    expect(pioneerSpreads({ [pioneerWargear]: { 'ion-beamer': 1, searchlight: 1 } })).toEqual({
+      heavy: { beamer: 1 },
+      rollbar: { searchlight: 1 },
+    })
+  })
 })
 
 describe('vsSwornDatasheets', () => {

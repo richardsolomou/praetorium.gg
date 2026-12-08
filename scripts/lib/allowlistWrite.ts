@@ -1,6 +1,6 @@
 import fs from 'node:fs'
 import { z } from 'zod'
-import { type LegacySet, type LegacySlot, setOptions, setVsOptions, slottedOptions } from '../../src/core/legacyIds'
+import { type LegacySet, type LegacySlot, setChoices, setOptions, slottedOptions } from '../../src/core/legacyIds'
 
 type Entry = {
   unit: string
@@ -56,19 +56,19 @@ const positive = (counts: Readonly<Counts>) => Object.fromEntries(Object.entries
 
 /**
  * Whether a frozen per-key value reads as the row holding its option alone does, so the group's sets can stand in for
- * it: the base's selections on the group's VS Data options with the key's added, and nothing outside them.
+ * it: the base's selections of the choices the rows name with the key's added, and nothing outside them.
  */
 function agreesWithSets(base: unknown, rows: readonly LegacySet[], key: string, value: unknown) {
   if (base === 'unmatched' || !value || typeof value !== 'object' || !('options' in value)) return false
   const optionId = key.slice(key.lastIndexOf('|') + 1)
   const row = rows.find(({ held }) => canonical(positive(held)) === canonical({ [optionId]: 1 }))
   if (!row) return false
-  const vsOptions = setVsOptions(rows)
+  const owned = setChoices(rows)
   const added = value.options as Record<string, Counts>
-  if (Object.keys(added).some((option) => !vsOptions.includes(option))) return false
+  if (Object.entries(added).some(([option, chosen]) => Object.keys(chosen).some((choice) => !owned.get(option)?.has(choice)))) return false
   const baseOptions = (base as { options?: Record<string, Counts> } | undefined)?.options ?? {}
-  return vsOptions.every((option) => {
-    const read: Counts = { ...baseOptions[option] }
+  return [...owned].every(([option, choices]) => {
+    const read: Counts = Object.fromEntries(Object.entries(baseOptions[option] ?? {}).filter(([choice]) => choices.has(choice)))
     for (const [choice, n] of Object.entries(added[option] ?? {})) read[choice] = (read[choice] ?? 0) + n
     return canonical(positive(read)) === canonical(positive(row.options[option] ?? {}))
   })
@@ -135,6 +135,13 @@ export function allowlisted(frozen: Readonly<Record<string, Entry>>, derived: Re
     if (moved || opened) {
       if (held && moved && held.base !== 'unmatched' && canonical(held.base) !== canonical(found.base))
         differences.push(`base frozen as ${canonical(held.base)}; this run derives ${canonical(found.base)}`)
+      // A group read whole names the catalogue options of the entry it was frozen on, so it moves or opens only as derived.
+      for (const { kind } of WHOLE)
+        for (const [group, value] of Object.entries(held?.[kind] ?? {}))
+          if (canonical(found[kind]?.[group]) !== canonical(value))
+            differences.push(
+              `${kind}:${group} frozen as ${canonical(value)}; this run ${found[kind]?.[group] ? `derives ${canonical(found[kind][group])}` : 'derives none'}`,
+            )
       const [key, value, change]: [string, unknown, string] = moved
         ? ['entry', header(found), held ? `moved from ${held.unit}` : 'entry added']
         : ['base', found.base, 'base opened']

@@ -166,6 +166,24 @@ describe('a moved entry', () => {
     )
   })
 
+  // As Big 'Ed Bossbunka, an entry read by its sets alone.
+  const shootaRows: LegacySet[] = [
+    { held: { shoota: 1 }, options: {} },
+    { held: { shoota: 2 }, options: { wargear: { 'big-shoota': 1 } } },
+  ]
+  const setsHeld = { [dominion]: { unit, choices: {}, unmatched: [], sets: { shootas: shootaRows } } }
+
+  it('refuses a listed move while a frozen set group derives otherwise on the new unit', () => {
+    const missingRow = { [dominion]: { unit: movedTo, choices: {}, unmatched: [], sets: { shootas: shootaRows.slice(0, 1) } } }
+    const run = allowlisted(setsHeld, missingRow, [fill('entry', { unit: movedTo })])
+    expect([run.units[dominion], run.errors.length]).toEqual([setsHeld[dominion], 1])
+  })
+
+  it('moves with its set groups where each derives the same on the new unit', () => {
+    const same = { [dominion]: { unit: movedTo, choices: {}, unmatched: [], sets: { shootas: shootaRows } } }
+    expect(allowlisted(setsHeld, same, [fill('entry', { unit: movedTo })]).units[dominion]).toEqual(same[dominion])
+  })
+
   it('moves with every held value and unmatched key where each held value derives the same', () => {
     expect(allowlisted(bannerHeld, movedKeeping, [fill('entry', { unit: movedTo })]).units[dominion]).toEqual({
       unit: movedTo,

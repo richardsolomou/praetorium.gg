@@ -1,5 +1,5 @@
 import type { z } from 'zod'
-import { type LegacySet, type LegacySlot, type legacyOptionsSchema, setOptions, setVsOptions, slottedOptions } from '../core/legacyIds'
+import { type LegacySet, type LegacySlot, type legacyOptionsSchema, setChoices, setOptions, slottedOptions } from '../core/legacyIds'
 import { buildUnit, type VsPick } from '../core/roster'
 import { nameOf as definitionName, resolve } from '../core/catalogue'
 import type { Selection } from '../core/evaluate'
@@ -316,8 +316,9 @@ export type VsShellSlots = { replaces: (option: string) => boolean; optionsOf: (
  * A slotted group (`groups.slots`) is spread whole, whatever the pick takes: each slot holds the catalogue option its taken
  * choice stands for, or its own where it takes none, so a stock Warhound Titan arms its plasma blastgun beside its vulcan
  * mega-bolter rather than the catalogue's two vulcans. A slot whose choice no catalogue option stands for holds nothing.
- * A set group is spread as the row holding exactly what the pick takes on its VS Data options holds; where no row does,
- * every choice it takes there is unmapped, so two choices each in a row of their own never arm a set neither holds.
+ * A set group is spread as the row holding exactly what the pick takes of the choices its rows name holds; where no row
+ * does, every such choice it takes is unmapped, so two choices each in a row of their own never arm a set neither holds.
+ * Other choices of the same VS Data options are spread key by key, as another group's.
  */
 export function vsShellLoadout(
   shell: VsShell[string] | undefined,
@@ -327,8 +328,15 @@ export function vsShellLoadout(
 ): { spreads: Record<string, Record<string, number>> | null; unmapped: { option: string; choice: string }[] } {
   const spreads: Record<string, Record<string, number>> = {}
   const missed: { option: string; choice: string }[] = []
+  // A set reads only the choices its rows name; the rest of a VS Data option it shares is spread key by key below.
+  const owned = Object.values(groups?.sets ?? {}).map(setChoices)
   for (const [group, rows] of Object.entries(groups?.sets ?? {})) {
-    const taken = Object.fromEntries(setVsOptions(rows).flatMap((option) => (options[option] ? [[option, options[option]]] : [])))
+    const taken = Object.fromEntries(
+      [...setChoices(rows)].flatMap(([option, choices]) => {
+        const chosen = Object.fromEntries(Object.entries(options[option] ?? {}).filter(([choice]) => choices.has(choice)))
+        return Object.keys(chosen).length ? [[option, chosen]] : []
+      }),
+    )
     const row = rows.find((candidate) => sameSelections(candidate.options, taken))
     if (row) spreads[group] = { ...Object.fromEntries(setOptions(rows).map((optionId) => [optionId, 0])), ...row.held }
     else
@@ -344,13 +352,11 @@ export function vsShellLoadout(
     }
     spreads[group] = counts
   }
-  const placed = new Set([
-    ...Object.values(groups?.slots ?? {}).flatMap((held) => held.map(({ option }) => option)),
-    ...Object.values(groups?.sets ?? {}).flatMap(setVsOptions),
-  ])
+  const slotted = new Set(Object.values(groups?.slots ?? {}).flatMap((held) => held.map(({ option }) => option)))
+  const placed = (option: string, choice: string) => slotted.has(option) || owned.some((choices) => choices.get(option)?.has(choice))
   for (const [option, choices] of Object.entries(options))
     for (const [choice, count] of Object.entries(choices)) {
-      if (count <= 0 || placed.has(option)) continue
+      if (count <= 0 || placed(option, choice)) continue
       const [key, optionId] = shell?.[option]?.[choice]?.[0] ?? []
       if (!key || !optionId) continue
       const group = (spreads[key] ??= {})

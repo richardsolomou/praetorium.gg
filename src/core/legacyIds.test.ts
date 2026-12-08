@@ -247,3 +247,30 @@ it('leaves a set group unread where no row holds what it holds', () => {
   // A weapon no row holds is never dropped to read the rest.
   expect(legacyOptionSelections(gretchin, { spreads: { melee: { ccw: 1, axe: 1 } } }, () => 0, [])).toBeNull()
 })
+
+// Hernkyn Pioneers: one VS Data option holds the ion beamer a heavy weapon set reads, the rollbar searchlight another
+// group maps key by key, and a choice the base takes.
+const pioneerWargear = 'pioneers.wargear'
+const pioneers: LegacyOptions[string] = {
+  unit: 'leagues-of-votann.hernkyn-pioneers',
+  base: { options: { [pioneerWargear]: { 'magna-coil': 1 } } },
+  choices: { 'rollbar|searchlight': { options: { [pioneerWargear]: { searchlight: 1 } } } },
+  unmatched: [],
+  sets: {
+    heavy: [
+      { held: {}, options: {} },
+      { held: { beamer: 1 }, options: { [pioneerWargear]: { 'ion-beamer': 1 } } },
+    ],
+  },
+}
+
+it('reads the base and a mapped choice beside a set group that shares their VS Data option', () => {
+  const searchlight = { choices: { rollbar: 'searchlight' } }
+  expect(legacyOptionSelections(pioneers, searchlight, () => 0, [])?.selections).toEqual({
+    [pioneerWargear]: { 'magna-coil': 1, searchlight: 1 },
+  })
+  const both = { choices: { rollbar: 'searchlight' }, spreads: { heavy: { beamer: 1 } } }
+  expect(legacyOptionSelections(pioneers, both, () => 0, [])?.selections).toEqual({
+    [pioneerWargear]: { 'ion-beamer': 1, 'magna-coil': 1, searchlight: 1 },
+  })
+})
