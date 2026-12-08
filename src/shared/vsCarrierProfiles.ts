@@ -34,8 +34,8 @@ export function vsCarriersFiring(
   return carriers.map((carrier) => {
     // A model may be named in the singular by one source and the plural by the other, as Aggressor and Aggressors.
     const models = normalizedNameVariants(carrier.name)
-    // Or otherwise outright, as BSData's "Voidscarred w/ pistol and sword" is VS Data's "Corsair Voidscarred": its carrier
-    // is then the one no VS Data model is named for that holds the most of its weapons.
+    // Or otherwise outright, as BSData's "Voidscarred w/ pistol and sword" is VS Data's "Corsair Voidscarred": its weapons
+    // then keep the order of the carrier no VS Data model is named for that holds the most of them.
     const keys = carrier.weapons.map((weapon) => vsWeaponKey(weapon.name))
     const shared = (entries: (typeof holders)[number]['fired']) => keys.filter((key) => entries.some((entry) => entry.key === key)).length
     const ownCarriers = holders.filter((candidate) => models.includes(candidate.model))
@@ -47,11 +47,17 @@ export function vsCarriersFiring(
       )
     // A model fights with its first weapon unless the player picks another, so its weapons keep the order the catalogue's
     // carrier of that model holds them in, then the datasheet's.
-    const own = ownCarriers.length ? ownCarriers.flatMap((candidate) => candidate.fired) : (standIn?.fired ?? [])
+    const own = ownCarriers.flatMap((candidate) => candidate.fired)
+    // The stand-in is only a guess at the model, so it orders the weapons by name and gives them none of its profiles: two
+    // models it is the best guess for may hold different copies of a weapon.
+    const order = own.length ? own : (standIn?.fired ?? [])
     const at = (weapon: CombatCarrier['weapons'][number]) => {
-      const held = own.findIndex((entry) => entry.ids.some((id) => weapon.profileIds?.includes(id)))
+      const key = vsWeaponKey(weapon.name)
+      const held = own.length
+        ? own.findIndex((entry) => entry.ids.some((id) => weapon.profileIds?.includes(id)))
+        : order.findIndex((entry) => entry.key === key)
       const printed = profiles.findIndex((profile) => weapon.profileIds?.includes(profile.id))
-      return held >= 0 ? held : own.length + (printed < 0 ? profiles.length : printed)
+      return held >= 0 ? held : order.length + (printed < 0 ? profiles.length : printed)
     }
     return {
       ...carrier,

@@ -78,6 +78,51 @@ it('orders the weapons of a model each source names otherwise as the catalogue c
   ])
 })
 
+it('takes only the order, not the profiles, of the catalogue carrier standing in for a model named otherwise', () => {
+  const vs = [
+    { name: 'Trooper', models: 4, weapons: ['Fists', 'Blade'].map((name) => ({ name, count: 4 })) },
+    { name: 'Sergeant', models: 1, weapons: ['Pistol', 'Blade'].map((name) => ({ name, count: 1 })) },
+  ]
+  // Each stand-in holds its own copy of the Blade, which neither model takes, as a guess may pick the wrong one.
+  const catalogue = [
+    {
+      name: 'Trooper w/ blade',
+      models: 4,
+      weapons: [
+        { name: 'Blade', count: 4, profileIds: ['trooper-blade'] },
+        { name: 'Fists', count: 4, profileIds: ['fists'] },
+      ],
+    },
+    {
+      name: 'Sergeant w/ blade',
+      models: 1,
+      weapons: [
+        { name: 'Blade', count: 1, profileIds: ['sergeant-blade'] },
+        { name: 'Pistol', count: 1, profileIds: ['pistol'] },
+      ],
+    },
+  ]
+  const printed = [
+    profile('fists', 'Fists'),
+    profile('pistol', 'Pistol'),
+    profile('trooper-blade', 'Blade'),
+    profile('sergeant-blade', 'Blade'),
+  ]
+  const weapons = vsCarriersFiring(vs, printed, catalogue).map((carrier) =>
+    carrier.weapons.map((weapon) => [weapon.name, weapon.profileIds]),
+  )
+  expect(weapons).toEqual([
+    [
+      ['Blade', ['trooper-blade', 'sergeant-blade']],
+      ['Fists', ['fists']],
+    ],
+    [
+      ['Blade', ['trooper-blade', 'sergeant-blade']],
+      ['Pistol', ['pistol']],
+    ],
+  ])
+})
+
 const blade = {
   id: 'vs-blade',
   name: 'Blade',
