@@ -1,7 +1,7 @@
 import { expect, it, vi } from 'vitest'
 import { sealedEventRosterFixture } from './sealedEventRoster.fixtures'
 import { app } from './app'
-import { EXEMPT_CP_NOT_ENABLED, submittedBattleCommand } from './battleSubmission'
+import { EXEMPT_CP_NOT_ENABLED, submitBattleCommand, submittedBattleCommand } from './battleSubmission'
 import { ANNA, BEN, REFEREE, refereed } from './referee.fixtures'
 import { ALICE, BOB, log } from '../core/battle.fixtures'
 import type { Command } from '../core/battle'
@@ -38,15 +38,25 @@ async function withList(owner: string, visibility: Visibility) {
     submittedBattleCommand(sender, token, { kind: 'attach-saved-roster', rosterId: list.id, ...(playerId ? { playerId } : {}) }, 0)
 }
 
-it('refuses an exempt command point gain before reading the battle, until the tracker records them', async () => {
-  vi.mocked(app).mockReset()
-  const refusal = await submittedBattleCommand(ALICE, 'token', { kind: 'adjust-cp', delta: 1, exempt: true }, 0).then(
+it('refuses an exempt command point gain a player submits, until the tracker records them, and leaves the battle as it was', async () => {
+  const { service, battles, token } = await refereed()
+  vi.mocked(app).mockReturnValue({ service, rulesFor: async () => ({}) } as never)
+  const before = structuredClone(battles.get(token)!.log)
+  const refusal = await submitBattleCommand(ANNA, {
+    token,
+    expectedSeq: before.at(-1)!.seq,
+    command: { kind: 'adjust-cp', delta: 1, exempt: true },
+  }).then(
     () => {
       throw new Error('Expected the exempt gain to be refused')
     },
     (error: Response) => error,
   )
-  expect([refusal.status, await refusal.text(), vi.mocked(app).mock.calls.length]).toEqual([400, EXEMPT_CP_NOT_ENABLED, 0])
+  expect({ status: refusal.status, message: await refusal.text(), log: battles.get(token)!.log }).toEqual({
+    status: 400,
+    message: EXEMPT_CP_NOT_ENABLED,
+    log: before,
+  })
 })
 
 it('lets the referee field a seated player’s public list for them', async () => {

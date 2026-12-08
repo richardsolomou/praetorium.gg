@@ -1,5 +1,4 @@
 import { beforeEach, expect, it, vi } from 'vitest'
-import { z } from 'zod'
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
 import { WebStandardStreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/webStandardStreamableHttp.js'
 import { reduceBattle, type Command } from '../core/battle'
@@ -33,7 +32,8 @@ vi.mock('./app', () => ({
 }))
 
 import { AgentTools } from './agentTools'
-import { agentCommandSchema, registerBattleTools } from './battleTools'
+import { registerBattleTools } from './battleTools'
+import { ANNA, refereed } from './referee.fixtures'
 
 beforeEach(() => {
   capture.mockReset()
@@ -41,6 +41,10 @@ beforeEach(() => {
 })
 
 async function call(userId: string, name: string, args: object) {
+  return mcp(userId, 'tools/call', { name, arguments: args })
+}
+
+async function mcp(userId: string, method: string, params: object) {
   const server = new McpServer({ name: 'battle-test', version: '1.0.0' })
   const tools = new AgentTools()
   registerBattleTools(tools, userId)
@@ -56,7 +60,7 @@ async function call(userId: string, name: string, args: object) {
           'Content-Type': 'application/json',
           'MCP-Protocol-Version': '2025-06-18',
         },
-        body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name, arguments: args } }),
+        body: JSON.stringify({ jsonrpc: '2.0', id: 1, method, params }),
       }),
     )
     return response.json()
@@ -151,15 +155,25 @@ it('submits a battle command with the current sequence and account identity', as
 })
 
 it('keeps exempt command point gains out of what an agent may send until the tracker records them', async () => {
-  const options = z.toJSONSchema(agentCommandSchema, { io: 'input' }).oneOf as { properties: { kind: { const: string } } }[]
-  const adjustCp = options.find((option) => option.properties.kind.const === 'adjust-cp')!
-  submit.mockClear()
-  const response = await battleAction({ kind: 'adjust-cp', delta: 1, exempt: true })
-  expect([
-    Object.keys(adjustCp.properties).includes('exempt'),
-    JSON.stringify(response).includes('exempt'),
-    submit.mock.calls.length,
-  ]).toEqual([false, true, 0])
+  const { service, battles, token } = await refereed()
+  submit.mockImplementationOnce((...args: Parameters<typeof service.submit>) => service.submit(...args))
+  const listed = await mcp(ANNA, 'tools/list', {})
+  type Option = { properties?: { kind?: { const?: string } } & Record<string, unknown> }
+  const command = listed.result.tools.find((tool: { name: string }) => tool.name === 'submit_battle_action').inputSchema.properties
+    .command as { oneOf?: Option[]; anyOf?: Option[] }
+  const adjustCp = [...(command.oneOf ?? []), ...(command.anyOf ?? [])].find((option) => option.properties?.kind?.const === 'adjust-cp')
+  const before = structuredClone(battles.get(token)!.log)
+  const response = await call(ANNA, 'submit_battle_action', {
+    token,
+    expectedSeq: before.at(-1)!.seq,
+    command: { kind: 'adjust-cp', delta: 1, exempt: true },
+  })
+  expect({
+    advertised: { delta: 'delta' in adjustCp!.properties!, exempt: 'exempt' in adjustCp!.properties! },
+    refused: response.result.isError,
+    names: response.result.content[0].text.includes('exempt'),
+    log: battles.get(token)!.log,
+  }).toEqual({ advertised: { delta: true, exempt: false }, refused: true, names: true, log: before })
 })
 
 it('counts a battle an agent creates as a direct creation of that battle', async () => {

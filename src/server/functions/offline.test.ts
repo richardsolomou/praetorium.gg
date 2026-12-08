@@ -5,6 +5,7 @@ import { ability, bookOf, points } from '../catalogue.fixtures'
 import { saveRosterSchema } from '../../contracts/schemas'
 import { emptyLocalState } from '../../contracts/localState'
 import { SyncEngine } from '../../client/offline/syncEngine'
+import { EXEMPT_CP_NOT_ENABLED } from '../battleSubmission'
 
 const mocks = vi.hoisted(() => ({
   user: { id: 'actor', impersonatedBy: null as string | null },
@@ -240,6 +241,50 @@ it('syncs an unrelated roster after retaining a deleted battle command for revie
     retained: state.operations.map((operation) => ({ resource: operation.resource, status: operation.status })),
     roster: state.documents['roster:army']?.data,
   }).toEqual({ retained: [{ resource: 'battle:battle', status: 'refused' }], roster: { name: 'Saved army' } })
+})
+
+/** Syncs one offline exempt command point gain through the device's queue, as the battle tracker would. */
+async function syncExemptGain() {
+  let state = emptyLocalState('actor')
+  const data = { ...input(), command: { kind: 'adjust-cp' as const, delta: 1, exempt: true } }
+  const engine = new SyncEngine(
+    { read: async () => state, change: async (update) => (state = update(state)) },
+    async () => {
+      const answer = await invoke({ data })
+      return answer.outcome === 'applied' ? { outcome: 'applied', data: answer.workspace, serverVersion: answer.version } : answer
+    },
+    () => {},
+  )
+  await engine.enqueue({
+    id: data.operationId,
+    resource: 'battle:battle',
+    kind: 'battleCommand',
+    input: {},
+    createdAt: 1,
+    status: 'pending',
+  })
+  await engine.sync()
+  const failure = engine.lastError
+  return {
+    queued: state.operations.map((operation) => operation.status),
+    battle: state.documents['battle:battle']?.data,
+    failure: failure instanceof Response ? { status: failure.status, message: await failure.text() } : failure,
+    writes: mocks.submitWithWorkspace.mock.calls.length,
+  }
+}
+
+it('keeps a new offline exempt command point gain queued, unwritten, until a release records them', async () => {
+  expect(await syncExemptGain()).toEqual({
+    queued: ['pending'],
+    battle: undefined,
+    failure: { status: 503, message: EXEMPT_CP_NOT_ENABLED },
+    writes: 0,
+  })
+})
+
+it('acknowledges an exempt command point gain the battle already holds, as after a rollback', async () => {
+  mocks.hasBattleOperation.mockResolvedValue(true)
+  expect(await syncExemptGain()).toEqual({ queued: [], battle: { serverSeq: 2 }, failure: null, writes: 1 })
 })
 
 it('retries an accepted captured roster after its source was deleted without recapturing it', async () => {

@@ -183,14 +183,9 @@ export const syncBattleCommand = createServerFn({ method: 'POST' })
         let command = data.command
         const replay = await instance.service.hasBattleOperation(data.token, player.id, data.operationId)
         const rules = snapshot.rules()
-        // A replay was appended already; only a new exempt gain waits for the release that writes them.
-        if (!replay && command.kind === 'adjust-cp' && command.exempt)
-          return unsynced(
-            player.id,
-            'battle-command',
-            { outcome: 'refused' as const, message: EXEMPT_CP_NOT_ENABLED },
-            'exempt-cp-not-enabled',
-          )
+        // A replay was appended already. A new exempt gain waits, as a 503 `syncRefusal` rethrows, so the device keeps it
+        // pending until a release that writes them; a refusal would strand the battle's queue on the device for good.
+        if (!replay && command.kind === 'adjust-cp' && command.exempt) throw new Response(EXEMPT_CP_NOT_ENABLED, { status: 503 })
         if (!replay) {
           const catalogue = snapshot.catalogue()
           if (!catalogue || !rules) throw new Response('Army and game rules are unavailable. Try syncing again later.', { status: 503 })
