@@ -17,7 +17,7 @@ import { isWarscribeLink } from '../../../core/warscribe'
 import { isListhammerLink } from '../../../core/listhammer'
 import { LISTFORGE_SIMPLE_LOADOUT_NOTICE } from '../../../core/listForge'
 import { structuredRosterFile, type StructuredRosterFile } from '../../../core/structuredRosterFile'
-import { importPointsMismatch, importRosterFormat, UNSUPPORTED_ARMY_TEXT } from '../../../shared/rosterFiles'
+import { importedReportedPoints, importPointsMismatch, importRosterFormat, UNSUPPORTED_ARMY_TEXT } from '../../../shared/rosterFiles'
 import { battleSizeLabel, ROSTER_NAME_MAX_LENGTH } from '../../../core/battle'
 import { openFeedback } from '../feedback/support'
 import { Problem } from '../../components/Problem'
@@ -256,6 +256,7 @@ export function RosterImport({
   const matchedAll = Boolean(review) && !review?.unknown.length && !review?.unplaced.length
   // Every entry can match while the prices still disagree with the export's, which is no clean import.
   const pointsDiffer = review ? importPointsMismatch(review) : false
+  const reportedPoints = review ? importedReportedPoints(review) : null
   const fillPaste = !review && mode === 'paste'
   const working = bring.isPending || keep.isPending || keepAll.isPending || findingLists
   const failure = refusal ?? bring.error ?? keep.error ?? keepAll.error
@@ -388,12 +389,9 @@ export function RosterImport({
                     <ReviewRow label="Praetorium total" name="current">
                       {review.currentPoints === null ? 'Points unavailable' : `${review.currentPoints} points`}
                     </ReviewRow>
-                    {review.reportedPoints !== null &&
-                    // A printed total too long to read as a number is no total, as `importPointsMismatch` reads it.
-                    Number.isFinite(review.reportedPoints) &&
-                    review.reportedPoints !== review.currentPoints ? (
+                    {reportedPoints !== null && reportedPoints !== review.currentPoints ? (
                       <ReviewRow label="Export total" name="reported" warn={pointsDiffer}>
-                        {review.reportedPoints} points
+                        {reportedPoints} points
                       </ReviewRow>
                     ) : null}
                     {'limit' in review && review.limit ? (
