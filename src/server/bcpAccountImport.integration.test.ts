@@ -20,7 +20,7 @@ vi.mock('./app', () => ({ app: vi.fn() }))
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status })
 const PAIRED_AT = '2026-04-11T13:00:00.000Z'
 /** The link state of an account nobody ever linked, shown to a player holding no account either. */
-const UNLINKED = { revision: '0', owner: null, userPlayerId: null }
+const UNLINKED = { revision: '0', owner: null, userPlayerId: null, userRevision: '0' }
 
 /** One table of a one-round 40k event, `seats[0]` on Space Marines and `seats[1]` on Necrons. */
 type Table = { id: string; seats: [string, string]; points: [number, number] }
@@ -340,6 +340,50 @@ describe.skipIf(!process.env.DATABASE_URL)('importing from Best Coast Pairings',
 
     expect(await importBcpHistory(me!.id, older)).toEqual({ outcome: 'unverified' })
     expect((await links(me!.id)).map((link) => link.playerId)).toEqual([newer])
+  })
+
+  it('refuses a proof of one account once the player switched to another and back since', async () => {
+    const [me] = await players(1)
+    const held = me!.bcp
+    const other = `bcp-${randomUUID()}`
+    const proved = `bcp-${randomUUID()}`
+    const hold = (playerId: string) => repository.linkExternalAccount({ source: 'bcp', playerId, userId: me!.id, name: playerId })
+    const state = () => repository.externalAccountLinkState('bcp', proved, me!.id)
+    await hold(held)
+    // Another replica showed the player a code for `proved` while they held `held`; then they moved
+    // to `other` and back, so they hold the same account as when it was shown, and only the count differs.
+    const shown = await state()
+    await hold(other)
+    await hold(held)
+    expect({ ...(await state()), userRevision: shown.userRevision }).toEqual(shown)
+    const bios: Record<string, string> = { [proved]: issueBcpChallenge(me!.id, proved, shown) }
+    serveBcp(bios, [])
+
+    expect(await importBcpHistory(me!.id, proved)).toEqual({ outcome: 'unverified' })
+    expect((await links(me!.id)).map((link) => link.playerId)).toEqual([held])
+
+    // A code shown now links it in place of the one they hold.
+    bios[proved] = await bcpChallenge(me!.id, proved)
+    expect(await imported(me!.id, proved)).toMatchObject({ outcome: 'imported' })
+    expect((await links(me!.id)).map((link) => link.playerId)).toEqual([proved])
+  })
+
+  it('keeps another player’s code for the account when a proof is refused for a change of the prover’s own', async () => {
+    const [first, second] = await players(2)
+    const account = `bcp-${randomUUID()}`
+    const bios: Record<string, string> = {}
+    serveBcp(bios, [])
+    // Both players were shown a code for the account while nobody held it and neither held another.
+    bios[account] = `${await bcpChallenge(first!.id, account)} ${await bcpChallenge(second!.id, account)}`
+    // The first then linked their own account elsewhere, so their proof no longer holds; the second's still does.
+    await repository.linkExternalAccount({ source: 'bcp', playerId: first!.bcp, userId: first!.id, name: 'First' })
+
+    expect(await importBcpHistory(first!.id, account)).toEqual({ outcome: 'unverified' })
+    expect(await imported(second!.id, account)).toMatchObject({ outcome: 'imported' })
+    expect([(await links(first!.id)).map((link) => link.playerId), (await links(second!.id)).map((link) => link.playerId)]).toEqual([
+      [first!.bcp],
+      [account],
+    ])
   })
 
   it('keeps a code shown while a refused proof was importing, and links the account with it', async () => {

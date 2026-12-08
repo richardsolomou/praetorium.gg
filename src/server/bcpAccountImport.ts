@@ -1,6 +1,15 @@
 import { bcpTable } from '../core/bcpBattle'
 import { app } from './app'
-import { bcpAccountLabel, bcpBattles, bcpBudget, bcpUser, invalidateBcpChallenges, issueBcpChallenge, matchBcpChallenge } from './bcp'
+import {
+  bcpAccountLabel,
+  bcpBattles,
+  bcpBudget,
+  bcpUser,
+  discardBcpChallenge,
+  invalidateBcpChallenges,
+  issueBcpChallenge,
+  matchBcpChallenge,
+} from './bcp'
 import { bcpArmyRoster } from './bcpImport'
 import { ProductRequestError } from './product/dispatch'
 import { EXTERNAL_LINK_CHANGED } from './product/procedures/social'
@@ -51,7 +60,7 @@ export async function importBcpHistory(userId: string, bcpUserId?: string) {
     // One allowance for the whole run, the profile read included.
     const budget = bcpBudget()
     let account: { id: string; name: string }
-    let expectedLink: ExternalLinkState | undefined
+    let proof: { code: string; expectedLink: ExternalLinkState } | undefined
     if (proving) {
       if (!requested) return { outcome: 'not-found' as const }
       // Held before BCP is asked anything, so a second run for the account is turned away at once.
@@ -62,7 +71,7 @@ export async function importBcpHistory(userId: string, bcpUserId?: string) {
       const matched = matchBcpChallenge(userId, user.id, user.bio)
       if (!matched) return { outcome: 'unverified' as const }
       account = { id: user.id, name: bcpAccountLabel(user) }
-      expectedLink = matched.expectedLink
+      proof = matched
     } else {
       account = { id: linked.playerId, name: linked.name }
       hold(`bcp:${account.id}`)
@@ -72,25 +81,27 @@ export async function importBcpHistory(userId: string, bcpUserId?: string) {
     const { battles, truncated, incomplete } = await bcpBattles(account.id, budget)
     let joined = 0
     // Set only when this run proves the account, which it links before importing anything.
-    if (expectedLink) {
+    if (proof) {
       try {
         joined = await instance.repository.linkExternalAccount({
           source: 'bcp',
           playerId: account.id,
           userId,
           name: account.name,
-          expectedLink,
+          expectedLink: proof.expectedLink,
         })
       } catch (error) {
         if (!(error instanceof ProductRequestError && error.message.endsWith(EXTERNAL_LINK_CHANGED))) throw error
         // The account or the player's own link changed since this code was shown, so it proves nothing
-        // more and the player proves it again; a code shown since, bound to the change, still counts.
-        invalidateBcpChallenges(account.id, { exactly: expectedLink })
+        // more and the player proves it again. Only this player's code goes: the change may be their own
+        // link elsewhere, which leaves another player's code for the account as good as it was, and a
+        // code this player was shown since, bound to the change, still counts.
+        discardBcpChallenge(userId, proof.code)
         return { outcome: 'unverified' as const }
       }
       // A code still in the bio, shown to this player or any other before this link, never links the
       // account again; one shown since, bound to the revision this link made, still proves it.
-      invalidateBcpChallenges(account.id, { through: expectedLink.revision })
+      invalidateBcpChallenges(account.id, proof.expectedLink.revision)
     }
     const translations = instance.catalogueTranslations()
     const outcomes = inTurn(battles, async ({ event, pairing }) => {

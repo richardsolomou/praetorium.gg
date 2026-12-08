@@ -292,16 +292,27 @@ describe('a BCP user’s tables', () => {
     await expect(bcpBattles('me')).rejects.toMatchObject({ status: 502 })
   })
 
-  it('fails with a bad gateway when BCP answers its rounds with tables it cannot read, rather than finding no games', async () => {
-    serveBcp({ registrations: entries('e0'), events: { e0: event('e0') }, rounds: () => [null] })
+  it('fails with a bad gateway when BCP answers its only event with nothing, rather than finding no games', async () => {
+    serveBcp({ registrations: entries('e0'), answer: (url) => (url.pathname === '/v1/events/e0' ? json(null) : null) })
     await expect(bcpBattles('me')).rejects.toMatchObject({ status: 502 })
   })
 
-  it('keeps the rounds it can read beside one of tables it cannot, and says some were left out', async () => {
+  it.each([
+    ['nothing', null],
+    ['an empty table', {}],
+  ])('fails with a bad gateway when BCP answers its rounds with tables of %s, rather than finding no games', async (_case, row) => {
+    serveBcp({ registrations: entries('e0'), events: { e0: event('e0') }, rounds: () => [row] })
+    await expect(bcpBattles('me')).rejects.toMatchObject({ status: 502 })
+  })
+
+  it.each([
+    ['nothing', null],
+    ['an empty table', {}],
+  ])('keeps the rounds it can read beside one of tables of %s, and says some were left out', async (_case, row) => {
     serveBcp({
       registrations: entries('e0'),
       events: { e0: event('e0', { numberOfRounds: 2 }) },
-      rounds: (eventId, round) => (round === 1 ? [null] : [table(`${eventId}-${round}`, 'me', 'them')]),
+      rounds: (eventId, round) => (round === 1 ? [row] : [table(`${eventId}-${round}`, 'me', 'them')]),
     })
     const { battles, incomplete } = await bcpBattles('me')
     expect([ids(battles), incomplete]).toEqual([['e0-2'], true])
@@ -346,19 +357,28 @@ describe('a BCP user’s tables', () => {
   })
 
   it('stops at its request budget, newest events in, and says the run was cut short', async () => {
-    const bcp = history(40)
+    let finding = 0
+    const bcp = history(40, (url) => {
+      if (url.pathname === '/v1/players') finding++
+      return null
+    })
     const { battles, truncated } = await bcpBattles('me')
     expect([bcp.received, truncated]).toEqual([60, true])
-    // One page, then an event and its round for each event read.
-    expect(ids(battles)).toEqual(Array.from({ length: 29 }, (_, at) => `e${39 - at}-table`))
+    // The pages, then an event and its round for each event read, newest first.
+    expect(ids(battles)).toEqual(Array.from({ length: Math.floor((60 - finding) / 2) }, (_, at) => `e${39 - at}-table`))
   })
 
   it('counts each retry against its request budget', async () => {
     let answered = 0
+    let finding = 0
     // Past the 58th request BCP only answers to slow down, which the import retries.
-    const bcp = history(40, () => (++answered > 58 ? new Response(null, { status: 429 }) : null))
+    const bcp = history(40, (url) => {
+      if (url.pathname === '/v1/players') finding++
+      return ++answered > 58 ? new Response(null, { status: 429 }) : null
+    })
     const { battles, truncated } = await withoutWaiting(() => bcpBattles('me'))
-    expect([bcp.received, truncated, ids(battles).length]).toEqual([60, true, 28])
+    // The 58 answered requests hold the pages and an event and its round for each event read; the next event's round is refused.
+    expect([bcp.received, truncated, ids(battles).length]).toEqual([60, true, Math.floor((58 - finding) / 2)])
   })
 
   it('spends no more than half its requests finding events, retries included, and reads them with the rest', async () => {
@@ -408,7 +428,7 @@ describe('a BCP user’s tables', () => {
 })
 
 /** The link state of an account nobody ever linked, with its player holding no account either. */
-const unlinked = { revision: '0', owner: null, userPlayerId: null }
+const unlinked = { revision: '0', owner: null, userPlayerId: null, userRevision: '0' }
 
 /** Whether `bio` proves `bcpUserId` is the player's, by the code they were shown for it. */
 const matched = (userId: string, bcpUserId: string, bio: string) => matchBcpChallenge(userId, bcpUserId, bio) !== null
@@ -437,9 +457,10 @@ describe('the code that proves a BCP account', () => {
   })
 
   it.each([
-    ['the account is linked', { revision: '1', owner: 'player-2', userPlayerId: null }],
-    ['its holder is dropped', { revision: '0', owner: 'player-2', userPlayerId: null }],
-    ['the player links another account', { revision: '0', owner: null, userPlayerId: 'bcp-other' }],
+    ['the account is linked', { ...unlinked, revision: '1', owner: 'player-2' }],
+    ['its holder is dropped', { ...unlinked, owner: 'player-2' }],
+    ['the player links another account', { ...unlinked, userPlayerId: 'bcp-other', userRevision: '1' }],
+    ['the player switches accounts and back', { ...unlinked, userRevision: '2' }],
   ])('is shown afresh, bound to the link state now, once %s', (_case, linked) => {
     const code = issueBcpChallenge('player-1', 'bcp-me', unlinked)
     const again = issueBcpChallenge('player-1', 'bcp-me', linked)

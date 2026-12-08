@@ -10,6 +10,7 @@ import {
 import { sealedEventTitle, type SealedEventAdmission } from '../../../core/sealedEvent'
 import { hiddenListGameOpen, hiddenListGamePastAt, isGroupOrganizer } from '../../../core/group'
 import { isGuestSeat } from '../../../core/newBattle'
+import type { ImportSource } from '../../../core/importSources'
 import type * as schema from '../../../db/schema'
 import { SenderError, t, type Context, type ProductScope, type PublicScope, type RowOf, procedure, readProcedure } from '../runtime'
 import {
@@ -105,6 +106,12 @@ export async function bumpRevision(ctx: Context, scope: string) {
  * `externalPlayerKey`, is linked or unlinked; kept apart from the public scopes by its prefix.
  */
 export const externalRevisionScope = (key: string) => `external-account:${key}`
+
+/**
+ * The revision that counts every time the account `userId` holds on `source` changes, linked,
+ * replaced or taken by someone else, so a proof shown before then never links in its place.
+ */
+export const externalUserRevisionScope = (source: ImportSource, userId: string) => `external-user:${JSON.stringify([source, userId])}`
 
 export const engagementKey = z.string().regex(/^[0-9a-f]{64}$/)
 export const engagementWindow = BigInt(ROSTER_ENGAGEMENT_WINDOW)
@@ -685,6 +692,7 @@ export const deleteUserData = procedure({ userId: t.string() }, async (ctx, { us
   for (const row of await ctx.db.externalAccounts.userId.filter(userId)) {
     await ctx.db.externalAccounts.key.delete(row.key)
     await bumpRevision(ctx, externalRevisionScope(row.key))
+    await bumpRevision(ctx, externalUserRevisionScope((JSON.parse(row.key) as [ImportSource, string])[0], userId))
   }
   await ctx.db.userOnboarding.userId.delete(userId)
   await ctx.db.pushPreferences.userId.delete(userId)

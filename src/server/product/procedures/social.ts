@@ -36,6 +36,7 @@ import {
   deleteBattle,
   dropScoringDrafts,
   externalRevisionScope,
+  externalUserRevisionScope,
   GROUP_MEMBERS_ONLY,
   hasScoringDrafts,
   idInput,
@@ -465,7 +466,12 @@ export const linkExternalInput = z.strictObject({
    * the account with. Given, the link goes ahead only while all of it still holds.
    */
   expectedLink: z
-    .strictObject({ revision: z.string().regex(/^\d+$/).max(20), owner: z.string().nullable(), userPlayerId: z.string().nullable() })
+    .strictObject({
+      revision: z.string().regex(/^\d+$/).max(20),
+      owner: z.string().nullable(),
+      userPlayerId: z.string().nullable(),
+      userRevision: z.string().regex(/^\d+$/).max(20),
+    })
     .optional(),
 })
 
@@ -535,15 +541,17 @@ export const linkExternalAccount = procedure({ payload: t.string() }, async (tx,
   if (isGuestSeat(input.userId)) throw new SenderError('Invalid user ID')
   const key = externalPlayerKey(input.source, input.playerId)
   // A proof shown before the account or this player's own link changed since, say on a replica
-  // draining in a deploy, never moves it. The revision refuses an account that went and came back;
-  // its holder, one a replica that never bumps the revision unlinked; and the player's own account,
-  // one they linked in place of it elsewhere meanwhile, which this link would otherwise drop.
+  // draining in a deploy, never moves it. The account's revision refuses an account that went and
+  // came back; its holder, one a replica that never bumps the revision unlinked; the player's own
+  // account, one they linked in place of it elsewhere meanwhile, which this link would otherwise
+  // drop; and the player's own revision, one they switched away from and back to since.
   if (input.expectedLink !== undefined) {
     const current = await externalLinkState(tx, input.source, input.playerId, input.userId)
     if (
       current.revision !== input.expectedLink.revision ||
       current.owner !== input.expectedLink.owner ||
-      current.userPlayerId !== input.expectedLink.userPlayerId
+      current.userPlayerId !== input.expectedLink.userPlayerId ||
+      current.userRevision !== input.expectedLink.userRevision
     )
       throw new SenderError(EXTERNAL_LINK_CHANGED)
   }
@@ -554,9 +562,14 @@ export const linkExternalAccount = procedure({ payload: t.string() }, async (tx,
         await tx.db.externalAccounts.key.delete(row.key)
         await bumpRevision(tx, externalRevisionScope(row.key))
       }
+  // Whoever held the account before loses it, so a proof they were shown since counts no more either.
+  const previousOwner = await externalOwner(tx, input.source, input.playerId)
+  if (previousOwner !== null && previousOwner !== input.userId)
+    await bumpRevision(tx, externalUserRevisionScope(input.source, previousOwner))
   await tx.db.externalAccounts.key.delete(key)
   await tx.db.externalAccounts.insert({ key, userId: input.userId, name: input.name })
   await bumpRevision(tx, externalRevisionScope(key))
+  await bumpRevision(tx, externalUserRevisionScope(input.source, input.userId))
   return seatExternalPlayer(tx, key, input.userId)
 })
 
@@ -565,9 +578,15 @@ async function externalRevision(ctx: Context, key: string) {
   return ((await ctx.db.publicRevisions.scope.find(externalRevisionScope(key)))?.revision ?? 0n).toString()
 }
 
+/** How many times the account `userId` holds on `source` changed, as a non-negative integer string. */
+async function externalUserRevision(ctx: Context, source: ImportSource, userId: string) {
+  return ((await ctx.db.publicRevisions.scope.find(externalUserRevisionScope(source, userId)))?.revision ?? 0n).toString()
+}
+
 /**
  * What a link of `playerId` by `userId` checks still holds: how many times the account was linked
- * or unlinked, who holds it, and which account on the same tracker `userId` holds, each null for none.
+ * or unlinked, who holds it, which account on the same tracker `userId` holds, each null for none,
+ * and how many times that changed.
  */
 async function externalLinkState(ctx: Context, source: ImportSource, playerId: string, userId: string) {
   const key = externalPlayerKey(source, playerId)
@@ -576,7 +595,12 @@ async function externalLinkState(ctx: Context, source: ImportSource, playerId: s
     .filter(([rowSource]) => rowSource === source)
     .map(([, rowPlayerId]) => rowPlayerId)
     .toSorted()
-  return { revision: await externalRevision(ctx, key), owner: await externalOwner(ctx, source, playerId), userPlayerId: own[0] ?? null }
+  return {
+    revision: await externalRevision(ctx, key),
+    owner: await externalOwner(ctx, source, playerId),
+    userPlayerId: own[0] ?? null,
+    userRevision: await externalUserRevision(ctx, source, userId),
+  }
 }
 
 /** `externalLinkState`, read when a player is shown the code that proves an account on another tracker. */

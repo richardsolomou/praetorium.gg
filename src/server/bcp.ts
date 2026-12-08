@@ -1,6 +1,6 @@
 import { randomBytes } from 'node:crypto'
 import { z } from 'zod'
-import { type BcpEvent, bcpEventImportable, bcpEventSchema } from '../core/bcpBattle'
+import { BCP_ID, type BcpEvent, bcpEventImportable, bcpEventSchema } from '../core/bcpBattle'
 import { PROFILE_NAME_MAX_LENGTH } from '../core/profileName'
 import { fetchWithRetry } from './fetch'
 import type { ExternalLinkState } from './productOperator/battles'
@@ -108,6 +108,15 @@ const players = z.object({ data: z.array(z.unknown()), nextKey: z.string().nulli
 const playerEntry = z.looseObject({ eventId: z.string() })
 const pairings = z.object({ active: z.array(z.unknown()) })
 const seatUser = z.looseObject({ user: z.looseObject({ id: z.string() }) })
+/**
+ * A table it can read at all: an id and a first seat, whoever sat there; one without counts as BCP
+ * recording it oddly rather than as an answer, so a round of nothing else answered nothing.
+ */
+const tableShape = z.looseObject({
+  id: z.string().regex(BCP_ID),
+  player1: z.looseObject({ user: z.looseObject({ id: z.string().regex(BCP_ID) }).nullish() }),
+  player2: z.looseObject({ user: z.looseObject({ id: z.string().regex(BCP_ID) }).nullish() }).nullish(),
+})
 const satAt = (pairing: unknown, bcpUserId: string) =>
   (['player1', 'player2'] as const).some(
     (side) => seatUser.safeParse((pairing as Partial<Record<string, unknown>> | null | undefined)?.[side]).data?.user.id === bcpUserId,
@@ -196,24 +205,20 @@ export async function bcpBattles(bcpUserId: string, budget = bcpBudget()) {
   let roundRead = false
   for (const eventId of unique) {
     if (spent) break
-    const raw = await readOrSkip(`/events/${encodeURIComponent(eventId)}`, z.unknown())
-    if (raw === undefined) break
-    if (raw === FAILED) {
+    // An event BCP answers but records oddly, `null` included, fails like one it refuses; only a 404 is gone.
+    const event = await readOrSkip(`/events/${encodeURIComponent(eventId)}`, bcpEventSchema)
+    if (event === undefined) break
+    if (event === FAILED) {
       incomplete = true
       continue
     }
-    if (raw === null) continue
-    const event = bcpEventSchema.safeParse(raw)
-    if (!event.success) {
-      incomplete = true
-      continue
-    }
+    if (event === null) continue
     eventRead = true
-    if (!bcpEventImportable(event.data)) continue
+    if (!bcpEventImportable(event)) continue
     eligibleEvents++
-    for (let round = 1; round <= event.data.numberOfRounds!; round++) {
-      const query = new URLSearchParams({ eventId: event.data.id, round: String(round), pairingType: 'Pairing' })
-      const tables = await readOrSkip(`/events/${encodeURIComponent(event.data.id)}/pairings?${query}`, pairings)
+    for (let round = 1; round <= event.numberOfRounds!; round++) {
+      const query = new URLSearchParams({ eventId: event.id, round: String(round), pairingType: 'Pairing' })
+      const tables = await readOrSkip(`/events/${encodeURIComponent(event.id)}/pairings?${query}`, pairings)
       if (tables === undefined) break
       if (tables === FAILED) {
         incomplete = true
@@ -222,12 +227,12 @@ export async function bcpBattles(bcpUserId: string, budget = bcpBudget()) {
       if (tables === null) continue
       let usableRows = 0
       for (const pairing of tables.active) {
-        if (typeof pairing !== 'object' || pairing === null || Array.isArray(pairing)) {
+        if (!tableShape.safeParse(pairing).success) {
           incomplete = true
           continue
         }
         usableRows++
-        if (satAt(pairing, bcpUserId)) battles.push({ event: event.data, pairing })
+        if (satAt(pairing, bcpUserId)) battles.push({ event, pairing })
       }
       // A round of nothing but tables it cannot read answered nothing; an empty round is an answer.
       if (tables.active.length === 0 || usableRows > 0) roundRead = true
@@ -250,16 +255,16 @@ const CHALLENGE_MAX = 10_000
 const challenges = new Map<string, { bcpUserId: string; code: string; expiresAt: number; expectedLink: ExternalLinkState }>()
 
 const sameLink = (a: ExternalLinkState, b: ExternalLinkState) =>
-  a.revision === b.revision && a.owner === b.owner && a.userPlayerId === b.userPlayerId
+  a.revision === b.revision && a.owner === b.owner && a.userPlayerId === b.userPlayerId && a.userRevision === b.userRevision
 
 /**
  * The code a player puts in their BCP profile bio to show the account is theirs. It is random,
  * so it says nothing of either account; it lasts `CHALLENGE_TTL_MS`, proves only the BCP account
  * it was shown for, and is the account's only code, so asking for another drops the last. It
  * keeps `expectedLink`, the BCP account's link revision and holder and the player's own linked
- * account when it was shown, and links it only while all of that holds: a code another process
- * issued before either link changed since, and so never dropped, moves nothing, even once the
- * account is back with whoever held it.
+ * account and its revision when it was shown, and links it only while all of that holds: a code
+ * another process issued before either link changed since, and so never dropped, moves nothing,
+ * even once either account is back with whoever held it.
  */
 export function issueBcpChallenge(userId: string, bcpUserId: string, expectedLink: ExternalLinkState) {
   const now = Date.now()
@@ -283,20 +288,21 @@ export function matchBcpChallenge(userId: string, bcpUserId: string, bio: string
 }
 
 /**
- * Drops the codes shown for a BCP account that can link it no more: with `exactly`, those bound to
- * that link state, once a link refused it; with `through`, every one shown at or before that link
- * revision, once a link moved the account past it, so a code left in its bio proves nothing more.
- * A code shown since, bound to the account's newer revision, is kept.
+ * Drops the code `code` shown to this account, once a link refused it. Another player's code bound
+ * to the same link state is theirs and may still hold, and a code this player was shown since is kept.
  */
-export function invalidateBcpChallenges(bcpUserId: string, stale: { exactly: ExternalLinkState } | { through: string }) {
-  for (const [key, challenge] of challenges) {
-    if (challenge.bcpUserId !== bcpUserId) continue
-    const spent =
-      'exactly' in stale
-        ? sameLink(challenge.expectedLink, stale.exactly)
-        : BigInt(challenge.expectedLink.revision) <= BigInt(stale.through)
-    if (spent) challenges.delete(key)
-  }
+export function discardBcpChallenge(userId: string, code: string) {
+  if (challenges.get(userId)?.code === code) challenges.delete(userId)
+}
+
+/**
+ * Drops every code shown for a BCP account at or before link revision `through`, once a link moved
+ * the account past it, so a code left in its bio proves nothing more. A code shown since, bound to
+ * the account's newer revision, is kept.
+ */
+export function invalidateBcpChallenges(bcpUserId: string, through: string) {
+  for (const [key, challenge] of challenges)
+    if (challenge.bcpUserId === bcpUserId && BigInt(challenge.expectedLink.revision) <= BigInt(through)) challenges.delete(key)
 }
 
 /** Drops every code; for tests. */

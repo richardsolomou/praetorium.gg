@@ -27,6 +27,7 @@ const externalLinkState = z.object({
   revision: z.string().regex(/^\d+$/),
   owner: z.string().nullable(),
   userPlayerId: z.string().nullable(),
+  userRevision: z.string().regex(/^\d+$/),
 })
 /** What a link of an account on another tracker checks still holds, read when its proof was shown. */
 export type ExternalLinkState = z.infer<typeof externalLinkState>
@@ -249,7 +250,7 @@ export function withBattles<B extends ProductBase>(Base: B) {
       return this.read('link_external_account', [JSON.stringify(input)], z.number().int().nonnegative())
     }
 
-    /** The account's link revision, who holds it, and which account on `source` `userId` holds, each null for none. */
+    /** The account's link revision, who holds it, which account on `source` `userId` holds, each null for none, and that one's revision. */
     async externalAccountLinkState(source: ImportSource, playerId: string, userId: string): Promise<ExternalLinkState> {
       return this.read('external_account_link_state', [source, playerId, userId], externalLinkState, false)
     }
