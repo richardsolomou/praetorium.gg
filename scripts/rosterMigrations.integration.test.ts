@@ -38,23 +38,28 @@ it.skipIf(!fs.existsSync(directory))(
   },
 )
 
-it.skipIf(!fs.existsSync(directory))('equips migrated optional Land Raider weapons instead of silently restoring defaults', () => {
-  const loaded = catalogue()
-  const pick = currentPick({
-    entryId: '2b9d-9c13-9277-d157',
-    spreads: { '785c-4575-4fc1-fe2a': { 'fda7-4dfc-d586-8c51': 1, 'aa40-6725-eb70-f48f': 1, '478f-f6a0-3bd4-0853': 1 } },
-  })
-  const built = buildUnit(pick.entryId, loaded.index, pick.models, pick.choices, { spreads: pick.spreads })!
-  expect(
-    built.choices.find((choice) => choice.key === '376d-e493-b439-19f4')?.options.map((option) => [option.name, option.count]),
-  ).toEqual([
-    ['Hunter-killer missile', 1],
-    ['Multi-melta', 1],
-    ['Storm bolter', 1],
-  ])
-})
+// Run alone, each test loads the catalogue cold, so each takes the first test's budget.
+it.skipIf(!fs.existsSync(directory))(
+  'equips migrated optional Land Raider weapons instead of silently restoring defaults',
+  { timeout: 60_000 },
+  () => {
+    const loaded = catalogue()
+    const pick = currentPick({
+      entryId: '2b9d-9c13-9277-d157',
+      spreads: { '785c-4575-4fc1-fe2a': { 'fda7-4dfc-d586-8c51': 1, 'aa40-6725-eb70-f48f': 1, '478f-f6a0-3bd4-0853': 1 } },
+    })
+    const built = buildUnit(pick.entryId, loaded.index, pick.models, pick.choices, { spreads: pick.spreads })!
+    expect(
+      built.choices.find((choice) => choice.key === '376d-e493-b439-19f4')?.options.map((option) => [option.name, option.count]),
+    ).toEqual([
+      ['Hunter-killer missile', 1],
+      ['Multi-melta', 1],
+      ['Storm bolter', 1],
+    ])
+  },
+)
 
-it.skipIf(!fs.existsSync(directory))('resolves each migrated detachment wrapper to its current faction option', () => {
+it.skipIf(!fs.existsSync(directory))('resolves each migrated detachment wrapper to its current faction option', { timeout: 60_000 }, () => {
   const loaded = catalogue()
   const mappings = [
     ['4029-9237-e8db-af55', 'profile-detachment-option-a603-5039-f08d-e841-79a8-da59-2007-87b0', 'Gauntlet Task Force'],
