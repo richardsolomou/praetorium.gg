@@ -1,5 +1,11 @@
 # praetorium
 
+## 0.307.1 (2026-12-08)
+
+### Patch Changes
+
+- abe7bd7: [simulator] A unit whose own ability improves its weapons, as a Keeper of Secrets or High Marshal Helbrecht, no longer counts that bonus twice in the simulator.
+
 ## 0.307.0 (2026-12-08)
 
 ### Minor Changes
