@@ -6,6 +6,8 @@ import type { PraetoriumService } from './service'
 import { captureBattleCommand } from './battleTelemetry'
 import { factionOnlyArmy, rosterForUse } from './rosterUsage'
 
+export const EXEMPT_CP_NOT_ENABLED = 'exempt command point gains are not enabled yet'
+
 /** A battle command from a page or an agent, with the capture both share; durable sync has its own entry point. */
 export async function submitBattleCommand(
   actorId: string,
@@ -34,6 +36,8 @@ export async function submittedBattleCommand(
   submitted: z.infer<typeof submitSchema>['command'],
   expectedSeq: number,
 ): Promise<Command> {
+  // The log reads exempt gains, but nothing writes one until the tracker sends them in a later release.
+  if (submitted.kind === 'adjust-cp' && submitted.exempt) throw new Response(EXEMPT_CP_NOT_ENABLED, { status: 400 })
   if (submitted.kind === 'attach-saved-roster') {
     const { snapshot } = await fieldedRoster(userId, token, submitted.rosterId, submitted.playerId)
     return {

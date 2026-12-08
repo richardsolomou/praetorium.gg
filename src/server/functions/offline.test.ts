@@ -5,6 +5,7 @@ import { ability, bookOf, points } from '../catalogue.fixtures'
 import { saveRosterSchema } from '../../contracts/schemas'
 import { emptyLocalState } from '../../contracts/localState'
 import { SyncEngine } from '../../client/offline/syncEngine'
+import { EXEMPT_CP_NOT_ENABLED } from '../battleSubmission'
 
 const mocks = vi.hoisted(() => ({
   user: { id: 'actor', impersonatedBy: null as string | null },
@@ -240,6 +241,88 @@ it('syncs an unrelated roster after retaining a deleted battle command for revie
     retained: state.operations.map((operation) => ({ resource: operation.resource, status: operation.status })),
     roster: state.documents['roster:army']?.data,
   }).toEqual({ retained: [{ resource: 'battle:battle', status: 'refused' }], roster: { name: 'Saved army' } })
+})
+
+type Persisted = { seq: number; operationId: string; command: object }
+
+/**
+ * A battle's persisted log and the operations it applied, answering a sync as `submit_battle` does: an operation it
+ * already holds answers with its stored sequence and appends nothing.
+ */
+function persistedBattle(seeded: Persisted[]) {
+  const log = structuredClone(seeded)
+  const appliedOps = new Map(log.map((entry) => [entry.operationId, entry.seq]))
+  mocks.hasBattleOperation.mockImplementation(async (_token: string, _playerId: string, operationId: string) => appliedOps.has(operationId))
+  mocks.submitWithWorkspace.mockImplementation(
+    async (
+      _token: string,
+      _playerId: string,
+      expectedSeq: number,
+      command: object,
+      _rules: unknown,
+      { operationId }: { operationId: string },
+    ) => {
+      const held = appliedOps.get(operationId)
+      if (held !== undefined) return { result: { outcome: 'appended', seq: held }, applied: false }
+      if (expectedSeq !== log.length) return { result: { outcome: 'stale', seq: log.length } }
+      const seq = log.length + 1
+      log.push({ seq, operationId, command })
+      appliedOps.set(operationId, seq)
+      return { result: { outcome: 'appended', seq }, applied: true }
+    },
+  )
+  mocks.battleWorkspace.mockImplementation(async () => ({ workspace: { serverSeq: log.length } }))
+  return log
+}
+
+const exemptGain = { kind: 'adjust-cp' as const, delta: 1, exempt: true as const }
+const begun: Persisted = { seq: 1, operationId: 'begun', command: { kind: 'begin-battle', firstPlayerId: 'actor' } }
+
+/** Syncs one offline exempt command point gain through the device's queue, as the battle tracker would. */
+async function syncExemptGain(data: Omit<ReturnType<typeof input>, 'command'> & { command: typeof exemptGain }) {
+  let state = emptyLocalState('actor')
+  const engine = new SyncEngine(
+    { read: async () => state, change: async (update) => (state = update(state)) },
+    async () => {
+      const answer = await invoke({ data })
+      return answer.outcome === 'applied' ? { outcome: 'applied', data: answer.workspace, serverVersion: answer.version } : answer
+    },
+    () => {},
+  )
+  await engine.enqueue({
+    id: data.operationId,
+    resource: 'battle:battle',
+    kind: 'battleCommand',
+    input: {},
+    createdAt: 1,
+    status: 'pending',
+  })
+  await engine.sync()
+  const failure = engine.lastError
+  return {
+    queued: state.operations.map((operation) => operation.status),
+    battle: state.documents['battle:battle']?.data,
+    failure: failure instanceof Response ? { status: failure.status, message: await failure.text() } : failure,
+  }
+}
+
+it('keeps a new offline exempt command point gain queued, unwritten, until a release records them', async () => {
+  const log = persistedBattle([begun])
+  const synced = await syncExemptGain({ ...input(), command: exemptGain })
+  expect({ ...synced, log }).toEqual({
+    queued: ['pending'],
+    battle: undefined,
+    failure: { status: 503, message: EXEMPT_CP_NOT_ENABLED },
+    log: [begun],
+  })
+})
+
+it('acknowledges an exempt command point gain the battle already holds, as after a rollback, without writing it again', async () => {
+  const data = { ...input(), command: exemptGain }
+  const held: Persisted = { seq: 2, operationId: data.operationId, command: exemptGain }
+  const log = persistedBattle([begun, held])
+  const synced = await syncExemptGain(data)
+  expect({ ...synced, log }).toEqual({ queued: [], battle: { serverSeq: 2 }, failure: null, log: [begun, held] })
 })
 
 it('retries an accepted captured roster after its source was deleted without recapturing it', async () => {

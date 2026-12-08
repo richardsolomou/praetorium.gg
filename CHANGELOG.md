@@ -1,5 +1,37 @@
 # praetorium
 
+## 0.308.0 (2026-12-08)
+
+### Minor Changes
+
+- 5906c1e: [events] Tournament organizers and players can export every Swiss round's tables and scores as a spreadsheet, and copy any one revealed list from its roster row.
+
+## 0.307.2 (2026-12-08)
+
+### Patch Changes
+
+- b73baab: [reference] Fabius Bile now has the Heretic Astartes keyword, so Heretic Astartes Stratagems can target him.
+- 85e463f: [app] Leaving a page that doesn't exist no longer briefly shows the next page as missing while it loads.
+- a8215eb: [rosters] Tapping the Your collection heading or its summary on a roster now opens and closes the section, not only the arrow.
+
+## 0.307.1 (2026-12-08)
+
+### Patch Changes
+
+- abe7bd7: [simulator] A unit whose own ability improves its weapons, as a Keeper of Secrets or High Marshal Helbrecht, no longer counts that bonus twice in the simulator.
+
+## 0.307.0 (2026-12-08)
+
+### Minor Changes
+
+- c0aae44: [battles] You can now import your finished Warhammer 40,000 tournament games from Best Coast Pairings, with both factions and the final scores, dated when the round was paired, else when its result was last entered, else on the event's date.
+
+## 0.306.4 (2026-12-08)
+
+### Patch Changes
+
+- 462b233: [app] Long links in a feedback conversation now wrap inside their message instead of pushing it off screen, and a simulator matchup an assistant reported opens from a short link.
+
 ## 0.306.3 (2026-12-08)
 
 ### Patch Changes

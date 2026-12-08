@@ -28,7 +28,7 @@ import { HIDDEN_LIST_GAME_SIDES } from '../../../core/group'
 import { boundedProgress, countsAsList, MAX_COLLECTION_MODELS, MAX_COUNTS_AS } from '../../../core/collection'
 import { guestSeatId, isGuestSeat } from '../../../core/newBattle'
 import { externalPlayerKey } from '../../../core/importSources'
-import { SenderError, t, type Context, type RowOf, readProcedure } from '../runtime'
+import { SenderError, t, type Context, type RowOf, procedure, readProcedure } from '../runtime'
 import type * as schema from '../../../db/schema'
 import {
   markFreezePending,
@@ -36,6 +36,7 @@ import {
   battleData,
   battleGroupIds,
   battleState,
+  claimImportedIn,
   countsAsId,
   decodePayload,
   deleteBattle,
@@ -311,6 +312,22 @@ export async function createBattleIn(tx: Context, args: unknown[]) {
   }
   return await battleData(tx, id)
 }
+
+/**
+ * Creates a battle copied from another tracker, or, when an import of the same game already
+ * created it, settles this player into that one as `claimImportedBattle` does. Both run in one
+ * transaction: of two imports racing to create the game, the one that loses retries and finds
+ * the other's battle. `imported` when this call created it, else `claimImportedBattle`'s answer.
+ */
+export const importBattle = procedure({ payload: t.string() }, async (tx, { payload }) => {
+  const { userId, imported } = decodePayload(newBattle, payload, 'Invalid battle')
+  if (!imported) throw new SenderError('Invalid imported battle')
+  // Runs first, and refuses anyone but who holds the source account now, whichever branch follows.
+  const found = await claimImportedIn(tx, { source: imported.source, sourceId: imported.sourceId, userId, playerId: imported.players[0] })
+  if (found !== 'absent') return found
+  await createBattleIn(tx, [payload])
+  return 'imported'
+})
 
 export async function removeBattleIn(tx: Context, args: unknown[]) {
   const [battleId, userId] = z.tuple([textArg, textArg]).parse(args)

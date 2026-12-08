@@ -661,7 +661,7 @@ test('a saved roster shows shortages its units share and adds them to the wishli
   }
   const panel = page.locator('[data-roster-readiness]')
   await expect(panel.locator('[data-readiness-summary]')).toHaveText('5 models short')
-  await panel.getByRole('button', { name: 'Toggle Your collection', exact: true }).click()
+  await panel.getByRole('button', { name: /^Your collection/ }).click()
   const row = panel.locator('[data-readiness-unit="Necron Warriors"]')
   await expect(row).toContainText('20 needed · 15 owned · 15 built · 0 painted')
   await row.getByRole('button', { name: 'Add 5 to wishlist', exact: true }).click()
@@ -727,7 +727,7 @@ test('models that can also be another datasheet fill it in a roster and show as 
   await addUnit(page, 'Immortals')
   const panel = page.locator('[data-roster-readiness]')
   await expect(panel.locator('[data-readiness-summary]')).not.toContainText('short')
-  await panel.getByRole('button', { name: 'Toggle Your collection', exact: true }).click()
+  await panel.getByRole('button', { name: /^Your collection/ }).click()
   await expect(panel.locator('[data-readiness-unit="Immortals"] [data-readiness-from]')).toHaveText(/^\d+ from your Necron Warriors$/)
   await page.setViewportSize(PHONE)
   await expectNoHorizontalOverflow(page.locator('main'))

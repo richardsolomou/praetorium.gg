@@ -1,0 +1,46 @@
+// @vitest-environment happy-dom
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { act } from 'react'
+import { createRoot } from 'react-dom/client'
+import { expect, it, vi } from 'vitest'
+import { collectionCountsAsKey, collectionCountsKey, collectionProgressKey, collectionWishesKey } from '../../queries/queryKeys'
+import { RosterReadiness } from './RosterReadiness'
+
+vi.mock('@tanstack/react-router', () => ({ Link: () => null }))
+
+;(globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true
+
+// Players tap the heading or the summary beside it on a phone, not only the small chevron.
+it('opens and closes Your collection from its heading and summary', async () => {
+  const client = new QueryClient()
+  client.setQueryData(collectionCountsKey(), { warriors: 5 })
+  client.setQueryData(collectionProgressKey(), {})
+  client.setQueryData(collectionWishesKey(), {})
+  client.setQueryData(collectionCountsAsKey(), {})
+  const container = document.createElement('div')
+  document.body.append(container)
+  const root = createRoot(container)
+  await act(async () =>
+    root.render(
+      <QueryClientProvider client={client}>
+        <RosterReadiness units={[{ entryId: 'warriors', name: 'Necron Warriors', models: 10 }]} />
+      </QueryClientProvider>,
+    ),
+  )
+  const panel = container.querySelector('[data-roster-readiness]')!
+  // The unit's row inside the open, unhidden panel itself: a closing panel drops `data-open` at once, even before it unmounts.
+  const unitShown = () =>
+    panel.querySelector('[data-slot="collapsible-content"][data-open]:not([hidden]) [data-readiness-unit="Necron Warriors"]') !== null
+  // The innermost element that reads just the heading's words, wherever the heading puts them.
+  const heading = [...panel.querySelectorAll('h2, h2 *')].findLast((element) => element.textContent === 'Your collection') as HTMLElement
+  expect(unitShown()).toBe(false)
+
+  await act(async () => heading.click())
+  expect(unitShown()).toBe(true)
+
+  await act(async () => panel.querySelector<HTMLElement>('[data-readiness-summary]')!.click())
+  expect(unitShown()).toBe(false)
+
+  await act(async () => root.unmount())
+  container.remove()
+})

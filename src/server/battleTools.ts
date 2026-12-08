@@ -46,8 +46,7 @@ function commandShape(kind: Command['kind']) {
 const PLAYER = 'The seat this is for, a players[].id from get_my_battle; omit for your own seat.'
 
 /** A command kind as agents read it: the domain's fields with what each one means. */
-function command(kind: Command['kind'], description: string, fields: Record<string, string> = {}) {
-  const shape = commandShape(kind)
+function command(kind: Command['kind'], description: string, fields: Record<string, string> = {}, shape = commandShape(kind)) {
   const described = Object.fromEntries(
     Object.entries(fields).map(([field, text]) => [field, (shape.shape[field] as z.ZodType).describe(text)]),
   )
@@ -185,11 +184,17 @@ export const agentCommandSchema = z.discriminatedUnion('kind', [
   ),
   drawSecondaries,
   command('acknowledge-draw', 'Command phase: the tactical side has read its newly drawn cards.', PLAYER_FIELD),
-  command('adjust-cp', 'Command points outside the automatic Command phase gain, such as the one extra CP a round.', {
-    delta: 'Whole CP to add (positive) or remove (negative).',
-    ability: 'With a gain of 1, one of players[].dueCpGains[].ability, which the report credits it to.',
-    ...PLAYER_FIELD,
-  }),
+  command(
+    'adjust-cp',
+    'Command points outside the automatic Command phase gain, such as the one extra CP a round.',
+    {
+      delta: 'Whole CP to add (positive) or remove (negative).',
+      ability: 'With a gain of 1, one of players[].dueCpGains[].ability, which the report credits it to.',
+      ...PLAYER_FIELD,
+    },
+    // Agents can't send `exempt` until the tracker records exempt gains; strict, so one sent is refused rather than dropped.
+    commandShape('adjust-cp').omit({ exempt: true }).strict(),
+  ),
   command('use-stratagem', 'Spends CP on a stratagem in its phase; next.stratagems lists those usable now.', {
     key: 'The stratagem key from players[].stratagems[].key.',
     cp: 'What it cost this time, when the board changed its listed cost.',

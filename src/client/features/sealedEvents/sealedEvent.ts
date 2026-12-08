@@ -34,6 +34,10 @@ export function useSealedEventRefresh(token: string) {
   }
 }
 
+/** A team tournament's team by name, or a stand-in for one the event no longer lists. */
+export const squadName = (squads: readonly { id: string; name: string }[], squadId: string | null) =>
+  squads.find((squad) => squad.id === squadId)?.name ?? 'A team'
+
 /** What players call a sealed event: a group's is its casual hidden-list game, never a tournament. */
 export function sealedEventNoun(sealedEvent: { group?: unknown }) {
   return sealedEvent.group
