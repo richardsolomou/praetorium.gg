@@ -681,6 +681,17 @@ for (const entry of composition.editions.filter((candidate) => candidate.base)) 
         return at ? [{ total, at, errors: errorsOf(at) }] : []
       })
       const options = choice.options.filter((option) => !enhancementIds.has(option.id))
+      // A larger size can hold more of the group, as ten Tempestus Scions take four special weapons to five's two, so the
+      // sets run to the most any size holds, and each is read only at the sizes that field it as asked.
+      const fielded = plain.flatMap(({ at }) => at.choices.filter(({ key }) => key === choice.key))
+      const room = Math.max(choice.room, ...fielded.map((sized) => sized.room))
+      const mostOf = (id: string, max: number) =>
+        Math.max(max, ...fielded.map((sized) => sized.options.find((option) => option.id === id)?.max ?? 0))
+      const holds = (built: CatalogueUnit, held: Counts) =>
+        built.choices.some(
+          ({ key, options: chosen }) =>
+            key === choice.key && options.every(({ id }) => (chosen.find((option) => option.id === id)?.count ?? 0) === (held[id] ?? 0)),
+        )
       const baseOptions = typeof result.base === 'object' ? result.base.options : {}
       // Of equally few selections, the ones a key of the group reads as alone come first, so a set keeps each weapon on
       // the model its own key puts it on rather than the first option in ID order that also takes it.
@@ -703,7 +714,9 @@ for (const entry of composition.editions.filter((candidate) => candidate.base)) 
           const spread = { ...state.spreads, [choice.key]: Object.fromEntries(options.map(({ id }) => [id, held[id] ?? 0])) }
           const accepted = plain.flatMap(({ total, at: reference, errors }) => {
             const built = build({ ...state, spreads: spread }, total)
-            return built && [...errorsOf(built)].every((error) => errors.has(error)) ? [{ total, built, reference }] : []
+            return built && holds(built, held) && [...errorsOf(built)].every((error) => errors.has(error))
+              ? [{ total, built, reference }]
+              : []
           })
           if (!accepted.length) return
           const { built, reference } = accepted.find(({ total }) => total === from.size.models) ?? accepted[0]!
@@ -713,16 +726,17 @@ for (const entry of composition.editions.filter((candidate) => candidate.base)) 
               const before = problemsAt(made, total)
               return [...problemsAt(joined(made, selections), total)].every((problem) => before.has(problem))
             })
-          const selections = delta.size ? selectionsFor(moves, delta, valid, false, choice.room + 1) : {}
+          const selections = delta.size ? selectionsFor(moves, delta, valid, false, room + 1) : {}
           const positive = Object.fromEntries(Object.entries(held).filter(([, n]) => n > 0))
           if (selections) read.push({ held: positive, selections })
           else failing.push(JSON.stringify(positive))
           return
         }
         const option = options[at]!
-        for (let n = option.min; n <= Math.min(option.max, left); n++) shape(at + 1, left - n, { ...held, [option.id]: n })
+        for (let n = option.min; n <= Math.min(mostOf(option.id, option.max), left); n++)
+          shape(at + 1, left - n, { ...held, [option.id]: n })
       }
-      shape(0, choice.room, {})
+      shape(0, room, {})
       if (failing.length) return `VS Data reads no selections for ${failing.length} sets BSData accepts, as ${failing[0]}`
       // Groups of many options held freely, as four support systems, would write a row for each of hundreds of sets.
       if (read.length > MOST_SETS) return `${read.length} sets, more than ${MOST_SETS}`
