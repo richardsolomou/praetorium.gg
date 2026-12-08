@@ -2316,18 +2316,23 @@ describe('the invulnerable save a Detachment VS Data defines gives', () => {
 })
 
 describe('the abilities a datasheet lists once for the VS Data ability they stand for', () => {
-  const vsRoster = vsRosterData(
-    {
-      release: 'test',
-      rulesVersion: { edition: '11th', update: 'test' },
-      unavailable: [],
-      points: [],
-      definitions: { faction: { host: { name: 'Host', data: { formatVersion: 2 } } } },
-    },
-    { books: { cat: 'host' }, detachments: {}, units: {}, enhancements: {} },
-    null,
-    () => undefined,
-  )
+  const record = (name: string, data: Record<string, unknown> = {}) => ({ name, data: { formatVersion: 2, ...data } })
+  const roster = (units: Record<string, string> = {}) =>
+    vsRosterData(
+      {
+        release: 'test',
+        rulesVersion: { edition: '11th', update: 'test' },
+        unavailable: [],
+        points: [],
+        definitions: {
+          faction: { host: record('Host'), chaos: record('Chaos') },
+          unit: { 'chaos.titan': record('Titan', { faction: 'chaos', keywords: [], sizes: [1] }) },
+        },
+      },
+      { books: { cat: 'host' }, detachments: {}, units, enhancements: {} },
+      null,
+      () => 'Sheet',
+    )
   const worded = (profile: ReturnType<typeof ability>, text: string) => ({
     ...profile,
     characteristics: [{ name: 'Description', $text: text }],
@@ -2336,36 +2341,43 @@ describe('the abilities a datasheet lists once for the VS Data ability they stan
     unit: Partial<SelectionEntry>,
     records: Record<string, string>,
     kind: 'wargear' | 'datasheet',
-    { units = {}, names = {} }: { units?: Record<string, string>; names?: Record<string, string> } = {},
+    {
+      units,
+      names = {},
+      context,
+    }: { units?: Record<string, string>; names?: Record<string, string>; context?: Parameters<typeof datasheetIn>[3] } = {},
   ) =>
     datasheetIn(
       {
         ...bookOf({ selectionEntries: [{ id: 'sheet', name: 'Sheet', type: 'unit', ...unit }] }),
-        vsRoster: { ...vsRoster, units, facts: {}, abilities: { records: { byId: records, bySheet: {} }, names } },
+        vsRoster: { ...roster(units), facts: {}, abilities: { records: { byId: records, bySheet: {} }, names } },
       },
       'cat',
       'sheet',
-    )
-      ?.abilities.filter((shown) => shown.kind === kind)
-      .map((shown) => shown.name)
+      context,
+    )?.abilities.filter((shown) => shown.kind === kind)
+  const named = (shown: ReturnType<typeof listed>) => shown?.map(({ name }) => name)
 
-  const shields = (one: string, other: string) =>
-    listed(
-      {
-        selectionEntries: (
-          [
-            ['one', 'The bearer has +1 Wounds.'],
-            ['other', 'Add 1 to the bearer’s Wounds characteristic.'],
-          ] as const
-        ).map(([id, text]) => ({
-          id,
-          name: 'Relic Shield',
-          type: 'upgrade' as const,
-          profiles: [worded(ability(`${id}-ability`, 'Relic Shield'), text)],
-        })),
-      },
-      { 'one-ability': `ability:${one}`, 'other-ability': `ability:${other}` },
-      'wargear',
+  const shields = (one: string, other: string, context?: Parameters<typeof datasheetIn>[3]) =>
+    named(
+      listed(
+        {
+          selectionEntries: (
+            [
+              ['one', 'The bearer has +1 Wounds.'],
+              ['other', 'Add 1 to the bearer’s Wounds characteristic.'],
+            ] as const
+          ).map(([id, text]) => ({
+            id,
+            name: 'Relic Shield',
+            type: 'upgrade' as const,
+            profiles: [worded(ability(`${id}-ability`, 'Relic Shield'), text)],
+          })),
+        },
+        { 'one-ability': `ability:${one}`, 'other-ability': `ability:${other}` },
+        'wargear',
+        { context },
+      ),
     )
 
   it('lists once the wargear abilities that stand for one VS Data ability, however the catalogue words them', () =>
@@ -2374,25 +2386,39 @@ describe('the abilities a datasheet lists once for the VS Data ability they stan
   it('keeps apart wargear abilities of one name that stand for different VS Data abilities', () =>
     expect(shields('host.sheet.relic-shield', 'host.sheet.storm-shield')).toEqual(['Relic Shield', 'Relic Shield']))
 
+  // Combat finds each piece's bearers by the profile they hold, so a pick's sheet keeps every piece its models hold.
+  it('keeps apart the wargear a roster pick’s models hold, though they stand for one VS Data ability', () =>
+    expect(
+      shields('host.sheet.relic-shield', 'host.sheet.relic-shield', {
+        selections: [{ id: 'sheet', selections: [{ id: 'one' }, { id: 'other' }] }],
+        unitSelectionIndex: 0,
+      }),
+    ).toEqual(['Relic Shield', 'Relic Shield']))
+
   it('lists once, by its first name, the datasheet abilities that stand for one VS Data ability', () =>
     expect(
-      listed(
-        { profiles: [ability('plain', 'Court of the Archon'), ability('legends', 'Court of the Archon [Legends]')] },
-        { plain: 'ability:host.sheet.court-of-the-archon', legends: 'ability:host.sheet.court-of-the-archon' },
-        'datasheet',
+      named(
+        listed(
+          { profiles: [ability('plain', 'Court of the Archon'), ability('legends', 'Court of the Archon [Legends]')] },
+          { plain: 'ability:host.sheet.court-of-the-archon', legends: 'ability:host.sheet.court-of-the-archon' },
+          'datasheet',
+        ),
       ),
     ).toEqual(['Court of the Archon']))
 
   it('keeps apart differently named datasheet abilities that VS Data links to one record', () =>
     expect(
-      listed(
-        { profiles: [ability('leader', 'Leader'), ability('support', 'Support')] },
-        { leader: 'ability:host.sheet.support', support: 'ability:host.sheet.support' },
-        'datasheet',
+      named(
+        listed(
+          { profiles: [ability('leader', 'Leader'), ability('support', 'Support')] },
+          { leader: 'ability:host.sheet.support', support: 'ability:host.sheet.support' },
+          'datasheet',
+        ),
       ),
     ).toEqual(['Leader', 'Support']))
 
-  it('lists once the abilities whose records the book reads as its own unit’s one record of that rule', () =>
+  // Combat judges the kept copy's Army Faction by its own record, so a chaos book keeps its Chaos Titan's copy.
+  it('lists once, as the book’s own unit’s copy, the abilities whose records the book reads as that unit’s one record', () =>
     expect(
       listed(
         {
@@ -2410,6 +2436,6 @@ describe('the abilities a datasheet lists once for the VS Data ability they stan
             'chaos.titan.titanic-fire-support': 'Titanic Fire Support',
           },
         },
-      ),
-    ).toEqual(['Titanic Fire Support']))
+      )?.map(({ id }) => id),
+    ).toEqual(['chaos']))
 })
