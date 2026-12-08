@@ -1,5 +1,11 @@
 # praetorium
 
+## 0.306.3 (2026-12-08)
+
+### Patch Changes
+
+- a0368b4: [simulator] Models whose VS Data name differs from the catalogue's, such as Corsair Voidscarred, now keep the catalogue's weapon order instead of the datasheet's, so they fight with the right weapon first.
+
 ## 0.306.2 (2026-12-08)
 
 ### Patch Changes
