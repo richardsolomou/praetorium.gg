@@ -1,5 +1,5 @@
-import { useRouter, useRouterState } from '@tanstack/react-router'
-import { useEffect } from 'react'
+import { useLocation, useRouter, useRouterState } from '@tanstack/react-router'
+import { useEffect, useState } from 'react'
 import { pageSection, SectionLink } from './pageSections'
 import { FullPageState } from './PageState'
 import { notFoundPage } from '../routeErrors'
@@ -7,12 +7,22 @@ import { notFoundPage } from '../routeErrors'
 /** The page for an address that names nothing, worded for the section it is in. */
 export function NotFoundPage() {
   const router = useRouter()
-  // The address of the page on screen: leaving for a page that is still loading moves the location first, which would
-  // redraw this page for the next section and report it missing.
-  const pathname = useRouterState({ select: (state) => state.resolvedLocation?.pathname ?? state.location.pathname })
+  const pathname = useShownPathname()
   useEffect(() => notFoundPage(pathname, Object.keys(router.routesByPath)), [pathname, router])
   const section = pageSection(pathname)
   return (
     <FullPageState title={section.missing} explanation={section.explanation} action={<SectionLink section={section} variant="default" />} />
   )
+}
+
+/**
+ * The address this page is on. Leaving it moves the live location before the next page has loaded, and arriving draws
+ * it before the resolved location moves, so neither names it throughout: start from the live location it was drawn at,
+ * then follow the resolved location once that moves.
+ */
+function useShownPathname() {
+  const live = useLocation({ select: (location) => location.pathname })
+  const resolved = useRouterState({ select: (state) => state.resolvedLocation?.pathname })
+  const [drawn] = useState({ live, resolved })
+  return resolved === drawn.resolved ? drawn.live : (resolved ?? live)
 }

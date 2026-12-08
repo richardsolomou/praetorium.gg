@@ -7,17 +7,17 @@ import { NotFoundPage } from './NotFoundPage'
 
 ;(globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true
 
-const notFoundPage = vi.hoisted(() => vi.fn())
-vi.mock('../routeErrors', () => ({ notFoundPage }))
+const capture = vi.hoisted(() => vi.fn())
+vi.mock('posthog-js', () => ({ posthog: { capture, captureException: vi.fn(), __loaded: true } }))
 
-beforeEach(() => notFoundPage.mockClear())
+beforeEach(() => capture.mockClear())
 
-/** A missing page under a router whose rosters page waits on its loader until `release`, so leaving can be held pending. */
-async function missingPage(path: string) {
-  let release!: () => void
-  const held = new Promise<void>((resolve) => {
-    release = () => resolve()
-  })
+/**
+ * A page under a router with one real page, the rosters list, whose loader can be held until `release`. An address
+ * reported as missing keeps only the words a route spells out, so `/battles/missing` arrives as `/:id/:id`.
+ */
+async function pageAt(path: string) {
+  let held = Promise.resolve()
   const rootRoute = createRootRoute({ notFoundComponent: NotFoundPage })
   const rostersRoute = createRoute({
     getParentRoute: () => rootRoute,
@@ -33,37 +33,55 @@ async function missingPage(path: string) {
   const container = document.createElement('div')
   const root = createRoot(container)
   await act(async () => root.render(<RouterProvider router={router} />))
+  const hold = () => {
+    let release!: () => void
+    held = new Promise<void>((resolve) => {
+      release = () => resolve()
+    })
+    return () => release()
+  }
   const heading = () => container.querySelector('h1')?.textContent
-  const reported = () => notFoundPage.mock.calls.map(([pathname]) => pathname)
-  return { router, root, release, heading, reported }
+  const reported = () => capture.mock.calls.filter(([event]) => event === 'page_not_found').map(([, properties]) => properties.path)
+  return { router, root, hold, heading, reported }
 }
 
 it('keeps a missing page as it was, and reports nothing more, while the page it leaves for loads', async () => {
-  const { router, root, release, heading, reported } = await missingPage('/battles/missing')
+  const { router, root, hold, heading, reported } = await pageAt('/battles/missing')
   expect(heading()).toBe('No such battle')
 
+  const release = hold()
   let arrival!: Promise<void>
   await act(async () => {
     arrival = router.navigate({ href: '/rosters' })
   })
   expect(heading()).toBe('No such battle')
-  expect(reported()).toEqual(['/battles/missing'])
+  expect(reported()).toEqual(['/:id/:id'])
 
   await act(async () => {
     release()
     await arrival
   })
   expect(heading()).toBe('Rosters')
-  expect(reported()).toEqual(['/battles/missing'])
+  expect(reported()).toEqual(['/:id/:id'])
+  await act(async () => root.unmount())
+})
+
+it('draws and reports a missing page reached from a working one as itself', async () => {
+  const { router, root, heading, reported } = await pageAt('/rosters')
+
+  await act(async () => router.navigate({ href: '/battles/missing' }))
+
+  expect(heading()).toBe('No such battle')
+  expect(reported()).toEqual(['/:id/:id'])
   await act(async () => root.unmount())
 })
 
 it('draws and reports each missing page when one leads to another', async () => {
-  const { router, root, heading, reported } = await missingPage('/battles/missing')
+  const { router, root, heading, reported } = await pageAt('/battles/missing')
 
-  await act(async () => router.navigate({ href: '/groups/missing' }))
+  await act(async () => router.navigate({ href: '/rosters/missing' }))
 
-  expect(heading()).toBe('No such group')
-  expect(reported()).toEqual(['/battles/missing', '/groups/missing'])
+  expect(heading()).toBe('No such roster')
+  expect(reported()).toEqual(['/:id/:id', '/rosters/:id'])
   await act(async () => root.unmount())
 })
