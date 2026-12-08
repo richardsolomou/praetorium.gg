@@ -77,7 +77,7 @@ describe.skipIf(!fs.existsSync(directory))('a VS Data ability by its aliases', (
     const summary = units.abilities[record]
     expect(profile).toBeDefined()
     expect(summary).toBeDefined()
-    expect(abilitySummaryIn(units, sheet.id, profile.name, profile.id)).toBe(summary)
-    expect(datasheetAbilitySummary(units, sheet.id, profile.id, [], profile.name)).toBe(summary)
+    expect(abilitySummaryIn(units, sheet.id, profile.name, profile.id)).toEqual(summary)
+    expect(datasheetAbilitySummary(units, sheet.id, profile.id, [], profile.name)).toEqual(summary)
   })
 })
