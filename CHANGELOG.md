@@ -1,5 +1,12 @@
 # praetorium
 
+## 0.304.4 (2026-12-08)
+
+### Patch Changes
+
+- d25d083: [rosters] The Caladius Grav-tank and Coronus Grav-carrier now show the 170x109mm oval base the Event Companion prints, instead of 150x95mm.
+- 074de42: [rosters] Units such as Ork Boyz now show one base size for each model, a Boy's 32mm and a Nob's 40mm, instead of a choice of two.
+
 ## 0.304.3 (2026-12-08)
 
 ### Patch Changes
