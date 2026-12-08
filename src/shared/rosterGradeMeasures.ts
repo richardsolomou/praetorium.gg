@@ -35,6 +35,8 @@ import { ADVANCE_AND_CHARGE, unitMove, unitMoveFrom } from '../core/unitReach'
 import { vsCoreAbilitiesOf } from './vsDataCoreAbilities'
 import { vsDefinitionsOf } from './vsDataBuild'
 import { vsRecordFactsOf } from './vsDataLegality'
+import { vsDetachmentRules } from './catalogue'
+import { matchesKeywordSelector } from '../core/keywords'
 import { vsHeldAbilities } from '../core/vsDataRoster'
 
 export type CombatProjection = NonNullable<ReturnType<typeof rosterCombatant>>
@@ -428,6 +430,12 @@ export async function measureRosterUnits({
   const fielded = foughtList(loaded, { catalogueId: data.catalogueId, detachmentIds: data.detachmentIds, picks })
   const project = fielding(loaded, rules, fielded)
   const vsDefinitions = vsDefinitionsOf(loaded)
+  // The movement the bought Detachments' rules allow some units, by each rule's VS Data ID. A rule's unscoped
+  // `roster.movement` names no units it reaches, and a Detachment's rule may reach only some of the army, so only the
+  // movement VS Data scopes to keywords is read here.
+  const detachmentMovement = fielded.detachmentIds.flatMap((id) =>
+    (vsDetachmentRules(loaded, fielded.catalogueId, id) ?? []).flatMap(({ facts }) => facts?.scopedMovementTools ?? []),
+  )
   const freeWargearChanges = freeWargearChangesIn(loaded, rules, fielded)
   // What each free option a member leaves off would change, from the unit fielded again with it taken.
   const leftOutBy = (pickIndex: number, measured: CombatantSnapshot): WargearLeftOut[] => {
@@ -652,6 +660,12 @@ export async function measureRosterUnits({
           if (facts) readings.push({ unitGeneration: facts.unitGeneration ?? [], movementTools: facts.movementTools ?? [] })
         }
       }
+    // An attached unit holds the keywords of all its members, as a combat rule's target reads them.
+    const unitKeywords = members.flatMap(({ sheet }) => sheet.keywords)
+    const reached = detachmentMovement.filter(({ recipients }) =>
+      recipients.some((selector) => matchesKeywordSelector(selector, unitKeywords)),
+    )
+    if (reached.length) readings.push({ unitGeneration: [], movementTools: reached.map(({ tool }) => tool) })
     const moveFrom = unitMoveFrom(host.snapshot)
     const movementTools = [...new Set(readings.flatMap((reading) => reading.movementTools))]
     const models = host.snapshot.models + (host.snapshot.companions ?? []).reduce((total, member) => total + member.models, 0)

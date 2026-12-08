@@ -61,6 +61,7 @@ import {
   vsEnhancementGrantsOf,
   vsPrintedBearerLines,
   vsDetachmentRules,
+  vsDetachmentRulesOutsideArmyFaction,
   fieldedWoundsOf,
   woundsOf,
 } from './catalogue'
@@ -70,14 +71,14 @@ import { defendingSheet } from '../core/datasheetStructure'
 import { matchesKeywordSelector } from '../core/keywords'
 import type { GrantPick } from '../core/battle'
 import type { PickedGrant } from '../core/textFacts'
-import { describedEnhancements } from './catalogueDescriptions'
+import { describedEnhancements, sameRuleName } from './catalogueDescriptions'
 import { cardName } from './cardName'
 import { descriptionKey } from './datacards'
 import { factionDisplayName } from './factionNames'
 import { detachmentDispositions, detachmentNamed } from './factionReferences'
 import type { VsDataDefinitions } from '../core/vsDataConstruction'
 import { contextualUnitLimit, detachmentsUnlocking, shelfIn, shelfOfNames, unitIdsIn, vsShelfOf } from './cataloguePicker'
-import { conditionalKeywordsUnmetIn, withoutUnmet } from './fieldedKeywords'
+import { conditionalKeywordsUnmetIn, detachmentKeywordsIn, withoutUnmet } from './fieldedKeywords'
 import { boughtDetachmentIds, isDetachmentWrapperLimit, rosterDetachments } from './rosterDetachments'
 import { boughtEnhancements, unboughtEnhancementNeeds, withBoughtChoices } from './boughtEnhancements'
 import {
@@ -331,6 +332,10 @@ const unitCatalogueId = (data: PriceInput, unit: PickedUnit) => data.units[unit.
 const pickedMfmUnit = (loaded: LoadedCatalogue, data: PriceInput, unit: PickedUnit) =>
   mfmUnitFor(loaded, unitCatalogueId(data, unit), unit.entryId, data.detachmentIds)
 
+/** One error's identity, so a sentence about the same entry is said once. */
+const errorKey = (error: { entryId: string; entryName: string; message: string }) =>
+  JSON.stringify([error.entryId, error.entryName, error.message])
+
 /**
  * The picks VS Data checks, fielded by their VS Data IDs, and those of them it prices: their catalogue builds stay in the
  * tree only for the other picks' conditions. In a list VS Data cannot place, their own roster limits stay the catalogue's.
@@ -420,6 +425,12 @@ function savedVersionNotes(loaded: LoadedCatalogue, picked: readonly { name: str
   })
 }
 
+/** The list beside the Detachments it buys, which alone give its units keywords where it stores others (`vsDataCheck`). */
+const withBought = (loaded: LoadedCatalogue, data: PriceInput) => ({
+  ...data,
+  boughtDetachmentIds: boughtDetachmentIds(loaded, data.catalogueId, data.detachmentIds),
+})
+
 /** What is wrong with a pick read in its saved rules version, by that version's VS Data: its own models and wargear. */
 function savedVersionErrors(
   loaded: LoadedCatalogue,
@@ -434,7 +445,7 @@ function savedVersionErrors(
       const vs = kept.has(unit.key) ? picked.find((candidate) => candidate.key === unit.key)?.vs?.unit : undefined
       return vs ? [{ ...unit, vs }] : []
     })
-    return vsPickErrors(savedVersionOf(loaded, rulesVersion)?.vsRoster, data, units)
+    return vsPickErrors(savedVersionOf(loaded, rulesVersion)?.vsRoster, withBought(loaded, data), units)
   })
 }
 
@@ -900,10 +911,11 @@ function calculateRoster(
     return { option, detail, ...describedEnhancements(loaded, data.catalogueId, option, detail) }
   })
   const mfmDetachments = chosen.flatMap((option) => mfmDetachmentFor(loaded, data.catalogueId, option) ?? [])
-  // Which units a Detachment's rules keep out of the Strategic Reserves cap: one VS Data names rules for, and holds facts
-  // for every one of, reads each rule's `reserves` facts by its ID, so a missing or unread card leaves them known; any
-  // other reads its card's text. An Enhancement's exemption reads its own description either way.
-  const reserveRules = detachmentSpecials.map((special) => {
+  // Where a Detachment's rules are read: one VS Data names rules for, and holds facts for every one of, reads each rule's
+  // facts by its ID (`vsRules`), so a missing or unread card leaves them known; any other reads its card's text. This
+  // holds for the units they keep out of the Strategic Reserves cap and the units they let the player pick as the battle
+  // begins. An Enhancement's reads its own description either way.
+  const detachmentRuleReads = detachmentSpecials.map((special) => {
     const named = loaded.vsRoster?.facts ? vsDetachmentRules(loaded, data.catalogueId, special.option.id) : null
     return {
       ...special,
@@ -911,14 +923,16 @@ function calculateRoster(
       // holds no facts for another of its rules.
       reserveUnread: named?.some(({ facts }) => facts?.reserveUnread) ?? false,
       vsRules: named?.every(({ facts }) => facts) ? named : null,
+      // The rules VS Data leaves out for their Army Faction, so a reading of the card leaves out the card's rule for each.
+      outsideRules: named ? vsDetachmentRulesOutsideArmyFaction(loaded, data.catalogueId, special.option.id) : [],
     }
   })
   // A Detachment read by ID without its card offers no Enhancements to check, so each one the list holds is checked instead
   // (`heldEnhancementsDescribed`), as one whose description is unread may exempt its bearer.
-  const cardlessDetachment = reserveRules.some(({ detail, vsRules }) => Boolean(vsRules) && !detail)
+  const cardlessDetachment = detachmentRuleReads.some(({ detail, vsRules }) => Boolean(vsRules) && !detail)
   const cardFactsComplete =
     Boolean(rules) &&
-    reserveRules.every(({ option, detail, catalogue, described, vsRules, reserveUnread }) => {
+    detachmentRuleReads.every(({ option, detail, catalogue, described, vsRules, reserveUnread }) => {
       if (reserveUnread) return false
       if (!vsRules && (!detail || detail.rules.some((rule) => !rule.description))) return false
       const offered = [...(detail?.enhancements ?? []), ...(detail?.upgrades ?? [])]
@@ -927,7 +941,7 @@ function calculateRoster(
         (catalogue?.forcedEnhancements ?? []).every((enhancement) => Boolean(enhancement.description))
       )
     })
-  const reserveExemptionSelectors = reserveRules.flatMap(({ detail, vsRules }) =>
+  const reserveExemptionSelectors = detachmentRuleReads.flatMap(({ detail, vsRules }) =>
     vsRules
       ? vsRules.flatMap(({ facts }) => facts?.reserveSelectors ?? [])
       : reserveSelectorsIn(detail?.rules.map((rule) => rule.description) ?? [], loaded.index.textFacts),
@@ -1053,7 +1067,7 @@ function calculateRoster(
   const selections = forces.flat()
   // The fielded reads a list's attachments ask about, which the simulator's check shares (`rosterAttachmentErrors`).
   const reads = fieldedReadsOf(loaded, data, picked, selections)
-  const { selectionIndex, rosterKeywordsFor, vsKeywordsAt, ownSelectionsOf, unmetOf } = reads
+  const { selectionIndex, rosterKeywordsFor, vsKeywordsAt, ownSelectionsOf, fieldedNamesOf } = reads
   const unitKeywordsOf = reads.keywordsOf
   const keywordMatrixFor = (catalogueId: string) => rosterKeywordsFor(catalogueId).map(({ keywords }) => keywords)
   const keywordsFor = (catalogueId: string, at: number) => rosterKeywordsFor(catalogueId)[at]?.keywords ?? []
@@ -1082,12 +1096,8 @@ function calculateRoster(
   const left = new Set(placed ? picked.filter((unit) => vsPrices.has(unit.key) && !unheld.has(unit.key)) : [])
   const leftTrees = new Set([...left].flatMap((unit) => unit.selection ?? []))
   const evaluated = forces.map((force) => force.filter((selection) => !leftTrees.has(selection)))
-  const whole = evaluateForces(
-    evaluated,
-    loaded.index,
-    options,
-    vsPicksOf(picked, vsPrices, (unit) => !placed || unheld.has(unit.key)),
-  )
+  const vsPicks = vsPicksOf(picked, vsPrices, (unit) => !placed || unheld.has(unit.key))
+  const whole = evaluateForces(evaluated, loaded.index, options, vsPicks)
   const selectionPoints = selectionPointsOf(evaluated, whole)
   const { points: unitPoints, adjustment, charged } = unitPointsOf(loaded, costs, picked, vsPrices, selectionPoints)
   // What choosing a size moves a VS-charged pick's charge by, for an option no priced item resolves (`optionPoints`): a
@@ -1119,8 +1129,9 @@ function calculateRoster(
     vs: unit.vs && !unit.vs.rulesVersion ? unit.vs.unit : undefined,
     points: unitPoints.get(unit.key) ?? 0,
   }))
-  // Legality reads the list as stored, so a Detachment it holds but doesn't buy, borrowed or not, is refused.
-  const vsChecked = vsDataCheck(loaded.vsRoster, data, checkedUnits)
+  // Legality reads the list as stored, so a Detachment it holds but doesn't buy, borrowed or not, is refused; only those it
+  // buys give its units keywords.
+  const vsChecked = vsDataCheck(loaded.vsRoster, withBought(loaded, data), checkedUnits)
   const vsData = vsChecked?.errors ?? null
   // A keyword's points cap is VS Data's to say wherever VS Data limits every ally it counts, as Deathwatch's 500 in a
   // chapter or the Unaligned Forces fortifications. Where it also counts a datasheet VS Data's limit doesn't list, both
@@ -1154,8 +1165,9 @@ function calculateRoster(
         return {
           entryId: unit.entryId,
           name: unit.name,
-          // A catalogue pick without the keywords its VS Data unit grants only under a condition the list doesn't meet.
-          keywords: vsKeywords ?? withoutUnmet(sheet?.keywords ?? [], unmetOf(unit)),
+          // A catalogue pick without the keywords its VS Data unit grants only under a condition the list doesn't meet, and
+          // with those the list's Detachments give it.
+          keywords: vsKeywords ?? fieldedNamesOf(unit, sheet?.keywords ?? []),
           toughness: sheet?.toughness ?? null,
           warlord: hasWarlordToggle(unit.toggles),
         }
@@ -1284,6 +1296,17 @@ function calculateRoster(
   )
   const warlordMet = (error: { entryName: string; limit?: unknown }) =>
     !warlordUnmet && error.limit === undefined && isRosterToggle(error.entryName)
+  // A catalogue rule elsewhere in the list can count what a left pick holds, as Devoted of Ynnead's error until Yvraine or
+  // the Yncarne holds the Warlord, or an error a catalogue pick raises once she does. Such an error, or an unmet minimum,
+  // is the list's as read with its left picks counted but unchecked, so none is about a left pick itself; caps stay the
+  // read without them, since VS Data's checks stand for any cap that would count them.
+  const catalogueErrors =
+    leftTrees.size === 0
+      ? whole.errors
+      : [
+          ...whole.errors.filter((error) => error.limit !== undefined),
+          ...evaluateForces(forces, loaded.index, options, vsPicks).errors.filter((error) => error.limit === undefined),
+        ]
   // VS Data says which Detachments a unit needs wherever it places the list, so the catalogue's locks stand only beside none.
   const detachmentLocks = vsData === null ? detachmentLockErrors(loaded, data, picked, roster) : []
   // A saved choice, datasheet, size or count the data no longer offers: the list is priced as it can now be built instead.
@@ -1294,11 +1317,11 @@ function calculateRoster(
   // The list's attachment check, which the simulator reads too (`rosterAttachmentErrors`), each error said once.
   const attachmentErrorsSaidOnce = uniqueBy(
     listAttachmentErrorsOf(loaded, data, picked, reads).map(({ position: _position, kind: _kind, ...error }) => error),
-    (error) => JSON.stringify([error.entryId, error.entryName, error.message]),
+    errorKey,
   )
   const reported = [
     ...savedChanges,
-    ...whole.errors.filter(
+    ...catalogueErrors.filter(
       (error) =>
         !isDetachmentWrapperLimit(error, stored.length) &&
         !selfContradictory.has(error) &&
@@ -1318,7 +1341,7 @@ function calculateRoster(
       : []),
     ...(!isKotcLimit(data.limit) && enforces(data.waivedRules, 'warlord') ? armyWarlordErrors(picked) : []),
     ...detachmentLocks,
-    ...(vsData === null ? vsPickErrors(loaded.vsRoster, data, checkedUnits) : []),
+    ...(vsData === null ? vsPickErrors(loaded.vsRoster, withBought(loaded, data), checkedUnits) : []),
     ...savedVersionErrors(loaded, data, picked, checkedUnits),
     ...pointCaps,
     ...enhancementsPerUnitErrors,
@@ -1335,7 +1358,7 @@ function calculateRoster(
   ]
   // One fact, said once. A limit on a shared entry is broken by each selection of it,
   // and every one of them reports the same sentence about the same count.
-  const errors = uniqueBy(reported, (error) => JSON.stringify([error.entryId, error.entryName, error.message]))
+  const errors = uniqueBy(reported, errorKey)
   const army = armyIds(
     picked.map((unit) => unit.entryId),
     loaded.index,
@@ -1359,11 +1382,26 @@ function calculateRoster(
   // chosen detachment's rule, or one of a unit's own abilities, wargear or Enhancements.
   const offeredPicks = uniqueBy(
     [
-      ...detachmentSpecials.flatMap(({ detail }) =>
-        (detail?.rules ?? []).flatMap((rule) =>
-          rule.description ? pickedGrantsOf(rule.description, loaded.index.textFacts).map((grant) => ({ rule: rule.name, grant })) : [],
-        ),
-      ),
+      ...detachmentRuleReads.flatMap(({ detail, vsRules, outsideRules }) => {
+        // The card that stands for a VS rule: the one VS Data's aliases tie to it, wherever it sits; only where none is may
+        // an untagged card stand for it by name.
+        const cardFor = (id: string, name: string) =>
+          detail?.rules.find((rule) => rule.vsDataId === id) ??
+          detail?.rules.find((rule) => !rule.vsDataId && sameRuleName(rule.name, name))
+        // A pick is saved under its rule's name, so a rule the card prints keeps the card's name, and a saved pick still
+        // finds it.
+        if (vsRules)
+          return vsRules.flatMap(({ id, name, facts }) =>
+            (facts?.pickedGrants ?? []).map((grant) => ({ rule: cardFor(id, name)?.name ?? name, grant })),
+          )
+        // The card for a rule VS Data leaves out for its Army Faction gives this list nothing to pick.
+        const outsideCards = new Set(outsideRules.flatMap(({ id, name }) => cardFor(id, name) ?? []))
+        return (detail?.rules ?? []).flatMap((rule) =>
+          rule.description && !outsideCards.has(rule)
+            ? pickedGrantsOf(rule.description, loaded.index.textFacts).map((grant) => ({ rule: rule.name, grant }))
+            : [],
+        )
+      }),
       ...picked.flatMap((unit) => [
         ...offeredPicksIn(loaded, catalogueOfUnit(unit), unit.entryId, {
           selections,
@@ -1751,6 +1789,10 @@ function fieldedReadsOf(loaded: LoadedCatalogue, data: PriceInput, picked: reado
   })
   const unmetIn = conditionalKeywordsUnmetIn(loaded, data, fielded)
   const unmetOf = (unit: PricedPick) => unmetIn({ entryId: unit.entryId, catalogueId: unitCatalogueId(data, unit) })
+  const givenIn = detachmentKeywordsIn(loaded, data)
+  // A catalogue pick's keyword names as its list fields them: without those it holds only under conditions the list
+  // doesn't meet, and with those the list's Detachments give it by their rules' VS Data records, as a VS pick's are.
+  const fieldedNamesOf = (unit: PricedPick, names: string[]) => givenIn(withoutUnmet(names, unmetOf(unit)))
   const keywordsOf = (unit: PricedPick) => {
     const catalogueId = unitCatalogueId(data, unit)
     if (!unit.vs) {
@@ -1758,13 +1800,13 @@ function fieldedReadsOf(loaded: LoadedCatalogue, data: PriceInput, picked: reado
       const names = keywordNames(at === undefined ? [] : (rosterKeywordsFor(catalogueId)[at]?.keywords ?? []), loaded.index)
       // A keyword the pick's VS Data unit grants only under a condition this list doesn't meet isn't the pick's here,
       // though the catalogue holds it whatever the list, as Tempestus Scions' BATTLELINE outside Bridgehead Strike.
-      return withoutUnmet(names, unmetOf(unit))
+      return fieldedNamesOf(unit, names)
     }
     const printed = datasheetsOf(loaded.index, catalogueId).has(unit.entryId) ? keywordsIn(loaded, catalogueId, unit.entryId) : []
     return vsKeywordsWithName(unit, vsKeywordsAt(unit.key), printed)
   }
   const ownSelectionsOf = (unit: PricedPick) => (unit.vs && vsOwnSelections(loaded, unit.entryId, unit.vs)) || unit.selection
-  return { selectionIndex, rosterKeywordsFor, vsKeywordsAt, keywordsOf, ownSelectionsOf, unmetOf }
+  return { selectionIndex, rosterKeywordsFor, vsKeywordsAt, keywordsOf, ownSelectionsOf, fieldedNamesOf }
 }
 
 /**

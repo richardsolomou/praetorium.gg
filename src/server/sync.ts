@@ -3,7 +3,8 @@ import { hash, randomUUID } from 'node:crypto'
 import path from 'node:path'
 import { unzipSync } from 'fflate'
 import { z } from 'zod'
-import { type BattlemasterSource, type ReleaseSource } from './catalogueSources'
+import { type BattlemasterSource } from './catalogueSources'
+import { type ReleaseArchive } from './releasePins.ts'
 import { boundedBytes } from './boundedBody'
 import { fetchWithRetry } from './fetch'
 import { battlemasterObjectiveHosts } from './battlemasterObjectives'
@@ -197,7 +198,7 @@ export async function fetchInto(repository: string, revision: string, target: st
 }
 
 /** A release archive, checked against its pinned SHA-256 before any file of it is laid out at `target`. */
-export async function fetchReleaseInto(source: ReleaseSource, target: string) {
+export async function fetchReleaseInto(source: ReleaseArchive, target: string) {
   const url = new URL(`https://github.com/${source.repository}/releases/download/${source.release}/${source.asset}`)
   const archive = await boundedDownload(url, source.asset, MAX_RELEASE_BYTES)
   if (hash('sha256', archive) !== source.revision) throw new Error(`${source.asset} does not match the pinned revision`)

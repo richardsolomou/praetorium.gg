@@ -17,6 +17,7 @@ import { deploymentRules } from '../shared/rosterDeployment'
 import { isCatalogueSelfContradiction, kotcViolations } from '../shared/formatRestrictions'
 import { descriptionKey } from '../shared/datacards'
 import { vsRosterData, vsRosterDefinitions } from '../shared/vsDataLegality'
+import { textFactsOfVsData } from '../shared/vsDataEffects'
 import { rosterUseProblem } from '../core/rosterLegality'
 import { loadoutPicks } from '../core/rosterCopies'
 import { bookOf, categories, enhancement, points as pointsCost, shelfOf } from './catalogue.fixtures'
@@ -1628,6 +1629,226 @@ describe('catalogue-backed deployment rules', () => {
     ])
   })
 
+  describe("a pick a Detachment's VS Data rule gives as the battle begins", () => {
+    const rule = 'death-guard.flyblown-host.verminous-haze'
+    const book = bookOf({
+      name: 'Death Guard',
+      categoryEntries: [
+        { id: 'death-guard', name: 'Faction: Death Guard' },
+        { id: 'plague-marines-keyword', name: 'Plague Marines' },
+      ],
+      sharedSelectionEntries: [
+        {
+          id: 'detachment',
+          name: 'Detachment',
+          type: 'upgrade',
+          selectionEntryGroups: [
+            {
+              id: 'detachments',
+              name: 'Detachment',
+              selectionEntries: [{ id: 'flyblown-host', name: 'Flyblown Host', type: 'upgrade' }],
+            },
+          ],
+        },
+      ],
+      selectionEntries: [
+        {
+          id: 'plague-marines',
+          name: 'Plague Marines',
+          type: 'unit',
+          costs: pointsCost(90),
+          categoryLinks: [
+            { id: 'dg-link', targetId: 'death-guard' },
+            { id: 'plague-marines-link', targetId: 'plague-marines-keyword' },
+          ],
+        },
+        {
+          id: 'poxwalkers',
+          name: 'Poxwalkers',
+          type: 'unit',
+          costs: pointsCost(50),
+          categoryLinks: [{ id: 'dg-link', targetId: 'death-guard' }],
+        },
+      ],
+    })
+    const vsRoster = vsRosterData(
+      {
+        release: 'test',
+        rulesVersion: { edition: '11th', update: 'test' },
+        unavailable: [],
+        points: [],
+        definitions: {
+          faction: { 'death-guard': { name: 'Death Guard', data: { formatVersion: 2 } } },
+          detachment: {
+            'death-guard.flyblown-host': { name: 'Flyblown Host', data: { formatVersion: 2, faction: 'death-guard', rules: [rule] } },
+          },
+        },
+      },
+      { books: { cat: 'death-guard' }, detachments: { 'flyblown-host': 'death-guard.flyblown-host' }, units: {}, enhancements: {} },
+      null,
+      () => undefined,
+    )
+    // The rule's VS Data grant as the effects summary records it, read as a pricing read does.
+    const withGrant = (picked: object, names: Record<string, string> = { [rule]: 'Verminous Haze' }) =>
+      ({
+        ...book,
+        vsRoster: {
+          ...vsRoster,
+          facts: {
+            [`ability:${rule}`]: textFactsOfVsData({
+              grants: {
+                abilities: [{ ability: 'Infiltrators', to: 'unit', conditional: true, picked, recipientKeywords: ['PLAGUE MARINES'] }],
+              },
+            }),
+          },
+          abilities: { records: { byId: {}, bySheet: {} }, names },
+        },
+      }) as typeof book
+    const rulesWith = (card: { name: string; description: string; vsDataId?: string }[] | null) =>
+      ({
+        factionKeys: new Map([['death-guard', 'death-guard']]),
+        detachmentReferences: new Map([
+          ['death-guard', new Map([['flyblown-host', { enhancements: 0, upgrades: 0, stratagems: 0, points: 1, dispositions: [] }]])],
+        ]),
+        detachmentDetails: card
+          ? new Map([
+              [
+                'death-guard',
+                new Map([
+                  [
+                    'flyblown-host',
+                    {
+                      id: 'flyblown-host',
+                      name: 'Flyblown Host',
+                      points: 1,
+                      dispositions: [],
+                      rules: card,
+                      enhancements: [],
+                      upgrades: [],
+                      stratagems: [],
+                    },
+                  ],
+                ]),
+              ],
+            ])
+          : new Map(),
+      }) as Partial<LoadedRules> as LoadedRules
+    const picksOf = (catalogue: LoadedCatalogue, rules: LoadedRules) =>
+      calculateRosterPrice(
+        {
+          catalogueId: 'cat',
+          detachmentIds: ['flyblown-host'],
+          disposition: null,
+          limit: 2_000,
+          units: [{ entryId: 'plague-marines' }, { entryId: 'poxwalkers' }],
+        },
+        catalogue,
+        rules,
+      )?.units.map((unit) => unit.grantPicks)
+
+    it('reads the pick and its count by rule ID, with no card', () => {
+      expect(picksOf(withGrant({ count: 2 }), rulesWith(null))).toEqual([
+        [{ rule: 'Verminous Haze', ability: 'infiltrators', count: 2 }],
+        undefined,
+      ])
+    })
+
+    it("names the pick as the card prints its rule, so a pick saved under the card's name still finds it", () => {
+      // The card's text states nothing Praetorium reads, and VS Data names the rule by its ID alone.
+      const card = [{ name: 'Verminous Haze', description: 'Unread card text.', vsDataId: rule }]
+      expect(picksOf(withGrant({ count: 2 }, {}), rulesWith(card))).toEqual([
+        [{ rule: 'Verminous Haze', ability: 'infiltrators', count: 2 }],
+        undefined,
+      ])
+    })
+
+    it('names the pick after the card tied to the rule by ID before an earlier card that only shares its name', () => {
+      const cards = [
+        { name: 'Verminous Haze', description: 'Unread card text.' },
+        { name: 'Haze of Flies', description: 'Unread card text.', vsDataId: rule },
+      ]
+      expect(picksOf(withGrant({ count: 2 }), rulesWith(cards))).toEqual([
+        [{ rule: 'Haze of Flies', ability: 'infiltrators', count: 2 }],
+        undefined,
+      ])
+    })
+
+    // As Deceptors' rule, whose cap differs by battle size and which VS Data does not type yet.
+    it('caps no count where VS Data gives the pick none', () => {
+      expect(picksOf(withGrant({}), rulesWith(null))).toEqual([[{ rule: 'Verminous Haze', ability: 'infiltrators' }], undefined])
+    })
+
+    // VS Data holds one of the rules under another Army Faction, as Brood Brothers Auxilia's outside a GENESTEALER CULTS
+    // army, and no facts for the other, so the card is read; the card's rule for the one left out still gives no pick.
+    it("reads no pick from the card's rule for one VS Data leaves out for its Army Faction", () => {
+      const auxilia = 'death-guard.flyblown-host.auxilia'
+      // Each a well-formed token, so the two texts keep their own facts (`factsKey`).
+      const [auxiliaText, hazeText] = ['0123456789abcdef', 'fedcba9876543210'].map((hash) =>
+        textToken({ file: '0123abcd', transform: 'prose', hash }),
+      )
+      const twoRules = vsRosterData(
+        {
+          release: 'test',
+          rulesVersion: { edition: '11th', update: 'test' },
+          unavailable: [],
+          points: [],
+          definitions: {
+            faction: { 'death-guard': { name: 'Death Guard', data: { formatVersion: 2 } } },
+            unit: {
+              'death-guard.poxwalkers': {
+                name: 'Poxwalkers',
+                data: { formatVersion: 2, faction: 'death-guard', factionKeywords: ['DEATH GUARD'], keywords: [], sizes: [1] },
+              },
+            },
+            detachment: {
+              'death-guard.flyblown-host': {
+                name: 'Flyblown Host',
+                data: { formatVersion: 2, faction: 'death-guard', rules: [auxilia, rule] },
+              },
+            },
+          },
+        },
+        { books: { cat: 'death-guard' }, detachments: { 'flyblown-host': 'death-guard.flyblown-host' }, units: {}, enhancements: {} },
+        null,
+        () => undefined,
+      )
+      const catalogue = {
+        ...book,
+        index: {
+          ...book.index,
+          textFacts: {
+            get: (key: string) =>
+              key === factsKey(auxiliaText!)
+                ? { pickedGrants: [{ ability: 'Scouts', recipients: ['PLAGUE MARINES'], count: 1 }] }
+                : key === factsKey(hazeText!)
+                  ? { pickedGrants: [{ ability: 'Infiltrators', recipients: ['PLAGUE MARINES'], count: 2 }] }
+                  : undefined,
+          },
+        },
+        vsRoster: {
+          ...twoRules,
+          facts: { [`ability:${auxilia}`]: { armyFaction: 'Genestealer Cults' } },
+          abilities: { records: { byId: {}, bySheet: {} }, names: { [auxilia]: 'Brood Brothers Auxilia', [rule]: 'Verminous Haze' } },
+        },
+      } as typeof book
+      const cards = [
+        { name: 'Brood Brothers Auxilia', description: auxiliaText!, vsDataId: auxilia },
+        { name: 'Verminous Haze', description: hazeText! },
+      ]
+      expect(picksOf(catalogue, rulesWith(cards))).toEqual([[{ rule: 'Verminous Haze', ability: 'infiltrators', count: 2 }], undefined])
+      // The card VS Data's aliases tie to the rule left out is the one left out, so an untagged card that only shares
+      // that rule's name still gives its pick.
+      const renamed = [
+        { name: 'Auxilia Pact', description: auxiliaText!, vsDataId: auxilia },
+        { name: 'Brood Brothers Auxilia', description: hazeText! },
+      ]
+      expect(picksOf(catalogue, rulesWith(renamed))).toEqual([
+        [{ rule: 'Brood Brothers Auxilia', ability: 'infiltrators', count: 2 }],
+        undefined,
+      ])
+    })
+  })
+
   it('marks a unit matching a compound detachment keyword exemption', () => {
     const loaded = detachmentBook({
       id: 'dakkajet',
@@ -2806,6 +3027,140 @@ describe('a unit’s own piece named as one of its Detachment’s Enhancements',
       wargear: unit?.wargear.map((piece) => piece.name),
       fixedEnhancements: unit?.fixedEnhancements ?? [],
     }).toEqual({ enhancements: [], wargear: ['Storm of Whispers', 'Fan'], fixedEnhancements: [] })
+  })
+})
+
+describe('a Detachment that needs a particular Warlord, held by a VS pick', () => {
+  const record = (name: string, data: Record<string, unknown>) => ({ name, data: { formatVersion: 2, ...data } })
+  // As Devoted of Ynnead's error until Yvraine holds the Warlord: it counts her Warlord across the roster, which VS Data's
+  // pick holds in its own stead while its tree leaves the catalogue's evaluation.
+  const loaded = bookOf({
+    selectionEntries: [
+      {
+        id: 'detachment',
+        name: 'Detachment',
+        type: 'upgrade',
+        selectionEntryGroups: [
+          {
+            id: 'detachments',
+            name: 'Detachment',
+            selectionEntries: [
+              {
+                id: 'ynnead',
+                name: 'Devoted of Ynnead',
+                type: 'upgrade',
+                modifiers: [
+                  {
+                    type: 'add',
+                    field: 'error',
+                    value: 'needs Yvraine as Warlord',
+                    conditions: [
+                      {
+                        type: 'lessThan',
+                        value: 1,
+                        field: 'selections',
+                        scope: 'roster',
+                        childId: 'yvraine-warlord',
+                        shared: true,
+                        includeChildSelections: true,
+                        includeChildForces: true,
+                      },
+                    ],
+                  },
+                ],
+              },
+            ],
+          },
+        ],
+      },
+      {
+        id: 'yvraine',
+        name: 'Yvraine',
+        type: 'unit',
+        costs: pointsCost(100),
+        selectionEntries: [{ id: 'yvraine-warlord', name: 'Warlord', type: 'upgrade' }],
+      },
+      {
+        // A catalogue pick her Warlord makes illegal, which only the read that counts her finds.
+        id: 'auxiliary',
+        name: 'Auxiliary',
+        type: 'unit',
+        costs: pointsCost(50),
+        modifiers: [
+          {
+            type: 'add',
+            field: 'error',
+            value: 'cannot serve beside Yvraine as Warlord',
+            conditions: [
+              {
+                type: 'atLeast',
+                value: 1,
+                field: 'selections',
+                scope: 'roster',
+                childId: 'yvraine-warlord',
+                shared: true,
+                includeChildSelections: true,
+                includeChildForces: true,
+              },
+            ],
+          },
+        ],
+      },
+    ],
+  })
+  const vsRoster = vsRosterData(
+    {
+      release: 'test',
+      rulesVersion: { edition: '11th', update: 'test' },
+      unavailable: [],
+      definitions: {
+        faction: { host: record('Host', {}) },
+        detachment: { 'host.ynnead': record('Devoted of Ynnead', { faction: 'host', requiredWarlords: ['host.yvraine.yvraine'] }) },
+        unit: { 'host.yvraine': record('Yvraine', { faction: 'host', keywords: ['CHARACTER'], sizes: [1] }) },
+        model: { 'host.yvraine.yvraine': record('Yvraine', { unit: 'host.yvraine', min: 1, max: 1, wargear: {} }) },
+      },
+      points: [
+        {
+          id: 'test',
+          factions: [
+            {
+              id: 'host',
+              detachments: [{ id: 'host.ynnead', dp: 1, enhancements: [] }],
+              units: [{ id: 'host.yvraine', name: 'Yvraine', tiers: [{ copies: { from: 1 }, costs: [{ models: 1, points: 100 }] }] }],
+            },
+          ],
+        },
+      ],
+    },
+    { books: { cat: 'host' }, detachments: { ynnead: 'host.ynnead' }, units: { yvraine: 'host.yvraine' }, enhancements: {} },
+    null,
+    (id) => (id === 'yvraine' ? 'Yvraine' : undefined),
+  )
+  const errorsWith = (warlord: string | undefined, others: { entryId: string }[] = []) =>
+    calculateRosterPrice(
+      {
+        catalogueId: 'cat',
+        detachmentIds: ['ynnead'],
+        disposition: null,
+        limit: 2_000,
+        units: [{ entryId: 'yvraine', vs: { models: { 'host.yvraine.yvraine': 1 }, options: {}, warlord } }, ...others],
+      },
+      { ...loaded, vsRoster },
+      rulesWithout,
+    )!.errors.map((error) => error.message)
+
+  it('is met once the pick holds it', () => {
+    expect(errorsWith('host.yvraine.yvraine')).not.toContain('needs Yvraine as Warlord')
+  })
+
+  it('stands while no unit holds it', () => {
+    expect(errorsWith(undefined)).toContain('needs Yvraine as Warlord')
+  })
+
+  it('keeps the error her Warlord raises on a catalogue pick', () => {
+    const errors = errorsWith('host.yvraine.yvraine', [{ entryId: 'auxiliary' }])
+    expect(errors).not.toContain('needs Yvraine as Warlord')
+    expect(errors).toContain('cannot serve beside Yvraine as Warlord')
   })
 })
 
