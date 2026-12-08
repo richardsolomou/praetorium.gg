@@ -3,8 +3,9 @@ import { sealedEventRosterFixture } from './sealedEventRoster.fixtures'
 import { app } from './app'
 import { EXEMPT_CP_NOT_ENABLED, submitBattleCommand, submittedBattleCommand } from './battleSubmission'
 import { ANNA, BEN, REFEREE, refereed } from './referee.fixtures'
-import { ALICE, BOB, log } from '../core/battle.fixtures'
-import type { Command } from '../core/battle'
+import { ALICE, BOB, builtRoster, log } from '../core/battle.fixtures'
+import { reduceBattle, type Command } from '../core/battle'
+import { battleFoldArgs } from '../core/offlineBattle'
 import { vsRosterData, type VsRosterData } from '../shared/vsDataLegality'
 import { bookOf } from './catalogue.fixtures'
 import type { RepositoryPort } from './productRepository'
@@ -38,24 +39,39 @@ async function withList(owner: string, visibility: Visibility) {
     submittedBattleCommand(sender, token, { kind: 'attach-saved-roster', rosterId: list.id, ...(playerId ? { playerId } : {}) }, 0)
 }
 
-it('refuses an exempt command point gain a player submits, until the tracker records them, and leaves the battle as it was', async () => {
+/**
+ * A battle the referee set up between Anna and Ben and began, in its first battle round with no side's additional command
+ * point gained yet, so the domain would append an exempt or ordinary +1 CP.
+ */
+async function begun() {
   const { service, battles, token } = await refereed()
+  const opened = await service.screen(token, REFEREE)
+  const seq = opened.kind === 'battle' ? opened.view.seq : -1
+  await service.submit(token, REFEREE, seq, builtRoster('Ultramarines', ['Intercessors']))
+  await service.submit(token, REFEREE, seq + 1, { ...builtRoster('Death Guard', ['Plague Marines']), playerId: BEN } as Command)
+  await service.submit(token, REFEREE, seq + 2, { kind: 'begin-battle', firstPlayerId: BEN })
+  const history = battles.get(token)!
+  return { service, battles, token, status: reduceBattle(...battleFoldArgs(history.players as never, history.log)).status }
+}
+
+it('refuses an exempt command point gain a player submits, until the tracker records them, and leaves the battle as it was', async () => {
+  const { service, battles, token, status } = await begun()
   vi.mocked(app).mockReturnValue({ service, rulesFor: async () => ({}) } as never)
   const before = structuredClone(battles.get(token)!.log)
-  const refusal = await submitBattleCommand(ANNA, {
-    token,
-    expectedSeq: before.at(-1)!.seq,
-    command: { kind: 'adjust-cp', delta: 1, exempt: true },
-  }).then(
+  const expectedSeq = before.at(-1)!.seq
+  const refusal = await submitBattleCommand(ANNA, { token, expectedSeq, command: { kind: 'adjust-cp', delta: 1, exempt: true } }).then(
     () => {
       throw new Error('Expected the exempt gain to be refused')
     },
     (error: Response) => error,
   )
-  expect({ status: refusal.status, message: await refusal.text(), log: battles.get(token)!.log }).toEqual({
-    status: 400,
-    message: EXEMPT_CP_NOT_ENABLED,
-    log: before,
+  const refused = { status: refusal.status, message: await refusal.text(), log: structuredClone(battles.get(token)!.log) }
+  // The same gain without `exempt` appends, so the battle was live and the log check above could have caught a write.
+  const ordinary = await submitBattleCommand(ANNA, { token, expectedSeq, command: { kind: 'adjust-cp', delta: 1 } })
+  expect({ status, refused, ordinary: ordinary.result.outcome }).toEqual({
+    status: 'playing',
+    refused: { status: 400, message: EXEMPT_CP_NOT_ENABLED, log: before },
+    ordinary: 'appended',
   })
 })
 
