@@ -265,6 +265,36 @@ export function vsPairFielding(
 }
 
 /**
+ * The most of one piece of wargear a side's legal fieldings hold, as the player could build them: from each of `starts`,
+ * the build takes the first of its `steps` that holds more of the piece (`held`), again and again until none does.
+ * `steps` yields only builds the side's own checker accepts, so a cap several choices share, as a Ynnari Reaver squad's
+ * two cluster caltrops across its Reavers and its Champion, holds where each choice's own room would allow more; and
+ * pieces are counted as the build holds them, so two Battle Sisters each bearing a meltagun count two, and one
+ * composition choice holding two mauler chainblades counts both.
+ */
+export function legalMost<Build>(starts: Iterable<Build>, held: (build: Build) => number, steps: (build: Build) => Iterable<Build>) {
+  let most = 0
+  for (const start of starts) {
+    let build = start
+    let holds = held(build)
+    for (;;) {
+      let next: { build: Build; holds: number } | undefined
+      for (const step of steps(build)) {
+        const n = held(step)
+        if (n > holds) {
+          next = { build: step, holds: n }
+          break
+        }
+      }
+      if (!next) break
+      ;({ build, holds } = next)
+    }
+    most = Math.max(most, holds)
+  }
+  return most
+}
+
+/**
  * For each model the unit's first fielding leaves out, the first legal fielding that holds one, at the smallest of the
  * unit's `sizes` that has any: the first fielding resized, then each composition the unit declares with room for the
  * model, then the first fielding with one, two or more of the model in place of others. What that model alone brings,

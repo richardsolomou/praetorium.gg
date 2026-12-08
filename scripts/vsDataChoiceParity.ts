@@ -31,7 +31,7 @@ import {
 } from '../src/core/unitChoices'
 import { type Per, vsDataConstructionSchema, vsDataDefinitions } from '../src/core/vsDataConstruction'
 import { carried, modelCounts, type VsRosterUnit, vsCarriedAbilities, vsHeldAbilities, vsLinkedAbilities } from '../src/core/vsDataRoster'
-import { vsFirstFielding, vsResized, vsUnitOptions, vsWithChoice } from '../src/core/vsDataUnit'
+import { vsFirstFielding, vsResized, vsUnitOptions, vsUnitProblems, vsWithChoice } from '../src/core/vsDataUnit'
 import { readCatalogueComposition } from '../src/server/catalogueComposition'
 import { catalogueEditionLoaders } from '../src/server/catalogueEditions'
 import { editionCatalogueId } from '../src/core/catalogueEdition'
@@ -51,7 +51,7 @@ import { legacyIds } from './lib/vsDataRosters'
 import { same } from '../src/shared/vsDataModelNames'
 import { modelNamedLines } from './lib/modelNamedLines'
 import { wargearNamedLines } from './lib/wargearNamedLines'
-import { leaves, vsSpelling } from '../src/shared/wargearSpellings'
+import { leaves, vsSpelling, vsWargear } from '../src/shared/wargearSpellings'
 import { inBook } from '../src/shared/vsDataPoints'
 import { vsDataRecordOfBsdata } from '../src/shared/vsData'
 import { vsRecordFactsOf } from '../src/shared/vsDataLegality'
@@ -67,6 +67,7 @@ import {
   bearerLineReached,
   type Bearing,
   bearingOf,
+  legalMost,
   sheetDelta,
   vsAlternateFieldings,
   vsPairFielding,
@@ -128,10 +129,14 @@ for (const [bsdata, vs] of Object.entries(ids.detachments)) bsdataDetachments.se
 const detachmentOf = (catalogueId: string, vs: string) =>
   bsdataDetachments.get(vs)?.find((id) => rosterDetachments(loaded, catalogueId, [id]).chosen.length === 1)
 
-type Priced = NonNullable<ReturnType<typeof calculateRosterPrice>>['units'][number]
-const priceOf = (catalogueId: string, pick: RosterPick, detachmentIds: string[] = []): Priced | undefined =>
+const pricing = (catalogueId: string, pick: RosterPick, detachmentIds: string[] = []) =>
   calculateRosterPrice(savedRosterPriceInput({ catalogueId, detachmentIds, disposition: null, limit: 2000, picks: [pick] }), loaded, rules)
-    ?.units[0]
+type Priced = NonNullable<ReturnType<typeof pricing>>['units'][number]
+const priceOf = (catalogueId: string, pick: RosterPick, detachmentIds: string[] = []): Priced | undefined =>
+  pricing(catalogueId, pick, detachmentIds)?.units[0]
+/** What the catalogue's own checks find wrong with a list of one pick, each error once. */
+const errorsOf = (priced: ReturnType<typeof pricing>) =>
+  new Set((priced?.errors ?? []).map((error) => JSON.stringify([error.entryId, error.message])))
 const price = (catalogueId: string, entryId: string, detachmentIds: string[], models?: number) =>
   priceOf(catalogueId, { entryId, ...(models ? { models } : {}) }, detachmentIds)
 /**
@@ -747,12 +752,13 @@ function vsLeast(picked: VsRosterUnit) {
 }
 
 /**
- * The VS Data unit's reach, from its first fielding and from no choice taken: a choice the first fielding makes, as the
- * two lascannons a Havoc squad starts with, gives its carriers back to the other choices when the player lets it go.
+ * The VS Data unit's reach from each of its `fieldings`: its first, with no choice taken, as a choice the first fielding
+ * makes, as the two lascannons a Havoc squad starts with, gives its carriers back to the other choices when the player
+ * lets it go, and with each model the first leaves out, as a Corsair Voidscarred Soul Weaver's Channeller Stones.
  */
-function vsReach(picked: VsRosterUnit) {
+function vsReach(fieldings: readonly VsRosterUnit[]) {
   const reach = reached()
-  for (const unit of [picked, { ...picked, options: {} }]) {
+  for (const unit of fieldings) {
     const held = new Set([...carried(definitions, unit)].flatMap(([id, n]) => (n > 0 ? [...keysOf(id).keys()] : [])))
     for (const key of held) reach.names.add(key)
     for (const option of vsUnitOptions(definitions, unit))
@@ -762,6 +768,116 @@ function vsReach(picked: VsRosterUnit) {
           else offer(reach, key, k * choice.most)
   }
   return reach
+}
+
+type Choice = Priced['choices'][number]
+type ChoiceOption = Choice['options'][number] & { pieceCounts?: { name: string; count: number }[] }
+type CatalogueBuild = { pick: RosterPick; unit: Priced }
+
+/**
+ * What each side's legal fieldings reach, where reading their choices' rooms (`bsdataReach`, `vsReach`) leaves the two
+ * disagreeing: builds each side's own checker accepts, the catalogue's for BSData and `vsUnitProblems` for VS Data, so a
+ * cap several choices share holds, every compatible carrier counts, and pieces are counted as each build holds them.
+ * BSData's builds start from the largest pick and take one option at a time, an option nested under another taking its
+ * parent with it; VS Data's start from each of `vsFieldings`. Each catalogue build is a pricing, so a build that first
+ * takes another option, as a Relic Shield opens a Death Company Captain's thunder hammer or Psychic Gifts an Inquisitor's
+ * force weapon, is tried only where the largest pick alone falls short.
+ */
+function legalReach(unit: {
+  catalogueId: string
+  entryId: string
+  largest: number
+  big: Priced
+  bigPricing: ReturnType<typeof pricing>
+  vsFieldings: readonly VsRosterUnit[]
+  vsKeys: ReadonlySet<string>
+}) {
+  const { catalogueId, entryId, largest, big, vsKeys } = unit
+  const allowed = errorsOf(unit.bigPricing)
+  const legalBuild = (pick: RosterPick): CatalogueBuild | null => {
+    const priced = pricing(catalogueId, pick)
+    const built = priced?.units[0]
+    return built && [...errorsOf(priced)].every((error) => allowed.has(error)) ? { pick, unit: built } : null
+  }
+  const keyOf = (name: string) => vsSpelling(name, vsKeys)
+  const carries = (option: ChoiceOption, key: string) =>
+    keyOf(option.name) === key || Boolean(option.pieceCounts?.some((piece) => keyOf(piece.name) === key))
+  // One more of an option: a count where its choice holds several, else the option chosen.
+  const put = (pick: RosterPick, choice: Choice, option: ChoiceOption): RosterPick =>
+    choice.room > 1
+      ? { ...pick, spreads: { ...pick.spreads, [choice.key]: { ...pick.spreads?.[choice.key], [option.id]: option.count + 1 } } }
+      : { ...pick, choices: { ...pick.choices, [choice.key]: option.id } }
+  const taking = (pick: RosterPick, choice: Choice, option: ChoiceOption) =>
+    option.count < option.max && (choice.room > 1 || !option.count) ? put(pick, choice, option) : null
+  function* steps(build: CatalogueBuild, takes: (option: ChoiceOption) => boolean) {
+    const choices = build.unit.choices.filter((choice) => !special(choice))
+    for (const choice of choices)
+      for (const option of choice.options as ChoiceOption[]) {
+        if (!takes(option)) continue
+        // An option nested under another's selection is also taken with one more of that selection, as one more
+        // specialist model taking its own weapon choice.
+        const parents = choices.flatMap((parent) =>
+          (parent.options as ChoiceOption[]).flatMap((held) => {
+            const withParent = choice.key.startsWith(`${parent.key}/${held.id}/`) && taking(build.pick, parent, held)
+            return withParent ? [put(withParent, choice, option)] : []
+          }),
+        )
+        for (const pick of [taking(build.pick, choice, option), ...parents]) {
+          const next = pick && legalBuild(pick)
+          if (next) yield next
+        }
+      }
+  }
+  const start: CatalogueBuild = { pick: { entryId, models: largest }, unit: big }
+  let opened: CatalogueBuild[] | undefined
+  let names: Set<string> | undefined
+  let weapons: Set<string> | undefined
+  const openedBuilds = () => (opened ??= [...steps(start, () => true)])
+  const bsHeld = (key: string) => (build: CatalogueBuild) =>
+    build.unit.wargear.reduce((total, piece) => total + (keyOf(piece.name) === key ? piece.count : 0), 0)
+  const vsHeld = (key: string) => (picked: VsRosterUnit) => vsWargear(definitions, picked).get(key) ?? 0
+  function* vsSteps(picked: VsRosterUnit, key: string) {
+    for (const option of vsUnitOptions(definitions, picked)) {
+      if (!option.open) continue
+      for (const choice of option.choices) {
+        if (choice.count >= choice.most || !keysOf(choice.id).has(key)) continue
+        const next = vsWithChoice(definitions, picked, option.id, { ...picked.options?.[option.id], [choice.id]: choice.count + 1 })
+        if (!vsUnitProblems(definitions, next).length) yield next
+      }
+    }
+  }
+  const vsStarts = unit.vsFieldings.filter((picked) => !vsUnitProblems(definitions, picked).length)
+  return {
+    vsMost: (key: string) => legalMost(vsStarts, vsHeld(key), (picked) => vsSteps(picked, key)),
+    /** At least `enough` where it can: past the largest pick, the builds that take another option first. */
+    bsMost: (key: string, enough: number) => {
+      const next = (build: CatalogueBuild) => steps(build, (option) => carries(option, key))
+      const most = legalMost([start], bsHeld(key), next)
+      return most >= enough ? most : Math.max(most, legalMost(openedBuilds(), bsHeld(key), next))
+    },
+    /**
+     * Whether a BSData build offers a piece reading the largest pick's choices misses: one a build taking another option
+     * first reaches, as a Captain's neo-volkite pistol nested under its pistol choice, or a weapon a build's sheet prints
+     * as the profile of a piece it holds, as an Inquisitor's Psychic Gifts print Psychic Shock Wave.
+     */
+    bsOffers: (key: string, allegiances: ReadonlySet<string>) => {
+      names ??= new Set(openedBuilds().flatMap((build) => [...bsdataReach(build.unit, vsKeys, allegiances).names]))
+      if (names.has(key)) return true
+      weapons ??= new Set(
+        [start, ...openedBuilds()].flatMap(
+          ({ pick }) =>
+            rosterLoadoutDatasheets(
+              loaded,
+              { catalogueId, entryId, detachmentIds: [], picks: [pick], pickIndex: 0 },
+              rules,
+            ).selected?.profiles.flatMap((profile) =>
+              profile.type === 'Ranged Weapons' || profile.type === 'Melee Weapons' ? [keyOf(profile.name)] : [],
+            ) ?? [],
+        ),
+      )
+      return weapons.has(key)
+    },
+  }
 }
 
 const NATIVE_FILE = path.join(import.meta.dirname, '../src/shared/vsNativeUnits.json')
@@ -830,7 +946,8 @@ for (const { catalogueId, entryId, unitId } of listing.values()) {
     const first = vsFirstFielding(definitions, unitId)
     const sizes = definitions.get('unit', unitId)!.data.sizes
     const largest = Math.max(...sizes)
-    const plain = price(faction.id, entryId, [])
+    const plainPricing = pricing(faction.id, { entryId })
+    const plain = plainPricing?.units[0]
     if (!plain) {
       differ('builds', unitId, 'BSData does not price it')
       continue
@@ -839,7 +956,17 @@ for (const { catalogueId, entryId, unitId } of listing.values()) {
     compared.add(unitId)
 
     count('sizes')
-    const bsSizes = plain.size.options ?? Array.from({ length: plain.size.max - plain.size.min + 1 }, (_, at) => plain.size.min + at)
+    const bsAdmits = plain.size.options ?? Array.from({ length: plain.size.max - plain.size.min + 1 }, (_, at) => plain.size.min + at)
+    // Where the sizes differ, BSData's are those its catalogue's own checks accept, as they refuse a Corsair Voidscarred
+    // squad of fewer than five that the catalogue's size range admits.
+    const plainErrors = errorsOf(plainPricing)
+    const bsSizes =
+      bsAdmits.join() === sizes.join()
+        ? bsAdmits
+        : bsAdmits.filter((size) => {
+            const priced = pricing(faction.id, { entryId, models: size })
+            return priced?.units[0]?.size.models === size && [...errorsOf(priced)].every((error) => plainErrors.has(error))
+          })
     if (bsSizes.join() !== sizes.join()) {
       // BSData's catalogue admits every size between the smallest and largest; the field manual prices only some of them.
       const listed = sizes.every((size) => bsSizes.includes(size)) && sizes[0] === bsSizes[0] && sizes.at(-1) === bsSizes.at(-1)
@@ -847,23 +974,30 @@ for (const { catalogueId, entryId, unitId } of listing.values()) {
     }
 
     count('wargear')
-    const big = price(faction.id, entryId, [], largest) ?? plain
+    const bigPricing = pricing(faction.id, { entryId, models: largest })
+    const big = bigPricing?.units[0] ?? plain
     const vsBig = vsResized(definitions, first, largest)
-    const vs = vsReach(vsBig)
+    const vsFieldings = [vsBig, { ...vsBig, options: {} }, ...vsAlternateFieldings(definitions, vsBig, [largest])]
+    const vs = vsReach(vsFieldings)
     const allegianceNames = new Set(
       (definitions.get('unit', unitId)!.data.allegiances ?? []).flatMap((entry) =>
         entry.choices.map((id) => same(definitions.get('allegiance', id)?.name ?? id)),
       ),
     )
     const bs = bsdataReach(big, vs.names, allegianceNames)
+    const legal = legalReach({ catalogueId: faction.id, entryId, largest, big, bigPricing, vsFieldings, vsKeys: vs.names })
     for (const key of new Set([...bs.names, ...vs.names])) {
       if (!vs.names.has(key)) differ('wargear', unitId, `only BSData offers ${key}`)
-      else if (!bs.names.has(key)) differ('wargear', unitId, `only VS Data offers ${key}`)
+      else if (!bs.names.has(key) && !legal.bsOffers(key, allegianceNames)) differ('wargear', unitId, `only VS Data offers ${key}`)
     }
     count('wargear counts')
-    for (const [key, n] of bs.most)
-      if (vs.most.has(key) && vs.most.get(key) !== n)
-        differ('wargear counts', unitId, `${key}: BSData up to ${n}, VS Data up to ${vs.most.get(key)} at ${largest}`)
+    for (const [key, n] of bs.most) {
+      if (!vs.most.has(key) || vs.most.get(key) === n) continue
+      // The rows' rooms disagree, so each side's legal fieldings settle how many the player can take.
+      const vsMost = legal.vsMost(key)
+      const bsMost = legal.bsMost(key, vsMost)
+      if (bsMost !== vsMost) differ('wargear counts', unitId, `${key}: BSData up to ${bsMost}, VS Data up to ${vsMost} at ${largest}`)
+    }
     // A count the card fixes, as one Breacher's las-volley, which a VS Data option chosen freely lets a squad go without.
     count('wargear minimums')
     const vsAtLeast = vsLeast(vsBig)

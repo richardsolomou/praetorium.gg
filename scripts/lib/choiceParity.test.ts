@@ -5,6 +5,7 @@ import {
   bearerSaveLines,
   bearingOf,
   deadRulings,
+  legalMost,
   optionGrantsAgree,
   parityListing,
   sheetDelta,
@@ -276,4 +277,32 @@ it('reads an option the options map does not place by the choice of its name', (
 
 it('finds no grant for an option no VS Data choice stands for', () => {
   expect(optionGrantsAgree([], [], grants)).toBe(false)
+})
+
+// A build as how many pieces each of its choices holds, with what each choice has room for and what the checker accepts.
+const fieldings = (room: Record<string, number>, accepts: (build: Record<string, number>) => boolean) => ({
+  held: (build: Record<string, number>) => Object.values(build).reduce((total, n) => total + n, 0),
+  steps: (build: Record<string, number>) =>
+    Object.keys(room).flatMap((choice) => {
+      const next = { ...build, [choice]: (build[choice] ?? 0) + 1 }
+      return next[choice]! <= room[choice]! && accepts(next) ? [next] : []
+    }),
+})
+
+it('holds a cap the checker puts across choices whose own rooms allow more', () => {
+  // A Ynnari Reaver squad's Reavers and Champion: room for five and one, two in all.
+  const { held, steps } = fieldings({ reavers: 5, champion: 1 }, (build) => (build.reavers ?? 0) + (build.champion ?? 0) <= 2)
+  expect(legalMost([{}], held, steps)).toBe(2)
+})
+
+it('counts a piece every compatible carrier bears, not the most one choice gives', () => {
+  // Two Battle Sisters' special weapon choices, each with room for one meltagun.
+  const { held, steps } = fieldings({ heavyOrSpecial: 1, special: 1 }, () => true)
+  expect(legalMost([{}], held, steps)).toBe(2)
+})
+
+it('reaches a piece only a start that takes another option first opens', () => {
+  // A thunder hammer the checker accepts only beside a relic shield.
+  const { steps } = fieldings({ hammer: 1 }, (build) => build.shield === 1)
+  expect(legalMost([{}, { shield: 1 }], (build) => build.hammer ?? 0, steps)).toBe(1)
 })
