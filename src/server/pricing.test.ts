@@ -1762,6 +1762,17 @@ describe('catalogue-backed deployment rules', () => {
       ])
     })
 
+    it('names the pick after the card tied to the rule by ID before an earlier card that only shares its name', () => {
+      const cards = [
+        { name: 'Verminous Haze', description: 'Unread card text.' },
+        { name: 'Haze of Flies', description: 'Unread card text.', vsDataId: rule },
+      ]
+      expect(picksOf(withGrant({ count: 2 }), rulesWith(cards))).toEqual([
+        [{ rule: 'Haze of Flies', ability: 'infiltrators', count: 2 }],
+        undefined,
+      ])
+    })
+
     // As Deceptors' rule, whose cap differs by battle size and which VS Data does not type yet.
     it('caps no count where VS Data gives the pick none', () => {
       expect(picksOf(withGrant({}), rulesWith(null))).toEqual([[{ rule: 'Verminous Haze', ability: 'infiltrators' }], undefined])

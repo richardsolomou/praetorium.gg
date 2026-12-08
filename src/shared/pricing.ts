@@ -1364,8 +1364,11 @@ function calculateRoster(
         vsRules
           ? vsRules.flatMap(({ id, name, facts }) => {
               // A pick is saved under its rule's name, so a rule the card prints keeps the card's name, and a saved pick
-              // still finds it.
-              const card = detail?.rules.find((rule) => (rule.vsDataId ? rule.vsDataId === id : sameRuleName(rule.name, name)))
+              // still finds it. The card VS Data's aliases tie to the rule is it, wherever it sits; only then may an untagged
+              // card stand for it by name.
+              const card =
+                detail?.rules.find((rule) => rule.vsDataId === id) ??
+                detail?.rules.find((rule) => !rule.vsDataId && sameRuleName(rule.name, name))
               return (facts?.pickedGrants ?? []).map((grant) => ({ rule: card?.name ?? name, grant }))
             })
           : (detail?.rules ?? []).flatMap((rule) =>
