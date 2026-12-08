@@ -106,7 +106,7 @@ describe.skipIf(!fs.existsSync(path.join(directory, 'definitions')))('a list as 
           attribute(tag, 'typeName') === 'Unit' ? [[attribute(tag, 'name'), on]] : [],
         )
       })
-    expect(statlines.sort()).toEqual([
+    expect(statlines.sort((a, b) => a.join().localeCompare(b.join()))).toEqual([
       ['Chaplain Cassius', 'Chaplain Cassius'],
       ['Kill Team Biker', 'Jetek Suberei'],
       ['Kill Team Terminator', 'Garran Branatar'],
