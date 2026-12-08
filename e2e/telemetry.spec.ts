@@ -16,7 +16,7 @@ import {
 import { add, attach, expectInsideHorizontalBounds, expectNoHorizontalOverflow } from './builder.harness'
 import { chooseCombatUnit } from './combat'
 import { screenshot } from './screenshots'
-import { feedbackTicketMessage } from '../src/contracts/feedback'
+import manifest from '../package.json' with { type: 'json' }
 import { encodeSimulatorState } from '../src/contracts/simulatorState'
 
 async function openRostersToImport(page: Page, name: string) {
@@ -726,11 +726,14 @@ test('an assistant’s report opens its simulator matchup from a chip', async ({
   }
   const state = encodeSimulatorState({ v: 1, sides: [intercessors, intercessors], swapped: false })
   // The report as send_feedback stores it, with the simulator link and data revision closing the message.
-  const opening = feedbackTicketMessage({
-    kind: 'Problem',
-    message: ['Fights First is not calculated', '', `Simulator: https://praetorium.gg/simulator?s=${state}`, 'Data: abc123'].join('\n'),
-    assistant: true,
-  })
+  const opening = [
+    'Fights First is not calculated',
+    '',
+    `Simulator: https://praetorium.gg/simulator?s=${state}`,
+    'Data: abc123',
+    '',
+    `Problem · Praetorium ${manifest.version} · via assistant`,
+  ].join('\n')
   const { panel, conversation } = await openSeededConversation(page, [{ content: opening, author_type: 'customer' }])
 
   const chip = conversation.getByRole('link', { name: 'Open in simulator' })
@@ -753,7 +756,7 @@ test('long unbroken words wrap inside a conversation on desktop and phone', asyn
   const playerToken = `player${'b'.repeat(400)}`
   const teamToken = `team${'c'.repeat(400)}`
   const { panel, conversation } = await openSeededConversation(page, [
-    { content: feedbackTicketMessage({ kind: 'Problem', message: `${subject}\n\n${pasted}`, about }), author_type: 'customer' },
+    { content: `${subject}\n\n${pasted}\n\nProblem · Praetorium ${manifest.version}\nAbout: ${about}`, author_type: 'customer' },
     { content: playerToken, author_type: 'customer' },
     { content: `Can you run this?\n\n\`\`\`\n${teamToken}\n\`\`\``, author_type: 'human' },
   ])
