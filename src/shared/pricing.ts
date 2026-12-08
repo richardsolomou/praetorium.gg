@@ -34,6 +34,7 @@ import { type UnavailableSelection, unavailableRosterSelections } from '../core/
 import { isRosterToggle } from '../core/definitions'
 import { type ChoiceOptions, hasWarlordToggle, isUnitCompositionChoice, type UnitChoice, unitChoices } from '../core/unitChoices'
 import { withUnitSpread } from '../core/unitSpread'
+import { countAt } from '../core/selection'
 import { wargearOf } from '../core/wargear'
 import { rulesReferencedIn } from './catalogueRules'
 import { vsUnitRecords } from '../core/vsDataUnit'
@@ -664,10 +665,18 @@ function selectionProblems(data: PriceInput, picked: ReturnType<typeof rosterFor
     return [{ pickIndex, entryId: pick.entryId, kind: 'vs' as const, ...(vs ? { vs } : {}) }]
   })
   const found = [
-    ...unavailableRosterSelections(saved, picked, (key, choiceKey, optionId) => {
-      const unit = byKey.get(key)
-      return unit?.selection && unit.size.options?.length ? resolveUnitChoice(unit.selection, choiceKey, optionId, loaded.index) : null
-    }),
+    ...unavailableRosterSelections(
+      saved,
+      picked,
+      (key, choiceKey, optionId) => {
+        const unit = byKey.get(key)
+        return unit?.selection && unit.size.options?.length ? resolveUnitChoice(unit.selection, choiceKey, optionId, loaded.index) : null
+      },
+      (key, choiceKey, optionId) => {
+        const selection = byKey.get(key)?.selection
+        return Boolean(selection && countAt(selection, [...choiceKey.split('/'), optionId]) > 0)
+      },
+    ),
     ...lost,
   ]
   // Each Enhancement or Upgrade built without because the list doesn't buy it is its own problem, beside any other.

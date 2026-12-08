@@ -12,9 +12,10 @@ import { sharedSnapshot } from './lib/catalogueSnapshotLoad'
 const directory = process.env.CATALOGUE_DIR ?? 'catalogue-data'
 
 const THUNDERHAWK = '374a-c2f0-2a2c-4d63'
-/** The Thunderhawk's bombs-or-missiles group as a saved pick keys it, and the cluster bombs a list could pick there. */
+/** The Thunderhawk's bombs-or-missiles group as a saved pick keys it, and the two options a list could pick there. */
 const BOMBS_OR_MISSILES = '7442-0121-ac6c-6c78/1e85-6e9e-8136-3c58'
 const CLUSTER_BOMBS = 'dab2-19b1-892f-7d1d'
+const HELLSTRIKE = '911b-cb8b-1963-81ac'
 const DECIMUS = 'd41f-7e7c-18f1-4b98'
 const SHIELD = 'd289-4aa1-775c-f349'
 const HAMMER = 'f1d9-6336-7a0c-64cf'
@@ -69,6 +70,12 @@ describe.skipIf(!fs.existsSync(path.join(directory, 'definitions')))('datasheets
         errors: ['a saved choice is no longer available; reselect this unit’s options'],
       })
     })
+
+    it('reads a list saved with its Hellstrike missile battery picked as the same Thunderhawk, with nothing to reselect', () => {
+      const saved = { choices: { [BOMBS_OR_MISSILES]: HELLSTRIKE } }
+      expect(carried(THUNDERHAWK, saved)).toMatchObject({ 'Hellstrike missile battery': 1 })
+      expect(priced(THUNDERHAWK, saved)).toEqual({ points: 850, errors: [] })
+    })
   })
 
   describe.each([
@@ -112,8 +119,15 @@ describe.skipIf(!fs.existsSync(path.join(directory, 'definitions')))('datasheets
     expect(veteranPistol.options.map((option) => option.name)).toEqual(expect.arrayContaining(['Bolt pistol', 'Plasma pistol']))
   })
 
-  it('gives a Sisters Novitiate Squad’s Superior a close combat weapon, as each Novitiate has', () =>
-    expect(carried('5a25-df80-8da1-cad9')).toMatchObject({ 'Close combat weapon': 10 }))
+  it('gives a Sisters Novitiate Squad’s Superior the close combat weapon each Novitiate has', () => {
+    const entryId = '5a25-df80-8da1-cad9'
+    expect(carried(entryId)).toMatchObject({ 'Close combat weapon': 10 })
+    // Another close combat weapon of the same name, as the Seraphim's, would add its own line to the sheet.
+    const lines = datasheetIn(loaded, catalogueOf(entryId), entryId)!.profiles.filter((profile) => profile.name === 'Close combat weapon')
+    expect(lines.map((line) => Object.fromEntries(line.values.map(({ name, value }) => [name, value])))).toEqual([
+      { Range: 'Melee', A: '1', WS: '4+', S: '3', AP: '0', D: '1' },
+    ])
+  })
 
   describe('Decimus Kill Team', () => {
     /** The hammer group's key at this size, and a pick splitting its hammer Veterans between hammers and shields. */
