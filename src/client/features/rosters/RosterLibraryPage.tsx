@@ -2,8 +2,8 @@ import { GuideHelp } from '../onboarding/GuideHelp'
 import { useQuery } from '@tanstack/react-query'
 import { Link, useNavigate } from '@tanstack/react-router'
 import { useEffect, useEffectEvent, useRef, useState, type ReactNode } from 'react'
-import { FileUp, ListChecks, Plus, ScrollText, Settings2 } from 'lucide-react'
-import { ManageTagsDialog, type RosterTagActions, TagPicker, type TagTarget, useRosterTags } from './RosterTags'
+import { FileUp, ListChecks, Plus, ScrollText } from 'lucide-react'
+import { ManageTagsDialog, NewTagDialog, TagPicker, TagStrip, type TagScope, type TagTarget, useRosterTags } from './RosterTags'
 import { useVariantDetach } from './useVariantDetach'
 import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/utils'
@@ -55,7 +55,7 @@ import { ROSTER_VISIBILITIES } from '../../../core/savedRoster'
 import { VISIBILITY_NAME } from './visibility'
 import { GAME_SIZES, battleSizeOptionLabel, pointsLabel } from '../../../core/battle'
 import { countBy, toggled } from '../../../core/collections'
-import { tagKey } from '../../../core/rosterTags'
+import { sameTagName, tagKey } from '../../../core/rosterTags'
 import { matchesSearch } from '../../text'
 import { RosterRow, rosterMenus } from './RosterRow'
 import { RosterLoanDialog } from './RosterLoanDialog'
@@ -175,6 +175,7 @@ export function RosterLibraryPage({
   )
   const [picking, setPicking] = useState<TagTarget | null>(null)
   const [managingTags, setManagingTags] = useState(false)
+  const [namingTag, setNamingTag] = useState(false)
   // Tags belong to one account: when another signs in, in this tab or another, an open picker or Manage tags closes
   // rather than acting on the new account's tags.
   const [taggingFor, setTaggingFor] = useState(tagOwner)
@@ -185,6 +186,7 @@ export function RosterLibraryPage({
     setTaggingFor(tagOwner)
     setPicking(null)
     setManagingTags(false)
+    setNamingTag(false)
   } else if (droppedTag !== undefined && address.tag !== droppedTag) {
     setDroppedTag(undefined)
   }
@@ -201,7 +203,7 @@ export function RosterLibraryPage({
   const pageKey = JSON.stringify([search, selectedSort, selectedGrouping])
   const [page, setPage] = useState({ key: pageKey, visibleCount: ROSTER_LIBRARY_BATCH_SIZE })
   const visibleCount = page.key === pageKey ? page.visibleCount : ROSTER_LIBRARY_BATCH_SIZE
-  /** How many lists, variants included, carry each tag, as the Tags filter counts them. */
+  /** How many lists, variants included, carry each tag, as the picker and Manage tags count them. */
   const tagUsage = countBy(saved.flatMap(tagActions.namesOf), (name) => name)
   // Only a search, a period or a facet narrows the lists; the new-roster flags say where the player is.
   const filtering = Boolean(search.q || search.period || search.from || search.to || LIBRARY_FACETS.some((key) => search[key]))
@@ -275,6 +277,26 @@ export function RosterLibraryPage({
   /** What the counts count: every list while nothing narrows them, or every list a search or filter matched, archived or not. */
   const counted = filtering ? shown : saved.filter((roster) => !roster.archived)
   const listCount = new Set(counted.map((roster) => roster.baseRosterId ?? roster.id)).size
+  /** The unarchived lists a tag chip opens, each counted once with its variants, whatever the other filters. */
+  const tagScopeCount = (scope: TagScope) => {
+    const within = (roster: SavedRoster) => {
+      const names = tagActions.namesOf(roster)
+      if (scope.kind === 'all') return true
+      return scope.kind === 'untagged' ? !names.length : names.some((name) => sameTagName(name, scope.name))
+    }
+    return new Set(saved.filter((roster) => !roster.archived && within(roster)).map((roster) => roster.baseRosterId ?? roster.id)).size
+  }
+  const tagFacet = facets.tag
+  const openTag = tagFacet?.in.length === 1 && !tagFacet.out.length && !tagFacet.all ? tagFacet.in[0] : undefined
+  // A chip is open only for the one tag, or Untagged, the address names; a link naming several opens none.
+  const openTagName = tagActions.names.find((used) => tagKey(used) === openTag)
+  const tagScope: TagScope | null = !tagFacet
+    ? { kind: 'all' }
+    : openTag === UNTAGGED
+      ? { kind: 'untagged' }
+      : openTagName
+        ? { kind: 'tag', name: openTagName }
+        : null
   const [archivedOpen, setArchivedOpen] = useState(false)
   const groupOf = (roster: SavedRoster): RosterGroup => {
     if (selectedGrouping === 'play') {
@@ -467,7 +489,11 @@ export function RosterLibraryPage({
         onDelete={() => setDeleting({ rosters: [roster], together: false })}
         onNeedsAccount={guest ? account.ask : undefined}
         selection={selectionOf(roster)}
-        onEditTags={guest ? undefined : (anchor) => setPicking({ rosterIds: [roster.baseRosterId ?? roster.id], anchor })}
+        onEditTags={
+          guest
+            ? undefined
+            : () => setPicking({ rosterIds: [roster.baseRosterId ?? roster.id], title: rosterTitle(roster, factionOf(roster)) })
+        }
         variantOf={layout === 'variant' ? head.roster.id : undefined}
         variantHeading={layout === 'variant' ? headingOf(roster) : undefined}
         tags={layout === 'variant' ? undefined : tagActions.namesOf(roster)}
@@ -556,9 +582,6 @@ export function RosterLibraryPage({
           search={search}
           facets={facets}
           rosters={saved}
-          tags={tagActions}
-          tagUsage={tagUsage}
-          onManageTags={() => setManagingTags(true)}
           factions={available?.factions ?? []}
           favourites={favourites}
           onChange={(next) => void navigate({ to: '/rosters', search: next, replace: true, resetScroll: false })}
@@ -632,15 +655,29 @@ export function RosterLibraryPage({
               error={actions.batch.error}
               onChange={changeSelected}
               onDelete={() => setDeleting({ rosters: selected, together: true })}
-              onEditTags={(anchor) =>
-                setPicking({ rosterIds: [...new Set(selected.map((roster) => roster.baseRosterId ?? roster.id))], anchor: () => anchor })
-              }
+              onEditTags={() => {
+                const rosterIds = [...new Set(selected.map((roster) => roster.baseRosterId ?? roster.id))]
+                setPicking({ rosterIds, title: countLabel(rosterIds.length, 'roster') })
+              }}
               onSelectAll={(all) => setSelectedIds(new Set(all ? selectable : []))}
               onDone={stopSelecting}
               allSelected={selectable.length > 0 && selectable.every((id) => selectedIds.has(id))}
             />
           ) : null}
+          {/* Only areas that render take part in the gap, so an absent strip leaves no space behind. */}
           <div className="mt-2 flex flex-col gap-6">
+            {/* Its row is held while the library loads, so the strip arriving with the rosters moves nothing below it. */}
+            {me && libraryPending ? (
+              <Skeleton className="h-8 w-60 rounded-full" aria-hidden />
+            ) : me && !libraryError && saved.length ? (
+              <TagStrip
+                names={tagActions.names}
+                open={tagScope}
+                count={tagScopeCount}
+                onNew={() => setNamingTag(true)}
+                onManage={() => setManagingTags(true)}
+              />
+            ) : null}
             <div className="space-y-3 empty:hidden">
               {libraryError ? (
                 <PageState
@@ -773,13 +810,26 @@ export function RosterLibraryPage({
 
       {/* Keyed by the account, so another signing in drops anything half done, a confirmation included. */}
       <TagPicker key={`tag-picker:${tagOwner}`} target={picking} tags={tagActions} usage={tagUsage} onClose={() => setPicking(null)} />
+      <NewTagDialog
+        key={`new-tag:${tagOwner}`}
+        open={namingTag}
+        rosters={saved
+          .filter((roster) => !roster.baseRosterId && !roster.archived)
+          .map((roster) => ({ id: roster.id, title: rosterTitle(roster, factionOf(roster)), faction: factionOf(roster) }))}
+        tags={tagActions}
+        // The new tag opens, so the player sees the lists they put in it, as a new folder did.
+        onTagged={(name) =>
+          void navigate({ to: '/rosters', search: { ...search, tag: facetText({ in: [tagKey(name)], out: [] }) }, resetScroll: false })
+        }
+        onClose={() => setNamingTag(false)}
+      />
       <ManageTagsDialog
         key={`manage-tags:${tagOwner}`}
         open={managingTags}
         tags={tagActions}
         usage={tagUsage}
-        // A tag renamed, merged or deleted drops off the Tags filter as it changes, rather than the filter naming a tag that
-        // no longer exists; the player picks the new name, if they want it, like any other filter.
+        // A tag renamed, merged or deleted stops being the open one as it changes, rather than the address naming a tag that
+        // no longer exists; the player opens the new name, if they want it.
         onTagChanged={(name) => {
           const facet = facets.tag
           if (!facet || ![...facet.in, ...facet.out].includes(tagKey(name))) return
@@ -925,9 +975,6 @@ function RosterLibraryFilters({
   search,
   facets,
   rosters,
-  tags,
-  tagUsage,
-  onManageTags,
   factions,
   favourites,
   onChange,
@@ -936,9 +983,6 @@ function RosterLibraryFilters({
   search: RosterLibrarySearch
   facets: Partial<Record<(typeof LIBRARY_FACETS)[number], Facet>>
   rosters: readonly SavedRoster[]
-  tags: RosterTagActions
-  tagUsage: ReadonlyMap<string, number>
-  onManageTags: () => void
   factions: readonly FilterableFaction[]
   favourites: ReadonlySet<string>
   onChange: (next: RosterLibrarySearch) => void
@@ -956,31 +1000,6 @@ function RosterLibraryFilters({
   const dimensions: FilterDimension[] = [
     rosterFactionDimension(rosters, factions, favourites),
     rosterDetachmentDimension(rosters, factions),
-    {
-      key: 'tag',
-      label: 'Tags',
-      // A player's tag names stay out of saved views, which a shared browser keeps for the next account.
-      unsaved: true,
-      // In the bar once the player has a tag; with none it offers nothing, so it stays out of the bar and Customise alike.
-      pinned: true,
-      multiple: true,
-      // A roster with no tags never carries one as well.
-      refuse: (value, others) =>
-        (value === UNTAGGED ? others.length > 0 : others.includes(UNTAGGED)) ? 'Untagged rosters have no other tags.' : null,
-      groups: tags.names.length
-        ? ungrouped([
-            ...tags.names
-              .toSorted((left, right) => left.localeCompare(right))
-              .map((name) => ({ label: name, value: tagKey(name), detail: countOf(tagUsage, name) })),
-            { label: 'Untagged', value: UNTAGGED, detail: String(rosters.filter((roster) => !tags.namesOf(roster).length).length) },
-          ])
-        : [],
-      footer: (
-        <Button variant="ghost" size="sm" className="w-full justify-start" onClick={onManageTags}>
-          <Settings2 /> Manage tags…
-        </Button>
-      ),
-    },
     {
       key: 'limit',
       label: 'Battle size',
@@ -1025,8 +1044,9 @@ function RosterLibraryFilters({
         value: periodSearch(search),
         onChange: (next) => onChange({ ...search, period: undefined, from: undefined, to: undefined, ...next }),
       }}
-      address={search}
-      onApply={onChange}
+      // The open tag is the strip's, not a filter's: saved views never keep it, and clearing or applying one keeps it.
+      address={{ ...search, tag: undefined }}
+      onApply={(next) => onChange({ ...next, tag: search.tag })}
       sort={sort}
     />
   )

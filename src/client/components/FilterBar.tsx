@@ -58,13 +58,6 @@ export type FilterDimension = {
   unavailable?: (value: string) => string | null
   /** A button beside each value `offers` it for that refines it, as a unit's loadout refines the unit. */
   edit?: { label: (option: SearchableOption) => string; onEdit: (value: string) => void; offers: (value: string) => boolean }
-  /** Under the choices, such as a way to manage the values themselves. */
-  footer?: ReactNode
-  /**
-   * Kept out of saved views, which stay on the device: a value as private as a player's own tag names could otherwise
-   * reach the next account to sign in there. Applying a view keeps what this filter has chosen; clearing clears it.
-   */
-  unsaved?: boolean
 }
 
 const SEARCHABLE_FROM = 8
@@ -177,9 +170,6 @@ export function FilterBar({
   const periodActive = Boolean(period && periodLabel(period.value))
   const filled = Object.fromEntries(Object.entries(address).filter((entry): entry is [string, FacetAddress] => Boolean(entry[1])))
   const active = Object.keys(filled).length > 0
-  const unsaved = new Set(dimensions.filter((dimension) => dimension.unsaved).map((dimension) => dimension.key))
-  const saveable = Object.fromEntries(Object.entries(filled).filter(([key]) => !unsaved.has(key)))
-  const kept = Object.fromEntries(Object.entries(filled).filter(([key]) => unsaved.has(key)))
   const isPinned = (dimension: FilterDimension) => preferences.pinned?.includes(dimension.key) ?? Boolean(dimension.pinned)
   // A filter in use always shows, or a saved view or shared link could narrow the list with nothing on screen to say so.
   const shown = dimensions.filter(
@@ -208,12 +198,12 @@ export function FilterBar({
         />
         <SavedViews
           views={preferences.views}
-          canSave={Object.keys(saveable).length > 0}
-          onApply={(view) => onApply({ ...view, ...kept })}
+          canSave={active}
+          onApply={onApply}
           onSave={(name) =>
             save({
               ...preferences,
-              views: [...preferences.views.filter((view) => view.name !== name), { name, address: saveable }].slice(-MAX_SAVED_VIEWS),
+              views: [...preferences.views.filter((view) => view.name !== name), { name, address: filled }].slice(-MAX_SAVED_VIEWS),
             })
           }
           onDelete={(name) => save({ ...preferences, views: preferences.views.filter((view) => view.name !== name) })}
@@ -554,7 +544,6 @@ function FacetChoices({
         </div>
       ))}
       {groups.length ? null : <p className="px-1 py-2 text-xs text-dim">Nothing matches that.</p>}
-      {dimension.footer ? <div className="border-t border-edge pt-2">{dimension.footer}</div> : null}
     </>
   )
 }

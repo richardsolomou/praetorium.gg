@@ -17,7 +17,7 @@ import {
   Trash2,
   Unlink,
 } from 'lucide-react'
-import { useRef, type ComponentProps } from 'react'
+import type { ComponentProps } from 'react'
 import { Button } from '@/components/ui/button'
 import type { NamedRosterDifferences } from '../../../core/rosterDifferences'
 import { VisibilityTag } from './VisibilityTag'
@@ -125,7 +125,7 @@ export function RosterRow({
   onNeedsAccount?: (reason: AccountReason) => void
   selection?: RosterRowSelection
   /** Tags the list, with its variants, in a picker beside the row; absent for a visitor's list on this device. */
-  onEditTags?: (anchor: () => Element | null) => void
+  onEditTags?: () => void
   /** The base a variant row belongs to, so dragging it out takes the variant alone. */
   variantOf?: string
   /** A variant row's name as the Variants panel gives it: "Variant 2", or the list's own name once renamed. */
@@ -134,8 +134,6 @@ export function RosterRow({
   tags?: readonly string[]
 }) {
   const title = rosterTitle(roster, faction, label)
-  // The row's menu holds the row's element, so the picker finds the row through its link.
-  const link = useRef<HTMLAnchorElement>(null)
   const items: RosterActionRow = {
     roster,
     title,
@@ -148,7 +146,7 @@ export function RosterRow({
     onGrade,
     onDelete,
     onNeedsAccount,
-    onEditTags: onEditTags && (() => onEditTags(() => link.current?.closest('article') ?? null)),
+    onEditTags,
     legal: points != null && !pointsLoading && !problem,
   }
 
@@ -165,7 +163,6 @@ export function RosterRow({
       }
     >
       <Link
-        ref={link}
         to="/rosters/$id"
         params={{ id: roster.id }}
         className="flex min-w-0 flex-1 flex-wrap items-center gap-2 p-1"

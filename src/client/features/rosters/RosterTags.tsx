@@ -1,10 +1,11 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { Check, Merge, Pencil, Plus, Trash2, X } from 'lucide-react'
-import { useRef, useState } from 'react'
+import { Link } from '@tanstack/react-router'
+import { Check, Merge, Pencil, Plus, Settings2, Trash2, X } from 'lucide-react'
+import { useId, useRef, useState } from 'react'
 import { Button } from '@/components/ui/button'
 import { Combobox, ComboboxInput, ComboboxItem, ComboboxList } from '@/components/ui/combobox'
 import { Input } from '@/components/ui/input'
-import { Popover, PopoverContent } from '@/components/ui/popover'
+import { Label } from '@/components/ui/label'
 import { cn } from '@/lib/utils'
 import {
   applyRosterTagChange,
@@ -21,9 +22,13 @@ import {
   type RosterTagChange,
   UNTAGGED_NAME,
 } from '../../../core/rosterTags'
+import { toggled } from '../../../core/collections'
+import { facetText, type FacetAddress } from '../../../core/listFilter'
+import { buttonClass } from '../../components/buttonClass'
+import { FactionMark, type FactionPresentation } from '../../components/FactionMark'
 import { ChoiceBox, CHOICE, CHOICE_ROW, CHOICE_SIDE_BUTTON } from '../../components/FilterBar'
 import { ConfirmDialog } from '../../components/ConfirmDialog'
-import { Dialog, DialogBody, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '../../components/Dialog'
+import { Dialog, DialogBody, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '../../components/Dialog'
 import { SearchableSelect, ungrouped } from '../../components/SearchableSelect'
 import { SearchField } from '../../components/SearchField'
 import { changeRosterTags } from '../../functions'
@@ -73,7 +78,7 @@ export function useRosterTags(ownerId: string | undefined, groups: ReadonlySet<s
     names: rosterTagNames(saved),
     namesOf,
     /**
-     * What the Tags filter knows a list by: its tags whatever their case, so renaming `GT` to `gt` keeps a filter on it,
+     * What a tag's address knows a list by: its tags whatever their case, so renaming `GT` to `gt` keeps it open,
      * or Untagged when it has none.
      */
     filterValuesOf: (roster: Listed) => {
@@ -98,14 +103,14 @@ export function useRosterTags(ownerId: string | undefined, groups: ReadonlySet<s
 
 export type RosterTagActions = ReturnType<typeof useRosterTags>
 
-/** The lists a picker tags, one or every selected one, and what it opens beside. They are bases; variants follow them. */
-export type TagTarget = { rosterIds: string[]; anchor: () => Element | null }
+/** The lists a picker tags, one or every selected one, and what its title calls them. They are bases; variants follow them. */
+export type TagTarget = { rosterIds: string[]; title: string }
 
 type TagOption = { value: string; label: string; create: boolean }
 
 /**
- * Tags lists as Notion's multi-select does: their tags as chips to take off, then a search over the tags in use, the most
- * used first, with a new name made as it is typed. Each change saves as it is made. A tag only some of the lists carry
+ * Tags lists in a dialog named for them, as Notion's multi-select does: their tags as chips to take off, then a search
+ * over the tags in use, the most used first, with a new name made as it is typed. Each change saves as it is made. A tag only some of the lists carry
  * shows as partly chosen, and choosing it puts it on the rest. The search and its choices are the app's combobox, which
  * keeps the highlighted choice in view and announces it.
  */
@@ -163,7 +168,7 @@ export function TagPicker({
         : []
   const options = [...lead, ...offered.filter((used) => used !== exact).map((used) => ({ value: used, label: used, create: false }))]
   return (
-    <Popover
+    <Dialog
       open={Boolean(target)}
       onOpenChange={(open) => {
         if (open) return
@@ -171,102 +176,113 @@ export function TagPicker({
         onClose()
       }}
     >
-      <PopoverContent
-        anchor={target?.anchor}
-        align="end"
-        // Opening it is for typing, so the search takes the focus rather than the first chip's ×.
-        initialFocus={search}
-        className="w-80 max-w-[calc(100vw-1.5rem)]"
-      >
-        {chosen.length ? (
-          // Many long tags across a selection scroll, so the search below them stays on a phone screen.
-          <ul aria-label="Tags" className="flex max-h-32 flex-wrap gap-1.5 overflow-y-auto">
-            {chosen.map((used) => {
-              const count = carrying(used)
-              const some = count < rosterIds.length
-              return (
-                <li key={used} className={cn(TAG_CHIP, some && 'border-dashed text-dim')}>
-                  <span>{some ? `${used} (${count})` : used}</span>
-                  <button
-                    type="button"
-                    aria-label={`Remove ${used}`}
-                    onClick={() => tags.remove(rosterIds, used)}
-                    className="text-faint hover:text-bone"
-                  >
-                    <X className="size-3" aria-hidden />
-                  </button>
-                </li>
-              )
-            })}
-          </ul>
-        ) : null}
-        <Combobox<TagOption>
-          inline
-          open
-          // Only the tag typed, or a new one, is chosen on Enter; with neither, Enter never picks a longer tag that contains
-          // what was typed.
-          autoHighlight={lead.length > 0}
-          items={options}
-          filteredItems={options}
-          value={null}
-          inputValue={typed}
-          onInputValueChange={(text, { reason }) => {
-            // Choosing a tag clears the search for the next one, rather than filling it with the choice.
-            if (reason !== 'item-press') setTyped(text)
-          }}
-          onItemHighlighted={(_, { reason }) => {
-            highlightedBy.current = reason
-          }}
-          onValueChange={(option) => {
-            if (!option) return
-            tags.add(rosterIds, [option.value])
-            setTyped('')
-          }}
-        >
-          <ComboboxInput
-            ref={search}
-            onKeyDown={(event) => {
-              // A highlight the list set for a name typed earlier can outlast it, so with no tag typed to lead, Enter
-              // takes only a choice the player moved to.
-              if (event.key === 'Enter' && !lead.length && highlightedBy.current === 'none') event.preventBaseUIHandler()
+      {/* Opening it is for typing, so the search takes the focus rather than the first chip's ×. */}
+      <DialogContent fit initialFocus={search}>
+        <DialogHeader>
+          <DialogTitle>Tags</DialogTitle>
+          <DialogDescription className="break-words">{target?.title}</DialogDescription>
+        </DialogHeader>
+        <DialogBody className="grid gap-2">
+          {chosen.length ? (
+            // Many long tags across a selection scroll, so the search below them stays on a phone screen.
+            <ul aria-label="Tags" className="flex max-h-32 flex-wrap gap-1.5 overflow-y-auto">
+              {chosen.map((used) => {
+                const count = carrying(used)
+                const some = count < rosterIds.length
+                return (
+                  <li key={used} className={cn(TAG_CHIP, some && 'border-dashed text-dim')}>
+                    <span>{some ? `${used} (${count})` : used}</span>
+                    <button
+                      type="button"
+                      aria-label={`Remove ${used}`}
+                      onClick={() => tags.remove(rosterIds, used)}
+                      className="text-faint hover:text-bone"
+                    >
+                      <X className="size-3" aria-hidden />
+                    </button>
+                  </li>
+                )
+              })}
+            </ul>
+          ) : null}
+          <Combobox<TagOption>
+            inline
+            open
+            // Only the tag typed, or a new one, is chosen on Enter; with neither, Enter never picks a longer tag that contains
+            // what was typed.
+            autoHighlight={lead.length > 0}
+            items={options}
+            filteredItems={options}
+            value={null}
+            inputValue={typed}
+            onInputValueChange={(text, { reason }) => {
+              // Choosing a tag clears the search for the next one, rather than filling it with the choice.
+              if (reason !== 'item-press') setTyped(text)
             }}
-            placeholder="Find or add a tag…"
-            aria-label="Find or add a tag"
-            maxLength={ROSTER_TAG_NAME_MAX_LENGTH}
-            showTrigger={false}
-          />
-          {refusal ? <p className="px-1 text-xs text-dim">{refusal}</p> : null}
-          {options.length ? (
-            <ComboboxList aria-label="Tags to add" className="-mx-1 max-h-52 p-0">
-              {(option: TagOption) => (
-                <ComboboxItem
-                  key={option.value}
-                  value={option}
-                  className={cn(CHOICE, 'pr-1.5 data-highlighted:bg-raised', option.create && 'text-parchment')}
-                >
-                  {option.create ? (
-                    <Plus className="mt-0.5 size-4 shrink-0" aria-hidden />
-                  ) : (
-                    <ChoiceBox state={carrying(option.value) ? 'some' : 'off'} />
-                  )}
-                  {/* A new name is what the player typed, which replays mask as they mask the field it came from. */}
-                  <span className={cn('min-w-0 flex-1 break-words', option.create && 'ph-no-capture')}>{option.label}</span>
-                  {option.create ? null : <span className="readout mt-0.5 text-2xs text-faint">{usage.get(option.value) ?? 0}</span>}
-                </ComboboxItem>
-              )}
-            </ComboboxList>
-          ) : refusal ? null : (
-            <p className="px-1 text-xs text-dim">
-              {!rosterIds.every(room)
-                ? `A roster can carry ${ROSTER_TAGS_PER_LIST_MAX} tags. Remove one to add another.`
-                : tags.names.length
-                  ? 'Every tag is on already. Type a name to add a new one.'
-                  : 'Type a name to add a tag.'}
-            </p>
-          )}
-        </Combobox>
-      </PopoverContent>
-    </Popover>
+            onItemHighlighted={(_, { reason }) => {
+              highlightedBy.current = reason
+            }}
+            onValueChange={(option) => {
+              if (!option) return
+              tags.add(rosterIds, [option.value])
+              setTyped('')
+            }}
+          >
+            <ComboboxInput
+              ref={search}
+              onKeyDown={(event) => {
+                // A highlight the list set for a name typed earlier can outlast it, so with no tag typed to lead, Enter
+                // takes only a choice the player moved to.
+                if (event.key === 'Enter' && !lead.length && highlightedBy.current === 'none') event.preventBaseUIHandler()
+              }}
+              placeholder="Find or add a tag…"
+              aria-label="Find or add a tag"
+              maxLength={ROSTER_TAG_NAME_MAX_LENGTH}
+              showTrigger={false}
+            />
+            {refusal ? <p className="px-1 text-xs text-dim">{refusal}</p> : null}
+            {options.length ? (
+              <ComboboxList aria-label="Tags to add" className="-mx-1 max-h-52 p-0">
+                {(option: TagOption) => (
+                  <ComboboxItem
+                    key={option.value}
+                    value={option}
+                    className={cn(CHOICE, 'pr-1.5 data-highlighted:bg-raised', option.create && 'text-parchment')}
+                  >
+                    {option.create ? (
+                      <Plus className="mt-0.5 size-4 shrink-0" aria-hidden />
+                    ) : (
+                      <ChoiceBox state={carrying(option.value) ? 'some' : 'off'} />
+                    )}
+                    {/* A new name is what the player typed, which replays mask as they mask the field it came from. */}
+                    <span className={cn('min-w-0 flex-1 break-words', option.create && 'ph-no-capture')}>{option.label}</span>
+                    {option.create ? null : <span className="readout mt-0.5 text-2xs text-faint">{usage.get(option.value) ?? 0}</span>}
+                  </ComboboxItem>
+                )}
+              </ComboboxList>
+            ) : refusal ? null : (
+              <p className="px-1 text-xs text-dim">
+                {!rosterIds.every(room)
+                  ? `A roster can carry ${ROSTER_TAGS_PER_LIST_MAX} tags. Remove one to add another.`
+                  : tags.names.length
+                    ? 'Every tag is on already. Type a name to add a new one.'
+                    : 'Type a name to add a tag.'}
+              </p>
+            )}
+          </Combobox>
+        </DialogBody>
+        <DialogFooter>
+          <Button
+            onClick={() => {
+              setTyped('')
+              onClose()
+            }}
+          >
+            Done
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
   )
 }
 
@@ -462,6 +478,219 @@ export function ManageTagsDialog({
           setConfirming(null)
         }}
       />
+    </Dialog>
+  )
+}
+
+const CHIP = 'h-8 shrink-0 rounded-full px-3 font-normal text-dim hover:text-bone'
+/** The open chip is marked green, the mark of what is current. */
+const CHIP_OPEN = 'border-parchment bg-raised text-bone'
+
+/** A chip's place in the library: every list, the lists carrying one tag, or the lists with none. */
+export type TagScope = { kind: 'all' } | { kind: 'tag'; name: string } | { kind: 'untagged' }
+
+function ScopeChip({ label, count, tag, open }: { label: string; count: number; tag: FacetAddress | undefined; open: boolean }) {
+  return (
+    <li className="flex shrink-0">
+      <Link
+        from="/rosters/"
+        to="/rosters"
+        // Opening a tag keeps the search and the other filters, which then narrow it.
+        search={(previous) => ({ ...previous, tag })}
+        aria-current={open ? 'page' : undefined}
+        aria-label={`${label}, ${countLabel(count, 'roster')}`}
+        title={label}
+        className={cn(buttonClass({ variant: 'outline', size: 'sm' }), CHIP, open && CHIP_OPEN)}
+      >
+        <span className="max-w-48 truncate">{label}</span>
+        <span aria-hidden className="readout text-xs font-semibold text-faint">
+          {count}
+        </span>
+      </Link>
+    </li>
+  )
+}
+
+/**
+ * The player's tags as chips above their lists, there from the start so a player finds them before making one: every
+ * list, each tag, then the lists with none. A chip opens its lists; New tag names one and picks the lists it goes on.
+ */
+export function TagStrip({
+  names,
+  open,
+  count,
+  onNew,
+  onManage,
+}: {
+  names: readonly string[]
+  /** The chip the address opens, if one does. */
+  open: TagScope | null
+  count: (scope: TagScope) => number
+  onNew: () => void
+  onManage: () => void
+}) {
+  const isOpen = (scope: TagScope) =>
+    open?.kind === scope.kind && (scope.kind !== 'tag' || (open.kind === 'tag' && sameTagName(open.name, scope.name)))
+  return (
+    <nav aria-label="Tags">
+      <ul className="flex flex-wrap gap-1.5">
+        <ScopeChip label="All" count={count({ kind: 'all' })} tag={undefined} open={isOpen({ kind: 'all' })} />
+        {names
+          .toSorted((left, right) => left.localeCompare(right))
+          .map((name) => (
+            <ScopeChip
+              key={name}
+              label={name}
+              count={count({ kind: 'tag', name })}
+              tag={facetText({ in: [tagKey(name)], out: [] })}
+              open={isOpen({ kind: 'tag', name })}
+            />
+          ))}
+        {names.length ? (
+          <ScopeChip label={UNTAGGED_NAME} count={count({ kind: 'untagged' })} tag={UNTAGGED} open={isOpen({ kind: 'untagged' })} />
+        ) : null}
+        <li className="flex shrink-0">
+          <Button
+            variant="outline"
+            size="sm"
+            className={cn(CHIP, 'border-dashed text-parchment hover:text-parchment')}
+            disabled={names.length >= ROSTER_TAGS_MAX}
+            onClick={onNew}
+          >
+            <Plus /> New tag
+          </Button>
+        </li>
+        {names.length ? (
+          <li className="flex shrink-0">
+            <Button variant="ghost" size="sm" className={CHIP} onClick={onManage}>
+              <Settings2 /> Manage tags
+            </Button>
+          </li>
+        ) : null}
+      </ul>
+    </nav>
+  )
+}
+
+/** A list New tag can put a tag on: a base, whose variants follow it. */
+export type Taggable = { id: string; title: string; faction?: FactionPresentation }
+
+/**
+ * Names a tag and picks the lists it goes on, as making a folder and filing lists in it did. A name already in use, whatever
+ * its case, adds that tag to the lists rather than making another.
+ */
+export function NewTagDialog({
+  open,
+  rosters,
+  tags,
+  onTagged,
+  onClose,
+}: {
+  open: boolean
+  rosters: readonly Taggable[]
+  tags: RosterTagActions
+  /** The tag went on the lists, by the name it now has. */
+  onTagged: (name: string) => void
+  onClose: () => void
+}) {
+  const id = useId()
+  const [name, setName] = useState('')
+  const [typed, setTyped] = useState('')
+  const [chosen, setChosen] = useState<ReadonlySet<string>>(new Set())
+  const close = () => {
+    setName('')
+    setTyped('')
+    setChosen(new Set())
+    onClose()
+  }
+  const trimmed = name.trim()
+  const existing = tags.names.find((used) => sameTagName(used, trimmed))
+  const reserved = isReservedTagName(trimmed)
+  const carries = (rosterId: string) => Boolean(existing) && tags.namesOf({ id: rosterId }).some((used) => sameTagName(used, trimmed))
+  const full = (rosterId: string) => !carries(rosterId) && tags.namesOf({ id: rosterId }).length >= ROSTER_TAGS_PER_LIST_MAX
+  const shown = rosters.filter((roster) => matchesSearch(roster.title, typed))
+  const picked = rosters.filter((roster) => chosen.has(roster.id) && !carries(roster.id) && !full(roster.id))
+  return (
+    <Dialog open={open} onOpenChange={(next) => !next && close()}>
+      <DialogContent fit>
+        <form
+          className="contents"
+          onSubmit={(event) => {
+            event.preventDefault()
+            if (!trimmed || reserved || !picked.length) return
+            tags.add(
+              picked.map((roster) => roster.id),
+              [existing ?? trimmed],
+            )
+            onTagged(existing ?? trimmed)
+            close()
+          }}
+        >
+          <DialogHeader>
+            <DialogTitle>New tag</DialogTitle>
+          </DialogHeader>
+          <DialogBody className="grid gap-3">
+            <div className="grid gap-1.5">
+              <Label htmlFor={id}>Tag name</Label>
+              <Input
+                id={id}
+                value={name}
+                maxLength={ROSTER_TAG_NAME_MAX_LENGTH}
+                placeholder="Tournament, Campaign, Painting…"
+                // The name is what the player typed, which replays mask.
+                className="ph-no-capture"
+                onChange={(event) => setName(event.target.value)}
+              />
+              {reserved ? (
+                <span className="text-xs text-destructive">{UNTAGGED_NAME} is kept for rosters with no tags.</span>
+              ) : existing ? (
+                <span className="text-xs text-dim">You already have {existing}, so the rosters you pick are added to it.</span>
+              ) : null}
+            </div>
+            <fieldset className="grid gap-1.5">
+              <legend className="mb-1.5 text-sm font-medium">Rosters to tag</legend>
+              {rosters.length > 8 ? (
+                <SearchField value={typed} onChange={setTyped} placeholder="Find a roster…" label="Find a roster" clearLabel="Clear" />
+              ) : null}
+              <ul className="-mx-1 grid max-h-[min(24rem,45vh)] grid-cols-1 gap-px overflow-y-auto px-1">
+                {shown.map((roster) => {
+                  const already = carries(roster.id)
+                  const noRoom = full(roster.id)
+                  return (
+                    <li key={roster.id} className={CHOICE_ROW}>
+                      <button
+                        type="button"
+                        aria-pressed={already || chosen.has(roster.id)}
+                        disabled={already || noRoom}
+                        onClick={() => setChosen((current) => toggled(current, roster.id))}
+                        className={cn(CHOICE, (already || noRoom) && 'text-faint')}
+                      >
+                        <ChoiceBox state={already || chosen.has(roster.id) ? 'on' : 'off'} />
+                        {roster.faction ? <FactionMark faction={roster.faction} size="sm" /> : null}
+                        <span className="min-w-0 flex-1 break-words">{roster.title}</span>
+                        {already ? (
+                          <span className="text-2xs text-faint">Tagged</span>
+                        ) : noRoom ? (
+                          <span className="text-2xs text-faint">{ROSTER_TAGS_PER_LIST_MAX} tags</span>
+                        ) : null}
+                      </button>
+                    </li>
+                  )
+                })}
+              </ul>
+              {shown.length ? null : <p className="px-1 py-2 text-xs text-dim">Nothing matches that.</p>}
+            </fieldset>
+          </DialogBody>
+          <DialogFooter>
+            <Button type="button" variant="outline" onClick={close}>
+              Cancel
+            </Button>
+            <Button type="submit" disabled={!trimmed || reserved || !picked.length}>
+              {picked.length ? `Tag ${countLabel(picked.length, 'roster')}` : 'Tag rosters'}
+            </Button>
+          </DialogFooter>
+        </form>
+      </DialogContent>
     </Dialog>
   )
 }

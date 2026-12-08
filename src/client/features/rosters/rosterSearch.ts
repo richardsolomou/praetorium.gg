@@ -7,7 +7,7 @@ import type { MissionReference } from './rosterStart'
 export const ROSTER_VIEWS = ['discover', 'friends', 'public', 'played', 'tournament-lists'] as const
 type RosterView = (typeof ROSTER_VIEWS)[number]
 
-/** The Tags filter's value for lists with no tag, a name no tag may take. */
+/** The tag address for lists with no tag, a name no tag may take. */
 export const UNTAGGED = 'untagged'
 
 export const LIBRARY_FACETS = [

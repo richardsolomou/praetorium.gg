@@ -40,11 +40,13 @@ Locking, **Make its own roster** and changing several lists at once all need a c
 
 ## Tags
 
-Tags are labels you put on your lists, such as **Tournament** or **Needs painting**. A list can carry up to 20, and a list's first two show on its row, with a count for the rest that names them when you hover it.
+Tags are labels you put on your lists, such as **Tournament**, **Campaign** or **Needs painting**. A list can carry up to 20, and a list's first two show on its row, with a count for the rest that names them when you hover it.
 
-Choose **Tags…** in a list's menu to add or remove them. Type to find a tag you already use, most-used first, or type a new name and press Enter to make it. A tag exists while a list carries it: take it off every list and it's gone. Names match whatever their case, so typing "casual" when you have "Casual" adds **Casual**. **Untagged** is kept for lists with no tags.
+Your tags sit above your lists, each with how many lists carry it. Choose one to see only its lists, **Untagged** for the lists with none, or **All** for every list. The search and filters still narrow what a tag shows.
 
-The **Tags** filter shows lists with any or all of the tags you pick, or the **Untagged** ones. **Manage tags…** at the bottom of the filter lists every tag with how many lists carry it, and renames, merges or deletes one on every list at once. Renaming a tag to another tag's name merges the two, after asking. Deleting a tag removes no list. A tag you rename, merge or delete there leaves the Tags filter, so pick it again by its new name if you want it. Saved views keep your other filters but never your tags, which stay as you chose them when you apply one.
+Choose **New tag** to name a tag and pick the lists it goes on. A name you already use, whatever its case, adds those lists to that tag. To change one list's tags, choose **Tags…** in its menu: type to find a tag you already use, most-used first, or type a new name and press Enter to make it. A tag exists while a list carries it: take it off every list and it's gone. **Untagged** is kept for lists with no tags.
+
+**Manage tags** lists every tag with how many lists carry it, and renames, merges or deletes one on every list at once. Renaming a tag to another tag's name merges the two, after asking. Deleting a tag removes no list. Saved views and **Clear filters** leave the tag you have open as it is.
 
 A variant carries its base list's tags and keeps them when it becomes its own roster, and a duplicate carries the tags of the list it came from.
 

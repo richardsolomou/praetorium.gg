@@ -19,7 +19,7 @@ export const sameTagName = (left: string, right: string) => tagKey(left) === tag
 export const UNTAGGED_NAME = 'Untagged'
 export const isReservedTagName = (name: string) => sameTagName(name, UNTAGGED_NAME)
 
-/** Half of a character, which a link cannot carry, so the Tags filter could not name it. */
+/** Half of a character, which a link cannot carry, so a tag's address could not name it. */
 const LONE_SURROGATE = /[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/
 /** Any name a player typed, such as an old folder's or the tag a change names. */
 const nameText = z.string().trim().min(1).max(ROSTER_TAG_NAME_MAX_LENGTH)
