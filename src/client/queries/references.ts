@@ -3,6 +3,7 @@ import { RULE_OUTLINE } from '../../contracts/rules'
 import { withTimeout } from '../abortSignals'
 export { terrainMatchupIds } from '../../contracts/terrainReference'
 import { loadSearch, offlineSearch } from '../offline/runtime'
+import { isOffline } from '../offline/reads'
 import { queryOptions, type QueryClient } from '@tanstack/react-query'
 import { referenceFactionId } from '../../core/factionReferenceRoute'
 import { factionFor } from '../factions'
@@ -122,7 +123,10 @@ export const datasheetSlugQuery = (catalogueId: string, slug: string) =>
   })
 /** Not saved for offline reading: a device without a connection keeps showing the address as not found. */
 export const datasheetHomeQuery = (catalogueId: string, slug: string) =>
-  queryOptions({ queryKey: ['datasheet-home', catalogueId, slug], queryFn: () => datasheetHome({ data: { catalogueId, slug } }) })
+  queryOptions({
+    queryKey: ['datasheet-home', catalogueId, slug],
+    queryFn: () => (isOffline() ? null : datasheetHome({ data: { catalogueId, slug } })),
+  })
 export const detachmentRulesQuery = (catalogueId: string, detachmentNames: readonly string[]) =>
   queryOptions({
     queryKey: ['detachment-rules', catalogueId, detachmentNames],

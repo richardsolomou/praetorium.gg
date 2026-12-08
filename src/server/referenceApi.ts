@@ -43,6 +43,7 @@ import { datasheetPageBySlug } from '../core/datasheetSlug'
 import { unitsIn } from '../shared/cataloguePicker'
 import { currentFactionIdsOf } from '../shared/factionReferences'
 import { answerRuleSummary } from './servedVsData'
+import { memoUntilSnapshotChanges } from './snapshotMemo'
 import { datasheetWithSummaries, detachmentWithSummaries, sectionWithSummaries } from './referenceSummaries'
 
 export const referenceRateLimit = fixedWindowRateLimit('too many reference requests', 120)
@@ -114,16 +115,20 @@ export async function referenceUnitsFor(faction: string, query: ReferenceUnitsQu
  * The page of a unit a faction fields from another faction's catalogue, by its slug under the faction, as `list_units` cites
  * it: a chapter's Incursor Squad reads on the Space Marines page. Null when the faction fields no such unit or the unit has
  * no page elsewhere. Throws 503 while no snapshot can answer, so a read during a catalogue refresh is never kept as "no page".
+ * Each caller checks the corpus itself and gets its own 503: a memoized refusal would hand every waiting caller the one
+ * `Response`, whose body only the first could read.
  */
 export async function referenceDatasheetHome(catalogueId: string, slug: string) {
   const corpus = await corpusFor(catalogueId)
   if (corpus === 'unavailable') throw new Response('Reference data is unavailable. Try again shortly.', { status: 503 })
   if (corpus === 'no book') return null
-  const loaded = await app().catalogueFor(catalogueId)
-  if (!loaded) return null
-  const unit = datasheetPageBySlug(unitsIn(loaded, catalogueId, '', { nonMatchedPlay: true }), slug)
-  const sheet = unit && factionDatasheets(corpus, loaded, catalogueId, await currentFactionIds()).get(unit.id)
-  return sheet && sheet.catalogueId !== catalogueId ? datasheetCitation(corpus, sheet).url : null
+  return memoUntilSnapshotChanges('datasheet-home', { catalogueId, slug }, async () => {
+    const loaded = await app().catalogueFor(catalogueId)
+    if (!loaded) return null
+    const unit = datasheetPageBySlug(unitsIn(loaded, catalogueId, '', { nonMatchedPlay: true }), slug)
+    const sheet = unit && factionDatasheets(corpus, loaded, catalogueId, await currentFactionIds()).get(unit.id)
+    return sheet && sheet.catalogueId !== catalogueId ? datasheetCitation(corpus, sheet).url : null
+  })
 }
 
 /** The structured record behind a reference id, with the corpus it came from; null while no snapshot can answer. */

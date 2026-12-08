@@ -1,8 +1,15 @@
 import { QueryClient } from '@tanstack/react-query'
-import { expect, it } from 'vitest'
+import { expect, it, vi } from 'vitest'
 import { datasheetHomeQuery, datasheetSlugQuery, factionIndexQuery, factionQuery, favouriteDetachmentsQuery } from '../../../queries'
 import type { datasheetBySlug, faction, factionIndex } from '../../../../server/functions'
 import { loadFactionDatasheet, loadFactionDetachment } from './referenceRouteData'
+
+vi.mock('../../../functions', async (actual) => ({
+  ...(await actual<typeof import('../../../functions')>()),
+  datasheetHome: async () => {
+    throw new Error('Reference data is unavailable. Try again shortly.')
+  },
+}))
 
 const darkAngels: NonNullable<Awaited<ReturnType<typeof faction>>> = {
   id: 'dark-angels-book',
@@ -88,5 +95,13 @@ it('sends a unit whose page another faction holds to that page', async () => {
   await expect(loadFactionDatasheet(client, 'dark-angels', 'aggressor-squad')).rejects.toMatchObject({
     options: { href: '/factions/space-marines/datasheets/aggressor-squad', statusCode: 307 },
   })
+  client.clear()
+})
+
+it('fails rather than finding no page when the lookup for another faction’s page fails', async () => {
+  const client = datasheetClient('aggressor-squad', null)
+  client.removeQueries({ queryKey: datasheetHomeQuery(darkAngels.id, 'aggressor-squad').queryKey })
+
+  await expect(loadFactionDatasheet(client, 'dark-angels', 'aggressor-squad')).rejects.toThrow('Reference data is unavailable')
   client.clear()
 })
