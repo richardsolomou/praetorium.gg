@@ -12,6 +12,7 @@ import {
   withGrantedCharacteristics,
 } from './catalogue'
 import { datasheetFixture } from '../core/datasheet.fixtures'
+import type { Modifier } from '../core/catalogue'
 import { ability, bookOf, bookWithFacts, shelfOf } from '../server/catalogue.fixtures'
 import { MODEL_LINES_MAX } from '../core/commands'
 import { battleSizeSelection } from '../core/evaluate'
@@ -360,6 +361,27 @@ describe('the ability names pricing reads off a unit in its list', () => {
     expect(contextualAbilityNamesIn(book, 'cat', 'unit', context).toSorted()).toEqual(['Gear ability', 'Infiltrators', 'Own', 'Scouts'])
     expect(contextualAbilityNamesIn(book, 'cat', 'unit', context, { ownRules: false }).toSorted()).toEqual(['Gear ability', 'Infiltrators'])
   })
+
+  it('hold a rule a modifier adds to the unit outright, unless the rule is hidden', () => {
+    const book = bookOf({
+      sharedRules: [
+        { id: 'scouts', name: 'Scouts 6"', description: 'Scouts rule.' },
+        { id: 'secret', name: 'Secret', description: 'Secret rule.', hidden: true },
+      ],
+      selectionEntries: [
+        {
+          id: 'unit',
+          name: 'Unit',
+          type: 'unit',
+          modifiers: [
+            { type: 'add', field: 'add-info', value: 'scouts' },
+            { type: 'add', field: 'add-info', value: 'secret' },
+          ],
+        },
+      ],
+    })
+    expect(contextualAbilityNamesIn(book, 'cat', 'unit', { selections: [{ id: 'unit' }], unitSelectionIndex: 0 })).toEqual(['Scouts 6"'])
+  })
 })
 
 describe('the picks a unit offers its army as the battle begins', () => {
@@ -495,5 +517,193 @@ describe('the weapon keyword rules a datasheet explains', () => {
     expect(sheet?.keywordRules).toContainEqual({ name: 'Torrent', description: 'Torrent rule.' })
     expect(named(sheet?.keywordRules)).toEqual(['Deep Strike', 'Torrent'])
     expect(named(sheet?.abilities)).toEqual(['Deep Strike'])
+  })
+})
+
+describe('the core abilities a datasheet shows from the rules granting them', () => {
+  const mantle = 'This unit has the Stealth ability, and while a Warden leads it, the Feel No Pain 5+ ability.'
+  const veil = 'While this model leads a unit, that unit has the Feel No Pain 5+ ability.'
+  const stances = 'Pick Shield Wall: this model has the Feel No Pain 5+ ability.'
+  const alone = 'This model has the Lone Operative ability.'
+  const prose = (id: string, name: string, text: string) => ({
+    ...ability(id, name),
+    characteristics: [{ name: 'Description', $text: text }],
+  })
+  const core = (id: string, targetId: string, name: string) => ({
+    id,
+    name: 'Core',
+    infoLinks: [{ id: `${id}-link`, targetId, name, type: 'rule' as const }],
+  })
+  const book = bookWithFacts(
+    {
+      sharedRules: [
+        { id: 'feel-no-pain', name: 'Feel No Pain', description: 'Roll when a model would lose a wound.' },
+        { id: 'stealth', name: 'Stealth', description: 'Ranged attacks against this unit are harder to hit.' },
+      ],
+      selectionEntries: [
+        {
+          id: 'warden',
+          name: 'Warden',
+          type: 'model',
+          profiles: [
+            prose('mantle', 'Mantle', mantle),
+            prose('veil', 'Veil', veil),
+            prose('stances', 'Stances', stances),
+            prose('lone-operative', 'Lone Operative', alone),
+          ],
+          infoGroups: [core('warden-core', 'feel-no-pain', 'Feel No Pain 5+*')],
+        },
+        { id: 'guard', name: 'Guard', type: 'unit', infoGroups: [core('guard-core', 'stealth', 'Stealth')] },
+      ],
+    },
+    {
+      [mantle]: {
+        grants: {
+          abilities: [
+            { ability: 'Stealth', to: 'unit', named: true },
+            { ability: 'Feel No Pain 5+', to: 'unit', conditional: true },
+          ],
+        },
+      },
+      [veil]: { grants: { abilities: [{ ability: 'Feel No Pain 5+', to: 'unit', whileAttached: true, conditional: true }] } },
+      [stances]: {
+        grants: { abilities: [{ ability: 'Feel No Pain 5+', to: 'bearer', named: true, option: 'Shield Wall', conditional: true }] },
+      },
+      [alone]: { grants: { abilities: [{ ability: 'Lone Operative', to: 'bearer', named: true }] } },
+    },
+  )
+  const coreOf = (entryId: string, selections: { id: string }[], companions: number[] = []) =>
+    datasheetIn(book, 'cat', entryId, { selections, unitSelectionIndex: 0, companions })?.abilities.filter((shown) => shown.kind === 'core')
+
+  it('keep the core rule a unit links over the same ability its leader grants, and its leader’s bearer-only grants off it', () => {
+    // Mantle and Veil give the same Feel No Pain only while their rule applies, so one chip names both.
+    expect(coreOf('guard', [{ id: 'guard' }, { id: 'warden' }], [1])).toEqual([
+      { id: 'guard-core-link', name: 'Stealth', description: 'Ranged attacks against this unit are harder to hit.', kind: 'core' },
+      {
+        id: 'granted:mantle:veil',
+        name: 'Feel No Pain 5+',
+        source: 'Mantle, Veil',
+        description: null,
+        kind: 'core',
+        condition: 'while Mantle or Veil applies',
+      },
+    ])
+  })
+
+  it('show a grant under one of a rule’s options in place of the asterisked rule linked for it, with that rule’s words', () => {
+    const shown = coreOf('warden', [{ id: 'warden' }])
+    expect(shown?.filter((granted) => granted.name.endsWith('*'))).toEqual([
+      {
+        id: 'granted:stances',
+        name: 'Feel No Pain 5+*',
+        source: 'Stances',
+        description: 'Roll when a model would lose a wound.',
+        kind: 'core',
+        condition: 'while Shield Wall is chosen',
+      },
+    ])
+    // A rule granting the ability it is named for is shown once, as the rule itself.
+    expect(shown?.map((granted) => granted.name)).not.toContain('Lone Operative')
+  })
+})
+
+describe('an Enhancement a unit takes from a shared list', () => {
+  const book = bookOf({
+    sharedSelectionEntryGroups: [
+      {
+        id: 'enhancements',
+        name: 'Enhancements',
+        constraints: [{ id: 'enhancement-max', type: 'max', value: 1, field: 'selections', scope: 'parent' }],
+        selectionEntries: [{ id: 'keen-eye', name: 'Keen Eye', type: 'upgrade', profiles: [ability('hunters-sight', 'Hunter’s Sight')] }],
+      },
+    ],
+    selectionEntries: [
+      {
+        id: 'bearer',
+        name: 'Bearer',
+        type: 'model',
+        profiles: [ability('own', 'Own')],
+        entryLinks: [{ id: 'bearer-enhancements', name: 'Enhancements', targetId: 'enhancements', type: 'selectionEntryGroup' }],
+      },
+    ],
+  })
+
+  // The choice prints the Enhancement's words, so the sheet keeps its abilities apart for the simulator.
+  it('keeps its abilities apart from the unit’s, under the Enhancement’s name', () => {
+    const bearer = buildUnit('bearer', book.index, undefined, { 'bearer-enhancements': 'keen-eye' })!.selection
+    const sheet = datasheetIn(book, 'cat', 'bearer', { selections: [bearer], unitSelectionIndex: 0 })
+    expect(sheet?.abilities.map((shown) => shown.name)).toEqual(['Own'])
+    expect(sheet?.enhancements).toEqual([
+      { id: 'hunters-sight', name: 'Hunter’s Sight', source: 'Keen Eye', description: 'Hunter’s Sight text', kind: 'upgrade' },
+    ])
+  })
+})
+
+describe('a deployment ability a unit’s own rule says it has', () => {
+  const text = 'This unit has the Scouts 6" ability.'
+  const unit = (id: string, modifiers: Modifier[] = []) => ({
+    id,
+    name: id,
+    type: 'unit' as const,
+    profiles: [{ ...ability(`${id}-rule`, 'Forward Scouts'), characteristics: [{ name: 'Description', $text: text }] }],
+    modifiers,
+  })
+  const book = bookWithFacts(
+    {
+      sharedRules: [{ id: 'scouts-6', name: 'Scouts 6"', description: 'Make a Scout move of up to 6".' }],
+      selectionEntries: [
+        unit('plain'),
+        // The book adds the rule itself only under a condition, so the prose alone does not give it.
+        unit('gated', [
+          {
+            type: 'add',
+            field: 'add-info',
+            value: 'scouts-6',
+            conditions: [{ type: 'atLeast', value: 1, field: 'selections', scope: 'roster', childId: 'beacon' }],
+          },
+        ]),
+        { id: 'beacon', name: 'Beacon', type: 'upgrade' },
+      ],
+    },
+    { [text]: { grants: { abilities: [{ ability: 'Scouts 6"', to: 'unit' }] } } },
+  )
+  const names = (entryId: string) =>
+    datasheetIn(book, 'cat', entryId, { selections: [{ id: entryId }], unitSelectionIndex: 0 })?.abilities.map((shown) => shown.name)
+
+  it('is held from the prose, unless the book adds the rule only under a condition the list does not meet', () => {
+    expect(names('plain')).toContain('Scouts 6"')
+    expect(names('gated')).not.toContain('Scouts 6"')
+  })
+})
+
+describe('an ability profile a datasheet links hidden', () => {
+  it('shows where a roster condition decides whether it is hidden, as a Weirdboy’s powers', () => {
+    const book = bookOf({
+      sharedProfiles: [ability('powers', 'Waaagh! Energy')],
+      selectionEntries: [
+        {
+          id: 'weirdboy',
+          name: 'Weirdboy',
+          type: 'model',
+          infoLinks: [
+            {
+              id: 'powers-link',
+              targetId: 'powers',
+              type: 'profile',
+              hidden: true,
+              modifiers: [
+                {
+                  type: 'set',
+                  field: 'hidden',
+                  value: false,
+                  conditions: [{ type: 'atLeast', value: 1, field: 'selections', scope: 'roster', childId: 'warboss' }],
+                },
+              ],
+            },
+          ],
+        },
+      ],
+    })
+    expect(datasheetIn(book, 'cat', 'weirdboy')?.abilities.map((shown) => shown.name)).toEqual(['Waaagh! Energy'])
   })
 })
