@@ -3,7 +3,8 @@ import { DEFAULT_COMBAT_OPTIONS, calculateCombat, calculateCombatSequence, type 
 import type { CombatAdjustments } from './combatAdjustments'
 import { attackSequence, sampleCombat } from './combatReference.fixtures'
 import { combatUnitTarget, combatUnitSequenceError, type CombatMember } from './combatUnit'
-import { combatAttacks } from './combatScenario'
+import { attachedProfilePrefix, combatAttacks } from './combatScenario'
+import { namespaceCarriers, namespaceSheet } from './combatLoadouts'
 import { combatMatchup, noExclusions, resolveCombatRequest } from './combatMatchup'
 import { combatRuleChoices, combatRuleHasAppliedSharedDefence, withModelAttacks, type CombatRule } from './combatRules'
 import type { Datasheet } from './datasheet'
@@ -644,6 +645,33 @@ describe('a shield’s Wounds in the line the catalogue prints for its bearers',
       { name: 'Giant', effects: [{ role: 'defender', phases: ['ranged'], unitStat: { kind: 'wounds', set: 4 } }] },
     ]
     expect(wounds(squad)).toEqual([4, 5])
+  })
+
+  // Both models take a shield: one on the line printing its Wound, the other on the squad's own line.
+  it.each([
+    { line: 'records as the shield bearers’', counts: (squad: CombatMember) => (squad.sheet.bearerLines = { shield: ['Squad:shield'] }) },
+    {
+      line: 'credits the shield on',
+      counts: (squad: CombatMember) =>
+        (squad.sheet.profiles.find((profile) => profile.id === 'Squad:shield')!.values[2] = {
+          name: 'W',
+          value: '3',
+          baseValue: '2',
+          modifiers: ['Storm Shield'],
+        }),
+    },
+  ])('adds them to the bearers on another line than one the sheet $line', ({ counts }) => {
+    const squad = shielded()
+    squad.carriers = squad.carriers.map((carrier) => ({ ...carrier, abilities: { shield: 1 } }))
+    counts(squad)
+    expect(wounds(squad)).toEqual([3, 3])
+  })
+
+  it('reads the line recorded for an attached member’s bearers under its own profile IDs', () => {
+    const prefix = attachedProfilePrefix(1)
+    const squad = shielded({ shield: ['Squad:shield'] })
+    const attached = { ...squad, sheet: namespaceSheet(squad.sheet, prefix), carriers: namespaceCarriers(squad.carriers, prefix) }
+    expect(wounds({ ...member('Host'), companions: [attached] })).toEqual([2, 2, 3])
   })
 })
 

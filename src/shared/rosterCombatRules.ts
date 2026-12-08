@@ -56,7 +56,7 @@ import { rosterAttachmentErrors } from './pricing'
 import type { LoadedRules } from './rules'
 import { vsSpelledKey, vsWeaponKey } from './wargearSpellings'
 import { keywordIdsBySelection, keywordNames } from '../core/evaluate'
-import { isWeaponProfile, loadoutSheet, namespaceCarriers } from '../core/combatLoadouts'
+import { isWeaponProfile, loadoutSheet, namespaceCarriers, namespaceSheet } from '../core/combatLoadouts'
 import { attachedProfilePrefix } from '../core/combatScenario'
 import { byId, remember } from '../core/collections'
 import { WEAPON_ABILITY_KINDS } from '../core/combatKeywords'
@@ -404,11 +404,7 @@ export function foughtCombatant(
         vsOnlySaved(loaded, data.catalogueId, pick, {
           pickIndex,
           models: unit.models,
-          selected: {
-            ...selected,
-            profiles: selected.profiles.map((profile) => ({ ...profile, id: `${prefix}${profile.id}` })),
-            ...(selected.defence ? { defence: selected.defence.map((profile) => ({ ...profile, id: `${prefix}${profile.id}` })) } : {}),
-          },
+          selected: namespaceSheet(selected, prefix),
           carriers: namespaceCarriers(carriers, prefix),
           rules: rosterCombatRules(loaded, rules, { ...data, pickIndex }, memberContext, selected, undefined, sourcePicks),
         }),

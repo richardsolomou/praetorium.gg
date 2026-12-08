@@ -293,7 +293,7 @@ describe('a VS pick whose wargear changes the characteristics of some of a line�
     ]))
 
   it('stands its bearer on the catalogue’s line for the piece, found by its id', () => {
-    const profiles = [plain[0]!, line('drone-line', 'Shield Drone bearer', stats('5')), plain[1]!]
+    const profiles = [plain[0]!, line('drone-line', 'Shas’ui with drone', stats('5')), plain[1]!]
     const catalogueLines = new Map([['vs:drone', new Set(['drone-line'])]])
     const sheet = withBearerLines(
       datasheetFixture({ id: 'team', name: 'Team', slug: 'team', keywords: ['Battlesuit'], profiles }),
