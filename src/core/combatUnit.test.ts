@@ -669,12 +669,11 @@ describe('a shield’s Wounds in the line the catalogue prints for its bearers',
     expect(wounds(squad)).toEqual([3, 3])
   })
 
-  // As a Deathwatch Terminator Squad's Sergeant's line credits his Storm Shield, which a Terminator also takes: the grades'
-  // Wounds total reads the printed lines alone, so a Wound the other bearer gained would count against a total without it.
-  it('counts a change a line credits for every bearer, as the unit’s printed lines do', () => {
+  // As a Deathwatch Terminator Squad's Sergeant's line credits his Storm Shield, which a Terminator on the squad's line also takes.
+  it('counts a change a line credits only for the bearers on that line', () => {
     const squad = bothShielded()
     credited(squad)
-    expect(wounds(squad)).toEqual([2, 3])
+    expect(wounds(squad)).toEqual([3, 3])
   })
 
   // The shield's line is recorded for its bearers, and its one bearer stands on it, found as the target finds it.
