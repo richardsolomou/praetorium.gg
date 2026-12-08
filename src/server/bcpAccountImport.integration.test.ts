@@ -6,7 +6,7 @@ import { freshDatabase } from '../db/testDatabase'
 import { AccountRepository } from './accountRepository'
 import { app } from './app'
 import { clearBcpChallenges, issueBcpChallenge } from './bcp'
-import { importBcpHistory } from './bcpAccountImport'
+import { bcpChallenge, importBcpHistory } from './bcpAccountImport'
 import { ProductOperator } from './productOperator'
 import { ProductRepository } from './productRepository'
 import { PraetoriumService } from './service'
@@ -21,20 +21,37 @@ const PAIRED_AT = '2026-04-11T13:00:00.000Z'
 type Table = { id: string; seats: [string, string]; points: [number, number] }
 
 /**
- * BCP as an import reads it: each account in `bios` with that bio, and each table in an event of
- * its own. Reading a history waits on `gate` while one is set, so a test can hold a run mid-way.
+ * BCP's web-app API as an import reads it: each account in `bios` with that bio, and each table in
+ * an event of its own. A request off its contract is refused, as is reading the history of an
+ * account in `unproven`, which fails the import. Reading a history waits on `gate` while one is
+ * set, so a test can hold a run mid-way.
  */
 function serveBcp(bios: Record<string, string>, tables: Table[]) {
-  const control: { asked: string[]; gate: Promise<void> | null; reached: () => void } = { asked: [], gate: null, reached: () => {} }
-  vi.stubGlobal('fetch', async (input: string | URL) => {
+  const control: { unproven: Set<string>; gate: Promise<void> | null; reached: () => void } = {
+    unproven: new Set(),
+    gate: null,
+    reached: () => {},
+  }
+  vi.stubGlobal('fetch', async (input: string | URL, init?: RequestInit) => {
     const url = new URL(String(input))
-    control.asked.push(url.pathname)
-    const [, , kind, id, sub] = url.pathname.split('/')
-    if (kind === 'users') return id! in bios ? json({ id, nickname: `Nick ${id}`, bio: bios[id!] }) : new Response(null, { status: 404 })
+    const headers = new Headers(init?.headers)
+    if (
+      url.origin !== 'https://newprod-api.bestcoastpairings.com' ||
+      headers.get('client-id') !== 'web-app' ||
+      headers.get('env') !== 'bcp'
+    )
+      return new Response(null, { status: 403 })
+    const [, version, kind, id, sub] = url.pathname.split('/')
+    if (version !== 'v1') return new Response(null, { status: 400 })
+    if (kind === 'users')
+      return id !== undefined && Object.hasOwn(bios, id)
+        ? json({ id, nickname: `Nick ${id}`, bio: bios[id] })
+        : new Response(null, { status: 404 })
     if (kind === 'players') {
+      const userId = url.searchParams.get('userId') ?? ''
+      if (control.unproven.has(userId)) return new Response(null, { status: 500 })
       control.reached()
       await control.gate
-      const userId = url.searchParams.get('userId')!
       return json({ data: tables.filter((table) => table.seats.includes(userId)).map((table) => ({ eventId: `event-${table.id}` })) })
     }
     const table = tables.find((candidate) => `event-${candidate.id}` === id)
@@ -122,17 +139,19 @@ describe.skipIf(!process.env.DATABASE_URL)('importing from Best Coast Pairings',
   it('leaves an account whose bio lacks this player’s code unlinked, and reads none of its games', async () => {
     const [me, other] = await players(2)
     // The bio carries a code, but one shown to someone else.
-    const bcp = serveBcp({ [me!.bcp]: `GT regular ${issueBcpChallenge(other!.id, me!.bcp)}` }, [
+    const bcp = serveBcp({ [me!.bcp]: `GT regular ${await bcpChallenge(other!.id, me!.bcp)}` }, [
       { id: randomUUID(), seats: [me!.bcp, other!.bcp], points: [72, 60] },
     ])
-    issueBcpChallenge(me!.id, me!.bcp)
+    // Reading the history fails the import, so one that never reads it ends refused rather than failed.
+    bcp.unproven.add(me!.bcp)
+    await bcpChallenge(me!.id, me!.bcp)
     expect(await importBcpHistory(me!.id, me!.bcp)).toEqual({ outcome: 'unverified' })
-    expect([await links(me!.id), bcp.asked]).toEqual([[], [`/v1/users/${me!.bcp}`]])
+    expect([await links(me!.id), await battlesOf(me!.id)]).toEqual([[], []])
   })
 
   it('links a proven account, imports its games on the player’s seat, and brings nothing in twice', async () => {
     const [me, them] = await players(2)
-    const bios = { [me!.bcp]: `GT regular ${issueBcpChallenge(me!.id, me!.bcp)}` }
+    const bios = { [me!.bcp]: `GT regular ${await bcpChallenge(me!.id, me!.bcp)}` }
     serveBcp(bios, [{ id: randomUUID(), seats: [them!.bcp, me!.bcp], points: [60, 72] }])
     expect(await imported(me!.id, me!.bcp)).toMatchObject({
       accountName: `Nick ${me!.bcp}`,
@@ -157,7 +176,7 @@ describe.skipIf(!process.env.DATABASE_URL)('importing from Best Coast Pairings',
 
   it('seats an opponent in the games already imported once they link their own account', async () => {
     const [me, them] = await players(2)
-    const bios = { [me!.bcp]: issueBcpChallenge(me!.id, me!.bcp), [them!.bcp]: issueBcpChallenge(them!.id, them!.bcp) }
+    const bios = { [me!.bcp]: await bcpChallenge(me!.id, me!.bcp), [them!.bcp]: await bcpChallenge(them!.id, them!.bcp) }
     serveBcp(bios, [{ id: randomUUID(), seats: [me!.bcp, them!.bcp], points: [72, 60] }])
     await imported(me!.id, me!.bcp)
     // Linking seats them; the table their own import reads is then the one they already sit in.
@@ -173,9 +192,9 @@ describe.skipIf(!process.env.DATABASE_URL)('importing from Best Coast Pairings',
   it('keeps one Best Coast Pairings account linked for each player', async () => {
     const [me] = await players(1)
     const second = `bcp-${randomUUID()}`
-    serveBcp({ [me!.bcp]: issueBcpChallenge(me!.id, me!.bcp) }, [])
+    serveBcp({ [me!.bcp]: await bcpChallenge(me!.id, me!.bcp) }, [])
     await imported(me!.id, me!.bcp)
-    serveBcp({ [second]: issueBcpChallenge(me!.id, second) }, [])
+    serveBcp({ [second]: await bcpChallenge(me!.id, second) }, [])
     await imported(me!.id, second)
     expect(await links(me!.id)).toEqual([{ source: 'bcp', playerId: second, name: `Nick ${second}` }])
   })
@@ -183,11 +202,11 @@ describe.skipIf(!process.env.DATABASE_URL)('importing from Best Coast Pairings',
   it('never lets a code left in the bio take the account back from whoever linked it since', async () => {
     const [first, second] = await players(2)
     const account = first!.bcp
-    const firstCode = issueBcpChallenge(first!.id, account)
+    const firstCode = await bcpChallenge(first!.id, account)
     const bios = { [account]: firstCode }
     serveBcp(bios, [])
     await imported(first!.id, account)
-    bios[account] = `${firstCode} ${issueBcpChallenge(second!.id, account)}`
+    bios[account] = `${firstCode} ${await bcpChallenge(second!.id, account)}`
     await imported(second!.id, account)
     expect([await links(first!.id), (await links(second!.id)).map((link) => link.playerId)]).toEqual([[], [account]])
 
@@ -198,7 +217,7 @@ describe.skipIf(!process.env.DATABASE_URL)('importing from Best Coast Pairings',
 
   it('runs one import at a time for each player and each account', async () => {
     const [me, rival] = await players(2)
-    const bios = { [me!.bcp]: issueBcpChallenge(me!.id, me!.bcp) }
+    const bios = { [me!.bcp]: await bcpChallenge(me!.id, me!.bcp) }
     const bcp = serveBcp(bios, [])
     await imported(me!.id, me!.bcp)
 
@@ -212,11 +231,14 @@ describe.skipIf(!process.env.DATABASE_URL)('importing from Best Coast Pairings',
     })
     const running = importBcpHistory(me!.id)
     await reached
-    bios[me!.bcp] = issueBcpChallenge(rival!.id, me!.bcp)
+    bios[me!.bcp] = await bcpChallenge(rival!.id, me!.bcp)
+    // Turned away before BCP is asked anything.
+    bcp.unproven.add(me!.bcp)
     const busy = { status: 409 }
     await expect(importBcpHistory(me!.id)).rejects.toMatchObject(busy)
     await expect(importBcpHistory(rival!.id, me!.bcp)).rejects.toMatchObject(busy)
 
+    bcp.unproven.clear()
     open()
     const result = await running
     if (result.outcome !== 'imported') throw new Error(result.outcome)
@@ -224,5 +246,46 @@ describe.skipIf(!process.env.DATABASE_URL)('importing from Best Coast Pairings',
     // Once the run's last game is in, the next one goes ahead.
     bcp.gate = null
     expect(await imported(me!.id)).toMatchObject({ outcome: 'imported' })
+  })
+
+  it('refuses a proof shown before someone else linked the account, until the player proves it again', async () => {
+    const [first, second] = await players(2)
+    const account = first!.bcp
+    const bios: Record<string, string> = {}
+    serveBcp(bios, [{ id: randomUUID(), seats: [account, `bcp-${randomUUID()}`], points: [72, 60] }])
+    bios[account] = `${await bcpChallenge(first!.id, account)} ${await bcpChallenge(second!.id, account)}`
+    await imported(second!.id, account)
+
+    // A replica draining in a deploy showed the first player a code before the second linked the
+    // account, and never heard of the link, so its code was never dropped.
+    bios[account] = issueBcpChallenge(first!.id, account, null)
+    expect(await importBcpHistory(first!.id, account)).toEqual({ outcome: 'unverified' })
+    expect(await importBcpHistory(first!.id, account)).toEqual({ outcome: 'unverified' })
+    expect([await links(first!.id), (await links(second!.id)).map((link) => link.playerId)]).toEqual([[], [account]])
+    expect([(await battlesOf(first!.id)).length, (await battlesOf(second!.id)).length]).toEqual([0, 1])
+
+    // A code shown now, while the second player holds the account, moves it as a proof should.
+    bios[account] = await bcpChallenge(first!.id, account)
+    expect(await imported(first!.id, account)).toMatchObject({ outcome: 'imported' })
+    expect([(await links(first!.id)).map((link) => link.playerId), await links(second!.id)]).toEqual([[account], []])
+  })
+
+  it('seats only whoever holds an account now in the games imported with it', async () => {
+    const [me, first, second] = await players(3)
+    const account = first!.bcp
+    const sourceId = randomUUID()
+    serveBcp({ [me!.bcp]: await bcpChallenge(me!.id, me!.bcp) }, [{ id: sourceId, seats: [me!.bcp, account], points: [72, 60] }])
+    await imported(me!.id, me!.bcp)
+    const claim = (userId: string) => repository.claimImportedBattle({ source: 'bcp', sourceId, userId, playerId: account })
+    const refused = { status: 400 }
+
+    // Nobody linked the account yet, so its seat is nobody's to take.
+    await expect(claim(first!.id)).rejects.toMatchObject(refused)
+    await repository.linkExternalAccount({ source: 'bcp', playerId: account, userId: first!.id, name: 'First' })
+    await repository.linkExternalAccount({ source: 'bcp', playerId: account, userId: second!.id, name: 'Second' })
+    // Its earlier holder keeps the seat linking gave them, but claims nothing more through the account.
+    await expect(claim(first!.id)).rejects.toMatchObject(refused)
+    expect(await claim(second!.id)).toBe('unavailable')
+    expect([(await battlesOf(first!.id)).length, (await battlesOf(second!.id)).length]).toEqual([1, 0])
   })
 })

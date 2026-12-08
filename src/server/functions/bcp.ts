@@ -1,6 +1,5 @@
 import { createServerFn } from '@tanstack/react-start'
-import { issueBcpChallenge } from '../bcp'
-import { importBcpHistory, linkedBcpAccount } from '../bcpAccountImport'
+import { bcpChallenge, importBcpHistory, linkedBcpAccount } from '../bcpAccountImport'
 import { requireUserId } from '../playerSession'
 import { mutationRpc, rpc } from '../rpc'
 import { bcpImportSchema, bcpUserIdSchema } from '../../contracts/schemas'
@@ -11,7 +10,7 @@ import { bcpImportSchema, bcpUserIdSchema } from '../../contracts/schemas'
  */
 export const bcpImportCode = createServerFn({ method: 'POST' })
   .validator(bcpUserIdSchema)
-  .handler(({ data }) => mutationRpc(async () => ({ code: issueBcpChallenge(await requireUserId(), data.bcpUserId) })))
+  .handler(({ data }) => mutationRpc(async () => ({ code: await bcpChallenge(await requireUserId(), data.bcpUserId) })))
 
 /** The BCP account this player proved is theirs, if any. */
 export const bcpAccount = createServerFn({ method: 'GET' }).handler(() =>

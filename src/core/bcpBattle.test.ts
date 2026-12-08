@@ -112,6 +112,9 @@ describe('a finished Best Coast Pairings table', () => {
     ['on the event’s day without either', { updated_at: null }, '2026-04-11T09:00:00.000Z'],
     // A date before 1970 cannot be stored, so the next one along stands in for it.
     ['past a pairing date before 1970', { created_at: '1969-12-31T23:59:59.000Z' }, '2026-04-11T15:30:00.000Z'],
+    // A date BCP records as anything but text falls back as well, rather than leaving the table out.
+    ['past a pairing date BCP records as a number', { created_at: 1712840400000 }, '2026-04-11T15:30:00.000Z'],
+    ['on the event’s day past a result date BCP records as an object', { updated_at: {} }, '2026-04-11T09:00:00.000Z'],
   ])('is dated %s', (_case, patch, date) => {
     expect(table(pairing(patch)).createdAt).toBe(Date.parse(date))
   })

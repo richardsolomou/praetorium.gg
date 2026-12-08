@@ -321,9 +321,8 @@ export async function createBattleIn(tx: Context, args: unknown[]) {
  */
 export const importBattle = procedure({ payload: t.string() }, async (tx, { payload }) => {
   const { userId, imported } = decodePayload(newBattle, payload, 'Invalid battle')
-  // Only the player who proved the source account is theirs imports from it, whichever branch follows.
-  if (!imported || (await tx.db.externalAccounts.key.find(externalPlayerKey(imported.source, imported.players[0])))?.userId !== userId)
-    throw new SenderError('Invalid imported battle')
+  if (!imported) throw new SenderError('Invalid imported battle')
+  // Runs first, and refuses anyone but who holds the source account now, whichever branch follows.
   const found = await claimImportedIn(tx, { source: imported.source, sourceId: imported.sourceId, userId, playerId: imported.players[0] })
   if (found !== 'absent') return found
   await createBattleIn(tx, [payload])

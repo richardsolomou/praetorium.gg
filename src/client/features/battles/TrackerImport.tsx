@@ -71,12 +71,14 @@ export function TrackerImport<Linked, Details>({
   resultNotes,
 }: TrackerImportProps<Linked, Details>) {
   const [value, setValue] = useState('')
+  /** Whether the player left the field or submitted it, so a link half typed is never called wrong. */
+  const [touched, setTouched] = useState(false)
   const [switching, setSwitching] = useState(false)
   const queryClient = useQueryClient()
   const linkedAccount = useQuery({ queryKey: account.key, queryFn: () => account.read() })
   const linked = switching ? null : (linkedAccount.data ?? null)
   const valid = field.valid(value)
-  const invalid = value.trim().length > 0 && !valid && field.invalidMessage !== undefined
+  const invalid = touched && value.trim().length > 0 && !valid && field.invalidMessage !== undefined
   const describedBy = [invalid ? `${field.id}-error` : null, field.hint ? `${field.id}-hint` : null].filter(Boolean).join(' ') || undefined
   const { copy, copied, problem: copyProblem, reset: resetCopy } = useCopyText()
   const code = useMutation({
@@ -130,15 +132,34 @@ export function TrackerImport<Linked, Details>({
       ) : (
         <DialogBody>
           {picker}
-          {linkedAccount.error ? (
-            // Without knowing whether an account is linked, asking to prove one could link a second.
-            <Problem error={linkedAccount.error} />
+          {linkedAccount.isLoadingError ? (
+            // Without knowing whether an account is linked, asking to prove one could link a second. A
+            // refetch failing later keeps the answer already read, and with it any code on screen.
+            <>
+              <Problem error={linkedAccount.error} />
+              <Button
+                variant="outline"
+                className="self-start"
+                disabled={linkedAccount.isFetching}
+                onClick={() => void linkedAccount.refetch()}
+              >
+                {linkedAccount.isFetching ? 'Retrying…' : 'Retry'}
+              </Button>
+            </>
           ) : linked ? (
             <>
               {account.notice(linked)}
               {run.error ? <Problem error={run.error} /> : null}
               {account.switchLabel ? (
-                <Button variant="link" className="h-auto self-start p-0" disabled={run.isPending} onClick={() => setSwitching(true)}>
+                <Button
+                  variant="link"
+                  className="h-auto self-start p-0"
+                  disabled={run.isPending}
+                  onClick={() => {
+                    setSwitching(true)
+                    setTouched(false)
+                  }}
+                >
                   {account.switchLabel}
                 </Button>
               ) : null}
@@ -149,7 +170,8 @@ export function TrackerImport<Linked, Details>({
                 className="space-y-1"
                 onSubmit={(event) => {
                   event.preventDefault()
-                  if (valid && !run.isPending) code.mutate()
+                  setTouched(true)
+                  if (valid && !code.isPending && !run.isPending) code.mutate()
                 }}
               >
                 <Label htmlFor={field.id}>{field.label}</Label>
@@ -167,10 +189,13 @@ export function TrackerImport<Linked, Details>({
                     className="h-11"
                     aria-invalid={invalid || undefined}
                     aria-describedby={describedBy}
-                    // Editing starts the proof afresh, which must never drop an import still running.
-                    disabled={run.isPending}
+                    // Editing starts the proof afresh, which must never drop an import still running or
+                    // leave a code request in flight for the link it replaced.
+                    disabled={code.isPending || run.isPending}
+                    onBlur={() => setTouched(true)}
                     onChange={(event) => {
                       setValue(event.target.value)
+                      if (!event.target.value) setTouched(false)
                       code.reset()
                       run.reset()
                       resetCopy()
@@ -238,7 +263,7 @@ export function TrackerImport<Linked, Details>({
           <Button onClick={onDone}>Done</Button>
         ) : (
           <Button
-            disabled={(!linked && !code.data) || linkedAccount.isPending || linkedAccount.isError || run.isPending}
+            disabled={(!linked && !code.data) || linkedAccount.isPending || linkedAccount.isLoadingError || run.isPending}
             onClick={() => run.mutate()}
           >
             {run.isPending ? 'Importing…' : 'Import battles'}

@@ -32,7 +32,8 @@ const game = z.object({ points: z.number().nullish() })
 /** The part of a BCP event an import reads. */
 export const bcpEventSchema = z.object({
   id: bcpId,
-  eventDate: text.nullish(),
+  // Dates are read by `validTimestamp`, so one BCP records oddly falls back to the next rather than refusing the rest.
+  eventDate: z.unknown().optional(),
   pointsValue: z.number().nullish(),
   numberOfRounds: z.number().int().nullish(),
   gameSystemId: text.nullish(),
@@ -44,8 +45,8 @@ export const bcpEventSchema = z.object({
 const bcpPairingSchema = z.object({
   id: bcpId,
   isDone: z.boolean().nullish(),
-  created_at: text.nullish(),
-  updated_at: text.nullish(),
+  created_at: z.unknown().optional(),
+  updated_at: z.unknown().optional(),
   player1: seat.nullish(),
   player2: seat.nullish(),
   player1Game: game.nullish(),
@@ -61,9 +62,10 @@ export const bcpEventImportable = (event: BcpEvent) =>
 /** The event's points limit when it is a battle size this app plays; never one made up for it. */
 const bcpLimit = (event: BcpEvent) => (typeof event.pointsValue === 'number' && isGameSize(event.pointsValue) ? event.pointsValue : null)
 
-/** A date BCP gives as milliseconds a battle can store, which never come before 1970; null for anything else. */
-function validTimestamp(raw: string | null | undefined) {
-  const ms = Date.parse(raw ?? '')
+/** A date BCP gives as text, as milliseconds a battle can store, which never come before 1970; null for anything else. */
+function validTimestamp(raw: unknown) {
+  if (typeof raw !== 'string' || raw.length > 500) return null
+  const ms = Date.parse(raw)
   return Number.isSafeInteger(ms) && ms >= 0 ? ms : null
 }
 

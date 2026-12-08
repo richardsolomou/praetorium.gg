@@ -58,7 +58,7 @@ Save the tagline on BattleBase, check it shows the whole code, and choose **Impo
 
 ### Your Best Coast Pairings bio doesn't show the code yet
 
-Save your profile on Best Coast Pairings, check the bio shows the whole code, and choose **Import battles** again. The code belongs to the profile link you entered, so check the link is to your own profile. A code shown to someone else won't work for you, and a code lasts 30 minutes: if yours is older, edit the link to get a new one.
+Save your profile on Best Coast Pairings, check the bio shows the whole code, and choose **Import battles** again. The code belongs to the profile link you entered, so check the link is to your own profile. A code shown to someone else won't work for you, and a code lasts 30 minutes. If yours expired or was reset, change the link and choose **Next**, or close and reopen **Import battles**, to get a new code.
 
 ### Some games were left out
 

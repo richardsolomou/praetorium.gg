@@ -5,7 +5,7 @@ import { bcpAccountKey } from '../../queries/queryKeys'
 import { TrackerImport, type TrackerImportProps } from './TrackerImport'
 
 type Linked = NonNullable<Awaited<ReturnType<typeof bcpAccount>>>
-type Details = { accountName: string; truncated: boolean }
+type Details = { accountName: string; truncated: boolean; incomplete: boolean }
 
 /** What a Best Coast Pairings import says and asks for; the rest runs as every tracker's import does. */
 const BCP: Omit<TrackerImportProps<Linked, Details>, 'picker' | 'onBusy' | 'onDone'> = {
@@ -36,7 +36,7 @@ const BCP: Omit<TrackerImportProps<Linked, Details>, 'picker' | 'onBusy' | 'onDo
     steps: (
       <>
         To show the Best Coast Pairings account is yours, add this code to your profile bio there: open your profile, edit it, paste the
-        code into <strong>Bio</strong> and save.
+        code into <strong>Bio</strong> and save. The code lasts 30 minutes.
       </>
     ),
     notice:
@@ -44,22 +44,27 @@ const BCP: Omit<TrackerImportProps<Linked, Details>, 'picker' | 'onBusy' | 'onDo
   },
   refusals: {
     unverified:
-      'Your Best Coast Pairings bio doesn’t show the code yet. Save it there, then try again. A code lasts 30 minutes: if yours is older, edit the link to get a new one.',
+      'Your Best Coast Pairings bio doesn’t show this code yet. Save it there, then try again. If the code expired or was reset, change the link and choose Next, or reopen Import battles, to get a new one.',
     notFound: () => 'Best Coast Pairings has no profile at that link.',
   },
   progress: { label: 'Games read', noun: 'game', finding: 'Finding your games…' },
   start: async (profileUrl) => {
     const result = await importBcpBattles({ data: profileUrl === null ? {} : { bcpUserId: parseBcpProfileUrl(profileUrl)! } })
     if (result.outcome !== 'imported') return result
-    const { outcomes, counts, accountName, truncated } = result
-    return { outcome: 'imported', outcomes, counts, details: { accountName, truncated } }
+    const { outcomes, counts, accountName, truncated, incomplete } = result
+    return { outcome: 'imported', outcomes, counts, details: { accountName, truncated, incomplete } }
   },
-  telemetry: (details) => ({ truncated: details.truncated }),
+  telemetry: (details) => ({ truncated: details.truncated, incomplete: details.incomplete }),
   resultNotes: (details) => (
     <>
       {details.truncated ? (
         <p className="text-sm">
-          This import reached its limit for one run: it brought in your most recent events up to that limit and left older events out.
+          This import reached its limit and brought in part of your Best Coast Pairings history; remaining events were left out.
+        </p>
+      ) : null}
+      {details.incomplete ? (
+        <p className="text-sm">
+          Best Coast Pairings didn’t answer for some of your events, so their games aren’t here yet. Try importing again later.
         </p>
       ) : null}
       <p className="text-sm text-dim">

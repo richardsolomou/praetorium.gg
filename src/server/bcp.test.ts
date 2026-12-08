@@ -1,15 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { BCP_40K } from '../core/bcpBattle'
-import {
-  bcpAccountLabel,
-  bcpBattles,
-  bcpBudget,
-  bcpUser,
-  clearBcpChallenges,
-  invalidateBcpChallenges,
-  issueBcpChallenge,
-  matchesBcpChallenge,
-} from './bcp'
+import { bcpAccountLabel, bcpBattles, bcpBudget, bcpUser, clearBcpChallenges, issueBcpChallenge, matchBcpChallenge } from './bcp'
 
 afterEach(() => {
   vi.unstubAllGlobals()
@@ -26,6 +17,8 @@ type Bcp = {
   pages?: unknown[][]
   /** A cursor for the last page too, as BCP handing one back twice. */
   repeatLastCursor?: boolean
+  /** A user other than `me` whose history is paged. */
+  userId?: string
   events?: Record<string, object>
   /** The tables of one round of an event. */
   rounds?: (eventId: string, round: number) => unknown[]
@@ -36,9 +29,12 @@ type Bcp = {
 /**
  * BCP's web-app API as an import reads it. A request off its contract, such as one without the
  * web app's client headers or with a cursor BCP never gave, is refused, which fails the import.
+ * `received` counts every request that reaches it, retries included.
  */
-function serveBcp({ users = {}, pages = [[]], repeatLastCursor = false, events = {}, rounds = () => [], answer }: Bcp) {
+function serveBcp({ users = {}, pages = [[]], repeatLastCursor = false, userId = 'me', events = {}, rounds = () => [], answer }: Bcp) {
+  const served = { received: 0 }
   vi.stubGlobal('fetch', async (input: string | URL, init?: RequestInit) => {
+    served.received++
     const url = new URL(String(input))
     const headers = new Headers(init?.headers)
     if (
@@ -49,22 +45,25 @@ function serveBcp({ users = {}, pages = [[]], repeatLastCursor = false, events =
       return new Response(null, { status: 403 })
     const answered = await answer?.(url, init?.signal)
     if (answered) return answered
-    const params = Object.fromEntries(url.searchParams)
+    const param = (name: string) => url.searchParams.get(name)
     const [, version, kind, id, sub, ...rest] = url.pathname.split('/')
     if (version !== 'v1' || rest.length) return new Response(null, { status: 400 })
     if (kind === 'users' && id && !sub) return users[id] ? json(users[id]) : new Response(null, { status: 404 })
     if (kind === 'players' && !id) {
-      const at = params.nextKey === undefined ? 0 : pages.findIndex((_, index) => params.nextKey === `page-${index}`)
-      const { nextKey, ...query } = params
-      if (at < 0 || JSON.stringify(query) !== JSON.stringify({ userId: 'me', limit: '50' })) return new Response(null, { status: 400 })
+      const cursor = param('nextKey')
+      const at = cursor === null ? 0 : pages.findIndex((_, index) => cursor === `page-${index}`)
+      const known = new Set(['userId', 'limit', 'nextKey'])
+      if (at < 0 || param('userId') !== userId || param('limit') !== '50' || [...url.searchParams.keys()].some((key) => !known.has(key)))
+        return new Response(null, { status: 400 })
       const last = at === pages.length - 1
       return json({ data: pages[at], nextKey: last ? (repeatLastCursor ? `page-${at}` : null) : `page-${at + 1}` })
     }
     if (kind === 'events' && id && !sub) return events[id] ? json(events[id]) : new Response(null, { status: 404 })
-    if (kind === 'events' && id && sub === 'pairings' && params.eventId === id && params.pairingType === 'Pairing' && params.round)
-      return json({ active: rounds(id, Number(params.round)) })
+    if (kind === 'events' && id && sub === 'pairings' && param('eventId') === id && param('pairingType') === 'Pairing' && param('round'))
+      return json({ active: rounds(id, Number(param('round'))) })
     return new Response(null, { status: 400 })
   })
+  return served
 }
 
 /** An answer that never comes, as BCP stalling; only the request's signal ends it. */
@@ -83,16 +82,23 @@ function controlledBudget() {
 /** Runs `work` with its waits between retries on fake timers, moving them on until it settles. */
 async function withoutWaiting<T>(work: () => Promise<T>): Promise<T> {
   vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
-  let settled = false
-  const running = work().finally(() => {
-    settled = true
-  })
-  while (!settled) {
+  // Both outcomes are caught as they come, so a failure waits for the loop rather than going unhandled.
+  const state: { outcome?: { value: T } | { error: unknown } } = {}
+  void work().then(
+    (value) => {
+      state.outcome = { value }
+    },
+    (error: unknown) => {
+      state.outcome = { error }
+    },
+  )
+  while (!state.outcome) {
     await vi.advanceTimersByTimeAsync(1_000)
     // Reading a body can take a real turn of the event loop.
     await new Promise((resolve) => setImmediate(resolve))
   }
-  return running
+  if ('error' in state.outcome) throw state.outcome.error
+  return state.outcome.value
 }
 
 describe('a BCP user', () => {
@@ -166,7 +172,7 @@ const entries = (...eventIds: string[]) => eventIds.map((eventId) => ({ eventId 
 /** BCP with `count` events for the user on one page, `e0` oldest, each of one round where the user sat at one table. */
 function history(count: number, answer?: Bcp['answer']) {
   const eventIds = Array.from({ length: count }, (_, at) => `e${at}`)
-  serveBcp({
+  return serveBcp({
     pages: [entries(...eventIds)],
     events: Object.fromEntries(eventIds.map((id) => [id, event(id)])),
     rounds: (eventId) => [table(`${eventId}-table`, 'me', 'them')],
@@ -186,9 +192,9 @@ describe('a BCP user’s tables', () => {
       },
       rounds: (eventId, round) => [table(`${eventId}-${round}-a`, 'me', 'them'), table(`${eventId}-${round}-b`, 'x', 'y')],
     })
-    const { battles, truncated } = await bcpBattles('me')
+    const { battles, truncated, incomplete } = await bcpBattles('me')
     // Tables of events whose games cannot come across are never read, so none of theirs are here.
-    expect([ids(battles), truncated]).toEqual([['new-1-a', 'old-1-a', 'old-2-a'], false])
+    expect([ids(battles), truncated, incomplete]).toEqual([['new-1-a', 'old-1-a', 'old-2-a'], false, false])
     expect(battles.map((battle) => battle.event.id)).toEqual(['new', 'old', 'old'])
   })
 
@@ -201,7 +207,7 @@ describe('a BCP user’s tables', () => {
     expect(ids((await bcpBattles('me')).battles)).toEqual(['mine'])
   })
 
-  it('leaves out only the event or round BCP fails to answer', async () => {
+  it('leaves out only the event or round BCP fails to answer, and says some were left out', async () => {
     serveBcp({
       pages: [entries('gone', 'refused', 'rounds')],
       events: { refused: event('refused'), rounds: event('rounds', { numberOfRounds: 3 }) },
@@ -211,8 +217,24 @@ describe('a BCP user’s tables', () => {
           ? new Response(null, { status: 403 })
           : null,
     })
+    const { battles, truncated, incomplete } = await bcpBattles('me')
+    expect([ids(battles), truncated, incomplete]).toEqual([['rounds-1', 'rounds-3'], false, true])
+  })
+
+  it('fails with a bad gateway when BCP answers none of the events it found, rather than finding no games', async () => {
+    history(3, (url) => (url.pathname.startsWith('/v1/events/') ? new Response(null, { status: 403 }) : null))
+    await expect(bcpBattles('me')).rejects.toMatchObject({ status: 502 })
+  })
+
+  it('finds a whole history that ends on an empty page, whatever cursor comes with it', async () => {
+    serveBcp({
+      pages: [entries('e0'), []],
+      repeatLastCursor: true,
+      events: { e0: event('e0') },
+      rounds: (eventId) => [table(`${eventId}-table`, 'me', 'them')],
+    })
     const { battles, truncated } = await bcpBattles('me')
-    expect([ids(battles), truncated]).toEqual([['rounds-1', 'rounds-3'], false])
+    expect([ids(battles), truncated]).toEqual([['e0-table'], false])
   })
 
   it('fails with a bad gateway when BCP has no history to page, rather than finding no games', async () => {
@@ -243,10 +265,9 @@ describe('a BCP user’s tables', () => {
   })
 
   it('stops at its request budget, newest events in, and says the run was cut short', async () => {
-    history(40)
-    const budget = bcpBudget()
-    const { battles, truncated } = await bcpBattles('me', budget)
-    expect([budget.requests, truncated]).toEqual([60, true])
+    const bcp = history(40)
+    const { battles, truncated } = await bcpBattles('me')
+    expect([bcp.received, truncated]).toEqual([60, true])
     // One page, then an event and its round for each event read.
     expect(ids(battles)).toEqual(Array.from({ length: 29 }, (_, at) => `e${39 - at}-table`))
   })
@@ -254,10 +275,30 @@ describe('a BCP user’s tables', () => {
   it('counts each retry against its request budget', async () => {
     let answered = 0
     // Past the 58th request BCP only answers to slow down, which the import retries.
-    history(40, () => (++answered > 58 ? new Response(null, { status: 429 }) : null))
-    const budget = bcpBudget()
-    const { battles, truncated } = await withoutWaiting(() => bcpBattles('me', budget))
-    expect([budget.requests, truncated, ids(battles).length]).toEqual([60, true, 28])
+    const bcp = history(40, () => (++answered > 58 ? new Response(null, { status: 429 }) : null))
+    const { battles, truncated } = await withoutWaiting(() => bcpBattles('me'))
+    expect([bcp.received, truncated, ids(battles).length]).toEqual([60, true, 28])
+  })
+
+  it('spends no more than half its requests finding events, retries included, and reads them with the rest', async () => {
+    const pages = Array.from({ length: 12 }, (_, page) => entries(`e${page}`))
+    const tries = new Map<string, number>()
+    let finding = 0
+    serveBcp({
+      pages,
+      events: Object.fromEntries(pages.flat().map(({ eventId }) => [eventId, event(eventId)])),
+      rounds: (eventId) => [table(`${eventId}-table`, 'me', 'them')],
+      // BCP asks the import to slow down twice for every page before it answers.
+      answer: (url) => {
+        if (url.pathname !== '/v1/players') return null
+        finding++
+        const tried = (tries.get(url.search) ?? 0) + 1
+        tries.set(url.search, tried)
+        return tried < 3 ? new Response(null, { status: 429 }) : null
+      },
+    })
+    const { battles, truncated } = await withoutWaiting(() => bcpBattles('me'))
+    expect([finding, ids(battles).length, truncated]).toEqual([30, 10, true])
   })
 
   it('keeps the tables it read when the run’s deadline passes mid-history', async () => {
@@ -285,50 +326,49 @@ describe('a BCP user’s tables', () => {
   })
 })
 
+/** Whether `bio` proves `bcpUserId` is the player's, by the code they were shown for it. */
+const matched = (userId: string, bcpUserId: string, bio: string) => matchBcpChallenge(userId, bcpUserId, bio) !== null
+
 describe('the code that proves a BCP account', () => {
   it('is random and stays the same while it lasts', () => {
-    const code = issueBcpChallenge('player-1', 'bcp-me')
+    const code = issueBcpChallenge('player-1', 'bcp-me', null)
     expect(code).toMatch(/^praetorium-[0-9a-f]{16}$/)
-    expect(issueBcpChallenge('player-1', 'bcp-me')).toBe(code)
-    expect(issueBcpChallenge('player-2', 'bcp-me')).not.toBe(code)
+    expect(issueBcpChallenge('player-1', 'bcp-me', null)).toBe(code)
+    expect(issueBcpChallenge('player-2', 'bcp-me', null)).not.toBe(code)
   })
 
   it('proves only the account it was shown for, to the player it was shown to', () => {
-    const code = issueBcpChallenge('player-1', 'bcp-me')
+    const code = issueBcpChallenge('player-1', 'bcp-me', null)
     const bio = `GT regular ${code}`
-    expect(matchesBcpChallenge('player-1', 'bcp-me', bio)).toBe(true)
-    expect(matchesBcpChallenge('player-1', 'bcp-me', 'GT regular')).toBe(false)
-    expect(matchesBcpChallenge('player-1', 'bcp-other', bio)).toBe(false)
-    expect(matchesBcpChallenge('player-2', 'bcp-me', bio)).toBe(false)
+    expect(matched('player-1', 'bcp-me', bio)).toBe(true)
+    expect(matched('player-1', 'bcp-me', 'GT regular')).toBe(false)
+    expect(matched('player-1', 'bcp-other', bio)).toBe(false)
+    expect(matched('player-2', 'bcp-me', bio)).toBe(false)
   })
 
   it('stops proving anything once the player asks for a code for another account', () => {
-    const code = issueBcpChallenge('player-1', 'bcp-me')
-    issueBcpChallenge('player-1', 'bcp-other')
-    expect(matchesBcpChallenge('player-1', 'bcp-me', code)).toBe(false)
+    const code = issueBcpChallenge('player-1', 'bcp-me', null)
+    issueBcpChallenge('player-1', 'bcp-other', null)
+    expect(matched('player-1', 'bcp-me', code)).toBe(false)
+  })
+
+  it('is shown afresh, for whoever holds the account now, once it changes hands', () => {
+    const code = issueBcpChallenge('player-1', 'bcp-me', null)
+    const again = issueBcpChallenge('player-1', 'bcp-me', 'player-2')
+    expect(again).not.toBe(code)
+    expect([matchBcpChallenge('player-1', 'bcp-me', code), matchBcpChallenge('player-1', 'bcp-me', again)]).toEqual([
+      null,
+      { code: again, expectedOwner: 'player-2' },
+    ])
   })
 
   it('lasts 30 minutes', () => {
     vi.useFakeTimers({ toFake: ['Date'] })
-    const code = issueBcpChallenge('player-1', 'bcp-me')
+    const code = issueBcpChallenge('player-1', 'bcp-me', null)
     vi.advanceTimersByTime(30 * 60_000 - 1)
-    expect(matchesBcpChallenge('player-1', 'bcp-me', code)).toBe(true)
+    expect(matched('player-1', 'bcp-me', code)).toBe(true)
     vi.advanceTimersByTime(1)
-    expect(matchesBcpChallenge('player-1', 'bcp-me', code)).toBe(false)
-    expect(issueBcpChallenge('player-1', 'bcp-me')).not.toBe(code)
-  })
-
-  it('is dropped for every player once the account is linked', () => {
-    const [first, second, other] = [
-      issueBcpChallenge('player-1', 'bcp-me'),
-      issueBcpChallenge('player-2', 'bcp-me'),
-      issueBcpChallenge('player-3', 'bcp-other'),
-    ]
-    invalidateBcpChallenges('bcp-me')
-    expect([
-      matchesBcpChallenge('player-1', 'bcp-me', first),
-      matchesBcpChallenge('player-2', 'bcp-me', second),
-      matchesBcpChallenge('player-3', 'bcp-other', other),
-    ]).toEqual([false, false, true])
+    expect(matched('player-1', 'bcp-me', code)).toBe(false)
+    expect(issueBcpChallenge('player-1', 'bcp-me', null)).not.toBe(code)
   })
 })

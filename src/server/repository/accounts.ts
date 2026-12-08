@@ -31,9 +31,13 @@ function withProductStats<Row extends Omit<AdminUser, (typeof ADMIN_USER_COUNT_F
 
 /** Accounts from the auth database, with the product counts and practice opponents the product store adds. */
 export function withAccounts<B extends RepositoryBase>(Base: B) {
-  return class AccountArea extends forwarding(['syncReceipt', 'linkExternalAccount', 'externalAccountsByUser', 'practiceOpponentIds'])(
-    Base,
-  ) {
+  return class AccountArea extends forwarding([
+    'syncReceipt',
+    'linkExternalAccount',
+    'externalAccountOwner',
+    'externalAccountsByUser',
+    'practiceOpponentIds',
+  ])(Base) {
     userById(id: string) {
       return this.accounts.userById(id)
     }

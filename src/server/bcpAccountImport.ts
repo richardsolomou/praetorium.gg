@@ -1,12 +1,19 @@
 import { bcpTable } from '../core/bcpBattle'
 import { app } from './app'
-import { bcpAccountLabel, bcpBattles, bcpBudget, bcpUser, invalidateBcpChallenges, matchesBcpChallenge } from './bcp'
+import { bcpAccountLabel, bcpBattles, bcpBudget, bcpUser, invalidateBcpChallenges, issueBcpChallenge, matchBcpChallenge } from './bcp'
 import { bcpArmyRoster } from './bcpImport'
+import { ProductRequestError } from './product/dispatch'
+import { EXTERNAL_LINK_CHANGED } from './product/procedures/social'
 import { inTurn } from './rpc'
 
 export async function linkedBcpAccount(userId: string) {
   const accounts = await app().repository.externalAccountsByUser(userId)
   return accounts.find((account) => account.source === 'bcp') ?? null
+}
+
+/** The code this player puts in the bio of BCP account `bcpUserId`, bound to whoever holds that account now. */
+export async function bcpChallenge(userId: string, bcpUserId: string) {
+  return issueBcpChallenge(userId, bcpUserId, await app().repository.externalAccountOwner('bcp', bcpUserId))
 }
 
 /**
@@ -40,19 +47,41 @@ export async function importBcpHistory(userId: string, bcpUserId?: string) {
     // One allowance for the whole run, the profile read included.
     const budget = bcpBudget()
     let account: { id: string; name: string }
+    let expectedOwner: string | null = null
     if (proving) {
-      const user = requested ? await bcpUser(requested, budget) : null
+      if (!requested) return { outcome: 'not-found' as const }
+      // Held before BCP is asked anything, so a second run for the account is turned away at once.
+      hold(`bcp:${requested}`)
+      const user = await bcpUser(requested, budget)
       if (!user) return { outcome: 'not-found' as const }
-      if (!matchesBcpChallenge(userId, user.id, user.bio)) return { outcome: 'unverified' as const }
+      if (user.id !== requested) hold(`bcp:${user.id}`)
+      const matched = matchBcpChallenge(userId, user.id, user.bio)
+      if (!matched) return { outcome: 'unverified' as const }
       account = { id: user.id, name: bcpAccountLabel(user) }
-    } else account = { id: linked.playerId, name: linked.name }
-    hold(`bcp:${account.id}`)
+      expectedOwner = matched.expectedOwner
+    } else {
+      account = { id: linked.playerId, name: linked.name }
+      hold(`bcp:${account.id}`)
+    }
     const loaded = instance.catalogue()
     if (!loaded) throw new Response('Army data is unavailable. Try again later.', { status: 503 })
-    const { battles, truncated } = await bcpBattles(account.id, budget)
+    const { battles, truncated, incomplete } = await bcpBattles(account.id, budget)
     let joined = 0
     if (proving) {
-      joined = await instance.repository.linkExternalAccount({ source: 'bcp', playerId: account.id, userId, name: account.name })
+      try {
+        joined = await instance.repository.linkExternalAccount({
+          source: 'bcp',
+          playerId: account.id,
+          userId,
+          name: account.name,
+          expectedOwner,
+        })
+      } catch (error) {
+        if (!(error instanceof ProductRequestError && error.message.endsWith(EXTERNAL_LINK_CHANGED))) throw error
+        // Someone linked the account since this code was shown, so it proves nothing more; the player proves it again.
+        invalidateBcpChallenges(account.id)
+        return { outcome: 'unverified' as const }
+      }
       // A code still in the bio, shown to this player or any other, never links the account again.
       invalidateBcpChallenges(account.id)
     }
@@ -75,7 +104,7 @@ export async function importBcpHistory(userId: string, bcpUserId?: string) {
     // The run holds its player and account until its last game is in, failed or not.
     void counts.then(release, release)
     streaming = true
-    return { outcome: 'imported' as const, accountName: account.name, truncated, outcomes, counts }
+    return { outcome: 'imported' as const, accountName: account.name, truncated, incomplete, outcomes, counts }
   } finally {
     if (!streaming) release()
   }
