@@ -35,7 +35,7 @@ export type LoadoutOptimizationMode = 'combined' | CombatPhase
 export type LoadoutOption = { group: string; entry: string; step: -1 | 0 | 1; carriers: CombatCarrier[] }
 /** A unit's current carriers, every weapon profile it could carry, and the legal options of each weapon choice. */
 export type LoadoutSpace = { carriers: CombatCarrier[]; weapons: Datasheet['profiles']; choices: LoadoutOption[][] }
-export const namespaceCarriers = (entries: CombatCarrier[], prefix: string) =>
+export const namespaceCarriers = (entries: readonly CombatCarrier[], prefix: string) =>
   entries.map((carrier) => ({
     ...carrier,
     ...(carrier.modelProfileIds ? { modelProfileIds: carrier.modelProfileIds.map((id) => `${prefix}${id}`) } : {}),
