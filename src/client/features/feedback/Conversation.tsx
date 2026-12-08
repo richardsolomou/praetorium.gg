@@ -280,7 +280,7 @@ function Bubble({
           {read ? read.body : mine ? message.content : <TeamMessage content={message.content} />}
           {read?.version ? (
             <span className="mt-2 flex flex-wrap gap-1.5 border-t border-edge pt-2 whitespace-normal">
-              {read.version ? <span className={`${OUTLINE_TAG} border-edge text-dim`}>Version {read.version}</span> : null}
+              <span className={`${OUTLINE_TAG} border-edge text-dim`}>Version {read.version}</span>
               {read.about ? (
                 <span className={cn(OUTLINE_TAG, 'max-w-full shrink border-edge whitespace-normal wrap-anywhere text-dim')}>
                   {read.about}

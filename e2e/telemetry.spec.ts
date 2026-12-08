@@ -753,10 +753,14 @@ test('long unbroken words wrap inside a conversation on desktop and phone', asyn
   const subject = `Damage${'w'.repeat(120)}`
   const pasted = `https://example.com/${'u'.repeat(300)}`
   const about = `Error${'X'.repeat(200)}`
+  const datasheet = `Unit${'D'.repeat(200)}`
   const playerToken = `player${'b'.repeat(400)}`
   const teamToken = `team${'c'.repeat(400)}`
   const { panel, conversation } = await openSeededConversation(page, [
-    { content: `${subject}\n\n${pasted}\n\nProblem · Praetorium ${manifest.version}\nAbout: ${about}`, author_type: 'customer' },
+    {
+      content: `${subject}\n\n${pasted}\n\nProblem · Praetorium ${manifest.version}\nAbout: ${about}\nDatasheet: ${datasheet}\nRecord: cat-1 / entry-1`,
+      author_type: 'customer',
+    },
     { content: playerToken, author_type: 'customer' },
     { content: `Can you run this?\n\n\`\`\`\n${teamToken}\n\`\`\``, author_type: 'human' },
   ])
@@ -767,6 +771,7 @@ test('long unbroken words wrap inside a conversation on desktop and phone', asyn
     heading,
     conversation.getByText(/^Damagew/),
     conversation.getByText(about, { exact: true }),
+    conversation.getByText(datasheet, { exact: true }),
     conversation.getByText(playerToken, { exact: true }),
     conversation.getByText(teamToken, { exact: true }),
   ]

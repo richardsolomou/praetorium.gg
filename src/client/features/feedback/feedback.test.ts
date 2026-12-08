@@ -7,7 +7,7 @@ import {
   readTicketMessage,
   ticketSubject,
 } from '../../../contracts/feedback'
-import { encodeSimulatorState } from '../../../contracts/simulatorState'
+import { decodeSimulatorState, encodeSimulatorState } from '../../../contracts/simulatorState'
 import { version } from '../../../../package.json'
 import { importFailureReport, importReportEntries } from './feedback'
 
@@ -131,6 +131,25 @@ describe('readConversationOpening', () => {
     'https://praetorium.gg/simulator?s=invalid',
     `https://praetorium.gg/simulator?s=${matchup}&s=invalid`,
   ])('leaves a link whose matchup does not decode in the body: %s', (link) => {
+    const opening = readConversationOpening(report(link))
+    expect(opening.body).toBe(`Wrong damage\n\nSimulator: ${link}\nData: abc123`)
+    expect(opening.simulatorUrl).toBeUndefined()
+  })
+
+  it('reads the matchup as the simulator route will, percent-escapes and all', () => {
+    const escaped = `/simulator?s=%65${matchup.slice(1)}`
+    expect(readConversationOpening(report(`https://praetorium.gg${escaped}`))).toMatchObject({
+      body: 'Wrong damage\n\nData: abc123',
+      simulatorUrl: escaped,
+    })
+  })
+
+  it('leaves a standard base64 matchup in the body, since the route reads its + as a space', () => {
+    // The `>` rule key makes the URL-safe encoding carry a `-`, which standard base64 spells `+`.
+    const withPlus = encodeSimulatorState({ v: 1, sides: [{ ...side, rules: { '>': 1 } }, side], swapped: false }).replaceAll('-', '+')
+    expect(withPlus).toContain('+')
+    expect(decodeSimulatorState(withPlus)).not.toBeNull()
+    const link = `https://praetorium.gg/simulator?s=${withPlus}`
     const opening = readConversationOpening(report(link))
     expect(opening.body).toBe(`Wrong damage\n\nSimulator: ${link}\nData: abc123`)
     expect(opening.simulatorUrl).toBeUndefined()
