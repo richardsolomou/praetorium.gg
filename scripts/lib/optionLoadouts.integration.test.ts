@@ -72,19 +72,19 @@ describe.skipIf(!fs.existsSync(path.join(source, 'composition.json')))('the opti
     })
   })
 
-  // BSData's Novitiate Superior lacks the close combat weapon VS Data gives her (build 995 card), so her first fielding,
-  // read with no base, differs by it at every size.
+  // BSData's Legends Land Raider Prometheus fields a multi-melta VS Data's first fielding leaves off, which its recorded
+  // base adds, so read with no base, it differs by the multi-melta.
   describe('a base', () => {
-    const novitiates = '5a25-df80-8da1-cad9'
-    const { base: _, ...unbased } = options[novitiates]!
-    const ruling = { entry: novitiates, detail: /^\+1x close-combat-weapon$/, why: 'fixture' }
+    const prometheus = '2266-31ab-d8cc-b280'
+    const { base: _, ...unbased } = options[prometheus]!
+    const ruling = { entry: prometheus, detail: /^-1x multi-melta$/, why: 'fixture' }
 
     it('reads differing where its first fielding differs from BSData', () => {
-      expect(readBase(unbased, novitiates, []).status).toBe('differs')
+      expect(readBase(unbased, prometheus, []).status).toBe('differs')
     })
 
     it('reads ruled where a ruling names its entry and difference', () => {
-      expect(readBase(unbased, novitiates, [ruling]).status).toBe('ruled')
+      expect(readBase(unbased, prometheus, [ruling]).status).toBe('ruled')
     })
 
     it('still reads differing where its difference is not the ruled one', () => {
@@ -92,13 +92,13 @@ describe.skipIf(!fs.existsSync(path.join(source, 'composition.json')))('the opti
         ...unbased,
         base: {
           options: {
-            'adepta-sororitas.sisters-novitiate-squad.sister-novitiate-autogun': {
-              'adepta-sororitas.sisters-novitiate-squad.ministorum-flamer': 1,
+            'space-marines.land-raider-prometheus.land-raider-prometheus-wargear-3': {
+              'space-marines.land-raider-prometheus.hunter-killer-missile': 1,
             },
           },
         },
       }
-      expect(readBase(wrong, novitiates, [ruling]).status).toBe('differs')
+      expect(readBase(wrong, prometheus, [ruling]).status).toBe('differs')
     })
   })
 
