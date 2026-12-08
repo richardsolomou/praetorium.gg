@@ -56,11 +56,19 @@ function vsKeywordChanges(facts: VsRecordFacts | undefined): Map<string, VsKeywo
   for (const [key, held] of Object.entries(facts ?? {})) {
     if (!key.startsWith('ability:')) continue
     const removed = held.keywordRemovals ?? []
-    // A keyword given only under one of the rule's options is no keyword the rule always gives.
+    // A keyword given only under one of the rule's options is no keyword the rule always gives. One given to the units its
+    // recipients name, as a Detachment rule's, is held by each of them where nothing else limits it (`detachmentKeywordsOf`).
     const granted = (held.abilityGrants?.grants ?? []).flatMap((grant) => {
       if (!('written' in grant) || grant.option) return []
+      const recipients = grant.recipients?.length ? grant.recipients : undefined
+      const outright = grantedOutright(recipients ? { ...grant, recipients: undefined } : grant)
       return [
-        { keyword: grant.written, recipient: grant.recipient, ...(grant.keyword && grantedOutright(grant) ? { held: true as const } : {}) },
+        {
+          keyword: grant.written,
+          recipient: grant.recipient,
+          ...(grant.keyword && outright ? { held: true as const } : {}),
+          ...(recipients ? { recipients } : {}),
+        },
       ]
     })
     if (removed.length || granted.length) changes.set(key.slice('ability:'.length), { removed, granted })

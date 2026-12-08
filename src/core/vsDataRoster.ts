@@ -1,4 +1,5 @@
 import { cachedIn } from './collections'
+import { matchesKeywordSelector } from './keywords'
 import type { Definition, Per, Requirement, UnitData, VsDataDefinitions, When, OptionData, Bounds } from './vsDataConstruction'
 import { costRowFor, freeDefaultWargear, pointsAt, type PointsRef, unitCostRows } from './vsDataPoints'
 
@@ -113,13 +114,41 @@ function unitKeywords(unit: UnitData, roster: VsRoster, allegiance?: string, hel
   ]
 }
 
-/** A picked unit's keywords in this roster; one read by its size alone carries what the catalogue builds, so no wargear gives it any. */
+/**
+ * A picked unit's keywords in this roster, with those its Detachments' rules give it (`detachmentKeywordsOf`); one read by
+ * its size alone carries what the catalogue builds, so no wargear gives it any.
+ */
 export function keywordsOf(definitions: VsDataDefinitions, roster: VsRoster, picked: VsRosterUnit): string[] {
   const unit = definitions.get('unit', picked.unit)
   if (!unit) return []
   const sizeOnly = picked.size !== undefined && !picked.models
-  const keywords = unitKeywords(unit.data, roster, picked.allegiance, sizeOnly ? undefined : carried(definitions, picked))
+  const own = unitKeywords(unit.data, roster, picked.allegiance, sizeOnly ? undefined : carried(definitions, picked))
+  const keywords = [...own, ...detachmentKeywordsOf(definitions, roster.detachments, own).filter((keyword) => !own.includes(keyword))]
   return sizeOnly ? keywords : withKeywordChanges(definitions, picked, keywords)
+}
+
+/**
+ * The keywords `detachments` give a unit holding `keywords`, read from each of their rules' VS Data records by its ID, as
+ * Abhuman Auxiliaries makes Ratlings ABHUMAN: each keyword a rule grants outright to the units its recipients name. A grant
+ * VS Data marks conditional gives none here, so a choice it offers is never taken for the player: the units it reaches
+ * name it in their own `conditionalKeywords`, with when it holds, as Devoted of Ynnead's YNNARI leaves Epic Heroes out and
+ * Steel Hammer's CHARACTER is an allegiance a TITANIC unit takes.
+ */
+export function detachmentKeywordsOf(
+  definitions: VsDataDefinitions,
+  detachments: readonly string[],
+  keywords: readonly string[],
+): string[] {
+  if (!definitions.changesKeywords || !detachments.length) return []
+  const given = detachments
+    .flatMap((id) => definitions.get('detachment', id)?.data.rules ?? [])
+    .flatMap((rule) => definitions.keywordChangesOf(rule)?.granted ?? [])
+    .flatMap(({ keyword, recipient, held, recipients }) =>
+      held && recipient === 'unit' && recipients?.some((selector) => matchesKeywordSelector(selector, keywords))
+        ? [keyword.toUpperCase()]
+        : [],
+    )
+  return [...new Set(given)]
 }
 
 /**
@@ -142,7 +171,8 @@ export function withKeywordChanges(definitions: VsDataDefinitions, picked: VsRos
   )
   const left = keywords.filter((keyword) => !removed.has(keyword.toUpperCase()))
   const has = new Set(left.map((keyword) => keyword.toUpperCase()))
-  const given = [...new Set(granted.filter(({ held }) => held).map(({ keyword }) => keyword.toUpperCase()))]
+  // A grant naming its recipients reaches the units they name, which `detachmentKeywordsOf` reads, not the rule's holder.
+  const given = [...new Set(granted.filter(({ held, recipients }) => held && !recipients).map(({ keyword }) => keyword.toUpperCase()))]
   return [...left, ...given.filter((keyword) => !has.has(keyword))]
 }
 

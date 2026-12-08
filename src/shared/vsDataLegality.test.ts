@@ -13,7 +13,7 @@ import {
 import { factsKey } from '../core/textFacts'
 import { textToken } from '../core/sourceText'
 import { textFactsOfVsData } from './vsDataEffects'
-import { keywordsOf } from '../core/vsDataRoster'
+import { checkVsRoster, keywordsOf, type VsRoster } from '../core/vsDataRoster'
 
 const record = (name: string, data: Record<string, unknown>) => ({ name, data: { formatVersion: 2, ...data } })
 const data = vsRosterData(
@@ -481,6 +481,118 @@ describe('the keywords a rule a unit holds grants', () => {
 
   it('keeps off a keyword the rule grants only under a condition', () => {
     expect(keywords({ conditional: true })).not.toContain('SMOKE')
+  })
+})
+
+// A Detachment rule's keyword grants, read by the rule's VS Data ID from the effect blocks VS Data publishes for it.
+describe('the keywords a Detachment rule grants', () => {
+  const hostUnit = (name: string, fields: Record<string, unknown>) => record(name, { faction: 'host', sizes: [1], ...fields })
+  const construction = {
+    release: 'test',
+    rulesVersion: { edition: '11th', update: 'test' },
+    unavailable: [],
+    points: [],
+    definitions: {
+      faction: { host: record('Host', {}) },
+      'battle-size': { 'strike-force': record('Strike Force', { points: 2000, duplicates: 3, enhancements: 4 }) },
+      detachment: {
+        'host.horde': record('Horde', { faction: 'host', rules: ['host.horde.mob-rule'] }),
+        'host.forge': record('Forge', { faction: 'host', rules: ['host.forge.boons'] }),
+        'host.court': record('Court', { faction: 'host', rules: ['host.court.chosen'] }),
+        'host.hammer': record('Hammer', { faction: 'host', rules: ['host.hammer.command'] }),
+        'host.plain': record('Plain', { faction: 'host' }),
+      },
+      allegiance: { 'host.hammer.character': record('Command tank', {}) },
+      unit: {
+        // Battleline in the Horde by its own conditional keyword too, as VS Data's units name it beside the rule.
+        'host.grunts': hostUnit('Grunts', {
+          keywords: ['INFANTRY', 'HOST', 'GRUNTS'],
+          conditionalKeywords: [{ keywords: ['BATTLELINE'], when: { detachment: 'host.horde' } }],
+          limits: [
+            { battleSize: 'strike-force', perRoster: 6, when: { detachment: 'host.horde' } },
+            { battleSize: 'strike-force', perRoster: 3 },
+          ],
+        }),
+        'host.brutes': hostUnit('Brutes', { keywords: ['INFANTRY', 'HOST', 'BRUTES'] }),
+        'host.engine': hostUnit('Engine', { keywords: ['VEHICLE', 'HOST', 'ENGINE'] }),
+        'host.seer': hostUnit('Seer', {
+          keywords: ['INFANTRY', 'CHARACTER', 'HOST'],
+          conditionalKeywords: [{ keywords: ['CHOSEN'], when: { detachment: 'host.court' } }],
+        }),
+        'host.hero': hostUnit('Hero', { keywords: ['INFANTRY', 'CHARACTER', 'EPIC HERO', 'HOST'] }),
+        'host.tank': hostUnit('Tank', {
+          keywords: ['VEHICLE', 'TITANIC', 'HOST'],
+          allegiances: [{ detachment: 'host.hammer', choices: ['host.hammer.character'] }],
+          conditionalKeywords: [{ keywords: ['CHARACTER'], when: { allegiance: 'host.hammer.character' } }],
+        }),
+      },
+      model: Object.fromEntries(
+        ['grunts', 'brutes', 'engine', 'seer', 'hero', 'tank'].map((name) => [
+          `host.${name}.${name}`,
+          record(name, { unit: `host.${name}`, min: 1, max: 1, wargear: {} }),
+        ]),
+      ),
+    },
+  }
+  const facts = {
+    'ability:host.horde.mob-rule': textFactsOfVsData({
+      grants: { keywords: [{ keyword: 'BATTLELINE', recipientKeywords: ['GRUNTS', 'BRUTES'], to: 'unit' }] },
+    }),
+    'ability:host.forge.boons': textFactsOfVsData({
+      grants: { keywords: [{ keyword: 'SOUL FORGE', recipientKeywords: ['HOST VEHICLE'], to: 'unit' }] },
+    }),
+    'ability:host.court.chosen': textFactsOfVsData({
+      grants: { keywords: [{ conditional: true, keyword: 'CHOSEN', recipientKeywords: ['HOST'], to: 'unit' }] },
+    }),
+    'ability:host.hammer.command': textFactsOfVsData({
+      grants: { keywords: [{ conditional: true, keyword: 'CHARACTER', recipientKeywords: ['HOST TITANIC'], to: 'unit' }] },
+    }),
+  }
+  const definitions = vsRosterDefinitions({ construction, facts } as never)
+  const picked = (name: string, more: Partial<VsRoster['units'][number]> = {}) => ({
+    unit: `host.${name}`,
+    models: { [`host.${name}.${name}`]: 1 },
+    ...more,
+  })
+  const list = (detachment: string, units: VsRoster['units']): VsRoster => ({
+    faction: 'host',
+    detachments: [detachment],
+    battleSize: 'strike-force',
+    units,
+  })
+  const keywords = (detachment: string, name: string) => keywordsOf(definitions, list(detachment, [picked(name)]), picked(name))
+  const codes = (detachment: string, units: VsRoster['units']) =>
+    checkVsRoster(definitions, list(detachment, units)).map(({ code }) => code)
+
+  it('makes the units its rule names Battleline, once beside their own conditional keyword, and no other', () => {
+    expect(keywords('host.horde', 'brutes')).toContain('BATTLELINE')
+    expect(keywords('host.horde', 'grunts').filter((keyword) => keyword === 'BATTLELINE')).toHaveLength(1)
+    expect(keywords('host.horde', 'engine')).not.toContain('BATTLELINE')
+    expect(keywords('host.plain', 'brutes')).not.toContain('BATTLELINE')
+  })
+
+  it('keeps a Battleline unit to six copies in its Detachment and three outside it', () => {
+    const grunts = (copies: number) => Array.from({ length: copies }, () => picked('grunts'))
+    expect(codes('host.horde', grunts(6))).not.toContain('roster-limit')
+    expect(codes('host.horde', grunts(7))).toContain('roster-limit')
+    expect(codes('host.plain', grunts(4))).toContain('roster-limit')
+  })
+
+  it('reaches a unit holding every keyword of a recipient its rule names', () => {
+    expect(keywords('host.forge', 'engine')).toContain('SOUL FORGE')
+    expect(keywords('host.forge', 'brutes')).not.toContain('SOUL FORGE')
+  })
+
+  it('leaves a conditional grant to the units VS Data names it on, never an Epic Hero it leaves out', () => {
+    expect(keywords('host.court', 'seer')).toContain('CHOSEN')
+    expect(keywords('host.court', 'hero')).not.toContain('CHOSEN')
+  })
+
+  it('makes a unit a Character for its Warlord only once it takes the allegiance the conditional grant offers', () => {
+    expect(keywords('host.hammer', 'tank')).not.toContain('CHARACTER')
+    expect(codes('host.hammer', [picked('tank', { warlord: 'host.tank.tank' })])).toContain('warlord-ineligible')
+    const sworn = picked('tank', { warlord: 'host.tank.tank', allegiance: 'host.hammer.character' })
+    expect(codes('host.hammer', [sworn])).not.toContain('warlord-ineligible')
   })
 })
 

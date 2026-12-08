@@ -5,7 +5,7 @@ import { rosterDatasheetContext } from './rosterDatasheetContext'
 import { datasheetViewsIn, datasheetIn } from './catalogue'
 import { describeDatasheetAbilities } from './datasheetDescriptions'
 import { datacardOf } from './datasheetJoin'
-import { unmetKeywordsAt, withoutUnmetOnSheet } from './fieldedKeywords'
+import { detachmentKeywordsIn, fieldedSheet, unmetKeywordsAt } from './fieldedKeywords'
 
 type FieldedSheet = { keywords: string[]; modelKeywords?: { models: string[]; keywords: string[] }[] }
 
@@ -68,8 +68,8 @@ export function rosterDatasheet(
 
 /**
  * A catalogue pick's sheets in its list without the keywords its VS Data unit grants only under conditions the list
- * doesn't meet (`unmetKeywordsAt`), as its unit card and the simulator read it, an allied pick's by its list's; a VS
- * pick's sheets as they are.
+ * doesn't meet (`unmetKeywordsAt`) and with those its Detachments' rules give it (`detachmentKeywordsIn`), as its unit card
+ * and the simulator read it, an allied pick's by its list's; a VS pick's sheets as they are.
  */
 function fieldedSheets<Views extends Record<string, FieldedSheet | null | undefined>>(
   loaded: LoadedCatalogue,
@@ -87,7 +87,9 @@ function fieldedSheets<Views extends Record<string, FieldedSheet | null | undefi
   // two differ, as an ally's do; a saved list's read names the list's own. Either way the conditions are the list's: its
   // book, and the Detachments it buys, as an ally's unit card reads them.
   if (context.vsUnits[data.pickIndex]) return views
-  const unmet = unmetKeywordsAt(loaded, { ...data, catalogueId: data.listCatalogueId ?? data.catalogueId }, context, data.pickIndex)
-  if (!unmet.size) return views
-  return Object.fromEntries(Object.entries(views).map(([key, sheet]) => [key, sheet && withoutUnmetOnSheet(sheet, unmet)])) as Views
+  const list = { ...data, catalogueId: data.listCatalogueId ?? data.catalogueId }
+  const unmet = unmetKeywordsAt(loaded, list, context, data.pickIndex)
+  const given = detachmentKeywordsIn(loaded, list)
+  const read = Object.entries(views).map(([key, sheet]) => [key, sheet && fieldedSheet(sheet, unmet, given)] as const)
+  return read.every(([key, sheet]) => sheet === views[key]) ? views : (Object.fromEntries(read) as Views)
 }
