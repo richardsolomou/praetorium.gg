@@ -57,6 +57,7 @@ import { vsDataRecordOfBsdata } from '../src/shared/vsData'
 import { vsRecordFactsOf } from '../src/shared/vsDataLegality'
 import { invulnerableSaveOf } from '../src/shared/textFacts'
 import { vsShellIn } from '../src/shared/vsDataShell'
+import { heldOnlyWhileChosen } from '../src/shared/catalogue'
 import type { ChoiceParityResult } from './lib/progress'
 import {
   abilitiesAgree,
@@ -949,7 +950,9 @@ for (const { catalogueId, entryId, unitId } of listing.values()) {
     }
     const vsSheetOf = (unit: VsRosterUnit, shown: readonly string[]) => sheetOf(vsPickOf(unit), bearingFor(unit), shown)
     // A weapon keyword BSData links to a weapon's option as an ability is a core rule VS Data keeps on the weapon's profile.
-    const abilityNames = (sheet: Sheet) => sheet.abilities.flatMap((ability) => (weaponRule(ability.name) ? [] : [ability.name]))
+    // A chip held only while one of its rule's options is chosen is no part of the default datasheet either.
+    const abilityNames = (sheet: Sheet) =>
+      sheet.abilities.flatMap((ability) => (weaponRule(ability.name) || heldOnlyWhileChosen(ability) ? [] : [ability.name]))
     const sheetKey = (sheet: Sheet, lines: readonly string[]) => JSON.stringify([lines.toSorted(), abilityNames(sheet).toSorted()])
     // What a VS build's carried wargear changes, the sheet credits to the ability that brings it, under VS Data's name or
     // that of the catalogue ability standing for it; with those values put back, a line the catalogue prints unchanged
