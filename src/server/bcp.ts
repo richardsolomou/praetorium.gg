@@ -119,8 +119,9 @@ const FAILED = Symbol('failed')
  * The tables a BCP user sat at in 40k events of one player a side, newest event first, left
  * unparsed past who sat there so one unreadable table skips only itself. `truncated` says the
  * run left events out, having spent its budget or found more than it reads in one run, and
- * keeps what it read until then. An event or round BCP fails to answer is left out alone, and
- * `incomplete` says some were; when BCP answers none of the events it found, the run fails.
+ * keeps what it read until then. An event, round or registration BCP fails to answer or records
+ * oddly is left out alone, and `incomplete` says some were; when BCP answers none of the events it
+ * found, none of the rounds of the 40k events it read, or none of the registrations, the run fails.
  */
 export async function bcpBattles(bcpUserId: string, budget = bcpBudget()) {
   /** The run spent its requests or its time, so it reads nothing more. */
@@ -144,6 +145,7 @@ export async function bcpBattles(bcpUserId: string, budget = bcpBudget()) {
   }
 
   const eventIds: string[] = []
+  let incomplete = false
   const seenCursors = new Set<string>()
   for (let cursor: string | null | undefined, pages = 0; ; pages++) {
     // Past this the run would have nothing left to read the events with.
@@ -167,6 +169,7 @@ export async function bcpBattles(bcpUserId: string, budget = bcpBudget()) {
     for (const entry of page.data) {
       const parsed = playerEntry.safeParse(entry)
       if (parsed.success) eventIds.push(parsed.data.eventId)
+      else incomplete = true
     }
     cursor = page.nextKey
     // An empty page is the end of the history, whatever cursor comes with it.
@@ -178,12 +181,16 @@ export async function bcpBattles(bcpUserId: string, budget = bcpBudget()) {
     }
     seenCursors.add(cursor)
   }
+  // A history of registrations BCP recorded none of readably is BCP failing, never a player with no games.
+  if (eventIds.length === 0 && incomplete) throw UNEXPECTED()
 
   // BCP lists a player's events oldest first; the newest come in first should the budget run out.
   const battles: { event: BcpEvent; pairing: unknown }[] = []
   const unique = [...new Set(eventIds)].toReversed()
   let eventRead = false
-  let incomplete = false
+  /** The 40k events whose rounds the run asked for, and whether BCP answered any of those rounds. */
+  let eligibleEvents = 0
+  let roundRead = false
   for (const eventId of unique) {
     if (spent) break
     const raw = await readOrSkip(`/events/${encodeURIComponent(eventId)}`, z.unknown())
@@ -195,6 +202,7 @@ export async function bcpBattles(bcpUserId: string, budget = bcpBudget()) {
     eventRead = true
     const event = bcpEventSchema.safeParse(raw)
     if (!event.success || !bcpEventImportable(event.data)) continue
+    eligibleEvents++
     for (let round = 1; round <= event.data.numberOfRounds!; round++) {
       const query = new URLSearchParams({ eventId: event.data.id, round: String(round), pairingType: 'Pairing' })
       const tables = await readOrSkip(`/events/${encodeURIComponent(event.data.id)}/pairings?${query}`, pairings)
@@ -203,11 +211,13 @@ export async function bcpBattles(bcpUserId: string, budget = bcpBudget()) {
         incomplete = true
         continue
       }
+      roundRead = true
       for (const pairing of tables?.active ?? []) if (satAt(pairing, bcpUserId)) battles.push({ event: event.data, pairing })
     }
   }
-  // A run that read none of the events it was after brought nothing in, so it says so rather than link an empty history.
-  if (!eventRead && (truncated || incomplete)) throw spent ? TOO_SLOW() : UNEXPECTED()
+  // A run that read none of the events it was after, or none of the rounds of its 40k events, brought
+  // nothing in, so it says so rather than link an empty history.
+  if ((!eventRead || (eligibleEvents > 0 && !roundRead)) && (truncated || incomplete)) throw spent ? TOO_SLOW() : UNEXPECTED()
   return { battles, truncated, incomplete }
 }
 
@@ -219,34 +229,35 @@ const CHALLENGE_MAX = 10_000
  * Bounded and held in this process, as `rateLimit` holds its windows: one replica serves the app,
  * and a code lost to a restart only means asking for another.
  */
-const challenges = new Map<string, { bcpUserId: string; code: string; expiresAt: number; expectedOwner: string | null }>()
+const challenges = new Map<string, { bcpUserId: string; code: string; expiresAt: number; expectedRevision: string }>()
 
 /**
  * The code a player puts in their BCP profile bio to show the account is theirs. It is random,
  * so it says nothing of either account; it lasts `CHALLENGE_TTL_MS`, proves only the BCP account
  * it was shown for, and is the account's only code, so asking for another drops the last. It
- * keeps `expectedOwner`, who held the BCP account when it was shown, and links it only while
- * they still do: a code another process issued before someone linked the account since, and so
- * never dropped, takes nothing from them.
+ * keeps `expectedRevision`, the BCP account's link revision when it was shown, and links it only
+ * while that holds: a code another process issued before the account was linked or unlinked
+ * since, and so never dropped, moves nothing, even once the account is back with whoever held it.
  */
-export function issueBcpChallenge(userId: string, bcpUserId: string, expectedOwner: string | null) {
+export function issueBcpChallenge(userId: string, bcpUserId: string, expectedRevision: string) {
   const now = Date.now()
   const current = challenges.get(userId)
-  if (current && current.bcpUserId === bcpUserId && current.expectedOwner === expectedOwner && current.expiresAt > now) return current.code
+  if (current && current.bcpUserId === bcpUserId && current.expectedRevision === expectedRevision && current.expiresAt > now)
+    return current.code
   if (!current && challenges.size >= CHALLENGE_MAX)
     for (const [key, challenge] of challenges) if (challenge.expiresAt <= now) challenges.delete(key)
   if (!current && challenges.size >= CHALLENGE_MAX)
     throw new Response('Too many players are linking Best Coast Pairings accounts right now. Try again shortly.', { status: 503 })
   const code = `praetorium-${randomBytes(8).toString('hex')}`
-  challenges.set(userId, { bcpUserId, code, expiresAt: now + CHALLENGE_TTL_MS, expectedOwner })
+  challenges.set(userId, { bcpUserId, code, expiresAt: now + CHALLENGE_TTL_MS, expectedRevision })
   return code
 }
 
-/** The unexpired code this account was shown for this BCP account and who held it then, when `bio` shows the code; else null. */
+/** The unexpired code this account was shown for this BCP account and its link revision then, when `bio` shows the code; else null. */
 export function matchBcpChallenge(userId: string, bcpUserId: string, bio: string | null | undefined) {
   const challenge = challenges.get(userId)
   if (!challenge || challenge.bcpUserId !== bcpUserId || challenge.expiresAt <= Date.now() || !bio?.includes(challenge.code)) return null
-  return { code: challenge.code, expectedOwner: challenge.expectedOwner }
+  return { code: challenge.code, expectedRevision: challenge.expectedRevision }
 }
 
 /** Drops every code shown for a BCP account, once it is linked, so a code left in its bio proves nothing more. */

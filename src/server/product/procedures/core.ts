@@ -90,10 +90,21 @@ export async function touchPublic(ctx: Context, scope: PublicScope) {
   ctx.signals.public.add(scope)
   // Only the standings revision is read back, as the leaderboard's cache key; every other scope is a signal alone.
   if (scope !== 'standings') return
+  await bumpRevision(ctx, scope)
+}
+
+/** Counts one more change to `scope`, which only ever goes up. */
+export async function bumpRevision(ctx: Context, scope: string) {
   const current = await ctx.db.publicRevisions.scope.find(scope)
   if (current) await ctx.db.publicRevisions.scope.update({ ...current, revision: current.revision + 1n })
   else await ctx.db.publicRevisions.insert({ scope, revision: 1n })
 }
+
+/**
+ * The revision that counts every time the account on another tracker under `key`, an
+ * `externalPlayerKey`, is linked or unlinked; kept apart from the public scopes by its prefix.
+ */
+export const externalRevisionScope = (key: string) => `external-account:${key}`
 
 export const engagementKey = z.string().regex(/^[0-9a-f]{64}$/)
 export const engagementWindow = BigInt(ROSTER_ENGAGEMENT_WINDOW)
@@ -671,7 +682,10 @@ export const deleteUserData = procedure({ userId: t.string() }, async (ctx, { us
     await ctx.db.tournamentAdmins.key.delete(row.key)
   }
   for (const row of await ctx.db.userOnboardingTasks.userId.filter(userId)) await ctx.db.userOnboardingTasks.key.delete(row.key)
-  for (const row of await ctx.db.externalAccounts.userId.filter(userId)) await ctx.db.externalAccounts.key.delete(row.key)
+  for (const row of await ctx.db.externalAccounts.userId.filter(userId)) {
+    await ctx.db.externalAccounts.key.delete(row.key)
+    await bumpRevision(ctx, externalRevisionScope(row.key))
+  }
   await ctx.db.userOnboarding.userId.delete(userId)
   await ctx.db.pushPreferences.userId.delete(userId)
   for (const row of await ctx.db.notices.userId.filter(userId)) await ctx.db.notices.id.delete(row.id)

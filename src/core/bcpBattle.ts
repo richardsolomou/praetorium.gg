@@ -62,10 +62,20 @@ export const bcpEventImportable = (event: BcpEvent) =>
 /** The event's points limit when it is a battle size this app plays; never one made up for it. */
 const bcpLimit = (event: BcpEvent) => (typeof event.pointsValue === 'number' && isGameSize(event.pointsValue) ? event.pointsValue : null)
 
-/** A date BCP gives as text, as milliseconds a battle can store, which never come before 1970; null for anything else. */
+const isoTimestamp = z.union([z.iso.datetime({ offset: true }), z.iso.date()])
+
+/**
+ * An ISO date or date and time BCP gives as text, as milliseconds a battle can store, which never
+ * come before 1970; null for anything else. `Date.parse` alone reads `"0"` as 2000 and rolls
+ * 31 February into March, so the format and the calendar day are checked first.
+ */
 function validTimestamp(raw: unknown) {
-  if (typeof raw !== 'string' || raw.length > 500) return null
-  const ms = Date.parse(raw)
+  const text = isoTimestamp.safeParse(raw)
+  if (!text.success) return null
+  const [year, month, day] = text.data.slice(0, 10).split('-').map(Number) as [number, number, number]
+  const date = new Date(Date.UTC(year, month - 1, day))
+  if (date.getUTCFullYear() !== year || date.getUTCMonth() !== month - 1 || date.getUTCDate() !== day) return null
+  const ms = Date.parse(text.data)
   return Number.isSafeInteger(ms) && ms >= 0 ? ms : null
 }
 

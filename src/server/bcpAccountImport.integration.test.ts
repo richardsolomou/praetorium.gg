@@ -20,6 +20,13 @@ const PAIRED_AT = '2026-04-11T13:00:00.000Z'
 /** One table of a one-round 40k event, `seats[0]` on Space Marines and `seats[1]` on Necrons. */
 type Table = { id: string; seats: [string, string]; points: [number, number] }
 
+/** Whether a round's query asks for the pairings of event `id`'s one round, as BCP's web app does, and nothing else. */
+const pairingQuery = (url: URL, id: string) =>
+  [...url.searchParams.keys()].toSorted().join() === 'eventId,pairingType,round' &&
+  url.searchParams.get('eventId') === id &&
+  url.searchParams.get('round') === '1' &&
+  url.searchParams.get('pairingType') === 'Pairing'
+
 /**
  * BCP's web-app API as an import reads it: each account in `bios` with that bio, and each table in
  * an event of its own. A request off its contract is refused, as is reading the history of an
@@ -41,19 +48,24 @@ function serveBcp(bios: Record<string, string>, tables: Table[]) {
       headers.get('env') !== 'bcp'
     )
       return new Response(null, { status: 403 })
-    const [, version, kind, id, sub] = url.pathname.split('/')
-    if (version !== 'v1') return new Response(null, { status: 400 })
-    if (kind === 'users')
-      return id !== undefined && Object.hasOwn(bios, id)
-        ? json({ id, nickname: `Nick ${id}`, bio: bios[id] })
-        : new Response(null, { status: 404 })
+    const [, version, kind, id, sub, ...rest] = url.pathname.split('/')
+    const query = [...url.searchParams.keys()]
+    if (version !== 'v1' || rest.length) return new Response(null, { status: 400 })
+    if (kind === 'users') {
+      if (!id || sub !== undefined || query.length) return new Response(null, { status: 400 })
+      return Object.hasOwn(bios, id) ? json({ id, nickname: `Nick ${id}`, bio: bios[id] }) : new Response(null, { status: 404 })
+    }
     if (kind === 'players') {
+      if (id !== undefined) return new Response(null, { status: 400 })
       const userId = url.searchParams.get('userId') ?? ''
       if (control.unproven.has(userId)) return new Response(null, { status: 500 })
       control.reached()
       await control.gate
       return json({ data: tables.filter((table) => table.seats.includes(userId)).map((table) => ({ eventId: `event-${table.id}` })) })
     }
+    if (kind !== 'events' || !id) return new Response(null, { status: 400 })
+    // `/events/<id>` takes no query; its one round is asked for as `/events/<id>/pairings?eventId=<id>&round=1&pairingType=Pairing`.
+    if (sub === undefined ? query.length > 0 : sub !== 'pairings' || !pairingQuery(url, id)) return new Response(null, { status: 400 })
     const table = tables.find((candidate) => `event-${candidate.id}` === id)
     if (!table) return new Response(null, { status: 404 })
     if (!sub) return json({ id, eventDate: '2026-04-11T09:00:00.000Z', pointsValue: 2000, numberOfRounds: 1, gameSystemId: BCP_40K })
@@ -258,7 +270,7 @@ describe.skipIf(!process.env.DATABASE_URL)('importing from Best Coast Pairings',
 
     // A replica draining in a deploy showed the first player a code before the second linked the
     // account, and never heard of the link, so its code was never dropped.
-    bios[account] = issueBcpChallenge(first!.id, account, null)
+    bios[account] = issueBcpChallenge(first!.id, account, '0')
     expect(await importBcpHistory(first!.id, account)).toEqual({ outcome: 'unverified' })
     expect(await importBcpHistory(first!.id, account)).toEqual({ outcome: 'unverified' })
     expect([await links(first!.id), (await links(second!.id)).map((link) => link.playerId)]).toEqual([[], [account]])
@@ -268,6 +280,31 @@ describe.skipIf(!process.env.DATABASE_URL)('importing from Best Coast Pairings',
     bios[account] = await bcpChallenge(first!.id, account)
     expect(await imported(first!.id, account)).toMatchObject({ outcome: 'imported' })
     expect([(await links(first!.id)).map((link) => link.playerId), await links(second!.id)]).toEqual([[account], []])
+  })
+
+  it('refuses a proof shown before the account was linked and unlinked again, though nobody holds it, as then', async () => {
+    const [first, second] = await players(2)
+    const account = first!.bcp
+    const other = second!.bcp
+    const bios: Record<string, string> = {}
+    serveBcp(bios, [{ id: randomUUID(), seats: [account, `bcp-${randomUUID()}`], points: [72, 60] }])
+    bios[account] = await bcpChallenge(second!.id, account)
+    await imported(second!.id, account)
+    // The second player moves to another account, so nobody holds this one again, as when the code was shown.
+    bios[other] = await bcpChallenge(second!.id, other)
+    await imported(second!.id, other)
+    expect([await links(first!.id), (await links(second!.id)).map((link) => link.playerId)]).toEqual([[], [other]])
+
+    // A replica draining in a deploy showed the first player a code before either link, while
+    // nobody held the account either, and never heard of the links, so its code was never dropped.
+    bios[account] = issueBcpChallenge(first!.id, account, '0')
+    expect(await importBcpHistory(first!.id, account)).toEqual({ outcome: 'unverified' })
+    expect([await links(first!.id), (await battlesOf(first!.id)).length]).toEqual([[], 0])
+
+    // A code shown now links it.
+    bios[account] = await bcpChallenge(first!.id, account)
+    expect(await imported(first!.id, account)).toMatchObject({ outcome: 'imported' })
+    expect((await links(first!.id)).map((link) => link.playerId)).toEqual([account])
   })
 
   it('seats only whoever holds an account now in the games imported with it', async () => {

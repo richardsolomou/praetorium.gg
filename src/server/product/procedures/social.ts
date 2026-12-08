@@ -30,10 +30,12 @@ import {
   battleGroupIds,
   battleState,
   battleSyncSchema,
+  bumpRevision,
   cancelFriendInviteIn,
   decodePayload,
   deleteBattle,
   dropScoringDrafts,
+  externalRevisionScope,
   GROUP_MEMBERS_ONLY,
   hasScoringDrafts,
   idInput,
@@ -459,13 +461,13 @@ export const linkExternalInput = z.strictObject({
   userId: idInput,
   name: z.string().trim().min(1).max(PROFILE_NAME_MAX_LENGTH),
   /**
-   * Who held the account when the player was shown the code they proved it with: null for nobody.
-   * Given, the link goes ahead only while that is still so.
+   * The account's link revision when the player was shown the code they proved it with. Given,
+   * the link goes ahead only while it is still that, however many times the account moved since.
    */
-  expectedOwner: idInput.nullable().optional(),
+  expectedRevision: z.string().regex(/^\d+$/).max(20).optional(),
 })
 
-/** Why a link refuses once the account changed hands since the code that proves it was shown. */
+/** Why a link refuses once the account was linked or unlinked since the code that proves it was shown. */
 export const EXTERNAL_LINK_CHANGED = 'External account link changed; prove ownership again.'
 
 /** The account that holds a player on another tracker, or null when nobody linked it. */
@@ -530,23 +532,33 @@ export const linkExternalAccount = procedure({ payload: t.string() }, async (tx,
   const input = decodePayload(linkExternalInput, payload, 'Invalid external account')
   if (isGuestSeat(input.userId)) throw new SenderError('Invalid user ID')
   const key = externalPlayerKey(input.source, input.playerId)
-  // A proof shown before someone else linked the account, say by a replica draining in a deploy, never takes it from them.
-  if (input.expectedOwner !== undefined && (await externalOwner(tx, input.source, input.playerId)) !== input.expectedOwner)
+  // A proof shown before the account was linked or unlinked since, say by a replica draining in a
+  // deploy, never moves it. A revision rather than its holder, so an account that went and came back is refused too.
+  if (input.expectedRevision !== undefined && (await externalRevision(tx, key)) !== input.expectedRevision)
     throw new SenderError(EXTERNAL_LINK_CHANGED)
   // A player links one BCP account; BattleBase keeps each account it was given, for switching between them.
   if (input.source === 'bcp')
     for (const row of await tx.db.externalAccounts.userId.filter(input.userId))
-      if ((JSON.parse(row.key) as [string, string])[0] === input.source) await tx.db.externalAccounts.key.delete(row.key)
+      if (row.key !== key && (JSON.parse(row.key) as [string, string])[0] === input.source) {
+        await tx.db.externalAccounts.key.delete(row.key)
+        await bumpRevision(tx, externalRevisionScope(row.key))
+      }
   await tx.db.externalAccounts.key.delete(key)
   await tx.db.externalAccounts.insert({ key, userId: input.userId, name: input.name })
+  await bumpRevision(tx, externalRevisionScope(key))
   return seatExternalPlayer(tx, key, input.userId)
 })
 
-/** Which account holds a player on another tracker, or null when nobody linked it. */
-export const externalAccountOwner = readProcedure({ source: t.string(), playerId: t.string() }, (tx, { source, playerId }) => {
+/** How many times the account under `key` was linked or unlinked, as a non-negative integer string. */
+async function externalRevision(ctx: Context, key: string) {
+  return ((await ctx.db.publicRevisions.scope.find(externalRevisionScope(key)))?.revision ?? 0n).toString()
+}
+
+/** How many times a player on another tracker was linked or unlinked, as a non-negative integer string. */
+export const externalAccountRevision = readProcedure({ source: t.string(), playerId: t.string() }, (tx, { source, playerId }) => {
   const input = z.object(externalPlayer).safeParse({ source, playerId })
   if (!input.success) throw new SenderError('Invalid external account')
-  return externalOwner(tx, input.data.source, input.data.playerId)
+  return externalRevision(tx, externalPlayerKey(input.data.source, input.data.playerId))
 })
 
 /** The accounts on other trackers a player proved are theirs. */

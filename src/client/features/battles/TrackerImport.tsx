@@ -122,7 +122,8 @@ export function TrackerImport<Linked, Details>({
       ])
     },
   })
-  useEffect(() => onBusy(run.isPending), [run.isPending, onBusy])
+  // A code on its way is bound to this account and tracker, so neither changes until it arrives.
+  useEffect(() => onBusy(code.isPending || run.isPending), [code.isPending, run.isPending, onBusy])
   const imported = run.data?.outcome === 'imported' ? run.data : null
 
   return (

@@ -115,6 +115,13 @@ describe('a finished Best Coast Pairings table', () => {
     // A date BCP records as anything but text falls back as well, rather than leaving the table out.
     ['past a pairing date BCP records as a number', { created_at: 1712840400000 }, '2026-04-11T15:30:00.000Z'],
     ['on the event’s day past a result date BCP records as an object', { updated_at: {} }, '2026-04-11T09:00:00.000Z'],
+    // `Date.parse` reads these as 1 January 2000 and 3 March, so only an ISO date on the calendar counts.
+    ['past a pairing date that is not an ISO date', { created_at: '0' }, '2026-04-11T15:30:00.000Z'],
+    [
+      'on the event’s day past dates not on the calendar',
+      { created_at: '2026-02-31', updated_at: '2026-02-30T10:00:00Z' },
+      '2026-04-11T09:00:00.000Z',
+    ],
   ])('is dated %s', (_case, patch, date) => {
     expect(table(pairing(patch)).createdAt).toBe(Date.parse(date))
   })

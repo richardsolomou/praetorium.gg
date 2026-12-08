@@ -229,19 +229,13 @@ export function withBattles<B extends ProductBase>(Base: B) {
       )
     }
 
-    /** `expectedOwner`, when given, refuses the link unless the account is still held as it says. */
-    async linkExternalAccount(input: {
-      source: ImportSource
-      playerId: string
-      userId: string
-      name: string
-      expectedOwner?: string | null
-    }) {
+    /** `expectedRevision`, when given, refuses the link unless the account's link revision is still that. */
+    async linkExternalAccount(input: { source: ImportSource; playerId: string; userId: string; name: string; expectedRevision?: string }) {
       return this.read('link_external_account', [JSON.stringify(input)], z.number().int().nonnegative())
     }
 
-    async externalAccountOwner(source: ImportSource, playerId: string) {
-      return this.read('external_account_owner', [source, playerId], z.string().nullable(), false)
+    async externalAccountRevision(source: ImportSource, playerId: string) {
+      return this.read('external_account_revision', [source, playerId], z.string().regex(/^\d+$/), false)
     }
 
     async externalAccountsByUser(userId: string) {

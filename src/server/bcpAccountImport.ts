@@ -11,9 +11,9 @@ export async function linkedBcpAccount(userId: string) {
   return accounts.find((account) => account.source === 'bcp') ?? null
 }
 
-/** The code this player puts in the bio of BCP account `bcpUserId`, bound to whoever holds that account now. */
+/** The code this player puts in the bio of BCP account `bcpUserId`, bound to that account's link revision now. */
 export async function bcpChallenge(userId: string, bcpUserId: string) {
-  return issueBcpChallenge(userId, bcpUserId, await app().repository.externalAccountOwner('bcp', bcpUserId))
+  return issueBcpChallenge(userId, bcpUserId, await app().repository.externalAccountRevision('bcp', bcpUserId))
 }
 
 /**
@@ -47,7 +47,7 @@ export async function importBcpHistory(userId: string, bcpUserId?: string) {
     // One allowance for the whole run, the profile read included.
     const budget = bcpBudget()
     let account: { id: string; name: string }
-    let expectedOwner: string | null = null
+    let expectedRevision: string | undefined
     if (proving) {
       if (!requested) return { outcome: 'not-found' as const }
       // Held before BCP is asked anything, so a second run for the account is turned away at once.
@@ -58,7 +58,7 @@ export async function importBcpHistory(userId: string, bcpUserId?: string) {
       const matched = matchBcpChallenge(userId, user.id, user.bio)
       if (!matched) return { outcome: 'unverified' as const }
       account = { id: user.id, name: bcpAccountLabel(user) }
-      expectedOwner = matched.expectedOwner
+      expectedRevision = matched.expectedRevision
     } else {
       account = { id: linked.playerId, name: linked.name }
       hold(`bcp:${account.id}`)
@@ -74,11 +74,11 @@ export async function importBcpHistory(userId: string, bcpUserId?: string) {
           playerId: account.id,
           userId,
           name: account.name,
-          expectedOwner,
+          expectedRevision,
         })
       } catch (error) {
         if (!(error instanceof ProductRequestError && error.message.endsWith(EXTERNAL_LINK_CHANGED))) throw error
-        // Someone linked the account since this code was shown, so it proves nothing more; the player proves it again.
+        // The account was linked or unlinked since this code was shown, so it proves nothing more; the player proves it again.
         invalidateBcpChallenges(account.id)
         return { outcome: 'unverified' as const }
       }
