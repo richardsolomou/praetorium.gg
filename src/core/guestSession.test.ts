@@ -77,13 +77,30 @@ describe('reading a claimed seat on a reported battle', () => {
   })
 
   it('keeps a seat as a key anywhere but the reported score', () => {
-    const keyed = {
-      ...reportedLog()[0]!,
-      command: { kind: 'attach-roster', rosters: { 'guest:battle:0': 'roster-1' } },
-    } as unknown as LoggedCommand
-    expect(claimedLog([keyed], claims).map((entry) => entry.command)).toEqual([
-      { kind: 'attach-roster', rosters: { 'guest:battle:0': 'roster-1' } },
-    ])
+    const keyed: LoggedCommand = {
+      seq: 1,
+      by: 'host',
+      at: 5,
+      command: {
+        kind: 'attach-roster',
+        roster: {
+          name: 'Hosts',
+          text: '10 Intercessors',
+          built: {
+            catalogueId: 'cat',
+            revision: 'rev',
+            limit: 2000,
+            detachment: null,
+            disposition: null,
+            picks: [{ entryId: 'intercessors', choices: { 'guest:battle:0': 'bolt-rifle' } }],
+            units: [],
+          },
+        },
+      },
+    }
+    const [claimed] = claimedLog([keyed], claims)
+    if (claimed?.command.kind !== 'attach-roster') throw new Error('expected an attached roster')
+    expect(claimed.command.roster.built?.picks?.[0]?.choices).toEqual({ 'guest:battle:0': 'bolt-rifle' })
   })
 
   it('leaves the reported log it reads as it was written', () => {
