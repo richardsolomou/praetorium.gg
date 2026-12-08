@@ -1,5 +1,11 @@
 # praetorium
 
+## 0.309.2 (2026-12-08)
+
+### Patch Changes
+
+- 82fbda5: [rosters] A unit that keeps its default weapons, such as a Falcon with its scatter laser, now shows, prices and fights with those weapons instead of a different default.
+
 ## 0.309.1 (2026-12-08)
 
 ### Patch Changes
