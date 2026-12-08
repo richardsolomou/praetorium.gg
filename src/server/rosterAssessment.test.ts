@@ -137,6 +137,8 @@ const book = {
         profile('scout-stats', 'Scouts', 'Unit', { M: '6"', T: '4', Sv: '4+', W: '2', OC: '1' }),
         profile('scout-rifle', 'Scout rifle', 'Ranged Weapons', { Range: '24"', A: '1', BS: '3+', S: '4', AP: '0', D: '1' }),
         profile('scout-shield', 'Test shield', 'Abilities', { Description: printed.testShield }),
+        // Raw wording with no published token: it has no summary, and its words must never reach the model.
+        profile('scout-lore', 'Scout lore', 'Abilities', { Description: 'Unpublished raw rule wording.' }),
       ],
     },
     // Datasheets that list the army rule as their own ability, as a faction's datasheets do.
@@ -402,7 +404,9 @@ it('retries an invalid score, shares the result with simultaneous requests past 
   expect(scoringPrompt).toContain('Summary of Test shield.')
   expect(scoringPrompt).toContain('Scout rifle')
   expect(scoringPrompt).toContain('3+')
-  // Rules texts reach the model only as their summaries, never as the tokens that print them.
+  // Rules texts reach the model only as their summaries, never as the tokens that print them or as raw wording.
+  expect(scoringPrompt).toContain('Scout lore')
+  expect(scoringPrompt).not.toContain('Unpublished')
   for (const token of Object.values(printed)) expect(scoringPrompt).not.toContain(token)
 })
 
@@ -671,17 +675,23 @@ const reviewSquads = async (picks: { entryId: string; models: number }[]) => {
     await assessmentRequest({ source: 'public', id: 'public-roster', roster: list }),
     new Request('https://praetorium.gg', { headers: { 'X-Forwarded-For': `192.0.2.${100 + squadRun}` } }),
   )
-  return JSON.parse(scoringCalls(replies).at(-1)!.evidence) as {
-    armyRules: { name: string; summary?: string }[]
-    unitRules: { unit: string; weapons?: unknown[]; rules: { name: string; kind: string; summary?: string; armyRule?: number }[] }[]
-    omitted?: string
+  const { system, evidence } = scoringCalls(replies).at(-1)!
+  return {
+    system,
+    evidence: JSON.parse(evidence) as {
+      armyRules: { name: string; summary?: string }[]
+      unitRules: { unit: string; weapons?: unknown[]; rules: { name: string; kind: string; summary?: string; armyRule?: number }[] }[]
+      omitted?: string
+    },
   }
 }
-const unitRule = (evidence: Awaited<ReturnType<typeof reviewSquads>>, unit: string, rule: string) =>
+const unitRule = (evidence: Awaited<ReturnType<typeof reviewSquads>>['evidence'], unit: string, rule: string) =>
   evidence.unitRules.find((facts) => facts.unit === unit)!.rules.find(({ name }) => name === rule)!
 
 it('points a unit’s copy of an army rule at armyRules, and keeps a unit’s own wording of it', async () => {
-  const evidence = await reviewSquads([...squads(1), { entryId: 'outriders', models: 1 }])
+  const { evidence, system } = await reviewSquads([...squads(1), { entryId: 'outriders', models: 1 }])
+  // The model is told where a pointing rule's summary is.
+  expect(system).toContain('A unit rule with an armyRule index is that army rule: use the summary of armyRules[armyRule].')
   expect(evidence.armyRules).toEqual([{ name: 'Army tactic', summary: 'Summary of Army tactic.' }])
   expect(unitRule(evidence, 'Squad 0', 'Army tactic')).toMatchObject({ kind: expect.any(String), armyRule: 0 })
   expect(unitRule(evidence, 'Squad 0', 'Army tactic')).not.toHaveProperty('summary')
@@ -695,7 +705,7 @@ it('points a unit’s copy of an army rule at armyRules, and keeps a unit’s ow
 
 it('fits a list whose datasheets all repeat a long army rule with its weapon profiles', async () => {
   ruleDetail.set(printed.armyTactic, ' Detail.'.repeat(400))
-  const evidence = await reviewSquads(squads(13))
+  const { evidence } = await reviewSquads(squads(13))
   expect(evidence).not.toHaveProperty('omitted')
   expect(evidence.armyRules[0]!.summary).toContain(' Detail.'.repeat(400))
   expect(evidence.unitRules).toHaveLength(13)
@@ -704,8 +714,12 @@ it('fits a list whose datasheets all repeat a long army rule with its weapon pro
 
 it('lists unit rules by name when their summaries outgrow the budget, still pointing at the army rules they are', async () => {
   ruleDetail.set(printed.squadDrill, ' Detail.'.repeat(400))
-  const evidence = await reviewSquads([...squads(13), { entryId: 'outriders', models: 1 }])
+  const { evidence, system } = await reviewSquads([...squads(13), { entryId: 'outriders', models: 1 }])
   expect(evidence.omitted).toContain('Unit rule summaries')
+  // The model is told a rule listed by name only still has an effect.
+  expect(system).toContain(
+    'A unit rule with neither a summary nor an armyRule index has no returned summary, which does not mean the rule has no effect.',
+  )
   expect(evidence.armyRules[0]).toHaveProperty('summary', 'Summary of Army tactic.')
   expect(evidence.unitRules).toHaveLength(14)
   for (const { weapons, rules } of evidence.unitRules) {

@@ -2,4 +2,4 @@
 'praetorium.gg': patch
 ---
 
-[rosters] The AI roster assessment no longer refuses ordinary 2,000-point lists as too large to assess.
+[rosters] The AI roster assessment fits more lists by giving each army rule's summary once and by listing unit rules by name before refusing a list as too large.
