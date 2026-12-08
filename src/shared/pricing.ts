@@ -1493,7 +1493,7 @@ function calculateRoster(
         companions,
         ...(hostSelectionIndex === undefined ? {} : { host: hostSelectionIndex }),
         // It leads by the role the list's check gives it in this army, as the card shows it.
-        leads: host !== unit.key && attachment.attachment?.kind === 'leader' && !attachment.attachment.joins,
+        leads: () => host !== unit.key && attachment.attachment?.kind === 'leader' && !attachment.attachment.joins,
         // The units it stands with as the list reads them, a unit with no catalogue tree among them.
         ...(others.length
           ? {

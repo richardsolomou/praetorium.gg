@@ -2506,6 +2506,8 @@ describe('the abilities a Detachment VS Data defines grants', () => {
       unitOf('hunters', 'Hunters', ['Skitarii', 'Infantry'], [ability('hunters-stealth', 'Stealth')]),
       unitOf('tank', 'Tank', ['Vehicle']),
       unitOf('priest', 'Priest', ['Character', 'Tech-Priest']),
+      // A datasheet whose VS Data unit's one model is a TECH-PRIEST, which the catalogue doesn't print.
+      unitOf('squad', 'Squad', ['Skitarii']),
       // A unit only one of whose models is a TECH-PRIEST.
       {
         ...unitOf('patrol', 'Patrol', ['Skitarii', 'Infantry']),
@@ -2587,7 +2589,12 @@ describe('the abilities a Detachment VS Data defines grants', () => {
               detachment: { 'host.cohort': record('Hunter Cohort', { faction: 'host', rules: Object.keys(all) }) },
             },
           },
-          { books: { cat: 'host' }, detachments: { cohort: 'host.cohort' }, units: { rangers: 'host.rangers' }, enhancements: {} },
+          {
+            books: { cat: 'host' },
+            detachments: { cohort: 'host.cohort' },
+            units: { rangers: 'host.rangers', squad: 'host.adepts' },
+            enhancements: {},
+          },
           null,
           () => 'Rangers',
         ),
@@ -2640,7 +2647,7 @@ describe('the abilities a Detachment VS Data defines grants', () => {
       unitSelectionIndex: 2,
       companions: [1],
       host: 1,
-      leads: true,
+      leads: () => true,
     })?.abilities.find((granted) => granted.source === 'Retinue')
     expect([led?.name, grantedTo('priest')?.some((granted) => granted.source === 'Retinue')]).toEqual(['Feel No Pain 4+', false])
   })
@@ -2662,7 +2669,7 @@ describe('the abilities a Detachment VS Data defines grants', () => {
         unitSelectionIndex: 2,
         companions: [1],
         host: 1,
-        leads: true,
+        leads: () => true,
         vsAtSelection: { 1: { unit: 'host.stalkers', models: { 'host.stalkers.stalker': 5 }, options: {} } },
       })
         ?.abilities.flatMap(({ source }) => (source ? [source] : []))
@@ -2683,6 +2690,24 @@ describe('the abilities a Detachment VS Data defines grants', () => {
       selections: [{ id: 'cohort' }, { id: 'priest' }],
       unitSelectionIndex: 1,
     })?.abilities.flatMap(({ id, source }) => (source === 'Cloak' ? [id] : []))
+    expect([ids?.length, new Set(ids).size]).toEqual([2, 2])
+  })
+
+  it('keeps apart abilities whose names differ only in a parenthetical, each with its own chip', () => {
+    const ids = datasheetIn(
+      shelfWith(undefined, {
+        'host.cohort.variants': [
+          'Variants',
+          [
+            { ability: 'Protocol (Alpha)', recipientKeywords: ['TECH-PRIEST'], to: 'unit' },
+            { ability: 'Protocol (Beta)', recipientKeywords: ['TECH-PRIEST'], to: 'unit' },
+          ],
+        ],
+      }),
+      'cat',
+      'priest',
+      { selections: [{ id: 'cohort' }, { id: 'priest' }], unitSelectionIndex: 1 },
+    )?.abilities.flatMap(({ id, source }) => (source === 'Variants' ? [id] : []))
     expect([ids?.length, new Set(ids).size]).toEqual([2, 2])
   })
 
@@ -2780,10 +2805,14 @@ describe('the abilities a Detachment VS Data defines grants', () => {
         }),
         [
           { entryId: 'vs:host.maniples', vs: { models: { 'host.maniples.alpha': 1, 'host.maniples.trooper': 4 }, options: {} } },
+          // A model the pick leaves out stands at its minimum.
+          { entryId: 'vs:host.maniples', vs: { models: { 'host.maniples.alpha': 1 }, options: {} } },
           { entryId: 'vs:host.adepts', vs: { models: { 'host.adepts.adept': 1 }, options: {} } },
+          // A VS pick of a datasheet the catalogue prints without the keyword its VS Data models hold.
+          { entryId: 'squad', vs: { models: { 'host.adepts.adept': 1 }, options: {} } },
         ],
       ),
-    ).toEqual([[], ['deep-strike']]))
+    ).toEqual([[], [], ['deep-strike'], ['deep-strike']]))
 
   it('counts for deployment only a grant of a deployment ability by its whole name', () =>
     expect(
@@ -2791,7 +2820,11 @@ describe('the abilities a Detachment VS Data defines grants', () => {
         shelfWith(undefined, {
           'host.cohort.protocols': [
             'Protocols',
-            [{ ability: 'Deep Strike Protocols', recipientKeywords: ['SKITARII INFANTRY'], to: 'unit' }],
+            ['Deep Strike Protocols', 'Infiltrator Protocols', 'Scouts of the Chapter'].map((written) => ({
+              ability: written,
+              recipientKeywords: ['SKITARII INFANTRY'],
+              to: 'unit',
+            })),
           ],
         }),
         [{ entryId: 'rangers' }],

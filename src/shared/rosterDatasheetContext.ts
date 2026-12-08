@@ -1,12 +1,14 @@
 import { armyIds, attachmentRoleInArmy } from '../core/attach'
 import { attachedUnit, attachmentHost } from '../core/attachedUnits'
-import type { Selection } from '../core/evaluate'
+import { keywordIds, keywordNames, type Selection } from '../core/evaluate'
 import type { RosterPick } from '../core/roster'
+import { keywordName } from '../core/text'
 import { hasWarlordToggle } from '../core/unitChoices'
 import type { VsBuiltUnit } from '../core/vsDataBuild'
+import { countedKeywordsOf, type VsRoster } from '../core/vsDataRoster'
 import type { LoadedCatalogue } from './catalogueIndex'
 import { rosterDetachments } from './rosterDetachments'
-import { buildPick, vsListOf, vsOwnSelections } from './vsDataBuild'
+import { buildPick, vsDefinitionsOf, vsListOf, vsOwnSelections } from './vsDataBuild'
 import { attachmentIndexFor } from './vsBookAttachments'
 import { isVsOnlyEntry } from './vsDataPoints'
 
@@ -77,19 +79,27 @@ export function rosterDatasheetSelections(
 
 /**
  * Whether the list's pick at `pickIndex` joins its bodyguard unit as a Leader, by the role the list's check gives it in
- * this army (`attachmentRoleInArmy`), reading its own selections, a VS pick's from VS Data. Each member of an attached
- * unit reads its own, as the simulator fields them.
+ * this army (`attachmentRoleInArmy`): reading its own selections and the keywords it is fielded with, a VS pick's from
+ * VS Data, its models' among them, as pricing's check reads them. Each member of an attached unit reads its own, as the
+ * simulator fields them.
  */
 export function leadsInList(
   loaded: LoadedCatalogue,
   data: Parameters<typeof rosterDatasheetSelections>[1],
-  roster: Pick<ReturnType<typeof rosterDatasheetSelections>, 'selections' | 'unitSelections' | 'vsUnits'>,
+  roster: Pick<ReturnType<typeof rosterDatasheetSelections>, 'selections' | 'unitSelections' | 'vsUnits'> & { vsRoster?: VsRoster },
   pickIndex: number,
 ): boolean {
   const pick = data.picks[pickIndex]
   if (!pick || !attachedUnit(data.picks, pickIndex).length || attachmentHost(data.picks, pickIndex) === pickIndex) return false
   const vsPick = roster.vsUnits[pickIndex]
   const at = roster.unitSelections.find((unit) => unit.pickIndex === pickIndex)?.selectionIndex
+  const definitions = vsPick && roster.vsRoster ? vsDefinitionsOf(loaded) : null
+  const keywords =
+    vsPick && definitions && roster.vsRoster
+      ? countedKeywordsOf(definitions, roster.vsRoster, vsPick.unit).map(keywordName)
+      : at === undefined
+        ? undefined
+        : keywordNames(keywordIds(roster.selections, at, loaded.index, { primaryCatalogueId: data.catalogueId }), loaded.index)
   return (
     attachmentRoleInArmy(
       pick.entryId,
@@ -100,6 +110,7 @@ export function leadsInList(
         loaded.index,
         data.detachmentIds,
       ),
+      keywords,
     ) === 'leader'
   )
 }
@@ -122,24 +133,27 @@ export function rosterDatasheetContext(
   const attached = attachedUnit(data.picks, data.pickIndex)
   const hostIndex = attached.length ? attachmentHost(data.picks, data.pickIndex) : undefined
   const host = placed.find((unit) => unit.pickIndex === hostIndex)?.selectionIndex
-  const leads = leadsInList(loaded, data, roster, data.pickIndex)
   // The list's faction and Detachments decide the keywords each pick takes, an allied pick's too.
   const vsList = vsListOf(loaded, data.listCatalogueId ?? data.catalogueId, data.detachmentIds)
+  const vsRoster: VsRoster = {
+    faction: vsList.faction ?? '',
+    detachments: vsList.detachments,
+    units: Object.values(roster.vsUnits).map((vs) => vs.unit),
+  }
+  const pickIndex = data.pickIndex
+  let leading: boolean | undefined
   return {
     ...roster,
     vsAtSelection: Object.fromEntries(
       placed.flatMap((unit) => (roster.vsUnits[unit.pickIndex] ? [[unit.selectionIndex, roster.vsUnits[unit.pickIndex]!.unit]] : [])),
     ),
-    vsRoster: {
-      faction: vsList.faction ?? '',
-      detachments: vsList.detachments,
-      units: Object.values(roster.vsUnits).map((vs) => vs.unit),
-    },
+    vsRoster,
     unitSelectionIndex: selected.selectionIndex,
     companions: placed.flatMap((unit) => (attached.includes(unit.pickIndex) ? [unit.selectionIndex] : [])),
     // The bodyguard unit its Leaders join, where the pick stands in an attached unit.
     ...(host === undefined ? {} : { host }),
-    ...(leads ? { leads } : {}),
+    // Read once, where a leader's grant asks.
+    ...(host === undefined ? {} : { leads: () => (leading ??= leadsInList(loaded, data, { ...roster, vsRoster }, pickIndex)) }),
     ...(data.listCatalogueId && data.listCatalogueId !== data.catalogueId ? { listCatalogueId: data.listCatalogueId } : {}),
   }
 }

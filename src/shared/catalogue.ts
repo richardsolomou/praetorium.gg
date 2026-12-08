@@ -56,7 +56,8 @@ import { datacardOf } from './datasheetJoin'
 import { mergeDetachmentRules } from './catalogueDescriptions'
 import { definitionTokens, displayRuleName, isConditionalModifier, modifiedProfileField } from './catalogueDisplay'
 import { relationshipFor, relationshipsFor } from './catalogueRelationships'
-import { deploymentAbilities, mentionsDeploymentAbility, parseAbilityGrants, parsedAbilityGrants } from './catalogueAbilityGrants'
+import { deploymentAbilities, parseAbilityGrants, parsedAbilityGrants } from './catalogueAbilityGrants'
+import { deploymentRules } from './rosterDeployment'
 import {
   abilityGrantsIn,
   bareValueOf,
@@ -199,8 +200,11 @@ type DatasheetContext = {
   companions?: readonly number[]
   /** The bodyguard unit among them, by position, which its Leaders join. */
   host?: number
-  /** Whether the unit joins that bodyguard unit as a Leader, by the role the list's check gives it in this army. */
-  leads?: boolean
+  /**
+   * Whether the unit joins that bodyguard unit as a Leader, by the role the list's check gives it in this army: read only
+   * where a leader's grant asks, since the role can turn on the unit's keywords in the list.
+   */
+  leads?: () => boolean
   /**
    * The other units of its attached unit, by their keywords and names, and which is the bodyguard unit, where the caller
    * reads them, as pricing does, in place of `companions`' trees: a unit with no catalogue tree stands only here.
@@ -305,9 +309,12 @@ export function contextualAbilityNamesIn(
   >,
   { ownRules = true } = {},
 ): string[] {
-  // A pick with no catalogue tree holds its Detachment's grants by the keywords it holds.
+  // A pick with no catalogue tree holds its Detachment's grants by the keywords the list reads it with, and so does a VS
+  // pick, whose models VS Data fields however its catalogue tree, built at its default loadout, reads.
+  const at = context.unitSelectionIndex
+  const vsPick = context.vsUnit ?? (at === undefined ? undefined : context.vsAtSelection?.[at])
   const detachmentGrants = () =>
-    detachmentGrantNamesIn(loaded, catalogueId, context, context.unitSelectionIndex === undefined ? context.unitKeywords : undefined)
+    detachmentGrantNamesIn(loaded, catalogueId, context, at === undefined || vsPick ? context.unitKeywords : undefined)
   const root = loaded.index.definitions.get(entryId)
   if (!root) return [...new Set(detachmentGrants())]
   const selected =
@@ -1621,7 +1628,14 @@ function abilitiesFromDetachments(
     // name only containing one, as Localised Stealth Projectors, stays whole (`parseAbilityGrants`).
     for (const grant of parsedAbilityGrants({ matched: true, grants: reaching }, attached, [], true, references)) {
       const limited = Boolean(grant.condition || grant.option || grant.conditional)
-      const key = JSON.stringify([abilityKey(grant.name), grant.models?.toLowerCase() ?? '', grant.condition ?? '', limited, grant.option])
+      // By its whole name, so Protocol (Alpha) and Protocol (Beta) stay two abilities.
+      const key = JSON.stringify([
+        grant.name.trim().toLowerCase(),
+        grant.models?.toLowerCase() ?? '',
+        grant.condition ?? '',
+        limited,
+        grant.option,
+      ])
       const granted = found.get(key) ?? {
         name: grant.name,
         models: grant.models,
@@ -1642,10 +1656,11 @@ function abilitiesFromDetachments(
     const stated = [condition, option ? `while ${option} is chosen` : conditional && `while ${rules.join(' or ')} applies`]
       .filter(Boolean)
       .join(' ')
-    // One rule can give one ability to the whole unit and to some models, or under a condition, each its own chip.
-    const scope = [models, stated].flatMap((part) => (part ? [abilityKey(part)] : []))
+    // One rule can give abilities of one name to the whole unit and to some models, or under a condition, each its own
+    // chip, so the ID holds the name, models and condition whole, parentheticals included, as they are told apart.
+    const scope = JSON.stringify([name, models ?? '', stated])
     return {
-      id: ['granted', ...[...ids].toSorted().map(vsAbilityId), abilityKey(name), ...scope].join(':'),
+      id: ['granted', ...[...ids].toSorted().map(vsAbilityId), abilityKey(name), scope].join(':'),
       name: stated && !name.endsWith('*') ? `${name}*` : name,
       source: rules.join(', '),
       description: null,
@@ -1685,7 +1700,9 @@ function vsFieldedModelKeywords(loaded: LoadedCatalogue, picked: VsRosterUnit, u
   const definitions = vsDefinitionsOf(loaded)
   const record = definitions?.get('unit', picked.unit)
   if (!definitions || !record) return []
-  const fielded = definitions.modelsOf(picked.unit).filter((model) => !picked.models || (picked.models[model.id] ?? 0) > 0)
+  // VS Data fields a model the pick leaves out at its minimum (`modelCounts`).
+  const counts = vsModelCounts(definitions, picked)
+  const fielded = definitions.modelsOf(picked.unit).filter((model) => (counts.get(model.id) ?? 0) > 0)
   const printed = new Set((record.data.keywords ?? []).map(selectorKeyword))
   const modelOnly = new Set(
     fielded.flatMap((model) => (model.data.keywords ?? []).map(selectorKeyword)).filter((keyword) => !printed.has(keyword)),
@@ -1749,7 +1766,7 @@ function detachmentGrantsIn(loaded: LoadedCatalogue, catalogueId: string, contex
     },
     // A Leader joins the bodyguard unit by the role the list's check gives it in this army (`attachmentRoleInArmy`), so a
     // unit that supports there, as Cato Sicarius beside Marneus Calgar, leads nothing.
-    leads: () => context.leads === true,
+    leads: () => context.leads?.() === true,
   }))
 }
 
@@ -1786,10 +1803,16 @@ function detachmentGrantNamesIn(
   // keywords; a pick with neither VS Data's models nor a tree is read as holding none.
   const everyModel = (keyword: string) =>
     (picked ? modelKeywords().length > 0 : at !== undefined) && modelKeywords().every((held) => matchesKeywordSelector(keyword, held))
+  // Deployment reads an ability by part of its name (`deploymentRules`), so only a deployment ability's whole name, as
+  // Scouts 6", reaches it: Deep Strike Protocols, Infiltrator Protocols and Scouts of the Chapter are none.
+  const deploys = (name: string) => {
+    const { formationOptions, prebattleRules } = deploymentRules([name])
+    return formationOptions.length > 0 || prebattleRules.length > 0
+  }
   return detachmentGrantsIn(loaded, catalogueId, context, keywords).flatMap((ability) =>
     ability.condition ||
     (ability.models && !everyModel(ability.models)) ||
-    (mentionsDeploymentAbility(ability.name) && !deploymentAbilities(ability.name).length)
+    (deploys(ability.name) && !deploymentAbilities(ability.name).length)
       ? []
       : [ability.name],
   )

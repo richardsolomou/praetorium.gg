@@ -391,6 +391,7 @@ export function foughtCombatant(
         return []
       }
       if (!unit) return unavailable()
+      let leading: boolean | undefined
       const memberContext = {
         ...context,
         unitSelectionIndex: unit.selectionIndex,
@@ -398,7 +399,7 @@ export function foughtCombatant(
           .filter((candidate) => members.includes(candidate.pickIndex) && candidate.pickIndex !== pickIndex)
           .map((candidate) => candidate.selectionIndex),
         // Each member leads by its own role, not the selected pick's.
-        leads: leadsInList(loaded, data, context, pickIndex),
+        leads: () => (leading ??= leadsInList(loaded, data, context, pickIndex)),
       }
       const member = vsFielding(
         loaded,

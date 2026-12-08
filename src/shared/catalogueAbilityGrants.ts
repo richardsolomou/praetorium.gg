@@ -123,7 +123,7 @@ function listedAbilities(written: string, linkedAbilities: readonly string[]): s
   return list.test(normalized) ? (normalized.match(new RegExp(ability, 'giu')) ?? []) : []
 }
 
-export function mentionsDeploymentAbility(written: string): boolean {
+function mentionsDeploymentAbility(written: string): boolean {
   return DEPLOYMENT_ABILITY_MENTION.test(normalizeAbilityText(written))
 }
 
