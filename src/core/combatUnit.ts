@@ -226,9 +226,9 @@ function withoutProjectedWounds(member: CombatMember) {
     profile.values.flatMap((value) => (datasheetCharacteristicKind(value.name) === 'wounds' ? (value.modifiers ?? []) : [])),
   )
   const units = datasheetProfilesByKind(defendingSheet(member.sheet)).unit
-  // Whether a bearer's change is printed: the unit's lines credit the rule, read for every model as on the grades' Wounds
-  // total (`unitTotal`), which counts printed lines alone, or the bearer stands on a line recorded for the piece's
-  // bearers, found as its target finds it (`carrierModelProfiles`): by ID, else as the datasheet kept or names its model's.
+  // Whether a bearer's change is printed: the unit's lines credit the rule, read for every model, or the bearer stands on
+  // a line recorded for the piece's bearers, found as its target finds it (`carrierModelProfiles`): by ID, else as the
+  // datasheet kept or names its model's.
   const countedOn = (rule: ActiveCombatRule, carrier: CombatCarrier) => {
     if (combatRuleProjected(rule, modifiers)) return true
     const recorded = rule.heldBy ? member.sheet.bearerLines?.[rule.heldBy] : undefined

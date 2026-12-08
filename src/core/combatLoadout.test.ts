@@ -176,6 +176,47 @@ describe('combat weapon ownership', () => {
       },
     ])
   })
+  it('counts every model holding a wargear ability stored once per model as its bearer', () => {
+    const data = buildIndex(
+      [
+        {
+          catalogue: {
+            id: 'shields',
+            name: 'Shields',
+            costTypes: [{ id: 'pts', name: 'pts' }],
+            selectionEntries: [
+              {
+                id: 'terminator',
+                name: 'Terminator',
+                type: 'model',
+                selectionEntries: [
+                  {
+                    id: 'hammer-and-shield',
+                    name: 'Hammer & Shield',
+                    type: 'upgrade',
+                    selectionEntries: [
+                      {
+                        id: 'shield',
+                        name: 'Shield',
+                        type: 'upgrade',
+                        profiles: [{ id: 'shield-rule', name: 'Shield', typeName: 'Abilities' }],
+                      },
+                    ],
+                  },
+                ],
+              },
+            ],
+          },
+        },
+      ],
+      'test',
+    )
+    const [carrier] = combatCarriers(
+      { id: 'terminator', count: 4, selections: [{ id: 'hammer-and-shield', selections: [{ id: 'shield' }] }] },
+      data,
+    )
+    expect(carrier?.abilities).toEqual({ 'shield-rule': 4 })
+  })
   it('treats a unit without model children as one model', () => {
     expect(combatCarriers({ id: 'tank', selections: [{ id: 'cannon', count: 2 }] }, index)).toEqual([
       { name: 'Tank', models: 1, weapons: [{ name: 'Cannon', count: 2 }] },
@@ -226,7 +267,16 @@ describe('exclusive squad weapon choices', () => {
                     id: 'model',
                     name: 'Trooper',
                     type: 'model',
-                    selectionEntries: [{ id: 'Pistol', name: 'Pistol', type: 'upgrade', collective: true, profiles: [profile('Pistol')] }],
+                    selectionEntries: [
+                      { id: 'Pistol', name: 'Pistol', type: 'upgrade', collective: true, profiles: [profile('Pistol')] },
+                      {
+                        id: 'Shield',
+                        name: 'Shield',
+                        type: 'upgrade',
+                        collective: true,
+                        profiles: [{ id: 'shield-rule', name: 'Shield', typeName: 'Abilities' }],
+                      },
+                    ],
                     selectionEntryGroups: [
                       {
                         id: 'weapons',
@@ -318,6 +368,17 @@ describe('exclusive squad weapon choices', () => {
       selections: [...model.selections!, { id: 'Pistol', count: 1 }],
     }))
     expect(combatCarriers(selected, book()).map(({ models }) => models)).toEqual([4])
+  })
+  // Split two and two by their weapons and pistols, each choice's models would hold half a shield, which no model can.
+  it('keeps a squad whole where one shield is shared across an exclusive choice', () => {
+    const selected = selection(2, 2)
+    selected.selections = selected.selections!.map((model) => ({
+      ...model,
+      selections: [...model.selections!, { id: 'Pistol', count: 4 }, { id: 'Shield', count: 1 }],
+    }))
+    expect(combatCarriers(selected, book()).map(({ models, abilities }) => ({ models, abilities }))).toEqual([
+      { models: 4, abilities: { 'shield-rule': 1 } },
+    ])
   })
   it('optimizes all mixed allocations without dropping either weapon', () => {
     const target = { groups: [{ models: 1, toughness: 4, save: 3, wounds: 10, invulnerable: null }], feelNoPain: null }
