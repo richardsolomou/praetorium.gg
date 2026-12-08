@@ -6,7 +6,6 @@ import {
   keepsSummary,
   onEarlierRulesVersion,
   playedListing,
-  pricingCatalogueId,
   servesListing,
   summaryRow,
 } from '../core/armySummaries'
@@ -92,7 +91,7 @@ async function summarise(lists: readonly ArmyPricing[], { warm = false }: Summar
     summaries[index] = summaryOf(assessment)
     kept.push(index)
   }
-  const waits = (index: number) => warm && app().loadsOnDemand(pricingCatalogueId(lists[index]!.priceable.catalogueId))
+  const waits = (index: number) => warm && app().loadsOnDemand(lists[index]!.priceable.catalogueId)
   const unpriced = (wanted: boolean) =>
     lists.flatMap(({ whole }, index) => (!summaries[index] && whole === wanted && !waits(index) ? [index] : []))
   const priced = unpriced(true)
@@ -181,7 +180,7 @@ const PLAYED_WALK_MS = 60 * 60_000
 /** Lists one pass of the job prices and stores at once. */
 const JOB_BATCH = 25
 
-const versionOf = (catalogueId: string) => catalogueEditionId(pricingCatalogueId(catalogueId)) ?? ''
+const versionOf = (catalogueId: string) => catalogueEditionId(catalogueId) ?? ''
 
 /** Prices and stores these lists' summaries, a batch at a time. */
 async function storeSummaries(lists: readonly ArmyPricing[]) {

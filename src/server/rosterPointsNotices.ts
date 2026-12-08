@@ -3,6 +3,7 @@ import { onEarlierRulesVersion } from '../core/armySummaries'
 import { chunks } from '../core/collections'
 import { ROSTER_POINTS_MARKS_MAX, rosterPointsChanges } from '../core/rosterPointsMarks'
 import { NAMED_ROSTERS, type Notice } from '../core/notifications'
+import { holdsMovedIds } from '../core/retiredCatalogueIds'
 import { app } from './app'
 import type { Notifier } from './pushNotifier'
 import { rosterFromRow } from './rosterPersistence'
@@ -60,6 +61,9 @@ export async function noticeRosterPointsChanges(
     const marked = new Map(page.marks.map((mark) => [mark.rosterId, mark]))
     const lists = page.rosters.flatMap((row) => {
       const roster = { ...rosterFromRow(row), userId: row.userId }
+      // A list holding an ID a map moves waits for `scripts/rewriteRosterIds.ts`: priced as stored it can miss a unit,
+      // and its mark would tell the player of a points change nobody made.
+      if (holdsMovedIds(roster)) return []
       const prices = reads.pricesRevision(roster.catalogueId)
       const mark = marked.get(roster.id)
       // An earlier version's list saved since its mark is priced too, so its mark speaks for the list as it is now.
