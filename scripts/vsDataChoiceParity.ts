@@ -548,11 +548,13 @@ const RULED: { check: string; units: RegExp | ReadonlySet<string>; detail: RegEx
     units: new Set([
       'chaos-space-marines.huron-blackheart',
       'chaos-space-marines.noctilith-crown',
+      'death-guard.great-unclean-one',
       'necrons.catacomb-command-barge',
       'necrons.the-silent-king',
     ]),
-    detail: /^characteristics or abilities differ with the default loadout(, Tesla cannon, Overlord’s blade, Resurrection Orb)?$/,
-    why: 'a standing aura reaches the unit that has it, which VS Data shows on its sheet (Lord of Badab’s and Carrier Wave’s OC, Malevolent Locus’s Leadership, and the Silent King’s aura on Szarekh’s and the Menhirs’ Leadership) where BSData prints the base characteristic',
+    detail:
+      /^characteristics or abilities differ with the default loadout(, Tesla cannon, Overlord’s blade, Resurrection Orb|, Doomsday bell, Bileblade)?$/,
+    why: 'a standing aura reaches the unit that has it, which VS Data shows on its sheet (Lord of Badab’s and Carrier Wave’s OC, Daemon Lord of Nurgle’s Toughness on the Death Guard copy, Malevolent Locus’s Leadership, and the Silent King’s aura on Szarekh’s and the Menhirs’ Leadership) where BSData prints the base characteristic',
   },
   {
     check: 'datasheet',
