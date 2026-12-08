@@ -98,21 +98,34 @@ const card = (token: string, [a, b]: [string, string], at: number, ...play: [str
 type Card = ReturnType<typeof card>
 
 /**
- * The results of a tournament `sealedEvent` whose battles are `cards`, read as the repository pages its feed: the latest
- * activity first, ties by ID, and a cursor from the last card a capped read returned. A list of tournaments is what each
- * read of it returns in turn, the last for every read after.
+ * The results of a tournament `sealedEvent` whose battles are `cards`. A list of tournaments is what each read of it returns
+ * in turn, the last for every read after.
  */
 function resultsOf(sealedEvent: object | readonly object[], cards: readonly Card[]) {
-  const feed = cards.toSorted((one, other) => other.at - one.at || other.battle.id.localeCompare(one.battle.id))
-  const ours = (token: string, eventToken: string | undefined) => token === 'tournament' && eventToken === 'event'
   const reads = Array.isArray(sealedEvent) ? [...sealedEvent] : [sealedEvent]
+  return liveResultsOf(
+    () => (reads.length > 1 ? reads.shift() : reads[0]),
+    () => cards,
+  )
+}
+
+/**
+ * The results of the tournament `sealedEvent()` and its battles `cards()` as they stand at each read, the repository paging
+ * its feed with the latest activity first, ties by ID, and a cursor from the last card a capped read returned. The first read
+ * of the battles takes its page, then holds until `duringFirstFeedRead` has run.
+ */
+function liveResultsOf(sealedEvent: () => object | undefined, cards: () => readonly Card[], duringFirstFeedRead = () => {}) {
+  const ours = (token: string, eventToken: string | undefined) => token === 'tournament' && eventToken === 'event'
+  let feedReads = 0
   const repository = {
     sealedEventByToken: async (token: string, _viewerId: string | null, eventToken?: string) =>
-      ours(token, eventToken) ? (reads.length > 1 ? reads.shift() : reads[0]) : null,
+      ours(token, eventToken) ? sealedEvent() : null,
     battlesBySealedEvent: async (token: string, eventToken: string, page: { limit: number }) => {
       if (!ours(token, eventToken)) return { battles: [], nextCursor: null }
+      const feed = cards().toSorted((one, other) => other.at - one.at || other.battle.id.localeCompare(one.battle.id))
       const battles = feed.slice(0, page.limit)
       const last = battles.at(-1)
+      if (feedReads++ === 0) duringFirstFeedRead()
       return { battles, nextCursor: feed.length > page.limit && last ? { at: last.at, id: last.battle.id } : null }
     },
   } as unknown as RepositoryPort
@@ -228,22 +241,48 @@ it('has a table whose battle was deleted since it was paired not started, when t
   expect(results?.tables).toEqual([{ round: 1, table: 1, a: 'ada', b: 'bo', status: 'not-started', outcome: null, vp: [0, 0] }])
 })
 
-/** A round-one table of Ada against Bo, its battle `battleToken`, with `dropped` withdrawn. */
+/** Round one: Ada against Bo, their battle `battleToken`, and Cy against Di in `b-2`, with `dropped` withdrawn. */
 const withdrawal = (battleToken: string | null, dropped: readonly string[]) => ({
   ...tournament,
   rounds: 3,
-  pairings: [{ key: '1-1', round: 1, table: 1, aId: 'ada', bId: 'bo', battleToken }],
-  entries: [entrant('ada', 'Ada'), entrant('bo', 'Bo')].map((entry) => ({ ...entry, dropped: dropped.includes(entry.userId) })),
+  pairings: [
+    { key: '1-1', round: 1, table: 1, aId: 'ada', bId: 'bo', battleToken },
+    { key: '1-2', round: 1, table: 2, aId: 'cy', bId: 'di', battleToken: 'b-2' },
+  ],
+  entries: [entrant('ada', 'Ada'), entrant('bo', 'Bo'), entrant('cy', 'Cy'), entrant('di', 'Di')].map((entry) => ({
+    ...entry,
+    dropped: dropped.includes(entry.userId),
+  })),
 })
 // Ada's battle, which her withdrawal unlinked from the table, finished afterwards with Bo conceding it.
 const unlinked = card('b-1', ['ada', 'bo'], 100, begun('ada'), ['bo', { kind: 'end-battle', reason: 'conceded', concededBy: 'bo' }])
 
-it('reads a withdrawal that lands while the battles are read before scoring the table, not from the battle it unlinked', async () => {
-  const results = await resultsOf([withdrawal('b-1', []), withdrawal(null, ['ada']), withdrawal(null, ['ada'])], [unlinked])
-  expect(results?.tables).toEqual([{ round: 1, table: 1, a: 'ada', b: 'bo', status: 'not-started', outcome: null, vp: [0, 0] }])
+it('reads a withdrawal that lands while the battles are read before scoring the table, then reads the battles again', async () => {
+  let db = {
+    event: withdrawal('b-1', []),
+    cards: [card('b-1', ['ada', 'bo'], 90, begun('ada')), card('b-2', ['cy', 'di'], 95, begun('cy'))],
+  }
+  const results = await liveResultsOf(
+    () => db.event,
+    () => db.cards,
+    () => {
+      // While the first read of the battles is out, Ada withdraws, Bo concedes the battle that unlinked, and Cy reports
+      // table 2's score: only a fresh read of the battles holds that score.
+      db = {
+        event: withdrawal(null, ['ada']),
+        cards: [unlinked, card('b-2', ['cy', 'di'], 110, begun('cy'), ['cy', { kind: 'report-result', vp: { cy: 70, di: 45 } }])],
+      }
+    },
+  )
+  expect(results?.tables).toEqual([
+    { round: 1, table: 1, a: 'ada', b: 'bo', status: 'not-started', outcome: null, vp: [0, 0] },
+    { round: 1, table: 2, a: 'cy', b: 'di', status: 'finished', outcome: 'a', vp: [70, 45] },
+  ])
   expect(results?.entrants).toEqual([
     { userId: 'ada', name: 'Ada', dropped: true, team: null },
     { userId: 'bo', name: 'Bo', dropped: false, team: null },
+    { userId: 'cy', name: 'Cy', dropped: false, team: null },
+    { userId: 'di', name: 'Di', dropped: false, team: null },
   ])
 })
 
