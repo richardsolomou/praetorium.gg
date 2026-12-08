@@ -905,7 +905,7 @@ function calculateRoster(
   // holds for the units they keep out of the Strategic Reserves cap and the units they let the player pick as the battle
   // begins. An Enhancement's reads its own description either way.
   const detachmentRuleReads = detachmentSpecials.map((special) => {
-    const named = loaded.vsRoster?.facts ? vsDetachmentRules(loaded, special.option.id) : null
+    const named = loaded.vsRoster?.facts ? vsDetachmentRules(loaded, data.catalogueId, special.option.id) : null
     return {
       ...special,
       // A `reserves` block VS Data leaves unresolved may exempt any unit, which no card stands for, even where VS Data
