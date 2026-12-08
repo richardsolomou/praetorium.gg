@@ -29,6 +29,7 @@ import { type ConstructionSummaries, constructionSummaries, pickerConstruction, 
 import { unitSummaries } from '../shared/cataloguePicker'
 import { completeSteps, type Steps, type Stepwise, stepThrough, stepwise } from '../shared/steps'
 import { vsShellDecisions } from '../shared/vsDataShell'
+import { vsDataSummariesSteps } from './vsDataSummaries'
 
 /**
  * How many rules versions that are not the default stay loaded at once, and how long one stays after its last read.
@@ -617,14 +618,19 @@ export function catalogueEditionLoaders(
     withFullRecords,
     peekCanonical,
     factions: allFactions,
+    /**
+     * The search index of every default rules version, which a prepared runtime holds as its build compiled it here, so
+     * both search what abilities and cards do by the snapshot's own VS Data releases, read for this compile alone.
+     */
     searchIndex: () => {
       if (runtime) return startup().searchIndex
       const loaded = base()
       if (!loaded) return null
       const ids = defaults()
+      const searched = completeSteps(vsDataSummariesSteps(directory, baseRules()?.ruleDocuments ?? []))
       const indexes = [
-        compiledGlobalSearchIndex(loaded, baseRules(), ids),
-        ...defaultEditions().map(({ catalogue, rules }) => compiledGlobalSearchIndex(catalogue, rules, ids)),
+        compiledGlobalSearchIndex(loaded, baseRules(), searched, ids),
+        ...defaultEditions().map(({ catalogue, rules }) => compiledGlobalSearchIndex(catalogue, rules, searched, ids)),
       ]
       return {
         ...indexes[0]!,
