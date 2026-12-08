@@ -56,9 +56,13 @@ Nobody is seated at the battle any more, so there is nothing to watch.
 
 Save the tagline on BattleBase, check it shows the whole code, and choose **Import battles** again. A code shown to someone else won't work for you.
 
+### Your Best Coast Pairings bio doesn't show the code yet
+
+Save your profile on Best Coast Pairings, check the bio shows the whole code, and choose **Import battles** again. The code belongs to the profile link you entered, so check the link is to your own profile. A code shown to someone else won't work for you, and a code lasts 30 minutes. If yours expired or was reset, change the link and choose **Next**, or close and reopen **Import battles**, to get a new code.
+
 ### Some games were left out
 
-Only finished, public games you played in can be imported. Make a game public in the app, then import again.
+Only finished, public games you played in can be imported. Make a game public in the app, then import again. From Best Coast Pairings, only finished 40k games of one player a side come across, with a score for each player.
 
 ### An army shows as a list rather than units
 
