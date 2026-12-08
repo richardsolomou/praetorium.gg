@@ -28,8 +28,9 @@ it('opens and closes Your collection from its heading and summary', async () => 
     ),
   )
   const panel = container.querySelector('[data-roster-readiness]')!
-  // The unit's row inside an open panel: a closing panel drops `data-open` at once, even before it unmounts.
-  const unitShown = () => panel.querySelector('[data-open] [data-readiness-unit="Necron Warriors"]') !== null
+  // The unit's row inside the open, unhidden panel itself: a closing panel drops `data-open` at once, even before it unmounts.
+  const unitShown = () =>
+    panel.querySelector('[data-slot="collapsible-content"][data-open]:not([hidden]) [data-readiness-unit="Necron Warriors"]') !== null
   // The innermost element that reads just the heading's words, wherever the heading puts them.
   const heading = [...panel.querySelectorAll('h2, h2 *')].findLast((element) => element.textContent === 'Your collection') as HTMLElement
   expect(unitShown()).toBe(false)
