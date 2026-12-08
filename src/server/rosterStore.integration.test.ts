@@ -751,6 +751,35 @@ describe.skipIf(!process.env.DATABASE_URL)('roster store', () => {
       ],
     })
   })
+  it('refuses a save whose mapped picks would not read, and still deletes and replays the same list by sync', async () => {
+    // The Kill Tank's old rokkit launcha choice, which roster-migrations.json counts as two of an option the pick already
+    // holds 60 of: mapped, the spread passes the 60 the reader takes.
+    const store = new ProductOperator(fresh.database)
+    const key = 'bede-984a-c688-c3ca/db6a-f4c0-ff50-0154'
+    const input = lockedInput(randomUUID())
+    const overflowing = {
+      ...input,
+      picks: JSON.stringify([
+        { entryId: '331d-9059-d87-480', choices: { [key]: '5113-76ee-1ef7-8ade' }, spreads: { [key]: { 'f2d6-b5c8-52d4-ed95': 60 } } },
+      ]),
+      now: input.now + 1,
+    }
+    const operationId = randomUUID()
+    const sync = (deleted: boolean, expectedVersion: number) =>
+      store.syncRoster({ row: JSON.stringify(overflowing), operationId, fingerprint: 'd'.repeat(64), expectedVersion, deleted })
+    await store.saveRoster(input)
+    const version = (await store.roster(input.id))!.updatedAt
+    await expect(store.saveRoster(overflowing)).rejects.toThrow('Invalid roster')
+    const kept = (await store.roster(input.id))?.picks
+    const deleted = await sync(true, version)
+    expect({ kept, deleted, replayed: await sync(true, version), stored: await store.roster(input.id) }).toEqual({
+      kept: input.picks,
+      deleted: { outcome: 'applied', version: overflowing.now, deleted: true, lifecycle: 'deleted' },
+      replayed: { outcome: 'applied', version: overflowing.now, deleted: true, lifecycle: null },
+      stored: undefined,
+    })
+  })
+
   /**
    * A stored roster on a retired book, and what `rewrite_roster_ids` answered each time its rewrite to current IDs was
    * sent, with what it published. `read` is the picks the rewrite says it read; `between` runs after the read and before

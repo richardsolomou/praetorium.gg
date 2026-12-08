@@ -43,7 +43,7 @@ const list = (id: string, catalogueId: string, picks: { entryId: string }[] = []
   locked: false,
   archived: false,
   visibility: 'private',
-  source: 'manual',
+  source: 'editable',
   createdAt: 1,
   updatedAt: 1,
 })
