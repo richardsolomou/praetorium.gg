@@ -86,7 +86,7 @@ import {
   vsEnhancementOption,
 } from './importMismatch'
 import { DISPOSITIONS, type LoadedCatalogue } from './catalogueIndex'
-import { ARTICLE, SPELLINGS } from './wargearSpellings'
+import { ARTICLE, vsSpellingsOf } from './wargearSpellings'
 import { type ImportFallback, type ImportVsMaps, vsFixedWargearNames, withImportedVsPicks } from './importedVsPicks'
 import { type BsDataNames, printedWargearNote, upgradeName, vsCharacterOf, vsPrintReading, vsTextPick } from './importedVsText'
 import { datacardOf } from './datasheetJoin'
@@ -1462,13 +1462,14 @@ function textRosterPick(
   // The official app prints some wargear as VS Data spells it, as a Corsair Voidscarred's "Channeller Stones" for the
   // catalogue's "Channeler stones": the one of this unit's names the reviewed spellings give that spelling. A spelling
   // that is only the name in another number, as Termagants' "Termagant spinefists", is left to `appSpelled` below.
+  const vsUnit = vsUnitIdOf(loaded, catalogueId, entryId)
   const vsSpelled = (label: string) => {
     const key = wargearKey(label).replace(ARTICLE, '')
     const names = [...new Set(respelled.values())].filter(
       (name) =>
         name !== null &&
         !nameVariants(name).includes(normalized(label)) &&
-        [SPELLINGS[wargearKey(name).replace(ARTICLE, '')] ?? []].flat().includes(key),
+        vsSpellingsOf(wargearKey(name).replace(ARTICLE, ''), vsUnit).includes(key),
     )
     return names.length === 1 ? names[0] : undefined
   }
@@ -2048,7 +2049,6 @@ function textRosterPick(
   // What VS Data's unit carries that no option takes away, else what the datasheet's card says every model starts with,
   // is carried where the catalogue names it nowhere, as a Solitaire's flip belt; a piece the catalogue does name was
   // placed or lost with its option.
-  const vsUnit = vsUnitIdOf(loaded, catalogueId, entryId)
   const definitions = vsDefinitionsOf(loaded)
   const startsWith =
     vsUnit && definitions

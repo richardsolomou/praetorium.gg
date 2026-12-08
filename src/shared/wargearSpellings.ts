@@ -87,6 +87,22 @@ export const SPELLINGS: Record<string, string | string[]> = {
   'zealots-vindicator': 'zealots-vindictor',
 }
 
+/**
+ * Reviewed spellings that hold on one VS Data unit alone, by unit, as `SPELLINGS` reads them: BSData's name is an item of
+ * its own on other units, so only a reader that knows the unit applies them (`vsSpellingsOf`).
+ */
+export const UNIT_SPELLINGS: Record<string, Record<string, string>> = {
+  // VS Data and the app give the hammer Veteran's swap a storm shield. BSData calls it an Astartes shield, which a Command
+  // Squad, a Proteus Kill Team and a Veteran Bike Squad hold in VS Data as an Astartes shield.
+  'deathwatch.decimus-kill-team': { 'astartes-shield': 'storm-shield' },
+}
+
+/** VS Data's reviewed spellings of a BSData `wargearKey`, `unit`'s own first. */
+export function vsSpellingsOf(bsdataKey: string, unit?: string) {
+  const own = unit !== undefined && Object.hasOwn(UNIT_SPELLINGS, unit) ? UNIT_SPELLINGS[unit]![bsdataKey] : undefined
+  return [own ?? [], SPELLINGS[bsdataKey] ?? []].flat()
+}
+
 /** Reviewed weapons BSData lists beside the wargear that carries them, where VS Data files the weapon as a profile of its carrier: weapon → carrier, both as `wargearKey`s. */
 export const CARRIED: Record<string, string> = {
   'drone-burst-cannon': 'recon-drone',
@@ -140,13 +156,16 @@ export const bsdataSpellings = (name: string) => {
 /** A leading article BSData prints on a named weapon and VS Data does not, as in The Emperor's Sword. */
 export const ARTICLE = /^the-/
 
-/** A BSData name as VS Data spells it, where the unit's VS Data wargear lacks BSData's spelling. */
-export const vsSpelling = (name: string, vsKeys: ReadonlySet<string>) => vsKeySpelling(wargearKey(name), vsKeys)
+/**
+ * A BSData name as VS Data spells it, where the unit's VS Data wargear lacks BSData's spelling; `unit`, the VS Data unit
+ * `vsKeys` belong to, adds its own reviewed spellings (`UNIT_SPELLINGS`).
+ */
+export const vsSpelling = (name: string, vsKeys: ReadonlySet<string>, unit?: string) => vsKeySpelling(wargearKey(name), vsKeys, unit)
 
 /** A BSData `wargearKey` as VS Data spells it, as `vsSpelling` reads a name. */
-export function vsKeySpelling(bsdataKey: string, vsKeys: ReadonlySet<string>) {
+export function vsKeySpelling(bsdataKey: string, vsKeys: ReadonlySet<string>, unit?: string) {
   const key = bsdataKey.replace(ARTICLE, '')
-  return vsKeys.has(key) ? key : ([SPELLINGS[key] ?? []].flat().find((spelling) => vsKeys.has(spelling)) ?? key)
+  return vsKeys.has(key) ? key : (vsSpellingsOf(key, unit).find((spelling) => vsKeys.has(spelling)) ?? key)
 }
 
 /** A VS Data weapon's key, which `vsSpelledKey` matches a BSData weapon against; each source prints articles the other omits. */

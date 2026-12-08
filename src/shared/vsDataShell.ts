@@ -484,7 +484,7 @@ export function vsCarriedOnly(
     const definition = index.definitions.get(taken.id)
     const key =
       definition && resolve(definition, index).type === 'upgrade'
-        ? vsSpelling(definitionName(definition, index.definitions), known)
+        ? vsSpelling(definitionName(definition, index.definitions), known, picked.unit)
         : undefined
     if (key && known.has(key) && (carried.get(key) ?? 0) <= 0) return { ...taken, count: 0 }
     return taken.selections ? { ...taken, selections: taken.selections.map(keep) } : taken

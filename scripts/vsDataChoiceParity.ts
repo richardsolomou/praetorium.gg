@@ -643,10 +643,10 @@ const offer = (reach: Reach, key: string, n: number) => {
 }
 
 /** The BSData unit's reach, by VS Data's spelling where it has one. Allegiances are not wargear. */
-function bsdataReach(unit: Priced, vsKeys: ReadonlySet<string>, allegiances: ReadonlySet<string>) {
+function bsdataReach(unit: Priced, vsKeys: ReadonlySet<string>, allegiances: ReadonlySet<string>, vsUnit: string) {
   const reach = reached()
   // BSData holds a required allegiance, as a Daemon Prince's Khorne, as the wargear its tree starts with.
-  const held = new Set(unit.wargear.flatMap((piece) => (allegiances.has(same(piece.name)) ? [] : [vsSpelling(piece.name, vsKeys)])))
+  const held = new Set(unit.wargear.flatMap((piece) => (allegiances.has(same(piece.name)) ? [] : [vsSpelling(piece.name, vsKeys, vsUnit)])))
   for (const key of held) reach.names.add(key)
   for (const choice of unit.choices.filter((candidate) => !special(candidate))) {
     const total = new Map<string, number>()
@@ -657,7 +657,7 @@ function bsdataReach(unit: Priced, vsKeys: ReadonlySet<string>, allegiances: Rea
         ? pieces.map((piece) => ({ ...piece, count: piece.count / Math.max(1, option.count) }))
         : [{ name: option.name, count: 1 }]
       for (const piece of counts) {
-        const key = vsSpelling(piece.name, vsKeys)
+        const key = vsSpelling(piece.name, vsKeys, vsUnit)
         total.set(key, Math.max(total.get(key) ?? 0, piece.count * option.max))
       }
     }
@@ -676,7 +676,7 @@ const keysOf = (id: string) => {
 }
 
 /** How many of each piece every build of the BSData unit holds: what a wargear choice's options must take at least. */
-function bsdataLeast(unit: Priced, vsKeys: ReadonlySet<string>, allegiances: ReadonlySet<string>) {
+function bsdataLeast(unit: Priced, vsKeys: ReadonlySet<string>, allegiances: ReadonlySet<string>, vsUnit: string) {
   const least = new Map<string, number>()
   for (const choice of unit.choices.filter((candidate) => !special(candidate) && !isUnitCompositionChoice(candidate)))
     for (const option of choice.options) {
@@ -686,7 +686,7 @@ function bsdataLeast(unit: Priced, vsKeys: ReadonlySet<string>, allegiances: Rea
         ? pieces.map((piece) => ({ ...piece, count: piece.count / Math.max(1, option.count) }))
         : [{ name: option.name, count: 1 }]
       for (const piece of counts) {
-        const key = vsSpelling(piece.name, vsKeys)
+        const key = vsSpelling(piece.name, vsKeys, vsUnit)
         least.set(key, Math.max(least.get(key) ?? 0, piece.count * option.min))
       }
     }
@@ -855,7 +855,7 @@ for (const { catalogueId, entryId, unitId } of listing.values()) {
         entry.choices.map((id) => same(definitions.get('allegiance', id)?.name ?? id)),
       ),
     )
-    const bs = bsdataReach(big, vs.names, allegianceNames)
+    const bs = bsdataReach(big, vs.names, allegianceNames, unitId)
     for (const key of new Set([...bs.names, ...vs.names])) {
       if (!vs.names.has(key)) differ('wargear', unitId, `only BSData offers ${key}`)
       else if (!bs.names.has(key)) differ('wargear', unitId, `only VS Data offers ${key}`)
@@ -867,7 +867,7 @@ for (const { catalogueId, entryId, unitId } of listing.values()) {
     // A count the card fixes, as one Breacher's las-volley, which a VS Data option chosen freely lets a squad go without.
     count('wargear minimums')
     const vsAtLeast = vsLeast(vsBig)
-    for (const [key, n] of bsdataLeast(big, vs.names, allegianceNames))
+    for (const [key, n] of bsdataLeast(big, vs.names, allegianceNames, unitId))
       if (n > (vsAtLeast.get(key) ?? 0))
         differ('wargear minimums', unitId, `${key}: BSData at least ${n}, VS Data at least ${vsAtLeast.get(key) ?? 0} at ${largest}`)
 
