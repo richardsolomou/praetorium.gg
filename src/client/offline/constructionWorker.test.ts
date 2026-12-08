@@ -222,6 +222,47 @@ it('lets a disconnected read fall back when the worker cannot prepare it', async
   await expect(answer).rejects.toThrow('could not be prepared')
 })
 
+it('records a cold build a disconnected read waited on', async () => {
+  disconnected()
+  start(details)
+  await loaded()
+  mocks.workers[0]!.message({ built: 4400, catalogueId: 'cat' })
+  expect(mocks.capture).toHaveBeenCalledWith('offline_construction_built', { duration_ms: 4400, waited: true })
+})
+
+it('records a cold build no read waited on while connected', async () => {
+  start(units)
+  await loaded()
+  mocks.workers[0]!.message({ built: 4400, catalogueId: 'cat' })
+  expect(mocks.capture).toHaveBeenCalledWith('offline_construction_built', { duration_ms: 4400, waited: false })
+})
+
+it('records a cold build as not waited on by a disconnected read cancelled before it starts', async () => {
+  disconnected()
+  const controller = new AbortController()
+  controller.abort()
+  start(() => worker.deviceConstructionRead('unitBattleDetails', { catalogueId: 'cat', entryIds: [] }, 'cat', controller.signal))
+  worker.prepareDeviceConstruction('cat')
+  await loaded()
+  mocks.workers[0]!.message({ built: 4400, catalogueId: 'cat' })
+  expect(mocks.capture).toHaveBeenCalledWith('offline_construction_built', { duration_ms: 4400, waited: false })
+})
+
+it('records a cold build as not waited on while reads wait only for another rules version', async () => {
+  disconnected()
+  const held = DOWNLOAD.download
+  mocks.held.mockReturnValue({ download: { ...held, construction: { ...held.construction, editions: { mfm: '/assets/m.bin' } } } })
+  worker.prepareDeviceConstruction('cat')
+  start(() => worker.deviceConstructionRead('unitBattleDetails', { catalogueId: 'mfm~cat', entryIds: [] }, 'mfm~cat'))
+  await loaded()
+  // The current rules' build, asked for in the background, finishes while only the other version's read waits.
+  expect(mocks.workers[0]!.of('prepare').map(({ keys }) => keys)).toEqual([['build:'], ['build:mfm']])
+  mocks.workers[0]!.message({ built: 4400, catalogueId: 'cat' })
+  expect(mocks.capture).toHaveBeenCalledWith('offline_construction_built', { duration_ms: 4400, waited: false })
+  mocks.workers[0]!.message({ built: 2200, catalogueId: 'mfm~cat' })
+  expect(mocks.capture).toHaveBeenCalledWith('offline_construction_built', { duration_ms: 2200, waited: true })
+})
+
 it('replaces the worker when the download changes', async () => {
   await prepared()
   mocks.current.mockReturnValue(download('b'))
@@ -364,4 +405,14 @@ it('stops the worker’s search when the page cancels it', async () => {
 it('leaves a loadout search to the server without construction data on the device', () => {
   mocks.current.mockReturnValue(undefined)
   expect(worker.deviceLoadoutSearch(input, new AbortController().signal)).toBeNull()
+})
+
+it('records a cold build as not waited on by a loadout search cancelled before it starts', async () => {
+  const controller = new AbortController()
+  controller.abort()
+  worker.deviceLoadoutSearch(input, controller.signal)
+  start(units)
+  await loaded()
+  mocks.workers[0]!.message({ built: 4400, catalogueId: 'cat' })
+  expect(mocks.capture).toHaveBeenCalledWith('offline_construction_built', { duration_ms: 4400, waited: false })
 })
