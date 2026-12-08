@@ -45,9 +45,12 @@ describe.skipIf(!fs.existsSync(path.join(directory, 'definitions')))('what the a
       fulgrim.picks[0]!.entryId,
       rosterDatasheetContext(loaded, { ...fulgrim, pickIndex: 0 }),
     )
-    expect(sheet?.abilities.filter((ability) => ability.source === 'Daemonic Speed').map((ability) => ability.name)).toEqual([
-      'Fights First',
-    ])
+    // Daemonic Speed grants it only while that option is chosen, so its chip is starred and says so.
+    expect(
+      sheet?.abilities
+        .filter((ability) => ability.source === 'Daemonic Speed')
+        .map((ability) => ({ name: ability.name, condition: ability.condition })),
+    ).toEqual([{ name: 'Fights First*', condition: 'while Daemonic Speed is chosen' }])
   })
 
   it('grades a unit with the movement one of its abilities allows', async () => {

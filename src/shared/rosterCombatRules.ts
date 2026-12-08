@@ -7,7 +7,7 @@ import { uniqueBy } from '../core/collections'
 import { matchesKeywordSelector } from '../core/keywords'
 import { attachedUnit, attachmentHost } from '../core/attachedUnits'
 import { hasTextTokens } from '../core/sourceText'
-import { readText, type TextFacts, type TextFactsByKey } from '../core/textFacts'
+import { readText, type TextFacts } from '../core/textFacts'
 import { recoveryIn, type CombatRecovery } from '../core/combatRecovery'
 import { heldRecordCombat } from './vsDataEffects'
 import { vsHeldRuleFactsOf, vsRecordFactsOf, type VsRuleKey } from './vsDataLegality'
@@ -100,7 +100,7 @@ const datasheetReadOf = (loaded: LoadedCatalogue, combatant: ReturnType<typeof f
   combatant && {
     ...readableCombatant(combatant),
     weaponAbilityRules: weaponAbilityRulesIn(loaded),
-    battleChoiceAllowances: battleChoiceAllowancesFor(combatant, loaded.index.textFacts),
+    battleChoiceAllowances: battleChoiceAllowancesFor(combatant, loaded),
   }
 
 /**
@@ -119,18 +119,23 @@ export function readableCombatant<T extends { rules: CombatRule[]; companions: {
 /**
  * What a combatant's abilities and enhancements, and those of the units leading it, allow the battle choices of its rules,
  * as a second Order, each matched to the rules it widens by name: read from the facts recorded for their tokens, so a
- * device holding no words answers as the server does.
+ * device holding no words answers as the server does. A rule the list's VS Data records bring, as a Detachment's or the
+ * army's, holds no words, so the options it offers are its record's (`options.offered`), read by its ID.
  */
 function battleChoiceAllowancesFor(
   combatant: { selected: Datasheet; rules: CombatRule[]; companions: { selected: Datasheet }[] },
-  facts: TextFactsByKey | undefined,
+  loaded: Pick<LoadedCatalogue, 'index' | 'vsRoster'>,
 ): BattleChoiceAllowance[] {
+  const facts = loaded.index.textFacts
   const stated = [combatant.selected, ...combatant.companions.map((member) => member.selected)].flatMap((sheet) =>
     [...sheet.abilities, ...(sheet.enhancements ?? [])].flatMap(({ description }) => (description ? allowancesIn(description, facts) : [])),
   )
   const offered = combatant.rules.map((rule) => ({
     name: rule.name,
-    options: offeredOptionsOf(rule.description, facts).map((options) => options.toLowerCase()),
+    options: (rule.vsDataId
+      ? (vsRecordFactsOf(loaded, `ability:${rule.vsDataId}`)?.offeredOptions ?? [])
+      : offeredOptionsOf(rule.description, facts)
+    ).map((options) => options.toLowerCase()),
   }))
   return allowancesWhile(stated, combatant.companions.length > 0).map((allowance) => ({
     ...allowance,

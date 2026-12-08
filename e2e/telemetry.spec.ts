@@ -45,11 +45,7 @@ test('apps reports assistant and store handoffs without their URLs', async ({ pa
   await page.getByRole('link', { name: 'Download on the App Store' }).click()
   await page.getByRole('link', { name: 'Use in ChatGPT' }).click()
   await page.getByRole('link', { name: 'Add to Claude' }).click()
-  await page.getByRole('button', { name: 'Get it on Google Play' }).click()
-  const beta = page.getByRole('dialog', { name: 'Join the Android beta' })
-  await beta.getByRole('link', { name: 'Open group', exact: true }).click()
-  await beta.getByRole('link', { name: 'Opt in', exact: true }).click()
-  await beta.getByRole('link', { name: 'Install', exact: true }).click()
+  await page.getByRole('link', { name: 'Get it on Google Play' }).click()
   await expect
     .poll(() => events.filter(({ name }) => name === 'mcp_address_copied' || name === 'app_link_opened'))
     .toEqual([
@@ -57,9 +53,7 @@ test('apps reports assistant and store handoffs without their URLs', async ({ pa
       { name: 'app_link_opened', properties: { destination: 'app-store' } },
       { name: 'app_link_opened', properties: { destination: 'chatgpt' } },
       { name: 'app_link_opened', properties: { destination: 'claude' } },
-      { name: 'app_link_opened', properties: { destination: 'android-beta', step: 1 } },
-      { name: 'app_link_opened', properties: { destination: 'android-beta', step: 2 } },
-      { name: 'app_link_opened', properties: { destination: 'android-beta', step: 3 } },
+      { name: 'app_link_opened', properties: { destination: 'google-play' } },
     ])
 })
 
