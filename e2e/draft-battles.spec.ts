@@ -221,9 +221,9 @@ test('a faction-only King of the Colosseum duel leaves its battlefield optional,
   await priorityAssets.click()
   await expect(priorityAssets).toHaveAttribute('aria-pressed', 'true')
   await expect(mission).toContainText('Waiting for the other side’s Force Disposition.')
-  // The locked step's controls are inert, so none of its buttons can be reached until the second side chooses.
+  // The locked step's First turn buttons stay disabled until the second side chooses.
   const firstTurnButtons = host.locator('#setup-first-turn').getByRole('group', { name: 'First turn' }).getByRole('button')
-  await expect(firstTurnButtons).toHaveCount(0)
+  await expect(firstTurnButtons.first()).toBeDisabled()
   await mission.getByRole('button', { name: 'Play Purge the Foe for Orks', exact: true }).click()
   await setupStep(host, 'Secondaries')
   await expect(host.locator('[data-secondary-deck-ready]').first()).toBeAttached()

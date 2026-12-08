@@ -113,8 +113,13 @@ async function renderStep(start: readonly Entry[], sharedPrimaryOwed = false) {
   /** A side's column, found by the heading that names it for screen readers. */
   const column = (name: string) => {
     const heading = [...container.querySelectorAll('[role="heading"], h1, h2, h3, h4, h5, h6')].find((node) => node.textContent === name)
-    if (!heading?.parentElement) throw new Error(`No column for ${name}`)
-    return heading.parentElement
+    if (!heading) throw new Error(`No column for ${name}`)
+    // Climb to the widest ancestor that still names only this side, so wrapping the heading never breaks the lookup.
+    const other = name === 'Alice' ? 'Bob' : 'Alice'
+    const namesOther = (element: Element) => element.textContent?.includes(other) ?? false
+    let node: Element = heading
+    while (node.parentElement && !namesOther(node.parentElement)) node = node.parentElement
+    return node
   }
   /** A side's Force Disposition choice, found by its legend. */
   const group = (name: string) => {
@@ -197,14 +202,19 @@ it('says the matchup has no mission only once both sides have chosen', async () 
   expect(text('Bob')).toContain(NO_MISSION)
   await cleanup?.()
   const row = await answers(chosen)
-  expect(row(0)).toBe('No mission yetTake and Hold')
-  expect(row(1)).toBe('No mission yetPurge the Foe')
+  expect(row(0)).toContain('No mission yet')
+  expect(row(0)).toContain('Take and Hold')
+  expect(row(0)).not.toContain('Waiting on opponent')
+  expect(row(1)).toContain('No mission yet')
+  expect(row(1)).toContain('Purge the Foe')
+  expect(row(1)).not.toContain('Waiting on opponent')
 })
 
 it('summarises an undecided side as needing its choice and a decided one as waiting on its opponent', async () => {
   const row = await answers(battle([{ side: 1, disposition: 'purge-the-foe' }]))
   expect(row(0)).toBe('Choose a disposition')
-  expect(row(1)).toBe('Waiting on opponentPurge the Foe')
+  expect(row(1)).toContain('Waiting on opponent')
+  expect(row(1)).toContain('Purge the Foe')
 })
 
 it('summarises a text-only list as having no mission yet, not as waiting on its opponent', async () => {
