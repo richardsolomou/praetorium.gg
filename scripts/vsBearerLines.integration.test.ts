@@ -7,7 +7,7 @@ import { combatUnitTarget } from '../src/core/combatUnit'
 import { datasheetIn } from '../src/shared/catalogue'
 import type { LoadedCatalogue } from '../src/shared/catalogueIndex'
 import { rosterCombatant } from '../src/shared/rosterCombatRules'
-import { rosterDatasheetContext } from '../src/shared/rosterDatasheetContext'
+import { buildRosterPick, rosterDatasheetContext } from '../src/shared/rosterDatasheetContext'
 import { defaultSnapshot } from '../src/shared/rosterGradeMeasures'
 import type { LoadedRules } from '../src/shared/rules'
 import { vsFirstPickOf } from '../src/shared/vsDataPicks'
@@ -37,7 +37,7 @@ describe.skipIf(!fs.existsSync(path.join(directory, 'definitions')))('the lines 
   /**
    * The player's and the simulator's Unit lines for a datasheet picked with `options`, the player's bearer saves, and the
    * groups the simulator defends with against shooting, its rules applied. A model named in `omitted` has no count
-   * saved, as a mandatory one may not.
+   * saved, as a mandatory one may not; `catalogue` is what the pick saves for the catalogue to build it by.
    */
   const linesOf = (
     faction: string,
@@ -45,13 +45,14 @@ describe.skipIf(!fs.existsSync(path.join(directory, 'definitions')))('the lines 
     options: Record<string, Record<string, number>>,
     models: Record<string, number> = {},
     omitted: readonly string[] = [],
+    catalogue: Pick<RosterPick, 'spreads'> = {},
   ) => {
     const catalogueId = [...loaded.index.datasheets.keys()].find((id) => (loaded.index.catalogues.get(id)?.name ?? '').endsWith(faction))!
     const list = { catalogueId, detachmentIds: [loaded.detachments.get(catalogueId)!.options[0]!.id] }
     const entryId = [...loaded.index.datasheets.get(catalogueId)!].find((id) => loaded.index.definitions.get(id)?.name === unit)!
     const first = vsFirstPickOf(loaded, list, entryId)!
     const counts = Object.fromEntries(Object.entries({ ...first.models, ...models }).filter(([model]) => !omitted.includes(model)))
-    const picks: RosterPick[] = [{ entryId, vs: { ...first, models: counts, options: { ...first.options, ...options } } }]
+    const picks: RosterPick[] = [{ entryId, ...catalogue, vs: { ...first, models: counts, options: { ...first.options, ...options } } }]
     const sheet = datasheetIn(loaded, catalogueId, entryId, rosterDatasheetContext(loaded, { ...list, picks, pickIndex: 0 }))
     const combatant = rosterCombatant(loaded, rules, { ...list, picks, pickIndex: 0 }, undefined, { attachmentChoices: false })!
     const { target, error } = combatUnitTarget(defaultSnapshot(combatant), 'ranged')
@@ -110,6 +111,23 @@ describe.skipIf(!fs.existsSync(path.join(directory, 'definitions')))('the lines 
       bearerSaves: [],
       target: ['2: Sv 3+, W 3, InSv 4+', '1: Sv 3+, W 4'],
     }))
+
+  it('gives the Brute Shield’s 4++ to its bearer alone where a retired VS Data reference leaves the catalogue to build the squad', () => {
+    const catalogueId = [...loaded.index.datasheets.keys()].find((id) =>
+      (loaded.index.catalogues.get(id)?.name ?? '').endsWith('Astra Militarum'),
+    )!
+    const entryId = [...loaded.index.datasheets.get(catalogueId)!].find(
+      (id) => loaded.index.definitions.get(id)?.name === 'Bullgryn Squad',
+    )!
+    // The Bullgryn's own shields, two by default, of which one is swapped.
+    const shields = buildRosterPick(loaded, catalogueId, [], { entryId })!.choices.find((choice) =>
+      choice.options.some((option) => option.name === 'Slabshield' && option.count === 2),
+    )!
+    const spread = Object.fromEntries(shields.options.map((option) => [option.id, 1]))
+    const retired = { [`${bullgryn}.bullgryn-bone-ead-slabshield`]: { 'astra-militarum.retired-gun': 1 } }
+    const { target } = linesOf('Astra Militarum', 'Bullgryn Squad', retired, {}, [], { spreads: { [shields.key]: spread } })
+    expect((target as string[]).map((group) => group.replace(/, W \d+/, ''))).toEqual(['2: Sv 3+', '1: Sv 3+, InSv 4+'])
+  })
 
   it('moves and saves Shieldvanes’ bearer apart, the save in play left to the rule so it is made once', () =>
     expect(

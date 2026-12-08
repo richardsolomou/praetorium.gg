@@ -809,11 +809,13 @@ function rosterCombatRules(
     const armyFaction = record && vsRecordFactsOf(loaded, record as VsRuleKey)?.armyFaction
     return Boolean(armyFaction && armyFactions && !armyFactions.has(armyFactionKey(armyFaction)))
   }
-  // A VS pick's carriers hold the abilities their wargear brings by VS Data's id (`vsAbilityId`), which a wargear ability
-  // the catalogue prints, as a Bullgryn's Brute Shield, names by its record, so its bearer-only effects reach its bearers
-  // alone rather than every model.
+  // A pick VS Data builds has carriers holding the abilities their wargear brings by VS Data's id (`vsAbilityId`), which a
+  // wargear ability the catalogue prints, as a Bullgryn's Brute Shield, names by its record, so its bearer-only effects
+  // reach its bearers alone rather than every model. One whose VS Data reference retired is built by the catalogue, whose
+  // carriers hold the catalogue's id.
+  const builtByVs = Boolean(placedUnits(context.unitSelections).find((unit) => unit.pickIndex === data.pickIndex)?.vs)
   const heldById = (ability: (typeof sheet.abilities)[number]) => {
-    const record = selectedPick.vs && !ability.vsDataId ? recordOf(ability) : undefined
+    const record = builtByVs && !ability.vsDataId ? recordOf(ability) : undefined
     return record?.startsWith('ability:') ? vsAbilityId(record.slice('ability:'.length)) : ability.id
   }
   for (const ability of [...sheet.abilities, ...(sheet.enhancements ?? [])]) {
