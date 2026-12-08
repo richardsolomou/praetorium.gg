@@ -1,5 +1,13 @@
 # praetorium
 
+## 0.310.6 (2026-12-08)
+
+### Patch Changes
+
+- 15ec6cc: [rosters] Triumph of Saint Katherine, Belisarius Cawl, Lion El'Jonson and Fulgrim show the abilities one of their choices gives as held only while that choice is picked.
+- 15ec6cc: [rosters] Ravenwing Command Squads show the extra Objective Control their Astartes Banner gives.
+- 15ec6cc: [simulator] The combat simulator no longer gives Triumph of Saint Katherine Feel No Pain 6+ before you pick the icon that grants it.
+
 ## 0.310.5 (2026-12-08)
 
 ### Patch Changes
