@@ -212,18 +212,16 @@ describe.skipIf(!process.env.DATABASE_URL)('battle drafts', () => {
     const practiceId = randomUUID()
     // Seat history reads each player's profile from the auth database.
     const created = new Date()
-    await fresh.database
-      .insert(user)
-      .values(
-        [creatorId, practiceId].map((id) => ({
-          id,
-          name: id,
-          email: `${id}@example.com`,
-          emailVerified: true,
-          createdAt: created,
-          updatedAt: created,
-        })),
-      )
+    await fresh.database.insert(user).values(
+      [creatorId, practiceId].map((id) => ({
+        id,
+        name: id,
+        email: `${id}@example.com`,
+        emailVerified: true,
+        createdAt: created,
+        updatedAt: created,
+      })),
+    )
     await operator.registerPracticeOpponent(practiceId)
     const { battleId, token } = await service.startDraft(creatorId, null)
     await service.playBothSides(token, creatorId)
