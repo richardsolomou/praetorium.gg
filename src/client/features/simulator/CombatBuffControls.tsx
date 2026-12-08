@@ -10,7 +10,7 @@ import {
 } from '../../../core/combatRules'
 import { combatReadingFor } from '../../../core/combatReading'
 import type { LoadoutUnit } from '../rosters/builder/loadoutModel'
-import { CombatRuleLabel, summarizedRule } from './CombatRuleLabel'
+import { CombatRuleLabel } from './CombatRuleLabel'
 import { datasheetUnit } from '../../components/UnitFromVsData'
 import { Choice, Toggle } from './CombatControls'
 import type { Combatant } from './useCombatant'
@@ -54,8 +54,6 @@ export function CombatBuffControls({ side, combatant, opponent }: { side: string
   const holderOf = (rule: CombatRule) => members.find(({ sheet }) => sheet?.name === rule.source) ?? members[0]
   const unitOf = (holder: (typeof members)[number] | undefined) =>
     holder?.sheet ? datasheetUnit(combatant.picks.positioned[holder.index]?.catalogueId ?? combatant.catalogueId, holder.sheet.id) : null
-  // Each ability rule's VS Data record its projection verified on the datasheet holding it, which its summary is read by.
-  const vsDataIds = combatant.sheets.data?.ruleVsDataIds
   const rules = combatant.allRules
     .filter((rule) => combatRuleAppliesTo(rule, role, opposingKeywords))
     .map((rule) => {
@@ -123,7 +121,7 @@ export function CombatBuffControls({ side, combatant, opponent }: { side: string
                 const labelContent = (
                   <CombatRuleLabel
                     side={side}
-                    rule={summarizedRule(rule, vsDataIds)}
+                    rule={rule}
                     unit={unitOf(holder)}
                     owners={{ abilities: holder?.sheet?.abilities ?? [], catalogueId: combatant.catalogueId }}
                     rules={combatant.sheets.data?.selected?.keywordRules}

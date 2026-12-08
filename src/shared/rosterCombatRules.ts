@@ -383,8 +383,6 @@ export function foughtCombatant(
   // `unloaded` marks a member whose datasheet is missing, which no estimate can stand in for; a rule the pairing breaks
   // still leaves every member's datasheet readable.
   const projectionErrors: { entryId: string; entryName: string; message: string; unloaded: true }[] = []
-  // The VS Data record each of the members' own and supporting abilities is, by its rule's ID (`rosterCombatRules`).
-  const ruleVsDataIds: Record<string, string> = {}
   const companions = members
     .filter((index) => index !== data.pickIndex)
     .flatMap((pickIndex) => {
@@ -430,7 +428,7 @@ export function foughtCombatant(
           models: unit.models,
           selected: namespaceSheet(selected, prefix),
           carriers: namespaceCarriers(carriers, prefix),
-          rules: rosterCombatRules(loaded, rules, { ...data, pickIndex }, memberContext, selected, undefined, sourcePicks, ruleVsDataIds),
+          rules: rosterCombatRules(loaded, rules, { ...data, pickIndex }, memberContext, selected, undefined, sourcePicks),
         }),
       ]
     })
@@ -568,7 +566,6 @@ export function foughtCombatant(
   const attachmentReplacements = attachmentChoices
     ? Object.fromEntries(members.filter((index) => data.picks[index]?.attachedTo === hostIndex).map((index) => [index, optionsFor(index)]))
     : {}
-  const ownRules = rosterCombatRules(loaded, rules, data, context, sheet, neighbours, sourcePicks, ruleVsDataIds)
   return vsOnlySaved(loaded, data.catalogueId, selectedPick, {
     selected: sheet,
     /**
@@ -580,12 +577,7 @@ export function foughtCombatant(
     /** The size the pick asked for that its rules do not field, when they moved it. */
     refusedModels: selectedUnit!.refusedModels,
     carriers: fielded.carriers ?? catalogueCarriers(context.unitSelectionIndex),
-    rules: ownRules,
-    /**
-     * The VS Data record whose summary a unit's or supporting unit's ability shows, by its rule's ID, where its datasheet
-     * holds the record or VS Data's aliases verify its profile is it. Its rule keeps no `vsDataId`, which keys combat.
-     */
-    ...(Object.keys(ruleVsDataIds).length ? { ruleVsDataIds } : {}),
+    rules: rosterCombatRules(loaded, rules, data, context, sheet, neighbours, sourcePicks),
     recovery: rosterRecovery(loaded, sheet, neighbours, sourcePicks),
     companions,
     attachmentOptions,
@@ -764,8 +756,6 @@ function rosterCombatRules(
   sheet: Datasheet,
   neighbours = rosterNeighbours(loaded, data, context, sheet),
   sourcePicks = false,
-  /** Where each kept ability rule's verified VS Data record goes, by the rule's ID; a rule holding its own `vsDataId` takes none. */
-  vsDataIds?: Record<string, string>,
 ) {
   const selectedPick = data.picks[data.pickIndex!]!
   const modelProfiles = sheet.profiles.filter((profile) => datasheetProfileKind(profile.type) === 'unit')
@@ -821,10 +811,12 @@ function rosterCombatRules(
   const aliases = loaded.vsRoster?.abilities?.records
   const recordOf = (ability: Pick<(typeof sheet.abilities)[number], 'id' | 'vsDataId'>, entryId = selectedPick.entryId) =>
     ability.vsDataId ? `ability:${ability.vsDataId}` : aliases && vsDataRecordOfBsdata(aliases, ability.id, entryId)
-  // Each ability rule's record by the same identity, which its summary is read by.
-  const verified = new Map<string, string>()
-  const verify = (ruleId: string, record: string | undefined) => {
-    if (record?.startsWith('ability:')) verified.set(ruleId, record.slice('ability:'.length))
+  // The record an ability's summary is read by: the one its datasheet holds, or the one VS Data froze for its profile on
+  // that datasheet. A profile's alias alone is shared across books, as an Imperial Titan's profile a chaos book's Titan
+  // prints, so it is left to the summary's own reading under the unit's owner (`combatRuleLookup`).
+  const summaryOf = (ability: Pick<(typeof sheet.abilities)[number], 'id' | 'vsDataId'>, entryId: string) => {
+    const record = ability.vsDataId ? `ability:${ability.vsDataId}` : aliases?.bySheet[`${entryId}/${ability.id}`]
+    return record?.startsWith('ability:') ? { summaryVsDataId: record.slice('ability:'.length) } : {}
   }
   // The Detachments the list buys, which `foughtCombatant` reads it under alone.
   const options = loaded.detachments.get(data.catalogueId)?.options.filter((option) => data.detachmentIds.includes(option.id)) ?? []
@@ -851,7 +843,6 @@ function rosterCombatRules(
     // A VS pick's carriers hold the abilities their wargear brings by this id, so an effect only its bearer gains reaches them alone.
     const vsFacts = ability.vsDataId ? (vsRecordFactsOf(loaded, `ability:${ability.vsDataId}`) ?? {}) : undefined
     if (!ability.description && !vsFacts) continue
-    verify(`unit:${ability.id}`, recordOf(ability))
     const grants = vsFacts ? (vsFacts.abilityGrants?.grants ?? []) : abilityGrantsIn(ability.description!, loaded.index.textFacts).grants
     add(
       {
@@ -860,6 +851,7 @@ function rosterCombatRules(
         source: sheet.name,
         description: ability.description ?? '',
         scope: 'unit',
+        ...summaryOf(ability, selectedPick.entryId),
         ...(ability.kind === 'upgrade' && ability.source ? { appliedAs: [ability.source] } : {}),
         ...(ability.kind === 'wargear' ? { heldBy: heldById(ability) } : {}),
         // Projection applies a Feel No Pain as a core ability, and one limited to models with a keyword, or to the leader, to those models alone.
@@ -888,7 +880,6 @@ function rosterCombatRules(
       const stated = vs && ability.vsDataId ? vsRecordFactsOf(loaded, `ability:${ability.vsDataId}`) : undefined
       const vsFacts = stated?.combat ? stated : undefined
       if (!ability.description && !vsFacts) continue
-      verify(`roster:${ability.id}`, recordOf(ability, data.picks[unit.pickIndex]!.entryId))
       add(
         {
           id: `roster:${ability.id}`,
@@ -896,6 +887,7 @@ function rosterCombatRules(
           source: source!.name,
           description: ability.description ?? '',
           scope: 'nearby',
+          ...summaryOf(ability, data.picks[unit.pickIndex]!.entryId),
           ...(ability.kind === 'upgrade' && ability.source ? { appliedAs: [ability.source] } : {}),
           ...(sourcePicks ? { sourcePicks: [unit.pickIndex] } : {}),
         },
@@ -1060,13 +1052,7 @@ function rosterCombatRules(
   }
   // A freeze keeps each unit's judged copy of a rule several bring, which a read keeps one of by its ID once the fallen
   // units' copies are left out, as this keeps the last (`frozenCombatants`).
-  const kept = sourcePicks ? candidates : [...byId(candidates).values()]
-  if (vsDataIds)
-    for (const rule of kept) {
-      const id = rule.vsDataId ? undefined : verified.get(rule.id)
-      if (id) vsDataIds[rule.id] ??= id
-    }
-  return kept
+  return sourcePicks ? candidates : [...byId(candidates).values()]
 }
 
 /**

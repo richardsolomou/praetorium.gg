@@ -15,15 +15,6 @@ export type CombatRuleOwners = {
   catalogueId?: string
 }
 
-/** The rule a summary shows: a rule whose own `vsDataId` keys combat takes the record its projection verified for display. */
-export const summarizedRule = <T extends Pick<CombatRule, 'id' | 'vsDataId'>>(
-  rule: T,
-  vsDataIds: Readonly<Record<string, string>> | undefined,
-): T => {
-  const verified = rule.vsDataId ? undefined : vsDataIds?.[rule.id]
-  return verified ? { ...rule, vsDataId: verified } : rule
-}
-
 /**
  * Whether an ability is the unit's own record: its wargear and datasheet abilities, which the catalogue may name apart
  * from their entry, and a faction or core ability it was not granted; an upgrade is its detachment's.
@@ -55,12 +46,17 @@ export function combatRuleLookup(
 }
 
 /**
- * The VS Data record a combat rule's summary is, read by its id alone: the rule's own record, which its projection sets
- * for a Detachment's or the army's rules and verifies for an ability, a Stratagem's by its id, and one of the unit's own
- * abilities whose datasheet holds the record, as a unit only VS Data defines does.
+ * The VS Data record a combat rule's summary is, read by its id alone: the rule's own record, as a Detachment's or the
+ * army's rules hold, the one its projection verified on the datasheet holding this copy of an ability, a Stratagem's by
+ * its id, and one of the unit's own abilities whose datasheet holds the record, as a battle frozen before rules carried
+ * theirs reads.
  */
-export function combatRuleVsDataId({ id, vsDataId }: Pick<CombatRule, 'id' | 'vsDataId'>, owners: CombatRuleOwners) {
-  if (vsDataId) return vsDataId
+export function combatRuleVsDataId(
+  { id, vsDataId, summaryVsDataId }: Pick<CombatRule, 'id' | 'vsDataId' | 'summaryVsDataId'>,
+  owners: CombatRuleOwners,
+) {
+  const carried = vsDataId ?? summaryVsDataId
+  if (carried) return carried
   const [kind, held] = ruleKind(id)
   if (kind === 'stratagem') return held
   if (kind === 'unit') return owners.abilities.find((ability) => ability.id === held && ownAbility(ability))?.vsDataId
@@ -75,7 +71,7 @@ export function CombatRuleSummary({
   rules,
   className,
 }: {
-  rule: Pick<CombatRule, 'id' | 'name' | 'description' | 'vsDataId'>
+  rule: Pick<CombatRule, 'id' | 'name' | 'description' | 'vsDataId' | 'summaryVsDataId'>
   owners: CombatRuleOwners
   rules?: KeywordRule[]
   className?: string
@@ -99,7 +95,7 @@ export function CombatRuleLabel({
   rules,
 }: {
   side: string
-  rule: Pick<CombatRule, 'id' | 'name' | 'description' | 'vsDataId'>
+  rule: Pick<CombatRule, 'id' | 'name' | 'description' | 'vsDataId' | 'summaryVsDataId'>
   /** The `datasheetUnit` of the datasheet holding the rule, whose records its summary is read from. */
   unit: string | null
   owners: CombatRuleOwners
