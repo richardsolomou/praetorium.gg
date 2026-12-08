@@ -2,7 +2,9 @@ name: VS Data live
 
 # While the VS_DATA_LIVE variable is true, opens a PR pinning each rules version's summaries to VS Data's newest release,
 # and merges it once its snapshot is pinned, no VS Data coverage count falls and the required checks pass, which releases
-# it like any merge. A release the snapshot build refuses never gets a snapshot, so its PR stays open. Unset it to pin by hand.
+# it like any merge. It approves only the pins it computed itself (`vs-data-pin.yml`), so a pin PR someone else moves
+# again waits for a person's approval. A release the snapshot build refuses never gets a snapshot, so its PR stays open.
+# Unset it to pin by hand.
 on:
   # Every three hours, since each pin moves main and makes every open catalogue PR rebase and rebuild its snapshot.
   schedule:
@@ -41,10 +43,12 @@ jobs:
           moved="$(pnpm exec tsx scripts/updateVsDataPins.ts)"
           [ -n "$moved" ] || { echo "Every pin is VS Data's newest release"; exit 0; }
           pnpm exec oxfmt --write catalogue/sources.json
+          approval="$(node scripts/vsDataPin.ts approval catalogue/sources.json)"
           # Named by main's catalogue and snapshot pin too, so once either moves, a fresh PR replaces one that now conflicts.
           name="$(printf '%s %s' "$base" "$(git hash-object catalogue/sources.json)" | sha256sum | cut -c1-8)"
           {
             echo "branch=chore/vs-data-$name"
+            echo "approval=$approval"
             echo "moved<<EOF"
             echo "$moved"
             echo "EOF"
@@ -104,11 +108,18 @@ jobs:
       - name: Merge the pin once its checks pass
         if: steps.snapshot.outputs.pinned
         env:
+          APPROVAL: ${{ steps.pins.outputs.approval }}
           BRANCH: ${{ steps.pins.outputs.branch }}
         run: |
           set -euo pipefail
           # Every other baseline only reports in the snapshot build and CI; this one holds the pin back.
           pnpm exec tsx scripts/checkVsDataCoverage.ts
+          # The approval names the pins computed from main above, which the branch's name hashes, so pins pushed to the
+          # branch since stay unapproved.
+          reviews="$(gh pr view "$BRANCH" --json reviews -q '.reviews[].body')"
+          if ! grep -qxF "$APPROVAL" <<<"$reviews"; then
+            gh pr review "$BRANCH" --comment --body "$(printf 'The snapshot is pinned and no VS Data coverage count falls.\n\n%s\n' "$APPROVAL")"
+          fi
           # Auto-merge refuses a PR whose required checks have already passed.
           if [[ "$(gh pr view "$BRANCH" --json mergeStateStatus -q .mergeStateStatus)" =~ ^(CLEAN|UNSTABLE)$ ]]; then
             gh pr merge "$BRANCH" --merge

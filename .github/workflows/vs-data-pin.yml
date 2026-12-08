@@ -1,12 +1,17 @@
 name: VS Data pin
 
-# A summaries pin moves simulations, grades and verdicts, so a pull request that moves one needs the `vs-data-pin` label,
-# added once the release passes the production-copy gate. VS Data live's own pin PRs (`chore/vs-data-*`) are exempt: it
-# merges them only once no VS Data coverage count falls.
+# A summaries pin moves simulations, grades and verdicts, so a pull request that moves one (any rules version's release
+# repository, tag, archive or SHA-256) needs a review from someone with write access approving those exact pins, posted
+# once the release passes the production-copy gate. The approval names the pins' digest (`scripts/vsDataPin.ts`), so a
+# later push that moves them again needs a new one. VS Data live approves the pins it computed itself once no VS Data
+# coverage count falls.
 on:
   # No paths filter, so the check reports on every pull request and can be required.
   pull_request:
-    types: [opened, synchronize, reopened, labeled, unlabeled]
+    types: [opened, synchronize, reopened]
+  # Runs on the pull request's merge commit too, so posting or dismissing an approval settles the check.
+  pull_request_review:
+    types: [submitted, edited, dismissed]
 
 concurrency:
   group: vs-data-pin-${{ github.event.pull_request.number }}
@@ -14,9 +19,10 @@ concurrency:
 
 permissions:
   contents: read
+  pull-requests: read
 
 jobs:
-  label:
+  approval:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
@@ -24,23 +30,17 @@ jobs:
         with:
           fetch-depth: 2
           persist-credentials: false
-      - name: Require the label for a moved summaries pin
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '24'
+          package-manager-cache: false
+      - name: Require an approval of moved summaries pins
         env:
-          LABELLED: ${{ contains(github.event.pull_request.labels.*.name, 'vs-data-pin') }}
-          LIVE: ${{ startsWith(github.head_ref, 'chore/vs-data-') && github.event.pull_request.head.repo.full_name == github.repository }}
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ github.event.pull_request.number }}
         # The event's base SHA goes stale once main moves; the merge commit's first parent is what the PR merges into.
         run: |
           set -euo pipefail
-          releases='[.summaries.release, .summaries.earlier[]?.release]'
-          base="$(git show HEAD^1:catalogue/sources.json | jq -c "$releases")"
-          head="$(jq -c "$releases" catalogue/sources.json)"
-          if [[ "$base" == "$head" ]]; then
-            echo "The summaries pins are unchanged"
-          elif [[ "$LIVE" == true ]]; then
-            echo "VS Data live's pin PR moves the summaries pins: $base -> $head"
-          elif [[ "$LABELLED" == true ]]; then
-            echo "The vs-data-pin label approves moving the summaries pins: $base -> $head"
-          else
-            echo "::error file=catalogue/sources.json::This PR moves the VS Data summaries pins ($base -> $head). Add the vs-data-pin label once the release passes the production-copy gate."
-            exit 1
-          fi
+          git show HEAD^1:catalogue/sources.json > "$RUNNER_TEMP/base-sources.json"
+          gh api --paginate "repos/$GITHUB_REPOSITORY/pulls/$PR/reviews" | jq -s 'add // []' > "$RUNNER_TEMP/reviews.json"
+          node scripts/vsDataPin.ts check "$RUNNER_TEMP/base-sources.json" catalogue/sources.json "$RUNNER_TEMP/reviews.json"
