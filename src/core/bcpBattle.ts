@@ -70,12 +70,12 @@ const isoTimestamp = z.union([z.iso.datetime({ offset: true }), z.iso.date()])
  * 31 February into March, so the format and the calendar day are checked first.
  */
 function validTimestamp(raw: unknown) {
-  const text = isoTimestamp.safeParse(raw)
-  if (!text.success) return null
-  const [year, month, day] = text.data.slice(0, 10).split('-').map(Number) as [number, number, number]
+  const value = isoTimestamp.safeParse(raw)
+  if (!value.success) return null
+  const [year, month, day] = value.data.slice(0, 10).split('-').map(Number) as [number, number, number]
   const date = new Date(Date.UTC(year, month - 1, day))
   if (date.getUTCFullYear() !== year || date.getUTCMonth() !== month - 1 || date.getUTCDate() !== day) return null
-  const ms = Date.parse(text.data)
+  const ms = Date.parse(value.data)
   return Number.isSafeInteger(ms) && ms >= 0 ? ms : null
 }
 
