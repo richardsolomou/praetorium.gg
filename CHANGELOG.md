@@ -1,5 +1,11 @@
 # praetorium
 
+## 0.310.3 (2026-12-08)
+
+### Patch Changes
+
+- eaeebf1: [battles] Battle setup now offers a Detachment rule's pick of units for a deployment ability, such as Infiltrators, even when its card text is missing.
+
 ## 0.310.2 (2026-12-08)
 
 ### Patch Changes
