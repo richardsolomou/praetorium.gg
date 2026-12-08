@@ -14,7 +14,7 @@ describe.skipIf(!fs.existsSync(directory))('a VS Data ability by its aliases', (
   let units: VsDataUnits
   let catalogue: ReturnType<typeof sharedSnapshot>['catalogue']
 
-  // This suite runs isolated, so its worker loads the catalogue itself: a load inside a test overruns the test timeout.
+  // This suite runs isolated, so its worker loads the catalogue itself: a load inside a test can exceed the 30s test timeout.
   beforeAll(() => {
     units = completeSteps(vsDataSummariesSteps(directory, []))!.unitsIn(null)
     catalogue = sharedSnapshot(directory).catalogue
