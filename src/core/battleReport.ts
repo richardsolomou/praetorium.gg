@@ -12,6 +12,7 @@
 import { type AdvanceTime, advanceTimes } from './battleClock'
 import { sidePlayers } from './battlePrimitives'
 import {
+  type AbilityCp,
   type BattleMoment,
   type BattleState,
   type Command,
@@ -61,10 +62,26 @@ export function battleReport(
   const entries: ReportEntry[] = []
   const elapsed = advanceTimes(playerIds, log, playerSides)
   let returned: { entry: ReportEntry; targetId: PlayerId; by: PlayerId } | null = null
+  let gained = 0
 
   for (const { entry, before, army } of replay(state, log)) {
+    // The CP abilities gained as this command reached their moments, each its own line after the command's, in the round
+    // and phase it went to, credited to the side that gained it.
+    const gains = state.abilityCp.slice(gained).map((gain): ReportEntry => ({
+      seq: entry.seq,
+      at: entry.at,
+      round: gain.round,
+      phase: gain.phase,
+      by: gain.playerId,
+      commandKind: entry.command.kind,
+      text: abilityCpText(gain, named),
+    }))
+    gained = state.abilityCp.length
     const described = describe(entry.command, state, before, entry.by, army, named, deployments)
-    if (!described) continue
+    if (!described) {
+      entries.push(...gains)
+      continue
+    }
     const missed = 'missed' in entry.command && entry.command.missed ? missedLabel(entry.command.missed, named) : undefined
     const text = missed ? `${described}${missed}` : described
     const targetId = commandTarget(entry.command, entry.by)
@@ -92,7 +109,7 @@ export function battleReport(
       ...(missed ? { missed } : {}),
       ...(stratagem ? { stratagem: { ...stratagem, playerId: targetId } } : {}),
     }
-    entries.push(reportEntry)
+    entries.push(reportEntry, ...gains)
     returned =
       entry.command.kind === 'set-secondary-status' && entry.command.status === 'returned'
         ? { entry: reportEntry, targetId, by: entry.by }
@@ -101,6 +118,10 @@ export function battleReport(
 
   return entries
 }
+
+/** The line for a CP an ability gained on its own, as a player gaining CP reads. */
+const abilityCpText = (gain: Pick<AbilityCp, 'playerId' | 'ability'>, named: ReadonlyMap<PlayerId, string>) =>
+  `${named.get(gain.playerId) ?? 'Someone'} gains 1 CP from ${gain.ability}`
 
 function usedStratagem(command: Command, player: PlayerState | undefined) {
   const key = command.kind === 'use-stratagem' ? command.key : command.kind === 'use-new-orders' ? command.stratagemKey : null

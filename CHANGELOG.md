@@ -1,5 +1,17 @@
 # praetorium
 
+## 0.304.1 (2026-12-07)
+
+### Patch Changes
+
+- 83592ae: [rosters] Lists typed by hand in English or French under the official app's section headings now import, units, enhancements and wargear included.
+
+## 0.304.0 (2026-12-07)
+
+### Minor Changes
+
+- d378c42: [battles] Guided battles add the CP that abilities such as Grand Strategist and Transhuman Strategist gain at a fixed moment, within your extra CP for the round, and the battle report names the ability.
+
 ## 0.303.3 (2026-12-07)
 
 ### Patch Changes
