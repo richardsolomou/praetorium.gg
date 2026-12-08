@@ -1,5 +1,11 @@
 # praetorium
 
+## 0.310.0 (2026-12-08)
+
+### Minor Changes
+
+- 22e8c0c: [rosters] A character, a squad's sergeant or a vehicle now lists the wargear it holds in one Wargear box, each weapon changed from a menu like a squad's swaps, with multi-weapon sets offered from every weapon they replace.
+
 ## 0.309.3 (2026-12-08)
 
 ### Patch Changes
