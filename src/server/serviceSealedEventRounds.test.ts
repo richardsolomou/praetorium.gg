@@ -45,9 +45,19 @@ it.each(['not-ready', 'stale'])('tells nobody when pairing is %s', async (result
   expect((await pairRound(result)).mock.calls).toEqual([])
 })
 
-/** A built list as an entrant sealed it, saved the way the event stores it. */
-const sealed = (name: string, unit: string) =>
-  JSON.stringify((builtRoster(name, [unit]) as Extract<Command, { kind: 'attach-roster' }>).roster)
+/**
+ * A built list as an entrant sealed it, saved the way the event stores it: a Character `warlord` named its Warlord, as the
+ * sealing command requires, beside `unit`, well within the event's 2,000 points.
+ */
+const sealed = (name: string, warlord: string, unit: string) => {
+  const { roster } = builtRoster(name, [warlord, unit]) as Extract<Command, { kind: 'attach-roster' }>
+  const { built } = roster
+  if (!built) return JSON.stringify(roster)
+  const units = built.units.map((entry, index) =>
+    index === 0 ? { ...entry, models: 1, group: 'character' as const, warlord: true } : entry,
+  )
+  return JSON.stringify({ ...roster, built: { ...built, units } })
+}
 
 /**
  * A sealed event's battle as the repository's feed returns it, folded from its log: opened by `a` against `b` as creating
@@ -67,8 +77,8 @@ const card = (token: string, [a, b]: [string, string], at: number, ...play: [str
       rounds: 10,
       paired: true,
       entries: [
-        { userId: a, snapshot: sealed(`${a}’s army`, 'Intercessors') },
-        { userId: b, snapshot: sealed(`${b}’s army`, 'Plague Marines') },
+        { userId: a, snapshot: sealed(`${a}’s army`, 'Captain', 'Intercessors') },
+        { userId: b, snapshot: sealed(`${b}’s army`, 'Lord of Contagion', 'Plague Marines') },
       ].map((entry) => ({ ...entry, requiredLimit: 2_000, teamId: null, teamDisposition: null, teamWarlord: null })),
     },
     a,
@@ -76,11 +86,13 @@ const card = (token: string, [a, b]: [string, string], at: number, ...play: [str
     null,
     token,
   )
+  const commands = log(...initialCommands.map((command): [string, Command] => [a, command]), ...play)
+  // Created just before its first command, then one command after another up to `at`, from which the feed dates its activity.
+  const createdAt = at - commands.length
   return battleCard({
-    battle: { id: token, token, createdAt: 0 },
+    battle: { id: token, token, createdAt },
     players: [a, b].map((id, side) => ({ id, name: id, side, automated: false })),
-    log: log(...initialCommands.map((command): [string, Command] => [a, command]), ...play),
-    at,
+    log: commands.map((entry) => ({ ...entry, at: createdAt + entry.at + 1 })),
   })
 }
 type Card = ReturnType<typeof card>
