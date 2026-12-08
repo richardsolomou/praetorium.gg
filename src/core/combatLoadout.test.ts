@@ -176,6 +176,47 @@ describe('combat weapon ownership', () => {
       },
     ])
   })
+  it('counts every model holding a wargear ability stored once per model as its bearer', () => {
+    const data = buildIndex(
+      [
+        {
+          catalogue: {
+            id: 'shields',
+            name: 'Shields',
+            costTypes: [{ id: 'pts', name: 'pts' }],
+            selectionEntries: [
+              {
+                id: 'terminator',
+                name: 'Terminator',
+                type: 'model',
+                selectionEntries: [
+                  {
+                    id: 'hammer-and-shield',
+                    name: 'Hammer & Shield',
+                    type: 'upgrade',
+                    selectionEntries: [
+                      {
+                        id: 'shield',
+                        name: 'Shield',
+                        type: 'upgrade',
+                        profiles: [{ id: 'shield-rule', name: 'Shield', typeName: 'Abilities' }],
+                      },
+                    ],
+                  },
+                ],
+              },
+            ],
+          },
+        },
+      ],
+      'test',
+    )
+    const [carrier] = combatCarriers(
+      { id: 'terminator', count: 4, selections: [{ id: 'hammer-and-shield', selections: [{ id: 'shield' }] }] },
+      data,
+    )
+    expect(carrier?.abilities).toEqual({ 'shield-rule': 4 })
+  })
   it('treats a unit without model children as one model', () => {
     expect(combatCarriers({ id: 'tank', selections: [{ id: 'cannon', count: 2 }] }, index)).toEqual([
       { name: 'Tank', models: 1, weapons: [{ name: 'Cannon', count: 2 }] },
