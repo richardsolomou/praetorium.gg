@@ -1217,12 +1217,22 @@ const IMPORTED_GATES: ReadonlySet<RefusalCode> = new Set([
 
 /**
  * `validate` for a battle copied from another tracker. It may also have ended a game early
- * without a concession, the way older logs here still do.
+ * without a concession, the way older logs here still do, and report a score outside a tournament.
  */
 export function importedCommandRefusal(state: BattleState, by: PlayerId, command: Command): string | null {
   if (command.kind === 'end-battle' && command.reason === 'finished-early' && state.status === 'playing') return null
-  const refusal = commandRefusal(state, by, command)
+  const refusal = command.kind === 'report-result' ? reportRefusal(state, by, command.vp, false) : commandRefusal(state, by, command)
   return refusal && !IMPORTED_GATES.has(refusal.code) ? refusal.message : null
+}
+
+/** Why `by` may not report `vp` as the result, wherever the battle is played. */
+function reportRefusal(state: BattleState, by: PlayerId, vp: Record<PlayerId, number>, organizer: boolean): Refusal | null {
+  if (state.status === 'finished') return refuse('battle-over', 'the battle is over')
+  if (!organizer && !state.players.some((candidate) => candidate.id === by)) return refuse('not-seated', 'you are not in this battle')
+  const seats = state.players.map((candidate) => candidate.id)
+  if (seats.length !== Object.keys(vp).length || seats.some((id) => vp[id] === undefined))
+    return refuse('unknown-player', 'give a score for each player')
+  return null
 }
 
 /**
@@ -1239,12 +1249,7 @@ export function commandRefusal(state: BattleState, by: PlayerId, command: Comman
   if (command.kind === 'report-result') {
     // A league fixture carries no event in its log, so only its organizer, whom the caller names, reports one.
     if (!state.sealedEventToken && !organizer) return refuse('not-a-tournament-table', 'only a tournament table can report a score')
-    if (state.status === 'finished') return refuse('battle-over', 'the battle is over')
-    if (!organizer && !state.players.some((candidate) => candidate.id === by)) return refuse('not-seated', 'you are not in this battle')
-    const seats = state.players.map((candidate) => candidate.id)
-    if (seats.length !== Object.keys(command.vp).length || seats.some((id) => command.vp[id] === undefined))
-      return refuse('unknown-player', 'give a score for each player')
-    return null
+    return reportRefusal(state, by, command.vp, organizer)
   }
   if (command.kind === 'fix-battlefield') {
     if (!organizer) return refuse('organizer-only', 'only the organizer can set this battlefield')
