@@ -118,7 +118,7 @@ async function importReviewed(page: Page, text: string, entries: number, points?
   if (points) {
     await expect(review.locator('[data-import-figure="reported"]')).toHaveCount(0)
     await expect(review.locator('[data-import-figure="current"]')).toHaveText(points)
-    await expect(review.locator('[data-import-clean]')).toHaveCount(1)
+    await expect(review.getByRole('img', { name: 'Everything matched', exact: true })).toBeVisible()
   }
   await expect(review.getByRole('alert')).toHaveCount(0)
   await review.getByRole('button', { name: 'Import roster', exact: true }).click()
@@ -148,8 +148,10 @@ Exported with BattleBase, Data Version: v20260812`)
   await review.getByRole('button', { name: 'Import pasted roster', exact: true }).click()
   await expect(review).toContainText('1 of 1 matched entry')
   await expect(review.locator('[data-import-figure="reported"]')).toHaveText('2000 points')
-  await expect(review.locator('[data-tone="warning"]')).toContainText('Export total')
-  await expect(review.locator('[data-import-clean]')).toHaveCount(0)
+  await expect(
+    review.getByRole('term').filter({ hasText: 'Export total' }).getByRole('img', { name: 'Differs from the Praetorium total' }),
+  ).toBeVisible()
+  await expect(review.getByRole('img', { name: 'Everything matched', exact: true })).toHaveCount(0)
 })
 
 test('official and New Recruit rosters keep their units, choices and attachments after import and reload', async ({ page }) => {

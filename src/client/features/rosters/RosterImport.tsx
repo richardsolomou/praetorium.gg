@@ -83,12 +83,12 @@ function Shortfall({ title, rows }: { title: string; rows: readonly { key: strin
   )
 }
 
-/** `warn` marks a figure that disagrees with Praetorium's own, in amber with the warning sign beside its label. */
+/** `warn` marks a figure that disagrees with Praetorium's own, in amber with a warning sign that screen readers name. */
 function ReviewRow({ label, name, warn, children }: { label: string; name: string; warn?: boolean; children: ReactNode }) {
   return (
-    <div data-tone={warn ? 'warning' : undefined} className="flex items-baseline justify-between gap-4 py-2">
+    <div className="flex items-baseline justify-between gap-4 py-2">
       <dt className={`flex min-w-0 items-center gap-1.5 text-sm ${warn ? 'text-discarded' : 'text-dim'}`}>
-        {warn ? <TriangleAlert className="size-3.5 shrink-0" aria-hidden /> : null}
+        {warn ? <TriangleAlert className="size-3.5 shrink-0" aria-label="Differs from the Praetorium total" /> : null}
         {label}
       </dt>
       <dd data-import-figure={name} className={`figure shrink-0 text-sm whitespace-nowrap ${warn ? 'text-discarded' : 'text-bone'}`}>
@@ -379,11 +379,8 @@ export function RosterImport({
                       </p>
                     </div>
                     {matchedAll && !pointsDiffer ? (
-                      <span
-                        data-import-clean
-                        className="grid size-9 shrink-0 place-items-center rounded-lg border border-achieved/30 bg-achieved/10 text-achieved"
-                      >
-                        <Check className="size-5" aria-hidden />
+                      <span className="grid size-9 shrink-0 place-items-center rounded-lg border border-achieved/30 bg-achieved/10 text-achieved">
+                        <Check className="size-5" aria-label="Everything matched" />
                       </span>
                     ) : null}
                   </div>
