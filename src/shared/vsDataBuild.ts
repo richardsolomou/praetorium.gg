@@ -21,7 +21,7 @@ import { type BoughtEnhancements, boughtEnhancements, withBoughtChoices } from '
 import { boughtDetachmentIds } from './rosterDetachments'
 import { type VsRosterData, vsRecordFactsOf, vsRosterDefinitions } from './vsDataLegality'
 import { inBook, isVsOnlyEntry } from './vsDataPoints'
-import { vsCarriedOnly, vsPartlyUnmatched, vsShellIn, vsShellLoadout, vsShellSpreads, vsShellUnmapped, vsSlottedIn } from './vsDataShell'
+import { vsCarriedOnly, vsGroupsIn, vsPartlyUnmatched, vsShellIn, vsShellLoadout, vsShellSpreads, vsShellUnmapped } from './vsDataShell'
 import { keywordName } from '../core/text'
 
 /** The current rules version's VS Data roster definitions, options and wargear included; null where VS Data checks none. */
@@ -198,11 +198,10 @@ function builtVsPick(
     // own catalogue choices arm it instead, as a spread only adds a choice and would leave the wargear it replaces selected.
     const own = Object.keys(pick.choices ?? {}).length > 0 || Object.keys(pick.spreads ?? {}).length > 0
     const shell = vsShellIn(loaded, list.catalogueId, pick.entryId)
-    const slotted = vsSlottedIn(loaded, list.catalogueId, pick.entryId)
-    const spreads = own
-      ? null
-      : tree === 'priced'
-        ? vsShellSpreads(shell, vs.options, slotted)
+    const groups = vsGroupsIn(loaded, list.catalogueId, pick.entryId)
+    const loadout =
+      own || tree === 'priced'
+        ? null
         : vsShellLoadout(
             shell,
             vs.options,
@@ -215,8 +214,9 @@ function builtVsPick(
                 return choice?.room === 1 ? choice.options.map((option) => option.id) : []
               },
             },
-            slotted,
-          ).spreads
+            groups,
+          )
+    const spreads = own ? null : loadout ? loadout.spreads : vsShellSpreads(shell, vs.options, groups)
     const built = buildVsUnit(
       { ...pick, vs, ...(spreads ? { choices: {}, spreads } : {}) },
       loaded.index,
@@ -233,7 +233,7 @@ function builtVsPick(
       tree === 'loadout' &&
       !own &&
       vsPartlyUnmatched(loaded, list.catalogueId, pick.entryId) &&
-      vsShellUnmapped(shell, vs.options).length > 0
+      (loadout?.unmapped ?? vsShellUnmapped(shell, vs.options)).length > 0
     const selection =
       repicked && built.selection ? vsCarriedOnly(built.selection, loaded.index, definitions, built.vs.unit) : built.selection
     // The player edits what VS Data offers the pick, so its choices and Warlord are VS Data's, not the catalogue tree's.

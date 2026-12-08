@@ -1,5 +1,17 @@
 # praetorium
 
+## 0.305.2 (2026-12-08)
+
+### Patch Changes
+
+- 1673f5a: [rosters] Units where one choice covers several weapons, like a Hekaton's two twin ion beamers or a Chaos Rhino's combi weapon and havoc launcher, now show those weapons.
+
+## 0.305.1 (2026-12-08)
+
+### Patch Changes
+
+- 05b5843: [rosters] Saving or copying a list whose units, wargear or Detachment a rules update replaced now keeps the current ones, so the list opens the same everywhere.
+
 ## 0.305.0 (2026-12-08)
 
 ### Minor Changes

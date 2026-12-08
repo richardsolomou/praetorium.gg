@@ -4394,11 +4394,39 @@
           }
         }
       },
+      "sets": {
+        "559b-9e67-c50e-0be3/b24c-86fa-7e04-48a7": [
+          {
+            "held": {
+              "ba14-8cac-6b19-4318": 1,
+              "1561-195a-c202-2f45": 1
+            },
+            "options": {
+              "chaos-knights.chaos-acastus-knight-porphyrion.chaos-acastus-knight-porphyrion-acastus-autocannon": {
+                "chaos-knights.chaos-acastus-knight-porphyrion.lascannon": 1
+              }
+            }
+          },
+          {
+            "held": {
+              "1561-195a-c202-2f45": 2
+            },
+            "options": {
+              "chaos-knights.chaos-acastus-knight-porphyrion.chaos-acastus-knight-porphyrion-2-acastus-autocannon": {
+                "chaos-knights.chaos-acastus-knight-porphyrion.2-lascannon": 1
+              }
+            }
+          },
+          {
+            "held": {
+              "ba14-8cac-6b19-4318": 2
+            },
+            "options": {}
+          }
+        ]
+      },
       "unit": "chaos-knights.chaos-acastus-knight-porphyrion",
-      "unmatched": [
-        "559b-9e67-c50e-0be3/b24c-86fa-7e04-48a7|1561-195a-c202-2f45",
-        "559b-9e67-c50e-0be3/b24c-86fa-7e04-48a7|ba14-8cac-6b19-4318"
-      ]
+      "unmatched": []
     },
     "1e9b-5681-eaf7-5e08": {
       "choices": {
@@ -8417,11 +8445,62 @@
     },
     "2cf5-6167-32d7-23df": {
       "choices": {},
+      "sets": {
+        "9d8a-457b-57ee-fa20/c125-6ace-cee2-1f54": [
+          {
+            "held": {
+              "e2e9-d6e3-7d7d-76ae": 1,
+              "b770-d969-e667-3e1a": 1
+            },
+            "options": {
+              "orks.gargantuan-squiggoth.gargantuan-squiggoth-wargear": {
+                "orks.gargantuan-squiggoth.supa-kannon": 1
+              }
+            }
+          },
+          {
+            "held": {
+              "b770-d969-e667-3e1a": 1
+            },
+            "options": {}
+          },
+          {
+            "held": {
+              "b770-d969-e667-3e1a": 2
+            },
+            "options": {
+              "orks.gargantuan-squiggoth.gargantuan-squiggoth-wargear": {
+                "orks.gargantuan-squiggoth.kannon": 1
+              }
+            }
+          },
+          {
+            "held": {
+              "e2e9-d6e3-7d7d-76ae": 1
+            },
+            "options": {
+              "orks.gargantuan-squiggoth.gargantuan-squiggoth-kannon": {
+                "orks.gargantuan-squiggoth.supa-kannon": 1
+              }
+            }
+          },
+          {
+            "held": {
+              "e2e9-d6e3-7d7d-76ae": 2
+            },
+            "options": {
+              "orks.gargantuan-squiggoth.gargantuan-squiggoth-wargear": {
+                "orks.gargantuan-squiggoth.supa-kannon": 1
+              },
+              "orks.gargantuan-squiggoth.gargantuan-squiggoth-kannon": {
+                "orks.gargantuan-squiggoth.supa-kannon": 1
+              }
+            }
+          }
+        ]
+      },
       "unit": "orks.gargantuan-squiggoth",
-      "unmatched": [
-        "9d8a-457b-57ee-fa20/c125-6ace-cee2-1f54|b770-d969-e667-3e1a",
-        "9d8a-457b-57ee-fa20/c125-6ace-cee2-1f54|e2e9-d6e3-7d7d-76ae"
-      ]
+      "unmatched": []
     },
     "2cfb-f8e0-576b-db68": {
       "base": "unmatched",
@@ -8787,20 +8866,6 @@
         "b3ab-c0f4-3253-859c/6184-261f-65bd-1cd1/7e91-8292-39d5-705b|3554-3b1d-63cc-7c6b": {
           "options": {}
         },
-        "b3ab-c0f4-3253-859c/6233-f7e5-3337-389f|060b-f996-dcf6-24f3": {
-          "options": {
-            "aeldari.corsair-voidreavers.corsair-voidreaver-loadout": {
-              "aeldari.corsair-voidreavers.shredder": 1
-            }
-          }
-        },
-        "b3ab-c0f4-3253-859c/6233-f7e5-3337-389f|97da-7e61-2efb-cdcb": {
-          "options": {
-            "aeldari.corsair-voidreavers.corsair-voidreaver-loadout": {
-              "aeldari.corsair-voidreavers.blaster": 1
-            }
-          }
-        },
         "b3ab-c0f4-3253-859c|184e-6116-54ec-5804": {
           "options": {}
         },
@@ -8835,6 +8900,66 @@
         "edee-ddc3-4571-e611/3c2b-1b75-e19-9267/505-fc6d-11d9-5225|6b13-b1b2-b1b2-a72e": {
           "options": {}
         }
+      },
+      "sets": {
+        "b3ab-c0f4-3253-859c/6233-f7e5-3337-389f": [
+          {
+            "held": {
+              "97da-7e61-2efb-cdcb": 1,
+              "060b-f996-dcf6-24f3": 1
+            },
+            "options": {
+              "aeldari.corsair-voidreavers.corsair-voidreaver-loadout": {
+                "aeldari.corsair-voidreavers.blaster": 1,
+                "aeldari.corsair-voidreavers.shredder": 1
+              }
+            }
+          },
+          {
+            "held": {
+              "060b-f996-dcf6-24f3": 1
+            },
+            "options": {
+              "aeldari.corsair-voidreavers.corsair-voidreaver-loadout": {
+                "aeldari.corsair-voidreavers.shredder": 1
+              }
+            }
+          },
+          {
+            "held": {
+              "060b-f996-dcf6-24f3": 2
+            },
+            "options": {
+              "aeldari.corsair-voidreavers.corsair-voidreaver-loadout": {
+                "aeldari.corsair-voidreavers.shredder": 2
+              }
+            }
+          },
+          {
+            "held": {
+              "97da-7e61-2efb-cdcb": 1
+            },
+            "options": {
+              "aeldari.corsair-voidreavers.corsair-voidreaver-loadout": {
+                "aeldari.corsair-voidreavers.blaster": 1
+              }
+            }
+          },
+          {
+            "held": {
+              "97da-7e61-2efb-cdcb": 2
+            },
+            "options": {
+              "aeldari.corsair-voidreavers.corsair-voidreaver-loadout": {
+                "aeldari.corsair-voidreavers.blaster": 2
+              }
+            }
+          },
+          {
+            "held": {},
+            "options": {}
+          }
+        ]
       },
       "unit": "aeldari.corsair-voidreavers",
       "unmatched": [
@@ -9344,13 +9469,122 @@
           }
         }
       },
+      "sets": {
+        "9831-cfb8-7855-b2c0/5a6-d46b-4cbb-bb52": [
+          {
+            "held": {
+              "64a1-f089-7aa1-544e": 1,
+              "7b24-283c-7d39-d0f2": 1
+            },
+            "options": {
+              "grey-knights.grand-master-in-nemesis-dreadknight.grand-master-in-nemesis-dreadknight-wargear": {
+                "grey-knights.grand-master-in-nemesis-dreadknight.heavy-psycannon-and-sublimator": 1
+              }
+            }
+          },
+          {
+            "held": {
+              "64a1-f089-7aa1-544e": 1,
+              "8ae4-abdf-2dbc-856f": 1
+            },
+            "options": {
+              "grey-knights.grand-master-in-nemesis-dreadknight.grand-master-in-nemesis-dreadknight-wargear": {
+                "grey-knights.grand-master-in-nemesis-dreadknight.heavy-incinerator-and-sublimator": 1
+              }
+            }
+          },
+          {
+            "held": {
+              "64a1-f089-7aa1-544e": 1,
+              "d0bc-2a1d-cdbc-559d": 1
+            },
+            "options": {
+              "grey-knights.grand-master-in-nemesis-dreadknight.grand-master-in-nemesis-dreadknight-wargear": {
+                "grey-knights.grand-master-in-nemesis-dreadknight.gatling-psilencer-and-sublimator": 1
+              }
+            }
+          },
+          {
+            "held": {
+              "64a1-f089-7aa1-544e": 1
+            },
+            "options": {
+              "grey-knights.grand-master-in-nemesis-dreadknight.grand-master-in-nemesis-dreadknight-wargear": {
+                "grey-knights.grand-master-in-nemesis-dreadknight.sublimator": 1
+              }
+            }
+          },
+          {
+            "held": {
+              "8ae4-abdf-2dbc-856f": 1,
+              "7b24-283c-7d39-d0f2": 1
+            },
+            "options": {
+              "grey-knights.grand-master-in-nemesis-dreadknight.grand-master-in-nemesis-dreadknight-wargear": {
+                "grey-knights.grand-master-in-nemesis-dreadknight.heavy-incinerator-and-heavy-psycannon": 1
+              }
+            }
+          },
+          {
+            "held": {
+              "d0bc-2a1d-cdbc-559d": 1,
+              "7b24-283c-7d39-d0f2": 1
+            },
+            "options": {
+              "grey-knights.grand-master-in-nemesis-dreadknight.grand-master-in-nemesis-dreadknight-wargear": {
+                "grey-knights.grand-master-in-nemesis-dreadknight.gatling-psilencer-and-heavy-psycannon": 1
+              }
+            }
+          },
+          {
+            "held": {
+              "7b24-283c-7d39-d0f2": 1
+            },
+            "options": {
+              "grey-knights.grand-master-in-nemesis-dreadknight.grand-master-in-nemesis-dreadknight-wargear": {
+                "grey-knights.grand-master-in-nemesis-dreadknight.heavy-psycannon": 1
+              }
+            }
+          },
+          {
+            "held": {
+              "d0bc-2a1d-cdbc-559d": 1,
+              "8ae4-abdf-2dbc-856f": 1
+            },
+            "options": {
+              "grey-knights.grand-master-in-nemesis-dreadknight.grand-master-in-nemesis-dreadknight-wargear": {
+                "grey-knights.grand-master-in-nemesis-dreadknight.gatling-psilencer-and-heavy-incinerator": 1
+              }
+            }
+          },
+          {
+            "held": {
+              "8ae4-abdf-2dbc-856f": 1
+            },
+            "options": {
+              "grey-knights.grand-master-in-nemesis-dreadknight.grand-master-in-nemesis-dreadknight-wargear": {
+                "grey-knights.grand-master-in-nemesis-dreadknight.heavy-incinerator": 1
+              }
+            }
+          },
+          {
+            "held": {
+              "d0bc-2a1d-cdbc-559d": 1
+            },
+            "options": {
+              "grey-knights.grand-master-in-nemesis-dreadknight.grand-master-in-nemesis-dreadknight-wargear": {
+                "grey-knights.grand-master-in-nemesis-dreadknight.gatling-psilencer": 1
+              }
+            }
+          },
+          {
+            "held": {},
+            "options": {}
+          }
+        ]
+      },
       "unit": "grey-knights.grand-master-in-nemesis-dreadknight",
-      "unmatched": [
-        "9831-cfb8-7855-b2c0/5a6-d46b-4cbb-bb52|64a1-f089-7aa1-544e",
-        "9831-cfb8-7855-b2c0/5a6-d46b-4cbb-bb52|7b24-283c-7d39-d0f2",
-        "9831-cfb8-7855-b2c0/5a6-d46b-4cbb-bb52|8ae4-abdf-2dbc-856f",
-        "9831-cfb8-7855-b2c0/5a6-d46b-4cbb-bb52|d0bc-2a1d-cdbc-559d"
-      ]
+      "unmatched": []
     },
     "3082-c9fe-b2b6-2594": {
       "choices": {
@@ -20406,14 +20640,35 @@
               "aeldari.fire-dragons.firepike": 1
             }
           }
-        },
-        "8d05-bea1-4620-52ae|8d05-bea1-4620-52ae": {
-          "options": {
-            "aeldari.fire-dragons.fire-dragons-wargear": {
-              "aeldari.fire-dragons.aspect-shrine-token": 1
-            }
-          }
         }
+      },
+      "sets": {
+        "8d05-bea1-4620-52ae": [
+          {
+            "held": {
+              "8d05-bea1-4620-52ae": 1
+            },
+            "options": {
+              "aeldari.fire-dragons.fire-dragons-wargear": {
+                "aeldari.fire-dragons.aspect-shrine-token": 1
+              }
+            }
+          },
+          {
+            "held": {
+              "8d05-bea1-4620-52ae": 2
+            },
+            "options": {
+              "aeldari.fire-dragons.fire-dragons-wargear": {
+                "aeldari.fire-dragons.aspect-shrine-token": 2
+              }
+            }
+          },
+          {
+            "held": {},
+            "options": {}
+          }
+        ]
       },
       "unit": "aeldari.fire-dragons",
       "unmatched": []
@@ -21708,20 +21963,6 @@
     },
     "66b6-7717-a858-40a4": {
       "choices": {
-        "27c4-9de9-c036-9bdc/6869-f8e4-ccc7-04c7|8c00-6699-048c-83ef": {
-          "options": {
-            "imperial-agents.deathwatch-kill-team.deathwatch-veteran-power-weapon": {
-              "imperial-agents.deathwatch-kill-team.storm-shield": 1
-            }
-          }
-        },
-        "27c4-9de9-c036-9bdc/6869-f8e4-ccc7-04c7|cc02-b24f-51d3-0823": {
-          "options": {
-            "imperial-agents.deathwatch-kill-team.deathwatch-veteran-boltgun": {
-              "imperial-agents.deathwatch-kill-team.storm-shield": 1
-            }
-          }
-        },
         "27c4-9de9-c036-9bdc|0e2e-ef12-74f0-938f": {
           "options": {
             "imperial-agents.deathwatch-kill-team.deathwatch-veteran-loadout": {
@@ -21787,6 +22028,178 @@
             }
           }
         }
+      },
+      "sets": {
+        "27c4-9de9-c036-9bdc/6869-f8e4-ccc7-04c7": [
+          {
+            "held": {
+              "8c00-6699-048c-83ef": 1,
+              "cc02-b24f-51d3-0823": 1
+            },
+            "options": {
+              "imperial-agents.deathwatch-kill-team.deathwatch-veteran-boltgun": {
+                "imperial-agents.deathwatch-kill-team.storm-shield": 1
+              },
+              "imperial-agents.deathwatch-kill-team.deathwatch-veteran-power-weapon": {
+                "imperial-agents.deathwatch-kill-team.storm-shield": 1
+              }
+            }
+          },
+          {
+            "held": {
+              "8c00-6699-048c-83ef": 1,
+              "cc02-b24f-51d3-0823": 2
+            },
+            "options": {
+              "imperial-agents.deathwatch-kill-team.deathwatch-veteran-boltgun": {
+                "imperial-agents.deathwatch-kill-team.storm-shield": 2
+              },
+              "imperial-agents.deathwatch-kill-team.deathwatch-veteran-power-weapon": {
+                "imperial-agents.deathwatch-kill-team.storm-shield": 1
+              }
+            }
+          },
+          {
+            "held": {
+              "8c00-6699-048c-83ef": 1,
+              "cc02-b24f-51d3-0823": 3
+            },
+            "options": {
+              "imperial-agents.deathwatch-kill-team.deathwatch-veteran-boltgun": {
+                "imperial-agents.deathwatch-kill-team.storm-shield": 3
+              },
+              "imperial-agents.deathwatch-kill-team.deathwatch-veteran-power-weapon": {
+                "imperial-agents.deathwatch-kill-team.storm-shield": 1
+              }
+            }
+          },
+          {
+            "held": {
+              "8c00-6699-048c-83ef": 1
+            },
+            "options": {
+              "imperial-agents.deathwatch-kill-team.deathwatch-veteran-power-weapon": {
+                "imperial-agents.deathwatch-kill-team.storm-shield": 1
+              }
+            }
+          },
+          {
+            "held": {
+              "8c00-6699-048c-83ef": 2,
+              "cc02-b24f-51d3-0823": 1
+            },
+            "options": {
+              "imperial-agents.deathwatch-kill-team.deathwatch-veteran-boltgun": {
+                "imperial-agents.deathwatch-kill-team.storm-shield": 1
+              },
+              "imperial-agents.deathwatch-kill-team.deathwatch-veteran-power-weapon": {
+                "imperial-agents.deathwatch-kill-team.storm-shield": 2
+              }
+            }
+          },
+          {
+            "held": {
+              "8c00-6699-048c-83ef": 2,
+              "cc02-b24f-51d3-0823": 2
+            },
+            "options": {
+              "imperial-agents.deathwatch-kill-team.deathwatch-veteran-boltgun": {
+                "imperial-agents.deathwatch-kill-team.storm-shield": 2
+              },
+              "imperial-agents.deathwatch-kill-team.deathwatch-veteran-power-weapon": {
+                "imperial-agents.deathwatch-kill-team.storm-shield": 2
+              }
+            }
+          },
+          {
+            "held": {
+              "8c00-6699-048c-83ef": 2
+            },
+            "options": {
+              "imperial-agents.deathwatch-kill-team.deathwatch-veteran-power-weapon": {
+                "imperial-agents.deathwatch-kill-team.storm-shield": 2
+              }
+            }
+          },
+          {
+            "held": {
+              "8c00-6699-048c-83ef": 3,
+              "cc02-b24f-51d3-0823": 1
+            },
+            "options": {
+              "imperial-agents.deathwatch-kill-team.deathwatch-veteran-boltgun": {
+                "imperial-agents.deathwatch-kill-team.storm-shield": 1
+              },
+              "imperial-agents.deathwatch-kill-team.deathwatch-veteran-power-weapon": {
+                "imperial-agents.deathwatch-kill-team.storm-shield": 3
+              }
+            }
+          },
+          {
+            "held": {
+              "8c00-6699-048c-83ef": 3
+            },
+            "options": {
+              "imperial-agents.deathwatch-kill-team.deathwatch-veteran-power-weapon": {
+                "imperial-agents.deathwatch-kill-team.storm-shield": 3
+              }
+            }
+          },
+          {
+            "held": {
+              "8c00-6699-048c-83ef": 4
+            },
+            "options": {
+              "imperial-agents.deathwatch-kill-team.deathwatch-veteran-power-weapon": {
+                "imperial-agents.deathwatch-kill-team.storm-shield": 4
+              }
+            }
+          },
+          {
+            "held": {
+              "cc02-b24f-51d3-0823": 1
+            },
+            "options": {
+              "imperial-agents.deathwatch-kill-team.deathwatch-veteran-boltgun": {
+                "imperial-agents.deathwatch-kill-team.storm-shield": 1
+              }
+            }
+          },
+          {
+            "held": {
+              "cc02-b24f-51d3-0823": 2
+            },
+            "options": {
+              "imperial-agents.deathwatch-kill-team.deathwatch-veteran-boltgun": {
+                "imperial-agents.deathwatch-kill-team.storm-shield": 2
+              }
+            }
+          },
+          {
+            "held": {
+              "cc02-b24f-51d3-0823": 3
+            },
+            "options": {
+              "imperial-agents.deathwatch-kill-team.deathwatch-veteran-boltgun": {
+                "imperial-agents.deathwatch-kill-team.storm-shield": 3
+              }
+            }
+          },
+          {
+            "held": {
+              "cc02-b24f-51d3-0823": 4
+            },
+            "options": {
+              "imperial-agents.deathwatch-kill-team.deathwatch-veteran-boltgun": {
+                "imperial-agents.deathwatch-kill-team.storm-shield": 4
+              }
+            }
+          },
+          {
+            "held": {},
+            "options": {}
+          }
+        ]
       },
       "unit": "imperial-agents.deathwatch-kill-team",
       "unmatched": []
@@ -25371,14 +25784,72 @@
           }
         }
       },
+      "sets": {
+        "e29-840d-814b-fe7c/786e-b4ee-ae4e-827f/e658-cc60-d42e-cd8f": [
+          {
+            "held": {
+              "0777-ae0e-9a5b-3b29": 1,
+              "9d00-23e2-ea7b-76cc": 1
+            },
+            "options": {
+              "drukhari.reavers.reaver-wargear": {
+                "drukhari.reavers.cluster-caltrops": 1,
+                "drukhari.reavers.grav-talon": 1
+              }
+            }
+          },
+          {
+            "held": {
+              "0777-ae0e-9a5b-3b29": 1
+            },
+            "options": {
+              "drukhari.reavers.reaver-wargear": {
+                "drukhari.reavers.cluster-caltrops": 1
+              }
+            }
+          },
+          {
+            "held": {
+              "0777-ae0e-9a5b-3b29": 2
+            },
+            "options": {
+              "drukhari.reavers.reaver-wargear": {
+                "drukhari.reavers.cluster-caltrops": 2
+              }
+            }
+          },
+          {
+            "held": {
+              "9d00-23e2-ea7b-76cc": 1
+            },
+            "options": {
+              "drukhari.reavers.reaver-wargear": {
+                "drukhari.reavers.grav-talon": 1
+              }
+            }
+          },
+          {
+            "held": {
+              "9d00-23e2-ea7b-76cc": 2
+            },
+            "options": {
+              "drukhari.reavers.reaver-wargear": {
+                "drukhari.reavers.grav-talon": 2
+              }
+            }
+          },
+          {
+            "held": {},
+            "options": {}
+          }
+        ]
+      },
       "unit": "drukhari.reavers",
       "unmatched": [
         "50d9-305f-831c-1f07/f27d-6b19-bf18-c0c0/921d-37d4-2243-fef9|d350-dd87-2148-a98f",
         "50d9-305f-831c-1f07/f27d-6b19-bf18-c0c0/921d-37d4-2243-fef9|f63d-336d-c76d-52df",
         "e29-840d-814b-fe7c/3095-279e-8a92-446c/7687-e074-747c-af06|0777-ae0e-9a5b-3b29",
         "e29-840d-814b-fe7c/3095-279e-8a92-446c/7687-e074-747c-af06|9d00-23e2-ea7b-76cc",
-        "e29-840d-814b-fe7c/786e-b4ee-ae4e-827f/e658-cc60-d42e-cd8f|0777-ae0e-9a5b-3b29",
-        "e29-840d-814b-fe7c/786e-b4ee-ae4e-827f/e658-cc60-d42e-cd8f|9d00-23e2-ea7b-76cc",
         "e29-840d-814b-fe7c/8c2-3607-9b28-8c43/6413-b44e-624b-b994|0777-ae0e-9a5b-3b29",
         "e29-840d-814b-fe7c/8c2-3607-9b28-8c43/6413-b44e-624b-b994|9d00-23e2-ea7b-76cc",
         "e29-840d-814b-fe7c|3095-279e-8a92-446c",
@@ -26740,27 +27211,6 @@
             }
           }
         },
-        "edec-cfd6-dde3-43a5/cb44-b5c1-d177-026b|05c5-63a6-c389-819e": {
-          "options": {
-            "death-guard.plague-marines.plague-marine-loadout": {
-              "death-guard.plague-marines.meltagun": 1
-            }
-          }
-        },
-        "edec-cfd6-dde3-43a5/cb44-b5c1-d177-026b|0ea3-f888-d4e4-d830": {
-          "options": {
-            "death-guard.plague-marines.plague-marine-loadout": {
-              "death-guard.plague-marines.plasma-gun": 1
-            }
-          }
-        },
-        "edec-cfd6-dde3-43a5/cb44-b5c1-d177-026b|f789-aed3-99e6-d1b1": {
-          "options": {
-            "death-guard.plague-marines.plague-marine-loadout": {
-              "death-guard.plague-marines.plague-belcher": 1
-            }
-          }
-        },
         "edec-cfd6-dde3-43a5|19a8-2c9c-41bd-9a36": {
           "options": {
             "death-guard.plague-marines.plague-marine-loadout": {
@@ -26799,6 +27249,110 @@
             }
           }
         }
+      },
+      "sets": {
+        "edec-cfd6-dde3-43a5/cb44-b5c1-d177-026b": [
+          {
+            "held": {
+              "05c5-63a6-c389-819e": 1,
+              "0ea3-f888-d4e4-d830": 1
+            },
+            "options": {
+              "death-guard.plague-marines.plague-marine-loadout": {
+                "death-guard.plague-marines.meltagun": 1,
+                "death-guard.plague-marines.plasma-gun": 1
+              }
+            }
+          },
+          {
+            "held": {
+              "05c5-63a6-c389-819e": 1,
+              "f789-aed3-99e6-d1b1": 1
+            },
+            "options": {
+              "death-guard.plague-marines.plague-marine-loadout": {
+                "death-guard.plague-marines.meltagun": 1,
+                "death-guard.plague-marines.plague-belcher": 1
+              }
+            }
+          },
+          {
+            "held": {
+              "05c5-63a6-c389-819e": 1
+            },
+            "options": {
+              "death-guard.plague-marines.plague-marine-loadout": {
+                "death-guard.plague-marines.meltagun": 1
+              }
+            }
+          },
+          {
+            "held": {
+              "05c5-63a6-c389-819e": 2
+            },
+            "options": {
+              "death-guard.plague-marines.plague-marine-loadout": {
+                "death-guard.plague-marines.meltagun": 2
+              }
+            }
+          },
+          {
+            "held": {
+              "0ea3-f888-d4e4-d830": 1,
+              "f789-aed3-99e6-d1b1": 1
+            },
+            "options": {
+              "death-guard.plague-marines.plague-marine-loadout": {
+                "death-guard.plague-marines.plague-belcher": 1,
+                "death-guard.plague-marines.plasma-gun": 1
+              }
+            }
+          },
+          {
+            "held": {
+              "0ea3-f888-d4e4-d830": 1
+            },
+            "options": {
+              "death-guard.plague-marines.plague-marine-loadout": {
+                "death-guard.plague-marines.plasma-gun": 1
+              }
+            }
+          },
+          {
+            "held": {
+              "0ea3-f888-d4e4-d830": 2
+            },
+            "options": {
+              "death-guard.plague-marines.plague-marine-loadout": {
+                "death-guard.plague-marines.plasma-gun": 2
+              }
+            }
+          },
+          {
+            "held": {
+              "f789-aed3-99e6-d1b1": 1
+            },
+            "options": {
+              "death-guard.plague-marines.plague-marine-loadout": {
+                "death-guard.plague-marines.plague-belcher": 1
+              }
+            }
+          },
+          {
+            "held": {
+              "f789-aed3-99e6-d1b1": 2
+            },
+            "options": {
+              "death-guard.plague-marines.plague-marine-loadout": {
+                "death-guard.plague-marines.plague-belcher": 2
+              }
+            }
+          },
+          {
+            "held": {},
+            "options": {}
+          }
+        ]
       },
       "unit": "death-guard.plague-marines",
       "unmatched": []
@@ -27413,14 +27967,54 @@
       "unmatched": ["a349-35a2-c7f8-90f7/6c87-24f8-cd1c-c3c8/47a5-d7f9-8376-eb62|7a74-dc6f-1118-92c3"]
     },
     "826f-b283-53aa-d5e6": {
-      "choices": {
-        "6908-eeb2-ec6f-288f|fc2b-efd1-273a-48cf": {
-          "options": {
-            "aeldari.dragon-knights.dragon-knights-wargear": {
-              "aeldari.dragon-knights.drakolithe-once-per-battle-per-token": 1
+      "choices": {},
+      "sets": {
+        "6908-eeb2-ec6f-288f": [
+          {
+            "held": {
+              "fc2b-efd1-273a-48cf": 1
+            },
+            "options": {
+              "aeldari.dragon-knights.dragon-knights-wargear": {
+                "aeldari.dragon-knights.drakolithe-once-per-battle-per-token": 1
+              }
             }
+          },
+          {
+            "held": {
+              "fc2b-efd1-273a-48cf": 2
+            },
+            "options": {
+              "aeldari.dragon-knights.dragon-knights-wargear": {
+                "aeldari.dragon-knights.drakolithe-once-per-battle-per-token": 2
+              }
+            }
+          },
+          {
+            "held": {
+              "fc2b-efd1-273a-48cf": 3
+            },
+            "options": {
+              "aeldari.dragon-knights.dragon-knights-wargear": {
+                "aeldari.dragon-knights.drakolithe-once-per-battle-per-token": 3
+              }
+            }
+          },
+          {
+            "held": {
+              "fc2b-efd1-273a-48cf": 4
+            },
+            "options": {
+              "aeldari.dragon-knights.dragon-knights-wargear": {
+                "aeldari.dragon-knights.drakolithe-once-per-battle-per-token": 4
+              }
+            }
+          },
+          {
+            "held": {},
+            "options": {}
           }
-        }
+        ]
       },
       "unit": "aeldari.dragon-knights",
       "unmatched": []
@@ -28947,8 +29541,50 @@
           }
         }
       },
+      "sets": {
+        "465d-5908-c229-beb8": [
+          {
+            "held": {
+              "39ae-e537-ab68-108f": 1,
+              "e245-00af-d40f-697e": 1
+            },
+            "options": {
+              "world-eaters.chaos-rhino.world-eaters-rhino-wargear-2": {
+                "world-eaters.chaos-rhino.combi-bolter-and-havoc-launcher": 1
+              }
+            }
+          },
+          {
+            "held": {
+              "39ae-e537-ab68-108f": 1
+            },
+            "options": {
+              "world-eaters.chaos-rhino.world-eaters-rhino-wargear-2": {
+                "world-eaters.chaos-rhino.combi-bolter": 1
+              }
+            }
+          },
+          {
+            "held": {
+              "e245-00af-d40f-697e": 1
+            },
+            "options": {
+              "world-eaters.chaos-rhino.world-eaters-rhino-combi-bolter-2": {
+                "world-eaters.chaos-rhino.havoc-launcher": 1
+              },
+              "world-eaters.chaos-rhino.world-eaters-rhino-wargear-2": {
+                "world-eaters.chaos-rhino.combi-bolter": 1
+              }
+            }
+          },
+          {
+            "held": {},
+            "options": {}
+          }
+        ]
+      },
       "unit": "world-eaters.chaos-rhino",
-      "unmatched": ["465d-5908-c229-beb8|39ae-e537-ab68-108f", "465d-5908-c229-beb8|e245-00af-d40f-697e"]
+      "unmatched": []
     },
     "893b-fe01-6569-9fcb": {
       "choices": {
@@ -29736,12 +30372,70 @@
           "options": {}
         }
       },
+      "sets": {
+        "c749-f83a-7a81-8c41/783f-9571-8ec0-7614/29d3-9097-7026-6840": [
+          {
+            "held": {
+              "0777-ae0e-9a5b-3b29": 1,
+              "9d00-23e2-ea7b-76cc": 1
+            },
+            "options": {
+              "aeldari.ynnari-reavers.reaver-wargear": {
+                "aeldari.ynnari-reavers.cluster-caltrops": 1,
+                "aeldari.ynnari-reavers.grav-talon": 1
+              }
+            }
+          },
+          {
+            "held": {
+              "0777-ae0e-9a5b-3b29": 1
+            },
+            "options": {
+              "aeldari.ynnari-reavers.reaver-wargear": {
+                "aeldari.ynnari-reavers.cluster-caltrops": 1
+              }
+            }
+          },
+          {
+            "held": {
+              "0777-ae0e-9a5b-3b29": 2
+            },
+            "options": {
+              "aeldari.ynnari-reavers.reaver-wargear": {
+                "aeldari.ynnari-reavers.cluster-caltrops": 2
+              }
+            }
+          },
+          {
+            "held": {
+              "9d00-23e2-ea7b-76cc": 1
+            },
+            "options": {
+              "aeldari.ynnari-reavers.reaver-wargear": {
+                "aeldari.ynnari-reavers.grav-talon": 1
+              }
+            }
+          },
+          {
+            "held": {
+              "9d00-23e2-ea7b-76cc": 2
+            },
+            "options": {
+              "aeldari.ynnari-reavers.reaver-wargear": {
+                "aeldari.ynnari-reavers.grav-talon": 2
+              }
+            }
+          },
+          {
+            "held": {},
+            "options": {}
+          }
+        ]
+      },
       "unit": "aeldari.ynnari-reavers",
       "unmatched": [
         "3a09-983a-42fc-5656/d0d6-4170-a69d-1196/c125-0ef3-a75f-653c|dec1-2aa4-aa44-1fab",
         "3a09-983a-42fc-5656/d0d6-4170-a69d-1196/c125-0ef3-a75f-653c|f0a6-39b0-cb9a-3d50",
-        "c749-f83a-7a81-8c41/783f-9571-8ec0-7614/29d3-9097-7026-6840|0777-ae0e-9a5b-3b29",
-        "c749-f83a-7a81-8c41/783f-9571-8ec0-7614/29d3-9097-7026-6840|9d00-23e2-ea7b-76cc",
         "c749-f83a-7a81-8c41|26bf-b7d3-80f0-2ab7",
         "c749-f83a-7a81-8c41|f427-9992-bcb2-4836"
       ]
@@ -30654,11 +31348,39 @@
           }
         }
       },
+      "sets": {
+        "c800-24e7-4c01-efc2/ed73-88aa-f7af-8490": [
+          {
+            "held": {
+              "c84b-96c6-419b-fa92": 1,
+              "88b4-8d32-cab2-7e2b": 1
+            },
+            "options": {
+              "leagues-of-votann.hekaton-land-fortress.hekaton-land-fortress-twin-bolt-cannon": {
+                "leagues-of-votann.hekaton-land-fortress.twin-ion-beamer": 1
+              }
+            }
+          },
+          {
+            "held": {
+              "88b4-8d32-cab2-7e2b": 2
+            },
+            "options": {}
+          },
+          {
+            "held": {
+              "c84b-96c6-419b-fa92": 2
+            },
+            "options": {
+              "leagues-of-votann.hekaton-land-fortress.hekaton-land-fortress-2-twin-bolt-cannon": {
+                "leagues-of-votann.hekaton-land-fortress.2-twin-ion-beamer": 1
+              }
+            }
+          }
+        ]
+      },
       "unit": "leagues-of-votann.hekaton-land-fortress",
-      "unmatched": [
-        "c800-24e7-4c01-efc2/ed73-88aa-f7af-8490|88b4-8d32-cab2-7e2b",
-        "c800-24e7-4c01-efc2/ed73-88aa-f7af-8490|c84b-96c6-419b-fa92"
-      ]
+      "unmatched": []
     },
     "91e0-4a0d-e473-991d": {
       "choices": {},
@@ -31104,14 +31826,35 @@
               "aeldari.dark-reapers.missile-launcher": 1
             }
           }
-        },
-        "d51c-f057-9140-62a2|d51c-f057-9140-62a2": {
-          "options": {
-            "aeldari.dark-reapers.dark-reapers-wargear": {
-              "aeldari.dark-reapers.aspect-shrine-token": 1
-            }
-          }
         }
+      },
+      "sets": {
+        "d51c-f057-9140-62a2": [
+          {
+            "held": {
+              "d51c-f057-9140-62a2": 1
+            },
+            "options": {
+              "aeldari.dark-reapers.dark-reapers-wargear": {
+                "aeldari.dark-reapers.aspect-shrine-token": 1
+              }
+            }
+          },
+          {
+            "held": {
+              "d51c-f057-9140-62a2": 2
+            },
+            "options": {
+              "aeldari.dark-reapers.dark-reapers-wargear": {
+                "aeldari.dark-reapers.aspect-shrine-token": 2
+              }
+            }
+          },
+          {
+            "held": {},
+            "options": {}
+          }
+        ]
       },
       "unit": "aeldari.dark-reapers",
       "unmatched": []
@@ -31491,20 +32234,6 @@
         "b3ab-c0f4-3253-859c/6184-261f-65bd-1cd1/7e91-8292-39d5-705b|3554-3b1d-63cc-7c6b": {
           "options": {}
         },
-        "b3ab-c0f4-3253-859c/6233-f7e5-3337-389f|060b-f996-dcf6-24f3": {
-          "options": {
-            "aeldari.corsair-voidreavers.corsair-voidreaver-loadout": {
-              "aeldari.corsair-voidreavers.shredder": 1
-            }
-          }
-        },
-        "b3ab-c0f4-3253-859c/6233-f7e5-3337-389f|97da-7e61-2efb-cdcb": {
-          "options": {
-            "aeldari.corsair-voidreavers.corsair-voidreaver-loadout": {
-              "aeldari.corsair-voidreavers.blaster": 1
-            }
-          }
-        },
         "b3ab-c0f4-3253-859c|184e-6116-54ec-5804": {
           "options": {}
         },
@@ -31539,6 +32268,66 @@
         "edee-ddc3-4571-e611/3c2b-1b75-e19-9267/505-fc6d-11d9-5225|6b13-b1b2-b1b2-a72e": {
           "options": {}
         }
+      },
+      "sets": {
+        "b3ab-c0f4-3253-859c/6233-f7e5-3337-389f": [
+          {
+            "held": {
+              "97da-7e61-2efb-cdcb": 1,
+              "060b-f996-dcf6-24f3": 1
+            },
+            "options": {
+              "aeldari.corsair-voidreavers.corsair-voidreaver-loadout": {
+                "aeldari.corsair-voidreavers.blaster": 1,
+                "aeldari.corsair-voidreavers.shredder": 1
+              }
+            }
+          },
+          {
+            "held": {
+              "060b-f996-dcf6-24f3": 1
+            },
+            "options": {
+              "aeldari.corsair-voidreavers.corsair-voidreaver-loadout": {
+                "aeldari.corsair-voidreavers.shredder": 1
+              }
+            }
+          },
+          {
+            "held": {
+              "060b-f996-dcf6-24f3": 2
+            },
+            "options": {
+              "aeldari.corsair-voidreavers.corsair-voidreaver-loadout": {
+                "aeldari.corsair-voidreavers.shredder": 2
+              }
+            }
+          },
+          {
+            "held": {
+              "97da-7e61-2efb-cdcb": 1
+            },
+            "options": {
+              "aeldari.corsair-voidreavers.corsair-voidreaver-loadout": {
+                "aeldari.corsair-voidreavers.blaster": 1
+              }
+            }
+          },
+          {
+            "held": {
+              "97da-7e61-2efb-cdcb": 2
+            },
+            "options": {
+              "aeldari.corsair-voidreavers.corsair-voidreaver-loadout": {
+                "aeldari.corsair-voidreavers.blaster": 2
+              }
+            }
+          },
+          {
+            "held": {},
+            "options": {}
+          }
+        ]
       },
       "unit": "aeldari.corsair-voidreavers",
       "unmatched": [
@@ -31658,14 +32447,35 @@
         },
         "049f-4a9a-bee2-4874/7fe3-e0ce-74fa-d501/5a9c-a63a-8e90-a43a|fc63-43b3-eb2c-5ade": {
           "options": {}
-        },
-        "e820-5768-c9f2-5991|e820-5768-c9f2-5991": {
-          "options": {
-            "aeldari.howling-banshees.howling-banshees-wargear": {
-              "aeldari.howling-banshees.aspect-shrine-token": 1
-            }
-          }
         }
+      },
+      "sets": {
+        "e820-5768-c9f2-5991": [
+          {
+            "held": {
+              "e820-5768-c9f2-5991": 1
+            },
+            "options": {
+              "aeldari.howling-banshees.howling-banshees-wargear": {
+                "aeldari.howling-banshees.aspect-shrine-token": 1
+              }
+            }
+          },
+          {
+            "held": {
+              "e820-5768-c9f2-5991": 2
+            },
+            "options": {
+              "aeldari.howling-banshees.howling-banshees-wargear": {
+                "aeldari.howling-banshees.aspect-shrine-token": 2
+              }
+            }
+          },
+          {
+            "held": {},
+            "options": {}
+          }
+        ]
       },
       "unit": "aeldari.howling-banshees",
       "unmatched": []
@@ -33483,13 +34293,50 @@
       "floor": {
         "aa0f-1516-e726-9125/8465-a1cd-311a-37db": ""
       },
+      "sets": {
+        "aa0f-1516-e726-9125": [
+          {
+            "held": {
+              "89f5-6acd-ac06-573": 1,
+              "1ce4-d60-fe4b-564a": 1
+            },
+            "options": {
+              "death-guard.chaos-rhino.chaos-rhino-wargear": {
+                "death-guard.chaos-rhino.combi-bolter-and-havoc-launcher": 1
+              }
+            }
+          },
+          {
+            "held": {
+              "1ce4-d60-fe4b-564a": 1
+            },
+            "options": {
+              "death-guard.chaos-rhino.chaos-rhino-combi-bolter": {
+                "death-guard.chaos-rhino.havoc-launcher": 1
+              },
+              "death-guard.chaos-rhino.chaos-rhino-wargear": {
+                "death-guard.chaos-rhino.combi-bolter": 1
+              }
+            }
+          },
+          {
+            "held": {
+              "89f5-6acd-ac06-573": 1
+            },
+            "options": {
+              "death-guard.chaos-rhino.chaos-rhino-wargear": {
+                "death-guard.chaos-rhino.combi-bolter": 1
+              }
+            }
+          },
+          {
+            "held": {},
+            "options": {}
+          }
+        ]
+      },
       "unit": "death-guard.chaos-rhino",
-      "unmatched": [
-        "aa0f-1516-e726-9125/8465-a1cd-311a-37db|",
-        "aa0f-1516-e726-9125/8465-a1cd-311a-37db|9bd7-b429-88ba-66d1",
-        "aa0f-1516-e726-9125|1ce4-d60-fe4b-564a",
-        "aa0f-1516-e726-9125|89f5-6acd-ac06-573"
-      ]
+      "unmatched": ["aa0f-1516-e726-9125/8465-a1cd-311a-37db|", "aa0f-1516-e726-9125/8465-a1cd-311a-37db|9bd7-b429-88ba-66d1"]
     },
     "a11c-fd5a-5d19-d5ae": {
       "choices": {
@@ -34443,14 +35290,35 @@
               "aeldari.dire-avengers.power-glaive-and-shimmershield": 1
             }
           }
-        },
-        "b75f-8649-5df0-46f8|b75f-8649-5df0-46f8": {
-          "options": {
-            "aeldari.dire-avengers.dire-avengers-wargear": {
-              "aeldari.dire-avengers.aspect-shrine-token": 1
-            }
-          }
         }
+      },
+      "sets": {
+        "b75f-8649-5df0-46f8": [
+          {
+            "held": {
+              "b75f-8649-5df0-46f8": 1
+            },
+            "options": {
+              "aeldari.dire-avengers.dire-avengers-wargear": {
+                "aeldari.dire-avengers.aspect-shrine-token": 1
+              }
+            }
+          },
+          {
+            "held": {
+              "b75f-8649-5df0-46f8": 2
+            },
+            "options": {
+              "aeldari.dire-avengers.dire-avengers-wargear": {
+                "aeldari.dire-avengers.aspect-shrine-token": 2
+              }
+            }
+          },
+          {
+            "held": {},
+            "options": {}
+          }
+        ]
       },
       "unit": "aeldari.dire-avengers",
       "unmatched": []
@@ -34512,14 +35380,35 @@
         },
         "4827-0e50-b623-65ea/eb7f-da51-30e-2742/1cbd-52f1-12ea-746d|914b-4bf2-ef28-e63a": {
           "options": {}
-        },
-        "a272-dbaa-3d38-b00a|a272-dbaa-3d38-b00a": {
-          "options": {
-            "drukhari.incubi.incubi-wargear": {
-              "drukhari.incubi.incubi-shrine-token": 1
-            }
-          }
         }
+      },
+      "sets": {
+        "a272-dbaa-3d38-b00a": [
+          {
+            "held": {
+              "a272-dbaa-3d38-b00a": 1
+            },
+            "options": {
+              "drukhari.incubi.incubi-wargear": {
+                "drukhari.incubi.incubi-shrine-token": 1
+              }
+            }
+          },
+          {
+            "held": {
+              "a272-dbaa-3d38-b00a": 2
+            },
+            "options": {
+              "drukhari.incubi.incubi-wargear": {
+                "drukhari.incubi.2-incubi-shrine-token": 1
+              }
+            }
+          },
+          {
+            "held": {},
+            "options": {}
+          }
+        ]
       },
       "unit": "drukhari.incubi",
       "unmatched": []
@@ -34873,27 +35762,6 @@
         "18e1-abb5-5a31-1ccb/cfda-7dbb-04e4-57c9/ad7e-33c-5811-472c|b7db-f051-952e-d094": {
           "options": {}
         },
-        "6756-c1dd-ae6-e0b0/a76b-f5f1-ddc6-2780|5222-cd14-f5e1-d585": {
-          "options": {
-            "chaos-space-marines.raptors.raptor-loadout": {
-              "chaos-space-marines.raptors.close-combat-weapon-and-flamer": 1
-            }
-          }
-        },
-        "6756-c1dd-ae6-e0b0/a76b-f5f1-ddc6-2780|90e9-e59a-ce0a-eb1d": {
-          "options": {
-            "chaos-space-marines.raptors.raptor-loadout": {
-              "chaos-space-marines.raptors.close-combat-weapon-and-plasma-gun": 1
-            }
-          }
-        },
-        "6756-c1dd-ae6-e0b0/a76b-f5f1-ddc6-2780|dcd9-54f0-e40-634c": {
-          "options": {
-            "chaos-space-marines.raptors.raptor-loadout": {
-              "chaos-space-marines.raptors.close-combat-weapon-and-meltagun": 1
-            }
-          }
-        },
         "6756-c1dd-ae6-e0b0|340f-c113-9aa9-8a42": {
           "options": {
             "chaos-space-marines.raptors.raptor-loadout": {
@@ -34933,6 +35801,274 @@
         "cb07-b287-c4ff-5d84|f764-31bd-419d-576c": {
           "allegiance": "chaos-space-marines.pactbound-zealots.tzeentch"
         }
+      },
+      "sets": {
+        "6756-c1dd-ae6-e0b0/a76b-f5f1-ddc6-2780": [
+          {
+            "held": {
+              "dcd9-54f0-e40-634c": 1,
+              "90e9-e59a-ce0a-eb1d": 1,
+              "5222-cd14-f5e1-d585": 1
+            },
+            "options": {
+              "chaos-space-marines.raptors.raptor-loadout": {
+                "chaos-space-marines.raptors.close-combat-weapon-and-flamer": 1,
+                "chaos-space-marines.raptors.close-combat-weapon-and-meltagun": 1,
+                "chaos-space-marines.raptors.close-combat-weapon-and-plasma-gun": 1
+              }
+            }
+          },
+          {
+            "held": {
+              "dcd9-54f0-e40-634c": 2,
+              "90e9-e59a-ce0a-eb1d": 1,
+              "5222-cd14-f5e1-d585": 1
+            },
+            "options": {
+              "chaos-space-marines.raptors.raptor-loadout": {
+                "chaos-space-marines.raptors.close-combat-weapon-and-flamer": 1,
+                "chaos-space-marines.raptors.close-combat-weapon-and-meltagun": 2,
+                "chaos-space-marines.raptors.close-combat-weapon-and-plasma-gun": 1
+              }
+            }
+          },
+          {
+            "held": {
+              "90e9-e59a-ce0a-eb1d": 1,
+              "5222-cd14-f5e1-d585": 1
+            },
+            "options": {
+              "chaos-space-marines.raptors.raptor-loadout": {
+                "chaos-space-marines.raptors.close-combat-weapon-and-flamer": 1,
+                "chaos-space-marines.raptors.close-combat-weapon-and-plasma-gun": 1
+              }
+            }
+          },
+          {
+            "held": {
+              "dcd9-54f0-e40-634c": 1,
+              "90e9-e59a-ce0a-eb1d": 2,
+              "5222-cd14-f5e1-d585": 1
+            },
+            "options": {
+              "chaos-space-marines.raptors.raptor-loadout": {
+                "chaos-space-marines.raptors.close-combat-weapon-and-flamer": 1,
+                "chaos-space-marines.raptors.close-combat-weapon-and-meltagun": 1,
+                "chaos-space-marines.raptors.close-combat-weapon-and-plasma-gun": 2
+              }
+            }
+          },
+          {
+            "held": {
+              "90e9-e59a-ce0a-eb1d": 2,
+              "5222-cd14-f5e1-d585": 1
+            },
+            "options": {
+              "chaos-space-marines.raptors.raptor-loadout": {
+                "chaos-space-marines.raptors.close-combat-weapon-and-flamer": 1,
+                "chaos-space-marines.raptors.close-combat-weapon-and-plasma-gun": 2
+              }
+            }
+          },
+          {
+            "held": {
+              "dcd9-54f0-e40-634c": 1,
+              "5222-cd14-f5e1-d585": 1
+            },
+            "options": {
+              "chaos-space-marines.raptors.raptor-loadout": {
+                "chaos-space-marines.raptors.close-combat-weapon-and-flamer": 1,
+                "chaos-space-marines.raptors.close-combat-weapon-and-meltagun": 1
+              }
+            }
+          },
+          {
+            "held": {
+              "dcd9-54f0-e40-634c": 2,
+              "5222-cd14-f5e1-d585": 1
+            },
+            "options": {
+              "chaos-space-marines.raptors.raptor-loadout": {
+                "chaos-space-marines.raptors.close-combat-weapon-and-flamer": 1,
+                "chaos-space-marines.raptors.close-combat-weapon-and-meltagun": 2
+              }
+            }
+          },
+          {
+            "held": {
+              "5222-cd14-f5e1-d585": 1
+            },
+            "options": {
+              "chaos-space-marines.raptors.raptor-loadout": {
+                "chaos-space-marines.raptors.close-combat-weapon-and-flamer": 1
+              }
+            }
+          },
+          {
+            "held": {
+              "dcd9-54f0-e40-634c": 1,
+              "90e9-e59a-ce0a-eb1d": 1,
+              "5222-cd14-f5e1-d585": 2
+            },
+            "options": {
+              "chaos-space-marines.raptors.raptor-loadout": {
+                "chaos-space-marines.raptors.close-combat-weapon-and-flamer": 2,
+                "chaos-space-marines.raptors.close-combat-weapon-and-meltagun": 1,
+                "chaos-space-marines.raptors.close-combat-weapon-and-plasma-gun": 1
+              }
+            }
+          },
+          {
+            "held": {
+              "90e9-e59a-ce0a-eb1d": 1,
+              "5222-cd14-f5e1-d585": 2
+            },
+            "options": {
+              "chaos-space-marines.raptors.raptor-loadout": {
+                "chaos-space-marines.raptors.close-combat-weapon-and-flamer": 2,
+                "chaos-space-marines.raptors.close-combat-weapon-and-plasma-gun": 1
+              }
+            }
+          },
+          {
+            "held": {
+              "90e9-e59a-ce0a-eb1d": 2,
+              "5222-cd14-f5e1-d585": 2
+            },
+            "options": {
+              "chaos-space-marines.raptors.raptor-loadout": {
+                "chaos-space-marines.raptors.close-combat-weapon-and-flamer": 2,
+                "chaos-space-marines.raptors.close-combat-weapon-and-plasma-gun": 2
+              }
+            }
+          },
+          {
+            "held": {
+              "dcd9-54f0-e40-634c": 1,
+              "5222-cd14-f5e1-d585": 2
+            },
+            "options": {
+              "chaos-space-marines.raptors.raptor-loadout": {
+                "chaos-space-marines.raptors.close-combat-weapon-and-flamer": 2,
+                "chaos-space-marines.raptors.close-combat-weapon-and-meltagun": 1
+              }
+            }
+          },
+          {
+            "held": {
+              "dcd9-54f0-e40-634c": 2,
+              "5222-cd14-f5e1-d585": 2
+            },
+            "options": {
+              "chaos-space-marines.raptors.raptor-loadout": {
+                "chaos-space-marines.raptors.close-combat-weapon-and-flamer": 2,
+                "chaos-space-marines.raptors.close-combat-weapon-and-meltagun": 2
+              }
+            }
+          },
+          {
+            "held": {
+              "5222-cd14-f5e1-d585": 2
+            },
+            "options": {
+              "chaos-space-marines.raptors.raptor-loadout": {
+                "chaos-space-marines.raptors.close-combat-weapon-and-flamer": 2
+              }
+            }
+          },
+          {
+            "held": {
+              "dcd9-54f0-e40-634c": 1,
+              "90e9-e59a-ce0a-eb1d": 1
+            },
+            "options": {
+              "chaos-space-marines.raptors.raptor-loadout": {
+                "chaos-space-marines.raptors.close-combat-weapon-and-meltagun": 1,
+                "chaos-space-marines.raptors.close-combat-weapon-and-plasma-gun": 1
+              }
+            }
+          },
+          {
+            "held": {
+              "dcd9-54f0-e40-634c": 2,
+              "90e9-e59a-ce0a-eb1d": 1
+            },
+            "options": {
+              "chaos-space-marines.raptors.raptor-loadout": {
+                "chaos-space-marines.raptors.close-combat-weapon-and-meltagun": 2,
+                "chaos-space-marines.raptors.close-combat-weapon-and-plasma-gun": 1
+              }
+            }
+          },
+          {
+            "held": {
+              "90e9-e59a-ce0a-eb1d": 1
+            },
+            "options": {
+              "chaos-space-marines.raptors.raptor-loadout": {
+                "chaos-space-marines.raptors.close-combat-weapon-and-plasma-gun": 1
+              }
+            }
+          },
+          {
+            "held": {
+              "dcd9-54f0-e40-634c": 1,
+              "90e9-e59a-ce0a-eb1d": 2
+            },
+            "options": {
+              "chaos-space-marines.raptors.raptor-loadout": {
+                "chaos-space-marines.raptors.close-combat-weapon-and-meltagun": 1,
+                "chaos-space-marines.raptors.close-combat-weapon-and-plasma-gun": 2
+              }
+            }
+          },
+          {
+            "held": {
+              "dcd9-54f0-e40-634c": 2,
+              "90e9-e59a-ce0a-eb1d": 2
+            },
+            "options": {
+              "chaos-space-marines.raptors.raptor-loadout": {
+                "chaos-space-marines.raptors.close-combat-weapon-and-meltagun": 2,
+                "chaos-space-marines.raptors.close-combat-weapon-and-plasma-gun": 2
+              }
+            }
+          },
+          {
+            "held": {
+              "90e9-e59a-ce0a-eb1d": 2
+            },
+            "options": {
+              "chaos-space-marines.raptors.raptor-loadout": {
+                "chaos-space-marines.raptors.close-combat-weapon-and-plasma-gun": 2
+              }
+            }
+          },
+          {
+            "held": {
+              "dcd9-54f0-e40-634c": 1
+            },
+            "options": {
+              "chaos-space-marines.raptors.raptor-loadout": {
+                "chaos-space-marines.raptors.close-combat-weapon-and-meltagun": 1
+              }
+            }
+          },
+          {
+            "held": {
+              "dcd9-54f0-e40-634c": 2
+            },
+            "options": {
+              "chaos-space-marines.raptors.raptor-loadout": {
+                "chaos-space-marines.raptors.close-combat-weapon-and-meltagun": 2
+              }
+            }
+          },
+          {
+            "held": {},
+            "options": {}
+          }
+        ]
       },
       "unit": "chaos-space-marines.raptors",
       "unmatched": []
@@ -36000,21 +37136,67 @@
         },
         "4aa5-24c5-89bc-7023/1c22-842f-79af-4288|cdf3-4e74-480-7dc3": {
           "options": {}
-        },
-        "9fbe-3d53-a375-b987/b7c1-a071-542e-a06d|6bc9-f53a-e7e6-19bc": {
-          "options": {
-            "thousand-sons.scarab-occult-terminators.scarab-occult-terminator-inferno-combi-bolter": {
-              "thousand-sons.scarab-occult-terminators.heavy-warpflamer": 1
-            }
-          }
-        },
-        "9fbe-3d53-a375-b987/b7c1-a071-542e-a06d|f0e4-fd2b-1ba8-7234": {
-          "options": {
-            "thousand-sons.scarab-occult-terminators.scarab-occult-terminator-inferno-combi-bolter": {
-              "thousand-sons.scarab-occult-terminators.soulreaper-cannon": 1
-            }
-          }
         }
+      },
+      "sets": {
+        "9fbe-3d53-a375-b987/b7c1-a071-542e-a06d": [
+          {
+            "held": {
+              "6bc9-f53a-e7e6-19bc": 1,
+              "f0e4-fd2b-1ba8-7234": 1
+            },
+            "options": {
+              "thousand-sons.scarab-occult-terminators.scarab-occult-terminator-inferno-combi-bolter": {
+                "thousand-sons.scarab-occult-terminators.heavy-warpflamer": 1,
+                "thousand-sons.scarab-occult-terminators.soulreaper-cannon": 1
+              }
+            }
+          },
+          {
+            "held": {
+              "6bc9-f53a-e7e6-19bc": 1
+            },
+            "options": {
+              "thousand-sons.scarab-occult-terminators.scarab-occult-terminator-inferno-combi-bolter": {
+                "thousand-sons.scarab-occult-terminators.heavy-warpflamer": 1
+              }
+            }
+          },
+          {
+            "held": {
+              "6bc9-f53a-e7e6-19bc": 2
+            },
+            "options": {
+              "thousand-sons.scarab-occult-terminators.scarab-occult-terminator-inferno-combi-bolter": {
+                "thousand-sons.scarab-occult-terminators.heavy-warpflamer": 2
+              }
+            }
+          },
+          {
+            "held": {
+              "f0e4-fd2b-1ba8-7234": 1
+            },
+            "options": {
+              "thousand-sons.scarab-occult-terminators.scarab-occult-terminator-inferno-combi-bolter": {
+                "thousand-sons.scarab-occult-terminators.soulreaper-cannon": 1
+              }
+            }
+          },
+          {
+            "held": {
+              "f0e4-fd2b-1ba8-7234": 2
+            },
+            "options": {
+              "thousand-sons.scarab-occult-terminators.scarab-occult-terminator-inferno-combi-bolter": {
+                "thousand-sons.scarab-occult-terminators.soulreaper-cannon": 2
+              }
+            }
+          },
+          {
+            "held": {},
+            "options": {}
+          }
+        ]
       },
       "unit": "thousand-sons.scarab-occult-terminators",
       "unmatched": ["9cea-2e7-8711-11bf|9cea-2e7-8711-11bf"]
@@ -40002,27 +41184,6 @@
         "18e1-abb5-5a31-1ccb/cfda-7dbb-04e4-57c9/ad7e-33c-5811-472c|b7db-f051-952e-d094": {
           "options": {}
         },
-        "6756-c1dd-ae6-e0b0/a76b-f5f1-ddc6-2780|5222-cd14-f5e1-d585": {
-          "options": {
-            "chaos-space-marines.raptors.raptor-loadout": {
-              "chaos-space-marines.raptors.close-combat-weapon-and-flamer": 1
-            }
-          }
-        },
-        "6756-c1dd-ae6-e0b0/a76b-f5f1-ddc6-2780|90e9-e59a-ce0a-eb1d": {
-          "options": {
-            "chaos-space-marines.raptors.raptor-loadout": {
-              "chaos-space-marines.raptors.close-combat-weapon-and-plasma-gun": 1
-            }
-          }
-        },
-        "6756-c1dd-ae6-e0b0/a76b-f5f1-ddc6-2780|dcd9-54f0-e40-634c": {
-          "options": {
-            "chaos-space-marines.raptors.raptor-loadout": {
-              "chaos-space-marines.raptors.close-combat-weapon-and-meltagun": 1
-            }
-          }
-        },
         "6756-c1dd-ae6-e0b0|340f-c113-9aa9-8a42": {
           "options": {
             "chaos-space-marines.raptors.raptor-loadout": {
@@ -40062,6 +41223,274 @@
         "cb07-b287-c4ff-5d84|f764-31bd-419d-576c": {
           "allegiance": "chaos-space-marines.pactbound-zealots.tzeentch"
         }
+      },
+      "sets": {
+        "6756-c1dd-ae6-e0b0/a76b-f5f1-ddc6-2780": [
+          {
+            "held": {
+              "dcd9-54f0-e40-634c": 1,
+              "90e9-e59a-ce0a-eb1d": 1,
+              "5222-cd14-f5e1-d585": 1
+            },
+            "options": {
+              "chaos-space-marines.raptors.raptor-loadout": {
+                "chaos-space-marines.raptors.close-combat-weapon-and-flamer": 1,
+                "chaos-space-marines.raptors.close-combat-weapon-and-meltagun": 1,
+                "chaos-space-marines.raptors.close-combat-weapon-and-plasma-gun": 1
+              }
+            }
+          },
+          {
+            "held": {
+              "dcd9-54f0-e40-634c": 2,
+              "90e9-e59a-ce0a-eb1d": 1,
+              "5222-cd14-f5e1-d585": 1
+            },
+            "options": {
+              "chaos-space-marines.raptors.raptor-loadout": {
+                "chaos-space-marines.raptors.close-combat-weapon-and-flamer": 1,
+                "chaos-space-marines.raptors.close-combat-weapon-and-meltagun": 2,
+                "chaos-space-marines.raptors.close-combat-weapon-and-plasma-gun": 1
+              }
+            }
+          },
+          {
+            "held": {
+              "90e9-e59a-ce0a-eb1d": 1,
+              "5222-cd14-f5e1-d585": 1
+            },
+            "options": {
+              "chaos-space-marines.raptors.raptor-loadout": {
+                "chaos-space-marines.raptors.close-combat-weapon-and-flamer": 1,
+                "chaos-space-marines.raptors.close-combat-weapon-and-plasma-gun": 1
+              }
+            }
+          },
+          {
+            "held": {
+              "dcd9-54f0-e40-634c": 1,
+              "90e9-e59a-ce0a-eb1d": 2,
+              "5222-cd14-f5e1-d585": 1
+            },
+            "options": {
+              "chaos-space-marines.raptors.raptor-loadout": {
+                "chaos-space-marines.raptors.close-combat-weapon-and-flamer": 1,
+                "chaos-space-marines.raptors.close-combat-weapon-and-meltagun": 1,
+                "chaos-space-marines.raptors.close-combat-weapon-and-plasma-gun": 2
+              }
+            }
+          },
+          {
+            "held": {
+              "90e9-e59a-ce0a-eb1d": 2,
+              "5222-cd14-f5e1-d585": 1
+            },
+            "options": {
+              "chaos-space-marines.raptors.raptor-loadout": {
+                "chaos-space-marines.raptors.close-combat-weapon-and-flamer": 1,
+                "chaos-space-marines.raptors.close-combat-weapon-and-plasma-gun": 2
+              }
+            }
+          },
+          {
+            "held": {
+              "dcd9-54f0-e40-634c": 1,
+              "5222-cd14-f5e1-d585": 1
+            },
+            "options": {
+              "chaos-space-marines.raptors.raptor-loadout": {
+                "chaos-space-marines.raptors.close-combat-weapon-and-flamer": 1,
+                "chaos-space-marines.raptors.close-combat-weapon-and-meltagun": 1
+              }
+            }
+          },
+          {
+            "held": {
+              "dcd9-54f0-e40-634c": 2,
+              "5222-cd14-f5e1-d585": 1
+            },
+            "options": {
+              "chaos-space-marines.raptors.raptor-loadout": {
+                "chaos-space-marines.raptors.close-combat-weapon-and-flamer": 1,
+                "chaos-space-marines.raptors.close-combat-weapon-and-meltagun": 2
+              }
+            }
+          },
+          {
+            "held": {
+              "5222-cd14-f5e1-d585": 1
+            },
+            "options": {
+              "chaos-space-marines.raptors.raptor-loadout": {
+                "chaos-space-marines.raptors.close-combat-weapon-and-flamer": 1
+              }
+            }
+          },
+          {
+            "held": {
+              "dcd9-54f0-e40-634c": 1,
+              "90e9-e59a-ce0a-eb1d": 1,
+              "5222-cd14-f5e1-d585": 2
+            },
+            "options": {
+              "chaos-space-marines.raptors.raptor-loadout": {
+                "chaos-space-marines.raptors.close-combat-weapon-and-flamer": 2,
+                "chaos-space-marines.raptors.close-combat-weapon-and-meltagun": 1,
+                "chaos-space-marines.raptors.close-combat-weapon-and-plasma-gun": 1
+              }
+            }
+          },
+          {
+            "held": {
+              "90e9-e59a-ce0a-eb1d": 1,
+              "5222-cd14-f5e1-d585": 2
+            },
+            "options": {
+              "chaos-space-marines.raptors.raptor-loadout": {
+                "chaos-space-marines.raptors.close-combat-weapon-and-flamer": 2,
+                "chaos-space-marines.raptors.close-combat-weapon-and-plasma-gun": 1
+              }
+            }
+          },
+          {
+            "held": {
+              "90e9-e59a-ce0a-eb1d": 2,
+              "5222-cd14-f5e1-d585": 2
+            },
+            "options": {
+              "chaos-space-marines.raptors.raptor-loadout": {
+                "chaos-space-marines.raptors.close-combat-weapon-and-flamer": 2,
+                "chaos-space-marines.raptors.close-combat-weapon-and-plasma-gun": 2
+              }
+            }
+          },
+          {
+            "held": {
+              "dcd9-54f0-e40-634c": 1,
+              "5222-cd14-f5e1-d585": 2
+            },
+            "options": {
+              "chaos-space-marines.raptors.raptor-loadout": {
+                "chaos-space-marines.raptors.close-combat-weapon-and-flamer": 2,
+                "chaos-space-marines.raptors.close-combat-weapon-and-meltagun": 1
+              }
+            }
+          },
+          {
+            "held": {
+              "dcd9-54f0-e40-634c": 2,
+              "5222-cd14-f5e1-d585": 2
+            },
+            "options": {
+              "chaos-space-marines.raptors.raptor-loadout": {
+                "chaos-space-marines.raptors.close-combat-weapon-and-flamer": 2,
+                "chaos-space-marines.raptors.close-combat-weapon-and-meltagun": 2
+              }
+            }
+          },
+          {
+            "held": {
+              "5222-cd14-f5e1-d585": 2
+            },
+            "options": {
+              "chaos-space-marines.raptors.raptor-loadout": {
+                "chaos-space-marines.raptors.close-combat-weapon-and-flamer": 2
+              }
+            }
+          },
+          {
+            "held": {
+              "dcd9-54f0-e40-634c": 1,
+              "90e9-e59a-ce0a-eb1d": 1
+            },
+            "options": {
+              "chaos-space-marines.raptors.raptor-loadout": {
+                "chaos-space-marines.raptors.close-combat-weapon-and-meltagun": 1,
+                "chaos-space-marines.raptors.close-combat-weapon-and-plasma-gun": 1
+              }
+            }
+          },
+          {
+            "held": {
+              "dcd9-54f0-e40-634c": 2,
+              "90e9-e59a-ce0a-eb1d": 1
+            },
+            "options": {
+              "chaos-space-marines.raptors.raptor-loadout": {
+                "chaos-space-marines.raptors.close-combat-weapon-and-meltagun": 2,
+                "chaos-space-marines.raptors.close-combat-weapon-and-plasma-gun": 1
+              }
+            }
+          },
+          {
+            "held": {
+              "90e9-e59a-ce0a-eb1d": 1
+            },
+            "options": {
+              "chaos-space-marines.raptors.raptor-loadout": {
+                "chaos-space-marines.raptors.close-combat-weapon-and-plasma-gun": 1
+              }
+            }
+          },
+          {
+            "held": {
+              "dcd9-54f0-e40-634c": 1,
+              "90e9-e59a-ce0a-eb1d": 2
+            },
+            "options": {
+              "chaos-space-marines.raptors.raptor-loadout": {
+                "chaos-space-marines.raptors.close-combat-weapon-and-meltagun": 1,
+                "chaos-space-marines.raptors.close-combat-weapon-and-plasma-gun": 2
+              }
+            }
+          },
+          {
+            "held": {
+              "dcd9-54f0-e40-634c": 2,
+              "90e9-e59a-ce0a-eb1d": 2
+            },
+            "options": {
+              "chaos-space-marines.raptors.raptor-loadout": {
+                "chaos-space-marines.raptors.close-combat-weapon-and-meltagun": 2,
+                "chaos-space-marines.raptors.close-combat-weapon-and-plasma-gun": 2
+              }
+            }
+          },
+          {
+            "held": {
+              "90e9-e59a-ce0a-eb1d": 2
+            },
+            "options": {
+              "chaos-space-marines.raptors.raptor-loadout": {
+                "chaos-space-marines.raptors.close-combat-weapon-and-plasma-gun": 2
+              }
+            }
+          },
+          {
+            "held": {
+              "dcd9-54f0-e40-634c": 1
+            },
+            "options": {
+              "chaos-space-marines.raptors.raptor-loadout": {
+                "chaos-space-marines.raptors.close-combat-weapon-and-meltagun": 1
+              }
+            }
+          },
+          {
+            "held": {
+              "dcd9-54f0-e40-634c": 2
+            },
+            "options": {
+              "chaos-space-marines.raptors.raptor-loadout": {
+                "chaos-space-marines.raptors.close-combat-weapon-and-meltagun": 2
+              }
+            }
+          },
+          {
+            "held": {},
+            "options": {}
+          }
+        ]
       },
       "unit": "chaos-space-marines.raptors",
       "unmatched": []
@@ -40238,6 +41667,72 @@
           }
         }
       },
+      "sets": {
+        "18ef-28de-78cd-e9e1/6371-43ca-0a8b-79a7/a1f2-2246-32c2-b3b7": [
+          {
+            "held": {
+              "e0ad-d61c-64db-98f5": 3,
+              "aec0-6731-a113-a8c5": 1
+            },
+            "options": {
+              "tau-empire.crisis-starscythe-battlesuits.crisis-starscythe-shasui-tau-flamer": {
+                "tau-empire.crisis-starscythe-battlesuits.burst-cannon": 2
+              },
+              "tau-empire.crisis-starscythe-battlesuits.crisis-starscythe-shasui-burst-cannon": {
+                "tau-empire.crisis-starscythe-battlesuits.tau-flamer": 1
+              }
+            }
+          },
+          {
+            "held": {
+              "e0ad-d61c-64db-98f5": 2,
+              "aec0-6731-a113-a8c5": 2
+            },
+            "options": {
+              "tau-empire.crisis-starscythe-battlesuits.crisis-starscythe-shasui-tau-flamer": {
+                "tau-empire.crisis-starscythe-battlesuits.burst-cannon": 2
+              },
+              "tau-empire.crisis-starscythe-battlesuits.crisis-starscythe-shasui-burst-cannon": {
+                "tau-empire.crisis-starscythe-battlesuits.tau-flamer": 2
+              }
+            }
+          },
+          {
+            "held": {
+              "e0ad-d61c-64db-98f5": 1,
+              "aec0-6731-a113-a8c5": 3
+            },
+            "options": {
+              "tau-empire.crisis-starscythe-battlesuits.crisis-starscythe-shasui-tau-flamer": {
+                "tau-empire.crisis-starscythe-battlesuits.burst-cannon": 1
+              },
+              "tau-empire.crisis-starscythe-battlesuits.crisis-starscythe-shasui-burst-cannon": {
+                "tau-empire.crisis-starscythe-battlesuits.tau-flamer": 2
+              }
+            }
+          },
+          {
+            "held": {
+              "aec0-6731-a113-a8c5": 4
+            },
+            "options": {
+              "tau-empire.crisis-starscythe-battlesuits.crisis-starscythe-shasui-burst-cannon": {
+                "tau-empire.crisis-starscythe-battlesuits.tau-flamer": 2
+              }
+            }
+          },
+          {
+            "held": {
+              "e0ad-d61c-64db-98f5": 4
+            },
+            "options": {
+              "tau-empire.crisis-starscythe-battlesuits.crisis-starscythe-shasui-tau-flamer": {
+                "tau-empire.crisis-starscythe-battlesuits.burst-cannon": 2
+              }
+            }
+          }
+        ]
+      },
       "slots": {
         "38f0-331d-e634-569b/183a-1860-f466-74c7/30e8-aa98-9607-a007/5988-5974-f522-3e54": [
           {
@@ -40257,10 +41752,7 @@
         ]
       },
       "unit": "tau-empire.crisis-starscythe-battlesuits",
-      "unmatched": [
-        "18ef-28de-78cd-e9e1/6371-43ca-0a8b-79a7/a1f2-2246-32c2-b3b7|aec0-6731-a113-a8c5",
-        "18ef-28de-78cd-e9e1/6371-43ca-0a8b-79a7/a1f2-2246-32c2-b3b7|e0ad-d61c-64db-98f5"
-      ]
+      "unmatched": []
     },
     "c3b2-b8eb-da6b-b5ce": {
       "choices": {
@@ -44964,14 +46456,35 @@
               "aeldari.striking-scorpions.biting-blade": 1
             }
           }
-        },
-        "ebb7-4c6b-85b3-1632|ebb7-4c6b-85b3-1632": {
-          "options": {
-            "aeldari.striking-scorpions.striking-scorpions-wargear": {
-              "aeldari.striking-scorpions.aspect-shrine-token": 1
-            }
-          }
         }
+      },
+      "sets": {
+        "ebb7-4c6b-85b3-1632": [
+          {
+            "held": {
+              "ebb7-4c6b-85b3-1632": 1
+            },
+            "options": {
+              "aeldari.striking-scorpions.striking-scorpions-wargear": {
+                "aeldari.striking-scorpions.aspect-shrine-token": 1
+              }
+            }
+          },
+          {
+            "held": {
+              "ebb7-4c6b-85b3-1632": 2
+            },
+            "options": {
+              "aeldari.striking-scorpions.striking-scorpions-wargear": {
+                "aeldari.striking-scorpions.aspect-shrine-token": 2
+              }
+            }
+          },
+          {
+            "held": {},
+            "options": {}
+          }
+        ]
       },
       "unit": "aeldari.striking-scorpions",
       "unmatched": []
@@ -45440,20 +46953,6 @@
     },
     "d809-c5ea-553a-b5c3": {
       "choices": {
-        "6016-5c68-b821-0070/087f-002e-3cc1-7623|c8df-4536-bd14-5d05": {
-          "options": {
-            "leagues-of-votann.hernkyn-pioneers.hernkyn-pioneer-wargear": {
-              "leagues-of-votann.hernkyn-pioneers.ion-beamer": 1
-            }
-          }
-        },
-        "6016-5c68-b821-0070/087f-002e-3cc1-7623|ce66-1679-9f1d-bbba": {
-          "options": {
-            "leagues-of-votann.hernkyn-pioneers.hernkyn-pioneer-wargear": {
-              "leagues-of-votann.hernkyn-pioneers.hylas-rotary-cannon": 1
-            }
-          }
-        },
         "6016-5c68-b821-0070|1689-9abb-20cf-5c8b": {
           "options": {
             "leagues-of-votann.hernkyn-pioneers.hernkyn-pioneer-wargear": {
@@ -45478,6 +46977,66 @@
             }
           }
         }
+      },
+      "sets": {
+        "6016-5c68-b821-0070/087f-002e-3cc1-7623": [
+          {
+            "held": {
+              "ce66-1679-9f1d-bbba": 1,
+              "c8df-4536-bd14-5d05": 1
+            },
+            "options": {
+              "leagues-of-votann.hernkyn-pioneers.hernkyn-pioneer-wargear": {
+                "leagues-of-votann.hernkyn-pioneers.hylas-rotary-cannon": 1,
+                "leagues-of-votann.hernkyn-pioneers.ion-beamer": 1
+              }
+            }
+          },
+          {
+            "held": {
+              "c8df-4536-bd14-5d05": 1
+            },
+            "options": {
+              "leagues-of-votann.hernkyn-pioneers.hernkyn-pioneer-wargear": {
+                "leagues-of-votann.hernkyn-pioneers.ion-beamer": 1
+              }
+            }
+          },
+          {
+            "held": {
+              "c8df-4536-bd14-5d05": 2
+            },
+            "options": {
+              "leagues-of-votann.hernkyn-pioneers.hernkyn-pioneer-wargear": {
+                "leagues-of-votann.hernkyn-pioneers.ion-beamer": 2
+              }
+            }
+          },
+          {
+            "held": {
+              "ce66-1679-9f1d-bbba": 1
+            },
+            "options": {
+              "leagues-of-votann.hernkyn-pioneers.hernkyn-pioneer-wargear": {
+                "leagues-of-votann.hernkyn-pioneers.hylas-rotary-cannon": 1
+              }
+            }
+          },
+          {
+            "held": {
+              "ce66-1679-9f1d-bbba": 2
+            },
+            "options": {
+              "leagues-of-votann.hernkyn-pioneers.hernkyn-pioneer-wargear": {
+                "leagues-of-votann.hernkyn-pioneers.hylas-rotary-cannon": 2
+              }
+            }
+          },
+          {
+            "held": {},
+            "options": {}
+          }
+        ]
       },
       "unit": "leagues-of-votann.hernkyn-pioneers",
       "unmatched": []
@@ -45761,6 +47320,72 @@
           }
         }
       },
+      "sets": {
+        "db78-ea1-7fc2-2fac/26e8-3116-91aa-ea5b/57b3-be86-424c-07a3": [
+          {
+            "held": {
+              "3b76-4791-cbc3-2534": 3,
+              "0ea4-6323-6103-5675": 1
+            },
+            "options": {
+              "tau-empire.crisis-fireknife-battlesuits.crisis-fireknife-shasui-missile-pod": {
+                "tau-empire.crisis-fireknife-battlesuits.plasma-rifle": 2
+              },
+              "tau-empire.crisis-fireknife-battlesuits.crisis-fireknife-shasui-plasma-rifle": {
+                "tau-empire.crisis-fireknife-battlesuits.missile-pod": 1
+              }
+            }
+          },
+          {
+            "held": {
+              "3b76-4791-cbc3-2534": 2,
+              "0ea4-6323-6103-5675": 2
+            },
+            "options": {
+              "tau-empire.crisis-fireknife-battlesuits.crisis-fireknife-shasui-missile-pod": {
+                "tau-empire.crisis-fireknife-battlesuits.plasma-rifle": 2
+              },
+              "tau-empire.crisis-fireknife-battlesuits.crisis-fireknife-shasui-plasma-rifle": {
+                "tau-empire.crisis-fireknife-battlesuits.missile-pod": 2
+              }
+            }
+          },
+          {
+            "held": {
+              "3b76-4791-cbc3-2534": 1,
+              "0ea4-6323-6103-5675": 3
+            },
+            "options": {
+              "tau-empire.crisis-fireknife-battlesuits.crisis-fireknife-shasui-missile-pod": {
+                "tau-empire.crisis-fireknife-battlesuits.plasma-rifle": 1
+              },
+              "tau-empire.crisis-fireknife-battlesuits.crisis-fireknife-shasui-plasma-rifle": {
+                "tau-empire.crisis-fireknife-battlesuits.missile-pod": 2
+              }
+            }
+          },
+          {
+            "held": {
+              "0ea4-6323-6103-5675": 4
+            },
+            "options": {
+              "tau-empire.crisis-fireknife-battlesuits.crisis-fireknife-shasui-plasma-rifle": {
+                "tau-empire.crisis-fireknife-battlesuits.missile-pod": 2
+              }
+            }
+          },
+          {
+            "held": {
+              "3b76-4791-cbc3-2534": 4
+            },
+            "options": {
+              "tau-empire.crisis-fireknife-battlesuits.crisis-fireknife-shasui-missile-pod": {
+                "tau-empire.crisis-fireknife-battlesuits.plasma-rifle": 2
+              }
+            }
+          }
+        ]
+      },
       "slots": {
         "8a97-0161-5e7c-076c/5305-e471-6851-5424/e1df-0571-2ae2-ffa7/e17f-45c5-b242-a5d1": [
           {
@@ -45780,10 +47405,7 @@
         ]
       },
       "unit": "tau-empire.crisis-fireknife-battlesuits",
-      "unmatched": [
-        "db78-ea1-7fc2-2fac/26e8-3116-91aa-ea5b/57b3-be86-424c-07a3|0ea4-6323-6103-5675",
-        "db78-ea1-7fc2-2fac/26e8-3116-91aa-ea5b/57b3-be86-424c-07a3|3b76-4791-cbc3-2534"
-      ]
+      "unmatched": []
     },
     "d9ac-54cb-cdb9-6d4c": {
       "choices": {
@@ -46115,17 +47737,560 @@
           }
         }
       },
+      "sets": {
+        "17cc-d8e0-ddfd-3412/d991-962d-66fc-4a93": [
+          {
+            "held": {
+              "1569-5f6f-acd0-2a76": 1,
+              "3eac-1c72-7537-8fc7": 1
+            },
+            "options": {
+              "drukhari.flesh-crafter.melee-weapons": {
+                "drukhari.flesh-crafter.archite-glaive-and-agoniser": 1
+              },
+              "drukhari.flesh-crafter.melee-weapons-agoniser": {
+                "drukhari.flesh-crafter.demiklaives": 1
+              }
+            }
+          },
+          {
+            "held": {
+              "1569-5f6f-acd0-2a76": 1,
+              "4f08-d0bf-7557-b8bc": 1
+            },
+            "options": {
+              "drukhari.flesh-crafter.melee-weapons": {
+                "drukhari.flesh-crafter.archite-glaive-and-agoniser": 1
+              },
+              "drukhari.flesh-crafter.melee-weapons-agoniser": {
+                "drukhari.flesh-crafter.huskblade": 1
+              }
+            }
+          },
+          {
+            "held": {
+              "1569-5f6f-acd0-2a76": 1,
+              "6a0b-c313-8430-7de1": 1
+            },
+            "options": {
+              "drukhari.flesh-crafter.melee-weapons": {
+                "drukhari.flesh-crafter.archite-glaive-and-agoniser": 1
+              },
+              "drukhari.flesh-crafter.melee-weapons-agoniser": {
+                "drukhari.flesh-crafter.stunclaw": 1
+              }
+            }
+          },
+          {
+            "held": {
+              "1569-5f6f-acd0-2a76": 1,
+              "9af0-abbb-c3ac-11db": 1
+            },
+            "options": {
+              "drukhari.flesh-crafter.melee-weapons": {
+                "drukhari.flesh-crafter.archite-glaive-and-agoniser": 1
+              },
+              "drukhari.flesh-crafter.melee-weapons-agoniser": {
+                "drukhari.flesh-crafter.haemonculus-tools-and-scissorhands": 1
+              }
+            }
+          },
+          {
+            "held": {
+              "1569-5f6f-acd0-2a76": 1,
+              "a803-4792-7cec-661a": 1
+            },
+            "options": {
+              "drukhari.flesh-crafter.melee-weapons": {
+                "drukhari.flesh-crafter.archite-glaive-and-agoniser": 1
+              },
+              "drukhari.flesh-crafter.melee-weapons-agoniser": {
+                "drukhari.flesh-crafter.power-weapon": 1
+              }
+            }
+          },
+          {
+            "held": {
+              "1569-5f6f-acd0-2a76": 1,
+              "e27d-c62f-c14d-956a": 1
+            },
+            "options": {
+              "drukhari.flesh-crafter.melee-weapons": {
+                "drukhari.flesh-crafter.archite-glaive-and-agoniser": 1
+              },
+              "drukhari.flesh-crafter.melee-weapons-agoniser": {
+                "drukhari.flesh-crafter.hellglaive": 1
+              }
+            }
+          },
+          {
+            "held": {
+              "f56c-a42e-3951-b9c0": 1,
+              "1569-5f6f-acd0-2a76": 1
+            },
+            "options": {
+              "drukhari.flesh-crafter.melee-weapons": {
+                "drukhari.flesh-crafter.archite-glaive-and-agoniser": 1
+              }
+            }
+          },
+          {
+            "held": {
+              "1569-5f6f-acd0-2a76": 1
+            },
+            "options": {
+              "drukhari.flesh-crafter.melee-weapons-agoniser": {
+                "drukhari.flesh-crafter.archite-glaive-and-agoniser": 1
+              }
+            }
+          },
+          {
+            "held": {
+              "1569-5f6f-acd0-2a76": 2
+            },
+            "options": {
+              "drukhari.flesh-crafter.melee-weapons": {
+                "drukhari.flesh-crafter.archite-glaive-and-agoniser": 1
+              },
+              "drukhari.flesh-crafter.melee-weapons-agoniser": {
+                "drukhari.flesh-crafter.archite-glaive-and-agoniser": 1
+              }
+            }
+          },
+          {
+            "held": {
+              "3eac-1c72-7537-8fc7": 1,
+              "4f08-d0bf-7557-b8bc": 1
+            },
+            "options": {
+              "drukhari.flesh-crafter.melee-weapons": {
+                "drukhari.flesh-crafter.demiklaives": 1
+              },
+              "drukhari.flesh-crafter.melee-weapons-agoniser": {
+                "drukhari.flesh-crafter.huskblade": 1
+              }
+            }
+          },
+          {
+            "held": {
+              "3eac-1c72-7537-8fc7": 1,
+              "6a0b-c313-8430-7de1": 1
+            },
+            "options": {
+              "drukhari.flesh-crafter.melee-weapons": {
+                "drukhari.flesh-crafter.demiklaives": 1
+              },
+              "drukhari.flesh-crafter.melee-weapons-agoniser": {
+                "drukhari.flesh-crafter.stunclaw": 1
+              }
+            }
+          },
+          {
+            "held": {
+              "3eac-1c72-7537-8fc7": 1,
+              "9af0-abbb-c3ac-11db": 1
+            },
+            "options": {
+              "drukhari.flesh-crafter.melee-weapons": {
+                "drukhari.flesh-crafter.demiklaives": 1
+              },
+              "drukhari.flesh-crafter.melee-weapons-agoniser": {
+                "drukhari.flesh-crafter.haemonculus-tools-and-scissorhands": 1
+              }
+            }
+          },
+          {
+            "held": {
+              "3eac-1c72-7537-8fc7": 1,
+              "a803-4792-7cec-661a": 1
+            },
+            "options": {
+              "drukhari.flesh-crafter.melee-weapons": {
+                "drukhari.flesh-crafter.demiklaives": 1
+              },
+              "drukhari.flesh-crafter.melee-weapons-agoniser": {
+                "drukhari.flesh-crafter.power-weapon": 1
+              }
+            }
+          },
+          {
+            "held": {
+              "3eac-1c72-7537-8fc7": 1,
+              "e27d-c62f-c14d-956a": 1
+            },
+            "options": {
+              "drukhari.flesh-crafter.melee-weapons": {
+                "drukhari.flesh-crafter.demiklaives": 1
+              },
+              "drukhari.flesh-crafter.melee-weapons-agoniser": {
+                "drukhari.flesh-crafter.hellglaive": 1
+              }
+            }
+          },
+          {
+            "held": {
+              "f56c-a42e-3951-b9c0": 1,
+              "3eac-1c72-7537-8fc7": 1
+            },
+            "options": {
+              "drukhari.flesh-crafter.melee-weapons": {
+                "drukhari.flesh-crafter.demiklaives": 1
+              }
+            }
+          },
+          {
+            "held": {
+              "3eac-1c72-7537-8fc7": 1
+            },
+            "options": {
+              "drukhari.flesh-crafter.melee-weapons-agoniser": {
+                "drukhari.flesh-crafter.demiklaives": 1
+              }
+            }
+          },
+          {
+            "held": {
+              "3eac-1c72-7537-8fc7": 2
+            },
+            "options": {
+              "drukhari.flesh-crafter.melee-weapons": {
+                "drukhari.flesh-crafter.demiklaives": 1
+              },
+              "drukhari.flesh-crafter.melee-weapons-agoniser": {
+                "drukhari.flesh-crafter.demiklaives": 1
+              }
+            }
+          },
+          {
+            "held": {
+              "4f08-d0bf-7557-b8bc": 1,
+              "6a0b-c313-8430-7de1": 1
+            },
+            "options": {
+              "drukhari.flesh-crafter.melee-weapons": {
+                "drukhari.flesh-crafter.huskblade": 1
+              },
+              "drukhari.flesh-crafter.melee-weapons-agoniser": {
+                "drukhari.flesh-crafter.stunclaw": 1
+              }
+            }
+          },
+          {
+            "held": {
+              "9af0-abbb-c3ac-11db": 1,
+              "4f08-d0bf-7557-b8bc": 1
+            },
+            "options": {
+              "drukhari.flesh-crafter.melee-weapons": {
+                "drukhari.flesh-crafter.haemonculus-tools-and-scissorhands": 1
+              },
+              "drukhari.flesh-crafter.melee-weapons-agoniser": {
+                "drukhari.flesh-crafter.huskblade": 1
+              }
+            }
+          },
+          {
+            "held": {
+              "4f08-d0bf-7557-b8bc": 1,
+              "a803-4792-7cec-661a": 1
+            },
+            "options": {
+              "drukhari.flesh-crafter.melee-weapons": {
+                "drukhari.flesh-crafter.huskblade": 1
+              },
+              "drukhari.flesh-crafter.melee-weapons-agoniser": {
+                "drukhari.flesh-crafter.power-weapon": 1
+              }
+            }
+          },
+          {
+            "held": {
+              "e27d-c62f-c14d-956a": 1,
+              "4f08-d0bf-7557-b8bc": 1
+            },
+            "options": {
+              "drukhari.flesh-crafter.melee-weapons": {
+                "drukhari.flesh-crafter.hellglaive": 1
+              },
+              "drukhari.flesh-crafter.melee-weapons-agoniser": {
+                "drukhari.flesh-crafter.huskblade": 1
+              }
+            }
+          },
+          {
+            "held": {
+              "f56c-a42e-3951-b9c0": 1,
+              "4f08-d0bf-7557-b8bc": 1
+            },
+            "options": {
+              "drukhari.flesh-crafter.melee-weapons": {
+                "drukhari.flesh-crafter.huskblade": 1
+              }
+            }
+          },
+          {
+            "held": {
+              "4f08-d0bf-7557-b8bc": 1
+            },
+            "options": {
+              "drukhari.flesh-crafter.melee-weapons-agoniser": {
+                "drukhari.flesh-crafter.huskblade": 1
+              }
+            }
+          },
+          {
+            "held": {
+              "4f08-d0bf-7557-b8bc": 2
+            },
+            "options": {
+              "drukhari.flesh-crafter.melee-weapons": {
+                "drukhari.flesh-crafter.huskblade": 1
+              },
+              "drukhari.flesh-crafter.melee-weapons-agoniser": {
+                "drukhari.flesh-crafter.huskblade": 1
+              }
+            }
+          },
+          {
+            "held": {
+              "9af0-abbb-c3ac-11db": 1,
+              "6a0b-c313-8430-7de1": 1
+            },
+            "options": {
+              "drukhari.flesh-crafter.melee-weapons": {
+                "drukhari.flesh-crafter.haemonculus-tools-and-scissorhands": 1
+              },
+              "drukhari.flesh-crafter.melee-weapons-agoniser": {
+                "drukhari.flesh-crafter.stunclaw": 1
+              }
+            }
+          },
+          {
+            "held": {
+              "a803-4792-7cec-661a": 1,
+              "6a0b-c313-8430-7de1": 1
+            },
+            "options": {
+              "drukhari.flesh-crafter.melee-weapons": {
+                "drukhari.flesh-crafter.power-weapon": 1
+              },
+              "drukhari.flesh-crafter.melee-weapons-agoniser": {
+                "drukhari.flesh-crafter.stunclaw": 1
+              }
+            }
+          },
+          {
+            "held": {
+              "e27d-c62f-c14d-956a": 1,
+              "6a0b-c313-8430-7de1": 1
+            },
+            "options": {
+              "drukhari.flesh-crafter.melee-weapons": {
+                "drukhari.flesh-crafter.hellglaive": 1
+              },
+              "drukhari.flesh-crafter.melee-weapons-agoniser": {
+                "drukhari.flesh-crafter.stunclaw": 1
+              }
+            }
+          },
+          {
+            "held": {
+              "f56c-a42e-3951-b9c0": 1,
+              "6a0b-c313-8430-7de1": 1
+            },
+            "options": {
+              "drukhari.flesh-crafter.melee-weapons": {
+                "drukhari.flesh-crafter.stunclaw": 1
+              }
+            }
+          },
+          {
+            "held": {
+              "6a0b-c313-8430-7de1": 1
+            },
+            "options": {
+              "drukhari.flesh-crafter.melee-weapons-agoniser": {
+                "drukhari.flesh-crafter.stunclaw": 1
+              }
+            }
+          },
+          {
+            "held": {
+              "6a0b-c313-8430-7de1": 2
+            },
+            "options": {
+              "drukhari.flesh-crafter.melee-weapons": {
+                "drukhari.flesh-crafter.stunclaw": 1
+              },
+              "drukhari.flesh-crafter.melee-weapons-agoniser": {
+                "drukhari.flesh-crafter.stunclaw": 1
+              }
+            }
+          },
+          {
+            "held": {
+              "9af0-abbb-c3ac-11db": 1,
+              "a803-4792-7cec-661a": 1
+            },
+            "options": {
+              "drukhari.flesh-crafter.melee-weapons": {
+                "drukhari.flesh-crafter.haemonculus-tools-and-scissorhands": 1
+              },
+              "drukhari.flesh-crafter.melee-weapons-agoniser": {
+                "drukhari.flesh-crafter.power-weapon": 1
+              }
+            }
+          },
+          {
+            "held": {
+              "9af0-abbb-c3ac-11db": 1,
+              "e27d-c62f-c14d-956a": 1
+            },
+            "options": {
+              "drukhari.flesh-crafter.melee-weapons": {
+                "drukhari.flesh-crafter.haemonculus-tools-and-scissorhands": 1
+              },
+              "drukhari.flesh-crafter.melee-weapons-agoniser": {
+                "drukhari.flesh-crafter.hellglaive": 1
+              }
+            }
+          },
+          {
+            "held": {
+              "f56c-a42e-3951-b9c0": 1,
+              "9af0-abbb-c3ac-11db": 1
+            },
+            "options": {
+              "drukhari.flesh-crafter.melee-weapons": {
+                "drukhari.flesh-crafter.haemonculus-tools-and-scissorhands": 1
+              }
+            }
+          },
+          {
+            "held": {
+              "9af0-abbb-c3ac-11db": 1
+            },
+            "options": {
+              "drukhari.flesh-crafter.melee-weapons-agoniser": {
+                "drukhari.flesh-crafter.haemonculus-tools-and-scissorhands": 1
+              }
+            }
+          },
+          {
+            "held": {
+              "9af0-abbb-c3ac-11db": 2
+            },
+            "options": {
+              "drukhari.flesh-crafter.melee-weapons": {
+                "drukhari.flesh-crafter.haemonculus-tools-and-scissorhands": 1
+              },
+              "drukhari.flesh-crafter.melee-weapons-agoniser": {
+                "drukhari.flesh-crafter.haemonculus-tools-and-scissorhands": 1
+              }
+            }
+          },
+          {
+            "held": {
+              "e27d-c62f-c14d-956a": 1,
+              "a803-4792-7cec-661a": 1
+            },
+            "options": {
+              "drukhari.flesh-crafter.melee-weapons": {
+                "drukhari.flesh-crafter.hellglaive": 1
+              },
+              "drukhari.flesh-crafter.melee-weapons-agoniser": {
+                "drukhari.flesh-crafter.power-weapon": 1
+              }
+            }
+          },
+          {
+            "held": {
+              "f56c-a42e-3951-b9c0": 1,
+              "a803-4792-7cec-661a": 1
+            },
+            "options": {
+              "drukhari.flesh-crafter.melee-weapons": {
+                "drukhari.flesh-crafter.power-weapon": 1
+              }
+            }
+          },
+          {
+            "held": {
+              "a803-4792-7cec-661a": 1
+            },
+            "options": {
+              "drukhari.flesh-crafter.melee-weapons-agoniser": {
+                "drukhari.flesh-crafter.power-weapon": 1
+              }
+            }
+          },
+          {
+            "held": {
+              "a803-4792-7cec-661a": 2
+            },
+            "options": {
+              "drukhari.flesh-crafter.melee-weapons": {
+                "drukhari.flesh-crafter.power-weapon": 1
+              },
+              "drukhari.flesh-crafter.melee-weapons-agoniser": {
+                "drukhari.flesh-crafter.power-weapon": 1
+              }
+            }
+          },
+          {
+            "held": {
+              "f56c-a42e-3951-b9c0": 1,
+              "e27d-c62f-c14d-956a": 1
+            },
+            "options": {
+              "drukhari.flesh-crafter.melee-weapons": {
+                "drukhari.flesh-crafter.hellglaive": 1
+              }
+            }
+          },
+          {
+            "held": {
+              "e27d-c62f-c14d-956a": 1
+            },
+            "options": {
+              "drukhari.flesh-crafter.melee-weapons-agoniser": {
+                "drukhari.flesh-crafter.hellglaive": 1
+              }
+            }
+          },
+          {
+            "held": {
+              "e27d-c62f-c14d-956a": 2
+            },
+            "options": {
+              "drukhari.flesh-crafter.melee-weapons": {
+                "drukhari.flesh-crafter.hellglaive": 1
+              },
+              "drukhari.flesh-crafter.melee-weapons-agoniser": {
+                "drukhari.flesh-crafter.hellglaive": 1
+              }
+            }
+          },
+          {
+            "held": {
+              "f56c-a42e-3951-b9c0": 1
+            },
+            "options": {}
+          },
+          {
+            "held": {
+              "f56c-a42e-3951-b9c0": 2
+            },
+            "options": {
+              "drukhari.flesh-crafter.melee-weapons": {
+                "drukhari.flesh-crafter.agoniser": 1
+              }
+            }
+          }
+        ]
+      },
       "unit": "drukhari.flesh-crafter",
-      "unmatched": [
-        "17cc-d8e0-ddfd-3412/d991-962d-66fc-4a93|1569-5f6f-acd0-2a76",
-        "17cc-d8e0-ddfd-3412/d991-962d-66fc-4a93|3eac-1c72-7537-8fc7",
-        "17cc-d8e0-ddfd-3412/d991-962d-66fc-4a93|4f08-d0bf-7557-b8bc",
-        "17cc-d8e0-ddfd-3412/d991-962d-66fc-4a93|6a0b-c313-8430-7de1",
-        "17cc-d8e0-ddfd-3412/d991-962d-66fc-4a93|9af0-abbb-c3ac-11db",
-        "17cc-d8e0-ddfd-3412/d991-962d-66fc-4a93|a803-4792-7cec-661a",
-        "17cc-d8e0-ddfd-3412/d991-962d-66fc-4a93|e27d-c62f-c14d-956a",
-        "17cc-d8e0-ddfd-3412/d991-962d-66fc-4a93|f56c-a42e-3951-b9c0"
-      ]
+      "unmatched": []
     },
     "db2e-5ab8-3a0a-462a": {
       "choices": {},
@@ -48120,8 +50285,36 @@
           "options": {}
         }
       },
+      "sets": {
+        "2f0e-f048-cad2-d34e": [
+          {
+            "held": {
+              "2f0e-f048-cad2-d34e": 1
+            },
+            "options": {
+              "aeldari.warp-spiders.warp-spiders-wargear": {
+                "aeldari.warp-spiders.aspect-shrine-token": 1
+              }
+            }
+          },
+          {
+            "held": {
+              "2f0e-f048-cad2-d34e": 2
+            },
+            "options": {
+              "aeldari.warp-spiders.warp-spiders-wargear": {
+                "aeldari.warp-spiders.aspect-shrine-token": 2
+              }
+            }
+          },
+          {
+            "held": {},
+            "options": {}
+          }
+        ]
+      },
       "unit": "aeldari.warp-spiders",
-      "unmatched": ["2f0e-f048-cad2-d34e|2f0e-f048-cad2-d34e"]
+      "unmatched": []
     },
     "e44f-a5c6-e78-cce4": {
       "choices": {},
@@ -48300,27 +50493,6 @@
         "3235-1aa0-6433-6bd2/eac3-68d4-2b29-62ba/c314-a789-d7f4-b07e|658-8e42-70a2-48fb": {
           "options": {}
         },
-        "c835-5842-bbdb-63b7/1b0f-7d15-1ad2-86ea|3f19-d76c-10d7-6c3e": {
-          "options": {
-            "death-guard.plague-marines.plague-marine-loadout": {
-              "death-guard.plague-marines.meltagun": 1
-            }
-          }
-        },
-        "c835-5842-bbdb-63b7/1b0f-7d15-1ad2-86ea|6dda-97e7-d705-f256": {
-          "options": {
-            "death-guard.plague-marines.plague-marine-loadout": {
-              "death-guard.plague-marines.plague-belcher": 1
-            }
-          }
-        },
-        "c835-5842-bbdb-63b7/1b0f-7d15-1ad2-86ea|da5c-c3c5-d424-d08b": {
-          "options": {
-            "death-guard.plague-marines.plague-marine-loadout": {
-              "death-guard.plague-marines.plasma-gun": 1
-            }
-          }
-        },
         "c835-5842-bbdb-63b7|2d46-b072-53d6-e1d5": {
           "options": {
             "death-guard.plague-marines.plague-marine-loadout": {
@@ -48360,6 +50532,110 @@
           }
         }
       },
+      "sets": {
+        "c835-5842-bbdb-63b7/1b0f-7d15-1ad2-86ea": [
+          {
+            "held": {
+              "3f19-d76c-10d7-6c3e": 1,
+              "6dda-97e7-d705-f256": 1
+            },
+            "options": {
+              "death-guard.plague-marines.plague-marine-loadout": {
+                "death-guard.plague-marines.meltagun": 1,
+                "death-guard.plague-marines.plague-belcher": 1
+              }
+            }
+          },
+          {
+            "held": {
+              "3f19-d76c-10d7-6c3e": 1,
+              "da5c-c3c5-d424-d08b": 1
+            },
+            "options": {
+              "death-guard.plague-marines.plague-marine-loadout": {
+                "death-guard.plague-marines.meltagun": 1,
+                "death-guard.plague-marines.plasma-gun": 1
+              }
+            }
+          },
+          {
+            "held": {
+              "3f19-d76c-10d7-6c3e": 1
+            },
+            "options": {
+              "death-guard.plague-marines.plague-marine-loadout": {
+                "death-guard.plague-marines.meltagun": 1
+              }
+            }
+          },
+          {
+            "held": {
+              "3f19-d76c-10d7-6c3e": 2
+            },
+            "options": {
+              "death-guard.plague-marines.plague-marine-loadout": {
+                "death-guard.plague-marines.meltagun": 2
+              }
+            }
+          },
+          {
+            "held": {
+              "6dda-97e7-d705-f256": 1,
+              "da5c-c3c5-d424-d08b": 1
+            },
+            "options": {
+              "death-guard.plague-marines.plague-marine-loadout": {
+                "death-guard.plague-marines.plague-belcher": 1,
+                "death-guard.plague-marines.plasma-gun": 1
+              }
+            }
+          },
+          {
+            "held": {
+              "6dda-97e7-d705-f256": 1
+            },
+            "options": {
+              "death-guard.plague-marines.plague-marine-loadout": {
+                "death-guard.plague-marines.plague-belcher": 1
+              }
+            }
+          },
+          {
+            "held": {
+              "6dda-97e7-d705-f256": 2
+            },
+            "options": {
+              "death-guard.plague-marines.plague-marine-loadout": {
+                "death-guard.plague-marines.plague-belcher": 2
+              }
+            }
+          },
+          {
+            "held": {
+              "da5c-c3c5-d424-d08b": 1
+            },
+            "options": {
+              "death-guard.plague-marines.plague-marine-loadout": {
+                "death-guard.plague-marines.plasma-gun": 1
+              }
+            }
+          },
+          {
+            "held": {
+              "da5c-c3c5-d424-d08b": 2
+            },
+            "options": {
+              "death-guard.plague-marines.plague-marine-loadout": {
+                "death-guard.plague-marines.plasma-gun": 2
+              }
+            }
+          },
+          {
+            "held": {},
+            "options": {}
+          }
+        ]
+      },
       "unit": "death-guard.plague-marines",
       "unmatched": []
     },
@@ -48388,14 +50664,35 @@
               "aeldari.swooping-hawks.power-sword-and-sunpistol": 1
             }
           }
-        },
-        "f169-3daa-86d7-26ea|f169-3daa-86d7-26ea": {
-          "options": {
-            "aeldari.swooping-hawks.swooping-hawks-wargear": {
-              "aeldari.swooping-hawks.aspect-shrine-token": 1
-            }
-          }
         }
+      },
+      "sets": {
+        "f169-3daa-86d7-26ea": [
+          {
+            "held": {
+              "f169-3daa-86d7-26ea": 1
+            },
+            "options": {
+              "aeldari.swooping-hawks.swooping-hawks-wargear": {
+                "aeldari.swooping-hawks.aspect-shrine-token": 1
+              }
+            }
+          },
+          {
+            "held": {
+              "f169-3daa-86d7-26ea": 2
+            },
+            "options": {
+              "aeldari.swooping-hawks.swooping-hawks-wargear": {
+                "aeldari.swooping-hawks.aspect-shrine-token": 2
+              }
+            }
+          },
+          {
+            "held": {},
+            "options": {}
+          }
+        ]
       },
       "unit": "aeldari.swooping-hawks",
       "unmatched": []
@@ -51102,8 +53399,38 @@
     },
     "f5ac-46c9-972f-c0c3": {
       "choices": {},
+      "sets": {
+        "fe33-2130-7376-8b82": [
+          {
+            "held": {
+              "fe33-2130-7376-8b82": 1
+            },
+            "options": {}
+          },
+          {
+            "held": {
+              "fe33-2130-7376-8b82": 2
+            },
+            "options": {
+              "orks.biged-bossbunka.big-ed-bossbunka-wargear": {
+                "orks.biged-bossbunka.big-shoota": 1
+              }
+            }
+          },
+          {
+            "held": {
+              "fe33-2130-7376-8b82": 3
+            },
+            "options": {
+              "orks.biged-bossbunka.big-ed-bossbunka-wargear": {
+                "orks.biged-bossbunka.2-big-shoota": 1
+              }
+            }
+          }
+        ]
+      },
       "unit": "orks.biged-bossbunka",
-      "unmatched": ["fe33-2130-7376-8b82|fe33-2130-7376-8b82"]
+      "unmatched": []
     },
     "f630-edc9-339d-a309": {
       "choices": {},

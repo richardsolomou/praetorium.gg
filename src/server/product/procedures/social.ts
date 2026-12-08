@@ -9,6 +9,8 @@ import { z } from 'zod'
 import { pointsBudgetError, customPointsBudget, applyEntry, validate, type Command } from '../../../core/battle'
 import { ROSTER_SOURCES, ROSTER_VISIBILITIES } from '../../../core/savedRoster'
 import { migrateStoredRoster } from '../../../core/savedRosterMigrations'
+import { currentRosterIds } from '../../../core/retiredCatalogueIds'
+import type { RosterPick } from '../../../core/roster'
 import { scoringMoment } from '../../../core/scoringDraft'
 import { commandSchema, frozenArmyRulesSchema, frozenCombatSchema } from '../../../core/commands'
 import { swissResultLocked } from '../../../core/swiss'
@@ -765,9 +767,28 @@ export const rosterInput = z
 
 export function parseRoster(payload: string) {
   const row = decodePayload(rosterInput, payload, 'Invalid roster')
-  return migrateStoredRoster({
+  const parsed = migrateStoredRoster({
     ...row,
     /** Undefined when the client predates custom budgets, so its save keeps the stored one. */
     pointsBudget: row.pointsBudget === undefined ? undefined : customPointsBudget(row.limit, row.pointsBudget),
   })
+  // An older device can still send IDs the maps move, a folded rules version's among them (`sentRosterIds` leaves that
+  // ID alone), so a save stores the IDs they give: every stored roster then holds current IDs and reads as stored.
+  const picks = JSON.parse(parsed.picks) as RosterPick[]
+  const read = currentRosterIds({
+    catalogueId: parsed.catalogueId,
+    detachmentIds: JSON.parse(parsed.detachmentId) as string[],
+    borrowedDetachmentId: parsed.borrowedDetachmentId,
+    picks,
+  })
+  const picksMoved = JSON.stringify(read.picks) !== JSON.stringify(picks)
+  return {
+    ...parsed,
+    catalogueId: read.catalogueId,
+    detachmentId: JSON.stringify(read.detachmentIds),
+    borrowedDetachmentId: read.borrowedDetachmentId ?? null,
+    picks: picksMoved ? JSON.stringify(read.picks) : parsed.picks,
+    /** The maps moved a pick's IDs, so the save checks the stored picks still read (`saveRosterIn`). */
+    picksMoved,
+  }
 }

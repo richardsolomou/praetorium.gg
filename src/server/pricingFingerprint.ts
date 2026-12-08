@@ -3,7 +3,6 @@ import editionMigrations from '../../catalogue/edition-migrations.json' with { t
 import bookNames from '../../catalogue/legacy-ids/book-names.json' with { type: 'json' }
 import retiredIds from '../../catalogue/retired-ids.json' with { type: 'json' }
 import rosterMigrations from '../../catalogue/roster-migrations.json' with { type: 'json' }
-import { pricingCatalogueId } from '../core/armySummaries'
 import { savedRosterPriceInput } from '../shared/pricing'
 
 /**
@@ -24,15 +23,7 @@ export const pricingFingerprint = (
   revision: string | null,
 ) =>
   createHash('sha256')
-    .update(
-      JSON.stringify([
-        ASSESSMENT_VERSION,
-        savedRosterPriceInput(roster),
-        pricingCatalogueId(roster.catalogueId),
-        roster.pointsBudget ?? null,
-        revision,
-      ]),
-    )
+    .update(JSON.stringify([ASSESSMENT_VERSION, savedRosterPriceInput(roster), roster.catalogueId, roster.pointsBudget ?? null, revision]))
     .digest('base64url')
 
 /**
@@ -62,5 +53,5 @@ export const playedFingerprint = (army: { revision: number; catalogueId: string 
   revision === null
     ? null
     : createHash('sha256')
-        .update(JSON.stringify(['played', army.revision, HISTORY_MAPS, pricingCatalogueId(army.catalogueId), revision]))
+        .update(JSON.stringify(['played', army.revision, HISTORY_MAPS, army.catalogueId, revision]))
         .digest('base64url')

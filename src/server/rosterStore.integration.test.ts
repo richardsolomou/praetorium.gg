@@ -716,6 +716,70 @@ describe.skipIf(!process.env.DATABASE_URL)('roster store', () => {
       current.picks,
     ])
   })
+
+  it('stores a save on a folded rules version with the IDs the maps give, as stored rosters read as stored', async () => {
+    // An older device's MFM 1.5 Ultramarines list: its book folds into a retired book ID the retired-ID map moves again.
+    const store = new ProductOperator(fresh.database)
+    const model = 'space-marines.captain-on-bike-legends.captain-on-bike'
+    const vs = { models: { [model]: 1 }, options: {}, warlord: model }
+    const input = {
+      ...lockedInput(randomUUID()),
+      catalogueId: 'legacy-profiles~a603-5039-f08d-e841',
+      // Blade of Ultramar, and Assault Brethren as the borrowed Detachment.
+      detachmentId: '["profile-detachment-option-a603-5039-f08d-e841-4699-0367-67ff-7a60"]',
+      borrowedDetachmentId: 'profile-detachment-option-a603-5039-f08d-e841-f261-3980-2765-e3be',
+      // A retired datasheet, and Captain on Bike [Legends] by the VS Data ID it was offered under, with its VS loadout.
+      picks: JSON.stringify([
+        { entryId: 'profile-unit-4eef-e313-1eea-94a6-d358-df4a-1c2f-4bff', note: 'Kept' },
+        { entryId: 'vs:space-marines.captain-on-bike-legends', vs },
+      ]),
+    }
+    await store.saveRoster(input)
+    const stored = await store.roster(input.id)
+    expect({
+      catalogueId: stored?.catalogueId,
+      detachmentId: stored?.detachmentId,
+      borrowedDetachmentId: stored?.borrowedDetachmentId,
+      picks: stored && JSON.parse(stored.picks),
+    }).toEqual({
+      catalogueId: '4029-9237-e8db-af55',
+      detachmentId: '["6d9d-6462-1738-6bb3"]',
+      borrowedDetachmentId: '549e-86b2-b786-c802',
+      picks: [
+        { entryId: '287a-5c60-5a7e-80a8', note: 'Kept' },
+        { entryId: '3497-256c-f286-a424', vs },
+      ],
+    })
+  })
+  it('refuses a save whose mapped picks would not read, and still deletes and replays the same list by sync', async () => {
+    // The Kill Tank's old rokkit launcha choice, which roster-migrations.json counts as two of an option the pick already
+    // holds 60 of: mapped, the spread passes the 60 the reader takes.
+    const store = new ProductOperator(fresh.database)
+    const key = 'bede-984a-c688-c3ca/db6a-f4c0-ff50-0154'
+    const input = lockedInput(randomUUID())
+    const overflowing = {
+      ...input,
+      picks: JSON.stringify([
+        { entryId: '331d-9059-d87-480', choices: { [key]: '5113-76ee-1ef7-8ade' }, spreads: { [key]: { 'f2d6-b5c8-52d4-ed95': 60 } } },
+      ]),
+      now: input.now + 1,
+    }
+    const operationId = randomUUID()
+    const sync = (deleted: boolean, expectedVersion: number) =>
+      store.syncRoster({ row: JSON.stringify(overflowing), operationId, fingerprint: 'd'.repeat(64), expectedVersion, deleted })
+    await store.saveRoster(input)
+    const version = (await store.roster(input.id))!.updatedAt
+    await expect(store.saveRoster(overflowing)).rejects.toThrow('Invalid roster')
+    const kept = (await store.roster(input.id))?.picks
+    const deleted = await sync(true, version)
+    expect({ kept, deleted, replayed: await sync(true, version), stored: await store.roster(input.id) }).toEqual({
+      kept: input.picks,
+      deleted: { outcome: 'applied', version: overflowing.now, deleted: true, lifecycle: 'deleted' },
+      replayed: { outcome: 'applied', version: overflowing.now, deleted: true, lifecycle: null },
+      stored: undefined,
+    })
+  })
+
   /**
    * A stored roster on a retired book, and what `rewrite_roster_ids` answered each time its rewrite to current IDs was
    * sent, with what it published. `read` is the picks the rewrite says it read; `between` runs after the read and before
