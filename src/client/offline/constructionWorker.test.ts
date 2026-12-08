@@ -222,6 +222,21 @@ it('lets a disconnected read fall back when the worker cannot prepare it', async
   await expect(answer).rejects.toThrow('could not be prepared')
 })
 
+it('records a cold build a disconnected read waited on', async () => {
+  disconnected()
+  start(details)
+  await loaded()
+  mocks.workers[0]!.message({ built: 4400, catalogueId: 'cat' })
+  expect(mocks.capture).toHaveBeenCalledWith('offline_construction_built', { duration_ms: 4400, waited: true })
+})
+
+it('records a cold build no read waited on while connected', async () => {
+  start(units)
+  await loaded()
+  mocks.workers[0]!.message({ built: 4400, catalogueId: 'cat' })
+  expect(mocks.capture).toHaveBeenCalledWith('offline_construction_built', { duration_ms: 4400, waited: false })
+})
+
 it('replaces the worker when the download changes', async () => {
   await prepared()
   mocks.current.mockReturnValue(download('b'))

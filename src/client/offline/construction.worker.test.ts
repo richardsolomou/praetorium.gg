@@ -122,7 +122,13 @@ it('reports a loadout search that cannot finish', async () => {
 
 it('reports the keys it prepared once a faction is ready', async () => {
   await prepare()
-  expect(posted).toEqual([{ prepared: ['build:', 'units:cat'] }])
+  expect(posted.filter((answer) => 'prepared' in answer)).toEqual([{ prepared: ['build:', 'units:cat'] }])
+})
+
+it('reports how long a rules version took to load and build, once per cold build', async () => {
+  await prepare()
+  await prepare('other')
+  expect(posted.filter((answer) => 'built' in answer)).toEqual([{ built: expect.any(Number), catalogueId: 'cat' }])
 })
 
 it('reports a preparation it could not finish without giving up on the download', async () => {
