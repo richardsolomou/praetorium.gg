@@ -212,6 +212,11 @@ type DatasheetContext = {
   attachedUnits?: () => readonly { keywords: readonly string[]; names: readonly string[]; host: boolean }[]
   /** The pick's VS Data unit where `vsAtSelection` gives none, as pricing reads it, whose fielded models a grant to some models asks. */
   vsUnit?: VsRosterUnit
+  /**
+   * The VS Data of the release that built the pick, a saved rules version's where it is kept there, which its fielded
+   * models are read in, as its `unitKeywords` are; the list's where absent.
+   */
+  vsDefinitions?: VsDataDefinitions
   /** The unit's keywords by name, as a pick with no catalogue tree holds them. */
   unitKeywords?: readonly string[]
   keywordIds?: readonly string[]
@@ -306,6 +311,7 @@ export function contextualAbilityNamesIn(
     | 'vsAtSelection'
     | 'vsRoster'
     | 'vsUnit'
+    | 'vsDefinitions'
   >,
   { ownRules = true } = {},
 ): string[] {
@@ -1709,6 +1715,7 @@ type DetachmentGrantContext = Pick<
   | 'vsAtSelection'
   | 'vsRoster'
   | 'vsUnit'
+  | 'vsDefinitions'
   | 'unitKeywords'
 >
 
@@ -1720,8 +1727,11 @@ const selectorKeyword = (keyword: string) => normalizeKeywordSelector(withoutFac
  * them, and its own. A unit holds every keyword of its models, so one only a model's record gives counts for that model
  * alone, as a Tech-Priest's among troopers.
  */
-function vsFieldedModelKeywords(loaded: LoadedCatalogue, picked: VsRosterUnit, unitKeywords?: readonly string[]): string[][] {
-  const definitions = vsDefinitionsOf(loaded)
+function vsFieldedModelKeywords(
+  definitions: VsDataDefinitions | null | undefined,
+  picked: VsRosterUnit,
+  unitKeywords?: readonly string[],
+): string[][] {
   const record = definitions?.get('unit', picked.unit)
   if (!definitions || !record) return []
   // VS Data fields a model the pick leaves out at its minimum (`modelCounts`).
@@ -1741,13 +1751,13 @@ function vsCompanionOf(
   context: Pick<DatasheetContext, 'vsRoster'>,
   picked: VsRosterUnit,
   unitKeywords?: readonly string[],
+  definitions = vsDefinitionsOf(loaded),
 ) {
-  const definitions = vsDefinitionsOf(loaded)
   const record = definitions?.get('unit', picked.unit)
   if (!definitions || !record) return null
   const unit = unitKeywords ?? (context.vsRoster ? vsKeywordsOf(definitions, context.vsRoster, picked) : undefined)
   return {
-    keywords: [...new Set(vsFieldedModelKeywords(loaded, picked, unit).flat())],
+    keywords: [...new Set(vsFieldedModelKeywords(definitions, picked, unit).flat())],
     names: [normalizeKeywordSelector(record.name)],
   }
 }
@@ -1774,7 +1784,9 @@ function detachmentGrantsIn(loaded: LoadedCatalogue, catalogueId: string, contex
   const ownKeywords = () => {
     // VS Data's alone, so a keyword its catalogue tree holds and VS Data doesn't qualifies nothing; the tree's only where
     // VS Data has no record of the unit.
-    const fielded = vsPick ? vsCompanionOf(loaded, context, vsPick, context.unitKeywords)?.keywords : undefined
+    const fielded = vsPick
+      ? vsCompanionOf(loaded, context, vsPick, context.unitKeywords, context.vsDefinitions ?? vsDefinitionsOf(loaded))?.keywords
+      : undefined
     return fielded ?? own()
   }
   return abilitiesFromDetachments(loaded, context.listCatalogueId ?? catalogueId, context.selections, () => ({
@@ -1827,14 +1839,20 @@ function detachmentGrantNamesIn(
   // A VS pick fields VS Data's models, which its catalogue tree, built at its default loadout, need not.
   const picked = (at === undefined ? undefined : context.vsAtSelection?.[at]) ?? context.vsUnit
   // Its unit's keywords as the list reads them: given, or as VS Data gives them in the roster.
+  // Both read in the release that built the pick (`vsDefinitions`), as pricing reads its keywords.
+  const pickDefinitions = () => context.vsDefinitions ?? vsDefinitionsOf(loaded)
   const unitKeywords = (vs: VsRosterUnit) => {
     const given = keywords ?? context.unitKeywords
-    const definitions = given || !context.vsRoster ? null : vsDefinitionsOf(loaded)
+    const definitions = given || !context.vsRoster ? null : pickDefinitions()
     return given ?? (definitions && context.vsRoster ? vsKeywordsOf(definitions, context.vsRoster, vs) : undefined)
   }
   let models: readonly (readonly string[])[] | undefined
   const modelKeywords = () =>
-    (models ??= picked ? vsFieldedModelKeywords(loaded, picked, unitKeywords(picked)) : at === undefined ? [] : catalogueModelKeywords(at))
+    (models ??= picked
+      ? vsFieldedModelKeywords(pickDefinitions(), picked, unitKeywords(picked))
+      : at === undefined
+        ? []
+        : catalogueModelKeywords(at))
   // A catalogue pick's models by its tree, each holding too the keywords the list gives the unit beyond it (`keywords`,
   // as pricing fields them), as a Detachment gives the whole unit one.
   function catalogueModelKeywords(place: number) {

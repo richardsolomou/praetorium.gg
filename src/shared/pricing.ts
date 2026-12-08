@@ -1525,6 +1525,8 @@ function calculateRoster(
           : {}),
         // A VS pick fields VS Data's models, which a grant to some of them is checked against.
         ...(unit.vs ? { vsUnit: unit.vs.unit } : {}),
+        // Read in the release that built it, as its grant keywords are (`grantKeywordsOf`).
+        ...(unit.vs ? { vsDefinitions: vsDefinitionsIn(loaded, unit.vs) ?? undefined } : {}),
         // Each pick holds its Detachment's grants by these, a VS pick's without the catalogue's datasheet-name keyword.
         unitKeywords: grantKeywordsOf(unit),
         keywordIds: unitSelectionIndex === undefined ? [] : keywordsFor(catalogueId, unitSelectionIndex),

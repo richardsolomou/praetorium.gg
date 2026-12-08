@@ -425,18 +425,23 @@ export function vsPickFieldedKeywordsFor(
   stored: { catalogueId: string; detachmentIds: readonly string[]; limit: number },
   units: readonly { entryId: string; vs?: BuiltUnit['vs'] }[],
 ): (position: number) => string[] | null {
-  const readAt = vsPickReleaseReadFor(loaded, stored, units)
+  // A roster-level condition, as which model is the Warlord, reads every pick in the list, whichever release built it.
+  const readAt = vsPickReleaseReadFor(loaded, stored, units, { whole: true })
   return (position) => {
     const read = readAt(position)
     return read && countedKeywordsOf(read.definitions, read.roster, read.picked).map(keywordName)
   }
 }
 
-/** Each VS pick with the definitions and roster of the release that built it, one roster per release. */
+/**
+ * Each VS pick with the definitions and roster of the release that built it, one roster per release: of that release's
+ * picks alone, as `vsPickPrices` prices them, or of every pick in the list where `whole`.
+ */
 function vsPickReleaseReadFor(
   loaded: LoadedCatalogue,
   stored: { catalogueId: string; detachmentIds: readonly string[]; limit: number },
   units: readonly { entryId: string; vs?: BuiltUnit['vs'] }[],
+  { whole = false }: { whole?: boolean } = {},
 ): (position: number) => { definitions: VsDataDefinitions; roster: VsRoster; picked: VsRoster['units'][number] } | null {
   const list = { ...stored, detachmentIds: boughtDetachmentIds(loaded, stored.catalogueId, stored.detachmentIds) }
   const rosters = new Map<string, { definitions: VsDataDefinitions; roster: VsRoster } | null>()
@@ -447,8 +452,7 @@ function vsPickReleaseReadFor(
     if (!rosters.has(version)) {
       const release = (built.rulesVersion && savedVersionOf(loaded, built.rulesVersion)) || loaded
       const definitions = vsDefinitionsOf(release)
-      // A pick read in another release is a roster of that release's picks alone, as `vsPickPrices` prices it.
-      const own = units.map((unit) => ((unit.vs?.rulesVersion ?? '') === version ? unit : { entryId: '' }))
+      const own = whole ? units : units.map((unit) => ((unit.vs?.rulesVersion ?? '') === version ? unit : { entryId: '' }))
       rosters.set(version, definitions ? { definitions, roster: vsRosterOf(release, definitions, list, own).roster } : null)
     }
     const read = rosters.get(version)
