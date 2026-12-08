@@ -112,6 +112,9 @@ export async function referenceUnitsFor(faction: string, query: ReferenceUnitsQu
 }
 
 const datasheetHomes = new WeakMap<ReferenceCorpus, RecentlyUsed<string, Promise<string | null>>>()
+/** A read a catalogue refresh overtook: never kept, and each caller turns it into its own 503. */
+const overtaken = new Error('a catalogue refresh overtook the read')
+const datasheetHomeUnavailable = () => new Response('Reference data is unavailable. Try again shortly.', { status: 503 })
 
 /**
  * The page of a unit a faction fields from another faction's catalogue, by its slug under the faction, as `list_units` cites
@@ -121,22 +124,34 @@ const datasheetHomes = new WeakMap<ReferenceCorpus, RecentlyUsed<string, Promise
  * `Response`, whose body only the first could read.
  */
 export async function referenceDatasheetHome(catalogueId: string, slug: string) {
+  // Noted before the corpus is read: the corpus, the catalogue and the factions read after it must come from one snapshot,
+  // so an answer a refresh overtook anywhere between them is refused rather than kept.
+  const generation = app().catalogueGeneration
   const corpus = await corpusFor(catalogueId)
-  if (corpus === 'unavailable') throw new Response('Reference data is unavailable. Try again shortly.', { status: 503 })
+  if (corpus === 'unavailable') throw datasheetHomeUnavailable()
   if (corpus === 'no book') return null
   // Keyed to the corpus the answer was read from: a snapshot swapping while the corpus builds can't file an old answer under
   // the new revision, and the answers go with the corpus they came from.
   let homes = datasheetHomes.get(corpus)
   if (!homes) datasheetHomes.set(corpus, (homes = new RecentlyUsed(300)))
   const key = `${catalogueId}\0${slug}`
-  const held = homes.get(key)
-  if (held) return held
-  const pending = datasheetHomeIn(corpus, catalogueId, slug).catch((error: unknown) => {
-    homes.delete(key)
-    throw error
+  let pending = homes.get(key)
+  if (!pending) {
+    const read: Promise<string | null> = datasheetHomeIn(corpus, catalogueId, slug)
+      .then((home) => {
+        if (app().catalogueGeneration !== generation) throw overtaken
+        return home
+      })
+      .catch((error: unknown) => {
+        // Only this read's own entry: a newer read may hold the key by now.
+        if (homes.get(key) === read) homes.delete(key)
+        throw error
+      })
+    homes.set(key, (pending = read))
+  }
+  return pending.catch((error: unknown) => {
+    throw error === overtaken ? datasheetHomeUnavailable() : error
   })
-  homes.set(key, pending)
-  return pending
 }
 
 async function datasheetHomeIn(corpus: ReferenceCorpus, catalogueId: string, slug: string) {
