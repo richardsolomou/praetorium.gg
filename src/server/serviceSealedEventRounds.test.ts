@@ -2,6 +2,7 @@ import { expect, it, vi } from 'vitest'
 import type { Command } from '../core/battle'
 import { builtRoster, log } from '../core/battle.fixtures'
 import { SEALED_EVENT_RESULTS_BATTLE_LIMIT } from '../core/sealedEventResults'
+import { buildSealedEventBattle } from '../shared/sealedEventBattle'
 import { battleCard } from './battleCard.fixtures'
 import type { RepositoryPort } from './productRepository'
 import { PraetoriumService } from './service'
@@ -44,23 +45,44 @@ it.each(['not-ready', 'stale'])('tells nobody when pairing is %s', async (result
   expect((await pairRound(result)).mock.calls).toEqual([])
 })
 
+/** A built list as an entrant sealed it, saved the way the event stores it. */
+const sealed = (name: string, unit: string) =>
+  JSON.stringify((builtRoster(name, [unit]) as Extract<Command, { kind: 'attach-roster' }>).roster)
+
 /**
- * A sealed event's battle as the repository's feed returns it, folded from its log: sized, both built lists in at that size
- * and sealed for the event, as creating the table does, then `play`, its last command at `at`.
+ * A sealed event's battle as the repository's feed returns it, folded from its log: opened by `a` against `b` as creating
+ * the paired table does, both built lists in and sealed for the event, then `play`, its last command at `at`.
  */
-const card = (token: string, [a, b]: [string, string], at: number, ...play: [string, Command][]) =>
-  battleCard({
+const card = (token: string, [a, b]: [string, string], at: number, ...play: [string, Command][]) => {
+  const { initialCommands } = buildSealedEventBattle(
+    {
+      token: 'tournament',
+      eventToken: 'event',
+      format: '1v1',
+      rosterLimit: 2_000,
+      soloPoints: null,
+      allyPoints: null,
+      sharedPoints: false,
+      revealedAt: 1,
+      rounds: 10,
+      paired: true,
+      entries: [
+        { userId: a, snapshot: sealed(`${a}’s army`, 'Intercessors') },
+        { userId: b, snapshot: sealed(`${b}’s army`, 'Plague Marines') },
+      ].map((entry) => ({ ...entry, requiredLimit: 2_000, teamId: null, teamDisposition: null, teamWarlord: null })),
+    },
+    a,
+    b,
+    null,
+    token,
+  )
+  return battleCard({
     battle: { id: token, token, createdAt: 0 },
     players: [a, b].map((id, side) => ({ id, name: id, side, automated: false })),
-    log: log(
-      [a, { kind: 'configure-battle', limit: 2000, missionPackId: null, terrainLayoutId: null, twistId: null, clockLimitMinutes: null }],
-      [a, builtRoster(`${a}’s army`, ['Intercessors'])],
-      [b, builtRoster(`${b}’s army`, ['Plague Marines'])],
-      [a, { kind: 'lock-sealed-event-rosters', sealedEventToken: 'tournament', eventToken: 'event' }],
-      ...play,
-    ),
+    log: log(...initialCommands.map((command): [string, Command] => [a, command]), ...play),
     at,
   })
+}
 type Card = ReturnType<typeof card>
 
 /**
@@ -157,7 +179,8 @@ it('says how each Swiss table stands for the rounds export, beside whether the r
   expect(results?.entrants?.[0]).toEqual({ userId: 'p0', name: 'Player 0', dropped: false, team: null })
   expect(results?.tables).toHaveLength(520)
   expect(results?.tables?.filter((table) => table.round === 10 && table.table <= 5)).toEqual([
-    { round: 10, table: 1, a: 'p0', b: 'p61', status: 'finished', outcome: 'b', vp: [80, 20] },
+    // Both armies arrive painted, so each side's 10-point bonus counts on top of its primary; a reported score takes none.
+    { round: 10, table: 1, a: 'p0', b: 'p61', status: 'finished', outcome: 'b', vp: [90, 30] },
     { round: 10, table: 2, a: 'p1', b: 'p62', status: 'finished', outcome: 'a', vp: [70, 45] },
     { round: 10, table: 3, a: 'p2', b: 'p63', status: 'playing', outcome: null, vp: [0, 0] },
     { round: 10, table: 4, a: 'p3', b: 'p64', status: 'setup', outcome: null, vp: [0, 0] },

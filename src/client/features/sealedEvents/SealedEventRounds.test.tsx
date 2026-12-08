@@ -165,6 +165,7 @@ const clipboard = {
   },
   writeText: async (text: string) => void (clipboard.held = new FakeClipboardItem({ 'text/plain': new Blob([text]) })),
 }
+const clipboardText = async () => (await (await clipboard.held?.getType('text/plain'))?.text()) ?? ''
 
 it('in the app, starts the clipboard write during the tap and copies the whole file once the fresh read answers', async () => {
   window.PraetoriumNative = { bridgeVersion: 3 }
@@ -188,7 +189,7 @@ it('in the app, starts the clipboard write during the tap and copies the whole f
     answer()
     for (let turn = 0; turn < 50; turn++) await Promise.resolve()
   })
-  const records = parseCsv((await (await clipboard.held?.getType('text/plain'))?.text()) ?? '')
+  const records = parseCsv(await clipboardText())
   expect(records[0]).toEqual(['Event', 'Autumn Open'])
   expect(records.slice(-2)).toEqual([
     ['Round', 'Table', 'Player 1', 'Player 1 VP', 'Player 2', 'Player 2 VP', 'Result'],
