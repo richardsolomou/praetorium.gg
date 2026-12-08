@@ -1,5 +1,11 @@
 # praetorium
 
+## 0.310.4 (2026-12-08)
+
+### Patch Changes
+
+- e00dde0: [app] Kasrkin and other units whose abilities let them be under an extra Order can now pick that extra Order in their battle choices.
+
 ## 0.310.3 (2026-12-08)
 
 ### Patch Changes
