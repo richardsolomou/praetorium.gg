@@ -34,7 +34,15 @@ export function MissionAnswer({
   onRead?: () => void
 }) {
   const disposition = nameDisposition(side.disposition)?.name
-  if (!side.mission) return <Answer value={side.dispositionChoices.length > 1 ? 'Choose a disposition' : 'No mission yet'} tone="quiet" />
+  if (!side.mission) {
+    if (side.dispositionChoices.length > 1 && !side.disposition) return <Answer value="Choose a Force Disposition" tone="needed" />
+    // The side has its disposition; its primary is listed against the opponent's, still to come.
+    return disposition ? (
+      <Answer value="Waiting on opponent" detail={disposition} tone="quiet" />
+    ) : (
+      <Answer value="No mission yet" tone="quiet" />
+    )
+  }
   const name = onRead ? (
     <button
       type="button"

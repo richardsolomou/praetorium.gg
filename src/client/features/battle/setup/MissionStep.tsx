@@ -36,6 +36,8 @@ export function MissionStep({
   onRead: (details: MissionDetails) => void
 }) {
   const nameDisposition = useDispositionNames()
+  // A primary is listed against the opponent's Force Disposition, so neither side has one until both choose.
+  const undecided = sides.filter((candidate) => candidate.dispositionChoices.length > 1 && !candidate.disposition)
   return (
     <>
       <div className="grid items-start gap-6 md:grid-cols-2">
@@ -59,6 +61,10 @@ export function MissionStep({
                     </Button>
                   ) : null}
                 </div>
+              ) : side.dispositionChoices.length > 1 && !side.disposition ? (
+                <p className="py-1 text-sm font-medium text-bone">Choose a Force Disposition to set the primary.</p>
+              ) : undecided.length ? (
+                <p className="py-1 text-sm text-dim">Waiting for the other side’s Force Disposition.</p>
               ) : (
                 <p className="py-2 text-sm text-dim">No mission for this matchup.</p>
               )}

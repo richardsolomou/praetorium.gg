@@ -630,7 +630,7 @@ export function Setup({ view, mission, missions, send: sendCommand, attachRoster
                   : !ready
                     ? 'The missions show once every army is in.'
                     : undecided.length
-                      ? 'Each side chooses one Force Disposition its detachments offer.'
+                      ? `Choose a Force Disposition for ${undecided.length === 1 ? sideName(undecided[0]!) : 'each side'} to set the primary missions${!kotc && !optional('battlefield') ? ' and unlock Battlefield' : ' and continue'}.`
                       : twist && replacement
                         ? replacement.with === 'opponents'
                           ? `${twist.name}: each side plays the primary its opponent’s matchup lists.`
@@ -665,13 +665,16 @@ export function Setup({ view, mission, missions, send: sendCommand, attachRoster
               onboarding="battle-setup-battlefield"
               needed={ready && !view.deploymentId && !optional('battlefield')}
               hint={
-                optional('battlefield') && !view.deploymentId
-                  ? 'Optional without lists. Choose a layout if you want the map and objective names.'
-                  : kotc
-                    ? 'Play in the Colosseum or on a Combat Patrol battlefield. Each sets the deployment zones and terrain for both sides.'
-                    : view.deploymentId
-                      ? 'One shared choice sets the deployment zones and the terrain for both sides.'
-                      : 'Choose a layout. It sets the deployment zones and the terrain for both sides.'
+                // Outside the Colosseum the layouts follow the missions, so Battlefield waits on the Force Dispositions.
+                !kotc && ready && undecided.length
+                  ? 'Choose each side’s Force Disposition in Mission to see the layouts.'
+                  : optional('battlefield') && !view.deploymentId
+                    ? 'Optional without lists. Choose a layout if you want the map and objective names.'
+                    : kotc
+                      ? 'Play in the Colosseum or on a Combat Patrol battlefield. Each sets the deployment zones and terrain for both sides.'
+                      : view.deploymentId
+                        ? 'One shared choice sets the deployment zones and the terrain for both sides.'
+                        : 'Choose a layout. It sets the deployment zones and the terrain for both sides.'
               }
               summary={
                 optional('battlefield') && !view.deploymentId ? (
