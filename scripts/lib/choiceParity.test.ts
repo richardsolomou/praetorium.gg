@@ -306,3 +306,9 @@ it('reaches a piece only a start that takes another option first opens', () => {
   const { steps } = fieldings({ hammer: 1 }, (build) => build.shield === 1)
   expect(legalMost([{}, { shield: 1 }], (build) => build.hammer ?? 0, steps)).toBe(1)
 })
+
+it('takes the step that holds the most where taking a smaller one first would leave no room', () => {
+  // A Kratos's swap of 2 heavy bolters for 2 lascannons and of 4 for 4 lascannons, one of either.
+  const steps = (build: Record<string, number>) => (Object.keys(build).length ? [] : [{ two: 2 }, { four: 4 }])
+  expect(legalMost([{}], (build) => (build.two ?? 0) + (build.four ?? 0), steps)).toBe(4)
+})

@@ -266,7 +266,9 @@ export function vsPairFielding(
 
 /**
  * The most of one piece of wargear a side's legal fieldings hold, as the player could build them: from each of `starts`,
- * the build takes the first of its `steps` that holds more of the piece (`held`), again and again until none does.
+ * the build takes the one of its `steps` that holds the most more of the piece (`held`), again and again until none holds
+ * more. The most, not the first, as a Kratos's 4 lascannons come in one swap a cap shares with the swap of 2, which taken
+ * first would leave no room for it.
  * `steps` yields only builds the side's own checker accepts, so a cap several choices share, as a Ynnari Reaver squad's
  * two cluster caltrops across its Reavers and its Champion, holds where each choice's own room would allow more; and
  * pieces are counted as the build holds them, so two Battle Sisters each bearing a meltagun count two, and one
@@ -281,10 +283,7 @@ export function legalMost<Build>(starts: Iterable<Build>, held: (build: Build) =
       let next: { build: Build; holds: number } | undefined
       for (const step of steps(build)) {
         const n = held(step)
-        if (n > holds) {
-          next = { build: step, holds: n }
-          break
-        }
+        if (n > (next?.holds ?? holds)) next = { build: step, holds: n }
       }
       if (!next) break
       ;({ build, holds } = next)

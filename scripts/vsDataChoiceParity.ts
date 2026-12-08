@@ -224,46 +224,9 @@ const RULED: {
   },
   {
     check: 'wargear counts',
-    units:
-      /^(Chaos Predator.*|Forgefiend|Maulerfiend|Hell Blade|Foetid Bloat-Drone|Plagueburst Crawler|Venerable Dreadnought|Baal Predator|Stormfang Gunship|Contemptor-Achillus Dreadnought|Corvus Blackstar|Stormraven Gunship|Leman Russ.*|Macharius.*|Malcador.*|Rogal Dorn.*|Arkurian Stormhammer|Dominus Armoured Siege Bombard|Gorgon Heavy Transport|Stormblade|Valkyrie|Valkyrie Sky Talon|Vendetta Gunship|Vulture Gunship|Acastus Knight Porphyrion|Astraeus|Crimson Hunter|Razorwing Jetfighter|Voidraven Bomber|Monolith|Seraptek Heavy Construct|Tesseract Ark|AX-1-0 Tiger Shark|Devilfish|Hammerhead Gunship|Sky Ray Gunship|Tiger Shark|Tx42 Piranha|Cerberus|Falchion|Mastodon|Typhon|Sicaran|Mortifiers|Lifta Wagon)$/,
-    detail: /.*/,
-    why: 'the app prints a multi-weapon choice, as "2 heavy bolters", that the BSData reach counts as one selection',
-  },
-  {
-    check: 'wargear counts',
-    units: /^Sword Brethren Squad$/,
-    detail: /^(hand-flamer|plasma-pistol|thunder-hammer):/,
-    why: 'the app (build 995) gives Sword Brethren 2 hand flamers per 4 models, and a plasma pistol and a thunder hammer each per 4',
-  },
-  {
-    check: 'wargear counts',
-    units: /^Death Company Marines with Jump Packs$/,
-    detail: /^(plasma-pistol|inferno-pistol|hand-flamer):/,
-    why: 'the app (build 995) gives Death Company 2 plasma pistols and 1 inferno pistol or hand flamer per 5 models',
-  },
-  {
-    check: 'wargear counts',
-    units: /^Tyranid Warriors with Ranged Bio-weapons$/,
-    detail: /^(venom-cannon|barbed-strangler):/,
-    why: 'the app (build 995) gives Tyranid Warriors 1 of each per 3 models',
-  },
-  {
-    check: 'wargear counts',
     units: /^Seraphim Squad$/,
     detail: /^(ministorum-hand-flamer|inferno-pistol):/,
     why: 'the app (build 995) gives Seraphim 8 hand flamers or inferno pistols at 10 models',
-  },
-  {
-    check: 'wargear counts',
-    units: /^Overlord$/,
-    detail: /^resurrection-orb:/,
-    why: 'the app (build 995) gives an Overlord one resurrection orb, with the staff or voidscythe swap',
-  },
-  {
-    check: 'wargear counts',
-    units: /^(Chaos )?(Reaver Titan|Warbringer Nemesis Titan|Warlord Titan|Warhound Titan)$|^(Armiger Moirax|War Dog Moirax)$/,
-    detail: /.*/,
-    why: 'the app (build 995) arms each arm with one weapon, the same on both arms allowed, and swaps a Warlord Titan’s 2 apocalypse launchers for 2 laser blasters together',
   },
   {
     check: 'wargear',
@@ -277,12 +240,6 @@ const RULED: {
     detail:
       /^only (VS Data offers (power-weapon|splinter-pistol|blast-pistol)|BSData offers 1-(blast|splinter)-pistol-and-1-power-weapon)$/,
     why: 'the card gives the Scourges’ Solarite their pistol and power weapon apart',
-  },
-  {
-    check: 'wargear',
-    units: /^Lieutenant$/,
-    detail: /^only VS Data offers storm-shield$/,
-    why: 'the card gives a Lieutenant a storm shield only with the neo-volkite pistol and master-crafted power weapon',
   },
   {
     check: 'wargear',
@@ -304,28 +261,10 @@ const RULED: {
     why: 'the Emperor’s Champion’s own BSData entry prints VS Data’s keywords; only its Anointed copy differs',
   },
   {
-    check: 'wargear counts',
-    units: /^death-guard\.helbrute$/,
-    detail: /^heavy-flamer:/,
-    why: 'the card gives a Death Guard Helbrute with two fists up to 2 heavy flamers',
-  },
-  {
-    check: 'wargear counts',
-    units: /^tau-empire\.taunar-supremacy-armour$/,
-    detail: /^nexus-missile-launcher:/,
-    why: 'the card gives the Ta’unar 2 nexus missile launchers',
-  },
-  {
     check: 'datasheet',
     units: /^(necrons\.ophydian-destroyers|necrons\.skorpekh-destroyers|space-wolves\.wulfen-with-storm-shields)$/,
     detail: /^characteristics or abilities differ with the default loadout$/,
     why: 'Slice 1’s optional wargear ruling: the Plasmacyte and the Death Totem come only with the choice that takes them, so a pick without it holds neither’s ability',
-  },
-  {
-    check: 'wargear counts',
-    units: /^adeptus-custodes\.contemptor-achillus-dreadnought$/,
-    detail: /^(adrathic-combi-destructor|twin-infernus-incinerator):/,
-    why: 'the app (build 995) swaps the 2 lastrum storm bolters for 2 adrathic combi-destructors or 2 twin infernus incinerators',
   },
   {
     check: 'wargear',
@@ -334,34 +273,16 @@ const RULED: {
     why: 'the app (build 995) gives the pulsar as a bundle with a wraith glaive, the same loadout BSData shapes otherwise',
   },
   {
-    check: 'wargear counts',
-    units: /^aeldari\.phantom-titan$/,
-    detail: /^(wraith-glaive|pulse-laser):/,
-    why: 'the app (build 995) gives a wraith glaive with the D-bombard and the pulsar swaps, and pulse lasers from the starcannon swap and each arm bundle',
-  },
-  {
     check: 'wargear',
     units: /^aeldari\.troupe$/,
     detail: /^only VS Data offers flip-belt$/,
     why: 'every Troupe model carries a flip belt, as the card prints',
   },
   {
-    check: 'wargear counts',
-    units: /^aeldari\.troupe$/,
-    detail: /^(fusion-pistol|neuro-disruptor):/,
-    why: 'the app (build 995) gives a Troupe 2 fusion pistols and 2 neuro-disruptors at 9 models or fewer, 4 of each from 10',
-  },
-  {
     check: 'enhancements',
     units: /^astra-militarum\.ratlings$/,
     detail: /^Abhuman Auxiliaries: only BSData sharpeyeslightfingers only VS Data sharpeyes$/,
     why: 'the app (build 995) names the Enhancement Sharp Eyes',
-  },
-  {
-    check: 'wargear counts',
-    units: /^(chaos-space-marines|death-guard|emperors-children|world-eaters)\.defiler$/,
-    detail: /^magma-cutters:/,
-    why: 'the app (build 995) swaps the excruciator cannon for 2 magma cutters',
   },
   {
     check: 'wargear',
@@ -382,34 +303,10 @@ const RULED: {
     why: 'any number of Wolfquads may swap their heavy stubber, as the card prints',
   },
   {
-    check: 'wargear counts',
-    units: /^imperial-agents\.inquisitorial-chimera$/,
-    detail: /^heavy-flamer:/,
-    why: 'the card lets both the heavy bolter and the multi-laser become a heavy flamer',
-  },
-  {
-    check: 'wargear counts',
-    units: /^tau-empire\.stealth-battlesuits$/,
-    detail: /^homing-beacon:/,
-    why: 'the app (build 995) gives 1 Stealth Shas’ui 1 homing beacon',
-  },
-  {
-    check: 'wargear counts',
-    units: /^tau-empire\.commander-in-(coldstar|enforcer)-battlesuit$/,
-    detail: /^(missile-pod|burst-cannon|tau-flamer|fusion-blaster|plasma-rifle): BSData up to 4, VS Data up to 3 at 1$/,
-    why: 'the card lets the Commander swap its main weapon for one of the list and take up to three more with duplicates, 4 of one weapon in all, which VS Data offers as two options and the reach counts as the larger of them',
-  },
-  {
     check: 'wargear',
     units: /^tau-empire\.pathfinder-team$/,
     detail: /^only (BSData offers drone-burst-cannon|VS Data offers recon-drone)$/,
     why: 'the card offers a recon drone, which equips the bearer with its drone burst cannon; BSData lists the cannon on its own',
-  },
-  {
-    check: 'wargear counts',
-    units: /^space-marines\.lieutenant$/,
-    detail: /^master-crafted-power-weapon:/,
-    why: 'the card lets both the master-crafted bolter and the ceramite fists become a master-crafted power weapon',
   },
   {
     check: 'wargear',
@@ -547,19 +444,6 @@ const RULED: {
     units: /^adepta-sororitas\.canoness$/,
     detail: /^rod-of-office: BSData up to 0, VS Data up to 1 at 1$/,
     why: 'the app (build 995) lets a Canoness with a plasma pistol and a power weapon take a Rod of Office, which BSData does not offer',
-  },
-  {
-    check: 'wargear counts',
-    units: /^chaos-space-marines\.legionaries$/,
-    detail:
-      /^(flamer|plasma-gun|meltagun|havoc-autocannon|heavy-bolter|lascannon|missile-launcher|reaper-chaincannon): BSData up to 2, VS Data up to 1 at 10$/,
-    why: "VS Data follows the card: duplicates not allowed (the app's typed limit omits it)",
-  },
-  {
-    check: 'wargear counts',
-    units: /^chaos-space-marines\.legionaries$/,
-    detail: /^plasma-pistol: BSData up to 2, VS Data up to 1 at 10$/,
-    why: "the Aspiring Champion's plasma pistol and a Legionary's chainsword and plasma pistol are separate choices, 2 in all as in BSData, which the reach counts once per choice",
   },
   {
     check: 'datasheet',
