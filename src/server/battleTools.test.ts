@@ -156,24 +156,30 @@ it('submits a battle command with the current sequence and account identity', as
 
 it('keeps exempt command point gains out of what an agent may send until the tracker records them', async () => {
   const { service, battles, token } = await refereed()
-  submit.mockImplementationOnce((...args: Parameters<typeof service.submit>) => service.submit(...args))
-  const listed = await mcp(ANNA, 'tools/list', {})
-  type Option = { properties?: { kind?: { const?: string } } & Record<string, unknown> }
-  const command = listed.result.tools.find((tool: { name: string }) => tool.name === 'submit_battle_action').inputSchema.properties
-    .command as { oneOf?: Option[]; anyOf?: Option[] }
-  const adjustCp = [...(command.oneOf ?? []), ...(command.anyOf ?? [])].find((option) => option.properties?.kind?.const === 'adjust-cp')
-  const before = structuredClone(battles.get(token)!.log)
-  const response = await call(ANNA, 'submit_battle_action', {
-    token,
-    expectedSeq: before.at(-1)!.seq,
-    command: { kind: 'adjust-cp', delta: 1, exempt: true },
-  })
-  expect({
-    advertised: { delta: 'delta' in adjustCp!.properties!, exempt: 'exempt' in adjustCp!.properties! },
-    refused: response.result.isError,
-    names: response.result.content[0].text.includes('exempt'),
-    log: battles.get(token)!.log,
-  }).toEqual({ advertised: { delta: true, exempt: false }, refused: true, names: true, log: before })
+  // Route a submit that slips past validation to the real service so the log check would catch it.
+  // Input validation refuses first, so the delegate is never consumed: reset it so it can't leak into later tests.
+  submit.mockImplementation((...args: Parameters<typeof service.submit>) => service.submit(...args))
+  try {
+    const listed = await mcp(ANNA, 'tools/list', {})
+    type Option = { properties?: { kind?: { const?: string } } & Record<string, unknown> }
+    const command = listed.result.tools.find((tool: { name: string }) => tool.name === 'submit_battle_action').inputSchema.properties
+      .command as { oneOf?: Option[]; anyOf?: Option[] }
+    const adjustCp = [...(command.oneOf ?? []), ...(command.anyOf ?? [])].find((option) => option.properties?.kind?.const === 'adjust-cp')
+    const before = structuredClone(battles.get(token)!.log)
+    const response = await call(ANNA, 'submit_battle_action', {
+      token,
+      expectedSeq: before.at(-1)!.seq,
+      command: { kind: 'adjust-cp', delta: 1, exempt: true },
+    })
+    expect({
+      advertised: { delta: 'delta' in adjustCp!.properties!, exempt: 'exempt' in adjustCp!.properties! },
+      refused: response.result.isError,
+      names: response.result.content[0].text.includes('exempt'),
+      log: battles.get(token)!.log,
+    }).toEqual({ advertised: { delta: true, exempt: false }, refused: true, names: true, log: before })
+  } finally {
+    submit.mockReset()
+  }
 })
 
 it('counts a battle an agent creates as a direct creation of that battle', async () => {
