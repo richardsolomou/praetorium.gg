@@ -1469,6 +1469,8 @@ function calculateRoster(
         companions,
         keywordIds: unitSelectionIndex === undefined ? [] : keywordsFor(catalogueId, unitSelectionIndex),
         rosterKeywordIds: keywordMatrixFor(catalogueId),
+        // The list buys its Detachments, whose rules' grants reach an allied pick too, from its own book.
+        listCatalogueId: data.catalogueId,
       }
       const own = vsCoreAbilitiesOf(loaded, catalogueId, unit.entryId)
       const deployment = deploymentRules(

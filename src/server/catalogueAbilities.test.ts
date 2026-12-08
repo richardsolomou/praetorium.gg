@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { rulesReferencedIn } from '../shared/catalogueRules'
-import { abilityNamesIn, datasheetIn, detachmentAbilitiesIn } from '../shared/catalogue'
+import { abilityNamesIn, contextualAbilityNamesIn, datasheetIn, detachmentAbilitiesIn } from '../shared/catalogue'
 import { describeDatasheetAbilities, describeDatasheetAbilitiesWithContributions } from '../shared/datasheetDescriptions'
 import { ability, bookOf, bookWithFacts, points, shelfOf } from './catalogue.fixtures'
 import type { LoadedRules } from '../shared/rules'
@@ -2475,6 +2475,146 @@ describe('the invulnerable save a Detachment VS Data defines gives', () => {
       ['Tank', '5+'],
       ['Crew', null],
     ]))
+})
+
+describe('the abilities a Detachment VS Data defines grants', () => {
+  const record = (name: string, data: Record<string, unknown>) => ({ name, data: { formatVersion: 2, ...data } })
+  const keywords = ['Character', 'Skitarii', 'Infantry', 'Tech-Priest', 'Vehicle']
+  const unitOf = (id: string, name: string, held: string[], profiles: ReturnType<typeof ability>[] = []) => ({
+    id,
+    name,
+    type: 'unit' as const,
+    categoryLinks: held.map((keyword) => ({ id: `${id}-${keyword}`, targetId: `keyword-${keyword}`, name: keyword })),
+    profiles,
+  })
+  const book = bookOf({
+    categoryEntries: keywords.map((keyword) => ({ id: `keyword-${keyword}`, name: keyword })),
+    sharedSelectionEntries: [
+      {
+        id: 'detachment',
+        name: 'Detachment',
+        type: 'upgrade',
+        selectionEntryGroups: [
+          { id: 'detachments', name: 'Detachment', selectionEntries: [{ id: 'cohort', name: 'Hunter Cohort', type: 'upgrade' }] },
+        ],
+      },
+    ],
+    selectionEntries: [
+      unitOf('rangers', 'Rangers', ['Skitarii', 'Infantry']),
+      // A unit whose datasheet prints the ability the Detachment grants it.
+      unitOf('hunters', 'Hunters', ['Skitarii', 'Infantry'], [ability('hunters-stealth', 'Stealth')]),
+      unitOf('tank', 'Tank', ['Vehicle']),
+      unitOf('priest', 'Priest', ['Character', 'Tech-Priest']),
+    ],
+  })
+  // As VS Data's effect blocks state them: a grant to the units a rule names, to some models, to a CHARACTER leading a
+  // unit it names, one under the rule's condition, and one to units the player picks as the battle begins.
+  const rules: Record<string, [string, Record<string, unknown>[]]> = {
+    'host.cohort.optimisation': ['Stealth Optimisation', [{ ability: 'Stealth', recipientKeywords: ['SKITARII INFANTRY'], to: 'unit' }]],
+    'host.cohort.screed': ['Data Screed', [{ ability: 'Baffling Data Screed', models: 'TECH-PRIEST', to: 'models' }]],
+    'host.cohort.retinue': [
+      'Retinue',
+      [{ ability: 'Feel No Pain 4+', recipientKeywords: ['SKITARII'], to: 'leader', whileAttached: true }],
+    ],
+    'host.cohort.transference': ['Transference', [{ ability: 'Feel No Pain 5+', conditional: true, to: 'unit' }]],
+    'host.cohort.ambush': ['Ambush', [{ ability: 'Fights First', picked: {}, recipientKeywords: ['VEHICLE'], to: 'unit' }]],
+  }
+  const shelfWith = (armyFaction?: string) =>
+    ({
+      ...book,
+      vsRoster: {
+        ...vsRosterData(
+          {
+            release: 'test',
+            rulesVersion: { edition: '11th', update: 'test' },
+            unavailable: [],
+            points: [],
+            definitions: {
+              faction: { host: record('Host', {}) },
+              unit: {
+                'host.rangers': record('Rangers', {
+                  faction: 'host',
+                  factionKeywords: ['HOST'],
+                  keywords: ['SKITARII', 'INFANTRY'],
+                  sizes: [5],
+                }),
+              },
+              model: { 'host.rangers.ranger': record('Ranger', { unit: 'host.rangers', min: 5, max: 5, wargear: {} }) },
+              detachment: { 'host.cohort': record('Hunter Cohort', { faction: 'host', rules: Object.keys(rules) }) },
+            },
+          },
+          { books: { cat: 'host' }, detachments: { cohort: 'host.cohort' }, units: { rangers: 'host.rangers' }, enhancements: {} },
+          null,
+          () => 'Rangers',
+        ),
+        facts: Object.fromEntries(
+          Object.entries(rules).map(([id, [, granted]]) => [
+            `ability:${id}`,
+            textFactsOfVsData({
+              grants: { abilities: granted.map((grant) => ({ ...grant, named: true })) },
+              combat: null,
+              ...(armyFaction ? { armyFaction } : {}),
+            }),
+          ]),
+        ),
+        abilities: {
+          records: { byId: {}, bySheet: {} },
+          names: Object.fromEntries(Object.entries(rules).map(([id, [name]]) => [id, name])),
+        },
+      },
+    }) as typeof book
+  const loaded = shelfWith()
+  const grantedTo = (entryId: string, shelf = loaded, vs = false) =>
+    datasheetIn(shelf, 'cat', entryId, {
+      selections: [{ id: 'cohort' }, { id: entryId }],
+      unitSelectionIndex: 1,
+      ...(vs ? { vsAtSelection: { 1: { unit: 'host.rangers', models: { 'host.rangers.ranger': 5 }, options: {} } } } : {}),
+    })?.abilities.flatMap(({ name, kind, source, models, condition }) =>
+      source ? [{ name, kind, source, ...(models ? { models } : {}), ...(condition ? { condition } : {}) }] : [],
+    )
+  const stealth = { name: 'Stealth', kind: 'core', source: 'Stealth Optimisation' }
+  // Only some rules hold outright; the one under its rule's condition is starred, so neither a sheet nor the simulator,
+  // which reads a Feel No Pain by its name, takes it as held.
+  const transference = { name: 'Feel No Pain 5+*', kind: 'core', source: 'Transference', condition: 'while Transference applies' }
+
+  it('gives the units holding the keywords a rule names its ability, and a unit it names none of only what reaches every unit', () =>
+    expect([grantedTo('rangers'), grantedTo('tank')]).toEqual([[stealth, transference], [transference]]))
+
+  it('gives a VS pick a rule’s ability its catalogue datasheet does not print', () =>
+    expect(grantedTo('rangers', loaded, true)).toEqual([stealth, transference]))
+
+  it('gives a models’ grant to the models holding its keyword', () =>
+    expect(grantedTo('priest')).toEqual([
+      { name: 'Baffling Data Screed', kind: 'core', source: 'Data Screed', models: 'TECH-PRIEST' },
+      transference,
+    ]))
+
+  it('gives a leader’s grant to a CHARACTER only while it leads a unit the rule names', () => {
+    const led = datasheetIn(loaded, 'cat', 'priest', {
+      selections: [{ id: 'cohort' }, { id: 'rangers' }, { id: 'priest' }],
+      unitSelectionIndex: 2,
+      companions: [1],
+    })?.abilities.find((granted) => granted.source === 'Retinue')
+    expect([led?.name, grantedTo('priest')?.some((granted) => granted.source === 'Retinue')]).toEqual(['Feel No Pain 4+', false])
+  })
+
+  it('counts only a grant a unit holds outright among the abilities deployment reads', () => {
+    const names = contextualAbilityNamesIn(loaded, 'cat', 'tank', { selections: [{ id: 'cohort' }, { id: 'tank' }], unitSelectionIndex: 1 })
+    expect(names.filter((name) => /stealth|feel no pain|fights first/i.test(name))).toEqual([])
+    expect(
+      contextualAbilityNamesIn(loaded, 'cat', 'rangers', { selections: [{ id: 'cohort' }, { id: 'rangers' }], unitSelectionIndex: 1 }),
+    ).toEqual(['Stealth'])
+  })
+
+  it('gives nothing from a rule held under another Army Faction', () =>
+    expect([grantedTo('rangers', shelfWith('Host')), grantedTo('rangers', shelfWith('Other Host'))]).toEqual([[stealth, transference], []]))
+
+  it('shows an ability the datasheet prints once, as its own copy', () =>
+    expect(
+      datasheetIn(loaded, 'cat', 'hunters', { selections: [{ id: 'cohort' }, { id: 'hunters' }], unitSelectionIndex: 1 })
+        ?.abilities.filter((held) => held.name === 'Stealth')
+        .map(({ kind, source }) => [kind, source ?? null]),
+    ).toEqual([['datasheet', null]]))
 })
 
 describe('the abilities a datasheet lists once for the VS Data ability they stand for', () => {

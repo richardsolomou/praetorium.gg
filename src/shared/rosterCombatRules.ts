@@ -28,7 +28,7 @@ import {
 import { allowancesWhile, type BattleChoiceAllowance } from '../core/battleChoices'
 import { datasheetCharacteristicKind, datasheetProfileKind } from '../core/datasheetStructure'
 import type { RosterPick } from '../core/roster'
-import { catalogueBearerLines, datasheetIn, datasheetAbilitiesIn, vsPrintedBearerLines } from './catalogue'
+import { catalogueBearerLines, datasheetIn, datasheetAbilitiesIn, vsPrintedBearerLines, withDetachmentGrants } from './catalogue'
 import { combatCarriers, type CombatCarrier, weaponProfiles } from '../core/combatLoadout'
 import { normalizedName, normalizedNameVariants } from '../core/name'
 import {
@@ -245,7 +245,7 @@ function vsFielding(
 
 /**
  * The datasheet a pick fights from: its catalogue datasheet, or for a unit only VS Data defines, which has none, the one
- * VS Data's records make (`vsOnlySheet`).
+ * VS Data's records make (`vsOnlySheet`), with what its list's Detachment rules give it.
  */
 function combatSheetIn(
   loaded: LoadedCatalogue,
@@ -254,7 +254,10 @@ function combatSheetIn(
   vs: VsBuiltUnit | undefined,
   context: Parameters<typeof datasheetIn>[3],
 ) {
-  return datasheetIn(loaded, catalogueId, pick.entryId, context) ?? vsOnlySheet(loaded, catalogueId, pick.entryId, vs?.unit)
+  const printed = datasheetIn(loaded, catalogueId, pick.entryId, context)
+  if (printed) return printed
+  const sheet = vsOnlySheet(loaded, catalogueId, pick.entryId, vs?.unit)
+  return sheet && context ? withDetachmentGrants(loaded, catalogueId, context, sheet) : sheet
 }
 
 /**
