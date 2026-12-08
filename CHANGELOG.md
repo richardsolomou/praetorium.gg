@@ -1,5 +1,12 @@
 # praetorium
 
+## 0.304.2 (2026-12-08)
+
+### Patch Changes
+
+- 4325263: [rosters] Saved Furies, Giant Chaos Spawn and Spined Chaos Beasts that serve Khorne keep that allegiance.
+- 847396b: [battles] Battle setup now asks for your opponent before tracking, and each side's army card is tidier, with its Change and remove buttons beside the army name and clearer buttons to choose an army, add an ally or invite a player instead.
+
 ## 0.304.1 (2026-12-07)
 
 ### Patch Changes
@@ -2126,19 +2133,3 @@
 - d689935: [reference] A Legends datasheet whose catalogue gives its invulnerable save only as an ability shows the save again, on the model that has it.
 - 9c5a282: [reference] An ability no longer shows the summary of another unit's or detachment's rule of a different name, such as a Legends Assault Squad's Hammer of Wrath.
 - bdf4bfb: [rosters] New Wulfen with Storm Shields start with Stormfrag Auto-launchers, as on their card.
-
-## 0.274.16 (2026-11-24)
-
-### Patch Changes
-
-- 9a7d595: [battles] Choose who concedes from one battle menu action, with yourself selected by default.
-- 9a7d595: [battles] Keep Shooting-phase mission reminders such as Cleanse in the phase where the action starts.
-- 9a7d595: [battles] Show embarked units under their transports in the deployment checklist.
-- 9a7d595: [rosters] Let Fireknife Battlesuits keep two weapons and up to two different drones per suit.
-
-## 0.274.15 (2026-11-24)
-
-### Patch Changes
-
-- e7e431b: [battles] Players appear on the leaderboard with a place from their first battle, instead of after five.
-- 9fe0e79: [rosters] The unit picker's top-four trophy is bronze, silver or gold by how many of the faction's top-four lists take the unit.
