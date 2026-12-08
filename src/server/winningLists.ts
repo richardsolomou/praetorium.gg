@@ -27,7 +27,8 @@ import { importedRosterDraft, importRosterInput } from './rosterImport'
 import type { RosterPick } from '../core/roster'
 import { vsWarlordOf } from '../shared/importedVsPicks'
 import { assumeWarlord } from '../shared/rosterFiles'
-import { datasheetName } from '../shared/vsDataNames'
+import { vsDatasheetName } from '../shared/vsDataNames'
+import { legacyImportIds } from './legacyNames'
 import { pullWinningListsSource, publishWinningListsSource } from './winningListsSource'
 import type { WinningListsObjects } from './winningListsR2'
 
@@ -559,7 +560,9 @@ export function winningListsStore(
     placings = placings?.version === version ? placings : { version, events: readEvents() }
     return placings.events
   }
-  // Datasheets are named on read, as VS Data names them; one the current data no longer has keeps the name its verdict stored.
+  // Datasheets are named on read, as VS Data names them, with no BSData tree read: the frozen names tell a name two
+  // datasheets share, which would read back as the other. One VS Data has no record for, or shares, keeps the name its
+  // verdict stored.
   const named = (stored: WinningList): WinningList => {
     const list = currentListIds(stored)
     const loaded = catalogue()
@@ -568,7 +571,7 @@ export function winningListsStore(
       ...list,
       datasheets: list.datasheets.map((datasheet) => ({
         ...datasheet,
-        name: datasheetName(loaded, list.catalogueId, datasheet.id) ?? datasheet.name,
+        name: vsDatasheetName(loaded, list.catalogueId, datasheet.id, legacyImportIds.datasheetNames) ?? datasheet.name,
       })),
     }
   }
