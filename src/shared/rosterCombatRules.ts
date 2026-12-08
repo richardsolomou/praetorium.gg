@@ -28,7 +28,7 @@ import {
 import { allowancesWhile, type BattleChoiceAllowance } from '../core/battleChoices'
 import { datasheetCharacteristicKind, datasheetProfileKind } from '../core/datasheetStructure'
 import type { RosterPick } from '../core/roster'
-import { catalogueBearerLines, datasheetIn, datasheetAbilitiesIn, vsPrintedBearerLines } from './catalogue'
+import { catalogueBearerLines, datasheetIn, datasheetAbilitiesIn, vsPrintedBearerLines, withDetachmentGrants } from './catalogue'
 import { combatCarriers, type CombatCarrier, weaponProfiles } from '../core/combatLoadout'
 import { normalizedName, normalizedNameVariants } from '../core/name'
 import {
@@ -44,7 +44,7 @@ import type { LoadedCatalogue } from './catalogueIndex'
 import { detachmentKeywordsIn, unmetKeywordsAt, withoutUnmet } from './fieldedKeywords'
 import { describeDatasheetAbilities } from './datasheetDescriptions'
 import { detachmentEnhancementNames } from './catalogueDescriptions'
-import { buildRosterPick, placedUnits, rosterDatasheetContext } from './rosterDatasheetContext'
+import { buildRosterPick, leadsInList, placedUnits, rosterDatasheetContext } from './rosterDatasheetContext'
 import { vsOwnSelections, vsPickKeywords, vsPickModelKeywords } from './vsDataBuild'
 import { vsOnlyCarriers, vsOnlyEntryNamed, vsOnlyJoiners, vsOnlyLines, vsOnlySaves, vsOnlySheet } from './vsOnlySheet'
 import { withSaves } from './vsDataSaves'
@@ -250,7 +250,7 @@ function vsFielding(
 
 /**
  * The datasheet a pick fights from: its catalogue datasheet, or for a unit only VS Data defines, which has none, the one
- * VS Data's records make (`vsOnlySheet`).
+ * VS Data's records make (`vsOnlySheet`), with what its list's Detachment rules give it.
  */
 function combatSheetIn(
   loaded: LoadedCatalogue,
@@ -259,7 +259,11 @@ function combatSheetIn(
   vs: VsBuiltUnit | undefined,
   context: Parameters<typeof datasheetIn>[3],
 ) {
-  return datasheetIn(loaded, catalogueId, pick.entryId, context) ?? vsOnlySheet(loaded, catalogueId, pick.entryId, vs?.unit)
+  const printed = datasheetIn(loaded, catalogueId, pick.entryId, context)
+  if (printed) return printed
+  const sheet = vsOnlySheet(loaded, catalogueId, pick.entryId, vs?.unit)
+  // Its grants reach the models VS Data fields it with (`detachmentGrantsIn`).
+  return sheet && context ? withDetachmentGrants(loaded, catalogueId, vs ? { ...context, vsUnit: vs.unit } : context, sheet) : sheet
 }
 
 /**
@@ -394,12 +398,15 @@ export function foughtCombatant(
         return []
       }
       if (!unit) return unavailable()
+      let leading: boolean | undefined
       const memberContext = {
         ...context,
         unitSelectionIndex: unit.selectionIndex,
         companions: placedUnits(context.unitSelections)
           .filter((candidate) => members.includes(candidate.pickIndex) && candidate.pickIndex !== pickIndex)
           .map((candidate) => candidate.selectionIndex),
+        // Each member leads by its own role, not the selected pick's.
+        leads: () => (leading ??= leadsInList(loaded, data, context, pickIndex)),
       }
       const member = vsFielding(
         loaded,

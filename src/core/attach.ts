@@ -1210,6 +1210,23 @@ export function listAttachmentErrors(
   return errors
 }
 
+/**
+ * The role a list's unit takes in its army, as the list's check reads it (`listAttachmentErrors`): its datasheet's, or the
+ * other where the army swaps it, as Cato Sicarius supports Victrix Honour Guard beside Marneus Calgar; none where it joins
+ * another unit as part of it, or attaches to none. A unit whose keywords are not given is not refused a role for them.
+ */
+export function attachmentRoleInArmy(
+  entryId: string,
+  index: CatalogueIndex,
+  selection: Selection | OwnSelections | undefined,
+  army: ReadonlySet<string>,
+  keywords?: readonly string[],
+): Attachment['kind'] | null {
+  const definition = index.definitions.get(entryId) ?? { id: entryId }
+  const read = inArmy(attachmentOf(definition, index, selection), army, keywords, carriedNamesOf(selection, index))
+  return read && !read.joins ? read.kind : null
+}
+
 /** A unit holding a host's place, named as its datasheet is, or as the list names a unit no datasheet stands for. */
 const holderName = (holder: { definition?: Definition; name: string }, index: CatalogueIndex) =>
   holder.definition ? nameOf(holder.definition, index.definitions) : holder.name

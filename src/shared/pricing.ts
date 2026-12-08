@@ -44,6 +44,7 @@ import {
   savedVersionOf,
   vsDefinitionsOf,
   vsOwnSelections,
+  vsPickFieldedKeywordsFor,
   vsPickKeywordsFor,
   vsPickShelfReadFor,
   vsUnitIdOf,
@@ -78,7 +79,7 @@ import { factionDisplayName } from './factionNames'
 import { detachmentDispositions, detachmentNamed } from './factionReferences'
 import type { VsDataDefinitions } from '../core/vsDataConstruction'
 import { contextualUnitLimit, detachmentsUnlocking, shelfIn, shelfOfNames, unitIdsIn, vsShelfOf } from './cataloguePicker'
-import { conditionalKeywordsUnmetIn, detachmentKeywordsIn, withoutUnmet } from './fieldedKeywords'
+import { conditionalKeywordsUnmetIn, detachmentKeywordsIn, vsKeywordsWithName, withoutUnmet } from './fieldedKeywords'
 import { boughtDetachmentIds, isDetachmentWrapperLimit, rosterDetachments } from './rosterDetachments'
 import { boughtEnhancements, unboughtEnhancementNeeds, withBoughtChoices } from './boughtEnhancements'
 import {
@@ -472,16 +473,6 @@ function vsSpecials(loaded: LoadedCatalogue, vs: NonNullable<BuiltUnit['vs']>): 
     upgrades: enhancement?.data.type === 'upgrade' ? names.map(withoutUpgrade) : [],
     specialSelections: new Set(names.map(routeSlug)),
   }
-}
-
-/**
- * A VS pick's keywords, with the catalogue's keyword naming its own datasheet where VS Data gives none, as rules and
- * attachments still name units by it until VS Data settles whether the app prints them.
- */
-function vsKeywordsWithName(unit: { name: string }, vs: string[] | null, catalogue: string[]) {
-  if (!vs) return catalogue
-  const named = catalogue.filter((keyword) => routeSlug(keyword) === routeSlug(unit.name))
-  return [...vs, ...named.filter((keyword) => !vs.some((held) => routeSlug(held) === routeSlug(keyword)))]
 }
 
 /** What a saved datasheet nothing names any more is called, so it never shows as its ID. */
@@ -1069,6 +1060,7 @@ function calculateRoster(
   const reads = fieldedReadsOf(loaded, data, picked, selections)
   const { selectionIndex, rosterKeywordsFor, vsKeywordsAt, ownSelectionsOf, fieldedNamesOf } = reads
   const unitKeywordsOf = reads.keywordsOf
+  const grantKeywordsOf = reads.grantKeywordsOf
   const keywordMatrixFor = (catalogueId: string) => rosterKeywordsFor(catalogueId).map(({ keywords }) => keywords)
   const keywordsFor = (catalogueId: string, at: number) => rosterKeywordsFor(catalogueId)[at]?.keywords ?? []
   const catalogueOfUnit = (unit: (typeof picked)[number]) => unitCatalogueId(data, unit)
@@ -1501,12 +1493,46 @@ function calculateRoster(
         const companionSelectionIndex = companion ? placeOf(companion) : undefined
         return companionSelectionIndex !== undefined && companion !== unit ? [companionSelectionIndex] : []
       })
+      // The card reads the party the list's check does: the roster's book's index (`attachmentIndex`), its own selections.
+      const built = remember(
+        remember(builtAttachments, attachmentIndex, () => new WeakMap<BuiltUnit, ReturnType<typeof attachmentPartyOf>>()),
+        unit.source,
+        () => attachmentPartyOf(definition, attachmentIndex, ownSelectionsOf(unit)),
+      )
+      // Each copy with the wargear it carries, which a host its own wargear gives or takes away asks about.
+      const carried = carriedNamesOf(ownSelectionsOf(unit), loaded.index)
+      const vsUnit = loaded.vs?.saved.unit(data.catalogueId, unit.entryId)
+      const attachment = { ...built, attachment: inArmy(built.attachment, army, unitKeywords, carried), ...(vsUnit ? { vsUnit } : {}) }
+      const hostPick = pickedByKey.get(host)
+      const hostSelectionIndex = hostPick ? placeOf(hostPick) : undefined
+      const others = (attachedByHost.get(host) ?? []).filter((key) => key !== unit.key)
       const abilityContext = {
         selections,
         unitSelectionIndex,
         companions,
+        ...(hostSelectionIndex === undefined ? {} : { host: hostSelectionIndex }),
+        // It leads by the role the list's check gives it in this army, as the card shows it.
+        leads: () => host !== unit.key && attachment.attachment?.kind === 'leader' && !attachment.attachment.joins,
+        // The units it stands with as the list reads them, a unit with no catalogue tree among them.
+        ...(others.length
+          ? {
+              attachedUnits: () =>
+                others.flatMap((key) => {
+                  const other = pickedByKey.get(key)
+                  return other ? [{ keywords: grantKeywordsOf(other), names: [other.name], host: key === host }] : []
+                }),
+            }
+          : {}),
+        // A VS pick fields VS Data's models, which a grant to some of them is checked against.
+        ...(unit.vs ? { vsUnit: unit.vs.unit } : {}),
+        // Read in the release that built it, as its grant keywords are (`grantKeywordsOf`).
+        ...(unit.vs ? { vsDefinitions: vsDefinitionsIn(loaded, unit.vs) ?? undefined } : {}),
+        // Each pick holds its Detachment's grants by these, a VS pick's without the catalogue's datasheet-name keyword.
+        unitKeywords: grantKeywordsOf(unit),
         keywordIds: unitSelectionIndex === undefined ? [] : keywordsFor(catalogueId, unitSelectionIndex),
         rosterKeywordIds: keywordMatrixFor(catalogueId),
+        // The list buys its Detachments, whose rules' grants reach an allied pick too, from its own book.
+        listCatalogueId: data.catalogueId,
       }
       const own = vsCoreAbilitiesOf(loaded, catalogueId, unit.entryId)
       const deployment = deploymentRules(
@@ -1650,12 +1676,6 @@ function calculateRoster(
         )
       // A VS pick's allegiance is no wargear, but the roster names it beside its wargear as it names a catalogue mark.
       const allegiance = unit.vs?.unit.allegiance && vsDefinitions?.get('allegiance', unit.vs.unit.allegiance)?.name
-      // The card reads the party the list's check does: the roster's book's index (`attachmentIndex`), its own selections.
-      const built = remember(
-        remember(builtAttachments, attachmentIndex, () => new WeakMap<BuiltUnit, ReturnType<typeof attachmentPartyOf>>()),
-        unit.source,
-        () => attachmentPartyOf(definition, attachmentIndex, ownSelectionsOf(unit)),
-      )
       const held = allegiance ? [...carriedWargear(unit), { name: allegiance, count: 1 }] : carriedWargear(unit)
       const { modelLines, wounds } = remember(builtModelLines, unit.source, () => {
         const carriers = unit.vs?.carriers ?? combatCarriers(catalogueTreeOf(unit), loaded.index, options)
@@ -1710,10 +1730,6 @@ function calculateRoster(
         }
         return { modelLines: linesOn(datasheetIn(loaded, catalogueId, unit.entryId)) }
       })
-      // Each copy with the wargear it carries, which a host its own wargear gives or takes away asks about.
-      const carried = carriedNamesOf(ownSelectionsOf(unit), loaded.index)
-      const vsUnit = loaded.vs?.saved.unit(data.catalogueId, unit.entryId)
-      const attachment = { ...built, attachment: inArmy(built.attachment, army, unitKeywords, carried), ...(vsUnit ? { vsUnit } : {}) }
       return {
         key: unit.key,
         entryId: unit.entryId,
@@ -1805,8 +1821,14 @@ function fieldedReadsOf(loaded: LoadedCatalogue, data: PriceInput, picked: reado
     const printed = datasheetsOf(loaded.index, catalogueId).has(unit.entryId) ? keywordsIn(loaded, catalogueId, unit.entryId) : []
     return vsKeywordsWithName(unit, vsKeywordsAt(unit.key), printed)
   }
+  // What a Detachment's grants read: a VS pick's VS Data keywords alone, as fielded in the release that built it, a saved
+  // version's included, since the catalogue keyword naming its datasheet (`vsKeywordsWithName`) is for attachment
+  // conditions only; another's as `keywordsOf` reads them.
+  let vsFielded: ReturnType<typeof vsPickFieldedKeywordsFor> | undefined
+  const vsFieldedAt = (key: number) => (vsFielded ??= vsPickFieldedKeywordsFor(loaded, data, vsUnitsOf(data, picked)))(key)
+  const grantKeywordsOf = (unit: PricedPick) => (unit.vs ? (vsFieldedAt(unit.key) ?? keywordsOf(unit)) : keywordsOf(unit))
   const ownSelectionsOf = (unit: PricedPick) => (unit.vs && vsOwnSelections(loaded, unit.entryId, unit.vs)) || unit.selection
-  return { selectionIndex, rosterKeywordsFor, vsKeywordsAt, keywordsOf, ownSelectionsOf, fieldedNamesOf }
+  return { selectionIndex, rosterKeywordsFor, vsKeywordsAt, keywordsOf, grantKeywordsOf, ownSelectionsOf, fieldedNamesOf }
 }
 
 /**
