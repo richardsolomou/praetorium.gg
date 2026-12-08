@@ -1166,6 +1166,8 @@ for (const { catalogueId, entryId, unitId } of listing.values()) {
             .map((phase) => {
               const attack = attacks[phase].base
               if (!attack) return `${phase} none`
+              // Weapon profiles alone, without the unit's re-rolls (`combatRuleOptions`): those come from what each build
+              // carries, as the catalogue's default Wulfen take a Death Totem a VS pick starts without, which no profile shows.
               const mean = calculateCombat({ ...attack, target, options: { ...DEFAULT_COMBAT_OPTIONS, phase } }).meanDamage
               return `${phase} ${mean.toFixed(2)}`
             })

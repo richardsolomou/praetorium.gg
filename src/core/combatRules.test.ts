@@ -18,6 +18,7 @@ import {
   combatRuleRoles,
   combatRuleWeapons,
   withModelAttacks,
+  type ActiveCombatRule,
   type CombatRule,
   type CombatRuleJudge,
   judgedCombatRule,
@@ -594,19 +595,54 @@ describe('combat rule effects', () => {
     const active = { name: 'Cold Fervour', appliedAs: ['Cursed Legion', 'Murdermind'], effects }
     expect(combatWeapons(combatRuleProfiles(sheet, [active], 'attacker'), [], 'melee')[0]?.weapon?.strength).toBe(6)
   })
-  it("does not reapply a unit's own rule the catalogue credits to the unit's name", () => {
-    const effects = combatRuleChoices(
-      rule('Improve the Armour Penetration characteristic of melee weapons equipped by models in this unit by 1.'),
-    )[0]!.effects
-    const sheet = weapons()
-    Object.assign(
-      sheet.profiles[1]!.values.find((value) => value.name === 'AP')!,
-      { value: '-2', baseValue: '-1', modifiers: ['Unit'] },
-    )
-    const own = { name: 'Aura', source: 'Unit', effects }
-    expect(combatWeapons(combatRuleProfiles(sheet, [own], 'attacker'), [], 'melee')[0]?.weapon?.ap).toBe(-2)
-    const other = { name: 'Aura', source: 'Other Unit', effects }
-    expect(combatWeapons(combatRuleProfiles(sheet, [other], 'attacker'), [], 'melee')[0]?.weapon?.ap).toBe(-3)
+  describe("a change the catalogue credits to the unit's name", () => {
+    const own = (name: string, text: string) => ({
+      name,
+      source: 'Unit',
+      own: true as const,
+      effects: combatRuleChoices(rule(text))[0]!.effects,
+    })
+    const credited = (name: string, value: string, baseValue: string) => {
+      const sheet = weapons()
+      Object.assign(
+        sheet.profiles[1]!.values.find((characteristic) => characteristic.name === name)!,
+        {
+          value,
+          baseValue,
+          modifiers: ['Unit'],
+        },
+      )
+      return sheet
+    }
+    const melee = (sheet: Datasheet, rules: ActiveCombatRule[]) =>
+      combatWeapons(combatRuleProfiles(sheet, rules, 'attacker'), [], 'melee')[0]?.weapon
+
+    it("does not reapply the unit's own rule", () =>
+      expect(
+        melee(credited('AP', '-2', '-1'), [
+          own('Aura', 'Improve the Armour Penetration characteristic of melee weapons equipped by models in this unit by 1.'),
+        ])?.ap,
+      ).toBe(-2))
+    it('still applies a namesake unit’s rule that is not the unit’s own', () => {
+      const { own: _own, ...nearby } = own(
+        'Aura',
+        'Improve the Armour Penetration characteristic of melee weapons equipped by models in this unit by 1.',
+      )
+      expect(melee(credited('AP', '-2', '-1'), [nearby])?.ap).toBe(-3)
+    })
+    it('still applies a second ability beyond the printed change', () =>
+      expect(
+        melee(credited('S', '5', '4'), [
+          own('First', 'Add 1 to the Strength characteristic of melee weapons equipped by models in this unit.'),
+          own('Second', 'Add 1 to the Strength characteristic of melee weapons equipped by models in this unit.'),
+        ])?.strength,
+      ).toBe(6))
+    it('still grants a keyword whose kind the weapon printed before the change', () =>
+      expect(
+        melee(credited('Keywords', 'Sustained Hits 1, Assault', 'Sustained Hits 1'), [
+          own('Fury', 'Melee weapons equipped by models in this unit have the [SUSTAINED HITS 2] ability.'),
+        ])?.sustained,
+      ).toBe(2))
   })
   it('does not reapply a rule the catalogue credits under another case', () => {
     const effects = combatRuleChoices(rule('Add 2 to the Strength characteristic of weapons equipped by models in this unit.'))[0]!.effects

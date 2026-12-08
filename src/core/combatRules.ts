@@ -181,6 +181,8 @@ export type ActiveCombatRule = {
   source?: string
   appliedAs?: readonly string[]
   heldBy?: string
+  /** The rule is one of the unit's own abilities, a change of which the catalogue may credit to the unit's name (`combatRuleProfiles`). */
+  own?: true
   effects: CombatRuleEffect[]
 }
 
@@ -230,6 +232,7 @@ export function activeCombatRules(rules: readonly CombatRule[], choices: Readonl
                   source: rule.source,
                   appliedAs: rule.appliedAs,
                   heldBy: rule.heldBy,
+                  ...(rule.scope === 'unit' ? { own: true as const } : {}),
                   effects,
                 },
               ] as const,
@@ -744,9 +747,10 @@ export function combatRuleProfiles(
     ...opposingRules.map((rule) => ({ rule, role: role === 'attacker' ? 'defender' : 'attacker', keywords: sheet.keywords })),
   ]
   // The catalogue credits a change the unit's own entry makes to the unit's name rather than the ability's, as Ezekiel's
-  // Attacks credit Ezekiel for the Book of Salvation, so a rule of this unit counts as already applied under its name too.
-  const credited = (rule: ActiveCombatRule) =>
-    rule.source === sheet.name ? { name: rule.name, appliedAs: [...(rule.appliedAs ?? []), rule.source] } : rule
+  // Attacks credit Ezekiel for the Book of Salvation. Such a credit stands for no ability in particular, so the unit's own
+  // rules read as already applied by it only as far as the printed change goes, and a second ability's bonus still applies.
+  const unitCredited = (value: Characteristic | undefined): value is Characteristic & { baseValue: string } =>
+    value?.baseValue !== undefined && Boolean(value.modifiers?.some((source) => creditKey(source) === creditKey(sheet.name)))
   return {
     ...sheet,
     profiles: sheet.profiles.map((profile) => {
@@ -759,6 +763,26 @@ export function combatRuleProfiles(
         ),
       )
       const adjustments = new Map<DatasheetCharacteristicKind, Adjustment>()
+      // What is left of each change the catalogue credits to the unit's name, once the unit's own rules spend it.
+      const unitChange = new Map<DatasheetCharacteristicKind, number | undefined>()
+      const spendsUnitCredit = (rule: ActiveCombatRule, modifier: NonNullable<CombatRuleEffect['characteristic']>) => {
+        const original = profile.values.find((value) => datasheetCharacteristicKind(value.name) === modifier.kind)
+        const { add } = modifier
+        if (!rule.own || !unitCredited(original) || typeof add !== 'number' || !add) return false
+        if (modifier.set !== undefined || modifier.multiply !== undefined || modifier.divide !== undefined) return false
+        const left = unitChange.has(modifier.kind) ? unitChange.get(modifier.kind) : printedChange(original)
+        if (left === undefined || (add > 0 ? left < add : left > add)) return false
+        unitChange.set(modifier.kind, left - add)
+        return true
+      }
+      // A weapon keyword the catalogue adds under the unit's name, of the kind the rule grants and not printed before it.
+      const unitAddedKeyword = (rule: ActiveCombatRule, printed: Characteristic | undefined, keyword: string) => {
+        if (!rule.own || !unitCredited(printed)) return false
+        const before = new Set(splitWeaponKeywords(printed.baseValue).map(combatTextKey))
+        return splitWeaponKeywords(printed.value).some(
+          (value) => combatKeywordKind(value) === combatKeywordKind(keyword) && !before.has(combatTextKey(value)),
+        )
+      }
       const lost: { kind: string; source: string }[] = []
       for (const { rule, role: effectRole, keywords } of scoped)
         for (const effect of rule.effects) {
@@ -777,7 +801,7 @@ export function combatRuleProfiles(
           if (effect.characteristic) {
             const modifier = effect.characteristic
             const original = profile.values.find((value) => datasheetCharacteristicKind(value.name) === modifier.kind)
-            if (effectRole !== role || !combatRuleProjected(credited(rule), original?.modifiers)) {
+            if (effectRole !== role || !(combatRuleProjected(rule, original?.modifiers) || spendsUnitCredit(rule, modifier))) {
               const adjustment = adjustments.get(modifier.kind) ?? { positive: 0, negative: 0, exclusive: 0, dice: [], sources: [] }
               const add = modifier.add ?? 0
               if (modifier.set !== undefined) adjustment.set = modifier.set
@@ -799,8 +823,9 @@ export function combatRuleProfiles(
             // The catalogue may print a granted keyword in its own words, so one it credits to this rule counts by kind.
             if (
               effectRole === role &&
-              combatRuleProjected(credited(rule), printed?.modifiers) &&
-              splitWeaponKeywords(printed?.value).some((value) => combatKeywordKind(value) === combatKeywordKind(keyword))
+              ((combatRuleProjected(rule, printed?.modifiers) &&
+                splitWeaponKeywords(printed?.value).some((value) => combatKeywordKind(value) === combatKeywordKind(keyword))) ||
+                unitAddedKeyword(rule, printed, keyword))
             )
               continue
             const numbered = combatKeyword(keyword)
@@ -864,6 +889,17 @@ type Adjustment = {
   divide?: number
   dice: DiceExpression[]
   sources: string[]
+}
+
+/** How far the catalogue moved a characteristic from its printed value, where both are plain numbers or rolls of the same dice. */
+function printedChange({ value, baseValue }: Characteristic & { baseValue: string }) {
+  const plain = /^(-?\d+)[+"]?$/
+  const [now, before] = [plain.exec(value), plain.exec(baseValue)]
+  if (now && before) return Number(now[1]) - Number(before[1])
+  const [rolled, printed] = [diceExpression(value), diceExpression(baseValue)]
+  return rolled && printed && rolled.dice === printed.dice && (!rolled.dice || rolled.sides === printed.sides)
+    ? rolled.bonus - printed.bonus
+    : undefined
 }
 
 const diceText = ({ dice, sides, bonus }: DiceExpression) =>
