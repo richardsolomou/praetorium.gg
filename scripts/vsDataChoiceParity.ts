@@ -802,13 +802,31 @@ function legalReach(unit: {
   const keyOf = (name: string) => vsSpelling(name, vsKeys)
   const carries = (option: ChoiceOption, key: string) =>
     keyOf(option.name) === key || Boolean(option.pieceCounts?.some((piece) => keyOf(piece.name) === key))
-  // One more of an option: a count where its choice holds several, else the option chosen.
-  const put = (pick: RosterPick, choice: Choice, option: ChoiceOption): RosterPick =>
+  // One more of an option: a count where its choice holds several, else the option chosen. A count is written with the
+  // choice's others as the build holds them, as a spread naming only some leaves the rest short, and one fewer of `from`
+  // where it takes that one's place.
+  const put = (pick: RosterPick, choice: Choice, option: ChoiceOption, from?: ChoiceOption): RosterPick =>
     choice.room > 1
-      ? { ...pick, spreads: { ...pick.spreads, [choice.key]: { ...pick.spreads?.[choice.key], [option.id]: option.count + 1 } } }
+      ? {
+          ...pick,
+          spreads: {
+            ...pick.spreads,
+            [choice.key]: {
+              ...Object.fromEntries(choice.options.map((held) => [held.id, held.count])),
+              [option.id]: option.count + 1,
+              ...(from ? { [from.id]: from.count - 1 } : {}),
+            },
+          },
+        }
       : { ...pick, choices: { ...pick.choices, [choice.key]: option.id } }
   const taking = (pick: RosterPick, choice: Choice, option: ChoiceOption) =>
     option.count < option.max && (choice.room > 1 || !option.count) ? put(pick, choice, option) : null
+  // One of an option in place of one of another the choice holds, as a Death Company Marine's plasma pistol for the heavy
+  // bolt pistol all ten start with, which leave no room to take it beside them.
+  const swaps = (pick: RosterPick, choice: Choice, option: ChoiceOption) =>
+    choice.room > 1 && option.count < option.max
+      ? (choice.options as ChoiceOption[]).flatMap((from) => (from !== option && from.count > 0 ? [put(pick, choice, option, from)] : []))
+      : []
   function* steps(build: CatalogueBuild, takes: (option: ChoiceOption) => boolean) {
     const choices = build.unit.choices.filter((choice) => !special(choice))
     for (const choice of choices)
@@ -822,7 +840,7 @@ function legalReach(unit: {
             return withParent ? [put(withParent, choice, option)] : []
           }),
         )
-        for (const pick of [taking(build.pick, choice, option), ...parents]) {
+        for (const pick of [taking(build.pick, choice, option), ...swaps(build.pick, choice, option), ...parents]) {
           const next = pick && legalBuild(pick)
           if (next) yield next
         }
@@ -840,9 +858,18 @@ function legalReach(unit: {
     for (const option of vsUnitOptions(definitions, picked)) {
       if (!option.open) continue
       for (const choice of option.choices) {
-        if (choice.count >= choice.most || !keysOf(choice.id).has(key)) continue
-        const next = vsWithChoice(definitions, picked, option.id, { ...picked.options?.[option.id], [choice.id]: choice.count + 1 })
-        if (!vsUnitProblems(definitions, next).length) yield next
+        if (!keysOf(choice.id).has(key)) continue
+        // One more beside the option's other choices, or in place of one of them, as a Stormraven's 2 hurricane bolters
+        // replacing its 1: the swap a BSData choice of one makes, which the option's room alone leaves no step to.
+        const held = picked.options?.[option.id] ?? {}
+        const more = { ...held, [choice.id]: choice.count + 1 }
+        const traded = Object.entries(held).flatMap(([id, n]) =>
+          id !== choice.id && n > 0 ? [Object.fromEntries(Object.entries({ ...more, [id]: n - 1 }).filter(([, m]) => m > 0))] : [],
+        )
+        for (const chosen of [...(choice.count < choice.most ? [more] : []), ...traded]) {
+          const next = vsWithChoice(definitions, picked, option.id, chosen)
+          if (!vsUnitProblems(definitions, next).length) yield next
+        }
       }
     }
   }
@@ -957,15 +984,20 @@ for (const { catalogueId, entryId, unitId } of listing.values()) {
 
     count('sizes')
     const bsAdmits = plain.size.options ?? Array.from({ length: plain.size.max - plain.size.min + 1 }, (_, at) => plain.size.min + at)
-    // Where the sizes differ, BSData's are those its catalogue's own checks accept, as they refuse a Corsair Voidscarred
-    // squad of fewer than five that the catalogue's size range admits.
-    const plainErrors = errorsOf(plainPricing)
+    // Where the sizes differ, BSData's are those its catalogue's own checks accept of the datasheet itself, as they refuse a
+    // Corsair Voidscarred squad of fewer than five that the catalogue's size range admits. Only the datasheet's own errors
+    // count: one about the wargear a size starts with, as Atalan Jackals' second grenade launcher, is the default's.
     const bsSizes =
       bsAdmits.join() === sizes.join()
         ? bsAdmits
         : bsAdmits.filter((size) => {
             const priced = pricing(faction.id, { entryId, models: size })
-            return priced?.units[0]?.size.models === size && [...errorsOf(priced)].every((error) => plainErrors.has(error))
+            return (
+              priced?.units[0]?.size.models === size &&
+              priced.errors.every(
+                (error) => error.entryId !== entryId || plainPricing?.errors.some((held) => held.message === error.message),
+              )
+            )
           })
     if (bsSizes.join() !== sizes.join()) {
       // BSData's catalogue admits every size between the smallest and largest; the field manual prices only some of them.
