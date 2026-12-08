@@ -1,13 +1,12 @@
 import { randomUUID } from 'node:crypto'
 import { expect, it } from 'vitest'
-import { reduceBattle } from '../core/battle'
-import { battleFoldArgs } from '../core/offlineBattle'
 import { guestSeatId } from '../core/newBattle'
 import { user } from '../db/authSchema'
 import { freshDatabase } from '../db/testDatabase'
 import { AccountRepository } from './accountRepository'
 import { ProductOperator } from './productOperator'
 import { ProductRepository } from './productRepository'
+import { foldHistory } from './services/battleHistory'
 
 it.skipIf(!process.env.DATABASE_URL)('joins account profiles with battles, relationships and sealed events', async () => {
   const local = await freshDatabase()
@@ -247,6 +246,23 @@ it.skipIf(!process.env.DATABASE_URL)('joins account profiles with battles, relat
   }
 })
 
+it.skipIf(!process.env.DATABASE_URL)('reads back external accounts from more than one source for a player', async () => {
+  const local = await freshDatabase()
+  const repository = new ProductRepository(new AccountRepository(local.database), new ProductOperator(local.database))
+  const userId = randomUUID()
+  try {
+    const now = new Date()
+    await local.database
+      .insert(user)
+      .values({ id: userId, name: 'Player', email: `${userId}@example.com`, emailVerified: true, createdAt: now, updatedAt: now })
+    await repository.linkExternalAccount({ source: 'battlebase', playerId: 'bb-player', userId, name: 'Player' })
+    await repository.linkExternalAccount({ source: 'bcp', playerId: 'bcp-player', userId, name: 'Player' })
+    expect((await repository.externalAccountsByUser(userId)).map((account) => account.source).sort()).toEqual(['battlebase', 'bcp'])
+  } finally {
+    await local.close()
+  }
+})
+
 it.skipIf(!process.env.DATABASE_URL)('keeps both reported scores when a BCP opponent claims their seat', async () => {
   const local = await freshDatabase()
   const repository = new ProductRepository(new AccountRepository(local.database), new ProductOperator(local.database))
@@ -260,36 +276,20 @@ it.skipIf(!process.env.DATABASE_URL)('keeps both reported scores when a BCP oppo
       { id: creatorId, name: 'Creator', email: `${creatorId}@example.com`, emailVerified: true, createdAt: now, updatedAt: now },
       { id: opponentId, name: 'Opponent', email: `${opponentId}@example.com`, emailVerified: true, createdAt: now, updatedAt: now },
     ])
-    await repository.linkExternalAccount({ source: 'battlebase', playerId: 'bb-creator', userId: creatorId, name: 'Creator' })
     await repository.linkExternalAccount({ source: 'bcp', playerId: 'bcp-creator', userId: creatorId, name: 'Creator' })
-    expect((await repository.externalAccountsByUser(creatorId)).map((account) => account.source).sort()).toEqual(['battlebase', 'bcp'])
 
-    const guestId = guestSeatId(battleId, 0)
     await repository.createBattle({
       id: battleId,
       token: battleToken,
       userId: creatorId,
       guestNames: ['BCP opponent'],
-      initialCommands: [
-        {
-          kind: 'configure-battle',
-          limit: null,
-          missionPackId: null,
-          terrainLayoutId: null,
-          twistId: null,
-          teamBattle: false,
-          playerCount: 2,
-          clockLimitMinutes: null,
-        },
-        { kind: 'report-result', vp: { [creatorId]: 72, [guestId]: 60 } },
-      ],
+      initialCommands: [{ kind: 'report-result', vp: { [creatorId]: 72, [guestSeatId(battleId, 0)]: 60 } }],
       now: now.getTime(),
-      imported: { source: 'bcp', sourceId: 'pairing-1', times: [now.getTime(), now.getTime()], players: ['bcp-creator', 'bcp-opponent'] },
+      imported: { source: 'bcp', sourceId: 'pairing-1', times: [now.getTime()], players: ['bcp-creator', 'bcp-opponent'] },
     })
     expect(await repository.linkExternalAccount({ source: 'bcp', playerId: 'bcp-opponent', userId: opponentId, name: 'Opponent' })).toBe(1)
 
-    const history = (await repository.battleHistoryByToken(battleToken))!
-    const state = reduceBattle(...battleFoldArgs(history.players, history.log))
+    const state = foldHistory((await repository.battleHistoryByToken(battleToken))!)
     expect(state.players.map((player) => [player.id, player.primary])).toEqual([
       [creatorId, 72],
       [opponentId, 60],

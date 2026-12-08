@@ -63,11 +63,13 @@ describe('reading a claimed seat', () => {
 })
 
 describe('reading a claimed seat on a reported battle', () => {
-  const log: LoggedCommand[] = [{ seq: 1, by: 'host', at: 5, command: { kind: 'report-result', vp: { host: 72, 'guest:battle:0': 60 } } }]
+  const reportedLog = (): LoggedCommand[] => [
+    { seq: 1, by: 'host', at: 5, command: { kind: 'report-result', vp: { host: 72, 'guest:battle:0': 60 } } },
+  ]
   const claims = [{ seatId: 'guest:battle:0', userId: 'newcomer' }]
 
   it('keeps both players’ scores once the guest seat is claimed', () => {
-    const state = reduceBattle(['host', 'newcomer'], claimedLog(log, claims))
+    const state = reduceBattle(['host', 'newcomer'], claimedLog(reportedLog(), claims))
     expect(state.players.map((player) => [player.id, player.primary])).toEqual([
       ['host', 72],
       ['newcomer', 60],
@@ -75,6 +77,7 @@ describe('reading a claimed seat on a reported battle', () => {
   })
 
   it('leaves the reported log it reads as it was written', () => {
+    const log = reportedLog()
     const written = structuredClone(log)
     claimedLog(log, claims)
     expect(log).toEqual(written)

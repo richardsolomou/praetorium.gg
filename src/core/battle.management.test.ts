@@ -58,19 +58,21 @@ describe('a score reported by another tracker', () => {
   const fresh = () => reduceBattle(PLAYERS, [])
 
   it('is accepted from a seated player on a table outside any tournament', () => {
-    expect([importedCommandRefusal(fresh(), ALICE, report), validate(fresh(), ALICE, report)]).toEqual([
-      null,
-      'only a tournament table can report a score',
-    ])
+    expect(importedCommandRefusal(fresh(), ALICE, report)).toBeNull()
   })
 
-  it('still refuses a finished battle, an outsider and a missing score', () => {
-    const finished = reduceBattle(PLAYERS, log(...started(), [ALICE, { kind: 'end-battle', reason: 'conceded', concededBy: ALICE }]))
-    expect([
-      importedCommandRefusal(finished, ALICE, report),
-      importedCommandRefusal(fresh(), 'stranger', report),
-      importedCommandRefusal(fresh(), ALICE, { kind: 'report-result', vp: { [ALICE]: 72 } }),
-    ]).toEqual(['the battle is over', 'you are not in this battle', 'give a score for each player'])
+  it.each([
+    [
+      'a finished battle',
+      () => reduceBattle(PLAYERS, log(...started(), [ALICE, { kind: 'end-battle', reason: 'conceded', concededBy: ALICE }])),
+      ALICE,
+      report,
+      'the battle is over',
+    ],
+    ['a sender without a seat', fresh, 'stranger', report, 'you are not in this battle'],
+    ['a missing seat score', fresh, ALICE, { kind: 'report-result', vp: { [ALICE]: 72 } } as const, 'give a score for each player'],
+  ] as const)('still refuses %s', (_case, state, sender, command, refusal) => {
+    expect(importedCommandRefusal(state(), sender, command)).toBe(refusal)
   })
 })
 

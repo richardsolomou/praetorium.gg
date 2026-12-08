@@ -33,17 +33,27 @@ export function claimedLog<T extends { by: string; command: unknown }>(
 ): T[] {
   if (!claims.length) return [...log]
   const accounts = new Map(claims.map(({ seatId, userId }) => [seatId, userId]))
-  return log.map((entry) => ({ ...entry, by: accounts.get(entry.by) ?? entry.by, command: renameSeats(entry.command, accounts) }))
+  return log.map((entry) => ({ ...entry, by: accounts.get(entry.by) ?? entry.by, command: claimedCommand(entry.command, accounts) }))
 }
 
-/**
- * Replaces every value and object key that is exactly a claimed seat, such as a reported score's seat, so free text
- * that mentions one keeps its words.
- */
+/** A reported score is the one command keyed by seat, so its score map is the one place a seat is renamed as a key. */
+function claimedCommand<T>(command: T, accounts: ReadonlyMap<string, string>): T {
+  const { kind, vp } = command as { kind?: unknown; vp?: Record<string, number> }
+  const keyed =
+    kind === 'report-result' && vp
+      ? ({
+          ...(command as object),
+          vp: Object.fromEntries(Object.entries(vp).map(([seat, score]) => [accounts.get(seat) ?? seat, score])),
+        } as T)
+      : command
+  return renameSeats(keyed, accounts)
+}
+
+/** Replaces every value that is exactly a claimed seat, so free text that mentions one keeps its words. */
 function renameSeats<T>(value: T, accounts: ReadonlyMap<string, string>): T {
   if (typeof value === 'string') return (accounts.get(value) ?? value) as T
   if (Array.isArray(value)) return value.map((item: unknown) => renameSeats(item, accounts)) as T
   if (value && typeof value === 'object')
-    return Object.fromEntries(Object.entries(value).map(([key, item]) => [accounts.get(key) ?? key, renameSeats(item, accounts)])) as T
+    return Object.fromEntries(Object.entries(value).map(([key, item]) => [key, renameSeats(item, accounts)])) as T
   return value
 }
