@@ -229,8 +229,7 @@ function withoutProjectedWounds(member: CombatMember) {
   const modifiers = creditsIn(lines)
   const units = datasheetProfilesByKind(defendingSheet(member.sheet)).unit
   // Whether the line a bearer defends on counts the rule's change, found as its target finds it (`carrierModelProfiles`):
-  // by ID, else as the datasheet kept or names its model's. Another line's credit, as a Sergeant's for his own shield,
-  // leaves a bearer on the squad's line its Wound, which the grades' Wounds total counts as the target fields it.
+  // by ID, else as the datasheet kept or names its model's; for one on no line the unit prints, the unit's lines.
   const countedOn = (rule: ActiveCombatRule, carrier: CombatCarrier) => {
     const at = carrierModelProfiles(member.sheet.defence ? defendingCarrier(carrier) : carrier, units)
     const own = lines.filter((line) => at.some((index) => units[index]!.id === line.id))
