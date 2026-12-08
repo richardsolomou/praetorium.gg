@@ -7,6 +7,7 @@ const mocks = vi.hoisted(() => ({
   read: vi.fn(),
   source: vi.fn(),
   steps: vi.fn(),
+  build: vi.fn(),
 }))
 
 vi.mock('./referenceStore', () => ({ readPart: mocks.part }))
@@ -14,7 +15,7 @@ vi.mock('../../shared/combatLoadouts', () => ({ combatLoadoutCandidates: mocks.c
 vi.mock('./constructionSource', async (actual) => ({
   loadConstructionData: (await actual<typeof import('./constructionSource')>()).loadConstructionData,
   constructionSource: mocks.source,
-  buildConstruction: () => ({ catalogue: {}, rules: {} }),
+  buildConstruction: mocks.build,
   runConstructionRead: mocks.read,
 }))
 vi.mock('../../shared/pickerUnits', () => ({ pickerConstruction: mocks.steps }))
@@ -36,6 +37,7 @@ beforeEach(async () => {
   mocks.source.mockReturnValue({ revision: 'base' })
   mocks.read.mockReturnValue('answer')
   mocks.steps.mockImplementation(function* () {})
+  mocks.build.mockImplementation(() => ({ catalogue: {}, rules: {} }))
   const scope: {
     onmessage?: (event: { data: ConstructionWorkerRequest }) => Promise<unknown>
     postMessage: (answer: ConstructionWorkerAnswer) => void
@@ -46,7 +48,10 @@ beforeEach(async () => {
   await import('./construction.worker')
   handle = (request) => scope.onmessage!({ data: request })
 })
-afterEach(() => vi.unstubAllGlobals())
+afterEach(() => {
+  vi.unstubAllGlobals()
+  vi.restoreAllMocks()
+})
 
 const source = { id: 'download', parts: { catalogue: '/catalogue', rules: '/rules', editions: { mfm: '/mfm' } } }
 const PARTS: Record<string, unknown> = {
@@ -122,7 +127,33 @@ it('reports a loadout search that cannot finish', async () => {
 
 it('reports the keys it prepared once a faction is ready', async () => {
   await prepare()
-  expect(posted).toEqual([{ prepared: ['build:', 'units:cat'] }])
+  expect(posted.filter((answer) => 'prepared' in answer)).toEqual([{ prepared: ['build:', 'units:cat'] }])
+})
+
+it('reports how long a rules version took to load and build, once per cold build', async () => {
+  // The real source selection and builder, over a catalogue they can build. Reading each of the two parts and the build
+  // each move the clock on, so only a timing that spans all three reads 4.4 s.
+  const actual = await vi.importActual<typeof import('./constructionSource')>('./constructionSource')
+  const files = [{ gameSystem: { id: 'gs', name: 'Test', costTypes: [{ id: 'pts', name: 'pts' }] } }]
+  let clock = 1000
+  vi.spyOn(performance, 'now').mockImplementation(() => clock)
+  const decode = mocks.part.getMockImplementation()!
+  mocks.part.mockImplementation(async (asset: string, limit: number) => {
+    clock += 1000
+    const decoded = await decode(asset, limit)
+    return asset === source.parts.catalogue ? { ...decoded, files } : decoded
+  })
+  mocks.source.mockImplementation(actual.constructionSource)
+  mocks.build.mockImplementation(
+    (saved: Parameters<typeof actual.buildConstruction>[0], data: Parameters<typeof actual.buildConstruction>[1]) => {
+      const construction = actual.buildConstruction(saved, data)
+      clock += 2400
+      return construction
+    },
+  )
+  await prepare()
+  await prepare('other')
+  expect(posted.filter((answer) => 'built' in answer)).toEqual([{ built: 4400, catalogueId: 'cat' }])
 })
 
 it('reports a preparation it could not finish without giving up on the download', async () => {

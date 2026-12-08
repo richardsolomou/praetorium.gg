@@ -10,6 +10,7 @@ const sharedSnapshotSuites = [
   'appDefaultLoadouts',
   'attachmentRoles',
   'battleScribeRoster',
+  'bondsmanDuties',
   'bridgeheadStrike',
   'cardLimits',
   'carriedKeywords',

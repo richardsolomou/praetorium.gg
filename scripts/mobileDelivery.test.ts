@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest'
-import { mobileInput } from './iosDelivery'
+import { mobileInput } from './mobileDelivery'
 
 test.each([
   'src/client/offline/localStorage.ts',

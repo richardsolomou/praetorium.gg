@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { ArrowLeft, CheckCircle2, ImageIcon, MessageSquareOff, SendHorizontal } from 'lucide-react'
+import { ArrowLeft, CheckCircle2, ExternalLink, ImageIcon, MessageSquareOff, SendHorizontal } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import Markdown, { type Components } from 'react-markdown'
 import type { Message, TicketStatus } from 'posthog-js'
@@ -13,7 +13,7 @@ import { PageState } from '../../components/PageState'
 import { Problem } from '../../components/Problem'
 import { useDateFormatting } from '../../dates'
 import { NEW_ISSUE } from '../../projectLinks'
-import { FEEDBACK_MESSAGE_MAX_LENGTH, readTicketMessage, ticketSubject } from '../../../contracts/feedback'
+import { FEEDBACK_MESSAGE_MAX_LENGTH, readConversationOpening, readTicketMessage, ticketSubject } from '../../../contracts/feedback'
 import { refreshSupport, replyToConversation, useSupportAvailable } from './support'
 import { supportMessagesQuery } from '../../queries'
 import { StatusChip } from './YourFeedback'
@@ -42,7 +42,9 @@ export function Conversation({ ticketId, onBack }: { ticketId: string; onBack: (
           <ArrowLeft />
         </Button>
         <div className="min-w-0 space-y-1.5">
-          <DialogTitle className="line-clamp-2 leading-snug">{(first && ticketSubject(first.content)) || 'Conversation'}</DialogTitle>
+          <DialogTitle className="line-clamp-2 leading-snug wrap-anywhere">
+            {(first && ticketSubject(first.content)) || 'Conversation'}
+          </DialogTitle>
           <DialogDescription render={<div />} className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-dim">
             {data?.status && first ? (
               <>
@@ -251,7 +253,7 @@ function Bubble({
 }) {
   const dates = useDateFormatting()
   const mine = message.author_type === 'customer'
-  const read = opening && mine ? readTicketMessage(message.content) : undefined
+  const read = opening && mine ? readConversationOpening(message.content) : undefined
   return (
     <div className={cn('flex gap-2.5', mine ? 'justify-end' : 'justify-start', !continued && 'pt-3')}>
       {!mine ? (
@@ -259,7 +261,9 @@ function Bubble({
           {continued ? null : <img src="/logo.svg" alt="" aria-hidden className="size-7 rounded-full border border-edge bg-sunken p-1" />}
         </span>
       ) : null}
-      <div className={cn('flex max-w-[85%] flex-col', mine ? 'items-end' : 'items-start')}>
+      {/* min-w-0 and wrap-anywhere let a long unbroken word, such as a link, wrap inside the bubble rather than widen it
+          past the dialog: break-words leaves the word's full width as the bubble's minimum. */}
+      <div className={cn('flex min-w-0 max-w-[85%] flex-col', mine ? 'items-end' : 'items-start')}>
         {continued ? null : (
           <p className="mb-1 flex items-baseline gap-2 text-xs">
             <span className="font-semibold text-bone">{mine ? 'You' : (message.author_name ?? 'Praetorium')}</span>
@@ -268,17 +272,35 @@ function Bubble({
         )}
         <div
           className={cn(
-            'border px-3 py-2 text-sm leading-relaxed break-words whitespace-pre-wrap',
+            'max-w-full border px-3 py-2 text-sm leading-relaxed wrap-anywhere whitespace-pre-wrap',
             mine ? 'border-runner bg-raised text-bone' : 'border-info/35 bg-panel text-bone',
             sending && 'opacity-60',
           )}
         >
           {read ? read.body : mine ? message.content : <TeamMessage content={message.content} />}
-          {read && (read.version || read.about || read.datasheet || read.screenshot) ? (
+          {read?.version ? (
             <span className="mt-2 flex flex-wrap gap-1.5 border-t border-edge pt-2 whitespace-normal">
-              {read.version ? <span className={`${OUTLINE_TAG} border-edge text-dim`}>Version {read.version}</span> : null}
-              {read.about ? <span className={`${OUTLINE_TAG} border-edge whitespace-normal text-dim`}>{read.about}</span> : null}
-              {read.datasheet ? <span className={`${OUTLINE_TAG} border-edge text-dim`}>{read.datasheet}</span> : null}
+              <span className={`${OUTLINE_TAG} border-edge text-dim`}>Version {read.version}</span>
+              {read.about ? (
+                <span className={cn(OUTLINE_TAG, 'max-w-full shrink border-edge whitespace-normal wrap-anywhere text-dim')}>
+                  {read.about}
+                </span>
+              ) : null}
+              {read.datasheet ? (
+                <span className={cn(OUTLINE_TAG, 'max-w-full shrink border-edge whitespace-normal wrap-anywhere text-dim')}>
+                  {read.datasheet}
+                </span>
+              ) : null}
+              {read.simulatorUrl ? (
+                <a
+                  href={read.simulatorUrl}
+                  target="_blank"
+                  rel="noreferrer"
+                  className={`${OUTLINE_TAG} inline-flex items-center gap-1 border-info/50 text-info hover:border-info hover:text-parchment`}
+                >
+                  <ExternalLink className="size-3" aria-hidden /> Open in simulator
+                </a>
+              ) : null}
               {read.screenshot ? (
                 <span className={`${OUTLINE_TAG} inline-flex items-center gap-1 border-edge text-dim`}>
                   <ImageIcon className="size-3" aria-hidden /> Screenshot attached
@@ -298,6 +320,7 @@ function Bubble({
 /** The team writes replies in markdown, so a pasted image or link shows as one rather than as its syntax. */
 const TEAM_MARKDOWN: Components = {
   p: ({ children }) => <p className="whitespace-pre-wrap">{children}</p>,
+  pre: ({ children }) => <pre className="whitespace-pre-wrap">{children}</pre>,
   a: ({ href, children }) => (
     <a href={href} target="_blank" rel="noreferrer" className="text-info underline underline-offset-2 hover:text-bone">
       {children}

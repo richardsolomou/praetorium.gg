@@ -39,6 +39,8 @@ const ruleId = z.string().min(1).max(128)
 const rosterLimit = z.number().int().min(0).max(POINTS_BUDGET_MAX)
 /** Each side's time for the whole battle on its chess clock. */
 export const clockLimitMinutes = z.number().int().min(5).max(300)
+/** One side's final victory points as `report-result` takes them. */
+export const reportedVp = z.number().int().min(0).max(999)
 const name = z.string().min(1).max(ROSTER_NAME_MAX_LENGTH)
 export const MODEL_LINES_MAX = 20
 const modelLine = z
@@ -451,7 +453,7 @@ export const commandSchema: z.ZodType<Command> = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('set-battlefield'), patternId: ruleId, terrainLayoutId: ruleId }),
   z.object({ kind: z.literal('fix-battlefield'), patternId: ruleId, terrainLayoutId: ruleId }),
   z.object({ kind: z.literal('fix-clock'), minutes: clockLimitMinutes.nullable() }),
-  z.object({ kind: z.literal('report-result'), vp: z.record(id, z.number().int().min(0).max(999)) }),
+  z.object({ kind: z.literal('report-result'), vp: z.record(id, reportedVp) }),
   z.object({
     kind: z.literal('use-stratagem'),
     key: ruleId,
@@ -514,6 +516,7 @@ export const commandSchema: z.ZodType<Command> = z.discriminatedUnion('kind', [
     kind: z.literal('adjust-cp'),
     delta: z.number().int(),
     ability: z.string().trim().min(1).max(ROSTER_NAME_MAX_LENGTH).optional(),
+    exempt: z.literal(true).optional(),
     playerId: id.optional(),
     missed,
   }),

@@ -22,6 +22,16 @@ const battleSnapshot = z.object({
   ),
 })
 const battleLink = z.object({ invite: z.string(), invitedIds: z.array(z.string()) })
+
+const externalLinkState = z.object({
+  revision: z.string().regex(/^\d+$/),
+  owner: z.string().nullable(),
+  userPlayerId: z.string().nullable(),
+  userRevision: z.string().regex(/^\d+$/),
+})
+/** What a link of an account on another tracker checks still holds, read when its proof was shown. */
+export type ExternalLinkState = z.infer<typeof externalLinkState>
+
 /** Folded by this server's own code, so only its version is checked rather than parsing every seat again. */
 const battleDigestRow = z.custom<BattleDigest>(
   (value) => typeof value === 'object' && value !== null && (value as BattleDigest).version === BATTLE_DIGEST_VERSION,
@@ -209,8 +219,43 @@ export function withBattles<B extends ProductBase>(Base: B) {
       return this.read('claim_imported_battle', [JSON.stringify(input)], z.enum(['absent', 'seated', 'unavailable', 'claimed']))
     }
 
-    async linkExternalAccount(input: { source: ImportSource; playerId: string; userId: string; name: string }) {
-      return this.read('link_external_account', [JSON.stringify(input)], z.number().int().nonnegative())
+    /**
+     * Creates a battle copied from another tracker, or settles the player into the copy another
+     * import of the same game already made: `imported`, else `claimImportedBattle`'s answer.
+     */
+    async importBattle(input: {
+      id: string
+      token: string
+      userId: string
+      guestNames: string[]
+      initialCommands: Command[]
+      now: number
+      imported: { source: ImportSource; sourceId: string; times: number[]; players: [string, string] }
+    }) {
+      return this.read(
+        'import_battle',
+        [JSON.stringify({ ...input, allyIds: [], opponentIds: [] })],
+        z.enum(['imported', 'claimed', 'seated', 'unavailable']),
+      )
+    }
+
+    /**
+     * `expectedLink`, when given, refuses the link unless `externalAccountLinkState` still reads exactly that.
+     * Returns the ids on `source` of the copied battles the link seated the player in.
+     */
+    async linkExternalAccount(input: {
+      source: ImportSource
+      playerId: string
+      userId: string
+      name: string
+      expectedLink?: ExternalLinkState
+    }) {
+      return this.read('link_external_account', [JSON.stringify(input)], z.array(z.string()))
+    }
+
+    /** The account's link revision, who holds it, which account on `source` `userId` holds, each null for none, and that one's revision. */
+    async externalAccountLinkState(source: ImportSource, playerId: string, userId: string): Promise<ExternalLinkState> {
+      return this.read('external_account_link_state', [source, playerId, userId], externalLinkState, false)
     }
 
     async externalAccountsByUser(userId: string) {

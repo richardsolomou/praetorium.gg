@@ -10,7 +10,7 @@ import { calculateRosterPrice } from '../../shared/pricing'
 import { cachedRosterAssessmentsFor, cachedRosterPrice, cachedRosterTotalsFor, cachedRosterVerdictsFor } from '../rosterPrices'
 import { type RosterPrice, rosterPricesFor } from '../storedRosterPrices'
 import { mutationRpc, rpc } from '../rpc'
-import { exportRosterFile, pricedDispositionNames } from '../../shared/rosterFiles'
+import { exportRosterFile, importPointsMismatch, pricedDispositionNames } from '../../shared/rosterFiles'
 import { importRosterInput } from '../rosterImport'
 import { captureMutation } from '../mutationTelemetry'
 import { captureRosterCreated } from '../rosterTelemetry'
@@ -637,6 +637,7 @@ export const importRoster = createServerFn({ method: 'POST' })
             input: isRosterExchangeCode(data.file) ? 'exchange-code' : 'text',
             missing_count: result.unknown.length,
             unplaced_count: result.unplaced.length,
+            points_mismatch: importPointsMismatch(result),
           },
         })
       }
