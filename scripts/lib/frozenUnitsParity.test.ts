@@ -5,7 +5,7 @@ import { vsCurrentOf } from '../../src/shared/vsCurrent'
 import { vsTransportsIndex } from '../../src/shared/vsDataAttachments'
 import { vsRosterData, vsRosterDefinitions } from '../../src/shared/vsDataLegality'
 import { vsProfilesIndex } from '../../src/shared/vsDataProfiles'
-import { compareFrozen, type FrozenUnit, frozenListKey, freezeLists } from './frozenUnitsParity'
+import { compareFrozen, type Frozen, type FrozenUnit, frozenListKey, freezeLists, readFrozenFile } from './frozenUnitsParity'
 import type { SavedList } from './vsDataRosterParity'
 
 const unit = (fields: Partial<FrozenUnit> = {}): FrozenUnit => ({
@@ -21,23 +21,58 @@ const unit = (fields: Partial<FrozenUnit> = {}): FrozenUnit => ({
   ...fields,
 })
 
+/** Lists as this projection freezes them, naming every field it froze. */
+const current = (lists: Frozen) => ({ ...freezeLists([], { catalogueFor: () => null, rulesFor: () => null }), lists })
+/** A file as the CLI writes it and the next run reads it back. */
+const written = (file: unknown) => readFrozenFile(JSON.parse(JSON.stringify(file)))
+
 describe('comparing frozen lists', () => {
   it('reports a list the head run no longer freezes instead of skipping it', () => {
-    expect(compareFrozen({ kept: [unit()], dropped: [unit()] }, { kept: [unit()] })).toMatchObject({ lists: 2, same: 1, missing: 1 })
+    expect(compareFrozen(current({ kept: [unit()], dropped: [unit()] }), current({ kept: [unit()] }))).toMatchObject({
+      lists: 2,
+      same: 1,
+      missing: 1,
+    })
   })
 
   it('reports a list only the head run freezes', () => {
-    expect(compareFrozen({ kept: [unit()] }, { kept: [unit()], new: [unit()] })).toMatchObject({ lists: 1, same: 1, added: 1 })
+    expect(compareFrozen(current({ kept: [unit()] }), current({ kept: [unit()], new: [unit()] }))).toMatchObject({
+      lists: 1,
+      same: 1,
+      added: 1,
+    })
   })
 
   it('reports a unit frozen as another datasheet', () => {
-    expect(compareFrozen({ list: [unit()] }, { list: [unit({ entryId: 'host-other' })] })).toMatchObject({ same: 0, entryId: 1 })
+    expect(compareFrozen(current({ list: [unit()] }), current({ list: [unit({ entryId: 'host-other' })] }))).toMatchObject({
+      same: 0,
+      entryId: 1,
+    })
   })
 
   it('reports a unit that starts embarked in another transport', () => {
     expect(
-      compareFrozen({ list: [unit({ startsEmbarkedIn: '1-host-rhino' })] }, { list: [unit({ startsEmbarkedIn: '2-host-rhino' })] }),
+      compareFrozen(
+        current({ list: [unit({ startsEmbarkedIn: '1-host-rhino' })] }),
+        current({ list: [unit({ startsEmbarkedIn: '2-host-rhino' })] }),
+      ),
     ).toMatchObject({ same: 0, startsEmbarkedIn: 1, entryId: 0 })
+  })
+
+  it('reports a unit the head run no longer starts embarked, read back from a written file', () => {
+    expect(
+      compareFrozen(written(current({ list: [unit({ startsEmbarkedIn: '1-host-rhino' })] })), current({ list: [unit()] })),
+    ).toMatchObject({ same: 0, startsEmbarkedIn: 1, unchecked: [] })
+  })
+
+  it('leaves embarks unchecked against a base file written before the gate froze them', () => {
+    // Such a file is a bare map of list keys, and JSON dropped every unit's embark: it reads the same with or without one.
+    expect(compareFrozen(written({ list: [unit()] }), current({ list: [unit({ startsEmbarkedIn: '1-host-rhino' })] }))).toMatchObject({
+      same: 1,
+      entryId: 0,
+      startsEmbarkedIn: null,
+      unchecked: ['startsEmbarkedIn'],
+    })
   })
 })
 
@@ -116,7 +151,7 @@ describe('freezing a list of units only VS Data defines', () => {
 
   it('freezes each unit by its VS Data entry, wounds, capacity and the transport it starts in', () => {
     expect(
-      frozen[frozenListKey(list)]?.map(({ entryId, models, wounds, startsEmbarkedIn, transportCapacity }) => ({
+      frozen.lists[frozenListKey(list)]?.map(({ entryId, models, wounds, startsEmbarkedIn, transportCapacity }) => ({
         entryId,
         models,
         wounds,

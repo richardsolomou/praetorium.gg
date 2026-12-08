@@ -3,7 +3,7 @@ import path from 'node:path'
 import { parseArgs } from 'node:util'
 import { catalogueEditionLoaders } from '../src/server/catalogueEditions'
 import { loadSnapshot } from './lib/catalogueSnapshotLoad'
-import { compareFrozen, freezeLists, type Frozen } from './lib/frozenUnitsParity'
+import { compareFrozen, freezeLists, readFrozenFile } from './lib/frozenUnitsParity'
 import { savedLists } from './lib/vsDataRosterParity'
 
 /**
@@ -16,6 +16,11 @@ import { savedLists } from './lib/vsDataRosterParity'
  * Delete the copy and both files afterwards.
  *
  *   pnpm exec tsx scripts/frozenUnitsParity.ts [catalogue directory] [list copy] --out data-dev/frozen-units.json [--against file]
+ *
+ * Each file names the fields it froze. A base file that predates a field, such as one written before the gate froze
+ * `startsEmbarkedIn`, leaves that field `null` and listed in `unchecked`: no list is checked on it. To check it, write the
+ * base file with this projection: in the base checkout, take this branch's `scripts/frozenUnitsParity.ts` and
+ * `scripts/lib/frozenUnitsParity.ts` (`git checkout <branch> -- <both paths>`), run it, then restore them.
  */
 const { values, positionals } = parseArgs({
   options: { out: { type: 'string', default: 'data-dev/frozen-units.json' }, against: { type: 'string' } },
@@ -35,6 +40,7 @@ fs.mkdirSync(path.dirname(path.resolve(values.out)), { recursive: true })
 fs.writeFileSync(values.out, JSON.stringify(frozen), { mode: 0o600 })
 
 if (values.against) {
-  const before = JSON.parse(fs.readFileSync(values.against, 'utf8')) as Frozen
-  console.log(JSON.stringify(compareFrozen(before, frozen)))
-} else console.log(`${Object.keys(frozen).length} lists frozen to ${values.out}`)
+  const counts = compareFrozen(readFrozenFile(JSON.parse(fs.readFileSync(values.against, 'utf8'))), frozen)
+  if (counts.unchecked.length) console.warn(`Not checked, the base file predates them: ${counts.unchecked.join(', ')}`)
+  console.log(JSON.stringify(counts))
+} else console.log(`${Object.keys(frozen.lists).length} lists frozen to ${values.out}`)

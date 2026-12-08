@@ -19,9 +19,16 @@ const FROZEN_FIELDS = [
   'transportCapacity',
 ] as const
 type FrozenField = (typeof FROZEN_FIELDS)[number]
+/** What a file written before the gate froze `startsEmbarkedIn` holds: it reads as no embark on every unit. */
+const UNMARKED_FIELDS: readonly FrozenField[] = FROZEN_FIELDS.filter((field) => field !== 'startsEmbarkedIn')
 export type FrozenUnit = Record<FrozenField, unknown>
 /** Each list's frozen units by `frozenListKey`, or `null` for a list its catalogue could not price. */
 export type Frozen = Record<string, FrozenUnit[] | null>
+/**
+ * A frozen file: its lists and the fields its projection held. JSON drops a field a unit lacks, so a field missing from
+ * every unit of an older file cannot be told from one the file never froze; only `fields` says which it was.
+ */
+export type FrozenFile = { fields: readonly FrozenField[]; lists: Frozen }
 
 /** The rules version a list is frozen on, as `catalogueEditionLoaders` resolves it. */
 export type FrozenEditions = {
@@ -61,8 +68,19 @@ function frozenListUnits(saved: SavedList, editions: FrozenEditions): FrozenUnit
 }
 
 /** Every list's frozen units, keyed by `frozenListKey`. */
-export function freezeLists(lists: readonly SavedList[], editions: FrozenEditions): Frozen {
-  return Object.fromEntries(lists.map((saved) => [frozenListKey(saved), frozenListUnits(saved, editions)]))
+export function freezeLists(lists: readonly SavedList[], editions: FrozenEditions): FrozenFile {
+  return {
+    fields: FROZEN_FIELDS,
+    lists: Object.fromEntries(lists.map((saved) => [frozenListKey(saved), frozenListUnits(saved, editions)])),
+  }
+}
+
+/** A parsed frozen file, or one written before files named their fields: a bare map of list keys, which never holds `fields`. */
+export function readFrozenFile(parsed: unknown): FrozenFile {
+  const { fields, lists } = parsed as { fields?: unknown; lists?: Frozen }
+  return Array.isArray(fields) && lists
+    ? { fields: FROZEN_FIELDS.filter((field) => fields.includes(field)), lists }
+    : { fields: UNMARKED_FIELDS, lists: parsed as Frozen }
 }
 
 export type FrozenComparison = {
@@ -77,15 +95,22 @@ export type FrozenComparison = {
   /** Lists only the head side could price, and the reverse. */
   built: number
   unbuilt: number
-} & Record<FrozenField, number>
+  /** Fields one side never froze, so no list is checked on them: `same` holds only for the rest. */
+  unchecked: FrozenField[]
+} & Record<FrozenField, number | null>
 
 const equal = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b)
 
 /**
  * How many lists freeze the same units before and after, and how many change each field. A list on one side only counts
- * as `missing` or `added`, never as the same: a head run that drops a list must fail the gate, not shrink it.
+ * as `missing` or `added`, never as the same: a head run that drops a list must fail the gate, not shrink it. A field one
+ * side never froze counts as `null` and is listed in `unchecked`, neither the same nor changed.
  */
-export function compareFrozen(before: Frozen, after: Frozen): FrozenComparison {
+export function compareFrozen(beforeFile: FrozenFile, afterFile: FrozenFile): FrozenComparison {
+  const { lists: before } = beforeFile
+  const { lists: after } = afterFile
+  const checked = FROZEN_FIELDS.filter((field) => beforeFile.fields.includes(field) && afterFile.fields.includes(field))
+  const unchecked = FROZEN_FIELDS.filter((field) => !checked.includes(field))
   const counts: FrozenComparison = {
     lists: 0,
     same: 0,
@@ -93,7 +118,11 @@ export function compareFrozen(before: Frozen, after: Frozen): FrozenComparison {
     added: 0,
     built: 0,
     unbuilt: 0,
-    ...(Object.fromEntries(FROZEN_FIELDS.map((field) => [field, 0])) as Record<FrozenField, number>),
+    unchecked,
+    ...(Object.fromEntries(FROZEN_FIELDS.map((field) => [field, checked.includes(field) ? 0 : null])) as Record<
+      FrozenField,
+      number | null
+    >),
   }
   for (const key of Object.keys(after)) if (!Object.hasOwn(before, key)) counts.added++
   for (const [key, was] of Object.entries(before)) {
@@ -109,10 +138,8 @@ export function compareFrozen(before: Frozen, after: Frozen): FrozenComparison {
       else counts.same++
       continue
     }
-    const changed = FROZEN_FIELDS.filter(
-      (field) => was.length !== now.length || was.some((unit, at) => !equal(unit[field], now[at]![field])),
-    )
-    for (const field of changed) counts[field]++
+    const changed = checked.filter((field) => was.length !== now.length || was.some((unit, at) => !equal(unit[field], now[at]![field])))
+    for (const field of changed) counts[field] = (counts[field] ?? 0) + 1
     if (!changed.length) counts.same++
   }
   return counts
