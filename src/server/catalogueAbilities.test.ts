@@ -2400,7 +2400,8 @@ describe('the abilities a datasheet lists once for the VS Data ability they stan
       }),
     ).toEqual(['Relic Shield', 'Relic Shield']))
 
-  it('lists once, by its first name, the datasheet abilities that stand for one VS Data ability', () =>
+  // A Legends Court of the Archon prints two rules, one tagged, that VS Data links to one record.
+  it('keeps apart datasheet abilities a tag names apart, though VS Data links them to one record', () =>
     expect(
       named(
         listed(
@@ -2409,7 +2410,7 @@ describe('the abilities a datasheet lists once for the VS Data ability they stan
           'datasheet',
         ),
       ),
-    ).toEqual(['Court of the Archon']))
+    ).toEqual(['Court of the Archon', 'Court of the Archon [Legends]']))
 
   it('keeps apart differently named datasheet abilities that VS Data links to one record', () =>
     expect(
