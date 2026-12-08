@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { parseCsv } from './csv'
-import { sealedEventResultsCsv } from './sealedEventResultsCsv'
+import { sealedEventResultsCsv, sealedEventRoundsCsv } from './sealedEventResultsCsv'
+import type { SwissTable } from './swiss'
 
 const file = (partial: boolean, player = 'Ada') =>
   sealedEventResultsCsv({
@@ -18,5 +19,165 @@ describe('sealedEvent results CSV', () => {
 
   it('says when only the latest battles are counted', () => {
     expect(parseCsv(file(true))).toContainEqual(['Completeness', 'Only the latest 500 battles are included.'])
+  })
+})
+
+const NAMES: Record<string, string> = { ada: 'Ada', bo: 'Bo', cy: 'Cy', di: 'Di' }
+const TEAMS: Record<string, string> = { ada: 'Hammers', bo: 'Anvils', cy: 'Hammers', di: 'Anvils' }
+
+const seat = (round: number, table: number, a: string, b: string | null, status: SwissTable['status'] = 'not-started'): SwissTable => ({
+  round,
+  table,
+  a,
+  b,
+  status,
+  outcome: null,
+  vp: [0, 0],
+})
+const finished = (round: number, table: number, a: string, b: string, outcome: 'a' | 'b' | 'draw', vp: [number, number]): SwissTable => ({
+  ...seat(round, table, a, b, 'finished'),
+  outcome,
+  vp,
+})
+
+/** The exported file's records, from its column headings on. */
+function rounds(
+  tables: readonly SwissTable[],
+  {
+    dropped = [],
+    partial = false,
+    teams,
+    names = NAMES,
+  }: {
+    dropped?: string[]
+    partial?: boolean
+    teams?: { round: number; table: number; team: string }[]
+    names?: Record<string, string>
+  } = {},
+) {
+  const records = parseCsv(
+    sealedEventRoundsCsv({
+      event: 'Autumn Open',
+      capturedAt: new Date('2026-10-26T12:00:00Z'),
+      partial,
+      tables,
+      dropped: new Set(dropped),
+      name: (userId) => names[userId] ?? 'A player',
+      ...(teams ? { teams: { of: (userId: string) => TEAMS[userId] ?? 'A team', byes: teams } } : {}),
+    }),
+  )
+  return {
+    head: records.slice(
+      0,
+      records.findIndex((record) => record[0] === 'Round'),
+    ),
+    body: records.slice(records.findIndex((record) => record[0] === 'Round')),
+  }
+}
+
+describe('sealedEvent rounds CSV', () => {
+  it('lists every table by round, then table, with its score and who won', () => {
+    expect(
+      rounds([
+        finished(2, 1, 'ada', 'cy', 'b', [40, 60]),
+        finished(1, 2, 'cy', 'di', 'draw', [50, 50]),
+        finished(1, 1, 'ada', 'bo', 'a', [70, 30]),
+      ]).body,
+    ).toEqual([
+      ['Round', 'Table', 'Player 1', 'Player 1 VP', 'Player 2', 'Player 2 VP', 'Result'],
+      ['1', '1', 'Ada', '70', 'Bo', '30', 'Ada'],
+      ['1', '2', 'Cy', '50', 'Di', '50', 'Draw'],
+      ['2', '1', 'Ada', '40', 'Cy', '60', 'Cy'],
+    ])
+  })
+
+  it('says how each unfinished table stands, with no score', () => {
+    expect(
+      rounds([
+        seat(1, 1, 'ada', null),
+        seat(1, 2, 'bo', 'cy', 'playing'),
+        seat(1, 3, 'di', 'ada', 'setup'),
+        seat(1, 4, 'cy', 'di', 'not-started'),
+        seat(1, 5, 'bo', 'ada', 'unavailable'),
+      ]).body.slice(1),
+    ).toEqual([
+      ['1', '1', 'Ada', '', '', '', 'Bye'],
+      ['1', '2', 'Bo', '', 'Cy', '', 'In progress'],
+      ['1', '3', 'Di', '', 'Ada', '', 'In progress'],
+      ['1', '4', 'Cy', '', 'Di', '', 'Not started'],
+      ['1', '5', 'Bo', '', 'Ada', '', 'Unavailable'],
+    ])
+  })
+
+  it.each([
+    ['first', 'ada', 'Bo'],
+    ['second', 'bo', 'Ada'],
+  ])('gives an unfinished table to the opponent of a player who dropped from the %s seat, keeping the seats', (_seat, dropped, winner) => {
+    expect(rounds([seat(1, 1, 'ada', 'bo', 'playing')], { dropped: [dropped] }).body[1]).toEqual([
+      '1',
+      '1',
+      'Ada',
+      '',
+      'Bo',
+      '',
+      `Forfeit — bye to ${winner}`,
+    ])
+  })
+
+  it('gives a table both players dropped out of to neither', () => {
+    expect(rounds([seat(1, 1, 'ada', 'bo')], { dropped: ['ada', 'bo'] }).body[1]?.at(-1)).toBe('Both dropped')
+  })
+
+  it('keeps a finished result over a later drop', () => {
+    expect(rounds([finished(1, 1, 'ada', 'bo', 'b', [20, 80])], { dropped: ['bo'] }).body[1]).toEqual([
+      '1',
+      '1',
+      'Ada',
+      '20',
+      'Bo',
+      '80',
+      'Bo',
+    ])
+  })
+
+  it('names each player’s team and lists a team’s bye after its round’s tables', () => {
+    expect(
+      rounds(
+        [
+          finished(1, 2, 'cy', 'di', 'a', [60, 45]),
+          finished(1, 1, 'ada', 'bo', 'draw', [55, 55]),
+          finished(2, 1, 'ada', 'di', 'a', [70, 20]),
+        ],
+        {
+          teams: [{ round: 1, table: 2, team: 'Chisels' }],
+        },
+      ).body,
+    ).toEqual([
+      ['Round', 'Table', 'Team 1', 'Player 1', 'Player 1 VP', 'Team 2', 'Player 2', 'Player 2 VP', 'Result'],
+      ['1', '1', 'Hammers', 'Ada', '55', 'Anvils', 'Bo', '55', 'Draw'],
+      ['1', '2', 'Hammers', 'Cy', '60', 'Anvils', 'Di', '45', 'Cy'],
+      ['1', '2', 'Chisels', '', '', '', '', '', 'Bye'],
+      ['2', '1', 'Hammers', 'Ada', '70', 'Anvils', 'Di', '20', 'Ada'],
+    ])
+  })
+
+  it('heads the file with the event and says when only the latest battles are included', () => {
+    expect(rounds([seat(1, 1, 'ada', 'bo')], { partial: true }).head).toEqual([
+      ['Event', 'Autumn Open'],
+      ['Captured', '2026-10-26T12:00:00.000Z'],
+      ['Completeness', 'Only the latest 500 battles are included.'],
+    ])
+  })
+
+  it('keeps a player’s name from running as a formula', () => {
+    expect(rounds([finished(1, 1, 'ada', 'bo', 'a', [1, 0])], { names: { ada: '=HYPERLINK("x")', bo: 'Bo' } }).body[1]).toEqual([
+      '1',
+      '1',
+      `'=HYPERLINK("x")`,
+      '1',
+      'Bo',
+      '0',
+      `'=HYPERLINK("x")`,
+    ])
   })
 })
