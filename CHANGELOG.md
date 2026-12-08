@@ -1,5 +1,11 @@
 # praetorium
 
+## 0.310.5 (2026-12-08)
+
+### Patch Changes
+
+- 01525d8: [app] The Google Play badge opens Praetorium's store page now that the Android app is out of beta.
+
 ## 0.310.4 (2026-12-08)
 
 ### Patch Changes

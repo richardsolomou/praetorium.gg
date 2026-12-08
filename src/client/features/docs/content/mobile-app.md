@@ -2,15 +2,7 @@ The Praetorium app opens the same site as praetorium.gg, with the same account, 
 
 ## Get the app
 
-On iPhone and iPad, install [Praetorium from the App Store](https://apps.apple.com/app/praetorium-gg/id6806875244). Safari on those devices also offers it in a banner at the top of praetorium.gg. On a computer, Home shows both store badges under its opening band. Signed in, **Not now** hides them, and they stay away while you have opened the app in the past month. [Apps](/apps) lists the app with every AI assistant Praetorium works in.
-
-The Android app is in a closed beta. The **Get it on Google Play** badge on Home shows these steps, with each Google page it opens and the button to tap ringed.
-
-1. Open the [Praetorium Android beta group](https://groups.google.com/g/praetorium-android-beta/about) and choose **Join group**, then **Join group** again on the form that opens. If Google shows only **Sign in**, sign in at the top first.
-2. [Opt in to the beta](https://play.google.com/apps/testing/gg.praetorium) and choose **Become a tester**.
-3. [Install Praetorium from Google Play](https://play.google.com/store/apps/details?id=gg.praetorium) with the same Google account. If Google Play says the page isn't found, wait a few minutes or switch Google Play to that account.
-
-Stay in the test for at least 14 days. Google only opens the app to everyone once enough testers have stayed opted in that long.
+On iPhone and iPad, install [Praetorium from the App Store](https://apps.apple.com/app/praetorium-gg/id6806875244). Safari on those devices also offers it in a banner at the top of praetorium.gg. On Android, install [Praetorium from Google Play](https://play.google.com/store/apps/details?id=gg.praetorium). On a computer, Home shows both store badges under its opening band, and an Android phone shows only Google Play's. Signed in, **Not now** hides them, and they stay away while you have opened the app in the past month. [Apps](/apps) lists the app with every AI assistant Praetorium works in.
 
 ## Sign in on the app
 
