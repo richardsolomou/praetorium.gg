@@ -1,5 +1,11 @@
 # praetorium
 
+## 0.310.14 (2026-12-08)
+
+### Patch Changes
+
+- 8d9b389: [rosters] Searching the unit picker by an ability, weapon or wargear name now also finds units the catalogue doesn't have a datasheet for yet.
+
 ## 0.310.13 (2026-12-08)
 
 ### Patch Changes
