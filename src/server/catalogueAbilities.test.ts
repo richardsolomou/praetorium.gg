@@ -10,6 +10,7 @@ import { rosterCombatant } from '../shared/rosterCombatRules'
 import { rosterDatasheetContext } from '../shared/rosterDatasheetContext'
 import { defaultSnapshot, unitTotal } from '../shared/rosterGradeMeasures'
 import { combatUnitTarget } from '../core/combatUnit'
+import type { CombatRuleEffect } from '../core/combatRules'
 import type { RosterPick } from '../core/roster'
 
 describe('the abilities and wargear a datasheet lists', () => {
@@ -2048,6 +2049,7 @@ describe('the stat lines a VS pick’s carried wargear changes for some of a lin
 describe('a catalogue pick’s shield bearer on the line the catalogue prints for it', () => {
   const record = (name: string, data: Record<string, unknown>) => ({ name, data: { formatVersion: 2, ...data } })
   const shield = 'host.squad.storm-shield'
+  const shieldWound: CombatRuleEffect = { role: 'defender', phases: ['ranged', 'melee'], wounds: 1, bearerOnly: true }
   const one = (id: string) => [{ id: `${id}-min`, type: 'min' as const, value: 1, field: 'selections', scope: 'parent' }]
   // A line printing `wounds`, or where `gains`, one more when the bearer takes its shield.
   const line = (id: string, wounds: string, gains = false) => ({
@@ -2138,7 +2140,7 @@ describe('a catalogue pick’s shield bearer on the line the catalogue prints fo
                   choices: [
                     {
                       label: 'Active',
-                      effects: [{ role: 'defender' as const, phases: ['ranged' as const, 'melee' as const], wounds: 1, bearerOnly: true }],
+                      effects: [shieldWound],
                     },
                   ],
                   defaultChoice: 1,
