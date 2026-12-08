@@ -1,20 +1,25 @@
-import { fieldedPicks, type Roster } from '../core/battle'
+import { detachmentLimit, fieldedPicks, type Command, type Roster } from '../core/battle'
 import { catalogueEditionId } from '../core/catalogueEdition'
 import { frozenReminders, rosterSnapshot } from '../core/rosterSnapshot'
 import { rosterWithoutUnitNotes } from '../core/unitNotes'
 import type { AbilityReminder } from '../core/reminders'
 import { fieldingReminders } from '../shared/reminderAbilities'
+import { withFrozenCpGains } from '../shared/abilityCpGains'
 import { ROSTER_NOT_USABLE } from '../core/rosterUse'
 import { app } from './app'
 import { requireCatalogue } from './requireCatalogue'
 import { unitBattleDetailsIn } from '../shared/unitBattleDetails'
 import { currentRosterIds } from '../core/retiredCatalogueIds'
 import type { LoadedCatalogue } from '../shared/catalogueIndex'
-import { FreezeRefused, frozenCombatIn } from '../shared/frozenCombat'
+import { BACKGROUND_FREEZE, FreezeRefused, frozenCombatIn, frozenCombatInTurns, type FrozenCombatant } from '../shared/frozenCombat'
+import type { FrozenCombat } from '../core/commands'
 import type { LoadedRules } from '../shared/rules'
 import { withVsDataSaves } from '../shared/vsDataSaves'
-import { servedVsDataUnits } from './servedVsData'
+import { servedVsDataUnits, vsDataUnitsOf } from './servedVsData'
+import type { VsDataSummaries } from './vsDataSummaries'
 import { calculateRosterPrice, savedRosterPriceInput } from '../shared/pricing'
+import { factionDisplayName } from '../shared/factionNames'
+import { vsDataDetachmentErrors } from '../shared/vsDataLegality'
 
 import { rosterProblems } from '../core/rosterLegality'
 
@@ -35,29 +40,62 @@ export async function rosterForUse(userId: string, rosterId: string, options: { 
   return { saved, snapshot: { ...(options.for ? rosterWithoutUnitNotes(frozen) : frozen), ...(lentBy ? { lentBy } : {}) } }
 }
 
+/**
+ * The army a place its creator plays brings when the table knows only its faction and Detachments: fielded as a saved list
+ * with no units would be, named after its faction, and saved nowhere, so the battle's log holds the only copy.
+ */
+export async function factionOnlyArmy(army: {
+  catalogueId: string
+  detachmentIds: readonly string[]
+  limit: number
+  pointsBudget: number | null
+}) {
+  // The one army-wide count it can still break, as King of the Colosseum's single Detachment, which `frozenRoster` skips
+  // with the checks that need units.
+  if (army.detachmentIds.length > detachmentLimit(army.limit))
+    throw new Response(`${ROSTER_NOT_USABLE}: it takes more Detachments than this battle size allows`, { status: 409 })
+  const list = { ...army, id: '', name: '', disposition: null, picks: [], waivedRules: [] }
+  const { id: _none, ...snapshot } = await frozenRoster(list, [], { factionOnly: true })
+  return snapshot
+}
+
 type UsableRoster = Parameters<typeof rosterSnapshot>[0] &
   Parameters<typeof savedRosterPriceInput>[0] &
   Parameters<typeof rosterProblems>[1]
 
 /**
  * A list priced, checked, and frozen the way a battle fields it, whoever holds it, with its player's alerts. A sealed
- * list's points answer to its event instead, where allies who share points may spend past their own saved total.
+ * list's points answer to its event instead, where allies who share points may spend past their own saved total, and a
+ * faction-only army skips the checks that need units and takes its faction's name (`factionOnlyArmy`).
  */
-async function frozenRoster(saved: UsableRoster, settings: readonly AbilityReminder[], options: { sealing?: boolean } = {}) {
+async function frozenRoster(
+  saved: UsableRoster,
+  settings: readonly AbilityReminder[],
+  options: { sealing?: boolean; factionOnly?: boolean } = {},
+) {
   const catalogue = await requireCatalogue(saved.catalogueId)
   const rules = await app().rulesFor(saved.catalogueId)
   if (!rules) throw new Response('army rules data is not available', { status: 409 })
   const priced = calculateRosterPrice(savedRosterPriceInput(saved), catalogue, rules)
   if (!priced) throw new Response('army data is not available', { status: 409 })
-  const problem = rosterProblems(priced, saved).find(({ kind }) => !options.sealing || kind !== 'over-limit')
+  // An army known by its faction alone has no units to answer what asks for them, as a Warlord or two Infantry units do;
+  // its faction, Detachments and points still answer theirs: VS Data's Detachment checks, and pricing's own Detachment
+  // and points errors.
+  const checked = options.factionOnly ? { ...priced, errors: vsDataDetachmentErrors(catalogue.vsRoster, saved) ?? [] } : priced
+  const problem = rosterProblems(checked, saved).find(({ kind }) => !options.sealing || kind !== 'over-limit')
   if (problem) throw new Response(`${ROSTER_NOT_USABLE}: ${problem.message}`, { status: 409 })
   const details = unitBattleDetailsIn(
     catalogue,
     saved.catalogueId,
     saved.picks.map((pick) => pick.entryId),
   )
+  const faction = options.factionOnly ? catalogue.factions.find((entry) => entry.id === saved.catalogueId) : undefined
   const snapshot = rosterSnapshot(
-    { ...saved, reminders: fieldingReminders(catalogue, rules, saved, priced.units, settings) },
+    {
+      ...saved,
+      ...(faction && { name: factionDisplayName(faction.name, rules.factionNames) }),
+      reminders: fieldingReminders(catalogue, rules, saved, priced.units, settings),
+    },
     priced,
     details,
   )
@@ -66,34 +104,101 @@ async function frozenRoster(saved: UsableRoster, settings: readonly AbilityRemin
 }
 
 /**
- * A fielded list with what the simulator reads of its units frozen into it (`frozenCombatIn`), with VS Data's saves as the
- * simulator's read joins them, so its battle reads them as fielded once the catalogue moves on. It freezes the picks the
- * fold plays (`fieldedPicks`). A list it can't freeze whole fields without one, which the battle read takes from the
- * catalogue, and the failure is logged.
+ * A fielded list with its units' typed CP gains (`withFrozenCpGains`), and what the simulator reads of its units frozen
+ * into it (`frozenCombatIn`), with VS Data's saves as the simulator's read joins them, so its battle reads them as fielded
+ * once the catalogue moves on. It freezes the picks the fold plays (`fieldedPicks`). A list it can't freeze whole fields
+ * without one, which the battle read takes from the catalogue, and the failure is logged.
  */
 export async function withFrozenCombat<T extends Roster>(snapshot: T, catalogue: LoadedCatalogue, rules: LoadedRules | null): Promise<T> {
-  const { frozenCombat: _stale, ...list } = snapshot
-  const built = list.built
-  const picks = built && fieldedPicks(built)
-  if (!built || !picks?.length) return list as T
+  // Every path that fields a list comes through here, so each freezes its units' typed CP gains alike, whatever the combat freeze does.
+  const { frozenCombat: _stale, ...list } = withFrozenCpGains(snapshot, catalogue)
+  const frozenCombat = list.built && (await frozenCombatOf(list.built, catalogue, rules, 'fielding'))
+  return (frozenCombat ? { ...list, frozenCombat } : list) as T
+}
+
+/**
+ * What the simulator reads of a built list's units, frozen as fielding freezes it (`frozenCombatIn`, within its limits) or
+ * off the click (`frozenCombatInTurns`, without its unit cap, giving way to other work between steps), with the VS Data
+ * `summaries` the catalogue is served with; null for a list it can't freeze whole, which is logged.
+ */
+async function frozenCombatOf(
+  built: NonNullable<Roster['built']>,
+  catalogue: LoadedCatalogue,
+  rules: LoadedRules | null,
+  when: 'fielding' | 'background',
+  summaries?: VsDataSummaries | null,
+): Promise<FrozenCombat | null> {
+  const picks = fieldedPicks(built)
+  if (!picks?.length) return null
   try {
-    const units = await servedVsDataUnits(built.catalogueId)
+    const units = summaries === undefined ? await servedVsDataUnits(built.catalogueId) : vsDataUnitsOf(summaries, built.catalogueId)
     const roster = currentRosterIds({ catalogueId: built.catalogueId, detachmentIds: built.detachmentIds ?? [], picks })
-    const frozenCombat = frozenCombatIn(
-      catalogue,
-      rules,
-      { catalogueId: roster.catalogueId, detachmentIds: [...roster.detachmentIds], picks: roster.picks ?? [] },
-      (combatant) => withVsDataSaves(combatant, units),
-    )
-    return { ...list, frozenCombat } as T
+    const list = { catalogueId: roster.catalogueId, detachmentIds: [...roster.detachmentIds], picks: roster.picks ?? [] }
+    const decorate = (combatant: FrozenCombatant) => withVsDataSaves(combatant, units)
+    return when === 'fielding'
+      ? frozenCombatIn(catalogue, rules, list, decorate)
+      : await frozenCombatInTurns(catalogue, rules, list, decorate, BACKGROUND_FREEZE)
   } catch (error) {
     console.error({
       event: error instanceof FreezeRefused ? 'combat_freeze_refused' : 'combat_freeze_failed',
       catalogueId: built.catalogueId,
+      when,
       error,
     })
-    return list as T
+    return null
   }
+}
+
+/**
+ * Freezes, off the player's click, the armies a battle fielded without a freeze and marked `pending` in its freeze cache (the
+ * one at `rosterSeq`, or every one), into the cache the simulator's battle read joins (`storeCombatFreeze`). Each army
+ * freezes on its own (`freezeFieldedArmy`): one that fails is logged, stays pending for the sweep, and leaves the others.
+ */
+export async function freezeFieldedLater(battleId: string, rosterSeq?: number) {
+  const { repository } = app()
+  const pending = (await repository.pendingCombatFreezes({ battleId })).filter(
+    (row) => rosterSeq === undefined || row.rosterSeq === rosterSeq,
+  )
+  if (!pending.length) return
+  const [history] = await repository.battlesByIds([battleId])
+  const commands = new Map((history?.log ?? []).map(({ seq, command }) => [seq, command]))
+  for (const { rosterSeq: seq } of pending) {
+    try {
+      await freezeFieldedArmy(battleId, seq, commands.get(seq))
+    } catch (error) {
+      console.error({ event: 'combat_freeze_failed', when: 'background', error })
+    }
+  }
+}
+
+/**
+ * Freezes one army fielded without a freeze. It reads the catalogue, the rules and VS Data from one catalogue generation,
+ * and freezes only on the revision the list was fielded on, so it never freezes a later catalogue. A worker that serves
+ * another revision, as one replica can during a rolling deploy, or whose catalogue refreshed mid-freeze, puts the army off
+ * (`deferCombatFreeze`), which refuses it only once that has gone on for a day. A list that can't be frozen whole is
+ * refused for good at once, and keeps reading the catalogue, as before.
+ */
+async function freezeFieldedArmy(battleId: string, seq: number, command: Command | undefined) {
+  const { catalogueGeneration, catalogueFor, rulesFor, vsDataSummaries, repository } = app()
+  const built = command?.kind === 'attach-roster' && !command.roster.frozenCombat ? command.roster.built : undefined
+  if (!built) return repository.refuseCombatFreeze(battleId, seq)
+  const putOff = async (reason: string) => {
+    const outcome = await repository.deferCombatFreeze(battleId, seq, Date.now())
+    console.error({
+      event: outcome === 'refused' ? 'combat_freeze_refused' : 'combat_freeze_deferred',
+      catalogueId: built.catalogueId,
+      error: reason,
+    })
+  }
+  const catalogue = await catalogueFor(built.catalogueId)
+  if (catalogue?.index.revision !== built.revision) return putOff('the served catalogue is not the one the list was fielded on')
+  const [rules, summaries] = await Promise.all([rulesFor(built.catalogueId), vsDataSummaries()])
+  const frozen = await frozenCombatOf(built, catalogue, rules, 'background', summaries)
+  if (app().catalogueGeneration !== catalogueGeneration) return putOff('the catalogue refreshed mid-freeze')
+  if (!frozen) return repository.refuseCombatFreeze(battleId, seq)
+  const stored = await repository.storeCombatFreeze(battleId, seq, frozen)
+  if (stored !== 'stored')
+    console.error({ event: 'combat_freeze_refused', catalogueId: built.catalogueId, when: 'background', error: stored })
 }
 
 /** A fielded list with its freeze, loading the catalogue and rules its rules version reads: every battle a sealed list fields. */

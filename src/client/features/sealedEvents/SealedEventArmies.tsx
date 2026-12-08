@@ -1,12 +1,13 @@
 import { Link } from '@tanstack/react-router'
 import { useMutation, useQuery } from '@tanstack/react-query'
-import { Download } from 'lucide-react'
-import type { ReactNode } from 'react'
+import { Check, Copy, Download, LoaderCircle } from 'lucide-react'
+import { useRef, useState, type ReactNode } from 'react'
 import { posthog } from 'posthog-js'
 import { Button } from '@/components/ui/button'
 import { version } from '../../../../package.json'
+import type { Roster } from '../../../core/battle'
 import type { SealedEventArmy, SealedEventEntryView } from '../../../core/sealedEvent'
-import { sealedEventRosterBundle, type BundledRoster } from '../../../core/sealedEventRosterBundle'
+import { sealedEventRosterBundle, sealedRosterText, type BundledRoster } from '../../../core/sealedEventRosterBundle'
 import { FactionMark, type FactionPresentation } from '../../components/FactionMark'
 import { PlayerAvatar } from '../../components/PlayerAvatar'
 import { Problem } from '../../components/Problem'
@@ -14,10 +15,10 @@ import { safeFileName } from '../../downloadFile'
 import { factionFor } from '../../factions'
 import { openRevealedSealedEventRosters } from '../../functions'
 import { factionIndexQuery, gameReferencesQuery } from '../../queries'
-import { revealedSealedEventRostersKey } from '../../queries/queryKeys'
-import { useExportText } from '../../useCopyText'
+import { useHydrated } from '../../useClientValue'
+import { CopyRefusal, useCopyText, useExportText } from '../../useCopyText'
 import { dispositionIn } from '../battle/setup/chrome'
-import { SimulateButton, ViewRosterButton } from './SealedEventEntrants'
+import { IconAction, SimulateButton, ViewRosterButton } from './SealedEventEntrants'
 import { DropEntrant } from './SealedEventDrop'
 import { UnsealRoster } from './SealedEventUnseal'
 import { OUTLINE_TAG } from '../../components/rosterSetup'
@@ -71,41 +72,92 @@ export function SealedEventArmies({
   const { data: factions } = useQuery(factionIndexQuery())
   const { data: references } = useQuery(gameReferencesQuery())
   const { exportText, native, copied, problem } = useExportText()
+  // Until hydrated, `native` is the server's false, so the app would offer an export that then copies.
+  const hydrated = useHydrated()
   const entries = groups.flatMap((group) => group.entries)
+  // Every tap reads the lists afresh, so one unsealed or sealed again since the page loaded is never handed over from
+  // before the change. The read goes to the clipboard as text still on its way, a write started during the tap, which
+  // keeps the tap's permission in the app, where iOS refuses a write started once the network answers.
   const openRosters = () => openRevealedSealedEventRosters({ data: { token, eventToken } })
-  // The app copies rather than downloads, and iOS refuses a clipboard write that waits on the network after the tap.
-  const preloaded = useQuery({
-    queryKey: revealedSealedEventRostersKey(token, eventToken),
-    queryFn: openRosters,
-    enabled: native && !sample,
-  })
-  const exported = useMutation({
-    mutationFn: async () => {
-      const sealed = new Map((preloaded.data ?? (await openRosters())).map((entry) => [entry.userId, entry.roster]))
-      const rosters = entries.map((entry): BundledRoster => {
-        const player = label(entry)
-        const roster = sealed.get(entry.userId)
-        if (roster === undefined) return { player, absent: 'No roster yet. The organizer unsealed it for a replacement.' }
-        if (roster === null) return { player, absent: 'This roster can’t be shown.' }
-        const catalogueId = roster.built?.catalogueId ?? ''
-        const faction = entry.armyFaction?.displayName ?? factionFor(factions, catalogueId)?.displayName ?? catalogueId
-        return { player, roster, faction }
-      })
-      const text = sealedEventRosterBundle({
-        event,
-        capturedAt: new Date(),
-        rosters,
-        dispositionName: (id) => dispositionIn(references, id)?.name,
-        version,
-      })
-      posthog.capture('sealed_event_rosters_exported', { rosters: sealed.size })
-      await exportText(text, {
+  type SealedRosters = Awaited<ReturnType<typeof openRosters>>
+  const dispositionName = (id: string) => dispositionIn(references, id)?.name
+  const factionName = (entry: RevealedEntry, roster: Roster) => {
+    const catalogueId = roster.built?.catalogueId ?? ''
+    // The page's faction is the army it last read, which a list sealed again since may have changed.
+    const sameFaction = entry.army?.catalogueId === catalogueId
+    return (sameFaction ? entry.armyFaction?.displayName : undefined) ?? factionFor(factions, catalogueId)?.displayName ?? catalogueId
+  }
+  const bundle = (read: SealedRosters) => {
+    const sealed = new Map(read.map((entry) => [entry.userId, entry.roster]))
+    const rosters = entries.map((entry): BundledRoster => {
+      const player = label(entry)
+      const roster = sealed.get(entry.userId)
+      if (roster === undefined) return { player, absent: 'No roster yet. The organizer unsealed it for a replacement.' }
+      if (roster === null) return { player, absent: 'This roster can’t be shown.' }
+      return { player, roster, faction: factionName(entry, roster) }
+    })
+    const text = sealedEventRosterBundle({ event, capturedAt: new Date(), rosters, dispositionName, version })
+    posthog.capture('sealed_event_rosters_exported', { rosters: sealed.size })
+    return text
+  }
+  // The export starts during the tap, so the app's copy keeps the tap's permission; the mutation only tracks it.
+  const exported = useMutation({ mutationFn: (started: Promise<void>) => started })
+  const exportRosters = () =>
+    exported.mutate(
+      exportText(openRosters().then(bundle), {
         name: `${safeFileName(event, 'event')}-rosters.txt`,
         type: 'text/plain;charset=utf-8',
         operation: 'sealed_event_rosters_export_copy',
-      })
-    },
-  })
+      }),
+    )
+  const listCopy = useCopyText()
+  const [copying, setCopying] = useState<string | null>(null)
+  // Each tap's own number, so an earlier copy that settles late never clears a later tap's spinner.
+  const copyAttempt = useRef(0)
+  const [pendingCopy, setPendingCopy] = useState<{ userId: string; id: number } | null>(null)
+  const copyList = (entry: RevealedEntry) => {
+    const id = ++copyAttempt.current
+    setCopying(entry.userId)
+    setPendingCopy({ userId: entry.userId, id })
+    const text = (rosters: SealedRosters) => {
+      const roster = rosters.find((sealed) => sealed.userId === entry.userId)?.roster
+      // Unsealed since this page last read the event, or not one the service can show.
+      if (!roster) throw new CopyRefusal('This roster can’t be copied right now.')
+      return sealedRosterText(roster, factionName(entry, roster), dispositionName, version)
+    }
+    const outcome = { failure: 'Copy failed. Try again.', operation: 'sealed_event_roster_copy' }
+    const written = listCopy.copy(openRosters().then(text), outcome)
+    void written.then((done) => {
+      setPendingCopy((current) => (current?.id === id ? null : current))
+      if (done) posthog.capture('roster_export_copied', { format: 'readable', source: 'tournament' })
+    })
+  }
+  // The buttons wait while a copy is on its way; `useCopyText` itself keeps a slow earlier read from landing after a later
+  // copy, even one tapped before this render.
+  const busy = exported.isPending || pendingCopy !== null
+  const copyAction = (entry: RevealedEntry) => {
+    if (!entry.army || sample) return null
+    const pending = pendingCopy?.userId === entry.userId
+    const copiedThis = !pending && listCopy.copied && copying === entry.userId
+    return (
+      <IconAction
+        tooltip={copiedThis ? 'Copied' : 'Copy list'}
+        trigger={
+          <Button
+            variant="ghost"
+            size="icon-sm"
+            // The label names the player, which autocapture must not record.
+            className="ph-no-capture text-dim hover:text-info pointer-coarse:size-11"
+            aria-label={copiedThis ? `Copied ${label(entry)}’s list` : `Copy ${label(entry)}’s list`}
+            disabled={!hydrated || busy}
+            onClick={() => copyList(entry)}
+          />
+        }
+      >
+        {pending ? <LoaderCircle className="animate-spin" aria-hidden /> : copiedThis ? <Check aria-hidden /> : <Copy aria-hidden />}
+      </IconAction>
+    )
+  }
   return (
     <section data-sealed-event-armies aria-labelledby="sealed-event-armies">
       <div className="mb-2 flex min-h-8 flex-wrap items-end justify-between gap-x-3 gap-y-1 border-b border-edge pb-2">
@@ -115,12 +167,7 @@ export function SealedEventArmies({
         <div className="ml-auto flex items-center gap-3">
           {revealedBy ? <p className="text-xs text-dim">Revealed by {revealedBy}</p> : null}
           {sample ? null : (
-            <Button
-              variant="outline"
-              size="sm"
-              disabled={exported.isPending || (native && !preloaded.data)}
-              onClick={() => exported.mutate()}
-            >
+            <Button variant="outline" size="sm" disabled={!hydrated || busy} onClick={exportRosters}>
               <Download /> {native ? (copied ? 'Copied rosters' : 'Copy rosters') : 'Export rosters'}
             </Button>
           )}
@@ -128,6 +175,7 @@ export function SealedEventArmies({
       </div>
       {exported.error ? <Problem className="mb-2" error={exported.error} /> : null}
       {problem ? <Problem className="mb-2">{problem}</Problem> : null}
+      {listCopy.problem ? <Problem className="mb-2">{listCopy.problem}</Problem> : null}
       <RevealedLists
         token={token}
         eventToken={eventToken}
@@ -138,6 +186,7 @@ export function SealedEventArmies({
         canUnseal={canUnseal}
         dropBy={dropBy}
         sample={sample}
+        actions={copyAction}
       />
     </section>
   )

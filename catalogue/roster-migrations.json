@@ -424,5 +424,17 @@
         }
       }
     }
+  },
+  "legendsCaptainOnBikeDatasheet": {
+    "fromSnapshot": "8e61d1a7cb8c856c16035972d3674524a28ec636c47cf59bc3e098377cb32708",
+    "toSnapshot": "f347324411cfa6e9bb13d4af41f502113ff078d93f6483f69075e8a014932483",
+    "reason": "Read Captain on Bike [Legends] saved by its VS Data ID as its datasheet: VS Data v0.18.30 defined the Legends unit while no datasheet stood for it, so Space Marines lists could add it as vs:space-marines.captain-on-bike-legends until units.json keyed 3497-256c-f286-a424 to it.",
+    "catalogues": {},
+    "detachments": {},
+    "datasheets": {
+      "vs:space-marines.captain-on-bike-legends": {
+        "id": "3497-256c-f286-a424"
+      }
+    }
   }
 }

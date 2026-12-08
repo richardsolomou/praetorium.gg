@@ -12,7 +12,7 @@ const unit = (overrides: Partial<GradedUnit> = {}): GradedUnit => ({
   scouts: 0,
   chargeBonus: 0,
   removes: { horde: 1, elite: 1, vehicle: 1, heavyVehicle: 1, monster: 1 },
-  volleyLoss: 0.2,
+  sustainedLoss: 0.2,
   ...overrides,
 })
 
@@ -116,7 +116,7 @@ describe('rosterGrades', () => {
       name: 'Scouts',
       entries: [{ entry: 2, name: 'Scouts', wargear: ['Sniper rifle'] }],
       removes: { horde: null, elite: 1, vehicle: 1, heavyVehicle: 1, monster: 1 },
-      volleyLoss: null,
+      sustainedLoss: null,
     })
     const grades = grade([measured, refused], 2000)
     expect(rowOf(grades, 'horde')).toMatchObject({ notCalculated: ['Scouts'], notCalculatedEntries: [2] })
@@ -243,7 +243,7 @@ describe('rosterGrades', () => {
 
   it('does not lower damage for a cheap unit that kills nothing', () => {
     const killers = Array.from({ length: 6 }, () => unit({ points: 300 }))
-    const screen = unit({ points: 40, removes: { horde: 0, elite: 0, vehicle: 0, heavyVehicle: 0, monster: 0 }, volleyLoss: 1 })
+    const screen = unit({ points: 40, removes: { horde: 0, elite: 0, vehicle: 0, heavyVehicle: 0, monster: 0 }, sustainedLoss: 1 })
     expect(categoryOf(grade([...killers, screen], 2000), 'damage')?.score).toBe(categoryOf(grade(killers, 2000), 'damage')?.score)
   })
 
@@ -320,7 +320,7 @@ describe('placement', () => {
   const spread = (low: number, high: number) => Array.from({ length: 21 }, (_, step) => low + ((high - low) * step) / 20)
   const army = { measures: { survive: spread(0.58, 0.68) }, categories: { durability: spread(45, 65) }, overall: spread(50, 70) }
   const everyone = { measures: { survive: spread(0.48, 0.88) }, categories: { durability: spread(20, 80) }, overall: spread(0, 100) }
-  const placed = placement([unit({ volleyLoss: 0.36 })], 2000, army, everyone)
+  const placed = placement([unit({ sustainedLoss: 0.36 })], 2000, army, everyone)
 
   it("reads a measure's gap from its army's median on every army's spread", () => expect(placed.measures.survive).toBeCloseTo(52.5))
 
@@ -367,16 +367,53 @@ describe('what each unit is credited with', () => {
     expect(grade([unit({ removes: { horde: 0.41666, elite: null } })], 2000).units[0]!.shares).toEqual({ horde: 0.42, elite: null }))
 
   it('gives its damage against each target and its durability index, per 100 points', () =>
-    expect(grade([unit({ points: 80, removes: { vehicle: 0.44 }, volleyLoss: 0.5 })], 2000).units[0]!.per100Points).toEqual({
+    expect(grade([unit({ points: 80, removes: { vehicle: 0.44 }, sustainedLoss: 0.5 })], 2000).units[0]!.per100Points).toEqual({
       removes: { vehicle: 0.55 },
       durability: 2.5,
     }))
 
-  it("gives the share of a unit's wounds a volley takes with and without each unit attached to it", () =>
+  it("gives the share of a unit's wounds two turns take with and without each unit attached to it", () =>
     expect(
-      grade([unit({ volleyLoss: 0.2, without: [{ name: 'Overlord', removes: unit().removes, volleyLoss: 0.3 }] })], 2000).units[0]!
+      grade([unit({ sustainedLoss: 0.2, without: [{ name: 'Overlord', removes: unit().removes, sustainedLoss: 0.3 }] })], 2000).units[0]!
         .attached,
-    ).toEqual([{ name: 'Overlord', targets: [], volley: { lostWith: 0.2, lostWithout: 0.3 } }]))
+    ).toEqual([{ name: 'Overlord', targets: [], sustained: { lostWith: 0.2, lostWithout: 0.3 } }]))
+
+  it('leaves a nearby aura out of the share an attached unit is credited with, as it is measured left out without one', () =>
+    expect(
+      grade(
+        [
+          unit({
+            sustainedLoss: 0.15,
+            supportedBy: [{ name: 'Canoptek Reanimator', rule: 'Nanoscarab Reanimation Beam', sustainedLoss: 0.2 }],
+            without: [{ name: 'Lokhust Lord', removes: unit().removes, sustainedLoss: 0.3 }],
+          }),
+        ],
+        2000,
+      ).units[0]!.attached,
+    ).toEqual([{ name: 'Lokhust Lord', targets: [], sustained: { lostWith: 0.2, lostWithout: 0.3 } }]))
+
+  it("gives the share of a unit's wounds two turns take with its recovery and without it", () =>
+    expect(
+      grade([unit({ sustainedLoss: 0.312, unrecoveredLoss: 0.4, recovery: ['Reanimation Protocols'] })], 2000).units[0]!.sustained,
+    ).toEqual({ lost: 0.31, withoutRecovery: 0.4, recovery: ['Reanimation Protocols'] }))
+
+  it('credits a unit whose aura adds to another unit’s recovery, and gives that unit its share lost with the aura and without it', () => {
+    const { units } = grade(
+      [
+        unit({ name: 'Canoptek Reanimator', supports: ['Immortals'] }),
+        unit({
+          name: 'Immortals',
+          sustainedLoss: 0.25,
+          supportedBy: [{ name: 'Canoptek Reanimator', rule: 'Nanoscarab Reanimation Beam', sustainedLoss: 0.3 }],
+        }),
+      ],
+      2000,
+    )
+    expect(units[0]!.jobs).toContain('Adds to the recovery of Immortals')
+    expect(units[1]!.supportedBy).toEqual([
+      { name: 'Canoptek Reanimator', rule: 'Nanoscarab Reanimation Beam', lostWith: 0.25, lostWithout: 0.3 },
+    ])
+  })
 
   it('shows the disposition the list was built for and says mission fit is not scored', () =>
     expect(rosterGrades([unit()], 2000, 'no-such-faction', { disposition: 'Purge the Foe' }).disposition).toEqual({
@@ -391,6 +428,20 @@ describe('what a grade says about itself', () => {
     expect(weights.categories).toEqual({ control: 0.25, mobility: 0.25, damage: 0.25, durability: 0.25 })
     expect(weights.measures).toMatchObject({ presence: 0.33, reach: 0.5, deployment: 0.5 })
   })
+
+  it('names the two turns of each reference attacker, the melee one charging, in the durability row', () => {
+    const survive = rowOf(grade([unit()], 2000), 'survive')
+    expect(survive?.label).toBe('Survive two turns')
+    expect(survive?.detail).toContain('10 Khorne Berzerkers')
+  })
+
+  it('lists what each unit’s recovery gives back over the two turns', () =>
+    expect(
+      rowOf(
+        grade([unit({ name: 'Immortals', sustainedLoss: 0.3, unrecoveredLoss: 0.4, recovery: ['Reanimation Protocols'] }), unit()], 2000),
+        'survive',
+      )?.units,
+    ).toEqual(['Immortals: 30% lost, 40% without recovery (Reanimation Protocols)']))
 
   it('counts the units it graded without setting a number of objectives as the goal', () =>
     expect(rowOf(grade([unit(), unit()], 2000), 'presence')?.detail).toBe('2 units graded'))

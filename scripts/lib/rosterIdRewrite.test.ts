@@ -48,16 +48,16 @@ it('rewrites a stale stored row to the ID the maps give, keeping its other field
   })
 })
 
-it('rewrites nothing on a row that holds only current IDs', () => {
-  expect(rosterIdCandidateOf(row([{ entryId: REPLACEMENT }]))).toBeNull()
+it('passes a pick whose moved choice the maps turn into a spread after its note, which the reader orders first', () => {
+  // The Kill Tank's old rokkit launcha choice, which roster-migrations.json counts twice as a spread.
+  const key = 'bede-984a-c688-c3ca/db6a-f4c0-ff50-0154'
+  const stale = row([{ entryId: '331d-9059-d87-480', choices: { [key]: '5113-76ee-1ef7-8ade' }, note: 'Kept' }])
+  const found = rosterIdRewriteOf(stale, rosterIdCandidateOf(stale)!, priced)
+  expect({ fields: found.fields, failures: found.failures }).toEqual({ fields: ['picks'], failures: [] })
 })
 
-it('targets the ID the maps give when the read returns the stored one, as a read without the maps will', () => {
-  const storedIds = (stored: Parameters<typeof rosterFromRow>[0]) => ({
-    ...rosterFromRow(stored),
-    picks: JSON.parse(stored.picks) as RosterPick[],
-  })
-  expect(rosterIdCandidateOf(row([{ entryId: RETIRED }]), storedIds)?.target.picks).toEqual([{ entryId: REPLACEMENT }])
+it('rewrites nothing on a row that holds only current IDs', () => {
+  expect(rosterIdCandidateOf(row([{ entryId: REPLACEMENT }]))).toBeNull()
 })
 
 it('stores a pick a conversion cannot field with the IDs the new book moves, and flags one still holding a retired ID', () => {

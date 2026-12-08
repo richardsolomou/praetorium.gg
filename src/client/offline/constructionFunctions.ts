@@ -100,23 +100,45 @@ const combatantRead =
       ? { answer: answer[SERVED], local: false }
       : { answer: answer as T, local: true }
   }
-const readCombatant = combatantRead('combatantDatasheet', (args) => server.combatantDatasheet(args))
-/** A combatant read with whether it is a battle's army this device answered for the server, which a reader keeps only briefly. */
+// The server says whether the battle's freeze of the army is still to come apart from the units (`freezeStatus`), where
+// this tab asks; a server older than that, as one replica of a rolling deploy can be, and the device answer them bare.
+const readCombatant = combatantRead('combatantDatasheet', (args) =>
+  server.combatantDatasheet({ ...args, data: { ...args.data, freezeStatus: true } }),
+)
+const withStatus = (answer: Awaited<ReturnType<typeof server.combatantDatasheet>>) =>
+  answer && typeof answer === 'object' && 'combatant' in answer ? answer : { combatant: answer, pending: undefined }
+/**
+ * A combatant read with whether it is a battle's army this device answered for the server, which a reader keeps only
+ * briefly, and whether the server said the battle's freeze of it is still to come (`pending`), which only it knows.
+ */
 export const combatantDatasheetRead = async (args: Parameters<typeof readCombatant>[0]) => {
   const { answer, local } = await readCombatant(args)
+  const { combatant, pending } = withStatus(answer)
   return {
-    answer: local && answer ? withVsDataSaves(answer, await unitsFor(args.data.catalogueId)) : answer,
+    answer: local && combatant ? withVsDataSaves(combatant, await unitsFor(args.data.catalogueId)) : combatant,
     fallback: local && Boolean(args.data.battle),
+    pending: !local && pending === true,
   }
 }
 export const combatantDatasheet = async (args: Parameters<typeof readCombatant>[0]) => (await combatantDatasheetRead(args)).answer
 // A roster comparison sends these together and a device without the army's rules has no answer of its own, so a short deadline blanks whole rows.
-const readCombatants = combatantRead('combatantDatasheets', (args) => server.combatantDatasheets(args), 16_000)
+const readCombatants = combatantRead(
+  'combatantDatasheets',
+  (args) => server.combatantDatasheets({ ...args, data: { ...args.data, freezeStatus: true } }),
+  16_000,
+)
+const allWithStatus = (answer: Awaited<ReturnType<typeof server.combatantDatasheets>>) =>
+  Array.isArray(answer) ? { combatants: answer, pending: undefined } : answer
 export const combatantDatasheetsRead = async (args: Parameters<typeof readCombatants>[0]) => {
   const { answer, local } = await readCombatants(args)
-  if (!local) return { answer, fallback: false }
+  const { combatants, pending } = allWithStatus(answer)
+  if (!local) return { answer: combatants, fallback: false, pending: pending === true }
   const typed = await unitsFor(args.data.catalogueId)
-  return { answer: answer.map((combatant) => combatant && withVsDataSaves(combatant, typed)), fallback: Boolean(args.data.battle) }
+  return {
+    answer: combatants.map((combatant) => combatant && withVsDataSaves(combatant, typed)),
+    fallback: Boolean(args.data.battle),
+    pending: false,
+  }
 }
 export const combatantDatasheets = async (args: Parameters<typeof readCombatants>[0]) => (await combatantDatasheetsRead(args)).answer
 export const combatLoadouts = read('combatLoadouts', (args) => server.combatLoadouts(args))

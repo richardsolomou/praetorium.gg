@@ -15,13 +15,12 @@ import { vsRosterData } from '../../shared/vsDataLegality'
 import { shareRuntimeData } from '../../contracts/sharedRuntimeData'
 import type { RuntimeData } from '../../contracts/runtimeData'
 import type { TerrainLayout } from '../../contracts/terrain'
-import { TERRAIN_GEOMETRY_VERSION } from '../../contracts/terrainReference'
 import type { BattleState } from '../../core/battle'
 
-const mocks = vi.hoisted(() => ({ reference: vi.fn(), device: vi.fn(), query: vi.fn(), parts: new Map<string, unknown>(), read: vi.fn() }))
-vi.mock('./runtime', () => ({
+const mocks = vi.hoisted(() => ({ reference: vi.fn(), device: vi.fn(), parts: new Map<string, unknown>(), read: vi.fn() }))
+vi.mock('./runtime', async (original) => ({
+  ...(await original<typeof import('./runtime')>()),
   referenceData: mocks.reference,
-  loadSavedQuery: mocks.query,
   partsReachable: () => false,
   subscribeReference: () => () => {},
 }))
@@ -52,7 +51,14 @@ function saveDownload(base: OfflineConstructionSource, editions: (OfflineConstru
   for (const edition of editions)
     if (!('base' in edition)) mocks.parts.set((named[edition.edition!.id] = `/${revision}/${edition.edition!.id}`), edition)
   mocks.reference.mockReturnValue({
-    download: { revision, construction: { catalogue: `/${revision}/catalogue`, rules: `/${revision}/rules`, editions: named } },
+    version: 2,
+    savedAt: 1,
+    appRevision: 'app',
+    download: {
+      revision,
+      construction: { catalogue: `/${revision}/catalogue`, rules: `/${revision}/rules`, editions: named },
+      reference: { core: `/${revision}/core`, search: `/${revision}/search`, parts: {} },
+    },
     editions: Object.keys(named),
   })
 }
@@ -184,10 +190,24 @@ it('builds nothing from a shared source whose base reference is missing', async 
   expect(await localConstruction('codex~cat')).toBeNull()
 })
 
-it('validates battles with the rules part alone and the terrain of their own matchup', async () => {
+it.each([8, 9])('loads terrain version %i for the offline battle’s matchup', async (version) => {
   saveDownload(source(80))
-  const layout = { id: 'layout-a', matchupId: 'purge-vs-take' } as TerrainLayout
-  mocks.query.mockResolvedValue({ layouts: [layout], templates: [] })
+  const layout: TerrainLayout = {
+    id: 'layout-a',
+    name: 'Layout A',
+    description: null,
+    matchupId: 'purge-vs-take',
+    variant: 1,
+    deploymentId: 'deployment',
+    pieces: [],
+    geometry: { board: { width: 60, height: 44 }, areas: [] },
+  }
+  const download = mocks.reference().download
+  const asset = `/${download.revision}/terrain`
+  download.reference.parts['terrain:purge-vs-take,take-vs-purge'] = asset
+  mocks.parts.set(asset, [
+    { key: ['terrain-references', version, 'purge-vs-take', 'take-vs-purge'], data: { layouts: [layout], templates: [] } },
+  ])
   const state = {
     players: [
       { id: 'one', side: 0, roster: { built: { disposition: 'purge' } } },
@@ -198,13 +218,9 @@ it('validates battles with the rules part alone and the terrain of their own mat
   } as unknown as BattleState
   const loaded = await battleRules(state)
   expect({
-    read: mocks.read.mock.calls.map(([asset]) => asset),
-    terrain: mocks.query.mock.calls[0]?.[1],
     layouts: loaded?.rules.terrainLayouts,
     revision: loaded?.revision,
   }).toEqual({
-    read: [mocks.reference().download.construction.rules],
-    terrain: ['terrain-references', TERRAIN_GEOMETRY_VERSION, 'purge-vs-take', 'take-vs-purge'],
     layouts: [layout],
     revision: 'base-revision',
   })
@@ -290,10 +306,13 @@ it('stops waiting for the device when the read is cancelled', async () => {
 it('does not ask the server for a cancelled read the device failed', async () => {
   connect()
   const controller = new AbortController()
-  mocks.device.mockReturnValue(Promise.reject(new Error('worker failed')))
-  controller.abort(new Error('left the page'))
+  const failed = Promise.reject(new Error('worker failed'))
+  mocks.device.mockReturnValue(failed)
   const online = vi.fn()
-  await expect(details(online, controller.signal)).rejects.toThrow('left the page')
+  const answer = details(online, controller.signal)
+  // The failure settles the read first; the page leaves before the read falls back to the server.
+  void failed.catch(() => controller.abort(new Error('left the page')))
+  await expect(answer).rejects.toThrow('left the page')
   expect(online).not.toHaveBeenCalled()
 })
 

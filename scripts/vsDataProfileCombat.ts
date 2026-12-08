@@ -65,7 +65,7 @@ async function compare(scope: string, label: string, data: PriceInput) {
       const other = vs![at]!
       const pairs = [
         ['damage', unit.removes, other.removes],
-        ['defence', unit.volleyLoss, other.volleyLoss],
+        ['defence', unit.sustainedLoss, other.sustainedLoss],
       ] as const
       for (const [check, left, right] of pairs) {
         const refused = (from: unknown, to: unknown) =>

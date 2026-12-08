@@ -48,7 +48,8 @@ A list leaves the tab when a points or datasheet update means it no longer impor
 - **40k.app** text and Markdown exports. Your notes on units become your private unit notes. Its list links can't be read, so copy the text instead.
 - Other WTC-style tournament text
 - **Mini Headquarters** lists, in its own layout and in the sectioned layout with a `### Détachements` heading that French events publish. Their French names match through the official app's translations, so a name Mini Headquarters translates its own way shows in the review to choose.
-- Links from other sites that send a list here, which open the same review
+- Lists typed by hand, in English or French, under the official app's section headings, such as **CHARACTERS** or **PERSONNAGES**. Write each unit on its own line, with its model count in brackets and its points after a dash if you like, as `- Immortals (10) – 140 pts`, and its enhancement and wargear on indented lines beneath it. Lines above the units can name the faction, the detachment and the battle size, as `Strike Force – 2000 Points`. Without a faction line, the army is worked out from its units.
+- Links from other sites that send a list here, which open the same review. A link to a list page on Listhammer itself can't be read, so copy the list text instead.
 
 If the lines above the units were cut from an official-app style export, the army is worked out from its units. Anything left above them shows in the review, and you choose the detachment in setup.
 

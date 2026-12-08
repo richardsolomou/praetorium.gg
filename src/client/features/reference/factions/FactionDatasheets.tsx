@@ -19,19 +19,11 @@ import { usableDatasheets } from '../../../../core/collection'
 import { sameSet, toggled } from '../../../../core/collections'
 import { collectionCountsAsQuery, collectionQuery, factionDatasheetsQuery, meQuery } from '../../../queries'
 import { ACCOUNT_FILTERS, type AccountFilter, FilterChip } from '../../../components/FilterChip'
-import {
-  DATASHEET_SOURCES,
-  DEFAULT_HIDDEN_SOURCES,
-  HIDDEN_SOURCES_KEY,
-  type DatasheetSource,
-  filterDatasheets,
-  hiddenSourcesSchema,
-  keywordOptions,
-  sourceOf,
-} from './datasheetFilters'
+import { DATASHEET_SOURCES, filterDatasheets, keywordOptions, sourceOf } from './datasheetFilters'
 import { useSettled } from '../../../useSettled'
-import { parseStored, useStoredValue, writeStoredValue } from '../../../storedValue'
-import { FactionMark, factionColour } from '../../../components/FactionMark'
+import { DEFAULT_HIDDEN_SOURCES, keepHiddenDatasheetSources, useHiddenDatasheetSources } from '../../../datasheetSources'
+import { FactionMark } from '../../../components/FactionMark'
+import { factionColour } from '../../../../core/factionColours'
 import { FavouriteDatasheetToggle } from './FavouriteDatasheetToggle'
 import { useFavouriteDatasheets } from '../../../favouriteDatasheets'
 import { favouritesFirst } from '../../../favouriteFactions'
@@ -42,6 +34,7 @@ import { Section } from '../../rosters/builder/Section'
 import { PageState } from '../../../components/PageState'
 import { PageContent, PageHeader } from '../../../components/Page'
 import { SectionHeading } from '../../../components/SectionHeading'
+import { useHydrated } from '../../../useClientValue'
 
 export function FactionDatasheets() {
   const faction = useReferenceFaction()
@@ -58,14 +51,13 @@ export function FactionDatasheets() {
   const { favourites } = useFavouriteDatasheets(signedIn)
   const { data: owned } = useQuery({ ...collectionQuery(), enabled: signedIn })
   const { data: countsAs } = useQuery({ ...collectionCountsAsQuery(), enabled: signedIn })
-  const collection = useMemo(() => usableDatasheets(owned ?? [], countsAs ?? {}), [owned, countsAs])
-  const storedHidden = useStoredValue(HIDDEN_SOURCES_KEY)
-  const hidden = useMemo(() => {
-    const stored = parseStored(hiddenSourcesSchema, storedHidden)
-    return stored ? new Set(stored) : DEFAULT_HIDDEN_SOURCES
-  }, [storedHidden])
-  const setHidden = (next: ReadonlySet<DatasheetSource>) =>
-    writeStoredValue(HIDDEN_SOURCES_KEY, sameSet([...next], [...DEFAULT_HIDDEN_SOURCES]) ? null : JSON.stringify([...next]))
+  // The server never loads the collection, and the offline cache can restore it before this page hydrates.
+  const hydrated = useHydrated()
+  const collection = useMemo(
+    () => (hydrated ? usableDatasheets(owned ?? [], countsAs ?? {}) : new Set<string>()),
+    [hydrated, owned, countsAs],
+  )
+  const hidden = useHiddenDatasheetSources()
   const [keywords, setKeywords] = useState<ReadonlySet<string>>(new Set())
   const [account, setAccount] = useState<ReadonlySet<AccountFilter>>(new Set())
   const sources = DATASHEET_SOURCES.filter((source) => source.id === 'matched' || all.some((unit) => sourceOf(unit) === source.id))
@@ -81,7 +73,7 @@ export function FactionDatasheets() {
   const listQuery = useDeferredValue(settledQuery)
   const filtered = !sameSet([...hidden], [...DEFAULT_HIDDEN_SOURCES]) || keywords.size > 0 || account.size > 0
   const clearFilters = () => {
-    setHidden(DEFAULT_HIDDEN_SOURCES)
+    keepHiddenDatasheetSources(DEFAULT_HIDDEN_SOURCES)
     setKeywords(new Set())
     setAccount(new Set())
   }
@@ -120,7 +112,7 @@ export function FactionDatasheets() {
                   label={source.label}
                   hint={source.hint}
                   pressed={!hidden.has(source.id)}
-                  onToggle={() => setHidden(toggled(hidden, source.id))}
+                  onToggle={() => keepHiddenDatasheetSources(toggled(hidden, source.id))}
                 />
               ))
             : null}

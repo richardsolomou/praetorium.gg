@@ -153,8 +153,21 @@ export function vsDataTextFacts(
 
 /** Each record's blocks as compared, by the record, which rules versions holding it alike share (`shareRecords`). */
 const readBlocks = new WeakMap<object, ReadonlyMap<string, string>>()
+// The marker of fields Praetorium cannot read (`unread`) and the conditions carried from `detail` stay out: two records
+// reading alike join, and each keeps its marker and conditions for a reader of that record alone (`actsOutsideCombat`,
+// a datasheet's copy of an army rule).
+const UNCOMPARED = new Set(['unread', 'armyFaction', 'factionReplacement'])
 const blocksOf = (record: VsDataEffectsFile['effects'][string]) =>
-  remember(readBlocks, record, () => new Map(Object.entries(record).map(([block, value]) => [block, JSON.stringify(unreached(value))])))
+  remember(
+    readBlocks,
+    record,
+    () =>
+      new Map(
+        Object.entries(record).flatMap(([block, value]) =>
+          UNCOMPARED.has(block) ? [] : [[block, JSON.stringify(unreached(value))] as const],
+        ),
+      ),
+  )
 const NO_BLOCKS: ReadonlyMap<string, string> = new Map()
 
 const CORE = 'core-ability:'

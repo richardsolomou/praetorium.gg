@@ -1,6 +1,7 @@
 import { Check, ExternalLink, X } from 'lucide-react'
 import { Link } from '@tanstack/react-router'
 import { useState } from 'react'
+import { posthog } from 'posthog-js'
 import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/utils'
 import { SectionHeading } from '../../components/SectionHeading'
@@ -49,20 +50,26 @@ function StoreBadges({ className, tiled = false }: { className?: string; tiled?:
 
 export function AppStoreBadge() {
   return (
-    <a href={APP_STORE} rel="noreferrer noopener" target="_blank" className="block w-fit">
+    <a
+      href={APP_STORE}
+      rel="noreferrer noopener"
+      target="_blank"
+      className="block w-fit"
+      onClick={() => posthog.capture('app_link_opened', { destination: 'app-store' })}
+    >
       <img src={appStoreBadge} alt="Download on the App Store" width={120} height={40} className="h-10 w-auto" />
     </a>
   )
 }
 
 export const ASSISTANTS = {
-  chatgpt: { href: CHATGPT_DIRECTORY, verb: 'Use in', name: 'ChatGPT', logo: chatgptLogo },
-  claude: { href: CLAUDE_DIRECTORY, verb: 'Add to', name: 'Claude', logo: claudeLogo },
+  chatgpt: { href: CHATGPT_DIRECTORY, verb: 'Use in', name: 'ChatGPT', logo: chatgptLogo, destination: 'chatgpt' },
+  claude: { href: CLAUDE_DIRECTORY, verb: 'Add to', name: 'Claude', logo: claudeLogo, destination: 'claude' },
 }
 
 /** Shaped like the store badges: neither OpenAI nor Anthropic publishes a badge of its own. */
 export function AssistantButton({
-  assistant: { href, verb, name, logo },
+  assistant: { href, verb, name, logo, destination },
   className,
 }: {
   assistant: (typeof ASSISTANTS)[keyof typeof ASSISTANTS]
@@ -74,6 +81,7 @@ export function AssistantButton({
       aria-label={`${verb} ${name}`}
       rel="noreferrer noopener"
       target="_blank"
+      onClick={() => posthog.capture('app_link_opened', { destination })}
       className={cn(
         'inline-flex h-10 items-center gap-2 rounded-[7px] border border-runner bg-panel pr-3 pl-2 transition-colors hover:border-runner-hi',
         className,
@@ -230,7 +238,10 @@ export function AndroidBeta({ beta }: { beta: { group: string; optIn: string } }
                       href={href}
                       rel="noreferrer noopener"
                       target="_blank"
-                      onClick={() => setDone((current) => Math.max(current, at + 1))}
+                      onClick={() => {
+                        posthog.capture('app_link_opened', { destination: 'android-beta', step: at + 1 })
+                        setDone((current) => Math.max(current, at + 1))
+                      }}
                       className={buttonClass({ size: 'sm', variant: state === 'current' ? 'default' : 'ghost' })}
                     >
                       {state === 'done' ? 'Again' : action}

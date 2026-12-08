@@ -413,6 +413,42 @@ test('a tank is armed but not crowned', async ({ page }) => {
   await expectNoHorizontalOverflow(loadout)
 })
 
+test('the Overlord takes a Resurrection Orb separately from its weapon', async ({ page }) => {
+  await page.setViewportSize({ width: 1600, height: 900 })
+  await openBuilder(page)
+  await waitForRosterSave(page, () => add(page, 'Overlord'))
+  const rosterUrl = page.url()
+
+  const overlordCard = page.locator('[data-unit="Overlord"]')
+  const overlord = overlordCard.getByRole('button', { name: /^Overlord/ })
+  const loadout = page.locator('aside[aria-label="Loadout"]')
+  const orbToggle = loadout.getByRole('button', { name: 'Resurrection Orb', exact: true })
+  const take = (name: string) => waitForRosterSave(page, () => loadout.getByRole('button', { name, exact: true }).click())
+
+  await overlord.click()
+  await expect(loadout.getByText('Resurrection Orb', { exact: true })).toBeVisible()
+  await expect(orbToggle).toHaveCount(0)
+  await expect(loadout.getByText('Resurrection Orb and Staff of light', { exact: true })).toHaveCount(0)
+  await take('Staff of light')
+  await expect(overlordCard).toContainText('Staff of light')
+  await expect(orbToggle).toHaveAttribute('aria-pressed', 'false')
+  await take('Resurrection Orb')
+  await expect(orbToggle).toHaveAttribute('aria-pressed', 'true')
+  await take('Voidscythe')
+
+  await page.goto(rosterUrl)
+  await overlord.click()
+  await expect(overlordCard).toContainText('Voidscythe')
+  await expect(orbToggle).toHaveAttribute('aria-pressed', 'true')
+  await take('Resurrection Orb')
+  await expect(overlordCard).toContainText('Voidscythe')
+  await expect(orbToggle).toHaveAttribute('aria-pressed', 'false')
+  await take('Resurrection Orb')
+  await take('Overlord’s blade and Tachyon arrow')
+  await expect(overlordCard).toContainText('Tachyon arrow')
+  await expect(orbToggle).toHaveCount(0)
+})
+
 test('the first character added is the warlord, which its unit editor can hand on', async ({ page }) => {
   await page.setViewportSize({ width: 1600, height: 900 })
   await openBuilder(page)
@@ -752,6 +788,46 @@ test('a kind of model filed under two groups is still one card', async ({ page }
   await expect(warriors.getByLabel('Autoch-pattern bolter count')).toHaveText('8 of 9')
   await expect(warriors.getByLabel('Hearthkyn Warrior models')).toHaveText('9')
   await expect(page.getByText('Within the points limit')).toBeAttached()
+})
+
+test('Legends visibility follows a player between Datasheets, Add units and the simulator', async ({ page }) => {
+  await page.setViewportSize({ width: 1600, height: 900 })
+  await openBuilder(page)
+  const roster = page.url()
+  const datasheets = '/factions/necrons/datasheets'
+  const legends = page.getByRole('button', { name: 'Legends', exact: true })
+  const ark = page.getByRole('option', { name: /^Tesseract Ark/ })
+  const searchSimulator = async () => {
+    await page.goto('/simulator')
+    await chooseOption(page, 'Attacking with', 'Single unit')
+    await page.getByPlaceholder('Search units…').fill('Tesseract Ark')
+  }
+
+  await page.goto(datasheets)
+  await expect(legends).toHaveAttribute('aria-pressed', 'false')
+  await legends.click()
+  await searchSimulator()
+  await expect(ark).toBeVisible()
+
+  await page.goto(roster)
+  await expect(legends).toHaveAttribute('aria-pressed', 'true')
+  await legends.click()
+  await page.reload()
+  await expect(legends).toHaveAttribute('aria-pressed', 'false')
+
+  await searchSimulator()
+  await expect(page.getByText('No matches.', { exact: true })).toBeVisible()
+  await expect(ark).toHaveCount(0)
+
+  await page.goto(datasheets)
+  await expect(legends).toHaveAttribute('aria-pressed', 'false')
+  await page.goto('/search?q=Tesseract%20Ark')
+  await expect(
+    page
+      .getByRole('main')
+      .getByRole('link', { name: /^Tesseract Ark/ })
+      .first(),
+  ).toBeVisible()
 })
 
 test('a Deathwing Terminator carries a cyclone beside its storm bolter and puts it down for a plasma cannon', async ({ page }) => {

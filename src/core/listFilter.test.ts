@@ -12,3 +12,8 @@ test('a facet asking for every value drops a row missing one of them', () => {
 test('a facet asking for every value keeps asking once its last choice is cleared', () => {
   expect(parseFacet(facetText({ in: [], out: [], all: true }))).toEqual({ in: [], out: [], all: true })
 })
+
+test('a value that starts with the excluded mark, or is a long run of digits, comes back as it went', () => {
+  expect(parseFacet(facetText({ in: ['!gt', '9007199254740993'], out: [] }))).toEqual({ in: ['!gt', '9007199254740993'], out: [] })
+  expect(parseFacet(facetText({ in: ['9007199254740993'], out: [] }))).toEqual({ in: ['9007199254740993'], out: [] })
+})

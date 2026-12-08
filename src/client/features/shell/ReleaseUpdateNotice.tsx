@@ -9,6 +9,7 @@ import { deviceEngineRetired, staleBuildRelease } from '../../releaseUpdate'
 import { retireDeviceConstruction } from '../../functions'
 import { FloatingNotice } from '../../components/FloatingNotice'
 import { offlineData } from '../../offline/runtime'
+import { useSimulating } from '../simulator/simulatorDialogOpen'
 
 export function ReleaseUpdateNotice() {
   const router = useRouter()
@@ -17,6 +18,7 @@ export function ReleaseUpdateNotice() {
   const latest = staleBuildRelease(client)
   const retired = deviceEngineRetired(client)
   const [dismissed, setDismissed] = useState<string | null>(null)
+  const simulating = useSimulating()
   useEffect(() => {
     if (retired) retireDeviceConstruction()
   }, [retired])
@@ -44,7 +46,7 @@ export function ReleaseUpdateNotice() {
       </FloatingNotice>
     )
   // The next page change loads the new release anyway, so a dismissed notice stays away until a later one lands.
-  if (!latest || latest === dismissed) return null
+  if (!latest || latest === dismissed || simulating) return null
   return (
     <FloatingNotice aria-label="Release update" data-release-update>
       <span className="px-2 font-medium text-bone">Praetorium has been updated.</span>

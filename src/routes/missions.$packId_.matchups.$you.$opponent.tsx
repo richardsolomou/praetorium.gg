@@ -1,7 +1,7 @@
 import { createFileRoute, notFound } from '@tanstack/react-router'
 import { MissionMatchupPage } from '../client/features/reference/missions/MissionMatchupPage'
 import { gameReferencesQuery, terrainMatchupIds, terrainReferencesQuery } from '../client/queries'
-import { pageHead } from '../client/linkPreview'
+import { matchupPreview, referencePageHead } from '../client/linkPreview'
 import { matchupMission } from '../shared/gameReferences'
 
 export const Route = createFileRoute('/missions/$packId_/matchups/$you/$opponent')({
@@ -22,9 +22,7 @@ export const Route = createFileRoute('/missions/$packId_/matchups/$you/$opponent
   head: ({ loaderData, match, params }) => {
     if (!loaderData) return {}
     const path = `/missions/${params.packId}/matchups/${params.you}/${params.opponent}`
-    return pageHead(match.context.origin, {
-      title: `${loaderData.you} vs ${loaderData.opponent} — ${loaderData.pack}`,
-      description: `${loaderData.you} plays ${loaderData.yours}; ${loaderData.opponent} plays ${loaderData.theirs}, with source scoring and actions.`,
+    return referencePageHead(match.context.origin, matchupPreview(loaderData), {
       path,
       article: true,
       breadcrumbs: [

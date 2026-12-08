@@ -25,21 +25,42 @@ export function vsCarriersFiring(
 ): CombatCarrier[] {
   const vsKeys = new Set(carriers.flatMap((carrier) => carrier.weapons.map((weapon) => vsWeaponKey(weapon.name))))
   const spelled = (name: string) => vsSpelledKey(name, vsKeys)
-  const fired = catalogue.flatMap((carrier) =>
-    carrier.weapons.flatMap((weapon) =>
-      weapon.profileIds ? [{ model: normalizedName(carrier.name), key: spelled(weapon.name), ids: weapon.profileIds }] : [],
-    ),
-  )
+  const holders = catalogue.map((carrier) => ({
+    model: normalizedName(carrier.name),
+    fired: carrier.weapons.flatMap((weapon) => (weapon.profileIds ? [{ key: spelled(weapon.name), ids: weapon.profileIds }] : [])),
+  }))
+  const fired = holders.flatMap((carrier) => carrier.fired)
+  const claimed = new Set(carriers.flatMap((carrier) => normalizedNameVariants(carrier.name)))
   return carriers.map((carrier) => {
     // A model may be named in the singular by one source and the plural by the other, as Aggressor and Aggressors.
     const models = normalizedNameVariants(carrier.name)
+    // Or otherwise outright, as BSData's "Voidscarred w/ pistol and sword" is VS Data's "Corsair Voidscarred": its weapons
+    // then keep the order of the carrier no VS Data model is named for that holds the most of them.
+    const keys = carrier.weapons.map((weapon) => vsWeaponKey(weapon.name))
+    const shared = (entries: (typeof holders)[number]['fired']) => keys.filter((key) => entries.some((entry) => entry.key === key)).length
+    const ownCarriers = holders.filter((candidate) => models.includes(candidate.model))
+    // A model the catalogue names, even with no profiles to order by, keeps the datasheet's order rather than borrow one.
+    const standIn = ownCarriers.length
+      ? undefined
+      : holders
+          .filter((candidate) => !claimed.has(candidate.model) && shared(candidate.fired) > 0)
+          .reduce<(typeof holders)[number] | undefined>(
+            (best, candidate) => (best && shared(best.fired) >= shared(candidate.fired) ? best : candidate),
+            undefined,
+          )
     // A model fights with its first weapon unless the player picks another, so its weapons keep the order the catalogue's
     // carrier of that model holds them in, then the datasheet's.
-    const own = fired.filter((entry) => models.includes(entry.model))
+    const own = ownCarriers.flatMap((candidate) => candidate.fired)
+    // The stand-in is only a guess at the model, so it orders the weapons by name and gives them none of its profiles: two
+    // models it is the best guess for may hold different copies of a weapon.
+    const order = standIn ? standIn.fired : own
     const at = (weapon: CombatCarrier['weapons'][number]) => {
-      const held = own.findIndex((entry) => entry.ids.some((id) => weapon.profileIds?.includes(id)))
+      const key = vsWeaponKey(weapon.name)
+      const held = standIn
+        ? order.findIndex((entry) => entry.key === key)
+        : own.findIndex((entry) => entry.ids.some((id) => weapon.profileIds?.includes(id)))
       const printed = profiles.findIndex((profile) => weapon.profileIds?.includes(profile.id))
-      return held >= 0 ? held : own.length + (printed < 0 ? profiles.length : printed)
+      return held >= 0 ? held : order.length + (printed < 0 ? profiles.length : printed)
     }
     return {
       ...carrier,
@@ -222,6 +243,13 @@ export function vsCarriersOnBearerLines(
     return bearer ? { ...carrier, modelProfileIds: [bearer.id] } : carrier
   })
 }
+
+/**
+ * A VS pick's sheet recording the catalogue's own lines for the bearers of its pieces (`vsPrintedBearerLines`) as its
+ * `bearerLines`, so the simulator knows by ID which lines already print what each piece's ability changes.
+ */
+export const withBearerLines = <Sheet extends Datasheet>(sheet: Sheet, printed: ReadonlyMap<string, ReadonlySet<string>>): Sheet =>
+  printed.size ? { ...sheet, bearerLines: Object.fromEntries([...printed].map(([ability, lines]) => [ability, [...lines]])) } : sheet
 
 /** The characteristics a VS Data stat line prints, by the names a datasheet's Unit profile gives them. */
 const UNIT_NAMES = { movement: 'M', toughness: 'T', save: 'Sv', wounds: 'W', leadership: 'Ld', 'objective-control': 'OC' } as const

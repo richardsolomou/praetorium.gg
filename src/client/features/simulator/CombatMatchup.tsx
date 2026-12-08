@@ -16,7 +16,7 @@ import { useClientValue } from '../../useClientValue'
 import { AppliedModifiers } from './AppliedModifiers'
 import { CombatDefences } from './CombatDefences'
 import { ManualModifiers } from './ManualModifiers'
-import { matchupModifiers, phases, withoutCommandReroll } from './matchupModifiers'
+import { commandRerolled, matchupModifiers, phases, withoutCommandReroll } from './matchupModifiers'
 import { PhaseWeapons } from './PhaseWeapons'
 import { useCombatOutcome, type CombatEntryPoint } from './useCombatOutcome'
 import { useStrongestPreferences } from './useStrongestPreferences'
@@ -139,11 +139,11 @@ export function CombatMatchup({
     rangedDefences?.feelNoPain === meleeDefences?.feelNoPain ? rangedDefences?.feelNoPain : target?.target?.feelNoPain,
   )
   const scenarios = useMemo<CombatRequest>(() => matchup.request(adjustments), [matchup, adjustments])
-  const commandRerolled = Boolean(adjustments.all?.commandReroll || adjustments.ranged?.commandReroll || adjustments.melee?.commandReroll)
+  const rerolled = commandRerolled(adjustments)
   const scenariosWithout = useMemo<CombatRequest | null>(() => {
-    if (!commandRerolled) return null
+    if (!rerolled) return null
     return matchup.request(withoutCommandReroll(adjustments))
-  }, [commandRerolled, matchup, adjustments])
+  }, [rerolled, matchup, adjustments])
   const modifiers = useMemo(() => matchupModifiers(matchup, adjustments, scenarios), [matchup, adjustments, scenarios])
   const { outcome, currentOutcome, updating } = useCombatOutcome({
     scenarios,
@@ -249,10 +249,10 @@ export function CombatMatchup({
   const resultsUpdating = updating || deferring
   const without = useMemo(
     () =>
-      outcome?.without && commandRerolled
+      outcome?.without && rerolled
         ? { ranged: outcome.without.ranged?.result, melee: outcome.without.melee?.result, combined: outcome.without.combined?.result }
         : undefined,
-    [outcome, commandRerolled],
+    [outcome, rerolled],
   )
   const optimizationContext = useMemo(
     () => ({

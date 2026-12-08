@@ -116,7 +116,16 @@ export function OpponentStep({
     { value: 'link' as const, name: 'Share a link', detail: 'A QR code or link. They sign in and join.' },
     ...(people.length ? [{ value: 'friend' as const, name: 'Invite a friend', detail: 'They get a notification and join from it.' }] : []),
     ...(alone
-      ? [{ value: 'both' as const, name: 'Play both sides', detail: 'You choose every army and play them all on this device.' }]
+      ? [
+          {
+            value: 'both' as const,
+            name: 'Track on this device',
+            // A team battle needs a list for every army, so only a duel's armies can be fielded from their faction alone.
+            detail: view.settings.teamBattle
+              ? 'No other accounts needed. You record every side and choose every army from here.'
+              : 'No other accounts needed. You record every side from here, with saved lists or just faction and detachment.',
+          },
+        ]
       : []),
   ]
   // A way the table no longer offers falls back to the link, and so does playing both sides once it is undone.
@@ -179,7 +188,7 @@ function PlayingEverySide({
   return (
     <div className="space-y-3">
       <p className="text-sm text-dim">
-        You play every side and choose every army on this device. A battle you play alone stays out of your record and the leaderboard.
+        You record every side and choose every army on this device. A battle tracked this way stays out of your record and the leaderboard.
       </p>
       {pending ? <output className="block text-sm text-dim">Adding your place…</output> : null}
       {error ? <Problem error={error} /> : null}
@@ -206,7 +215,7 @@ function Joined({ view, removable, onRemoved }: { view: BattleView; removable: b
                 {player.name}
               </PlayerTint>
               {player.automated ? (
-                <span className={`${OUTLINE_TAG} ml-1 align-middle border-edge font-normal text-dim`}>Played by you</span>
+                <span className={`${OUTLINE_TAG} ml-1 align-middle border-edge font-normal text-dim`}>On this device</span>
               ) : null}
             </span>
             {removable ? (

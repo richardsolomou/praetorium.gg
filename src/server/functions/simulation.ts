@@ -12,7 +12,12 @@ import { calculateRosterGrades } from '../rosterGrades'
 
 export const combatantDatasheets = createServerFn({ method: 'POST' })
   .validator(rosterCombatantsSchema)
-  .handler(({ data }) => mutationRpc(async () => battleCombatants(await currentUserId(), data)))
+  .handler(({ data }) =>
+    mutationRpc(async () => {
+      const read = await battleCombatants(await currentUserId(), data)
+      return data.freezeStatus ? read : read.combatants
+    }),
+  )
 
 export const calculateCombatBatch = createServerFn({ method: 'POST' })
   .validator(combatRequestsSchema)

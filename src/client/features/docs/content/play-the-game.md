@@ -16,6 +16,10 @@ Tactical cards are drawn when a turn needs them, at random or by selecting exact
 
 When a card asks you to pick objectives, they're named from the deployment: each player's **home**, the **centre**, an **expansion** nearer one player's zone, and a **flank** as near to both. On six-objective layouts, the centre pair is named by the side each sits on. Left and right are as seen from the zone of the player choosing.
 
+For Burden of Trust, choose a guard below each objective you want to record. The selected unit stays visible below its objective, and team games include the player's name.
+
+For Vital Link, record the centre marker directly when the layout identifies one central objective. If it identifies several, tick each one where you placed a marker and held control at the end of your turn. If the layout does not identify its central objectives, enter their names from the table. On other mission actions, choose only the objectives or markers where you met the conditions shown above the choices.
+
 Once a round's last turn is scored, the screen shows each side's victory points with primary, secondary, battle ready and CP, what the round added, and the score of every round so far. Press anywhere to continue. When the battle ends, the same screen shows the result. Each device shows a round once, and anyone watching sees it too.
 
 In a manual battle, each side has **−1**, **+1** and **+5** buttons for primary and secondary, and **−1** and **+1** for CP.
@@ -23,6 +27,10 @@ In a manual battle, each side has **−1**, **+1** and **+5** buttons for primar
 ## Command points and stratagems
 
 Guided battles give each side its Command phase CP automatically. **+1 CP** records your one extra command point for the round, then reads **CP gain used**. Discarding a secondary for CP uses the same allowance.
+
+Some rules give CP that doesn't count towards that one extra point a round. For those, open the **⋮** beside **+1 CP** and choose **Gain 1 CP**, **Gain 2 CP** or **Gain 3 CP**. It works even after **CP gain used**, and it leaves **+1 CP** free if you haven't used it yet. The battle report marks the gain as exempt. If you forgot to record one, **Record a missed action** with **CP gained** and **Exempt from limit** books it against an earlier phase. Manual battles don't need it, as their **+1** has no limit.
+
+Some abilities gain CP at a fixed moment, such as Grand Strategist at the start of your Command phase or Transhuman Strategist at the start of each battle round. When the list was built in Praetorium, a guided battle asks you once that moment comes: a **Command point ability** prompt names the ability and the unit that has it, and **Gain 1 CP** records it, with the ability named in the battle report. **Skip for…** puts the prompt away for **This round** or **This battle**, for example if you don't mark destroyed units. When two abilities gain CP at once, skipping one asks about the next. The prompt waits until other prompts and reminders are closed, and stays until you answer it or the battle round ends. It uses the same allowance, so it isn't asked once your side has gained its extra CP that round. It isn't asked while the unit is destroyed, a rule that needs the unit on the battlefield isn't asked while the unit is in reserves or embarked, or in a round it arrives after that rule's moment, and a Warlord's rule counts only for your side's Warlord. An ability that gains CP at the end of your turn or of the battle round is asked about from your End phase. CP from a roll, a kill or a choice is still yours to add: with **+1 CP** when it counts towards the one extra point a round, or from the **⋮** beside it when the rule exempts it.
 
 To use a stratagem, press its cost button, for example **2 CP**. If the cost depends on the board, the **⋮** beside it lets you spend a different amount. A greyed-out stratagem shows why on hover: wrong phase, wrong turn, not enough CP, or its use limit is already spent. A stratagem usable in any phase is never refused for its phase, and one whose turn differs by phase, such as your opponent's Shooting phase or either player's Fight phase, is checked against the phase you're in.
 
@@ -32,7 +40,7 @@ On a phone, the CP figure beside the phase button opens the stratagems you can p
 
 ## Casualties
 
-Open **Units** under a player's name to see their units. Remove models and wounds as they go, or mark a unit **Destroyed**. A model starts with the wounds the list's datasheet shows for it, so a shield that adds a wound counts. In a squad whose models have different wounds, every model may start at the squad's printed wounds instead. A unit with more than one kind of model, such as a sergeant, a plasma gunner and troopers, lists each kind with its wargear, so you remove the model that actually fell and track its wounds on its own row. A squad whose only difference is one model carrying an upgrade, such as a Chaos icon, lists that bearer on its own row too. A specialist's row is named by what it carries, such as **Plasma gun** beside **Shock Trooper**. Press a row's name to open the unit's datasheet at that model's wargear; the unit's wargear counts only what its models left standing carry, and wargear none of them carries is struck through. Units in reserves or transports show **Arrive** or **Disembark**. A unit's datasheet offers the options it chooses between during the battle, such as an Order or a Doctrina Imperative, to show its profiles as they leave them ([rules you choose during the battle](/docs/set-up-a-unit#rules-you-choose-during-the-battle)). Your opponent doesn't see your picks.
+Open **Units** under a player's name to see their units. Remove models and wounds as they go, or mark a unit **Destroyed**. When an attached unit's bodyguard is destroyed, it stays crossed off at the top of its block for as long as a character who joined it still stands, so its leaders and support characters stay where you left them and still count as one unit; bring it back from **Destroyed** at the bottom. A model starts with the wounds the list's datasheet shows for it, so a shield that adds a wound counts. In a squad whose models have different wounds, every model may start at the squad's printed wounds instead. A unit with more than one kind of model, such as a sergeant, a plasma gunner and troopers, lists each kind with its wargear, so you remove the model that actually fell and track its wounds on its own row. A squad whose only difference is one model carrying an upgrade, such as a Chaos icon, lists that bearer on its own row too. A specialist's row is named by what it carries, such as **Plasma gun** beside **Shock Trooper**. Press a row's name to open the unit's datasheet at that model's wargear; the unit's wargear counts only what its models left standing carry, and wargear none of them carries is struck through. Units in reserves or transports show **Arrive** or **Disembark**. A unit's datasheet offers the options it chooses between during the battle, such as an Order or a Doctrina Imperative, to show its profiles as they leave them ([rules you choose during the battle](/docs/set-up-a-unit#rules-you-choose-during-the-battle)). Your opponent doesn't see your picks.
 
 **Roster** opens the list exactly as they fielded it, with its points and wargear, even when they keep the saved roster private. Players and spectators can both open it.
 
@@ -44,9 +52,9 @@ Open **Units** under a player's name to see their units. Remove models and wound
 
 ## Notes, timer and reminders
 
-**Battle note** records a rules call or house rule in the battle log, up to 500 characters. Anyone who can watch the battle can read notes.
+**Battle note** records a rules call or house rule in the battle log, up to 500 characters. Anyone who can watch the battle can read notes. The pencil beside **Battle events** opens it.
 
-**Battle options** holds **Pause timer** (shared by the whole table), **Action reminders** for your mission cards, and the ways the battle ends. The app reminds you of Shooting-phase mission actions as your Shooting phase begins.
+**Turn times** beside the log shows how long each side has taken, by round and by phase, and counts up while a phase is running. **Battle options**, beside **Battle details**, holds **Pause timer** (shared by the whole table), **Action reminders** for your mission cards on this device, and the ways the battle ends. The app reminds you of Shooting-phase mission actions as your Shooting phase begins.
 
 ## Chess clock
 

@@ -1,4 +1,5 @@
 import { withEntry } from './collections'
+import type { NonMatchedPlayKind } from './name'
 
 /** A player's own count of a datasheet's physical models: everything in a collection has at least one, and a typo cannot store an absurd number. */
 export const MAX_COLLECTION_MODELS = 10_000
@@ -58,17 +59,23 @@ export function withCountsAs(
 export const withWanted = (saved: Readonly<Record<string, number>>, { entryId, wanted }: { entryId: string; wanted: number }) =>
   withEntry(saved, entryId, wanted || undefined)
 
+type CollectionUnit = { id: string; slug: string; name: string; appName?: string; nonMatchedPlay?: NonMatchedPlayKind; vs?: unknown }
+
 type CollectionFaction = {
   catalogueId: string
   name: string
-  units: readonly { id: string; slug: string; name: string; appName?: string }[]
+  units: readonly CollectionUnit[]
 }
 
+/**
+ * The datasheets a collection can hold, each by its entry ID under the first book offering it. A unit only VS Data defines
+ * (`vs`) is the simulator's alone, so it is no datasheet to own, suggest or count as.
+ */
 export function collectionDatasheets(factions: readonly CollectionFaction[]) {
-  const sheets = new Map<string, { id: string; catalogueId: string; faction: string; slug: string; name: string; appName?: string }>()
+  const sheets = new Map<string, CollectionUnit & { catalogueId: string; faction: string }>()
   for (const faction of factions)
     for (const unit of faction.units)
-      if (!sheets.has(unit.id)) sheets.set(unit.id, { ...unit, catalogueId: faction.catalogueId, faction: faction.name })
+      if (!unit.vs && !sheets.has(unit.id)) sheets.set(unit.id, { ...unit, catalogueId: faction.catalogueId, faction: faction.name })
   return sheets
 }
 

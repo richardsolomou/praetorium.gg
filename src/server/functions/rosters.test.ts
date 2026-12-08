@@ -1,7 +1,12 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { ROSTER_DISCOVERY_PAGE_SIZE, type RosterAudience, type RosterDiscoveryFilter } from '../../core/rosterDiscovery'
+import {
+  ROSTER_DISCOVERY_MAX_PAGE_SIZE,
+  ROSTER_DISCOVERY_PAGE_SIZE,
+  type RosterAudience,
+  type RosterDiscoveryFilter,
+} from '../../core/rosterDiscovery'
 import type { RosterSort } from '../../core/rosterSort'
-import { discoverRosters, playedArmyDraft, rosterAccess, rostersLentToMe } from './rosters'
+import { discoverRosters, importRoster, playedArmyDraft, playerRosters, rosterAccess, rostersLentToMe } from './rosters'
 import { playedCopy } from '../../core/playedArmies'
 
 const mocks = vi.hoisted(() => ({
@@ -12,6 +17,10 @@ const mocks = vi.hoisted(() => ({
   lent: vi.fn(),
   access: vi.fn(),
   assessments: vi.fn(),
+  totals: vi.fn(),
+  publicRosters: vi.fn(),
+  capture: vi.fn(),
+  importInput: vi.fn(),
   viewerId: null as string | null,
 }))
 vi.mock('@tanstack/react-start', () => {
@@ -23,12 +32,18 @@ vi.mock('../app', () => ({
   app: () => ({
     factionIndexFor: mocks.factionIndexFor,
     factionFor: mocks.factionFor,
+    // No prices revision, so nothing is stored and every list is priced.
+    pricesRevision: () => null,
+    catalogue: () => null,
+    repository: { rosterPrices: async () => [] },
+    telemetry: { posthog: { capture: mocks.capture } },
     service: {
       battleFeedService: { playedArmy: mocks.playedArmy },
       rosterService: {
         discoverRosters: mocks.discover,
         rostersLentTo: mocks.lent,
         rosterAccess: mocks.access,
+        publicRosters: mocks.publicRosters,
       },
     },
   }),
@@ -37,7 +52,11 @@ vi.mock('../playerSession', () => ({
   currentUserId: async () => mocks.viewerId,
   forSignedIn: async (signedOut: unknown, work: (userId: string) => unknown) => (mocks.viewerId ? work(mocks.viewerId) : signedOut),
 }))
-vi.mock('../rosterPrices', () => ({ cachedRosterAssessmentsFor: mocks.assessments }))
+vi.mock('../rosterPrices', () => ({ cachedRosterAssessmentsFor: mocks.assessments, cachedRosterTotalsFor: mocks.totals }))
+vi.mock('../rosterImport', async (original) => ({
+  ...(await original<typeof import('../rosterImport')>()),
+  importRosterInput: mocks.importInput,
+}))
 
 type Discovered = {
   rosters: { roster: { id: string }; owner: { name: string }; points: number | null; problem: string | null }[]
@@ -54,7 +73,7 @@ const summary = (id: string, catalogueId: string) => ({ id, catalogueId, detachm
 const entry = (id: string, catalogueId: string) => ({
   summary: summary(id, catalogueId),
   owner: { id: 'owner', name: 'Owner' },
-  priceable: { id, picks: [{ entryId: 'warriors', note: 'Hold the left flank.' }] },
+  priceable: { id, catalogueId, picks: [{ entryId: 'warriors', note: 'Hold the left flank.' }] },
 })
 
 beforeEach(() => {
@@ -133,10 +152,69 @@ it('prices a lent roster for its card without sending its unit notes', async () 
   expect([lent.includes('"points":990'), lent.includes('Hold the left flank.')]).toEqual([true, false])
 })
 
+it('fills a Discover page past a short points-range read, and continues from the last list it shows', async () => {
+  // In range of a 1,000-point size at the 990 points every list prices at here; the first read's list is not.
+  const inRange = (id: string) => ({
+    ...entry(id, 'necrons'),
+    summary: { ...summary(id, 'necrons'), limit: 1_000 },
+    priceable: { ...entry(id, 'necrons').priceable, name: id, limit: 1_000, createdAt: 1, updatedAt: 2 },
+  })
+  const following = Array.from({ length: ROSTER_DISCOVERY_PAGE_SIZE + 2 }, (_, index) => `listed-${index}`)
+  mocks.discover
+    .mockResolvedValueOnce({
+      rosters: [entry('outside', 'necrons')],
+      total: 1,
+      nextCursor: { at: 2, id: 'outside', name: '', limit: 0, createdAt: 0 },
+    })
+    .mockResolvedValueOnce({ rosters: following.map(inRange), total: following.length, nextCursor: null })
+  const found = await discover({ data: { audience: 'public', sort: 'updated-desc', before: null, discover: true } as never })
+  expect({
+    reads: mocks.discover.mock.calls.map(([query]) => {
+      const { limit, before } = query as { limit: number; before: { id: string } | null }
+      return { limit, after: before?.id ?? null }
+    }),
+    shown: found.rosters.map(({ roster }) => roster.id),
+    next: found.nextCursor,
+  }).toEqual({
+    // The second read continues from where the first stopped.
+    reads: [
+      { limit: ROSTER_DISCOVERY_PAGE_SIZE, after: null },
+      { limit: ROSTER_DISCOVERY_MAX_PAGE_SIZE, after: 'outside' },
+    ],
+    shown: following.slice(0, ROSTER_DISCOVERY_PAGE_SIZE),
+    // Every field the next request orders by, from the last list shown.
+    next: {
+      at: 2,
+      id: following[ROSTER_DISCOVERY_PAGE_SIZE - 1],
+      name: following[ROSTER_DISCOVERY_PAGE_SIZE - 1],
+      limit: 1_000,
+      createdAt: 1,
+    },
+  })
+})
+
+it("shows a profile list's priced total, the quick total only where pricing has none, and a label only for an unnamed list", async () => {
+  const list = (id: string, name: string) => ({ ...entry(id, 'necrons').priceable, name, updatedAt: 2, limit: 2_000 })
+  mocks.publicRosters.mockResolvedValue({
+    summaries: [],
+    priceable: [list('named', 'Named'), list('unpriced', 'Unpriced'), list('unnamed', '')],
+  })
+  mocks.assessments.mockImplementation(async (rosters: { id: string }[]) =>
+    rosters.map(({ id }) => ({ points: id === 'unpriced' ? null : 1_990, verdict: { problem: null } })),
+  )
+  mocks.totals.mockImplementation(async (rosters: unknown[]) => rosters.map(() => ({ points: 1_500, label: 'Necrons 2,000' })))
+  const read = playerRosters as unknown as (input: { data: { userId: string } }) => Promise<{ totals: unknown[] }>
+  expect((await read({ data: { userId: 'owner' } })).totals).toEqual([
+    { id: 'named', points: 1_990, label: 'Named' },
+    { id: 'unpriced', points: 1_500, label: 'Unpriced' },
+    { id: 'unnamed', points: 1_990, label: 'Necrons 2,000' },
+  ])
+})
+
 describe('a legality filter', () => {
   const priced = (id: string) => ({
     ...entry(id, 'necrons'),
-    priceable: { id, name: id, limit: 2_000, createdAt: 1, updatedAt: 2, picks: [] },
+    priceable: { id, catalogueId: 'necrons', name: id, limit: 2_000, createdAt: 1, updatedAt: 2, picks: [] },
   })
   const page = (ids: string[], nextCursor: unknown) => ({ rosters: ids.map(priced), total: ids.length, nextCursor })
   const legal = { legality: { in: ['legal'], out: [] } }
@@ -185,3 +263,42 @@ it.each([['current-rosters~2261-79a5-19d9-1668', '2261-79a5-19d9-1668']])(
     expect((await invokePlayedArmy({ data: { token: 'battle', playerId: 'player' } })).catalogueId).toBe(expected)
   },
 )
+
+describe('an imported list', () => {
+  const importText = importRoster as unknown as (input: { data: { file: string } }) => Promise<unknown>
+  /** The `roster_imported` properties a signed-in import sends for a list printed at one total and priced at another. */
+  const sent = async (reportedPoints: number | null, currentPoints: number | null) => {
+    mocks.viewerId = 'player'
+    mocks.importInput.mockResolvedValue({
+      result: {
+        catalogueId: 'necrons',
+        detachmentIds: [],
+        limit: 2000,
+        units: [{ entryId: 'technomancer' }],
+        unknown: [],
+        unplaced: [],
+        format: 'battlebase',
+        reportedPoints,
+        currentPoints,
+      },
+      loaded: null,
+      rules: null,
+    })
+    mocks.capture.mockClear()
+    await importText({ data: { file: 'pasted list' } })
+    expect(mocks.capture.mock.calls.map(([capture]) => capture.event)).toEqual(['roster_imported'])
+    return mocks.capture.mock.calls[0]![0].properties as Record<string, unknown>
+  }
+
+  it('records whether the printed total differs from the priced one, and never either total', async () => {
+    const differing = await sent(1995, 1005)
+    expect(differing).toMatchObject({ points_mismatch: true })
+    expect(Object.values(differing)).not.toContain(1995)
+    expect(Object.values(differing)).not.toContain(1005)
+    expect(await sent(1005, 1005)).toMatchObject({ points_mismatch: false })
+    // A total either side could not read is no disagreement.
+    expect(await sent(1995, null)).toMatchObject({ points_mismatch: false })
+    expect(await sent(null, 1005)).toMatchObject({ points_mismatch: false })
+    expect(await sent(Infinity, 1005)).toMatchObject({ points_mismatch: false })
+  })
+})

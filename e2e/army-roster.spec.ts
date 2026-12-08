@@ -1,5 +1,27 @@
 import { expect, test, type Page } from './test'
-import { seededRoster, signUp, startBattle, uniqueName, addUnit, practiceBattle, playerPanel } from './account'
+import { seededRoster, signUp, startBattle, uniqueName, addUnit, practiceBattle, playerPanel, waitForRosterSave } from './account'
+import { attach, expectInsideHorizontalBounds } from './builder.harness'
+
+test('model and wound controls fit inside an attached unit on a narrow phone', async ({ page }) => {
+  await signUp(page, 'Attached unit controls')
+  const roster = await seededRoster(page, { faction: 'Astra Militarum', detachment: 'Combined Arms', name: 'Tempestus Patrol' })
+  const command = 'Militarum Tempestus Command Squad'
+  await addUnit(page, 'Tempestus Scions')
+  await addUnit(page, command)
+  await waitForRosterSave(page, () => attach(page, command, 'Tempestus Scions'))
+  await practiceBattle(page, roster)
+  await startBattle(page)
+  await playerPanel(page, 0)
+    .getByRole('button', { name: `Units: ${roster}` })
+    .click()
+  await page.setViewportSize({ width: 320, height: 680 })
+
+  const list = page.locator('[data-army-roster] [data-army-list]')
+  const attached = list.getByRole('region', { name: 'Tempestus Scions', exact: true }).locator(`[data-unit="${command}"]`)
+  const controls = attached.locator('[data-model-lines]').getByRole('button', { name: /^(Remove|Return) a model|^(Take|Heal) a wound/ })
+  await expect(attached.getByRole('button', { name: /^Heal a wound/ }).first()).toBeVisible()
+  await expectInsideHorizontalBounds(list, controls)
+})
 
 /** A Death Guard list of Plague Marines and a Foetid Bloat-drone, started in a practice battle. */
 async function guardBattle(page: Page, label: string, name: string) {

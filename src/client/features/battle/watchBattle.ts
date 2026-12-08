@@ -76,7 +76,7 @@ export function watchBattle(
   const reminderText = (reminder: RosterReminder) =>
     reminder.key.startsWith(MISSION_ACTION_REMINDER_PREFIX)
       ? described(`mission-action:${reminder.description}`)
-      : (ownWords(reminder.description) ?? describedReminder(reminder))
+      : ownWords(reminder.description) || describedReminder(reminder)
   const reminders = (yours ? prompts : []).flatMap((prompt) =>
     prompt.reminders.map((reminder) => ({
       id: clip(JSON.stringify([prompt.context.round, prompt.context.activePlayerId, prompt.context.phase, reminder.key]), 500),

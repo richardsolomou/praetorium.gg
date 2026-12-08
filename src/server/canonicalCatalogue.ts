@@ -39,7 +39,7 @@ import { costConditions } from '../core/datasheet'
 import { vsDetachmentRecord, type VsDetachmentRecord } from '../shared/detachmentRecords'
 
 export const CANONICAL_CATALOGUE_FORMAT = 'praetorium.canonical-catalogue.v1' as const
-export const CANONICAL_CATALOGUE_COMPILER_VERSION = 61 as const
+export const CANONICAL_CATALOGUE_COMPILER_VERSION = 64 as const
 
 const characteristicSchema = z.object({
   name: z.string(),
@@ -69,6 +69,7 @@ const characteristicSchema = z.object({
 
 const relationshipSchema = z.object({
   kind: z.enum(['leader', 'support']).optional(),
+  nonMatchedPlay: z.enum(['legends', 'crucible']).nullable().optional(),
   name: z.string(),
   entryId: z.string().nullable(),
   route: z.object({ catalogueId: z.string(), slug: z.string() }).nullable(),
@@ -248,6 +249,9 @@ const canonicalCatalogueSchema = z.object({
     z.literal(14),
     z.literal(15),
     z.literal(16),
+    z.literal(61),
+    z.literal(62),
+    z.literal(63),
     z.literal(CANONICAL_CATALOGUE_COMPILER_VERSION),
   ]),
   revisions: z.record(z.string(), z.string()),

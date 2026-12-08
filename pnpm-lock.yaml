@@ -163,11 +163,12 @@ settings:
 
 overrides:
   fflate@0.7.3: 0.7.5
-  '@expo/fingerprint>minimatch': 11.0.8
+  '@expo/fingerprint>minimatch': 11.0.10
   ws@>=7.0.0 <7.5.14: ^7.5.14
   ws@>=8.0.0 <8.23.0: ^8.23.0
   terser@>=5.0.0 <5.51.3: ^5.51.3
   node-forge@<1.4.4: ^1.4.4
+  cross-spawn@<7.1.1: ^7.1.1
 
 packageExtensionsChecksum: sha256-6c58zEPnz0/E5hbPuzPLG/3mMxI2Rn//Sgi7e+54Z6s=
 
@@ -215,11 +216,11 @@ importers:
         specifier: 3.1.1
         version: 3.1.1(@opentelemetry/api@1.10.0)
       '@posthog/mcp':
-        specifier: 1.12.0
-        version: 1.12.0(@modelcontextprotocol/sdk@1.32.2(supports-color@8.1.1)(zod@4.6.7))(posthog-node@6.5.0(@opentelemetry/api@1.10.0))
+        specifier: 1.13.0
+        version: 1.13.0(@modelcontextprotocol/sdk@1.32.2(supports-color@8.1.1)(zod@4.6.7))(posthog-node@6.6.0(@opentelemetry/api@1.10.0))
       '@posthog/react':
         specifier: 1.11.3
-        version: 1.11.3(@types/react@19.3.0)(posthog-js@1.457.5(@types/react@19.3.0)(react@19.3.1))(react@19.3.1)
+        version: 1.11.3(@types/react@19.3.0)(posthog-js@1.457.11(@types/react@19.3.0)(react@19.3.1))(react@19.3.1)
       '@resvg/resvg-wasm':
         specifier: 2.6.2
         version: 2.6.2
@@ -299,11 +300,11 @@ importers:
         specifier: 4.1.1
         version: 4.1.1
       posthog-js:
-        specifier: 1.457.5
-        version: 1.457.5(@types/react@19.3.0)(react@19.3.1)
+        specifier: 1.457.11
+        version: 1.457.11(@types/react@19.3.0)(react@19.3.1)
       posthog-node:
-        specifier: 6.5.0
-        version: 6.5.0(@opentelemetry/api@1.10.0)
+        specifier: 6.6.0
+        version: 6.6.0(@opentelemetry/api@1.10.0)
       qrcode:
         specifier: ^1.5.4
         version: 1.5.4
@@ -2515,8 +2516,11 @@ packages:
   '@posthog/core@1.71.4':
     resolution: {integrity: sha512-3Ix8zoP8aaK3w/ITAc0M2zZiFNXVtQusHy94BRhM/JPR3odV1UORy011vNNASBjvMiX+HJbI7UGIsm2VFRlFtw==}
 
-  '@posthog/mcp@1.12.0':
-    resolution: {integrity: sha512-iTNl3Gz3LLcIqIPHh2DUQBd4xnY0g9tzlm7tPBIUVTWk1Pz+VIA8VT+LdEwZ3oyL4FE3O2i3b5X5E24SrOXEqA==}
+  '@posthog/core@1.71.5':
+    resolution: {integrity: sha512-Pb4naVWUO6EwdlB1PkBp0sQxQVCTFPCYD1uHIktlIOWbsiwxz85KyHjrGMaj80evf6H4dC7IJXXMQMXi0jInSQ==}
+
+  '@posthog/mcp@1.13.0':
+    resolution: {integrity: sha512-V6QgfG7AjjT2nWbchhB0hsY0+JqbvvpPQOat93RosJPg6lv90pJe909zkEnjdfovpAUdPmugCDv2fQLa3iXGdA==}
     engines: {node: '>=22.22.0'}
     peerDependencies:
       '@modelcontextprotocol/sdk': '>=1.26.0'
@@ -4721,8 +4725,8 @@ packages:
     resolution: {integrity: sha512-tJtZBBHA6vjIAaF6EnIaq6laBBP9aq/Y3ouVJjEfoHbRBcHBAHYcMh/w8LDrk2PvIMMq8gmopa5D4V8RmbrxGw==}
     engines: {node: '>= 0.10'}
 
-  cross-spawn@7.0.6:
-    resolution: {integrity: sha512-uV2QOWP2nWzsy2aMp8aRibhi9dlzF5Hgh5SHaB9OiTGEyDTiJJyx0uy51QXdyWbtAHNua4XJzUKca3OzKUd3vA==}
+  cross-spawn@7.1.1:
+    resolution: {integrity: sha512-5C1f5EJPk6MZcJQRmWrfv8T5Vo+9H/OIZTOJdrTAZlmQDeMdmZxMQD6IHJMkvmF253SajbDvJ8UHJy3xjj9tyA==}
     engines: {node: '>= 8'}
 
   crossws@0.4.15:
@@ -6085,8 +6089,8 @@ packages:
     resolution: {integrity: sha512-jf84uxzwiuiIVKiOLpfYk7N46TSy8ubTonmneY9vrpHNAnp0QBt2BxWV9dO3/j+BoVAb+a5G6YDPW3M5HOdMWQ==}
     engines: {node: '>=4'}
 
-  minimatch@11.0.8:
-    resolution: {integrity: sha512-nFQuYSTVrGvysVBps5Ih+0BdnYFN/Cj3C816r6+p7yK+FHrVLGE4O4N9AFwykrlNlvM2HYt+Rad1Uiro6h88Ig==}
+  minimatch@11.0.10:
+    resolution: {integrity: sha512-L3/cjhQ5E6lft0VCp/2mO3Ic74RnutKy3rz7iGwp/6w1hKcO262g2rbfacFyw6eBig5OdI0nu5PpuA0/WQs9Tw==}
     engines: {node: 20 || >=22}
 
   ms@2.0.0:
@@ -6349,8 +6353,8 @@ packages:
     resolution: {integrity: sha512-1kJDojqNZC+iTHHXh6eif0J98LUtyLAePe/qkW1GK35eh2JixlsAiIKq3FGI+xqI+SUGTNodzf7TScVeIIyUug==}
     engines: {node: '>=18'}
 
-  posthog-js@1.457.5:
-    resolution: {integrity: sha512-zTWllzIcELFSLvdTN2HKPv7zQr4VP+pm9tImD9neip02rRdP29dDw418lHvwybRuEBuUu3m0i4zkRGz5taOmtw==}
+  posthog-js@1.457.11:
+    resolution: {integrity: sha512-HaNIvdm4eVt1DYwQ7HsBcPNncLqR/w+yzL9RorWSGzxQI/cQ+09x91tacTSNK9idpQdIPS5CO08R6dMxXC10wg==}
     peerDependencies:
       '@types/react': '>=16.8.0'
       react: '>=16.8.0'
@@ -6360,8 +6364,8 @@ packages:
       react:
         optional: true
 
-  posthog-node@6.5.0:
-    resolution: {integrity: sha512-maNk3w/9rYN3cfJDNCiaeANx1cAVU2SNb9j+CrH7V5VtwBdzGQV5US0zZ2R5hI+qotKMJ8ClJHiX4xncoDnx2Q==}
+  posthog-node@6.6.0:
+    resolution: {integrity: sha512-0mFb6BQsI9s3QdTAKkv76IgZPORgp5fGmD2jRvWjvF7ZFtyuCV9ad7nrcscgjI1L1yU3d9acVA+ghqAO6/Fqng==}
     engines: {node: '>=22.22.0'}
     peerDependencies:
       '@opentelemetry/api': ^1.2.0
@@ -8483,7 +8487,7 @@ snapshots:
       chalk: 4.1.2
       debug: 4.4.3(supports-color@8.1.1)
       ignore: 5.3.2
-      minimatch: 11.0.8
+      minimatch: 11.0.10
       resolve-from: 5.0.0
       semver: 7.8.5
     transitivePeerDependencies:
@@ -8680,7 +8684,7 @@ snapshots:
 
   '@expo/spawn-async@1.8.0':
     dependencies:
-      cross-spawn: 7.0.6
+      cross-spawn: 7.1.1
 
   '@expo/sudo-prompt@9.3.2': {}
 
@@ -8958,7 +8962,7 @@ snapshots:
       ajv-formats: 3.0.1
       content-type: 1.0.5
       cors: 2.8.6
-      cross-spawn: 7.0.6
+      cross-spawn: 7.1.1
       eventsource: 3.0.7
       eventsource-parser: 3.1.1
       express: 5.2.1(supports-color@8.1.1)
@@ -9239,7 +9243,7 @@ snapshots:
 
   '@posthog/browser-common@0.15.5':
     dependencies:
-      '@posthog/core': 1.71.1
+      '@posthog/core': 1.71.4
       '@posthog/types': 1.428.1
       dompurify: 3.5.0
       fflate: 0.4.9
@@ -9263,25 +9267,29 @@ snapshots:
     dependencies:
       '@posthog/types': 1.428.1
 
-  '@posthog/mcp@1.12.0(@modelcontextprotocol/sdk@1.32.2(supports-color@8.1.1)(zod@4.6.7))(posthog-node@6.5.0(@opentelemetry/api@1.10.0))':
+  '@posthog/core@1.71.5':
+    dependencies:
+      '@posthog/types': 1.428.1
+
+  '@posthog/mcp@1.13.0(@modelcontextprotocol/sdk@1.32.2(supports-color@8.1.1)(zod@4.6.7))(posthog-node@6.6.0(@opentelemetry/api@1.10.0))':
     dependencies:
       '@posthog/core': 1.71.4
-      posthog-node: 6.5.0(@opentelemetry/api@1.10.0)
+      posthog-node: 6.6.0(@opentelemetry/api@1.10.0)
     optionalDependencies:
       '@modelcontextprotocol/sdk': 1.32.2(supports-color@8.1.1)(zod@4.6.7)
 
   '@posthog/plugin-utils@2.0.1':
     dependencies:
-      cross-spawn: 7.0.6
+      cross-spawn: 7.1.1
 
   '@posthog/react-native-plugin@2.13.3(react-native@0.88.1(@babel/core@7.29.7(supports-color@8.1.1))(@types/react@19.3.0)(react@19.3.1)(supports-color@8.1.1))(react@19.3.1)':
     dependencies:
       react: 19.3.1
       react-native: 0.88.1(@babel/core@7.29.7(supports-color@8.1.1))(@types/react@19.3.0)(react@19.3.1)(supports-color@8.1.1)
 
-  '@posthog/react@1.11.3(@types/react@19.3.0)(posthog-js@1.457.5(@types/react@19.3.0)(react@19.3.1))(react@19.3.1)':
+  '@posthog/react@1.11.3(@types/react@19.3.0)(posthog-js@1.457.11(@types/react@19.3.0)(react@19.3.1))(react@19.3.1)':
     dependencies:
-      posthog-js: 1.457.5(@types/react@19.3.0)(react@19.3.1)
+      posthog-js: 1.457.11(@types/react@19.3.0)(react@19.3.1)
       react: 19.3.1
     optionalDependencies:
       '@types/react': 19.3.0
@@ -9353,7 +9361,7 @@ snapshots:
 
   '@react-native/debugger-shell@0.88.1(supports-color@8.1.1)':
     dependencies:
-      cross-spawn: 7.0.6
+      cross-spawn: 7.1.1
       debug: 4.4.3(supports-color@8.1.1)
       fb-dotslash: 0.5.8
     transitivePeerDependencies:
@@ -11385,7 +11393,7 @@ snapshots:
       object-assign: 4.1.1
       vary: 1.1.2
 
-  cross-spawn@7.0.6:
+  cross-spawn@7.1.1:
     dependencies:
       path-key: 3.1.1
       shebang-command: 2.0.0
@@ -12994,7 +13002,7 @@ snapshots:
 
   mimic-fn@1.2.0: {}
 
-  minimatch@11.0.8:
+  minimatch@11.0.10:
     dependencies:
       '@isaacs/nonrecursive-glob-match': 1.1.0
       brace-expansion: 5.0.12
@@ -13272,10 +13280,10 @@ snapshots:
 
   postgres@4.1.1: {}
 
-  posthog-js@1.457.5(@types/react@19.3.0)(react@19.3.1):
+  posthog-js@1.457.11(@types/react@19.3.0)(react@19.3.1):
     dependencies:
       '@posthog/browser-common': 0.15.5
-      '@posthog/core': 1.71.1
+      '@posthog/core': 1.71.5
       '@posthog/types': 1.428.1
       core-js: 3.51.0
       dompurify: 3.5.0
@@ -13290,9 +13298,9 @@ snapshots:
     transitivePeerDependencies:
       - preact-render-to-string
 
-  posthog-node@6.5.0(@opentelemetry/api@1.10.0):
+  posthog-node@6.6.0(@opentelemetry/api@1.10.0):
     dependencies:
-      '@posthog/core': 1.71.4
+      '@posthog/core': 1.71.5
     optionalDependencies:
       '@opentelemetry/api': 1.10.0
 

@@ -11,12 +11,15 @@ import {
 } from '../../../core/battle'
 import { isPlayerDefaults } from '../../../core/playerDefaults'
 import {
-  applyRosterFolderChange,
-  NO_ROSTER_FOLDERS,
-  rosterFolderChangeSchema,
-  rosterFoldersSchema,
-  type RosterFolders,
-} from '../../../core/rosterFolders'
+  changedRosterTags,
+  liveRosterTags,
+  NO_ROSTER_TAGS,
+  rosterTagChangeSchema,
+  rosterTagsSchema,
+  tagsFromFolders,
+  tagsOn,
+  type RosterTags,
+} from '../../../core/rosterTags'
 import { matchupPairingSchema, RECENT_MATCHUP_LIMIT, recentMatchupSchema } from '../../../core/recentMatchups'
 import { onboardingTaskIds, tourTaskIds } from '../../../core/onboarding'
 import { alliedSealedEventRosterLimit } from '../../../core/sealedEvent'
@@ -25,13 +28,15 @@ import { HIDDEN_LIST_GAME_SIDES } from '../../../core/group'
 import { boundedProgress, countsAsList, MAX_COLLECTION_MODELS, MAX_COUNTS_AS } from '../../../core/collection'
 import { guestSeatId, isGuestSeat } from '../../../core/newBattle'
 import { externalPlayerKey } from '../../../core/importSources'
-import { SenderError, t, type Context, type RowOf, readProcedure } from '../runtime'
+import { SenderError, t, type Context, type RowOf, procedure, readProcedure } from '../runtime'
 import type * as schema from '../../../db/schema'
 import {
+  markFreezePending,
   dropBattleSummaries,
   battleData,
   battleGroupIds,
   battleState,
+  claimImportedIn,
   countsAsId,
   decodePayload,
   deleteBattle,
@@ -221,6 +226,8 @@ export async function insertBattle(
       at: BigInt(at),
       body: JSON.stringify(command),
     })
+    // A sealed or created battle's list fielded without a freeze freezes off the click, as an appended one does.
+    await markFreezePending(ctx, id, seq, command)
     signalBattle(ctx, id, 'log', seq)
     log.push({ seq, by, at, command })
   }
@@ -305,6 +312,22 @@ export async function createBattleIn(tx: Context, args: unknown[]) {
   }
   return await battleData(tx, id)
 }
+
+/**
+ * Creates a battle copied from another tracker, or, when an import of the same game already
+ * created it, settles this player into that one as `claimImportedBattle` does. Both run in one
+ * transaction: of two imports racing to create the game, the one that loses retries and finds
+ * the other's battle. `imported` when this call created it, else `claimImportedBattle`'s answer.
+ */
+export const importBattle = procedure({ payload: t.string() }, async (tx, { payload }) => {
+  const { userId, imported } = decodePayload(newBattle, payload, 'Invalid battle')
+  if (!imported) throw new SenderError('Invalid imported battle')
+  // Runs first, and refuses anyone but who holds the source account now, whichever branch follows.
+  const found = await claimImportedIn(tx, { source: imported.source, sourceId: imported.sourceId, userId, playerId: imported.players[0] })
+  if (found !== 'absent') return found
+  await createBattleIn(tx, [payload])
+  return 'imported'
+})
 
 export async function removeBattleIn(tx: Context, args: unknown[]) {
   const [battleId, userId] = z.tuple([textArg, textArg]).parse(args)
@@ -709,7 +732,9 @@ export async function rememberMatchupIn(ctx: Context, args: unknown[]) {
 
 export async function forgetMatchupIn(ctx: Context, args: unknown[]) {
   const [userId, pairing] = z.tuple([idInput, matchupPairingSchema]).parse(args)
-  if (await ctx.db.recentMatchups.key.delete(JSON.stringify([userId, pairing]))) await touchProduct(ctx, userId, 'simulator')
+  const removed = await ctx.db.recentMatchups.key.delete(JSON.stringify([userId, pairing]))
+  if (removed) await touchProduct(ctx, userId, 'simulator')
+  return { removed }
 }
 
 export async function addFavouriteDetachmentIn(ctx: Context, args: unknown[]) {
@@ -738,39 +763,58 @@ export async function setPushEnabledIn(tx: Context, args: unknown[]) {
   return enabled
 }
 
-export const storedRosterFolders = async (tx: Context, userId: string) => {
-  const row = await tx.db.rosterFolders.userId.find(userId)
-  return row ? rosterFoldersSchema.parse(JSON.parse(row.folders)) : NO_ROSTER_FOLDERS
+/** Each of the player's rosters, by id, with the variant group it is tagged under; the headers leave out each list's picks. */
+const rosterGroups = async (tx: Context, userId: string) =>
+  new Map((await tx.db.rosterHeaders.userId.filter(userId)).map((row) => [row.id, row.baseRosterId ?? row.id]))
+
+/**
+ * The player's tags on the rosters they still have. A player with no tags row yet reads their tags from the folders saved
+ * before tags, which stay as they are; their first change writes the tags row.
+ */
+export const storedRosterTags = async (tx: Context, userId: string, groups?: ReadonlySet<string>) => {
+  const row = await tx.db.rosterTags.userId.find(userId)
+  const folders = row ? undefined : await tx.db.rosterFolders.userId.find(userId)
+  const tags = row ? rosterTagsSchema.parse(JSON.parse(row.tags)) : folders ? tagsFromFolders(JSON.parse(folders.folders)) : undefined
+  // A player who never filed or tagged a list skips reading every roster.
+  if (!tags) return NO_ROSTER_TAGS
+  return liveRosterTags(tags, groups ?? new Set((await rosterGroups(tx, userId)).values()))
 }
 
-export async function saveRosterFolders(tx: Context, userId: string, folders: RosterFolders, now: bigint) {
-  const row = { userId, folders: productJson(folders), at: now }
-  if (await tx.db.rosterFolders.userId.find(userId)) await tx.db.rosterFolders.userId.update(row)
-  else await tx.db.rosterFolders.insert(row)
+export async function saveRosterTags(tx: Context, userId: string, tags: RosterTags, now: bigint) {
+  const row = { userId, tags: productJson(tags), at: now }
+  if (await tx.db.rosterTags.userId.find(userId)) await tx.db.rosterTags.userId.update(row)
+  else await tx.db.rosterTags.insert(row)
   await touchProduct(tx, userId, 'settings')
-  return folders
+  return tags
 }
 
-/** Applies one folder change to what is saved now, so a change queued offline never replaces another device's folders. */
-export async function changeRosterFoldersIn(tx: Context, args: unknown[]) {
+/** Applies one tag change to what is saved now, so a change queued offline never replaces another device's tags. */
+export async function changeRosterTagsIn(tx: Context, args: unknown[]) {
   const [userId, text, now] = z.tuple([textArg, z.string().max(20_000), timestampArg]).parse(args)
-  if (!validId(userId)) throw new SenderError('Invalid roster folders')
-  const change = decodePayload(rosterFolderChangeSchema, text, 'Invalid roster folders')
-  const groups = new Set((await tx.db.rosters.userId.filter(userId)).map((row) => row.baseRosterId ?? row.id))
-  return saveRosterFolders(tx, userId, applyRosterFolderChange(await storedRosterFolders(tx, userId), change, groups), now)
+  if (!validId(userId)) throw new SenderError('Invalid roster tags')
+  const decoded = decodePayload(rosterTagChangeSchema, text, 'Invalid roster tags')
+  const groupOf = await rosterGroups(tx, userId)
+  const groups = new Set(groupOf.values())
+  // A variant's id, as list_my_rosters gives it, tags its group; a group's own key stays the key while its variants
+  // outlive the base they were made from.
+  const change = 'rosterIds' in decoded ? { ...decoded, rosterIds: decoded.rosterIds.map((id) => groupOf.get(id) ?? id) } : decoded
+  if ('rosterIds' in change && change.rosterIds.some((id) => !groups.has(id))) {
+    throw new SenderError('That roster is not yours, or was deleted.')
+  }
+  // The stored tags are on live groups only, and every target is one, so the change can name no deleted list.
+  const next = changedRosterTags(await storedRosterTags(tx, userId, groups), change)
+  if (!next) throw new SenderError('That tag change would pass the tag limits, or merge a renamed tag into another unasked.')
+  return saveRosterTags(tx, userId, next, now)
 }
 
-/** A list taken out of its variant group stays in the group's folder, and so do the variants left behind when the base leaves. */
-export async function keepVariantsFiled(tx: Context, userId: string, group: string, rosterIds: readonly string[], now: bigint) {
-  const folders = await storedRosterFolders(tx, userId)
-  const folderId = folders.filed[group]
-  if (!folderId) return
-  await saveRosterFolders(
-    tx,
-    userId,
-    { ...folders, filed: { ...folders.filed, ...Object.fromEntries(rosterIds.map((id) => [id, folderId])) } },
-    now,
-  )
+/** A list taken out of its variant group keeps the group's tags, and so do the variants left behind when the base leaves. */
+export async function keepVariantsTagged(tx: Context, userId: string, group: string, rosterIds: readonly string[], now: bigint) {
+  const tags = await storedRosterTags(tx, userId)
+  const names = tagsOn(tags, group)
+  if (!names.length) return
+  const tagged = new Map(Object.entries(tags.tagged))
+  for (const rosterId of rosterIds) tagged.set(rosterId, [...names])
+  await saveRosterTags(tx, userId, { tagged: Object.fromEntries(tagged) }, now)
 }
 
 export async function setPlayerDefaultsIn(tx: Context, args: unknown[]) {

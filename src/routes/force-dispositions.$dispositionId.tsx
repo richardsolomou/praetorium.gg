@@ -1,7 +1,7 @@
 import { createFileRoute, notFound } from '@tanstack/react-router'
 import { ForceDispositionPage } from '../client/features/reference/missions/ForceDispositionPage'
 import { dispositionDetachmentsQuery, gameReferencesQuery } from '../client/queries'
-import { pageHead } from '../client/linkPreview'
+import { dispositionPreview, referencePageHead } from '../client/linkPreview'
 
 export const Route = createFileRoute('/force-dispositions/$dispositionId')({
   loader: async ({ context, params }) => {
@@ -15,9 +15,7 @@ export const Route = createFileRoute('/force-dispositions/$dispositionId')({
   },
   head: ({ loaderData, match, params }) =>
     loaderData
-      ? pageHead(match.context.origin, {
-          title: `${loaderData.name} force disposition`,
-          description: `${loaderData.name} primary missions by opposing force disposition, and the detachments that offer it.`,
+      ? referencePageHead(match.context.origin, dispositionPreview(loaderData.name), {
           path: `/force-dispositions/${params.dispositionId}`,
           article: true,
         })

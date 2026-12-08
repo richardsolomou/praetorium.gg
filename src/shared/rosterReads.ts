@@ -31,9 +31,13 @@ export function rosterLoadoutDatasheets(
       : read
   // With no roster context everyWeapon changes nothing, so both views are one read.
   const alone = views ? null : rosterDatasheet(loaded, data, undefined, false, rules)
+  const vs = context && pickIndex !== null ? context.vsUnits[pickIndex] : undefined
   return {
     datacardJoin: datacardOf(loaded, data.catalogueId, data.entryId) ? ('name' as const) : ('missing' as const),
     carriers: views?.carriers ?? [],
+    // A VS pick's models as VS Data fields them, which `carriers`, read from its catalogue tree, are not: that tree can
+    // field other models, as a Canis Rex's also holds Sir Hekhtur.
+    ...(vs ? { vsCarriers: vs.carriers } : {}),
     selected: views ? describeDatasheetAbilities(loaded, data.catalogueId, views.selected, rules) : alone,
     available: views ? describeDatasheetAbilities(loaded, data.catalogueId, views.available, rules) : alone,
   }

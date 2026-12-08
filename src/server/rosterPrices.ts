@@ -1,5 +1,4 @@
 import { setImmediate as yieldToEventLoop } from 'node:timers/promises'
-import { pricingCatalogueId } from '../core/armySummaries'
 import { catalogueEditionId } from '../core/catalogueEdition'
 import { RecentlyUsed, remember } from '../core/collections'
 import type { RosterPick } from '../core/roster'
@@ -21,12 +20,15 @@ const revisionKey = (roster: { id: string; updatedAt: Date | number }, revision:
   `${roster.id}:${new Date(roster.updatedAt).getTime()}:${revision}`
 
 /**
- * A list's price and assessment depend only on what pricing reads of it and what its rules version prices from, both in
- * the key, as its stored summary's fingerprint has them. A version with no prices revision falls back to the snapshot's,
- * which moves with every version's prices and with anything else a verdict reads.
+ * A list's price and assessment depend only on what pricing reads of it and what every rules version prices from, its
+ * own and each a pick kept in its saved version prices in, all in the key. A version with no prices revision falls back
+ * to the snapshot's, which moves with every version's prices and with anything else a verdict reads.
  */
-const inputKey = (roster: PricedRoster, revision: string) =>
-  `${roster.id}:${pricingFingerprint(roster, app().pricesRevision(roster.catalogueId) ?? revision)}`
+const inputKey = (roster: PricedRoster, revision: string) => {
+  const own = app().pricesRevision(roster.catalogueId)
+  const every = own && app().everyPricesRevision()
+  return `${roster.id}:${pricingFingerprint(roster, every ? `${own}:${every}` : revision)}`
+}
 
 const catalogueRevision = async () => (await app().factionIndexFor())?.revision ?? 'none'
 
@@ -115,14 +117,16 @@ export function cachedServedRosterPrice(roster: PricedRoster & { picks: readonly
 }
 
 async function pricedOnce(roster: PricedRoster, variant: string, input: Parameters<typeof calculateRosterPrice>[0]) {
-  const key = `${inputKey(roster, await catalogueRevision())}${variant}`
+  const revision = await catalogueRevision()
+  const key = `${inputKey(roster, revision)}${variant}`
   const cached = rosterPriceCache.get(key)
   if (cached !== undefined) return cached
   const [catalogue, rules] = await Promise.all([app().catalogueFor(roster.catalogueId), app().rulesFor(roster.catalogueId)])
   const held = rosterPriceCache.get(key)
   if (held !== undefined) return held
   const price = calculateRosterPrice(input, catalogue, rules)
-  rosterPriceCache.set(key, price)
+  // Kept only when the catalogue it was priced from is still the one its key names, as a live refresh may land meanwhile.
+  if ((await catalogueRevision()) === revision) rosterPriceCache.set(key, price)
   return price
 }
 
@@ -144,7 +148,7 @@ export async function cachedRosterAssessmentsFor(rosters: readonly PricedRoster[
   const cold = new Map<string, string[]>()
   const order = [...missing.keys()].filter((catalogueId) => {
     if (app().rulesVersionLoaded(catalogueId)) return true
-    remember(cold, catalogueEditionId(pricingCatalogueId(catalogueId)) ?? '', () => []).push(catalogueId)
+    remember(cold, catalogueEditionId(catalogueId) ?? '', () => []).push(catalogueId)
     return false
   })
   order.push(...[...cold.values()].flat())
@@ -157,6 +161,8 @@ export async function cachedRosterAssessmentsFor(rosters: readonly PricedRoster[
       const rules = await app().rulesFor(catalogueId)
       const prices = positions.map((index) => (cache ? rosterPriceCache.get(keys[index]!) : undefined))
       const loaded = rules && prices.some((price) => !price) ? await app().catalogueFor(catalogueId) : null
+      // Kept only when the catalogue just loaded is still the one the keys name, as a live refresh may land meanwhile.
+      const keep = cache && (await catalogueRevision()) === revision
       for (const [position, index] of positions.entries()) {
         if (performance.now() >= deadline) {
           await yieldToEventLoop()
@@ -173,7 +179,7 @@ export async function cachedRosterAssessmentsFor(rosters: readonly PricedRoster[
         const priced = rules ? (prices[position] ?? calculateRosterAssessment(savedRosterPriceInput(roster), loaded, rules)) : null
         const assessment = rosterAssessment(roster, priced)
         values[index] = assessment
-        if (cache) rosterVerdictCache.set(key, assessment)
+        if (keep) rosterVerdictCache.set(key, assessment)
       }
     } catch (error) {
       failure ??= { error }

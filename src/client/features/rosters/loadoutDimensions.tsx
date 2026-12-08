@@ -6,6 +6,7 @@ import { ALONE, isLoadout, parseUnitLike, type Fielded } from '../../../core/fie
 import { routeSlug } from '../../../core/slug'
 import { countLabel } from '../../../core/text'
 import { wargearKey } from '../../../core/wargearNames'
+import type { NonMatchedPlayKind } from '../../../core/name'
 import type { SearchableGroup } from '../../components/SearchableSelect'
 
 /** A datasheet the Unit filter offers, under the army it was offered for. */
@@ -15,6 +16,7 @@ export type OfferedUnit = {
   name: string
   points: number | null
   limit: number | null
+  nonMatchedPlay?: NonMatchedPlayKind
   attachment?: Attachment | null
   attachmentLimits?: AttachmentLimits
   attachmentCategories?: readonly string[]

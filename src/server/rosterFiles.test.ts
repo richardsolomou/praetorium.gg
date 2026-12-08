@@ -2991,6 +2991,111 @@ describe('readable roster export', () => {
   })
 })
 
+describe('a readable export of an Enhancement VS Data names', () => {
+  // The frozen maps file the catalogue's Demanding Leader under VS Data's Demanding Leadership in Pantheon of Woe.
+  const filed: LoadedCatalogue = {
+    ...withVsEnhancements,
+    vsPoints: {
+      books: {},
+      factions: {},
+      units: {},
+      detachments: {
+        pantheon: {
+          faction: 'necrons',
+          name: 'Pantheon of Woe',
+          dp: null,
+          enhancements: [],
+          enhancementIds: { relic: 'necrons.pantheon-of-woe.demanding-leadership' },
+        },
+      },
+    },
+  }
+
+  it('prints the chosen Enhancement by the name VS Data gives it', () => {
+    const data = {
+      catalogueId: 'necrons',
+      detachmentIds: ['pantheon'],
+      disposition: null,
+      limit: 2000,
+      name: 'Official names',
+      units: [{ entryId: 'lord', choices: { enhancements: 'relic' } }],
+    }
+    const priced = calculateRosterPrice(data, filed, null)!
+    const { text } = exportRosterFile(data, filed, { ...priced, disposition: priced.disposition ?? null }, [])
+    expect(text.split('\n').filter((line) => line.includes('Enhancement:'))).toEqual(['    • Enhancement: Demanding Leadership'])
+  })
+})
+
+describe('a Tabletop Simulator export of a unit only VS Data defines', () => {
+  // The Canoptek Reanimator has no catalogue datasheet here: VS Data alone defines and prices it, as it does a new datasheet.
+  const record = (name: string, data: Record<string, unknown>) => ({ name, data: { formatVersion: 2, ...data } })
+  const reanimator = 'necrons.canoptek-reanimator'
+  const vsRoster = {
+    ...vsRosterData(
+      {
+        release: 'test',
+        rulesVersion: { edition: '11th', update: 'MFM 1.6' },
+        unavailable: [],
+        points: [
+          {
+            id: 'mfm-1-6',
+            factions: [
+              {
+                id: 'necrons',
+                detachments: [],
+                units: [
+                  { id: reanimator, name: 'Canoptek Reanimator', tiers: [{ copies: { from: 1 }, costs: [{ models: 1, points: 75 }] }] },
+                ],
+              },
+            ],
+          },
+        ],
+        definitions: {
+          faction: { necrons: record('Necrons', {}) },
+          unit: { [reanimator]: record('Canoptek Reanimator', { faction: 'necrons', keywords: ['VEHICLE'], sizes: [1] }) },
+          model: { [`${reanimator}.reanimator`]: record('Canoptek Reanimator', { unit: reanimator, min: 1, max: 1, wargear: {} }) },
+        },
+      },
+      { books: { necrons: 'necrons' }, detachments: {}, units: {}, enhancements: {} },
+      null,
+      () => undefined,
+    ),
+    rulesVersion: 'mfm-1-6',
+  }
+  const fielded: LoadedCatalogue = { ...loaded, vsRoster, vs: vsCurrentOf(vsRoster, 'mfm-1-6') }
+
+  it('names the unit the file leaves out, and no unit the catalogue defines', () => {
+    const data = {
+      catalogueId: 'necrons',
+      detachmentIds: [],
+      disposition: null,
+      limit: 2000,
+      name: 'New datasheets',
+      format: 'ros' as const,
+      units: [
+        { entryId: 'immortals' },
+        // A unit only VS Data defines is saved as a VS pick, keyed by its VS Data unit, as the builder adds it.
+        { entryId: `vs:${reanimator}`, vs: { models: { [`${reanimator}.reanimator`]: 1 }, options: {} } },
+      ],
+    }
+    const priced = calculateRosterPrice(data, fielded, null)!
+    const file = exportRosterFile(data, fielded, { ...priced, disposition: priced.disposition ?? null }, [])
+    const roster = new new Window().DOMParser().parseFromString(file.text, 'application/xml')
+    expect({
+      priced: priced.units.map((unit) => [unit.entryId, unit.points]),
+      inFile: [...roster.querySelectorAll('roster > forces > force > selections > selection')].map((unit) => unit.getAttribute('entryId')),
+      leftOutOfFile: file.leftOutOfFile,
+    }).toEqual({
+      priced: [
+        ['immortals', expect.any(Number)],
+        [`vs:${reanimator}`, 75],
+      ],
+      inFile: ['immortals'],
+      leftOutOfFile: ['Canoptek Reanimator'],
+    })
+  })
+})
+
 describe('text import sizing', () => {
   it('counts the models a text names before the wargear they carry', () => {
     const file =
@@ -3177,6 +3282,141 @@ Exported with BattleBase, Data Version: v20260812`
       throw new Error('the listener failed')
     }
     expect([read(loaded, undefined, failing), tried]).toEqual([read(loaded), ['tomb-blades', 'piranhas', 'tomb-blades']])
+  })
+})
+
+describe('why an import keeps a pick of a datasheet the builder adds by VS Data', () => {
+  // Tomb Blades are a datasheet the builder adds by VS Data in MFM 1.6 (`vsNativeUnits.json`); Piranhas are not.
+  const record = (name: string, data: Record<string, unknown>) => ({ name, data: { formatVersion: 2, ...data } })
+  const id = (name: string) => `necrons.tomb-blades.${name}`
+  /** The catalogue with VS Data's Tomb Blades, each model carrying `carried` beside its blaster, as the catalogue's does not. */
+  function withVsTombBlades(carried: Record<string, number> = {}): LoadedCatalogue {
+    const vsRoster = {
+      ...vsRosterData(
+        {
+          release: 'test',
+          rulesVersion: { edition: '11th', update: 'MFM 1.6' },
+          unavailable: [],
+          points: [],
+          definitions: {
+            faction: { necrons: record('Necrons', {}) },
+            unit: { 'necrons.tomb-blades': record('Tomb Blades', { faction: 'necrons', keywords: ['MOUNTED'], sizes: [3, 6] }) },
+            model: {
+              [id('tomb-blade')]: record('Tomb Blade', {
+                unit: 'necrons.tomb-blades',
+                min: 3,
+                max: 6,
+                wargear: { [id('twin-gauss-blaster')]: 1, ...carried },
+              }),
+            },
+            wargear: {
+              [id('twin-gauss-blaster')]: record('Twin gauss blaster', {}),
+              [id('particle-beamer')]: record('Particle beamer', {}),
+              [id('shieldvanes')]: record('Shieldvanes', {}),
+            },
+            'roster-option': {
+              [id('weapon')]: record('Weapon', {
+                unit: 'necrons.tomb-blades',
+                carrier: id('tomb-blade'),
+                per: 'carrier',
+                choose: { min: 0, max: 1 },
+                replaces: { [id('twin-gauss-blaster')]: 1 },
+                choices: [id('particle-beamer')],
+              }),
+            },
+          },
+        },
+        { books: { necrons: 'necrons' }, detachments: {}, units: { 'tomb-blades': 'necrons.tomb-blades' }, enhancements: {} },
+        null,
+        (entryId) => (entryId === 'tomb-blades' ? 'Tomb Blades' : undefined),
+      ),
+      rulesVersion: 'mfm-1-6',
+    }
+    return { ...loaded, vsRoster, vs: vsCurrentOf(vsRoster, 'mfm-1-6') }
+  }
+  /** The server's frozen maps, translating the Tomb Blades' choices as `choices` gives. */
+  const mapsOf = (choices: ImportVsMaps['options'][string]['choices']): ImportVsMaps => ({
+    options: { 'tomb-blades': { unit: 'necrons.tomb-blades', choices, unmatched: [] } },
+    allegiances: {},
+    models: new Set(),
+  })
+  const beamer = { [id('weapon')]: { [id('particle-beamer')]: 1 } }
+  const maps = mapsOf({ 'model/weapon|blaster': { options: {} }, 'model/weapon|beamer': { options: beamer } })
+  // A BattleBase list that names no Tomb Blade reads through the catalogue, as VS Data can't size the squad from its print;
+  // the official app's footer names its data build, so its list is spelled in the app's names.
+  const battleBase = 'Exported with BattleBase, Data Version: v20260812'
+  const officialApp = 'Exported with App Version: v2.8.1 (1), Data Version: v995'
+  const tombBlades = (wargear: string, footer = battleBase) => `Tomb World (70 Points)
+
+Necrons
+Pantheon of Woe (2 Detachment Points)
+Strike Force (2,000 Points)
+
+OTHER DATASHEETS
+
+Tomb Blades (70 Points)
+${wargear}
+
+${footer}`
+
+  /** The datasheet, VS Data reading (if any) and size of each pick the list comes in with, and what the listener hears. */
+  function heard(catalogue: LoadedCatalogue, file: string, vsMaps?: ImportVsMaps) {
+    const fallbacks: [string, ImportFallback][] = []
+    const imported = importRosterFile({ file }, catalogue, undefined, null, undefined, undefined, vsMaps, (entryId, fallback) =>
+      fallbacks.push([entryId, fallback]),
+    )
+    return { units: imported.units.map((unit) => [unit.entryId, unit.vs ?? null, unit.models]), fallbacks }
+  }
+
+  it.each<[string, ImportVsMaps | undefined, ImportFallback]>([
+    ['without maps', undefined, 'no-vs-data'],
+    // As the corpus tools read it: the maps, though they hold no entry for the datasheet the list already read.
+    ['with maps that have no entry for it', { ...maps, options: {} }, 'not-native'],
+  ])('hears no pick an official-app list already reads into VS Data, %s', (_, vsMaps, other) => {
+    const file = tombBlades('  • 3x Tomb Blade\n    • 3x Twin gauss blaster\n\nPiranhas (65 Points)', officialApp)
+    expect(heard(withVsTombBlades(), file, vsMaps)).toEqual({
+      units: [
+        ['tomb-blades', { models: { [id('tomb-blade')]: 3 }, options: {} }, 3],
+        ['piranhas', null, 1],
+      ],
+      fallbacks: [['piranhas', other]],
+    })
+  })
+
+  it('brings in a catalogue pick the maps read as a VS pick, and hears nothing of it', () => {
+    expect(heard(withVsTombBlades(), tombBlades('    • 3x Particle beamer'), maps)).toEqual({
+      units: [['tomb-blades', { models: { [id('tomb-blade')]: 3 }, options: { [id('weapon')]: { [id('particle-beamer')]: 3 } } }, 3]],
+      fallbacks: [],
+    })
+  })
+
+  it.each<[ImportFallback, string, LoadedCatalogue, ImportVsMaps]>([
+    ['unmapped', 'the maps have no entry for its datasheet', withVsTombBlades(), { ...maps, options: {} }],
+    [
+      'unmapped',
+      "the maps' entry for its datasheet names another VS Data unit",
+      withVsTombBlades(),
+      { ...maps, options: { 'tomb-blades': { ...maps.options['tomb-blades']!, unit: 'necrons.canoptek-wraiths' } } },
+    ],
+    ['unread', 'the map has no translation of its choice', withVsTombBlades(), mapsOf({ 'model/weapon|blaster': { options: {} } })],
+    [
+      'refused',
+      "VS Data's checker refuses what the map reads",
+      withVsTombBlades(),
+      mapsOf({
+        'model/weapon|blaster': { options: {} },
+        'model/weapon|beamer': { options: { [id('weapon')]: { [id('shieldvanes')]: 1 } } },
+      }),
+    ],
+    ['priced', 'VS Data gives it other wargear than the catalogue', withVsTombBlades({ [id('shieldvanes')]: 1 }), maps],
+  ])('keeps it a catalogue pick and hears it as %s where %s', (fallback, _, catalogue, vsMaps) => {
+    const read = heard(catalogue, tombBlades('    • 3x Particle beamer'), vsMaps)
+    expect(read).toEqual({ units: [['tomb-blades', null, 3]], fallbacks: [['tomb-blades', fallback]] })
+  })
+
+  it('keeps a printed size the datasheet no longer fields, and hears it as the size', () => {
+    const file = tombBlades('  • 8x Tomb Blade\n    • 8x Twin gauss blaster', officialApp)
+    expect(heard(withVsTombBlades(), file, maps)).toEqual({ units: [['tomb-blades', null, 8]], fallbacks: [['tomb-blades', 'size']] })
   })
 })
 
@@ -4149,5 +4389,138 @@ describe('groupHosts', () => {
     ]
     assumeWarlord(units, undefined, (pick) => (pick === units[1] ? 'captain' : undefined))
     expect(units.map((unit) => unit.vs.warlord)).toEqual([undefined, 'captain'])
+  })
+})
+
+// Lists a player typed by hand under the official app's section headings, in French or English, as shared in a message.
+describe('a hand-typed sectioned list', () => {
+  const translations = new Map([
+    ['Tempestor Prime', ['Primo-Tempestor']],
+    ['Lokhust Lord', ['Seigneur Lokhust']],
+    ['Tomb Blades', ['Lames sépulcrales']],
+    ['Particle beamer', ['Multi-rayonneur']],
+  ])
+  const frenchSetup = `DÉTACHEMENT
+Pantheon of Woe
+Force de frappe – Take and Hold`
+  const frenchUnits = `PERSONNAGES
+- Primo-Tempestor (Seigneur de guerre) – 100 pts
+  - Accompagné de ses 2 gardes
+- Seigneur Lokhust – 80 pts
+  - Amélioration : Demanding Leader – 10 pts
+
+BATTLELINE
+- Intercessor Squad (10) – 160 pts
+
+AUTRES UNITÉS
+- Lames sépulcrales (5) – 125 pts
+  - 4 multi-rayonneurs
+  - Proxy : Berserkers`
+  const importFrench = (file: string) => importRosterFile({ file }, loaded, undefined, null, translations)
+  const wargear = (pick: RosterPick | undefined) => {
+    const built = buildUnit(pick!.entryId, loaded.index, pick!.models, pick!.choices, { spreads: pick!.spreads })!
+    return wargearOf(built.selection, loaded.index).map((piece) => `${piece.count}x ${piece.name}`)
+  }
+
+  describe('in French, with no faction heading', () => {
+    const imported = importFrench(`${frenchSetup}\n\n${frenchUnits}`)
+    const unit = (entryId: string) => imported.units.find((pick) => pick.entryId === entryId)
+
+    it('reads it as a plain list', () => {
+      expect<string | null>(imported.format).toBe('plain-list')
+    })
+
+    it('takes the faction its units belong to', () => {
+      expect(imported.catalogueId).toBe('necrons')
+    })
+
+    it('reads the detachment, force disposition and battle size', () => {
+      expect(imported).toMatchObject({ detachmentIds: ['pantheon'], disposition: 'take-and-hold', limit: 2000 })
+    })
+
+    it('reads each unit by its translated name', () => {
+      expect([imported.units.map((pick) => pick.entryId), imported.unknown]).toEqual([
+        ['tempestor', 'lord', 'intercessor-squad', 'tomb-blades'],
+        [],
+      ])
+    })
+
+    it('crowns the Warlord the list marks', () => {
+      expect(unit('tempestor')?.toggles).toEqual({ 'scion-warlord': 1 })
+    })
+
+    it('takes the enhancement listed under its character', () => {
+      expect(unit('lord')?.choices?.enhancements).toBe('relic')
+    })
+
+    it('sizes each squad from the count after its name', () => {
+      expect([unit('intercessor-squad')?.models, unit('tomb-blades')?.models]).toEqual([10, 5])
+    })
+
+    it('arms a squad with the translated wargear counted under it', () => {
+      expect(wargear(unit('tomb-blades'))).toContain('4x Particle beamer')
+    })
+
+    it('reports the lines under a unit that are not wargear instead of dropping them or keeping them as notes', () => {
+      expect([
+        imported.unplaced.flatMap((entry) => entry.choices.map((choice) => choice.name)),
+        imported.units.filter((pick) => pick.note),
+      ]).toEqual([expect.arrayContaining(['Accompagné de ses 2 gardes', 'Proxy : Berserkers']), []])
+    })
+  })
+
+  it.each([
+    ['with its stated points', 'Liste de travail – 2 000 points\n', 2000],
+    ['without stated points', '\n', null],
+  ])('reads a French list under its faction and detachment heading, %s', (_, points, reportedPoints) => {
+    const imported = importFrench(`NECRONS – PANTHEON OF WOE\n${points}${frenchSetup}\n\n${frenchUnits}`)
+
+    expect(imported).toMatchObject({ catalogueId: 'necrons', detachmentIds: ['pantheon'], limit: 2000, reportedPoints, unknown: [] })
+    expect(imported.units.map((pick) => pick.entryId)).toEqual(['tempestor', 'lord', 'intercessor-squad', 'tomb-blades'])
+  })
+
+  describe('in English, with no points on its units', () => {
+    const imported = importRosterFile(
+      {
+        file: `Necrons
+Pantheon of Woe
+Strike Force – 2000 Points
+
+CHARACTERS
+Tempestor Prime (Warlord)
+Lokhust Lord
+
+BATTLELINE
+Intercessor Squad (10)
+
+OTHER DATASHEETS
+Tomb Blades (5) – 4 Particle beamers`,
+      },
+      loaded,
+    )
+    const unit = (entryId: string) => imported.units.find((pick) => pick.entryId === entryId)
+
+    it('reads the faction, detachment and battle size', () => {
+      expect(imported).toMatchObject({ catalogueId: 'necrons', detachmentIds: ['pantheon'], limit: 2000 })
+    })
+
+    it('reads every unit', () => {
+      expect([imported.units.map((pick) => pick.entryId), imported.unknown]).toEqual([
+        ['tempestor', 'lord', 'intercessor-squad', 'tomb-blades'],
+        [],
+      ])
+    })
+
+    it('crowns the Warlord the list marks', () => {
+      expect(unit('tempestor')?.toggles).toEqual({ 'scion-warlord': 1 })
+    })
+
+    it('sizes each squad from the count after its name', () => {
+      expect([unit('intercessor-squad')?.models, unit('tomb-blades')?.models]).toEqual([10, 5])
+    })
+
+    it('arms a squad with the wargear written after its name', () => {
+      expect(wargear(unit('tomb-blades'))).toContain('4x Particle beamer')
+    })
   })
 })

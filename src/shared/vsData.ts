@@ -96,6 +96,13 @@ const awardSchema = z.object({
 })
 const capSchema = orUnresolved(z.object({ perRound: z.number().int().optional(), perBattle: z.number().int().optional() }))
 const memberSchema = z.object({ id: z.string(), name: z.string(), aliases: z.array(z.string()).default([]) })
+const objectivePlayers = z.array(z.enum(['attacker', 'defender']))
+export const vsDataObjectiveSetupSchema = z.object({
+  home: objectivePlayers,
+  expansion: objectivePlayers,
+  central: z.number().int().nonnegative(),
+  source: vsDataSourceSchema,
+})
 
 const actionSchema = memberSchema.extend({
   card: z.string(),
@@ -114,7 +121,10 @@ export const vsDataMissionPackSchema = z.object({
   caps: z.object({ primary: capSchema, secondary: capSchema, fixedSecondaryPerCard: capSchema }),
   dispositions: z.array(memberSchema),
   deployments: z.array(memberSchema),
-  layouts: z.array(memberSchema.extend({ deployments: z.array(z.string()) })),
+  hasObjectiveSetups: z.literal(true).optional(),
+  layouts: z.array(
+    memberSchema.extend({ deployments: z.array(z.string()), objectiveSetup: vsDataObjectiveSetupSchema.optional().catch(undefined) }),
+  ),
   primaries: z.array(
     memberSchema.extend({
       pairings: z
@@ -229,11 +239,13 @@ export const isUnresolved = (value: unknown): value is { unresolved: string } =>
   Boolean(value && typeof value === 'object' && 'unresolved' in value)
 const countedSchema = z.array(z.tuple([z.string(), z.number().int()]))
 
+// A named flying base comes first: a union takes its first match and drops unknown keys, so a flying base with VS
+// Data's own `diameter` would otherwise read as a plain round base.
 const plainBaseSchema = z.union([
   z.enum(['hull', 'unique']),
+  z.object({ flyingBase: z.enum(['large', 'small']), diameter: z.number().optional() }),
   z.object({ diameter: z.number(), approximate: z.literal(true).optional(), flying: z.literal(true).optional() }),
   z.object({ length: z.number(), width: z.number(), approximate: z.literal(true).optional(), flying: z.literal(true).optional() }),
-  z.object({ flyingBase: z.enum(['large', 'small']) }),
 ])
 const singleBaseSchema = z.union([plainBaseSchema, z.object({ alternatives: z.array(plainBaseSchema).min(1) })])
 /**

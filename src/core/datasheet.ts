@@ -1,9 +1,12 @@
+import type { NonMatchedPlayKind } from './name'
 import type { PrintedTransport } from './transport'
 import type { ReminderSuggestion } from './reminders'
 export type AbilityKind = 'core' | 'faction' | 'datasheet' | 'rule' | 'upgrade' | 'wargear'
 
 export type DatasheetRelationship = {
   kind?: 'leader' | 'support'
+  /** The catalogue's classification when it differs from the name's suffix. */
+  nonMatchedPlay?: NonMatchedPlayKind | null
   name: string
   entryId: string | null
   route: { catalogueId: string; slug: string } | null
@@ -43,6 +46,17 @@ export type Datasheet = {
   }[]
   /** For a VS pick, VS Data's own stat lines its models defend on in place of the Unit profiles, which the sheet still shows. */
   defence?: Datasheet['profiles']
+  /**
+   * The catalogue's own lines for the bearers of each piece the unit takes, as "Wolf Guard Terminator w/ storm shield" for
+   * the storm shield's: each already prints the change. A VS pick keys them by the ability the piece brings
+   * (`vsAbilityId`), a catalogue pick by the catalogue ability's ID. Every sheet a battle freezes holds it, if empty.
+   */
+  bearerLines?: Record<string, string[]>
+  /**
+   * For a unit read from a battle frozen before its sheets held `bearerLines`, the rules whose Wounds change its lines
+   * already print for every model, as that battle read them when it was fielded (`frozenCombatants`).
+   */
+  frozenPrintedWounds?: string[]
   /** Invulnerable saves only the models bearing some wargear gain, by model, where no profile is those models' alone. */
   bearerSaves?: { model: string; bearers: number; value: string; source: string }[]
   /** The abilities of the enhancements the unit takes, which pages print with the choice instead of as abilities. */

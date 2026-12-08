@@ -13,9 +13,11 @@ import {
   isRosterSave,
   PHONE,
 } from './account'
-import { add, attach, expectNoHorizontalOverflow } from './builder.harness'
+import { add, attach, expectInsideHorizontalBounds, expectNoHorizontalOverflow } from './builder.harness'
 import { chooseCombatUnit } from './combat'
 import { screenshot } from './screenshots'
+import manifest from '../package.json' with { type: 'json' }
+import { encodeSimulatorState } from '../src/contracts/simulatorState'
 
 async function openRostersToImport(page: Page, name: string) {
   await signUp(page, uniqueName(name))
@@ -27,6 +29,39 @@ async function openRostersToImport(page: Page, name: string) {
 }
 
 test.use({ serviceWorkers: 'block' })
+
+test('apps reports assistant and store handoffs without their URLs', async ({ page }) => {
+  await page.context().grantPermissions(['clipboard-write'])
+  await page.goto('/apps')
+  await page.waitForLoadState('networkidle')
+  const events = await recordEvents(page)
+  await page.getByRole('button', { name: 'Copy address', exact: true }).click()
+  await expect(page.getByRole('button', { name: 'Address copied', exact: true })).toBeVisible()
+  await page.evaluate(() => {
+    document.addEventListener('click', (event) => {
+      if (event.target instanceof Element && event.target.closest('a[target="_blank"]')) event.preventDefault()
+    })
+  })
+  await page.getByRole('link', { name: 'Download on the App Store' }).click()
+  await page.getByRole('link', { name: 'Use in ChatGPT' }).click()
+  await page.getByRole('link', { name: 'Add to Claude' }).click()
+  await page.getByRole('button', { name: 'Get it on Google Play' }).click()
+  const beta = page.getByRole('dialog', { name: 'Join the Android beta' })
+  await beta.getByRole('link', { name: 'Open group', exact: true }).click()
+  await beta.getByRole('link', { name: 'Opt in', exact: true }).click()
+  await beta.getByRole('link', { name: 'Install', exact: true }).click()
+  await expect
+    .poll(() => events.filter(({ name }) => name === 'mcp_address_copied' || name === 'app_link_opened'))
+    .toEqual([
+      { name: 'mcp_address_copied', properties: {} },
+      { name: 'app_link_opened', properties: { destination: 'app-store' } },
+      { name: 'app_link_opened', properties: { destination: 'chatgpt' } },
+      { name: 'app_link_opened', properties: { destination: 'claude' } },
+      { name: 'app_link_opened', properties: { destination: 'android-beta', step: 1 } },
+      { name: 'app_link_opened', properties: { destination: 'android-beta', step: 2 } },
+      { name: 'app_link_opened', properties: { destination: 'android-beta', step: 3 } },
+    ])
+})
 
 test('search reports empty results, dismissal, and successful selection without the query', async ({ page }) => {
   await page.goto('/')
@@ -180,6 +215,20 @@ test('each failed import reports only its reason and format, and a matched impor
       { name: 'roster_import_submitted', properties: { input: 'text' } },
       { name: 'roster_import_failed', properties: { reason: 'share_link', input: 'text', format: 'newrecruit' } },
     ])
+
+  // A Listhammer link asks for the list text and sends no automatic report.
+  await importText('https://listhammer.info/list/a1b2c3')
+  await expect(
+    page.getByText("Listhammer links can't be read. Open the list on Listhammer, copy its text, and paste that here.", { exact: true }),
+  ).toBeVisible()
+  await expect
+    .poll(() => events)
+    .toEqual([
+      { name: 'roster_import_started', properties: { input: 'text' } },
+      { name: 'roster_import_submitted', properties: { input: 'text' } },
+      { name: 'roster_import_failed', properties: { reason: 'share_link', input: 'text', format: 'listhammer' } },
+    ])
+  expect(reports).toHaveLength(1)
 
   // A pasted roster file asks for the exported text and reports only its format.
   await importText('<?xml version="1.0"?>\n<roster name="Private roster file">')
@@ -642,6 +691,102 @@ test('a reply appears in an open conversation without reloading it', async ({ pa
   const [ticket] = await support.tickets()
   await support.reply(ticket.id, 'Looking into it')
   await expect(conversation.getByText('Looking into it')).toBeVisible({ timeout: 15_000 })
+})
+
+type SeededMessage = { content: string; author_type: 'customer' | 'human' }
+
+/** Opens a conversation stubbed Support already holds, so a test reads its messages without waiting on a reply poll. */
+async function openSeededConversation(page: Page, messages: SeededMessage[]) {
+  const id = await page.evaluate((seeded) => {
+    const ticket = crypto.randomUUID()
+    const created_at = new Date().toISOString()
+    const { tickets } = (window as unknown as { support: { tickets: unknown[] } }).support
+    tickets.unshift({
+      id: ticket,
+      status: 'pending',
+      unread: 0,
+      messages: seeded.map((message) => ({ id: crypto.randomUUID(), created_at, is_private: false, ...message })),
+    })
+    return ticket
+  }, messages)
+  await page.evaluate((ticket) => {
+    history.pushState({}, '', `/support?conversation=${ticket}`)
+    dispatchEvent(new PopStateEvent('popstate'))
+  }, id)
+  const panel = page.getByRole('dialog')
+  return { panel, conversation: panel.getByRole('region', { name: 'Conversation' }) }
+}
+
+test('an assistant’s report opens its simulator matchup from a chip', async ({ page }) => {
+  await supportOnFactions(page)
+  const intercessors = {
+    catalogueId: 'e0af-67df-9d63-8fb7',
+    pick: { catalogueId: 'e0af-67df-9d63-8fb7', entryId: '85b1-eb9a-17a6-e5be' },
+    rules: {},
+  }
+  const state = encodeSimulatorState({ v: 1, sides: [intercessors, intercessors], swapped: false })
+  // The report as send_feedback stores it, with the simulator link and data revision closing the message.
+  const opening = [
+    'Fights First is not calculated',
+    '',
+    `Simulator: https://praetorium.gg/simulator?s=${state}`,
+    'Data: abc123',
+    '',
+    `Problem · Praetorium ${manifest.version} · via assistant`,
+  ].join('\n')
+  const { panel, conversation } = await openSeededConversation(page, [{ content: opening, author_type: 'customer' }])
+
+  const chip = conversation.getByRole('link', { name: 'Open in simulator' })
+  await expect(chip).toHaveAttribute('href', `/simulator?s=${state}`)
+  await expect(panel.getByText(state)).toHaveCount(0)
+  await expect(conversation.getByText('Data: abc123')).toBeVisible()
+
+  const [simulator] = await Promise.all([page.waitForEvent('popup'), chip.click()])
+  // The simulator canonicalizes s on load, so only the route is checked here; the chip's href above pins the state.
+  await expect(simulator).toHaveURL(/\/simulator\?s=/)
+  await expect(simulator.getByRole('region', { name: 'Attacker', exact: true })).toContainText('Intercessor Squad')
+  await expect(simulator.getByRole('region', { name: 'Defender', exact: true })).toContainText('Intercessor Squad')
+})
+
+test('long unbroken words wrap inside a conversation on desktop and phone', async ({ page }) => {
+  await supportOnFactions(page)
+  const subject = `Damage${'w'.repeat(120)}`
+  const pasted = `https://example.com/${'u'.repeat(300)}`
+  const about = `Error${'X'.repeat(200)}`
+  const datasheet = `Unit${'D'.repeat(200)}`
+  const playerToken = `player${'b'.repeat(400)}`
+  const teamToken = `team${'c'.repeat(400)}`
+  const { panel, conversation } = await openSeededConversation(page, [
+    {
+      content: `${subject}\n\n${pasted}\n\nProblem · Praetorium ${manifest.version}\nAbout: ${about}\nDatasheet: ${datasheet}\nRecord: cat-1 / entry-1`,
+      author_type: 'customer',
+    },
+    { content: playerToken, author_type: 'customer' },
+    { content: `Can you run this?\n\n\`\`\`\n${teamToken}\n\`\`\``, author_type: 'human' },
+  ])
+
+  // A player's bubble overflowing to the left leaves every scrollWidth unchanged, so each part is measured too.
+  const heading = panel.getByRole('heading', { name: /^Damagew/ })
+  const parts = [
+    heading,
+    conversation.getByText(/^Damagew/),
+    conversation.getByText(about, { exact: true }),
+    conversation.getByText(datasheet, { exact: true }),
+    conversation.getByText(playerToken, { exact: true }),
+    conversation.getByText(teamToken, { exact: true }),
+  ]
+  const scroller = conversation.getByRole('log', { name: 'Messages' }).locator('..')
+  for (const viewport of [{ width: 1280, height: 900 }, PHONE]) {
+    await page.setViewportSize(viewport)
+    for (const part of parts) {
+      await expect(part).toHaveCount(1)
+      await expectInsideHorizontalBounds(panel, part)
+    }
+    // The title clamps to two lines and clips, so without wrapping it would still sit inside the panel.
+    await expectNoHorizontalOverflow(heading)
+    await expectNoHorizontalOverflow(panel)
+    await expectNoHorizontalOverflow(scroller)
+  }
 })
 
 test('a link from a reply email opens that conversation over the support page', async ({ page }) => {

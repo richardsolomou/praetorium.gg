@@ -3,7 +3,7 @@ import { beforeAll, describe, expect, it } from 'vitest'
 import { standingAttachments } from '../src/core/attachedUnits'
 import { nameOf } from '../src/core/catalogue'
 import type { RosterPick } from '../src/core/roster'
-import { frozenCombatants, frozenCombatIn } from '../src/shared/frozenCombat'
+import { FIELDING_FREEZE, frozenCombatants, frozenCombatIn } from '../src/shared/frozenCombat'
 import { rosterCombatants } from '../src/shared/rosterCombatants'
 import { sharedSnapshot } from './lib/catalogueSnapshotLoad'
 
@@ -38,7 +38,7 @@ describe.skipIf(!fs.existsSync(directory))('recovery a battle froze', () => {
         })),
       }
       // Without fielding's deadline, which a first read of the catalogue on a shared runner may pass.
-      const frozen = frozenCombatIn(snapshot.catalogue, snapshot.rules, list, undefined, Infinity)
+      const frozen = frozenCombatIn(snapshot.catalogue, snapshot.rules, list, undefined, { ...FIELDING_FREEZE, ms: Infinity })
       const picks = standingAttachments(list.picks, (index) => !inactivePicks.includes(index))
       const live = rosterCombatants(snapshot.catalogue, snapshot.rules, { ...list, picks, pickIndices: [0], inactivePicks })
       const read = frozenCombatants(frozen, list.picks, [0], inactivePicks)

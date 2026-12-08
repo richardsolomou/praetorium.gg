@@ -4,6 +4,7 @@ import { Link } from '@tanstack/react-router'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useEffect, useState } from 'react'
 import { cn } from '@/lib/utils'
+import { Button } from '@/components/ui/button'
 import type { BattleView } from '../../../../core/battleView'
 import {
   armyPointsFor,
@@ -23,15 +24,28 @@ import {
   teamArmyProblems,
   shortSides,
   battleCapacity,
+  factionOnlyFormat,
+  allowsFactionOnly,
+  rosterlessDuel,
 } from '../../../../core/battle'
 import { battleCommandsSettled } from '../../../pendingWrites'
 import { battleGroupsQuery, battleQuery, gameReferencesQuery } from '../../../queries'
-import { fixedHandShort, missionCardsReady, type Side, type SideMission, sideName, sideOf, sides as foldSides } from '../../../sides'
+import {
+  fixedHandShort,
+  missionCardsReady,
+  type Side,
+  type SideMission,
+  sideName,
+  sideOf,
+  sides as foldSides,
+  unitless,
+} from '../../../sides'
 import type { RosterAttachment, SendCommand } from '../useCommand'
 import { advanceOnboarding } from '../../onboarding/onboarding'
 import { Battlefield, ChosenBattlefield } from './Battlefield'
 import { ArmyChooser } from './ArmiesStep'
 import { FaceOff } from './FaceOff'
+import { FactionOnlyArmyChooser } from './FactionOnlyArmy'
 import {
   OpponentStep,
   playsEverySide,
@@ -57,10 +71,10 @@ import { BattleCombatDialog, type BattleCombatSelection } from '../../simulator/
 import { tint } from '../battleTints'
 import { Problem } from '../../../components/Problem'
 import { formatList } from '../../../text'
-import { MissionAnswer, PrebattleAnswer, ReservesAnswer, SecondariesAnswer } from './answers'
+import { dispositionWaits, MissionAnswer, PrebattleAnswer, ReservesAnswer, SecondariesAnswer } from './answers'
 import { FormatStep } from './FormatStep'
 import { MissionStep } from './MissionStep'
-import { SECTION_IDS, type Configure, type SectionId } from './sections'
+import { SECTION_IDS, STEP_ORDER, type Configure, type SectionId } from './sections'
 import { SetupBar } from './SetupBar'
 import { SetupHeader } from './SetupHeader'
 import { SpineStep } from './SpineStep'
@@ -95,6 +109,10 @@ const BUDGET_MISMATCH = 'Choose rosters with the same points budget for each sid
 const MANUAL_SKIPS = new Set<SectionId>(['mission', 'battlefield', 'defender', 'secondaries', 'reserves', 'deploy', 'pre-battle'])
 /** Steps that record nothing the battle needs before it can begin. */
 const NOTHING_OWED = new Set<SectionId>(['reserves', 'deploy', 'pre-battle'])
+/** Steps that hold back, place or move units, which a battle whose every army is a faction alone has none of. */
+const ROSTERLESS_SKIPS = new Set<SectionId>(['reserves', 'deploy', 'pre-battle'])
+/** Steps such a battle may answer or leave unanswered, as nothing it tracks reads them. */
+const ROSTERLESS_OPTIONAL = new Set<SectionId>(['battlefield', 'defender'])
 
 /**
  * Setting the table on one page, in the order the rules set it.
@@ -107,7 +125,6 @@ export function Setup({ view, mission, missions, send: sendCommand, attachRoster
   const table = foldSides(view, missions)
   useSpectated(view, table)
   const manual = view.settings.manual === true
-  const skipped = (id: SectionId) => manual && MANUAL_SKIPS.has(id)
   const yours = table.find((side) => side.isViewer)
   const { data: references } = useQuery(gameReferencesQuery())
   const { data: groups } = useQuery(battleGroupsQuery(view.token))
@@ -133,6 +150,9 @@ export function Setup({ view, mission, missions, send: sendCommand, attachRoster
   const collapse = (id: SectionId, folded: boolean) => setFolding((current) => ({ ...current, [id]: folded }))
   // The chooser opens over the page from an army's card.
   const [, chooseRoster] = useHistoryDialog('choose-roster')
+  const [, chooseFactionOnly] = useHistoryDialog('faction-only-army')
+  // The size a faction-only army takes: null until the battle has one, as a battle sized by its lists before either list.
+  const factionOnlySize = factionOnlyFormat(view)
   // A draft is listed once its table fills, and joining or leaving changes who sees its link, so either reads it again.
   const { data: draft } = useDraft(view.token, `${stillFilling(view)}:${view.players.length}`)
   const shareLink = useShareBattle(view.token)
@@ -144,6 +164,13 @@ export function Setup({ view, mission, missions, send: sendCommand, attachRoster
   const attached = view.players.filter((player) => player.roster).length
   // Every army, which a place nobody has joined yet still owes.
   const ready = attached === view.players.length && openCount === 0
+  // Every army is a faction and Detachments alone, so no unit is held back, deployed or moved before the battle.
+  const factionOnlyAllowed = allowsFactionOnly(view)
+  const noRosters = !manual && ready && rosterlessDuel(view)
+  const skipped = (id: SectionId) => (manual && MANUAL_SKIPS.has(id)) || (noRosters && ROSTERLESS_SKIPS.has(id))
+  const optional = (id: SectionId) => noRosters && ROSTERLESS_OPTIONAL.has(id)
+  /** Numbered by the steps the battle plays, so a skipped one leaves no gap. */
+  const stepNumber = (id: SectionId) => STEP_ORDER.filter((candidate) => !skipped(candidate)).indexOf(id) + 1
   const queryClient = useQueryClient()
   // Joining adds no command, so the battle's live signal doesn't carry it; the page asks again while a place is open.
   useEffect(() => {
@@ -165,6 +192,7 @@ export function Setup({ view, mission, missions, send: sendCommand, attachRoster
   const owed = table.flatMap((side) => side.armies).filter((army) => army.played && !army.roster)
   const awaited = table.flatMap((side) => side.armies).filter((army) => !army.played && !army.roster)
   const undecided = table.filter((side) => side.dispositionChoices.length > 1 && !side.disposition)
+  const dispositionWait = dispositionWaits(table)
   const leaderless = table.filter((side) => side.warlordChoices.length > 1 && !side.warlord)
   const missingCards = table.filter((side) => !missionCardsReady(side))
   const kotc = isKotcLimit(view.settings.limit)
@@ -182,6 +210,19 @@ export function Setup({ view, mission, missions, send: sendCommand, attachRoster
   const budgetsDiffer = ready && !team && !view.settings.sizeFromSides && !pointsBudgetsAgree(view)
   const short = shortSides(view)[0]
   const armyProblem = ready ? teamArmyProblems(view)[0] : undefined
+  /*
+   * A faction-only army left at a table that no longer takes one, once its places go back to the link or an ally joins
+   * a side: said on the card that holds it until a saved list replaces it. A sealed event's lists drop their saved IDs,
+   * so a sealed list with no units is never one.
+   */
+  const factionOnlyProblem =
+    factionOnlyAllowed || view.sealedEventToken
+      ? undefined
+      : table.some((side) => side.armies.some(unitless))
+        ? team
+          ? 'Every army in a team battle needs a list.'
+          : 'Choose a saved list for this battle.'
+        : undefined
   /** Said on the card of the side it belongs to. */
   const armyProblemText = armyProblem
     ? armyProblem.code === 'allies-mismatch'
@@ -219,13 +260,14 @@ export function Setup({ view, mission, missions, send: sendCommand, attachRoster
     ...awaited.map((army) => `${army.playerName}’s army`),
     ...(ready && view.settings.limit === null ? ['Battle size'] : []),
     ...(view.settings.limit !== null && (budgetsDiffer || armyProblem) ? ['Points budget'] : []),
+    ...(factionOnlyProblem ? ['Saved list'] : []),
     ...(leaderless.length ? ['Warlord'] : []),
     ...(manual
       ? []
       : [
           ...(undecided.length ? ['Force Disposition'] : []),
-          ...(view.deploymentId ? [] : ['Battlefield']),
-          ...(view.attackerId ? [] : ['Defender']),
+          ...(view.deploymentId || optional('battlefield') ? [] : ['Battlefield']),
+          ...(view.attackerId || optional('defender') ? [] : ['Defender']),
           ...(ready
             ? [...new Set(missingCards.map((side) => (fixedHandShort(side) ? `${sideName(side)} secondaries` : 'Mission cards')))]
             : []),
@@ -304,7 +346,7 @@ export function Setup({ view, mission, missions, send: sendCommand, attachRoster
             })
           : battleSizeLabel(view.settings.limit, pointsBudget)
   const checked = (id: SectionId) => (view.setupChecked ?? []).includes(SECTION_IDS.indexOf(id))
-  const armiesIn = view.settings.limit !== null && ready && !budgetsDiffer && !armyProblem && !leaderless.length
+  const armiesIn = view.settings.limit !== null && ready && !budgetsDiffer && !armyProblem && !factionOnlyProblem && !leaderless.length
   const complete: Record<SectionId, boolean> = {
     format: (view.settings.limit !== null || sizeFixed) && (manual || Boolean(chosenPack)),
     opponent: openCount === 0,
@@ -318,8 +360,8 @@ export function Setup({ view, mission, missions, send: sendCommand, attachRoster
     'first-turn': Boolean(view.firstPlayerId),
     'pre-battle': Boolean(firstSide),
   }
-  /** Steps are reached in order: nothing after Opponent until someone is on their way. */
-  const reached = (id: SectionId) => id === 'format' || id === 'opponent' || complete.opponent || Boolean(draft?.invite)
+  /** Steps are reached in order: nothing after Opponent and Tracking until someone is on their way. */
+  const reached = (id: SectionId) => id === 'opponent' || id === 'format' || complete.opponent || Boolean(draft?.invite)
   const locked: Record<SectionId, boolean> = {
     format: false,
     opponent: !reached('opponent'),
@@ -331,7 +373,8 @@ export function Setup({ view, mission, missions, send: sendCommand, attachRoster
     secondaries: !reached('secondaries') || !ready,
     reserves: !reached('reserves') || (watching ? !ready : !youHaveAnArmy),
     deploy: !reached('deploy') || !view.deploymentId || !view.attackerId,
-    'first-turn': !reached('first-turn') || (manual ? !armiesIn : !view.deploymentId || !view.attackerId),
+    'first-turn':
+      !reached('first-turn') || (manual ? !armiesIn : noRosters ? !armiesIn || !complete.mission : !view.deploymentId || !view.attackerId),
     'pre-battle': !reached('pre-battle') || !firstSide,
   }
   /*
@@ -356,13 +399,15 @@ export function Setup({ view, mission, missions, send: sendCommand, attachRoster
       const ticking = !settled[id]
       send({ kind: 'set-setup-checked', step: SECTION_IDS.indexOf(id), checked: ticking })
       collapse(id, ticking)
-      if (ticking) land(SECTION_IDS.slice(SECTION_IDS.indexOf(id) + 1).find((later) => !skipped(later) && !settled[later]))
+      if (ticking)
+        land(STEP_ORDER.slice(STEP_ORDER.indexOf(id) + 1).find((later) => !skipped(later) && !optional(later) && !settled[later]))
     },
   })
   /** The first step the table still owes an answer to, which the bar takes the reader to. */
-  const next = SECTION_IDS.find((id) => !locked[id] && !complete[id] && !NOTHING_OWED.has(id) && !skipped(id))
+  const next = STEP_ORDER.find((id) => !locked[id] && !complete[id] && !NOTHING_OWED.has(id) && !skipped(id) && !optional(id))
   const step = (id: SectionId) => ({
     id,
+    number: stepNumber(id),
     complete: complete[id],
     settled: settled[id],
     locked: locked[id],
@@ -370,7 +415,8 @@ export function Setup({ view, mission, missions, send: sendCommand, attachRoster
     current: next === id,
     skipped: skipped(id),
     watching,
-    collapsed: folding[id] ?? settled[id],
+    // An optional step left unanswered folds to one line saying so, which opens like any other.
+    collapsed: folding[id] ?? (settled[id] || optional(id)),
     onCollapsedChange: (folded: boolean) => collapse(id, folded),
   })
   // The places are the table's to change only while it is set up through them, never in a sealed event.
@@ -416,17 +462,14 @@ export function Setup({ view, mission, missions, send: sendCommand, attachRoster
    * Until the battle starts, the creator gives the places they play back to the link, all together so no table mixes
    * played and invited places, or takes a joined player out.
    */
-  const releases = (side: number) => {
-    if (!places || watching || view.sealedEventToken || view.viewerId !== view.creatorId) return []
-    const others = view.players.filter((player) => player.side === side && !player.isViewer)
-    return [
-      ...(others.some(isPracticeSeat)
-        ? [{ label: played > 1 ? 'Invite players instead' : 'Invite a player instead', run: () => giveBack.mutate() }]
-        : []),
-      ...others
-        .filter((player) => !isPracticeSeat(player))
-        .map((player) => ({ label: `Remove ${player.name}`, run: () => setRemoving(player) })),
-    ]
+  const releasing = Boolean(places) && !watching && !view.sealedEventToken && view.viewerId === view.creatorId
+  const inviteInstead = (side: number) =>
+    releasing && view.players.some((player) => player.side === side && !player.isViewer && isPracticeSeat(player))
+      ? { label: played > 1 ? 'Invite players instead' : 'Invite a player instead', run: () => giveBack.mutate() }
+      : undefined
+  const removePlayer = (playerId: string) => {
+    const player = releasing ? view.players.find((candidate) => candidate.id === playerId) : undefined
+    return player && !player.isViewer && !isPracticeSeat(player) ? () => setRemoving(player) : undefined
   }
   const share = () => {
     if (!draft?.invite) shareLink.mutate()
@@ -464,13 +507,21 @@ export function Setup({ view, mission, missions, send: sendCommand, attachRoster
                       send,
                       onShare: share,
                       onChoose: (army) => chooseRoster(army.playerId),
+                      // An army without a list here, on either side the viewer plays; a team battle needs a list for every army.
+                      onChooseFactionOnly: playingAll && factionOnlyAllowed ? (army) => chooseFactionOnly(army.playerId) : undefined,
                       onAddAlly: (side) =>
                         changePlaces && places![side] === 1
                           ? () => changePlaces(side, 1, playingAll ? () => fill.mutate() : undefined)
                           : undefined,
                       onRemovePlace: removePlace,
-                      releases,
-                      problems: (side) => (armyProblem?.side === side ? armyProblemText : undefined),
+                      inviteInstead,
+                      onRemovePlayer: removePlayer,
+                      problems: (side) =>
+                        armyProblem?.side === side
+                          ? armyProblemText
+                          : table.find((candidate) => candidate.index === side)?.armies.some(unitless)
+                            ? factionOnlyProblem
+                            : undefined,
                     }
               }
             />
@@ -497,10 +548,43 @@ export function Setup({ view, mission, missions, send: sendCommand, attachRoster
 
           <ol className="mt-10">
             <SpineStep
-              {...step('format')}
-              number={1}
-              name="Tracking"
+              {...step('opponent')}
               onboarding="battle-setup-size"
+              name={watching || view.refereeing || view.players.length + openCount > 2 ? 'Players' : 'Opponent'}
+              needed={openCount > 0 && !draft?.invite && !playingAll}
+              hint={
+                playingAll
+                  ? undefined
+                  : openCount === 0
+                    ? view.viewerId === view.creatorId && view.players.length > 1
+                      ? 'You can remove them until the battle starts.'
+                      : undefined
+                    : draft?.invite
+                      ? 'Waiting for them to open the link. Keep setting up meanwhile.'
+                      : openCount > 1
+                        ? `${openCount} players to join before the battle starts. One link is enough for all of them.`
+                        : yours && open[yours.index]
+                          ? 'Invite your ally. The battle starts once they have joined.'
+                          : 'Invite your opponent. The battle starts once they have joined.'
+              }
+              summary={
+                playingAll ? (
+                  <span className="font-semibold">Tracked on this device</span>
+                ) : openCount ? (
+                  <span className="text-dim">{openCount > 1 ? `${openCount} places open` : 'No opponent yet'}</span>
+                ) : (
+                  <span className="font-semibold">
+                    {formatList(view.players.filter((player) => !player.isViewer).map((player) => player.name))}
+                  </span>
+                )
+              }
+            >
+              {places ? <OpponentStep view={view} open={openCount} draft={draft} both={fill} /> : null}
+            </SpineStep>
+
+            <SpineStep
+              {...step('format')}
+              name="Tracking"
               needed={!complete.format}
               hint={
                 !sizeFixed && view.settings.limit === null
@@ -524,44 +608,8 @@ export function Setup({ view, mission, missions, send: sendCommand, attachRoster
             </SpineStep>
 
             <SpineStep
-              {...step('opponent')}
-              number={2}
-              name={watching || view.refereeing || view.players.length + openCount > 2 ? 'Players' : 'Opponent'}
-              needed={openCount > 0 && !draft?.invite && !playingAll}
-              hint={
-                playingAll
-                  ? undefined
-                  : openCount === 0
-                    ? view.viewerId === view.creatorId && view.players.length > 1
-                      ? 'You can remove them until the battle starts.'
-                      : undefined
-                    : draft?.invite
-                      ? 'Waiting for them to open the link. Keep setting up meanwhile.'
-                      : openCount > 1
-                        ? `${openCount} players to join before the battle starts. One link is enough for all of them.`
-                        : yours && open[yours.index]
-                          ? 'Invite your ally. The battle starts once they have joined.'
-                          : 'Invite your opponent. The battle starts once they have joined.'
-              }
-              summary={
-                playingAll ? (
-                  <span className="font-semibold">You play every side</span>
-                ) : openCount ? (
-                  <span className="text-dim">{openCount > 1 ? `${openCount} places open` : 'No opponent yet'}</span>
-                ) : (
-                  <span className="font-semibold">
-                    {formatList(view.players.filter((player) => !player.isViewer).map((player) => player.name))}
-                  </span>
-                )
-              }
-            >
-              {places ? <OpponentStep view={view} open={openCount} draft={draft} both={fill} /> : null}
-            </SpineStep>
-
-            <SpineStep
               {...step('mission')}
               check={check('mission')}
-              number={3}
               name="Mission"
               onboarding="battle-setup-mission"
               sides={table}
@@ -571,6 +619,7 @@ export function Setup({ view, mission, missions, send: sendCommand, attachRoster
                 return (
                   <MissionAnswer
                     side={side}
+                    dispositionWait={dispositionWait(side)}
                     nameDisposition={nameDisposition}
                     onRead={primary && card ? () => setReading({ name: primary.name, card, type: 'Primary mission' }) : undefined}
                   />
@@ -583,7 +632,7 @@ export function Setup({ view, mission, missions, send: sendCommand, attachRoster
                   : !ready
                     ? 'The missions show once every army is in.'
                     : undecided.length
-                      ? 'Each side chooses one Force Disposition its detachments offer.'
+                      ? `Choose a Force Disposition for ${undecided.length === 1 ? sideName(undecided[0]!) : 'each side'} to set the primary missions.`
                       : twist && replacement
                         ? replacement.with === 'opponents'
                           ? `${twist.name}: each side plays the primary its opponent’s matchup lists.`
@@ -606,6 +655,7 @@ export function Setup({ view, mission, missions, send: sendCommand, attachRoster
                   twistPrimaryId={view.settings.twistPrimaryId ?? null}
                   twistPrimaries={view.settings.twistPrimaries === true}
                   sharedPrimaryOwed={sharedPrimaryOwed}
+                  dispositionWait={dispositionWait}
                   primaryCardFor={primaryCardFor}
                   onRead={setReading}
                 />
@@ -614,18 +664,28 @@ export function Setup({ view, mission, missions, send: sendCommand, attachRoster
 
             <SpineStep
               {...step('battlefield')}
-              number={4}
               name="Battlefield"
               onboarding="battle-setup-battlefield"
-              needed={ready && !view.deploymentId}
+              needed={ready && !view.deploymentId && !optional('battlefield')}
               hint={
-                kotc
-                  ? 'Play in the Colosseum or on a Combat Patrol battlefield. Each sets the deployment zones and terrain for both sides.'
-                  : view.deploymentId
-                    ? 'One shared choice sets the deployment zones and the terrain for both sides.'
-                    : 'Choose a layout. It sets the deployment zones and the terrain for both sides.'
+                // Outside the Colosseum the layouts follow the missions, so Battlefield waits on the Force Dispositions.
+                !kotc && ready && undecided.length
+                  ? 'Choose each side’s Force Disposition in Mission to see the layouts.'
+                  : optional('battlefield') && !view.deploymentId
+                    ? 'Optional without lists. Choose a layout if you want the map and objective names.'
+                    : kotc
+                      ? 'Play in the Colosseum or on a Combat Patrol battlefield. Each sets the deployment zones and terrain for both sides.'
+                      : view.deploymentId
+                        ? 'One shared choice sets the deployment zones and the terrain for both sides.'
+                        : 'Choose a layout. It sets the deployment zones and the terrain for both sides.'
               }
-              summary={<ChosenBattlefield view={view} />}
+              summary={
+                optional('battlefield') && !view.deploymentId ? (
+                  <span className="text-dim">Optional · not chosen</span>
+                ) : (
+                  <ChosenBattlefield view={view} />
+                )
+              }
             >
               {youHaveAnArmy ? (
                 <Battlefield
@@ -634,20 +694,28 @@ export function Setup({ view, mission, missions, send: sendCommand, attachRoster
                   pending={busy}
                   allowedIds={mission?.deploymentIds}
                   matchup={matchupName(table, nameDisposition)}
+                  optional={optional('battlefield')}
                 />
+              ) : null}
+              {/* An optional layout chosen before the Force Dispositions changed can go back to none. */}
+              {optional('battlefield') && view.deploymentId ? (
+                <Button variant="outline" size="sm" disabled={busy} onClick={() => send({ kind: 'set-deployment', patternId: null })}>
+                  Clear battlefield
+                </Button>
               ) : null}
             </SpineStep>
 
             <SpineStep
               {...step('defender')}
-              number={5}
               name="Defender"
               onboarding="battle-setup-defender"
-              needed={armiesIn && !view.attackerId}
+              needed={armiesIn && !view.attackerId && !optional('defender')}
               hint={
-                armiesIn
-                  ? 'Roll off. The winner chooses the defender, who deploys first.'
-                  : 'Once the armies are chosen, roll off. The winner chooses the defender.'
+                optional('defender') && !view.attackerId
+                  ? 'Optional without lists. Roll off if you want to record who deploys first.'
+                  : armiesIn
+                    ? 'Roll off. The winner chooses the defender, who deploys first.'
+                    : 'Once the armies are chosen, roll off. The winner chooses the defender.'
               }
               summary={
                 <>
@@ -659,7 +727,7 @@ export function Setup({ view, mission, missions, send: sendCommand, attachRoster
                       <span className="text-dim"> defends · deploys first</span>
                     </>
                   ) : (
-                    <span className="text-dim">Not rolled yet</span>
+                    <span className="text-dim">{optional('defender') ? 'Optional · not rolled' : 'Not rolled yet'}</span>
                   )}
                 </>
               }
@@ -670,7 +738,6 @@ export function Setup({ view, mission, missions, send: sendCommand, attachRoster
             <SpineStep
               {...step('secondaries')}
               check={check('secondaries')}
-              number={6}
               name="Secondaries"
               onboarding="battle-setup-secondaries"
               sides={table}
@@ -688,7 +755,6 @@ export function Setup({ view, mission, missions, send: sendCommand, attachRoster
             <SpineStep
               {...step('reserves')}
               check={check('reserves')}
-              number={7}
               name="Reserves"
               onboarding="battle-setup-reserves"
               sides={table}
@@ -703,7 +769,6 @@ export function Setup({ view, mission, missions, send: sendCommand, attachRoster
             <SpineStep
               {...step('deploy')}
               check={check('deploy')}
-              number={8}
               name="Deploy"
               onboarding="battle-setup-deploy"
               sides={table}
@@ -715,15 +780,16 @@ export function Setup({ view, mission, missions, send: sendCommand, attachRoster
 
             <SpineStep
               {...step('first-turn')}
-              number={manual ? 3 : 9}
               name="First turn"
               onboarding="battle-setup-first"
               needed={!locked['first-turn'] && !view.firstPlayerId}
               hint={
-                manual
-                  ? armiesIn
-                    ? 'Roll off. The winner takes the first turn.'
-                    : 'Once the armies are chosen, roll off. The winner takes the first turn.'
+                manual || noRosters
+                  ? noRosters && !complete.mission
+                    ? 'Once the missions are settled, roll off. The winner takes the first turn.'
+                    : armiesIn
+                      ? 'Roll off. The winner takes the first turn.'
+                      : 'Once the armies are chosen, roll off. The winner takes the first turn.'
                   : view.attackerId
                     ? 'Once both armies are deployed, roll off. The winner takes the first turn.'
                     : 'Once the defender is chosen and both armies are deployed, roll off. The winner takes the first turn.'
@@ -743,20 +809,14 @@ export function Setup({ view, mission, missions, send: sendCommand, attachRoster
                 </>
               }
             >
-              {manual || view.deploymentId ? (
-                <FirstTurnStep
-                  sides={table}
-                  first={firstSide?.index ?? null}
-                  disabled={busy || (manual ? !armiesIn : !view.attackerId)}
-                  send={send}
-                />
+              {manual || noRosters || view.deploymentId ? (
+                <FirstTurnStep sides={table} first={firstSide?.index ?? null} disabled={busy || locked['first-turn']} send={send} />
               ) : null}
             </SpineStep>
 
             <SpineStep
               {...step('pre-battle')}
               check={check('pre-battle')}
-              number={10}
               name="Pre-battle rules"
               sides={table}
               renderSide={(side) => <PrebattleAnswer side={side} rule="scouts" />}
@@ -766,7 +826,17 @@ export function Setup({ view, mission, missions, send: sendCommand, attachRoster
             </SpineStep>
           </ol>
           {attachRoster && !watching ? (
-            <ArmyChooser view={view} sides={table} attachRoster={attachRoster} pending={busy} problem={problem} />
+            <>
+              <ArmyChooser view={view} sides={table} attachRoster={attachRoster} pending={busy} problem={problem} />
+              {playingAll && factionOnlyAllowed ? (
+                <FactionOnlyArmyChooser
+                  limit={factionOnlySize?.limit ?? null}
+                  attachRoster={attachRoster}
+                  pending={busy}
+                  problem={problem}
+                />
+              ) : null}
+            </>
           ) : null}
           {reading ? <MissionDetailsDialog details={reading} onOpenChange={(shown) => !shown && setReading(null)} /> : null}
           {combatSelection ? <BattleCombatDialog view={view} selection={combatSelection} onClose={() => setCombatSelection(null)} /> : null}

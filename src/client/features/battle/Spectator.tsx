@@ -20,13 +20,13 @@ import { formatName, sides, takesPart, type Side, type SideMission } from '../..
 import { ArmyIdentity } from './ArmyIdentity'
 import { PlayerName } from './PlayerName'
 import { PlayerRatingChange } from './PlayerRatingChange'
-import { Report, reportPlayers } from './Report'
+import { reportPlayers } from './Report'
+import { BattleEvents } from './BattleEvents'
 import { BattleCombatDialog, type BattleCombatSelection } from '../simulator/BattleCombatDialog'
 import { ArmyRoster } from './ArmyRoster'
 import { PrimaryMission, type ReferenceCard, SecondaryMissions } from './MissionCards'
 import { Scoreboard } from './Scoreboard'
 import { RoundSummary, useRoundSummary } from './RoundSummary'
-import { TurnTimes } from './TurnTimes'
 import { tint } from './battleTints'
 import { Fact } from '../../components/Fact'
 import { BattlefieldFact } from './BattlefieldFact'
@@ -76,6 +76,7 @@ export function Spectator({
   lead,
 }: Props) {
   const [selectedSeq, setSelectedSeq] = useState<number | null>(null)
+  const replayUsed = useRef(false)
   const seq = selectedSeq ?? timeline.at(-1)?.seq ?? currentView.seq
   const selectedIndex = Math.max(
     0,
@@ -202,15 +203,8 @@ export function Spectator({
             </dl>
             {view.settings.manual ? <p className="text-xs text-dim">{MANUAL_TRACKING_LIMITS}</p> : null}
             {currentView.status === 'finished' ? null : <SpectatorInvite view={currentView} className="border-t border-edge pt-3" />}
-            {/* A review of the whole game, so it waits for the game to end rather than crowding a live one. */}
-            {currentView.status === 'finished' ? (
-              <div className="border-t border-edge pt-4">
-                <TurnTimes clock={clock} sides={table} />
-              </div>
-            ) : null}
             <div className="border-t border-edge pt-4">
-              <h3 className="text-base font-semibold text-bone">Battle events</h3>
-              <Report token={view.token} players={reportPlayers(view.players)} sides={table} entries={report} />
+              <BattleEvents token={view.token} players={reportPlayers(view.players)} sides={table} entries={report} clock={clock} />
             </div>
           </section>
         </div>
@@ -219,7 +213,14 @@ export function Spectator({
       <ReplayTimeline
         points={timeline}
         index={selectedIndex}
-        onSelect={(next) => setSelectedSeq(next === timeline.at(-1)?.seq ? null : next)}
+        onSelect={(next) => {
+          const historical = next !== timeline.at(-1)?.seq
+          if (historical && !replayUsed.current) {
+            replayUsed.current = true
+            posthog.capture('battle_replay_used', { status: currentView.status })
+          }
+          setSelectedSeq(historical ? next : null)
+        }}
         loading={replay.isFetching}
         error={replay.isError || replay.data?.kind === 'unavailable'}
       />
