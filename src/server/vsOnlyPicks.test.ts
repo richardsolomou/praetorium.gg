@@ -5,11 +5,23 @@ import { vsDataCheck } from '../shared/vsDataLegality'
 import { buildPick, vsPickPrices } from '../shared/vsDataBuild'
 import { vsFirstPickOf } from '../shared/vsDataPicks'
 import { unitIdsIn } from '../shared/cataloguePicker'
+import { pickerUnitsFor } from '../shared/pickerUnits'
+import type { VsLoaded } from '../shared/vsLoaded'
 import { vsCurrentOf } from '../shared/vsCurrent'
 import { gladiusList, intercessorSquad, spaceMarines, VS_ONLY_RULES_VERSION, vsOnlyCatalogue, vsOnlyLoaded } from './vsOnly.fixtures'
 
 const loaded = vsOnlyCatalogue()
 const { entryId } = intercessorSquad
+
+/** `loaded` with the English names of the abilities its records link, by VS Data id. */
+const withAbilityNames = (vs: VsLoaded, names: Record<string, string>): VsLoaded => ({
+  ...vs,
+  vsRoster: { ...vs.vsRoster!, abilities: { records: { byId: {}, bySheet: {} }, names } },
+})
+
+/** What the picker finds for `query` in a Space Marines list, with why it found each. */
+const found = (catalogue: typeof loaded, query: string) =>
+  pickerUnitsFor(catalogue, null, spaceMarines.catalogueId, query).map(({ id, matchReasons, fuzzy }) => ({ id, matchReasons, fuzzy }))
 
 /** The pick built, priced and checked the way its list does, with nothing but VS Data to read. */
 function fielded(vs: VsPick) {
@@ -113,25 +125,64 @@ describe('the picker of a catalogue with no BSData definitions', () => {
     const record = (name: string, data: Record<string, unknown> = {}) => ({ name, data: { formatVersion: 2, ...data } })
     // The Space Marines book offered the Exaction Squad as an ally under its own datasheet, which the frozen maps keep.
     const ally = 'imperial-agents.exaction-squad'
-    const allied = vsOnlyLoaded({
-      definitions: {
-        faction: {
-          [spaceMarines.faction]: record('Adeptus Astartes', { allies: [{ units: [ally] }] }),
-          'imperial-agents': record('Imperial Agents'),
+    const ability = `${ally}.test-warrant`
+    const allied = withAbilityNames(
+      vsOnlyLoaded({
+        definitions: {
+          faction: {
+            [spaceMarines.faction]: record('Adeptus Astartes', { allies: [{ units: [ally] }] }),
+            'imperial-agents': record('Imperial Agents'),
+          },
+          unit: {
+            [ally]: record('Exaction Squad', { faction: 'imperial-agents', keywords: ['INFANTRY'], sizes: [10], abilities: [ability] }),
+          },
+          model: { [`${ally}.arbitrator`]: record('Arbitrator', { unit: ally, min: 10, max: 10, wargear: {} }) },
         },
-        unit: { [ally]: record('Exaction Squad', { faction: 'imperial-agents', keywords: ['INFANTRY'], sizes: [10] }) },
-        model: { [`${ally}.arbitrator`]: record('Arbitrator', { unit: ally, min: 10, max: 10, wargear: {} }) },
-      },
-      factions: [
-        {
-          id: 'imperial-agents',
-          detachments: [],
-          units: [{ id: ally, name: 'Exaction Squad', tiers: [{ copies: { from: 1 }, costs: [{ models: 10, points: 90 }] }] }],
-        },
-      ],
-    })
+        factions: [
+          {
+            id: 'imperial-agents',
+            detachments: [],
+            units: [{ id: ally, name: 'Exaction Squad', tiers: [{ copies: { from: 1 }, costs: [{ models: 10, points: 90 }] }] }],
+          },
+        ],
+      }),
+      { [ability]: 'Test Warrant' },
+    )
     // On the current rules version, where an ally no datasheet of the book stands for is offered as `vs:<unit>`.
     const current = { ...vsOnlyCatalogue(allied), vs: vsCurrentOf(allied.vsRoster!, VS_ONLY_RULES_VERSION) }
     expect(unitIdsIn(current, spaceMarines.catalogueId)).toEqual([intercessorSquad.entryId, '12bb-705b-ca74-329a'])
+    // Search finds it by the ability its unit record links, under the same frozen ID.
+    expect(found(current, 'test warrant')).toEqual([
+      { id: '12bb-705b-ca74-329a', matchReasons: [{ kind: 'ability', value: 'Test Warrant' }] },
+    ])
+  })
+
+  it('finds a frozen datasheet by the abilities, weapons and wargear its VS Data records link', () => {
+    const record = (name: string, data: Record<string, unknown> = {}) => ({ name, data: { formatVersion: 2, ...data } })
+    const squad = intercessorSquad.unit
+    const ability = `${squad}.test-vigil`
+    const searched = vsOnlyCatalogue(
+      withAbilityNames(
+        vsOnlyLoaded({
+          definitions: {
+            // An ability only a choice of the squad's options brings, and a typed profile of a weapon its models carry.
+            wargear: { [intercessorSquad.grenadeLauncher]: record('Grenade Launcher', { rules: [ability] }) },
+            'weapon-profile': {
+              [`${squad}.bolt-rifle`]: record('Bolt Rifle', {
+                unit: squad,
+                wargear: `${squad}.bolt-rifle`,
+                range: 24,
+                keywords: ['ASSAULT', 'HEAVY'],
+              }),
+            },
+          },
+        }),
+        { [ability]: 'Test Vigil' },
+      ),
+    )
+    expect(found(searched, 'test vigil')).toEqual([{ id: entryId, matchReasons: [{ kind: 'ability', value: 'Test Vigil' }] }])
+    expect(found(searched, 'bolt rifle')).toEqual([{ id: entryId, matchReasons: [{ kind: 'weapon', value: 'Bolt Rifle' }] }])
+    expect(found(searched, 'heavy')).toEqual([{ id: entryId, matchReasons: [{ kind: 'weapon keyword', value: 'HEAVY' }] }])
+    expect(found(searched, 'thunder hammer')).toEqual([{ id: entryId, matchReasons: [{ kind: 'wargear', value: 'Thunder Hammer' }] }])
   })
 })
