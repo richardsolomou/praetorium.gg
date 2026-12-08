@@ -182,6 +182,15 @@ function forcedWargear(memberId: string, selection: Selection, choices: readonly
 /** `path` is where the model stands in the unit, for telling which choices reach it. */
 type Member = { id: string; name: string; choiceKey: string | null; baseCount: number; within?: ModelRowSource; path: readonly string[] }
 
+/**
+ * Where an option stands in the unit. A lone upgrade outside any group is its own
+ * choice, keyed by the upgrade itself, so its key is already the option's path.
+ */
+function optionPath({ choiceKey, optionId }: ModelRowSource): string[] {
+  const key = choiceKey.split('/')
+  return key.at(-1) === optionId ? key : [...key, optionId]
+}
+
 /** One entry the catalogue offers as a model, and the profile it names it by, if any. */
 type Loadout = { profile: string | null; member: Member }
 
@@ -203,7 +212,7 @@ export function modelKindsOf(entryId: string, selection: Selection, index: Catal
         name: option.name,
         choiceKey: choice.key,
         baseCount: 0,
-        path: [...choice.key.split('/'), option.id],
+        path: optionPath({ choiceKey: choice.key, optionId: option.id }),
       })
     }
     const owner = choice.owner
@@ -349,7 +358,7 @@ export function modelKindsOf(entryId: string, selection: Selection, index: Catal
     const counts = (row: ModelRow, member: Member) => {
       const at = `${member.path.join('/')}/`
       return modelRowSources(row).some(
-        ({ choiceKey, optionId }) => at.startsWith(`${choiceKey}/${optionId}/`) || `${choiceKey}/`.startsWith(at),
+        (source) => at.startsWith(`${optionPath(source).join('/')}/`) || `${source.choiceKey}/`.startsWith(at),
       )
     }
     const apart = new Map<string, number>()
@@ -399,7 +408,10 @@ function standingModels(
   const entry = index.definitions.get(entryId)
   if (!entry) return []
   const offered = choices.flatMap((choice) =>
-    choice.options.map((option) => ({ choiceKey: choice.key, optionId: option.id, path: `${choice.key}/${option.id}/` })),
+    choice.options.map((option) => {
+      const source = { choiceKey: choice.key, optionId: option.id }
+      return { ...source, path: `${optionPath(source).join('/')}/` }
+    }),
   )
   const roster = [...(options.roster ?? []), selection]
   const found: Loadout[] = []

@@ -1260,14 +1260,31 @@ describe('a leader who carries the weapon his squad took', () => {
   })
 })
 
-it('counts a crewman inside a chosen option through that option’s row alone', () => {
-  // A sergeant's heavy weapon brings the crewman who carries it, drawn with the squad's profile: the option's row counts
-  // the launcher, and the crewman standing inside it must not add his as well.
+// A sergeant's heavy weapon brings the crewman who carries it, drawn with the squad's profile: the option's row counts
+// the launcher, and the crewman standing inside it must not add his as well. A launcher outside any group is a choice of
+// its own, keyed by the launcher itself.
+it.each(['in a group', 'on its own'] as const)('counts a crewman inside a launcher chosen %s through its row alone', (offered) => {
   const squadProfile = (id: string) => [{ id: `${id}-profile`, name: 'Squad', typeName: 'Unit' }]
   const one = (id: string) => [
     { id: `${id}-min`, type: 'min' as const, value: 1, field: 'selections', scope: 'parent' },
     { id: `${id}-max`, type: 'max' as const, value: 1, field: 'selections', scope: 'parent' },
   ]
+  const launcher = (constraints: Constraint[]): SelectionEntry => ({
+    id: 'launcher',
+    name: 'Missile launcher',
+    type: 'upgrade',
+    constraints,
+    selectionEntries: [
+      {
+        id: 'crewman',
+        name: 'Crewman',
+        type: 'model',
+        profiles: squadProfile('crewman'),
+        constraints: one('crewman'),
+        selectionEntries: [{ id: 'crew-launcher', name: 'Missile launcher', type: 'upgrade', constraints: one('crew-launcher') }],
+      },
+    ],
+  })
   const index = indexOf({
     sharedSelectionEntries: [
       {
@@ -1281,34 +1298,19 @@ it('counts a crewman inside a chosen option through that option’s row alone', 
             type: 'model',
             profiles: squadProfile('sergeant'),
             constraints: one('sergeant'),
-            selectionEntryGroups: [
-              {
-                id: 'heavy',
-                name: 'Heavy weapon',
-                defaultSelectionEntryId: 'launcher',
-                constraints: one('heavy'),
-                selectionEntries: [
-                  { id: 'bolter', name: 'Bolter', type: 'upgrade' },
-                  {
-                    id: 'launcher',
-                    name: 'Missile launcher',
-                    type: 'upgrade',
-                    selectionEntries: [
-                      {
-                        id: 'crewman',
-                        name: 'Crewman',
-                        type: 'model',
-                        profiles: squadProfile('crewman'),
-                        constraints: one('crewman'),
-                        selectionEntries: [
-                          { id: 'crew-launcher', name: 'Missile launcher', type: 'upgrade', constraints: one('crew-launcher') },
-                        ],
-                      },
-                    ],
-                  },
-                ],
-              },
-            ],
+            ...(offered === 'in a group'
+              ? {
+                  selectionEntryGroups: [
+                    {
+                      id: 'heavy',
+                      name: 'Heavy weapon',
+                      defaultSelectionEntryId: 'launcher',
+                      constraints: one('heavy'),
+                      selectionEntries: [{ id: 'bolter', name: 'Bolter', type: 'upgrade' }, launcher([])],
+                    },
+                  ],
+                }
+              : { selectionEntries: [launcher([{ id: 'launcher-max', type: 'max', value: 1, field: 'selections', scope: 'parent' }])] }),
           },
           {
             id: 'marine',
@@ -1334,7 +1336,29 @@ it('counts a crewman inside a chosen option through that option’s row alone', 
     ],
   })
   const built = buildUnit('squad', index)!
-  const kinds = modelKindsOf('squad', built.selection, index)
+  // Nothing takes the optional launcher by default, so the sergeant is handed one with its crewman.
+  const selection =
+    offered === 'in a group'
+      ? built.selection
+      : {
+          ...built.selection,
+          selections: built.selection.selections?.map((model) =>
+            model.id === 'sergeant'
+              ? {
+                  ...model,
+                  selections: [
+                    ...(model.selections ?? []),
+                    {
+                      id: 'launcher',
+                      count: 1,
+                      selections: [{ id: 'crewman', count: 1, selections: [{ id: 'crew-launcher', count: 1 }] }],
+                    },
+                  ],
+                }
+              : model,
+          ),
+        }
+  const kinds = modelKindsOf('squad', selection, index)
 
   expect(kinds.flatMap((kind) => kind.rows.map((row) => row.name))).toContain('Missile launcher')
   expect(kinds.flatMap((kind) => kind.fixed.map((piece) => piece.name))).not.toContain('Missile launcher')
