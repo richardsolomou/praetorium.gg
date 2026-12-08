@@ -3,6 +3,7 @@ import type { RuleSummary } from '../contracts/rules'
 import type { VsAttachment } from '../core/attach'
 import type { CombatCarrier } from '../core/combatLoadout'
 import type { DatasheetRelationship } from '../core/datasheet'
+import { remember } from '../core/collections'
 import { normalizedName } from '../core/name'
 import { summaryBlocks, type SummaryInline } from '../core/summaryMarkdown'
 import { loadoutSheet } from '../core/combatLoadouts'
@@ -13,11 +14,12 @@ import type { LoadedCatalogue } from './catalogueIndex'
 import { relationshipFor, relationshipsFor } from './catalogueRelationships'
 import type { VsDataInvulnerableSave } from './vsData'
 import { attachmentIndexFor } from './vsBookAttachments'
-import { vsDataFiring } from './vsCarrierProfiles'
+import { vsWeaponLines } from './vsCarrierProfiles'
 import { savedVersionOf, vsDefinitionsOf } from './vsDataBuild'
 import { vsOnlyUnitOf, vsOnlyUnitsIn, vsUnitName } from './vsDataOffers'
 import { VS_ONLY_ENTRY } from './vsDataPoints'
-import { vsUnitOf, type VsProfilesIndex } from './vsDataProfiles'
+import { vsRosterDefinitions } from './vsDataLegality'
+import { vsProfilesIndex, vsUnitOf, type VsProfilesIndex } from './vsDataProfiles'
 
 /** The characteristics a VS Data stat line prints, by the names a datasheet's Unit profile gives them. */
 const UNIT_NAMES = { movement: 'M', toughness: 'T', save: 'Sv', wounds: 'W', leadership: 'Ld', 'objective-control': 'OC' } as const
@@ -186,27 +188,43 @@ type UnitLines = VsProfilesIndex['lines'][string]['unit']
 export const vsReleaseOf = (loaded: LoadedCatalogue, vs: Pick<VsBuiltUnit, 'rulesVersion'>) =>
   (vs.rulesVersion && savedVersionOf(loaded, vs.rulesVersion)) || loaded
 
+/** Each retained release's stat lines, read once per release (`vsLinesOf`). */
+const retainedLines = new WeakMap<object, VsProfilesIndex>()
+
+/**
+ * The stat lines `release` prints: the list's own where it is the list's release, else read from that release's records,
+ * as `savedVersionOf` swaps only its roster data, with weapon keywords spelled by the list's glossary.
+ */
+function vsLinesOf(loaded: LoadedCatalogue, release: LoadedCatalogue): VsProfilesIndex | undefined {
+  const { vsRoster } = release
+  if (release === loaded || !vsRoster) return loaded.vsProfiles
+  return remember(retainedLines, vsRoster, () =>
+    vsProfilesIndex(vsRosterDefinitions(vsRoster), {}, null, loaded.keywords ?? [], () => undefined),
+  )
+}
+
 /**
  * The loadout views of a VS pick no catalogue tree stands for, a unit only VS Data defines or a datasheet only a frozen
- * entry ID still names, from its VS build alone, read in the release that built it (`vsReleaseOf`). `selected` is its
- * sheet as `vsOnlySheet` prints it with the weapons its carriers hold, each firing VS Data's lines for the wargear it is
- * (`vsDataFiring`) and counted from them; `available` holds every weapon line of the unit and every ability the wargear
- * it is offered brings. `carriers` stand on its stat lines (`vsOnlyCarriers`). Its unit's lines are read by its VS Data
- * unit, as a `vs:` entry's are, so a frozen entry reads the same lines. Null where that release has no record of the unit.
+ * entry ID still names, from its VS build alone, read in the release that built it (`vsReleaseOf`), its stat and weapon
+ * lines too (`vsLinesOf`). `selected` is its sheet as `vsOnlySheet` prints it with the weapons its carriers hold, each
+ * holding VS Data's lines for the wargear it is and counted from them (`vsWeaponLines`); `available` holds every weapon
+ * line of the unit and every ability the wargear it is offered brings. `carriers` stand on its stat lines
+ * (`vsOnlyCarriers`). Its unit's lines are read by its VS Data unit, as a `vs:` entry's are, so a frozen entry reads the
+ * same lines. Null where that release has no record of the unit.
  */
 export function vsOnlyLoadout(loaded: LoadedCatalogue, catalogueId: string, entryId: string, vs: VsBuiltUnit) {
   const release = vsReleaseOf(loaded, vs)
   const unit = vsDefinitionsOf(release)?.get('unit', vs.unit.unit)
   if (!unit) return null
   const vsEntry = `${VS_ONLY_ENTRY}${unit.id}`
-  const lines = vsUnitOf(loaded.vsProfiles, catalogueId, vsEntry) ? loaded.vsProfiles?.lines[unit.id]?.unit : undefined
+  const index = vsLinesOf(loaded, release)
+  const lines = vsUnitOf(index, catalogueId, vsEntry) ? index?.lines[unit.id]?.unit : undefined
   const selected = vsUnitSheet(release, catalogueId, entryId, unit, vs.unit, lines ?? [], false)
   const available = vsUnitSheet(release, catalogueId, entryId, unit, vs.unit, lines ?? [], true)
   if (!selected || !available) return null
-  // No catalogue profile stands beside VS Data's, so every line keeps VS Data's values and order.
-  const firing = vsDataFiring(loaded.vsProfiles, catalogueId, vsEntry, vs.carriers, [])
-  const carriers = firing?.carriers ?? vs.carriers
-  const weapons = firing?.weapons ?? []
+  const held = vsWeaponLines(index, catalogueId, vsEntry, vs.carriers)
+  const carriers = held?.carriers ?? vs.carriers
+  const weapons = held?.weapons ?? []
   return {
     carriers: lines?.length ? vsOnlyCarriers(lines, carriers) : carriers,
     selected: loadoutSheet(selected, weapons, carriers),

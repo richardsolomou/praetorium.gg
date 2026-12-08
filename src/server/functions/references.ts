@@ -1,4 +1,4 @@
-import { rosterLoadoutDatasheets, rosterDatasheet } from '../../shared/rosterReads'
+import { rosterLoadoutDatasheets, rosterDatasheet, savedPickRead } from '../../shared/rosterReads'
 import { z } from 'zod'
 import { rosterDatasheetLoadedProperties } from '../../shared/rosterTelemetry'
 import { createServerFn } from '@tanstack/react-start'
@@ -226,20 +226,10 @@ export const savedRosterLoadoutDatasheets = createServerFn({ method: 'GET' })
       const startedAt = performance.now()
       const userId = await currentUserId()
       const roster = await app().service.rosterService.sharedRoster(data.id, userId)
-      const pick = roster?.picks[data.pickIndex]
+      const read = roster && savedPickRead(roster, data.pickIndex)
       const loaded = await app().catalogueFor(roster?.catalogueId ?? '')
-      if (!roster || !pick || !loaded) return null
-      const result = rosterLoadoutDatasheets(
-        loaded,
-        {
-          catalogueId: roster.catalogueId,
-          entryId: pick.entryId,
-          detachmentIds: roster.detachmentIds,
-          picks: roster.picks,
-          pickIndex: data.pickIndex,
-        },
-        await app().rulesFor(roster.catalogueId),
-      )
+      if (!roster || !read || !loaded) return null
+      const result = rosterLoadoutDatasheets(loaded, read, await app().rulesFor(roster.catalogueId))
       if (userId)
         app().telemetry.posthog.capture({
           distinctId: userId,

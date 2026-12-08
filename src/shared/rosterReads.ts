@@ -53,6 +53,28 @@ export function rosterLoadoutDatasheets(loaded: LoadedCatalogue, data: ListData 
   }
 }
 
+/**
+ * The read of a saved list's pick at `pickIndex`, as the builder reads it: with the pick's own book, an allied pick's,
+ * which its sheet and its frozen entry ID are read by, and the list's beside it where the two differ, which the list's
+ * Detachments are bought from. Null where the list holds no pick there.
+ */
+export function savedPickRead(
+  roster: { catalogueId: string; detachmentIds: string[]; picks: RosterPick[] },
+  pickIndex: number,
+): (ListData & { pickIndex: number }) | null {
+  const pick = roster.picks[pickIndex]
+  if (!pick) return null
+  const catalogueId = pick.catalogueId ?? roster.catalogueId
+  return {
+    catalogueId,
+    ...(catalogueId === roster.catalogueId ? {} : { listCatalogueId: roster.catalogueId }),
+    entryId: pick.entryId,
+    detachmentIds: roster.detachmentIds,
+    picks: roster.picks,
+    pickIndex,
+  }
+}
+
 export function rosterDatasheet(
   loaded: LoadedCatalogue,
   data: {
@@ -119,9 +141,9 @@ function fieldedSheets<Views extends Record<string, FieldedSheet | null | undefi
   context: Pick<ReturnType<typeof rosterDatasheetSelections>, 'vsUnits' | 'unitSelections'>,
   views: Views,
 ): Views {
-  // The builder and the print pack read a pick with its own book (`catalogueId`) and name the list's beside it where the
-  // two differ, as an ally's do; a saved list's read names the list's own. Either way the conditions are the list's: its
-  // book, and the Detachments it buys, as an ally's unit card reads them.
+  // The builder, the print pack and a saved list's read (`savedPickRead`) read a pick with its own book (`catalogueId`)
+  // and name the list's beside it where the two differ, as an ally's do. The conditions are the list's: its book, and the
+  // Detachments it buys, as an ally's unit card reads them.
   const list = { ...data, catalogueId: data.listCatalogueId ?? data.catalogueId }
   // A VS pick's sheet keeps every keyword its catalogue tree reads, as VS Data's own conditions hold it, and takes those its
   // Detachments' rules give it as its card in pricing reads them, by the keywords VS Data fields it with, which its

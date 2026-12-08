@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest'
 import type { RosterPick, VsPick } from '../core/roster'
 import { calculateRosterPrice } from '../shared/pricing'
-import { rosterLoadoutDatasheets } from '../shared/rosterReads'
+import type { LoadedCatalogue } from '../shared/catalogueIndex'
+import { rosterLoadoutDatasheets, savedPickRead } from '../shared/rosterReads'
+import { textFactsOfVsData } from '../shared/vsDataEffects'
 import { vsRosterDefinitions } from '../shared/vsDataLegality'
 import { vsFirstPickOf } from '../shared/vsDataPicks'
 import { vsProfilesIndex } from '../shared/vsDataProfiles'
@@ -133,29 +135,57 @@ describe('the builder’s loadout of a VS pick with no catalogue tree', () => {
   const squad = intercessorSquad.unit
   const stats = { movement: 6, toughness: 4, save: 3, wounds: 2, leadership: 6, objectiveControl: 2 }
   const gun = { range: 24, attacks: 2, skill: 3, strength: 4, armourPenetration: -1, damage: 1 }
-  const weapon = (unit: string, wargear: string, name: string, melee = false) =>
-    record(name, { unit, wargear, ...gun, ...(melee ? { range: 'melee' } : {}) })
-  // A unit only VS Data defines in the list's own book, and one in another book a list takes as an ally.
+  const weapon = (unit: string, wargear: string, name: string, changed: Record<string, unknown> = {}) =>
+    record(name, { unit, wargear, ...gun, ...changed })
+  const melee = { range: 'melee' }
+  // A unit only VS Data defines in the list's own book, and a frozen entry a list takes as an ally from another book,
+  // which the ID maps name another unit for outside that book.
   const veteran = 'space-marines.vs-only-veteran'
-  const knights = { catalogueId: '25dd-7aa0-6bf4-f2d5', faction: 'imperial-knights' } as const
-  const armiger = 'imperial-knights.vs-only-armiger'
-  const sole = (unit: string, name: string, wargear: string) => ({
-    unit: { [unit]: record(name, { faction: unit.slice(0, unit.indexOf('.')), coreAbilities: [], keywords: ['VEHICLE'], sizes: [1] }) },
-    model: { [`${unit}.model`]: record(name, { unit, min: 1, max: 1, wargear: { [`${unit}.${wargear}`]: 1 } }) },
+  const sororitas = { catalogueId: 'b39e-4401-8f3e-fdf7', faction: 'adepta-sororitas' } as const
+  const priest = { entryId: 'bae0-e71d-e269-e7af', unit: 'adepta-sororitas.ministorum-priest' } as const
+  const sole = (unit: string, name: string, wargear: readonly string[]) => ({
+    unit: { [unit]: record(name, { faction: unit.slice(0, unit.indexOf('.')), coreAbilities: [], keywords: ['INFANTRY'], sizes: [1] }) },
+    model: {
+      [`${unit}.model`]: record(name, {
+        unit,
+        min: 1,
+        max: 1,
+        wargear: Object.fromEntries(wargear.map((piece) => [`${unit}.${piece}`, 1])),
+      }),
+    },
   })
+  const veteranRecords = sole(veteran, 'Test Veteran', ['gun', 'fist'])
+  const priestRecords = sole(priest.unit, 'Ministorum Priest', ['pistol'])
+  // The squad's stat line and weapons, with the Bolt Rifle as strong as `strength`.
+  const squadLines = (strength: number) => ({
+    'unit-profile': { [`${squad}.line`]: record('Intercessor Squad', { unit: squad, ...stats }) },
+    'weapon-profile': {
+      [`${squad}.bolt-rifle`]: weapon(squad, `${squad}.bolt-rifle`, 'Bolt Rifle', { strength }),
+      [`${squad}.chainsword`]: weapon(squad, `${squad}.chainsword`, 'Chainsword', melee),
+      [`${squad}.grenade-launcher`]: weapon(squad, intercessorSquad.grenadeLauncher, 'Grenade Launcher'),
+    },
+  })
+  // A rule of the list's Detachment that gives every unit of the list Stealth.
+  const doctrine = `${gladiusTaskForce.id}.test-doctrine`
   const released = vsOnlyLoaded({
     definitions: {
-      faction: { [knights.faction]: record('Imperial Knights') },
-      unit: { ...sole(veteran, 'Test Veteran', 'gun').unit, ...sole(armiger, 'Test Armiger', 'cannon').unit },
-      model: { ...sole(veteran, 'Test Veteran', 'gun').model, ...sole(armiger, 'Test Armiger', 'cannon').model },
-      wargear: { [`${veteran}.gun`]: record('Test Gun'), [`${armiger}.cannon`]: record('Test Cannon') },
-      'unit-profile': { [`${squad}.line`]: record('Intercessor Squad', { unit: squad, ...stats }) },
+      faction: { [sororitas.faction]: record('Adepta Sororitas') },
+      detachment: { [gladiusTaskForce.id]: record('Gladius Task Force', { faction: spaceMarines.faction, rules: [doctrine] }) },
+      unit: { ...veteranRecords.unit, ...priestRecords.unit },
+      model: { ...veteranRecords.model, ...priestRecords.model },
+      wargear: {
+        [`${veteran}.gun`]: record('Test Gun'),
+        [`${veteran}.fist`]: record('Test Fist'),
+        [`${priest.unit}.pistol`]: record('Test Pistol'),
+      },
+      'unit-profile': squadLines(4)['unit-profile'],
       'weapon-profile': {
-        [`${squad}.bolt-rifle`]: weapon(squad, `${squad}.bolt-rifle`, 'Bolt Rifle'),
-        [`${squad}.chainsword`]: weapon(squad, `${squad}.chainsword`, 'Chainsword', true),
-        [`${squad}.grenade-launcher`]: weapon(squad, intercessorSquad.grenadeLauncher, 'Grenade Launcher'),
+        ...squadLines(4)['weapon-profile'],
         [`${veteran}.gun`]: weapon(veteran, `${veteran}.gun`, 'Test Gun'),
-        [`${armiger}.cannon`]: weapon(armiger, `${armiger}.cannon`, 'Test Cannon'),
+        // Two modes of one fist VS Data names alike, which no fight can tell apart (`vsDataFiring`).
+        [`${veteran}.fist-strike`]: weapon(veteran, `${veteran}.fist`, 'Test Fist', melee),
+        [`${veteran}.fist-sweep`]: weapon(veteran, `${veteran}.fist`, 'Test Fist', { ...melee, strength: 8 }),
+        [`${priest.unit}.pistol`]: weapon(priest.unit, `${priest.unit}.pistol`, 'Test Pistol'),
       },
     },
     factions: [
@@ -165,19 +195,28 @@ describe('the builder’s loadout of a VS pick with no catalogue tree', () => {
         units: [{ id: veteran, name: 'Test Veteran', tiers: [{ copies: { from: 1 }, costs: [{ models: 1, points: 50 }] }] }],
       },
       {
-        id: knights.faction,
+        id: sororitas.faction,
         detachments: [],
-        units: [{ id: armiger, name: 'Test Armiger', tiers: [{ copies: { from: 1 }, costs: [{ models: 1, points: 140 }] }] }],
+        units: [{ id: priest.unit, name: 'Ministorum Priest', tiers: [{ copies: { from: 1 }, costs: [{ models: 1, points: 50 }] }] }],
       },
     ],
   })
-  // VS Data's stat lines by its own unit IDs, as the release loader indexes every unit it prices.
-  const read = {
-    ...vsOnlyCatalogue(released),
+  const catalogue = vsOnlyCatalogue(released)
+  // The catalogue still defines the Detachment, whose rules give what VS Data says they do.
+  const definitions = new Map(catalogue.index.definitions)
+  definitions.set(gladiusTaskForce.detachmentId, { id: gladiusTaskForce.detachmentId, name: 'Gladius Task Force', type: 'upgrade' })
+  const read: LoadedCatalogue = {
+    ...catalogue,
+    index: { ...catalogue.index, definitions },
+    vsRoster: {
+      ...released.vsRoster!,
+      facts: { [`ability:${doctrine}`]: textFactsOfVsData({ grants: { abilities: [{ ability: 'Stealth', to: 'unit', named: true }] } }) },
+    },
+    // VS Data's stat lines by its own unit IDs, as the release loader indexes every unit it prices.
     vsProfiles: vsProfilesIndex(vsRosterDefinitions(released.vsRoster!), {}, null, [], () => undefined),
   }
   const list = { catalogueId: spaceMarines.catalogueId, detachmentIds: [...gladiusList.detachmentIds] }
-  const picked = (entryId: string, book = list.catalogueId): RosterPick => ({
+  const picked = (entryId: string, book: string = list.catalogueId): RosterPick => ({
     entryId,
     ...(book === list.catalogueId ? {} : { catalogueId: book }),
     vs: vsFirstPickOf(read, { ...list, catalogueId: book }, entryId)!,
@@ -190,28 +229,18 @@ describe('the builder’s loadout of a VS pick with no catalogue tree', () => {
       options: { [`${squad}.intercessor-sergeant-bolt-rifle`]: { [`${squad}.chainsword`]: 1 } },
     },
   }
-  const picks = [swapped, picked(`vs:${veteran}`), picked(`vs:${armiger}`, knights.catalogueId)]
-  const weapons = (sheet: { profiles: { name: string; type: string; count?: number }[] } | null | undefined) =>
+  type Sheet = { profiles: { name: string; type: string; count?: number }[] } | null | undefined
+  const weapons = (sheet: Sheet) =>
     (sheet?.profiles ?? [])
       .filter((profile) => profile.type !== 'Unit')
       .toSorted((left, right) => left.name.localeCompare(right.name))
       .map((profile) => [profile.name, profile.count ?? null])
-  const loadout = (pickIndex: number, book = list.catalogueId) =>
-    rosterLoadoutDatasheets(
-      read,
-      {
-        ...list,
-        catalogueId: book,
-        ...(book === list.catalogueId ? {} : { listCatalogueId: list.catalogueId }),
-        entryId: picks[pickIndex]!.entryId,
-        picks,
-        pickIndex,
-      },
-      null,
-    )
+  // Each pick as a saved list's read gives it, which the builder's matches.
+  const loadout = (picks: RosterPick[], pickIndex: number, catalogueRead: LoadedCatalogue = read) =>
+    rosterLoadoutDatasheets(catalogueRead, savedPickRead({ ...list, picks }, pickIndex)!, null)
 
   it('reads a frozen entry the catalogue no longer defines: the swap it carries, and every weapon it is offered', () => {
-    const sheets = loadout(0)
+    const sheets = loadout([swapped], 0)
     expect({
       selected: weapons(sheets.selected),
       available: weapons(sheets.available),
@@ -233,12 +262,54 @@ describe('the builder’s loadout of a VS pick with no catalogue tree', () => {
     })
   })
 
-  it('reads a `vs:` entry, and an allied one with its own book in a list of another', () => {
-    const own = loadout(1)
-    const ally = loadout(2, knights.catalogueId)
-    expect([own, ally].map((sheets) => [sheets.selected?.name, weapons(sheets.selected), Boolean(sheets.vsCarriers)])).toEqual([
-      ['Test Veteran', [['Test Gun', 1]], true],
-      ['Test Armiger', [['Test Cannon', 1]], true],
+  it('reads a pick kept in the release it was saved in by that release’s weapons, not the current one’s', () => {
+    // The earlier release fielded the squad with Veteran Intercessors, which the current one has none of, and printed the
+    // Bolt Rifle stronger.
+    const veteranIntercessor = `${squad}.veteran-intercessor`
+    const earlier = vsOnlyLoaded({
+      definitions: {
+        ...squadLines(5),
+        model: {
+          [veteranIntercessor]: record('Veteran Intercessor', { unit: squad, min: 0, max: 4, wargear: { [`${squad}.bolt-rifle`]: 1 } }),
+        },
+      },
+    })
+    const kept = { ...read, vsRosterIn: (version: string) => (version === 'earlier' ? (earlier.vsRoster ?? null) : null) }
+    const pick: RosterPick = {
+      entryId: intercessorSquad.entryId,
+      rulesVersion: 'earlier',
+      vs: { models: { [intercessorSquad.sergeant]: 1, [veteranIntercessor]: 4 }, options: {} },
+    }
+    const strength = (sheet: { profiles: { name: string; values: { name: string; value: string }[] }[] } | null | undefined) =>
+      sheet?.profiles.find((profile) => profile.name === 'Bolt Rifle')?.values.find((value) => value.name === 'S')?.value
+    const sheets = loadout([pick], 0, kept)
+    expect([strength(sheets.selected), strength(sheets.available)]).toEqual(['5', '5'])
+  })
+
+  it('reads a `vs:` entry, and keeps its weapons where two modes of one are named alike', () => {
+    const sheets = loadout([picked(`vs:${veteran}`)], 0)
+    expect([sheets.selected?.name, weapons(sheets.selected), weapons(sheets.available), Boolean(sheets.vsCarriers)]).toEqual([
+      'Test Veteran',
+      [
+        ['Test Fist', 1],
+        ['Test Fist', 1],
+        ['Test Gun', 1],
+      ],
+      [
+        ['Test Fist', null],
+        ['Test Fist', null],
+        ['Test Gun', null],
+      ],
+      true,
     ])
+  })
+
+  it('reads an ally by its own book, which its entry is mapped in, and with the Detachment its list buys from the list’s', () => {
+    const sheets = loadout([swapped, picked(priest.entryId, sororitas.catalogueId)], 1)
+    expect({
+      name: sheets.selected?.name,
+      weapons: weapons(sheets.selected),
+      granted: [sheets.selected, sheets.available].map((sheet) => sheet?.abilities.some((ability) => ability.name === 'Stealth')),
+    }).toEqual({ name: 'Ministorum Priest', weapons: [['Test Pistol', 1]], granted: [true, true] })
   })
 })
