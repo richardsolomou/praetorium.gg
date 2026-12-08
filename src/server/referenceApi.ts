@@ -232,8 +232,8 @@ export const referenceRecordResponse = rateLimited(async (request: Request, id: 
 })
 
 export const referenceDatasheetResponse = rateLimited(async (request: Request, catalogueId: string, slug: string) => {
-  const corpus = await activeReferenceCorpus(catalogueId)
-  if (!corpus) return referenceUnavailable()
+  const corpus = await corpusOrProblem(catalogueId, 'datasheet not found')
+  if (corpus instanceof Response) return corpus
   const data = datasheetPageBySlug(
     versionRecords(corpus, catalogueId).datasheets.filter(
       (sheet) => sheet.catalogueId === catalogueId || sheet.referenceRoute?.catalogueId === catalogueId,
@@ -253,8 +253,8 @@ export const referenceDatasheetResponse = rateLimited(async (request: Request, c
 })
 
 export const referenceDetachmentResponse = rateLimited(async (request: Request, catalogueId: string, slug: string) => {
-  const corpus = await activeReferenceCorpus(catalogueId)
-  if (!corpus) return referenceUnavailable()
+  const corpus = await corpusOrProblem(catalogueId, 'detachment not found')
+  if (corpus instanceof Response) return corpus
   const data = versionRecords(corpus, catalogueId).detachments.find(
     (detachment) => detachment.slug === slug && (detachment.catalogueId === catalogueId || detachment.factionSlug === catalogueId),
   )
@@ -365,6 +365,21 @@ async function referenceResponse(request: Request, revision: string, key: string
 }
 
 const referenceUnavailable = () => problem('reference data is unavailable', 503)
+
+/**
+ * The corpus a catalogue ID reads, or the problem that answers in its place. On a ready server, an edition-qualified
+ * book that does not exist reads as null (an unconfigured edition, or a book the edition does not hold), while a failed
+ * edition load throws, so that null is a 404. A catalogue refresh during the read may be why it gave up: that stays 503.
+ * Only a qualified ID notes the generation first, because each `app()` reads the live catalogue's pointer from disk.
+ */
+async function corpusOrProblem(catalogueId: string, notFound: string) {
+  const generation = catalogueEditionId(catalogueId) ? app().catalogueGeneration : null
+  const corpus = await activeReferenceCorpus(catalogueId)
+  if (corpus) return corpus
+  if (generation === null) return referenceUnavailable()
+  const instance = app()
+  return instance.sync().status === 'ready' && instance.catalogueGeneration === generation ? problem(notFound, 404) : referenceUnavailable()
+}
 
 const filterParam = (url: URL, name: string) => url.searchParams.get(name)?.trim() || undefined
 
