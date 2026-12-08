@@ -61,8 +61,8 @@ export function Battlefield({ view, send, pending, allowedIds, matchup, optional
   }, [attemptedSeq, fixedTerrainId, fixedPatternId, fixedSelected, pending, send, view.seq])
 
   if (!matchupIds.length) {
-    if (view.players.some((player) => player.dispositionChoices.length > 1 && !player.disposition))
-      return <p className="text-sm text-dim">Choose each side’s Force Disposition in the Mission step to see its layouts.</p>
+    // The step's hint already says the layouts wait on the Force Dispositions.
+    if (view.players.some((player) => player.dispositionChoices.length > 1 && !player.disposition)) return null
     return <p className="text-sm text-dim">Both armies determine the three deployment and terrain layouts.</p>
   }
   const loading = patternsQuery.isPending || referencesQuery.isPending

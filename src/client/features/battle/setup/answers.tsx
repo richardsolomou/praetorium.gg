@@ -23,25 +23,36 @@ function Answer({ value, detail, tone }: { value: ReactNode; detail?: ReactNode;
   )
 }
 
+/**
+ * Where a side stands on its Force Disposition while setup lists primaries by matchup: it still owes its own choice,
+ * it has chosen and waits on its opponent's, or neither side owes one.
+ */
+export type DispositionWait = 'choose' | 'waiting' | null
+
+/** Each side's {@link DispositionWait}, read from the sides that still owe a Force Disposition. */
+export const dispositionWaits =
+  (undecided: readonly { index: number }[]) =>
+  (side: { index: number }): DispositionWait =>
+    undecided.some((candidate) => candidate.index === side.index) ? 'choose' : undecided.length ? 'waiting' : null
+
 export function MissionAnswer({
   side,
+  dispositionWait,
   nameDisposition,
   onRead,
 }: {
   side: Side
+  dispositionWait: DispositionWait
   nameDisposition: (id: string | null | undefined) => { id: string; name: string } | null
   /** Opens the mission's card, where the pack prints one. */
   onRead?: () => void
 }) {
   const disposition = nameDisposition(side.disposition)?.name
   if (!side.mission) {
-    if (side.dispositionChoices.length > 1 && !side.disposition) return <Answer value="Choose a Force Disposition" tone="needed" />
+    if (dispositionWait === 'choose') return <Answer value="Choose a Force Disposition" tone="needed" />
     // The side has its disposition; its primary is listed against the opponent's, still to come.
-    return disposition ? (
-      <Answer value="Waiting on opponent" detail={disposition} tone="quiet" />
-    ) : (
-      <Answer value="No mission yet" tone="quiet" />
-    )
+    if (dispositionWait === 'waiting') return <Answer value="Waiting on opponent" detail={disposition} tone="quiet" />
+    return <Answer value="No mission yet" detail={disposition} tone="quiet" />
   }
   const name = onRead ? (
     <button

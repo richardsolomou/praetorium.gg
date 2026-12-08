@@ -6,6 +6,7 @@ import type { Twist } from '../MissionTwist'
 import { SetupSidePanel, useDispositionNames } from './chrome'
 import { SideDispositionChoice } from './SideDispositionChoice'
 import { TwistChoice } from './TwistChoice'
+import type { DispositionWait } from './answers'
 import type { Configure } from './sections'
 
 /** Each side's primary for its matchup, the disposition it plays, and the pack's twist. */
@@ -19,6 +20,7 @@ export function MissionStep({
   twistPrimaryId,
   twistPrimaries,
   sharedPrimaryOwed,
+  dispositionWait,
   primaryCardFor,
   onRead,
 }: {
@@ -32,20 +34,25 @@ export function MissionStep({
   twistPrimaries: boolean
   /** The twist gives both sides one primary the table has not chosen yet. */
   sharedPrimaryOwed: boolean
+  /** A primary is listed against the opponent's Force Disposition, so neither side has one until both choose. */
+  dispositionWait: (side: Side) => DispositionWait
   primaryCardFor: (missionId: string) => MissionDetails['card'] | undefined
   onRead: (details: MissionDetails) => void
 }) {
   const nameDisposition = useDispositionNames()
-  // A primary is listed against the opponent's Force Disposition, so neither side has one until both choose.
-  const undecided = sides.filter((candidate) => candidate.dispositionChoices.length > 1 && !candidate.disposition)
   return (
     <>
       <div className="grid items-start gap-6 md:grid-cols-2">
         {sides.map((side) => {
           const card = side.mission ? primaryCardFor(side.mission.id) : undefined
+          const wait = dispositionWait(side)
           return (
             <SetupSidePanel key={side.index} side={side} className="space-y-3">
-              {sharedPrimaryOwed ? (
+              {wait === 'choose' ? (
+                <p className="py-1 text-sm font-medium text-bone">Choose a Force Disposition to set the primary.</p>
+              ) : wait === 'waiting' ? (
+                <p className="py-1 text-sm text-dim">Waiting for the other side’s Force Disposition.</p>
+              ) : sharedPrimaryOwed ? (
                 <p className="py-2 text-sm text-dim">Primary not chosen yet.</p>
               ) : side.mission ? (
                 <div className="flex flex-wrap items-center justify-between gap-2">
@@ -61,10 +68,6 @@ export function MissionStep({
                     </Button>
                   ) : null}
                 </div>
-              ) : side.dispositionChoices.length > 1 && !side.disposition ? (
-                <p className="py-1 text-sm font-medium text-bone">Choose a Force Disposition to set the primary.</p>
-              ) : undecided.length ? (
-                <p className="py-1 text-sm text-dim">Waiting for the other side’s Force Disposition.</p>
               ) : (
                 <p className="py-2 text-sm text-dim">No mission for this matchup.</p>
               )}

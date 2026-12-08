@@ -214,7 +214,14 @@ test('a faction-only King of the Colosseum duel leaves its battlefield optional,
   // Both detachments offer two Force Dispositions, so First turn stays locked until each side plays one.
   await setupStep(host, 'Mission')
   const mission = host.locator('#setup-mission')
-  await mission.getByRole('button', { name: /^Play Priority Assets for / }).click()
+  // Each side is asked for its choice, rather than told its matchup has no mission.
+  await expect(mission).toContainText('Choose a Force Disposition to set the primary.')
+  await expect(mission).not.toContainText('No mission for this matchup.')
+  const priorityAssets = mission.getByRole('button', { name: /^Play Priority Assets for / })
+  await priorityAssets.click()
+  await expect(priorityAssets).toHaveAttribute('aria-pressed', 'true')
+  await expect(mission).toContainText('Waiting for the other side’s Force Disposition.')
+  await expect(host.locator('#setup-first-turn')).toHaveAttribute('data-locked', 'true')
   await mission.getByRole('button', { name: 'Play Purge the Foe for Orks', exact: true }).click()
   await setupStep(host, 'Secondaries')
   await expect(host.locator('[data-secondary-deck-ready]').first()).toBeAttached()
