@@ -594,6 +594,20 @@ describe('combat rule effects', () => {
     const active = { name: 'Cold Fervour', appliedAs: ['Cursed Legion', 'Murdermind'], effects }
     expect(combatWeapons(combatRuleProfiles(sheet, [active], 'attacker'), [], 'melee')[0]?.weapon?.strength).toBe(6)
   })
+  it("does not reapply a unit's own rule the catalogue credits to the unit's name", () => {
+    const effects = combatRuleChoices(
+      rule('Improve the Armour Penetration characteristic of melee weapons equipped by models in this unit by 1.'),
+    )[0]!.effects
+    const sheet = weapons()
+    Object.assign(
+      sheet.profiles[1]!.values.find((value) => value.name === 'AP')!,
+      { value: '-2', baseValue: '-1', modifiers: ['Unit'] },
+    )
+    const own = { name: 'Aura', source: 'Unit', effects }
+    expect(combatWeapons(combatRuleProfiles(sheet, [own], 'attacker'), [], 'melee')[0]?.weapon?.ap).toBe(-2)
+    const other = { name: 'Aura', source: 'Other Unit', effects }
+    expect(combatWeapons(combatRuleProfiles(sheet, [other], 'attacker'), [], 'melee')[0]?.weapon?.ap).toBe(-3)
+  })
   it('does not reapply a rule the catalogue credits under another case', () => {
     const effects = combatRuleChoices(rule('Add 2 to the Strength characteristic of weapons equipped by models in this unit.'))[0]!.effects
     const sheet = weapons()

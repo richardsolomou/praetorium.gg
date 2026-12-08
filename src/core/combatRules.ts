@@ -743,6 +743,10 @@ export function combatRuleProfiles(
     ...rules.map((rule) => ({ rule, role, keywords: targetKeywords })),
     ...opposingRules.map((rule) => ({ rule, role: role === 'attacker' ? 'defender' : 'attacker', keywords: sheet.keywords })),
   ]
+  // The catalogue credits a change the unit's own entry makes to the unit's name rather than the ability's, as Ezekiel's
+  // Attacks credit Ezekiel for the Book of Salvation, so a rule of this unit counts as already applied under its name too.
+  const credited = (rule: ActiveCombatRule) =>
+    rule.source === sheet.name ? { name: rule.name, appliedAs: [...(rule.appliedAs ?? []), rule.source] } : rule
   return {
     ...sheet,
     profiles: sheet.profiles.map((profile) => {
@@ -773,7 +777,7 @@ export function combatRuleProfiles(
           if (effect.characteristic) {
             const modifier = effect.characteristic
             const original = profile.values.find((value) => datasheetCharacteristicKind(value.name) === modifier.kind)
-            if (effectRole !== role || !combatRuleProjected(rule, original?.modifiers)) {
+            if (effectRole !== role || !combatRuleProjected(credited(rule), original?.modifiers)) {
               const adjustment = adjustments.get(modifier.kind) ?? { positive: 0, negative: 0, exclusive: 0, dice: [], sources: [] }
               const add = modifier.add ?? 0
               if (modifier.set !== undefined) adjustment.set = modifier.set
@@ -795,7 +799,7 @@ export function combatRuleProfiles(
             // The catalogue may print a granted keyword in its own words, so one it credits to this rule counts by kind.
             if (
               effectRole === role &&
-              combatRuleProjected(rule, printed?.modifiers) &&
+              combatRuleProjected(credited(rule), printed?.modifiers) &&
               splitWeaponKeywords(printed?.value).some((value) => combatKeywordKind(value) === combatKeywordKind(keyword))
             )
               continue
