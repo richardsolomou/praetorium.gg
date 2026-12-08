@@ -29,11 +29,11 @@ Armies come in unit by unit where Praetorium's datasheets match the app's, and a
 
 ### From Best Coast Pairings
 
-Each finished Warhammer 40,000 tournament game you played one against one becomes a finished battle with both factions, the final scores and the date the result was entered. Best Coast Pairings doesn't keep lists, detachments, rounds, missions, command points or stratagems, so none of those come across. Doubles and team events are left out.
+Each finished Warhammer 40,000 tournament game you played one against one becomes a finished battle with both factions, the final scores and the date the round was paired, or the event's date when Best Coast Pairings doesn't record one. Best Coast Pairings doesn't keep lists, detachments, rounds, missions, command points or stratagems, so none of those come across. Doubles and team events are left out.
 
 An imported game is public, like any battle. Your opponent's name doesn't come across: until they link their own Best Coast Pairings account, they show as "BCP opponent".
 
-One import reads up to a set number of events, newest first. If you have played in many, it says when it reached that limit.
+One import reads up to a set number of events, newest first. If you have played in more, it brings in your most recent events up to that limit, says so, and leaves the older events out.
 
 ## Your opponent
 

@@ -37,6 +37,8 @@ export type TrackerImportProps<Linked, Details> = {
     type?: 'url'
     placeholder?: string
     hint?: ReactNode
+    /** What to say under a value `valid` refuses. */
+    invalidMessage?: string
   }
   /** The code the account shows to prove it is this player's, and where on the tracker it goes. */
   proof: { code: (value: string) => Promise<{ code: string }>; steps: ReactNode; notice?: ReactNode }
@@ -74,6 +76,8 @@ export function TrackerImport<Linked, Details>({
   const linkedAccount = useQuery({ queryKey: account.key, queryFn: () => account.read() })
   const linked = switching ? null : (linkedAccount.data ?? null)
   const valid = field.valid(value)
+  const invalid = value.trim().length > 0 && !valid && field.invalidMessage !== undefined
+  const describedBy = [invalid ? `${field.id}-error` : null, field.hint ? `${field.id}-hint` : null].filter(Boolean).join(' ') || undefined
   const { copy, copied, problem: copyProblem, reset: resetCopy } = useCopyText()
   const code = useMutation({
     mutationFn: () => proof.code(value.trim()),
@@ -126,7 +130,10 @@ export function TrackerImport<Linked, Details>({
       ) : (
         <DialogBody>
           {picker}
-          {linked ? (
+          {linkedAccount.error ? (
+            // Without knowing whether an account is linked, asking to prove one could link a second.
+            <Problem error={linkedAccount.error} />
+          ) : linked ? (
             <>
               {account.notice(linked)}
               {run.error ? <Problem error={run.error} /> : null}
@@ -158,6 +165,8 @@ export function TrackerImport<Linked, Details>({
                     spellCheck={false}
                     placeholder={field.placeholder}
                     className="h-11"
+                    aria-invalid={invalid || undefined}
+                    aria-describedby={describedBy}
                     // Editing starts the proof afresh, which must never drop an import still running.
                     disabled={run.isPending}
                     onChange={(event) => {
@@ -173,7 +182,16 @@ export function TrackerImport<Linked, Details>({
                     </Button>
                   )}
                 </div>
-                {field.hint ? <p className="text-xs text-dim">{field.hint}</p> : null}
+                {invalid ? (
+                  <p id={`${field.id}-error`} className="text-xs text-destructive" role="alert">
+                    {field.invalidMessage}
+                  </p>
+                ) : null}
+                {field.hint ? (
+                  <p id={`${field.id}-hint`} className="text-xs text-dim">
+                    {field.hint}
+                  </p>
+                ) : null}
               </form>
               {code.error ? <Problem error={code.error} /> : null}
               {code.data ? (
@@ -219,7 +237,10 @@ export function TrackerImport<Linked, Details>({
         {imported ? (
           <Button onClick={onDone}>Done</Button>
         ) : (
-          <Button disabled={(!linked && !code.data) || linkedAccount.isPending || run.isPending} onClick={() => run.mutate()}>
+          <Button
+            disabled={(!linked && !code.data) || linkedAccount.isPending || linkedAccount.isError || run.isPending}
+            onClick={() => run.mutate()}
+          >
             {run.isPending ? 'Importing…' : 'Import battles'}
           </Button>
         )}

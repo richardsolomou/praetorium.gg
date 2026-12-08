@@ -3,7 +3,7 @@ import { ADMIN_USER_ROLES, ADMIN_USER_SORTS } from '../admin'
 import { z } from 'zod'
 import { LIST_FILTER_SCOPES, listPreferencesSchema } from '../core/listFilter'
 import { BATTLE_ORDERS, battleFilterSchema } from '../core/battleFilter'
-import { parseBcpProfileUrl } from '../core/bcpBattle'
+import { BCP_ID } from '../core/bcpBattle'
 import { battleChoicePicksSchema, battleChoiceScopeSchema } from '../core/battleChoicePicks'
 import { REPLAY_BATCH_SIZE } from './battles'
 import { TERRAIN_GEOMETRY_VERSION } from './terrainReference'
@@ -412,16 +412,13 @@ export const battlebaseUsernameSchema = z.object({
 /** A BattleBase account to prove and import from, or none to import again from the one already linked. */
 export const battlebaseImportSchema = battlebaseUsernameSchema.partial()
 
-/** A Best Coast Pairings profile link, as `https://www.bestcoastpairings.com/user/<id>`. */
-export const bcpProfileUrlSchema = z.object({
-  profileUrl: z
-    .string()
-    .trim()
-    .max(300)
-    .refine((link) => parseBcpProfileUrl(link) !== null, 'Enter the link to your Best Coast Pairings profile'),
-})
+/**
+ * A Best Coast Pairings user, by the id its profile link names. The browser reads the id out of
+ * the link, so nothing else a pasted link carries reaches the server.
+ */
+export const bcpUserIdSchema = z.object({ bcpUserId: z.string().regex(BCP_ID) })
 /** A BCP account to prove and import from, or none to import again from the one already linked. */
-export const bcpImportSchema = bcpProfileUrlSchema.partial()
+export const bcpImportSchema = bcpUserIdSchema.partial()
 
 /**
  * A player's profile, and what to narrow their record by.

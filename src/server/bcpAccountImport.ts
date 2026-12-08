@@ -1,6 +1,6 @@
-import { bcpTable, parseBcpProfileUrl } from '../core/bcpBattle'
+import { bcpTable } from '../core/bcpBattle'
 import { app } from './app'
-import { bcpAccountLabel, bcpBattles, bcpBudget, bcpCode, bcpUser } from './bcp'
+import { bcpAccountLabel, bcpBattles, bcpBudget, bcpUser, invalidateBcpChallenges, matchesBcpChallenge } from './bcp'
 import { bcpArmyRoster } from './bcpImport'
 import { inTurn } from './rpc'
 
@@ -10,45 +10,73 @@ export async function linkedBcpAccount(userId: string) {
 }
 
 /**
- * Links the BCP account a profile link names once its bio carries this player's code, and imports
- * its finished 40k tournament games, streaming each one's outcome and then the totals. Without a
- * link it imports again from the account already linked, as it was named when linked.
+ * The players and BCP accounts with an import running in this process, which serves the app alone.
+ * One at a time for each, so two runs never share out BCP's answers or race to link one account.
  */
-export async function importBcpHistory(userId: string, profileUrl?: string) {
-  const instance = app()
-  const linked = await linkedBcpAccount(userId)
-  const requested = profileUrl === undefined ? null : parseBcpProfileUrl(profileUrl)
-  const proving = !linked || (requested !== null && requested !== linked.playerId)
-  // One allowance for the whole run, the profile read included.
-  const budget = bcpBudget()
-  let account: { id: string; name: string }
-  if (proving) {
-    const user = requested ? await bcpUser(requested, budget) : null
-    if (!user) return { outcome: 'not-found' as const }
-    if (!user.bio?.includes(bcpCode(userId, user.id))) return { outcome: 'unverified' as const }
-    account = { id: user.id, name: bcpAccountLabel(user) }
-  } else account = { id: linked.playerId, name: linked.name }
-  const loaded = instance.catalogue()
-  if (!loaded) throw new Response('Army data is unavailable. Try again later.', { status: 503 })
-  const { battles, truncated } = await bcpBattles(account.id, budget)
-  const joined = proving
-    ? await instance.repository.linkExternalAccount({ source: 'bcp', playerId: account.id, userId, name: account.name })
-    : 0
-  const translations = instance.catalogueTranslations()
-  const outcomes = inTurn(battles, async ({ event, pairing }) => {
-    const table = bcpTable(event, pairing, account.id)
-    if (typeof table === 'string') return table === 'unfinished' ? table : 'skipped'
-    return instance.service.importBcpBattle(userId, account.id, table, {
-      own: bcpArmyRoster(table.ownFaction, table.limit, loaded, translations),
-      opponent: bcpArmyRoster(table.opponentFaction, table.limit, loaded, translations),
+const running = new Set<string>()
+
+/**
+ * Links the BCP account `bcpUserId` names once its bio carries the code this player was shown for
+ * it, and imports its finished 40k tournament games, streaming each one's outcome and then the
+ * totals. Without an id it imports again from the account already linked, as it was named when linked.
+ */
+export async function importBcpHistory(userId: string, bcpUserId?: string) {
+  const held: string[] = []
+  const hold = (key: string) => {
+    if (running.has(key)) throw new Response('A Best Coast Pairings import is already running. Wait for it to finish.', { status: 409 })
+    running.add(key)
+    held.push(key)
+  }
+  const release = () => {
+    for (const key of held) running.delete(key)
+  }
+  let streaming = false
+  try {
+    hold(`user:${userId}`)
+    const instance = app()
+    const linked = await linkedBcpAccount(userId)
+    const requested = bcpUserId ?? null
+    const proving = !linked || (requested !== null && requested !== linked.playerId)
+    // One allowance for the whole run, the profile read included.
+    const budget = bcpBudget()
+    let account: { id: string; name: string }
+    if (proving) {
+      const user = requested ? await bcpUser(requested, budget) : null
+      if (!user) return { outcome: 'not-found' as const }
+      if (!matchesBcpChallenge(userId, user.id, user.bio)) return { outcome: 'unverified' as const }
+      account = { id: user.id, name: bcpAccountLabel(user) }
+    } else account = { id: linked.playerId, name: linked.name }
+    hold(`bcp:${account.id}`)
+    const loaded = instance.catalogue()
+    if (!loaded) throw new Response('Army data is unavailable. Try again later.', { status: 503 })
+    const { battles, truncated } = await bcpBattles(account.id, budget)
+    let joined = 0
+    if (proving) {
+      joined = await instance.repository.linkExternalAccount({ source: 'bcp', playerId: account.id, userId, name: account.name })
+      // A code still in the bio, shown to this player or any other, never links the account again.
+      invalidateBcpChallenges(account.id)
+    }
+    const translations = instance.catalogueTranslations()
+    const outcomes = inTurn(battles, async ({ event, pairing }) => {
+      const table = bcpTable(event, pairing, account.id)
+      if (typeof table === 'string') return table === 'unfinished' ? table : 'skipped'
+      return instance.service.importBcpBattle(userId, account.id, table, {
+        own: bcpArmyRoster(table.ownFaction, table.limit, loaded, translations),
+        opponent: bcpArmyRoster(table.opponentFaction, table.limit, loaded, translations),
+      })
     })
-  })
-  // Each game streams its outcome as it comes in; the totals follow the last.
-  const counts = Promise.all(outcomes).then((done) => {
-    const tally = { imported: 0, joined: 0, alreadyImported: 0, unfinished: 0, skipped: 0 }
-    for (const outcome of done) tally[outcome]++
-    // Linking can claim seats anywhere in the account's history, beyond what this run read.
-    return { ...tally, joined: tally.joined + joined, alreadyImported: Math.max(0, tally.alreadyImported - joined) }
-  })
-  return { outcome: 'imported' as const, accountName: account.name, truncated, outcomes, counts }
+    // Each game streams its outcome as it comes in; the totals follow the last.
+    const counts = Promise.all(outcomes).then((done) => {
+      const tally = { imported: 0, joined: 0, alreadyImported: 0, unfinished: 0, skipped: 0 }
+      for (const outcome of done) tally[outcome]++
+      // Linking can claim seats anywhere in the account's history, beyond what this run read.
+      return { ...tally, joined: tally.joined + joined, alreadyImported: Math.max(0, tally.alreadyImported - joined) }
+    })
+    // The run holds its player and account until its last game is in, failed or not.
+    void counts.then(release, release)
+    streaming = true
+    return { outcome: 'imported' as const, accountName: account.name, truncated, outcomes, counts }
+  } finally {
+    if (!streaming) release()
+  }
 }

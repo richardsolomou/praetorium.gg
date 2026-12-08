@@ -508,12 +508,15 @@ export async function claimImportedIn(ctx: Context, input: z.infer<typeof claimI
 /**
  * Records that an account on another tracker is this player's, once they proved it, and seats them
  * in every battle already copied from it where they sat as a guest. A later proof moves the
- * account to whoever gave it; battles the earlier owner was already seated in stay theirs.
+ * account to whoever gave it; battles the earlier owner was already seated in stay theirs. A
+ * player links one account on each tracker, so proving another replaces the one linked before.
  */
 export const linkExternalAccount = procedure({ payload: t.string() }, async (tx, { payload }) => {
   const input = decodePayload(linkExternalInput, payload, 'Invalid external account')
   if (isGuestSeat(input.userId)) throw new SenderError('Invalid user ID')
   const key = externalPlayerKey(input.source, input.playerId)
+  for (const row of await tx.db.externalAccounts.userId.filter(input.userId))
+    if ((JSON.parse(row.key) as [string, string])[0] === input.source) await tx.db.externalAccounts.key.delete(row.key)
   await tx.db.externalAccounts.key.delete(key)
   await tx.db.externalAccounts.insert({ key, userId: input.userId, name: input.name })
   return seatExternalPlayer(tx, key, input.userId)

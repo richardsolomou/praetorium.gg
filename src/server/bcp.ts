@@ -1,4 +1,4 @@
-import { createHash } from 'node:crypto'
+import { randomBytes } from 'node:crypto'
 import { z } from 'zod'
 import { type BcpEvent, bcpEventImportable, bcpEventSchema } from '../core/bcpBattle'
 import { PROFILE_NAME_MAX_LENGTH } from '../core/profileName'
@@ -11,8 +11,15 @@ const PAGE = 50
 /** What one import may ask BCP for, retries included, so a long history ends the run with the newest events in rather than holding the server. */
 const MAX_REQUESTS = 60
 const MAX_MS = 25_000
+/**
+ * Finding a player's events stops at this many pages, or once it has spent this many requests,
+ * so the rest of the allowance is left to read the events it found.
+ */
+const DISCOVERY_PAGES = 10
+const DISCOVERY_REQUESTS = MAX_REQUESTS / 2
 
 const UNEXPECTED = () => new Response('Best Coast Pairings did not answer as expected. Try again later.', { status: 502 })
+const TOO_SLOW = () => new Response('Best Coast Pairings is taking too long. Try again shortly.', { status: 503 })
 
 /** What is left of one import's allowance of BCP requests and time. */
 export type BcpBudget = { readonly signal: AbortSignal; readonly deadline: AbortSignal; requests: number }
@@ -21,15 +28,23 @@ export type BcpBudget = { readonly signal: AbortSignal; readonly deadline: Abort
 class BudgetSpent extends Error {}
 
 /**
- * One import's allowance: `MAX_REQUESTS` attempts in all and one deadline `ms` away, which also
- * ends any request, body read or wait between retries still running. `signal` stops it sooner.
+ * One import's allowance: `MAX_REQUESTS` attempts in all and one `deadline`, which also ends any
+ * request, body read or wait between retries still running. `signal` stops it sooner.
  */
-export function bcpBudget(signal?: AbortSignal, ms = MAX_MS): BcpBudget {
-  const deadline = AbortSignal.timeout(ms)
+export function bcpBudget(signal?: AbortSignal, deadline: AbortSignal = AbortSignal.timeout(MAX_MS)): BcpBudget {
   return { signal: signal ? AbortSignal.any([signal, deadline]) : deadline, deadline, requests: 0 }
 }
 
-async function get<T extends z.ZodType>(path: string, schema: T, budget: BcpBudget): Promise<z.infer<T> | null> {
+/**
+ * One BCP answer read through `schema`. A 404 is null only where `allowNotFound` says a missing
+ * thing is an answer; anywhere else it, like any failure BCP's own, is a bad gateway.
+ */
+async function get<T extends z.ZodType>(
+  path: string,
+  schema: T,
+  budget: BcpBudget,
+  { allowNotFound = false }: { allowNotFound?: boolean } = {},
+): Promise<z.infer<T> | null> {
   try {
     const response = await fetchWithRetry(
       `${ENDPOINT}${path}`,
@@ -41,7 +56,7 @@ async function get<T extends z.ZodType>(path: string, schema: T, budget: BcpBudg
         },
       },
     )
-    if (response.status === 404) return null
+    if (response.status === 404 && allowNotFound) return null
     if (!response.ok) throw UNEXPECTED()
     const body: unknown = await response.json().catch((error: unknown) => {
       // A body cut off by the deadline is the deadline's, not an answer BCP got wrong.
@@ -53,7 +68,10 @@ async function get<T extends z.ZodType>(path: string, schema: T, budget: BcpBudg
     return data.data
   } catch (error) {
     // The run's own deadline, rather than whoever called it, cut this request short.
-    throw budget.deadline.aborted && budget.signal.reason === budget.deadline.reason ? new BudgetSpent() : error
+    if (budget.deadline.aborted && budget.signal.reason === budget.deadline.reason) throw new BudgetSpent()
+    if (budget.signal.aborted || error instanceof Response || error instanceof BudgetSpent) throw error
+    // Retries spent on BCP failing or the network dropping: a bad gateway, never the raw error.
+    throw UNEXPECTED()
   }
 }
 
@@ -69,9 +87,9 @@ export type BcpUser = z.infer<typeof user>
 /** A BCP user by id; null when BCP has none. */
 export async function bcpUser(bcpUserId: string, budget = bcpBudget()) {
   try {
-    return await get(`/users/${encodeURIComponent(bcpUserId)}`, user, budget)
+    return await get(`/users/${encodeURIComponent(bcpUserId)}`, user, budget, { allowNotFound: true })
   } catch (error) {
-    if (error instanceof BudgetSpent) throw new Response('Best Coast Pairings is taking too long. Try again shortly.', { status: 503 })
+    if (error instanceof BudgetSpent) throw TOO_SLOW()
     throw error
   }
 }
@@ -83,66 +101,134 @@ export const bcpAccountLabel = (account: BcpUser) =>
     PROFILE_NAME_MAX_LENGTH,
   )
 
-const players = z.object({ data: z.array(z.object({ eventId: z.string() })), nextKey: z.string().nullish() })
-/** Read loosely, so a table BCP records oddly still comes across to be counted as left out. */
-const sideUser = z.looseObject({ user: z.looseObject({ id: z.string() }).nullish() }).nullish()
-const pairings = z.object({ active: z.array(z.looseObject({ player1: sideUser, player2: sideUser })) })
+// Pages and rounds are read item by item, so one entry BCP records oddly skips only itself.
+const players = z.object({ data: z.array(z.unknown()), nextKey: z.string().nullish() })
+const playerEntry = z.looseObject({ eventId: z.string() })
+const pairings = z.object({ active: z.array(z.unknown()) })
+const seatUser = z.looseObject({ user: z.looseObject({ id: z.string() }) })
+const satAt = (pairing: unknown, bcpUserId: string) =>
+  (['player1', 'player2'] as const).some(
+    (side) => seatUser.safeParse((pairing as Partial<Record<string, unknown>> | null | undefined)?.[side]).data?.user.id === bcpUserId,
+  )
 
 /**
  * The tables a BCP user sat at in 40k events of one player a side, newest event first, left
  * unparsed past who sat there so one unreadable table skips only itself. `truncated` says the
- * run spent its budget before reading every event, and keeps what it read until then.
+ * run left events out, having spent its budget or found more than it reads in one run, and
+ * keeps what it read until then. An event or round BCP fails to answer is left out alone.
  */
 export async function bcpBattles(bcpUserId: string, budget = bcpBudget()) {
+  /** The run spent its requests or its time, so it reads nothing more. */
+  let spent = false
   let truncated = false
-  const read = async <T extends z.ZodType>(path: string, schema: T) => {
+  /** `undefined` once the budget is spent; anything else BCP failed is thrown. */
+  const read = async <T extends z.ZodType>(path: string, schema: T, options?: { allowNotFound?: boolean }) => {
     try {
-      return await get(path, schema, budget)
+      return await get(path, schema, budget, options)
     } catch (error) {
       if (!(error instanceof BudgetSpent)) throw error
-      truncated = true
+      spent = truncated = true
       return undefined
+    }
+  }
+  /** As `read`, but `null` for a failure of BCP's own, so one broken event or round skips only itself. */
+  const readOrSkip = async <T extends z.ZodType>(path: string, schema: T) => {
+    try {
+      return await read(path, schema, { allowNotFound: true })
+    } catch (error) {
+      if (budget.signal.aborted || !(error instanceof Response)) throw error
+      return null
     }
   }
 
   const eventIds: string[] = []
   const seenCursors = new Set<string>()
-  for (let cursor: string | null | undefined; ;) {
+  for (let cursor: string | null | undefined, pages = 0; ; pages++) {
+    // Past this the run would have nothing left to read the events with.
+    if (pages >= DISCOVERY_PAGES || budget.requests >= DISCOVERY_REQUESTS) {
+      truncated = true
+      break
+    }
     const query = new URLSearchParams({ userId: bcpUserId, limit: String(PAGE), ...(cursor ? { nextKey: cursor } : {}) })
+    // A missing history is BCP failing, never a player with no games.
     const page = await read(`/players?${query}`, players)
     if (!page) break
-    eventIds.push(...page.data.map((entry) => entry.eventId))
+    for (const entry of page.data) {
+      const parsed = playerEntry.safeParse(entry)
+      if (parsed.success) eventIds.push(parsed.data.eventId)
+    }
     cursor = page.nextKey
+    if (!cursor) break
     // A cursor BCP hands back twice would page forever.
-    if (!cursor || seenCursors.has(cursor)) break
+    if (seenCursors.has(cursor)) {
+      truncated = true
+      break
+    }
     seenCursors.add(cursor)
   }
 
   // BCP lists a player's events oldest first; the newest come in first should the budget run out.
   const battles: { event: BcpEvent; pairing: unknown }[] = []
+  let eventsRead = 0
   for (const eventId of [...new Set(eventIds)].toReversed()) {
-    if (truncated) break
-    const raw = await read(`/events/${encodeURIComponent(eventId)}`, z.unknown())
+    if (spent) break
+    const raw = await readOrSkip(`/events/${encodeURIComponent(eventId)}`, z.unknown())
     if (raw === undefined) break
+    eventsRead++
     const event = bcpEventSchema.safeParse(raw)
     if (!event.success || !bcpEventImportable(event.data)) continue
     for (let round = 1; round <= event.data.numberOfRounds!; round++) {
       const query = new URLSearchParams({ eventId: event.data.id, round: String(round), pairingType: 'Pairing' })
-      const tables = await read(`/events/${encodeURIComponent(event.data.id)}/pairings?${query}`, pairings)
+      const tables = await readOrSkip(`/events/${encodeURIComponent(event.data.id)}/pairings?${query}`, pairings)
       if (tables === undefined) break
-      for (const pairing of tables?.active ?? [])
-        if (pairing.player1?.user?.id === bcpUserId || pairing.player2?.user?.id === bcpUserId) battles.push({ event: event.data, pairing })
+      for (const pairing of tables?.active ?? []) if (satAt(pairing, bcpUserId)) battles.push({ event: event.data, pairing })
     }
   }
+  // A run that read none of the events it found brought nothing in, so it says so rather than link an empty history.
+  if (truncated && !eventsRead) throw spent ? TOO_SLOW() : UNEXPECTED()
   return { battles, truncated }
 }
 
+const CHALLENGE_TTL_MS = 30 * 60_000
+const CHALLENGE_MAX = 10_000
+
 /**
- * The code a player puts in their BCP profile bio to show the account is theirs.
- *
- * It is bound to the Praetorium account and the BCP user id, so a code shown to one
- * player proves nothing about anyone else's games.
+ * The code each Praetorium account was last shown to prove a BCP account is theirs, by account.
+ * Bounded and held in this process, as `rateLimit` holds its windows: one replica serves the app,
+ * and a code lost to a restart only means asking for another.
  */
-export function bcpCode(userId: string, bcpUserId: string) {
-  return `praetorium-${createHash('sha256').update(`${userId}:${bcpUserId}`).digest('hex').slice(0, 10)}`
+const challenges = new Map<string, { bcpUserId: string; code: string; expiresAt: number }>()
+
+/**
+ * The code a player puts in their BCP profile bio to show the account is theirs. It is random,
+ * so it says nothing of either account; it lasts `CHALLENGE_TTL_MS`, proves only the BCP account
+ * it was shown for, and is the account's only code, so asking for another drops the last.
+ */
+export function issueBcpChallenge(userId: string, bcpUserId: string) {
+  const now = Date.now()
+  const current = challenges.get(userId)
+  if (current && current.bcpUserId === bcpUserId && current.expiresAt > now) return current.code
+  if (!current && challenges.size >= CHALLENGE_MAX)
+    for (const [key, challenge] of challenges) if (challenge.expiresAt <= now) challenges.delete(key)
+  if (!current && challenges.size >= CHALLENGE_MAX)
+    throw new Response('Too many players are linking Best Coast Pairings accounts right now. Try again shortly.', { status: 503 })
+  const code = `praetorium-${randomBytes(8).toString('hex')}`
+  challenges.set(userId, { bcpUserId, code, expiresAt: now + CHALLENGE_TTL_MS })
+  return code
+}
+
+/** Whether `bio` shows the unexpired code this account was shown for this BCP account. */
+export function matchesBcpChallenge(userId: string, bcpUserId: string, bio: string | null | undefined) {
+  const challenge = challenges.get(userId)
+  return Boolean(challenge && challenge.bcpUserId === bcpUserId && challenge.expiresAt > Date.now() && bio?.includes(challenge.code))
+}
+
+/** Drops every code shown for a BCP account, once it is linked, so a code left in its bio proves nothing more. */
+export function invalidateBcpChallenges(bcpUserId: string) {
+  for (const [key, challenge] of challenges) if (challenge.bcpUserId === bcpUserId) challenges.delete(key)
+}
+
+/** Drops every code; for tests. */
+export function clearBcpChallenges() {
+  challenges.clear()
 }

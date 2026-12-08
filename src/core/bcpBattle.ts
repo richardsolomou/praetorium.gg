@@ -7,7 +7,8 @@ export const BCP_40K = 'WGMSzfKFYA'
 /** What an opponent who has not linked their account sits as; their real name never comes across. */
 export const BCP_GUEST_NAME = 'BCP opponent'
 
-const BCP_ID = /^[A-Za-z0-9_-]{1,64}$/
+/** A BCP id, as its links and answers name users, events and tables. */
+export const BCP_ID = /^[A-Za-z0-9_-]{1,64}$/
 const BCP_HOSTS = new Set(['www.bestcoastpairings.com', 'bestcoastpairings.com'])
 
 /** The BCP user id a profile link names, as `https://www.bestcoastpairings.com/user/<id>`; null for anything else. */
@@ -43,6 +44,7 @@ export const bcpEventSchema = z.object({
 const bcpPairingSchema = z.object({
   id: bcpId,
   isDone: z.boolean().nullish(),
+  created_at: text.nullish(),
   updated_at: text.nullish(),
   player1: seat.nullish(),
   player2: seat.nullish(),
@@ -58,6 +60,12 @@ export const bcpEventImportable = (event: BcpEvent) =>
 
 /** The event's points limit when it is a battle size this app plays; never one made up for it. */
 const bcpLimit = (event: BcpEvent) => (typeof event.pointsValue === 'number' && isGameSize(event.pointsValue) ? event.pointsValue : null)
+
+/** A date BCP gives as milliseconds a battle can store, which never come before 1970; null for anything else. */
+function validTimestamp(raw: string | null | undefined) {
+  const ms = Date.parse(raw ?? '')
+  return Number.isSafeInteger(ms) && ms >= 0 ? ms : null
+}
 
 /** A finished BCP table seen from the importer's side, with what an import keeps of it. */
 export type BcpTable = {
@@ -94,9 +102,9 @@ export function bcpTable(event: BcpEvent, raw: unknown, bcpUserId: string): BcpT
   const mine = reportedVp.safeParse(ownGame?.points)
   const theirs = reportedVp.safeParse(opponentGame?.points)
   if (!mine.success || !theirs.success) return 'skipped'
-  const updated = Date.parse(pairing.updated_at ?? '')
-  const createdAt = Number.isFinite(updated) ? updated : Date.parse(event.eventDate ?? '')
-  if (!Number.isFinite(createdAt)) return 'skipped'
+  // When the table was paired, on the day; a score an organiser corrects later moves `updated_at` past it.
+  const createdAt = validTimestamp(pairing.created_at) ?? validTimestamp(pairing.updated_at) ?? validTimestamp(event.eventDate)
+  if (createdAt === null) return 'skipped'
   return {
     sourceId: pairing.id,
     createdAt,

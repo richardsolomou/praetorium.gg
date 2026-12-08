@@ -28,9 +28,11 @@ const BCP: Omit<TrackerImportProps<Linked, Details>, 'picker' | 'onBusy' | 'onDo
     placeholder: 'https://www.bestcoastpairings.com/user/…',
     hint: 'Open your profile on Best Coast Pairings and copy the link from the address bar.',
     valid: (profileUrl) => parseBcpProfileUrl(profileUrl) !== null,
+    invalidMessage: 'Enter the link to your Best Coast Pairings profile, like https://www.bestcoastpairings.com/user/…',
   },
   proof: {
-    code: (profileUrl) => bcpImportCode({ data: { profileUrl } }),
+    // Only the id leaves the browser, never the rest of a pasted link.
+    code: (profileUrl) => bcpImportCode({ data: { bcpUserId: parseBcpProfileUrl(profileUrl)! } }),
     steps: (
       <>
         To show the Best Coast Pairings account is yours, add this code to your profile bio there: open your profile, edit it, paste the
@@ -41,12 +43,13 @@ const BCP: Omit<TrackerImportProps<Linked, Details>, 'picker' | 'onBusy' | 'onDo
       'Imported games are public, like any battle: they show both factions, the final scores and the date. An opponent who hasn’t linked their account shows as “BCP opponent”.',
   },
   refusals: {
-    unverified: 'Your Best Coast Pairings bio doesn’t show the code yet. Save it there, then try again.',
+    unverified:
+      'Your Best Coast Pairings bio doesn’t show the code yet. Save it there, then try again. A code lasts 30 minutes: if yours is older, edit the link to get a new one.',
     notFound: () => 'Best Coast Pairings has no profile at that link.',
   },
   progress: { label: 'Games read', noun: 'game', finding: 'Finding your games…' },
   start: async (profileUrl) => {
-    const result = await importBcpBattles({ data: profileUrl === null ? {} : { profileUrl } })
+    const result = await importBcpBattles({ data: profileUrl === null ? {} : { bcpUserId: parseBcpProfileUrl(profileUrl)! } })
     if (result.outcome !== 'imported') return result
     const { outcomes, counts, accountName, truncated } = result
     return { outcome: 'imported', outcomes, counts, details: { accountName, truncated } }
@@ -55,7 +58,9 @@ const BCP: Omit<TrackerImportProps<Linked, Details>, 'picker' | 'onBusy' | 'onDo
   resultNotes: (details) => (
     <>
       {details.truncated ? (
-        <p className="text-sm">This import reached its limit for one run, so it brought in your newest events and left older ones out.</p>
+        <p className="text-sm">
+          This import reached its limit for one run: it brought in your most recent events up to that limit and left older events out.
+        </p>
       ) : null}
       <p className="text-sm text-dim">
         Your Best Coast Pairings account {details.accountName} is linked, so games anyone brings in with you in them put you in your seat.

@@ -31,7 +31,8 @@ export function PrivacyPolicy() {
           BattleBase games you import, with their armies and your opponents' BattleBase names, and the BattleBase account you link, the
           finished Best Coast Pairings tournament games you import, with both factions, the final scores and the dates but not your
           opponents' names, and the Best Coast Pairings account you link. A linked account puts you in your seat in any game imported with
-          you in it, whoever imports it. An imported game is a battle like any other: public, and in records and standings.
+          you in it, whoever imports it. An imported game is public, like any battle. BattleBase games appear in records and standings; Best
+          Coast Pairings games appear in battle records and stay out of standings.
         </p>
         <h3 className="text-sm tracking-label text-bone">Technical data</h3>
         <p>

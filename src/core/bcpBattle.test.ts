@@ -102,9 +102,18 @@ describe('a finished Best Coast Pairings table', () => {
     })
   })
 
-  it('is dated when its result was last entered, or on the event’s day without one', () => {
-    expect(table().createdAt).toBe(Date.parse('2026-04-11T15:30:00.000Z'))
-    expect(table(pairing({ updated_at: null })).createdAt).toBe(Date.parse('2026-04-11T09:00:00.000Z'))
+  it.each([
+    [
+      'when it was paired, over a score corrected later',
+      { created_at: '2026-04-11T13:00:00.000Z', updated_at: '2026-04-20T10:00:00.000Z' },
+      '2026-04-11T13:00:00.000Z',
+    ],
+    ['when its result was last entered without a pairing date', {}, '2026-04-11T15:30:00.000Z'],
+    ['on the event’s day without either', { updated_at: null }, '2026-04-11T09:00:00.000Z'],
+    // A date before 1970 cannot be stored, so the next one along stands in for it.
+    ['past a pairing date before 1970', { created_at: '1969-12-31T23:59:59.000Z' }, '2026-04-11T15:30:00.000Z'],
+  ])('is dated %s', (_case, patch, date) => {
+    expect(table(pairing(patch)).createdAt).toBe(Date.parse(date))
   })
 
   it('keeps a draw', () => {
@@ -134,6 +143,7 @@ describe('a Best Coast Pairings table that stays out', () => {
     ['a fractional score', pairing({ theirs: 12.5 }), event(), 'skipped'],
     ['a missing score', pairing({ player2Game: { points: null } }), event(), 'skipped'],
     ['no date at all', pairing({ updated_at: null }), event({ eventDate: 'soon' }), 'skipped'],
+    ['only dates before 1970', pairing({ updated_at: '1960-01-01T00:00:00.000Z' }), event({ eventDate: '1960-01-01' }), 'skipped'],
     ['a table BCP answers oddly', { id: 'pairing1', player1: 'nobody' }, event(), 'skipped'],
   ] as const)('leaves out %s', (_case, raw, at, outcome) => {
     expect(bcpTable(at, raw, ME)).toBe(outcome)
