@@ -554,9 +554,79 @@ describe('weapon slots', () => {
     expect(weaponSlots(card, 1).rest.map((entry) => entry.kind === 'box' && entry.box.key)).toEqual(['mounts'])
   })
 
+  it('draws one of two identical weapons swapped beside the one still held, the swap offering it back', () => {
+    const choices = [group('choppa', ['Slugga'], ['Choppa', 'Kustom Shoota'], 'Choppa')]
+    const model = { ...loneModel(['Slugga'], choices), fixed: [{ name: 'Slugga', count: 1 }] }
+    expect(slotsRead(choiceCard(model, choices))).toEqual([
+      ['Slugga', []],
+      ['Choppa', ['Slugga', 'Kustom Shoota']],
+    ])
+  })
+
+  it('keeps the slot and swaps of a weapon a counted set took, saying what took it', () => {
+    const mounts: LoadoutChoice = {
+      ...group('mounts', ['Mount A', 'Mount B'], []),
+      room: 2,
+      options: [{ id: 'Bikes', name: 'Bikes', points: 0, count: 1, min: 0, max: 2 }],
+    }
+    const choices = [group('a', ['Mount A'], ['Lance']), mounts]
+    const model = { ...loneModel(['Mount A', 'Mount B'], choices), fixed: ['Mount A', 'Mount B'].map((name) => ({ name, count: 0 })) }
+    const { slots } = weaponSlots(choiceCard(model, choices), 1)
+    expect(slots.map(({ held, line, offers }) => [held?.name, line, offers.map(({ name }) => name)])).toEqual([
+      ['Mount A', 'Replaced by Bikes', ['Lance']],
+    ])
+  })
+
   it('leaves a squad’s card to its boxes', () => {
     const { choice, model } = squad()
     const card = choiceCard(model, [choice])
     expect(weaponSlots(card, 10)).toEqual({ slots: [], rest: card })
+  })
+})
+
+const OVERLORD = 'necrons.overlord.'
+const OVERLORD_CHOICE = `${OVERLORD}overlord-tachyon-arrow-and-overlords-blade`
+
+/** The Overlord's blade and arrow, which VS Data swaps for each of two weapons alone or with a Resurrection Orb. */
+const overlord = (taken = '') => {
+  const options = [
+    ['staff-of-light', 'Staff of light', 0],
+    ['voidscythe', 'Voidscythe', 5],
+    ['resurrection-orb-and-staff-of-light', 'Resurrection Orb and Staff of light', 15],
+    ['resurrection-orb-and-voidscythe', 'Resurrection Orb and Voidscythe', 20],
+  ] as const
+  const choice: LoadoutChoice = {
+    ...group(OVERLORD_CHOICE, ['Overlord’s blade', 'Tachyon arrow'], [], taken && `${OVERLORD}${taken}`),
+    options: options.map(([id, name, points]) => ({ id: `${OVERLORD}${id}`, name, points, count: id === taken ? 1 : 0, min: 0, max: 1 })),
+  }
+  return choiceCard(loneModel(['Overlord’s blade', 'Tachyon arrow'], [choice]), [choice])
+}
+
+describe('the Overlord’s slot', () => {
+  it('offers its weapons without the Orb VS Data pairs them with, which it carries as a toggle of its own', () => {
+    const [slot] = weaponSlots(overlord(), 1, { orb: true }).slots
+    expect([slot!.held?.name, slot!.offers.map(({ name }) => name), slot!.orb]).toEqual([
+      'Overlord’s blade and Tachyon arrow',
+      ['Staff of light', 'Voidscythe'],
+      { taken: false },
+    ])
+  })
+
+  it('keeps the Orb when the weapon it comes with is changed, and puts it down on its own', () => {
+    const [slot] = weaponSlots(overlord('resurrection-orb-and-staff-of-light'), 1, { orb: true }).slots
+    expect([slot!.held?.name, slot!.replaces, slot!.offers.map(({ name, steps }) => [name, steps])]).toEqual([
+      'Staff of light',
+      ['Overlord’s blade and Tachyon arrow'],
+      [
+        ['Overlord’s blade and Tachyon arrow', [[OVERLORD_CHOICE, '']]],
+        ['Voidscythe', [[OVERLORD_CHOICE, `${OVERLORD}resurrection-orb-and-voidscythe`]]],
+      ],
+    ])
+    expect(slot!.orb).toEqual({ taken: true, points: 15, steps: [[OVERLORD_CHOICE, `${OVERLORD}staff-of-light`]] })
+  })
+
+  it('offers every VS Data answer where the Orb is not drawn apart', () => {
+    const [slot] = weaponSlots(overlord(), 1).slots
+    expect([slot!.offers.length, slot!.orb]).toEqual([4, undefined])
   })
 })
