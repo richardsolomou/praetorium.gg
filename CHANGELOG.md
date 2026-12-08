@@ -1,5 +1,85 @@
 # praetorium
 
+## 0.309.0 (2026-12-08)
+
+### Minor Changes
+
+- 686fa9f: [battles] Guided battles can now record command points that a rule says don't count towards the one extra point a round, up to 3 at a time, now or as a missed action.
+
+## 0.308.6 (2026-12-08)
+
+### Patch Changes
+
+- 15c32f4: [simulator] The combat simulator offers Bondsman buffs on eligible Armigers and leaves them off until you choose them.
+
+## 0.308.5 (2026-12-08)
+
+### Patch Changes
+
+- 2699f75: [app] An allied unit's datasheet in the list builder now shows the invulnerable saves and weapon abilities your list's Detachment gives it.
+
+## 0.308.4 (2026-12-08)
+
+### Patch Changes
+
+- 53e1970: [rosters] The AI roster assessment fits more lists by giving each army rule's summary once and by listing unit rules by name before refusing a list as too large.
+
+## 0.308.3 (2026-12-08)
+
+### Patch Changes
+
+- 3d35921: [rosters] A Detachment rule that keeps some units out of the Strategic Reserves points cap now applies even when its card text is missing.
+
+## 0.308.2 (2026-12-08)
+
+### Patch Changes
+
+- f8b20f5: [reference] A datasheet now lists an ability once when the catalogue words it two ways, as the Captain's Relic Shield or the Warbringer Nemesis Titan's Titanic Fire Support.
+
+## 0.308.1 (2026-12-08)
+
+### Patch Changes
+
+- 420131b: [rosters] An imported list whose printed points total differs from the total Praetorium works out now shows that total as a warning instead of a clean match.
+
+## 0.308.0 (2026-12-08)
+
+### Minor Changes
+
+- 5906c1e: [events] Tournament organizers and players can export every Swiss round's tables and scores as a spreadsheet, and copy any one revealed list from its roster row.
+
+## 0.307.2 (2026-12-08)
+
+### Patch Changes
+
+- b73baab: [reference] Fabius Bile now has the Heretic Astartes keyword, so Heretic Astartes Stratagems can target him.
+- 85e463f: [app] Leaving a page that doesn't exist no longer briefly shows the next page as missing while it loads.
+- a8215eb: [rosters] Tapping the Your collection heading or its summary on a roster now opens and closes the section, not only the arrow.
+
+## 0.307.1 (2026-12-08)
+
+### Patch Changes
+
+- abe7bd7: [simulator] A unit whose own ability improves its weapons, as a Keeper of Secrets or High Marshal Helbrecht, no longer counts that bonus twice in the simulator.
+
+## 0.307.0 (2026-12-08)
+
+### Minor Changes
+
+- c0aae44: [battles] You can now import your finished Warhammer 40,000 tournament games from Best Coast Pairings, with both factions and the final scores, dated when the round was paired, else when its result was last entered, else on the event's date.
+
+## 0.306.4 (2026-12-08)
+
+### Patch Changes
+
+- 462b233: [app] Long links in a feedback conversation now wrap inside their message instead of pushing it off screen, and a simulator matchup an assistant reported opens from a short link.
+
+## 0.306.3 (2026-12-08)
+
+### Patch Changes
+
+- a0368b4: [simulator] Models whose VS Data name differs from the catalogue's, such as Corsair Voidscarred, now keep the catalogue's weapon order instead of the datasheet's, so they fight with the right weapon first.
+
 ## 0.306.2 (2026-12-08)
 
 ### Patch Changes

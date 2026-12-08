@@ -3,13 +3,13 @@ import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync
 import os from 'node:os'
 import path from 'node:path'
 import { afterEach, beforeEach, expect, test } from 'vitest'
-import { iosNativeRuntime, verifyIosArchive } from './iosDeliveryPlan'
+import { nativeRuntime, verifyAndroidBundle, verifyIosArchive } from './mobileDeliveryPlan'
 
 const repository = path.resolve(import.meta.dirname, '..')
 let root: string
 
 beforeEach(() => {
-  root = mkdtempSync(path.join(os.tmpdir(), 'praetorium-ios-runtime-'))
+  root = mkdtempSync(path.join(os.tmpdir(), 'praetorium-native-runtime-'))
   const files = execFileSync('git', ['ls-files', 'mobile'], { cwd: repository, encoding: 'utf8' }).trim().split('\n')
   for (const file of [...files, 'mobile/fingerprint.config.js', 'package.json', 'pnpm-workspace.yaml', 'pnpm-lock.yaml']) {
     mkdirSync(path.dirname(path.join(root, file)), { recursive: true })
@@ -28,52 +28,52 @@ function append(file: string) {
 }
 
 test('keeps the native runtime stable across checkout paths', () => {
-  expect(iosNativeRuntime(root)).toEqual(iosNativeRuntime(repository))
+  expect(nativeRuntime(root, 'ios')).toEqual(nativeRuntime(repository, 'ios'))
 })
 
 test.each(['mobile/App.tsx', 'mobile/src/navigation.ts', 'mobile/watch/Tests/BattleSessionTests.swift', 'mobile/watch/.build/probe.swift'])(
   'keeps the installed native runtime for %s edits',
   (file) => {
-    const baseline = iosNativeRuntime(root)
+    const baseline = nativeRuntime(root, 'ios')
     append(file)
-    expect(iosNativeRuntime(root)).toEqual(baseline)
+    expect(nativeRuntime(root, 'ios')).toEqual(baseline)
   },
 )
 
 test.each(['mobile/watch/WatchStore.swift', 'mobile/modules/praetorium-web-swipe/ios/PraetoriumWebSwipeModule.swift'])(
   'changes the native runtime for %s edits',
   (file) => {
-    const baseline = iosNativeRuntime(root)
+    const baseline = nativeRuntime(root, 'ios')
     append(file)
-    expect(iosNativeRuntime(root).runtimeVersion).not.toBe(baseline.runtimeVersion)
+    expect(nativeRuntime(root, 'ios').runtimeVersion).not.toBe(baseline.runtimeVersion)
   },
 )
 
 test('changes the native runtime for native permission configuration', () => {
-  const baseline = iosNativeRuntime(root)
+  const baseline = nativeRuntime(root, 'ios')
   const file = path.join(root, 'mobile/app.json')
   const config = JSON.parse(readFileSync(file, 'utf8'))
   config.expo.ios.infoPlist.NSCameraUsageDescription = 'Camera access'
   writeFileSync(file, JSON.stringify(config))
-  expect(iosNativeRuntime(root).runtimeVersion).not.toBe(baseline.runtimeVersion)
+  expect(nativeRuntime(root, 'ios').runtimeVersion).not.toBe(baseline.runtimeVersion)
 })
 
 test('changes the native runtime for build profile changes', () => {
-  const baseline = iosNativeRuntime(root)
+  const baseline = nativeRuntime(root, 'ios')
   const file = path.join(root, 'mobile/eas.json')
   const config = JSON.parse(readFileSync(file, 'utf8'))
   config.build.production.ios = { buildConfiguration: 'Debug' }
   writeFileSync(file, JSON.stringify(config))
-  expect(iosNativeRuntime(root).runtimeVersion).not.toBe(baseline.runtimeVersion)
+  expect(nativeRuntime(root, 'ios').runtimeVersion).not.toBe(baseline.runtimeVersion)
 })
 
 test('preserves the native runtime while reporting a public version bump', () => {
-  const baseline = iosNativeRuntime(root)
+  const baseline = nativeRuntime(root, 'ios')
   const file = path.join(root, 'mobile/app.json')
   const config = JSON.parse(readFileSync(file, 'utf8'))
   config.expo.version = '99.0.0'
   writeFileSync(file, JSON.stringify(config))
-  expect(iosNativeRuntime(root)).toEqual({ ...baseline, appVersion: '99.0.0' })
+  expect(nativeRuntime(root, 'ios')).toEqual({ ...baseline, appVersion: '99.0.0' })
 })
 
 test.runIf(process.platform === 'darwin').each([
@@ -101,6 +101,29 @@ with zipfile.ZipFile(sys.argv[1], 'w') as archive:
     fingerprint ?? '',
   ])
   const verify = () => verifyIosArchive(archive, { runtimeVersion: 'runtime-a', appVersion: '1.0.0' })
+  if (error) expect(verify).toThrow(error)
+  else expect(verify).not.toThrow()
+})
+
+test.each([
+  ['runtime-a', '1.0.0', null],
+  ['wrong-runtime', '1.0.0', 'runtime does not match'],
+  ['runtime-a', '2.0.0', 'app version does not match'],
+])('checks the actual Android bundle runtime %s and version %s before upload', (fingerprint, version, error) => {
+  const bundle = path.join(root, 'app.aab')
+  execFileSync('python3', [
+    '-c',
+    `
+import json, sys, zipfile
+with zipfile.ZipFile(sys.argv[1], 'w') as bundle:
+    bundle.writestr('base/assets/fingerprint', sys.argv[2])
+    bundle.writestr('base/assets/app.config', json.dumps({'version': sys.argv[3]}))
+`,
+    bundle,
+    fingerprint,
+    version,
+  ])
+  const verify = () => verifyAndroidBundle(bundle, { runtimeVersion: 'runtime-a', appVersion: '1.0.0' })
   if (error) expect(verify).toThrow(error)
   else expect(verify).not.toThrow()
 })

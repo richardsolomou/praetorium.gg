@@ -39,21 +39,20 @@ export function RosterReadiness({
   const empty = !Object.keys(counts.data).length
   return (
     <Collapsible render={<section aria-label="Your collection" data-roster-readiness />} className="border-t border-edge pt-1.5">
-      <div className={`flex w-full items-center justify-between gap-3 ${list ? 'py-0.5' : 'py-1.5'}`}>
-        <span className="flex items-center gap-1">
-          <CollapsibleTrigger
-            render={<Button variant="ghost" size="icon-xs" aria-label="Toggle Your collection" className="group -ml-1.5" />}
-          >
+      {/* The whole row opens the section, since players tap the heading or the summary as often as the chevron. Its visible
+          text names the button, so the summary is read with it. */}
+      <h2 className={list ? 'eyebrow text-dim' : 'rubric'}>
+        <CollapsibleTrigger className={`group flex w-full items-center gap-1 text-left hover:text-bone ${list ? 'py-0.5' : 'py-1.5'}`}>
+          {/* The chevron keeps the footprint of the icon button it used to sit in, so the row lines up as before. */}
+          <span className="-ml-1.5 flex size-6 shrink-0 items-center justify-center">
             <DisclosureChevron />
-          </CollapsibleTrigger>
-          <h2 className={list ? 'eyebrow text-dim' : 'rubric'}>Your collection</h2>
-        </span>
-        <span className="flex items-center gap-1.5">
-          <span className="text-xs text-dim" data-readiness-summary>
+          </span>
+          <span className="mr-auto">Your collection</span>
+          <span className="ml-3 font-sans text-xs font-normal tracking-normal text-dim" data-readiness-summary>
             {empty ? 'Not counted yet' : summary(readiness)}
           </span>
-        </span>
-      </div>
+        </CollapsibleTrigger>
+      </h2>
       <CollapsibleContent>
         <div className="space-y-2 pb-3">
           <p className="text-xs text-dim">

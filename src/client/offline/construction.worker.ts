@@ -29,6 +29,8 @@ export type ConstructionWorkerAnswer =
   | { id: number; error: string }
   | { prepared: string[] }
   | { unprepared: string[] }
+  /** Milliseconds a rules version's construction data took to load and build, sent once per cold build. */
+  | { built: number; catalogueId?: string }
   | { unavailable: string }
 
 const PREPARATION_SLICE_MS = 8
@@ -64,11 +66,16 @@ function constructionData(catalogueId?: string) {
 }
 
 async function construction(catalogueId?: string) {
+  const startedAt = performance.now()
   const data = await constructionData(catalogueId)
   const saved = constructionSource(data, catalogueId)
   if (!saved) throw new Error('This rules version is not in the download')
   let prepared = built.get(saved)
-  if (!prepared) built.set(saved, (prepared = buildConstruction(saved, data)))
+  if (!prepared) {
+    built.set(saved, (prepared = buildConstruction(saved, data)))
+    // A read's own `duration_ms` starts after this cold load and build, which each construction source costs once.
+    post({ built: Math.round(performance.now() - startedAt), catalogueId })
+  }
   return prepared
 }
 

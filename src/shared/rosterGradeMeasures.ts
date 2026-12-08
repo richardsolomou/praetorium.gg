@@ -270,12 +270,13 @@ export function freeWargearChangesIn(loaded: LoadedCatalogue, rules: LoadedRules
 
 /**
  * Every model's characteristic, summed over the unit and everything attached to it: Wounds as the simulator fields them,
- * with any its wargear and rules add, as a shield bearer's, and objective control as its lines print it.
+ * with any its wargear and rules add, as a shield bearer's, and objective control as its lines print it. A unit the
+ * simulator cannot field, as one with an invulnerable save it cannot read, counts its Wounds as its lines print them.
  */
 export function unitTotal(snapshot: CombatantSnapshot, kind: 'wounds' | 'objective-control'): number | null {
   if (kind === 'wounds') {
     const { target } = combatUnitTarget(snapshot, 'ranged')
-    return target ? targetWounds(target) : null
+    if (target) return targetWounds(target)
   }
   let total = 0
   for (const member of [snapshot, ...(snapshot.companions ?? [])]) {

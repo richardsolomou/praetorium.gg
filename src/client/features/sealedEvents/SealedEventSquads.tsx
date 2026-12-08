@@ -17,7 +17,7 @@ import { Problem } from '../../components/Problem'
 import { pickSquad, setSquad } from '../../functions'
 import { countLabel } from '../../text'
 import { OUTLINE_TAG } from '../../components/rosterSetup'
-import { useSealedEventRefresh, type SealedEvent } from './sealedEvent'
+import { squadName, useSealedEventRefresh, type SealedEvent } from './sealedEvent'
 
 type SquadMatch = SealedEvent['squadMatches'][number]
 
@@ -126,7 +126,7 @@ export function SquadMeeting({
   /** The meeting's tables, once its games are paired. */
   children: ReactNode
 }) {
-  const squadName = (squadId: string | null) => sealedEvent.squads.find((squad) => squad.id === squadId)?.name ?? 'A team'
+  const teamName = (squadId: string | null) => squadName(sealedEvent.squads, squadId)
   const size = sealedEvent.teams!.size
   const members = [match.aId, match.bId].map((squadId) => sealedEvent.squads.find((squad) => squad.id === squadId)?.memberIds ?? []) as [
     string[],
@@ -139,9 +139,9 @@ export function SquadMeeting({
       <div className="flex min-h-12 flex-wrap items-center gap-x-3 gap-y-1 border-b border-edge px-2 py-2 sm:px-3">
         <span className="part-tag">{match.table}</span>
         <span className="min-w-0 flex-[1_1_10rem] font-display text-base font-bold break-words">
-          {squadName(match.aId)}
+          {teamName(match.aId)}
           {match.bId ? <span className="font-sans font-normal text-dim"> vs </span> : null}
-          {match.bId ? squadName(match.bId) : null}
+          {match.bId ? teamName(match.bId) : null}
         </span>
         {!match.bId ? (
           <span className={`${OUTLINE_TAG} border-edge text-dim`}>Bye</span>
@@ -157,7 +157,7 @@ export function SquadMeeting({
           state={state}
           side={side}
           organizes={sealedEvent.organizer}
-          squadName={squadName}
+          teamName={teamName}
           name={name}
           label={label}
           steps={squadStepCount(size)}
@@ -176,7 +176,7 @@ function PairingProcess({
   state,
   side,
   organizes,
-  squadName,
+  teamName,
   name,
   label,
   steps,
@@ -188,7 +188,7 @@ function PairingProcess({
   side: 0 | 1 | null
   /** Whether the reader runs the event, and so may pick for a team that can't. */
   organizes: boolean
-  squadName: (squadId: string | null) => string
+  teamName: (squadId: string | null) => string
   name: (userId: string) => ReactNode
   label: (userId: string) => string
   steps: number
@@ -205,7 +205,7 @@ function PairingProcess({
       match={match}
       state={{ ...state, step }}
       side={team}
-      team={standIn ? { id: squads[team], name: squadName(squads[team]) } : null}
+      team={standIn ? { id: squads[team], name: teamName(squads[team]) } : null}
       chosen={standIn ? null : match.chosen}
       name={name}
       label={label}
@@ -231,7 +231,7 @@ function PairingProcess({
       <p className="text-sm text-dim">
         <span className="font-semibold text-bone">{`Step ${step.index + 1} of ${steps}: `}</span>
         {`each team chooses ${ask}. `}
-        {waiting.length === 2 ? 'Neither team has chosen yet.' : waiting.length ? `Waiting for ${squadName(waiting[0]!)}.` : null}
+        {waiting.length === 2 ? 'Neither team has chosen yet.' : waiting.length ? `Waiting for ${teamName(waiting[0]!)}.` : null}
       </p>
       {state.stages.length ? (
         <ul className="space-y-1 text-sm">
@@ -243,7 +243,7 @@ function PairingProcess({
               const accepted = past.accepted?.[team]
               return (
                 <li key={`${index}-${team}`} className="min-w-0 break-words">
-                  <span className="text-dim">{`${squadName(squads[team]!)} defends with `}</span>
+                  <span className="text-dim">{`${teamName(squads[team]!)} defends with `}</span>
                   {name(defender)}
                   {attackers ? (
                     <>
@@ -293,7 +293,7 @@ function PairingProcess({
                   className="pointer-coarse:h-11"
                   onClick={() => setStandingIn(standingIn === team ? null : team)}
                 >
-                  {`Pick for ${squadName(squadId)}`}
+                  {`Pick for ${teamName(squadId)}`}
                 </Button>
               )
             })}

@@ -24,9 +24,11 @@ import { errorMessage } from '../../queryClient'
 import { FEEDBACK_MESSAGE_MAX_LENGTH, feedbackTicketMessage } from '../../../contracts/feedback'
 import { openConversation, refreshSupport, startConversation } from '../feedback/support'
 import { BattlebaseImport } from './BattlebaseImport'
+import { BcpImport } from './BcpImport'
 
 const APPS: { value: ImportSource | 'other'; name: string; detail: string }[] = [
   { value: 'battlebase', name: 'BattleBase', detail: 'Finished public games' },
+  { value: 'bcp', name: 'Best Coast Pairings', detail: 'Finished 40k tournament games' },
   { value: 'other', name: 'Another app', detail: 'Ask for it to be added' },
 ]
 
@@ -39,7 +41,7 @@ export function ImportBattles() {
     setOpen(false)
     setApp('battlebase')
   }
-  const picker = <Choice label="Where did you play?" value={app} columns={2} options={APPS} disabled={busy} onChange={setApp} />
+  const picker = <Choice label="Where did you play?" value={app} options={APPS} disabled={busy} onChange={setApp} />
 
   return (
     <Dialog
@@ -57,14 +59,16 @@ export function ImportBattles() {
         <DialogHeader>
           <DialogTitle className="text-2xl">Import battles</DialogTitle>
           <DialogDescription>
-            Bring in games you finished on another battle tracker, as battles with their armies, missions, cards, stratagems, scores and
-            command points, on the dates you played them.
+            Bring in games you finished in another app as battles on the dates you played them, with what that app recorded: from
+            BattleBase, armies, missions, cards, stratagems, scores and command points; from Best Coast Pairings, factions and final scores.
           </DialogDescription>
         </DialogHeader>
         {/* Mounted only while open, so each opening starts afresh. */}
         {open ? (
           app === 'other' ? (
             <SuggestApp picker={picker} onBusy={setBusy} onDone={close} />
+          ) : app === 'bcp' ? (
+            <BcpImport picker={picker} onBusy={setBusy} onDone={close} />
           ) : (
             <BattlebaseImport picker={picker} onBusy={setBusy} onDone={close} />
           )
