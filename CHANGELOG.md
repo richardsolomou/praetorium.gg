@@ -1,5 +1,11 @@
 # praetorium
 
+## 0.310.1 (2026-12-08)
+
+### Patch Changes
+
+- a115f9a: [rosters] Units now hold the keywords their Detachment's rules give them, such as ABHUMAN for Ratlings in Abhuman Auxiliaries, on their datasheets, in search, and in list checks.
+
 ## 0.310.0 (2026-12-08)
 
 ### Minor Changes
