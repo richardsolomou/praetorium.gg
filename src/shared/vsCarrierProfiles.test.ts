@@ -6,7 +6,7 @@ import { combatUnitTarget, type CombatMember } from '../core/combatUnit'
 import { combatSurvivors } from '../core/combatSurvivors'
 import { datasheetFixture } from '../core/datasheet.fixtures'
 import { vsBearerLineId } from '../core/vsDataBuild'
-import { onVsLines, vsCarriersFiring, vsCarriersOnBearerLines, vsDataFiring, vsDefenderLines } from './vsCarrierProfiles'
+import { onVsLines, vsCarriersFiring, vsCarriersOnBearerLines, vsDataFiring, vsDefenderLines, withBearerLines } from './vsCarrierProfiles'
 import type { VsProfilesIndex } from './vsDataProfiles'
 
 const profile = (id: string, name: string) => ({ id, name, type: 'Melee Weapons', values: [] })
@@ -293,9 +293,12 @@ describe('a VS pick whose wargear changes the characteristics of some of a line�
     ]))
 
   it('stands its bearer on the catalogue’s line for the piece, found by its id', () => {
-    const profiles = [plain[0]!, line('drone-line', 'Shield Drone bearer', stats('5')), plain[1]!]
-    const sheet = datasheetFixture({ id: 'team', name: 'Team', slug: 'team', keywords: ['Battlesuit'], profiles })
+    const profiles = [plain[0]!, line('drone-line', 'Shas’ui with drone', stats('5')), plain[1]!]
     const catalogueLines = new Map([['vs:drone', new Set(['drone-line'])]])
+    const sheet = withBearerLines(
+      datasheetFixture({ id: 'team', name: 'Team', slug: 'team', keywords: ['Battlesuit'], profiles }),
+      catalogueLines,
+    )
     expect(groups({ sheet, models: 3, carriers: vsCarriersOnBearerLines(carriers, profiles, catalogueLines), rules: [drone] })).toEqual([
       { models: 2, toughness: 5, save: 3, wounds: 4 },
       { models: 1, toughness: 5, save: 3, wounds: 5 },

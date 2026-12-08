@@ -223,6 +223,13 @@ export function vsCarriersOnBearerLines(
   })
 }
 
+/**
+ * A VS pick's sheet recording the catalogue's own lines for the bearers of its pieces (`vsPrintedBearerLines`) as its
+ * `bearerLines`, so the simulator knows by ID which lines already print what each piece's ability changes.
+ */
+export const withBearerLines = <Sheet extends Datasheet>(sheet: Sheet, printed: ReadonlyMap<string, ReadonlySet<string>>): Sheet =>
+  printed.size ? { ...sheet, bearerLines: Object.fromEntries([...printed].map(([ability, lines]) => [ability, [...lines]])) } : sheet
+
 /** The characteristics a VS Data stat line prints, by the names a datasheet's Unit profile gives them. */
 const UNIT_NAMES = { movement: 'M', toughness: 'T', save: 'Sv', wounds: 'W', leadership: 'Ld', 'objective-control': 'OC' } as const
 

@@ -45,11 +45,8 @@ export function FaceOff({
     send: (command: Command) => void
     onShare: () => void
     onChoose: (army: Army) => void
-    /**
-     * Present where a place the viewer plays may field an army from its faction and Detachments alone; `ready` once the
-     * battle has a size for it, which a battle sized by its lists takes from the viewer's own.
-     */
-    factionOnly?: { ready: boolean; open: (army: Army) => void }
+    /** Present where every place the viewer plays, their own too, may field an army from its faction and Detachments alone. */
+    onChooseFactionOnly?: (army: Army) => void
     /** Present for a side that can take another player. */
     onAddAlly: (side: number) => (() => void) | undefined
     /** Present for a side whose second place can go: an empty one, or one the viewer plays themselves. */
@@ -79,7 +76,7 @@ export function FaceOff({
         const addAlly = controls?.onAddAlly(index)
         const removePlace = controls?.onRemovePlace(index)
         const inviteInstead = controls?.inviteInstead(index)
-        const factionOnly = controls?.factionOnly
+        const chooseFactionOnly = controls?.onChooseFactionOnly
         const sideNames = [...armies.map((army) => army.playerName), ...Array.from({ length: empty }, (_, at) => emptyName(at))]
         const sideLabel = sideNames.length ? `Side ${index + 1}: ${sideNames.join(' and ')}` : `Side ${index + 1}`
         return (
@@ -107,7 +104,7 @@ export function FaceOff({
                           army={army}
                           badge={
                             army.automated && controls ? (
-                              <span className={`${OUTLINE_TAG} ml-1.5 align-middle border-edge font-normal text-dim`}>Played by you</span>
+                              <span className={`${OUTLINE_TAG} ml-1.5 align-middle border-edge font-normal text-dim`}>On this device</span>
                             ) : null
                           }
                         />
@@ -203,20 +200,16 @@ export function FaceOff({
                                 >
                                   Choose army
                                 </Button>
-                                {army.automated && factionOnly ? (
+                                {chooseFactionOnly ? (
                                   <Button
                                     variant="outline"
                                     className="h-auto min-h-11 flex-1 py-2 text-center whitespace-normal"
-                                    disabled={!factionOnly.ready}
-                                    onClick={() => factionOnly.open(army)}
+                                    onClick={() => chooseFactionOnly(army)}
                                   >
                                     Pick faction only
                                   </Button>
                                 ) : null}
                               </div>
-                              {army.automated && factionOnly && !factionOnly.ready ? (
-                                <span className="text-xs text-dim">Choose your army first: it sets the battle size.</span>
-                              ) : null}
                             </>
                           ) : null}
                         </>

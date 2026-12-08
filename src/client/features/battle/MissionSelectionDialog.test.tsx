@@ -2,10 +2,10 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { act } from 'react'
 import { createRoot } from 'react-dom/client'
-import { expect, it, vi } from 'vitest'
+import { expect, it, vi, type Mock } from 'vitest'
 import { reduceBattle, type Command } from '../../../core/battle'
-import { ALICE, attachedRoster, BOB, CAROL, log, NAMES, roster, started } from '../../../core/battle.fixtures'
-import { battleView, type MissionChoiceView } from '../../../core/battleView'
+import { ALICE, attachedRoster, BOB, CAROL, factionOnly, log, NAMES, roster, started, turns } from '../../../core/battle.fixtures'
+import { battleView, type BattleView, type MissionChoiceView } from '../../../core/battleView'
 import type { Deployment, TerrainLayout } from '../../../contracts/terrain'
 import { deploymentsQuery, terrainReferencesQuery } from '../../queries'
 import { battleMatchupIds } from './battlefieldLayout'
@@ -247,4 +247,150 @@ it.each([
     client.clear()
     container.remove()
   }
+})
+
+/** Alice tracks both faction-only armies on her device, begins without recording a Defender and reaches her end phase. */
+function rosterlessDecoys() {
+  const decoys = { key: 'decoys', name: 'Decoys', selection: 'decoy' as const }
+  const state = reduceBattle(
+    [ALICE, BOB],
+    log(
+      [
+        ALICE,
+        {
+          kind: 'configure-battle',
+          limit: 2000,
+          missionPackId: null,
+          terrainLayoutId: null,
+          twistId: null,
+          teamBattle: false,
+          playerCount: 2,
+          places: [1, 1],
+          clockLimitMinutes: null,
+        },
+      ],
+      [ALICE, factionOnly('Space Marines')],
+      [ALICE, { ...factionOnly('Orks'), playerId: BOB }],
+      [ALICE, { kind: 'set-prep', primary: decoys, secondaries: [], secondaryMode: 'fixed', stratagems: [] }],
+      [ALICE, { kind: 'set-deployment', patternId: 'deployment' }],
+      [ALICE, { kind: 'begin-battle', firstPlayerId: ALICE }],
+      ...turns(5, ALICE),
+    ),
+    [0, 1],
+    [BOB],
+  )
+  const view = battleView({ token: 'test' }, NAMES, state, ALICE)
+  expect([view.attackerId, view.deploymentId]).toEqual([null, 'deployment'])
+  const prompt = view.missionChoices?.find((candidate) => candidate.kind === 'decoy')
+  expect(prompt).toMatchObject({ cardKey: decoys.key, cardName: decoys.name, playerId: ALICE, canChoose: true })
+  return { view, prompt: prompt! }
+}
+
+async function renderDialog(client: QueryClient, view: BattleView, prompt: MissionChoiceView, run: (send: Mock) => Promise<void>) {
+  const container = document.createElement('div')
+  document.body.append(container)
+  const root = createRoot(container)
+  const send = vi.fn()
+  try {
+    await act(async () => {
+      root.render(
+        <QueryClientProvider client={client}>
+          <MissionSelectionDialog view={view} choice={prompt} pending={false} send={send} onClose={() => {}} />
+        </QueryClientProvider>,
+      )
+    })
+    await run(send)
+  } finally {
+    await act(async () => root.unmount())
+    client.clear()
+    container.remove()
+  }
+}
+
+const dialogButton = (label: string) =>
+  [...document.querySelectorAll<HTMLButtonElement>('[role="dialog"] button')].find((button) => button.textContent === label)!
+
+it('waits for the player to rule out their own home objective when no Defender was recorded', async () => {
+  const { view, prompt } = rosterlessDecoys()
+  const deployment: Deployment = {
+    id: 'deployment',
+    name: 'Deployment',
+    description: null,
+    zones: [
+      {
+        player: 'attacker',
+        name: 'Attacker Deployment',
+        colour: '#f00',
+        points: [
+          { x: 0, y: 0 },
+          { x: 14, y: 0 },
+          { x: 14, y: 44 },
+          { x: 0, y: 44 },
+        ],
+      },
+    ],
+    attackerTerritory: null,
+    objectives: [
+      { x: 7, y: 22 },
+      { x: 30, y: 22 },
+    ],
+  }
+  const client = new QueryClient()
+  client.setQueryData(deploymentsQuery().queryKey, [deployment])
+  await renderDialog(client, view, prompt, async (send) => {
+    const dialog = document.querySelector('[role="dialog"]')!
+    const places = dialog.querySelectorAll<HTMLInputElement>('fieldset[aria-label="Places with a new marker"] input[type="checkbox"]')
+    expect(places).toHaveLength(2)
+    await act(async () => places[1]!.click())
+    const record = dialogButton('Record choice')
+    expect(record.disabled).toBe(true)
+    const confirmation = dialog.querySelector<HTMLElement>('[role="switch"]')!
+    expect(confirmation.closest('div')?.textContent).toBe('None of these is my own home objective')
+    await act(async () => confirmation.click())
+    expect(record.disabled).toBe(false)
+    // Adding a place, which could be the player's own home objective, asks them to rule it out again.
+    await act(async () => places[0]!.click())
+    expect(record.disabled).toBe(true)
+    await act(async () => places[0]!.click())
+    expect(record.disabled).toBe(true)
+    await act(async () => confirmation.click())
+    expect(record.disabled).toBe(false)
+    await act(async () => record.click())
+    expect(send).toHaveBeenCalledExactlyOnceWith({
+      kind: 'select-mission',
+      playerId: ALICE,
+      cardKey: prompt.cardKey,
+      occurrence: prompt.occurrence,
+      selection: { kind: 'decoy', targets: [expect.objectContaining({ key: 'deployment-1' })], confirmed: true },
+    })
+  })
+})
+
+it('waits for the home objective confirmation on a place named at the table before the deployment arrives', async () => {
+  const { view, prompt } = rosterlessDecoys()
+  const client = new QueryClient()
+  // The deployment reference hasn't arrived, so the battlefield offers no places and the player names one by hand.
+  client.setQueryDefaults(deploymentsQuery().queryKey, { enabled: false })
+  await renderDialog(client, view, prompt, async (send) => {
+    const dialog = document.querySelector('[role="dialog"]')!
+    expect(dialog.querySelectorAll('fieldset[aria-label="Places with a new marker"] input[type="checkbox"]')).toHaveLength(0)
+    const input = dialog.querySelector<HTMLInputElement>('input[aria-label="Objective name at the table"]')!
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(input, 'Table ruin')
+      input.dispatchEvent(new Event('input', { bubbles: true }))
+    })
+    await act(async () => dialogButton('Add').click())
+    const record = dialogButton('Record choice')
+    expect(record.disabled).toBe(true)
+    await act(async () => dialog.querySelector<HTMLElement>('[role="switch"]')!.click())
+    expect(record.disabled).toBe(false)
+    await act(async () => record.click())
+    expect(send).toHaveBeenCalledExactlyOnceWith({
+      kind: 'select-mission',
+      playerId: ALICE,
+      cardKey: prompt.cardKey,
+      occurrence: prompt.occurrence,
+      selection: { kind: 'decoy', targets: [{ key: 'manual-table ruin', name: 'Table ruin' }], confirmed: true },
+    })
+  })
 })

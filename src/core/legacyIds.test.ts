@@ -178,3 +178,99 @@ it('splits two of one weapon in a slotted group across the arms that take it', (
     [vulcanArm]: { turbo: 1 },
   })
 })
+
+// A Hekaton Land Fortress's sponsons: one catalogue group with room for two, first fielded as two twin bolt cannons, where
+// VS Data swaps one for a twin ion beamer with one option, and both with another whose one choice is two beamers.
+const oneSponson = 'hekaton.twin-bolt-cannon'
+const bothSponsons = 'hekaton.2-twin-bolt-cannon'
+const hekaton: LegacyOptions[string] = {
+  unit: 'leagues-of-votann.hekaton-land-fortress',
+  choices: {},
+  unmatched: [],
+  sets: {
+    sponsons: [
+      { held: { bolt: 2 }, options: {} },
+      { held: { beamer: 1, bolt: 1 }, options: { [oneSponson]: { beamer: 1 } } },
+      { held: { beamer: 2 }, options: { [bothSponsons]: { 'two-beamers': 1 } } },
+    ],
+  },
+}
+const firstSponsons = (_key: string, option: string) => (option === 'bolt' ? 2 : 0)
+
+it('reads two of one weapon in a set group as the one VS Data choice that holds both', () => {
+  const both = { spreads: { sponsons: { bolt: 0, beamer: 2 } } }
+  expect(legacyOptionSelections(hekaton, both, firstSponsons, [])?.selections).toEqual({ [bothSponsons]: { 'two-beamers': 1 } })
+  const one = { spreads: { sponsons: { bolt: 1, beamer: 1 } } }
+  expect(legacyOptionSelections(hekaton, one, firstSponsons, [])?.selections).toEqual({ [oneSponson]: { beamer: 1 } })
+})
+
+// A Chaos Rhino's wargear: VS Data names the combi-weapon and havoc launcher held together as one choice.
+const rhinoWargear = 'rhino.wargear'
+const rhino: LegacyOptions[string] = {
+  unit: 'world-eaters.chaos-rhino',
+  choices: {},
+  unmatched: [],
+  sets: {
+    wargear: [
+      { held: {}, options: {} },
+      { held: { havoc: 1 }, options: { [rhinoWargear]: { havoc: 1 } } },
+      { held: { combi: 1, havoc: 1 }, options: { [rhinoWargear]: { 'combi-and-havoc': 1 } } },
+    ],
+  },
+}
+
+it('reads two weapons held together as the one VS Data choice that names both', () => {
+  const pair = { spreads: { wargear: { combi: 1, havoc: 1 } } }
+  expect(legacyOptionSelections(rhino, pair, () => 0, [])?.selections).toEqual({ [rhinoWargear]: { 'combi-and-havoc': 1 } })
+})
+
+// Upstart Gretchin's melee weapons: the catalogue lets both be held, and VS Data takes one at most, so no row holds both.
+const gretchinMelee = 'gretchin.melee-weapons'
+const gretchin: LegacyOptions[string] = {
+  unit: 'orks.upstart-gretchin',
+  choices: {},
+  unmatched: [],
+  sets: {
+    melee: [
+      { held: {}, options: {} },
+      { held: { ccw: 1 }, options: { [gretchinMelee]: { ccw: 1 } } },
+      { held: { squig: 1 }, options: { [gretchinMelee]: { squig: 1 } } },
+    ],
+  },
+}
+
+it('leaves a set group unread where no row holds what it holds', () => {
+  expect(legacyOptionSelections(gretchin, { spreads: { melee: { ccw: 1 } } }, () => 0, [])?.selections).toEqual({
+    [gretchinMelee]: { ccw: 1 },
+  })
+  expect(legacyOptionSelections(gretchin, { spreads: { melee: { ccw: 1, squig: 1 } } }, () => 0, [])).toBeNull()
+  // A weapon no row holds is never dropped to read the rest.
+  expect(legacyOptionSelections(gretchin, { spreads: { melee: { ccw: 1, axe: 1 } } }, () => 0, [])).toBeNull()
+})
+
+// Hernkyn Pioneers: one VS Data option holds the ion beamer a heavy weapon set reads, the rollbar searchlight another
+// group maps key by key, and a choice the base takes.
+const pioneerWargear = 'pioneers.wargear'
+const pioneers: LegacyOptions[string] = {
+  unit: 'leagues-of-votann.hernkyn-pioneers',
+  base: { options: { [pioneerWargear]: { 'magna-coil': 1 } } },
+  choices: { 'rollbar|searchlight': { options: { [pioneerWargear]: { searchlight: 1 } } } },
+  unmatched: [],
+  sets: {
+    heavy: [
+      { held: {}, options: {} },
+      { held: { beamer: 1 }, options: { [pioneerWargear]: { 'ion-beamer': 1 } } },
+    ],
+  },
+}
+
+it('reads the base and a mapped choice beside a set group that shares their VS Data option', () => {
+  const searchlight = { choices: { rollbar: 'searchlight' } }
+  expect(legacyOptionSelections(pioneers, searchlight, () => 0, [])?.selections).toEqual({
+    [pioneerWargear]: { 'magna-coil': 1, searchlight: 1 },
+  })
+  const both = { choices: { rollbar: 'searchlight' }, spreads: { heavy: { beamer: 1 } } }
+  expect(legacyOptionSelections(pioneers, both, () => 0, [])?.selections).toEqual({
+    [pioneerWargear]: { 'ion-beamer': 1, 'magna-coil': 1, searchlight: 1 },
+  })
+})

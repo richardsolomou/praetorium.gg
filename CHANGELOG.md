@@ -1,5 +1,24 @@
 # praetorium
 
+## 0.306.0 (2026-12-08)
+
+### Minor Changes
+
+- 6922384: [battles] Play both sides is now Track on this device, where either army can be a faction and detachment only, the picker asks for the battle size when nothing has set it yet, and a battle with no lists on either side skips the unit steps of setup.
+
+## 0.305.3 (2026-12-08)
+
+### Patch Changes
+
+- 904544f: [reference] The Silent King's Relentless March (Aura) now shows its description on the datasheet and in the list editor.
+- 904544f: [battles] Alerts for Enhancements and unit upgrades, such as Recursive Reanimation on Tomb Blades, now show the rule's description.
+
+## 0.305.2 (2026-12-08)
+
+### Patch Changes
+
+- 1673f5a: [rosters] Units where one choice covers several weapons, like a Hekaton's two twin ion beamers or a Chaos Rhino's combi weapon and havoc launcher, now show those weapons.
+
 ## 0.305.1 (2026-12-08)
 
 ### Patch Changes
