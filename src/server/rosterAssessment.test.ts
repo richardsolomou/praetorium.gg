@@ -1,13 +1,15 @@
 import { afterEach, expect, it, vi } from 'vitest'
-import { assessmentRequest } from '../contracts/rosterAssessment'
+import { ROSTER_TOO_LARGE, assessmentRequest } from '../contracts/rosterAssessment'
 import { bookOf } from './catalogue.fixtures'
 import type { RosterGrades } from '../core/rosterGrades'
 
-const { sharedRoster, simulateRosterMatchup, calculateRosterGrades, army } = vi.hoisted(() => ({
+const { sharedRoster, simulateRosterMatchup, calculateRosterGrades, army, ruleDetail } = vi.hoisted(() => ({
   sharedRoster: vi.fn(),
   simulateRosterMatchup: vi.fn(),
   calculateRosterGrades: vi.fn(),
   army: { rule: 'Army tactic' },
+  // More summary text for a rule's wording, to give it a summary of its own or a long one.
+  ruleDetail: new Map([['Unpublished mounted variant wording.', ' Only while this unit is mounted.']]),
 }))
 vi.mock('./app', () => ({
   app: () => ({
@@ -30,8 +32,8 @@ vi.mock('./referenceApi', () => ({
   activeReferenceCorpus: async () => ({
     catalogue: { detachments: [] },
     summaries: {
-      rule: (_text: string, { name }: { name: string }) => ({
-        blocks: [{ paragraph: [{ text: `Summary of ${name}.` }] }],
+      rule: (text: string, { name }: { name: string }) => ({
+        blocks: [{ paragraph: [{ text: `Summary of ${name}.${ruleDetail.get(text) ?? ''}` }] }],
         questions: [],
       }),
     },
@@ -84,6 +86,27 @@ const catalogue = bookOf({
         profile('scout-stats', 'Scouts', 'Unit', { M: '6"', T: '4', Sv: '4+', W: '2', OC: '1' }),
         profile('scout-rifle', 'Scout rifle', 'Ranged Weapons', { Range: '24"', A: '1', BS: '3+', S: '4', AP: '0', D: '1' }),
         profile('scout-shield', 'Test shield', 'Abilities', { Description: 'Unpublished unit rule wording.' }),
+      ],
+    },
+    // Datasheets that list the army rule as their own ability, as a faction's datasheets do.
+    ...Array.from({ length: 13 }, (_, index) => ({
+      id: `squad-${index}`,
+      name: `Squad ${index}`,
+      type: 'model' as const,
+      profiles: [
+        profile(`squad-${index}-stats`, `Squad ${index}`, 'Unit', { M: '6"', T: '4', Sv: '3+', W: '2', OC: '2' }),
+        profile(`squad-${index}-rifle`, 'Squad rifle', 'Ranged Weapons', { Range: '24"', A: '2', BS: '3+', S: '4', AP: '-1', D: '1' }),
+        profile(`squad-${index}-army`, 'Army tactic', 'Abilities', { Description: 'Unpublished army rule wording.' }),
+        profile(`squad-${index}-drill`, 'Squad drill', 'Abilities', { Description: 'Unpublished squad drill wording.' }),
+      ],
+    })),
+    {
+      id: 'outriders',
+      name: 'Outriders',
+      type: 'model' as const,
+      profiles: [
+        profile('outrider-stats', 'Outriders', 'Unit', { M: '12"', T: '5', Sv: '3+', W: '4', OC: '2' }),
+        profile('outrider-army', 'Army tactic', 'Abilities', { Description: 'Unpublished mounted variant wording.' }),
       ],
     },
   ],
@@ -577,4 +600,93 @@ it('refreshes a review made without its grade once, after the grade lands, and s
   await expect(rosterAssessmentStatus(listSource)).resolves.toMatchObject({ current: true })
   await open('192.0.2.83')
   expect(scoringCalls(replies)).toHaveLength(scored + 1)
+})
+
+const squads = (count: number) => Array.from({ length: count }, (_, index) => ({ entryId: `squad-${index}`, models: 1 }))
+// Each run is a new roster version from a new address, so neither the cache nor the daily limit answers it.
+let squadRun = 0
+const reviewSquads = async (picks: { entryId: string; models: number }[]) => {
+  vi.stubEnv('ROSTER_AI_ACCOUNT_ID', 'test-account')
+  vi.stubEnv('ROSTER_AI_TOKEN', 'test-token')
+  const replies = vi.fn(async () => Response.json({ choices: [{ message: { content: JSON.stringify(gradedReview('roster')) } }] }))
+  vi.stubGlobal('fetch', replies)
+  squadRun++
+  const list = { ...roster, pointsBudget: 1850 + squadRun, picks }
+  sharedRoster.mockResolvedValue(list)
+  await generateRosterAssessment(
+    await assessmentRequest({ source: 'public', id: 'public-roster', roster: list }),
+    new Request('https://praetorium.gg', { headers: { 'X-Forwarded-For': `192.0.2.${100 + squadRun}` } }),
+  )
+  return JSON.parse(scoringCalls(replies).at(-1)!.evidence) as {
+    armyRules: { name: string; summary?: string }[]
+    unitRules: { unit: string; weapons?: unknown[]; rules: { name: string; kind: string; summary?: string; armyRule?: number }[] }[]
+    omitted?: string
+  }
+}
+const unitRule = (evidence: Awaited<ReturnType<typeof reviewSquads>>, unit: string, rule: string) =>
+  evidence.unitRules.find((facts) => facts.unit === unit)!.rules.find(({ name }) => name === rule)!
+
+it('points a unit’s copy of an army rule at armyRules, and keeps a unit’s own wording of it', async () => {
+  const evidence = await reviewSquads([...squads(1), { entryId: 'outriders', models: 1 }])
+  expect(evidence.armyRules).toEqual([{ name: 'Army tactic', summary: 'Summary of Army tactic.' }])
+  expect(unitRule(evidence, 'Squad 0', 'Army tactic')).toMatchObject({ kind: expect.any(String), armyRule: 0 })
+  expect(unitRule(evidence, 'Squad 0', 'Army tactic')).not.toHaveProperty('summary')
+  expect(unitRule(evidence, 'Squad 0', 'Squad drill')).toMatchObject({ summary: 'Summary of Squad drill.' })
+  expect(unitRule(evidence, 'Squad 0', 'Squad drill')).not.toHaveProperty('armyRule')
+  expect(unitRule(evidence, 'Outriders', 'Army tactic')).toMatchObject({
+    summary: 'Summary of Army tactic. Only while this unit is mounted.',
+  })
+  expect(unitRule(evidence, 'Outriders', 'Army tactic')).not.toHaveProperty('armyRule')
+})
+
+it('fits a list whose datasheets all repeat a long army rule with its weapon profiles', async () => {
+  ruleDetail.set('Unpublished army rule wording.', ' Detail.'.repeat(400))
+  try {
+    const evidence = await reviewSquads(squads(13))
+    expect(evidence).not.toHaveProperty('omitted')
+    expect(evidence.armyRules[0]!.summary).toContain(' Detail.'.repeat(400))
+    expect(evidence.unitRules).toHaveLength(13)
+    for (const { weapons } of evidence.unitRules) expect(weapons).toHaveLength(1)
+  } finally {
+    ruleDetail.delete('Unpublished army rule wording.')
+  }
+})
+
+it('lists unit rules by name when their summaries outgrow the budget, still pointing at the army rules they are', async () => {
+  ruleDetail.set('Unpublished squad drill wording.', ' Detail.'.repeat(400))
+  try {
+    const evidence = await reviewSquads([...squads(13), { entryId: 'outriders', models: 1 }])
+    expect(evidence.omitted).toContain('Unit rule summaries')
+    expect(evidence.armyRules[0]).toHaveProperty('summary', 'Summary of Army tactic.')
+    expect(evidence.unitRules).toHaveLength(14)
+    for (const { weapons, rules } of evidence.unitRules) {
+      expect(weapons).toBeUndefined()
+      for (const rule of rules) {
+        expect(rule).toMatchObject({ kind: expect.any(String) })
+        expect(rule).not.toHaveProperty('summary')
+      }
+    }
+    expect(unitRule(evidence, 'Squad 0', 'Army tactic')).toHaveProperty('armyRule', 0)
+    expect(unitRule(evidence, 'Squad 0', 'Squad drill')).not.toHaveProperty('armyRule')
+    // Its summary differs from the army rule's, so with the summary left out it must not point at the army rule.
+    expect(unitRule(evidence, 'Outriders', 'Army tactic')).not.toHaveProperty('armyRule')
+  } finally {
+    ruleDetail.delete('Unpublished squad drill wording.')
+  }
+})
+
+it('refuses a list whose army rules alone outgrow the budget', async () => {
+  // The army rule keeps its summary at every step, so one too long for the budget refuses the list.
+  ruleDetail.set('Unpublished army rule wording.', ' Detail.'.repeat(4_600))
+  const warn = vi.spyOn(console, 'warn')
+  try {
+    const refusal: unknown = await reviewSquads(squads(1)).catch((error: unknown) => error)
+    expect(refusal).toBeInstanceOf(Response)
+    expect(refusal).toHaveProperty('status', 422)
+    expect(await (refusal as Response).text()).toBe(ROSTER_TOO_LARGE)
+    expect(warn).toHaveBeenCalledWith({ event: 'roster_assessment_too_large', bytes: expect.any(Number) })
+  } finally {
+    warn.mockRestore()
+    ruleDetail.delete('Unpublished army rule wording.')
+  }
 })
