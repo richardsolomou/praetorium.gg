@@ -2710,6 +2710,87 @@ describe('a squad resized between its smallest and largest builds', () => {
     expect(evaluate([built.selection], index).errors).toEqual([])
     expect(Object.fromEntries(wargearOf(built.selection, index).map((piece) => [piece.name, piece.count]))).toEqual({ Rifle: 5, Flamer: 1 })
   })
+
+  // A pick that saved its choices alone, as a VS Data pick translated from its loadout does, is sized around them as it
+  // was when saved; only a pick that saved nothing grows its plain bodies first.
+  const chosen = (unit: string, index: ReturnType<typeof indexOf>, models: number, choices?: Record<string, string>) => {
+    const built = buildUnit(unit, index, models, choices)!
+    expect(evaluate([built.selection], index).errors).toEqual([])
+    return Object.fromEntries(wargearOf(built.selection, index).map((piece) => [piece.name, piece.count]))
+  }
+  const weapons = (id: string, kept: string, other: string) => ({
+    id,
+    name: 'Weapon',
+    defaultSelectionEntryId: kept,
+    constraints: bounded(id, 1, 1),
+    selectionEntries: [
+      { id: kept, name: kept, type: 'upgrade' },
+      { id: other, name: other, type: 'upgrade' },
+    ],
+  })
+
+  // Bullgryn: two to five bodies only their group caps, saved with mauls.
+  it('keeps the weapon a pick chose for the bodies it grows', () => {
+    const index = indexOf({
+      sharedSelectionEntries: [
+        {
+          id: 'bullgryns',
+          name: 'Bullgryn Squad',
+          type: 'unit',
+          selectionEntryGroups: [
+            {
+              id: 'bodies',
+              name: '2-5 Bullgryns',
+              defaultSelectionEntryId: 'bullgryn',
+              constraints: bounded('bodies', 2, 5),
+              selectionEntries: [
+                { id: 'bullgryn', name: 'Bullgryn', type: 'model', selectionEntryGroups: [weapons('arms', 'Gauntlet', 'Maul')] },
+              ],
+            },
+            leader('bone-ead', 'Leader gauntlet'),
+          ],
+        },
+      ],
+    })
+
+    for (const models of [4, 6])
+      expect(chosen('bullgryns', index, models, { 'bodies/bullgryn/arms': 'Maul' })).toEqual({ Maul: models - 1, 'Leader gauntlet': 1 })
+  })
+
+  // Sword Brethren: four to ten brothers beside up to two with lightning claws, saved with power weapons.
+  it('keeps the specialist a pick that saved choices was sized with', () => {
+    const index = indexOf({
+      sharedSelectionEntries: [
+        {
+          id: 'brethren',
+          name: 'Sword Brethren',
+          type: 'unit',
+          selectionEntryGroups: [
+            {
+              id: 'brothers',
+              name: 'Sword Brethren',
+              constraints: bounded('brothers', 4, 10),
+              selectionEntries: [
+                {
+                  id: 'brother',
+                  name: 'Sword Brother',
+                  type: 'model',
+                  constraints: bounded('brother', 4, 10),
+                  selectionEntryGroups: [weapons('melee', 'Chainsword', 'Power weapon')],
+                },
+                armed('claws', 'Sword Brother w/ Lightning Claws', 'Lightning claws', [
+                  { id: 'claws-max', type: 'max', value: 2, field: 'selections', scope: 'parent' },
+                ]),
+              ],
+            },
+          ],
+        },
+      ],
+    })
+
+    expect(chosen('brethren', index, 5, { 'brothers/brother/melee': 'Power weapon' })).toEqual({ 'Power weapon': 4, 'Lightning claws': 1 })
+    expect(chosen('brethren', index, 5)).toEqual({ Chainsword: 5 })
+  })
 })
 
 describe('a specialist that lowers its squadmates’ minimum', () => {

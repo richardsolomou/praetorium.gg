@@ -608,17 +608,21 @@ function withModelComposition(
   if (modelCountOf(selection, index) === models) return selection
   const scaled = withProportionalModels(selection, models, index)
   if (modelCountOf(scaled, index) === models) return scaled
-  const fitted = withOptionalModels(selection, models, index, context?.spreads)
+  // Only a pick that saved neither choices nor spreads is resized afresh, growing its bodies first; one that did is sized
+  // around them. A VS Data pick translated from saved choices, as Bullgryn with mauls, carries choices alone.
+  const spreads = Object.keys(context?.spreads ?? {}).length ? context?.spreads : undefined
+  const afresh = !explicit.size && !spreads
+  const fitted = withOptionalModels(selection, models, index, afresh, spreads)
   if (modelCountOf(fitted, index) === models) return fitted
   for (const choice of unitChoices(entryId, selection, index, context)) {
     if ((explicit.has(choice.key) && !isUnitCompositionChoice(choice)) || choice.room !== 1) continue
     const options = choice.bundlesModels ? nearestBundlesFirst(choice, index) : choice.options
     for (const option of options) {
       // A saved pick takes no model it did not save, here as in `withOptionalModels`: its squad grows in its own resize.
-      if (unsavedModel(context?.spreads, choice.key, option.id, index)) continue
+      if (unsavedModel(spreads, choice.key, option.id, index)) continue
       const candidate = fit(withChoice(selection, choice.key, option.id, index))
       if (modelCountOf(candidate, index) === models) return candidate
-      const completed = withOptionalModels(candidate, models, index, context?.spreads)
+      const completed = withOptionalModels(candidate, models, index, afresh, spreads)
       if (modelCountOf(completed, index) === models) return completed
     }
   }
@@ -643,8 +647,9 @@ type ModelSlot = { path: string[]; definition: Definition; current: number; max:
 /**
  * Fills bounded model slots when they are the exact remainder of a requested composition.
  *
- * A pick with saved `spreads` grows only its groups' defaults and the models it saved, and leaves its bodies to the
- * squad's own resize once those spreads are in place. Grown here first, ten Intercessors saved with a grenade launcher
+ * A squad grows its bodies here only when it is resized `afresh`. A saved pick leaves them to the squad's own resize once
+ * its choices and spreads are in place, and one with saved `spreads` grows only its groups' defaults and the models it
+ * saved. Grown here first, ten Intercessors saved with a grenade launcher
  * filled with plain Intercessors and had no room left for it, and a Crisis team saved with a drone on one suit lost it.
  * A model it did not save is never added, so a squad saved with its weapons alone takes no grenade launcher either.
  */
@@ -652,6 +657,7 @@ function withOptionalModels(
   selection: Selection,
   models: number,
   index: CatalogueIndex,
+  afresh: boolean,
   spreads?: Readonly<Record<string, Record<string, number>>>,
 ): Selection {
   let remaining = models - modelCountOf(selection, index)
@@ -667,13 +673,12 @@ function withOptionalModels(
     return slot.required ? 1 : 2
   }
   // A model offered on its own is its own choice, keyed by its path; one in a group is keyed by the group.
-  const saved = (slot: ModelSlot) => {
+  const asked = (slot: ModelSlot) => {
     const id = slot.path.at(-1)!
     return (spreads?.[slot.path.join('/')]?.[id] ?? spreads?.[slot.path.slice(0, -1).join('/')]?.[id] ?? 0) > 0
   }
-  const savedPick = Boolean(spreads && Object.keys(spreads).length)
-  const slots = modelSlots(selection, savedPick ? [] : sizeOf(selection, index).path, index)
-    .filter((slot) => !savedPick || growthOrder(slot) === 0 || saved(slot))
+  const slots = modelSlots(selection, afresh ? sizeOf(selection, index).path : [], index)
+    .filter((slot) => !spreads || growthOrder(slot) === 0 || asked(slot))
     .toSorted((one, other) => growthOrder(one) - growthOrder(other))
   let result = selection
   for (const slot of slots) {
@@ -704,7 +709,7 @@ function unsavedModel(
   optionId: string,
   index: CatalogueIndex,
 ): boolean {
-  if (!spreads || !Object.keys(spreads).length || (spreads[key]?.[optionId] ?? 0) > 0) return false
+  if (!spreads || (spreads[key]?.[optionId] ?? 0) > 0) return false
   const option = index.definitions.get(optionId)
   const group = index.definitions.get(key.split('/').at(-1) ?? '')
   if (group && 'defaultSelectionEntryId' in group && group.defaultSelectionEntryId === optionId) return false
