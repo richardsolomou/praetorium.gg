@@ -426,7 +426,7 @@ export async function measureRosterUnits({
   // `roster.movement` names no units it reaches, and a Detachment's rule may reach only some of the army, so only the
   // movement VS Data scopes to keywords is read here.
   const detachmentMovement = fielded.detachmentIds.flatMap((id) =>
-    (vsDetachmentRules(loaded, id) ?? []).flatMap(({ facts }) => facts?.scopedMovementTools ?? []),
+    (vsDetachmentRules(loaded, fielded.catalogueId, id) ?? []).flatMap(({ facts }) => facts?.scopedMovementTools ?? []),
   )
   const freeWargearChanges = freeWargearChangesIn(loaded, rules, fielded)
   // What each free option a member leaves off would change, from the unit fielded again with it taken.

@@ -109,7 +109,7 @@ describe.skipIf(!fs.existsSync(directory))('the movement a bought Detachment all
     })
   }
   const advancesAndCharges = (units: Awaited<ReturnType<typeof measured>>) =>
-    units.map((unit) => [unit.name, unit.movementTools.includes('Advance and charge'), unit.advanceAndCharge ?? false])
+    units.map((unit) => [unit.name, (unit.movementTools ?? []).includes('Advance and charge'), unit.advanceAndCharge ?? false])
 
   // Scoped to keywords only one unit of the list holds, so the other stands for a unit the rule does not reach. A selector of
   // several keywords reaches only a unit holding every one, as `SHADOW LEGION KHORNE` does.
