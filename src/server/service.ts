@@ -31,6 +31,8 @@ import {
   type Command,
   commandArmy,
   factionOnlyFormat,
+  allowsFactionOnly,
+  isGameSize,
   fieldedPicks,
   mayRebase,
   reduceBattle,
@@ -344,28 +346,35 @@ export class PraetoriumService {
   }
 
   /**
-   * The size of the army the battle's creator fields for `playerId` from its faction and Detachments alone
-   * (`factionOnlyFormat`). Only the creator sends one, while they set up a duel whose every other place they play, and
-   * only for one of those places: a seat a player or guest holds fields that player's own list, and a referee fields
-   * the players' lists. It checks the history at `expectedSeq`, the one the sender saw, and the append, which never
-   * rebases it, lands there or answers stale with the current battle, so an army fielded meanwhile is never replaced.
+   * The size of the army the battle's creator fields for `playerId` from its faction and Detachments alone: the table's
+   * (`factionOnlyFormat`), or else the game size the sender names in `requestedLimit`. Only the creator sends one, while
+   * they set up a duel whose every other place they play, for either side; a seat a player or guest holds fields that
+   * player's own list, and a referee fields the players' lists. It checks the history at `expectedSeq`, the one the
+   * sender saw, and the append, which never rebases it, lands there or answers stale with the current battle, so an army
+   * fielded meanwhile is never replaced.
    */
-  async factionOnlyArmyFormat(token: string, userId: string, playerId: string, expectedSeq: number) {
+  async factionOnlyArmyFormat(token: string, userId: string, playerId: string, expectedSeq: number, requestedLimit?: number) {
     const history = await mustFindBattle(this.repository, token)
-    const [creator, ...others] = history.players
-    const target = others.find((player) => player.id === playerId)
-    if (creator?.id !== userId || !others.every(isPracticeSeat) || !target)
-      throw new Response('only a place you play takes an army from its faction and detachment', { status: 403 })
+    const notYours = () => new Response('only a place you play takes an army from its faction and detachment', { status: 403 })
+    const target = history.players.find((player) => player.id === playerId)
+    if (history.players[0]?.id !== userId || !target) throw notYours()
     // A sequence past the log was never seen, so nothing was checked there: the log could reach it before the append.
     if (expectedSeq > (history.log.at(-1)?.seq ?? 0)) throw new Response('that battle sequence has not happened yet', { status: 409 })
     const state = foldHistory({ ...history, log: battleLogThroughSeq(history.log, expectedSeq) })
     if (state.status !== 'setup') throw new Response('the battle has started', { status: 409 })
     if (state.settings.teamBattle) throw new Response('every army in a team battle needs a list', { status: 409 })
+    // A creator still alone at the table has not chosen to track both sides yet.
+    if (!allowsFactionOnly({ settings: state.settings, players: history.players })) throw notYours()
     if (state.players.find((player) => player.id === playerId)?.roster)
       throw new Response(`${ROSTER_NOT_USABLE}: that place already has an army; remove it first`, { status: 409 })
-    const format = factionOnlyFormat(state, userId)
-    if (!format) throw new Response('choose your own army first, which sets the battle size', { status: 409 })
-    return format
+    const format = factionOnlyFormat(state)
+    if (format) {
+      if (requestedLimit !== undefined && requestedLimit !== format.limit)
+        throw new Response('that battle size does not match the table', { status: 409 })
+      return format
+    }
+    if (requestedLimit === undefined || !isGameSize(requestedLimit)) throw new Response('choose a battle size', { status: 409 })
+    return { limit: requestedLimit, pointsBudget: null }
   }
 
   /**

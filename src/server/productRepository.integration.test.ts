@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto'
 import { expect, it } from 'vitest'
 import { user } from '../db/authSchema'
 import { freshDatabase } from '../db/testDatabase'
+import { buildSealedEventBattle } from '../shared/sealedEventBattle'
 import { AccountRepository } from './accountRepository'
 import { ProductOperator } from './productOperator'
 import { ProductRepository } from './productRepository'
@@ -239,6 +240,117 @@ it.skipIf(!process.env.DATABASE_URL)('joins account profiles with battles, relat
     }
     // Filling the last place leaves the lists sealed until someone reveals them.
     expect((await repository.sealedEventByToken(fullSealedEventToken, null))?.revealedAt).toBeNull()
+  } finally {
+    await local.close()
+  }
+})
+
+// Sealing drops a list's saved ID, so a sealed list with no units looks like an army fielded from its faction alone.
+it.skipIf(!process.env.DATABASE_URL)('starts a sealed event battle whose sealed lists have no units', async () => {
+  const local = await freshDatabase()
+  const operator = new ProductOperator(local.database)
+  const repository = new ProductRepository(new AccountRepository(local.database), operator)
+  const creatorId = randomUUID()
+  const opponentId = randomUUID()
+  const sealedEventToken = randomUUID()
+  const battleId = randomUUID()
+  const battleToken = randomUUID()
+  try {
+    const now = Date.now()
+    await repository.createTournament({
+      id: randomUUID(),
+      token: sealedEventToken,
+      eventId: randomUUID(),
+      eventToken: randomUUID(),
+      ownerId: creatorId,
+      name: 'Sealed lists without units',
+      description: '',
+      visibility: 'private',
+      admission: 'automatic',
+      playerLimit: 2,
+      format: '1v1',
+      rosterLimit: 2_000,
+      // A list with no units has no Warlord, so the event must let it go without one to seal.
+      allowances: ['warlord'],
+      now,
+    })
+    for (const userId of [creatorId, opponentId]) {
+      expect(await repository.joinSealedEvent(sealedEventToken, userId, now, 128)).toBe('accepted')
+      const rosterId = randomUUID()
+      await operator.saveRoster({
+        id: rosterId,
+        userId,
+        name: 'Empty',
+        catalogueId: 'test',
+        detachmentId: null,
+        disposition: null,
+        limit: 2_000,
+        picks: '[]',
+        prep: null,
+        tags: '[]',
+        waivedRules: '["warlord"]',
+        optionalRules: '[]',
+        borrowedDetachmentId: null,
+        visibility: 'private',
+        source: 'editable',
+        now,
+      })
+      // As the service seals it: the saved ID stripped from the snapshot.
+      const snapshot = JSON.stringify({
+        name: 'Empty',
+        text: 'Empty',
+        built: {
+          catalogueId: 'test',
+          revision: 'test',
+          limit: 2_000,
+          detachment: null,
+          disposition: null,
+          detachmentIds: [],
+          waivedRules: ['warlord'],
+          picks: [],
+          units: [],
+        },
+      })
+      const sealed = await repository.submitSealedEventRoster({
+        token: sealedEventToken,
+        userId,
+        rosterId,
+        rosterName: 'Empty',
+        rosterLimit: 2_000,
+        rosterUpdatedAt: now,
+        snapshot,
+        now,
+      })
+      expect(sealed.outcome).toBe('sealed')
+    }
+    expect((await repository.revealSealedEvent(sealedEventToken, creatorId, now)).outcome).toBe('revealed')
+
+    const created = await repository.createSealedEventBattle(
+      { id: battleId, token: battleToken, sealedEventToken, userId: creatorId, userIds: [creatorId, opponentId], now },
+      (sealedEvent) => buildSealedEventBattle(sealedEvent, creatorId, opponentId, null, battleToken),
+    )
+    const { log } = await operator.battleForOperator(battleId)
+    const begun = await operator.submit({
+      battleId,
+      userId: creatorId,
+      expectedSeq: log.length,
+      command: { kind: 'begin-battle', firstPlayerId: creatorId },
+      now,
+    })
+    expect({
+      created: created?.token,
+      armies: log.flatMap(({ command }) =>
+        command.kind === 'attach-roster' ? [[command.playerId, command.roster.id, command.roster.built?.units.length]] : [],
+      ),
+      begun: begun.result.outcome,
+    }).toEqual({
+      created: battleToken,
+      armies: [
+        [creatorId, undefined, 0],
+        [opponentId, undefined, 0],
+      ],
+      begun: 'appended',
+    })
   } finally {
     await local.close()
   }

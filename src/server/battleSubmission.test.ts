@@ -10,6 +10,7 @@ import { bookOf } from './catalogue.fixtures'
 import type { RepositoryPort } from './productRepository'
 import { PraetoriumService } from './service'
 import { ROSTER_NOT_USABLE } from '../core/rosterUse'
+import { submitSchema } from '../contracts/schemas'
 
 vi.mock('./app', () => ({ app: vi.fn() }))
 
@@ -73,7 +74,7 @@ const PRACTICE = 'practice'
  */
 function duel(
   seats: { id: string; automated?: boolean }[],
-  limit: number,
+  limit: number | null,
   { vsRoster, before = [] }: { vsRoster?: VsRosterData; before?: [string, Command][] } = {},
 ) {
   const history = {
@@ -154,8 +155,13 @@ function duel(
     }),
   } as never)
   const seen = history.log.at(-1)!.seq
-  return (sender: string, playerId: string, detachmentIds = ['one'], expectedSeq = seen) =>
-    submittedBattleCommand(sender, 'token', { kind: 'attach-army-only', playerId, catalogueId: 'cat', detachmentIds }, expectedSeq)
+  return (sender: string, playerId: string, detachmentIds = ['one'], expectedSeq = seen, size?: number) =>
+    submittedBattleCommand(
+      sender,
+      'token',
+      { kind: 'attach-army-only', playerId, catalogueId: 'cat', detachmentIds, ...(size === undefined ? {} : { limit: size }) },
+      expectedSeq,
+    )
 }
 
 it('fields a place its creator plays from a faction and Detachment alone, though its rules ask for units it has none of', async () => {
@@ -168,13 +174,52 @@ it('fields a place its creator plays from a faction and Detachment alone, though
   })
 })
 
-it('keeps a faction-only army to the places the battle’s creator plays', async () => {
+it('keeps a faction-only army to a duel whose every other place its creator plays', async () => {
   const practice = duel([{ id: ALICE }, { id: PRACTICE, automated: true }], 2000)
   const refusals = [await practice(BOB, PRACTICE).catch((error: Response) => error.status)]
-  refusals.push(await practice(ALICE, ALICE).catch((error: Response) => error.status))
+  // A creator still alone at the table has not chosen to play both sides yet.
+  refusals.push(await duel([{ id: ALICE }], 2000)(ALICE, ALICE).catch((error: Response) => error.status))
   const people = duel([{ id: ALICE }, { id: BOB }], 2000)
   refusals.push(await people(ALICE, BOB).catch((error: Response) => error.status))
   expect(refusals).toEqual([403, 403, 403])
+})
+
+/**
+ * A practice duel sized by its lists, whose practice place has fielded a `limit`-point faction-only army at sequence 2,
+ * fielded as a battle fields one, so the log holds what a real append would.
+ */
+async function fieldedAt(limit: number) {
+  const seats = [{ id: ALICE }, { id: PRACTICE, automated: true }]
+  const fielded = await duel(seats, null)(ALICE, PRACTICE, ['one'], 1, limit)
+  return duel(seats, null, { before: [[ALICE, fielded]] })
+}
+
+it('fields the creator’s own place from its faction at the size the other army set, and refuses another size', async () => {
+  const field = await fieldedAt(1000)
+  const mismatch = await field(ALICE, ALICE, ['one'], 2, 2000).catch((error: Response) => error.text())
+  expect([await field(ALICE, ALICE), mismatch]).toMatchObject([
+    { kind: 'attach-roster', playerId: ALICE, roster: { built: { limit: 1000 } } },
+    'that battle size does not match the table',
+  ])
+})
+
+it('takes the battle size a faction-only army asks for while nothing at the table sets one, only a game size', async () => {
+  const field = duel([{ id: ALICE }, { id: PRACTICE, automated: true }], null)
+  const missing = await field(ALICE, PRACTICE).catch((error: Response) => error.text())
+  expect([await field(ALICE, PRACTICE, ['one'], 1, 600), missing]).toMatchObject([
+    { kind: 'attach-roster', playerId: PRACTICE, roster: { built: { limit: 600 } } },
+    'choose a battle size',
+  ])
+})
+
+it('refuses a faction-only army request whose size is no game size before it reaches the service', () => {
+  const sent = (limit: number) =>
+    submitSchema.safeParse({
+      token: 'token',
+      expectedSeq: 1,
+      command: { kind: 'attach-army-only', playerId: PRACTICE, catalogueId: 'cat', detachmentIds: ['one'], limit },
+    }).success
+  expect([sent(600), sent(1234)]).toEqual([true, false])
 })
 
 /** A practice duel whose creator has since fielded a list for the practice place, at sequence 2. */
