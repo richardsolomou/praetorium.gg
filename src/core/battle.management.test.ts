@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import {
   type Command,
+  importedCommandRefusal,
   reduceBattle,
   sidePaintedPoints,
   strategicReservePoints,
@@ -49,6 +50,27 @@ describe('a reported tournament score', () => {
   it('goes back to setup when a battle reported before it started is reopened', () => {
     const state = reduceBattle(PLAYERS, log([ALICE, event], [ALICE, report], [ALICE, { kind: 'reopen-battle' }]))
     expect([state.status, state.result, state.players[0]!.primary]).toEqual(['setup', null, 0])
+  })
+})
+
+describe('a score reported by another tracker', () => {
+  const report = { kind: 'report-result', vp: { [ALICE]: 72, [BOB]: 60 } } as const
+  const fresh = () => reduceBattle(PLAYERS, [])
+
+  it('is accepted from a seated player on a table outside any tournament', () => {
+    expect([importedCommandRefusal(fresh(), ALICE, report), validate(fresh(), ALICE, report)]).toEqual([
+      null,
+      'only a tournament table can report a score',
+    ])
+  })
+
+  it('still refuses a finished battle, an outsider and a missing score', () => {
+    const finished = reduceBattle(PLAYERS, log([ALICE, { kind: 'end-battle', reason: 'conceded', concededBy: ALICE }]))
+    expect([
+      importedCommandRefusal(finished, ALICE, report),
+      importedCommandRefusal(fresh(), 'stranger', report),
+      importedCommandRefusal(fresh(), ALICE, { kind: 'report-result', vp: { [ALICE]: 72 } }),
+    ]).toEqual(['the battle is over', 'you are not in this battle', 'give a score for each player'])
   })
 })
 

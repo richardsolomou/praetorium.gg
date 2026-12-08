@@ -109,6 +109,16 @@ it('reads only the requested roster ids for an owner', async () => {
   expect(request.mock.calls[0]).toEqual(['rosters_by_ids', ['user-1', ['first', 'second']]])
 })
 
+it('reads the accounts a player proved on every tracker battles come from', async () => {
+  const accounts = [
+    { source: 'battlebase', playerId: 'bb-1', name: 'league-player' },
+    { source: 'bcp', playerId: 'bcp-1', name: 'event-player' },
+  ]
+  const request = vi.fn(async (_name: string, _args: unknown[]) => accounts)
+  const operator = operatorFor(request)
+  expect(await operator.externalAccountsByUser('user-1')).toEqual(accounts)
+})
+
 describe('battle submission refusals', () => {
   const snapshot = {
     battle: { id: 'battle-1', token: 'token-1', createdAt: 0 },
