@@ -613,7 +613,7 @@ export function TransportReference({
 }: {
   transport: string | null
   profiles: readonly Pick<DisplayProfile, 'id'>[]
-  abilities: readonly Pick<DisplayAbility, 'name' | 'description' | 'vsDataId'>[]
+  abilities: readonly { name: string; description?: string | null; vsDataId?: string }[]
   catalogueId?: string
   entryId?: string
   /** The sheet's own VS Data unit, read where its entry names none. */

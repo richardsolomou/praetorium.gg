@@ -394,7 +394,7 @@ export function TransportRule({
   entryId: string
   /** The sheet's own VS Data unit, read where its entry names none. */
   vsUnitId?: string
-  abilities: readonly Pick<Datasheet['abilities'][number], 'name' | 'description' | 'vsDataId'>[]
+  abilities: readonly { name: string; description?: string | null; vsDataId?: string }[]
 }) {
   const capacity = useTransportCapacity(catalogueId, entryId, Boolean(text), abilities, vsUnitId)
   if (!capacity) return null
