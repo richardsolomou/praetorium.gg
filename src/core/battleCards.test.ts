@@ -501,6 +501,17 @@ describe('secondaries', () => {
     expect(validate(tacticalEnd([ALICE, { kind: 'adjust-cp', delta: 1 }]), ALICE, { kind: 'advance' })).toBeNull()
   })
 
+  it('still offers the discard gain and the hand review after an exempt gain', () => {
+    const exempt = tacticalEnd([ALICE, { kind: 'adjust-cp', delta: 2, exempt: true }])
+    expect(validate(exempt, ALICE, { kind: 'advance' })).toBe('review the tactical hand before ending the turn')
+    expect(validate(exempt, ALICE, { kind: 'resolve-tactical-hand', keys: ['a'], gainCp: true })).toBeNull()
+  })
+
+  it('takes an exempt gain after the discard gain', () => {
+    const discarded = tacticalEnd([ALICE, { kind: 'resolve-tactical-hand', keys: ['a'], gainCp: true }])
+    expect(validate(discarded, ALICE, { kind: 'adjust-cp', delta: 1, exempt: true })).toBeNull()
+  })
+
   it('refuses to grant a command point when nothing is discarded', () => {
     expect(validate(tacticalEnd(), ALICE, { kind: 'resolve-tactical-hand', keys: [], gainCp: true })).toBe(
       'discard a secondary to gain a command point',

@@ -204,6 +204,29 @@ describe('missed command point gains', () => {
     expect(refusal(armed(...turns(1, ALICE)), { kind: 'adjust-cp', delta: -1, missed: at(1, 'command') })?.code).toBe('missed-unsupported')
   })
 
+  it('leave the round’s additional point unspent when exempt', () => {
+    const history = accepted(armed(...roundTwo(), [ALICE, { kind: 'adjust-cp', delta: 1 }]), {
+      kind: 'adjust-cp',
+      delta: 3,
+      exempt: true,
+      missed: at(1, 'end', BOB),
+    })
+    expect([alice(history).bonusCpByRound[0], alice(history).cpByRound[0]]).toEqual([0, alice(armed(...roundTwo())).cpByRound[0]! + 3])
+    expect(refusal(history, { kind: 'adjust-cp', delta: 1, missed: at(1, 'end', BOB) })).toBeNull()
+  })
+
+  it('refuse an exempt gain for a moment not yet played', () => {
+    expect(refusal(armed(...turns(1, ALICE)), { kind: 'adjust-cp', delta: 1, exempt: true, missed: at(1, 'shooting') })?.code).toBe(
+      'missed-moment',
+    )
+  })
+
+  it('pay for a missed spend in a moment after an exempt gain', () => {
+    const spent = accepted(armed(), { kind: 'use-stratagem', key: 'grenade' })
+    const gained = accepted([...spent, ...turns(6, ALICE)], { kind: 'adjust-cp', delta: 2, exempt: true, missed: at(1, 'command') })
+    expect(refusal(gained, { kind: 'use-stratagem', key: 'smoke', missed: at(1, 'movement') })).toBeNull()
+  })
+
   it('pay for a missed spend in a moment after the gain', () => {
     const spent = accepted(armed(), { kind: 'use-stratagem', key: 'grenade' })
     const gained = accepted([...spent, ...turns(6, ALICE)], { kind: 'adjust-cp', delta: 1, missed: at(1, 'command') })

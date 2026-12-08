@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { BATTLE_ROUNDS, type Command, reduceBattle, validate } from './battle'
+import { BATTLE_ROUNDS, type Command, commandRefusal, reduceBattle, validate } from './battle'
 import { battleView } from './battleView'
 import { battleReport } from './battleReport'
 import { ALICE, BOB, CAROL, NAMES, PLAYERS, advance, log, roster, started, turns } from './battle.fixtures'
@@ -668,6 +668,45 @@ describe('command points', () => {
       ),
     )
     expect(state.players.find((player) => player.id === ALICE)?.cp).toBe(4)
+  })
+
+  it.each([1, 2, 3])('gain %i exempt points without spending the round’s additional point', (delta) => {
+    const command: Command = { kind: 'adjust-cp', delta, exempt: true }
+    const state = reduceBattle(PLAYERS, log(...started(), [ALICE, command]))
+    const player = state.players.find((candidate) => candidate.id === ALICE)!
+
+    expect(validate(reduceBattle(PLAYERS, log(...started())), ALICE, command)).toBeNull()
+    expect([player.cp, player.cpGained, player.cpByRound[0], player.bonusCpByRound[0]]).toEqual([1 + delta, 1 + delta, 1 + delta, 0])
+    expect(battleView({ token: 'abc' }, NAMES, state, ALICE).players[0]?.canGainCp).toBe(true)
+    expect(validate(state, ALICE, { kind: 'adjust-cp', delta: 1 })).toBeNull()
+  })
+
+  it('take an exempt gain after the round’s additional point', () => {
+    const gained = reduceBattle(PLAYERS, log(...started(), [ALICE, { kind: 'adjust-cp', delta: 1 }]))
+    expect(validate(gained, ALICE, { kind: 'adjust-cp', delta: 3, exempt: true })).toBeNull()
+  })
+
+  it.each([
+    [0, 'command points move in whole steps'],
+    [1.5, 'command points move in whole steps'],
+    [-1, 'exempt command point gains are 1 to 3 CP'],
+    [4, 'exempt command point gains are 1 to 3 CP'],
+  ])('refuse an exempt gain of %s', (delta, message) => {
+    expect(validate(reduceBattle(PLAYERS, log(...started())), ALICE, { kind: 'adjust-cp', delta, exempt: true })).toBe(message)
+  })
+
+  it('refuse an exempt gain that names an ability', () => {
+    const state = reduceBattle(PLAYERS, log(...started()))
+    expect(commandRefusal(state, ALICE, { kind: 'adjust-cp', delta: 1, exempt: true, ability: 'Grand Strategist' })?.code).toBe(
+      'invalid-amount',
+    )
+  })
+
+  it('undo an exempt gain without touching the round’s additional point', () => {
+    const history = log(...started(), [ALICE, { kind: 'adjust-cp', delta: 1 }], [ALICE, { kind: 'adjust-cp', delta: 2, exempt: true }])
+    const undone = [...history, { seq: history.length + 1, by: ALICE, at: 9, command: { kind: 'undo' as const, target: history.length } }]
+    const player = reduceBattle(PLAYERS, undone).players.find((candidate) => candidate.id === ALICE)!
+    expect([player.cp, player.cpGained, player.cpByRound[0], player.bonusCpByRound[0]]).toEqual([2, 2, 2, 1])
   })
 
   it('report gained, used and remaining separately', () => {
