@@ -1289,7 +1289,7 @@ function calculateRoster(
   // is the list's as read with its left picks counted but unchecked, so none is about a left pick itself; caps stay the
   // read without them, since VS Data's checks stand for any cap that would count them.
   const catalogueErrors =
-    left.size === 0
+    leftTrees.size === 0
       ? whole.errors
       : [
           ...whole.errors.filter((error) => error.limit !== undefined),
