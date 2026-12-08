@@ -6,6 +6,7 @@ import type { CatalogueEdition } from '../core/catalogueEdition'
 const { reads } = vi.hoisted(() => ({
   reads: {
     sync: () => ({ status: 'ready' }),
+    catalogueGeneration: {},
     catalogue: vi.fn(),
     rules: () => null,
     canonicalCatalogue: vi.fn(),
@@ -82,5 +83,17 @@ it.each([referenceDatasheetResponse, referenceDetachmentResponse])(
   'answers not found for a qualified support book that is absent from the edition',
   async (read) => {
     expect((await read(request(), 'codex~missing', 'captain')).status).toBe(404)
+  },
+)
+
+it.each([referenceDatasheetResponse, referenceDetachmentResponse])(
+  'stays unavailable when catalogue refreshes overtake the reads of a qualified book',
+  async (read) => {
+    const overtaken = async (id: string) => {
+      reads.catalogueGeneration = {}
+      return loaded.index.catalogues.has(id) ? loaded : null
+    }
+    reads.catalogueFor.mockImplementationOnce(overtaken).mockImplementationOnce(overtaken)
+    expect((await read(request(), 'codex~parent', 'captain')).status).toBe(503)
   },
 )
