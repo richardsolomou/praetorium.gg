@@ -45,11 +45,13 @@ const unitKey = (pickIndex: number, standing: readonly number[]) => `${pickIndex
 /**
  * What a sheet shows beyond what combat reads, as its composition, wargear options, costs and who may join it: a frozen
  * unit keeps only what the simulator fights with, so a battle's log carries no more of the catalogue than it needs. It
- * always holds `bearerLines`, so a read tells it from a freeze made before sheets held them (`withFrozenWoundsRead`).
+ * always holds `bearerLines` and `woundsCredits`, so a read tells it from a freeze made before sheets held them
+ * (`withFrozenWoundsRead`).
  */
 const combatSheet = (sheet: Datasheet): Datasheet => ({
   ...sheet,
   bearerLines: sheet.bearerLines ?? {},
+  woundsCredits: 'line',
   referenceRoute: null,
   composition: [],
   loadout: null,
@@ -221,11 +223,15 @@ const changesWounds = ({ reading }: CombatRule) =>
   )
 
 /**
- * A member frozen before sheets held `bearerLines`, with the rules whose Wounds change its lines printed as the battle
- * read them when it was fielded: those a line's name holds, for every model (`frozenPrintedWounds`), so the battle fights
- * as it was fielded. The names are matched here, once, on what that freeze holds; the simulator reads no line's name.
+ * A member frozen before bearers read their own line's Wounds credits, which reads a credit any of its lines holds for
+ * every bearer (`woundsCredits`); and one frozen before sheets held `bearerLines`, with the rules whose Wounds change its
+ * lines printed as the battle read them when it was fielded: those a line's name holds, for every model
+ * (`frozenPrintedWounds`). Either fights as it was fielded. The names are matched here, once, on what that freeze holds;
+ * the simulator reads no line's name.
  */
-const withFrozenWoundsRead = <T extends { selected: Datasheet; rules: CombatRule[] }>(member: T): T => {
+const withFrozenWoundsRead = <T extends { selected: Datasheet; rules: CombatRule[] }>(stored: T): T => {
+  if (stored.selected.woundsCredits) return stored
+  const member = { ...stored, selected: { ...stored.selected, woundsCredits: 'unit' as const } }
   if (member.selected.bearerLines) return member
   const lines = defendingSheet(member.selected).profiles.flatMap((profile) =>
     profile.values.some((value) => datasheetCharacteristicKind(value.name) === 'wounds') ? [combatTextKey(profile.name)] : [],
