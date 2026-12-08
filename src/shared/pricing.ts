@@ -61,6 +61,7 @@ import {
   vsEnhancementGrantsOf,
   vsPrintedBearerLines,
   vsDetachmentRules,
+  vsDetachmentRulesOutsideArmyFaction,
   fieldedWoundsOf,
   woundsOf,
 } from './catalogue'
@@ -70,7 +71,7 @@ import { defendingSheet } from '../core/datasheetStructure'
 import { matchesKeywordSelector } from '../core/keywords'
 import type { GrantPick } from '../core/battle'
 import type { PickedGrant } from '../core/textFacts'
-import { describedEnhancements } from './catalogueDescriptions'
+import { describedEnhancements, sameRuleName } from './catalogueDescriptions'
 import { cardName } from './cardName'
 import { descriptionKey } from './datacards'
 import { factionDisplayName } from './factionNames'
@@ -910,10 +911,11 @@ function calculateRoster(
     return { option, detail, ...describedEnhancements(loaded, data.catalogueId, option, detail) }
   })
   const mfmDetachments = chosen.flatMap((option) => mfmDetachmentFor(loaded, data.catalogueId, option) ?? [])
-  // Which units a Detachment's rules keep out of the Strategic Reserves cap: one VS Data names rules for, and holds facts
-  // for every one of, reads each rule's `reserves` facts by its ID, so a missing or unread card leaves them known; any
-  // other reads its card's text. An Enhancement's exemption reads its own description either way.
-  const reserveRules = detachmentSpecials.map((special) => {
+  // Where a Detachment's rules are read: one VS Data names rules for, and holds facts for every one of, reads each rule's
+  // facts by its ID (`vsRules`), so a missing or unread card leaves them known; any other reads its card's text. This
+  // holds for the units they keep out of the Strategic Reserves cap and the units they let the player pick as the battle
+  // begins. An Enhancement's reads its own description either way.
+  const detachmentRuleReads = detachmentSpecials.map((special) => {
     const named = loaded.vsRoster?.facts ? vsDetachmentRules(loaded, data.catalogueId, special.option.id) : null
     return {
       ...special,
@@ -921,14 +923,16 @@ function calculateRoster(
       // holds no facts for another of its rules.
       reserveUnread: named?.some(({ facts }) => facts?.reserveUnread) ?? false,
       vsRules: named?.every(({ facts }) => facts) ? named : null,
+      // The rules VS Data leaves out for their Army Faction, so a reading of the card leaves out the card's rule for each.
+      outsideRules: named ? vsDetachmentRulesOutsideArmyFaction(loaded, data.catalogueId, special.option.id) : [],
     }
   })
   // A Detachment read by ID without its card offers no Enhancements to check, so each one the list holds is checked instead
   // (`heldEnhancementsDescribed`), as one whose description is unread may exempt its bearer.
-  const cardlessDetachment = reserveRules.some(({ detail, vsRules }) => Boolean(vsRules) && !detail)
+  const cardlessDetachment = detachmentRuleReads.some(({ detail, vsRules }) => Boolean(vsRules) && !detail)
   const cardFactsComplete =
     Boolean(rules) &&
-    reserveRules.every(({ option, detail, catalogue, described, vsRules, reserveUnread }) => {
+    detachmentRuleReads.every(({ option, detail, catalogue, described, vsRules, reserveUnread }) => {
       if (reserveUnread) return false
       if (!vsRules && (!detail || detail.rules.some((rule) => !rule.description))) return false
       const offered = [...(detail?.enhancements ?? []), ...(detail?.upgrades ?? [])]
@@ -937,7 +941,7 @@ function calculateRoster(
         (catalogue?.forcedEnhancements ?? []).every((enhancement) => Boolean(enhancement.description))
       )
     })
-  const reserveExemptionSelectors = reserveRules.flatMap(({ detail, vsRules }) =>
+  const reserveExemptionSelectors = detachmentRuleReads.flatMap(({ detail, vsRules }) =>
     vsRules
       ? vsRules.flatMap(({ facts }) => facts?.reserveSelectors ?? [])
       : reserveSelectorsIn(detail?.rules.map((rule) => rule.description) ?? [], loaded.index.textFacts),
@@ -1378,11 +1382,26 @@ function calculateRoster(
   // chosen detachment's rule, or one of a unit's own abilities, wargear or Enhancements.
   const offeredPicks = uniqueBy(
     [
-      ...detachmentSpecials.flatMap(({ detail }) =>
-        (detail?.rules ?? []).flatMap((rule) =>
-          rule.description ? pickedGrantsOf(rule.description, loaded.index.textFacts).map((grant) => ({ rule: rule.name, grant })) : [],
-        ),
-      ),
+      ...detachmentRuleReads.flatMap(({ detail, vsRules, outsideRules }) => {
+        // The card that stands for a VS rule: the one VS Data's aliases tie to it, wherever it sits; only where none is may
+        // an untagged card stand for it by name.
+        const cardFor = (id: string, name: string) =>
+          detail?.rules.find((rule) => rule.vsDataId === id) ??
+          detail?.rules.find((rule) => !rule.vsDataId && sameRuleName(rule.name, name))
+        // A pick is saved under its rule's name, so a rule the card prints keeps the card's name, and a saved pick still
+        // finds it.
+        if (vsRules)
+          return vsRules.flatMap(({ id, name, facts }) =>
+            (facts?.pickedGrants ?? []).map((grant) => ({ rule: cardFor(id, name)?.name ?? name, grant })),
+          )
+        // The card for a rule VS Data leaves out for its Army Faction gives this list nothing to pick.
+        const outsideCards = new Set(outsideRules.flatMap(({ id, name }) => cardFor(id, name) ?? []))
+        return (detail?.rules ?? []).flatMap((rule) =>
+          rule.description && !outsideCards.has(rule)
+            ? pickedGrantsOf(rule.description, loaded.index.textFacts).map((grant) => ({ rule: rule.name, grant }))
+            : [],
+        )
+      }),
       ...picked.flatMap((unit) => [
         ...offeredPicksIn(loaded, catalogueOfUnit(unit), unit.entryId, {
           selections,
