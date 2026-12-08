@@ -1,4 +1,4 @@
-import { type PrintedTransport, vsTransport } from '../core/transport'
+import { loadWargear, type PrintedTransport, vsTransport } from '../core/transport'
 import { unitBattleDetailsIn as catalogueBattleDetailsIn } from './catalogue'
 import type { LoadedCatalogue } from './catalogueIndex'
 import { vsDefinitionsOf, vsUnitIdOf } from './vsDataBuild'
@@ -73,9 +73,11 @@ function vsDetailsOf(loaded: LoadedCatalogue, catalogueId: string, entryId: stri
   // A catalogue datasheet's transport VS Data links no Transport ability to still freezes VS Data's wounds and capacity,
   // which the embark checks read, with the printed rule's token standing for the summary the Reserves step shows. Where
   // the catalogue's reading holds a load for wargear VS Data's capacity has none for (`withPrintedWargear`), that reading
-  // stands whole until VS Data's facts give the load.
+  // stands whole until VS Data's facts give the load: a frozen typed capacity outranks the rule, so a load it lacks would
+  // leave that wargear carrying the default.
   const [printed] = catalogueBattleDetailsIn(loaded, catalogueId, [entryId])
-  if (printed?.transportCapacity?.conditions.length && !transportCapacity.conditions.length) return undefined
+  const covered = new Set(transportCapacity.conditions.map(loadWargear))
+  if (printed?.transportCapacity?.conditions.some((condition) => !covered.has(loadWargear(condition)))) return undefined
   return { ...details, transportCapacity, ...(printed?.transportRule ? { transportRule: printed.transportRule } : {}) }
 }
 

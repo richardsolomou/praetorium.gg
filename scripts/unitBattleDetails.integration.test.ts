@@ -111,18 +111,30 @@ it.skipIf(!read)(
     const { definitions } = read!.vsRoster!.construction
     const profiles = definitions['transport-profile']!
     const profile = profiles['tau-empire.tidewall-shieldline']!
-    const { whenEquipped: _platform, ...capacity } = profile.data.capacity as TransportCapacity
+    const { whenEquipped: platform, ...capacity } = profile.data.capacity as TransportCapacity
+    const withCapacity = (changed: TransportCapacity) =>
+      unlinked(read!, {
+        ...read!.vsRoster!.construction,
+        definitions: {
+          ...definitions,
+          'transport-profile': {
+            ...profiles,
+            'tau-empire.tidewall-shieldline': { ...profile, data: { ...profile.data, capacity: changed } },
+          },
+        },
+      })
     // VS Data's capacity without the defence platform's load, which the printed rule gives.
-    const uncovered = unlinked(read!, {
-      ...read!.vsRoster!.construction,
-      definitions: {
-        ...definitions,
-        'transport-profile': { ...profiles, 'tau-empire.tidewall-shieldline': { ...profile, data: { ...profile.data, capacity } } },
-      },
-    })
+    const uncovered = withCapacity(capacity)
     const [catalogue] = catalogueBattleDetailsIn(uncovered, tau, [shieldline])
     expect(catalogue?.transportCapacity?.conditions).toHaveLength(1)
     expect(unitBattleDetailsIn(uncovered, tau, [shieldline])).toEqual([catalogue])
+    // VS Data's capacity with a load for other wargear only: the printed platform load it lacks keeps the catalogue's reading,
+    // as a frozen capacity's missing load would leave the platform carrying the default.
+    const [load] = platform!
+    const platformName = definitions.wargear![load!.wargear!]!.name.toLowerCase()
+    const [other] = Object.entries(definitions.wargear!).find(([, { name }]) => name.toLowerCase() !== platformName)!
+    const partial = withCapacity({ ...capacity, whenEquipped: [{ wargear: other, pool: load!.pool }] })
+    expect(unitBattleDetailsIn(partial, tau, [shieldline])).toEqual(catalogueBattleDetailsIn(partial, tau, [shieldline]))
     // VS Data's own load for the platform stands, with no Transport ability linked.
     expect(unitBattleDetailsIn(unlinked(read!), tau, [shieldline])[0]?.transportCapacity?.conditions).toHaveLength(1)
   },

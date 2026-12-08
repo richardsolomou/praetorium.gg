@@ -228,6 +228,11 @@ export function withPrintedWargear(capacity: PrintedTransport, printed: PrintedT
   }
 }
 
+/** The wargear a conditional load hangs on, as the checks match it against the wargear a transport fields. */
+export function loadWargear(condition: { wargear: string }) {
+  return condition.wargear.replaceAll('*', '').toLowerCase().trim()
+}
+
 /**
  * A transport rule as the checks enforce it for the wargear a model carries, read from
  * the printed text or from what that text was already read into.
@@ -241,7 +246,7 @@ export function transportRule(
   const { main, instead, conditions, pools, alternatives, excluded, space } = read
   if (conditions.length && !wargear) return null
   const selected = conditions.filter((condition) =>
-    wargear?.some((piece) => piece.count > 0 && piece.name.toLowerCase() === condition.wargear.replaceAll('*', '').toLowerCase().trim()),
+    wargear?.some((piece) => piece.count > 0 && piece.name.toLowerCase() === loadWargear(condition)),
   )
   if (selected.length > 1) return null
   const first = selected[0] ?? main
