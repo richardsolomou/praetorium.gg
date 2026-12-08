@@ -11,7 +11,7 @@ You can bring finished games from another app into your record. Praetorium can i
 
 Your account is now linked, so you can remove the code. After more games, do step 4 again. Nothing comes in twice. To link a different BattleBase account, choose **Use a different BattleBase account**.
 
-To find your Best Coast Pairings profile link, open your profile on the Best Coast Pairings website and copy the address, which looks like `https://www.bestcoastpairings.com/user/…`.
+To find your Best Coast Pairings profile link, open your profile on the Best Coast Pairings website and copy the address from the address bar. It ends in /user/ followed by your id.
 
 Code not found, or games missing? See [Battle problems](/docs/battle-problems#your-battlebase-tagline-doesn-t-show-the-code-yet), or [for Best Coast Pairings](/docs/battle-problems#your-best-coast-pairings-bio-doesn-t-show-the-code-yet).
 

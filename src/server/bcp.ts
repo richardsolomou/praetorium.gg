@@ -126,21 +126,18 @@ export async function bcpBattles(bcpUserId: string, budget = bcpBudget()) {
   /** The run spent its requests or its time, so it reads nothing more. */
   let spent = false
   let truncated = false
-  /** `undefined` once the budget is spent; anything else BCP failed is thrown. */
-  const read = async <T extends z.ZodType>(path: string, schema: T, options?: { allowNotFound?: boolean }) => {
-    try {
-      return await get(path, schema, budget, options)
-    } catch (error) {
-      if (!(error instanceof BudgetSpent)) throw error
-      spent = truncated = true
-      return undefined
-    }
-  }
-  /** As `read`, null for what BCP no longer has, and `FAILED` for a failure of BCP's own, so one broken event or round skips only itself. */
+  /**
+   * One event or round: `undefined` once the budget is spent, null for what BCP no longer has, and
+   * `FAILED` for a failure of BCP's own, so one broken event or round skips only itself.
+   */
   const readOrSkip = async <T extends z.ZodType>(path: string, schema: T) => {
     try {
-      return await read(path, schema, { allowNotFound: true })
+      return await get(path, schema, budget, { allowNotFound: true })
     } catch (error) {
+      if (error instanceof BudgetSpent) {
+        spent = truncated = true
+        return undefined
+      }
       if (budget.signal.aborted || !(error instanceof Response)) throw error
       return FAILED
     }
@@ -185,18 +182,17 @@ export async function bcpBattles(bcpUserId: string, budget = bcpBudget()) {
   // BCP lists a player's events oldest first; the newest come in first should the budget run out.
   const battles: { event: BcpEvent; pairing: unknown }[] = []
   const unique = [...new Set(eventIds)].toReversed()
-  let eventsSucceeded = 0
-  let eventsFailed = 0
-  let roundsFailed = 0
+  let eventRead = false
+  let incomplete = false
   for (const eventId of unique) {
     if (spent) break
     const raw = await readOrSkip(`/events/${encodeURIComponent(eventId)}`, z.unknown())
     if (raw === undefined) break
     if (raw === FAILED) {
-      eventsFailed++
+      incomplete = true
       continue
     }
-    eventsSucceeded++
+    eventRead = true
     const event = bcpEventSchema.safeParse(raw)
     if (!event.success || !bcpEventImportable(event.data)) continue
     for (let round = 1; round <= event.data.numberOfRounds!; round++) {
@@ -204,15 +200,14 @@ export async function bcpBattles(bcpUserId: string, budget = bcpBudget()) {
       const tables = await readOrSkip(`/events/${encodeURIComponent(event.data.id)}/pairings?${query}`, pairings)
       if (tables === undefined) break
       if (tables === FAILED) {
-        roundsFailed++
+        incomplete = true
         continue
       }
       for (const pairing of tables?.active ?? []) if (satAt(pairing, bcpUserId)) battles.push({ event: event.data, pairing })
     }
   }
-  const incomplete = eventsFailed > 0 || roundsFailed > 0
   // A run that read none of the events it was after brought nothing in, so it says so rather than link an empty history.
-  if (eventsSucceeded === 0 && (truncated || incomplete)) throw spent ? TOO_SLOW() : UNEXPECTED()
+  if (!eventRead && (truncated || incomplete)) throw spent ? TOO_SLOW() : UNEXPECTED()
   return { battles, truncated, incomplete }
 }
 
