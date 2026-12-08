@@ -1,7 +1,7 @@
 import { QueryClient } from '@tanstack/react-query'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { sealedEventKey, sealedEventRosterKey } from '../queries/queryKeys'
-import { freshSealedRoster, prepareSealedEvents, SEALED_CLOCK_MARGIN_MS } from './prepareSealedEvents'
+import { prepareSealedEvents, SEALED_CLOCK_MARGIN_MS } from './prepareSealedEvents'
 
 const mocks = vi.hoisted(() => ({ openSealedEvent: vi.fn(), openSealedEventRoster: vi.fn() }))
 vi.mock('../functions', () => ({ openSealedEvent: mocks.openSealedEvent, openSealedEventRoster: mocks.openSealedEventRoster }))
@@ -53,15 +53,4 @@ it('downloads a roster the device read before the reveal let it see one', async 
 it('keeps the event itself in the saved screens', async () => {
   await prepare({ sealedAt })
   expect(client.getQueryData(sealedEventKey('tournament'))).toMatchObject({ eventToken: 'event' })
-})
-
-it('copies a held roster only when it was read after the list’s latest seal', () => {
-  const resealedAt = sealedAt + 60 * 60_000
-  // Read after the first seal, then the organizer unsealed it and the player sealed a replacement.
-  const beforeReseal = { data: { name: 'first' }, dataUpdatedAt: sealedAt + SEALED_CLOCK_MARGIN_MS }
-  expect(freshSealedRoster(beforeReseal, resealedAt)).toBeUndefined()
-  expect(freshSealedRoster({ data: { name: 'replacement' }, dataUpdatedAt: resealedAt + SEALED_CLOCK_MARGIN_MS }, resealedAt)).toEqual({
-    name: 'replacement',
-  })
-  expect(freshSealedRoster(beforeReseal, null)).toBeUndefined()
 })

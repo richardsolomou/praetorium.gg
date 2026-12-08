@@ -1,6 +1,6 @@
 import { battleFilterActive, type BattleFilter, type BattleOrder } from '../../core/battleFilter'
 import { battleOutcome, sideScore, type StandingBattle } from '../../core/standings'
-import { swissPairings, swissStandings, type SwissMatch, type SwissTable } from '../../core/swiss'
+import { swissPairings, swissStandings, type SwissTable } from '../../core/swiss'
 import { squadSwissMatches } from '../../core/squad'
 import { swissRound } from '../../core/sealedEvent'
 import { SEALED_EVENT_RESULTS_BATTLE_LIMIT, sealedEventResults } from '../../core/sealedEventResults'
@@ -78,7 +78,7 @@ export class SealedEventResultsService {
     const entrantIds = sealedEvent.entries.filter((entry) => entry.status === 'accepted').map((entry) => entry.userId)
     const { teams } = sealedEvent
     // One read of every table serves the standings, the team meetings and the rounds export alike.
-    const tables = tableResults(sealedEvent.pairings, battles)
+    const tables = swissMatches(sealedEvent.pairings, battles)
     const meetings = teams ? squadSwissMatches(sealedEvent.squadMatches, tables, teams.size, teams.scoring) : []
     return {
       ...sealedEventResults(entrantIds, battles),
@@ -120,7 +120,7 @@ export class SealedEventResultsService {
     const pairs = teams
       ? swissPairings(
           sealedEvent.squads.map((squad) => squad.id),
-          squadSwissMatches(sealedEvent.squadMatches, tableResults(sealedEvent.pairings, battles), teams.size, teams.scoring),
+          squadSwissMatches(sealedEvent.squadMatches, swissMatches(sealedEvent.pairings, battles), teams.size, teams.scoring),
           Math.random,
         )
       : swissPairings(players, swissMatches(sealedEvent.pairings, battles), Math.random, droppedIds(sealedEvent.entries))
@@ -222,12 +222,6 @@ export class SealedEventResultsService {
   }
 }
 
-/** Each table's result beside the table it was played at. */
-const tableResults = (
-  pairings: Parameters<typeof swissMatches>[0] & readonly { table: number }[],
-  battles: Parameters<typeof swissMatches>[1],
-): SwissTable[] => swissMatches(pairings, battles).map((match, index) => ({ ...match, table: pairings[index]!.table }))
-
 const droppedIds = (entries: readonly { userId: string; dropped: boolean }[]) =>
   new Set(entries.filter((entry) => entry.dropped).map((entry) => entry.userId))
 
@@ -236,12 +230,12 @@ const droppedIds = (entries: readonly { userId: string; dropped: boolean }[]) =>
  * playing has no outcome yet. A linked battle the read left out is `unavailable` rather than unplayed.
  */
 export function swissMatches(
-  pairings: readonly { round: number; aId: string; bId: string | null; battleToken: string | null }[],
+  pairings: readonly { round: number; table: number; aId: string; bId: string | null; battleToken: string | null }[],
   battles: readonly (StandingBattle & { token: string })[],
-): (SwissMatch & Pick<SwissTable, 'status'>)[] {
+): SwissTable[] {
   const byToken = new Map(battles.map((battle) => [battle.token, battle]))
-  return pairings.map((pairing): SwissMatch & Pick<SwissTable, 'status'> => {
-    const seats = { round: pairing.round, a: pairing.aId, b: pairing.bId }
+  return pairings.map((pairing): SwissTable => {
+    const seats = { round: pairing.round, table: pairing.table, a: pairing.aId, b: pairing.bId }
     const unscored = { outcome: null, vp: [0, 0] as const }
     if (!pairing.battleToken || !pairing.bId) return { ...seats, ...unscored, status: 'not-started' }
     const battle = byToken.get(pairing.battleToken)

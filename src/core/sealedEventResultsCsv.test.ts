@@ -51,7 +51,7 @@ function rounds(
   }: {
     dropped?: string[]
     partial?: boolean
-    teams?: { round: number; table: number; team: string }[]
+    teams?: { round: number; team: string }[]
     names?: Record<string, string>
   } = {},
 ) {
@@ -85,10 +85,14 @@ describe('sealedEvent rounds CSV', () => {
       ]).body,
     ).toEqual([
       ['Round', 'Table', 'Player 1', 'Player 1 VP', 'Player 2', 'Player 2 VP', 'Result'],
-      ['1', '1', 'Ada', '70', 'Bo', '30', 'Ada'],
+      ['1', '1', 'Ada', '70', 'Bo', '30', 'Win — Ada'],
       ['1', '2', 'Cy', '50', 'Di', '50', 'Draw'],
-      ['2', '1', 'Ada', '40', 'Cy', '60', 'Cy'],
+      ['2', '1', 'Ada', '40', 'Cy', '60', 'Win — Cy'],
     ])
+  })
+
+  it('tells a player called Draw winning at equal points from a tie', () => {
+    expect(rounds([finished(1, 1, 'ada', 'bo', 'a', [50, 50])], { names: { ada: 'Draw', bo: 'Bo' } }).body[1]?.at(-1)).toBe('Win — Draw')
   })
 
   it('says how each unfinished table stands, with no score', () => {
@@ -124,6 +128,10 @@ describe('sealedEvent rounds CSV', () => {
     ])
   })
 
+  it('keeps a table the read left out unavailable after a player drops, since its battle may have finished', () => {
+    expect(rounds([seat(1, 1, 'ada', 'bo', 'unavailable')], { dropped: ['ada'] }).body[1]?.at(-1)).toBe('Unavailable')
+  })
+
   it('gives a table both players dropped out of to neither', () => {
     expect(rounds([seat(1, 1, 'ada', 'bo')], { dropped: ['ada', 'bo'] }).body[1]?.at(-1)).toBe('Both dropped')
   })
@@ -136,11 +144,11 @@ describe('sealedEvent rounds CSV', () => {
       '20',
       'Bo',
       '80',
-      'Bo',
+      'Win — Bo',
     ])
   })
 
-  it('names each player’s team and lists a team’s bye after its round’s tables', () => {
+  it('names each player’s team and lists a team’s bye, at no table, after its round’s tables', () => {
     expect(
       rounds(
         [
@@ -149,15 +157,15 @@ describe('sealedEvent rounds CSV', () => {
           finished(2, 1, 'ada', 'di', 'a', [70, 20]),
         ],
         {
-          teams: [{ round: 1, table: 2, team: 'Chisels' }],
+          teams: [{ round: 1, team: 'Chisels' }],
         },
       ).body,
     ).toEqual([
       ['Round', 'Table', 'Team 1', 'Player 1', 'Player 1 VP', 'Team 2', 'Player 2', 'Player 2 VP', 'Result'],
       ['1', '1', 'Hammers', 'Ada', '55', 'Anvils', 'Bo', '55', 'Draw'],
-      ['1', '2', 'Hammers', 'Cy', '60', 'Anvils', 'Di', '45', 'Cy'],
-      ['1', '2', 'Chisels', '', '', '', '', '', 'Bye'],
-      ['2', '1', 'Hammers', 'Ada', '70', 'Anvils', 'Di', '20', 'Ada'],
+      ['1', '2', 'Hammers', 'Cy', '60', 'Anvils', 'Di', '45', 'Win — Cy'],
+      ['1', '', 'Chisels', '', '', '', '', '', 'Bye'],
+      ['2', '1', 'Hammers', 'Ada', '70', 'Anvils', 'Di', '20', 'Win — Ada'],
     ])
   })
 
@@ -177,7 +185,7 @@ describe('sealedEvent rounds CSV', () => {
       '1',
       'Bo',
       '0',
-      `'=HYPERLINK("x")`,
+      'Win — =HYPERLINK("x")',
     ])
   })
 })

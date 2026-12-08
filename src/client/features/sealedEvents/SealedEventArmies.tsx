@@ -1,5 +1,5 @@
 import { Link } from '@tanstack/react-router'
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { queryOptions, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Check, Copy, Download } from 'lucide-react'
 import { useState, type ReactNode } from 'react'
 import { posthog } from 'posthog-js'
@@ -14,11 +14,10 @@ import { Problem } from '../../components/Problem'
 import { safeFileName } from '../../downloadFile'
 import { factionFor } from '../../factions'
 import { openRevealedSealedEventRosters } from '../../functions'
-import { freshSealedRoster } from '../../offline/prepareSealedEvents'
-import { factionIndexQuery, gameReferencesQuery, sealedEventRosterQuery } from '../../queries'
+import { factionIndexQuery, gameReferencesQuery } from '../../queries'
 import { revealedSealedEventRostersKey } from '../../queries/queryKeys'
 import { useHydrated } from '../../useClientValue'
-import { useCopyText, useExportText } from '../../useCopyText'
+import { CopyRefusal, useCopyText, useExportText } from '../../useCopyText'
 import { dispositionIn } from '../battle/setup/chrome'
 import { IconAction, SimulateButton, ViewRosterButton } from './SealedEventEntrants'
 import { DropEntrant } from './SealedEventDrop'
@@ -77,14 +76,19 @@ export function SealedEventArmies({
   // Until hydrated, `native` is the server's false: a tap then would fetch the rosters before copying, which iOS refuses.
   const hydrated = useHydrated()
   const entries = groups.flatMap((group) => group.entries)
-  const openRosters = () => openRevealedSealedEventRosters({ data: { token, eventToken } })
-  // The app copies rather than downloads, and iOS refuses a clipboard write that waits on the network after the tap.
-  // Keyed by the latest seal, so a list sealed again after an unseal is read again rather than copied from before it.
-  const preloaded = useQuery({
-    queryKey: [...revealedSealedEventRostersKey(token, eventToken), Math.max(0, ...entries.map((entry) => entry.sealedAt ?? 0))],
-    queryFn: openRosters,
-    enabled: native && !sample,
+  const queryClient = useQueryClient()
+  // One direct read of every revealed list, keyed by each entrant's seal, so an unseal or a list sealed again reads
+  // them afresh; a failed read rejects rather than answering lists from before the change.
+  const rostersQuery = queryOptions({
+    queryKey: [
+      ...revealedSealedEventRostersKey(token, eventToken),
+      entries.map((entry) => `${entry.userId}:${entry.sealedAt ?? ''}`).join(','),
+    ],
+    queryFn: () => openRevealedSealedEventRosters({ data: { token, eventToken } }),
+    staleTime: Infinity,
   })
+  // The app copies rather than downloads, and iOS refuses a clipboard write that waits on the network after the tap.
+  const preloaded = useQuery({ ...rostersQuery, enabled: native && !sample })
   const dispositionName = (id: string) => dispositionIn(references, id)?.name
   const factionName = (entry: RevealedEntry, roster: Roster) => {
     const catalogueId = roster.built?.catalogueId ?? ''
@@ -92,7 +96,7 @@ export function SealedEventArmies({
   }
   const exported = useMutation({
     mutationFn: async () => {
-      const sealed = new Map((preloaded.data ?? (await openRosters())).map((entry) => [entry.userId, entry.roster]))
+      const sealed = new Map((await queryClient.query(rostersQuery)).map((entry) => [entry.userId, entry.roster]))
       const rosters = entries.map((entry): BundledRoster => {
         const player = label(entry)
         const roster = sealed.get(entry.userId)
@@ -109,29 +113,23 @@ export function SealedEventArmies({
       })
     },
   })
-  const queryClient = useQueryClient()
   const listCopy = useCopyText()
   const [copying, setCopying] = useState<string | null>(null)
   const copyList = (entry: RevealedEntry) => {
     setCopying(entry.userId)
-    const query = sealedEventRosterQuery(token, eventToken, entry.userId)
-    const held =
-      freshSealedRoster(
-        { data: preloaded.data?.find((sealed) => sealed.userId === entry.userId)?.roster, dataUpdatedAt: preloaded.dataUpdatedAt },
-        entry.sealedAt,
-      ) ?? freshSealedRoster(queryClient.getQueryState(query.queryKey), entry.sealedAt)
-    const text = (roster: Roster) => sealedRosterText(roster, factionName(entry, roster), dispositionName, version)
+    const text = (rosters: Awaited<ReturnType<typeof openRevealedSealedEventRosters>>) => {
+      const roster = rosters.find((sealed) => sealed.userId === entry.userId)?.roster
+      // Unsealed since this page last read the event, or not one the service can show.
+      if (!roster) throw new CopyRefusal('This roster can’t be copied right now.')
+      return sealedRosterText(roster, factionName(entry, roster), dispositionName, version)
+    }
     const outcome = { failure: 'Copy failed. Try again.', operation: 'sealed_event_roster_copy' }
-    // A list held since its latest seal is copied during the tap; any other is read again, the write started now waiting on it.
+    const held = queryClient.getQueryData(rostersQuery.queryKey)
+    // Lists already read since every entrant's latest seal are copied during the tap; otherwise the write starts now
+    // and waits on the read.
     const written = held
-      ? listCopy.copy(text(held), outcome)
-      : listCopy.copyLater(
-          queryClient.query({ ...query, staleTime: 0 }).then((roster) => {
-            if (!roster) throw new Error('This roster can’t be shown.')
-            return text(roster)
-          }),
-          outcome,
-        )
+      ? listCopy.copy(() => text(held), outcome)
+      : listCopy.copyLater(queryClient.query(rostersQuery).then(text), outcome)
     void written.then((done) => {
       if (done) posthog.capture('roster_export_copied', { format: 'readable', source: 'tournament' })
     })

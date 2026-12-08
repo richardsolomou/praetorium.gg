@@ -53,7 +53,7 @@ export function sealedEventRoundsCsv({
   tables: readonly SwissTable[]
   dropped: ReadonlySet<string>
   name: (userId: string) => string
-  teams?: { of: (userId: string) => string; byes: readonly { round: number; table: number; team: string }[] }
+  teams?: { of: (userId: string) => string; byes: readonly { round: number; team: string }[] }
 }) {
   const rows = [
     ...tables.map((table) => {
@@ -64,11 +64,12 @@ export function sealedEventRoundsCsv({
       const cells = teams ? [teams.of(table.a), ...a, table.b === null ? '' : teams.of(table.b), ...b] : [...a, ...b]
       return { round: table.round, table: table.table, bye: false, cells: [table.round, table.table, ...cells, result.label] }
     }),
+    // A team's bye sits at no table: its meeting's number would collide with a player table of that round.
     ...(teams?.byes ?? []).map((bye) => ({
       round: bye.round,
-      table: bye.table,
+      table: 0,
       bye: true,
-      cells: [bye.round, bye.table, bye.team, '', '', '', '', '', 'Bye'],
+      cells: [bye.round, '', bye.team, '', '', '', '', '', 'Bye'],
     })),
   ].toSorted((one, other) => one.round - other.round || Number(one.bye) - Number(other.bye) || one.table - other.table)
   const columns = teams
@@ -77,13 +78,17 @@ export function sealedEventRoundsCsv({
   return csv([...heading(event, capturedAt, partial), ['Round', 'Table', ...columns, 'Result'], ...rows.map((row) => row.cells)])
 }
 
-/** How a table ended, or how far it has got; a drop settles only a table without a result. */
+/**
+ * How a table ended, or how far it has got; a drop settles only a table without a result. A win names its winner after
+ * `Win —`, so a player called "Draw" never reads as a tie, and a table the read left out stays `Unavailable` even when a
+ * player dropped later, since its battle may have finished.
+ */
 function tableResult(table: SwissTable, dropped: ReadonlySet<string>, name: (userId: string) => string) {
   if (table.b === null) return { scored: false, label: 'Bye' }
   if (table.status === 'finished' && table.outcome !== null)
-    return { scored: true, label: table.outcome === 'draw' ? 'Draw' : name(table.outcome === 'a' ? table.a : table.b) }
+    return { scored: true, label: table.outcome === 'draw' ? 'Draw' : `Win — ${name(table.outcome === 'a' ? table.a : table.b)}` }
+  if (table.status === 'unavailable') return { scored: false, label: 'Unavailable' }
   const forfeit = swissForfeit(table, dropped)
   if (forfeit) return { scored: false, label: forfeit.to === null ? 'Both dropped' : `Forfeit — bye to ${name(forfeit.to)}` }
-  if (table.status === 'playing' || table.status === 'setup') return { scored: false, label: 'In progress' }
-  return { scored: false, label: table.status === 'unavailable' ? 'Unavailable' : 'Not started' }
+  return { scored: false, label: table.status === 'playing' || table.status === 'setup' ? 'In progress' : 'Not started' }
 }

@@ -1,4 +1,7 @@
 import { expect, it, vi } from 'vitest'
+import type { Command } from '../core/battle'
+import { log, roster } from '../core/battle.fixtures'
+import { battleCard } from './battleCard.fixtures'
 import type { RepositoryPort } from './productRepository'
 import { PraetoriumService } from './service'
 
@@ -40,24 +43,17 @@ it.each(['not-ready', 'stale'])('tells nobody when pairing is %s', async (result
   expect((await pairRound(result)).mock.calls).toEqual([])
 })
 
-async function tablesOf(rounds: number | null) {
-  const service = new PraetoriumService(
-    {} as RepositoryPort,
-    () => 0,
-    () => 0,
-    { notify: vi.fn() },
-  )
-  const battle = (token: string, playerIds: [string, string], status: string, scores = [0, 0], concededBy: string | null = null) => ({
-    token,
-    status,
-    playerIds,
-    players: playerIds,
-    sides: [0, 1],
-    scores,
-    factions: [null, null],
-    result: status === 'finished' ? { concededBy } : null,
-    lastActivity: 1,
+/** A sealed event's battle as the repository's feed returns it, folded from its log: both lists in, then `play`. */
+const card = (token: string, [a, b]: [string, string], ...play: [string, Command][]) =>
+  battleCard({
+    battle: { id: token, token, createdAt: 0 },
+    players: [a, b].map((id, side) => ({ id, name: id, side, automated: false })),
+    log: log([a, roster(`${a}’s army`)], [b, roster(`${b}’s army`)], ...play),
   })
+const begun = (first: string): [string, Command] => [first, { kind: 'begin-battle', firstPlayerId: first }]
+const scores = (player: string, delta: number): [string, Command] => [player, { kind: 'score', category: 'primary', delta }]
+
+async function tablesOf(rounds: number | null) {
   const pairing = (table: number, aId: string, bId: string, battleToken: string | null) => ({
     key: `1-${table}`,
     round: 1,
@@ -66,50 +62,65 @@ async function tablesOf(rounds: number | null) {
     bId,
     battleToken,
   })
-  const players = ['ada', 'bo', 'cy', 'di', 'ed', 'flo', 'gus', 'hal', 'ivy', 'jo']
-  vi.spyOn(service.sealedEventService, 'sealedEvent').mockResolvedValue({
-    eventToken: 'event',
-    rounds,
-    revealedAt: 1,
-    organizer: false,
-    scheduleFirst: false,
-    teams: null,
-    squads: [],
-    squadMatches: [],
-    pairings: [
-      pairing(1, 'ada', 'bo', 'conceded'),
-      pairing(2, 'cy', 'di', 'playing'),
-      pairing(3, 'ed', 'flo', 'setup'),
-      pairing(4, 'gus', 'hal', null),
-      // Linked to a battle past the capped read.
-      pairing(5, 'ivy', 'jo', 'unread'),
-    ],
-    entries: players.map((userId) => ({ userId, status: 'accepted', submitted: true, dropped: false })),
-  } as never)
-  vi.spyOn(service.sealedEventResultsService, 'sealedEventBattles').mockResolvedValue({
-    battles: [
-      // The higher score conceded, so the result follows the concession.
-      battle('conceded', ['ada', 'bo'], 'finished', [80, 20], 'ada'),
-      battle('playing', ['cy', 'di'], 'playing'),
-      battle('setup', ['ed', 'flo'], 'setup'),
-    ],
-    nextCursor: 'more',
-  } as never)
+  const players = ['ada', 'bo', 'cy', 'di', 'ed', 'flo', 'gus', 'hal', 'ivy', 'jo', 'kit', 'lou']
+  const repository = {
+    sealedEventByToken: vi.fn().mockResolvedValue({
+      organizerIds: ['organizer'],
+      eventToken: 'event',
+      rounds,
+      revealedAt: 1,
+      scheduleFirst: false,
+      teams: null,
+      squads: [],
+      squadMatches: [],
+      pairings: [
+        pairing(1, 'ada', 'bo', 'conceded'),
+        pairing(2, 'cy', 'di', 'won'),
+        pairing(3, 'ed', 'flo', 'playing'),
+        pairing(4, 'gus', 'hal', 'setup'),
+        pairing(5, 'ivy', 'jo', null),
+        // Linked to a battle past the capped read.
+        pairing(6, 'kit', 'lou', 'unread'),
+      ],
+      entries: players.map((userId) => ({ userId, status: 'accepted', submitted: true, dropped: false })),
+    }),
+    battlesBySealedEvent: vi.fn().mockResolvedValue({
+      battles: [
+        // The higher score conceded, so the result follows the concession.
+        card('conceded', ['ada', 'bo'], begun('ada'), scores('ada', 80), scores('bo', 20), [
+          'bo',
+          { kind: 'end-battle', reason: 'conceded', concededBy: 'ada' },
+        ]),
+        card('won', ['cy', 'di'], begun('cy'), scores('cy', 70), scores('di', 45), ['cy', { kind: 'end-battle', reason: 'completed' }]),
+        card('playing', ['ed', 'flo'], begun('ed'), scores('ed', 10)),
+        card('setup', ['gus', 'hal']),
+      ],
+      nextCursor: { at: 0, id: 'older' },
+    }),
+  } as unknown as RepositoryPort
+  const service = new PraetoriumService(
+    repository,
+    () => 0,
+    () => 0,
+    { notify: vi.fn() },
+  )
   return service.sealedEventResultsService.sealedEventResults('tournament', 'event')
 }
 
 it('says how each Swiss table stands for the rounds export, beside whether the read was partial', async () => {
   const results = await tablesOf(3)
-  expect(results?.partial).toBe(true)
-  expect(results?.tables?.map(({ table, a, b, status, outcome, vp }) => ({ table, a, b, status, outcome, vp }))).toEqual([
-    { table: 1, a: 'ada', b: 'bo', status: 'finished', outcome: 'b', vp: [80, 20] },
-    { table: 2, a: 'cy', b: 'di', status: 'playing', outcome: null, vp: [0, 0] },
-    { table: 3, a: 'ed', b: 'flo', status: 'setup', outcome: null, vp: [0, 0] },
-    { table: 4, a: 'gus', b: 'hal', status: 'not-started', outcome: null, vp: [0, 0] },
-    { table: 5, a: 'ivy', b: 'jo', status: 'unavailable', outcome: null, vp: [0, 0] },
+  expect(results).toMatchObject({ partial: true, teams: null, meetings: [] })
+  expect(results).not.toHaveProperty('battles')
+  expect(results?.tables).toEqual([
+    { round: 1, table: 1, a: 'ada', b: 'bo', status: 'finished', outcome: 'b', vp: [80, 20] },
+    { round: 1, table: 2, a: 'cy', b: 'di', status: 'finished', outcome: 'a', vp: [70, 45] },
+    { round: 1, table: 3, a: 'ed', b: 'flo', status: 'playing', outcome: null, vp: [0, 0] },
+    { round: 1, table: 4, a: 'gus', b: 'hal', status: 'setup', outcome: null, vp: [0, 0] },
+    { round: 1, table: 5, a: 'ivy', b: 'jo', status: 'not-started', outcome: null, vp: [0, 0] },
+    { round: 1, table: 6, a: 'kit', b: 'lou', status: 'unavailable', outcome: null, vp: [0, 0] },
   ])
 })
 
 it('has no tables to export without Swiss rounds', async () => {
-  expect((await tablesOf(null))?.tables).toBeNull()
+  expect(await tablesOf(null)).toMatchObject({ tables: null, swiss: null, partial: true })
 })

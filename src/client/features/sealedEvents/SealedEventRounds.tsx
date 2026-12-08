@@ -29,7 +29,6 @@ import { OUTLINE_TAG } from '../../components/rosterSetup'
 import { SquadMeeting } from './SealedEventSquads'
 
 type Pairing = SealedEvent['pairings'][number]
-const NO_MEETINGS: readonly SwissMatch[] = []
 /** What the rounds read of a table's battle, which the sample tournament supplies without a real one. */
 type TableBattle = Pick<Battle, 'token' | 'status' | 'scores' | 'playerIds'>
 
@@ -72,17 +71,17 @@ export function SealedEventRounds({
   label,
   onPlay,
   playing,
-  meetings = NO_MEETINGS,
   results,
   sample = false,
 }: {
   sealedEvent: SealedEvent
   token: string
   battles: readonly TableBattle[]
-  /** Every table as the results read it and whether that read was partial, which the rounds export needs together; absent while loading. */
-  results?: { tables: readonly SwissTable[] | null; partial: boolean } | null
-  /** Each team meeting's result so far, as the results table counts it. */
-  meetings?: readonly SwissMatch[]
+  /**
+   * The results read: each team meeting's result so far, every table, and whether that read was partial, which the rounds
+   * export needs together. Absent while loading.
+   */
+  results?: { meetings: readonly SwissMatch[]; tables: readonly SwissTable[] | null; partial: boolean } | null
   viewerId: string | null
   isOrganizer: boolean
   entries: readonly SealedEventEntryView[]
@@ -190,7 +189,7 @@ export function SealedEventRounds({
         ? {
             teams: {
               of: (userId: string) => squadName(entries.find((entry) => entry.userId === userId)?.squadId ?? null),
-              byes: teamByes.map((match) => ({ round: match.round, table: match.table, team: squadName(match.aId) })),
+              byes: teamByes.map((match) => ({ round: match.round, team: squadName(match.aId) })),
             },
           }
         : {}),
@@ -330,7 +329,7 @@ export function SealedEventRounds({
                           const tables = sealedEvent.pairings.filter(
                             (pairing) => pairing.round === round && pairing.table >= first && pairing.table <= last,
                           )
-                          const result = meetings.find((meeting) => meeting.round === round && meeting.a === match.aId)
+                          const result = results?.meetings.find((meeting) => meeting.round === round && meeting.a === match.aId)
                           return (
                             <SquadMeeting
                               key={match.table}
