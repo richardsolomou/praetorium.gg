@@ -115,7 +115,7 @@ export function fieldedReminders(
     abilities: [...(sheets.get(unit.key) ?? []), ...chosenReminderAbilities(unit.choices, unit.fixedEnhancements)],
   }))
   return remindersForDetachments(settings, roster.detachmentIds)
-    .flatMap((setting) => {
+    .flatMap((setting): RosterReminder[] => {
       // A unit holds the alert's ability where the alert is the one saved for an ability it shows (`savedAbilityReminder`).
       const holders = units.filter((unit) => unit.abilities.some((key) => savedAbilityReminder(settings, key)?.key === setting.key))
       const kind = reminderKind(setting.key)

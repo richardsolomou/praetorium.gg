@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest'
+import type { Catalogue } from '../core/catalogue'
 import { abilityRemindersFromRosters } from '../core/reminders'
+import { routeSlug } from '../core/slug'
 import { datasheetReminderAbilities, fieldingReminders } from '../shared/reminderAbilities'
 import type { LoadedCatalogue } from '../shared/catalogueIndex'
 import type { LoadedRules } from '../shared/rules'
@@ -167,40 +169,44 @@ describe('the abilities a roster’s units hold for alerts', () => {
   })
 })
 
-// The book's own Guard Detachment, whose VS Data record lists Oath of Steel, and another faction's Raid, which a list of
-// this book can store but never buys.
+// The book's own Guard Detachment, whose VS Data record lists its rules (Oath of Steel unless a test names others), and
+// another faction's Raid, which a list of this book can store but never buys.
 describe('a fielded Detachment rule’s alert', () => {
   const record = (name: string, data: Record<string, unknown>) => ({ name, data: { formatVersion: 2, ...data } })
-  const vsRoster = {
-    ...vsRosterData(
-      {
-        release: 'test',
-        rulesVersion: { edition: '11th', update: 'test' },
-        unavailable: [],
-        points: [],
-        definitions: {
-          faction: { host: record('Host', {}), other: record('Other', {}) },
-          unit: { 'host.mob': record('Mob', { faction: 'host', keywords: ['INFANTRY'], sizes: [1] }) },
-          detachment: {
-            'host.guard': record('Guard', { faction: 'host', rules: ['host.guard.oath'] }),
-            'other.raid': record('Raid', { faction: 'other', rules: ['other.raid.havoc'] }),
+  // A reading of the book whose Guard Detachment VS Data gives `guardRules`, by record ID and name.
+  const readingOf = (guardRules: Record<string, string>, catalogue: Partial<Catalogue> = {}) => {
+    const vsRoster = {
+      ...vsRosterData(
+        {
+          release: 'test',
+          rulesVersion: { edition: '11th', update: 'test' },
+          unavailable: [],
+          points: [],
+          definitions: {
+            faction: { host: record('Host', {}), other: record('Other', {}) },
+            unit: { 'host.mob': record('Mob', { faction: 'host', keywords: ['INFANTRY'], sizes: [1] }) },
+            detachment: {
+              'host.guard': record('Guard', { faction: 'host', rules: Object.keys(guardRules) }),
+              'other.raid': record('Raid', { faction: 'other', rules: ['other.raid.havoc'] }),
+            },
           },
         },
-      },
-      { books: { cat: 'host' }, detachments: { guard: 'host.guard', raid: 'other.raid' }, units: { mob: 'host.mob' }, enhancements: {} },
-      null,
-      (id) => ({ mob: 'Mob' })[id],
-    ),
-    abilities: { records: { byId: {}, bySheet: {} }, names: { 'host.guard.oath': 'Oath of Steel', 'other.raid.havoc': 'Havoc' } },
+        { books: { cat: 'host' }, detachments: { guard: 'host.guard', raid: 'other.raid' }, units: { mob: 'host.mob' }, enhancements: {} },
+        null,
+        (id) => ({ mob: 'Mob' })[id],
+      ),
+      abilities: { records: { byId: {}, bySheet: {} }, names: { ...guardRules, 'other.raid.havoc': 'Havoc' } },
+    }
+    return {
+      ...shelfOf({ selectionEntries: [{ id: 'mob', name: 'Mob', type: 'unit' }], ...catalogue }),
+      vsRoster,
+      vs: vsCurrentOf(vsRoster, 'test'),
+    } as unknown as LoadedCatalogue
   }
-  const loaded = {
-    ...shelfOf({ selectionEntries: [{ id: 'mob', name: 'Mob', type: 'unit' }] }),
-    vsRoster,
-    vs: vsCurrentOf(vsRoster, 'test'),
-  } as unknown as LoadedCatalogue
+  const loaded = readingOf({ 'host.guard.oath': 'Oath of Steel' })
   const alert = (key: string) => ({ key, ability: key, description: '', timings })
-  const fielded = (detachmentIds: string[], keys: string[], reading = loaded) =>
-    fieldingReminders(reading, null, { catalogueId: 'cat', detachmentIds, picks: [] }, [], keys.map(alert))
+  const fielded = (detachmentIds: string[], keys: string[], reading = loaded, rules: LoadedRules | null = null) =>
+    fieldingReminders(reading, rules, { catalogueId: 'cat', detachmentIds, picks: [] }, [], keys.map(alert))
 
   // A rule only VS Data lists has no words to save, so its alert reads by the record alone.
   it('freezes the record of a bought Detachment’s rule under the key its alert was saved by, and none for a card-only rule', () => {
@@ -216,5 +222,55 @@ describe('a fielded Detachment rule’s alert', () => {
       fielded(['guard', 'raid'], ['detachment:raid/havoc']),
       fielded(['guard', 'raid'], ['detachment:raid/havoc'], { ...loaded, vs: undefined }).map(({ key, vsDataId }) => [key, vsDataId]),
     ]).toEqual([[], [['detachment:raid/havoc:army', 'other.raid.havoc']]])
+  })
+
+  // Cards claim records by the ID they name, then by the same name, then by a near name only where one record is near,
+  // so no earlier card takes the record a later card names or whose name a later card prints exactly.
+  it('freezes each card’s record by the ID it names, then its exact name, then the single record near its name', () => {
+    const cards = [
+      { name: 'Oaths of Steel', description: 'Its name exactly, and near Oath of Steel.' },
+      { name: 'Blade Unbroken', description: 'Near only the record the next card names.' },
+      { name: 'Ancient Blade', description: 'Names its record.', vsDataId: 'host.guard.blades' },
+      { name: 'Iron Resolve', description: 'Near one record.' },
+      { name: 'Shield Wall', description: 'Near two records.' },
+    ]
+    const carded = readingOf(
+      {
+        'host.guard.oath': 'Oath of Steel',
+        'host.guard.oaths': 'Oaths of Steel',
+        'host.guard.blades': 'Blades Unbroken',
+        'host.guard.resolve': 'Iron Resolves',
+        'host.guard.walls': 'Shield Walls',
+        'host.guard.shields': 'Shields Wall',
+      },
+      {
+        sharedSelectionEntries: [
+          {
+            id: 'wrapper',
+            name: 'Detachment',
+            type: 'upgrade',
+            selectionEntryGroups: [
+              { id: 'choices', name: 'Detachment', selectionEntries: [{ id: 'guard', name: 'Guard', type: 'upgrade' }] },
+            ],
+          },
+        ],
+      },
+    )
+    const guard = { id: 'guard', name: 'Guard', points: 0, dispositions: [], rules: cards, enhancements: [], upgrades: [], stratagems: [] }
+    const rules = {
+      attribution: 'Community data',
+      factionKeys: new Map(),
+      detachmentReferences: new Map(),
+      detachmentDetails: new Map([['test-catalogue', new Map([['guard', guard]])]]),
+      dispositions: new Map(),
+    } as Partial<LoadedRules> as LoadedRules
+    const keys = cards.map(({ name }) => `detachment:guard/${routeSlug(name)}`)
+    expect(fielded(['guard'], keys, carded, rules).map(({ key, vsDataId }) => [key, vsDataId])).toEqual([
+      ['detachment:guard/oaths-of-steel:army', 'host.guard.oaths'],
+      ['detachment:guard/blade-unbroken:army', undefined],
+      ['detachment:guard/ancient-blade:army', 'host.guard.blades'],
+      ['detachment:guard/iron-resolve:army', 'host.guard.resolve'],
+      ['detachment:guard/shield-wall:army', undefined],
+    ])
   })
 })

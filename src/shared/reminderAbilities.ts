@@ -1,6 +1,7 @@
 import { detachmentRuleSubject, fieldedReminders, reminderKey, type AbilityReminder, type ReminderSubject } from '../core/reminders'
 import type { RosterPick } from '../core/roster'
 import { routeSlug } from '../core/slug'
+import { joinKey } from '../core/text'
 import type { LoadedCatalogue } from './catalogueIndex'
 import { pickCpGains } from './abilityCpGains'
 import { datasheetAbilitiesIn, datasheetIn, vsDetachmentRules } from './catalogue'
@@ -118,24 +119,41 @@ function fieldedDetachments(loaded: LoadedCatalogue, rules: LoadedRules | null, 
 
 /**
  * The VS Data record of each fielded Detachment rule, by the alert key a player saves it under (`detachmentRuleSubject`,
- * a name's slug), from the rules VS Data gives the Detachment under the book's Army Faction (`vsDetachmentRules`): a card
- * by the record it names, else by the record of its name, then each record no card prints by its own name. A rule no
- * record matches, as a card-only one, freezes none and reads by its words as before.
+ * a name's slug), from the rules VS Data gives the Detachment under the book's Army Faction (`vsDetachmentRules`). Cards
+ * claim records in three passes, so no card takes a record from a later card with a better claim: first each card's
+ * record by the ID it names, then by the same name, then by a near name only where a single unclaimed record is that
+ * near. Each record no card claims then keys by its own name. A rule no record matches, as a card-only one, freezes none
+ * and reads by its words as before.
  */
 function detachmentRuleRecords(loaded: LoadedCatalogue, catalogueId: string, detachments: readonly FieldedDetachment[]) {
   const records = new Map<string, string>()
   for (const { id, cards } of detachments) {
     const recorded = vsDetachmentRules(loaded, catalogueId, id) ?? []
     const keyOf = (name: string) => reminderKey(detachmentRuleSubject(id, { name, description: null }))
+    const claims = new Map<number, string>()
     const claimed = new Set<string>()
-    for (const card of cards) {
-      const record = recorded.find((rule) =>
-        card.vsDataId ? rule.id === card.vsDataId : !claimed.has(rule.id) && sameRuleName(card.name, rule.name),
-      )
-      if (!record || claimed.has(record.id)) continue
-      claimed.add(record.id)
-      records.set(keyOf(card.name), record.id)
-    }
+    const pass = (pick: (card: FieldedDetachment['cards'][number], open: typeof recorded) => (typeof recorded)[number] | undefined) =>
+      cards.forEach((card, index) => {
+        if (claims.has(index)) return
+        const record = pick(
+          card,
+          recorded.filter((rule) => !claimed.has(rule.id)),
+        )
+        if (!record) return
+        claims.set(index, record.id)
+        claimed.add(record.id)
+      })
+    pass((card, open) => (card.vsDataId ? open.find((rule) => rule.id === card.vsDataId) : undefined))
+    // A card that names a record never falls back to its name.
+    pass((card, open) => (card.vsDataId ? undefined : open.find((rule) => joinKey(rule.name) === joinKey(card.name))))
+    pass((card, open) => {
+      const near = card.vsDataId ? [] : open.filter((rule) => sameRuleName(card.name, rule.name))
+      return near.length === 1 ? near[0] : undefined
+    })
+    cards.forEach((card, index) => {
+      const record = claims.get(index)
+      if (record) records.set(keyOf(card.name), record)
+    })
     // A record no card prints keeps a card's key of the same name for that card.
     const carded = new Set(cards.map((card) => keyOf(card.name)))
     for (const record of recorded) {
