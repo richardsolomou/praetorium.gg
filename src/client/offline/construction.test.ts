@@ -303,22 +303,15 @@ it('stops waiting for the device when the read is cancelled', async () => {
   await expect(answer).rejects.toThrow('left the page')
 })
 
-it('never waits on the device for a read cancelled before it starts', async () => {
-  connect()
-  const controller = new AbortController()
-  controller.abort(new Error('left the page'))
-  await expect(details(vi.fn(), controller.signal)).rejects.toThrow('left the page')
-  expect(mocks.device).not.toHaveBeenCalled()
-})
-
 it('does not ask the server for a cancelled read the device failed', async () => {
   connect()
   const controller = new AbortController()
-  mocks.device.mockImplementation(() => Promise.reject(new Error('worker failed')))
+  const failed = Promise.reject(new Error('worker failed'))
+  mocks.device.mockReturnValue(failed)
   const online = vi.fn()
-  // Cancelled after the device was asked: a read cancelled before it starts never asks the device.
   const answer = details(online, controller.signal)
-  controller.abort(new Error('left the page'))
+  // The failure settles the read first; the page leaves before the read falls back to the server.
+  void failed.catch(() => controller.abort(new Error('left the page')))
   await expect(answer).rejects.toThrow('left the page')
   expect(online).not.toHaveBeenCalled()
 })

@@ -95,7 +95,10 @@ export function deviceConstructionRead<K extends ConstructionReadName>(
   name: K,
   data: ConstructionReadData<K>,
   catalogueId?: string,
+  signal?: AbortSignal,
 ): Promise<ConstructionReadResult<K>> | null {
+  // A read cancelled before it starts, such as while its page's modules loaded, never waits on the device's preparation.
+  if (signal?.aborted) return null
   const units = UNIT_READS.has(name)
   const source = deviceSource()
   const keys = preparation(catalogueId, units)

@@ -73,7 +73,7 @@ async function construction(catalogueId?: string) {
   let prepared = built.get(saved)
   if (!prepared) {
     built.set(saved, (prepared = buildConstruction(saved, data)))
-    // A read's own `duration_ms` starts after this cold load and build, which each rules version costs once.
+    // A read's own `duration_ms` starts after this cold load and build, which each construction source costs once.
     post({ built: Math.round(performance.now() - startedAt), catalogueId })
   }
   return prepared

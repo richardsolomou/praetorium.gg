@@ -161,11 +161,8 @@ export function constructionRead<K extends ConstructionReadName, T>(
       signal,
       hasLocalConstruction() ? serverTimeoutMs : SERVER_ONLY_TIMEOUT_MS,
     )
-  // A read cancelled before it starts, such as while this module loaded, never waits on the device's preparation.
   const device =
-    typeof window === 'undefined' || serverFirst || signal?.aborted || SERVER_READS.has(name)
-      ? null
-      : deviceConstructionRead(name, data, catalogueId)
+    typeof window === 'undefined' || serverFirst || SERVER_READS.has(name) ? null : deviceConstructionRead(name, data, catalogueId, signal)
   if (!device) return remote()
   return untilAborted(device as Promise<T>, signal).catch(() => {
     signal?.throwIfAborted()
