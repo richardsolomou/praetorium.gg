@@ -6,7 +6,7 @@ import type { LoadedCatalogue } from '../src/shared/catalogueIndex'
 import { pickerUnitsFor } from '../src/shared/pickerUnits'
 import { calculateRosterPrice, savedRosterPriceInput } from '../src/shared/pricing'
 import { vsDataOffer } from '../src/shared/vsDataOffers'
-import { migrateStoredRoster } from '../src/core/savedRosterMigrations'
+import { rosterFromRow, rosterRow } from '../src/server/rosterPersistence'
 import type { LoadedRules } from '../src/shared/rules'
 import { vsFirstPickOf } from '../src/shared/vsDataPicks'
 import { isVsOnlyEntry } from '../src/shared/vsDataPoints'
@@ -24,54 +24,80 @@ type LegendsPoints = number | readonly [one: number, two: number]
 
 /**
  * The Legends units VS Data defines that no catalogue datasheet stands for and no legacy comparison has a verdict on, by
- * the book whose lists take them as `vs:` units, each at its points in the pinned VS Data release.
+ * the book whose lists take them, each by the `vs:` entry ID lists save it as, at its points in the pinned VS Data release.
  */
 const vsOnlyLegends: Record<string, Record<string, LegendsPoints>> = {
   'Xenos - Orks': {
-    'orks.attack-fighta': 100,
-    'orks.big-gunz': [20, 40],
-    'orks.big-mek-on-warbike': 105,
-    'orks.big-mek-with-kustom-force-field': 55,
-    'orks.chinork-warkopta': 105,
-    'orks.da-red-gobbo': 40,
-    'orks.deff-rolla-battle-fortress': 250,
-    'orks.deffkoptas-with-big-shootas': 130,
-    'orks.fighta-bommer': 100,
-    'orks.grot-bomm-launcha': 50,
-    'orks.kannonwagon': 115,
-    'orks.kill-krusha': 230,
-    'orks.mega-dread': 225,
-    'orks.meka-dread': 210,
-    'orks.nobz-on-warbikes': 125,
-    'orks.painboy-on-warbike': 85,
-    'orks.skorchas': [45, 90],
-    'orks.squiggoth': 150,
-    'orks.ufthak-blackhawk': 70,
+    'vs:orks.attack-fighta': 100,
+    'vs:orks.big-gunz': [20, 40],
+    'vs:orks.big-mek-on-warbike': 105,
+    'vs:orks.big-mek-with-kustom-force-field': 55,
+    'vs:orks.chinork-warkopta': 105,
+    'vs:orks.da-red-gobbo': 40,
+    'vs:orks.deff-rolla-battle-fortress': 250,
+    'vs:orks.deffkoptas-with-big-shootas': 130,
+    'vs:orks.fighta-bommer': 100,
+    'vs:orks.grot-bomm-launcha': 50,
+    'vs:orks.kannonwagon': 115,
+    'vs:orks.kill-krusha': 230,
+    'vs:orks.mega-dread': 225,
+    'vs:orks.meka-dread': 210,
+    'vs:orks.nobz-on-warbikes': 125,
+    'vs:orks.painboy-on-warbike': 85,
+    'vs:orks.skorchas': [45, 90],
+    'vs:orks.squiggoth': 150,
+    'vs:orks.ufthak-blackhawk': 70,
   },
   'Imperium - Adeptus Custodes': {
-    'adeptus-custodes.custodian-guard-sodality-with-adrasite-spears': 200,
-    'adeptus-custodes.custodian-guard-sodality-with-pyrithite-spears': 215,
-    'adeptus-custodes.sagittarum-custodians-sodality': 185,
+    'vs:adeptus-custodes.custodian-guard-sodality-with-adrasite-spears': 200,
+    'vs:adeptus-custodes.custodian-guard-sodality-with-pyrithite-spears': 215,
+    'vs:adeptus-custodes.sagittarum-custodians-sodality': 185,
   },
-  'Imperium - Adeptus Mechanicus': { 'adeptus-mechanicus.x-101': 40 },
+  'Imperium - Adeptus Mechanicus': { 'vs:adeptus-mechanicus.x-101': 40 },
   'Chaos - Chaos Daemons': {
-    'chaos-daemons.hellflayer': [105, 210],
-    'chaos-daemons.tormentbringer-on-exalted-seeker-chariot': 140,
+    'vs:chaos-daemons.hellflayer': [105, 210],
+    'vs:chaos-daemons.tormentbringer-on-exalted-seeker-chariot': 140,
   },
 }
 
 /**
- * The Legends units of the same set that a BSData datasheet stands for, which lists hold by its legacy ID
- * (`catalogue/legacy-ids/units.json`). BSData hides them, so the picker doesn't offer them, but a list holding one
- * still reads it as VS Data's unit and prices it at VS Data's points.
+ * The Legends units of the same set that a BSData datasheet stands for, by the datasheet's entry ID lists save them
+ * as, with the VS Data unit each must read as (`catalogue/legacy-ids/units.json`). BSData hides them, so the picker
+ * doesn't offer them, but a list holding one still reads it as VS Data's unit and prices it at VS Data's points.
  */
-const legacyLegends: Record<string, Record<string, LegendsPoints>> = {
+const legacyLegends: Record<string, Record<string, readonly [unit: string, points: LegendsPoints]>> = {
   'Imperium - Adeptus Astartes - Ultramarines': {
-    'space-marines.chaplain-cassius': 80,
-    'space-marines.sergeant-chronus': 75,
-    'space-marines.sergeant-telion': 70,
-    'space-marines.tyrannic-war-veterans': 85,
+    'e1e-1c6b-bb62-f9c8': ['space-marines.chaplain-cassius', 80],
+    '64be-7146-5008-3e1d': ['space-marines.sergeant-chronus', 75],
+    'e77f-29fb-5f25-9bed': ['space-marines.sergeant-telion', 70],
+    '8561-6da9-fb56-15f': ['space-marines.tyrannic-war-veterans', 85],
   },
+}
+
+/** Each Legends unit a list can save, by the entry ID it is saved as and the VS Data unit it reads as. */
+type SavedLegend = { entryId: string; unit: string; points: LegendsPoints }
+const savedLegends: [book: string, units: SavedLegend[]][] = [
+  ...Object.entries(vsOnlyLegends).map(([book, units]): [string, SavedLegend[]] => [
+    book,
+    Object.entries(units).map(([entryId, points]) => ({ entryId, unit: entryId.slice('vs:'.length), points })),
+  ]),
+  ...Object.entries(legacyLegends).map(([book, units]): [string, SavedLegend[]] => [
+    book,
+    Object.entries(units).map(([entryId, [unit, points]]) => ({ entryId, unit, points })),
+  ]),
+]
+
+/** The columns of a stored roster row that `rosterRow` doesn't encode from the saved list. */
+const storedRow = {
+  id: 'roster',
+  automaticName: true,
+  pointsBudget: null,
+  createdAt: 1n,
+  updatedAt: 1n,
+  locked: false,
+  archived: false,
+  visibility: 'private',
+  source: 'editable',
 }
 
 const sizesOf = (points: LegendsPoints) => (typeof points === 'number' ? [points] : points)
@@ -95,52 +121,67 @@ describe.skipIf(!fs.existsSync(path.join(directory, 'definitions')))('a unit onl
       const offered = new Map(
         pickerUnitsFor(loaded, rules, list.catalogueId, '', 2000, [], list.detachmentIds).map((unit) => [unit.id, unit]),
       )
-      const shown = Object.keys(units).map((unit) => {
-        const shelved = offered.get(`vs:${unit}`)
-        return [unit, shelved?.nonMatchedPlay, shelved?.allied, shelved?.points]
+      const shown = Object.keys(units).map((entryId) => {
+        const shelved = offered.get(entryId)
+        return [entryId, shelved?.nonMatchedPlay, shelved?.allied, shelved?.points]
       })
-      expect(shown).toEqual(Object.entries(units).map(([unit, points]) => [unit, 'legends', false, sizesOf(points)[0]]))
+      expect(shown).toEqual(Object.entries(units).map(([entryId, points]) => [entryId, 'legends', false, sizesOf(points)[0]]))
     })
 
-    // Each is saved alone, as the builder first adds it and at its second size, then read back as a stored row is.
-    it.each(Object.entries({ ...vsOnlyLegends, ...legacyLegends }))(
+    // Each is saved alone, as the builder first adds it and at its second size, then stored and read back as a row is.
+    it.each(savedLegends)(
       'saves and reopens each in a %s list at its VS Data points for every size',
       (book, units) => {
         const list = listOf(book)
         const read = vsDataOffer(loaded, list.catalogueId)!.units
-        const reopened = Object.keys(units).flatMap((unit) => {
-          const entryId = [...read].find(([, id]) => id === unit)?.[0] ?? `vs:${unit}`
+        const built = units.flatMap(({ entryId, unit, points }) => {
           const first = vsFirstPickOf(loaded, list, entryId)
-          return sizesOf(units[unit]!).map((_, size) => {
+          return sizesOf(points).map((each, size) => {
             // Each unit with a second size holds one model kind, so doubling its count builds it at two models.
             const vs =
               first && size
                 ? { ...first, models: Object.fromEntries(Object.entries(first.models).map(([model, count]) => [model, count * 2])) }
                 : first
-            const picks = [{ entryId, ...(vs ? { vs } : {}) }]
-            const saved = saveRosterSchema.parse({ name: '', ...list, disposition: null, limit: 2000, picks, prep: null })
-            const row = migrateStoredRoster({
-              name: '',
-              catalogueId: list.catalogueId,
-              detachmentId: JSON.stringify(list.detachmentIds),
-              picks: JSON.stringify(saved.picks),
-              printedDefaults: true,
-            })
-            const price = calculateRosterPrice(savedRosterPriceInput({ ...saved, picks: JSON.parse(row.picks) }), loaded, rules)
-            return [
+            return {
+              entryId,
               unit,
-              row.picks === JSON.stringify(picks),
-              // A `vs:` unit is always a VS pick; a legacy datasheet is one only once the builder fields it natively.
-              !isVsOnlyEntry(entryId) || Boolean(vs),
-              price?.builtAsSaved,
-              price?.units.map((priced) => [read.get(priced.entryId), priced.points]),
-              // A list of one character has no Warlord yet, which is the list's to fix, not the unit's.
-              price?.errors.filter((error) => error.entryId !== 'warlord'),
-            ]
+              each,
+              // A unit the table gives two sizes is fielded at one model, then two, which the list shows as its size.
+              models: typeof points === 'number' ? null : size + 1,
+              vs,
+              picks: [{ entryId, ...(vs ? { vs } : {}) }],
+            }
           })
         })
+        const reopened = built.map(({ entryId, models, vs, picks }) => {
+          const saved = saveRosterSchema.parse({
+            name: '',
+            ...list,
+            disposition: null,
+            limit: 2000,
+            picks,
+            prep: null,
+            printedDefaults: true,
+          })
+          const roster = rosterFromRow({ ...storedRow, ...rosterRow(saved) } as Parameters<typeof rosterFromRow>[0])
+          const price = calculateRosterPrice(savedRosterPriceInput(roster), loaded, rules)
+          return [
+            roster.picks,
+            // A `vs:` unit is always a VS pick; a legacy datasheet is one only once the builder fields it natively.
+            !isVsOnlyEntry(entryId) || Boolean(vs),
+            price?.builtAsSaved,
+            price?.units.map((priced) => [
+              priced.entryId,
+              read.get(priced.entryId),
+              priced.points,
+              models === null ? null : priced.size.models,
+            ]),
+            // A list of one character has no Warlord yet, which is the list's to fix, not the unit's.
+            price?.errors.filter((error) => error.entryId !== 'warlord'),
+          ]
+        })
         expect(reopened).toEqual(
-          Object.entries(units).flatMap(([unit, points]) => sizesOf(points).map((each) => [unit, true, true, true, [[unit, each]], []])),
+          built.map(({ entryId, unit, each, models, picks }) => [picks, true, true, [[entryId, unit, each, models]], []]),
         )
       },
       60_000,
