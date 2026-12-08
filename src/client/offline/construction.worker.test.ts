@@ -46,7 +46,10 @@ beforeEach(async () => {
   await import('./construction.worker')
   handle = (request) => scope.onmessage!({ data: request })
 })
-afterEach(() => vi.unstubAllGlobals())
+afterEach(() => {
+  vi.unstubAllGlobals()
+  vi.restoreAllMocks()
+})
 
 const source = { id: 'download', parts: { catalogue: '/catalogue', rules: '/rules', editions: { mfm: '/mfm' } } }
 const PARTS: Record<string, unknown> = {
@@ -126,9 +129,11 @@ it('reports the keys it prepared once a faction is ready', async () => {
 })
 
 it('reports how long a rules version took to load and build, once per cold build', async () => {
+  // The first clock read starts the load; every later one, the build's end included, reads 4.4 s on.
+  vi.spyOn(performance, 'now').mockReturnValueOnce(1000).mockReturnValue(5400)
   await prepare()
   await prepare('other')
-  expect(posted.filter((answer) => 'built' in answer)).toEqual([{ built: expect.any(Number), catalogueId: 'cat' }])
+  expect(posted.filter((answer) => 'built' in answer)).toEqual([{ built: 4400, catalogueId: 'cat' }])
 })
 
 it('reports a preparation it could not finish without giving up on the download', async () => {
