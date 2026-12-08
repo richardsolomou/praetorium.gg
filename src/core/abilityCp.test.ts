@@ -238,6 +238,15 @@ describe('CP an ability gains at a fixed moment', () => {
     ])
   })
 
+  it('is withdrawn once a list replaced mid-battle leaves its holder without the ability', () => {
+    const state = reduceBattle(PLAYERS, duel([{ cpGains: [strategist] }], [{}], [ALICE, fielding('Necrons', [{}])]))
+
+    expect([offers(state), validate(state, ALICE, claim('Grand Strategist'))]).toEqual([
+      [null, null],
+      'that ability gains no command point now',
+    ])
+  })
+
   it('offers a Warlord’s rule as each battle round starts, only for the side’s Warlord', () => {
     const lord = { warlord: true, cpGains: [warlordRule] }
     const chosen = (playerId: PlayerId): [string, Command] => [BOB, { kind: 'set-side-warlord', side: 1, playerId }]

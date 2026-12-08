@@ -124,7 +124,7 @@ export function Report({
                       <li
                         // Such a report also gives each ability's CP line its command's seq, so a repeated seq keys by
                         // how many times it came before; a fresh report's seqs are unique, so its keys stay stable.
-                        key={`${entry.seq}:${group.entries.slice(0, at).filter((earlier) => earlier.seq === entry.seq).length}`}
+                        key={group.keys[at]}
                         className={cn(
                           'grid w-full grid-cols-[4.25rem_minmax(0,1fr)] gap-2 text-sm sm:gap-3',
                           openedAt !== null && entry.seq > openedAt && 'animate-in duration-300 ease-settle fade-in-0 slide-in-from-top-2',
@@ -179,7 +179,17 @@ function groupsOf(entries: readonly ReportEntry[], date: (at: number) => string)
     if (last && last.day === day && last.moment === moment) last.entries.push(entry)
     else groups.push({ day, moment, entries: [entry] })
   }
-  return groups
+  return groups.map((group) => ({ ...group, keys: rowKeys(group.entries) }))
+}
+
+/** Each line's key: its seq, and how many lines before it in the group share that seq, counted in one pass. */
+function rowKeys(entries: readonly ReportEntry[]) {
+  const seen = new Map<number, number>()
+  return entries.map((entry) => {
+    const before = seen.get(entry.seq) ?? 0
+    seen.set(entry.seq, before + 1)
+    return `${entry.seq}:${before}`
+  })
 }
 
 function sideHolding(sides: readonly Side[], used: UsedStratagem) {

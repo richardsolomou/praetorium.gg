@@ -2468,15 +2468,18 @@ function reachMoment(state: BattleState, moment: ReminderMoment, phase: Phase | 
     for (const unit of player.units) {
       for (const gain of unit.cpGains ?? []) {
         if (!cpGainAt(gain.timing, boundary, player.side) || !cpGainHolderQualifies(state, player, unit, gain.condition)) continue
+        // Trimmed as a claim's ability is (`commandSchema`), so a name the catalogue pads still matches its claim.
+        const ability = gain.ability.trim()
         const reached = state.cpGainsReached.some(
-          (entry) => entry.playerId === player.id && entry.unitKey === unit.key && entry.ability === gain.ability,
+          (entry) =>
+            entry.playerId === player.id && entry.unitKey === unit.key && entry.ability === ability && entry.condition === gain.condition,
         )
         if (reached) continue
         state.cpGainsReached.push({
           side: player.side,
           playerId: player.id,
           unitKey: unit.key,
-          ability: gain.ability,
+          ability,
           ...(gain.condition ? { condition: gain.condition } : {}),
         })
       }
@@ -2491,8 +2494,8 @@ export type DueCpGain = { ability: string; unit: string; condition?: CpGainCondi
  * The gains whose 1 CP `side` may claim now, one per ability, for the prompt that records one as an `adjust-cp` naming it:
  * in a guided battle under way, while the side's 1 CP beyond Core CP this battle round is unspent (`bonusCpRefusal`), each
  * gain whose moment came this round while its holder qualified (`cpGainsReached`, in the order reached), by a holder that
- * still qualifies: not destroyed, set up on the battlefield for an `on-battlefield` gain, the side's Warlord for a
- * `warlord` one. A manually tracked battle records its CP by hand, as it does Core CP.
+ * still holds that gain and still qualifies: not destroyed, set up on the battlefield for an `on-battlefield` gain, the
+ * side's Warlord for a `warlord` one. A manually tracked battle records its CP by hand, as it does Core CP.
  */
 export function dueAbilityCpGains(state: BattleState, side: number): DueCpGain[] {
   if (state.settings.manual || state.status !== 'playing') return []
@@ -2503,6 +2506,8 @@ export function dueAbilityCpGains(state: BattleState, side: number): DueCpGain[]
     const player = state.players.find((candidate) => candidate.id === reached.playerId)
     const unit = player?.units.find((candidate) => candidate.key === reached.unitKey)
     if (!player || !unit || !cpGainHolderQualifies(state, player, unit, reached.condition)) continue
+    // A list replaced mid-battle keeps its unit keys, so the unit under this key may no longer hold the gain.
+    if (!unit.cpGains?.some((gain) => gain.ability.trim() === reached.ability && gain.condition === reached.condition)) continue
     const name = nicknamedUnit(unit.name, unit.nickname)
     due.push(
       reached.condition ? { ability: reached.ability, unit: name, condition: reached.condition } : { ability: reached.ability, unit: name },
