@@ -36,11 +36,14 @@ export function claimedLog<T extends { by: string; command: unknown }>(
   return log.map((entry) => ({ ...entry, by: accounts.get(entry.by) ?? entry.by, command: renameSeats(entry.command, accounts) }))
 }
 
-/** Replaces every value that is exactly a claimed seat, so free text that mentions one keeps its words. */
+/**
+ * Replaces every value and object key that is exactly a claimed seat, such as a reported score's seat, so free text
+ * that mentions one keeps its words.
+ */
 function renameSeats<T>(value: T, accounts: ReadonlyMap<string, string>): T {
   if (typeof value === 'string') return (accounts.get(value) ?? value) as T
   if (Array.isArray(value)) return value.map((item: unknown) => renameSeats(item, accounts)) as T
   if (value && typeof value === 'object')
-    return Object.fromEntries(Object.entries(value).map(([key, item]) => [key, renameSeats(item, accounts)])) as T
+    return Object.fromEntries(Object.entries(value).map(([key, item]) => [accounts.get(key) ?? key, renameSeats(item, accounts)])) as T
   return value
 }
