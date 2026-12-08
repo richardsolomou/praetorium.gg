@@ -1,5 +1,11 @@
 # praetorium
 
+## 0.310.10 (2026-12-08)
+
+### Patch Changes
+
+- ee4941b: [rosters] A unit's datasheet now shows the abilities its list's Detachment rules give it, as Stealth for a Skitarii Hunter Cohort's Skitarii Infantry, and marks with an asterisk any that holds only under its rule's condition.
+
 ## 0.310.9 (2026-12-08)
 
 ### Patch Changes
