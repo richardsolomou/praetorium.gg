@@ -78,4 +78,7 @@ it('never plays a namesake’s record for an option VS Data doesn’t record', (
   // Named alone, the name is neither option's alone, so the recorded one is not taken as its only match.
   expect(read()).toEqual([oath, recovered])
   expect(read(['gladius'])).toEqual([rage, oath, recovered])
+  // A list that stores both and buys the Legends one reads that one, never its namesake's record.
+  const legends = selectedBattleDetachmentData(namesakes, ['Legends - Gladius Task Force'], ['gladius', 'legends'])
+  expect(legends.stratagems).toEqual([oath, recovered])
 })
