@@ -47,7 +47,7 @@ export function Battlefield({ view, send, pending, allowedIds, matchup, optional
     }) ?? []
   const available = options.filter((option) => option.terrain.geometry)
   const inspected = options.find((option) => option.terrain.id === inspecting)
-  const singleColosseum = kotc && options.length === 1
+  const singleColosseum = !optional && kotc && options.length === 1
   const fixed = singleColosseum ? available[0] : undefined
   const fixedTerrainId = fixed?.terrain.id
   const fixedPatternId = fixed?.deployment.id
@@ -55,10 +55,10 @@ export function Battlefield({ view, send, pending, allowedIds, matchup, optional
     fixed && sameMissionId(view.settings.terrainLayoutId, fixed.terrain.id) && sameMissionId(view.deploymentId, fixed.deployment.id)
 
   useEffect(() => {
-    if (optional || !fixedTerrainId || !fixedPatternId || fixedSelected || pending || attemptedSeq === view.seq) return
+    if (!fixedTerrainId || !fixedPatternId || fixedSelected || pending || attemptedSeq === view.seq) return
     const seq = view.seq
     send({ kind: 'set-battlefield', patternId: fixedPatternId, terrainLayoutId: fixedTerrainId }, { complete: () => setAttemptedSeq(seq) })
-  }, [attemptedSeq, fixedTerrainId, fixedPatternId, fixedSelected, optional, pending, send, view.seq])
+  }, [attemptedSeq, fixedTerrainId, fixedPatternId, fixedSelected, pending, send, view.seq])
 
   if (!matchupIds.length) {
     if (view.players.some((player) => player.dispositionChoices.length > 1 && !player.disposition))

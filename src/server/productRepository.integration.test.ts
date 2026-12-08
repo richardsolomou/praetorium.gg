@@ -270,6 +270,8 @@ it.skipIf(!process.env.DATABASE_URL)('starts a sealed event battle whose sealed 
       playerLimit: 2,
       format: '1v1',
       rosterLimit: 2_000,
+      // A list with no units has no Warlord, so the event must let it go without one to seal.
+      allowances: ['warlord'],
       now,
     })
     for (const userId of [creatorId, opponentId]) {
@@ -286,7 +288,7 @@ it.skipIf(!process.env.DATABASE_URL)('starts a sealed event battle whose sealed 
         picks: '[]',
         prep: null,
         tags: '[]',
-        waivedRules: '[]',
+        waivedRules: '["warlord"]',
         optionalRules: '[]',
         borrowedDetachmentId: null,
         visibility: 'private',
@@ -304,7 +306,7 @@ it.skipIf(!process.env.DATABASE_URL)('starts a sealed event battle whose sealed 
           detachment: null,
           disposition: null,
           detachmentIds: [],
-          waivedRules: [],
+          waivedRules: ['warlord'],
           picks: [],
           units: [],
         },

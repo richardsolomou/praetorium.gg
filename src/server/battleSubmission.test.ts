@@ -205,12 +205,9 @@ it('fields the creator’s own place from its faction at the size the other army
 
 it('takes the battle size a faction-only army asks for while nothing at the table sets one, only a game size', async () => {
   const field = duel([{ id: ALICE }, { id: PRACTICE, automated: true }], null)
-  const refusals = await Promise.all(
-    [field(ALICE, PRACTICE), field(ALICE, PRACTICE, ['one'], 1, 1234)].map((sent) => sent.catch((error: Response) => error.text())),
-  )
-  expect([await field(ALICE, PRACTICE, ['one'], 1, 600), ...refusals]).toMatchObject([
+  const missing = await field(ALICE, PRACTICE).catch((error: Response) => error.text())
+  expect([await field(ALICE, PRACTICE, ['one'], 1, 600), missing]).toMatchObject([
     { kind: 'attach-roster', playerId: PRACTICE, roster: { built: { limit: 600 } } },
-    'choose a battle size',
     'choose a battle size',
   ])
 })

@@ -212,12 +212,21 @@ describe.skipIf(!process.env.DATABASE_URL)('battle drafts', () => {
     await operator.registerPracticeOpponent(practiceId)
     const { battleId, token } = await service.startDraft(creatorId, null)
     await service.playBothSides(token, creatorId)
-    const seq = (await operator.battleForOperator(battleId)).log.length
+    const seen = await operator.battleForOperator(battleId)
+    const seq = seen.log.length
     // The creator chose the army while the place was still one they played.
     const format = await service.factionOnlyArmyFormat(token, creatorId, creatorId, seq, 2000)
     // Another tab hands the place back to the link; that appends nothing, so the army arrives at the sequence it saw.
     await service.removeBattlePlayer(token, creatorId, practiceId)
-    const { result } = await service.submit(token, creatorId, seq, factionOnly('Orks'))
+    // The append as `service.submit` makes it from its read before the removal, so only the database's own check can refuse it.
+    const { result } = await repository.submit({
+      battleId,
+      userId: creatorId,
+      expectedSeq: seq,
+      command: factionOnly('Orks'),
+      now: Date.now(),
+      snapshot: { seats: seen.seats, log: seen.log },
+    })
     const reloaded = await operator.battleForOperator(battleId)
     expect({
       format,
