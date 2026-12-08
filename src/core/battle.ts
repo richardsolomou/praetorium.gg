@@ -1211,21 +1211,12 @@ const IMPORTED_GATES: ReadonlySet<RefusalCode> = new Set([
  */
 export function importedCommandRefusal(state: BattleState, by: PlayerId, command: Command): string | null {
   if (command.kind === 'end-battle' && command.reason === 'finished-early' && state.status === 'playing') return null
-  const refusal = command.kind === 'report-result' ? reportRefusal(state, by, command.vp, false, false) : commandRefusal(state, by, command)
+  const refusal = command.kind === 'report-result' ? reportRefusal(state, by, command.vp, false) : commandRefusal(state, by, command)
   return refusal && !IMPORTED_GATES.has(refusal.code) ? refusal.message : null
 }
 
-/** Why `by` may not report `vp` as the result; `tableOnly` limits it to a tournament table, which another tracker's game never is. */
-function reportRefusal(
-  state: BattleState,
-  by: PlayerId,
-  vp: Record<PlayerId, number>,
-  organizer: boolean,
-  tableOnly: boolean,
-): Refusal | null {
-  // A league fixture carries no event in its log, so only its organizer, whom the caller names, reports one.
-  if (tableOnly && !state.sealedEventToken && !organizer)
-    return refuse('not-a-tournament-table', 'only a tournament table can report a score')
+/** Why `by` may not report `vp` as the result, wherever the battle is played. */
+function reportRefusal(state: BattleState, by: PlayerId, vp: Record<PlayerId, number>, organizer: boolean): Refusal | null {
   if (state.status === 'finished') return refuse('battle-over', 'the battle is over')
   if (!organizer && !state.players.some((candidate) => candidate.id === by)) return refuse('not-seated', 'you are not in this battle')
   const seats = state.players.map((candidate) => candidate.id)
@@ -1245,7 +1236,11 @@ function reportRefusal(
  * or reopen the finished battle, so that its players can correct the result.
  */
 export function commandRefusal(state: BattleState, by: PlayerId, command: Command, organizer = false): Refusal | null {
-  if (command.kind === 'report-result') return reportRefusal(state, by, command.vp, organizer, true)
+  if (command.kind === 'report-result') {
+    // A league fixture carries no event in its log, so only its organizer, whom the caller names, reports one.
+    if (!state.sealedEventToken && !organizer) return refuse('not-a-tournament-table', 'only a tournament table can report a score')
+    return reportRefusal(state, by, command.vp, organizer)
+  }
   if (command.kind === 'fix-battlefield') {
     if (!organizer) return refuse('organizer-only', 'only the organizer can set this battlefield')
     return state.status === 'setup' ? null : refuse('battle-started', 'the battle has started')

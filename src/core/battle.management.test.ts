@@ -65,7 +65,7 @@ describe('a score reported by another tracker', () => {
   })
 
   it('still refuses a finished battle, an outsider and a missing score', () => {
-    const finished = reduceBattle(PLAYERS, log([ALICE, { kind: 'end-battle', reason: 'conceded', concededBy: ALICE }]))
+    const finished = reduceBattle(PLAYERS, log(...started(), [ALICE, { kind: 'end-battle', reason: 'conceded', concededBy: ALICE }]))
     expect([
       importedCommandRefusal(finished, ALICE, report),
       importedCommandRefusal(fresh(), 'stranger', report),
