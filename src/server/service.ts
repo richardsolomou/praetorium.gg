@@ -8,6 +8,7 @@ import {
   type CreateBattleInput,
 } from '../core/newBattle'
 import { type BattlebaseBattle, battlebaseBattleImport, battlebaseBattleSchema } from '../core/battlebaseBattle'
+import { BCP_GUEST_NAME, type BcpTable, bcpTableCommands } from '../core/bcpBattle'
 import { matchingSealedEventBattles } from '../shared/sealedEventBattleOptions'
 import type { BattleFaction } from '../shared/battleSummary'
 import { offlineIdentifier, offlineContext } from './offlineContext'
@@ -600,6 +601,39 @@ export class PraetoriumService {
       },
     })
     return 'imported'
+  }
+
+  /**
+   * Brings one finished table of a BCP event in as a battle of the player's own, seated as
+   * `importBattlebaseBattle` seats a BattleBase one; an opponent not yet linked sits as a guest
+   * under a fixed name. Creating it and finding the opponent's copy of it are one step, so two
+   * imports of one table racing each other end in one battle.
+   */
+  async importBcpBattle(
+    userId: string,
+    bcpUserId: string,
+    table: BcpTable,
+    armies: { own: Roster; opponent: Roster },
+  ): Promise<'imported' | 'joined' | 'alreadyImported' | 'skipped'> {
+    const id = randomUUID()
+    const commands = bcpTableCommands(table, { userId, guestId: guestSeatId(id, 0) }, armies)
+    if (commands === 'skipped') return 'skipped'
+    const outcome = await this.repository.importBattle({
+      id,
+      token: randomToken(),
+      userId,
+      guestNames: [BCP_GUEST_NAME],
+      initialCommands: commands,
+      now: table.createdAt,
+      imported: {
+        source: 'bcp',
+        sourceId: table.sourceId,
+        times: commands.map(() => table.createdAt),
+        players: [bcpUserId, table.opponentId],
+      },
+    })
+    // A table someone else's import already brought in seats this player there, or is left out when their seat is taken.
+    return ({ imported: 'imported', claimed: 'joined', seated: 'alreadyImported', unavailable: 'skipped' } as const)[outcome]
   }
 
   async sealedEventBattleOptions(userId: string, input?: string | NewBattlePlayers) {
