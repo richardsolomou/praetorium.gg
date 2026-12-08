@@ -231,14 +231,21 @@ export function carriedReach(
     const asked = (count: number) => withUnitSpread(selection, path.join('/'), { [option.id]: count }, index, options)
     // The spread fields what it is asked on the carriers it has, so the most it reaches is the most that raises no error
     // the first one does not, whichever entry carries the error: one psycannon where the squad may take one. Whether
-    // the first may be taken at all is the choice's own reading.
-    const allowed = errorsOf(asked(1), index, options)
-    let tree = asked(bounds.each * bounds.most)
-    for (let count = fielded(tree, [...path, option.id]) - 1; count >= 1 && addsError(allowed, errorsOf(tree, index, options)); count--) {
-      tree = asked(count)
+    // the first may be taken at all is the choice's own reading. Each count is asked in turn, since a request the spread
+    // cuts back to fewer carriers can field less than a smaller one: three on two carriers of two where four do not fit.
+    const first = asked(1)
+    const allowed = errorsOf(first, index, options)
+    let tree = first
+    let best = fielded(first, [...path, option.id])
+    for (let count = bounds.each * bounds.most; count > best; count--) {
+      const candidate = asked(count)
+      const reached = fielded(candidate, [...path, option.id])
+      if (reached <= best || addsError(allowed, errorsOf(candidate, index, options))) continue
+      tree = candidate
+      best = reached
     }
+    most.set(option.id, best)
     const stood = fielded(tree, path.slice(0, -1))
-    most.set(option.id, fielded(tree, [...path, option.id]))
     // Only a tree that adds carriers reads differently; one that merely swaps what they carry would judge the swap instead.
     if (stood > present) built.set(option.id, tree)
     carriers = Math.max(carriers, stood)

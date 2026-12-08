@@ -1630,9 +1630,10 @@ describe('a spread into a group with room for one', () => {
 
 describe('a squad-wide weapon group on a model the squad takes only to carry it', () => {
   // A Paladin Squad's shape: up to two Paladins with a heavy weapon, four at ten models, each carrying one of the
-  // weapons, which the data stores as squad totals. `guarded` adds a cap elsewhere: one psycannon in the squad;
-  // `perCarrier` caps the psycannon at one a model; `regulars` is how many plain Paladins the squad must keep.
-  const paladins = ({ guarded = false, perCarrier = false, regulars = 0 } = {}) =>
+  // weapons, which the data stores as squad totals. `guarded` adds a cap elsewhere: that many psycannons in the squad;
+  // `perCarrier` caps the psycannon at one a model; `regulars` is how many plain Paladins the squad must keep; `slots`
+  // is how many heavy weapons each carries.
+  const paladins = ({ guarded = 0, perCarrier = false, regulars = 0, slots = 1 } = {}) =>
     indexOf({
       sharedSelectionEntries: [
         {
@@ -1674,11 +1675,11 @@ describe('a squad-wide weapon group on a model the squad takes only to carry it'
                           {
                             type: 'add' as const,
                             field: 'error',
-                            value: 'Max 1 psycannon in squad',
+                            value: `Max ${guarded} psycannon in squad`,
                             conditions: [
                               {
                                 type: 'greaterThan' as const,
-                                value: 1,
+                                value: guarded,
                                 field: 'selections',
                                 scope: 'unit',
                                 childId: 'psycannon',
@@ -1695,7 +1696,7 @@ describe('a squad-wide weapon group on a model the squad takes only to carry it'
                       name: 'Heavy Weapon',
                       constraints: [
                         ...mandatory('heavy-min'),
-                        { id: 'heavy-max', type: 'max', value: 1, field: 'selections', scope: 'parent' },
+                        { id: 'heavy-max', type: 'max', value: slots, field: 'selections', scope: 'parent' },
                       ],
                       selectionEntries: [
                         { id: 'incinerator', name: 'Incinerator', type: 'upgrade', collective: true },
@@ -1758,7 +1759,7 @@ describe('a squad-wide weapon group on a model the squad takes only to carry it'
   })
 
   it('stops where another cap of the unit would break', () => {
-    const index = paladins({ guarded: true })
+    const index = paladins({ guarded: 1 })
     const unit = built(index, 10, { psycannon: 2 })
     expect([gunners(unit), held(unit).psycannon]).toEqual([1, 1])
     const choice = buildUnit('paladins', index, 10)!.choices.find((candidate) => candidate.key === HEAVY)!
@@ -1766,7 +1767,7 @@ describe('a squad-wide weapon group on a model the squad takes only to carry it'
   })
 
   it('judges more carriers against the unit before the spread, not against the carriers it already has', () => {
-    const index = paladins({ guarded: true })
+    const index = paladins({ guarded: 1 })
     // Two psycannons on the two standing carriers already break the cap; four would only break it further.
     const armed = built(index, 10, { incinerator: 2 }).selection
     const spread = withUnitSpread(armed, HEAVY, { incinerator: 0, psycannon: 4, psilencer: 0 }, index)
@@ -1778,11 +1779,18 @@ describe('a squad-wide weapon group on a model the squad takes only to carry it'
   })
 
   it('tells a broken cap of this squad from the same one broken by another squad in the list', () => {
-    const index = paladins({ guarded: true })
+    const index = paladins({ guarded: 1 })
     const other = withUnitSpread(built(index, 10, { incinerator: 2 }).selection, HEAVY, { incinerator: 0, psycannon: 2 }, index)
     expect(evaluate([other], index).errors).not.toEqual([])
     const squad = buildUnit('paladins', index, 10)!.selection
     expect(carriers(withUnitSpread(squad, HEAVY, { psycannon: 4 }, index, { roster: [other] }))).toBe(1)
+  })
+
+  it('offers the most a cap elsewhere allows, though asking for more falls back to fewer carriers', () => {
+    // Two heavy weapons a carrier and three psycannons in the squad: four carriers' worth breaks the cap, and so do two
+    // carriers full, but three fit on two.
+    const choice = buildUnit('paladins', paladins({ guarded: 3, slots: 2 }), 10)!.choices.find((candidate) => candidate.key === HEAVY)!
+    expect(choice.options.find((option) => option.id === 'psycannon')?.max).toBe(3)
   })
 
   it('reads a per-model cap on the carriers the option would stand on', () => {
