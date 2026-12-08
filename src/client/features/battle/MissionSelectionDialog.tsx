@@ -120,6 +120,11 @@ export function MissionSelectionDialog({
     ...(maintainControl ? (centralObjectives ?? manualObjectives) : [...(placementCopy?.terrain ? [] : objectives), ...manualObjectives]),
   ].filter((candidate) => !marked.has(candidate.key) && (maintainControl || !ownHomeObjectives.has(candidate.key)))
   const consecrating = choice.kind === 'consecrate'
+  // A battlefield chosen without a Defender has zones but no owner for them, so nothing is left out as a home objective.
+  const homeNote =
+    !attacker && deployment?.zones.length && ((placementCopy && !maintainControl) || consecrating) ? (
+      <p className="text-xs text-dim">Defender wasn’t recorded, so home zones aren’t excluded — skip your own home objective.</p>
+    ) : null
   const pairedObjectives = [...objectives, ...manualObjectives].filter(
     (candidate) => !marked.has(candidate.key) && (!consecrating || !ownHomeObjectives.has(candidate.key)),
   )
@@ -358,6 +363,7 @@ export function MissionSelectionDialog({
                       ? 'Guards are optional. Each objective has at most one guard; a unit within range of several can guard each of them.'
                       : 'Choose a unit for each objective it consecrated. Each unit must be within range and have destroyed a unit since it last consecrated. Your home objective does not count.'}
                   </p>
+                  {consecrating ? homeNote : null}
                   {!objectives.length ? (
                     <Button
                       variant="outline"
@@ -411,6 +417,7 @@ export function MissionSelectionDialog({
               )}
             </>
           ) : null}
+          {placementCopy ? homeNote : null}
           {placementCopy ? (
             maintainControl && findingBattlefield ? (
               <p className="text-sm">Loading battlefield objectives…</p>

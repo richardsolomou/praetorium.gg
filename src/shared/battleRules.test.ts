@@ -244,7 +244,7 @@ it('starts a practice battle whose every army is a faction and Detachment alone 
   const loaded = { ...rules, deployments: [], terrainLayouts: [], primaries: [], secondaries: [] } as unknown as LoadedRules
   const armies: [string, Command][] = [
     [ALICE, factionOnly('First')],
-    [BOB, factionOnly('Second')],
+    [ALICE, { ...factionOnly('Second'), playerId: BOB }],
   ]
   const rosterless = (...after: [string, Command][]) => reduceBattle(PLAYERS, log(...armies, ...after), undefined, [BOB])
   expect([

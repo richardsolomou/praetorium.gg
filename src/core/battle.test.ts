@@ -289,10 +289,25 @@ describe('setup', () => {
     expect(validate(state, ALICE, { kind: 'begin-battle', firstPlayerId: ALICE })).toBe('both armies need a list')
   })
 
-  it('refuses to begin with a faction-only army once the table is a team battle or a duel between accounts', () => {
+  // The creator fielded a faction-only army while the other place was one they played; then the table grew into a team
+  // battle, or the place went back to the link and an account joined, each newcomer bringing a saved list.
+  const savedList = (playerId: string): Command => ({
+    kind: 'attach-roster',
+    playerId,
+    roster: {
+      id: `${playerId}-list`,
+      name: `${playerId} army`,
+      text: 'units',
+      built: { catalogueId: 'cat', revision: 'rev', limit: 2_000, detachment: null, disposition: null, units: [] },
+    },
+  })
+
+  it('refuses to begin a team battle while the creator still holds a faction-only army', () => {
+    const ids = [ALICE, BOB, CAROL, 'dave']
     const team = reduceBattle(
-      [ALICE, BOB, CAROL, 'dave'],
+      ids,
       log(
+        [ALICE, factionOnly('Orks')],
         [
           ALICE,
           {
@@ -306,15 +321,41 @@ describe('setup', () => {
             clockLimitMinutes: null,
           },
         ],
-        ...[ALICE, BOB, CAROL, 'dave'].map((id) => [ALICE, { ...factionOnly(`${id} army`), playerId: id }] as [string, Command]),
+        ...[BOB, CAROL, 'dave'].map((id) => [id, savedList(id)] as [string, Command]),
       ),
       [0, 0, 1, 1],
-      [BOB, CAROL, 'dave'],
     )
-    const accounts = reduceBattle(PLAYERS, log([ALICE, factionOnly('Orks')], [BOB, factionOnly('Necrons')]))
-    expect([team, accounts].map((state) => validate(state, ALICE, { kind: 'begin-battle', firstPlayerId: ALICE }))).toEqual([
-      'every army in a team battle needs a list',
+    expect(validate(team, ALICE, { kind: 'begin-battle', firstPlayerId: ALICE })).toBe('every army in a team battle needs a list')
+  })
+
+  it('refuses to begin a duel between accounts while the creator still holds a faction-only army', () => {
+    const accounts = reduceBattle(PLAYERS, log([ALICE, factionOnly('Orks')], [BOB, savedList(BOB)]))
+    expect(validate(accounts, ALICE, { kind: 'begin-battle', firstPlayerId: ALICE })).toBe('choose a saved list for this battle')
+  })
+
+  it('never refuses a sealed event’s list with no units, which sealing strips of its saved ID', () => {
+    const sealedList = (playerId: string): Command => {
+      const { id: _savedId, ...sealedRoster } = (savedList(playerId) as Extract<Command, { kind: 'attach-roster' }>).roster
+      return { kind: 'attach-roster', playerId, roster: sealedRoster }
+    }
+    const sealed = reduceBattle(
+      PLAYERS,
+      log(
+        [ALICE, sealedList(ALICE)],
+        [BOB, sealedList(BOB)],
+        [ALICE, { kind: 'lock-sealed-event-rosters', sealedEventToken: 'tournament' }],
+      ),
+    )
+    expect(validate(sealed, ALICE, { kind: 'begin-battle', firstPlayerId: ALICE })).toBeNull()
+  })
+
+  it('refuses a faction-only army for a table that no longer takes one, where the append checks the live seats', () => {
+    // The practice place went back to the link in another tab while the army was on its way.
+    const draft = reduceBattle([ALICE], log())
+    const practice = reduceBattle(PLAYERS, log(), undefined, [BOB])
+    expect([draft, practice].map((state) => validate(state, ALICE, factionOnly('Orks')))).toEqual([
       'choose a saved list for this battle',
+      null,
     ])
   })
 

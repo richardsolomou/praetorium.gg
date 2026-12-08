@@ -46,7 +46,7 @@ export function FaceOff({
     onShare: () => void
     onChoose: (army: Army) => void
     /** Present where every place the viewer plays, their own too, may field an army from its faction and Detachments alone. */
-    factionOnly?: { open: (army: Army) => void }
+    onChooseFactionOnly?: (army: Army) => void
     /** Present for a side that can take another player. */
     onAddAlly: (side: number) => (() => void) | undefined
     /** Present for a side whose second place can go: an empty one, or one the viewer plays themselves. */
@@ -76,7 +76,7 @@ export function FaceOff({
         const addAlly = controls?.onAddAlly(index)
         const removePlace = controls?.onRemovePlace(index)
         const inviteInstead = controls?.inviteInstead(index)
-        const factionOnly = controls?.factionOnly
+        const chooseFactionOnly = controls?.onChooseFactionOnly
         const sideNames = [...armies.map((army) => army.playerName), ...Array.from({ length: empty }, (_, at) => emptyName(at))]
         const sideLabel = sideNames.length ? `Side ${index + 1}: ${sideNames.join(' and ')}` : `Side ${index + 1}`
         return (
@@ -200,11 +200,11 @@ export function FaceOff({
                                 >
                                   Choose army
                                 </Button>
-                                {factionOnly ? (
+                                {chooseFactionOnly ? (
                                   <Button
                                     variant="outline"
                                     className="h-auto min-h-11 flex-1 py-2 text-center whitespace-normal"
-                                    onClick={() => factionOnly.open(army)}
+                                    onClick={() => chooseFactionOnly(army)}
                                   >
                                     Pick faction only
                                   </Button>

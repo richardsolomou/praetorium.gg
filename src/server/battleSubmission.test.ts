@@ -10,6 +10,7 @@ import { bookOf } from './catalogue.fixtures'
 import type { RepositoryPort } from './productRepository'
 import { PraetoriumService } from './service'
 import { ROSTER_NOT_USABLE } from '../core/rosterUse'
+import { submitSchema } from '../contracts/schemas'
 
 vi.mock('./app', () => ({ app: vi.fn() }))
 
@@ -212,6 +213,14 @@ it('takes the battle size a faction-only army asks for while nothing at the tabl
     'choose a battle size',
     'choose a battle size',
   ])
+  // A size that is no game size never reaches the service from a client.
+  const sent = (limit: number) =>
+    submitSchema.safeParse({
+      token: 'token',
+      expectedSeq: 1,
+      command: { kind: 'attach-army-only', playerId: PRACTICE, catalogueId: 'cat', detachmentIds: ['one'], limit },
+    }).success
+  expect([sent(600), sent(1234)]).toEqual([true, false])
 })
 
 /** A practice duel whose creator has since fielded a list for the practice place, at sequence 2. */

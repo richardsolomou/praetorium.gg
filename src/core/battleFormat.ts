@@ -1,7 +1,7 @@
 import { sidePlayers } from './battlePrimitives'
 import type { BattleSettings } from './battle'
 import { battleCapacity } from './battleSeats'
-import { isPracticeSeat } from './newBattle'
+import { isGuestSeat, isPracticeSeat } from './newBattle'
 
 /** How many detachments one roster may hold whatever its size says, and so how many names a pooled card may name. */
 export const DETACHMENTS_MAX = 3
@@ -320,12 +320,22 @@ export const allowsFactionOnly = (state: {
 }): boolean =>
   !state.settings.teamBattle &&
   state.players.length === 2 &&
-  state.players.filter((player) => !isPracticeSeat(player)).length === 1 &&
-  state.players.some(isPracticeSeat)
+  state.players.filter(isPracticeSeat).length === 1 &&
+  !state.players.some((player) => isGuestSeat(player.id))
 
 /** A faction-only army: a list built here with no saved ID and no units, which a saved list with no units never is. */
 export const isFactionOnlyArmy = (army: { roster: { id?: string; built?: unknown } | null; units: readonly unknown[] }) =>
   Boolean(army.roster?.built) && !army.roster?.id && !army.units.length
+
+/**
+ * A duel tracked on one device whose every army is a faction and Detachments alone. Without units it has no
+ * Battlefield, Defender, Reserves or Deploy to settle, so setup, the rules, the agent tools and `begin-battle` all let
+ * it start from its missions and first turn.
+ */
+export const rosterlessDuel = (state: {
+  settings: Pick<BattleSettings, 'teamBattle'>
+  players: readonly { id: string; automated: boolean; roster: { id?: string; built?: unknown } | null; units: readonly unknown[] }[]
+}): boolean => allowsFactionOnly(state) && state.players.every(isFactionOnlyArmy)
 
 /** How many armies a side brings: its places when the battle counts them, so an ally still to join counts, else who sits there. */
 const sideArmies = (state: TableArmies & { settings?: Pick<BattleSettings, 'places'> }, side: number) =>

@@ -94,7 +94,7 @@ describe('the account of the battle', () => {
     const players = NAMES.map((player) => ({ ...player, automated: player.id === BOB }))
     const armies: [string, Command][] = [
       [ALICE, factionOnly('Orks')],
-      [BOB, factionOnly('Necrons')],
+      [ALICE, { ...factionOnly('Necrons'), playerId: BOB }],
     ]
     const begin: [string, Command] = [ALICE, { kind: 'begin-battle', firstPlayerId: ALICE }]
     const chosen: [string, Command] = [ALICE, { kind: 'set-attacker', attackerId: BOB }]

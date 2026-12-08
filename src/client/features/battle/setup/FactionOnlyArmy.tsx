@@ -10,7 +10,8 @@ import { DetachmentsField, detachmentChoice, FactionField } from '../../rosters/
 import type { RosterAttachment } from '../useCommand'
 import { BattleSizeSelect } from './FormatStep'
 
-const EMPTY = { catalogueId: '', detachmentIds: [] as string[] }
+// The battle size lives with the choice, so a fielded army leaves the next one back at Strike Force.
+const EMPTY = { catalogueId: '', detachmentIds: [] as string[], limit: DEFAULT_GAME_LIMIT as number }
 
 /**
  * Fielding an army for a place the viewer plays, either side, from its faction and Detachments alone, for a game where
@@ -33,8 +34,7 @@ export function FactionOnlyArmyChooser({
   const [playerId, , close] = useHistoryDialog('faction-only-army')
   const open = playerId !== null
   const [setup, setSetup] = useState(EMPTY)
-  const [size, setSize] = useState<number>(DEFAULT_GAME_LIMIT)
-  const chosenLimit = limit ?? size
+  const chosenLimit = limit ?? setup.limit
   // Setup's one `problem` holds whatever was refused last, so the picker shows it only once it has sent this army itself,
   // never a refusal it opened over.
   const [sent, setSent] = useState(false)
@@ -56,15 +56,13 @@ export function FactionOnlyArmyChooser({
   const incomplete =
     !faction || (!setup.detachmentIds.length && !faction.withoutDetachments) || unavailableIds.length > 0 || Boolean(pointsError)
   // A smaller size can hold fewer Detachments, as King of the Colosseum holds one, so the extra ones go with the change.
-  const changeSize = (next: number) => {
-    setSize(next)
-    choose({ ...setup, detachmentIds: setup.detachmentIds.slice(0, detachmentLimit(next)) })
-  }
+  const changeSize = (next: number) => choose({ ...setup, limit: next, detachmentIds: setup.detachmentIds.slice(0, detachmentLimit(next)) })
   const use = async () => {
     if (!playerId) return
     setSent(true)
     // A size the table already sets goes unsent, so it is never contradicted.
-    if (await attachRoster({ kind: 'attach-army-only', playerId, ...setup, ...(limit === null ? { limit: size } : {}) })) {
+    const { limit: size, ...army } = setup
+    if (await attachRoster({ kind: 'attach-army-only', playerId, ...army, ...(limit === null ? { limit: size } : {}) })) {
       setSetup(EMPTY)
       close()
     }
@@ -88,7 +86,7 @@ export function FactionOnlyArmyChooser({
           {limit === null ? (
             <BattleSizeSelect
               id="faction-only-size"
-              limit={size}
+              limit={setup.limit}
               onChange={changeSize}
               labelClassName="eyebrow block"
               className="mt-1 h-11 w-full"
@@ -101,7 +99,7 @@ export function FactionOnlyArmyChooser({
               factionOptions={indexRead.data?.factions ?? []}
               faction={faction}
               catalogueId={setup.catalogueId}
-              onChange={(catalogueId) => choose({ catalogueId, detachmentIds: [] })}
+              onChange={(catalogueId) => choose({ ...setup, catalogueId, detachmentIds: [] })}
             />
           </div>
           <DetachmentsField
