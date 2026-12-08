@@ -572,8 +572,10 @@ describe('the core abilities a datasheet shows from the rules granting them', ()
       [alone]: { grants: { abilities: [{ ability: 'Lone Operative', to: 'bearer', named: true }] } },
     },
   )
+  const abilitiesOf = (entryId: string, selections: { id: string }[], companions: number[] = []) =>
+    datasheetIn(book, 'cat', entryId, { selections, unitSelectionIndex: 0, companions })?.abilities
   const coreOf = (entryId: string, selections: { id: string }[], companions: number[] = []) =>
-    datasheetIn(book, 'cat', entryId, { selections, unitSelectionIndex: 0, companions })?.abilities.filter((shown) => shown.kind === 'core')
+    abilitiesOf(entryId, selections, companions)?.filter((shown) => shown.kind === 'core')
 
   it('keep the core rule a unit links over the same ability its leader grants, and its leader’s bearer-only grants off it', () => {
     // Mantle and Veil give the same Feel No Pain only while their rule applies, so one chip names both.
@@ -591,7 +593,7 @@ describe('the core abilities a datasheet shows from the rules granting them', ()
   })
 
   it('show a grant under one of a rule’s options in place of the asterisked rule linked for it, with that rule’s words', () => {
-    const shown = coreOf('warden', [{ id: 'warden' }])
+    const shown = abilitiesOf('warden', [{ id: 'warden' }])
     expect(shown?.filter((granted) => granted.name.endsWith('*'))).toEqual([
       {
         id: 'granted:stances',
@@ -603,7 +605,9 @@ describe('the core abilities a datasheet shows from the rules granting them', ()
       },
     ])
     // A rule granting the ability it is named for is shown once, as the rule itself.
-    expect(shown?.map((granted) => granted.name)).not.toContain('Lone Operative')
+    expect(shown?.filter((own) => own.name === 'Lone Operative').map(({ id, kind }) => ({ id, kind }))).toEqual([
+      { id: 'lone-operative', kind: 'datasheet' },
+    ])
   })
 })
 
