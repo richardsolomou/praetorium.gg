@@ -205,6 +205,11 @@ type DatasheetContext = {
   /** The roster those picks stand in, whose faction, Detachments and Warlord decide the keywords each takes. */
   vsRoster?: VsRoster
   /**
+   * The list's own book, where the sheet is read with another, as an allied pick's is: the list buys its Detachments, and
+   * their rules hold under its Army Faction, by this book.
+   */
+  listCatalogueId?: string
+  /**
    * A sheet the simulator fields, which leaves off the changes VS Data's shown readings make that it applies from the
    * same rules' combat readings (`vsShownChanges`), so a profile printing them would count them twice: every weapon
    * change and a Toughness or Wounds an effect gives, but for one under the option the pick's allegiance takes.
@@ -622,7 +627,14 @@ function walk(loaded: LoadedCatalogue, catalogueId: string, entryId: string, con
   const grantedWeaponAbilities =
     context && !abilitiesOnly
       ? [
-          ...weaponAbilitiesFromDetachments(context.selections, context.unitSelectionIndex, loaded, catalogueId, context.keywordIds),
+          ...weaponAbilitiesFromDetachments(
+            context.selections,
+            context.unitSelectionIndex,
+            loaded,
+            catalogueId,
+            context.keywordIds,
+            context.listCatalogueId,
+          ),
           ...weaponAbilitiesInSelectedUnit(context, loaded),
           ...weaponAbilitiesInAttachedUnit(context, loaded),
         ]
@@ -1302,9 +1314,10 @@ function weaponAbilitiesFromDetachments(
   loaded: LoadedCatalogue,
   catalogueId: string,
   selectedKeywordIds?: readonly string[],
+  listCatalogueId = catalogueId,
 ): GrantedWeaponAbility[] {
   if (unitSelectionIndex === undefined) return []
-  const optionIds = boughtOptionIds(loaded, catalogueId)
+  const optionIds = boughtOptionIds(loaded, listCatalogueId)
   if (!optionIds.size) return []
   const keywordNames = selectorNamesOf(
     selectedKeywordIds ?? keywordIds(selections, unitSelectionIndex, loaded.index, { primaryCatalogueId: catalogueId }),
@@ -1326,7 +1339,7 @@ function weaponAbilitiesFromDetachments(
     }
   }
   for (const definition of selectedDefinitions) {
-    const vsRules = vsDetachmentRules(loaded, catalogueId, definition.id)
+    const vsRules = vsDetachmentRules(loaded, listCatalogueId, definition.id)
     if (vsRules) {
       for (const { name, facts } of vsRules) grant(facts?.weaponGrants ?? [], name)
       continue
@@ -1371,13 +1384,14 @@ function invulnerableSavesWithDetachments(context: DatasheetContext, loaded: Loa
   const { selections, unitSelectionIndex } = context
   const unit = unitSelectionIndex === undefined ? undefined : selections[unitSelectionIndex]
   if (unitSelectionIndex === undefined || !unit) return saves
-  const optionIds = boughtOptionIds(loaded, catalogueId)
+  const listCatalogueId = context.listCatalogueId ?? catalogueId
+  const optionIds = boughtOptionIds(loaded, listCatalogueId)
   const scoped = definitionsInSelections(
     selections,
     selections.map((_, index) => index),
     loaded.index,
   ).flatMap((selected) => {
-    const rules = optionIds.has(selected.id) ? vsDetachmentRules(loaded, catalogueId, selected.id) : null
+    const rules = optionIds.has(selected.id) ? vsDetachmentRules(loaded, listCatalogueId, selected.id) : null
     if (!rules || rules.some(({ facts }) => facts?.invulnerableSave)) return []
     return rules.flatMap(({ name, facts }) => (facts?.invulnerableSaveFor ? [{ name, save: facts.invulnerableSaveFor }] : []))
   })
@@ -2089,14 +2103,15 @@ function vsShownChanges(
     const someBearers = groups.filter((group) => group.bearers > 0 && group.bearers < group.models).map((group) => group.model)
     return [{ source: name, ability, weapons, stats, bearers, someBearers, piece: holding.pieces(ability)[0] ?? name, answers }]
   })
-  const optionIds = boughtOptionIds(loaded, catalogueId)
+  const listCatalogueId = context.listCatalogueId ?? catalogueId
+  const optionIds = boughtOptionIds(loaded, listCatalogueId)
   const detachments = definitionsInSelections(
     context.selections,
     context.selections.map((_, index) => index),
     loaded.index,
   ).filter((definition) => optionIds.has(definition.id))
   const army = uniqueBy(
-    detachments.flatMap((definition) => vsDetachmentRules(loaded, catalogueId, definition.id) ?? []),
+    detachments.flatMap((definition) => vsDetachmentRules(loaded, listCatalogueId, definition.id) ?? []),
     (rule) => rule.id,
   ).flatMap(({ id, name, facts }) => {
     const weapons = (facts?.weaponChanges ?? []).filter(

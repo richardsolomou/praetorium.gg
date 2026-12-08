@@ -28,11 +28,14 @@ export function rosterDatasheetSelections(
   loaded: LoadedCatalogue,
   data: {
     catalogueId: string
+    /** The list's own book, where its picks are read with another (`catalogueId`), as an allied pick's sheet is. */
+    listCatalogueId?: string
     detachmentIds: string[]
     picks: RosterPick[]
   },
 ) {
-  const detachments = rosterDetachments(loaded, data.catalogueId, data.detachmentIds).selections
+  // The list buys its Detachments from its own book, whichever book a pick's sheet is read with.
+  const detachments = rosterDetachments(loaded, data.listCatalogueId ?? data.catalogueId, data.detachmentIds).selections
   const builtUnits = data.picks.flatMap((pick, index) => {
     const unit = buildRosterPick(loaded, data.catalogueId, detachments, pick, data.detachmentIds)
     if (!unit) return []
@@ -99,5 +102,6 @@ export function rosterDatasheetContext(
     },
     unitSelectionIndex: selected.selectionIndex,
     companions: placed.flatMap((unit) => (attached.includes(unit.pickIndex) ? [unit.selectionIndex] : [])),
+    ...(data.listCatalogueId && data.listCatalogueId !== data.catalogueId ? { listCatalogueId: data.listCatalogueId } : {}),
   }
 }
