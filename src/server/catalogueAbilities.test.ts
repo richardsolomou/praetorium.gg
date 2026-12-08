@@ -2301,6 +2301,42 @@ describe('the invulnerable save a Detachment VS Data defines gives', () => {
 
   it('gives no save to a unit without its keywords', () => expect(saveOf('trooper')).toBeUndefined())
 
+  // A book whose own datasheets print HOST, so a rule VS Data holds under the HOST Army Faction holds in its lists alone.
+  const hostSaveOf = (armyFaction: string) => {
+    const hosted = vsRosterData(
+      {
+        release: 'test',
+        rulesVersion: { edition: '11th', update: 'test' },
+        unavailable: [],
+        points: [],
+        definitions: {
+          faction: { host: record('Host', {}) },
+          unit: { 'host.sentinel': record('Sentinel', { faction: 'host', factionKeywords: ['HOST'], keywords: [], sizes: [1] }) },
+          detachment: { 'host.shield': record('Shield Host', { faction: 'host', rules: ['host.shield.ward'] }) },
+        },
+      },
+      { books: { cat: 'host' }, detachments: { shield: 'host.shield' }, units: {}, enhancements: {} },
+      null,
+      () => undefined,
+    )
+    const withFaction = {
+      ...book,
+      vsRoster: {
+        ...hosted,
+        facts: { 'ability:host.shield.ward': { invulnerableSaveFor: { value: '5+', keywords: ['VEHICLE'] }, armyFaction } },
+        abilities: { records: { byId: {}, bySheet: {} }, names: { 'host.shield.ward': 'Ward' } },
+      },
+    } as typeof book
+    return datasheetIn(withFaction, 'cat', 'walker', {
+      selections: [{ id: 'shield' }, { id: 'walker' }],
+      unitSelectionIndex: 1,
+    })?.profiles[0]?.values.find((value) => value.name === 'InSv')?.value
+  }
+
+  it('gives the save of a rule held under the army’s own Army Faction', () => expect(hostSaveOf('Host')).toBe('5+'))
+
+  it('gives no save from a rule held under another Army Faction', () => expect(hostSaveOf('Other Host')).toBeUndefined())
+
   const convoySaves = () =>
     datasheetIn(loaded, 'cat', 'convoy', {
       selections: [{ id: 'shield' }, { id: 'convoy', selections: [{ id: 'tank' }, { id: 'crew' }] }],

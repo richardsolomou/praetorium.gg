@@ -2,6 +2,7 @@ import { remember } from '../core/collections'
 import { nameOf } from '../core/catalogue'
 import type { LoadedCatalogue } from './catalogueIndex'
 import type { Definition } from '../core/vsDataConstruction'
+import type { TextFacts } from '../core/textFacts'
 import { unitCostRows } from '../core/vsDataPoints'
 import { ARMY_REFUSAL, vsDataBook, vsDataChecks, vsDataWithoutDetachments } from './vsDataLegality'
 import { inBook, isVsOnlyEntry } from './vsDataPoints'
@@ -222,6 +223,18 @@ export function vsArmyFactionKeywords(loaded: LoadedCatalogue, catalogueId: stri
       )
     )
   })
+}
+
+/**
+ * Whether a rule's VS Data facts hold it under an Army Faction a book's list cannot hold (`vsArmyFactionKeywords`), as
+ * Brood Brothers Auxilia's rule holds only in a GENESTEALER CULTS army: the rule then does nothing in that list. A rule
+ * naming no Army Faction, or a book VS Data places nowhere, holds as it reads.
+ */
+export function outsideArmyFaction(loaded: LoadedCatalogue, catalogueId: string, facts: Pick<TextFacts, 'armyFaction'> | undefined) {
+  const armyFaction = facts?.armyFaction
+  if (!armyFaction) return false
+  const held = vsArmyFactionKeywords(loaded, catalogueId)
+  return Boolean(held && !held.has(armyFactionKey(armyFaction)))
 }
 
 /**

@@ -75,6 +75,7 @@ import { vsDefinitionsOf, vsUnitIdOf } from './vsDataBuild'
 import { vsCoreAbilitiesOf, withVsCoreValues } from './vsDataCoreAbilities'
 import { vsShellIn } from './vsDataShell'
 import { vsRecordFactsOf } from './vsDataLegality'
+import { outsideArmyFaction } from './vsDataOffers'
 import { vsDataRecordOfBsdata } from './vsData'
 import type { VsDataDefinitions } from '../core/vsDataConstruction'
 import {
@@ -1320,7 +1321,7 @@ function weaponAbilitiesFromDetachments(
     }
   }
   for (const definition of selectedDefinitions) {
-    const vsRules = vsDetachmentRules(loaded, definition.id)
+    const vsRules = vsDetachmentRules(loaded, catalogueId, definition.id)
     if (vsRules) {
       for (const { name, facts } of vsRules) grant(facts?.weaponGrants ?? [], name)
       continue
@@ -1371,7 +1372,7 @@ function invulnerableSavesWithDetachments(context: DatasheetContext, loaded: Loa
     selections.map((_, index) => index),
     loaded.index,
   ).flatMap((selected) => {
-    const rules = optionIds.has(selected.id) ? vsDetachmentRules(loaded, selected.id) : null
+    const rules = optionIds.has(selected.id) ? vsDetachmentRules(loaded, catalogueId, selected.id) : null
     if (!rules || rules.some(({ facts }) => facts?.invulnerableSave)) return []
     return rules.flatMap(({ name, facts }) => (facts?.invulnerableSaveFor ? [{ name, save: facts.invulnerableSaveFor }] : []))
   })
@@ -1400,16 +1401,21 @@ function invulnerableSavesWithDetachments(context: DatasheetContext, loaded: Loa
   return [...saves, ...granted.values()]
 }
 
-/** The rules VS Data says a Detachment of the list has, with their names and facts; null where VS Data names it none. */
-export function vsDetachmentRules(loaded: LoadedCatalogue, detachmentId: string) {
+/**
+ * The rules VS Data says a Detachment of the list has, with their names and facts; null where VS Data names it none. A
+ * rule whose record holds it under another Army Faction than the book's (`outsideArmyFaction`) does nothing in this
+ * list, so it is left out, though the Detachment still reads by VS Data alone.
+ */
+export function vsDetachmentRules(loaded: LoadedCatalogue, catalogueId: string, detachmentId: string) {
   const id = loaded.vsRoster?.detachments[detachmentId]
   const rules = id ? vsDefinitionsOf(loaded)?.get('detachment', id)?.data.rules : undefined
   if (!rules?.length) return null
-  return rules.map((rule) => ({
-    id: rule,
-    name: loaded.vsRoster?.abilities?.names[rule] ?? rule,
-    facts: vsRecordFactsOf(loaded, `ability:${rule}`),
-  }))
+  return rules.flatMap((rule) => {
+    const facts = vsRecordFactsOf(loaded, `ability:${rule}`)
+    return outsideArmyFaction(loaded, catalogueId, facts)
+      ? []
+      : [{ id: rule, name: loaded.vsRoster?.abilities?.names[rule] ?? rule, facts }]
+  })
 }
 
 function grantedAbilitiesInAttachedUnit(
@@ -2085,7 +2091,7 @@ function vsShownChanges(
     loaded.index,
   ).filter((definition) => optionIds.has(definition.id))
   const army = uniqueBy(
-    detachments.flatMap((definition) => vsDetachmentRules(loaded, definition.id) ?? []),
+    detachments.flatMap((definition) => vsDetachmentRules(loaded, catalogueId, definition.id) ?? []),
     (rule) => rule.id,
   ).flatMap(({ id, name, facts }) => {
     const weapons = (facts?.weaponChanges ?? []).filter(
