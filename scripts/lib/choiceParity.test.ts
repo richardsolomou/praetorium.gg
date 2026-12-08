@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest'
-import { abilitiesAgree, bearerSaveLines, deadRulings, optionGrantsAgree, parityListing } from './choiceParity'
+import { abilitiesAgree, bearerSaveLines, deadRulings, optionGrantsAgree, parityListing, withBearerSaves } from './choiceParity'
 
 // The entries a listing compares a unit by.
 const entriesOf = (listing: ReturnType<typeof parityListing>, unitId: string) =>
@@ -78,6 +78,47 @@ it('keeps a bearer’s line whose other characteristics differ from the catalogu
 
 it('keeps a bearer’s line named for wargear the VS build did not select', () => {
   expect(bearerSaveLines([veteran('5')], [veteranLine], ['Combat shield']).size).toBe(0)
+})
+
+// An Imperial Navy Breachers squad's sheet, whose Endurant Shield save VS Data lists for the bearer alone.
+const armsman = (name: string) => ({
+  name,
+  values: [
+    { name: 'OC', value: '2' },
+    { name: 'Base', value: '25mm' },
+  ],
+})
+const endurantShield = { model: 'Navis Armsman', bearers: 1, value: '4+', source: 'Endurant Shield' }
+const linesOf = (lines: ReturnType<typeof withBearerSaves>) =>
+  lines.map((line) => `${line.name}:${line.values.map((value) => value.value).join('/')}`)
+
+it('puts a save only its bearers gain on the line of the bearer of the selected wargear, not on the model’s own line', () => {
+  const lines = withBearerSaves(
+    [armsman('Navis Armsman w/ heavy shotgun'), armsman('Navis Armsman')],
+    [endurantShield],
+    ['Navis Heavy Shotgun'],
+  )
+  expect(linesOf(lines)).toEqual(['Navis Armsman w/ heavy shotgun:2/4+/25mm', 'Navis Armsman:2/25mm'])
+})
+
+it('puts a save on a line named for its source, for a model whose name the line starts', () => {
+  const lines = withBearerSaves(
+    [armsman('Deathwatch Veteran (Storm Shield)')],
+    [{ model: 'Deathwatch Veteran with Heavy Thunder Hammer and Bolt Pistol', bearers: 1, value: '4+', source: 'Storm Shield' }],
+    [],
+  )
+  expect(linesOf(lines)).toEqual(['Deathwatch Veteran (Storm Shield):2/4+/25mm'])
+})
+
+it('leaves a save off a line named for wargear the build did not select, and off lines it could be on twice', () => {
+  expect(linesOf(withBearerSaves([armsman('Navis Armsman w/ heavy shotgun')], [endurantShield], ['Navis Shotgun']))).toEqual([
+    'Navis Armsman w/ heavy shotgun:2/25mm',
+  ])
+  const twice = [armsman('Navis Armsman w/ heavy shotgun'), armsman('Navis Armsman (Endurant Shield)')]
+  expect(linesOf(withBearerSaves(twice, [endurantShield], ['Navis Heavy Shotgun']))).toEqual([
+    'Navis Armsman w/ heavy shotgun:2/25mm',
+    'Navis Armsman (Endurant Shield):2/25mm',
+  ])
 })
 
 it('compares an entry no book prints as its own once, by the first catalogue listing it', () => {

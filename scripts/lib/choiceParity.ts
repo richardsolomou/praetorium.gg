@@ -1,6 +1,7 @@
 import type { VsDataDefinitions } from '../../src/core/vsDataConstruction'
-import type { VsRosterUnit } from '../../src/core/vsDataRoster'
-import { vsResized, vsUnitProblems, vsWithChoice } from '../../src/core/vsDataUnit'
+import { modelCounts, type VsRosterUnit } from '../../src/core/vsDataRoster'
+import { vsRegrouped, vsResized, vsUnitProblems, vsWithChoice } from '../../src/core/vsDataUnit'
+import { withInvulnerableColumn } from '../../src/core/datasheetStructure'
 
 /**
  * A datasheet a catalogue lists: its catalogue, entry, the VS Data unit it is in that book, whether that unit is the
@@ -58,6 +59,40 @@ export function bearerSaveLines(vs: readonly UnitLine[], catalogue: readonly str
   )
 }
 
+/** A save only some of a model's kind gain from the wargear they bear (`Datasheet['bearerSaves']`). */
+export type BearerSave = { model: string; bearers: number; value: string; source: string }
+
+/**
+ * A VS build's Unit lines with each save only its bearers gain on the line the catalogue prints it on: the one line of
+ * the bearer's model that names what it bears ("Deathwatch Veteran (Storm Shield)", "Navis Armsman w/ heavy shotgun")
+ * and prints no save. The model's own line, which those without it keep, never takes it. The line names the bearer's
+ * model or the start of its name, and the save's source or one of the build's `pieces`; a save with no such line, or
+ * with several, stays off every line.
+ */
+export function withBearerSaves(lines: readonly UnitLine[], saves: readonly BearerSave[], pieces: readonly string[]): UnitLine[] {
+  const lower = (text: string) => text.replace(/[’‘]/g, "'").toLowerCase()
+  const named = pieces.map(lower)
+  const takes = new Map<UnitLine, string>()
+  for (const save of saves) {
+    const model = lower(save.model)
+    const bearing = lines.filter((line) => {
+      const bearer = line.name.match(/^(.+?) (?:\((.+)\)|w\/ (.+))$/)
+      if (!bearer || line.values.some((value) => value.name === 'InSv')) return false
+      const base = lower(bearer[1]!)
+      const borne = lower(bearer[2] ?? bearer[3]!)
+      return (
+        (model === base || model.startsWith(`${base} `)) &&
+        (borne === lower(save.source) || named.some((piece) => piece === borne || piece.endsWith(` ${borne}`)))
+      )
+    })
+    if (bearing.length === 1 && !takes.has(bearing[0]!)) takes.set(bearing[0]!, save.value)
+  }
+  return lines.map((line) => {
+    const value = takes.get(line)
+    return value ? { ...line, values: withInvulnerableColumn(line.values, { name: 'InSv', value }) } : line
+  })
+}
+
 /**
  * The rulings a full comparison leaves unused: each no difference matched, by its reason, and each unit a ruling names
  * by ID that none of its matched differences came from, by its reason and the ID. `matched` holds, by a ruling's place,
@@ -110,4 +145,32 @@ export function vsPairFielding(
     if (!vsUnitProblems(definitions, both).length) return both
   }
   return null
+}
+
+/**
+ * For each model the unit's first fielding leaves out, the smallest legal fielding of the unit's `sizes` that holds one,
+ * in place of one model of another kind, as a ten-model Corsair Voidscarred squad's Soul Weaver: what that model alone
+ * brings is reached by no other build.
+ */
+export function vsAlternateFieldings(definitions: VsDataDefinitions, first: VsRosterUnit, sizes: readonly number[]): VsRosterUnit[] {
+  const models = definitions.modelsOf(first.unit)
+  const fielded = modelCounts(definitions, first)
+  return models.flatMap((model) => {
+    if ((fielded.get(model.id) ?? 0) > 0) return []
+    for (const size of sizes.toSorted((a, b) => a - b)) {
+      const resized = vsResized(definitions, first, size)
+      const counts = modelCounts(definitions, resized)
+      for (const other of models) {
+        const n = counts.get(other.id) ?? 0
+        if (other.id === model.id || n < 1) continue
+        const swapped = vsRegrouped(
+          definitions,
+          { ...resized, models: { ...Object.fromEntries(counts), [model.id]: 1, [other.id]: n - 1 } },
+          size,
+        )
+        if ((modelCounts(definitions, swapped).get(model.id) ?? 0) > 0 && !vsUnitProblems(definitions, swapped).length) return [swapped]
+      }
+    }
+    return []
+  })
 }
