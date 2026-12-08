@@ -657,29 +657,38 @@ describe('a shield’s Wounds in the line the catalogue prints for its bearers',
     })
 
   // Both models take a shield: one on the line printing its Wound, the other on the squad's own line.
-  it.each([
-    { line: 'records as the shield bearers’', counts: (squad: CombatMember) => (squad.sheet.bearerLines = { shield: ['Squad:shield'] }) },
-    { line: 'credits the shield on', counts: credited },
-  ])('adds them to the bearers on another line than one the sheet $line', ({ counts }) => {
+  const bothShielded = () => {
     const squad = shielded()
     squad.carriers = squad.carriers.map((carrier) => ({ ...carrier, abilities: { shield: 1 } }))
-    counts(squad)
+    return squad
+  }
+
+  it('adds them to the bearers on another line than one the sheet records as the shield bearers’', () => {
+    const squad = bothShielded()
+    squad.sheet.bearerLines = { shield: ['Squad:shield'] }
     expect(wounds(squad)).toEqual([3, 3])
   })
 
-  // The shield's line credits it, but its one bearer stands on the squad's own line, found as the target finds it.
+  // As a Deathwatch Terminator Squad's Sergeant's line credits his Storm Shield, which a Terminator also takes: the grades'
+  // Wounds total reads the printed lines alone, so a Wound the other bearer gained would count against a total without it.
+  it('counts a change a line credits for every bearer, as the unit’s printed lines do', () => {
+    const squad = bothShielded()
+    credited(squad)
+    expect(wounds(squad)).toEqual([2, 3])
+  })
+
+  // The shield's line is recorded for its bearers, and its one bearer stands on it, found as the target finds it.
   it.each([
-    { found: 'by its model', carrier: {} },
+    { found: 'by its model', carrier: { name: 'Squad w/ Storm Shield' } },
     {
       found: 'by its characteristics, where the sheet kept an equal line’s ID',
       carrier: {
         modelProfileIds: ['Squad:merged'],
-        modelProfileStats: [JSON.stringify([normalizeCombatKeyword('Squad'), '4', '7+', '2'])],
+        modelProfileStats: [JSON.stringify([normalizeCombatKeyword('Squad w/ Storm Shield'), '4', '7+', '3'])],
       },
     },
-  ])('adds them to a bearer on a line found $found', ({ carrier }) => {
-    const squad = shielded()
-    credited(squad)
+  ])('reads them in a bearer’s line found $found', ({ carrier }) => {
+    const squad = shielded({ shield: ['Squad:shield'] })
     squad.carriers = [
       squad.carriers[0]!,
       { name: 'Squad', models: 1, abilities: { shield: 1 }, weapons: squad.carriers[1]!.weapons, ...carrier },
