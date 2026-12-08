@@ -1,7 +1,6 @@
 import { FORMAT_RULE_IDS, OPTIONAL_RULE_IDS, type FormatRuleId, type OptionalRuleId } from '../core/battle'
 import { picksSchema, savedPrepSchema } from '../contracts/schemas'
 import type { ProductOperator } from './productOperator'
-import { currentRosterIds } from '../core/retiredCatalogueIds'
 import { flooredPicks } from '../core/printedDefaults'
 import { withoutUnitNotes } from '../core/unitNotes'
 import { detachmentIds } from '../core/savedRoster'
@@ -40,7 +39,9 @@ export function rosterRow<R extends RosterColumns>(roster: R) {
 
 export function rosterFromRow(row: NonNullable<Awaited<ReturnType<ProductOperator['roster']>>>, includePrep = false) {
   const prep = includePrep && row.prep ? savedPrepSchema.parse(JSON.parse(row.prep)) : null
-  return currentRosterIds({
+  // Every stored roster holds current IDs (`scripts/rewriteRosterIds.ts`, and each save through `sentRosterIds`), so it
+  // reads as stored; only history and ingress read through the ID maps.
+  return {
     id: row.id,
     name: row.name,
     automaticName: row.automaticName,
@@ -68,7 +69,7 @@ export function rosterFromRow(row: NonNullable<Awaited<ReturnType<ProductOperato
     archived: row.archived,
     visibility: row.visibility,
     source: row.source,
-  })
+  }
 }
 
 /**

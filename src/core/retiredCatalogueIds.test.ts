@@ -1,6 +1,5 @@
 import { describe, expect, it } from 'vitest'
 import type { RosterPick } from './roster'
-import { migrateStoredRoster } from './savedRosterMigrations'
 import {
   currentCatalogueId,
   currentCatalogueFamilyId,
@@ -8,8 +7,6 @@ import {
   currentEntryId,
   currentRosterIds,
   picksForRulesVersion,
-  savedCatalogueIds,
-  savedDetachmentIds,
 } from './retiredCatalogueIds'
 import { historyList } from './historyIds'
 
@@ -142,13 +139,6 @@ describe('retired catalogue ids', () => {
     )
   })
 
-  it('keeps a Custodes preview roster on the current codex after its stored row is migrated', () => {
-    const row = migrateStoredRoster({ name: '', catalogueId: 'custodes-11e~1f19-6509-d906-ca10', picks: '[]' })
-    expect(currentRosterIds({ catalogueId: row.catalogueId, detachmentIds: [], updatedAt: 0 }).catalogueId).toBe(
-      'mfm-1-6~1f19-6509-d906-ca10',
-    )
-  })
-
   it('reads a list a sealed event froze on the Custodes preview on the current codex', () => {
     expect(historyList({ catalogueId: 'custodes-11e~1f19-6509-d906-ca10', detachmentIds: [] }).catalogueId).toBe(
       'mfm-1-6~1f19-6509-d906-ca10',
@@ -159,33 +149,5 @@ describe('retired catalogue ids', () => {
     expect(currentRosterIds({ catalogueId: 'marine-points-1013~1f19-6509-d906-ca10', detachmentIds: [] }).catalogueId).toBe(
       '1f19-6509-d906-ca10',
     )
-  })
-
-  it('finds a Custodes preview roster that reads as the current codex', () => {
-    expect(savedCatalogueIds(['mfm-1-6~1f19-6509-d906-ca10'])).toContain('custodes-11e~1f19-6509-d906-ca10')
-  })
-
-  it('finds a folded MFM 1.5 Custodes roster for the current codex', () => {
-    expect(savedCatalogueIds(['1f19-6509-d906-ca10'])).toContain('marine-points-1013~1f19-6509-d906-ca10')
-  })
-
-  it('finds a saved book that reads as the current book it was replaced by', () => {
-    expect(savedCatalogueIds([ultramarines.current])).toContain(ultramarines.retired)
-  })
-
-  it('finds a roster still stored on a rules version that folded into the current one', () => {
-    expect(savedCatalogueIds(['470a-6daa-9014-12df'])).toContain('marine-main~470a-6daa-9014-12df')
-  })
-
-  it('finds no other book for an ID nothing replaced', () => {
-    expect(savedCatalogueIds(['necrons'])).toEqual(['necrons'])
-  })
-
-  it('finds a saved detachment that reads as the current detachment it was replaced by', () => {
-    expect(savedDetachmentIds([gladius.current])).toContain(gladius.retired)
-  })
-
-  it('finds no other detachment for an ID nothing replaced', () => {
-    expect(savedDetachmentIds(['awakened'])).toEqual(['awakened'])
   })
 })

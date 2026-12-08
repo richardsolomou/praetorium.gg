@@ -1,5 +1,11 @@
 # praetorium
 
+## 0.305.1 (2026-12-08)
+
+### Patch Changes
+
+- 05b5843: [rosters] Saving or copying a list whose units, wargear or Detachment a rules update replaced now keeps the current ones, so the list opens the same everywhere.
+
 ## 0.305.0 (2026-12-08)
 
 ### Minor Changes

@@ -49,10 +49,3 @@ export function migratedEditionPick<T extends RosterPick>(pick: T, catalogueId: 
   if (!migrationOf(catalogueId) || !pick.catalogueId) return pick
   return { ...pick, catalogueId: migratedEditionId(pick.catalogueId) }
 }
-
-/** The saved IDs on folded rules versions that read as this one. */
-export const foldedEditionIds = (catalogueId: string) =>
-  folds
-    .filter(({ migration }) => migration.catalogueIds.includes(editionFamilyId(catalogueId)))
-    .map(({ edition }) => editionCatalogueId(edition, editionFamilyId(catalogueId)))
-    .filter((id) => migratedEditionId(id) === catalogueId)
