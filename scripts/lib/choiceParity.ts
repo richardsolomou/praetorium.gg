@@ -1,5 +1,5 @@
 import type { VsDataDefinitions } from '../../src/core/vsDataConstruction'
-import { modelCounts, type VsRosterUnit } from '../../src/core/vsDataRoster'
+import { modelBounds, modelCounts, type VsRosterUnit } from '../../src/core/vsDataRoster'
 import { vsRegrouped, vsResized, vsUnitProblems, vsWithChoice } from '../../src/core/vsDataUnit'
 import { withInvulnerableColumn } from '../../src/core/datasheetStructure'
 
@@ -97,6 +97,18 @@ const namesModel = (line: string, model: string) => {
 }
 
 /**
+ * The build's models a line stands for: the longest model name the line's model is or starts ("Vanguard Veteran
+ * Sergeant" for "Vanguard Veteran Sergeant (Combat Shield)", not the Veteran), else every model whose name starts with
+ * the line's ("Deathwatch Veteran (Storm Shield)" for each Deathwatch Veteran with its weapons), else none.
+ */
+const modelsOfLine = (line: string, models: readonly string[]) => {
+  const base = qualifiedName(line)?.base ?? plainName(line)
+  const within = models.filter((model) => base === model || base.startsWith(`${model} `))
+  if (within.length) return [within.reduce((longest, model) => (model.length > longest.length ? model : longest))]
+  return models.filter((model) => model.startsWith(`${base} `))
+}
+
+/**
  * A VS build's Unit lines with each save only its bearers gain (`bearerSaves`) on the line the catalogue prints it on.
  * That is the one line of the bearer's model named for the wargear granting the save ("Deathwatch Veteran (Storm
  * Shield)", "Navis Armsman w/ heavy shotgun" for an Endurant Shield taken with the heavy shotgun); else, where every
@@ -143,8 +155,10 @@ export function withBearerSaves(
 /**
  * Whether a catalogue Unit line printing a save is the line of a VS build's bearer of it, which the VS build lists in
  * `bearerSaves` instead: the line is named for wargear granting that save, prints that save, and its other values are
- * those of the VS line standing for the bearer's model, one named for it or else the build's only line, as "Corsair
- * Voidreaver (Mistshield)" is a Felarch's beside the Voidscarred's one line.
+ * those of the VS line standing for the bearer's model, one named for it or else the build's only line. Where the line
+ * names one of the build's models, that is the bearer's, so a Sergeant's shield reaches no Veteran's line; or, where the
+ * bearer shares the build's only line, the model that line is named for, as "Corsair Voidscarred (Mistshield)" is a
+ * Felarch's beside the Voidscarred's one line.
  */
 export function bearerLineReached(catalogue: UnitLine, vs: readonly UnitLine[], saves: readonly BearerSave[], bearing: Bearing) {
   const bearer = qualifiedName(catalogue.name)
@@ -152,10 +166,20 @@ export function bearerLineReached(catalogue: UnitLine, vs: readonly UnitLine[], 
   if (!bearer || printed === undefined) return false
   const apart = (line: UnitLine) =>
     line.values.flatMap((value) => (value.name === 'InSv' ? [] : [`${value.name}=${value.value}`])).join('/')
+  const models = [...bearing.fielded.keys()]
+  const standsFor = modelsOfLine(catalogue.name, models)
   return saves.some((save) => {
     if (save.value !== printed || !namesGrant(bearer.borne, save, bearing)) return false
-    const named = vs.filter((line) => namesModel(line.name, plainName(save.model)))
-    return (named.length ? named : vs.length === 1 ? vs : []).some((line) => apart(line) === apart(catalogue))
+    const model = plainName(save.model)
+    const named = vs.filter((line) => namesModel(line.name, model))
+    const shared = !named.length && vs.length === 1
+    return (shared ? vs : named).some(
+      (line) =>
+        apart(line) === apart(catalogue) &&
+        (!standsFor.length ||
+          standsFor.includes(model) ||
+          (shared && modelsOfLine(line.name, models).some((other) => standsFor.includes(other)))),
+    )
   })
 }
 
@@ -257,27 +281,37 @@ export function vsAlternateFieldings(definitions: VsDataDefinitions, first: VsRo
   const compositions = definitions.get('unit', first.unit)?.data.compositions ?? []
   // Others give way largest first, as the first fielding holds them.
   const order = models.toSorted((one, other) => (fielded.get(other.id) ?? 0) - (fielded.get(one.id) ?? 0))
-  const most = (model: (typeof models)[number], size: number) =>
-    model.data.bySize?.find((entry) => entry.size === size)?.max ?? model.data.max
   function* candidates(model: (typeof models)[number], size: number) {
     const resized = vsResized(definitions, first, size)
     yield resized
     const counts = modelCounts(definitions, resized)
     const regrouped = (next: Map<string, number>) => vsRegrouped(definitions, { ...resized, models: Object.fromEntries(next) }, size)
+    const total = (next: ReadonlyMap<string, number>) => [...next.values()].reduce((sum, n) => sum + n, 0)
     for (const composition of compositions) {
-      const room = composition[model.id]
-      if (!room || room.max < 1) continue
-      const next = new Map(models.map((other) => [other.id, composition[other.id]?.min ?? 0]))
+      // Each model within both the composition's bounds and its own at this size, so no refit moves a model past its
+      // own maximum onto one the composition leaves out.
+      const bounds = new Map(
+        models.map((other) => {
+          const own = modelBounds(other.data, size)
+          return [
+            other.id,
+            { min: Math.max(own.min, composition[other.id]?.min ?? 0), max: Math.min(own.max, composition[other.id]?.max ?? 0) },
+          ]
+        }),
+      )
+      const room = bounds.get(model.id)!
+      if (room.max < 1 || [...bounds.values()].some((bound) => bound.min > bound.max)) continue
+      const next = new Map(models.map((other) => [other.id, bounds.get(other.id)!.min]))
       next.set(model.id, Math.max(1, room.min))
       // The rest of the size goes to the others the composition has room for, then to the model.
       for (const other of [...order.filter((candidate) => candidate.id !== model.id), model]) {
-        const left = size - [...next.values()].reduce((total, n) => total + n, 0)
+        const left = size - total(next)
         if (left <= 0) break
-        next.set(other.id, next.get(other.id)! + Math.min(left, Math.max(0, (composition[other.id]?.max ?? 0) - next.get(other.id)!)))
+        next.set(other.id, next.get(other.id)! + Math.min(left, Math.max(0, bounds.get(other.id)!.max - next.get(other.id)!)))
       }
-      yield regrouped(next)
+      if (total(next) === size) yield regrouped(next)
     }
-    for (let n = 1; n <= most(model, size); n++) {
+    for (let n = 1; n <= modelBounds(model.data, size).max; n++) {
       const next = new Map(counts)
       next.set(model.id, n)
       let over = n - (counts.get(model.id) ?? 0)

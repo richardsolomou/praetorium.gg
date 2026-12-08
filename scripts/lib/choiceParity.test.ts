@@ -156,18 +156,32 @@ it('keeps a save one of several Veterans bears off the line they share, and list
 
 it('reaches a catalogue bearer line named for the wargear granting the save, by the values of the bearer’s line', () => {
   const mistshield = { model: 'Voidscarred Felarch', bearers: 1, value: '4+', source: 'Mistshield' }
-  const felarch = bearingOf([['Mistshield']], [{ name: 'Voidscarred Felarch', count: 1 }])
-  expect(bearerLineReached(line('Corsair Voidreaver (Mistshield)', '4+'), [line('Corsair Voidscarred')], [mistshield], felarch)).toBe(true)
+  const felarch = bearingOf(
+    [['Mistshield']],
+    [
+      { name: 'Corsair Voidscarred', count: 4 },
+      { name: 'Voidscarred Felarch', count: 1 },
+    ],
+  )
+  expect(bearerLineReached(line('Corsair Voidscarred (Mistshield)', '4+'), [line('Corsair Voidscarred')], [mistshield], felarch)).toBe(true)
   // Named for other wargear, or beside several lines none of which is the bearer's.
-  expect(bearerLineReached(line('Corsair Voidreaver (Faolchu)', '4+'), [line('Corsair Voidscarred')], [mistshield], felarch)).toBe(false)
+  expect(bearerLineReached(line('Corsair Voidscarred (Faolchu)', '4+'), [line('Corsair Voidscarred')], [mistshield], felarch)).toBe(false)
   expect(
     bearerLineReached(
-      line('Corsair Voidreaver (Mistshield)', '4+'),
+      line('Corsair Voidscarred (Mistshield)', '4+'),
       [line('Corsair Voidscarred'), line('Soul Weaver')],
       [mistshield],
       felarch,
     ),
   ).toBe(false)
+})
+
+it('reaches a catalogue bearer line only for the model it names', () => {
+  const sergeantLine = line('Vanguard Veteran Sergeant (Combat Shield)', '5+')
+  const sergeants = { model: 'Vanguard Veteran Sergeant', bearers: 1, value: '5+', source: 'Combat Shield' }
+  const veterans = { ...sergeants, model: 'Vanguard Veteran' }
+  expect(bearerLineReached(sergeantLine, vanguard, [sergeants], vanguardBearing)).toBe(true)
+  expect(bearerLineReached(sergeantLine, vanguard, [veterans], vanguardBearing)).toBe(false)
 })
 
 it('lists each characteristic, line and ability two sheets differ by', () => {

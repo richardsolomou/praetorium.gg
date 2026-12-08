@@ -55,6 +55,7 @@ import { leaves, vsSpelling } from '../src/shared/wargearSpellings'
 import { inBook } from '../src/shared/vsDataPoints'
 import { vsDataRecordOfBsdata } from '../src/shared/vsData'
 import { vsRecordFactsOf } from '../src/shared/vsDataLegality'
+import { invulnerableSaveOf } from '../src/shared/textFacts'
 import { vsShellIn } from '../src/shared/vsDataShell'
 import type { ChoiceParityResult } from './lib/progress'
 import {
@@ -578,10 +579,17 @@ const RULED: {
   },
   {
     check: 'datasheet',
-    units: new Set(['leagues-of-votann.cthonian-earthshakers', 'space-marines.thunderhawk-gunship']),
-    detail: /^characteristics or abilities differ with the default loadout(, Turbo-laser Destructor)?$/,
-    delta: /^only VS Data has ability (Destabilising Quakes|Thunderhawk Cluster Bombs)$/,
-    why: 'the app lists Destabilising Quakes and Thunderhawk Cluster Bombs as datasheet abilities, as VS Data does, where BSData nests them under wargear; the Thunderhawk’s wargear difference stays',
+    units: new Set(['leagues-of-votann.cthonian-earthshakers']),
+    detail: /^characteristics or abilities differ with the default loadout$/,
+    delta: /^only VS Data has ability Destabilising Quakes$/,
+    why: 'the app lists Destabilising Quakes as a datasheet ability, as VS Data does, where BSData nests it under wargear',
+  },
+  {
+    check: 'datasheet',
+    units: new Set(['space-marines.thunderhawk-gunship']),
+    detail: /^characteristics or abilities differ with the default loadout, Turbo-laser Destructor$/,
+    delta: /^only VS Data has ability Thunderhawk Cluster Bombs$/,
+    why: 'the app lists Thunderhawk Cluster Bombs as a datasheet ability, as VS Data does, where BSData nests it under wargear; the Thunderhawk’s wargear difference stays',
   },
 ]
 /**
@@ -912,8 +920,8 @@ for (const { catalogueId, entryId, unitId } of listing.values()) {
       return { lines: lines.map((line) => (line.unit ? placed.lines[statLines.indexOf(line)]! : line)), unplaced: placed.unplaced }
     }
     // A save no line takes stays in the sheet's key as a line of its own, so the sheets differ where it goes unshown. One
-    // whose source the catalogue sheet `shown` lists as an ability is stated there, as the catalogue gives a shield's save
-    // through its ability where no line prints it, so it is not lost.
+    // the catalogue sheet states through an ability of its source's name giving that same save (`shown`, by
+    // `statedSaves`), as it gives a storm shield's 4+ where no line prints it, is not lost.
     const characteristicsOf = (
       sheet: Sheet,
       bearing?: Bearing,
@@ -926,8 +934,14 @@ for (const { catalogueId, entryId, unitId } of listing.values()) {
         ...unshown(unplaced, shown).map((save) => `${save.model} (${save.source}, on no line):${save.value}`),
       ]
     }
-    const unshown = <Save extends { source: string }>(unplaced: readonly Save[], shown: readonly string[]) =>
-      unplaced.filter((save) => !shown.some((name) => same(name) === same(save.source)))
+    const unshown = <Save extends { source: string; value: string }>(unplaced: readonly Save[], shown: readonly string[]) =>
+      unplaced.filter((save) => !shown.includes(`${same(save.source)} ${save.value}`))
+    // Each invulnerable save a sheet's abilities give by their text, with the ability's name.
+    const statedSaves = (sheet: Sheet) =>
+      sheet.abilities.flatMap((ability) => {
+        const value = ability.description && invulnerableSaveOf(ability.description, loaded.index.textFacts)
+        return value ? [`${same(ability.name)} ${value}`] : []
+      })
     const sheetOf = (pick: RosterPick, bearing?: Bearing, shown?: readonly string[]) => {
       const sheet = playerSheet(pick)
       if (!sheet) return 'none'
@@ -988,7 +1002,7 @@ for (const { catalogueId, entryId, unitId } of listing.values()) {
         const piece = definitions.get('wargear', id)
         return [
           piece?.name ?? id,
-          ...(piece?.data.rules ?? []).flatMap((rule) => loaded.vsRoster?.abilities.names[rule] ?? []),
+          ...(piece?.data.rules ?? []).flatMap((rule) => loaded.vsRoster?.abilities?.names[rule] ?? []),
           ...Object.keys(piece?.data.includes ?? {}).flatMap(namesIn),
         ]
       }
@@ -1034,12 +1048,12 @@ for (const { catalogueId, entryId, unitId } of listing.values()) {
     // What differs where a VS build's sheet disagrees with a catalogue pick's, item by item (`sheetDelta`), for a ruling
     // to settle only the difference it names.
     const deltas: string[] = []
-    const deltaOf = (unit: VsRosterUnit, catalogue: Sheet | undefined) => {
+    const deltaOf = (unit: VsRosterUnit, catalogue: Sheet | null | undefined) => {
       const vsSheet = playerSheet(vsPickOf(unit))
       if (!vsSheet || !catalogue) return [`only ${vsSheet ? 'VS Data' : 'BSData'} has a sheet`]
       const built = linesOf(vsSheet, bearingFor(unit))
       return sheetDelta(
-        { lines: built.lines, abilities: abilityNames(vsSheet), unplaced: unshown(built.unplaced, abilityNames(catalogue)) },
+        { lines: built.lines, abilities: abilityNames(vsSheet), unplaced: unshown(built.unplaced, statedSaves(catalogue)) },
         { lines: linesOf(catalogue).lines, abilities: abilityNames(catalogue) },
       )
     }
@@ -1050,7 +1064,7 @@ for (const { catalogueId, entryId, unitId } of listing.values()) {
     const agrees = (unit: VsRosterUnit, pick: RosterPick) => {
       const catalogueSheet = playerSheet(pick)
       const catalogue = catalogueSheet ? sheetKey(catalogueSheet, characteristicsOf(catalogueSheet)) : 'none'
-      const shown = catalogueSheet ? abilityNames(catalogueSheet) : []
+      const shown = catalogueSheet ? statedSaves(catalogueSheet) : []
       const built = vsSheetOf(unit, shown)
       if (built === catalogue) return true
       const own = ownAbilities(unit)
