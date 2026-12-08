@@ -233,7 +233,7 @@ export const referenceRecordResponse = rateLimited(async (request: Request, id: 
 
 export const referenceDatasheetResponse = rateLimited(async (request: Request, catalogueId: string, slug: string) => {
   const corpus = await activeReferenceCorpus(catalogueId)
-  if (!corpus) return referenceUnavailable()
+  if (!corpus) return missingEditionBook(catalogueId) ? problem('datasheet not found', 404) : referenceUnavailable()
   const data = datasheetPageBySlug(
     versionRecords(corpus, catalogueId).datasheets.filter(
       (sheet) => sheet.catalogueId === catalogueId || sheet.referenceRoute?.catalogueId === catalogueId,
@@ -254,7 +254,7 @@ export const referenceDatasheetResponse = rateLimited(async (request: Request, c
 
 export const referenceDetachmentResponse = rateLimited(async (request: Request, catalogueId: string, slug: string) => {
   const corpus = await activeReferenceCorpus(catalogueId)
-  if (!corpus) return referenceUnavailable()
+  if (!corpus) return missingEditionBook(catalogueId) ? problem('detachment not found', 404) : referenceUnavailable()
   const data = versionRecords(corpus, catalogueId).detachments.find(
     (detachment) => detachment.slug === slug && (detachment.catalogueId === catalogueId || detachment.factionSlug === catalogueId),
   )
@@ -365,6 +365,12 @@ async function referenceResponse(request: Request, revision: string, key: string
 }
 
 const referenceUnavailable = () => problem('reference data is unavailable', 503)
+
+/**
+ * Whether a ready server found no corpus because the edition-qualified book does not exist: an unconfigured edition, or
+ * a book the edition does not hold, reads as null, while a failed edition load throws, so this is a 404 and not a 503.
+ */
+const missingEditionBook = (catalogueId: string) => catalogueEditionId(catalogueId) !== null && app().sync().status === 'ready'
 
 const filterParam = (url: URL, name: string) => url.searchParams.get(name)?.trim() || undefined
 
