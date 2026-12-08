@@ -4391,3 +4391,136 @@ describe('groupHosts', () => {
     expect(units.map((unit) => unit.vs.warlord)).toEqual([undefined, 'captain'])
   })
 })
+
+// Lists a player typed by hand under the official app's section headings, in French or English, as shared in a message.
+describe('a hand-typed sectioned list', () => {
+  const translations = new Map([
+    ['Tempestor Prime', ['Primo-Tempestor']],
+    ['Lokhust Lord', ['Seigneur Lokhust']],
+    ['Tomb Blades', ['Lames sépulcrales']],
+    ['Particle beamer', ['Multi-rayonneur']],
+  ])
+  const frenchSetup = `DÉTACHEMENT
+Pantheon of Woe
+Force de frappe – Take and Hold`
+  const frenchUnits = `PERSONNAGES
+- Primo-Tempestor (Seigneur de guerre) – 100 pts
+  - Accompagné de ses 2 gardes
+- Seigneur Lokhust – 80 pts
+  - Amélioration : Demanding Leader – 10 pts
+
+BATTLELINE
+- Intercessor Squad (10) – 160 pts
+
+AUTRES UNITÉS
+- Lames sépulcrales (5) – 125 pts
+  - 4 multi-rayonneurs
+  - Proxy : Berserkers`
+  const importFrench = (file: string) => importRosterFile({ file }, loaded, undefined, null, translations)
+  const wargear = (pick: RosterPick | undefined) => {
+    const built = buildUnit(pick!.entryId, loaded.index, pick!.models, pick!.choices, { spreads: pick!.spreads })!
+    return wargearOf(built.selection, loaded.index).map((piece) => `${piece.count}x ${piece.name}`)
+  }
+
+  describe('in French, with no faction heading', () => {
+    const imported = importFrench(`${frenchSetup}\n\n${frenchUnits}`)
+    const unit = (entryId: string) => imported.units.find((pick) => pick.entryId === entryId)
+
+    it('reads it as a plain list', () => {
+      expect<string | null>(imported.format).toBe('plain-list')
+    })
+
+    it('takes the faction its units belong to', () => {
+      expect(imported.catalogueId).toBe('necrons')
+    })
+
+    it('reads the detachment, force disposition and battle size', () => {
+      expect(imported).toMatchObject({ detachmentIds: ['pantheon'], disposition: 'take-and-hold', limit: 2000 })
+    })
+
+    it('reads each unit by its translated name', () => {
+      expect([imported.units.map((pick) => pick.entryId), imported.unknown]).toEqual([
+        ['tempestor', 'lord', 'intercessor-squad', 'tomb-blades'],
+        [],
+      ])
+    })
+
+    it('crowns the Warlord the list marks', () => {
+      expect(unit('tempestor')?.toggles).toEqual({ 'scion-warlord': 1 })
+    })
+
+    it('takes the enhancement listed under its character', () => {
+      expect(unit('lord')?.choices?.enhancements).toBe('relic')
+    })
+
+    it('sizes each squad from the count after its name', () => {
+      expect([unit('intercessor-squad')?.models, unit('tomb-blades')?.models]).toEqual([10, 5])
+    })
+
+    it('arms a squad with the translated wargear counted under it', () => {
+      expect(wargear(unit('tomb-blades'))).toContain('4x Particle beamer')
+    })
+
+    it('reports the lines under a unit that are not wargear instead of dropping them or keeping them as notes', () => {
+      expect([
+        imported.unplaced.flatMap((entry) => entry.choices.map((choice) => choice.name)),
+        imported.units.filter((pick) => pick.note),
+      ]).toEqual([expect.arrayContaining(['Accompagné de ses 2 gardes', 'Proxy : Berserkers']), []])
+    })
+  })
+
+  it.each([
+    ['with its stated points', 'Liste de travail – 2 000 points\n', 2000],
+    ['without stated points', '\n', null],
+  ])('reads a French list under its faction and detachment heading, %s', (_, points, reportedPoints) => {
+    const imported = importFrench(`NECRONS – PANTHEON OF WOE\n${points}${frenchSetup}\n\n${frenchUnits}`)
+
+    expect(imported).toMatchObject({ catalogueId: 'necrons', detachmentIds: ['pantheon'], limit: 2000, reportedPoints, unknown: [] })
+    expect(imported.units.map((pick) => pick.entryId)).toEqual(['tempestor', 'lord', 'intercessor-squad', 'tomb-blades'])
+  })
+
+  describe('in English, with no points on its units', () => {
+    const imported = importRosterFile(
+      {
+        file: `Necrons
+Pantheon of Woe
+Strike Force – 2000 Points
+
+CHARACTERS
+Tempestor Prime (Warlord)
+Lokhust Lord
+
+BATTLELINE
+Intercessor Squad (10)
+
+OTHER DATASHEETS
+Tomb Blades (5) – 4 Particle beamers`,
+      },
+      loaded,
+    )
+    const unit = (entryId: string) => imported.units.find((pick) => pick.entryId === entryId)
+
+    it('reads the faction, detachment and battle size', () => {
+      expect(imported).toMatchObject({ catalogueId: 'necrons', detachmentIds: ['pantheon'], limit: 2000 })
+    })
+
+    it('reads every unit', () => {
+      expect([imported.units.map((pick) => pick.entryId), imported.unknown]).toEqual([
+        ['tempestor', 'lord', 'intercessor-squad', 'tomb-blades'],
+        [],
+      ])
+    })
+
+    it('crowns the Warlord the list marks', () => {
+      expect(unit('tempestor')?.toggles).toEqual({ 'scion-warlord': 1 })
+    })
+
+    it('sizes each squad from the count after its name', () => {
+      expect([unit('intercessor-squad')?.models, unit('tomb-blades')?.models]).toEqual([10, 5])
+    })
+
+    it('arms a squad with the wargear written after its name', () => {
+      expect(wargear(unit('tomb-blades'))).toContain('4x Particle beamer')
+    })
+  })
+})

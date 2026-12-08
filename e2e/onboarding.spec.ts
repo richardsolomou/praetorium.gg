@@ -46,7 +46,7 @@ async function practiceBattleGuide(page: Page, name: string, width: number) {
   await launch(page, '/battles', 'Battle guide')
   await expect(prompt(page)).toContainText('Open a table')
   await createBattle(page, { practice: true })
-  await next(page, 'Tracking and armies')
+  await next(page, 'Opponent and armies')
   await attachRoster(page, name)
   await attachRoster(page, name, { side: 1 })
   // Setup is one page: the guide moves on as the table answers, and with its own Next where nothing needs answering.

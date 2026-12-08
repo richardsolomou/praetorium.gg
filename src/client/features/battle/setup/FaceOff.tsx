@@ -1,5 +1,5 @@
 import { Link } from '@tanstack/react-router'
-import { Check, QrCode, Trash2, UserRound, UserRoundPlus, X } from 'lucide-react'
+import { Check, Link2, QrCode, Trash2, UserRound, UserRoundPlus, X } from 'lucide-react'
 import { Fragment, type ReactNode } from 'react'
 import { cn } from '@/lib/utils'
 import { Button } from '@/components/ui/button'
@@ -14,7 +14,7 @@ import { tint } from '../battleTints'
 import { PlayerName } from '../PlayerName'
 import type { SendCommand } from '../useCommand'
 import type { BattleCombatSelection } from '../../simulator/BattleCombatDialog'
-import { CHOOSABLE, CHOSEN, DispositionChip, useDispositionNames } from './chrome'
+import { CHOOSABLE, CHOSEN } from './chrome'
 import { OUTLINE_TAG } from '../../../components/rosterSetup'
 import { canChooseFor, WarlordToggle } from './ArmiesStep'
 
@@ -99,6 +99,7 @@ export function FaceOff({
               <div className="flex flex-col divide-y divide-edge">
                 {armies.map((army, at) => {
                   const removePlayer = controls?.onRemovePlayer(army.playerId)
+                  const mine = controls && canChooseFor(view, army) ? controls : undefined
                   return (
                     <div key={army.playerId} className="flex min-w-0 flex-col gap-1.5 py-3 first:pt-0 last:pb-0">
                       <p className={cn('flex items-center gap-2 text-sm font-semibold', tint(index).text)}>
@@ -116,21 +117,46 @@ export function FaceOff({
                       </p>
                       {army.roster ? (
                         <>
-                          <span className="max-w-full font-display text-lg leading-tight font-semibold break-words sm:text-xl">
-                            {onSimulate ? (
-                              army.roster.name
-                            ) : (
-                              /* The list as fielded, which the battle lets either side read even where the saved roster is private. */
-                              <Link
-                                to="/rosters/$id"
-                                params={{ id: army.playerId }}
-                                search={{ battle: view.token }}
-                                className="underline decoration-faint decoration-2 underline-offset-4 hover:decoration-current"
-                              >
-                                {army.roster.name}
-                              </Link>
-                            )}
-                          </span>
+                          {/* The army's own actions sit beside its name, clear of what the table sets on it. */}
+                          <div className="flex items-start justify-between gap-2">
+                            <span className="min-w-0 font-display text-lg leading-tight font-semibold break-words sm:text-xl">
+                              {onSimulate ? (
+                                army.roster.name
+                              ) : (
+                                /* The list as fielded, which the battle lets either side read even where the saved roster is private. */
+                                <Link
+                                  to="/rosters/$id"
+                                  params={{ id: army.playerId }}
+                                  search={{ battle: view.token }}
+                                  className="underline decoration-faint decoration-2 underline-offset-4 hover:decoration-current"
+                                >
+                                  {army.roster.name}
+                                </Link>
+                              )}
+                            </span>
+                            {mine ? (
+                              <span className="inline-flex shrink-0 items-center gap-1">
+                                <Button
+                                  variant="outline"
+                                  size="xs"
+                                  aria-label={`Change roster for ${army.playerName}`}
+                                  onClick={() => mine.onChoose(army)}
+                                >
+                                  Change
+                                </Button>
+                                <Button
+                                  variant="ghost"
+                                  size="icon-xs"
+                                  disabled={mine.busy}
+                                  aria-label={`Take away the roster for ${army.playerName}`}
+                                  title="Take this army off the table"
+                                  onClick={() => mine.send({ kind: 'detach-roster', playerId: army.playerId })}
+                                >
+                                  <Trash2 />
+                                </Button>
+                              </span>
+                            ) : null}
+                          </div>
                           <ArmyLine
                             view={view}
                             side={side!}
@@ -165,43 +191,38 @@ export function FaceOff({
                           <span className="max-w-full font-display text-lg leading-tight font-semibold text-dim sm:text-xl">
                             No army yet
                           </span>
-                          {controls && canChooseFor(view, army) ? (
+                          {mine ? (
                             <>
-                              <Button
-                                variant="outline"
-                                className="mt-1 h-11 self-stretch"
-                                aria-label={armies.length > 1 ? `Choose army for ${army.playerName}` : undefined}
-                                onClick={() => controls.onChoose(army)}
-                              >
-                                Choose army
-                              </Button>
-                              {army.automated && factionOnly ? (
-                                <>
+                              {/* The ways to field this army sit side by side, wrapping on a narrow screen. */}
+                              <div className="mt-1 flex flex-wrap gap-2">
+                                <Button
+                                  variant="outline"
+                                  className="h-auto min-h-11 flex-1 py-2 text-center whitespace-normal"
+                                  aria-label={armies.length > 1 ? `Choose army for ${army.playerName}` : undefined}
+                                  onClick={() => mine.onChoose(army)}
+                                >
+                                  Choose army
+                                </Button>
+                                {army.automated && factionOnly ? (
                                   <Button
-                                    variant="ghost"
-                                    className="h-10 self-stretch text-dim"
+                                    variant="outline"
+                                    className="h-auto min-h-11 flex-1 py-2 text-center whitespace-normal"
                                     disabled={!factionOnly.ready}
                                     onClick={() => factionOnly.open(army)}
                                   >
-                                    Faction and detachment only
+                                    Pick faction only
                                   </Button>
-                                  {factionOnly.ready ? null : (
-                                    <span className="text-xs text-dim">Choose your army first: it sets the battle size.</span>
-                                  )}
-                                </>
+                                ) : null}
+                              </div>
+                              {army.automated && factionOnly && !factionOnly.ready ? (
+                                <span className="text-xs text-dim">Choose your army first: it sets the battle size.</span>
                               ) : null}
                             </>
                           ) : null}
                         </>
                       )}
                       {removePlayer ? (
-                        <Button
-                          variant="ghost"
-                          size="sm"
-                          className="-ml-2 self-start text-dim"
-                          disabled={controls?.busy}
-                          onClick={removePlayer}
-                        >
+                        <Button variant="outline" size="sm" className="self-start" disabled={controls?.busy} onClick={removePlayer}>
                           Remove {army.playerName}
                         </Button>
                       ) : null}
@@ -247,27 +268,20 @@ export function FaceOff({
                 </span>
               ) : null}
               {problem ? <p className="text-xs text-discarded">{problem}</p> : null}
-              {inviteInstead ? (
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  className="-ml-2 self-start text-dim"
-                  disabled={controls?.busy}
-                  onClick={inviteInstead.run}
-                >
-                  {inviteInstead.label}
-                </Button>
-              ) : null}
-              {addAlly ? (
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  className="mt-auto -ml-2 self-start text-dim hover:text-bone"
-                  disabled={controls?.busy}
-                  onClick={addAlly}
-                >
-                  <UserRoundPlus /> Add ally
-                </Button>
+              {/* What the side's places can still change, in one bar at the foot of the side. */}
+              {addAlly || inviteInstead ? (
+                <div className="mt-auto flex flex-wrap items-center gap-2 border-t border-edge/60 pt-2.5">
+                  {addAlly ? (
+                    <Button variant="outline" size="sm" disabled={controls?.busy} onClick={addAlly}>
+                      <UserRoundPlus /> Add ally
+                    </Button>
+                  ) : null}
+                  {inviteInstead ? (
+                    <Button variant="outline" size="sm" disabled={controls?.busy} onClick={inviteInstead.run}>
+                      <Link2 /> {inviteInstead.label}
+                    </Button>
+                  ) : null}
+                </div>
               ) : null}
             </fieldset>
           </Fragment>
@@ -302,10 +316,8 @@ function ArmyLine({
   controls: Parameters<typeof FaceOff>[0]['controls']
   children: ReactNode
 }) {
-  const nameDisposition = useDispositionNames()
   const roster = army.roster!
   const manual = view.settings.manual === true
-  const mine = controls && canChooseFor(view, army)
   return (
     <div className="flex flex-col gap-1.5">
       {roster.built ? <ArmyIdentity army={army} className="text-xs" /> : null}
@@ -319,11 +331,8 @@ function ArmyLine({
       </span>
       <WaiverNote rules={rosterWaivers(roster.built)} />
       {/* Anyone at the table may set these, because one device often stands in for all of them. */}
-      <div className="flex flex-wrap items-center gap-1.5">
+      <div className="flex flex-wrap items-center gap-1.5 empty:hidden">
         {view.sealedEventToken ? <span className={`${OUTLINE_TAG} border-achieved/60 text-achieved`}>Sealed roster</span> : null}
-        {side.armies.length === 1 || !side.disposition ? (
-          <DispositionChip disposition={nameDisposition(roster.built?.disposition)} />
-        ) : null}
         {controls && side.warlordChoices.length > 1 && side.warlordChoices.includes(army.playerId) ? (
           <WarlordToggle side={side} army={army} send={controls.send} />
         ) : null}
@@ -342,23 +351,6 @@ function ArmyLine({
           </Button>
         ) : army.painted ? (
           <span className={`${OUTLINE_TAG} border-achieved/60 text-achieved`}>Battle ready</span>
-        ) : null}
-        {mine ? (
-          <>
-            <Button variant="outline" size="xs" aria-label={`Change roster for ${army.playerName}`} onClick={() => controls.onChoose(army)}>
-              Change
-            </Button>
-            <Button
-              variant="ghost"
-              size="icon-xs"
-              disabled={controls.busy}
-              aria-label={`Take away the roster for ${army.playerName}`}
-              title="Take this army off the table"
-              onClick={() => controls.send({ kind: 'detach-roster', playerId: army.playerId })}
-            >
-              <Trash2 />
-            </Button>
-          </>
         ) : null}
       </div>
       {children}

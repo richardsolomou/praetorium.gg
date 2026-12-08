@@ -169,9 +169,9 @@ export const ONBOARDING_UI: Record<OnboardingStepId, OnboardingStep> = {
     target: 'battle-setup-size',
     page: 'battle',
     href: '/battles',
-    title: 'Tracking and armies',
+    title: 'Opponent and armies',
     description:
-      'Choose how you track the battle, then your army on your card at the top. The first list sets the battle size. Share a link, invite a friend or play both sides to fill the other side.',
+      'Choose your army on your card at the top, then bring your opponent in under Opponent: share a link, invite a friend or play both sides. The first list sets the battle size. Open Tracking below to switch to manual or add a chess clock.',
     placement: 'bottom',
     next: 'battle-setup-mission',
     nextLabel: 'Next',

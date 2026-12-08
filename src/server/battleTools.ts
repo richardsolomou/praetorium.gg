@@ -610,17 +610,21 @@ const BATTLE_HELP =
 
 const REPORT_PAGE = 200
 
-export const REPORT_PAGING = `oldest first and ${REPORT_PAGE} entries a page: each entry's seq, round, phase, the player id that recorded it (by) and a sentence saying what happened. Pass nextAfter as after for the next page.`
+export const REPORT_PAGING = `oldest first and at most ${REPORT_PAGE} entries a page, a page ending before a command whose lines would not fit: each entry's seq, round, phase, the player id that recorded it (by; on a line for CP an ability gained on its own, the side's player credited with it) and a sentence saying what happened. Pass nextAfter as after for the next page.`
 
 export const reportAfter = z.number().int().min(0).optional().describe('nextAfter from the previous page.')
 
 /** One page of a battle report after the seq a previous page ended on. */
 export function reportPage(report: readonly { seq: number; round: number; phase: string; by: string; text: string }[], after = 0) {
   const entries = report.filter((entry) => entry.seq > after)
-  const page = entries.slice(0, REPORT_PAGE)
+  // A page never ends between a command's line and the CP lines that share its seq, which the next page would skip: it
+  // ends before that command instead, keeping its size.
+  let end = Math.min(REPORT_PAGE, entries.length)
+  while (end > 1 && end < entries.length && entries[end]!.seq === entries[end - 1]!.seq) end--
+  const page = entries.slice(0, end)
   return {
     entries: page.map(({ seq, round, phase, by, text }) => ({ seq, round, phase, by, text })),
-    nextAfter: entries.length > REPORT_PAGE ? page.at(-1)!.seq : null,
+    nextAfter: entries.length > page.length ? page.at(-1)!.seq : null,
   }
 }
 
