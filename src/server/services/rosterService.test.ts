@@ -167,6 +167,20 @@ it('refuses to archive a roster somebody else owns', async () => {
   expect(refusal instanceof Response && refusal.status).toBe(403)
 })
 
+it("never tells a borrower which list a lent variant was built from, nor the owner's answer to sharing it", async () => {
+  const lent = { ...row, baseRosterId: 'base-1', sharingDeclined: true, locked: false, archived: false, ownerId: 'user-1', lentAt: 3 }
+  const service = new RosterService(
+    {
+      rostersLentTo: vi.fn().mockResolvedValue([lent]),
+      namesByIds: vi.fn().mockResolvedValue(new Map([['user-1', { id: 'user-1', name: 'Owner' }]])),
+    } as unknown as RepositoryPort,
+    () => 0,
+  )
+  expect((await service.rostersLentTo('user-2')).map(({ summary }) => summary)).toMatchObject([
+    { id: 'roster-1', baseRosterId: null, sharingDeclined: false },
+  ])
+})
+
 it('reads a migrated library row as unlocked', async () => {
   const { picks: _picks, prep: _prep, tags: _tags, userId: _userId, ...fields } = row
   const service = new RosterService(
