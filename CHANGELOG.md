@@ -1,5 +1,23 @@
 # praetorium
 
+## 0.310.2 (2026-12-08)
+
+### Patch Changes
+
+- a070691: [rosters] A Captain in Gravis Armour with a boltstorm gauntlet, or a Lieutenant with a neo-volkite pistol and master-crafted power weapon, now shows and fights with that wargear instead of its default weapons. A squad that keeps a special weapon on one model and swaps it on another, as a Dominion Squad with a storm bolter and a meltagun, now fields both models.
+
+## 0.310.1 (2026-12-08)
+
+### Patch Changes
+
+- a115f9a: [rosters] Units now hold the keywords their Detachment's rules give them, such as ABHUMAN for Ratlings in Abhuman Auxiliaries, on their datasheets, in search, and in list checks.
+
+## 0.310.0 (2026-12-08)
+
+### Minor Changes
+
+- 22e8c0c: [rosters] A character, a squad's sergeant or a vehicle now lists the wargear it holds in one Wargear box, each weapon changed from a menu like a squad's swaps, with multi-weapon sets offered from every weapon they replace.
+
 ## 0.309.3 (2026-12-08)
 
 ### Patch Changes

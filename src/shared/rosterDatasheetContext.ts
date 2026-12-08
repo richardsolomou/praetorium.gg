@@ -136,8 +136,8 @@ export function rosterDatasheetContext(
   // The list's faction and Detachments decide the keywords each pick takes, an allied pick's too.
   const vsList = vsListOf(loaded, data.listCatalogueId ?? data.catalogueId, data.detachmentIds)
   const vsRoster: VsRoster = {
+    ...vsList,
     faction: vsList.faction ?? '',
-    detachments: vsList.detachments,
     units: Object.values(roster.vsUnits).map((vs) => vs.unit),
   }
   const pickIndex = data.pickIndex

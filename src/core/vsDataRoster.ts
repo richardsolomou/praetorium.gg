@@ -1,4 +1,5 @@
 import { cachedIn } from './collections'
+import { matchesKeywordSelector } from './keywords'
 import type { Definition, Per, Requirement, UnitData, VsDataDefinitions, When, OptionData, Bounds } from './vsDataConstruction'
 import { costRowFor, freeDefaultWargear, pointsAt, type PointsRef, unitCostRows } from './vsDataPoints'
 
@@ -19,7 +20,19 @@ export type VsRosterUnit = {
   warlord?: string
   allegiance?: string
 }
-export type VsRoster = { faction: string; detachments: string[]; battleSize?: string; units: VsRosterUnit[] }
+export type VsRoster = {
+  faction: string
+  detachments: string[]
+  /**
+   * The Detachments that shape its units, where the list buys fewer than it stores: the keywords their rules give
+   * (`detachmentKeywordsOf`), the conditional keywords and unit limits that name them. A stale list may store one its book
+   * doesn't offer, which `detachments` keeps for the checker to report but which shapes nothing (`fieldingDetachments`).
+   * Every one of `detachments` where absent.
+   */
+  grantingDetachments?: string[]
+  battleSize?: string
+  units: VsRosterUnit[]
+}
 
 export type VsProblemCode =
   | 'not-current'
@@ -90,13 +103,16 @@ export function optionBounds(option: OptionData, total: number, carriers: number
   return { min: option.choose.min * n, max: option.choose.max * n }
 }
 
+/** The Detachments that shape a roster's units, as `grantingDetachments` says. */
+const fieldingDetachments = (roster: VsRoster) => roster.grantingDetachments ?? roster.detachments
+
 function holds(when: When | undefined, roster: VsRoster, allegiance?: string, held?: ReadonlyMap<string, number>): boolean {
   if (!when) return true
   return (
     (when.allegiance === undefined || when.allegiance === allegiance) &&
     (when.wargear === undefined || (held?.get(when.wargear) ?? 0) > 0) &&
     (when.faction === undefined || when.faction === roster.faction) &&
-    (when.detachment === undefined || roster.detachments.includes(when.detachment)) &&
+    (when.detachment === undefined || fieldingDetachments(roster).includes(when.detachment)) &&
     (when.warlord === undefined || roster.units.some((unit) => unit.warlord === when.warlord))
   )
 }
@@ -113,13 +129,62 @@ function unitKeywords(unit: UnitData, roster: VsRoster, allegiance?: string, hel
   ]
 }
 
-/** A picked unit's keywords in this roster; one read by its size alone carries what the catalogue builds, so no wargear gives it any. */
+/**
+ * A picked unit's keywords in this roster, with those its Detachments' rules give it (`detachmentKeywordsOf`); one read by
+ * its size alone carries what the catalogue builds, so no wargear gives it any.
+ */
 export function keywordsOf(definitions: VsDataDefinitions, roster: VsRoster, picked: VsRosterUnit): string[] {
+  const own = ownKeywordsOf(definitions, roster, picked)
+  if (!own) return []
+  const keywords = [...own, ...givenBeyond(definitions, roster, own)]
+  return picked.size !== undefined && !picked.models ? keywords : withKeywordChanges(definitions, picked, keywords)
+}
+
+/**
+ * Every keyword a picked unit's Detachments' rules give it in this roster, those its own keywords hold too included, so a
+ * sheet lacking one takes it as `keywordsOf` holds it.
+ */
+export function givenKeywordsOf(definitions: VsDataDefinitions, roster: VsRoster, picked: VsRosterUnit): string[] {
+  const own = ownKeywordsOf(definitions, roster, picked)
+  return own ? detachmentKeywordsOf(definitions, fieldingDetachments(roster), own) : []
+}
+
+/** A picked unit's keywords in this roster before its Detachments' rules give it any; null for a unit VS Data lacks. */
+function ownKeywordsOf(definitions: VsDataDefinitions, roster: VsRoster, picked: VsRosterUnit): string[] | null {
   const unit = definitions.get('unit', picked.unit)
-  if (!unit) return []
+  if (!unit) return null
   const sizeOnly = picked.size !== undefined && !picked.models
-  const keywords = unitKeywords(unit.data, roster, picked.allegiance, sizeOnly ? undefined : carried(definitions, picked))
-  return sizeOnly ? keywords : withKeywordChanges(definitions, picked, keywords)
+  return unitKeywords(unit.data, roster, picked.allegiance, sizeOnly ? undefined : carried(definitions, picked))
+}
+
+/** The keywords the roster's granting Detachments give a unit holding `own`, each it doesn't already hold, in any case. */
+function givenBeyond(definitions: VsDataDefinitions, roster: VsRoster, own: string[]): string[] {
+  const held = new Set(upper(own))
+  return detachmentKeywordsOf(definitions, fieldingDetachments(roster), own).filter((keyword) => !held.has(keyword))
+}
+
+/**
+ * The keywords `detachments` give a unit holding `keywords`, read from each of their rules' VS Data records by its ID, as
+ * Abhuman Auxiliaries makes Ratlings ABHUMAN: each keyword a rule grants outright to the units its recipients name. A grant
+ * VS Data marks conditional gives none here, so a choice it offers is never taken for the player: the units it reaches
+ * name it in their own `conditionalKeywords`, with when it holds, as Devoted of Ynnead's YNNARI leaves Epic Heroes out and
+ * Steel Hammer's CHARACTER is an allegiance a TITANIC unit takes.
+ */
+export function detachmentKeywordsOf(
+  definitions: VsDataDefinitions,
+  detachments: readonly string[],
+  keywords: readonly string[],
+): string[] {
+  if (!definitions.changesKeywords || !detachments.length) return []
+  const given = detachments
+    .flatMap((id) => definitions.get('detachment', id)?.data.rules ?? [])
+    .flatMap((rule) => definitions.keywordChangesOf(rule)?.granted ?? [])
+    .flatMap(({ keyword, recipient, held, recipients }) =>
+      held && recipient === 'unit' && recipients?.some((selector) => matchesKeywordSelector(selector, keywords))
+        ? [keyword.toUpperCase()]
+        : [],
+    )
+  return [...new Set(given)]
 }
 
 /**
@@ -142,7 +207,8 @@ export function withKeywordChanges(definitions: VsDataDefinitions, picked: VsRos
   )
   const left = keywords.filter((keyword) => !removed.has(keyword.toUpperCase()))
   const has = new Set(left.map((keyword) => keyword.toUpperCase()))
-  const given = [...new Set(granted.filter(({ held }) => held).map(({ keyword }) => keyword.toUpperCase()))]
+  // A grant naming its recipients reaches the units they name, which `detachmentKeywordsOf` reads, not the rule's holder.
+  const given = [...new Set(granted.filter(({ held, recipients }) => held && !recipients).map(({ keyword }) => keyword.toUpperCase()))]
   return [...left, ...given.filter((keyword) => !has.has(keyword))]
 }
 
@@ -504,7 +570,7 @@ export function vsUnitAllowance(
     size?.duplicates
   if (own !== undefined) found.push({ limit: own, unlockedBy: null })
   for (const shared of faction?.unitLimits ?? []) {
-    const { max } = shared.detachments?.find((row) => roster.detachments.includes(row.detachment)) ?? shared
+    const { max } = shared.detachments?.find((row) => fieldingDetachments(roster).includes(row.detachment)) ?? shared
     if (max === undefined || !holdsAll(keywords, shared.keywords)) continue
     const counted = othersKeywords.filter((held) => holdsAll(held, shared.keywords)).length
     found.push({ limit: Math.max(0, max - counted), unlockedBy: null })
@@ -715,7 +781,7 @@ export function checkVsRoster(definitions: VsDataDefinitions, roster: VsRoster, 
   const enhancementCounts = new Map<string, number>()
   let enhancementCount = 0
   const unitLimits = (faction?.unitLimits ?? []).map((limit) => {
-    const row = limit.detachments?.find((d) => detachmentIds.includes(d.detachment)) ?? limit
+    const row = limit.detachments?.find((d) => fieldingDetachments(roster).includes(d.detachment)) ?? limit
     return { keywords: limit.keywords, min: row.min, max: row.max, count: 0 }
   })
   const warlords = roster.units.filter((unit) => unit.warlord !== undefined).length

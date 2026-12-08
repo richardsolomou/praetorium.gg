@@ -41,7 +41,7 @@ import {
 } from './vsCarrierProfiles'
 import type { Datasheet } from '../contracts/catalogue'
 import type { LoadedCatalogue } from './catalogueIndex'
-import { unmetKeywordsAt, withoutUnmet } from './fieldedKeywords'
+import { detachmentKeywordsIn, unmetKeywordsAt, withoutUnmet } from './fieldedKeywords'
 import { describeDatasheetAbilities } from './datasheetDescriptions'
 import { detachmentEnhancementNames } from './catalogueDescriptions'
 import { buildRosterPick, leadsInList, placedUnits, rosterDatasheetContext } from './rosterDatasheetContext'
@@ -274,10 +274,11 @@ function withVsKeywords(
   const built = placedUnits(context.unitSelections).find((unit) => unit.pickIndex === pickIndex)?.vs
   const keywords = vsKeywordsAt(loaded, data, context, pickIndex)
   if (!built) {
-    // A catalogue pick's sheet without a keyword its VS Data unit grants only under a condition the list doesn't meet.
-    // Its unit keywords only, as the simulator has read them since #2852; its model keywords stay as the catalogue reads them.
-    const unmet = unmetKeywordsAt(loaded, data, context, pickIndex)
-    return unmet.size ? { ...sheet, keywords: withoutUnmet(sheet.keywords, unmet) } : sheet
+    // A catalogue pick's sheet without a keyword its VS Data unit grants only under a condition the list doesn't meet, and
+    // with those its Detachments' rules give it. Its unit keywords only, as the simulator has read them since #2852; its
+    // model keywords stay as the catalogue reads them.
+    const fielded = detachmentKeywordsIn(loaded, data)(withoutUnmet(sheet.keywords, unmetKeywordsAt(loaded, data, context, pickIndex)))
+    return fielded === sheet.keywords ? sheet : { ...sheet, keywords: fielded }
   }
   if (!keywords) return sheet
   const { modelKeywords: _catalogue, ...rest } = sheet
@@ -436,6 +437,7 @@ export function foughtCombatant(
   })
   const keywordIds = new Map<string, string[][]>()
   // A unit can take an attachment by a keyword the list gives it, as Bridgehead Strike makes Tempestus Scions Battleline.
+  const given = detachmentKeywordsIn(loaded, data)
   const keywords = data.picks.map((pick, index) => {
     const unit = placedUnits(context.unitSelections).find((candidate) => candidate.pickIndex === index)
     if (!unit) return undefined
@@ -445,7 +447,7 @@ export function foughtCombatant(
     const ids = remember(keywordIds, catalogueId, () =>
       keywordIdsBySelection(context.selections, loaded.index, { primaryCatalogueId: catalogueId }),
     )
-    return withoutUnmet(keywordNames(ids[unit.selectionIndex] ?? [], loaded.index), unmetKeywordsAt(loaded, data, context, index))
+    return given(withoutUnmet(keywordNames(ids[unit.selectionIndex] ?? [], loaded.index), unmetKeywordsAt(loaded, data, context, index)))
   })
   // Each pick's VS Data unit as the list's book names it, which its attachments are matched by (`AttachmentParty.vsUnit`).
   const unitIdsOf = (picks: readonly { entryId: string }[]) => picks.map((pick) => loaded.vs?.saved.unit(data.catalogueId, pick.entryId))
