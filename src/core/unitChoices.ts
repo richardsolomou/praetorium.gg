@@ -506,7 +506,13 @@ function collectUnitChoices(entryId: string, selection: Selection, index: Catalo
             return replacingMaximum(selection, here, option, countOf(option.id) + spare, sizePath, index, options)
           }
           if (reach) {
-            const legal = legalMaximum(selection, here, option, adjustable, adjustableRoom, index, options)
+            // Read on the carriers the option would stand on too, since a cap of one per model counts them; what the
+            // spread fields bounds either reading.
+            const grown = reach.built.get(option.id)
+            const legal = Math.max(
+              legalMaximum(selection, here, option, adjustable, adjustableRoom, index, options),
+              grown ? legalMaximum(grown, here, option, adjustable, adjustableRoom, index, options) : 0,
+            )
             return Math.min(legal, Math.max(reach.most.get(option.id) ?? 0, countOf(option.id)))
           }
           if (!repeating) return legalMaximum(selection, here, option, adjustable, adjustableRoom, index, options)

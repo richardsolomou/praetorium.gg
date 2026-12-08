@@ -123,7 +123,7 @@ function splitCarrierOf(selection: Selection, path: readonly string[], group: De
  * A squad-wide weapon group on a model the squad takes only to carry it stands on one model for each share asked of it,
  * so four psycannons arm four of a Paladin Squad's Paladins with heavy weapons. The unit's other caps can stop it
  * sooner, as Death Company Marines take one pistol replacement whatever carries it, so the carriers grow only as far
- * as the unit raises no error it did not already raise on the carriers it had.
+ * as the unit raises no error it did not raise before the spread, and only by bodies the squad gives up for them.
  */
 function spreadAcrossCarriers(
   selection: Selection,
@@ -138,12 +138,19 @@ function spreadAcrossCarriers(
   const present = at(selection, path.slice(0, -1))?.count ?? 1
   const wanted = carriersAskedFor(selection, path, counts, group, index, options)
   if (wanted === null || wanted <= present) return spread()
-  const errors = (tree: Selection) => evaluate([tree], index, options).errors.map((error) => `${error.entryId} ${error.message}`)
+  // Read with the list around it, as a choice's limits are, so a list-wide rule counts too.
+  const errors = (tree: Selection) =>
+    evaluate([...(options.roster ?? []), tree], index, { primaryCatalogueId: options.primaryCatalogueId }).errors.map(
+      (error) => `${error.entryId} ${error.message}`,
+    )
+  // Judged against the unit before the spread: the spread on the carriers it has can already break the cap more carriers
+  // would break further, as two psycannons where the squad may take one.
+  const broken = new Set(errors(selection))
   const fewest = spread()
-  const broken = new Set(errors(fewest))
+  const size = modelCountOf(fewest, index)
   for (let carriers = wanted; carriers > present; carriers--) {
     const tree = spread(carriers)
-    if (errors(tree).every((error) => broken.has(error))) return tree
+    if (modelCountOf(tree, index) === size && errors(tree).every((error) => broken.has(error))) return tree
   }
   return fewest
 }
@@ -163,7 +170,9 @@ function carriersAskedFor(
 ): number | null {
   const carriers = carrierBounds(selection, path, group, index, options)
   if (!carriers) return null
-  const asked = Object.values(counts).reduce((total, count) => total + Math.max(0, count), 0)
+  // Only the group's own options count, so a weapon a saved list names that the data has since retired adds no carrier.
+  const offered = new Set(childrenOf(group, index).map((option) => option.id))
+  const asked = Object.entries(counts).reduce((total, [id, count]) => total + (offered.has(id) ? Math.max(0, count) : 0), 0)
   return Math.min(Math.ceil(asked / carriers.each), carriers.most)
 }
 
@@ -185,7 +194,8 @@ function carrierBounds(selection: Selection, path: readonly string[], group: Def
 /**
  * How many of each option such a group reaches, asking the spread for as many as its carriers could hold, and on how
  * many carriers at most, so a choice offers what the builder will field: four psycannons on a Paladin Squad of ten
- * with no heavy weapons yet. Null for a group whose carriers stay as they are.
+ * with no heavy weapons yet. `built` is the unit each option's reach stands in, so its own limits are read on those
+ * carriers. Null for a group whose carriers stay as they are.
  */
 export function carriedReach(
   selection: Selection,
@@ -193,18 +203,23 @@ export function carriedReach(
   group: Definition,
   index: CatalogueIndex,
   options: EvaluateOptions = {},
-): { carriers: number; most: ReadonlyMap<string, number> } | null {
+): { carriers: number; most: ReadonlyMap<string, number>; built: ReadonlyMap<string, Selection> } | null {
   const bounds = carrierBounds(selection, path, group, index, options)
   if (!bounds || bounds.most < 1) return null
   const fielded = (tree: Selection, place: readonly string[]) => allAt(tree, place).reduce((total, held) => total + (held.count ?? 1), 0)
   const most = new Map<string, number>()
+  const built = new Map<string, Selection>()
+  const present = fielded(selection, path.slice(0, -1))
   let carriers = 0
   for (const option of childrenOf(group, index)) {
     const tree = withUnitSpread(selection, path.join('/'), { [option.id]: bounds.each * bounds.most }, index, options)
+    const stood = fielded(tree, path.slice(0, -1))
     most.set(option.id, fielded(tree, [...path, option.id]))
-    carriers = Math.max(carriers, fielded(tree, path.slice(0, -1)))
+    // Only a tree that adds carriers reads differently; one that merely swaps what they carry would judge the swap instead.
+    if (stood > present) built.set(option.id, tree)
+    carriers = Math.max(carriers, stood)
   }
-  return { carriers, most }
+  return { carriers, most, built }
 }
 
 /** Expand each spread option so required descendants and their rules survive, on `carriers` models where it names how many. */
