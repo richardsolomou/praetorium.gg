@@ -1,5 +1,11 @@
 # praetorium
 
+## 0.308.5 (2026-12-08)
+
+### Patch Changes
+
+- 2699f75: [app] An allied unit's datasheet in the list builder now shows the invulnerable saves and weapon abilities your list's Detachment gives it.
+
 ## 0.308.4 (2026-12-08)
 
 ### Patch Changes
