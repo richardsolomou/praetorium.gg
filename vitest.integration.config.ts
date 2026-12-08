@@ -33,6 +33,7 @@ const sharedSnapshotSuites = [
   'unitChoices',
   'unitHeldWargear',
   'unitKeywords',
+  'vsBearerLines',
   'vsPicks',
 ].map((name) => `scripts/${name}.integration.test.ts`)
 
