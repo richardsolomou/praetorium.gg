@@ -10,7 +10,8 @@ import {
 import { sealedEventTitle, type SealedEventAdmission } from '../../../core/sealedEvent'
 import { hiddenListGameOpen, hiddenListGamePastAt, isGroupOrganizer } from '../../../core/group'
 import { isGuestSeat } from '../../../core/newBattle'
-import type { ImportSource } from '../../../core/importSources'
+import { IMPORT_SOURCES, type ImportSource } from '../../../core/importSources'
+import { deletedUser } from '../../../db/authSchema'
 import type * as schema from '../../../db/schema'
 import { SenderError, t, type Context, type ProductScope, type PublicScope, type RowOf, procedure, readProcedure } from '../runtime'
 import {
@@ -691,9 +692,17 @@ export const deleteUserData = procedure({ userId: t.string() }, async (ctx, { us
   for (const row of await ctx.db.userOnboardingTasks.userId.filter(userId)) await ctx.db.userOnboardingTasks.key.delete(row.key)
   for (const row of await ctx.db.externalAccounts.userId.filter(userId)) {
     await ctx.db.externalAccounts.key.delete(row.key)
+    // A code still in the freed account's bio, shown while this player held it, proves nothing more.
     await bumpRevision(ctx, externalRevisionScope(row.key))
-    await bumpRevision(ctx, externalUserRevisionScope((JSON.parse(row.key) as [ImportSource, string])[0], userId))
   }
+  // Nothing keyed by this player stays to say they ever used a tracker, whether they hold an account there now or not.
+  for (const source of IMPORT_SOURCES) await ctx.db.publicRevisions.scope.delete(externalUserRevisionScope(source, userId))
+  // Recorded with the rest, so a link that proved an account before this and lands after refuses rather than
+  // linking it to nobody and writing the revision back; the deletion itself records it again once its data is gone.
+  await ctx.sql
+    .insert(deletedUser)
+    .values({ id: userId, deletedAt: Number(ctx.now) })
+    .onConflictDoNothing()
   await ctx.db.userOnboarding.userId.delete(userId)
   await ctx.db.pushPreferences.userId.delete(userId)
   for (const row of await ctx.db.notices.userId.filter(userId)) await ctx.db.notices.id.delete(row.id)

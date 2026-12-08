@@ -78,7 +78,7 @@ export async function importBcpHistory(userId: string, bcpUserId?: string) {
     }
     const loaded = instance.catalogue()
     if (!loaded) throw new Response('Army data is unavailable. Try again later.', { status: 503 })
-    const { battles, truncated } = await bcpBattles(account.id, budget)
+    const { battles, truncated, leftOut } = await bcpBattles(account.id, budget)
     let joined = 0
     // Set only when this run proves the account, which it links before importing anything.
     if (proof) {
@@ -122,7 +122,7 @@ export async function importBcpHistory(userId: string, bcpUserId?: string) {
     // The run holds its player and account until its last game is in, failed or not.
     void counts.then(release, release)
     streaming = true
-    return { outcome: 'imported' as const, accountName: account.name, truncated, outcomes, counts }
+    return { outcome: 'imported' as const, accountName: account.name, truncated, leftOut, outcomes, counts }
   } finally {
     if (!streaming) release()
   }

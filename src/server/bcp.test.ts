@@ -47,9 +47,14 @@ function serveBcp({
   rounds = () => [],
   answer,
 }: Bcp) {
-  const served = { received: 0 }
+  const served = { received: 0, registrations: [] as unknown[] }
   /** The cursors handed out for `registrations`: the offset of the next page. */
   const offsets = new Set<string>()
+  /** Answers a page of registrations, noting each one served. */
+  const page = (data: unknown[], nextKey: string | null) => {
+    served.registrations.push(...data)
+    return json({ data, nextKey })
+  }
   vi.stubGlobal('fetch', async (input: string | URL, init?: RequestInit) => {
     served.received++
     const url = new URL(String(input))
@@ -83,12 +88,12 @@ function serveBcp({
         const end = offset + limit
         const nextKey = end < registrations.length ? String(end) : null
         if (nextKey) offsets.add(nextKey)
-        return json({ data: registrations.slice(offset, end), nextKey })
+        return page(registrations.slice(offset, end), nextKey)
       }
       const at = cursor === null ? 0 : pages.findIndex((_, index) => cursor === `page-${index}`)
       if (at < 0 || pages[at]!.length > limit) return new Response(null, { status: 400 })
       const last = at === pages.length - 1
-      return json({ data: pages[at], nextKey: last ? (repeatLastCursor ? `page-${at}` : null) : `page-${at + 1}` })
+      return page(pages[at]!, last ? (repeatLastCursor ? `page-${at}` : null) : `page-${at + 1}`)
     }
     if (kind === 'events' && id && !sub) return events[id] ? json(events[id]) : new Response(null, { status: 404 })
     if (kind === 'events' && id && sub === 'pairings' && param('eventId') === id && param('pairingType') === 'Pairing' && param('round'))
@@ -236,19 +241,65 @@ describe('a BCP user’s tables', () => {
   const gone = () => new Response(null, { status: 404 })
   const round = (row: unknown) => () => json({ active: [table('mine', 'me', 'them'), row] })
 
+  it('passes over registrations that name no event, as BCP lists team and standalone ones', async () => {
+    serveBcp({
+      registrations: [{ teamId: 't1', userId: 'me' }, { eventId: 'e0' }, { eventId: null, listId: 'l1' }],
+      events: { e0: event('e0') },
+      rounds: (eventId) => [table(`${eventId}-table`, 'me', 'them')],
+    })
+    const { battles, truncated, leftOut } = await bcpBattles('me')
+    expect([ids(battles), truncated, leftOut]).toEqual([['e0-table'], false, false])
+  })
+
+  it('fails with a bad gateway when BCP records a registration’s event oddly', async () => {
+    history(
+      2,
+      answering('/v1/players', () => json({ data: [{ eventId: 'e1' }, { eventId: 7 }] })),
+    )
+    await expect(bcpBattles('me')).rejects.toMatchObject({ status: 502 })
+  })
+
   it.each([
-    ['records a registration oddly', answering('/v1/players', () => json({ data: [{ eventId: 'e1' }, { eventId: 7 }] }))],
     ['refuses an event', answering('/v1/events/e0', refused)],
     ['no longer has an event', answering('/v1/events/e0', gone)],
     ['answers an event with nothing', answering('/v1/events/e0', () => json(null))],
     ['refuses a round', answering('/v1/events/e0/pairings', refused)],
     ['no longer has a round', answering('/v1/events/e0/pairings', gone)],
-    ['answers a table with nothing', answering('/v1/events/e0/pairings', round(null))],
-    ['answers an empty table', answering('/v1/events/e0/pairings', round({}))],
-    ['records a seat oddly', answering('/v1/events/e0/pairings', round({ id: 'odd', player1: { user: 'someone' } }))],
-  ])('fails with a bad gateway when BCP %s, though it answers the rest', async (_case, answer) => {
+    ['answers a round with no tables to read', answering('/v1/events/e0/pairings', () => json({ active: [null, { id: 7 }] }))],
+  ])('keeps the history it read, saying it left games out, when BCP %s', async (_case, answer) => {
     history(2, answer)
+    const { battles, truncated, leftOut } = await bcpBattles('me')
+    expect([ids(battles), truncated, leftOut]).toEqual([['e1-table'], false, true])
+  })
+
+  it.each([
+    ['answers a table with nothing', round(null)],
+    ['answers an empty table', round({})],
+    ['records a seat oddly', round({ id: 'odd', player1: { user: 'someone' } })],
+  ])('passes over one table, keeping the rest of its round, when BCP %s', async (_case, answer) => {
+    history(2, answering('/v1/events/e0/pairings', answer))
+    const { battles, truncated, leftOut } = await bcpBattles('me')
+    expect([ids(battles), truncated, leftOut]).toEqual([['e1-table', 'mine'], false, true])
+  })
+
+  it('reads a round where a table has nobody in its first seat', async () => {
+    history(1, answering('/v1/events/e0/pairings', round({ id: 'empty', player1: null, player2: null })))
+    const { battles, truncated, leftOut } = await bcpBattles('me')
+    expect([ids(battles), truncated, leftOut]).toEqual([['mine'], false, false])
+  })
+
+  it.each([
+    ['refuses its only event', answering('/v1/events/e0', refused)],
+    ['refuses its only round', answering('/v1/events/e0/pairings', refused)],
+    ['answers its only round with no tables to read', answering('/v1/events/e0/pairings', () => json({ active: [{}, { id: 7 }] }))],
+  ])('fails with a bad gateway when BCP %s, rather than link a history it never read', async (_case, answer) => {
+    history(1, answer)
     await expect(bcpBattles('me')).rejects.toMatchObject({ status: 502 })
+  })
+
+  it('finds no games, rather than failing, when the only events are ones BCP no longer has or that are not 40k', async () => {
+    serveBcp({ registrations: entries('deleted', 'other'), events: { other: event('other', { gameSystemId: 'aos' }) } })
+    expect(await bcpBattles('me')).toEqual({ battles: [], truncated: false, leftOut: true })
   })
 
   it('finds a whole history that ends on an empty page, whatever cursor comes with it', async () => {
@@ -297,8 +348,14 @@ describe('a BCP user’s tables', () => {
     })
     const { battles, truncated } = await bcpBattles('me')
     expect([bcp.received, truncated]).toEqual([60, true])
-    // The pages, then an event and its round for each event read, newest first.
-    expect(ids(battles)).toEqual(Array.from({ length: Math.floor((60 - finding) / 2) }, (_, at) => `e${39 - at}-table`))
+    // The pages, then an event and its round for each event read, newest of those found first.
+    const found = bcp.registrations.map((registration) => (registration as { eventId: string }).eventId)
+    expect(ids(battles)).toEqual(
+      found
+        .toReversed()
+        .slice(0, Math.floor((60 - finding) / 2))
+        .map((eventId) => `${eventId}-table`),
+    )
   })
 
   it('counts each retry against its request budget', async () => {
@@ -355,6 +412,39 @@ describe('a BCP user’s tables', () => {
       const stalled = stall(signal)
       pass()
       return stalled
+    })
+    await expect(bcpBattles('me', budget)).rejects.toMatchObject({ status: 503 })
+  })
+
+  it('keeps the round it read when the deadline passes in the next round of the only event', async () => {
+    const { budget, pass } = controlledBudget()
+    serveBcp({
+      registrations: entries('e0'),
+      events: { e0: event('e0', { numberOfRounds: 2 }) },
+      rounds: (eventId, number) => [table(`${eventId}-${number}`, 'me', 'them')],
+      answer: (url, signal) => {
+        if (url.searchParams.get('round') !== '2') return null
+        const stalled = stall(signal)
+        pass()
+        return stalled
+      },
+    })
+    const { battles, truncated } = await bcpBattles('me', budget)
+    expect([ids(battles), truncated]).toEqual([['e0-1'], true])
+  })
+
+  it('asks to try again shortly when its deadline passes after an event that is not 40k, before it reads any round', async () => {
+    const { budget, pass } = controlledBudget()
+    serveBcp({
+      registrations: entries('forty', 'other'),
+      events: { forty: event('forty'), other: event('other', { gameSystemId: 'aos' }) },
+      rounds: (eventId) => [table(`${eventId}-table`, 'me', 'them')],
+      answer: (url, signal) => {
+        if (url.pathname !== '/v1/events/forty') return null
+        const stalled = stall(signal)
+        pass()
+        return stalled
+      },
     })
     await expect(bcpBattles('me', budget)).rejects.toMatchObject({ status: 503 })
   })

@@ -1,10 +1,10 @@
 import { randomUUID } from 'node:crypto'
-import { eq } from 'drizzle-orm'
+import { eq, like } from 'drizzle-orm'
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
 import { BCP_40K } from '../core/bcpBattle'
 import { externalPlayerKey } from '../core/importSources'
 import { user } from '../db/authSchema'
-import { externalAccounts } from '../db/schema'
+import { externalAccounts, publicRevisions } from '../db/schema'
 import { freshDatabase } from '../db/testDatabase'
 import { AccountRepository } from './accountRepository'
 import { app } from './app'
@@ -95,9 +95,11 @@ function serveBcp(bios: Record<string, string>, tables: Table[]) {
 describe.skipIf(!process.env.DATABASE_URL)('importing from Best Coast Pairings', () => {
   let fresh: Awaited<ReturnType<typeof freshDatabase>>
   let repository: ProductRepository
+  let operator: ProductOperator
   beforeAll(async () => {
     fresh = await freshDatabase()
-    repository = new ProductRepository(new AccountRepository(fresh.database), new ProductOperator(fresh.database))
+    operator = new ProductOperator(fresh.database)
+    repository = new ProductRepository(new AccountRepository(fresh.database), operator)
     const service = new PraetoriumService(repository, Date.now, () => 0)
     vi.mocked(app).mockReturnValue({
       repository,
@@ -131,6 +133,14 @@ describe.skipIf(!process.env.DATABASE_URL)('importing from Best Coast Pairings',
   }
 
   const links = async (userId: string) => (await repository.externalAccountsByUser(userId)).filter((link) => link.source === 'bcp')
+  /** The link revisions kept for a player, by scope; every scope keyed by them names their id. */
+  const revisionsOf = async (userId: string) =>
+    (
+      await fresh.database
+        .select({ scope: publicRevisions.scope })
+        .from(publicRevisions)
+        .where(like(publicRevisions.scope, `%${userId}%`))
+    ).map((row) => row.scope)
 
   /** Each of a player's battles: its date, and each seat's name, army and reported score. */
   async function battlesOf(userId: string) {
@@ -358,16 +368,14 @@ describe.skipIf(!process.env.DATABASE_URL)('importing from Best Coast Pairings',
     const other = `bcp-${randomUUID()}`
     const proved = `bcp-${randomUUID()}`
     const hold = (playerId: string) => repository.linkExternalAccount({ source: 'bcp', playerId, userId: me!.id, name: playerId })
-    const state = () => repository.externalAccountLinkState('bcp', proved, me!.id)
+    const bios: Record<string, string> = {}
+    serveBcp(bios, [])
     await hold(held)
-    // Another replica showed the player a code for `proved` while they held `held`; then they moved
-    // to `other` and back, so they hold the same account as when it was shown, and only the count differs.
-    const shown = await state()
+    // The player was shown a code for `proved` while they held `held`; then, on another replica that
+    // never drops it, they moved to `other` and back, so they hold the same account as when it was shown.
+    bios[proved] = await bcpChallenge(me!.id, proved)
     await hold(other)
     await hold(held)
-    expect({ ...(await state()), userRevision: shown.userRevision }).toEqual(shown)
-    const bios: Record<string, string> = { [proved]: issueBcpChallenge(me!.id, proved, shown) }
-    serveBcp(bios, [])
 
     expect(await importBcpHistory(me!.id, proved)).toEqual({ outcome: 'unverified' })
     expect((await links(me!.id)).map((link) => link.playerId)).toEqual([held])
@@ -376,6 +384,46 @@ describe.skipIf(!process.env.DATABASE_URL)('importing from Best Coast Pairings',
     bios[proved] = await bcpChallenge(me!.id, proved)
     expect(await imported(me!.id, proved)).toMatchObject({ outcome: 'imported' })
     expect((await links(me!.id)).map((link) => link.playerId)).toEqual([proved])
+  })
+
+  it('keeps no record of a deleted player’s links', async () => {
+    const [me, them] = await players(2)
+    serveBcp({ [me!.bcp]: await bcpChallenge(me!.id, me!.bcp) }, [{ id: randomUUID(), seats: [me!.bcp, them!.bcp], points: [72, 60] }])
+    await imported(me!.id, me!.bcp)
+    await repository.linkExternalAccount({ source: 'battlebase', playerId: `bb-${randomUUID()}`, userId: me!.id, name: 'Player 1' })
+    expect((await revisionsOf(me!.id)).length).toBeGreaterThan(0)
+
+    await operator.deleteUserData(me!.id)
+    expect([await repository.externalAccountsByUser(me!.id), await revisionsOf(me!.id)]).toEqual([[], []])
+    // The freed account is anyone's to prove again.
+    serveBcp({ [me!.bcp]: await bcpChallenge(them!.id, me!.bcp) }, [])
+    expect(await imported(them!.id, me!.bcp)).toMatchObject({ outcome: 'imported' })
+  })
+
+  it('refuses a proof that lands once the player’s account is being deleted, leaving nothing of theirs behind', async () => {
+    const [me] = await players(1)
+    const bcp = serveBcp({ [me!.bcp]: await bcpChallenge(me!.id, me!.bcp) }, [])
+    let open = () => {}
+    bcp.gate = new Promise<void>((resolve) => {
+      open = () => resolve()
+    })
+    const reached = new Promise<void>((resolve) => {
+      bcp.reached = () => resolve()
+    })
+    const proving = importBcpHistory(me!.id, me!.bcp)
+    await reached
+    // The account's data goes while the run reads the history; its sign-in row is removed only after that.
+    await operator.deleteUserData(me!.id)
+    open()
+    await expect(proving).rejects.toThrow(/Invalid user ID$/)
+    expect([await repository.externalAccountsByUser(me!.id), await revisionsOf(me!.id)]).toEqual([[], []])
+
+    // Nor once the sign-in row is gone too.
+    await fresh.database.delete(user).where(eq(user.id, me!.id))
+    await expect(repository.linkExternalAccount({ source: 'bcp', playerId: me!.bcp, userId: me!.id, name: 'Gone' })).rejects.toThrow(
+      /Invalid user ID$/,
+    )
+    expect(await revisionsOf(me!.id)).toEqual([])
   })
 
   it('keeps another player’s code for the account when a proof is refused for a change of the prover’s own', async () => {

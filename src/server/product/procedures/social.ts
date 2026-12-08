@@ -21,6 +21,7 @@ import { PROFILE_NAME_MAX_LENGTH } from '../../../core/profileName'
 import { SenderError, t, type Context, type RowOf, procedure, readProcedure } from '../runtime'
 import type * as schema from '../../../db/schema'
 import { battleCombatFreezes } from '../../../db/schema'
+import { deletedUser, user } from '../../../db/authSchema'
 import { and, asc, eq, gt } from 'drizzle-orm'
 import {
   dropBattleSummaries,
@@ -539,6 +540,12 @@ export async function claimImportedIn(ctx: Context, input: z.infer<typeof claimI
 export const linkExternalAccount = procedure({ payload: t.string() }, async (tx, { payload }) => {
   const input = decodePayload(linkExternalInput, payload, 'Invalid external account')
   if (isGuestSeat(input.userId)) throw new SenderError('Invalid user ID')
+  // An account deleted, or whose data deletion has begun, links nothing: a run that proved the
+  // account before then would otherwise leave a link and a revision behind for nobody. Deleting the
+  // data records the deletion in its own transaction, so a link racing it conflicts and reads it on retry.
+  const [account] = await tx.sql.select({ id: user.id }).from(user).where(eq(user.id, input.userId)).limit(1)
+  const [deleted] = await tx.sql.select({ id: deletedUser.id }).from(deletedUser).where(eq(deletedUser.id, input.userId)).limit(1)
+  if (!account || deleted) throw new SenderError('Invalid user ID')
   const key = externalPlayerKey(input.source, input.playerId)
   // A proof shown before the account or this player's own link changed since, say on a replica
   // draining in a deploy, never moves it. The account's revision refuses an account that went and
