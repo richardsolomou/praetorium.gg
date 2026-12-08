@@ -608,10 +608,7 @@ function withModelComposition(
   if (modelCountOf(selection, index) === models) return selection
   const scaled = withProportionalModels(selection, models, index)
   if (modelCountOf(scaled, index) === models) return scaled
-  // A saved pick's bodies grow only once its spreads are applied, so they leave room for the models it saved: grown
-  // here first, ten Intercessors saved with a grenade launcher filled with plain Intercessors and had none left for it.
-  const growsBodies = !Object.keys(context?.spreads ?? {}).length
-  const fitted = withOptionalModels(selection, models, index, growsBodies)
+  const fitted = withOptionalModels(selection, models, index, context?.spreads)
   if (modelCountOf(fitted, index) === models) return fitted
   for (const choice of unitChoices(entryId, selection, index, context)) {
     if ((explicit.has(choice.key) && !isUnitCompositionChoice(choice)) || choice.room !== 1) continue
@@ -619,7 +616,7 @@ function withModelComposition(
     for (const option of options) {
       const candidate = fit(withChoice(selection, choice.key, option.id, index))
       if (modelCountOf(candidate, index) === models) return candidate
-      const completed = withOptionalModels(candidate, models, index, growsBodies)
+      const completed = withOptionalModels(candidate, models, index, context?.spreads)
       if (modelCountOf(completed, index) === models) return completed
     }
   }
@@ -642,10 +639,19 @@ function withProportionalModels(selection: Selection, models: number, index: Cat
 type ModelSlot = { path: string[]; definition: Definition; current: number; max: number; required: boolean }
 
 /**
- * Fills bounded model slots when they are the exact remainder of a requested composition. Without `growsBodies`, only
- * the models a squad may go without are grown, and its bodies are left to the squad's own resize.
+ * Fills bounded model slots when they are the exact remainder of a requested composition.
+ *
+ * A pick with saved `spreads` grows only its groups' defaults and the models it saved, and leaves its bodies to the
+ * squad's own resize once those spreads are in place. Grown here first, ten Intercessors saved with a grenade launcher
+ * filled with plain Intercessors and had no room left for it, and a Crisis team saved with a drone on one suit lost it.
+ * A model it did not save is never added, so a squad saved with its weapons alone takes no grenade launcher either.
  */
-function withOptionalModels(selection: Selection, models: number, index: CatalogueIndex, growsBodies: boolean): Selection {
+function withOptionalModels(
+  selection: Selection,
+  models: number,
+  index: CatalogueIndex,
+  spreads?: Readonly<Record<string, Record<string, number>>>,
+): Selection {
   let remaining = models - modelCountOf(selection, index)
   if (remaining <= 0) return selection
 
@@ -658,9 +664,15 @@ function withOptionalModels(selection: Selection, models: number, index: Catalog
     if (parent && 'defaultSelectionEntryId' in parent && parent.defaultSelectionEntryId === slot.path.at(-1)) return 0
     return slot.required ? 1 : 2
   }
-  const slots = modelSlots(selection, growsBodies ? sizeOf(selection, index).path : [], index).toSorted(
-    (one, other) => growthOrder(one) - growthOrder(other),
-  )
+  // A model offered on its own is its own choice, keyed by its path; one in a group is keyed by the group.
+  const saved = (slot: ModelSlot) => {
+    const id = slot.path.at(-1)!
+    return (spreads?.[slot.path.join('/')]?.[id] ?? spreads?.[slot.path.slice(0, -1).join('/')]?.[id] ?? 0) > 0
+  }
+  const savedPick = Boolean(spreads && Object.keys(spreads).length)
+  const slots = modelSlots(selection, savedPick ? [] : sizeOf(selection, index).path, index)
+    .filter((slot) => !savedPick || growthOrder(slot) === 0 || saved(slot))
+    .toSorted((one, other) => growthOrder(one) - growthOrder(other))
   let result = selection
   for (const slot of slots) {
     if (!remaining) break

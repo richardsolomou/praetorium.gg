@@ -2604,8 +2604,9 @@ describe('a squad resized between its smallest and largest builds', () => {
   })
 
   // Intercessors saved at ten with a grenade launcher, and Bullgryn saved with mauls: the bodies grow around what the
-  // pick saved instead of filling the squad before its specialist and its weapons are laid out.
-  it('keeps the specialist and the weapons a saved pick asked for', () => {
+  // pick saved instead of filling the squad before its specialist and its weapons are laid out. A pick that saved only
+  // its weapons takes no specialist it never asked for.
+  it('keeps the specialist and the weapons a saved pick asked for, and adds none it did not', () => {
     const index = indexOf({
       sharedSelectionEntries: [
         {
@@ -2644,8 +2645,8 @@ describe('a squad resized between its smallest and largest builds', () => {
         },
       ],
     })
-    const saved = (spreads: Record<string, Record<string, number>>) => {
-      const built = buildUnit('intercessors', index, 10, undefined, { spreads })!
+    const saved = (spreads: Record<string, Record<string, number>>, models = 10) => {
+      const built = buildUnit('intercessors', index, models, undefined, { spreads })!
       expect(evaluate([built.selection], index).errors).toEqual([])
       return Object.fromEntries(wargearOf(built.selection, index).map((piece) => [piece.name, piece.count]))
     }
@@ -2657,6 +2658,7 @@ describe('a squad resized between its smallest and largest builds', () => {
       Maul: 3,
       'Grenade launcher': 1,
     })
+    expect(saved({ 'squad/trooper/arms': { rifle: 4, maul: 0 } }, 6)).toEqual({ 'Sergeant pistol': 1, 'Bolt rifle': 5 })
   })
 })
 
