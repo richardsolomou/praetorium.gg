@@ -24,7 +24,7 @@ const choice = (option: { description?: string; vsDataId?: string }) => ({
   kind: 'enhancement' as const,
   options: [{ id: 'beacon', name: 'Beacon Angelis', points: 25, count: 1, min: 0, max: 1, detachment: 'spear', ...option }],
 })
-const shown = (option: { description?: string; vsDataId?: string }) => {
+const withUnits = () => {
   const client = new QueryClient()
   const units: VsDataUnits = {
     units: {},
@@ -36,7 +36,10 @@ const shown = (option: { description?: string; vsDataId?: string }) => {
   }
   client.setQueryData(ruleUnitsQuery(null).queryKey, units)
   client.setQueryData(ruleSummariesQuery('2df30069').queryKey, { records: {}, texts: {}, entries: {} })
-  return renderToStaticMarkup(
+  return client
+}
+const shown = (option: { description?: string; vsDataId?: string }, client = withUnits()) =>
+  renderToStaticMarkup(
     createElement(
       QueryClientProvider,
       { client },
@@ -49,7 +52,6 @@ const shown = (option: { description?: string; vsDataId?: string }) => {
       }),
     ),
   )
-}
 
 it('explains an enhancement by the record of the list’s detachment it belongs to, not another detachment’s of that name', () => {
   const markup = shown({ description: '⟦2df30069:plain:47ec78527ac7a330⟧' })
@@ -62,6 +64,27 @@ it('explains an enhancement the catalogue prints no text for by its detachment�
 it('explains an enhancement whose VS Data id its rules version lacks by its own detachment’s record of its name', () => {
   const markup = shown({ description: '⟦2df30069:plain:47ec78527ac7a330⟧', vsDataId: 'deathwatch.black-spear-task-force.retired-beacon' })
   expect([markup.includes('Black Spear beacon.'), markup.includes('Deathwatch Support beacon.')]).toEqual([true, false])
+})
+
+it('never explains an enhancement by another detachment’s record its text prints while its rules version’s units are unread', async () => {
+  const client = new QueryClient({ defaultOptions: { queries: { retryOnMount: false } } })
+  await client
+    .query({
+      queryKey: ruleUnitsQuery(null).queryKey,
+      queryFn: () => Promise.reject(new Error('Rule units are unavailable.')),
+      retry: false,
+    })
+    .catch(() => {})
+  const support = 'ability:space-marines.deathwatch-support.beacon-angelis'
+  client.setQueryData(ruleSummariesQuery('2df30069').queryKey, {
+    records: { [support]: said('Deathwatch Support beacon.') },
+    texts: { '47ec78527ac7a330': [support] },
+    entries: {},
+  })
+  const token = '⟦2df30069:plain:47ec78527ac7a330⟧'
+  expect(shown({ description: token, vsDataId: 'deathwatch.black-spear-task-force.retired-beacon' }, client)).not.toContain(
+    'Deathwatch Support beacon.',
+  )
 })
 
 it('explains a wargear rule by its VS Data record before the record its profile id is an alias of', () => {

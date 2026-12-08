@@ -458,18 +458,21 @@ export function SpecialChoice({
         {options.map((option) => {
           // An enhancement reads as its detachment's: by its VS Data id, as that detachment's page shows it; else by its text.
           const owner = option.detachment && detachmentRuleOwners?.[option.detachment]
-          const byText = option.description ? (
-            <RuleText text={option.description} rules={option.keywordRules} className={PROSE} {...(owner ? { name: option.name } : {})} />
-          ) : owner ? (
-            <SummaryByName name={option.name} className={PROSE} />
-          ) : null
-          // Its text and name only stand in where the rules version publishes no record of that id.
+          // Where the rules version publishes no record of its id, its detachment's record of its name stands in, never its
+          // text's: with the owner's units unread, a text token takes the first record printing it, whichever detachment's.
           const text =
             option.vsDataId && owner ? (
-              <SummaryById catalogueId={ownerCatalogueId(owner)} id={option.vsDataId} className={PROSE} fallback={byText} />
-            ) : (
-              byText
-            )
+              <SummaryById
+                catalogueId={ownerCatalogueId(owner)}
+                id={option.vsDataId}
+                className={PROSE}
+                fallback={<SummaryByName name={option.name} className={PROSE} />}
+              />
+            ) : option.description ? (
+              <RuleText text={option.description} rules={option.keywordRules} className={PROSE} {...(owner ? { name: option.name } : {})} />
+            ) : owner ? (
+              <SummaryByName name={option.name} className={PROSE} />
+            ) : null
           const reminder =
             reminders && choice.chosen === option.id ? <ReminderButton subject={subject(option)} controls={reminders} rule={text} /> : null
           return (
