@@ -2,7 +2,6 @@ import { z } from 'zod'
 import { rosterPickSchema, vsPickSchema } from '../../src/core/commands'
 import { FORMAT_RULE_IDS, OPTIONAL_RULE_IDS, pointsBudgetOf } from '../../src/core/battle'
 import { ROSTER_SOURCES } from '../../src/core/savedRoster'
-import { currentRosterIds } from '../../src/core/retiredCatalogueIds'
 import { migrateStoredRoster } from '../../src/core/savedRosterMigrations'
 import type { RosterPick } from '../../src/core/roster'
 import { builtPickSelections } from '../../src/core/rosterSelections'
@@ -116,7 +115,7 @@ export const MAX_ROSTER_SNAPSHOT_BYTES = 64 * 1024 * 1024
 /** A u64 column as a local production copy writes it, `{ $u64: "…" }`, or as a number or decimal string. */
 export const u64 = (field: unknown) => Number(typeof field === 'object' && field !== null ? (field as { $u64: string }).$u64 : field)
 
-/** A saved roster as it reads once the deploy's product data migration has rewritten its stored row. */
+/** A saved roster as the server reads its stored row (`migrateStoredRoster`): with the IDs it stores, as no map reads it. */
 export function deployedRosterIds(stored: ProductionRosterSnapshot['rosters'][number]) {
   const row = migrateStoredRoster({
     name: '',
@@ -127,7 +126,7 @@ export function deployedRosterIds(stored: ProductionRosterSnapshot['rosters'][nu
     printedDefaults: stored.printedDefaults ?? null,
     updatedAt: stored.updatedAt,
   })
-  return currentRosterIds({ ...stored, catalogueId: row.catalogueId, picks: JSON.parse(row.picks) as typeof stored.picks })
+  return { ...stored, catalogueId: row.catalogueId, picks: JSON.parse(row.picks) as typeof stored.picks }
 }
 
 export function auditProductionRosters(

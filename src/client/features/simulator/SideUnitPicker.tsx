@@ -11,6 +11,10 @@ import type { RosterOwner } from './rosterOwners'
 import type { Combatant, CombatRoster } from './useCombatant'
 import { countLabel, formatList } from '../../text'
 import { attachedUnitList } from '../../../core/attachedUnits'
+import type { combatUnits } from '../../functions'
+
+/** A book's units as the simulator offers them, a unit only VS Data defines with the VS pick it is fielded by. */
+type CombatShelf = Awaited<ReturnType<typeof combatUnits>>[number]
 
 type RosterGroup = { label: string; options: readonly { id: string; label: string; catalogueId?: string }[] }
 
@@ -45,7 +49,7 @@ export function SideUnitPicker({
   side: string
   combatant: Combatant
   rosters?: RosterNavigation
-  catalogue: Pick<Parameters<typeof UnitPicker>[0], 'index' | 'emptyText' | 'extraBooks' | 'selected'>
+  catalogue: Pick<Parameters<typeof UnitPicker>[0], 'emptyText' | 'extraBooks' | 'selected'> & { index: CombatShelf[] }
   factionIcon: (catalogueId: string | undefined) => ReactNode
   loading: boolean
 }) {
@@ -92,8 +96,9 @@ export function SideUnitPicker({
         }
         onUnitChange={(catalogueId, entryId) => {
           settle()
-          if (combatant.roster) rosters?.replace({ catalogueId, pick: { entryId, catalogueId }, rules: {} })
-          else combatant.selectUnit(catalogueId, entryId)
+          const vs = catalogue.index.find((book) => book.catalogueId === catalogueId)?.units.find((unit) => unit.id === entryId)?.vs
+          if (combatant.roster) rosters?.replace({ catalogueId, pick: { entryId, catalogueId, ...(vs ? { vs } : {}) }, rules: {} })
+          else combatant.selectUnit(catalogueId, entryId, vs)
         }}
       />
     )

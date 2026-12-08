@@ -3,6 +3,7 @@ import type { StatedAllowance } from './battleChoices'
 import type { CombatFacts } from './combatReading'
 import type { RecoveryReading } from './combatRecovery'
 import type { ReminderSuggestion } from './reminders'
+import type { FrozenCpGain } from './abilityCp'
 import type { UnitGeneration } from './rosterGrades'
 import type { FixedAdvance } from './unitReach'
 import { hasTextTokens, textKey, textTokensIn, withoutText } from './sourceText'
@@ -90,10 +91,22 @@ export type TextFacts = {
   weaponGrants?: WeaponAbilityGrant[]
   reserveSelectors?: string[]
   reserveExemption?: true
+  /** Set where VS Data's record holds a `reserves` block Praetorium cannot read, as one it leaves unresolved. */
+  reserveUnread?: true
   references?: string[]
   attachment?: AttachmentClaim
   /** The units a Leader may join through this unit instead, by the name the text gives them. */
   substitutes?: string[]
+  /**
+   * The Army Faction a rule holds under alone, as Harbingers of Dread holds in a CHAOS KNIGHTS list: a datasheet's copy of
+   * it reads nowhere else, as on a War Dog in a Titanicus Traitoris list.
+   */
+  armyFaction?: string
+  /**
+   * The Faction keyword an army rule gives units with one of `units` in place of their own, which makes them the army's
+   * own units, as Cults of the Dark Gods makes a Chaos Space Marines list's KHORNE BERZERKERS HERETIC ASTARTES.
+   */
+  factionReplacement?: { units: string[]; keyword: string }
   /** The ability grants the text's words state, and those its normalised words state where they read differently. */
   abilityGrants?: AbilityGrantStatement
   normalizedAbilityGrants?: AbilityGrantStatement
@@ -126,6 +139,8 @@ export type TextFacts = {
   /** An enhancement that upgrades a weapon it names after "following weapon:". */
   linkedWeapon?: true
   reminder?: ReminderSuggestion
+  /** The 1 CP the rule gains at a fixed moment of the battle, by VS Data's `cpGain`, which a fielded unit holding it freezes. */
+  cpGain?: Omit<FrozenCpGain, 'ability'>
   /** The units the text adds to its army, and the movement it allows, as the roster grades read them. */
   unitGeneration?: UnitGeneration[]
   movementTools?: string[]
@@ -140,6 +155,18 @@ export type TextFacts = {
   recovery?: RecoveryReading
   /** Null where the words take no part in combat. */
   combat?: CombatFacts | null
+  /**
+   * Set where VS Data itself states the rule takes no part in combat (its `combat: null`), which a missing combat block,
+   * also read as `combat: null` above, does not: only this lets the simulator leave the rule out as acting outside a fight.
+   */
+  noCombat?: true
+  /**
+   * The blocks beside `noCombat` that can still act in a fight, as a Detachment rule's grants of Fights First or an
+   * invulnerable save, of any shape. They keep the rule listed rather than left out (`actsOutsideCombat`).
+   */
+  fightBlocks?: ('grants' | 'invulnerableSave')[]
+  /** Set where VS Data states an effect Praetorium cannot read, an unresolved block or a field it does not know. */
+  unreadEffects?: true
 }
 
 export type WeaponAbilityGrant = { keyword: string; recipients: string; exclusions?: string; profileTypes: string[] }
@@ -168,8 +195,19 @@ export type WrittenAbilityGrant =
       recipients?: string[]
       /** A keyword the rule grants, as Markerlight, rather than an ability; VS Data's effect blocks tell the two apart. */
       keyword?: true
+      /** The granted ability's VS Data record ID, where VS Data links the grant to one record. */
+      record?: string
     }
-  | { name: string; recipient: 'models'; models: string; condition?: string; conditional?: true; option?: string; recipients?: string[] }
+  | {
+      name: string
+      recipient: 'models'
+      models: string
+      condition?: string
+      conditional?: true
+      option?: string
+      recipients?: string[]
+      record?: string
+    }
 export type AbilityGrantStatement = { matched: boolean; grants: WrittenAbilityGrant[] }
 
 /** Whether a grant reaches its holder's own unit always, with no leader, attachment, target, condition or option to it. */

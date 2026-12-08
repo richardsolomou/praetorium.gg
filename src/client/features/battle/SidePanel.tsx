@@ -1,5 +1,9 @@
 import { memo } from 'react'
+import { EllipsisVertical } from 'lucide-react'
 import { Button } from '@/components/ui/button'
+import { DropdownMenu, DropdownMenuContent, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
+import { MAX_EXEMPT_CP } from '../../../core/battle'
+import { DropdownMenuItem, MenuSection } from '../../components/Menu'
 import { cn } from '@/lib/utils'
 import type { SendCommand } from './useCommand'
 import type { BattleView } from '../../../core/battleView'
@@ -68,16 +72,16 @@ export const SidePanel = memo(function SidePanel({
   }
   // The side's command points head what they are spent on, so the count sits beside the stratagems rather than on a row of its own.
   const commandPoints = (
-    <div className="flex min-h-9 items-center gap-2">
+    <div className="flex min-h-9 flex-wrap items-center gap-x-2 gap-y-1">
       <h3 className="text-base font-semibold text-bone">{side.stratagems.length ? 'Stratagems' : 'Command points'}</h3>
-      <p className="flex items-baseline gap-1 text-dim">
+      <p className="mr-auto flex items-baseline gap-1 text-dim">
         <span key={side.cp} data-stat="cp" className={`figure animate-figure text-xl leading-none ${colours.score}`}>
           {side.cp}
         </span>
         <span className="text-xs">CP</span>
       </p>
       {/* Only the people playing a side gain its command points, so the other side's panel just shows the count. */}
-      {side.played ? <GainCp side={side} pending={pending} send={send} className="ml-auto h-8 px-2.5 text-xs" /> : null}
+      {side.played ? <GainCp side={side} pending={pending} send={send} className="h-8 px-2.5 text-xs" /> : null}
     </div>
   )
   const stratagems = side.stratagems.length ? (
@@ -161,19 +165,54 @@ export const SidePanel = memo(function SidePanel({
   )
 })
 
-/** The one additional command point a side can gain each round. */
+/**
+ * The one additional command point a side can gain each round, and beside it the gains a rule exempts from that limit,
+ * which stay open once the round's CP is gained. `className` styles the +1 CP button.
+ */
 export function GainCp({ side, pending, send, className }: Pick<Props, 'side' | 'pending' | 'send'> & { className?: string }) {
   return (
-    <Button
-      variant="secondary"
-      size="xs"
-      className={className}
-      disabled={pending || !side.canGainCp}
-      title={side.canGainCp ? 'Gain one additional command point' : 'This side already gained its additional CP this round'}
-      aria-label={side.canGainCp ? '+1 CP' : 'Additional CP already gained this round'}
-      onClick={() => send({ kind: 'adjust-cp', delta: 1, playerId: side.captain.id })}
-    >
-      {side.canGainCp ? '+1 CP' : 'CP gain used'}
-    </Button>
+    <div className="flex shrink-0 items-center gap-0.5">
+      <Button
+        variant="secondary"
+        size="xs"
+        className={className}
+        disabled={pending || !side.canGainCp}
+        title={side.canGainCp ? 'Gain one additional command point' : 'This side already gained its additional CP this round'}
+        aria-label={side.canGainCp ? '+1 CP' : 'Additional CP already gained this round'}
+        onClick={() => send({ kind: 'adjust-cp', delta: 1, playerId: side.captain.id })}
+      >
+        {side.canGainCp ? '+1 CP' : 'CP gain used'}
+      </Button>
+      <DropdownMenu>
+        <DropdownMenuTrigger
+          render={
+            <Button
+              variant="ghost"
+              size="icon-xs"
+              className="text-dim pointer-coarse:size-11"
+              disabled={pending}
+              aria-label="Exempt command point options"
+            />
+          }
+        >
+          <EllipsisVertical />
+        </DropdownMenuTrigger>
+        <DropdownMenuContent align="end" className="w-64">
+          <MenuSection label="Rules exempt from the 1 CP per round limit">
+            {EXEMPT_CP_STEPS.map((delta) => (
+              <DropdownMenuItem
+                key={delta}
+                disabled={pending}
+                onClick={() => send({ kind: 'adjust-cp', delta, exempt: true, playerId: side.captain.id })}
+              >
+                Gain {delta} CP
+              </DropdownMenuItem>
+            ))}
+          </MenuSection>
+        </DropdownMenuContent>
+      </DropdownMenu>
+    </div>
   )
 }
+
+const EXEMPT_CP_STEPS = Array.from({ length: MAX_EXEMPT_CP }, (_, index) => index + 1)

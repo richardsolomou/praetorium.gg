@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest'
-import type { CombatRule } from '../core/combatRules'
+import { combatWeapons } from '../core/combatProfiles'
+import { combatRuleProfiles, combatRuleWeapons, type CombatRule } from '../core/combatRules'
+import { datasheetFixture } from '../core/datasheet.fixtures'
 import { combatReadingFor } from '../core/combatReading'
-import { combatOfVsDataOrWords, heldRecordCombat, textFactsOfVsData, vsDataEffectBlocksSchema } from './vsDataEffects'
+import { actsOutsideCombat, combatOfVsDataOrWords, heldRecordCombat, textFactsOfVsData, vsDataEffectBlocksSchema } from './vsDataEffects'
 
 const reroll = { role: 'attacker', attacks: ['melee'], rolls: { hitReroll: 'ones' } }
 /** A combat block whose one reading holds in an own and an aura context. */
@@ -51,6 +53,44 @@ it('names a choice by its conditions', () => {
     combat({ choices: [{ conditions: [{ kind: 'charged' }, { kind: 'within', inches: 6 }], effects: [reroll] }], default: 0 }),
   )
   expect(facts.combat!.leaves[0]!.compiled!.choices[0]!.label).toBe('Charged this turn · Within 6"')
+})
+
+it('gives a named weapon one bonus and the unit’s other melee weapons another', () => {
+  const melee = (name: string) => ({
+    id: name,
+    name,
+    type: 'Melee Weapons',
+    count: 1,
+    values: Object.entries({ A: '3', WS: '3+', S: '5', AP: '-1', D: '1', Keywords: '' }).map(([stat, value]) => ({ name: stat, value })),
+  })
+  const sheet = datasheetFixture({ profiles: [melee('Chainsword'), melee('Thunder Hammer')] })
+  const facts = textFactsOfVsData(
+    combat({
+      choices: [
+        {
+          conditions: [{ kind: 'charged' }],
+          effects: [
+            { role: 'attacker', attacks: ['melee'], weapon: 'Thunder Hammer', rolls: { hitModifier: 1 } },
+            { role: 'attacker', attacks: ['melee'], excludedWeapons: ['Thunder Hammer'], characteristic: { name: 'damage', add: 1 } },
+            { role: 'attacker', attacks: ['melee'], weaponAbility: 'SUSTAINED HITS 1' },
+          ],
+        },
+      ],
+      default: 0,
+    }),
+  )
+  const active = [{ name: 'Full-throttle Assault', effects: facts.combat!.leaves[0]!.compiled!.choices[0]!.effects }]
+  const used = combatWeapons(combatRuleProfiles(sheet, active, 'attacker'), [], 'melee').map((entry) => ({ ...entry, count: 1 }))
+  expect(
+    combatRuleWeapons(sheet, used, active, 'attacker', 'melee', []).map((weapon) => ({
+      sustained: weapon.sustained,
+      hitModifier: weapon.hitModifier ?? 0,
+      damage: weapon.damage.bonus,
+    })),
+  ).toEqual([
+    { sustained: 1, hitModifier: 0, damage: 2 },
+    { sustained: 1, hitModifier: 1, damage: 1 },
+  ])
 })
 
 it('reads a halved Attacks characteristic', () => {
@@ -578,4 +618,48 @@ describe('heldRecordCombat', () => {
     const read = calculated()
     expect(heldRecordCombat(undefined, read)).toBe(read)
   })
+})
+
+// VS Data states a rule it has read takes no part in combat by a null combat block; one with no block states nothing.
+it('reads a null combat block as taking no part in combat, and a missing one as unstated', () => {
+  const stated = textFactsOfVsData({ references: ['tau-empire.auxiliary-cadre'], combat: null })
+  const unstated = textFactsOfVsData({ references: ['tau-empire.auxiliary-cadre'] })
+  // VS Data's word that a rule takes no part stands over a field Praetorium cannot read.
+  const statedBeside = textFactsOfVsData({ combat: null, unread: ['givenWeapon'] })
+  expect([
+    vsDataEffectBlocksSchema.safeParse({ combat: null }).success,
+    [stated.combat, stated.noCombat, actsOutsideCombat(stated)],
+    [unstated.combat, unstated.noCombat, actsOutsideCombat(unstated)],
+    actsOutsideCombat(statedBeside),
+  ]).toEqual([true, [null, true, true], [null, undefined, false], true])
+})
+
+// What a rule grants, or an invulnerable save of any shape, can still act in a fight beside VS Data's null combat block.
+it('keeps a rule that takes no part in combat listed for its grants and its invulnerable save', () => {
+  const grant = (ability: string, recipient: string) => ({ ability, named: true, recipientKeywords: [recipient], to: 'unit' })
+  // Infernal Pacts' shape: grants and a save only some models have against some attacks.
+  const pacts = textFactsOfVsData({
+    combat: null,
+    grants: { abilities: [grant('Daemonic Illusions', 'SCINTILLATING LEGIONS'), grant('Mortal Sorcery', 'THOUSAND SONS')] },
+    invulnerableSave: { against: 'ranged', conditional: true, keywords: ['THOUSAND SONS PSYKER'], roll: 4 },
+  })
+  const grantsOnly = textFactsOfVsData({ combat: null, grants: { abilities: [grant('Fights First', 'ADEPTUS CUSTODES')] } })
+  expect([pacts.fightBlocks, actsOutsideCombat(pacts), grantsOnly.fightBlocks, actsOutsideCombat(grantsOnly)]).toEqual([
+    ['grants', 'invulnerableSave'],
+    false,
+    ['grants'],
+    false,
+  ])
+})
+
+// A record Praetorium cannot read all of may act in a fight, however much of it it can read.
+it('leaves no rule out with an effect it cannot read, nor one that only removes a keyword', () => {
+  // A rule whose one effect it reads is movement outside a fight, which alone it would leave out.
+  const movement = { roster: { movement: ['advance-and-charge'] } }
+  expect(actsOutsideCombat(textFactsOfVsData(movement))).toBe(true)
+  expect([
+    actsOutsideCombat(textFactsOfVsData({ ...movement, unread: ['givenWeapon'] })),
+    actsOutsideCombat(textFactsOfVsData({ ...movement, grants: { unresolved: 'Praetorium cannot read this grants block' } })),
+    actsOutsideCombat({ keywordRemovals: [{ keyword: 'Infantry', recipient: 'unit' }] }),
+  ]).toEqual([false, false, false])
 })

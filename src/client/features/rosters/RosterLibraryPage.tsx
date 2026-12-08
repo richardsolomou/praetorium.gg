@@ -2,19 +2,9 @@ import { GuideHelp } from '../onboarding/GuideHelp'
 import { useQuery } from '@tanstack/react-query'
 import { Link, useNavigate } from '@tanstack/react-router'
 import { useEffect, useEffectEvent, useRef, useState, type ReactNode } from 'react'
-import { FileUp, ListChecks, Plus, ScrollText } from 'lucide-react'
-import {
-  type DroppedItem,
-  FolderMenu,
-  FolderNameDialog,
-  type FolderScope,
-  FolderStrip,
-  MoveFolderDialog,
-  MoveToFolderDialog,
-  useRosterFolders,
-  useVariantDetach,
-} from './RosterFolders'
-import { childFolders, folderAndInside, folderPath, ROSTER_FOLDER_DEPTH_MAX, type RosterFolder } from '../../../core/rosterFolders'
+import { FileUp, ListChecks, Plus, ScrollText, Settings2 } from 'lucide-react'
+import { ManageTagsDialog, type RosterTagActions, TagPicker, type TagTarget, useRosterTags } from './RosterTags'
+import { useVariantDetach } from './useVariantDetach'
 import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/utils'
 import { NESTED_ROWS } from './builder/AttachedUnitBlock'
@@ -65,6 +55,7 @@ import { ROSTER_VISIBILITIES } from '../../../core/savedRoster'
 import { VISIBILITY_NAME } from './visibility'
 import { GAME_SIZES, battleSizeOptionLabel, pointsLabel } from '../../../core/battle'
 import { countBy, toggled } from '../../../core/collections'
+import { tagKey } from '../../../core/rosterTags'
 import { matchesSearch } from '../../text'
 import { RosterRow, rosterMenus } from './RosterRow'
 import { RosterLoanDialog } from './RosterLoanDialog'
@@ -101,7 +92,7 @@ import { useRosterPages } from './rosterPages'
 import { errorMessage } from '../../queryClient'
 import { Problem } from '../../components/Problem'
 import { countLabel } from '../../text'
-import { LIBRARY_FACETS, type RosterLibrarySearch } from './rosterSearch'
+import { LIBRARY_FACETS, type RosterLibrarySearch, UNTAGGED } from './rosterSearch'
 
 const UPDATE_GROUPS = ungrouped([
   { label: 'Older rules', value: 'older' },
@@ -135,7 +126,7 @@ type DeviceLibrary = { guest: GuestDraft | null; pending: boolean; onChange: (gu
  * A visitor's actions that would make a second list, or that need an account, ask them to sign up instead.
  */
 export function RosterLibraryPage({
-  search,
+  search: address,
   sort,
   grouping = 'none',
   notices = false,
@@ -159,13 +150,10 @@ export function RosterLibraryPage({
 }) {
   const [selectedSort, setSelectedSort] = useRosterCookieChoice(sort, ROSTER_SORT_COOKIE, keptRosterSort)
   const [selectedGrouping, setSelectedGrouping] = useRosterCookieChoice(grouping, ROSTER_GROUPING_COOKIE, keptRosterGrouping)
-  const pageKey = JSON.stringify([search, selectedSort, selectedGrouping])
-  const [page, setPage] = useState({ key: pageKey, visibleCount: ROSTER_LIBRARY_BATCH_SIZE })
-  const visibleCount = page.key === pageKey ? page.visibleCount : ROSTER_LIBRARY_BATCH_SIZE
   const [now] = useState(() => Date.now())
   const { data: me } = useQuery(meQuery())
   const guest = me ? null : (device?.guest ?? null)
-  // The server reads none of the library, the rules index or the folders, so the page hydrates as it drew them: loading.
+  // The server reads none of the library, the rules index or the tags, so the page hydrates as it drew them: loading.
   // A saved copy restored before this page hydrates would otherwise draw different filters and rows than the server sent.
   const hydrated = useHydrated()
   const savedResult = useQuery({ ...savedRosterSummariesQuery(), enabled: Boolean(me) })
@@ -179,47 +167,44 @@ export function RosterLibraryPage({
   const available = hydrated ? availableResult.data : undefined
   const navigate = useNavigate()
   const { favourites } = useFavouriteFactions(Boolean(me))
+  const tagOwner = me?.id
+  // Tags read only for the rosters the library holds, so one deleted here takes its tags with it.
+  const tagActions = useRosterTags(
+    tagOwner,
+    hydrated && savedResult.data ? new Set(saved.map((roster) => roster.baseRosterId ?? roster.id)) : undefined,
+  )
+  const [picking, setPicking] = useState<TagTarget | null>(null)
+  const [managingTags, setManagingTags] = useState(false)
+  // Tags belong to one account: when another signs in, in this tab or another, an open picker or Manage tags closes
+  // rather than acting on the new account's tags.
+  const [taggingFor, setTaggingFor] = useState(tagOwner)
+  const [droppedTag, setDroppedTag] = useState<RosterLibrarySearch['tag']>()
+  const leavingTagOwner = Boolean(taggingFor && taggingFor !== tagOwner)
+  if (taggingFor !== tagOwner) {
+    if (leavingTagOwner) setDroppedTag(address.tag)
+    setTaggingFor(tagOwner)
+    setPicking(null)
+    setManagingTags(false)
+  } else if (droppedTag !== undefined && address.tag !== droppedTag) {
+    setDroppedTag(undefined)
+  }
+  // Hide the previous account's tag before navigation updates the address. A tag link opened while signed out still works.
+  const hideTag = leavingTagOwner || (droppedTag !== undefined && address.tag === droppedTag)
+  const search = hideTag ? { ...address, tag: undefined } : address
+  const dropTagFilter = useEffectEvent((tag: RosterLibrarySearch['tag']) => {
+    if (address.tag === tag) void navigate({ to: '/rosters', search: { ...address, tag: undefined }, replace: true, resetScroll: false })
+  })
+  useEffect(() => {
+    if (droppedTag !== undefined) dropTagFilter(droppedTag)
+  }, [droppedTag])
   const facets = facetsOf(search, LIBRARY_FACETS)
-  const folderActions = useRosterFolders(Boolean(me))
-  const folders = folderActions.folders
-  const folder = (hydrated && folders.folders.find((entry) => entry.id === search.folder)) || null
-  // A folder another device deleted leaves the address naming nothing, which shows every list; so does Not in a folder
-  // while no folders could be read, as offline without a saved copy, since it could not tell filed lists apart.
-  const scope: FolderScope = folder
-    ? { kind: 'folder', folder }
-    : search.unfiled && hydrated && folderActions.read
-      ? { kind: 'unfiled' }
-      : { kind: 'all' }
-  // Only a search, a period or a facet narrows the lists; the folder and the new-roster flags say where the player is.
+  const pageKey = JSON.stringify([search, selectedSort, selectedGrouping])
+  const [page, setPage] = useState({ key: pageKey, visibleCount: ROSTER_LIBRARY_BATCH_SIZE })
+  const visibleCount = page.key === pageKey ? page.visibleCount : ROSTER_LIBRARY_BATCH_SIZE
+  /** How many lists, variants included, carry each tag, as the Tags filter counts them. */
+  const tagUsage = countBy(saved.flatMap(tagActions.namesOf), (name) => name)
+  // Only a search, a period or a facet narrows the lists; the new-roster flags say where the player is.
   const filtering = Boolean(search.q || search.period || search.from || search.to || LIBRARY_FACETS.some((key) => search[key]))
-  // A variant is filed where its base is, including when a filter leaves the base out.
-  const filedIn = (roster: { id: string; baseRosterId?: string | null }) => folders.filed[roster.baseRosterId ?? roster.id] ?? null
-  /** Whether a list is in `target`: every list, the lists in no folder, or a folder with everything inside it. */
-  const within = (target: FolderScope) => {
-    if (target.kind === 'all') return () => true
-    if (target.kind === 'unfiled') return (roster: { id: string; baseRosterId?: string | null }) => filedIn(roster) === null
-    const inside = folderAndInside(folders.folders, target.folder.id)
-    return (roster: { id: string; baseRosterId?: string | null }) => inside.has(filedIn(roster) ?? '')
-  }
-  const inScope = within(scope)
-  const fileRoster = (rosterId: string, folderId: string | null) => {
-    const roster = saved.find((entry) => entry.id === rosterId)
-    if (roster) folderActions.file([roster.baseRosterId ?? roster.id], folderId)
-  }
-  // A folder as deep as folders may go takes no more folders.
-  const canNew = (parentId: string | null) =>
-    !folderActions.full && (!parentId || folderPath(folders.folders, parentId).length + 1 < ROSTER_FOLDER_DEPTH_MAX)
-  const [moving, setMoving] = useState<string[] | null>(null)
-  const [movingFolder, setMovingFolder] = useState<RosterFolder | null>(null)
-  const [naming, setNaming] = useState<{ parentId: string | null } | { folder: RosterFolder } | null>(null)
-  const [deletingFolder, setDeletingFolder] = useState<RosterFolder | null>(null)
-  const folderMenu = {
-    onNewInside: (parent: RosterFolder) => setNaming({ parentId: parent.id }),
-    canNewInside: (parent: RosterFolder) => canNew(parent.id),
-    onRename: (renamed: RosterFolder) => setNaming({ folder: renamed }),
-    onMove: setMovingFolder,
-    onDelete: setDeletingFolder,
-  }
   const facetUses = (facet: Facet | undefined, value: string) => Boolean(facet?.in.includes(value) || facet?.out.includes(value))
   // Walking every list is slow, so it waits for the visible rows unless the filter asks for it.
   const [rowsSettled, setRowsSettled] = useState(false)
@@ -242,6 +227,7 @@ export function RosterLibraryPage({
     saved.filter((roster) => {
       const faction = factionOf(roster)
       return (
+        facetMatches(facets.tag, tagActions.filterValuesOf(roster)) &&
         facetMatches(facets.limit, [String(roster.limit)]) &&
         facetMatches(facets.faction, faction ? [faction.slug] : []) &&
         facetMatches(facets.detachment, roster.detachmentIds) &&
@@ -272,31 +258,23 @@ export function RosterLibraryPage({
     search.faction || search.q || search.updates || selectedGrouping === 'faction' || selectedGrouping === 'detachment',
   )
   const libraryPending =
-    (me ? !hydrated || savedResult.isPending || folderActions.pending : Boolean(device?.pending)) ||
+    (me ? !hydrated || savedResult.isPending || tagActions.pending : Boolean(device?.pending)) ||
     (needsFactions && (!hydrated || availableResult.isPending)) ||
     (needsChanged && changedResult.isPending) ||
     (needsPlays && playsResult.isPending) ||
     (needsAssessment && (guest ? guestRow.pending : assessed.results.some((result) => result.isPending)))
   const libraryError =
     (me && savedResult.isError) ||
-    folderActions.failed ||
+    tagActions.failed ||
     (needsFactions && availableResult.isError) ||
     (needsChanged && changedResult.isError) ||
     (needsPlays && playsResult.isError) ||
     (needsAssessment && assessed.results.some((result) => result.isError))
-  const here = shown.filter(inScope)
-  const active = here.filter((roster) => !roster.archived)
-  const archived = here.filter((roster) => roster.archived)
+  const active = shown.filter((roster) => !roster.archived)
+  const archived = shown.filter((roster) => roster.archived)
   /** What the counts count: every list while nothing narrows them, or every list a search or filter matched, archived or not. */
   const counted = filtering ? shown : saved.filter((roster) => !roster.archived)
-  /** The lists in a scope, each counted once with its variants. */
-  const countIn = (target: FolderScope) => new Set(counted.filter(within(target)).map((roster) => roster.baseRosterId ?? roster.id)).size
-  const listCount = new Set(counted.filter(inScope).map((roster) => roster.baseRosterId ?? roster.id)).size
-  /** A list's folder is named on its row wherever the library shows more than that one folder. */
-  const folderNameOf = (roster: SavedRoster) => {
-    const filed = filedIn(roster)
-    return filed && filed !== folder?.id ? folders.folders.find((entry) => entry.id === filed)?.name : undefined
-  }
+  const listCount = new Set(counted.map((roster) => roster.baseRosterId ?? roster.id)).size
   const [archivedOpen, setArchivedOpen] = useState(false)
   const groupOf = (roster: SavedRoster): RosterGroup => {
     if (selectedGrouping === 'play') {
@@ -376,19 +354,14 @@ export function RosterLibraryPage({
           onRemoved: () => device?.onChange(null),
         }
       : null,
-    // A copy is filed beside the list it came from, so it does not vanish from the folder it was made in.
+    // A copy carries the tags of the list it came from, so a filter that showed the list shows the copy too.
     (source, copyId) => {
-      const filed = filedIn(source)
-      if (filed) folderActions.file([copyId], filed)
+      const names = tagActions.namesOf(source)
+      if (names.length) tagActions.add([copyId], names)
     },
   )
-  // A variant taken out of its card stays in its base's folder, or moves to the folder it was dropped on.
+  // A variant taken out of its card keeps its base's tags.
   const detachingFrom = useVariantDetach((variantId) => actions.split.mutate(variantId))
-  const detachInto = (variantId: string, folderId: string | null) =>
-    actions.split.mutate(variantId, { onSuccess: () => folderActions.file([variantId], folderId) })
-  /** A roster dropped on a folder, or on the top level when `folderId` is null, moves into it. */
-  const dropInto = (item: DroppedItem, folderId: string | null) =>
-    item.kind === 'roster' ? fileRoster(item.id, folderId) : detachInto(item.id, folderId)
   // A visitor keeps one list; making another asks them to sign up first.
   const another = guest ? () => account.ask('another-roster') : undefined
   const { keepImported, saveError: importError } = useNewRoster()
@@ -494,11 +467,10 @@ export function RosterLibraryPage({
         onDelete={() => setDeleting({ rosters: [roster], together: false })}
         onNeedsAccount={guest ? account.ask : undefined}
         selection={selectionOf(roster)}
-        onMove={guest ? undefined : () => setMoving([roster.baseRosterId ?? roster.id])}
-        dragId={guest ? undefined : (roster.baseRosterId ?? roster.id)}
+        onEditTags={guest ? undefined : (anchor) => setPicking({ rosterIds: [roster.baseRosterId ?? roster.id], anchor })}
         variantOf={layout === 'variant' ? head.roster.id : undefined}
         variantHeading={layout === 'variant' ? headingOf(roster) : undefined}
-        folder={layout === 'variant' ? undefined : folderNameOf(roster)}
+        tags={layout === 'variant' ? undefined : tagActions.namesOf(roster)}
       />
     )
     return variants.length ? (
@@ -584,6 +556,9 @@ export function RosterLibraryPage({
           search={search}
           facets={facets}
           rosters={saved}
+          tags={tagActions}
+          tagUsage={tagUsage}
+          onManageTags={() => setManagingTags(true)}
           factions={available?.factions ?? []}
           favourites={favourites}
           onChange={(next) => void navigate({ to: '/rosters', search: next, replace: true, resetScroll: false })}
@@ -608,18 +583,18 @@ export function RosterLibraryPage({
         />
         {actions.lock.isError ? <Problem error={actions.lock.error} /> : null}
         {actions.split.isError ? <Problem error={actions.split.error} /> : null}
-        {folderActions.error ? <Problem error={folderActions.error} /> : null}
+        {tagActions.error ? <Problem error={tagActions.error} /> : null}
         {actions.exchange.isError ? <Problem>Could not make an exchange code: {errorMessage(actions.exchange.error)}</Problem> : null}
 
         <section>
           <div className="rubric flex min-h-8 items-center gap-3 pb-1">
-            <h2 className="min-w-0 truncate">{folder ? folder.name : scope.kind === 'unfiled' ? 'Not in a folder' : 'Rosters'}</h2>
+            <h2 className="min-w-0 truncate">Rosters</h2>
             {libraryPending ? (
               <Skeleton className="h-4 w-5" aria-label="Loading roster count" />
             ) : (
               <span className="readout font-sans text-sm font-semibold text-faint">{libraryError ? '—' : listCount}</span>
             )}
-            <span className="mr-auto flex">{folder ? <FolderMenu folder={folder} actions={folderMenu} /> : null}</span>
+            <span className="mr-auto" />
             {me && !libraryPending && !libraryError && shown.length && !selecting ? (
               // The negative margin keeps the header its text's height, so the button arriving with the rosters moves nothing below it.
               <Button
@@ -657,28 +632,15 @@ export function RosterLibraryPage({
               error={actions.batch.error}
               onChange={changeSelected}
               onDelete={() => setDeleting({ rosters: selected, together: true })}
-              onMove={() => setMoving([...new Set(selected.map((roster) => roster.baseRosterId ?? roster.id))])}
+              onEditTags={(anchor) =>
+                setPicking({ rosterIds: [...new Set(selected.map((roster) => roster.baseRosterId ?? roster.id))], anchor: () => anchor })
+              }
               onSelectAll={(all) => setSelectedIds(new Set(all ? selectable : []))}
               onDone={stopSelecting}
               allSelected={selectable.length > 0 && selectable.every((id) => selectedIds.has(id))}
             />
           ) : null}
-          {/* Only areas that render take part in the gap, so an empty folder or roster area leaves no space behind. */}
           <div className="mt-2 flex flex-col gap-6">
-            {/* Its row is held while the library loads, so the strip arriving with the rosters moves nothing below it. */}
-            {me && libraryPending ? (
-              <Skeleton className="h-8 w-60 rounded-full" aria-hidden />
-            ) : me && !libraryError && (saved.length || folders.folders.length) ? (
-              <FolderStrip
-                folders={folders.folders}
-                scope={scope}
-                count={countIn}
-                onDrop={dropInto}
-                onNew={(parentId) => setNaming({ parentId })}
-                canNew={canNew}
-                actions={folderMenu}
-              />
-            ) : null}
             <div className="space-y-3 empty:hidden">
               {libraryError ? (
                 <PageState
@@ -688,7 +650,7 @@ export function RosterLibraryPage({
                   action={
                     <Button
                       variant="outline"
-                      onClick={() => void Promise.all([savedResult.refetch(), availableResult.refetch(), folderActions.retry()])}
+                      onClick={() => void Promise.all([savedResult.refetch(), availableResult.refetch(), tagActions.retry()])}
                       disabled={savedResult.isFetching || availableResult.isFetching}
                     >
                       Try again
@@ -752,14 +714,6 @@ export function RosterLibraryPage({
                     </Button>
                   ) : null}
                 </>
-              ) : saved.length && !filtering && scope.kind !== 'all' ? (
-                <p className="border-y border-edge px-4 py-6 text-center text-sm text-dim">
-                  {archived.length
-                    ? 'Every roster here is archived. Archived rosters are listed below.'
-                    : scope.kind === 'unfiled'
-                      ? 'Every roster is in a folder.'
-                      : 'No rosters in this folder yet. Drag a roster onto its chip, or choose Move to folder in a roster’s menu.'}
-                </p>
               ) : saved.length ? (
                 <NoFilterMatches>
                   {archived.length ? 'Every roster here is archived. Archived rosters are listed below.' : 'No rosters match these filters'}
@@ -817,56 +771,28 @@ export function RosterLibraryPage({
         ) : null}
       </PageContent>
 
-      <MoveToFolderDialog
-        rosterIds={moving}
-        folders={folderActions}
-        onMoved={selecting ? stopSelecting : undefined}
-        onClose={() => setMoving(null)}
+      {/* Keyed by the account, so another signing in drops anything half done, a confirmation included. */}
+      <TagPicker key={`tag-picker:${tagOwner}`} target={picking} tags={tagActions} usage={tagUsage} onClose={() => setPicking(null)} />
+      <ManageTagsDialog
+        key={`manage-tags:${tagOwner}`}
+        open={managingTags}
+        tags={tagActions}
+        usage={tagUsage}
+        // A tag renamed, merged or deleted drops off the Tags filter as it changes, rather than the filter naming a tag that
+        // no longer exists; the player picks the new name, if they want it, like any other filter.
+        onTagChanged={(name) => {
+          const facet = facets.tag
+          if (!facet || ![...facet.in, ...facet.out].includes(tagKey(name))) return
+          const without = (values: string[]) => values.filter((value) => value !== tagKey(name))
+          void navigate({
+            to: '/rosters',
+            search: { ...search, tag: facetText({ ...facet, in: without(facet.in), out: without(facet.out) }) },
+            replace: true,
+            resetScroll: false,
+          })
+        }}
+        onClose={() => setManagingTags(false)}
       />
-      <MoveFolderDialog folder={movingFolder} folders={folderActions} onClose={() => setMovingFolder(null)} />
-      <FolderNameDialog
-        key={!naming ? 'closed' : 'folder' in naming ? naming.folder.id : `new ${naming.parentId}`}
-        open={Boolean(naming)}
-        initial={naming && 'folder' in naming ? naming.folder.name : ''}
-        title={
-          !naming || 'folder' in naming
-            ? 'Rename folder'
-            : `New folder${naming.parentId ? ` in ${folders.folders.find((entry) => entry.id === naming.parentId)?.name ?? ''}` : ''}`
-        }
-        action={naming && 'folder' in naming ? 'Rename' : 'Create folder'}
-        onSave={(name) =>
-          naming && ('folder' in naming ? folderActions.rename(naming.folder.id, name) : folderActions.create(name, naming.parentId))
-        }
-        onClose={() => setNaming(null)}
-      />
-      <AlertDialog open={Boolean(deletingFolder)} onOpenChange={(open) => !open && setDeletingFolder(null)}>
-        <AlertDialogContent>
-          <AlertDialogHeader>
-            <AlertDialogTitle>Delete {deletingFolder?.name}?</AlertDialogTitle>
-            <AlertDialogDescription>
-              {deletingFolder && childFolders(folders.folders, deletingFolder.id).length
-                ? 'The folders inside it are deleted too, and all their rosters and its own'
-                : 'Its rosters'}{' '}
-              {deletingFolder?.parentId ? 'move up to the folder it is in' : 'are no longer in a folder'}. No roster is deleted.
-            </AlertDialogDescription>
-          </AlertDialogHeader>
-          <AlertDialogFooter>
-            <AlertDialogCancel>Keep folder</AlertDialogCancel>
-            <AlertDialogAction
-              variant="destructive"
-              onClick={() => {
-                if (!deletingFolder) return
-                folderActions.remove(deletingFolder.id)
-                setDeletingFolder(null)
-                if (folder && folderAndInside(folders.folders, deletingFolder.id).has(folder.id))
-                  void navigate({ to: '/rosters', search: { ...search, folder: deletingFolder.parentId ?? undefined, unfiled: undefined } })
-              }}
-            >
-              Delete folder
-            </AlertDialogAction>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
       <AlertDialog open={Boolean(deleting)} onOpenChange={(open) => !open && setDeleting(null)}>
         <AlertDialogContent>
           <AlertDialogHeader>
@@ -999,6 +925,9 @@ function RosterLibraryFilters({
   search,
   facets,
   rosters,
+  tags,
+  tagUsage,
+  onManageTags,
   factions,
   favourites,
   onChange,
@@ -1007,6 +936,9 @@ function RosterLibraryFilters({
   search: RosterLibrarySearch
   facets: Partial<Record<(typeof LIBRARY_FACETS)[number], Facet>>
   rosters: readonly SavedRoster[]
+  tags: RosterTagActions
+  tagUsage: ReadonlyMap<string, number>
+  onManageTags: () => void
   factions: readonly FilterableFaction[]
   favourites: ReadonlySet<string>
   onChange: (next: RosterLibrarySearch) => void
@@ -1015,7 +947,6 @@ function RosterLibraryFilters({
   // Read only in the browser, like the page's lists, so a chosen disposition is named the same way the server drew it.
   const { data: loaded } = useQuery(gameReferencesQuery())
   const references = useHydrated() ? loaded : undefined
-  const { folder: _folder, unfiled: _unfiled, ...filters } = search
   const tally = <T,>(values: T[]) => countBy(values, (value) => value)
   const countOf = (counts: ReadonlyMap<unknown, number>, value: unknown) => String(counts.get(value) ?? 0)
   // Everything here is in the browser already, so the choices are what the library holds and each can say how many.
@@ -1025,6 +956,31 @@ function RosterLibraryFilters({
   const dimensions: FilterDimension[] = [
     rosterFactionDimension(rosters, factions, favourites),
     rosterDetachmentDimension(rosters, factions),
+    {
+      key: 'tag',
+      label: 'Tags',
+      // A player's tag names stay out of saved views, which a shared browser keeps for the next account.
+      unsaved: true,
+      // In the bar once the player has a tag; with none it offers nothing, so it stays out of the bar and Customise alike.
+      pinned: true,
+      multiple: true,
+      // A roster with no tags never carries one as well.
+      refuse: (value, others) =>
+        (value === UNTAGGED ? others.length > 0 : others.includes(UNTAGGED)) ? 'Untagged rosters have no other tags.' : null,
+      groups: tags.names.length
+        ? ungrouped([
+            ...tags.names
+              .toSorted((left, right) => left.localeCompare(right))
+              .map((name) => ({ label: name, value: tagKey(name), detail: countOf(tagUsage, name) })),
+            { label: 'Untagged', value: UNTAGGED, detail: String(rosters.filter((roster) => !tags.namesOf(roster).length).length) },
+          ])
+        : [],
+      footer: (
+        <Button variant="ghost" size="sm" className="w-full justify-start" onClick={onManageTags}>
+          <Settings2 /> Manage tags…
+        </Button>
+      ),
+    },
     {
       key: 'limit',
       label: 'Battle size',
@@ -1069,11 +1025,8 @@ function RosterLibraryFilters({
         value: periodSearch(search),
         onChange: (next) => onChange({ ...search, period: undefined, from: undefined, to: undefined, ...next }),
       }}
-      // The open folder is where the player is, not a filter: clearing or applying a saved view keeps them in it.
-      address={filters}
-      onApply={(next) =>
-        onChange({ ...next, ...(search.folder ? { folder: search.folder } : {}), ...(search.unfiled ? { unfiled: true } : {}) })
-      }
+      address={search}
+      onApply={onChange}
       sort={sort}
     />
   )

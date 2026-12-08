@@ -1,19 +1,24 @@
 import type { z } from 'zod'
-import type { legacyOptionsSchema } from '../core/legacyIds'
+import { type LegacySet, type LegacySlot, type legacyOptionsSchema, setChoices, setOptions, slottedOptions } from '../core/legacyIds'
 import { buildUnit, type VsPick } from '../core/roster'
-import { resolve } from '../core/catalogue'
+import { nameOf as definitionName, resolve } from '../core/catalogue'
 import type { Selection } from '../core/evaluate'
 import { defaultSelection } from '../core/expand'
 import { unitChoices } from '../core/unitChoices'
 import { datasheetAbilitiesIn } from './catalogue'
 import type { LoadedCatalogue } from './catalogueIndex'
 import type { Steps } from './steps'
-import { remember } from '../core/collections'
+import { groupBy, remember } from '../core/collections'
 import type { VsRosterData } from './vsDataLegality'
+import { bookKey, bookOfKey, datasheetOf } from './vsDataPoints'
+import type { VsDataDefinitions } from '../core/vsDataConstruction'
+import type { VsRosterUnit } from '../core/vsDataRoster'
+import { vsKnownWargear, vsSpelling, vsWargear } from './wargearSpellings'
 
 /**
  * For each datasheet entry VS Data defines exactly, the catalogue option each VS Data choice stands for, read backwards
- * from the frozen options map: a catalogue option whose one gain is a single VS Data choice stands for that choice.
+ * from the frozen options map: a catalogue option whose one gain is a single VS Data choice stands for that choice, and
+ * one that changes nothing stands for the base choice the rest of its group gives up (`baseTakes`).
  * `entry → VS option → VS choice → [choice key, option ID]`, one pair per catalogue group that offers it, in the map's order.
  */
 export type VsShell = Record<string, Record<string, Record<string, [string, string][]>>>
@@ -23,38 +28,118 @@ export type VsShell = Record<string, Record<string, Record<string, [string, stri
  * catalogue datasheet that stands for one god holds (`units.json`'s `allegiances`) and, for the current rules version,
  * the shell its options map gives.
  */
+/**
+ * An entry's groups the options map reads whole: each slotted group's slots, a VS Data option each, in the map's order,
+ * and each set group's rows.
+ */
+export type VsGroups = { slots?: Record<string, readonly LegacySlot[]>; sets?: Record<string, readonly LegacySet[]> }
+
 export type VsRosterWithShell = VsRosterData & {
   shell?: VsShell
   /** The entries the options map leaves some catalogue choice unmatched for, whose shell holds once `vsShellDecisions` keeps it. */
   partialShell?: Record<string, true>
+  /**
+   * The groups of each entry the options map reads whole, slot by slot (`legacySlotSelections`) or set by set
+   * (`legacySetSelections`), as `options.json` holds them.
+   */
+  groups?: Record<string, VsGroups>
   allegiances?: Record<string, string>
 }
 
 export function vsShellOf(
   units: z.infer<typeof legacyOptionsSchema>['units'],
-): Required<Pick<VsRosterWithShell, 'shell' | 'partialShell'>> {
+  takers: Readonly<Record<string, readonly string[]>> = {},
+  nameOf: (optionId: string) => string | undefined = () => undefined,
+): Required<Pick<VsRosterWithShell, 'shell' | 'partialShell'>> & Pick<VsRosterWithShell, 'groups'> {
   const shell: VsShell = {}
   const partialShell: Record<string, true> = {}
+  const groups: Record<string, VsGroups> = {}
   for (const [entryId, entry] of Object.entries(units)) {
     if (entry.unmatched.length) partialShell[entryId] = true
-    for (const [held, mapped] of Object.entries(entry.choices)) {
-      if (!('options' in mapped)) continue
-      const gains = Object.entries(mapped.options).flatMap(([option, choices]) =>
-        Object.entries(choices).flatMap(([choice, count]) => (count > 0 ? [{ option, choice, count }] : [])),
-      )
-      const gain = gains.length === 1 && gains[0]!.count === 1 ? gains[0]! : undefined
-      if (!gain) continue
+    const file = (held: string, { option, choice }: { option: string; choice: string }) => {
       const at = held.lastIndexOf('|')
       const byOption = (shell[entryId] ??= {})
-      const byChoice = (byOption[gain.option] ??= {})
-      ;(byChoice[gain.choice] ??= []).push([held.slice(0, at), held.slice(at + 1)])
+      const byChoice = (byOption[option] ??= {})
+      ;(byChoice[choice] ??= []).push([held.slice(0, at), held.slice(at + 1)])
     }
+    // Each slot files every catalogue option it takes, before any other filing, so a shared taker never overrides one; a
+    // set row files each choice it takes under its group, by the first option it holds, so the choice reads as mapped.
+    if (entry.slots || entry.sets)
+      groups[entryId] = { ...(entry.slots ? { slots: entry.slots } : {}), ...(entry.sets ? { sets: entry.sets } : {}) }
+    for (const [group, slots] of Object.entries(entry.slots ?? {}))
+      for (const slot of slots)
+        for (const [optionId, choice] of Object.entries(slot.takes)) file(`${group}|${optionId}`, { option: slot.option, choice })
+    for (const [group, rows] of Object.entries(entry.sets ?? {}))
+      for (const { held, options } of rows) {
+        const optionId = Object.keys(held).toSorted()[0]
+        if (optionId === undefined) continue
+        for (const [option, chosen] of Object.entries(options))
+          for (const [choice, n] of Object.entries(chosen))
+            if (n > 0 && !shell[entryId]?.[option]?.[choice]) file(`${group}|${optionId}`, { option, choice })
+      }
+    const diffs = Object.entries(entry.choices).flatMap(([held, mapped]) =>
+      'options' in mapped ? [{ held, diff: diffOf(mapped.options) }] : [],
+    )
+    for (const { held, diff } of diffs) {
+      const gains = diff.filter(({ count }) => count > 0)
+      if (gains.length === 1 && gains[0]!.count === 1) file(held, gains[0]!)
+    }
+    for (const [held, taken] of baseTakes(entry.base, diffs)) if (!shell[entryId]?.[taken.option]?.[taken.choice]) file(held, taken)
   }
   // A choice a model takes and one of its weapons nested deeper both stand for it: the model's group, nearest the unit, comes first.
   const depth = ([key]: [string, string]) => key.split('/').length
   for (const byOption of Object.values(shell))
     for (const byChoice of Object.values(byOption)) for (const held of Object.values(byChoice)) held.sort((a, b) => depth(a) - depth(b))
-  return { shell, partialShell }
+  // The map files a choice under one VS Data option, yet several can take it, as a sergeant's and a trooper's: each other
+  // taker with no catalogue option of its own reads the same ones, unless the entry leaves an option of that name
+  // unmatched, which is the taker's own slot: a pick re-made there beats one armed on another model or group. A choice a
+  // slot already files stays as the slot files it.
+  for (const [entryId, byOption] of Object.entries(shell)) {
+    const named = (optionId: string) => nameOf(optionId)?.toLowerCase()
+    const unread = new Set(units[entryId]!.unmatched.flatMap((key) => named(key.slice(key.lastIndexOf('|') + 1)) ?? []))
+    for (const [option, byChoice] of Object.entries(byOption))
+      for (const [choice, held] of Object.entries(byChoice)) {
+        if (held.some(([, optionId]) => unread.has(named(optionId) ?? ''))) continue
+        for (const taker of takers[choice] ?? [])
+          if (taker !== option && !byOption[taker]?.[choice]) (byOption[taker] ??= {})[choice] = held
+      }
+  }
+  return { shell, partialShell, ...(Object.keys(groups).length ? { groups } : {}) }
+}
+
+type Taken = { option: string; choice: string }
+type Diff = (Taken & { count: number })[]
+
+/** The VS Data choices a catalogue option adds to (or, counted below zero, takes from) the unit's first fielding. */
+const diffOf = (options: Record<string, Record<string, number>>): Diff =>
+  Object.entries(options).flatMap(([option, choices]) =>
+    Object.entries(choices).flatMap(([choice, count]) => (count !== 0 ? [{ option, choice, count }] : [])),
+  )
+
+/**
+ * The catalogue options that stand for a choice the entry's base already takes once, as a Wraithseer's D-cannon: the one
+ * option of a group that changes nothing, where every other option of that group gives up the same base choice. A group
+ * whose other options give up nothing of the base, as one that adds an upgrade beside a "none", files nothing. An option
+ * the map leaves unmatched (`unmatched`: no translation, or one that fails the checker beside the others) has no diff to
+ * say what the slot held, so only the matched ones decide it, as a Helbrute's twin autocannon and plasma cannon leave its
+ * multi-melta loadout to the others; the empty option's own diff already says it changes nothing, whatever they are.
+ */
+function baseTakes(
+  base: z.infer<typeof legacyOptionsSchema>['units'][string]['base'],
+  diffs: { held: string; diff: Diff }[],
+): [string, Taken][] {
+  if (!base || base === 'unmatched') return []
+  const groups = groupBy(diffs, ({ held }) => held.slice(0, held.lastIndexOf('|')))
+  return [...groups.values()].flatMap((group) => {
+    const unchanged = group.filter(({ diff }) => !diff.length)
+    const others = group.filter(({ diff }) => diff.length)
+    if (unchanged.length !== 1 || !others.length) return []
+    const givenUp = others.map(({ diff }) => diff.filter(({ option, choice, count }) => count < 0 && base.options[option]?.[choice] === 1))
+    const always = givenUp[0]!.filter((taken) =>
+      givenUp.every((each) => each.some(({ option, choice }) => option === taken.option && choice === taken.choice)),
+    )
+    return always.length === 1 ? [[unchanged[0]!.held, { option: always[0]!.option, choice: always[0]!.choice }]] : []
+  })
 }
 
 /**
@@ -86,21 +171,48 @@ const rosterOf = (loaded: LoadedCatalogue): VsRosterWithShell | undefined => loa
 const kept = new WeakMap<VsRosterWithShell, Map<string, boolean>>()
 
 /**
- * The shell of a datasheet entry, where the loaded definitions carry one. A partly unmatched entry's holds only where
- * `vsShellRejection` keeps it in this loaded catalogue, decided on its first read and remembered.
+ * The key a datasheet entry's shell is filed under in a list of the book `catalogueId`, as its VS Data unit is keyed
+ * (`inBook`): the book's own `<book>/<entry>` where the map keys the entry for that book, as each Chaos book keys the
+ * Titans it shares with Titan Legions, else the bare entry.
  */
-export function vsShellIn(loaded: LoadedCatalogue, entryId: string) {
-  const vsRoster = rosterOf(loaded)
-  const shell = vsRoster?.shell?.[entryId]
-  if (!shell || !vsRoster?.partialShell?.[entryId]) return shell
-  const decided = remember(kept, vsRoster, () => new Map<string, boolean>())
-  return remember(decided, entryId, () => !vsShellRejection(shell, entryId, loaded)) ? shell : undefined
+function vsShellKeyIn(vsRoster: VsRosterWithShell | undefined, catalogueId: string, entryId: string) {
+  const scoped = bookKey(catalogueId, entryId)
+  return vsRoster?.units && scoped in vsRoster.units ? scoped : entryId
 }
+
+/**
+ * The shell of a datasheet entry in a list of the book `catalogueId`, where the loaded definitions carry one. A partly
+ * unmatched entry's holds only where `vsShellRejection` keeps it in this loaded catalogue, decided on its first read and
+ * remembered.
+ */
+export const vsShellIn = (loaded: LoadedCatalogue, catalogueId: string, entryId: string) =>
+  decidedShell(loaded, vsShellKeyIn(rosterOf(loaded), catalogueId, entryId))
+
+/** The groups a datasheet entry in a list of the book `catalogueId` reads whole, where `vsShellIn` gives it a shell. */
+export function vsGroupsIn(loaded: LoadedCatalogue, catalogueId: string, entryId: string) {
+  const key = vsShellKeyIn(rosterOf(loaded), catalogueId, entryId)
+  return decidedShell(loaded, key) ? rosterOf(loaded)?.groups?.[key] : undefined
+}
+
+function decidedShell(loaded: LoadedCatalogue, key: string) {
+  const vsRoster = rosterOf(loaded)
+  const shell = vsRoster?.shell?.[key]
+  if (!shell || !vsRoster?.partialShell?.[key]) return shell
+  const decided = remember(kept, vsRoster, () => new Map<string, boolean>())
+  return remember(decided, key, () => !vsShellRejection(shell, key, loaded)) ? shell : undefined
+}
+
+/**
+ * Whether the loaded definitions leave a datasheet entry partly unmatched in a list of the book `catalogueId`, so
+ * `vsShellIn` decides its shell before keeping it.
+ */
+export const vsPartlyUnmatched = (loaded: LoadedCatalogue, catalogueId: string, entryId: string) =>
+  Boolean(rosterOf(loaded)?.partialShell?.[vsShellKeyIn(rosterOf(loaded), catalogueId, entryId)])
 
 /** Reads every partly unmatched entry's shell a step at a time, so no later read has to decide one. */
 export function* vsShellDecisions(loaded: LoadedCatalogue): Steps<void> {
-  for (const entryId of Object.keys(rosterOf(loaded)?.partialShell ?? {})) {
-    vsShellIn(loaded, entryId)
+  for (const key of Object.keys(rosterOf(loaded)?.partialShell ?? {})) {
+    decidedShell(loaded, key)
     yield
   }
 }
@@ -112,7 +224,7 @@ export function vsDecidedRoster(loaded: LoadedCatalogue): VsRosterWithShell | un
   const { partialShell: _partial, shell = {}, ...rest } = vsRoster
   return {
     ...rest,
-    shell: Object.fromEntries(Object.keys(shell).flatMap((entryId) => (vsShellIn(loaded, entryId) ? [[entryId, shell[entryId]!]] : []))),
+    shell: Object.fromEntries(Object.keys(shell).flatMap((key) => (decidedShell(loaded, key) ? [[key, shell[key]!]] : []))),
   }
 }
 
@@ -120,10 +232,13 @@ export function vsDecidedRoster(loaded: LoadedCatalogue): VsRosterWithShell | un
  * Why placing a partly unmatched entry's shell would change the models or abilities its tree fields, while the unmatched
  * choices stay as the tree has them: a choice that arms a model the tree doesn't field, or that picks a model, among the
  * choices the tree's own selection offers; or, at any of its sizes, one that changes the abilities its datasheet shows.
- * Undefined where every choice keeps the tree's models and abilities.
+ * Undefined where every choice keeps the tree's models and abilities. A book's own key (`<book>/<entry>`) reads the
+ * entry's tree as that book's datasheet shows it.
  */
-export function vsShellRejection(shell: VsShell[string], entryId: string, loaded: LoadedCatalogue) {
+export function vsShellRejection(shell: VsShell[string], filedAs: string, loaded: LoadedCatalogue) {
   const { index } = loaded
+  const entryId = datasheetOf(filedAs)
+  const book = bookOfKey(filedAs)
   const selection = defaultSelection(entryId, index)
   if (!selection) return 'no tree'
   const fielded = new Set<string>()
@@ -146,7 +261,9 @@ export function vsShellRejection(shell: VsShell[string], entryId: string, loaded
       }
   // A choice whose catalogue option carries an ability the VS pick may not, or drops one it keeps, shows the wrong sheet.
   // The datasheet reader gives the abilities as a player sees them, after the modifiers the selection sets off.
-  const catalogueId = [...index.datasheets].find(([, entries]) => entries.has(entryId))?.[0]
+  const catalogueId = [...index.datasheets].find(
+    ([id, entries]) => entries.has(entryId) && (!book || id.slice(id.indexOf('~') + 1) === book),
+  )?.[0]
   const unit = buildUnit(entryId, index)
   if (!catalogueId || !unit) return 'no tree'
   const abilitiesOf = (tree: Selection) =>
@@ -161,7 +278,8 @@ export function vsShellRejection(shell: VsShell[string], entryId: string, loaded
     const plain = abilitiesOf(tree.selection)
     for (const [option, byChoice] of Object.entries(shell))
       for (const choice of Object.keys(byChoice)) {
-        const placed = buildUnit(entryId, index, size, {}, { spreads: vsShellSpreads(shell, { [option]: { [choice]: 1 } }) ?? {} })
+        const spreads = vsShellSpreads(shell, { [option]: { [choice]: 1 } }, rosterOf(loaded)?.groups?.[filedAs])
+        const placed = buildUnit(entryId, index, size, {}, { spreads: spreads ?? {} })
         if (!placed || abilitiesOf(placed.selection) !== plain) return 'changes its abilities'
       }
   }
@@ -172,13 +290,15 @@ export function vsShellRejection(shell: VsShell[string], entryId: string, loaded
  * A VS pick's taken choices as the catalogue spreads that arm its datasheet's tree for pricing and legality, each on the
  * first group the map files it under; null when it takes none, so a pick's own catalogue choices (an imported one's) arm
  * the tree, or when a taken choice has no catalogue option standing for it, so the catalogue never charges or checks a
- * loadout it can only partly build. The trees readers take are `vsShellLoadout`'s.
+ * loadout it can only partly build. The trees readers take are `vsShellLoadout`'s. A slotted or set group is spread whole.
  */
 export function vsShellSpreads(
   shell: VsShell[string] | undefined,
   options: VsPick['options'],
+  groups?: VsGroups,
 ): Record<string, Record<string, number>> | null {
-  return vsShellUnmapped(shell, options).length ? null : vsShellLoadout(shell, options).spreads
+  const { spreads, unmapped } = vsShellLoadout(shell, options, undefined, groups)
+  return unmapped.length ? null : spreads
 }
 
 /**
@@ -192,28 +312,110 @@ export type VsShellSlots = { replaces: (option: string) => boolean; optionsOf: (
  * each taken choice the map files, on its own. One it doesn't file is reported in `unmapped`. Where that choice replaces
  * a default, the group its option's other choices are filed under is left empty rather than arming the default the pick
  * gave up, so long as no other choice fills it. Pricing and legality take `vsShellSpreads`.
+ *
+ * A slotted group (`groups.slots`) is spread whole, whatever the pick takes: each slot holds the catalogue option its taken
+ * choice stands for, or its own where it takes none, so a stock Warhound Titan arms its plasma blastgun beside its vulcan
+ * mega-bolter rather than the catalogue's two vulcans. A slot whose choice no catalogue option stands for holds nothing.
+ * A set group is spread as the row holding exactly what the pick takes of the choices its rows name holds; where no row
+ * does, every such choice it takes is unmapped, so two choices each in a row of their own never arm a set neither holds.
+ * Other choices of the same VS Data options are spread key by key, as another group's.
  */
 export function vsShellLoadout(
   shell: VsShell[string] | undefined,
   options: VsPick['options'],
   slots?: VsShellSlots,
+  groups?: VsGroups,
 ): { spreads: Record<string, Record<string, number>> | null; unmapped: { option: string; choice: string }[] } {
   const spreads: Record<string, Record<string, number>> = {}
+  const missed: { option: string; choice: string }[] = []
+  // A set reads only the choices its rows name; the rest of a VS Data option it shares is spread key by key below.
+  const owned = Object.values(groups?.sets ?? {}).map(setChoices)
+  for (const [group, rows] of Object.entries(groups?.sets ?? {})) {
+    const taken = Object.fromEntries(
+      [...setChoices(rows)].flatMap(([option, choices]) => {
+        const chosen = Object.fromEntries(Object.entries(options[option] ?? {}).filter(([choice]) => choices.has(choice)))
+        return Object.keys(chosen).length ? [[option, chosen]] : []
+      }),
+    )
+    const row = rows.find((candidate) => sameSelections(candidate.options, taken))
+    if (row) spreads[group] = { ...Object.fromEntries(setOptions(rows).map((optionId) => [optionId, 0])), ...row.held }
+    else
+      for (const [option, chosen] of Object.entries(taken))
+        for (const [choice, count] of Object.entries(chosen)) if (count > 0) missed.push({ option, choice })
+  }
+  for (const [group, held] of Object.entries(groups?.slots ?? {})) {
+    const counts = Object.fromEntries(slottedOptions(held).map((optionId) => [optionId, 0]))
+    for (const slot of held) {
+      const taken = Object.entries(options[slot.option] ?? {}).find(([, count]) => count > 0)?.[0]
+      const optionId = taken === undefined ? slot.own : Object.keys(slot.takes).find((other) => slot.takes[other] === taken)
+      if (optionId !== undefined) counts[optionId] = (counts[optionId] ?? 0) + 1
+    }
+    spreads[group] = counts
+  }
+  const slotted = new Set(Object.values(groups?.slots ?? {}).flatMap((held) => held.map(({ option }) => option)))
+  const placed = (option: string, choice: string) => slotted.has(option) || owned.some((choices) => choices.get(option)?.has(choice))
   for (const [option, choices] of Object.entries(options))
     for (const [choice, count] of Object.entries(choices)) {
-      if (count <= 0) continue
+      if (count <= 0 || placed(option, choice)) continue
       const [key, optionId] = shell?.[option]?.[choice]?.[0] ?? []
       if (!key || !optionId) continue
       const group = (spreads[key] ??= {})
       group[optionId] = (group[optionId] ?? 0) + count
     }
   const unmapped = vsShellUnmapped(shell, options)
+  for (const miss of missed)
+    if (!unmapped.some(({ option, choice }) => option === miss.option && choice === miss.choice)) unmapped.push(miss)
   for (const { option } of unmapped) {
     if (!slots?.replaces(option)) continue
-    const groups = new Set(Object.values(shell?.[option] ?? {}).flatMap((held) => (held[0] ? [held[0][0]] : [])))
-    for (const key of groups) if (!spreads[key]) spreads[key] = Object.fromEntries(slots.optionsOf(key).map((optionId) => [optionId, 0]))
+    const keys = new Set(Object.values(shell?.[option] ?? {}).flatMap((held) => (held[0] ? [held[0][0]] : [])))
+    for (const key of keys) if (!spreads[key]) spreads[key] = Object.fromEntries(slots.optionsOf(key).map((optionId) => [optionId, 0]))
   }
   return { spreads: Object.keys(spreads).length ? spreads : null, unmapped }
+}
+
+/**
+ * A VS pick's loadout tree holding only the wargear the pick carries: each piece of the tree VS Data gives the pick's unit
+ * that the pick holds none of is taken out, as a default a choice no catalogue option stands for gave up. A piece VS Data
+ * names otherwise is kept.
+ */
+export function vsCarriedOnly(
+  tree: Selection,
+  index: LoadedCatalogue['index'],
+  definitions: VsDataDefinitions,
+  picked: VsRosterUnit,
+): Selection {
+  const known = vsKnownWargear(definitions, picked.unit)
+  const carried = vsWargear(definitions, picked)
+  const keep = (taken: Selection): Selection => {
+    const definition = index.definitions.get(taken.id)
+    const key =
+      definition && resolve(definition, index).type === 'upgrade'
+        ? vsSpelling(definitionName(definition, index.definitions), known)
+        : undefined
+    if (key && known.has(key) && (carried.get(key) ?? 0) <= 0) return { ...taken, count: 0 }
+    return taken.selections ? { ...taken, selections: taken.selections.map(keep) } : taken
+  }
+  return keep(tree)
+}
+
+/** Whether two sets of selections take the same choices, as many times each, leaving out any taken none. */
+function sameSelections(a: VsPick['options'], b: VsPick['options']) {
+  const canonical = (selections: VsPick['options']) =>
+    JSON.stringify(
+      Object.entries(selections)
+        .map(
+          ([option, chosen]) =>
+            [
+              option,
+              Object.entries(chosen)
+                .filter(([, n]) => n > 0)
+                .toSorted(([x], [y]) => (x < y ? -1 : 1)),
+            ] as const,
+        )
+        .filter(([, chosen]) => chosen.length)
+        .toSorted(([x], [y]) => (x < y ? -1 : 1)),
+    )
+  return canonical(a) === canonical(b)
 }
 
 /** The choices a VS pick takes that no catalogue option stands for, which its tree can't follow (`vsShellLoadout`). */

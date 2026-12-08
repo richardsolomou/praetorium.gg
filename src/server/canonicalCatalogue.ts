@@ -39,7 +39,7 @@ import { costConditions } from '../core/datasheet'
 import { vsDetachmentRecord, type VsDetachmentRecord } from '../shared/detachmentRecords'
 
 export const CANONICAL_CATALOGUE_FORMAT = 'praetorium.canonical-catalogue.v1' as const
-export const CANONICAL_CATALOGUE_COMPILER_VERSION = 62 as const
+export const CANONICAL_CATALOGUE_COMPILER_VERSION = 64 as const
 
 const characteristicSchema = z.object({
   name: z.string(),
@@ -250,6 +250,8 @@ const canonicalCatalogueSchema = z.object({
     z.literal(15),
     z.literal(16),
     z.literal(61),
+    z.literal(62),
+    z.literal(63),
     z.literal(CANONICAL_CATALOGUE_COMPILER_VERSION),
   ]),
   revisions: z.record(z.string(), z.string()),

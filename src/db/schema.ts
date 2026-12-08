@@ -146,9 +146,17 @@ export const battleChoices = pgTable(
   (table) => [index('battle_choices_user_id_idx').on(table.userId)],
 )
 
+/** Folders saved before tags. A player's first tag read takes their tags from it; nothing writes it any more. */
 export const rosterFolders = pgTable('roster_folders', {
   userId: text('user_id').primaryKey(),
   folders: text('folders').notNull(),
+  at: bigint('at', { mode: 'bigint' }).notNull(),
+})
+
+/** A player's roster tags: `{ tagged }`, the names each variant group carries (`src/core/rosterTags.ts`). */
+export const rosterTags = pgTable('roster_tags', {
+  userId: text('user_id').primaryKey(),
+  tags: text('tags').notNull(),
   at: bigint('at', { mode: 'bigint' }).notNull(),
 })
 
@@ -312,7 +320,7 @@ export const rosterPrices = pgTable(
     rosterId: text('roster_id').primaryKey(),
     userId: text('user_id').notNull(),
     updatedAt: bigint('updated_at', { mode: 'bigint' }).notNull(),
-    /** The catalogue it priced on, after any fold of a retired rules version (`pricingCatalogueId`). */
+    /** The catalogue it priced on: the saved list's own. */
     catalogueId: text('catalogue_id').notNull(),
     /** `pricingFingerprint` of what it priced, since keeping a list's translations rewrites its picks at the same version. */
     input: text('input').notNull(),

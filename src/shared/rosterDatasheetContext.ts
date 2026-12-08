@@ -6,6 +6,7 @@ import type { VsBuiltUnit } from '../core/vsDataBuild'
 import type { LoadedCatalogue } from './catalogueIndex'
 import { rosterDetachments } from './rosterDetachments'
 import { buildPick, vsListOf } from './vsDataBuild'
+import { isVsOnlyEntry } from './vsDataPoints'
 
 /**
  * One pick built the way the roster around it builds it. A VS pick's tree here is the catalogue's build of it
@@ -27,17 +28,23 @@ export function rosterDatasheetSelections(
   loaded: LoadedCatalogue,
   data: {
     catalogueId: string
+    /** The list's own book, where its picks are read with another (`catalogueId`), as an allied pick's sheet is. */
+    listCatalogueId?: string
     detachmentIds: string[]
     picks: RosterPick[]
   },
 ) {
-  const detachments = rosterDetachments(loaded, data.catalogueId, data.detachmentIds).selections
+  // The list buys its Detachments from its own book, whichever book a pick's sheet is read with.
+  const detachments = rosterDetachments(loaded, data.listCatalogueId ?? data.catalogueId, data.detachmentIds).selections
   const builtUnits = data.picks.flatMap((pick, index) => {
     const unit = buildRosterPick(loaded, data.catalogueId, detachments, pick, data.detachmentIds)
     if (!unit) return []
     // A VS pick is sized by its `vs`, so only a catalogue build can be asked for a size it does not field.
     const refused = !unit.vs && pick.models !== undefined && pick.models !== unit.size.models ? pick.models : undefined
-    return [{ index, selection: unit.selection, models: unit.size.models, refused, vs: unit.vs, warlord: hasWarlordToggle(unit.toggles) }]
+    // A unit only VS Data defines has no catalogue tree; it stands in the roster by its own ID, which no catalogue entry
+    // answers, so its readers take its VS pick for everything, as the simulator does (`vsOnlySheet`).
+    const selection = unit.selection ?? (unit.vs && isVsOnlyEntry(pick.entryId) ? { id: pick.entryId } : undefined)
+    return [{ index, selection, models: unit.size.models, refused, vs: unit.vs, warlord: hasWarlordToggle(unit.toggles) }]
   })
   const trees = builtUnits.flatMap((unit) => unit.selection ?? [])
   let nextPlace = detachments.length
@@ -82,7 +89,8 @@ export function rosterDatasheetContext(
   const selected = placed.find((unit) => unit.pickIndex === data.pickIndex)
   if (!selected) return undefined
   const attached = attachedUnit(data.picks, data.pickIndex)
-  const vsList = vsListOf(loaded, data.catalogueId, data.detachmentIds)
+  // The list's faction and Detachments decide the keywords each pick takes, an allied pick's too.
+  const vsList = vsListOf(loaded, data.listCatalogueId ?? data.catalogueId, data.detachmentIds)
   return {
     ...roster,
     vsAtSelection: Object.fromEntries(
@@ -95,5 +103,6 @@ export function rosterDatasheetContext(
     },
     unitSelectionIndex: selected.selectionIndex,
     companions: placed.flatMap((unit) => (attached.includes(unit.pickIndex) ? [unit.selectionIndex] : [])),
+    ...(data.listCatalogueId && data.listCatalogueId !== data.catalogueId ? { listCatalogueId: data.listCatalogueId } : {}),
   }
 }

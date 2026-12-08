@@ -24,12 +24,12 @@ test('track a battle', async ({ page }) => {
 
   await newBattle(page)
   await expect(page.locator('[data-face-off-side="1"]').getByRole('button', { name: 'Share a link' })).toBeVisible()
-  // A settled step starts folded to its answer; the docs show its choices.
-  await expandStep(page, 'format')
-  // The header and the first step, without the steps below it or the bar pinned over them.
+  // The header and the first step, Opponent, without the steps below it or the bar pinned over them.
   const later = await page.addStyleTag({ content: 'main ol > li:not(:first-child), [data-setup-bar] { display: none !important; }' })
   await capture('track-a-battle-new-battle', page.locator('main .max-w-5xl').first())
   await later.evaluate((element) => element.remove())
+  // A settled step starts folded to its answer; the docs show its choices.
+  await expandStep(page, 'format')
   const tracking = page.getByRole('region', { name: 'Tracking', exact: true })
   const hideBar = await page.addStyleTag({ content: '[data-setup-bar] { display: none !important; }' })
   await capture('track-a-battle-tracking', tracking, tracking.getByRole('group', { name: 'How you track it' }))

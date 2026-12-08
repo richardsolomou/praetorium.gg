@@ -1,6 +1,6 @@
 import type { Page } from '@playwright/test'
 import { expect, test } from './test'
-import { createBattle, retryUntilVisible, setupStep, signUp, uniqueName } from './account'
+import { addUnit, createBattle, retryUntilVisible, seededRoster, setupStep, signUp, uniqueName } from './account'
 import manifest from '../package.json' with { type: 'json' }
 import { screenshot } from './screenshots'
 const { version } = manifest
@@ -72,6 +72,27 @@ test('release notice waits for a new version and refreshes only on request', asy
   await notice.getByRole('button', { name: 'Refresh', exact: true }).click()
   await expect(page.getByRole('link', { name: 'Army builder', exact: true })).toBeVisible()
   await expect(notice).toHaveCount(0)
+})
+
+test('the release notice waits while a roster simulation is open, then comes back', async ({ page }) => {
+  let served = version
+  await serveRelease(page, () => served)
+  await page.clock.install()
+  await signUp(page, uniqueName('Simulating'))
+  await seededRoster(page, { faction: 'Space Marines', detachment: 'Gladius Task Force' })
+  await addUnit(page, 'Intercessor Squad')
+  await page.locator('[data-unit="Intercessor Squad"]').getByRole('button', { name: 'Intercessor Squad', exact: true }).click()
+  const notice = page.getByRole('complementary', { name: 'Release update' })
+  served = '99.0.0'
+  await page.clock.runFor(60_000)
+  await expect(notice).toBeVisible()
+  await page.getByRole('button', { name: 'Simulate combat', exact: true }).click()
+  const simulator = page.getByRole('dialog', { name: 'Combat simulator', exact: true })
+  await expect(simulator).toBeVisible()
+  await expect(notice).toHaveCount(0)
+  await simulator.getByRole('button', { name: 'Close', exact: true }).click()
+  await expect(simulator).toHaveCount(0)
+  await expect(notice).toBeVisible()
 })
 
 test('a dismissed release notice stays away until a later release', async ({ page }) => {

@@ -92,7 +92,8 @@ export class ProfileService {
       this.repository.battlesSeatedBy(userId, PROFILE_BATTLE_LIMIT, userId),
       this.repository.rostersByUser(userId),
     ])
-    // Raw rows, read as the stored-roster reader reads their book: one not yet rewritten may still hold a retired book.
+    // Matched against history's books, which read through the maps, so each roster's book does too: one the rewrite
+    // skips, such as an unrevealed sealed entry's source, can still hold a book a later fold retired.
     const archived = archivedArmies(
       rosters.map((roster) => ({
         ...roster,

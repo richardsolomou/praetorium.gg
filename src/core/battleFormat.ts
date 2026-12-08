@@ -1,6 +1,7 @@
 import { sidePlayers } from './battlePrimitives'
 import type { BattleSettings } from './battle'
 import { battleCapacity } from './battleSeats'
+import { isGuestSeat, isPracticeSeat } from './newBattle'
 
 /** How many detachments one roster may hold whatever its size says, and so how many names a pooled card may name. */
 export const DETACHMENTS_MAX = 3
@@ -294,6 +295,47 @@ export function fitsBattleSize(settings: Pick<BattleSettings, 'limit' | 'teamBat
   if (!teamBattle && (!settings.sizeFromSides || isKotcLimit(limit) || isKotcLimit(built.limit))) return built.limit === limit
   return built.limit <= limit || !enforces(built.waivedRules, 'points-limit')
 }
+
+/**
+ * The size an army fielded from its faction and Detachments alone is built at, as the table sets it: the battle's, or,
+ * where the battle takes its size from the lists, the list either side already fielded, with that list's points
+ * budget. Null until there is one to take, when the faction-only army itself names the size.
+ */
+export function factionOnlyFormat(state: {
+  settings: Pick<BattleSettings, 'limit' | 'sizeFromRosters'>
+  players: readonly { roster: { built?: TableBuilt } | null }[]
+}): { limit: number; pointsBudget: number | null } | null {
+  const built = state.players.find((player) => player.roster?.built)?.roster?.built
+  const limit = state.settings.sizeFromRosters ? built?.limit : state.settings.limit
+  return limit == null ? null : { limit, pointsBudget: built?.pointsBudget ?? null }
+}
+
+/**
+ * Whether this battle may field an army from its faction and Detachments alone: a duel, not a team battle, between one
+ * account and a place its creator plays. The one answer setup, the server and `begin-battle` all ask.
+ */
+export const allowsFactionOnly = (state: {
+  settings: Pick<BattleSettings, 'teamBattle'>
+  players: readonly { id: string; automated: boolean }[]
+}): boolean =>
+  !state.settings.teamBattle &&
+  state.players.length === 2 &&
+  state.players.filter(isPracticeSeat).length === 1 &&
+  !state.players.some((player) => isGuestSeat(player.id))
+
+/** A faction-only army: a list built here with no saved ID and no units, which a saved list with no units never is. */
+export const isFactionOnlyArmy = (army: { roster: { id?: string; built?: unknown } | null; units: readonly unknown[] }) =>
+  Boolean(army.roster?.built) && !army.roster?.id && !army.units.length
+
+/**
+ * A duel tracked on one device whose every army is a faction and Detachments alone. Without units it has no
+ * Battlefield, Defender, Reserves or Deploy to settle, so setup, the rules, the agent tools and `begin-battle` all let
+ * it start from its missions and first turn.
+ */
+export const rosterlessDuel = (state: {
+  settings: Pick<BattleSettings, 'teamBattle'>
+  players: readonly { id: string; automated: boolean; roster: { id?: string; built?: unknown } | null; units: readonly unknown[] }[]
+}): boolean => allowsFactionOnly(state) && state.players.every(isFactionOnlyArmy)
 
 /** How many armies a side brings: its places when the battle counts them, so an ally still to join counts, else who sits there. */
 const sideArmies = (state: TableArmies & { settings?: Pick<BattleSettings, 'places'> }, side: number) =>

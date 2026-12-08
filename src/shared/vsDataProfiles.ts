@@ -7,7 +7,8 @@ import { combatInteger } from '../core/combatProfiles'
 import { splitWeaponKeywords } from '../core/ruleReference'
 import { modelsNamed, same, words } from './vsDataModelNames'
 import { SPELLINGS } from './wargearSpellings'
-import { datasheetOf, idsIn, inBook } from './vsDataPoints'
+import { datasheetOf, idsIn, inBook, isVsOnlyEntry, VS_ONLY_ENTRY } from './vsDataPoints'
+import { unitCostRows } from '../core/vsDataPoints'
 import type { PrintedTransport } from '../core/transport'
 
 /** A stat line's values as a datasheet prints them, by characteristic; a characteristic VS Data leaves out is absent. */
@@ -127,7 +128,6 @@ const PROFILE_SPELLINGS: Readonly<Record<string, string>> = {
   'icarus-autocannons': 'twin-icarus-autocannon',
   'novitiate-autopistol': 'autopistol',
   'novitiate-melee-weapon': 'novitiate-melee-weapons',
-  'pyraflux-magma-cutter': 'pyraflux-magma-cutters',
 }
 
 /** Spellings of each VS Data wargear name in `tables`, by `same`, for a datasheet that prints the weapon BSData's way. */
@@ -220,8 +220,9 @@ export const readsVsUnit = (datasheetName: string, unit: { data: { legends?: boo
   nonMatchedPlayKind(datasheetName) !== 'legends' || Boolean(unit?.data.legends)
 
 /**
- * The rules version's VS Data stat lines for every datasheet the frozen units map joins to a unit VS Data has, with
- * weapon keywords spelled by `glossary` (`spelledKeyword`). A unit VS Data marks unavailable has none; battles read a
+ * The rules version's VS Data stat lines for every datasheet the frozen units map joins to a unit VS Data has, and for
+ * every unit VS Data defines and prices by its own `vs:` entry ID, with weapon keywords spelled by `glossary`
+ * (`spelledKeyword`). A unit VS Data marks unavailable has none; battles read a
  * Legends or Crucible datasheet's only through it (`battleFromDatasheet`).
  */
 export function vsProfilesIndex(
@@ -313,14 +314,27 @@ export function vsProfilesIndex(
       if (kind || definition?.data.legends) battleFromDatasheet[entryId] = true
     } else if (entryId.includes('/')) joined[entryId] = null
   }
+  // A unit no datasheet stands for is fielded by its own ID (`VS_ONLY_ENTRY`), whose lines `vsUnitOf` reads as VS Data
+  // prints them, a Legends unit's too, since no printed datasheet stands for it.
+  for (const { id, data } of definitions.all('unit')) {
+    if (Object.hasOwn(lines, id) || definitions.unavailable.has(id) || HELD_UNITS.has(id) || !definitions.modelsOf(id).length) continue
+    if (!unitCostRows(definitions.points, data.faction, id)?.length) continue
+    const found = linesOf(id)
+    if (found.unit.length || found.weapons.length) lines[id] = found
+  }
   return { units: joined, lines, ...(Object.keys(battleFromDatasheet).length ? { battleFromDatasheet } : {}) }
 }
 
 /**
  * The VS Data unit a datasheet's stat lines may be read from without its printed profiles: none for one battles read only
  * through those (`battleFromDatasheet`, or `agreeing` in a download saved before it), which only `vsStatLinesOf` reads.
+ * A unit only VS Data defines, held as `vs:<unit>`, is that unit where the index holds its lines.
  */
 export function vsUnitOf(index: VsProfilesIndex | undefined, catalogueId: string, entryId: string) {
+  if (isVsOnlyEntry(entryId)) {
+    const unit = entryId.slice(VS_ONLY_ENTRY.length)
+    return index && Object.hasOwn(index.lines, unit) ? unit : undefined
+  }
   const throughDatasheet = index?.battleFromDatasheet ?? index?.agreeing
   return inBook(throughDatasheet, catalogueId, entryId) ? undefined : inBook(index?.units, catalogueId, entryId)
 }

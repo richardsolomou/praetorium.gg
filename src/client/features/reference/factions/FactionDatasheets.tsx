@@ -22,7 +22,8 @@ import { ACCOUNT_FILTERS, type AccountFilter, FilterChip } from '../../../compon
 import { DATASHEET_SOURCES, filterDatasheets, keywordOptions, sourceOf } from './datasheetFilters'
 import { useSettled } from '../../../useSettled'
 import { DEFAULT_HIDDEN_SOURCES, keepHiddenDatasheetSources, useHiddenDatasheetSources } from '../../../datasheetSources'
-import { FactionMark, factionColour } from '../../../components/FactionMark'
+import { FactionMark } from '../../../components/FactionMark'
+import { factionColour } from '../../../../core/factionColours'
 import { FavouriteDatasheetToggle } from './FavouriteDatasheetToggle'
 import { useFavouriteDatasheets } from '../../../favouriteDatasheets'
 import { favouritesFirst } from '../../../favouriteFactions'
@@ -33,6 +34,7 @@ import { Section } from '../../rosters/builder/Section'
 import { PageState } from '../../../components/PageState'
 import { PageContent, PageHeader } from '../../../components/Page'
 import { SectionHeading } from '../../../components/SectionHeading'
+import { useHydrated } from '../../../useClientValue'
 
 export function FactionDatasheets() {
   const faction = useReferenceFaction()
@@ -49,7 +51,12 @@ export function FactionDatasheets() {
   const { favourites } = useFavouriteDatasheets(signedIn)
   const { data: owned } = useQuery({ ...collectionQuery(), enabled: signedIn })
   const { data: countsAs } = useQuery({ ...collectionCountsAsQuery(), enabled: signedIn })
-  const collection = useMemo(() => usableDatasheets(owned ?? [], countsAs ?? {}), [owned, countsAs])
+  // The server never loads the collection, and the offline cache can restore it before this page hydrates.
+  const hydrated = useHydrated()
+  const collection = useMemo(
+    () => (hydrated ? usableDatasheets(owned ?? [], countsAs ?? {}) : new Set<string>()),
+    [hydrated, owned, countsAs],
+  )
   const hidden = useHiddenDatasheetSources()
   const [keywords, setKeywords] = useState<ReadonlySet<string>>(new Set())
   const [account, setAccount] = useState<ReadonlySet<AccountFilter>>(new Set())

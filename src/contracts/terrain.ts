@@ -49,6 +49,12 @@ export type Deployment = {
   objectives: Point[]
 }
 
+export type ObjectivePlayer = 'attacker' | 'defender'
+export type MissionObjective = { id: string; position: Point } & (
+  | { type: 'home' | 'expansion'; player: ObjectivePlayer }
+  | { type: 'central' }
+)
+
 export type TerrainLayout = {
   id: string
   name: string
@@ -58,6 +64,9 @@ export type TerrainLayout = {
   deploymentId: string | null
   pieces: TerrainPiece[]
   geometry: TerrainGeometry | null
+  /** Confirmed scoring markers for this layout. Null means its setup could not be verified. */
+  objectives?: MissionObjective[] | null
+  objectiveSource?: { title: string; page?: string; url?: string }
   publisherObjectiveUrl?: string
   publisherTerrainUrl?: string
   publisherUrl?: string

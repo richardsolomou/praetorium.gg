@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { BATTLE_ROUNDS, type Command, reduceBattle, validate } from './battle'
+import { BATTLE_ROUNDS, type Command, commandRefusal, type LoggedCommand, reduceBattle, validate } from './battle'
+import { commandSchema } from './commands'
 import { battleView } from './battleView'
 import { battleReport } from './battleReport'
 import { ALICE, BOB, CAROL, NAMES, PLAYERS, advance, log, roster, started, turns } from './battle.fixtures'
@@ -668,6 +669,77 @@ describe('command points', () => {
       ),
     )
     expect(state.players.find((player) => player.id === ALICE)?.cp).toBe(4)
+  })
+
+  /** Appends Alice's command only once the domain accepts it, as the repository does. */
+  const accept = (history: LoggedCommand[], command: Command): LoggedCommand[] => {
+    expect(validate(reduceBattle(PLAYERS, history), ALICE, command)).toBeNull()
+    return [...history, { seq: history.length + 1, by: ALICE, at: history.length, command }]
+  }
+  const aliceSide = (history: LoggedCommand[]) => battleView({ token: 'abc' }, NAMES, reduceBattle(PLAYERS, history), ALICE).players[0]!
+
+  it.each([1, 2, 3])('gain %i exempt points without spending the round’s additional point', (delta) => {
+    const exempt = accept(log(...started()), { kind: 'adjust-cp', delta, exempt: true })
+    const side = aliceSide(exempt)
+
+    expect([side.cp, side.cpGained, side.cpByRound[0], side.canGainCp]).toEqual([1 + delta, 1 + delta, 1 + delta, true])
+    expect(aliceSide(accept(exempt, { kind: 'adjust-cp', delta: 1 })).cp).toBe(2 + delta)
+  })
+
+  it('take an exempt gain after the round’s additional point', () => {
+    const gained = accept(accept(log(...started()), { kind: 'adjust-cp', delta: 1 }), { kind: 'adjust-cp', delta: 3, exempt: true })
+    const side = aliceSide(gained)
+
+    expect([side.cp, side.canGainCp]).toEqual([5, false])
+    expect(validate(reduceBattle(PLAYERS, gained), ALICE, { kind: 'adjust-cp', delta: 1 })).toBe(
+      'a side can gain at most 1 additional command point per battle round',
+    )
+  })
+
+  it.each([
+    [0, 'command points move in whole steps'],
+    [1.5, 'command points move in whole steps'],
+    [-1, 'exempt command point gains are 1 to 3 CP'],
+    [4, 'exempt command point gains are 1 to 3 CP'],
+  ])('refuse an exempt gain of %s', (delta, message) => {
+    expect(validate(reduceBattle(PLAYERS, log(...started())), ALICE, { kind: 'adjust-cp', delta, exempt: true })).toBe(message)
+  })
+
+  it('refuse an exempt gain that names an ability', () => {
+    const state = reduceBattle(PLAYERS, log(...started()))
+    expect(commandRefusal(state, ALICE, { kind: 'adjust-cp', delta: 1, exempt: true, ability: 'Grand Strategist' })?.code).toBe(
+      'invalid-amount',
+    )
+  })
+
+  it('undo an exempt gain without touching the round’s additional point', () => {
+    const history = accept(accept(log(...started()), { kind: 'adjust-cp', delta: 1 }), { kind: 'adjust-cp', delta: 2, exempt: true })
+    const view = battleView({ token: 'abc' }, NAMES, reduceBattle(PLAYERS, history), ALICE)
+    expect(view.undoable).toBe(history.length)
+    expect([view.players[0]?.cp, view.players[0]?.canGainCp]).toEqual([4, false])
+
+    const side = aliceSide(accept(history, { kind: 'undo', target: view.undoable ?? 0 }))
+    expect([side.cp, side.cpGained, side.cpByRound[0], side.canGainCp]).toEqual([2, 2, 2, false])
+  })
+
+  it('read a logged gain with or without the exempt field from its stored JSON', () => {
+    // A command travels and is stored as JSON, and the service parses what it reads back through the schema.
+    const stored = (command: Command) => commandSchema.parse(JSON.parse(JSON.stringify(command)))
+    const folded = (command: Command) => {
+      const side = aliceSide(log(...started(), [ALICE, stored(command)]))
+      return [side.cp, side.cpGained, side.cpByRound[0], side.canGainCp]
+    }
+    const plain: Command = { kind: 'adjust-cp', delta: 1 }
+    const exempt: Command = { kind: 'adjust-cp', delta: 2, exempt: true, playerId: ALICE }
+    const begun = reduceBattle(PLAYERS, log(...started()))
+
+    expect([stored(plain), stored(exempt)]).toEqual([plain, exempt])
+    expect(commandSchema.safeParse({ ...exempt, exempt: false }).success).toBe(false)
+    expect([validate(begun, ALICE, stored(plain)), validate(begun, ALICE, stored(exempt))]).toEqual([null, null])
+    expect([folded(plain), folded(exempt)]).toEqual([
+      [2, 2, 2, false],
+      [3, 3, 3, true],
+    ])
   })
 
   it('report gained, used and remaining separately', () => {

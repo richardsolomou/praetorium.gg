@@ -16,6 +16,7 @@ import {
   ROSTER_VIEWS,
   WINNING_FACETS,
   type RostersSearch,
+  UNTAGGED,
 } from '../client/features/rosters/rosterSearch'
 import { RostersRoute } from '../client/features/rosters/RostersRoute'
 import { ROSTER_SEARCH_MAX_LENGTH } from '../core/rosterDiscovery'
@@ -33,7 +34,7 @@ import {
 } from '../client/queries'
 import { pageHead } from '../client/linkPreview'
 import { PageLoading } from '../client/components/PageState'
-import { facetSearch, periodSearch, searchText } from '../client/searchParams'
+import { facetSearch, periodSearch, searchFlag, searchText } from '../client/searchParams'
 import { rosterStartSearch } from '../client/features/rosters/rosterStart'
 
 function rostersSearch(search: Record<string, unknown>): RostersSearch {
@@ -49,11 +50,12 @@ function rostersSearch(search: Record<string, unknown>): RostersSearch {
     const sort = ROSTER_SORTS.find((known) => known !== 'updated-desc' && known === search.sort)
     return { view, ...text, ...facetSearch(search, DISCOVERY_FACETS), ...periodSearch(search), ...(sort ? { sort } : {}) }
   }
-  const folder = searchText(search.folder, 64)
+  // An address from before tags naming the lists in no folder opens the untagged ones; one naming a folder opens the
+  // library, since folders are tags now.
+  const unfiled = searchFlag(search.unfiled)
   return {
     ...text,
-    ...(folder ? { folder } : search.unfiled === true || search.unfiled === 'true' ? { unfiled: true as const } : {}),
-    ...facetSearch(search, LIBRARY_FACETS),
+    ...facetSearch({ ...(unfiled ? { tag: UNTAGGED } : {}), ...search }, LIBRARY_FACETS),
     ...periodSearch(search),
     ...rosterStartSearch(search),
   }

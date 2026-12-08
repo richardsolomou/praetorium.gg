@@ -74,6 +74,33 @@ describe('BattleBase text import', () => {
     it('stays unread for the other layouts that try this reader first', () => {
       expect(fromBattleBaseText(cut)).toBeNull()
     })
+
+    // A list typed by hand under its own section headings is no export, even with its setup optional: read as one, it
+    // has no faction line, and the import fails on an unnamed faction instead of reaching the reader for plain lists.
+    it('leaves a hand-typed list with dashed units to its own reader', () => {
+      const typed = `DÉTACHEMENT
+Pantheon of Woe
+Force de frappe – Take and Hold
+
+PERSONNAGES
+- Lokhust Lord (Seigneur de guerre) – 80 pts
+  - Amélioration : Demanding Leader – 10 pts
+
+BATTLELINE
+- Immortals (10) – 140 pts
+
+AUTRES UNITÉS
+- Tomb Blades (5) – 125 pts
+  - 4 Particle beamers`
+      expect(fromBattleBaseText(typed, { setupOptional: true })).toBeNull()
+    })
+
+    it('keeps reading a headless app paste with a dashed note under a unit', () => {
+      const noted = "CHARACTERS\n\nLokhust Lord (80 Points)\n• 1x Lord's blade\n  - Proxy: spare model – 10 Points"
+      expect(fromBattleBaseText(noted, { setupOptional: true })?.units).toMatchObject([
+        { name: 'Lokhust Lord', points: 80, unread: ['- Proxy: spare model – 10 Points'] },
+      ])
+    })
   })
 
   it('reads the chapter and disposition after a parent faction in New Recruit text', () => {
@@ -281,6 +308,110 @@ describe('BattleBase text import', () => {
     expect([parsed?.units.flatMap((unit) => unit.unread ?? []), parsed?.units[0]?.attachedToEntry]).toEqual([[], 1])
   })
 
+  describe('an official-app list pasted through an app that writes its bullets as asterisks', () => {
+    // "*" for each top-level bullet, "◦" nested under it, no blank lines, and no brackets or space before a unit's points.
+    const pasted = necronsOfficial
+      .replace(/ \((\d+) Points\)$/gm, '$1 Points')
+      .replace(/^ {5}• /gm, '◦ ')
+      .replace(/^ *• /gm, '* ')
+      .replaceAll('\n\n', '\n')
+
+    // An uncounted "*" line can't be told from a heading the player marked, so the Warlord's is reported, not read.
+    it('reads every model and piece of wargear as the export does, and reports the "*" Warlord line', () => {
+      const parsed = fromBattleBaseText(pasted)
+      expect(parsed).toEqual(fromBattleBaseText(necronsOfficial.replace('• Warlord', '* Warlord')))
+      expect(parsed?.units[0]?.unread).toEqual(['* Warlord'])
+    })
+
+    it.each([
+      ['a heading the player marked under a unit', (list: string) => list.replace('\nCHARACTERS', '\n* Reserves\nCHARACTERS')],
+      ['a marked attached-unit heading', (list: string) => list.replace('Attached Unit 2', '* Attached Unit 2')],
+      ['a marked heading over another', (list: string) => list.replace('Attached Unit 2', '* Reserves\n* Attached Unit 2')],
+      ['a marked heading inside a unit', (list: string) => list.replace(/^\* 1x Unmaker Gauntlet$/m, '* Reserves\n1x Unmaker Gauntlet')],
+    ])('reads %s as a heading, not a bullet', (_, marked) => {
+      const list = pasted.replace('* Warlord\n', '')
+      const parsed = fromBattleBaseText(marked(list))
+      expect(parsed?.units.map(({ warlord, attachedToEntry }) => ({ warlord, attachedToEntry }))).toEqual(
+        fromBattleBaseText(list)?.units.map(({ warlord, attachedToEntry }) => ({ warlord, attachedToEntry })),
+      )
+    })
+
+    it('splits a "*" line only before a counted piece, so no uncounted one is read as the Warlord', () => {
+      const parsed = fromBattleBaseText(
+        pasted.replace('* 6x Lokhust Destroyer\n◦ 6x Close combat weapon\n◦ 6x Gauss cannon', '* 6x Lokhust Destroyer     • Gauss cannon'),
+      )
+      expect(parsed?.units.map((unit) => unit.warlord)).toEqual(fromBattleBaseText(pasted)?.units.map((unit) => unit.warlord))
+    })
+
+    it('keeps a keyword footnote out of the marked unit', () => {
+      const parsed = fromBattleBaseText(
+        pasted
+          .replace('Nekrosor Ammentar195 Points', 'Nekrosor Ammentar195 Points*')
+          .replace('Exported with', '* This Datasheet also has the Battleline keyword\nExported with'),
+      )
+      expect(parsed?.units.at(-1)?.selections.map((selection) => selection.name)).toEqual([
+        'Blade tail and whip coils',
+        'Enmitic disintegrators',
+        'Nullstone Field Generator (Aura)',
+        'Unmaker Gauntlet',
+      ])
+    })
+
+    it("reads a model's first piece of wargear printed on the model's own line, and the deeper pieces after it", () => {
+      const parsed = fromBattleBaseText(
+        exportText.replace(
+          '    • 6x Close combat weapon\n    • 6x Gauss cannon',
+          '    * 6x Lokhust Destroyer     * 6x Gauss cannon\n        * 6x Close combat weapon',
+        ),
+      )
+      expect(parsed?.units[1]?.selections).toEqual([
+        { name: 'Lokhust Destroyer', count: 6 },
+        { name: 'Gauss cannon', count: 6, model: 'Lokhust Destroyer' },
+        { name: 'Close combat weapon', count: 6, model: 'Lokhust Destroyer' },
+      ])
+    })
+
+    // Without a declared Warlord, the one uncounted line is read as the Warlord, so a cut piece must never become one.
+    const noWarlord = exportText.replace('    • Warlord\n', '')
+    it.each([
+      ['after a model on its line', '    * 6x Lokhust Destroyer     * 6x ', undefined],
+      ['alone on its line', '    * 6x Lokhust Destroyer\n    * 1x ', ['• 1x']],
+    ])('appoints no Warlord from a piece cut off after its count %s, and reports a cut line', (_, cut, unread) => {
+      const parsed = fromBattleBaseText(noWarlord.replace('    • 6x Close combat weapon\n    • 6x Gauss cannon', cut))
+      expect(parsed?.units.map((unit) => unit.warlord)).toEqual([false, false])
+      expect(parsed?.units[1]?.unread).toEqual(unread)
+    })
+
+    const cutModel = '* 1x Lokhust Destroyer\n◦ 1x Gauss cannon\n* 5x\n◦ 5x Close combat weapon'
+    const indented = cutModel.replace(/^\*/gm, '    *').replace(/^◦/gm, '        ◦')
+    it.each([
+      ['indented', exportText, indented],
+      ['with no indent at all', exportText.replace(/^ +/gm, ''), cutModel.replaceAll('◦', '*')],
+      ['in a paste marking a footnote', exportText.replace('(170 Points)', '(170 Points)*'), indented],
+    ])('ends the model above a model line cut off after its count, %s', (_, list, cut) => {
+      const parsed = fromBattleBaseText(list.replace(/^ *• 6x Close combat weapon\n *• 6x Gauss cannon/m, cut))
+      expect(parsed?.units[1]?.selections.find((selection) => selection.name === 'Close combat weapon')).toEqual({
+        name: 'Close combat weapon',
+        count: 5,
+      })
+    })
+
+    it('keeps the model over a piece cut off after its count', () => {
+      const parsed = fromBattleBaseText(
+        exportText.replace(
+          '    • 6x Close combat weapon\n    • 6x Gauss cannon',
+          '    • 6x Lokhust Destroyer\n        * 6x\n        * 6x Gauss cannon',
+        ),
+      )
+      expect(parsed?.units[1]?.selections.at(-1)).toEqual({ name: 'Gauss cannon', count: 6, model: 'Lokhust Destroyer' })
+    })
+
+    it('reads no other "*" line as a bullet because of a cut one', () => {
+      const parsed = fromBattleBaseText(noWarlord.replace('    • 6x Gauss cannon', '    * 1x\n    • 6x Gauss cannon\n* Reserves'))
+      expect(parsed?.units.map((unit) => unit.warlord)).toEqual([false, false])
+    })
+  })
+
   it('reads an attachment whose bullet was typed as a full stop', () => {
     const parsed = fromBattleBaseText(necronsOfficial.replace('• Attached as: Leader', '. Attached as: Leader'))
     expect(parsed?.units.flatMap((unit) => unit.unread ?? [])).toEqual([])
@@ -340,6 +471,13 @@ describe('BattleBase text import', () => {
 
     it('reads the Warlord', () => {
       expect(parsed?.units.filter((unit) => unit.warlord).map((unit) => unit.name)).toEqual(['Lord Marshal Dreir'])
+    })
+
+    it('reads the Warlord beside a keyword footnote right under the last unit', () => {
+      const lines = kriegGermanOfficial.split('\n')
+      lines.splice(lines.findLastIndex((line) => /^\s*[•◦]/.test(line)) + 1, 0, '* Diese Datenkarte hat auch das Schlüsselwort Battleline')
+      const footnoted = fromBattleBaseText(lines.join('\n'))
+      expect(footnoted?.units.filter((unit) => unit.warlord).map((unit) => unit.name)).toEqual(['Lord Marshal Dreir'])
     })
 
     it('reads an enhancement under its translated label', () => {
