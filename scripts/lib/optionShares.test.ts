@@ -89,8 +89,8 @@ describe('uniformShareOf', () => {
 
 describe('uniformReadable', () => {
   it('reads a size VS Data declares, the option fitting every place', () => {
-    expect(uniformReadable([2, 4], 4, 1, 4)).toBe(true)
-    expect(uniformReadable([2, 4], 4, 1, 5)).toBe(false)
+    expect(uniformReadable([2, 4], 4, 4, 4)).toBe(true)
+    expect(uniformReadable([2, 4], 4, 4, 5)).toBe(false)
   })
 
   it('reads no size between those VS Data declares, though its model counts reach it, so the share is never checked', () => {
