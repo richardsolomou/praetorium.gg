@@ -90,11 +90,6 @@ const saveOn = (line: UnitLine) => line.values.find((value) => value.name === 'I
 const namesGrant = (borne: string, save: BearerSave, bearing: Bearing) =>
   borne === plainName(save.source) ||
   (bearing.granting.get(plainName(save.source)) ?? []).some((piece) => piece === borne || piece.endsWith(` ${borne}`))
-/** Whether a model's name is a line's, or starts it, or the line's model starts the model's ("Deathwatch Veteran" for a Deathwatch Veteran with a heavy thunder hammer). */
-const namesModel = (line: string, model: string) => {
-  const base = qualifiedName(line)?.base ?? plainName(line)
-  return base === model || model.startsWith(`${base} `) || plainName(line).startsWith(`${model} `)
-}
 
 /**
  * The build's models a line stands for: the longest model name the line's model is or starts ("Vanguard Veteran
@@ -171,7 +166,8 @@ export function bearerLineReached(catalogue: UnitLine, vs: readonly UnitLine[], 
   return saves.some((save) => {
     if (save.value !== printed || !namesGrant(bearer.borne, save, bearing)) return false
     const model = plainName(save.model)
-    const named = vs.filter((line) => namesModel(line.name, model))
+    // Both lines are read alike (`modelsOfLine`), so a Sergeant's VS line stands for no Veteran either.
+    const named = vs.filter((line) => modelsOfLine(line.name, models).includes(model))
     const shared = !named.length && vs.length === 1
     return (shared ? vs : named).some(
       (line) =>
@@ -311,17 +307,24 @@ export function vsAlternateFieldings(definitions: VsDataDefinitions, first: VsRo
       }
       if (total(next) === size) yield regrouped(next)
     }
+    // n of the model in place of others: taken from the others largest first, else all from any one of them, so where a
+    // group holds only one of two models, the model can stand in for the other rather than for a model of a third kind.
     for (let n = 1; n <= modelBounds(model.data, size).max; n++) {
-      const next = new Map(counts)
-      next.set(model.id, n)
-      let over = n - (counts.get(model.id) ?? 0)
-      for (const other of order) {
-        if (other.id === model.id || over <= 0) continue
-        const given = Math.min(over, next.get(other.id) ?? 0)
-        next.set(other.id, (next.get(other.id) ?? 0) - given)
-        over -= given
+      const needed = n - (counts.get(model.id) ?? 0)
+      const others = order.filter((other) => other.id !== model.id)
+      const givers = [others, ...others.flatMap((other) => ((counts.get(other.id) ?? 0) >= needed ? [[other]] : []))]
+      for (const giving of givers) {
+        const next = new Map(counts)
+        next.set(model.id, n)
+        let over = needed
+        for (const other of giving) {
+          if (over <= 0) break
+          const given = Math.min(over, next.get(other.id) ?? 0)
+          next.set(other.id, (next.get(other.id) ?? 0) - given)
+          over -= given
+        }
+        if (over <= 0) yield regrouped(next)
       }
-      if (over <= 0) yield regrouped(next)
     }
   }
   return models.flatMap((model) => {

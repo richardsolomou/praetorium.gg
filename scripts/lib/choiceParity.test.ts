@@ -182,6 +182,8 @@ it('reaches a catalogue bearer line only for the model it names', () => {
   const veterans = { ...sergeants, model: 'Vanguard Veteran' }
   expect(bearerLineReached(sergeantLine, vanguard, [sergeants], vanguardBearing)).toBe(true)
   expect(bearerLineReached(sergeantLine, vanguard, [veterans], vanguardBearing)).toBe(false)
+  // A line naming none of the models is reached by the bearer's own VS line, and the Sergeant's stands for no Veteran.
+  expect(bearerLineReached(line('Vanguard Veterans (Combat Shield)', '5+'), vanguard, [veterans], vanguardBearing)).toBe(false)
 })
 
 it('lists each characteristic, line and ability two sheets differ by', () => {
