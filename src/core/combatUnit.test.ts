@@ -680,7 +680,10 @@ describe('a shield’s Wounds in the line the catalogue prints for its bearers',
   ])('adds them to a bearer on a line found $found', ({ carrier }) => {
     const squad = shielded()
     credited(squad)
-    squad.carriers[1] = { name: 'Squad', models: 1, abilities: { shield: 1 }, weapons: squad.carriers[1]!.weapons, ...carrier }
+    squad.carriers = [
+      squad.carriers[0]!,
+      { name: 'Squad', models: 1, abilities: { shield: 1 }, weapons: squad.carriers[1]!.weapons, ...carrier },
+    ]
     expect(wounds(squad)).toEqual([2, 3])
   })
 

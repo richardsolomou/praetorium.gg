@@ -2049,15 +2049,27 @@ describe('a catalogue pick’s shield bearer on the line the catalogue prints fo
   const record = (name: string, data: Record<string, unknown>) => ({ name, data: { formatVersion: 2, ...data } })
   const shield = 'host.squad.storm-shield'
   const one = (id: string) => [{ id: `${id}-min`, type: 'min' as const, value: 1, field: 'selections', scope: 'parent' }]
-  const line = (id: string, wounds: string) => ({
+  // A line printing `wounds`, or where `gains`, one more when the bearer takes its shield.
+  const line = (id: string, wounds: string, gains = false) => ({
     id,
     name: 'Trooper',
     typeName: 'Unit',
     characteristics: Object.entries({ T: '4', SV: '3+', W: wounds }).map(([name, $text]) => ({ name, typeId: name, $text })),
+    ...(gains
+      ? {
+          modifierGroups: [
+            {
+              conditions: [{ type: 'atLeast' as const, value: 1, field: 'selections', scope: 'bearer', childId: 'shield-entry' }],
+              modifiers: [{ type: 'increment' as const, field: 'W', value: 1 }],
+            },
+          ],
+        }
+      : {}),
   })
-  // A squad of a trooper and a shield bearer whose line prints the shield's Wound. VS Data's alias ties the sheet's
-  // Storm Shield to its piece, and the options map files the piece under `filedUnder`.
-  const shelf = (filedUnder: string) => ({
+  // A squad of a trooper and a shield bearer whose line prints the shield's Wound, or where `gains`, gains it while the
+  // shield is taken. VS Data's alias ties the sheet's Storm Shield to its piece, and the options map files the piece
+  // under `filedUnder`.
+  const shelf = (filedUnder: string, gains = false) => ({
     ...bookOf({
       selectionEntries: [
         {
@@ -2071,11 +2083,12 @@ describe('a catalogue pick’s shield bearer on the line the catalogue prints fo
               name: 'Trooper',
               type: 'model',
               constraints: one('bearer'),
-              profiles: [line('bearer-line', '4')],
+              profiles: [line('bearer-line', gains ? '3' : '4', gains)],
               selectionEntries: [
                 {
                   id: 'shield-entry',
-                  name: 'Storm shield',
+                  // A bundle, as the catalogue credits a change it makes to the bearer's line by the piece's name.
+                  name: 'Thunder hammer and storm shield',
                   type: 'upgrade',
                   constraints: one('shield-entry'),
                   profiles: [ability('shield-ability', 'Storm Shield')],
@@ -2122,12 +2135,17 @@ describe('a catalogue pick’s shield bearer on the line the catalogue prints fo
             leaves: [
               {
                 compiled: {
-                  choices: [{ label: 'Active', effects: [{ role: 'defender', phases: ['ranged', 'melee'], wounds: 1, bearerOnly: true }] }],
+                  choices: [
+                    {
+                      label: 'Active',
+                      effects: [{ role: 'defender' as const, phases: ['ranged' as const, 'melee' as const], wounds: 1, bearerOnly: true }],
+                    },
+                  ],
                   defaultChoice: 1,
                 },
                 legacy: [],
                 legacyDefault: 0,
-                roles: ['defender'],
+                roles: ['defender' as const],
               },
             ],
           },
@@ -2137,10 +2155,15 @@ describe('a catalogue pick’s shield bearer on the line the catalogue prints fo
       shell: { squad: { 'host.squad.shields': { [shield]: [['squad', filedUnder] as [string, string]] } } },
     },
   })
-  const fielded = (filedUnder: string) =>
+  const fielded = (filedUnder: string, gains = false) =>
     combatUnitTarget(
       defaultSnapshot(
-        rosterCombatant(shelf(filedUnder), null, { catalogueId: 'cat', detachmentIds: [], picks: [{ entryId: 'squad' }], pickIndex: 0 })!,
+        rosterCombatant(shelf(filedUnder, gains), null, {
+          catalogueId: 'cat',
+          detachmentIds: [],
+          picks: [{ entryId: 'squad' }],
+          pickIndex: 0,
+        })!,
       ),
       'ranged',
     ).target?.groups.map(({ models, wounds }) => ({ models, wounds }))
@@ -2155,6 +2178,12 @@ describe('a catalogue pick’s shield bearer on the line the catalogue prints fo
     expect(fielded('shield-entry')).toEqual([
       { models: 1, wounds: 3 },
       { models: 1, wounds: 5 },
+    ]))
+
+  it('reads the shield’s Wound from the line the catalogue gives it while the option the map files the shield under is taken', () =>
+    expect(fielded('shield-entry', true)).toEqual([
+      { models: 1, wounds: 3 },
+      { models: 1, wounds: 4 },
     ]))
 })
 
