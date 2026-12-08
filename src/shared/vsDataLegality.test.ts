@@ -581,6 +581,17 @@ describe('the keywords a Detachment rule grants', () => {
     expect(codes('host.plain', grunts(4))).toContain('roster-limit')
   })
 
+  it("gives nothing from a Detachment a list stores but doesn't buy, which the checker still reads", () => {
+    // A stale list storing the horde's Detachment while buying none of it.
+    const unbought = (units: VsRoster['units']): VsRoster => ({ ...list('host.horde', units), grantingDetachments: [] })
+    const grunts = (copies: number) => Array.from({ length: copies }, () => picked('grunts'))
+    expect([
+      keywordsOf(definitions, unbought([picked('brutes')]), picked('brutes')).includes('BATTLELINE'),
+      keywordsOf(definitions, unbought([picked('grunts')]), picked('grunts')).includes('BATTLELINE'),
+      checkVsRoster(definitions, unbought(grunts(4))).some(({ code }) => code === 'roster-limit'),
+    ]).toEqual([false, false, true])
+  })
+
   it('reaches a unit holding every keyword of a recipient its rule names', () => {
     expect(keywords('host.forge', 'engine')).toContain('SOUL FORGE')
     expect(keywords('host.forge', 'brutes')).not.toContain('SOUL FORGE')

@@ -352,8 +352,8 @@ export function vsPickKeywords(
 }
 
 /**
- * The keywords a VS pick's Detachments' rules give it in its list beyond its own (`givenKeywordsOf`), as `vsPickKeywords`
- * reads them: what a sheet drawn from its catalogue tree adds to show the pick as VS Data fields it.
+ * Every keyword a VS pick's Detachments' rules give it in its list (`givenKeywordsOf`), as `vsPickKeywords` reads them:
+ * what a sheet drawn from its catalogue tree adds, each it lacks, to show the pick as VS Data fields it.
  */
 export function vsPickGivenKeywords(
   loaded: LoadedCatalogue,

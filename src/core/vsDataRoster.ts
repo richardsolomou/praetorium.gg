@@ -24,9 +24,10 @@ export type VsRoster = {
   faction: string
   detachments: string[]
   /**
-   * The Detachments whose rules give units keywords (`detachmentKeywordsOf`), where the list buys fewer than it stores: a
-   * stale list may store one its book doesn't offer, which `detachments` keeps for the checker to report but which gives
-   * nothing. Every one of `detachments` where absent.
+   * The Detachments that shape its units, where the list buys fewer than it stores: the keywords their rules give
+   * (`detachmentKeywordsOf`), the conditional keywords and unit limits that name them. A stale list may store one its book
+   * doesn't offer, which `detachments` keeps for the checker to report but which shapes nothing (`fieldingDetachments`).
+   * Every one of `detachments` where absent.
    */
   grantingDetachments?: string[]
   battleSize?: string
@@ -102,13 +103,16 @@ export function optionBounds(option: OptionData, total: number, carriers: number
   return { min: option.choose.min * n, max: option.choose.max * n }
 }
 
+/** The Detachments that shape a roster's units, as `grantingDetachments` says. */
+const fieldingDetachments = (roster: VsRoster) => roster.grantingDetachments ?? roster.detachments
+
 function holds(when: When | undefined, roster: VsRoster, allegiance?: string, held?: ReadonlyMap<string, number>): boolean {
   if (!when) return true
   return (
     (when.allegiance === undefined || when.allegiance === allegiance) &&
     (when.wargear === undefined || (held?.get(when.wargear) ?? 0) > 0) &&
     (when.faction === undefined || when.faction === roster.faction) &&
-    (when.detachment === undefined || roster.detachments.includes(when.detachment)) &&
+    (when.detachment === undefined || fieldingDetachments(roster).includes(when.detachment)) &&
     (when.warlord === undefined || roster.units.some((unit) => unit.warlord === when.warlord))
   )
 }
@@ -136,10 +140,13 @@ export function keywordsOf(definitions: VsDataDefinitions, roster: VsRoster, pic
   return picked.size !== undefined && !picked.models ? keywords : withKeywordChanges(definitions, picked, keywords)
 }
 
-/** The keywords a picked unit's Detachments' rules give it in this roster beyond its own, as `keywordsOf` adds them. */
+/**
+ * Every keyword a picked unit's Detachments' rules give it in this roster, those its own keywords hold too included, so a
+ * sheet lacking one takes it as `keywordsOf` holds it.
+ */
 export function givenKeywordsOf(definitions: VsDataDefinitions, roster: VsRoster, picked: VsRosterUnit): string[] {
   const own = ownKeywordsOf(definitions, roster, picked)
-  return own ? givenBeyond(definitions, roster, own) : []
+  return own ? detachmentKeywordsOf(definitions, fieldingDetachments(roster), own) : []
 }
 
 /** A picked unit's keywords in this roster before its Detachments' rules give it any; null for a unit VS Data lacks. */
@@ -153,7 +160,7 @@ function ownKeywordsOf(definitions: VsDataDefinitions, roster: VsRoster, picked:
 /** The keywords the roster's granting Detachments give a unit holding `own`, each it doesn't already hold, in any case. */
 function givenBeyond(definitions: VsDataDefinitions, roster: VsRoster, own: string[]): string[] {
   const held = new Set(upper(own))
-  return detachmentKeywordsOf(definitions, roster.grantingDetachments ?? roster.detachments, own).filter((keyword) => !held.has(keyword))
+  return detachmentKeywordsOf(definitions, fieldingDetachments(roster), own).filter((keyword) => !held.has(keyword))
 }
 
 /**
@@ -563,7 +570,7 @@ export function vsUnitAllowance(
     size?.duplicates
   if (own !== undefined) found.push({ limit: own, unlockedBy: null })
   for (const shared of faction?.unitLimits ?? []) {
-    const { max } = shared.detachments?.find((row) => roster.detachments.includes(row.detachment)) ?? shared
+    const { max } = shared.detachments?.find((row) => fieldingDetachments(roster).includes(row.detachment)) ?? shared
     if (max === undefined || !holdsAll(keywords, shared.keywords)) continue
     const counted = othersKeywords.filter((held) => holdsAll(held, shared.keywords)).length
     found.push({ limit: Math.max(0, max - counted), unlockedBy: null })
@@ -774,7 +781,7 @@ export function checkVsRoster(definitions: VsDataDefinitions, roster: VsRoster, 
   const enhancementCounts = new Map<string, number>()
   let enhancementCount = 0
   const unitLimits = (faction?.unitLimits ?? []).map((limit) => {
-    const row = limit.detachments?.find((d) => detachmentIds.includes(d.detachment)) ?? limit
+    const row = limit.detachments?.find((d) => fieldingDetachments(roster).includes(d.detachment)) ?? limit
     return { keywords: limit.keywords, min: row.min, max: row.max, count: 0 }
   })
   const warlords = roster.units.filter((unit) => unit.warlord !== undefined).length
