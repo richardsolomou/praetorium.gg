@@ -1,5 +1,11 @@
 # praetorium
 
+## 0.306.0 (2026-12-08)
+
+### Minor Changes
+
+- 6922384: [battles] Play both sides is now Track on this device, where either army can be a faction and detachment only, the picker asks for the battle size when nothing has set it yet, and a battle with no lists on either side skips the unit steps of setup.
+
 ## 0.305.3 (2026-12-08)
 
 ### Patch Changes
