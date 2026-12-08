@@ -345,6 +345,64 @@ describe('the profile modifiers on a datasheet', () => {
     })
   })
 
+  it('keeps an attached character weapon annotation off its bodyguard copy of a shared weapon', () => {
+    const book = bookOf({
+      sharedSelectionEntries: [
+        {
+          id: 'plasma-rifle',
+          name: 'Plasma rifle',
+          type: 'upgrade',
+          profiles: [
+            {
+              id: 'plasma-rifle-profile',
+              name: 'Plasma rifle',
+              typeName: 'Ranged Weapons',
+              characteristics: [{ name: 'S', typeId: 'strength', $text: '8' }],
+            },
+          ],
+        },
+      ],
+      selectionEntries: [
+        {
+          id: 'commander',
+          name: 'Commander in Coldstar Battlesuit',
+          type: 'model',
+          entryLinks: [{ id: 'commander-rifle', name: 'Plasma rifle', type: 'selectionEntry', targetId: 'plasma-rifle' }],
+          modifiers: [
+            {
+              type: 'append',
+              field: 'annotation',
+              value: 'Coldstar Commander',
+              join: ', ',
+              affects: 'self.entries.group.recursive.group.profiles.Ranged Weapons',
+            },
+          ],
+        },
+        {
+          id: 'squad',
+          name: 'Squad',
+          type: 'unit',
+          entryLinks: [{ id: 'squad-rifle', name: 'Plasma rifle', type: 'selectionEntry', targetId: 'plasma-rifle' }],
+        },
+      ],
+    })
+    const selections = [
+      { id: 'commander', selections: [{ id: 'commander-rifle' }] },
+      { id: 'squad', selections: [{ id: 'squad-rifle', count: 2 }] },
+    ]
+    const rifle = (entryId: string, unitSelectionIndex: number, companions: number[]) => {
+      const profile = datasheetIn(book, 'cat', entryId, { selections, unitSelectionIndex, companions })?.profiles.find(
+        ({ id }) => id === 'plasma-rifle-profile',
+      )
+      return profile && { name: profile.name, count: profile.count }
+    }
+
+    expect({ commander: rifle('commander', 0, [1])?.name, squad: rifle('squad', 1, [0]) }).toEqual({
+      commander: 'Plasma rifle (Coldstar Commander)',
+      squad: { name: 'Plasma rifle', count: rifle('squad', 1, [])?.count },
+    })
+  })
+
   it.each(profileOperationCases)(
     'applies the $type profile operation',
     ({ type, base, value, expected, position, join, arg, repeated, skipIfPresent }) => {
