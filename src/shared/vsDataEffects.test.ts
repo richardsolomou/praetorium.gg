@@ -656,12 +656,19 @@ it('keeps a rule that takes no part in combat listed for its grants and its invu
 it('reads Advance and charge from a movement entry only with the keywords it is scoped to', () => {
   // oxlint-disable-next-line unicorn/no-thenable -- VS Data names the field; the entry is never awaited.
   const allows = { kind: 'allows', to: 'friendly', move: 'advance', then: ['charge'] }
-  const scoped = textFactsOfVsData({ combat: null, movement: [{ ...allows, recipientKeywords: ['SHADOW LEGION KHORNE'] }] })
+  const recipientKeywords = ['SHADOW LEGION KHORNE']
+  // No `combat` block, so only the scoped movement it reads places the rule outside a fight.
+  const scoped = textFactsOfVsData({ movement: [{ ...allows, recipientKeywords }] })
   expect([scoped.scopedMovementTools, actsOutsideCombat(scoped)]).toEqual([
-    [{ tool: 'Advance and charge', recipients: ['SHADOW LEGION KHORNE'] }],
+    [{ tool: 'Advance and charge', recipients: recipientKeywords }],
     true,
   ])
-  expect(textFactsOfVsData({ combat: null, movement: [allows] }).scopedMovementTools).toBeUndefined()
+  // Unscoped, only under a condition, or only within range of another unit, it is no movement the unit always has.
+  expect(
+    [allows, { ...allows, recipientKeywords, conditional: true }, { ...allows, recipientKeywords, withinInches: 6 }].map(
+      (entry) => textFactsOfVsData({ movement: [entry] }).scopedMovementTools,
+    ),
+  ).toEqual([undefined, undefined, undefined])
 })
 
 // A record Praetorium cannot read all of may act in a fight, however much of it it can read.

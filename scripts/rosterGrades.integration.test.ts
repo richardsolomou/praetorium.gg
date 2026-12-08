@@ -111,12 +111,17 @@ describe.skipIf(!fs.existsSync(directory))('the movement a bought Detachment all
   const advancesAndCharges = (units: Awaited<ReturnType<typeof measured>>) =>
     units.map((unit) => [unit.name, unit.movementTools.includes('Advance and charge'), unit.advanceAndCharge ?? false])
 
-  // Scoped to one keyword only one unit of the list holds, so the other stands for a unit the rule does not reach.
-  it('gives Advance and charge by the rule ID only to the units its keywords scope it to', async () => {
+  // Scoped to keywords only one unit of the list holds, so the other stands for a unit the rule does not reach. A selector of
+  // several keywords reaches only a unit holding every one, as `SHADOW LEGION KHORNE` does.
+  it.each([
+    { selector: 'ANHRATHE', reached: true },
+    { selector: 'AELDARI ANHRATHE', reached: true },
+    { selector: 'ANHRATHE GUARDIANS', reached: false },
+  ])('gives Advance and charge by the rule ID only to the units $selector scopes it to', async ({ selector, reached }) => {
     // oxlint-disable-next-line unicorn/no-thenable -- VS Data names the field; the entry is never awaited.
-    const allows = { kind: 'allows', to: 'friendly', move: 'advance', then: ['charge'], recipientKeywords: ['ANHRATHE'] }
+    const allows = { kind: 'allows', to: 'friendly', move: 'advance', then: ['charge'], recipientKeywords: [selector] }
     expect(advancesAndCharges(await measured({ combat: null, movement: [allows] }))).toEqual([
-      ['Corsair Voidreavers', true, true],
+      ['Corsair Voidreavers', reached, reached],
       ['Guardian Defenders', false, false],
     ])
   })
