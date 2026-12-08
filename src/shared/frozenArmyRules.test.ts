@@ -1,5 +1,6 @@
 import { expect, it } from 'vitest'
 import { frozenArmyRulesSchema } from '../core/commands'
+import { type BattleDetachmentData, selectedBattleDetachmentData } from './battleDetachmentData'
 import { fieldedArmyVersion, frozenArmyRules, frozenDetachmentRules } from './frozenArmyRules'
 
 type Arguments = Parameters<typeof frozenArmyRules>
@@ -44,6 +45,39 @@ it('names a Stratagem by its VS Data ID only where its card was found', () => {
 
 it('reads a frozen army’s core Stratagems apart from its Detachment’s', () => {
   expect(frozenDetachmentRules(frozen).core).toEqual([reroll])
+})
+
+// The freezer reads the pool as the battle does, by the bought Detachment's VS Data record, so a borrowed Detachment
+// whose cards its own book doesn't print freezes, and plays once frozen, with the limit and windows VS Data types.
+it('freezes a bought borrowed Detachment’s recorded Stratagems as they played, and none of one stored but not bought', () => {
+  const shroud = {
+    key: 'chaos-daemons.blood-legion.shroud',
+    name: 'Shroud',
+    cp: 1,
+    limit: 'battle' as const,
+    windows: [{ phase: 'shooting' as const, turn: 'opponent-turn' as const }],
+  }
+  const rot = { key: 'chaos-daemons.plague-legion.rot', name: 'Rot', cp: 1, limit: 'phase' as const }
+  const data: BattleDetachmentData = {
+    index: { rules: new Map() },
+    records: {
+      blood: { name: 'Blood Legion', stratagems: [shroud], written: [{ id: shroud.key, type: 'Battle Tactic', description: null }] },
+      plague: { name: 'Plague Legion', stratagems: [rot], written: [] },
+    },
+    live: new Map(),
+    details: new Map(),
+    core: [reroll],
+    coreDetails: [],
+    dataslate: null,
+  }
+  const borrowed = frozenArmyRulesSchema.parse(
+    frozenArmyRules(faction, selectedBattleDetachmentData(data, ['Blood Legion'], ['plague', 'blood'])),
+  )
+  expect(frozenDetachmentRules(borrowed)).toMatchObject({ stratagems: [shroud], core: [reroll] })
+  expect(borrowed.stratagems.find((stratagem) => stratagem.key === shroud.key)).toMatchObject({
+    vsDataId: shroud.key,
+    type: 'Battle Tactic',
+  })
 })
 
 const EDITIONS = new Map([

@@ -1,0 +1,59 @@
+import { expect, it } from 'vitest'
+import type { Stratagem } from '../core/battle'
+import { type BattleDetachmentData, selectedBattleDetachmentData } from './battleDetachmentData'
+
+const card = (key: string, timing: Partial<Stratagem> = {}): Stratagem => ({ key, name: key, cp: 1, limit: 'phase', ...timing })
+// Typed as VS Data types them: a limit and windows the cards' own reading has no field for.
+const shroud = card('chaos-daemons.blood-legion.shroud', { limit: 'battle', windows: [{ phase: 'shooting', turn: 'opponent-turn' }] })
+const rage = card('chaos-daemons.blood-legion.rage', { cp: 2, phases: ['fight'], turn: 'either' })
+const rot = card('chaos-daemons.plague-legion.rot')
+const oath = card('space-marines.gladius-task-force.oath')
+const recovered = card('space-marines.gladius-task-force.recovered')
+const anvil = card('space-marines.anvil-siege-force.wall')
+
+// A book whose own cards print Gladius and Anvil, and which holds two Detachments another faction's rules file.
+const data: BattleDetachmentData = {
+  index: { rules: new Map() },
+  records: {
+    blood: { name: 'Blood Legion', stratagems: [shroud, rage], written: [{ id: shroud.key, type: 'Battle Tactic', description: null }] },
+    plague: { name: 'Plague Legion', stratagems: [rot], written: [] },
+    gladius: { name: 'Gladius Task Force', stratagems: [oath], written: [] },
+  },
+  live: new Map([
+    ['gladius-task-force', [oath, recovered]],
+    ['anvil-siege-force', [anvil]],
+  ]),
+  details: new Map(),
+  core: [],
+  coreDetails: [],
+  dataslate: null,
+}
+const offered = (names: string[], detachmentIds?: string[]) => selectedBattleDetachmentData(data, names, detachmentIds).stratagems
+
+it('plays a bought borrowed Detachment’s recorded Stratagems with their typed limits and windows', () => {
+  expect(offered(['Blood Legion'], ['blood'])).toEqual([shroud, rage])
+  expect(selectedBattleDetachmentData(data, ['Blood Legion'], ['blood']).written).toEqual([
+    { key: shroud.key, type: 'Battle Tactic', description: null },
+  ])
+})
+
+it('offers nothing from a Detachment the list stores but did not buy', () => {
+  expect(offered(['Blood Legion'], ['plague', 'blood'])).toEqual([shroud, rage])
+  expect(offered(['Gladius Task Force'], ['blood', 'gladius'])).toEqual([oath, recovered])
+})
+
+it('reads the book’s Detachment of each name where a request names them alone, as an older log does', () => {
+  expect(offered(['Blood Legion'])).toEqual([shroud, rage])
+})
+
+it('reads a renamed Detachment by its place where the list bought every one it stored', () => {
+  expect(offered(['Bloodthirst Legion', 'Plague Legion'], ['blood', 'plague'])).toEqual([shroud, rage, rot])
+})
+
+it('keeps a card the book’s rules pool under the name that the record doesn’t list, and reads one with no record by name', () => {
+  expect(offered(['Gladius Task Force', 'Anvil Siege Force'], ['gladius', 'anvil'])).toEqual([oath, recovered, anvil])
+})
+
+it('reads a stored selection that names an object’s own property as no record', () => {
+  expect(offered(['Anvil Siege Force'], ['__proto__'])).toEqual([anvil])
+})

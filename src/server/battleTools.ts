@@ -298,7 +298,7 @@ async function sidePool(view: BattleView, side: number) {
         const detachments = builtDetachments(built).map((detachment) => detachment.name)
         if (roster!.frozenRules) return { detachments, rules: frozenDetachmentRules(roster!.frozenRules) }
         const data = await app().battleDetachmentDataFor(built.catalogueId)
-        return { detachments, rules: data && selectedBattleDetachmentData(data, detachments) }
+        return { detachments, rules: data && selectedBattleDetachmentData(data, detachments, built.detachmentIds) }
       }),
   )
   const core = armies.find((army) => army.rules)?.rules?.core ?? []

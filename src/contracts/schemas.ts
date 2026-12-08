@@ -40,7 +40,14 @@ import {
   rosterPickSchema,
   stratagemSchema,
 } from '../core/commands'
-import { currentCatalogueId, currentEntryId, currentRosterIds, sentRosterIds, withCurrentFamily } from '../core/retiredCatalogueIds'
+import {
+  currentCatalogueId,
+  currentDetachmentId,
+  currentEntryId,
+  currentRosterIds,
+  sentRosterIds,
+  withCurrentFamily,
+} from '../core/retiredCatalogueIds'
 import { historyList } from '../core/historyIds'
 import { ROSTER_SOURCES, ROSTER_VISIBILITIES } from '../core/savedRoster'
 import { ROSTER_BATCH_ACTIONS, ROSTER_BATCH_MAX, ROSTER_LIBRARY_BATCH_SIZE } from '../core/rosterLibrary'
@@ -644,10 +651,22 @@ export const importableRostersSchema = z.discriminatedUnion('source', [
 ])
 export type ImportRosterInput = z.infer<typeof importRosterSchema>
 
-export const detachmentRulesSchema = z.object({
-  catalogueId,
-  detachmentNames: z.array(z.string().min(1).max(120)).min(1).max(DETACHMENTS_MAX),
-})
+/**
+ * A battle army's Stratagem pool: the Detachments it bought, by the names it was fielded with, and the list's stored
+ * selections (`built.detachmentIds`, which can hold one it doesn't buy), read under the book's current IDs. An older
+ * client, and the print pack, name the Detachments alone.
+ */
+export const detachmentRulesSchema = z
+  .object({
+    catalogueId: id,
+    detachmentNames: z.array(z.string().min(1).max(120)).min(1).max(DETACHMENTS_MAX),
+    detachmentIds: z.array(detachmentIdSchema).max(DETACHMENTS_MAX).optional(),
+  })
+  .overwrite(({ detachmentIds, ...data }) => ({
+    ...data,
+    catalogueId: currentCatalogueId(data.catalogueId),
+    ...(detachmentIds ? { detachmentIds: detachmentIds.map((detachment) => currentDetachmentId(detachment, data.catalogueId)) } : {}),
+  }))
 export const detachmentDetailSchema = z.object({ catalogueId, slug })
 /** A source file as rules-text tokens name it. */
 export const TEXT_HOMES_MAX = 50
