@@ -34,7 +34,7 @@ export function sealedEventResultsCsv({
 }
 
 /** Who sits at a table, as the rounds export names them: a stand-in covers anyone the event no longer lists. */
-export type RoundsEntrant = { name: string; dropped?: boolean; team?: string }
+export type RoundsEntrant = { name: string; dropped: boolean; team?: string }
 
 /**
  * Every Swiss table of every round, in order, with each player's victory points and how the table ended, in the seats

@@ -206,7 +206,7 @@ export function SealedEventRounds({
       partial: read.partial,
       tables: read.tables,
       entrants,
-      ...(byes ? { teamByes: byes } : {}),
+      teamByes: byes,
     })
   }
   // The export starts during the tap, so the app's copy keeps the tap's permission; the mutation only tracks it.
