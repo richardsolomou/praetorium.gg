@@ -75,6 +75,7 @@ import { vsDefinitionsOf, vsUnitIdOf } from './vsDataBuild'
 import { vsCoreAbilitiesOf, withVsCoreValues } from './vsDataCoreAbilities'
 import { vsShellIn } from './vsDataShell'
 import { vsRecordFactsOf } from './vsDataLegality'
+import { inBook } from './vsDataPoints'
 import { vsDataRecordOfBsdata } from './vsData'
 import type { VsDataDefinitions } from '../core/vsDataConstruction'
 import {
@@ -1081,6 +1082,10 @@ function walk(loaded: LoadedCatalogue, catalogueId: string, entryId: string, con
           ),
           grantedAbilities,
         ),
+        (profileId) => vsAbilityRecordOf(loaded, catalogueId, entryId, profileId),
+        // A roster pick's sheet lists the wargear its models hold, which combat finds each piece's bearers by (`heldBy`);
+        // the view of every option, which the reference page reads, holds none.
+        !context || Boolean(context.everyWargearAbility),
       ),
       loaded.edition?.status === 'retired' ? undefined : vsCoreAbilitiesOf(loaded, catalogueId, entryId),
       (ability) => removedAbilities.has(abilityKey(ability)),
@@ -2710,15 +2715,68 @@ function withGrantsOverLinks(own: Datasheet['abilities'], granted: Datasheet['ab
   ]
 }
 
-function uniqueAbilities(abilities: Datasheet['abilities']) {
+/**
+ * The VS Data ability a profile on the datasheet stands for, as its summary reads it (`datasheetAbilitySummary`): a
+ * record shared from another unit is the book's own unit's record of that rule where it has one, as a chaos book's Titan
+ * reads its Chaos Titan's Titanic Fire Support where the shared profile's record is the Imperial Titan's. `own` says the
+ * profile's record is that one already, as combat reads it (`rosterCombatRules`).
+ */
+function vsAbilityRecordOf(loaded: LoadedCatalogue, catalogueId: string, entryId: string, profileId: string) {
+  const roster = loaded.vsRoster
+  const links = roster?.abilities
+  if (!roster || !links) return undefined
+  const record = vsDataRecordOfBsdata(links.records, profileId, entryId)
+  if (!record?.startsWith('ability:')) return undefined
+  // A record frozen for this datasheet is its own already.
+  const owner = links.records.bySheet[`${entryId}/${profileId}`] === undefined ? inBook(roster.units, catalogueId, entryId) : undefined
+  const swapped = owner && !record.startsWith(`ability:${owner}.`) ? `${owner}.${record.slice(record.lastIndexOf('.') + 1)}` : undefined
+  return swapped && links.names[swapped] ? { record: `ability:${swapped}`, own: false } : { record, own: true }
+}
+
+/**
+ * The sheet's abilities, each once: first by name and text, then, but for core rules, those of one kind and name by the
+ * VS Data ability each stands for (`recordOf`), whose one summary the sheet shows however the catalogue words it. VS
+ * Data links some differently named rules to one record, as an earlier rules version's Judiciar's Leader and Support,
+ * or a Legends Court of the Archon's "Court of the Archon" and "Court of the Archon [Legends]", so the name, its tag
+ * included, keeps those apart. Of the copies merged, the sheet keeps, in the first copy's place, the first with text,
+ * and of those the one whose own record that is, so combat reads the record a chaos book's Titan holds. Wargear merges
+ * by record only where `mergeWargear` says.
+ */
+function uniqueAbilities(
+  abilities: Datasheet['abilities'],
+  recordOf: (profileId: string) => { record: string; own: boolean } | undefined,
+  mergeWargear: boolean,
+) {
   const wargearNames = new Set(
     abilities.filter((ability) => ability.kind === 'wargear').map((ability) => ability.name.trim().toLowerCase()),
   )
-  return uniqueBy(
+  const worded = uniqueBy(
     abilities.filter((ability) => ability.kind === 'wargear' || !wargearNames.has(ability.name.trim().toLowerCase())),
     (ability) =>
       JSON.stringify({ name: ability.name.toLowerCase(), description: ability.description && comparableText(ability.description) }),
   )
+  type Ability = Datasheet['abilities'][number]
+  // The record each copy merges under, and per record the copy kept: one with text first, which a card shows the summary
+  // by and combat reads alone, then the sheet's own record.
+  const merged = new Map<Ability, string>()
+  const kept = new Map<string, { ability: Ability; rank: number }>()
+  for (const ability of worded) {
+    if (ability.kind === 'core' || (ability.kind === 'wargear' && !mergeWargear)) continue
+    const read = recordOf(ability.id)
+    if (!read) continue
+    const key = JSON.stringify({ kind: ability.kind, record: read.record, name: ability.name.trim().toLowerCase() })
+    const rank = (ability.description ? 2 : 0) + (read.own ? 1 : 0)
+    merged.set(ability, key)
+    if (rank > (kept.get(key)?.rank ?? -1)) kept.set(key, { ability, rank })
+  }
+  const placed = new Set<string>()
+  return worded.flatMap((ability) => {
+    const key = merged.get(ability)
+    if (key === undefined) return [ability]
+    if (placed.has(key)) return []
+    placed.add(key)
+    return [kept.get(key)!.ability]
+  })
 }
 
 export function datasheetInBySlug(loaded: LoadedCatalogue, catalogueId: string, slug: string) {
