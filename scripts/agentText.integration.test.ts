@@ -6,7 +6,8 @@ import { loadCatalogue } from '../src/server/catalogueIndex'
 import { readCatalogueComposition } from '../src/server/catalogueComposition'
 import { loadRules } from '../src/server/rules'
 import { recordIdsIn, textSourceFiles, textSourcePaths } from '../src/server/sourceTexts'
-import { compiledGlobalSearchIndex } from '../src/server/globalSearch'
+import { compiledGlobalSearchIndex, type GlobalSearchIndex } from '../src/server/globalSearch'
+import type { ReferenceSearchResponse } from '../src/contracts/reference'
 import { combatUnitsFor } from '../src/shared/combatUnits'
 import { factionsFor } from '../src/shared/factionReferences'
 import { hasTextTokens, type TextPointer } from '../src/core/sourceText'
@@ -28,6 +29,16 @@ const { createAgentTools } = await import('../src/server/createAgentTools')
 const { referenceRecordResponse, referenceSearchResponse } = await import('../src/server/referenceApi')
 const { TEXT_NOT_PUBLISHED } = await import('../src/server/referenceCorpus')
 const { textLocationsIn } = await import('../src/server/publishedTextFiles')
+const { REFERENCE_QUERY_MAX_LENGTH, REFERENCE_RESULT_MAX, searchReference } = await import('../src/server/referenceSearch')
+
+/** The leading words of `text` that fit a search query. */
+const leadingWords = (text: string) =>
+  text
+    .split(/\s+/)
+    .reduce(
+      (query, word) => (query && `${query} ${word}`.length > REFERENCE_QUERY_MAX_LENGTH ? query : query ? `${query} ${word}` : word),
+      '',
+    )
 
 function pointersIn(value: unknown, found: TextPointer[] = []): TextPointer[] {
   if (Array.isArray(value)) for (const entry of value) pointersIn(entry, found)
@@ -43,6 +54,8 @@ describe.skipIf(!exists)('what agents get from Praetorium', () => {
   const answers: { name: string; value: unknown }[] = []
   let prose: Set<string>
   let localFile: Map<string, string>
+  /** A search only what one ability's VS Data summary says answers, and the section of its datasheet that summary is on. */
+  let summarised: { answer: string; document: string; ability: string } | null = null
 
   beforeAll(async () => {
     const catalogue = loadCatalogue(root)!
@@ -51,6 +64,8 @@ describe.skipIf(!exists)('what agents get from Praetorium', () => {
     // Built once, as the app's catalogue loader does: the corpus is cached only while these stay the same objects.
     const summaries = completeSteps(vsDataSummariesSteps(root, canonical?.ruleDocuments ?? rules?.ruleDocuments ?? []))
     const textLocations = textLocationsIn(root)
+    // Searched by what abilities and cards do, as the app's index is compiled from the same summaries.
+    const searchIndex: GlobalSearchIndex = compiledGlobalSearchIndex(catalogue, rules, summaries)
     snapshot.value = {
       sync: () => ({ status: 'ready' }),
       catalogue: () => catalogue,
@@ -61,7 +76,7 @@ describe.skipIf(!exists)('what agents get from Praetorium', () => {
       rulesFor: async () => rules,
       canonicalCatalogueFor: async () => canonical,
       combatUnitsFor: async () => combatUnitsFor(catalogue, rules),
-      searchIndexFor: async () => compiledGlobalSearchIndex(catalogue, rules),
+      searchIndexFor: async () => searchIndex,
       vsDataSummaries: async () => summaries,
       textLocations: async () => textLocations,
     }
@@ -78,6 +93,29 @@ describe.skipIf(!exists)('what agents get from Praetorium', () => {
       await call('search_reference', { query, limit: 25 })
     const { activeReferenceCorpus } = await import('../src/server/referenceApi')
     const corpus = (await activeReferenceCorpus())!
+    // Words an ability's summary says, read from the snapshot, that no name or section text of the reference answers, so
+    // only the summary-built index finds its datasheet within one page of results.
+    const byUrl = new Map(corpus.documents.map((document) => [document.url, document]))
+    const candidate = searchIndex.datasheets
+      .flatMap((sheet) =>
+        (sheet.fields.abilityDescriptions ?? []).map((ability) => {
+          const document = byUrl.get(sheet.result.href)
+          const section = document?.sections.find((entry) => entry.title.toLowerCase() === ability.name.toLowerCase())
+          return { document, section, ability: ability.name, query: leadingWords(ability.description) }
+        }),
+      )
+      .find(({ document, section, query }) => {
+        if (!document || !section?.ruleSummary || query.length < 2 || query.length > REFERENCE_QUERY_MAX_LENGTH) return false
+        const input = { query, kinds: [document.kind], limit: REFERENCE_RESULT_MAX }
+        const finds = (catalogueIndex?: GlobalSearchIndex) =>
+          searchReference(corpus, input, catalogueIndex).results.some((result) => result.id === document.id)
+        return !finds() && finds(searchIndex)
+      })
+    if (candidate?.document) {
+      const input = { query: candidate.query, kinds: [candidate.document.kind], limit: REFERENCE_RESULT_MAX }
+      await call('search_reference', input)
+      summarised = { answer: `search_reference ${JSON.stringify(input)}`, document: candidate.document.id, ability: candidate.ability }
+    }
     for (const document of corpus.documents) {
       await call('get_reference', { id: document.id })
       await call('get_reference_record', { id: document.id })
@@ -112,6 +150,14 @@ describe.skipIf(!exists)('what agents get from Praetorium', () => {
   it('answers rules with Praetorium’s own summaries', () => {
     const detachment = answers.find(({ name }) => name.startsWith('get_reference {') && name.includes('detachment:'))
     expect(JSON.stringify(detachment?.value)).toContain('"ruleSummary"')
+  })
+
+  it('finds a datasheet by what its ability’s summary says, at that ability’s section with the summary', () => {
+    expect(summarised).not.toBeNull()
+    const answer = answers.find(({ name }) => name === summarised!.answer)?.value as { structuredContent: ReferenceSearchResponse }
+    const found = answer.structuredContent.results.find((result) => result.id === summarised!.document)
+    expect(found?.section.title.toLowerCase()).toBe(summarised!.ability.toLowerCase())
+    expect(found?.section.ruleSummary).toBeDefined()
   })
 
   it('carries no rules text and no token', { timeout: 120_000 }, () => {

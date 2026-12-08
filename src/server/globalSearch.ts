@@ -15,17 +15,16 @@ import { datasheetIn, datasheetSearchFieldsIn } from '../shared/catalogue'
 import { datasheetSlug, datasheetsOf, isReferenceDatasheet, type LoadedCatalogue } from '../shared/catalogueIndex'
 import { isOfferedDatasheetIn } from '../shared/catalogueUnit'
 import { describeDatasheetAbilities } from '../shared/datasheetDescriptions'
-import { vsDetachmentRecord } from '../shared/detachmentRecords'
 import { alliedSource } from '../shared/vsDataOffers'
 import { factionsFor } from '../shared/factionReferences'
 import { detachmentReference } from '../shared/detachmentReference'
 import { gameReferencesFor } from '../shared/gameReferences'
 import { summaryPlainText } from '../shared/ruleSummaries'
-import { withVsDetachmentRecord } from './canonicalCatalogue'
-import { datasheetOwner, detachmentOwner, ruleSummaryFinder, type RuleSummaryFinder } from './referenceSummaries'
+import { datasheetOwner, detachmentOwner, ruleSummaryFinder, type RuleSummaryFinder, type SummaryOwner } from './referenceSummaries'
 import { ruleIndexOf } from './rulesCore'
 import type { VsDataSummaries } from './vsDataSummaries'
 import { factionReferenceHref } from '../core/factionReferenceRoute'
+import { catalogueEditionId } from '../core/catalogueEdition'
 import type { LoadedRules } from '../shared/rules'
 
 /**
@@ -56,12 +55,41 @@ const EFFECT_KINDS = new Set(['datasheet', 'wargear', 'upgrade'])
 const effectOf = (summary: RuleSummary | null) => (summary ? summaryPlainText(summary) : null)
 
 /**
- * What each ability of a datasheet does, by the VS Data summary its reference page shows (`datasheetSummaries`): the
- * record its VS Data id names, else the one its BSData id or printed token joins for its book (`unitsInBook`).
+ * The summary of an ability VS Data keys by `id`, in the rules version of `catalogueId` and then the current one: an
+ * active record's, else, for a retired id no active record holds, the one record replacing it (`summariesByKey`), as a
+ * datasheet's reference page reads it.
  */
+function keyedAbilitySummary(summaries: VsDataSummaries | null, catalogueId: string, id: string) {
+  if (!summaries) return null
+  const edition = catalogueEditionId(catalogueId)
+  const key = `ability:${id}`
+  const inVersion = (version: string | null) =>
+    summaries.unitsIn(version).abilities[id] ?? summaries.summariesByKey(version, [key])[key] ?? null
+  return inVersion(edition) ?? (edition === null ? null : inVersion(null))
+}
+
+/**
+ * What a datasheet ability does, by the VS Data summary its reference page shows (`datasheetSummaries`): the record its
+ * VS Data id names or the one replacing it, else the one its BSData id or printed token joins for its book
+ * (`unitsInBook`). A rule no summary is found for says nothing, whatever its source prints.
+ */
+export function datasheetAbilityEffect(
+  summaries: VsDataSummaries | null,
+  finder: RuleSummaryFinder,
+  owner: SummaryOwner,
+  ability: { id?: string; name: string; description?: string | null; vsDataId?: string },
+) {
+  return effectOf(
+    (ability.vsDataId ? keyedAbilitySummary(summaries, owner.catalogueId, ability.vsDataId) : null) ??
+      (ability.description ? finder.rule(ability.description, { name: ability.name, id: ability.id, owner }) : null),
+  )
+}
+
+/** What each ability of a datasheet does, as `datasheetAbilityEffect` reads it. */
 function abilityEffects(
   loaded: LoadedCatalogue,
   rules: LoadedRules | null,
+  summaries: VsDataSummaries | null,
   finder: RuleSummaryFinder,
   catalogueId: string,
   entryId: string,
@@ -71,13 +99,7 @@ function abilityEffects(
   const owner = datasheetOwner({ catalogueId, id: sheet.id })
   return sheet.abilities.flatMap((ability) => {
     if (!EFFECT_KINDS.has(ability.kind)) return []
-    const description = effectOf(
-      ability.vsDataId
-        ? finder.byId(catalogueId, ability.vsDataId)
-        : ability.description
-          ? finder.rule(ability.description, { name: ability.name, id: ability.id, owner })
-          : null,
-    )
+    const description = datasheetAbilityEffect(summaries, finder, owner, ability)
     return description ? [{ name: ability.name, description }] : []
   })
 }
@@ -109,9 +131,8 @@ function globalSearchIndexFor(
     })
     for (const detachment of faction.detachments) {
       if (!faction.referenceDetachmentIds.includes(detachment.id)) continue
-      const reference = rules ? detachmentReference(loaded, rules, faction.id, detachment.slug) : null
-      // The cards its page lists, by VS Data's record of the Detachment as the reference compiles them (`compileCanonicalDetachments`).
-      const detail = reference && withVsDetachmentRecord(reference, vsDetachmentRecord(loaded, rules, detachment.id))
+      // The cards its page lists (`detachmentDetail`), so search finds no card the page it links to does not show.
+      const detail = rules ? detachmentReference(loaded, rules, faction.id, detachment.slug) : null
       const owner = detachmentOwner({ catalogueId: faction.id, factionSlug: faction.slug, slug: detachment.slug })
       // A card's summary as its page shows it (`detachmentSummaries`): by its VS Data id, else by the rule its text prints.
       const card = (part: { name: string; description: string | null; vsDataId?: string; bsdataId?: string }) =>
@@ -154,7 +175,7 @@ function globalSearchIndexFor(
         continue
       const found = datasheetSearchFieldsIn(loaded, faction.id, entryId)
       if (!found) continue
-      const effects = abilityEffects(loaded, rules, finder, faction.id, entryId)
+      const effects = abilityEffects(loaded, rules, summaries, finder, faction.id, entryId)
       const fields = effects.length ? { ...found, abilityDescriptions: effects } : found
       const name = nameOf(entry, loaded.index.definitions)
       datasheets.push({

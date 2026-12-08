@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { categories, fixtureToken, points, shelfOf } from './catalogue.fixtures'
-import { compiledGlobalSearchIndex, publishedSearchIndex, searchEverything } from './globalSearch'
+import { compiledGlobalSearchIndex, datasheetAbilityEffect, publishedSearchIndex, searchEverything } from './globalSearch'
+import { ruleSummaryFinder } from './referenceSummaries'
 import type { LoadedRules } from '../shared/rules'
 import type { RuleDocument, RuleSummary } from '../contracts/rules'
 import type { VsDataUnits } from '../shared/vsData'
@@ -9,12 +10,16 @@ import { searchAll } from '../core/referenceSearch'
 
 const summary = (text: string): RuleSummary => ({ blocks: [{ paragraph: [{ text }] }], questions: [] })
 
-/** One pinned release as `ruleSummaryFinder` reads it: each unit and ability by VS Data id, and each BSData alias. */
-const releaseOf = (units: Partial<VsDataUnits>) =>
+/**
+ * One pinned release as `ruleSummaryFinder` reads it: each unit and ability by VS Data id, and each BSData alias, with
+ * the summaries `byKey` reads by record key, as a retired key reads the record replacing it.
+ */
+const releaseOf = (units: Partial<VsDataUnits>, byKey: Record<string, RuleSummary> = {}) =>
   ({
     holderOf: () => null,
     editionOfFile: () => null,
     unitsIn: () => ({ units: {}, abilities: {}, aliases: {}, ...units }),
+    summariesByKey: (_edition: string | null, keys: readonly string[]) => Object.fromEntries(keys.map((key) => [key, byKey[key] ?? null])),
     abilities: () => ({}),
     coreRules: () => ({}),
     summariesIn: () => ({ records: {}, texts: {}, entries: {} }),
@@ -107,6 +112,24 @@ describe('global datasheet search', () => {
     expect(results.filter((result) => result.group === 'Datasheets').map(({ label, matchReasons }) => ({ label, matchReasons }))).toEqual([
       { label: 'Strategist', matchReasons: [{ kind: 'ability', value: 'Grand Strategist' }] },
     ])
+  })
+  it("reads a keyed ability by the record replacing its retired id, else by its book's alias, never by its words", () => {
+    const summaries = releaseOf(
+      {
+        abilities: { 'necrons.strategist.grand-strategist': summary('You gain 1 CP in your Command phase.') },
+        aliases: { 'grand-strategist': 'necrons.strategist.grand-strategist' },
+      },
+      { 'ability:necrons.strategist.old-strategist': summary('Re-roll one Hit roll each phase.') },
+    )
+    const finder = ruleSummaryFinder(summaries)
+    const effect = (keyed: { vsDataId: string; id?: string; description?: string }) =>
+      datasheetAbilityEffect(summaries, finder, { catalogueId: 'cat-1', subject: 'strategist' }, { name: 'Grand Strategist', ...keyed })
+    expect(effect({ vsDataId: 'necrons.strategist.old-strategist' })).toBe('Re-roll one Hit roll each phase.')
+    const unknown = { vsDataId: 'necrons.strategist.unknown', id: 'grand-strategist' }
+    expect(effect({ ...unknown, description: fixtureToken('Printed words of Grand Strategist.') })).toBe(
+      'You gain 1 CP in your Command phase.',
+    )
+    expect(effect({ ...unknown, description: 'You gain 1 CP in your Command phase.' })).toBeNull()
   })
   it('reads no effect from an ability VS Data has no summary for, whatever its source prints', async () => {
     const catalogue = shelfOf({
