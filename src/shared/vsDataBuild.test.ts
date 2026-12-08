@@ -232,6 +232,10 @@ describe('a roster unit only VS Data defines', () => {
     picks: [{ entryId: 'vs:host.beast', vs: { models: { 'host.beast.beast': 1 }, options: {} } }],
   })
 
-  it('keeps its place in the list with no catalogue tree', () =>
-    expect(fielded.unitSelections.map((unit) => [unit.pickIndex, unit.selectionIndex])).toEqual([[0, undefined]]))
+  // It has no catalogue tree, so it stands in the roster by its own ID, which the simulator fields it from (`vsOnlySheet`).
+  it('keeps its place in the list, standing by its own ID', () =>
+    expect([fielded.unitSelections.map((unit) => [unit.pickIndex, unit.selectionIndex]), fielded.selections]).toEqual([
+      [[0, 0]],
+      [{ id: 'vs:host.beast' }],
+    ]))
 })
