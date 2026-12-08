@@ -1195,6 +1195,13 @@ export function textFactsOfVsData(blocks: Readonly<Record<string, unknown>>): Te
     (timing) => JSON.stringify(timing),
   ).slice(0, REMINDER_TIMINGS_MAX)
   const roster = blockOf(blocks, 'roster')
+  // A `movement` entry letting units Advance and then charge is the roster grades' Advance and charge, kept only where VS
+  // Data scopes it to some units' keywords; an unscoped one reaches the grades through `roster.movement`.
+  const scopedMovementTools = (blockOf(blocks, 'movement') ?? []).flatMap((entry) =>
+    entry.kind === 'allows' && entry.to !== 'enemy' && entry.move === 'advance' && entry.then.includes('charge') && entry.recipientKeywords
+      ? [{ tool: ADVANCE_AND_CHARGE, recipients: entry.recipientKeywords }]
+      : [],
+  )
   const attachment = blockOf(blocks, 'attachment')
   const options = blockOf(blocks, 'options')
   const combat = blockOf(blocks, 'combat')
@@ -1308,6 +1315,7 @@ export function textFactsOfVsData(blocks: Readonly<Record<string, unknown>>): Te
     // VS Data writes weapon abilities and the units a rule adds in capitals, as selectors; Praetorium names them as printed.
     ...(roster?.addsUnits ? { unitGeneration: roster.addsUnits.map((added) => ({ ...added, unit: titleCaseAbility(added.unit) })) } : {}),
     ...(roster?.movement ? { movementTools: roster.movement.map((movement) => MOVEMENT[movement]) } : {}),
+    ...(scopedMovementTools.length ? { scopedMovementTools } : {}),
     ...(attachment?.units
       ? {
           attachment: {
@@ -1352,6 +1360,7 @@ const OUTSIDE_COMBAT = new Set<keyof TextFacts>([
   'attachment',
   'substitutes',
   'movementTools',
+  'scopedMovementTools',
 ])
 const NO_EFFECT = new Set<keyof TextFacts>([
   'references',

@@ -652,6 +652,18 @@ it('keeps a rule that takes no part in combat listed for its grants and its invu
   ])
 })
 
+// A Detachment's rule letting only some units Advance and charge, as Murderer's Cowl's shape once VS Data scopes it.
+it('reads Advance and charge from a movement entry only with the keywords it is scoped to', () => {
+  // oxlint-disable-next-line unicorn/no-thenable -- VS Data names the field; the entry is never awaited.
+  const allows = { kind: 'allows', to: 'friendly', move: 'advance', then: ['charge'] }
+  const scoped = textFactsOfVsData({ combat: null, movement: [{ ...allows, recipientKeywords: ['SHADOW LEGION KHORNE'] }] })
+  expect([scoped.scopedMovementTools, actsOutsideCombat(scoped)]).toEqual([
+    [{ tool: 'Advance and charge', recipients: ['SHADOW LEGION KHORNE'] }],
+    true,
+  ])
+  expect(textFactsOfVsData({ combat: null, movement: [allows] }).scopedMovementTools).toBeUndefined()
+})
+
 // A record Praetorium cannot read all of may act in a fight, however much of it it can read.
 it('leaves no rule out with an effect it cannot read, nor one that only removes a keyword', () => {
   // A rule whose one effect it reads is movement outside a fight, which alone it would leave out.
