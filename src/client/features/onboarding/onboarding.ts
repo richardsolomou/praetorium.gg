@@ -171,7 +171,7 @@ export const ONBOARDING_UI: Record<OnboardingStepId, OnboardingStep> = {
     href: '/battles',
     title: 'Opponent and armies',
     description:
-      'Choose your army on your card at the top, then bring your opponent in under Opponent: share a link, invite a friend or play both sides. The first list sets the battle size. Open Tracking below to switch to manual or add a chess clock.',
+      'Choose your army on your card at the top, then bring your opponent in under Opponent: share a link, invite a friend or track on this device. The first list sets the battle size. Open Tracking below to switch to manual or add a chess clock.',
     placement: 'bottom',
     next: 'battle-setup-mission',
     nextLabel: 'Next',
@@ -232,6 +232,7 @@ export const ONBOARDING_UI: Record<OnboardingStepId, OnboardingStep> = {
     placement: 'bottom',
     next: 'battle-setup-deploy',
     nextLabel: 'Next',
+    optional: true,
   },
   'battle-setup-deploy': {
     task: 'battle',
@@ -243,6 +244,7 @@ export const ONBOARDING_UI: Record<OnboardingStepId, OnboardingStep> = {
     placement: 'bottom',
     next: 'battle-setup-first',
     nextLabel: 'Next',
+    optional: true,
   },
   'battle-setup-first': {
     task: 'battle',

@@ -2,7 +2,7 @@ import { beforeEach, expect, it, vi } from 'vitest'
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
 import { WebStandardStreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/webStandardStreamableHttp.js'
 import { reduceBattle, type Command } from '../core/battle'
-import { ALICE, BOB, NAMES, PLAYERS, log, roster, started, turns } from '../core/battle.fixtures'
+import { ALICE, BOB, NAMES, PLAYERS, factionOnly, log, roster, started, turns } from '../core/battle.fixtures'
 import type { MissionAward } from '../core/scoring'
 import { battleView } from '../core/battleView'
 
@@ -278,6 +278,34 @@ it('tells an agent a battle cannot begin until both armies are in', async () => 
   seated(ALICE, [[ALICE, roster('Ultramarines')]])
   const response = await call(ALICE, 'get_my_battle', { token: 'battle-1' })
   expect(response.result.structuredContent.next.begin.refusal).toBe('both armies need a list')
+})
+
+it('lets an agent begin a duel of faction-only armies from its missions and first turn alone', async () => {
+  // Bob's place is one Alice plays, so both armies may be a faction alone and there are no units to place.
+  const state = reduceBattle(
+    PLAYERS,
+    log(
+      [ALICE, factionOnly('Orks')],
+      [ALICE, { ...factionOnly('Necrons'), playerId: BOB }],
+      [ALICE, { kind: 'set-first-turn', firstPlayerId: ALICE }],
+    ),
+    undefined,
+    [BOB],
+  )
+  const players = NAMES.map((player) => ({ ...player, automated: player.id === BOB }))
+  seatedBattle.mockResolvedValueOnce({
+    screen: { kind: 'battle', view: battleView({ token: 'battle-1' }, players, state, ALICE), missions: [] },
+    state,
+  })
+  const { next } = (await call(ALICE, 'get_my_battle', { token: 'battle-1' })).result.structuredContent
+  const steps = new Map((next.steps as { step: string; done: boolean }[]).map(({ step, done }) => [step, done]))
+  expect([next.begin.refusal, steps.get('Battlefield'), steps.get('Defender'), steps.has('Reserves'), steps.has('Deploy')]).toEqual([
+    null,
+    true,
+    true,
+    false,
+    false,
+  ])
 })
 
 it('offers either seat the active player’s phase to end', async () => {

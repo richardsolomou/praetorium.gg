@@ -615,7 +615,8 @@ export const saveRosterSchema = rosterContentSchema
 const attachSavedRosterSchema = z.object({ kind: z.literal('attach-saved-roster'), rosterId: id, playerId: id.optional() }).strict()
 /**
  * An army for a place the battle's creator plays, from its faction and Detachments alone: the server builds it with no
- * units and saves it nowhere (`factionOnlyArmy`). The battle sets its size, and the Mission step its Force Disposition.
+ * units and saves it nowhere (`factionOnlyArmy`). The table sets its size where it has one (`factionOnlyFormat`), else
+ * `limit` names it; the Mission step sets its Force Disposition.
  */
 const attachArmyOnlySchema = z
   .object({
@@ -623,6 +624,7 @@ const attachArmyOnlySchema = z
     playerId: id,
     catalogueId: id,
     detachmentIds: z.array(detachmentIdSchema).max(DETACHMENTS_MAX),
+    limit: z.number().int().refine(isGameSize).optional(),
   })
   .strict()
   .overwrite(sentRosterIds)
