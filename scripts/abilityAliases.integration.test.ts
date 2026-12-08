@@ -12,9 +12,12 @@ const directory = process.env.CATALOGUE_DIR ?? 'catalogue-data'
 /** A rule only BSData prints finds its VS Data summary however VS Data names it, through the aliases VS Data gives it. */
 describe.skipIf(!fs.existsSync(directory))('a VS Data ability by its aliases', () => {
   let units: VsDataUnits
+  let catalogue: ReturnType<typeof sharedSnapshot>['catalogue']
 
+  // This suite runs isolated, so its worker loads the catalogue itself: a load inside a test overruns the test timeout.
   beforeAll(() => {
     units = completeSteps(vsDataSummariesSteps(directory, []))!.unitsIn(null)
+    catalogue = sharedSnapshot(directory).catalogue
   }, 180_000)
 
   it('finds a detachment upgrade VS Data names with its "(Upgrade)" suffix', () =>
@@ -27,7 +30,7 @@ describe.skipIf(!fs.existsSync(directory))('a VS Data ability by its aliases', (
     expect(abilitySummaryIn(units, 'c19c-2ff4-3765-b37f', 'Malus Codicium', '3aa6-2e1e-cf55-6803')).not.toBeNull())
 
   it('finds The Silent King’s Relentless March by the profile its datasheet prints, through our frozen alias', () => {
-    const silentKing = datasheetIn(sharedSnapshot(directory).catalogue, 'b654-a18a-ea1-3bf2', '9bf2-9132-e24a-20cb')!
+    const silentKing = datasheetIn(catalogue, 'b654-a18a-ea1-3bf2', '9bf2-9132-e24a-20cb')!
     // BSData prints it as a "Triarch Abilities" profile, which the sheet keeps among its profiles rather than its abilities.
     const relentlessMarch = silentKing.profiles.find((profile) => profile.name === 'Relentless March (Aura)')!
     const summary = units.abilities['necrons.the-silent-king.relentless-march-aura']
