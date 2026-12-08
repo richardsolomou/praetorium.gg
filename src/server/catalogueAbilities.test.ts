@@ -157,6 +157,42 @@ describe('the abilities and wargear a datasheet lists', () => {
     ).toEqual(['Implacable Eradication', 'Tools of Dominion'])
   })
 
+  it('shows an optional model’s ability only once the unit fields it, as the Sisters of Battle Squad’s Simulacrum patch reads it', () => {
+    const book = bookOf({
+      selectionEntries: [
+        {
+          id: 'squad',
+          name: 'Squad',
+          type: 'unit',
+          profiles: [ability('faith', 'Defenders of the Faith')],
+          selectionEntries: [
+            { id: 'sister', name: 'Sister', type: 'model' },
+            {
+              id: 'bearer',
+              name: 'Sister with Simulacrum',
+              type: 'model',
+              profiles: [
+                {
+                  ...ability('simulacrum', 'Simulacrum Imperialis'),
+                  hidden: true,
+                  modifiers: [{ type: 'set', field: 'hidden', value: false }],
+                },
+              ],
+            },
+          ],
+        },
+      ],
+    })
+    const abilitiesWith = (models: string[]) =>
+      datasheetIn(book, 'cat', 'squad', {
+        selections: [{ id: 'squad', selections: models.map((id) => ({ id })) }],
+        unitSelectionIndex: 0,
+      })?.abilities.map(({ name }) => name)
+
+    expect(abilitiesWith(['sister'])).toEqual(['Defenders of the Faith'])
+    expect(abilitiesWith(['sister', 'bearer'])).toEqual(['Defenders of the Faith', 'Simulacrum Imperialis'])
+  })
+
   it('leaves out an ability an upgrade the unit takes removes', () => {
     const book = bookWithFacts(
       {
