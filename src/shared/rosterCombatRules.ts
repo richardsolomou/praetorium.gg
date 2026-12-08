@@ -28,10 +28,17 @@ import {
 import { allowancesWhile, type BattleChoiceAllowance } from '../core/battleChoices'
 import { datasheetCharacteristicKind, datasheetProfileKind } from '../core/datasheetStructure'
 import type { RosterPick } from '../core/roster'
-import { datasheetIn, datasheetAbilitiesIn, vsPrintedBearerLines } from './catalogue'
+import { catalogueBearerLines, datasheetIn, datasheetAbilitiesIn, vsPrintedBearerLines } from './catalogue'
 import { combatCarriers, type CombatCarrier, weaponProfiles } from '../core/combatLoadout'
 import { normalizedName, normalizedNameVariants } from '../core/name'
-import { onVsLines, vsCarriersFiring, vsCarriersOnBearerLines, vsCharacteristicGrants, vsDataFiring } from './vsCarrierProfiles'
+import {
+  onVsLines,
+  vsCarriersFiring,
+  vsCarriersOnBearerLines,
+  vsCharacteristicGrants,
+  vsDataFiring,
+  withBearerLines,
+} from './vsCarrierProfiles'
 import type { Datasheet } from '../contracts/catalogue'
 import type { LoadedCatalogue } from './catalogueIndex'
 import { unmetKeywordsAt, withoutUnmet } from './fieldedKeywords'
@@ -49,7 +56,7 @@ import { rosterAttachmentErrors } from './pricing'
 import type { LoadedRules } from './rules'
 import { vsSpelledKey, vsWeaponKey } from './wargearSpellings'
 import { keywordIdsBySelection, keywordNames } from '../core/evaluate'
-import { isWeaponProfile, loadoutSheet, namespaceCarriers } from '../core/combatLoadouts'
+import { isWeaponProfile, loadoutSheet, namespaceCarriers, namespaceSheet } from '../core/combatLoadouts'
 import { attachedProfilePrefix } from '../core/combatScenario'
 import { byId, remember } from '../core/collections'
 import { WEAPON_ABILITY_KINDS } from '../core/combatKeywords'
@@ -181,17 +188,24 @@ export function withEnhancementWeapons(
 /**
  * A VS pick's datasheet and carriers as the simulator fields them: its catalogue tree follows its VS Data choices only
  * where the options map places them (`vsShellSpreads`), so each carried weapon names the profiles it fires and the
- * datasheet counts each weapon from the carriers VS Data fields.
+ * datasheet counts each weapon from the carriers VS Data fields. A unit the catalogue builds, as a pick whose saved VS
+ * Data choices this release no longer holds, records its bearers' lines (`catalogueBearerLines`), which its catalogue
+ * carriers stand on; `built` is its VS Data build, if it has one.
  */
 function vsFielding(
   loaded: LoadedCatalogue,
   catalogueId: string,
   pick: RosterPick,
+  built: VsBuiltUnit | undefined,
   sheet: Datasheet | null,
   carriers: CombatCarrier[] | undefined,
   catalogue: () => CombatCarrier[],
 ) {
-  if (!sheet || !carriers) return { sheet, carriers }
+  if (!sheet || !carriers)
+    return {
+      sheet: sheet && !built ? withBearerLines(sheet, catalogueBearerLines(loaded, catalogueId, pick.entryId, sheet.abilities)) : sheet,
+      carriers,
+    }
   const { entryId } = pick
   const printed = vsPrintedBearerLines(loaded, catalogueId, entryId, pick.vs)
   const printedSheet = datasheetIn(loaded, catalogueId, entryId)
@@ -217,7 +231,13 @@ function vsFielding(
         }
       : { sheet: fielded, carriers: vsCarriersOnBearerLines(firing, sheet.profiles, printed) },
   )
-  const lined = onVsLines(loaded.vsProfiles, catalogueId, entryId, armed, vsCharacteristicGrants(loaded))
+  const lined = onVsLines(
+    loaded.vsProfiles,
+    catalogueId,
+    entryId,
+    { ...armed, sheet: withBearerLines(armed.sheet, printed) },
+    vsCharacteristicGrants(loaded),
+  )
   // A unit no datasheet prints stands on VS Data's lines alone, each model on its own (`vsOnlyCarriers`).
   const lines = printedSheet ? undefined : vsOnlyLines(loaded, catalogueId, entryId)
   return lines && lined.carriers ? { ...lined, carriers: vsOnlyCarriers(lines, lined.carriers) } : lined
@@ -340,6 +360,7 @@ export function foughtCombatant(
     loaded,
     data.catalogueId,
     selectedPick,
+    selectedUnit?.vs,
     combatSheetIn(loaded, data.catalogueId, selectedPick, selectedUnit?.vs, { ...context, forCombat: true }),
     selectedUnit?.carriers,
     () => catalogueCarriers(context.unitSelectionIndex),
@@ -378,6 +399,7 @@ export function foughtCombatant(
         loaded,
         data.catalogueId,
         pick,
+        unit.vs,
         combatSheetIn(loaded, data.catalogueId, pick, unit.vs, { ...memberContext, forCombat: true }),
         unit.carriers,
         () => catalogueCarriers(unit.selectionIndex),
@@ -391,11 +413,7 @@ export function foughtCombatant(
         vsOnlySaved(loaded, data.catalogueId, pick, {
           pickIndex,
           models: unit.models,
-          selected: {
-            ...selected,
-            profiles: selected.profiles.map((profile) => ({ ...profile, id: `${prefix}${profile.id}` })),
-            ...(selected.defence ? { defence: selected.defence.map((profile) => ({ ...profile, id: `${prefix}${profile.id}` })) } : {}),
-          },
+          selected: namespaceSheet(selected, prefix),
           carriers: namespaceCarriers(carriers, prefix),
           rules: rosterCombatRules(loaded, rules, { ...data, pickIndex }, memberContext, selected, undefined, sourcePicks),
         }),
