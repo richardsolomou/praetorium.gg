@@ -2735,12 +2735,12 @@ function vsAbilityRecordOf(loaded: LoadedCatalogue, catalogueId: string, entryId
 
 /**
  * The sheet's abilities, each once: first by name and text, then, but for core rules, those of one kind and name by the
- * VS Data ability each stands for (`recordOf`, or the one VS Data adds it as), whose one summary the sheet shows however
- * the catalogue words it. VS Data links some differently named rules to one record, as an earlier rules version's
- * Judiciar's Leader and Support, or a Legends Court of the Archon's "Court of the Archon" and "Court of the Archon
- * [Legends]", so the name, its tag included, keeps those apart. Of the copies merged, the sheet keeps,
- * in the first copy's place, the first with text, and of those the one whose own record that is, so combat reads the
- * record a chaos book's Titan holds. Wargear merges by record only where `mergeWargear` says.
+ * VS Data ability each stands for (`recordOf`), whose one summary the sheet shows however the catalogue words it. VS
+ * Data links some differently named rules to one record, as an earlier rules version's Judiciar's Leader and Support,
+ * or a Legends Court of the Archon's "Court of the Archon" and "Court of the Archon [Legends]", so the name, its tag
+ * included, keeps those apart. Of the copies merged, the sheet keeps, in the first copy's place, the first with text,
+ * and of those the one whose own record that is, so combat reads the record a chaos book's Titan holds. Wargear merges
+ * by record only where `mergeWargear` says.
  */
 function uniqueAbilities(
   abilities: Datasheet['abilities'],
@@ -2760,26 +2760,14 @@ function uniqueAbilities(
   // by and combat reads alone, then the sheet's own record.
   const merged = new Map<Ability, string>()
   const kept = new Map<string, { ability: Ability; rank: number }>()
-  const keyOf = (ability: Ability, record: string, name = ability.name) =>
-    JSON.stringify({ kind: ability.kind, record, name: name.trim().toLowerCase() })
-  const reads = worded.flatMap((ability) => {
-    if (ability.kind === 'core' || (ability.kind === 'wargear' && !mergeWargear)) return []
+  for (const ability of worded) {
+    if (ability.kind === 'core' || (ability.kind === 'wargear' && !mergeWargear)) continue
     const read = recordOf(ability.id)
-    if (read) return [{ ability, ...read, key: keyOf(ability, read.record), added: false }]
-    const record = ability.vsDataId && `ability:${ability.vsDataId}`
-    return record ? [{ ability, record, own: true, key: keyOf(ability, record), added: true }] : []
-  })
-  // VS Data adds a piece by its own name, which the catalogue may print under a tag, as "Orbital Comms Array [Aura]".
-  const tagged = new Map<string, string>()
-  for (const { ability, record, key, added } of reads) {
-    const untagged = keyOf(ability, record, ability.name.replace(/\s*\[[^\]]*\]\s*$/, ''))
-    if (!added && !tagged.has(untagged)) tagged.set(untagged, key)
-  }
-  for (const read of reads) {
-    const key = (read.added && tagged.get(read.key)) || read.key
-    const rank = (read.ability.description ? 2 : 0) + (read.own ? 1 : 0)
-    merged.set(read.ability, key)
-    if (rank > (kept.get(key)?.rank ?? -1)) kept.set(key, { ability: read.ability, rank })
+    if (!read) continue
+    const key = JSON.stringify({ kind: ability.kind, record: read.record, name: ability.name.trim().toLowerCase() })
+    const rank = (ability.description ? 2 : 0) + (read.own ? 1 : 0)
+    merged.set(ability, key)
+    if (rank > (kept.get(key)?.rank ?? -1)) kept.set(key, { ability, rank })
   }
   const placed = new Set<string>()
   return worded.flatMap((ability) => {
