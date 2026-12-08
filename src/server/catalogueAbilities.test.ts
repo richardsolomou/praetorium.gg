@@ -8,10 +8,11 @@ import { vsRosterData } from '../shared/vsDataLegality'
 import { textFactsOfVsData } from '../shared/vsDataEffects'
 import { rosterCombatant } from '../shared/rosterCombatRules'
 import { rosterDatasheetContext } from '../shared/rosterDatasheetContext'
-import { defaultSnapshot, unitTotal } from '../shared/rosterGradeMeasures'
+import { type CombatProjection, defaultSnapshot, unitTotal } from '../shared/rosterGradeMeasures'
+import { frozenCombatants, frozenCombatIn } from '../shared/frozenCombat'
 import { combatUnitTarget } from '../core/combatUnit'
 import type { CombatRuleEffect } from '../core/combatRules'
-import type { RosterPick } from '../core/roster'
+import type { RosterPick, VsPick } from '../core/roster'
 
 describe('the abilities and wargear a datasheet lists', () => {
   it('resolves a faction ability linked to a rule declared at the catalogue root', () => {
@@ -2052,9 +2053,9 @@ describe('a catalogue pick’s shield bearer on the line the catalogue prints fo
   const shieldWound: CombatRuleEffect = { role: 'defender', phases: ['ranged', 'melee'], wounds: 1, bearerOnly: true }
   const one = (id: string) => [{ id: `${id}-min`, type: 'min' as const, value: 1, field: 'selections', scope: 'parent' }]
   // A line printing `wounds`, or where `gains`, one more when the bearer takes its shield.
-  const line = (id: string, wounds: string, gains = false) => ({
+  const line = (id: string, wounds: string, gains = false, named = 'Trooper') => ({
     id,
-    name: 'Trooper',
+    name: named,
     typeName: 'Unit',
     characteristics: Object.entries({ T: '4', SV: '3+', W: wounds }).map(([name, $text]) => ({ name, typeId: name, $text })),
     ...(gains
@@ -2068,10 +2069,11 @@ describe('a catalogue pick’s shield bearer on the line the catalogue prints fo
         }
       : {}),
   })
-  // A squad of a trooper and a shield bearer whose line prints the shield's Wound, or where `gains`, gains it while the
-  // shield is taken. VS Data's alias ties the sheet's Storm Shield to its piece, and the options map files the piece
-  // under `filedUnder`.
-  const shelf = (filedUnder: string, gains = false) => ({
+  // A squad of a trooper and a shield bearer whose line, named `bearerLine`, prints the shield's Wound, or where `gains`,
+  // gains it while the shield is taken. VS Data's alias ties the sheet's Storm Shield to its piece, and the options map
+  // files the piece under `filedUnder`.
+  type Shelf = { gains?: boolean; bearerLine?: string }
+  const shelf = (filedUnder: string, { gains = false, bearerLine }: Shelf = {}) => ({
     ...bookOf({
       selectionEntries: [
         {
@@ -2085,7 +2087,7 @@ describe('a catalogue pick’s shield bearer on the line the catalogue prints fo
               name: 'Trooper',
               type: 'model',
               constraints: one('bearer'),
-              profiles: [line('bearer-line', gains ? '3' : '4', gains)],
+              profiles: [line('bearer-line', gains ? '3' : '4', gains, bearerLine)],
               selectionEntries: [
                 {
                   id: 'shield-entry',
@@ -2157,18 +2159,31 @@ describe('a catalogue pick’s shield bearer on the line the catalogue prints fo
       shell: { squad: { 'host.squad.shields': { [shield]: [['squad', filedUnder] as [string, string]] } } },
     },
   })
-  const fielded = (filedUnder: string, gains = false) =>
-    combatUnitTarget(
-      defaultSnapshot(
-        rosterCombatant(shelf(filedUnder, gains), null, {
-          catalogueId: 'cat',
-          detachmentIds: [],
-          picks: [{ entryId: 'squad' }],
-          pickIndex: 0,
-        })!,
-      ),
-      'ranged',
-    ).target?.groups.map(({ models, wounds }) => ({ models, wounds }))
+  const groupsOf = (combatant: CombatProjection) =>
+    combatUnitTarget(defaultSnapshot(combatant), 'ranged').target?.groups.map(({ models, wounds }) => ({ models, wounds }))
+  const fielded = (filedUnder: string, { vs, ...options }: Shelf & { vs?: VsPick } = {}) =>
+    groupsOf(
+      rosterCombatant(shelf(filedUnder, options), null, {
+        catalogueId: 'cat',
+        detachmentIds: [],
+        picks: [{ entryId: 'squad', ...(vs ? { vs } : {}) }],
+        pickIndex: 0,
+      })!,
+    )
+  const fielding = { catalogueId: 'cat', detachmentIds: [], picks: [{ entryId: 'squad' }] }
+  // Before sheets held their bearers' lines, a battle's freeze held none.
+  const unrecorded = (json: string) =>
+    JSON.stringify(JSON.parse(json, (key, value: unknown) => (key === 'bearerLines' ? undefined : value)))
+  const frozenRead = (filedUnder: string, options: Shelf & { before?: boolean } = {}) => {
+    const frozen = frozenCombatIn(shelf(filedUnder, options), null, fielding)
+    const stored = options.before
+      ? {
+          table: frozen.table.map(unrecorded),
+          units: Object.fromEntries(Object.entries(frozen.units).map(([key, unit]) => [key, unrecorded(unit)])),
+        }
+      : frozen
+    return groupsOf(frozenCombatants(stored, fielding.picks, [0], [])![0]!)
+  }
 
   it('reads the shield’s Wound from the line printed under the model the map files the shield under, not twice', () =>
     expect(fielded('bearer')).toEqual([
@@ -2183,9 +2198,27 @@ describe('a catalogue pick’s shield bearer on the line the catalogue prints fo
     ]))
 
   it('reads the shield’s Wound from the line the catalogue gives it while the option the map files the shield under is taken', () =>
-    expect(fielded('shield-entry', true)).toEqual([
+    expect(fielded('shield-entry', { gains: true })).toEqual([
       { models: 1, wounds: 3 },
       { models: 1, wounds: 4 },
+    ]))
+
+  it('reads it once for a pick whose saved VS Data choices this release no longer holds, which the catalogue builds', () =>
+    expect(fielded('bearer', { vs: { models: { 'host.squad.retired': 2 }, options: {} } })).toEqual([
+      { models: 1, wounds: 3 },
+      { models: 1, wounds: 4 },
+    ]))
+
+  it('reads it once in a battle frozen before sheets held their bearers’ lines, as that battle read it off the line named for it', () =>
+    expect(frozenRead('bearer', { before: true, bearerLine: 'Trooper w/ Storm Shield' })).toEqual([
+      { models: 1, wounds: 3 },
+      { models: 1, wounds: 4 },
+    ]))
+
+  it('reads a battle frozen since by the lines it recorded, not a line’s name', () =>
+    expect(frozenRead('shield-entry', { bearerLine: 'Trooper w/ Storm Shield' })).toEqual([
+      { models: 1, wounds: 3 },
+      { models: 1, wounds: 5 },
     ]))
 })
 
