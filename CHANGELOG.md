@@ -1,5 +1,11 @@
 # praetorium
 
+## 0.305.0 (2026-12-08)
+
+### Minor Changes
+
+- 28d301e: [battles] When an ability such as Grand Strategist gains you CP, the battle asks you whether to take it, instead of adding it on its own.
+
 ## 0.304.4 (2026-12-08)
 
 ### Patch Changes
