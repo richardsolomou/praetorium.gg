@@ -26,9 +26,7 @@ function StoreBadges({ className, tiled = false }: { className?: string; tiled?:
   // Tiled, the badges fall into the caller's grid, under its heading, rather than wrapping in a row of their own.
   return (
     <div data-store-link data-app-band className={tiled ? 'contents' : cn('grid gap-1.5', className)}>
-      {tiled ? null : (
-        <p className="text-xs leading-none text-faint">Take it to the table</p>
-      )}
+      {tiled ? null : <p className="text-xs leading-none text-faint">Take it to the table</p>}
       <div className={tiled ? 'contents' : 'flex flex-wrap items-center gap-3'}>
         <span data-store-apple className="contents">
           <AppStoreBadge />
