@@ -1,38 +1,47 @@
+import type { Datasheet } from '../contracts/catalogue'
 import type { RosterPick } from '../core/roster'
+import type { VsBuiltUnit } from '../core/vsDataBuild'
 import type { LoadedCatalogue } from './catalogueIndex'
 import type { LoadedRules } from './rules'
-import { rosterDatasheetContext } from './rosterDatasheetContext'
-import { datasheetViewsIn, datasheetIn } from './catalogue'
+import { rosterDatasheetContext, rosterDatasheetSelections } from './rosterDatasheetContext'
+import { datasheetViewsIn, datasheetIn, withDetachmentGrants } from './catalogue'
 import { describeDatasheetAbilities } from './datasheetDescriptions'
 import { datacardOf } from './datasheetJoin'
 import { detachmentKeywordsIn, fieldedSheet, unmetKeywordsAt, withKeywords } from './fieldedKeywords'
-import { vsPickGivenKeywords } from './vsDataBuild'
+import { vsDefinitionsOf, vsPickGivenKeywords } from './vsDataBuild'
+import { vsOnlyLoadout, vsReleaseOf } from './vsOnlySheet'
+
+type ListData = {
+  catalogueId: string
+  /** The list's own book, where the pick is read with another (`catalogueId`), as an allied pick is. */
+  listCatalogueId?: string
+  entryId: string
+  detachmentIds: string[]
+  picks: RosterPick[]
+}
 
 type FieldedSheet = { keywords: string[]; modelKeywords?: { models: string[]; keywords: string[] }[] }
 
-export function rosterLoadoutDatasheets(
-  loaded: LoadedCatalogue,
-  data: {
-    catalogueId: string
-    /** The list's own book, where the pick is read with another (`catalogueId`), as an allied pick is. */
-    listCatalogueId?: string
-    entryId: string
-    detachmentIds: string[]
-    picks: RosterPick[]
-    pickIndex: number | null
-  },
-  rules: LoadedRules | null,
-) {
-  const context = rosterDatasheetContext(loaded, data)
-  const read = context ? datasheetViewsIn(loaded, data.catalogueId, data.entryId, context) : null
+export function rosterLoadoutDatasheets(loaded: LoadedCatalogue, data: ListData & { pickIndex: number | null }, rules: LoadedRules | null) {
   const { pickIndex } = data
+  const roster = pickIndex === null ? undefined : rosterDatasheetSelections(loaded, data)
+  const built = roster && pickIndex !== null ? roster.vsUnits[pickIndex] : undefined
+  // A VS pick no catalogue tree stands for, whether a `vs:` entry or a frozen entry the catalogue no longer defines, reads
+  // from its VS build alone, as pricing reads it; any other pick from its tree, a VS pick's beside its VS Data.
+  const own =
+    built && roster && pickIndex !== null && !loaded.index.definitions.has(data.entryId)
+      ? vsOwnViews(loaded, { ...data, pickIndex }, roster, built)
+      : null
+  const context = own ? undefined : rosterDatasheetContext(loaded, data, roster)
+  const read = context ? datasheetViewsIn(loaded, data.catalogueId, data.entryId, context) : null
   const views =
-    read && context && pickIndex !== null
+    own ??
+    (read && context && pickIndex !== null
       ? { ...read, ...fieldedSheets(loaded, { ...data, pickIndex }, context, { selected: read.selected, available: read.available }) }
-      : read
+      : read)
   // With no roster context everyWeapon changes nothing, so both views are one read.
   const alone = views ? null : rosterDatasheet(loaded, data, undefined, false, rules)
-  const vs = context && pickIndex !== null ? context.vsUnits[pickIndex] : undefined
+  const vs = own || context ? built : undefined
   return {
     datacardJoin: datacardOf(loaded, data.catalogueId, data.entryId) ? ('name' as const) : ('missing' as const),
     carriers: views?.carriers ?? [],
@@ -68,6 +77,32 @@ export function rosterDatasheet(
 }
 
 /**
+ * The views of a VS pick with no catalogue tree (`vsOnlyLoadout`) in its list: with the abilities its list's Detachment
+ * rules give it by the models and keywords VS Data fields it with, as the simulator reads it (`withDetachmentGrants`), and
+ * the keywords they give it (`fieldedSheets`). The list buys its Detachments from its own book, an allied pick's included.
+ */
+function vsOwnViews(
+  loaded: LoadedCatalogue,
+  data: ListData & { pickIndex: number },
+  roster: ReturnType<typeof rosterDatasheetSelections>,
+  vs: VsBuiltUnit,
+) {
+  const read = vsOnlyLoadout(loaded, data.catalogueId, data.entryId, vs)
+  if (!read) return null
+  const context = {
+    selections: roster.selections,
+    vsUnit: vs.unit,
+    vsDefinitions: vsDefinitionsOf(vsReleaseOf(loaded, vs)) ?? undefined,
+    ...(data.listCatalogueId ? { listCatalogueId: data.listCatalogueId } : {}),
+  }
+  const granted = (sheet: Datasheet) => withDetachmentGrants(loaded, data.catalogueId, context, sheet)
+  return {
+    carriers: read.carriers,
+    ...fieldedSheets(loaded, data, roster, { selected: granted(read.selected), available: granted(read.available) }),
+  }
+}
+
+/**
  * A pick's sheets in its list with the keywords its Detachments' rules give it (`detachmentKeywordsIn`), and a catalogue
  * pick's without those its VS Data unit grants only under conditions the list doesn't meet (`unmetKeywordsAt`), as its
  * unit card and the simulator read it, an allied pick's by its list's.
@@ -81,7 +116,7 @@ function fieldedSheets<Views extends Record<string, FieldedSheet | null | undefi
     picks: readonly RosterPick[]
     pickIndex: number
   },
-  context: NonNullable<ReturnType<typeof rosterDatasheetContext>>,
+  context: Pick<ReturnType<typeof rosterDatasheetSelections>, 'vsUnits' | 'unitSelections'>,
   views: Views,
 ): Views {
   // The builder and the print pack read a pick with its own book (`catalogueId`) and name the list's beside it where the
