@@ -1652,6 +1652,104 @@ describe('catalogue-backed deployment rules', () => {
     })
   })
 
+  describe('a Detachment VS Data names its rules for', () => {
+    const record = (name: string, data: Record<string, unknown>) => ({ name, data: { formatVersion: 2, ...data } })
+    const vsRoster = vsRosterData(
+      {
+        release: 'test',
+        rulesVersion: { edition: '11th', update: 'test' },
+        unavailable: [],
+        points: [],
+        definitions: {
+          faction: { orks: record('Orks', {}) },
+          detachment: { 'orks.flyboyz': record('Flyboyz', { faction: 'orks', rules: ['orks.flyboyz.loons'] }) },
+        },
+      },
+      { books: { cat: 'orks' }, detachments: { flyboyz: 'orks.flyboyz' }, units: {}, enhancements: {} },
+      null,
+      () => undefined,
+    )
+    const book = detachmentBook(
+      {
+        id: 'dakkajet',
+        name: 'Dakkajet',
+        type: 'unit',
+        costs: pointsCost(135),
+        categoryLinks: [
+          { id: 'orks-link', targetId: 'orks' },
+          { id: 'aircraft-link', targetId: 'aircraft' },
+        ],
+      },
+      { id: 'boyz', name: 'Boyz', type: 'unit', costs: pointsCost(80), categoryLinks: [{ id: 'orks-link', targetId: 'orks' }] },
+      {
+        id: 'warboss',
+        name: 'Warboss',
+        type: 'unit',
+        costs: pointsCost(75),
+        selectionEntryGroups: [
+          {
+            id: 'enhancements',
+            name: 'Enhancements',
+            constraints: [{ id: 'enhancements-max', type: 'max', value: 1, field: 'selections', scope: 'parent' }],
+            selectionEntries: [{ id: 'master', name: 'Master of Manoeuvre', type: 'upgrade', costs: enhancement() }],
+          },
+        ],
+      },
+    )
+    const loaded = {
+      ...book,
+      vsRoster: {
+        ...vsRoster,
+        facts: { 'ability:orks.flyboyz.loons': { reserveSelectors: ['ORKS AIRCRAFT'] } },
+        abilities: { records: { byId: {}, bySheet: {} }, names: { 'orks.flyboyz.loons': 'Skyborne Loons' } },
+      },
+    } as typeof book
+    const price = (rules: LoadedRules) =>
+      calculateRosterPrice(
+        {
+          catalogueId: 'cat',
+          detachmentIds: ['flyboyz'],
+          disposition: null,
+          limit: 2_000,
+          units: [{ entryId: 'dakkajet' }, { entryId: 'boyz' }, { entryId: 'warboss', choices: { enhancements: 'master' } }],
+        },
+        loaded,
+        rules,
+      )
+    const exemptions = (priced: ReturnType<typeof price>) => priced?.units.map((unit) => [unit.name, unit.strategicReserveExempt ?? false])
+
+    it('reads the units its rules exempt from the Strategic Reserves cap by rule ID, with no card', () => {
+      const priced = price({ ...flyboyzRules(), detachmentDetails: new Map() })
+      expect(priced?.strategicReserveFactsComplete).toBe(true)
+      expect(exemptions(priced)).toEqual([
+        ['Dakkajet', true],
+        ['Boyz', false],
+        ['Warboss', false],
+      ])
+    })
+
+    it("keeps an Enhancement's exemption, read from its own description, beside the rules' by ID", () => {
+      const rules = flyboyzRules([
+        {
+          name: 'Master of Manoeuvre',
+          points: 30,
+          description:
+            "If the bearer's unit starts the battle in Strategic Reserves, its points value does not count towards the combined points limit for units from your army that are in Strategic Reserve.",
+          eligibility: { anyOf: [[]], excluded: [] },
+        },
+      ])
+      // The card's rule reads as no exemption, so only the rule's VS Data record can exempt the Dakkajet.
+      rules.detachmentDetails.get('orks')!.get('flyboyz')!.rules[0]!.description = ''
+      const priced = price(rules)
+      expect(priced?.strategicReserveFactsComplete).toBe(true)
+      expect(exemptions(priced)).toEqual([
+        ['Dakkajet', true],
+        ['Boyz', false],
+        ['Warboss', true],
+      ])
+    })
+  })
+
   it('does not treat a selected detachment without joined rules detail as complete', () => {
     const loaded = detachmentBook({ id: 'dakkajet', name: 'Dakkajet', type: 'unit', costs: pointsCost(135) })
     const rules = { ...flyboyzRules(), detachmentDetails: new Map() }

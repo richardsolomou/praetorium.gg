@@ -60,6 +60,7 @@ import {
   vsCarriesCharacteristicChanges,
   vsEnhancementGrantsOf,
   vsPrintedBearerLines,
+  vsDetachmentRules,
   fieldedWoundsOf,
   woundsOf,
 } from './catalogue'
@@ -899,19 +900,24 @@ function calculateRoster(
     return { option, detail, ...describedEnhancements(loaded, data.catalogueId, option, detail) }
   })
   const mfmDetachments = chosen.flatMap((option) => mfmDetachmentFor(loaded, data.catalogueId, option) ?? [])
+  // Which units a Detachment's rules keep out of the Strategic Reserves cap: those VS Data names it rules for read each
+  // rule's `reserves` facts by its ID, so a missing or unread card leaves them known; any other reads its card's text.
+  // An Enhancement's exemption reads its own description either way.
+  const reserveRules = detachmentSpecials.map((special) => ({ ...special, vsRules: vsDetachmentRules(loaded, special.option.id) }))
   const strategicReserveFactsComplete =
     Boolean(rules) &&
-    detachmentSpecials.every(({ option, detail, catalogue, described }) => {
-      if (!detail || detail.rules.some((rule) => !rule.description)) return false
-      const offered = [...detail.enhancements, ...detail.upgrades]
+    reserveRules.every(({ option, detail, catalogue, described, vsRules }) => {
+      if (!vsRules && (!detail || detail.rules.some((rule) => !rule.description))) return false
+      const offered = [...(detail?.enhancements ?? []), ...(detail?.upgrades ?? [])]
       return (
         offered.every((enhancement) => described.has(descriptionKey(option.name, enhancement.name))) &&
         (catalogue?.forcedEnhancements ?? []).every((enhancement) => Boolean(enhancement.description))
       )
     })
-  const reserveExemptionSelectors = reserveSelectorsIn(
-    detachmentSpecials.flatMap(({ detail }) => detail?.rules.map((rule) => rule.description) ?? []),
-    loaded.index.textFacts,
+  const reserveExemptionSelectors = reserveRules.flatMap(({ detail, vsRules }) =>
+    vsRules
+      ? vsRules.flatMap(({ facts }) => facts?.reserveSelectors ?? [])
+      : reserveSelectorsIn(detail?.rules.map((rule) => rule.description) ?? [], loaded.index.textFacts),
   )
   const enhancementDescriptions = new Map(detachmentSpecials.flatMap(({ described }) => [...described]))
   // On the current rules version, whether a catalogue option is an Enhancement or an upgrade, and whose it is, are VS
