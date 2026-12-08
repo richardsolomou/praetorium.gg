@@ -44,6 +44,40 @@ it('finds the catalogue carrier of a model one source names in the plural', () =
   expect(fires(carrying('Blade'), [profile('trooper', 'Blade'), profile('superior', 'Blade')], catalogue)).toEqual([['trooper']])
 })
 
+it('orders the weapons of a model each source names otherwise as the catalogue carrier holding them does', () => {
+  const vs = [
+    {
+      name: 'Leader',
+      models: 1,
+      weapons: [
+        { name: 'Sword', count: 1 },
+        { name: 'Fists', count: 1 },
+      ],
+    },
+    {
+      name: 'Trooper',
+      models: 4,
+      weapons: [
+        { name: 'Fists', count: 4 },
+        { name: 'Sword', count: 4 },
+      ],
+    },
+  ]
+  const held = (...names: string[]) => names.map((name) => ({ name, count: 1, profileIds: [name.toLowerCase()] }))
+  // The leader's carrier shares as many weapons, so only the name it is claimed by keeps the trooper from it.
+  const catalogue = [
+    { name: 'Leader', models: 1, weapons: held('Fists', 'Sword') },
+    { name: 'Trooper w/ sword', models: 4, weapons: held('Sword', 'Fists') },
+  ]
+  const weapons = vsCarriersFiring(vs, [profile('fists', 'Fists'), profile('sword', 'Sword')], catalogue).map((carrier) =>
+    carrier.weapons.map((weapon) => weapon.name),
+  )
+  expect(weapons).toEqual([
+    ['Fists', 'Sword'],
+    ['Sword', 'Fists'],
+  ])
+})
+
 const blade = {
   id: 'vs-blade',
   name: 'Blade',

@@ -25,17 +25,29 @@ export function vsCarriersFiring(
 ): CombatCarrier[] {
   const vsKeys = new Set(carriers.flatMap((carrier) => carrier.weapons.map((weapon) => vsWeaponKey(weapon.name))))
   const spelled = (name: string) => vsSpelledKey(name, vsKeys)
-  const fired = catalogue.flatMap((carrier) =>
-    carrier.weapons.flatMap((weapon) =>
-      weapon.profileIds ? [{ model: normalizedName(carrier.name), key: spelled(weapon.name), ids: weapon.profileIds }] : [],
-    ),
-  )
+  const holders = catalogue.map((carrier) => ({
+    model: normalizedName(carrier.name),
+    fired: carrier.weapons.flatMap((weapon) => (weapon.profileIds ? [{ key: spelled(weapon.name), ids: weapon.profileIds }] : [])),
+  }))
+  const fired = holders.flatMap((carrier) => carrier.fired)
+  const claimed = new Set(carriers.flatMap((carrier) => normalizedNameVariants(carrier.name)))
   return carriers.map((carrier) => {
     // A model may be named in the singular by one source and the plural by the other, as Aggressor and Aggressors.
     const models = normalizedNameVariants(carrier.name)
+    // Or otherwise outright, as BSData's "Voidscarred w/ pistol and sword" is VS Data's "Corsair Voidscarred": its carrier
+    // is then the one no VS Data model is named for that holds the most of its weapons.
+    const keys = carrier.weapons.map((weapon) => vsWeaponKey(weapon.name))
+    const shared = (entries: (typeof holders)[number]['fired']) => keys.filter((key) => entries.some((entry) => entry.key === key)).length
+    const ownCarriers = holders.filter((candidate) => models.includes(candidate.model))
+    const standIn = holders
+      .filter((candidate) => !claimed.has(candidate.model) && shared(candidate.fired) > 0)
+      .reduce<(typeof holders)[number] | undefined>(
+        (best, candidate) => (best && shared(best.fired) >= shared(candidate.fired) ? best : candidate),
+        undefined,
+      )
     // A model fights with its first weapon unless the player picks another, so its weapons keep the order the catalogue's
     // carrier of that model holds them in, then the datasheet's.
-    const own = fired.filter((entry) => models.includes(entry.model))
+    const own = ownCarriers.length ? ownCarriers.flatMap((candidate) => candidate.fired) : (standIn?.fired ?? [])
     const at = (weapon: CombatCarrier['weapons'][number]) => {
       const held = own.findIndex((entry) => entry.ids.some((id) => weapon.profileIds?.includes(id)))
       const printed = profiles.findIndex((profile) => weapon.profileIds?.includes(profile.id))
