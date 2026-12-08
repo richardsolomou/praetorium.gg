@@ -125,6 +125,8 @@ if (!current?.base) throw new Error(`${directory} keeps no VS Data release for i
 const takenUnits = (release: Release) =>
   release.definitions.all('unit').filter((unit) => !release.definitions.unavailable.has(unit.id) && unit.data.perRoster !== 0)
 const unitName = (unit: Definition<'unit'>) => (unit.data.legends ? `${unit.name} (Legends)` : unit.name)
+/** Whether matched-play lists may take the datasheet: VS Data flags neither Warhammer Legends nor a Crucible copy on it. */
+const inMatchedPlay = (unit: Definition<'unit'> | undefined) => !unit?.data.legends && !unit?.data.crucible
 const factionName = (release: Release, faction: string) => release.definitions.get('faction', faction)?.name ?? faction
 const hasEffects = (release: Release, id: string) => Object.keys(release.effects[`ability:${id}`] ?? {}).length > 0
 /** The kinds of effect block a rule's VS Data record carries, `references` being links to other records rather than an effect. */
@@ -158,31 +160,42 @@ const DETACHMENT_KINDS_READ_BY_ID = new Set([
   'grants',
 ])
 
-/** Every datasheet VS Data defines and offers, done once the builder adds it as a VS pick, else why the parity tool keeps it back. */
-function datasheets(release: Release): Item[] {
+/**
+ * Every datasheet VS Data defines and offers, or only those `only` keeps, done once the builder adds it as a VS pick, else why
+ * the parity tool keeps it back. One that agrees on every check is kept back for being Warhammer Legends or Crucible, which
+ * `vsDataChoiceParity.ts --write` leaves to the catalogue, or else is waiting for that run to promote it.
+ */
+function datasheets(release: Release, only: (unit: Definition<'unit'>) => boolean = () => true): Item[] {
   const verdicts = new Map(release.choice?.units.map((verdict) => [verdict.unit, verdict]))
   const built = new Set(native[release.id] ?? [])
-  return takenUnits(release).map((unit) => {
-    const verdict = verdicts.get(unit.id)
-    const reason = !release.choice
-      ? undefined
-      : !verdict
-        ? 'no catalogue datasheet stands for it'
-        : verdict.held
-          ? `held back: ${verdict.held}`
-          : (reasonOf(verdict.differences) ??
-            (unit.data.legends ? 'Warhammer Legends, not built as a VS pick yet' : 'not offered in matched play'))
-    return { name: unitName(unit), done: built.has(unit.id), reason }
-  })
+  return takenUnits(release)
+    .filter(only)
+    .map((unit) => {
+      const verdict = verdicts.get(unit.id)
+      const reason = !release.choice
+        ? undefined
+        : !verdict
+          ? 'no catalogue datasheet stands for it'
+          : verdict.held
+            ? `held back: ${verdict.held}`
+            : (reasonOf(verdict.differences) ??
+              (unit.data.legends
+                ? 'Warhammer Legends, not built as a VS pick yet'
+                : unit.data.crucible
+                  ? 'Crucible, not offered in matched play'
+                  : 'agrees on every check, not promoted to a VS pick yet'))
+      return { name: unitName(unit), done: built.has(unit.id), reason }
+    })
 }
 
-/** The compared datasheets that agree on one of the parity tool's checks. */
-function agreeing(release: Release, check: string): Item[] | null {
+/** The compared datasheets, or only those `only` keeps, that agree on one of the parity tool's checks. */
+function agreeing(release: Release, check: string, only: (unit: Definition<'unit'> | undefined) => boolean = () => true): Item[] | null {
   if (!release.choice) return null
-  return release.choice.units.map((verdict) => {
+  return release.choice.units.flatMap((verdict) => {
     const unit = release.definitions.get('unit', verdict.unit)
+    if (!only(unit)) return []
     const details = verdict.differences[check]
-    return { name: unit ? unitName(unit) : verdict.unit, done: !details, reason: details && reasonOf({ [check]: details }) }
+    return [{ name: unit ? unitName(unit) : verdict.unit, done: !details, reason: details && reasonOf({ [check]: details }) }]
   })
 }
 
@@ -287,8 +300,14 @@ const transports = (release: Release): Row | null =>
 const corpus = values.corpus ? corpusSchema.parse(readJson(values.corpus)) : null
 const measures: { kind: string; of: (release: Release) => Row | null }[] = [
   { kind: 'Datasheets built as VS picks', of: (release) => rowOf('', datasheets(release)) },
+  { kind: 'Matched-play datasheets built as VS picks', of: (release) => rowOf('', datasheets(release, inMatchedPlay)) },
   { kind: 'Datasheets whose sheet matches', of: (release) => nullableRow(agreeing(release, 'datasheet')) },
+  { kind: 'Matched-play datasheets whose sheet matches', of: (release) => nullableRow(agreeing(release, 'datasheet', inMatchedPlay)) },
   { kind: 'Datasheets the simulator fights alike', of: (release) => nullableRow(agreeing(release, 'simulator')) },
+  {
+    kind: 'Matched-play datasheets the simulator fights alike',
+    of: (release) => nullableRow(agreeing(release, 'simulator', inMatchedPlay)),
+  },
   { kind: 'Detachments whose rules VS Data types', of: (release) => rowOf('', detachments(release)) },
   { kind: 'Detachments whose rules reach players through VS Data', of: (release) => rowOf('', detachmentsReached(release)) },
   { kind: 'Enhancements priced and checked by VS Data', of: (release) => rowOf('', enhancements(release)) },
@@ -387,6 +406,7 @@ const vsBody = fitSections(
     `How much of list building reads VS Data alone, toward #2007. Each row is measured from the parity tools on each rules version that keeps a VS Data release; the checklists below are ${current.name}.`,
     headlineMarker(vsHeadline),
     table,
+    'Matched-play datasheets: those a matched-play list may take, leaving out the Warhammer Legends and Crucible datasheets VS Data flags, which `scripts/vsDataChoiceParity.ts --write` never builds as VS picks. The datasheet rows above them count both.',
     'Attachment pairs settled: a pair the catalogue alone and VS Data agree on, one only VS Data admits by its own reading, one VS Data admits only in some armies (the builder checks every condition it keeps), or one VS Data drops that is a ruled correction (`scripts/attachmentRulings.json`). What is left is work: hosts the catalogue reader misses, hosts with no VS Data unit, and drops not yet ruled. Attachment pairs that agree with the legacy catalogue: a pair the catalogue alone and VS Data agree on.',
     corpus ? '' : 'The tournament-list row is measured only on a local run, as the list corpus is not public.',
     footer,
