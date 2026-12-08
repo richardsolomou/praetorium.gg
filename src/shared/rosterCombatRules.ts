@@ -188,20 +188,22 @@ export function withEnhancementWeapons(
 /**
  * A VS pick's datasheet and carriers as the simulator fields them: its catalogue tree follows its VS Data choices only
  * where the options map places them (`vsShellSpreads`), so each carried weapon names the profiles it fires and the
- * datasheet counts each weapon from the carriers VS Data fields. A catalogue pick's datasheet records its bearers'
- * lines (`catalogueBearerLines`), which its catalogue carriers stand on.
+ * datasheet counts each weapon from the carriers VS Data fields. A unit the catalogue builds, as a pick whose saved VS
+ * Data choices this release no longer holds, records its bearers' lines (`catalogueBearerLines`), which its catalogue
+ * carriers stand on; `built` is its VS Data build, if it has one.
  */
 function vsFielding(
   loaded: LoadedCatalogue,
   catalogueId: string,
   pick: RosterPick,
+  built: VsBuiltUnit | undefined,
   sheet: Datasheet | null,
   carriers: CombatCarrier[] | undefined,
   catalogue: () => CombatCarrier[],
 ) {
   if (!sheet || !carriers)
     return {
-      sheet: sheet && !pick.vs ? withBearerLines(sheet, catalogueBearerLines(loaded, catalogueId, pick.entryId, sheet.abilities)) : sheet,
+      sheet: sheet && !built ? withBearerLines(sheet, catalogueBearerLines(loaded, catalogueId, pick.entryId, sheet.abilities)) : sheet,
       carriers,
     }
   const { entryId } = pick
@@ -358,6 +360,7 @@ export function foughtCombatant(
     loaded,
     data.catalogueId,
     selectedPick,
+    selectedUnit?.vs,
     combatSheetIn(loaded, data.catalogueId, selectedPick, selectedUnit?.vs, { ...context, forCombat: true }),
     selectedUnit?.carriers,
     () => catalogueCarriers(context.unitSelectionIndex),
@@ -396,6 +399,7 @@ export function foughtCombatant(
         loaded,
         data.catalogueId,
         pick,
+        unit.vs,
         combatSheetIn(loaded, data.catalogueId, pick, unit.vs, { ...memberContext, forCombat: true }),
         unit.carriers,
         () => catalogueCarriers(unit.selectionIndex),

@@ -213,8 +213,10 @@ const changesWounds = (effect: CombatRuleEffect) => effect.wounds !== undefined 
  * bearers each change split from its rule reaches (`scopes`). A change only a piece's bearers gain is counted on a bearer
  * whose line credits the rule, or is the line the sheet records for the piece's bearers by ID (`bearerLines`), as
  * "Assault Terminator w/ Storm Shield"; where only some bearers stand on such a line, the change reaches the others
- * alone. Any other is counted where the unit's lines credit it. Where another rule sets Wounds, which replaces that
- * characteristic, an added Wounds stays as `printedWounds`.
+ * alone. Any other is counted where the unit's lines credit it. A unit from a battle frozen before sheets held
+ * `bearerLines` counts a change for every model where its lines credit the rule or the freeze lists it
+ * (`frozenPrintedWounds`), as that battle read it. Where another rule sets Wounds, which replaces that characteristic, an
+ * added Wounds stays as `printedWounds`.
  */
 function withoutProjectedWounds(member: CombatMember) {
   const lines = defendingSheet(member.sheet).profiles.flatMap((profile) =>
@@ -242,6 +244,8 @@ function withoutProjectedWounds(member: CombatMember) {
   // Each rule's bearers whose line counts its change, or for a rule no fielded bearer holds, whether the unit's lines do.
   const counts = new Map(
     (member.rules ?? []).map((rule) => {
+      const frozen = member.sheet.frozenPrintedWounds
+      if (frozen) return [rule, combatRuleProjected(rule, modifiers) || frozen.includes(rule.name) ? 'all' : 'none'] as const
       const bearers = bearersOf(rule)
       if (!bearers.length) return [rule, combatRuleProjected(rule, modifiers) ? 'all' : 'none'] as const
       const printed = bearers.filter((carrier) => countedOn(rule, carrier)).length
