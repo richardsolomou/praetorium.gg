@@ -387,7 +387,7 @@ test('datasheet metadata is searchable in the picker and global search', async (
 
   await page.getByRole('button', { name: 'Search Praetorium' }).click()
   await page.getByRole('combobox').fill('cryptek')
-  await expect(page.getByRole('option', { name: 'Technomancer Necrons Matches Cryptek keyword' })).toBeVisible()
+  await expect(page.getByRole('option', { name: 'Chronomancer Necrons Matches Cryptek keyword' })).toBeVisible()
   await page.getByRole('combobox').fill('cryptek staff')
   await expect(page.getByRole('option', { name: 'Technomancer Necrons Matches Cryptek keyword · Staff of light weapon' })).toBeVisible()
   await page.getByRole('combobox').fill('destroyer cult')
