@@ -2045,6 +2045,119 @@ describe('the stat lines a VS pick’s carried wargear changes for some of a lin
   })
 })
 
+describe('a catalogue pick’s shield bearer on the line the catalogue prints for it', () => {
+  const record = (name: string, data: Record<string, unknown>) => ({ name, data: { formatVersion: 2, ...data } })
+  const shield = 'host.squad.storm-shield'
+  const one = (id: string) => [{ id: `${id}-min`, type: 'min' as const, value: 1, field: 'selections', scope: 'parent' }]
+  const line = (id: string, wounds: string) => ({
+    id,
+    name: 'Trooper',
+    typeName: 'Unit',
+    characteristics: Object.entries({ T: '4', SV: '3+', W: wounds }).map(([name, $text]) => ({ name, typeId: name, $text })),
+  })
+  // A squad of a trooper and a shield bearer whose line prints the shield's Wound. VS Data's alias ties the sheet's
+  // Storm Shield to its piece, and the options map files the piece under `filedUnder`.
+  const shelf = (filedUnder: string) => ({
+    ...bookOf({
+      selectionEntries: [
+        {
+          id: 'squad',
+          name: 'Squad',
+          type: 'unit',
+          selectionEntries: [
+            { id: 'trooper', name: 'Trooper', type: 'model', constraints: one('trooper'), profiles: [line('trooper-line', '3')] },
+            {
+              id: 'bearer',
+              name: 'Trooper',
+              type: 'model',
+              constraints: one('bearer'),
+              profiles: [line('bearer-line', '4')],
+              selectionEntries: [
+                {
+                  id: 'shield-entry',
+                  name: 'Storm shield',
+                  type: 'upgrade',
+                  constraints: one('shield-entry'),
+                  profiles: [ability('shield-ability', 'Storm Shield')],
+                },
+              ],
+            },
+          ],
+        },
+      ],
+    }),
+    vsRoster: {
+      ...vsRosterData(
+        {
+          release: 'test',
+          rulesVersion: { edition: '11th', update: 'test' },
+          unavailable: [],
+          points: [],
+          definitions: {
+            faction: { host: record('Host', {}) },
+            unit: { 'host.squad': record('Squad', { faction: 'host', keywords: ['INFANTRY'], sizes: [2] }) },
+            model: { 'host.squad.trooper': record('Trooper', { unit: 'host.squad', min: 2, max: 2, wargear: {} }) },
+            wargear: { [shield]: record('Storm shield', { rules: [shield] }) },
+            'roster-option': {
+              'host.squad.shields': record('Shields', {
+                unit: 'host.squad',
+                carrier: 'host.squad.trooper',
+                choices: [shield],
+                choose: { min: 0, max: 1 },
+                per: 'unit',
+              }),
+            },
+          },
+        },
+        { books: { cat: 'host' }, detachments: {}, units: { squad: 'host.squad' }, enhancements: {} },
+        null,
+        () => 'Squad',
+      ),
+      facts: {
+        [`ability:${shield}`]: {
+          combat: {
+            judging: { target: null },
+            // The unit's own copy, whether or not it is attached, reads the first leaf.
+            readings: { 'unit:0:0': [0], 'unit:0:1': [0], 'unit:1:0': [0], 'unit:1:1': [0] },
+            leaves: [
+              {
+                compiled: {
+                  choices: [{ label: 'Active', effects: [{ role: 'defender', phases: ['ranged', 'melee'], wounds: 1, bearerOnly: true }] }],
+                  defaultChoice: 1,
+                },
+                legacy: [],
+                legacyDefault: 0,
+                roles: ['defender'],
+              },
+            ],
+          },
+        },
+      },
+      abilities: { records: { byId: { 'shield-ability': `ability:${shield}` }, bySheet: {} }, names: { [shield]: 'Storm Shield' } },
+      shell: { squad: { 'host.squad.shields': { [shield]: [['squad', filedUnder] as [string, string]] } } },
+    },
+  })
+  const fielded = (filedUnder: string) =>
+    combatUnitTarget(
+      defaultSnapshot(
+        rosterCombatant(shelf(filedUnder), null, { catalogueId: 'cat', detachmentIds: [], picks: [{ entryId: 'squad' }], pickIndex: 0 })!,
+      ),
+      'ranged',
+    ).target?.groups.map(({ models, wounds }) => ({ models, wounds }))
+
+  it('reads the shield’s Wound from the line printed under the model the map files the shield under, not twice', () =>
+    expect(fielded('bearer')).toEqual([
+      { models: 1, wounds: 3 },
+      { models: 1, wounds: 4 },
+    ]))
+
+  it('adds it to the bearer where the map files the shield under no line', () =>
+    expect(fielded('shield-entry')).toEqual([
+      { models: 1, wounds: 3 },
+      { models: 1, wounds: 5 },
+    ]))
+})
+
 describe('the invulnerable save a Detachment VS Data defines gives', () => {
   const record = (name: string, data: Record<string, unknown>) => ({ name, data: { formatVersion: 2, ...data } })
   const unitOf = (id: string, name: string, keyword: number) => ({

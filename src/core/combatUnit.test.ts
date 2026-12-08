@@ -8,6 +8,7 @@ import { namespaceCarriers, namespaceSheet } from './combatLoadouts'
 import { combatMatchup, noExclusions, resolveCombatRequest } from './combatMatchup'
 import { combatRuleChoices, combatRuleHasAppliedSharedDefence, withModelAttacks, type CombatRule } from './combatRules'
 import type { Datasheet } from './datasheet'
+import { normalizeCombatKeyword } from './combatKeywords'
 import { datasheetFixture } from './datasheet.fixtures'
 
 function member(name: string, models = 1, save = '7+'): CombatMember {
@@ -647,24 +648,40 @@ describe('a shield’s Wounds in the line the catalogue prints for its bearers',
     expect(wounds(squad)).toEqual([4, 5])
   })
 
+  const credited = (squad: CombatMember) =>
+    (squad.sheet.profiles.find((profile) => profile.id === 'Squad:shield')!.values[2] = {
+      name: 'W',
+      value: '3',
+      baseValue: '2',
+      modifiers: ['Storm Shield'],
+    })
+
   // Both models take a shield: one on the line printing its Wound, the other on the squad's own line.
   it.each([
     { line: 'records as the shield bearers’', counts: (squad: CombatMember) => (squad.sheet.bearerLines = { shield: ['Squad:shield'] }) },
-    {
-      line: 'credits the shield on',
-      counts: (squad: CombatMember) =>
-        (squad.sheet.profiles.find((profile) => profile.id === 'Squad:shield')!.values[2] = {
-          name: 'W',
-          value: '3',
-          baseValue: '2',
-          modifiers: ['Storm Shield'],
-        }),
-    },
+    { line: 'credits the shield on', counts: credited },
   ])('adds them to the bearers on another line than one the sheet $line', ({ counts }) => {
     const squad = shielded()
     squad.carriers = squad.carriers.map((carrier) => ({ ...carrier, abilities: { shield: 1 } }))
     counts(squad)
     expect(wounds(squad)).toEqual([3, 3])
+  })
+
+  // The shield's line credits it, but its one bearer stands on the squad's own line, found as the target finds it.
+  it.each([
+    { found: 'by its model', carrier: {} },
+    {
+      found: 'by its characteristics, where the sheet kept an equal line’s ID',
+      carrier: {
+        modelProfileIds: ['Squad:merged'],
+        modelProfileStats: [JSON.stringify([normalizeCombatKeyword('Squad'), '4', '7+', '2'])],
+      },
+    },
+  ])('adds them to a bearer on a line found $found', ({ carrier }) => {
+    const squad = shielded()
+    credited(squad)
+    squad.carriers[1] = { name: 'Squad', models: 1, abilities: { shield: 1 }, weapons: squad.carriers[1]!.weapons, ...carrier }
+    expect(wounds(squad)).toEqual([2, 3])
   })
 
   it('reads the line recorded for an attached member’s bearers under its own profile IDs', () => {
