@@ -210,10 +210,10 @@ const changesWounds = (effect: CombatRuleEffect) => effect.wounds !== undefined 
 
 /**
  * A member's rules without the Wounds changes the catalogue already counts in its models' Wounds characteristic, and the
- * bearers each change split from its rule reaches (`scopes`). A change only a piece's bearers gain is counted on a bearer
- * whose line credits the rule, or is the line the sheet records for the piece's bearers by ID (`bearerLines`), as
- * "Assault Terminator w/ Storm Shield"; where only some bearers stand on such a line, the change reaches the others
- * alone. Any other is counted where the unit's lines credit it. A unit from a battle frozen before sheets held
+ * bearers each change split from its rule reaches (`scopes`). A change the unit's lines credit is counted for every model.
+ * One only a piece's bearers gain is otherwise counted on a bearer standing on a line the sheet records for the piece's
+ * bearers by ID (`bearerLines`), as "Assault Terminator w/ Storm Shield"; where only some bearers stand on such a line,
+ * the change reaches the others alone. A unit from a battle frozen before sheets held
  * `bearerLines` counts a change for every model where its lines credit the rule or the freeze lists it
  * (`frozenPrintedWounds`), as that battle read it. Where another rule sets Wounds, which replaces that characteristic, an
  * added Wounds stays as `printedWounds`.
@@ -222,20 +222,19 @@ function withoutProjectedWounds(member: CombatMember) {
   const lines = defendingSheet(member.sheet).profiles.flatMap((profile) =>
     profile.values.some((value) => datasheetCharacteristicKind(value.name) === 'wounds') ? [profile] : [],
   )
-  const creditsIn = (profiles: typeof lines) =>
-    profiles.flatMap((profile) =>
-      profile.values.flatMap((value) => (datasheetCharacteristicKind(value.name) === 'wounds' ? (value.modifiers ?? []) : [])),
-    )
-  const modifiers = creditsIn(lines)
-  // A bearer's lines as its target finds them (`carrierModelProfiles`): by ID, else as the datasheet kept or names its model's.
+  const modifiers = lines.flatMap((profile) =>
+    profile.values.flatMap((value) => (datasheetCharacteristicKind(value.name) === 'wounds' ? (value.modifiers ?? []) : [])),
+  )
   const units = datasheetProfilesByKind(defendingSheet(member.sheet)).unit
-  // Whether the line a bearer defends on counts the rule's change; for one on no line the unit prints, the unit's lines.
+  // Whether a bearer's change is printed: the unit's lines credit the rule, read for every model as on the grades' Wounds
+  // total (`unitTotal`), which counts printed lines alone, or the bearer stands on a line recorded for the piece's
+  // bearers, found as its target finds it (`carrierModelProfiles`): by ID, else as the datasheet kept or names its model's.
   const countedOn = (rule: ActiveCombatRule, carrier: CombatCarrier) => {
-    const at = carrierModelProfiles(member.sheet.defence ? defendingCarrier(carrier) : carrier, units)
-    const own = lines.filter((line) => at.some((index) => units[index]!.id === line.id))
-    if (!own.length) return combatRuleProjected(rule, modifiers)
+    if (combatRuleProjected(rule, modifiers)) return true
     const recorded = rule.heldBy ? member.sheet.bearerLines?.[rule.heldBy] : undefined
-    return own.some((line) => recorded?.includes(line.id)) || combatRuleProjected(rule, creditsIn(own))
+    if (!recorded) return false
+    const at = carrierModelProfiles(member.sheet.defence ? defendingCarrier(carrier) : carrier, units)
+    return at.some((index) => recorded.includes(units[index]!.id))
   }
   const bearersOf = ({ heldBy, effects }: ActiveCombatRule) =>
     heldBy && effects.filter(changesWounds).every((effect) => effect.bearerOnly)

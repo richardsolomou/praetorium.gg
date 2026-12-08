@@ -214,6 +214,12 @@ const withoutFallen = <T extends { rules: CombatRule[]; recovery?: { rules: Rost
   return { ...member, rules, ...(recovery ? { recovery } : {}) }
 }
 
+/** Whether any of a rule's readings changes Wounds, the only changes a line can print in its Wounds. */
+const changesWounds = ({ reading }: CombatRule) =>
+  [...(reading?.compiled?.choices ?? []), ...(reading?.legacy ?? [])].some((choice) =>
+    choice.effects.some((effect) => effect.wounds !== undefined || effect.unitStat?.kind === 'wounds'),
+  )
+
 /**
  * A member frozen before sheets held `bearerLines`, with the rules whose Wounds change its lines printed as the battle
  * read them when it was fielded: those a line's name holds, for every model (`frozenPrintedWounds`), so the battle fights
@@ -224,9 +230,13 @@ const withFrozenWoundsRead = <T extends { selected: Datasheet; rules: CombatRule
   const lines = defendingSheet(member.selected).profiles.flatMap((profile) =>
     profile.values.some((value) => datasheetCharacteristicKind(value.name) === 'wounds') ? [combatTextKey(profile.name)] : [],
   )
-  const printed = member.rules.filter((rule) =>
-    [rule.name, ...(rule.appliedAs ?? [])].some((name) => lines.some((line) => line.includes(combatTextKey(name)))),
+  const printed = member.rules.filter(
+    (rule) =>
+      changesWounds(rule) &&
+      [rule.name, ...(rule.appliedAs ?? [])].some((name) => lines.some((line) => line.includes(combatTextKey(name)))),
   )
+  // With none, the unit's lines' credits decide alone, as they did then.
+  if (!printed.length) return member
   return { ...member, selected: { ...member.selected, frozenPrintedWounds: [...new Set(printed.map((rule) => rule.name))] } }
 }
 
