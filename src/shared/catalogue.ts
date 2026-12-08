@@ -9,9 +9,13 @@ import { combatKeyword, combatKeywordKind, combatKeywordPhraseMatches } from '..
 import { canonicalDetachmentName } from '../core/detachmentName'
 import { cachedIn, remember, uniqueBy } from '../core/collections'
 import {
+  type Condition,
+  type ConditionGroup,
   type Definition,
   definitionAndTarget,
   isAbilityProfile,
+  type Modifier,
+  type ModifierGroup,
   profileDescription,
   type InfoGroup,
   type InfoLink,
@@ -2323,45 +2327,125 @@ export function vsPrintedBearerLines(
   entryId: string,
   picked: Pick<VsRosterUnit, 'options'> | undefined,
 ): Map<string, Set<string>> {
+  if (!picked) return new Map()
+  const taken = Object.entries(picked.options ?? {}).flatMap(([option, choices]) =>
+    Object.entries(choices).flatMap(([choice, count]) => (count > 0 ? [[option, choice] as const] : [])),
+  )
+  const printed = shellBearerLines(
+    loaded,
+    catalogueId,
+    entryId,
+    () => taken,
+    (option) => unitProfilesUnder(loaded, option),
+  )
+  return new Map([...printed].map(([ability, lines]) => [vsAbilityId(ability), lines]))
+}
+
+/**
+ * The catalogue's own lines for the bearers of a catalogue pick's pieces, by the sheet's wargear ability each piece
+ * brings: the lines `vsPrintedBearerLines` finds under every piece the options map files, whichever the pick takes, and
+ * those whose Wounds the catalogue changes where that option is taken (`woundsChangedFor`), each under the sheet's
+ * ability that VS Data's aliases verify is the piece's (`vsDataRecordOfBsdata`), never a name alike.
+ */
+export function catalogueBearerLines(
+  loaded: LoadedCatalogue,
+  catalogueId: string,
+  entryId: string,
+  abilities: readonly Pick<Datasheet['abilities'][number], 'id' | 'kind'>[],
+): Map<string, Set<string>> {
   const found = new Map<string, Set<string>>()
-  const definitions = picked ? vsDefinitionsOf(loaded) : null
-  if (!picked || !definitions) return found
-  const shell = vsShellIn(loaded, catalogueId, entryId)
-  if (!shell) return found
+  const aliases = loaded.vsRoster?.abilities?.records
+  if (!aliases) return found
+  const changed = woundsChangedFor(loaded, entryId)
+  const printed = shellBearerLines(
+    loaded,
+    catalogueId,
+    entryId,
+    (shell) => Object.entries(shell).flatMap(([option, choices]) => Object.keys(choices).map((choice) => [option, choice] as const)),
+    (option) => [...unitProfilesUnder(loaded, option), ...changed(option)],
+  )
+  for (const ability of abilities) {
+    const record = ability.kind === 'wargear' ? vsDataRecordOfBsdata(aliases, ability.id, entryId) : undefined
+    const lines = record?.startsWith('ability:') ? printed.get(record.slice('ability:'.length)) : undefined
+    if (lines) found.set(ability.id, lines)
+  }
+  return found
+}
+
+/** The lines (`linesOf`) of the catalogue options the options map files each of `chosen` pieces under, by the VS Data abilities each brings. */
+function shellBearerLines(
+  loaded: LoadedCatalogue,
+  catalogueId: string,
+  entryId: string,
+  chosen: (shell: NonNullable<ReturnType<typeof vsShellIn>>) => readonly (readonly [option: string, choice: string])[],
+  linesOf: (catalogueOption: string) => string[],
+): Map<string, Set<string>> {
+  const found = new Map<string, Set<string>>()
+  const definitions = vsDefinitionsOf(loaded)
+  const shell = definitions ? vsShellIn(loaded, catalogueId, entryId) : undefined
+  if (!definitions || !shell) return found
   const rulesOf = (id: string, seen = new Set<string>()): string[] => {
     if (seen.has(id)) return []
     seen.add(id)
     const wargear = definitions.get('wargear', id)?.data
     return [...(wargear?.rules ?? []), ...Object.keys(wargear?.includes ?? {}).flatMap((inner) => rulesOf(inner, seen))]
   }
-  for (const [option, choices] of Object.entries(picked.options ?? {}))
-    for (const [choice, count] of Object.entries(choices)) {
-      if (count <= 0) continue
-      const lines = (shell[option]?.[choice] ?? []).flatMap(([, catalogueOption]) => unitProfilesUnder(loaded, catalogueOption))
-      if (!lines.length) continue
-      for (const ability of rulesOf(choice)) {
-        const held = vsAbilityId(ability)
-        found.set(held, new Set([...(found.get(held) ?? []), ...lines]))
-      }
-    }
+  for (const [option, choice] of chosen(shell)) {
+    const lines = (shell[option]?.[choice] ?? []).flatMap(([, catalogueOption]) => linesOf(catalogueOption))
+    if (!lines.length) continue
+    for (const ability of rulesOf(choice)) found.set(ability, new Set([...(found.get(ability) ?? []), ...lines]))
+  }
   return found
 }
 
 /** The ids of the Unit profiles a catalogue definition, its target and everything below them hold. */
-function unitProfilesUnder(loaded: LoadedCatalogue, id: string) {
-  const found = new Set<string>()
+const unitProfilesUnder = (loaded: LoadedCatalogue, id: string) => [...new Set(unitLinesUnder(loaded, id).map((profile) => profile.id))]
+
+function unitLinesUnder(loaded: LoadedCatalogue, id: string) {
+  const found: Profile[] = []
   const seen = new Set<string>()
   const visit = (definition: Definition | undefined) => {
     if (!definition || seen.has(definition.id)) return
     seen.add(definition.id)
     for (const source of definitionAndTarget(definition, loaded.index)) {
-      for (const profile of source.profiles ?? []) if (profile.typeName === 'Unit') found.add(profile.id)
+      for (const profile of source.profiles ?? []) if (profile.typeName === 'Unit') found.push(profile)
       for (const child of [...(source.selectionEntries ?? []), ...(source.selectionEntryGroups ?? []), ...(source.entryLinks ?? [])])
         visit(child)
     }
   }
   visit(loaded.index.definitions.get(id))
-  return [...found]
+  return found
+}
+
+/**
+ * The ids of a datasheet entry's Unit profiles whose Wounds a modifier of the profile's own changes on the condition
+ * that a catalogue option is taken, as the Assault Terminator Sergeant's line gains a Wound where its option holding a
+ * storm shield is: the line the catalogue prints for that option's bearer.
+ */
+function woundsChangedFor(loaded: LoadedCatalogue, entryId: string) {
+  const lines = unitLinesUnder(loaded, entryId)
+  const conditionsIn = (held: { conditions?: Condition[]; conditionGroups?: ConditionGroup[] }): Condition[] => [
+    ...(held.conditions ?? []),
+    ...(held.conditionGroups ?? []).flatMap(conditionsIn),
+  ]
+  const takes = (option: string) => (condition: Condition) =>
+    condition.childId === option &&
+    condition.field === 'selections' &&
+    ((condition.type === 'atLeast' && condition.value >= 1) || (condition.type === 'greaterThan' && condition.value >= 0))
+  const changes = (
+    field: string,
+    option: string,
+    modifiers: readonly Modifier[] = [],
+    groups: readonly ModifierGroup[] = [],
+    held: Condition[] = [],
+  ): boolean =>
+    modifiers.some((modifier) => modifier.field === field && [...held, ...conditionsIn(modifier)].some(takes(option))) ||
+    groups.some((group) => changes(field, option, group.modifiers, group.modifierGroups, [...held, ...conditionsIn(group)]))
+  return (option: string) =>
+    lines.flatMap((line) => {
+      const wounds = line.characteristics?.find((value) => datasheetCharacteristicKind(value.name ?? '') === 'wounds')?.typeId
+      return wounds && changes(wounds, option, line.modifiers, line.modifierGroups) ? [line.id] : []
+    })
 }
 
 /**

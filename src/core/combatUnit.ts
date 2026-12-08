@@ -2,7 +2,7 @@ import type { CombatInput, CombatPhase } from './combat'
 import { combatSchema, rerollRank } from './combat'
 import type { CombatAttacker } from './combatScenario'
 import { combatTarget } from './combatProfiles'
-import { defendingCarrier, type CombatCarrier } from './combatLoadout'
+import { carrierModelProfiles, defendingCarrier, type CombatCarrier } from './combatLoadout'
 import {
   combatRuleDefences,
   combatRuleProjected,
@@ -11,7 +11,7 @@ import {
   type ActiveCombatRule,
   type CombatRuleEffect,
 } from './combatRules'
-import { datasheetCharacteristicKind, defendingSheet } from './datasheetStructure'
+import { datasheetCharacteristicKind, datasheetProfilesByKind, defendingSheet } from './datasheetStructure'
 
 export type CombatMember = Omit<CombatAttacker, 'companions'> & {
   startingModels?: number
@@ -225,10 +225,12 @@ function withoutProjectedWounds(member: CombatMember) {
       profile.values.flatMap((value) => (datasheetCharacteristicKind(value.name) === 'wounds' ? (value.modifiers ?? []) : [])),
     )
   const modifiers = creditsIn(lines)
+  // A bearer's lines as its target finds them (`carrierModelProfiles`): by ID, else as the datasheet kept or names its model's.
+  const units = datasheetProfilesByKind(defendingSheet(member.sheet)).unit
   // Whether the line a bearer defends on counts the rule's change; for one on no line the unit prints, the unit's lines.
   const countedOn = (rule: ActiveCombatRule, carrier: CombatCarrier) => {
-    const ids = defendingCarrier(carrier).modelProfileIds ?? []
-    const own = lines.filter((line) => ids.includes(line.id))
+    const at = carrierModelProfiles(member.sheet.defence ? defendingCarrier(carrier) : carrier, units)
+    const own = lines.filter((line) => at.some((index) => units[index]!.id === line.id))
     if (!own.length) return combatRuleProjected(rule, modifiers)
     const recorded = rule.heldBy ? member.sheet.bearerLines?.[rule.heldBy] : undefined
     return own.some((line) => recorded?.includes(line.id)) || combatRuleProjected(rule, creditsIn(own))

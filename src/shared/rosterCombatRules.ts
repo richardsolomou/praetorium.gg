@@ -28,7 +28,7 @@ import {
 import { allowancesWhile, type BattleChoiceAllowance } from '../core/battleChoices'
 import { datasheetCharacteristicKind, datasheetProfileKind } from '../core/datasheetStructure'
 import type { RosterPick } from '../core/roster'
-import { datasheetIn, datasheetAbilitiesIn, vsPrintedBearerLines } from './catalogue'
+import { catalogueBearerLines, datasheetIn, datasheetAbilitiesIn, vsPrintedBearerLines } from './catalogue'
 import { combatCarriers, type CombatCarrier, weaponProfiles } from '../core/combatLoadout'
 import { normalizedName, normalizedNameVariants } from '../core/name'
 import {
@@ -188,7 +188,8 @@ export function withEnhancementWeapons(
 /**
  * A VS pick's datasheet and carriers as the simulator fields them: its catalogue tree follows its VS Data choices only
  * where the options map places them (`vsShellSpreads`), so each carried weapon names the profiles it fires and the
- * datasheet counts each weapon from the carriers VS Data fields.
+ * datasheet counts each weapon from the carriers VS Data fields. A catalogue pick's datasheet records its bearers'
+ * lines (`catalogueBearerLines`), which its catalogue carriers stand on.
  */
 function vsFielding(
   loaded: LoadedCatalogue,
@@ -198,7 +199,11 @@ function vsFielding(
   carriers: CombatCarrier[] | undefined,
   catalogue: () => CombatCarrier[],
 ) {
-  if (!sheet || !carriers) return { sheet, carriers }
+  if (!sheet || !carriers)
+    return {
+      sheet: sheet && !pick.vs ? withBearerLines(sheet, catalogueBearerLines(loaded, catalogueId, pick.entryId, sheet.abilities)) : sheet,
+      carriers,
+    }
   const { entryId } = pick
   const printed = vsPrintedBearerLines(loaded, catalogueId, entryId, pick.vs)
   const printedSheet = datasheetIn(loaded, catalogueId, entryId)
