@@ -120,11 +120,17 @@ export function ruleSummaryFinder(
     keywordRule(rule: { name: string; description: string | null }, owner?: SummaryOwner) {
       return keyword(rule.name) ?? owned('', rule.description ? rule.name : undefined, undefined, owner) ?? named(rule.name)
     },
-    /** `useVsDataSummaries`: a rule by its VS Data id in the rules version of `catalogueId`, then in the current one. */
+    /**
+     * `useVsDataSummaries`: a rule by its VS Data id in the rules version of `catalogueId`, then in the current one. A
+     * former id an active record is aliased under is that record, as on the page; a retired record's id, which no active
+     * record holds, reads the one record replacing it in that version (`summariesByKey`), as a stored key does.
+     */
     byId: (catalogueId: string, id: string) => {
       const edition = catalogueEditionId(catalogueId)
-      const own = summaries?.unitsIn(edition).abilities[id]
-      return own ?? (edition === null ? null : (summaries?.unitsIn(null).abilities[id] ?? null))
+      const key = `ability:${id}`
+      const inVersion = (version: string | null) =>
+        summaries ? (summaries.unitsIn(version).abilities[id] ?? summaries.summariesByKey(version, [key])[key] ?? null) : null
+      return inVersion(edition) ?? (edition === null ? null : inVersion(null))
     },
     /** `useMissionSummary`. */
     mission: (kind: MissionKind, id: string) => summariesIn(MISSION_SUMMARIES).records[`${kind}:${id}`] ?? null,
@@ -168,12 +174,18 @@ export function detachmentSummaries(finder: RuleSummaryFinder, detachment: Canon
   }
 }
 
-/** A datasheet's abilities and keyword rules, each with the summary its page shows. */
+/**
+ * A datasheet's abilities and keyword rules, each with the summary its page shows: an ability VS Data keys (`vsDataId`,
+ * which the catalogue prints no text for) by that id in the sheet's rules version, as `SummaryById` reads it, else by
+ * the rule its text prints or its owner's record of its name.
+ */
 export function datasheetSummaries(finder: RuleSummaryFinder, sheet: CanonicalDatasheet) {
   const owner = datasheetOwner(sheet)
   return {
-    abilities: sheet.abilities.map((ability) =>
-      ability.description ? finder.rule(ability.description, { name: ability.name, id: ability.id, owner }) : null,
+    abilities: sheet.abilities.map(
+      (ability) =>
+        (ability.vsDataId ? finder.byId(sheet.catalogueId, ability.vsDataId) : null) ??
+        (ability.description ? finder.rule(ability.description, { name: ability.name, id: ability.id, owner }) : null),
     ),
     keywordRules: sheet.keywordRules.map((keywordRule) => finder.keywordRule(keywordRule, owner)),
   }
