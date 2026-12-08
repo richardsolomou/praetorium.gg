@@ -2504,6 +2504,7 @@ describe('the abilities a Detachment VS Data defines grants', () => {
       unitOf('rangers', 'Rangers', ['Skitarii', 'Infantry']),
       // A unit whose datasheet prints the ability the Detachment grants it.
       unitOf('hunters', 'Hunters', ['Skitarii', 'Infantry'], [ability('hunters-stealth', 'Stealth')]),
+      unitOf('adherents', 'Adherents', ['Skitarii', 'Infantry'], [ability('adherents-protocol', 'Protocol (Alpha)')]),
       unitOf('tank', 'Tank', ['Vehicle']),
       unitOf('priest', 'Priest', ['Character', 'Tech-Priest']),
       // A datasheet whose VS Data unit's one model is a TECH-PRIEST, which the catalogue doesn't print.
@@ -2602,7 +2603,11 @@ describe('the abilities a Detachment VS Data defines grants', () => {
           Object.entries(all).map(([id, [, granted]]) => [
             `ability:${id}`,
             textFactsOfVsData({
-              grants: { abilities: granted.map((grant) => ({ ...grant, named: true })) },
+              // A keyword grant, as BATTLELINE, sits apart from the abilities a rule grants.
+              grants: {
+                abilities: granted.filter((grant) => !('keyword' in grant)).map((grant) => ({ ...grant, named: true })),
+                ...(granted.some((grant) => 'keyword' in grant) ? { keywords: granted.filter((grant) => 'keyword' in grant) } : {}),
+              },
               combat: null,
               ...(armyFaction ? { armyFaction } : {}),
             }),
@@ -2634,6 +2639,33 @@ describe('the abilities a Detachment VS Data defines grants', () => {
 
   it('gives a VS pick a rule’s ability its catalogue datasheet does not print', () =>
     expect(grantedTo('rangers', loaded, true)).toEqual([stealth, transference]))
+
+  it('reads a VS pick’s grants by the models VS Data fields it with', () =>
+    expect(
+      datasheetIn(loaded, 'cat', 'squad', {
+        selections: [{ id: 'cohort' }, { id: 'squad' }],
+        unitSelectionIndex: 1,
+        vsAtSelection: { 1: { unit: 'host.adepts', models: { 'host.adepts.adept': 1 }, options: {} } },
+      })?.abilities.some((granted) => granted.source === 'Data Screed'),
+    ).toBe(true))
+
+  it('gives no ability for a keyword a rule grants', () =>
+    expect(
+      grantedTo(
+        'rangers',
+        shelfWith(undefined, { 'host.cohort.line': ['Line', [{ keyword: 'BATTLELINE', recipientKeywords: ['SKITARII'], to: 'unit' }]] }),
+      ),
+    ).toEqual([stealth, transference]))
+
+  it('gives an ability whose name differs only in a parenthetical from one the datasheet prints', () =>
+    expect(
+      grantedTo(
+        'adherents',
+        shelfWith(undefined, {
+          'host.cohort.variants': ['Variants', [{ ability: 'Protocol (Beta)', recipientKeywords: ['SKITARII INFANTRY'], to: 'unit' }]],
+        }),
+      )?.flatMap(({ name, source }) => (source === 'Variants' ? [name] : [])),
+    ).toEqual(['Protocol (Beta)']))
 
   it('gives a models’ grant to the models holding its keyword', () =>
     expect(grantedTo('priest')).toEqual([

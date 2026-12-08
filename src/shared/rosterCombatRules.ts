@@ -257,7 +257,8 @@ function combatSheetIn(
   const printed = datasheetIn(loaded, catalogueId, pick.entryId, context)
   if (printed) return printed
   const sheet = vsOnlySheet(loaded, catalogueId, pick.entryId, vs?.unit)
-  return sheet && context ? withDetachmentGrants(loaded, catalogueId, context, sheet) : sheet
+  // Its grants reach the models VS Data fields it with (`detachmentGrantsIn`).
+  return sheet && context ? withDetachmentGrants(loaded, catalogueId, vs ? { ...context, vsUnit: vs.unit } : context, sheet) : sheet
 }
 
 /**

@@ -7,6 +7,7 @@ import { hasWarlordToggle } from '../core/unitChoices'
 import type { VsBuiltUnit } from '../core/vsDataBuild'
 import { countedKeywordsOf, type VsRoster } from '../core/vsDataRoster'
 import type { LoadedCatalogue } from './catalogueIndex'
+import { detachmentKeywordsIn, unmetKeywordsAt, withoutUnmet } from './fieldedKeywords'
 import { rosterDetachments } from './rosterDetachments'
 import { buildPick, vsDefinitionsOf, vsListOf, vsOwnSelections } from './vsDataBuild'
 import { attachmentIndexFor } from './vsBookAttachments'
@@ -94,12 +95,22 @@ export function leadsInList(
   const vsPick = roster.vsUnits[pickIndex]
   const at = roster.unitSelections.find((unit) => unit.pickIndex === pickIndex)?.selectionIndex
   const definitions = vsPick && roster.vsRoster ? vsDefinitionsOf(loaded) : null
+  // A catalogue pick's as pricing fields them: without those its list doesn't meet the conditions of, and with those the
+  // list's Detachments give it. The conditions are the list's, by its own book.
+  const list = { ...data, catalogueId: data.listCatalogueId ?? data.catalogueId }
+  const fielded = (names: string[]) =>
+    detachmentKeywordsIn(loaded, list)(withoutUnmet(names, unmetKeywordsAt(loaded, list, roster, pickIndex)))
   const keywords =
     vsPick && definitions && roster.vsRoster
       ? countedKeywordsOf(definitions, roster.vsRoster, vsPick.unit).map(keywordName)
       : at === undefined
         ? undefined
-        : keywordNames(keywordIds(roster.selections, at, loaded.index, { primaryCatalogueId: data.catalogueId }), loaded.index)
+        : fielded(
+            keywordNames(
+              keywordIds(roster.selections, at, loaded.index, { primaryCatalogueId: pick.catalogueId ?? data.catalogueId }),
+              loaded.index,
+            ),
+          )
   return (
     attachmentRoleInArmy(
       pick.entryId,

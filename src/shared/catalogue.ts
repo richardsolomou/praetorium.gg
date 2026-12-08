@@ -1600,7 +1600,11 @@ function abilitiesFromDetachments(
       .filter((definition) => optionIds.has(definition.id))
       .flatMap((definition) => vsDetachmentRules(loaded, listCatalogueId, definition.id) ?? []),
     (rule) => rule.id,
-  ).flatMap(({ id, name, facts }) => (facts?.abilityGrants?.grants.length ? [{ id, name, grants: facts.abilityGrants.grants }] : []))
+  ).flatMap(({ id, name, facts }) => {
+    // A rule's keyword grants, as BATTLELINE, sit beside its ability grants (`keyword`); the unit's keywords hold those.
+    const grants = facts?.abilityGrants?.grants.filter((grant) => !('keyword' in grant && grant.keyword)) ?? []
+    return grants.length ? [{ id, name, grants }] : []
+  })
   if (!granting.length) return []
   // Reading the unit's keywords is a roster evaluation, so it waits for a rule that grants something, and those of the
   // units it stands with for a grant that asks for them.
@@ -1712,11 +1716,16 @@ function vsFieldedModelKeywords(loaded: LoadedCatalogue, picked: VsRosterUnit, u
 }
 
 /** A VS pick's keywords in its list, by name, its unit's and its fielded models', and its name, as an attached unit's are read. */
-function vsCompanionOf(loaded: LoadedCatalogue, context: Pick<DatasheetContext, 'vsRoster'>, picked: VsRosterUnit) {
+function vsCompanionOf(
+  loaded: LoadedCatalogue,
+  context: Pick<DatasheetContext, 'vsRoster'>,
+  picked: VsRosterUnit,
+  unitKeywords?: readonly string[],
+) {
   const definitions = vsDefinitionsOf(loaded)
   const record = definitions?.get('unit', picked.unit)
   if (!definitions || !record) return null
-  const unit = context.vsRoster ? vsKeywordsOf(definitions, context.vsRoster, picked) : undefined
+  const unit = unitKeywords ?? (context.vsRoster ? vsKeywordsOf(definitions, context.vsRoster, picked) : undefined)
   return {
     keywords: [...new Set(vsFieldedModelKeywords(loaded, picked, unit).flat())],
     names: [normalizeKeywordSelector(record.name)],
@@ -1724,20 +1733,33 @@ function vsCompanionOf(loaded: LoadedCatalogue, context: Pick<DatasheetContext, 
 }
 
 /**
- * The abilities the list's Detachment rules give the unit a datasheet context reads (`abilitiesFromDetachments`), by the
- * keywords its catalogue tree holds, or by `keywords`, by name, where given, as a pick with no catalogue tree is read.
+ * The abilities the list's Detachment rules give the unit a datasheet context reads (`abilitiesFromDetachments`): a VS
+ * pick's by the keywords VS Data fields it with, its models' among them; another's by those its catalogue tree holds, or
+ * by `keywords`, by name, where given, as a pick with no catalogue tree is read.
  */
 function detachmentGrantsIn(loaded: LoadedCatalogue, catalogueId: string, context: DetachmentGrantContext, keywords?: readonly string[]) {
   const at = context.unitSelectionIndex
-  if (at === undefined && !keywords) return []
+  const vsPick = (at === undefined ? undefined : context.vsAtSelection?.[at]) ?? context.vsUnit
+  if (at === undefined && !keywords && !vsPick) return []
   const companionIndexes = context.companions ?? []
-  return abilitiesFromDetachments(loaded, context.listCatalogueId ?? catalogueId, context.selections, () => ({
-    keywords: keywords
+  const own = () =>
+    keywords
       ? keywords.map(selectorKeyword)
-      : selectorNamesOf(
-          context.keywordIds ?? keywordIds(context.selections, at!, loaded.index, { primaryCatalogueId: catalogueId }),
-          loaded,
-        ),
+      : at === undefined
+        ? []
+        : selectorNamesOf(
+            context.keywordIds ?? keywordIds(context.selections, at, loaded.index, { primaryCatalogueId: catalogueId }),
+            loaded,
+          )
+  const ownKeywords = () => {
+    const fielded = vsPick && vsCompanionOf(loaded, context, vsPick, context.unitKeywords)?.keywords
+    if (!fielded?.length) return own()
+    // The list's reading of the pick, given or by its VS roster, is its whole; VS Data's record alone lacks what the
+    // list gives it, as its faction keyword, which its tree or the sheet's own keywords hold.
+    return context.unitKeywords || context.vsRoster ? fielded : [...new Set([...fielded, ...own()])]
+  }
+  return abilitiesFromDetachments(loaded, context.listCatalogueId ?? catalogueId, context.selections, () => ({
+    keywords: ownKeywords(),
     attached: companionIndexes.length > 0 || context.attachedUnits !== undefined,
     companions: () => {
       // The caller's reading, as pricing's, holds a unit with no catalogue tree too.
@@ -1833,15 +1855,15 @@ export function withDetachmentGrants(loaded: LoadedCatalogue, catalogueId: strin
  * finds the rule applied by (`grantsHeld`); so does one the same as another grant of the unit's.
  */
 function unheldGrants(granted: Datasheet['abilities'], held: Datasheet['abilities']): Datasheet['abilities'] {
+  // By its whole name, so a sheet's Protocol (Alpha) leaves a grant of Protocol (Beta) standing.
+  const named = (name: string) => name.normalize('NFKC').replaceAll(/\s+/g, ' ').trim().toLowerCase()
   const key = (ability: Datasheet['abilities'][number]) =>
-    JSON.stringify([abilityKey(ability.name), ability.models?.toLowerCase() ?? '', ability.condition ?? ''])
+    JSON.stringify([named(ability.name), ability.models?.toLowerCase() ?? '', ability.condition ?? ''])
   const outright = new Set(
-    held.flatMap((ability) =>
-      !ability.models && !ability.condition && !ability.name.trim().endsWith('*') ? [abilityKey(ability.name)] : [],
-    ),
+    held.flatMap((ability) => (!ability.models && !ability.condition && !ability.name.trim().endsWith('*') ? [named(ability.name)] : [])),
   )
   const same = new Set(held.map(key))
-  return granted.filter((ability) => !outright.has(abilityKey(ability.name)) && !same.has(key(ability)))
+  return granted.filter((ability) => !outright.has(named(ability.name)) && !same.has(key(ability)))
 }
 
 function grantedAbilitiesInAttachedUnit(
