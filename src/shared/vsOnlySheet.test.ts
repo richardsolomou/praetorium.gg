@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { carrierModelProfiles, type CombatCarrier } from '../core/combatLoadout'
-import { effectModels, type CombatRule } from '../core/combatRules'
+import { activeCombatRules, effectModels, type CombatRule } from '../core/combatRules'
 import { datasheetFixture } from '../core/datasheet.fixtures'
 import type { VsProfilesIndex } from './vsDataProfiles'
 import { withSaves } from './vsDataSaves'
@@ -82,6 +82,27 @@ describe('a unit only VS Data defines of several stat lines', () => {
     ).toEqual([
       [0, 4],
       [0, 4],
+    ])
+  })
+
+  it('names apart saves of one roll that protect different models or hold under different conditions', () => {
+    const differing = lines.map((line, at) => ({
+      ...line,
+      saves: [
+        { roll: 5, against: at ? ('ranged' as const) : ('melee' as const) },
+        { roll: 4, conditional: true as const },
+      ],
+    }))
+    const { rules } = withSaves({ selected: sheet, rules: [] as CombatRule[] }, vsOnlySaves(differing))
+    const on = Object.fromEntries(rules.map((rule) => [`${rule.source}:${rule.name}`, 1]))
+    expect([rules.map((rule) => rule.name), activeCombatRules(rules, on).length]).toEqual([
+      [
+        'Invulnerable save 5+ (Sergeant, melee)',
+        'Invulnerable save 4+ (Sergeant, conditional)',
+        'Invulnerable save 5+ (Trooper, ranged)',
+        'Invulnerable save 4+ (Trooper, conditional)',
+      ],
+      4,
     ])
   })
 })
