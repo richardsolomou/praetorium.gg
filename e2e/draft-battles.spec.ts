@@ -18,11 +18,24 @@ import {
   expandStep,
 } from './account'
 
-/** A node of the seroval tree each JSON frame of a server function's answer carries: objects, arrays and strings here. */
+/** A node of the seroval tree a server function's answer carries: objects, arrays and strings here. */
 type SerovalNode = { t: number; s?: unknown; a?: SerovalNode[]; p?: { k: string[]; v: SerovalNode[] } }
 const property = (node: SerovalNode, key: string) => node.p?.v[node.p.k.indexOf(key)]
 /** Every frame of TanStack Start's framed answer opens with a type byte, a 4-byte stream id and a 4-byte length. */
 const FRAME_HEADER = 9
+
+/**
+ * Keeps only the named layout in a serialized terrain answer, and says whether it found exactly one. The server wraps
+ * the handler's value as `{ result }`; the bare shape is accepted too. The Colosseum is the first layout, so any
+ * seroval reference the kept one defines stays in the tree.
+ */
+function keepOnlyLayout(answer: SerovalNode, name: string) {
+  const layouts = property(property(answer, 'result') ?? answer, 'layouts')
+  const kept = layouts?.a?.filter((layout) => property(layout, 'name')?.s === name)
+  if (!layouts || kept?.length !== 1) return false
+  layouts.a = kept
+  return true
+}
 
 /**
  * Serves only the named layout from every terrain read for King of the Colosseum, and counts the answers it trimmed.
@@ -36,21 +49,27 @@ async function serveOnlyLayout(page: Page, name: string) {
       return route.fallback()
     const response = await route.fetch()
     const body = await response.body()
-    // An answer in any other shape goes through untouched, and the page then shows more than one Colosseum.
-    const framed = response.headers()['content-type']?.includes('application/x-tss-framed') && body.length > FRAME_HEADER && body[0] === 0
-    if (!framed) return route.fulfill({ response })
-    const length = body.readUInt32BE(5)
-    const answer = JSON.parse(body.subarray(FRAME_HEADER, FRAME_HEADER + length).toString()) as SerovalNode
-    const layouts = property(answer, 'layouts')
-    const kept = layouts?.a?.filter((layout) => property(layout, 'name')?.s === name)
-    if (!layouts || kept?.length !== 1) return route.fulfill({ response })
-    layouts.a = kept
-    const json = Buffer.from(JSON.stringify(answer))
-    const header = Buffer.from(body.subarray(0, FRAME_HEADER))
-    header.writeUInt32BE(json.length, 5)
     const headers = { ...response.headers() }
     delete headers['content-length']
     delete headers['content-encoding']
+    const contentType = headers['content-type'] ?? ''
+    // An answer that completes at once comes back as one serialized JSON document.
+    if (contentType.includes('application/json') && headers['x-tss-serialized']) {
+      const answer = JSON.parse(body.toString()) as SerovalNode
+      if (!keepOnlyLayout(answer, name)) return route.fulfill({ response })
+      served++
+      return route.fulfill({ response, headers, body: Buffer.from(JSON.stringify(answer)) })
+    }
+    // A streamed answer comes in frames, and the first JSON frame holds the value.
+    const framed = contentType.includes('application/x-tss-framed') && body.length > FRAME_HEADER && body[0] === 0
+    // An answer in any other shape goes through untouched, and the page then shows more than one Colosseum.
+    if (!framed) return route.fulfill({ response })
+    const length = body.readUInt32BE(5)
+    const answer = JSON.parse(body.subarray(FRAME_HEADER, FRAME_HEADER + length).toString()) as SerovalNode
+    if (!keepOnlyLayout(answer, name)) return route.fulfill({ response })
+    const json = Buffer.from(JSON.stringify(answer))
+    const header = Buffer.from(body.subarray(0, FRAME_HEADER))
+    header.writeUInt32BE(json.length, 5)
     served++
     await route.fulfill({ response, headers, body: Buffer.concat([header, json, body.subarray(FRAME_HEADER + length)]) })
   })

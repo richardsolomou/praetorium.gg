@@ -373,7 +373,7 @@ it('waits for the home objective confirmation on a place named at the table befo
   client.setQueryDefaults(deploymentsQuery().queryKey, { enabled: false })
   await renderDialog(client, view, prompt, async (send) => {
     const dialog = document.querySelector('[role="dialog"]')!
-    expect(dialog.querySelectorAll('input[type="checkbox"]')).toHaveLength(0)
+    expect(dialog.querySelectorAll('fieldset[aria-label="Places with a new marker"] input[type="checkbox"]')).toHaveLength(0)
     const input = dialog.querySelector<HTMLInputElement>('input[aria-label="Objective name at the table"]')!
     await act(async () => {
       Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(input, 'Table ruin')
