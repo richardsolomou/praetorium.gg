@@ -1059,6 +1059,7 @@ function calculateRoster(
   const reads = fieldedReadsOf(loaded, data, picked, selections)
   const { selectionIndex, rosterKeywordsFor, vsKeywordsAt, ownSelectionsOf, fieldedNamesOf } = reads
   const unitKeywordsOf = reads.keywordsOf
+  const grantKeywordsOf = reads.grantKeywordsOf
   const keywordMatrixFor = (catalogueId: string) => rosterKeywordsFor(catalogueId).map(({ keywords }) => keywords)
   const keywordsFor = (catalogueId: string, at: number) => rosterKeywordsFor(catalogueId)[at]?.keywords ?? []
   const catalogueOfUnit = (unit: (typeof picked)[number]) => unitCatalogueId(data, unit)
@@ -1517,14 +1518,14 @@ function calculateRoster(
               attachedUnits: () =>
                 others.flatMap((key) => {
                   const other = pickedByKey.get(key)
-                  return other ? [{ keywords: unitKeywordsOf(other), names: [other.name], host: key === host }] : []
+                  return other ? [{ keywords: grantKeywordsOf(other), names: [other.name], host: key === host }] : []
                 }),
             }
           : {}),
         // A VS pick fields VS Data's models, which a grant to some of them is checked against.
         ...(unit.vs ? { vsUnit: unit.vs.unit } : {}),
-        // A pick with no catalogue tree holds its Detachment's grants by these.
-        unitKeywords,
+        // Each pick holds its Detachment's grants by these, a VS pick's without the catalogue's datasheet-name keyword.
+        unitKeywords: grantKeywordsOf(unit),
         keywordIds: unitSelectionIndex === undefined ? [] : keywordsFor(catalogueId, unitSelectionIndex),
         rosterKeywordIds: keywordMatrixFor(catalogueId),
         // The list buys its Detachments, whose rules' grants reach an allied pick too, from its own book.
@@ -1817,8 +1818,11 @@ function fieldedReadsOf(loaded: LoadedCatalogue, data: PriceInput, picked: reado
     const printed = datasheetsOf(loaded.index, catalogueId).has(unit.entryId) ? keywordsIn(loaded, catalogueId, unit.entryId) : []
     return vsKeywordsWithName(unit, vsKeywordsAt(unit.key), printed)
   }
+  // What a Detachment's grants read: a VS pick's VS Data keywords alone, as fielded, since the catalogue keyword naming its
+  // datasheet (`vsKeywordsWithName`) is for attachment conditions only; another's as `keywordsOf` reads them.
+  const grantKeywordsOf = (unit: PricedPick) => (unit.vs ? (vsKeywordsAt(unit.key) ?? keywordsOf(unit)) : keywordsOf(unit))
   const ownSelectionsOf = (unit: PricedPick) => (unit.vs && vsOwnSelections(loaded, unit.entryId, unit.vs)) || unit.selection
-  return { selectionIndex, rosterKeywordsFor, vsKeywordsAt, keywordsOf, ownSelectionsOf, fieldedNamesOf }
+  return { selectionIndex, rosterKeywordsFor, vsKeywordsAt, keywordsOf, grantKeywordsOf, ownSelectionsOf, fieldedNamesOf }
 }
 
 /**

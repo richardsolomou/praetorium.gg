@@ -64,7 +64,10 @@ export function parseAbilityGrants(
       if (written.target !== undefined && !attachmentTargetMatches(written.target, counterpartReferences)) return []
       if (written.recipient === 'models') {
         const { attached: _attached, target: _target, ...models } = written
-        return [models]
+        // A list of deployment abilities splits and reads as the core abilities, as a unit's does; any other name stays
+        // as printed.
+        const deploying = deploymentAbilities(models.name)
+        return deploying.length ? deploying.map((name) => ({ ...models, name: titleCaseAbility(name) })) : [models]
       }
       if (written.linked && !allowUnlinkedDeployment && !linked(written.written)) return []
       return grant(written.written, written.recipient, written.explicit, {

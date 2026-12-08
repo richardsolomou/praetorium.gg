@@ -2509,6 +2509,8 @@ describe('the abilities a Detachment VS Data defines grants', () => {
       unitOf('priest', 'Priest', ['Character', 'Tech-Priest']),
       // A datasheet whose VS Data unit's one model is a TECH-PRIEST, which the catalogue doesn't print.
       unitOf('squad', 'Squad', ['Skitarii']),
+      // A unit named for a keyword it doesn't hold.
+      unitOf('cogitator', 'Tech-Priest', ['Skitarii']),
       // A unit only one of whose models is a TECH-PRIEST.
       {
         ...unitOf('patrol', 'Patrol', ['Skitarii', 'Infantry']),
@@ -2716,6 +2718,28 @@ describe('the abilities a Detachment VS Data defines grants', () => {
       abilities?.flatMap(({ name, source }) => (source === 'Veil' ? [name] : [])).toSorted()
     expect([veiled(grantedTo('priest', shelf)), veiled(beside?.abilities)]).toEqual([[], ['Shroud', 'Veil']])
   })
+
+  it('meets a grant’s counterpart by its companion’s keywords, never by its datasheet’s name', () =>
+    expect(
+      datasheetIn(
+        shelfWith(undefined, { 'host.cohort.veil': ['Veil', [{ ability: 'Veil', counterpart: ['TECH-PRIEST'], to: 'unit' }]] }),
+        'cat',
+        'priest',
+        { selections: [{ id: 'cohort' }, { id: 'cogitator' }, { id: 'priest' }], unitSelectionIndex: 2, companions: [1], host: 1 },
+      )?.abilities.some((granted) => granted.source === 'Veil'),
+    ).toBe(false))
+
+  it('splits some models’ grant of deployment abilities into the core abilities', () =>
+    expect(
+      grantedTo(
+        'priest',
+        shelfWith(undefined, {
+          'host.cohort.vanguard': ['Vanguard', [{ ability: 'deep strike and scouts 6"', models: 'TECH-PRIEST', to: 'models' }]],
+        }),
+      )
+        ?.flatMap(({ name, source }) => (source === 'Vanguard' ? [name] : []))
+        .toSorted(),
+    ).toEqual(['Deep Strike', 'Scouts 6"']))
 
   it('gives no ability for a keyword a rule grants', () =>
     expect(

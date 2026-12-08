@@ -1645,8 +1645,9 @@ function abilitiesFromDetachments(
       return unitNamed(grant.recipients)
     })
     const beside = reaching.some((grant) => grant.attached || grant.target !== undefined) ? others() : []
-    // A counterpart is the unit it stands with, never the recipient itself, so an unattached unit meets none.
-    const references = beside.flatMap((unit) => [...unit.keywords, ...unit.names])
+    // A counterpart is the keywords of the unit it stands with, never the recipient's own or a datasheet's name, so an
+    // unattached unit meets none and a companion named Tech-Priest without the keyword meets none either.
+    const references = beside.flatMap((unit) => unit.keywords)
     // VS Data names each ability as printed (`named`), so a deployment ability it grants holds by that name alone, and a
     // name only containing one, as Localised Stealth Projectors, stays whole (`parseAbilityGrants`).
     for (const grant of parsedAbilityGrants({ matched: true, grants: reaching }, attached, [], true, references)) {
