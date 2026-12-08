@@ -87,17 +87,22 @@ const savedLegends: [book: string, units: SavedLegend[]][] = [
   ]),
 ]
 
+type StoredRoster = Parameters<typeof rosterFromRow>[0]
+
 /** The columns of a stored roster row that `rosterRow` doesn't encode from the saved list. */
-const storedRow = {
+const storedRow: Pick<
+  StoredRoster,
+  'id' | 'userId' | 'automaticName' | 'pointsBudget' | 'createdAt' | 'updatedAt' | 'locked' | 'archived' | 'sharingDeclined'
+> = {
   id: 'roster',
+  userId: 'player',
   automaticName: true,
   pointsBudget: null,
-  createdAt: 1n,
-  updatedAt: 1n,
+  createdAt: 1,
+  updatedAt: 1,
   locked: false,
   archived: false,
-  visibility: 'private',
-  source: 'editable',
+  sharingDeclined: false,
 }
 
 const sizesOf = (points: LegendsPoints) => (typeof points === 'number' ? [points] : points)
@@ -163,7 +168,9 @@ describe.skipIf(!fs.existsSync(path.join(directory, 'definitions')))('a unit onl
             prep: null,
             printedDefaults: true,
           })
-          const roster = rosterFromRow({ ...storedRow, ...rosterRow(saved) } as Parameters<typeof rosterFromRow>[0])
+          // The read reports an unset `printedDefaults` column as false, as `roster()` parses it.
+          const row: StoredRoster = { ...storedRow, ...rosterRow(saved), printedDefaults: saved.printedDefaults === true }
+          const roster = rosterFromRow(row)
           const price = calculateRosterPrice(savedRosterPriceInput(roster), loaded, rules)
           return [
             roster.picks,
