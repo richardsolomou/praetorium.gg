@@ -181,6 +181,50 @@ describe('vsShellSpreads', () => {
       'arms/turbo/feed': { belt: 1 },
     })
   })
+
+  it('fields a bearer for each weapon where one swaps on another model the weapon the option it hangs from brings', () => {
+    // A Dominion Squad's special-weapon Dominion brings a storm bolter its required weapon group holds by default; the
+    // meltagun swaps it, so a storm bolter and a meltagun are two Dominions, counted by the weapons they must carry.
+    const loadout = 'host.dominions.loadout'
+    const dominions = vsShellOf({
+      dominions: {
+        unit: 'host.dominions',
+        unmatched: [],
+        choices: {
+          'unit/models|special': { options: { [loadout]: { 'host.storm-bolter': 1 } } },
+          'unit/models/special/weapon|bolter': { options: {} },
+          'unit/models/special/weapon|melta': { options: { [loadout]: { 'host.storm-bolter': -1, 'host.meltagun': 1 } } },
+        },
+      },
+    }).shell.dominions
+    expect(vsShellSpreads(dominions, { [loadout]: { 'host.storm-bolter': 1, 'host.meltagun': 1 } })).toEqual({
+      'unit/models': { special: 2 },
+      'unit/models/special/weapon': { bolter: 1, melta: 1 },
+    })
+  })
+
+  it('takes an option as many times as the two options a group nested under it holds, where deeper choices take each', () => {
+    const [pick, sight] = ['host.squad.pick', 'host.squad.sight']
+    const squad = vsShellOf({
+      squad: {
+        unit: 'host.squad',
+        unmatched: [],
+        choices: {
+          'unit/models|gunner': { options: { [pick]: { 'host.gunner': 1 } } },
+          'unit/models/gunner/gun|plasma': { options: { [pick]: { 'host.plasma': 1 } } },
+          'unit/models/gunner/gun|melta': { options: { [pick]: { 'host.melta': 1 } } },
+          'unit/models/gunner/gun/plasma/sight|scope': { options: { [sight]: { 'host.scope': 1 } } },
+          'unit/models/gunner/gun/melta/sight|auspex': { options: { [sight]: { 'host.auspex': 1 } } },
+        },
+      },
+    }).shell.squad
+    expect(vsShellSpreads(squad, { [sight]: { 'host.scope': 1, 'host.auspex': 1 } })).toEqual({
+      'unit/models/gunner/gun/plasma/sight': { scope: 1 },
+      'unit/models/gunner/gun/melta/sight': { auspex: 1 },
+      'unit/models/gunner/gun': { plasma: 1, melta: 1 },
+      'unit/models': { gunner: 2 },
+    })
+  })
 })
 
 describe('a slotted group', () => {
