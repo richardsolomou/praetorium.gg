@@ -13,7 +13,7 @@ import {
   isRosterSave,
   PHONE,
 } from './account'
-import { add, attach, expectNoHorizontalOverflow } from './builder.harness'
+import { add, attach, expectInsideHorizontalBounds, expectNoHorizontalOverflow } from './builder.harness'
 import { chooseCombatUnit } from './combat'
 import { screenshot } from './screenshots'
 
@@ -689,6 +689,33 @@ test('a reply appears in an open conversation without reloading it', async ({ pa
   const [ticket] = await support.tickets()
   await support.reply(ticket.id, 'Looking into it')
   await expect(conversation.getByText('Looking into it')).toBeVisible({ timeout: 15_000 })
+})
+
+test('long links in a conversation wrap inside it, and a simulator link opens as a chip', async ({ page }) => {
+  const support = await supportOnFactions(page)
+  const dialog = await openFeedback(page)
+  const state = `eyJ${'A'.repeat(800)}`
+  await messageBox(dialog).fill(`Damage looks wrong\n\nSimulator: https://praetorium.gg/simulator?state=${state}`)
+  await dialog.getByRole('button', { name: 'Send feedback', exact: true }).click()
+  const panel = page.getByRole('dialog')
+  await panel.getByRole('button', { name: 'View conversation' }).click()
+  const conversation = panel.getByRole('region', { name: 'Conversation' })
+  await expect(conversation.getByRole('link', { name: 'Open in simulator' })).toHaveAttribute('href', `/simulator?state=${state}`)
+  await expect(panel.getByText(state)).toHaveCount(0)
+
+  const playerToken = `player-${'b'.repeat(600)}`
+  await conversation.getByLabel('Reply').fill(playerToken)
+  await conversation.getByRole('button', { name: 'Send reply' }).click()
+  await expect(conversation.getByText(playerToken)).toBeVisible()
+  const teamToken = `team-${'c'.repeat(600)}`
+  await support.reply((await support.tickets())[0].id, teamToken)
+  await expect(conversation.getByText(teamToken)).toBeVisible({ timeout: 15_000 })
+
+  // A player's bubble overflowing to the left leaves the scroller's scrollWidth unchanged, so each bubble is measured too.
+  const bubbles = conversation.getByText(/^Damage looks wrong|^player-b+$|^team-c+$/)
+  await expect(bubbles).toHaveCount(3)
+  await expectInsideHorizontalBounds(panel, bubbles)
+  await expectNoHorizontalOverflow(conversation.getByRole('log').locator('..'))
 })
 
 test('a link from a reply email opens that conversation over the support page', async ({ page }) => {

@@ -57,6 +57,25 @@ const DETAILS = new RegExp(
   `\\n\\n(${FEEDBACK_KINDS.join('|')}) · Praetorium (\\S+)(?:${ASSISTANT_MARK})?(?:\\nAbout: (.+))?(?:\\nDatasheet: (.+)\\nRecord: \\S+ / \\S+)?(\\nScreenshot: \\S+)?$`,
 )
 
+/**
+ * The simulator link an assistant's report carries on its own line (`send_feedback` in `src/server/feedbackTools.ts`). Only
+ * the app path is kept, so the link always opens on the origin the reader is on, whatever host it was written with.
+ */
+const SIMULATOR_LINE = /^Simulator: (?:https?:\/\/[^/\s]+)?(\/simulator\?\S+)$/
+
+/** Takes the last simulator link line out of a body, with the blank line it would leave doubled or at either end. */
+function takeSimulatorLink(body: string): { body: string; simulatorUrl?: string } {
+  const lines = body.split('\n')
+  const at = lines.findLastIndex((line) => SIMULATOR_LINE.test(line))
+  if (at < 0) return { body }
+  const simulatorUrl = SIMULATOR_LINE.exec(lines[at]!)![1]
+  lines.splice(at, 1)
+  const blank = (index: number) => index >= 0 && index < lines.length && !lines[index]!.trim()
+  if (blank(at - 1) && (at === lines.length || blank(at))) lines.splice(at - 1, 1)
+  else if (at === 0 && blank(0)) lines.splice(0, 1)
+  return { body: lines.join('\n'), simulatorUrl }
+}
+
 /** What the player wrote in an opening message, apart from the details `feedbackTicketMessage` appended. */
 export function readTicketMessage(content: string): {
   body: string
@@ -64,16 +83,20 @@ export function readTicketMessage(content: string): {
   version?: string
   about?: string
   datasheet?: string
+  /** The app path of the simulator matchup an assistant's report links to. */
+  simulatorUrl?: string
   screenshot: boolean
 } {
   const details = DETAILS.exec(content)
   if (!details) return { body: content, screenshot: false }
+  const { body, simulatorUrl } = takeSimulatorLink(content.slice(0, details.index))
   return {
-    body: content.slice(0, details.index),
+    body,
     kind: details[1] as FeedbackKind,
     version: details[2],
     about: details[3],
     datasheet: details[4],
+    simulatorUrl,
     screenshot: Boolean(details[5]),
   }
 }

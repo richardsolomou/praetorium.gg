@@ -91,6 +91,36 @@ describe('readTicketMessage', () => {
     })
   })
 
+  it('takes an assistant’s simulator link out of the message as an app path', () => {
+    const message = [
+      'Simulator: please calculate Fights First',
+      '',
+      'Not calculated: Fights First',
+      'Simulator: https://praetorium.gg/simulator?state=eyJhIjoxfQ',
+      'Data: abc123',
+    ].join('\n')
+    expect(readTicketMessage(feedbackTicketMessage({ kind: 'Problem', message, assistant: true }))).toEqual({
+      body: 'Simulator: please calculate Fights First\n\nNot calculated: Fights First\nData: abc123',
+      kind: 'Problem',
+      version,
+      simulatorUrl: '/simulator?state=eyJhIjoxfQ',
+      screenshot: false,
+    })
+  })
+
+  it('takes a relative simulator link without leaving a blank line behind', () => {
+    const content = feedbackTicketMessage({ kind: 'Problem', message: 'Wrong damage\n\nSimulator: /simulator?state=x', assistant: true })
+    expect(readTicketMessage(content)).toMatchObject({ body: 'Wrong damage', simulatorUrl: '/simulator?state=x' })
+  })
+
+  it('leaves a link elsewhere in the message', () => {
+    const message = 'Simulator: https://example.com/other\nSimulator: javascript:alert(1)'
+    expect(readTicketMessage(feedbackTicketMessage({ kind: 'Problem', message }))).toMatchObject({
+      body: message,
+      simulatorUrl: undefined,
+    })
+  })
+
   it('leaves a message the app did not compose as it is', () => {
     expect(readTicketMessage('Thanks!\n\nIdea · elsewhere')).toEqual({ body: 'Thanks!\n\nIdea · elsewhere', screenshot: false })
   })
