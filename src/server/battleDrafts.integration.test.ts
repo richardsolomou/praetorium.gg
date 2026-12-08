@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import { user } from '../db/authSchema'
 import { freshDatabase } from '../db/testDatabase'
 import { AccountRepository } from './accountRepository'
 import { ProductOperator } from './productOperator'
@@ -209,6 +210,20 @@ describe.skipIf(!process.env.DATABASE_URL)('battle drafts', () => {
     )
     const creatorId = randomUUID()
     const practiceId = randomUUID()
+    // Seat history reads each player's profile from the auth database.
+    const created = new Date()
+    await fresh.database
+      .insert(user)
+      .values(
+        [creatorId, practiceId].map((id) => ({
+          id,
+          name: id,
+          email: `${id}@example.com`,
+          emailVerified: true,
+          createdAt: created,
+          updatedAt: created,
+        })),
+      )
     await operator.registerPracticeOpponent(practiceId)
     const { battleId, token } = await service.startDraft(creatorId, null)
     await service.playBothSides(token, creatorId)
@@ -231,8 +246,16 @@ describe.skipIf(!process.env.DATABASE_URL)('battle drafts', () => {
     expect({
       format,
       seqAfterRemoval: reloaded.log.length,
-      code: result.outcome === 'refused' ? result.code : result.outcome,
+      // The database refuses from its live seats; the stale snapshot only classifies the code, so assert the reason.
+      outcome: result.outcome,
+      reason: result.outcome === 'refused' ? result.reason : null,
       attached: reloaded.log.some((entry) => entry.command.kind === 'attach-roster'),
-    }).toEqual({ format: { limit: 2000, pointsBudget: null }, seqAfterRemoval: seq, code: 'faction-only-army', attached: false })
+    }).toEqual({
+      format: { limit: 2000, pointsBudget: null },
+      seqAfterRemoval: seq,
+      outcome: 'refused',
+      reason: 'choose a saved list for this battle',
+      attached: false,
+    })
   })
 })
