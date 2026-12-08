@@ -20,7 +20,6 @@ import {
   enhancementLimit,
   evaluate,
   evaluateForces,
-  type EvaluationError,
   keywordNames,
   keywordsBySelection,
   pointCapErrors,
@@ -1286,18 +1285,16 @@ function calculateRoster(
   const warlordMet = (error: { entryName: string; limit?: unknown }) =>
     !warlordUnmet && error.limit === undefined && isRosterToggle(error.entryName)
   // A catalogue rule elsewhere in the list can count what a left pick holds, as Devoted of Ynnead's error until Yvraine or
-  // the Yncarne holds the Warlord. Such an error, or an unmet minimum, stands only where the list read with its left picks,
-  // counted but unchecked, still has one on the same entry; that read runs only for an error every other filter keeps.
-  const entryOf = (error: EvaluationError) => JSON.stringify([error.entryId, error.entryName])
-  let withLeft: Set<string> | undefined
-  const onlyWithoutLeft = (error: EvaluationError) =>
-    left.size > 0 &&
-    error.limit === undefined &&
-    !(withLeft ??= new Set(
-      evaluateForces(forces, loaded.index, options, vsPicks)
-        .errors.filter((counted) => counted.limit === undefined)
-        .map(entryOf),
-    )).has(entryOf(error))
+  // the Yncarne holds the Warlord, or an error a catalogue pick raises once she does. Such an error, or an unmet minimum,
+  // is the list's as read with its left picks counted but unchecked, so none is about a left pick itself; caps stay the
+  // read without them, since VS Data's checks stand for any cap that would count them.
+  const catalogueErrors =
+    left.size === 0
+      ? whole.errors
+      : [
+          ...whole.errors.filter((error) => error.limit !== undefined),
+          ...evaluateForces(forces, loaded.index, options, vsPicks).errors.filter((error) => error.limit === undefined),
+        ]
   // VS Data says which Detachments a unit needs wherever it places the list, so the catalogue's locks stand only beside none.
   const detachmentLocks = vsData === null ? detachmentLockErrors(loaded, data, picked, roster) : []
   // A saved choice, datasheet, size or count the data no longer offers: the list is priced as it can now be built instead.
@@ -1312,13 +1309,12 @@ function calculateRoster(
   )
   const reported = [
     ...savedChanges,
-    ...whole.errors.filter(
+    ...catalogueErrors.filter(
       (error) =>
         !isDetachmentWrapperLimit(error, stored.length) &&
         !selfContradictory.has(error) &&
         !rosterLimitReplaced(error) &&
-        !warlordMet(error) &&
-        !onlyWithoutLeft(error),
+        !warlordMet(error),
     ),
     ...attachmentErrorsSaidOnce,
     // King of the Colosseum's own Detachment count, which the player can waive, stands for VS Data's.

@@ -2859,6 +2859,32 @@ describe('a Detachment that needs a particular Warlord, held by a VS pick', () =
         costs: pointsCost(100),
         selectionEntries: [{ id: 'yvraine-warlord', name: 'Warlord', type: 'upgrade' }],
       },
+      {
+        // A catalogue pick her Warlord makes illegal, which only the read that counts her finds.
+        id: 'auxiliary',
+        name: 'Auxiliary',
+        type: 'unit',
+        costs: pointsCost(50),
+        modifiers: [
+          {
+            type: 'add',
+            field: 'error',
+            value: 'cannot serve beside Yvraine as Warlord',
+            conditions: [
+              {
+                type: 'atLeast',
+                value: 1,
+                field: 'selections',
+                scope: 'roster',
+                childId: 'yvraine-warlord',
+                shared: true,
+                includeChildSelections: true,
+                includeChildForces: true,
+              },
+            ],
+          },
+        ],
+      },
     ],
   })
   const vsRoster = vsRosterData(
@@ -2889,14 +2915,14 @@ describe('a Detachment that needs a particular Warlord, held by a VS pick', () =
     null,
     (id) => (id === 'yvraine' ? 'Yvraine' : undefined),
   )
-  const errorsWith = (warlord: string | undefined) =>
+  const errorsWith = (warlord: string | undefined, others: { entryId: string }[] = []) =>
     calculateRosterPrice(
       {
         catalogueId: 'cat',
         detachmentIds: ['ynnead'],
         disposition: null,
         limit: 2_000,
-        units: [{ entryId: 'yvraine', vs: { models: { 'host.yvraine.yvraine': 1 }, options: {}, warlord } }],
+        units: [{ entryId: 'yvraine', vs: { models: { 'host.yvraine.yvraine': 1 }, options: {}, warlord } }, ...others],
       },
       { ...loaded, vsRoster },
       rulesWithout,
@@ -2908,6 +2934,12 @@ describe('a Detachment that needs a particular Warlord, held by a VS pick', () =
 
   it('stands while no unit holds it', () => {
     expect(errorsWith(undefined)).toContain('needs Yvraine as Warlord')
+  })
+
+  it('keeps the error her Warlord raises on a catalogue pick', () => {
+    const errors = errorsWith('host.yvraine.yvraine', [{ entryId: 'auxiliary' }])
+    expect(errors).not.toContain('needs Yvraine as Warlord')
+    expect(errors).toContain('cannot serve beside Yvraine as Warlord')
   })
 })
 
