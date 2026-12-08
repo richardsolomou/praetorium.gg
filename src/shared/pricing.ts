@@ -904,7 +904,7 @@ function calculateRoster(
   // for every one of, reads each rule's `reserves` facts by its ID, so a missing or unread card leaves them known; any
   // other reads its card's text. An Enhancement's exemption reads its own description either way.
   const reserveRules = detachmentSpecials.map((special) => {
-    const named = loaded.vsRoster?.facts ? vsDetachmentRules(loaded, special.option.id) : null
+    const named = loaded.vsRoster?.facts ? vsDetachmentRules(loaded, data.catalogueId, special.option.id) : null
     return {
       ...special,
       // A `reserves` block VS Data leaves unresolved may exempt any unit, which no card stands for, even where VS Data

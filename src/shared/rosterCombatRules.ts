@@ -1,6 +1,6 @@
 import { vsDataRecordOfBsdata } from './vsData'
 import { vsArmyRules, vsDetachmentRecord, vsDetachmentStratagems } from './detachmentRecords'
-import { alliedSource, armyFactionKey, vsArmyFactionKeywords, vsOnlyUnitOf, vsUnitName } from './vsDataOffers'
+import { alliedSource, armyFactionKey, outsideArmyFaction, vsArmyFactionKeywords, vsOnlyUnitOf, vsUnitName } from './vsDataOffers'
 import { foughtList, type FoughtList } from './rosterDetachments'
 import { attachmentErrors } from '../core/attach'
 import { uniqueBy } from '../core/collections'
@@ -804,13 +804,12 @@ function rosterCombatRules(
   const armyFactions = vsArmyFactionKeywords(loaded, data.catalogueId)
   // A Detachment rule that grants the rule regardless, as Disciples of Be'lakor grants Dark Pacts, lifts no condition here:
   // the datasheet copies such grants reach link no record, so they read as they did.
-  const outsideArmyFaction = (ability: (typeof sheet.abilities)[number]) => {
+  const heldOutsideArmyFaction = (ability: (typeof sheet.abilities)[number]) => {
     const record = recordOf(ability)
-    const armyFaction = record && vsRecordFactsOf(loaded, record as VsRuleKey)?.armyFaction
-    return Boolean(armyFaction && armyFactions && !armyFactions.has(armyFactionKey(armyFaction)))
+    return Boolean(record && outsideArmyFaction(loaded, data.catalogueId, vsRecordFactsOf(loaded, record as VsRuleKey)))
   }
   for (const ability of [...sheet.abilities, ...(sheet.enhancements ?? [])]) {
-    if (outsideArmyFaction(ability)) continue
+    if (heldOutsideArmyFaction(ability)) continue
     // A VS pick's carriers hold the abilities their wargear brings by this id, so an effect only its bearer gains reaches them alone.
     const vsFacts = ability.vsDataId ? (vsRecordFactsOf(loaded, `ability:${ability.vsDataId}`) ?? {}) : undefined
     if (!ability.description && !vsFacts) continue
@@ -997,6 +996,9 @@ function rosterCombatRules(
       // An aura VS Data records apart from the rule that grants it plays by its own record: VS Data keeps an effect the two
       // share on the aura's record alone, so neither counts it twice.
       for (const rule of vsDetachmentRecord(loaded, rules, option.id)?.rules ?? []) {
+        // A rule held under another Army Faction than the list's, as Brood Brothers Auxilia's outside a GENESTEALER CULTS
+        // army, does nothing in it (`vsDetachmentRules` leaves it out alike).
+        if (outsideArmyFaction(loaded, data.catalogueId, factsOf(rule.id))) continue
         const facts = recorded(factsOf(rule.id))
         if (facts)
           add(
