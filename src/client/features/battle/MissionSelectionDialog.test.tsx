@@ -248,3 +248,73 @@ it.each([
     container.remove()
   }
 })
+
+it('waits for the player to rule out their own home objective when no Defender was recorded', async () => {
+  const view = battleView({ token: 'test' }, NAMES, reduceBattle([ALICE, BOB], log(...started())), ALICE)
+  view.deploymentId = 'deployment'
+  view.attackerId = null
+  const deployment: Deployment = {
+    id: 'deployment',
+    name: 'Deployment',
+    description: null,
+    zones: [
+      {
+        player: 'attacker',
+        name: 'Attacker Deployment',
+        colour: '#f00',
+        points: [
+          { x: 0, y: 0 },
+          { x: 14, y: 0 },
+          { x: 14, y: 44 },
+          { x: 0, y: 44 },
+        ],
+      },
+    ],
+    attackerTerritory: null,
+    objectives: [
+      { x: 7, y: 22 },
+      { x: 30, y: 22 },
+    ],
+  }
+  const client = new QueryClient()
+  client.setQueryData(deploymentsQuery().queryKey, [deployment])
+  const container = document.createElement('div')
+  document.body.append(container)
+  const root = createRoot(container)
+  const send = vi.fn()
+  try {
+    await act(async () => {
+      root.render(
+        <QueryClientProvider client={client}>
+          <MissionSelectionDialog
+            view={view}
+            choice={{ ...choice, cardKey: 'decoys', cardName: 'Decoys', kind: 'decoy' }}
+            pending={false}
+            send={send}
+            onClose={() => {}}
+          />
+        </QueryClientProvider>,
+      )
+    })
+    const dialog = document.querySelector('[role="dialog"]')!
+    const places = dialog.querySelectorAll<HTMLInputElement>('fieldset[aria-label="Places with a new marker"] input[type="checkbox"]')
+    expect(places).toHaveLength(2)
+    await act(async () => places[1]!.click())
+    const record = [...dialog.querySelectorAll<HTMLButtonElement>('button')].find((button) => button.textContent === 'Record choice')!
+    expect(record.disabled).toBe(true)
+    const confirmation = dialog.querySelector<HTMLElement>('[role="switch"]')!
+    expect(confirmation.closest('div')?.textContent).toBe('None of these is my own home objective')
+    await act(async () => confirmation.click())
+    expect(record.disabled).toBe(false)
+    await act(async () => record.click())
+    expect(send).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({
+        selection: { kind: 'decoy', targets: [expect.objectContaining({ key: 'deployment-1' })], confirmed: true },
+      }),
+    )
+  } finally {
+    await act(async () => root.unmount())
+    client.clear()
+    container.remove()
+  }
+})

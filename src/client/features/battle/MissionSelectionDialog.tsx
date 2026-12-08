@@ -73,6 +73,7 @@ export function MissionSelectionDialog({
   const [areaName, setAreaName] = useState('')
   const [areas, setAreas] = useState<MissionObjectiveRef[]>([])
   const [outsideZone, setOutsideZone] = useState(false)
+  const [homeExcluded, setHomeExcluded] = useState(false)
   const [allEligible, setAllEligible] = useState(false)
   const [sweptMarker, setSweptMarker] = useState('')
   const query = terrainReferencesQuery(battleMatchupIds(view))
@@ -120,11 +121,17 @@ export function MissionSelectionDialog({
     ...(maintainControl ? (centralObjectives ?? manualObjectives) : [...(placementCopy?.terrain ? [] : objectives), ...manualObjectives]),
   ].filter((candidate) => !marked.has(candidate.key) && (maintainControl || !ownHomeObjectives.has(candidate.key)))
   const consecrating = choice.kind === 'consecrate'
-  // A battlefield chosen without a Defender has zones but no owner for them, so nothing is left out as a home objective.
-  const homeNote =
-    !attacker && deployment?.zones.length && ((placementCopy && !placementCopy.terrain && !maintainControl) || consecrating) ? (
-      <p className="text-xs text-dim">Defender wasn’t recorded, so home zones aren’t excluded — skip your own home objective.</p>
-    ) : null
+  // A battlefield chosen without a Defender has zones but no owner for them, so nothing is left out as a home objective
+  // and the player confirms they skipped their own before the choice records.
+  const homeZoneUnknown = Boolean(
+    !attacker && deployment?.zones.length && ((placementCopy && !placementCopy.terrain && !maintainControl) || consecrating),
+  )
+  const homeNote = homeZoneUnknown ? (
+    <p className="text-xs text-dim">Defender wasn’t recorded, so home zones aren’t excluded — skip your own home objective.</p>
+  ) : null
+  const homeSwitch = homeZoneUnknown ? (
+    <FactSwitch label="None of these is my own home objective" checked={homeExcluded} disabled={pending} onChange={setHomeExcluded} />
+  ) : null
   const pairedObjectives = [...objectives, ...manualObjectives].filter(
     (candidate) => !marked.has(candidate.key) && (!consecrating || !ownHomeObjectives.has(candidate.key)),
   )
@@ -199,6 +206,9 @@ export function MissionSelectionDialog({
       }
   } else if (choice.kind === 'tempting-target' && pickedObjective) selection = { kind: 'tempting-target', objective: pickedObjective }
   else if (choice.kind === 'beacon' && ref(beacon)) selection = { kind: 'beacon', unit: ref(beacon), note }
+  // Picked objectives wait for the home confirmation instead of falling back to recording no action.
+  const awaitingHome = Boolean(selection) && homeZoneUnknown && !homeExcluded
+  if (awaitingHome) selection = null
   const noAction: MissionSelection | null =
     choice.kind === 'consecrate'
       ? { kind: 'consecrate', consecrations: [], qualified: false, notHome: false }
@@ -410,6 +420,7 @@ export function MissionSelectionDialog({
                       </div>
                     )
                   })}
+                  {consecrating ? homeSwitch : null}
                   {choice.marked?.length ? (
                     <p className="text-xs text-faint">Already consecrated: {choice.marked.map((candidate) => candidate.name).join(', ')}</p>
                   ) : null}
@@ -447,6 +458,7 @@ export function MissionSelectionDialog({
               />
             )
           ) : null}
+          {placementCopy ? homeSwitch : null}
           {choice.kind === 'surveil' ? (
             <>
               <p className="text-sm">Choose each opposing operation marker your units removed this turn.</p>
@@ -580,7 +592,7 @@ export function MissionSelectionDialog({
             {singleCentre ? 'No marker' : 'Skip'}
           </Button>
           <Button
-            disabled={pending || staleUnits || (!selection && !noAction)}
+            disabled={pending || staleUnits || awaitingHome || (!selection && !noAction)}
             onClick={() => {
               const answer = selection ?? noAction
               if (answer) record(answer)
@@ -590,7 +602,7 @@ export function MissionSelectionDialog({
               ? 'Record centre marker'
               : choice.kind === 'sensor-sweep'
                 ? 'Record sweep'
-                : !selection && noAction
+                : !selection && noAction && !awaitingHome
                   ? 'Record no action'
                   : 'Record choice'}
           </Button>
