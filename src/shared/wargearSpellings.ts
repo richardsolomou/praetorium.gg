@@ -54,6 +54,7 @@ export const SPELLINGS: Record<string, string | string[]> = {
   'multi-laser': 'militarum-multi-laser',
   'multiple-rocket-pods': 'multiple-rocket-pod',
   'novitiate-autogun': 'autogun',
+  'novitiate-melee-weapon': 'novitiate-melee-weapons',
   'nuncio-aquila': 'nuncio-acquila',
   'outcasts-blades': 'outcasts-weapons',
   'pan-spectral-scanner': 'panspectral-scanner',
