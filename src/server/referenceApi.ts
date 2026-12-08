@@ -43,7 +43,7 @@ import { datasheetPageBySlug } from '../core/datasheetSlug'
 import { unitsIn } from '../shared/cataloguePicker'
 import { currentFactionIdsOf } from '../shared/factionReferences'
 import { answerRuleSummary } from './servedVsData'
-import { memoUntilSnapshotChanges } from './snapshotMemo'
+import { RecentlyUsed } from '../core/collections'
 import { datasheetWithSummaries, detachmentWithSummaries, sectionWithSummaries } from './referenceSummaries'
 
 export const referenceRateLimit = fixedWindowRateLimit('too many reference requests', 120)
@@ -111,6 +111,8 @@ export async function referenceUnitsFor(faction: string, query: ReferenceUnitsQu
   }
 }
 
+const datasheetHomes = new WeakMap<ReferenceCorpus, RecentlyUsed<string, Promise<string | null>>>()
+
 /**
  * The page of a unit a faction fields from another faction's catalogue, by its slug under the faction, as `list_units` cites
  * it: a chapter's Incursor Squad reads on the Space Marines page. Null when the faction fields no such unit or the unit has
@@ -122,13 +124,27 @@ export async function referenceDatasheetHome(catalogueId: string, slug: string) 
   const corpus = await corpusFor(catalogueId)
   if (corpus === 'unavailable') throw new Response('Reference data is unavailable. Try again shortly.', { status: 503 })
   if (corpus === 'no book') return null
-  return memoUntilSnapshotChanges('datasheet-home', { catalogueId, slug }, async () => {
-    const loaded = await app().catalogueFor(catalogueId)
-    if (!loaded) return null
-    const unit = datasheetPageBySlug(unitsIn(loaded, catalogueId, '', { nonMatchedPlay: true }), slug)
-    const sheet = unit && factionDatasheets(corpus, loaded, catalogueId, await currentFactionIds()).get(unit.id)
-    return sheet && sheet.catalogueId !== catalogueId ? datasheetCitation(corpus, sheet).url : null
+  // Keyed to the corpus the answer was read from: a snapshot swapping while the corpus builds can't file an old answer under
+  // the new revision, and the answers go with the corpus they came from.
+  let homes = datasheetHomes.get(corpus)
+  if (!homes) datasheetHomes.set(corpus, (homes = new RecentlyUsed(300)))
+  const key = `${catalogueId}\0${slug}`
+  const held = homes.get(key)
+  if (held) return held
+  const pending = datasheetHomeIn(corpus, catalogueId, slug).catch((error: unknown) => {
+    homes.delete(key)
+    throw error
   })
+  homes.set(key, pending)
+  return pending
+}
+
+async function datasheetHomeIn(corpus: ReferenceCorpus, catalogueId: string, slug: string) {
+  const loaded = await app().catalogueFor(catalogueId)
+  if (!loaded) return null
+  const unit = datasheetPageBySlug(unitsIn(loaded, catalogueId, '', { nonMatchedPlay: true }), slug)
+  const sheet = unit && factionDatasheets(corpus, loaded, catalogueId, await currentFactionIds()).get(unit.id)
+  return sheet && sheet.catalogueId !== catalogueId ? datasheetCitation(corpus, sheet).url : null
 }
 
 /** The structured record behind a reference id, with the corpus it came from; null while no snapshot can answer. */

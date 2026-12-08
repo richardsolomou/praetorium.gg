@@ -15,6 +15,7 @@ import {
   referenceChangesQuery,
   factionDatasheetsQuery,
 } from '../../../queries'
+import { isOffline } from '../../../offline/reads'
 
 type Faction = NonNullable<Awaited<ReturnType<typeof loadReferenceFaction>>>
 
@@ -76,6 +77,8 @@ export async function loadFactionDatasheet(queryClient: QueryClient, catalogueId
   if (!sheet) {
     // A chapter or an army with allies fields units whose page another faction holds, so its address for one opens that page.
     // A failed lookup stays an error: as a 404 it could be cached past a catalogue refresh that answers it.
+    // Offline the lookup is skipped, not answered, so reconnecting still asks the server.
+    if (isOffline()) throw notFound()
     const home = await queryClient.query({ ...datasheetHomeQuery(faction.id, entryId), staleTime: 'static' })
     if (home && home !== factionReferenceHref(faction, `/datasheets/${entryId}`))
       throw redirect({ href: home, statusCode: 307, headers: { 'Cache-Control': 'no-store' } })
