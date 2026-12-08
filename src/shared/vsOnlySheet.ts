@@ -1,8 +1,10 @@
 import type { AbilityKind, Datasheet } from '../contracts/catalogue'
+import type { RuleSummary } from '../contracts/rules'
 import type { VsAttachment } from '../core/attach'
 import type { CombatCarrier } from '../core/combatLoadout'
 import type { DatasheetRelationship } from '../core/datasheet'
 import { normalizedName } from '../core/name'
+import { summaryBlocks, type SummaryInline } from '../core/summaryMarkdown'
 import { vsAbilityId } from '../core/vsDataBuild'
 import type { CoreAbility } from '../core/vsDataConstruction'
 import { vsCarriedAbilities, vsHeldAbilities, type VsRosterUnit } from '../core/vsDataRoster'
@@ -189,12 +191,26 @@ export function vsOnlyCarriers(lines: UnitLines, carriers: CombatCarrier[]) {
  */
 export function vsOnlySaves(lines: UnitLines): VsDataInvulnerableSave[] {
   return lines.flatMap((line) =>
-    line.saves.map((save) => ({
+    line.saves.map((save, at) => ({
       profile: line.id,
       ...(lines.length > 1 ? { model: line.name } : {}),
       roll: save.roll,
       ...(save.against ? { against: save.against } : {}),
       ...(save.conditional ? { conditional: true as const } : {}),
+      // A condition keeps its words, which name its rule and tell it from another of the line's, or else its own place.
+      ...(save.conditional && save.summary ? { summary: conditionSummary(save.summary) } : {}),
+      ...(save.conditional && !save.summary ? { condition: `${line.id}#${at}` } : {}),
     })),
   )
+}
+
+/** A condition's words, as VS Data's restricted Markdown writes them, as a summary of runs. */
+function conditionSummary(markdown: string): RuleSummary {
+  const runs = (inlines: SummaryInline[]) => inlines.map(({ text, bold }) => ({ text, ...(bold ? { bold } : {}) }))
+  return {
+    blocks: summaryBlocks(markdown).map((block) =>
+      'paragraph' in block ? { paragraph: runs(block.paragraph) } : { list: block.list, items: block.items.map(runs) },
+    ),
+    questions: [],
+  }
 }
