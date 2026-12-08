@@ -49,7 +49,7 @@ it('leaves an unverified account unlinked and does not fetch its games', async (
 
 it('counts imported, previously imported and newly linked games after verification', async () => {
   battlebasePlayer.mockResolvedValueOnce({ id: 'bb-1', username: 'league-player', tagline: battlebaseCode('player-1', 'league-player') })
-  linkExternalAccount.mockResolvedValueOnce(1)
+  linkExternalAccount.mockResolvedValueOnce(['old'])
   battlebaseBattles.mockResolvedValueOnce([{ id: 'old' }, { id: 'new' }])
   importBattlebaseBattle.mockResolvedValueOnce('alreadyImported').mockResolvedValueOnce('imported')
   const result = await importBattlebaseHistory('player-1', 'league-player')
