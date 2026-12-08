@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from 'vitest'
 import { legacyOptionSelections, type LegacyOptions } from '../../src/core/legacyIds'
 import { vsDataDefinitions } from '../../src/core/vsDataConstruction'
 import { checkVsUnit } from '../../src/core/vsDataRoster'
-import { evenShare, isUneven, mostSharedWords, readsFromNone, soleRead, uniformShareOf } from './optionShares'
+import { claimedRead, evenShare, isUneven, mostSharedWords, readsFromNone, soleRead, uniformReadable, uniformShareOf } from './optionShares'
 
 const record = (name: string, data: Record<string, unknown>) => ({ name, data: { formatVersion: 2, ...data } })
 // A squad of two or three that VS Data arms with spears or, every one of them, axes, as Allarus Custodians are.
@@ -84,6 +84,23 @@ describe('uniformShareOf', () => {
 
   it('reads nothing where the share changes otherwise than one place’s choice does', () => {
     expect(share({ oneDelta: new Map([['axe', 1]]) })).toBeNull()
+  })
+})
+
+describe('uniformReadable', () => {
+  it('reads a size VS Data declares, the option fitting every place', () => {
+    expect(uniformReadable([2, 4], 4, 1, 4)).toBe(true)
+    expect(uniformReadable([2, 4], 4, 1, 5)).toBe(false)
+  })
+
+  it('reads no size between those VS Data declares, though its model counts reach it, so the share is never checked', () => {
+    const whole = vi.fn(() => ({ 'host.guard.arms': { 'host.guard.axe': 3 } }))
+    const refusals = vi.fn(() => ['option-uniform: x'])
+    const readable = uniformReadable([2, 4], 3, 3, 3)
+    expect(readable).toBe(false)
+    expect(uniformShareOf({ readable, places: 3, oneDelta: oneAxe, whole, changeOf, refusals })).toBeNull()
+    expect(whole).not.toHaveBeenCalled()
+    expect(refusals).not.toHaveBeenCalled()
   })
 })
 
@@ -180,6 +197,22 @@ describe('soleRead', () => {
         ['sergeant'],
       ),
     ).toBeNull()
+  })
+})
+
+describe('claimedRead', () => {
+  const sergeant = { 'unit.sergeant-pistol': { 'unit.plasma-pistol': 1 } }
+  const reads = [
+    { models: ['sergeant'], read: sergeant },
+    { models: ['trooper'], read: null },
+  ]
+
+  it('gives a key to the first claim that alone reads it', () => {
+    expect(claimedRead(reads, [['trooper'], ['sergeant']], false)).toEqual(sergeant)
+  })
+
+  it('gives a collective group’s key to no model, though one alone reads it and the catalogue names it', () => {
+    expect(claimedRead(reads, [['sergeant'], ['sergeant']], true)).toBeNull()
   })
 })
 

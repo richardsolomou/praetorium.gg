@@ -26,7 +26,7 @@ import { ARTICLE, vsSpelling, withoutBsdataExtras, withoutCarried } from '../src
 import { selectionModelCount } from './lib/vsDataRosters'
 import { takenTogether } from './lib/optionKeyPaths'
 import { groupRoom } from './lib/groupRoom'
-import { isUneven, mostSharedWords, type NamedRead, readsFromNone, soleRead, uniformShareOf } from './lib/optionShares'
+import { claimedRead, isUneven, mostSharedWords, type NamedRead, readsFromNone, uniformReadable, uniformShareOf } from './lib/optionShares'
 import { sorted, writeAllowlisted } from './lib/allowlistWrite'
 import { keepWithdrawn } from './lib/keepWithdrawn'
 import { modelsNamed as modelsNamedIn, same, words } from '../src/shared/vsDataModelNames'
@@ -427,6 +427,8 @@ for (const entry of composition.editions.filter((candidate) => candidate.base)) 
       buildUnit(entryId, index, models, state.choices, Object.keys(state.spreads).length ? { spreads: state.spreads } : undefined)
     // The sizes BSData fields the unit at and VS Data can too, where every translation is checked.
     const sizes = sizesOf(base).filter((total) => vsCounts(unit, total))
+    // The sizes VS Data declares, which its model counts alone may overreach, as a unit of 2 or 4 models has no 3.
+    const declared = release.definitions.get('unit', unit.id)?.data.sizes ?? []
     const problemsAt = (selections: Readonly<Record<string, Counts>>, total: number) => {
       const found = new Set<string>()
       checkVsUnit(
@@ -568,7 +570,7 @@ for (const entry of composition.editions.filter((candidate) => candidate.base)) 
       const room = groupRoom(from, choice)
       return uniformShareOf({
         // A size only the catalogue fields has no VS Data unit to check.
-        readable: sizes.includes(total) && option.max >= room,
+        readable: sizes.includes(total) && uniformReadable(declared, total, option.max, room),
         places: room,
         oneDelta,
         whole: () => {
@@ -926,14 +928,16 @@ for (const entry of composition.editions.filter((candidate) => candidate.base)) 
         })
         const owner = composing ? undefined : modelsNamed(choice.owner?.name, choice.owner?.profile)
         // Where every choice of a unit is one model's, the choices name no owner, as a Shining Spears squad's are all its
-        // Exarch's, so the model the choice's key sits inside may claim it, unless its group is collective, which belongs to
-        // the whole unit wherever it hangs.
+        // Exarch's, so the model the choice's key sits inside may claim it. No model claims a key of a collective group,
+        // whose options share one capacity across the unit, whichever model the catalogue names; one hanging straight off a
+        // model, as a Decimus Kill Team's Stalker Veteran's exchange rifle, shares it only among that model's copies, which
+        // are all one VS Data model, so it is still that model's.
         const trail = choice.key.split('/').slice(0, -1)
         const group = index.definitions.get(choice.key.split('/').at(-1) ?? '')
-        const pathOwner =
-          composing || choice.owner || (group && resolve(group, index).type === undefined && isCollectiveGroup(group, index))
-            ? null
-            : modelOwnerOf(trail, index)
+        const holder = index.definitions.get(trail.at(-1) ?? '')
+        const onModel = holder !== undefined && resolve(holder, index).type === 'model'
+        const collective = Boolean(group && resolve(group, index).type === undefined && isCollectiveGroup(group, index)) && !onModel
+        const pathOwner = composing || choice.owner || collective ? null : modelOwnerOf(trail, index)
         const pathModels = pathOwner ? modelsNamed(pathOwner.name, pathOwner.profile) : undefined
         /**
          * The ways to read a key of `option`, in order: as ever, every model it may be agreeing; then, where those disagree,
@@ -945,14 +949,12 @@ for (const entry of composition.editions.filter((candidate) => candidate.base)) 
           const narrowed = first && name ? mostSharedWords(unit.models, name, first) : undefined
           return [
             (target, valid, most) => translated(first, target, made, valid, most),
-            ...[narrowed, pathModels].flatMap((named) =>
-              named
-                ? [
-                    (target: ReadonlyMap<string, number>, valid = (found: Record<string, Counts>) => validOn(made, found), most = MOST) =>
-                      soleRead(readsByName(first, target, made, valid, most), named),
-                  ]
-                : [],
-            ),
+            ...(narrowed || pathModels
+              ? [
+                  (target: ReadonlyMap<string, number>, valid = (found: Record<string, Counts>) => validOn(made, found), most = MOST) =>
+                    claimedRead(readsByName(first, target, made, valid, most), [narrowed, pathModels], collective),
+                ]
+              : []),
           ]
         }
         const found = new Map<string, Translation>()

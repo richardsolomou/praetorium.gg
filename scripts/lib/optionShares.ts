@@ -51,6 +51,27 @@ export function soleRead(reads: readonly NamedRead[], named: readonly string[]) 
 }
 
 /**
+ * The read of a key one of `claims`, each the models the catalogue points to, holds alone, as `soleRead` says, tried in
+ * order. Null where the key's group is collective, since that belongs to the whole unit wherever it hangs and whichever
+ * model the catalogue names.
+ */
+export function claimedRead(reads: readonly NamedRead[], claims: readonly (readonly string[] | undefined)[], collective: boolean) {
+  if (collective) return null
+  for (const named of claims) {
+    const read = named ? soleRead(reads, named) : null
+    if (read) return read
+  }
+  return null
+}
+
+/**
+ * Whether VS Data can check a divided group's option held whole at `total` models: a size the unit declares, not merely
+ * one its model counts reach, as a unit of 2 or 4 has no 3, and the option fits every place (`room`) of the group.
+ */
+export const uniformReadable = (declared: readonly number[], total: number, most: number, room: number) =>
+  declared.includes(total) && most >= room
+
+/**
  * One place's share of a divided group whose option VS Data takes only uniformly, as an Allarus Custodian's axe: the
  * selections for the whole group holding it shared among its places. Null, without reading anything, where VS Data can't
  * field the size (`readable`); else null unless the share changes exactly what one place's choice does (`oneDelta`) and
