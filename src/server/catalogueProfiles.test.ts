@@ -1196,6 +1196,41 @@ describe('the profile modifiers on a datasheet', () => {
     })
   })
 
+  it('gives each ability a joined model’s grant splits into its own chip', () => {
+    const text = '**^^Officer^^** models in this unit have the Deep Strike and Scouts 6" abilities'
+    const book = bookWithFacts(
+      {
+        categoryEntries: [{ id: 'officer', name: 'Officer' }],
+        selectionEntries: [
+          {
+            id: 'protector',
+            name: 'Protector',
+            type: 'model',
+            profiles: [
+              { id: 'vanguard', name: 'Vanguard', typeName: 'Abilities', characteristics: [{ name: 'Description', $text: text }] },
+            ],
+          },
+          {
+            id: 'command',
+            name: 'Command Squad',
+            type: 'unit',
+            categoryLinks: [{ id: 'command-officer', targetId: 'officer', name: 'Officer' }],
+          },
+        ],
+      },
+      { [text]: { grants: { abilities: [{ ability: 'deep strike and scouts 6"', to: 'models', models: 'OFFICER', named: true }] } } },
+    )
+    const granted = datasheetIn(book, 'cat', 'command', {
+      selections: [{ id: 'command' }, { id: 'protector' }],
+      unitSelectionIndex: 0,
+      companions: [1],
+    })?.abilities.filter((ability) => ability.source === 'Vanguard')
+    expect([granted?.map((ability) => ability.name).toSorted(), new Set(granted?.map((ability) => ability.id)).size]).toEqual([
+      ['Deep Strike', 'Scouts 6"'],
+      2,
+    ])
+  })
+
   it('marks a Feel No Pain a joined model gives only under one of its rule’s options as not always held', () => {
     const text = 'Pick Shield Wall: **^^Officer^^** models in this unit have the Feel No Pain 4+ ability'
     const book = bookWithFacts(

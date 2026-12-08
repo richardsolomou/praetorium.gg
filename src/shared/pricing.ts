@@ -44,6 +44,7 @@ import {
   savedVersionOf,
   vsDefinitionsOf,
   vsOwnSelections,
+  vsPickFieldedKeywordsFor,
   vsPickKeywordsFor,
   vsPickShelfReadFor,
   vsUnitIdOf,
@@ -1818,9 +1819,12 @@ function fieldedReadsOf(loaded: LoadedCatalogue, data: PriceInput, picked: reado
     const printed = datasheetsOf(loaded.index, catalogueId).has(unit.entryId) ? keywordsIn(loaded, catalogueId, unit.entryId) : []
     return vsKeywordsWithName(unit, vsKeywordsAt(unit.key), printed)
   }
-  // What a Detachment's grants read: a VS pick's VS Data keywords alone, as fielded, since the catalogue keyword naming its
-  // datasheet (`vsKeywordsWithName`) is for attachment conditions only; another's as `keywordsOf` reads them.
-  const grantKeywordsOf = (unit: PricedPick) => (unit.vs ? (vsKeywordsAt(unit.key) ?? keywordsOf(unit)) : keywordsOf(unit))
+  // What a Detachment's grants read: a VS pick's VS Data keywords alone, as fielded in the release that built it, a saved
+  // version's included, since the catalogue keyword naming its datasheet (`vsKeywordsWithName`) is for attachment
+  // conditions only; another's as `keywordsOf` reads them.
+  let vsFielded: ReturnType<typeof vsPickFieldedKeywordsFor> | undefined
+  const vsFieldedAt = (key: number) => (vsFielded ??= vsPickFieldedKeywordsFor(loaded, data, vsUnitsOf(data, picked)))(key)
+  const grantKeywordsOf = (unit: PricedPick) => (unit.vs ? (vsFieldedAt(unit.key) ?? keywordsOf(unit)) : keywordsOf(unit))
   const ownSelectionsOf = (unit: PricedPick) => (unit.vs && vsOwnSelections(loaded, unit.entryId, unit.vs)) || unit.selection
   return { selectionIndex, rosterKeywordsFor, vsKeywordsAt, keywordsOf, grantKeywordsOf, ownSelectionsOf, fieldedNamesOf }
 }

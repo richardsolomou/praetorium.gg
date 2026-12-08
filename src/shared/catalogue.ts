@@ -7,7 +7,7 @@ import { adjustedCharacteristic } from '../core/combatRules'
 import { combatTextKey } from '../core/combatRuleCompiler'
 import { combatKeyword, combatKeywordKind, combatKeywordPhraseMatches } from '../core/combatKeywords'
 import { canonicalDetachmentName } from '../core/detachmentName'
-import { cachedIn, remember, uniqueBy } from '../core/collections'
+import { cachedIn, countBy, remember, uniqueBy } from '../core/collections'
 import {
   type Condition,
   type ConditionGroup,
@@ -2007,6 +2007,8 @@ function grantedAbilitiesInAttachedUnit(
   }
   collect([unitSelectionIndex], 'self')
   collect(companionIndexes, 'companion')
+  const baseId = (ids: Set<string>) => `granted:${[...ids].toSorted().join(':')}`
+  const sharing = countBy(found.values(), ({ ids }) => baseId(ids))
   return [...found.values()].map(({ name, models, condition, conditional, option, sources, ids }) => {
     const rules = [...sources].toSorted()
     // VS Data types no words for a further condition, so the chip names the rules whose summaries give it. The name stays
@@ -2015,8 +2017,11 @@ function grantedAbilitiesInAttachedUnit(
     const stated = [condition, option ? `while ${option} is chosen` : conditional && `while ${rules.join(' or ')} applies`]
       .filter(Boolean)
       .join(' ')
+    // One rule can give several abilities, as a models grant of Deep Strike and Scouts 6" splits, each its own chip, so
+    // where it does, the ID holds the name, models and condition whole.
+    const id = baseId(ids)
     return {
-      id: `granted:${[...ids].toSorted().join(':')}`,
+      id: (sharing.get(id) ?? 0) > 1 ? `${id}:${JSON.stringify([name, models ?? '', stated])}` : id,
       name,
       source: rules.join(', '),
       description: null,

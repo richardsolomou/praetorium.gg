@@ -407,6 +407,37 @@ export function vsPickShelfReadFor(
   stored: { catalogueId: string; detachmentIds: readonly string[]; limit: number },
   units: readonly { entryId: string; vs?: BuiltUnit['vs'] }[],
 ): (position: number) => { definitions: VsDataDefinitions; unit: string; keywords: string[] } | null {
+  const readAt = vsPickReleaseReadFor(loaded, stored, units)
+  return (position) => {
+    const read = readAt(position)
+    return (
+      read && { definitions: read.definitions, unit: read.picked.unit, keywords: keywordsOf(read.definitions, read.roster, read.picked) }
+    )
+  }
+}
+
+/**
+ * Each VS pick's keywords as it is fielded in the list, its models' among them (`countedKeywordsOf`), read in the release
+ * that built it, as `vsPickShelfReadFor` reads it: a pick kept in the rules version it was saved in reads its unit there.
+ */
+export function vsPickFieldedKeywordsFor(
+  loaded: LoadedCatalogue,
+  stored: { catalogueId: string; detachmentIds: readonly string[]; limit: number },
+  units: readonly { entryId: string; vs?: BuiltUnit['vs'] }[],
+): (position: number) => string[] | null {
+  const readAt = vsPickReleaseReadFor(loaded, stored, units)
+  return (position) => {
+    const read = readAt(position)
+    return read && countedKeywordsOf(read.definitions, read.roster, read.picked).map(keywordName)
+  }
+}
+
+/** Each VS pick with the definitions and roster of the release that built it, one roster per release. */
+function vsPickReleaseReadFor(
+  loaded: LoadedCatalogue,
+  stored: { catalogueId: string; detachmentIds: readonly string[]; limit: number },
+  units: readonly { entryId: string; vs?: BuiltUnit['vs'] }[],
+): (position: number) => { definitions: VsDataDefinitions; roster: VsRoster; picked: VsRoster['units'][number] } | null {
   const list = { ...stored, detachmentIds: boughtDetachmentIds(loaded, stored.catalogueId, stored.detachmentIds) }
   const rosters = new Map<string, { definitions: VsDataDefinitions; roster: VsRoster } | null>()
   return (position) => {
@@ -422,7 +453,7 @@ export function vsPickShelfReadFor(
     }
     const read = rosters.get(version)
     if (!read?.definitions.get('unit', built.unit.unit)) return null
-    return { definitions: read.definitions, unit: built.unit.unit, keywords: keywordsOf(read.definitions, read.roster, built.unit) }
+    return { ...read, picked: built.unit }
   }
 }
 
