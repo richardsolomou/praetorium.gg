@@ -157,7 +157,7 @@ describe('the abilities and wargear a datasheet lists', () => {
     ).toEqual(['Implacable Eradication', 'Tools of Dominion'])
   })
 
-  it('shows an optional model’s ability only once the unit fields it, as the Sisters of Battle Squad’s Simulacrum patch reads it', () => {
+  it('lists an optional model’s wargear ability on the reference page, and on a roster’s sheet only once it fields that model, as the Sisters of Battle Squad’s Simulacrum patch reads it', () => {
     const book = bookOf({
       selectionEntries: [
         {
@@ -171,11 +171,16 @@ describe('the abilities and wargear a datasheet lists', () => {
               id: 'bearer',
               name: 'Sister with Simulacrum',
               type: 'model',
-              profiles: [
+              selectionEntries: [
                 {
-                  ...ability('simulacrum', 'Simulacrum Imperialis'),
-                  hidden: true,
-                  modifiers: [{ type: 'set', field: 'hidden', value: false }],
+                  id: 'simulacrum',
+                  name: 'Simulacrum Imperialis',
+                  type: 'upgrade',
+                  constraints: [
+                    { id: 'one-simulacrum', type: 'min', value: 1, field: 'selections', scope: 'parent' },
+                    { id: 'only-simulacrum', type: 'max', value: 1, field: 'selections', scope: 'parent' },
+                  ],
+                  profiles: [ability('simulacrum-ability', 'Simulacrum Imperialis')],
                 },
               ],
             },
@@ -183,14 +188,20 @@ describe('the abilities and wargear a datasheet lists', () => {
         },
       ],
     })
-    const abilitiesWith = (models: string[]) =>
-      datasheetIn(book, 'cat', 'squad', {
-        selections: [{ id: 'squad', selections: models.map((id) => ({ id })) }],
-        unitSelectionIndex: 0,
-      })?.abilities.map(({ name }) => name)
+    const abilitiesWith = (models: { id: string; selections?: { id: string }[] }[]) =>
+      datasheetIn(book, 'cat', 'squad', { selections: [{ id: 'squad', selections: models }], unitSelectionIndex: 0 })?.abilities.map(
+        ({ name }) => name,
+      )
 
-    expect(abilitiesWith(['sister'])).toEqual(['Defenders of the Faith'])
-    expect(abilitiesWith(['sister', 'bearer'])).toEqual(['Defenders of the Faith', 'Simulacrum Imperialis'])
+    expect(detachmentAbilitiesIn(book, 'cat', 'squad').abilities.map(({ name }) => name)).toEqual([
+      'Defenders of the Faith',
+      'Simulacrum Imperialis',
+    ])
+    expect(abilitiesWith([{ id: 'sister' }])).toEqual(['Defenders of the Faith'])
+    expect(abilitiesWith([{ id: 'sister' }, { id: 'bearer', selections: [{ id: 'simulacrum' }] }])).toEqual([
+      'Defenders of the Faith',
+      'Simulacrum Imperialis',
+    ])
   })
 
   it('leaves out an ability an upgrade the unit takes removes', () => {
