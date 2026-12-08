@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { BATTLE_ROUNDS, type Command, commandRefusal, type LoggedCommand, reduceBattle, validate } from './battle'
+import { commandSchema } from './commands'
 import { battleView } from './battleView'
 import { battleReport } from './battleReport'
 import { ALICE, BOB, CAROL, NAMES, PLAYERS, advance, log, roster, started, turns } from './battle.fixtures'
@@ -719,6 +720,29 @@ describe('command points', () => {
 
     const side = aliceSide(accept(history, { kind: 'undo', target: view.undoable ?? 0 }))
     expect([side.cp, side.cpGained, side.cpByRound[0], side.canGainCp]).toEqual([2, 2, 2, false])
+  })
+
+  it('read a logged gain the same with or without the exempt field, as older and newer servers do', () => {
+    // A command travels and is stored as JSON, and the service parses what it takes in through the schema.
+    const stored = (command: Command) => commandSchema.parse(JSON.parse(JSON.stringify(command)))
+    const folded = (command: Command) => {
+      const side = aliceSide(log(...started(), [ALICE, stored(command)]))
+      return [side.cp, side.cpGained, side.cpByRound[0], side.canGainCp]
+    }
+    const plain: Command = { kind: 'adjust-cp', delta: 1 }
+    const exempt: Command = { kind: 'adjust-cp', delta: 2, exempt: true, playerId: ALICE }
+    // An older server's schema strips `exempt`, so it reads the same logged gain as an ordinary one.
+    const olderRead: Command = { kind: 'adjust-cp', delta: 2, playerId: ALICE }
+    const begun = reduceBattle(PLAYERS, log(...started()))
+
+    expect([stored(plain), stored(exempt)]).toEqual([plain, exempt])
+    expect(commandSchema.safeParse({ ...exempt, exempt: false }).success).toBe(false)
+    expect([validate(begun, ALICE, stored(plain)), validate(begun, ALICE, stored(exempt))]).toEqual([null, null])
+    expect([folded(plain), folded(exempt), folded(olderRead)]).toEqual([
+      [2, 2, 2, false],
+      [3, 3, 3, true],
+      [3, 3, 3, false],
+    ])
   })
 
   it('report gained, used and remaining separately', () => {

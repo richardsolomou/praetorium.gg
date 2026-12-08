@@ -242,12 +242,6 @@ describe('command schema', () => {
     })
   })
 
-  it('accepts a command point gain exempt from the round’s limit, and only as exempt', () => {
-    const command = { kind: 'adjust-cp', delta: 2, exempt: true, playerId: 'alice' }
-    expect(commandSchema.parse(command)).toEqual(command)
-    expect(commandSchema.safeParse({ ...command, exempt: false }).success).toBe(false)
-  })
-
   it('records when tactical secondaries were selected instead of drawn at random', () => {
     const command = {
       kind: 'draw-secondaries' as const,

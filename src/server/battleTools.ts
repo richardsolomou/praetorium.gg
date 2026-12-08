@@ -188,8 +188,6 @@ export const agentCommandSchema = z.discriminatedUnion('kind', [
   command('adjust-cp', 'Command points outside the automatic Command phase gain, such as the one extra CP a round.', {
     delta: 'Whole CP to add (positive) or remove (negative).',
     ability: 'With a gain of 1, one of players[].dueCpGains[].ability, which the report credits it to.',
-    exempt:
-      'true for a gain of 1 to 3 the rules exempt from the 1 extra CP a battle round, which leaves that allowance (players[].canGainCp) unspent; guided battles only, never with ability.',
     ...PLAYER_FIELD,
   }),
   command('use-stratagem', 'Spends CP on a stratagem in its phase; next.stratagems lists those usable now.', {

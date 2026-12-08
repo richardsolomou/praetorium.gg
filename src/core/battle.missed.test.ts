@@ -3,7 +3,7 @@ import { type BattleMoment, type Command, commandRefusal, type LoggedCommand, re
 import { battleReport } from './battleReport'
 import { battleTimeline } from './battleReplay'
 import { battleView } from './battleView'
-import { ALICE, BOB, NAMES, PLAYERS, log, started, turns } from './battle.fixtures'
+import { ALICE, BOB, NAMES, PLAYERS, log, roster, started, turns } from './battle.fixtures'
 
 const GRENADE = { key: 'grenade', name: 'Grenade', cp: 1, limit: 'phase' as const }
 const SMOKE = { key: 'smoke', name: 'Smokescreen', cp: 1, limit: 'turn' as const }
@@ -204,25 +204,51 @@ describe('missed command point gains', () => {
     expect(refusal(armed(...turns(1, ALICE)), { kind: 'adjust-cp', delta: -1, missed: at(1, 'command') })?.code).toBe('missed-unsupported')
   })
 
-  it('leave the round’s additional point unspent when exempt', () => {
-    const roundOneCp = (history: [string, Command][]) => battleView({ token: 't' }, NAMES, state(history), ALICE).players[0]!.cpByRound[0]!
-    const before = armed(...roundTwo(), [ALICE, { kind: 'adjust-cp', delta: 1 }])
-    const exempt = accepted(before, { kind: 'adjust-cp', delta: 3, exempt: true, missed: at(1, 'end', BOB) })
-    const late = accepted(exempt, { kind: 'adjust-cp', delta: 1, missed: at(1, 'end', BOB) })
+  describe('exempt from the round’s limit', () => {
+    /** Builds a history the way the repository does, refusing any command the domain refuses. */
+    const play = (...history: [string, Command][]) =>
+      history.reduce<[string, Command][]>((done, [by, command]) => accepted(done, command, by), [])
+    /** Both lists in and the cards set before the battle begins, Alice going first. */
+    const begun = (...prep: Command[]): [string, Command][] => [
+      [ALICE, roster('Ultramarines')],
+      [BOB, roster('Death Guard')],
+      ...prep.map((command): [string, Command] => [ALICE, command]),
+      [ALICE, { kind: 'begin-battle', firstPlayerId: ALICE }],
+    ]
+    /** Round one played through, each side settling the turn before, to Alice's second Command phase. */
+    const settledRoundOne = (): [string, Command][] => [
+      ...turns(6, ALICE),
+      [BOB, { kind: 'settle-opponent-turn' }],
+      ...turns(6, BOB),
+      [ALICE, { kind: 'settle-opponent-turn' }],
+    ]
+    const aliceSide = (history: [string, Command][]) => battleView({ token: 't' }, NAMES, state(history), ALICE).players[0]!
 
-    expect([roundOneCp(exempt), roundOneCp(late)]).toEqual([roundOneCp(before) + 3, roundOneCp(before) + 4])
-  })
+    it('leave the earlier round’s additional point unspent', () => {
+      const before = play(...begun(), ...settledRoundOne(), [ALICE, { kind: 'adjust-cp', delta: 1 }])
+      const exempt = accepted(before, { kind: 'adjust-cp', delta: 3, exempt: true, missed: at(1, 'end', BOB) })
+      const late = accepted(exempt, { kind: 'adjust-cp', delta: 1, missed: at(1, 'end', BOB) })
 
-  it('refuse an exempt gain for a moment not yet played', () => {
-    expect(refusal(armed(...turns(1, ALICE)), { kind: 'adjust-cp', delta: 1, exempt: true, missed: at(1, 'shooting') })?.code).toBe(
-      'missed-moment',
-    )
-  })
+      expect([aliceSide(exempt).cpByRound[0], aliceSide(late).cpByRound[0]]).toEqual([
+        aliceSide(before).cpByRound[0]! + 3,
+        aliceSide(before).cpByRound[0]! + 4,
+      ])
+      expect(refusal(late, { kind: 'adjust-cp', delta: 1, missed: at(1, 'end', BOB) })?.code).toBe('cp-gain-limit')
+    })
 
-  it('pay for a missed spend in a moment after an exempt gain', () => {
-    const spent = accepted(armed(), { kind: 'use-stratagem', key: 'grenade' })
-    const gained = accepted([...spent, ...turns(6, ALICE)], { kind: 'adjust-cp', delta: 2, exempt: true, missed: at(1, 'command') })
-    expect(refusal(gained, { kind: 'use-stratagem', key: 'smoke', missed: at(1, 'movement') })).toBeNull()
+    it('are refused for a moment not yet played', () => {
+      const history = play(...begun(), ...turns(1, ALICE))
+      expect(refusal(history, { kind: 'adjust-cp', delta: 1, exempt: true, missed: at(1, 'shooting') })?.code).toBe('missed-moment')
+    })
+
+    it('pay for a missed spend in a later moment', () => {
+      const prep: Command = { kind: 'set-prep', stratagems: [GRENADE, SMOKE], secondaries: [], primary: null, secondaryMode: 'fixed' }
+      const spent = play(...begun(prep), [ALICE, { kind: 'use-stratagem', key: 'grenade' }], ...turns(6, ALICE))
+      const smoke: Command = { kind: 'use-stratagem', key: 'smoke', missed: at(1, 'movement') }
+      const gained = accepted(spent, { kind: 'adjust-cp', delta: 2, exempt: true, missed: at(1, 'command') })
+
+      expect([refusal(spent, smoke)?.code, refusal(gained, smoke)]).toEqual(['not-enough-cp', null])
+    })
   })
 
   it('pay for a missed spend in a moment after the gain', () => {
