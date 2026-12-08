@@ -7,20 +7,22 @@ export type ReminderSummarySource = { owner: string | null; abilityId?: string; 
 
 /**
  * An alert's rule as its datasheet reads it: through the unit it alerts for, or any unit of the army for an army rule, and
- * by the ability's BSData id in its key, which VS Data may alias it by. A text that joins no VS Data record of its own, as
- * Keep Huntin'! does, finds its summary only this way. A Detachment rule's words name its detachment's record, which no
- * unit reaches, so where the unit finds none it reads as its words do.
+ * by the ability's id in its key, a BSData id VS Data may alias it by or a VS Data id itself. A text that joins no VS Data
+ * record of its own, as Keep Huntin'! does, finds its summary only this way. A Detachment rule, Enhancement or upgrade is
+ * its detachment's record, which no unit reaches, so where the unit finds none it reads as its words do.
  */
 export function reminderSummarySource(
   reminder: Pick<RosterReminder, 'key' | 'unit'>,
   built: Pick<BuiltRoster, 'catalogueId' | 'picks'> | undefined,
 ): ReminderSummarySource {
-  const [kind, id] = reminder.key.split(':')
+  // A wargear ability VS Data gives no BSData id is keyed `wargear:vs:<VS Data id>:<unit>` (`vsAbilityId`).
+  const [kind, first, second] = reminder.key.split(':')
+  const id = first === 'vs' ? second : first
   const pick = built?.picks?.[reminder.unit?.index ?? 0]
   return {
     owner: built && pick ? datasheetUnit(pick.catalogueId ?? built.catalogueId, pick.entryId) : null,
     // An army or core rule's key names it by its name, which is no BSData id.
     ...(id && kind !== 'faction' && kind !== 'core' ? { abilityId: id } : {}),
-    ...(kind === 'detachment' ? { anyOwner: true as const } : {}),
+    ...(kind === 'detachment' || kind === 'enhancement' || kind === 'upgrade' ? { anyOwner: true as const } : {}),
   }
 }
