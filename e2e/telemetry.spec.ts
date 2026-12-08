@@ -759,8 +759,9 @@ test('long unbroken words wrap inside a conversation on desktop and phone', asyn
   ])
 
   // A player's bubble overflowing to the left leaves every scrollWidth unchanged, so each part is measured too.
+  const heading = panel.getByRole('heading', { name: /^Damagew/ })
   const parts = [
-    panel.getByRole('heading', { name: /^Damagew/ }),
+    heading,
     conversation.getByText(/^Damagew/),
     conversation.getByText(about, { exact: true }),
     conversation.getByText(playerToken, { exact: true }),
@@ -773,6 +774,8 @@ test('long unbroken words wrap inside a conversation on desktop and phone', asyn
       await expect(part).toHaveCount(1)
       await expectInsideHorizontalBounds(panel, part)
     }
+    // The title clamps to two lines and clips, so without wrapping it would still sit inside the panel.
+    await expectNoHorizontalOverflow(heading)
     await expectNoHorizontalOverflow(panel)
     await expectNoHorizontalOverflow(scroller)
   }

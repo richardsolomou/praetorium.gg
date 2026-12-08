@@ -126,14 +126,15 @@ describe('readConversationOpening', () => {
     })
   })
 
-  it.each(['https://praetorium.gg/simulator?s=', 'https://praetorium.gg/simulator?s=invalid'])(
-    'leaves a link whose matchup does not decode in the body: %s',
-    (link) => {
-      const opening = readConversationOpening(report(link))
-      expect(opening.body).toBe(`Wrong damage\n\nSimulator: ${link}\nData: abc123`)
-      expect(opening.simulatorUrl).toBeUndefined()
-    },
-  )
+  it.each([
+    'https://praetorium.gg/simulator?s=',
+    'https://praetorium.gg/simulator?s=invalid',
+    `https://praetorium.gg/simulator?s=${matchup}&s=invalid`,
+  ])('leaves a link whose matchup does not decode in the body: %s', (link) => {
+    const opening = readConversationOpening(report(link))
+    expect(opening.body).toBe(`Wrong damage\n\nSimulator: ${link}\nData: abc123`)
+    expect(opening.simulatorUrl).toBeUndefined()
+  })
 
   it('leaves a simulator line a player wrote in their message', () => {
     const opening = readConversationOpening(report(`https://praetorium.gg/simulator?s=${matchup}`, false))

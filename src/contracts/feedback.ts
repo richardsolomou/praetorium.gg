@@ -93,7 +93,7 @@ function splitTicketMessage(content: string): { read: TicketMessage; assistant: 
  * line of an assistant's report. Only the app path is kept, so the link always opens on the origin the reader is on,
  * whatever host it was written with.
  */
-const SIMULATOR_LINE = /\nSimulator: (?:https?:\/\/[^/\s]+)?(\/simulator\?\S+)(?=\nData: [^\n]+$)/
+const SIMULATOR_LINE = /\nSimulator: (?:https?:\/\/[^/\s]+)?(\/simulator\?s=([^\s&#]+))(?=\nData: [^\n]+$)/
 
 /**
  * An opening message as its conversation bubble shows it: an assistant's simulator link moves out of the body into
@@ -105,8 +105,7 @@ export function readConversationOpening(content: string): TicketMessage & { simu
   // Only an assistant's report carries the footer; a player who types the same line keeps it as they wrote it.
   const simulator = assistant ? SIMULATOR_LINE.exec(read.body) : null
   // A link whose matchup does not decode would open an empty simulator, so it stays in the body as written.
-  const state = simulator && new URL(simulator[1]!, 'https://praetorium.gg').searchParams.get('s')
-  if (!simulator || !decodeSimulatorState(state ?? undefined)) return read
+  if (!simulator || !decodeSimulatorState(simulator[2])) return read
   return {
     ...read,
     body: read.body.slice(0, simulator.index) + read.body.slice(simulator.index + simulator[0].length),
