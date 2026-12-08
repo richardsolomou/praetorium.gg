@@ -23,18 +23,41 @@ function Answer({ value, detail, tone }: { value: ReactNode; detail?: ReactNode;
   )
 }
 
+/**
+ * Where a side stands on its Force Disposition while setup lists primaries by matchup: it still owes its own choice,
+ * it has chosen and waits on its opponent's, or neither side owes one.
+ */
+export type DispositionWait = 'choose' | 'waiting' | null
+
+/**
+ * Each side's {@link DispositionWait}, read from all sides at the table. Only a side that has a disposition waits on its
+ * opponent's: a text-only list plays none, so its primary never comes from a matchup and there is nothing to wait for.
+ */
+export function dispositionWaits(table: readonly Pick<Side, 'index' | 'disposition' | 'dispositionChoices'>[]) {
+  const undecided = table.filter((side) => side.dispositionChoices.length > 1 && !side.disposition)
+  return (side: Pick<Side, 'index' | 'disposition'>): DispositionWait =>
+    undecided.some((candidate) => candidate.index === side.index) ? 'choose' : undecided.length && side.disposition ? 'waiting' : null
+}
+
 export function MissionAnswer({
   side,
+  dispositionWait,
   nameDisposition,
   onRead,
 }: {
   side: Side
+  dispositionWait: DispositionWait
   nameDisposition: (id: string | null | undefined) => { id: string; name: string } | null
   /** Opens the mission's card, where the pack prints one. */
   onRead?: () => void
 }) {
   const disposition = nameDisposition(side.disposition)?.name
-  if (!side.mission) return <Answer value={side.dispositionChoices.length > 1 ? 'Choose a disposition' : 'No mission yet'} tone="quiet" />
+  if (!side.mission) {
+    if (dispositionWait === 'choose') return <Answer value="Choose a disposition" tone="needed" />
+    // The side has its disposition; its primary is listed against the opponent's, still to come.
+    if (dispositionWait === 'waiting') return <Answer value="Waiting on opponent" detail={disposition} tone="quiet" />
+    return <Answer value="No mission yet" detail={disposition} tone="quiet" />
+  }
   const name = onRead ? (
     <button
       type="button"
