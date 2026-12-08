@@ -32,7 +32,7 @@ vi.mock('./app', () => ({
 }))
 
 import { AgentTools } from './agentTools'
-import { agentCommandSchema, registerBattleTools } from './battleTools'
+import { registerBattleTools } from './battleTools'
 import { ANNA, BEN, begun } from './referee.fixtures'
 
 beforeEach(() => {
@@ -199,13 +199,28 @@ it('lets an agent record an exempt command point gain that leaves the round’s 
   }
 })
 
-it('refuses a misspelled command point field rather than dropping it into an ordinary gain on the sender’s seat', () => {
-  const accepts = (command: object) => agentCommandSchema.safeParse(command).success
-  expect({
-    exempt: accepts({ kind: 'adjust-cp', delta: 2, exempt: true }),
-    misspelledExempt: accepts({ kind: 'adjust-cp', delta: 1, exmpt: true }),
-    misspelledPlayer: accepts({ kind: 'adjust-cp', delta: 1, playerID: BEN }),
-  }).toEqual({ exempt: true, misspelledExempt: false, misspelledPlayer: false })
+it('refuses a misspelled command point field rather than dropping it into an ordinary gain on the sender’s seat', async () => {
+  const { service, battles, token } = await begun()
+  // Route submits to the real service, so anything the tool let through would append as the server does.
+  submit.mockReset()
+  submit.mockImplementation((...args: Parameters<typeof service.submit>) => service.submit(...args))
+  try {
+    const before = structuredClone(battles.get(token)!.log)
+    const expectedSeq = before.at(-1)!.seq
+    const send = async (command: object) => {
+      const { result } = await call(ANNA, 'submit_battle_action', { token, expectedSeq, command })
+      return { isError: result.isError, validation: result.content?.[0]?.text?.startsWith('Input validation error') }
+    }
+    const refused = { isError: true, validation: true }
+    expect({
+      misspelledExempt: await send({ kind: 'adjust-cp', delta: 1, exmpt: true }),
+      misspelledPlayer: await send({ kind: 'adjust-cp', delta: 1, playerID: BEN }),
+      submitted: submit.mock.calls.length,
+      log: battles.get(token)!.log,
+    }).toEqual({ misspelledExempt: refused, misspelledPlayer: refused, submitted: 0, log: before })
+  } finally {
+    submit.mockReset()
+  }
 })
 
 it('counts a battle an agent creates as a direct creation of that battle', async () => {

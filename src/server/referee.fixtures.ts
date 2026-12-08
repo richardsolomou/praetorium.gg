@@ -5,6 +5,7 @@
 import { type Command, type LoggedCommand, reduceBattle, validate } from '../core/battle'
 import { builtRoster } from '../core/battle.fixtures'
 import { battleFoldArgs } from '../core/offlineBattle'
+import { battleSyncSchema } from './product/procedures'
 import type { RepositoryPort } from './productRepository'
 import { PraetoriumService } from './service'
 
@@ -25,7 +26,7 @@ export function groupTable({ admins = [REFEREE], members = [REFEREE, ANNA, BEN, 
   const organizers = new Set(admins)
   const battles = new Map<string, { battle: { id: string; token: string; createdAt: number }; players: object[]; log: LoggedCommand[] }>()
   // The payload fingerprint each offline operation was appended with, which `submit_battle` keeps in the stored body.
-  const fingerprints = new Map<string, string | undefined>()
+  const fingerprints = new Map<string, string>()
   const append = (token: string, by: string, command: Command, operationId?: string) => {
     const history = battles.get(token)!
     const state = reduceBattle(...battleFoldArgs(history.players as never, history.log))
@@ -79,23 +80,35 @@ export function groupTable({ admins = [REFEREE], members = [REFEREE, ANNA, BEN, 
     battleHistoryByToken: async (token: string) => structuredClone(battles.get(token)),
     battleByToken: async (token: string) => structuredClone(battles.get(token)),
     submit: async (
-      input: { battleId: string; userId: string; expectedSeq: number; command: Command; operationId?: string; fingerprint?: string },
+      input: {
+        battleId: string
+        userId: string
+        expectedSeq: number
+        command: Command
+        operationId?: string
+        fingerprint?: string
+        recordedAt?: number
+      },
       _external: unknown,
       resolve: (state: ReturnType<typeof reduceBattle>, command: Command) => Command = (_, command) => command,
     ) => {
+      const { operationId, fingerprint, recordedAt } = input
+      // The operator stores an offline command's metadata under `$sync`, and `submit_battle` refuses the whole command
+      // before reading the battle when that metadata misses its fingerprint or time.
+      if (operationId && !battleSyncSchema.safeParse({ operationId, fingerprint, at: recordedAt, reportApplied: true }).success)
+        throw new Error('Invalid battle command')
       const [token, history] = [...battles].find(([, candidate]) => candidate.battle.id === input.battleId)!
       const state = reduceBattle(...battleFoldArgs(history.players as never, history.log))
-      const { operationId } = input
       const held = operationId ? history.log.find((entry) => entry.operationId === operationId) : undefined
       if (held) {
-        if (held.by !== input.userId || fingerprints.get(held.operationId!) !== input.fingerprint)
+        if (held.by !== input.userId || fingerprints.get(held.operationId!) !== fingerprint)
           throw new Error('Operation ID reused for a different action')
         return { result: { outcome: 'appended', seq: held.seq }, log: structuredClone(history.log), applied: false }
       }
       if (input.expectedSeq !== state.seq)
         return { result: { outcome: 'stale', seq: state.seq }, log: history.log, ...(operationId ? { applied: false } : {}) }
       const reason = append(token, input.userId, resolve(state, input.command), operationId)
-      if (operationId && !reason) fingerprints.set(operationId, input.fingerprint)
+      if (operationId && !reason) fingerprints.set(operationId, fingerprint!)
       return {
         result: reason ? { outcome: 'refused', code: 'unclassified', reason } : { outcome: 'appended', seq: state.seq + 1 },
         log: structuredClone(history.log),
