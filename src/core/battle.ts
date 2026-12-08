@@ -80,7 +80,9 @@ import {
 } from './battleSecondaries'
 import { playedMoment, momentOrder, missedMomentRefusal, missedScoreRefusal } from './battleMoments'
 import { flooredPicks } from './printedDefaults'
-import { cpGainAt, type CpBoundary, type FrozenCpGain } from './abilityCp'
+import { cpGainAt, type CpBoundary, type CpGainCondition, type FrozenCpGain } from './abilityCp'
+import { nicknamedUnit } from './unitNotes'
+import type { ReminderMoment } from './reminders'
 
 export { PHASES, type Phase, TURN_SCOPES, type TurnScope, type StratagemWindow, BATTLE_ROUNDS } from './battlePhases'
 export { actingSeat, battleCapacity, openPlaces, refereeSeat, stillFilling } from './battleSeats'
@@ -337,7 +339,7 @@ export type SubmittedUnit = {
   embarksWithBodyguard?: boolean
   /** The space each model takes in a transport it rides by `embarksWithBodyguard`, when its ability fixes one. */
   embarkedSpace?: number
-  /** The CP its abilities gain at a fixed moment, by VS Data's `cpGain`, which the fold adds; absent from older logs. */
+  /** The CP its abilities gain at a fixed moment, by VS Data's `cpGain`, which its side is prompted to claim; absent from older logs. */
   cpGains?: FrozenCpGain[]
 }
 
@@ -658,7 +660,8 @@ export type Command =
   | ({ kind: 'select-secret'; secondary: Secondary } & OnBehalfOf)
   | ({ kind: 'reveal-secret' } & OnBehalfOf)
   | { kind: 'begin-battle'; firstPlayerId: PlayerId; attackerId?: PlayerId }
-  | ({ kind: 'adjust-cp'; delta: number } & OnBehalfOf & Missed)
+  /** `ability` names what a gain came from, such as a typed CP gain claimed from its prompt (`dueAbilityCpGains`). */
+  | ({ kind: 'adjust-cp'; delta: number; ability?: string } & OnBehalfOf & Missed)
   | ({ kind: 'resolve-tactical-hand'; keys?: string[]; gainCp?: boolean } & OnBehalfOf)
   | ({ kind: 'score'; category: 'primary' | 'secondary'; delta: number } & OnBehalfOf)
   | { kind: 'correct-player'; playerId: PlayerId; resource: 'cp' | 'primary' | 'secondary'; delta: number }
@@ -712,6 +715,7 @@ const GUIDED_COMMANDS: ReadonlySet<Command['kind']> = new Set([
  * is a product database refusal this release's rules do not reproduce.
  */
 export type RefusalCode =
+  | 'ability-not-due'
   | 'advance-not-requested'
   | 'advance-requested'
   | 'battle-not-over'
@@ -847,9 +851,6 @@ export type SubmitResult =
 
 export type LoggedCommand = { operationId?: string; seq: number; by: PlayerId; at: number; command: Command }
 
-/** One CP an ability gained on its own (`cpGains`): the command that reached the moment, the round and phase it went to, and the side's captain. */
-export type AbilityCp = { seq: number; round: number; phase: Phase; playerId: PlayerId; ability: string }
-
 export type PlayerState = {
   id: PlayerId
   side: number
@@ -980,9 +981,15 @@ export type BattleState = {
   undoable: { seq: number; by: PlayerId; kind: Command['kind'] } | null
   /** The highest seq in the log, undone commands included. The concurrency token. */
   seq: number
-  /** Each CP an ability gained on its own at a moment of the battle (`cpGains`), credited to its side, with the command that reached it. */
-  abilityCp: AbilityCp[]
+  /**
+   * The typed CP gains whose moment this battle round reached while their holder qualified (`reachMoment`), for the prompt
+   * that offers them (`dueAbilityCpGains`); a new round clears them.
+   */
+  cpGainsReached: ReachedCpGain[]
 }
+
+/** A typed CP gain whose moment came this battle round while its holder qualified: the side, the holder, and the gain. */
+export type ReachedCpGain = { side: number; playerId: PlayerId; unitKey: string; ability: string; condition?: CpGainCondition }
 
 /**
  * The picks a fielded list plays with, as the fold and the freeze both read them: one fielded before choices started on
@@ -1172,7 +1179,7 @@ export function emptyBattle(
     players: playerIds.map((id, index) => freshPlayer(id, playerSides?.[index] ?? index, automatedPlayerIds.includes(id))),
     undoable: null,
     seq: 0,
-    abilityCp: [],
+    cpGainsReached: [],
     clockPaused: false,
     clockSide: null,
   }
@@ -1445,6 +1452,16 @@ export function commandRefusal(state: BattleState, by: PlayerId, command: Comman
     case 'adjust-cp': {
       if (state.status !== 'playing') return refuse('battle-not-running', 'the battle is not running')
       if (!Number.isInteger(command.delta) || command.delta === 0) return refuse('invalid-amount', 'command points move in whole steps')
+      // A claim naming an ability is the 1 CP its prompt offers, in its own battle round, while that ability is still due.
+      if (command.ability !== undefined) {
+        if (state.settings.manual) return refuse('manual-tracking', 'a manually tracked battle records command points as they change')
+        if (command.missed) return refuse('missed-unsupported', 'an ability’s command point is claimed in the battle round it comes')
+        if (command.delta !== 1) return refuse('invalid-amount', 'an ability gains 1 command point')
+        const capped = bonusCpRefusal(player, state.round, 1)
+        if (capped) return capped
+        if (!dueAbilityCpGains(state, player.side).some((due) => due.ability === command.ability))
+          return refuse('ability-not-due', 'that ability gains no command point now')
+      }
       if (command.missed) {
         if (state.settings.manual) return refuse('manual-tracking', 'a manually tracked battle records command points as they change')
         const refusal = missedMomentRefusal(state, command.missed)
@@ -2115,7 +2132,8 @@ function apply(state: BattleState, by: PlayerId, command: Command, seq: number, 
       state.attackerId = command.attackerId ?? state.attackerId ?? command.firstPlayerId
       state.result = null
       enterTurn(state, command.firstPlayerId, null, seq)
-      startMoments(state, 'round', seq)
+      state.cpGainsReached = []
+      startMoments(state, 'round')
       return
     }
     case 'adjust-cp': {
@@ -2180,9 +2198,9 @@ function apply(state: BattleState, by: PlayerId, command: Command, seq: number, 
       const next = PHASES.indexOf(state.phase) + 1
       if (next < PHASES.length) {
         if (state.phase === 'command' && state.pendingSettlement?.playerId === player.id) state.pendingSettlement = null
-        endMoments(state, 'phase', seq)
+        reachMoment(state, 'phase-end', state.phase, sideInTurn(state))
         state.phase = PHASES[next]!
-        startMoments(state, 'phase', seq)
+        startMoments(state, 'phase')
         return
       }
       const advancingPlayer = command.playerId ? player.id : by
@@ -2191,9 +2209,8 @@ function apply(state: BattleState, by: PlayerId, command: Command, seq: number, 
         ? sameSide(state, advancingPlayer, state.firstPlayerId ?? '')
         : advancingPlayer === state.firstPlayerId
       if (endsFirstTurn && opponent) {
-        endMoments(state, 'turn', seq)
         enterTurn(state, opponent.id, state.round, seq)
-        startMoments(state, 'turn', seq)
+        startMoments(state, 'turn')
         return
       }
       if (state.round === BATTLE_ROUNDS) {
@@ -2204,15 +2221,14 @@ function apply(state: BattleState, by: PlayerId, command: Command, seq: number, 
         const firstPlayer = state.players.find((candidate) => sameSide(state, candidate.id, state.firstPlayerId ?? ''))
         if (firstPlayer) state.pendingSettlement = { playerId: sideCaptain(state, firstPlayer.side).id, round: state.round }
         state.completionPending = true
-        endMoments(state, 'round', seq)
         return
       }
       const endedRound = state.round
-      endMoments(state, 'round', seq)
       state.round++
+      state.cpGainsReached = []
       if (state.firstPlayerId) {
         enterTurn(state, state.firstPlayerId, endedRound, seq)
-        startMoments(state, 'round', seq)
+        startMoments(state, 'round')
       }
       return
     }
@@ -2413,48 +2429,91 @@ function adjustCp(state: BattleState, player: PlayerState, delta: number, missed
   recordCpChange(state, player, delta, missed)
 }
 
-/** How far a transition reaches: past the phase alone, the turn as well, or the battle round too. */
+/** How far a transition reaches: into a new phase, a new turn as well, or a new battle round too. */
 type MomentDepth = 'phase' | 'turn' | 'round'
 
-/** The ends a transition leaves, phase first, at the moment and side being left; every end comes before any start. */
-function endMoments(state: BattleState, depth: MomentDepth, seq: number) {
+/**
+ * The starts a transition enters, round first. Entering the End phase reaches its turn's end too, and the battle round's
+ * after the second turn, as the alerts read the End phase as "End of turn", so a gain at either is claimed before the
+ * next turn or battle round begins.
+ */
+function startMoments(state: BattleState, depth: MomentDepth) {
   const side = sideInTurn(state)
-  reachMoment(state, { moment: 'phase-end', round: state.round, phase: state.phase, side }, seq)
-  if (depth !== 'phase') reachMoment(state, { moment: 'turn-end', round: state.round, phase: null, side }, seq)
-  if (depth === 'round') reachMoment(state, { moment: 'round-end', round: state.round, phase: null, side: null }, seq)
-}
-
-/** The starts a transition enters, round first, at the moment and side being entered. */
-function startMoments(state: BattleState, depth: MomentDepth, seq: number) {
-  const side = sideInTurn(state)
-  if (depth === 'round') reachMoment(state, { moment: 'round-start', round: state.round, phase: null, side: null }, seq)
-  if (depth !== 'phase') reachMoment(state, { moment: 'turn-start', round: state.round, phase: null, side }, seq)
-  reachMoment(state, { moment: 'phase-start', round: state.round, phase: state.phase, side }, seq)
+  if (depth === 'round') reachMoment(state, 'round-start', null, null)
+  if (depth !== 'phase') reachMoment(state, 'turn-start', null, side)
+  reachMoment(state, 'phase-start', state.phase, side)
+  if (state.phase !== 'end') return
+  reachMoment(state, 'turn-end', null, side)
+  if (!sameSide(state, state.activePlayerId, state.firstPlayerId ?? '')) reachMoment(state, 'round-end', null, null)
 }
 
 const sideInTurn = (state: BattleState) => state.players.find((candidate) => candidate.id === state.activePlayerId)?.side ?? null
 
+/** Whether a holder meets what its gain asks of it now: not destroyed, and on the battlefield or its side's Warlord. */
+function cpGainHolderQualifies(state: BattleState, player: PlayerState, unit: UnitState, condition?: CpGainCondition) {
+  if (unit.destroyed) return false
+  if (condition === 'on-battlefield') return unit.formation === 'battlefield'
+  if (condition === 'warlord') return unit.warlord === true && sideWarlord(state, player.side) === player.id
+  return true
+}
+
 /**
- * Adds the CP each fielded ability gains at this moment (`cpGains`), in seat and list order, to its side's captain, within
- * the side's 1 CP a battle round beyond Core CP: a gain whose holder is destroyed never applies, an `on-battlefield` one
- * needs its holder set up on the battlefield, and a `warlord` one needs its holder to be the side's Warlord. A manually
- * tracked battle records its CP by hand, as it does Core CP.
+ * Records each fielded gain (`cpGains`) that comes at this moment while its holder qualifies, so a holder that arrives
+ * from Reserves after its moment, or becomes the Warlord after it, is never offered that moment's CP.
  */
-function reachMoment(state: BattleState, boundary: CpBoundary, seq: number) {
-  if (state.settings.manual || state.status !== 'playing') return
+function reachMoment(state: BattleState, moment: ReminderMoment, phase: Phase | null, side: number | null) {
+  if (state.settings.manual) return
+  const boundary: CpBoundary = { moment, round: state.round, phase, side }
   for (const player of state.players) {
     for (const unit of player.units) {
       for (const gain of unit.cpGains ?? []) {
-        if (unit.destroyed || !cpGainAt(gain.timing, boundary, player.side)) continue
-        if (gain.condition === 'on-battlefield' && unit.formation !== 'battlefield') continue
-        if (gain.condition === 'warlord' && !(unit.warlord && sideWarlord(state, player.side) === player.id)) continue
-        const captain = sideCaptain(state, player.side)
-        if (bonusCpRefusal(captain, boundary.round, 1)) continue
-        adjustCp(state, captain, 1)
-        state.abilityCp.push({ seq, round: boundary.round, phase: state.phase, playerId: captain.id, ability: gain.ability })
+        if (!cpGainAt(gain.timing, boundary, player.side) || !cpGainHolderQualifies(state, player, unit, gain.condition)) continue
+        // Trimmed as a claim's ability is (`commandSchema`), so a name the catalogue pads still matches its claim.
+        const ability = gain.ability.trim()
+        const reached = state.cpGainsReached.some(
+          (entry) =>
+            entry.playerId === player.id && entry.unitKey === unit.key && entry.ability === ability && entry.condition === gain.condition,
+        )
+        if (reached) continue
+        state.cpGainsReached.push({
+          side: player.side,
+          playerId: player.id,
+          unitKey: unit.key,
+          ability,
+          ...(gain.condition ? { condition: gain.condition } : {}),
+        })
       }
     }
   }
+}
+
+/** A typed CP gain `side` may claim now: the ability, the unit holding it as the table names it, and what it asks of it. */
+export type DueCpGain = { ability: string; unit: string; condition?: CpGainCondition }
+
+/**
+ * The gains whose 1 CP `side` may claim now, one per ability, for the prompt that records one as an `adjust-cp` naming it:
+ * in a guided battle under way, while the side's 1 CP beyond Core CP this battle round is unspent (`bonusCpRefusal`), each
+ * gain whose moment came this round while its holder qualified (`cpGainsReached`, in the order reached), by a holder that
+ * still holds that gain and still qualifies: not destroyed, set up on the battlefield for an `on-battlefield` gain, the
+ * side's Warlord for a `warlord` one. A manually tracked battle records its CP by hand, as it does Core CP.
+ */
+export function dueAbilityCpGains(state: BattleState, side: number): DueCpGain[] {
+  if (state.settings.manual || state.status !== 'playing') return []
+  if (bonusCpRefusal(sideCaptain(state, side), state.round, 1)) return []
+  const due: DueCpGain[] = []
+  for (const reached of state.cpGainsReached) {
+    if (reached.side !== side || due.some((gain) => gain.ability === reached.ability)) continue
+    const player = state.players.find((candidate) => candidate.id === reached.playerId)
+    const unit = player?.units.find((candidate) => candidate.key === reached.unitKey)
+    if (!player || !unit || !cpGainHolderQualifies(state, player, unit, reached.condition)) continue
+    // A list replaced mid-battle keeps its unit keys, so the unit under this key may no longer hold the gain.
+    if (!unit.cpGains?.some((gain) => gain.ability.trim() === reached.ability && gain.condition === reached.condition)) continue
+    const name = nicknamedUnit(unit.name, unit.nickname)
+    due.push(
+      reached.condition ? { ability: reached.ability, unit: name, condition: reached.condition } : { ability: reached.ability, unit: name },
+    )
+  }
+  return due
 }
 
 /** Carries a CP change through every moment since the one it belongs to. */
