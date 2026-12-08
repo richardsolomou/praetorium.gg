@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { FrozenCpGain } from './abilityCp'
-import { type BattleState, type Command, dueAbilityCpGain, type PlayerId, reduceBattle, type SubmittedUnit, validate } from './battle'
+import { type BattleState, type Command, dueAbilityCpGains, type PlayerId, reduceBattle, type SubmittedUnit, validate } from './battle'
 import { ALICE, BOB, CAROL, log, NAMES, PLAYERS, turns } from './battle.fixtures'
 import { battleReport } from './battleReport'
 
@@ -40,8 +40,9 @@ const claim = (ability: string, playerId?: PlayerId): Command => ({
   ...(playerId ? { playerId } : {}),
 })
 const cp = (state: BattleState, id: PlayerId) => state.players.find((player) => player.id === id)!.cp
-/** The ability each side is offered, lowest side first. */
-const offers = (state: BattleState) => [dueAbilityCpGain(state, 0)?.ability ?? null, dueAbilityCpGain(state, 1)?.ability ?? null]
+/** The first ability each side is offered, lowest side first. */
+const offers = (state: BattleState) => [dueAbilityCpGains(state, 0)[0]?.ability ?? null, dueAbilityCpGains(state, 1)[0]?.ability ?? null]
+const destroy: [string, Command] = [ALICE, { kind: 'set-unit', unitKey: 'u0', destroyed: true }]
 
 /** Alice and Bob fielding these units, Alice going first, then whatever follows. */
 const duel = (alice: Partial<SubmittedUnit>[], bob: Partial<SubmittedUnit>[] = [{}], ...after: [string, Command][]) =>
@@ -97,9 +98,9 @@ describe('CP an ability gains at a fixed moment', () => {
       ),
     )
 
-    expect([dueAbilityCpGain(state, 0), dueAbilityCpGain(state, 1)]).toEqual([
-      { ability: 'Grand Strategist', unit: 'The Stormlord · Unit 0', condition: 'on-battlefield' },
-      { ability: 'Diviner of Futures', unit: 'Unit 0' },
+    expect([dueAbilityCpGains(state, 0), dueAbilityCpGains(state, 1)]).toEqual([
+      [{ ability: 'Grand Strategist', unit: 'The Stormlord · Unit 0', condition: 'on-battlefield' }],
+      [{ ability: 'Diviner of Futures', unit: 'Unit 0' }],
     ])
   })
 
@@ -147,14 +148,93 @@ describe('CP an ability gains at a fixed moment', () => {
         [ALICE, begin(ALICE)],
       ),
     )
-    const destroyed = reduceBattle(
-      PLAYERS,
-      duel([{ cpGains: [strategist] }], [{}], [ALICE, { kind: 'set-unit', unitKey: 'u0', destroyed: true }]),
-    )
+    const destroyed = reduceBattle(PLAYERS, duel([{ cpGains: [strategist] }], [{}], destroy))
 
     expect([offers(reserves), offers(destroyed)]).toEqual([
       [null, null],
       [null, null],
+    ])
+  })
+
+  it('is not offered for a moment its holder spent in reserves, though it arrives later that battle round', () => {
+    const inReserves = (...after: [string, Command][]) =>
+      offers(
+        reduceBattle(
+          PLAYERS,
+          log(
+            [ALICE, fielding('Necrons', [{ cpGains: [strategist], formationOptions: ['strategic-reserves'] }])],
+            [BOB, fielding('Marines')],
+            [ALICE, { kind: 'set-unit-formation', unitKey: 'u0', formation: 'strategic-reserves' }],
+            [ALICE, begin(ALICE)],
+            ...after,
+          ),
+        ),
+      )
+    const arrives: [string, Command] = [ALICE, { kind: 'set-unit-formation', unitKey: 'u0', formation: 'battlefield' }]
+
+    // Arriving in the second round's Movement phase, after its Command phase began without him.
+    expect(inReserves(...roundOne, ...turns(1, ALICE), arrives)).toEqual([null, null])
+    // Arriving in the first round, so he is on the battlefield as the second round's Command phase begins.
+    expect(inReserves(...turns(6, ALICE), arrives, [BOB, { kind: 'settle-opponent-turn' }], ...turns(6, BOB))).toEqual([
+      'Grand Strategist',
+      null,
+    ])
+  })
+
+  it('offers each ability due on a side, once each, so skipping one leaves the next', () => {
+    const lord = { warlord: true, cpGains: [warlordRule] }
+    const entries = team(
+      [{ cpGains: [strategist] }, { cpGains: [strategist] }],
+      [lord],
+      [BOB, { kind: 'set-side-warlord', side: 1, playerId: CAROL }],
+    )
+    const state = teamState(entries)
+
+    expect(dueAbilityCpGains(state, 1).map((gain) => gain.ability)).toEqual(['Transhuman Strategist', 'Grand Strategist'])
+    expect(validate(state, BOB, claim('Grand Strategist'))).toBeNull()
+  })
+
+  it('refuses a claim that is not the 1 CP of an ability due now', () => {
+    const due = reduceBattle(PLAYERS, duel([{ cpGains: [strategist] }]))
+    const fallen = reduceBattle(PLAYERS, duel([{ cpGains: [strategist] }], [{}], destroy))
+    const manual = reduceBattle(
+      PLAYERS,
+      log(
+        [
+          ALICE,
+          {
+            kind: 'configure-battle',
+            limit: 2000,
+            missionPackId: null,
+            terrainLayoutId: null,
+            twistId: null,
+            clockLimitMinutes: null,
+            manual: true,
+          },
+        ],
+        [ALICE, fielding('Necrons', [{ cpGains: [strategist] }])],
+        [BOB, fielding('Marines')],
+        [ALICE, begin(ALICE)],
+      ),
+    )
+    const missed = { round: 1, phase: 'command' as const, turn: ALICE }
+
+    expect([
+      validate(due, ALICE, { ...claim('Grand Strategist'), delta: 2 } as Command),
+      validate(due, ALICE, { ...claim('Grand Strategist'), missed } as Command),
+      validate(due, ALICE, claim('Diviner of Futures')),
+      validate(due, BOB, claim('Grand Strategist')),
+      validate(fallen, ALICE, claim('Grand Strategist')),
+      validate(manual, ALICE, claim('Grand Strategist')),
+      validate(due, ALICE, claim('Grand Strategist')),
+    ]).toEqual([
+      'an ability gains 1 command point',
+      'an ability’s command point is claimed in the battle round it comes',
+      'that ability gains no command point now',
+      'that ability gains no command point now',
+      'that ability gains no command point now',
+      'a manually tracked battle records command points as they change',
+      null,
     ])
   })
 
@@ -177,8 +257,6 @@ describe('CP an ability gains at a fixed moment', () => {
       'Alice gains 1 CP from Grand Strategist',
       'Bob adds 1 CP for Alice from Grand Strategist',
     ])
-    expect(validate(reduceBattle(PLAYERS, duel([{ cpGains: [strategist] }])), ALICE, spend)).toBe(
-      'only a command point gain names an ability',
-    )
+    expect(validate(reduceBattle(PLAYERS, duel([{ cpGains: [strategist] }])), ALICE, spend)).toBe('an ability gains 1 command point')
   })
 })

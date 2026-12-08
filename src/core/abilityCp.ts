@@ -3,7 +3,7 @@ import type { Phase } from './battlePhases'
 
 /**
  * What must hold of the unit with the ability as its moment comes: set up on the battlefield (`on-battlefield`), or the
- * side's Warlord (`warlord`). Either way a destroyed holder offers nothing (`dueAbilityCpGain`).
+ * side's Warlord (`warlord`). Either way a destroyed holder offers nothing (`dueAbilityCpGains`).
  */
 export const CP_GAIN_CONDITIONS = ['on-battlefield', 'warlord'] as const
 export type CpGainCondition = (typeof CP_GAIN_CONDITIONS)[number]

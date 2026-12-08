@@ -26,6 +26,7 @@ export function CpGainDialog({
   side,
   due,
   moment,
+  sideName,
   pending,
   send,
   onSkip,
@@ -33,6 +34,8 @@ export function CpGainDialog({
   side: Side
   due: DueCpGain
   moment: string
+  /** The side that gains the CP, named when the viewer plays more than one. */
+  sideName?: string
   pending: boolean
   send: SendCommand
   onSkip: (scope: CpGainSkip) => void
@@ -45,7 +48,7 @@ export function CpGainDialog({
           <DialogTitle className="flex items-center gap-2">
             <BellRing className="size-4 text-parchment" /> Command point ability
           </DialogTitle>
-          <DialogDescription>{moment}</DialogDescription>
+          <DialogDescription>{sideName ? `${sideName} · ${moment}` : moment}</DialogDescription>
         </DialogHeader>
 
         <DialogBody>

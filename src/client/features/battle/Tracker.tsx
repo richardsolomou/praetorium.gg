@@ -605,7 +605,10 @@ export function Tracker({ view, clock, missions, send, pending, problem }: Props
       ? reminderPrompt
       : null
   // An ability's CP is asked about only once every other prompt and reminder has closed, for a side the viewer plays, the
-  // side in its turn first. Skips are kept with the reminders' dismissals, so a reload doesn't ask again.
+  // side in its turn first, and its first gain not skipped. Skips are kept with the reminders' dismissals, so a reload
+  // doesn't ask again.
+  const undismissedCpGain = (side: Side) =>
+    side.dueCpGains.find((gain) => !reminderDismissed(cpGainDismissalKey(side.index, gain.ability), reminderContext))
   const cpGainSide =
     dismissalsReady &&
     !reminderPrompt &&
@@ -618,16 +621,10 @@ export function Tracker({ view, clock, missions, send, pending, problem }: Props
     !missionChoiceOpen &&
     !summaryOpen
       ? table
-          .filter(
-            (side) =>
-              side.played &&
-              side.canGainCp &&
-              side.dueCpGain &&
-              !reminderDismissed(cpGainDismissalKey(side.index, side.dueCpGain.ability), reminderContext),
-          )
+          .filter((side) => side.played && side.canGainCp && undismissedCpGain(side))
           .toSorted((left, right) => Number(right.isActive) - Number(left.isActive))[0]
       : undefined
-  const cpGainDue = cpGainSide?.dueCpGain
+  const cpGainDue = cpGainSide && undismissedCpGain(cpGainSide)
 
   return (
     <BattleMinimizeContext.Provider value={registerMinimized}>
@@ -937,6 +934,8 @@ export function Tracker({ view, clock, missions, send, pending, problem }: Props
             side={cpGainSide}
             due={cpGainDue}
             moment={`Round ${view.round} · ${phaseName(view.phase)} phase`}
+            // Playing more than one side, the player is told which side a gain goes to, as both may hold the same ability.
+            sideName={table.filter((side) => side.played).length > 1 ? sideName(cpGainSide) : undefined}
             pending={pending}
             send={send}
             onSkip={(scope) => rememberReminder(cpGainDismissalKey(cpGainSide.index, cpGainDue.ability), scope, reminderContext)}

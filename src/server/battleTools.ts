@@ -186,7 +186,7 @@ export const agentCommandSchema = z.discriminatedUnion('kind', [
   command('acknowledge-draw', 'Command phase: the tactical side has read its newly drawn cards.', PLAYER_FIELD),
   command('adjust-cp', 'Command points outside the automatic Command phase gain, such as the one extra CP a round.', {
     delta: 'Whole CP to add (positive) or remove (negative).',
-    ability: 'With a gain of 1, players[].dueCpGain.ability, which the report credits it to.',
+    ability: 'With a gain of 1, one of players[].dueCpGains[].ability, which the report credits it to.',
     ...PLAYER_FIELD,
   }),
   command('use-stratagem', 'Spends CP on a stratagem in its phase; next.stratagems lists those usable now.', {

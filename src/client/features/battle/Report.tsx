@@ -113,14 +113,18 @@ export function Report({
         {visible.length ? (
           <ol className="w-full space-y-3">
             {groupsOf(visible, date).map((group, index, groups) => (
-              <Fragment key={group.entries[0]!.seq}>
+              // A report a v0.304.0 server drew, cached or served by an older replica, can hold a CP an ability gained at
+              // round rollover under its command's seq, opening the next round's group.
+              <Fragment key={`${group.entries[0]!.seq}:${group.moment}`}>
                 {index === 0 || groups[index - 1]!.day !== group.day ? <li className="text-xs text-faint">{group.day}</li> : null}
                 <li data-report-group>
                   <p className="border-b border-edge pb-1 text-xs font-medium text-dim">{group.moment}</p>
                   <ol className="mt-1.5 space-y-1">
-                    {group.entries.map((entry) => (
+                    {group.entries.map((entry, at) => (
                       <li
-                        key={entry.seq}
+                        // Such a report also gives each ability's CP line its command's seq, so a repeated seq keys by
+                        // how many times it came before; a fresh report's seqs are unique, so its keys stay stable.
+                        key={`${entry.seq}:${group.entries.slice(0, at).filter((earlier) => earlier.seq === entry.seq).length}`}
                         className={cn(
                           'grid w-full grid-cols-[4.25rem_minmax(0,1fr)] gap-2 text-sm sm:gap-3',
                           openedAt !== null && entry.seq > openedAt && 'animate-in duration-300 ease-settle fade-in-0 slide-in-from-top-2',

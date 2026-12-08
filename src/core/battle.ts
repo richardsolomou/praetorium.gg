@@ -660,7 +660,7 @@ export type Command =
   | ({ kind: 'select-secret'; secondary: Secondary } & OnBehalfOf)
   | ({ kind: 'reveal-secret' } & OnBehalfOf)
   | { kind: 'begin-battle'; firstPlayerId: PlayerId; attackerId?: PlayerId }
-  /** `ability` names what a gain came from, such as a typed CP gain claimed from its prompt (`dueAbilityCpGain`). */
+  /** `ability` names what a gain came from, such as a typed CP gain claimed from its prompt (`dueAbilityCpGains`). */
   | ({ kind: 'adjust-cp'; delta: number; ability?: string } & OnBehalfOf & Missed)
   | ({ kind: 'resolve-tactical-hand'; keys?: string[]; gainCp?: boolean } & OnBehalfOf)
   | ({ kind: 'score'; category: 'primary' | 'secondary'; delta: number } & OnBehalfOf)
@@ -715,6 +715,7 @@ const GUIDED_COMMANDS: ReadonlySet<Command['kind']> = new Set([
  * is a product database refusal this release's rules do not reproduce.
  */
 export type RefusalCode =
+  | 'ability-not-due'
   | 'advance-not-requested'
   | 'advance-requested'
   | 'battle-not-over'
@@ -980,9 +981,15 @@ export type BattleState = {
   undoable: { seq: number; by: PlayerId; kind: Command['kind'] } | null
   /** The highest seq in the log, undone commands included. The concurrency token. */
   seq: number
-  /** The moments reached this battle round, for the CP abilities gain at them (`dueAbilityCpGain`); a new round clears them. */
-  cpMoments: CpBoundary[]
+  /**
+   * The typed CP gains whose moment this battle round reached while their holder qualified (`reachMoment`), for the prompt
+   * that offers them (`dueAbilityCpGains`); a new round clears them.
+   */
+  cpGainsReached: ReachedCpGain[]
 }
+
+/** A typed CP gain whose moment came this battle round while its holder qualified: the side, the holder, and the gain. */
+export type ReachedCpGain = { side: number; playerId: PlayerId; unitKey: string; ability: string; condition?: CpGainCondition }
 
 /**
  * The picks a fielded list plays with, as the fold and the freeze both read them: one fielded before choices started on
@@ -1172,7 +1179,7 @@ export function emptyBattle(
     players: playerIds.map((id, index) => freshPlayer(id, playerSides?.[index] ?? index, automatedPlayerIds.includes(id))),
     undoable: null,
     seq: 0,
-    cpMoments: [],
+    cpGainsReached: [],
     clockPaused: false,
     clockSide: null,
   }
@@ -1445,13 +1452,22 @@ export function commandRefusal(state: BattleState, by: PlayerId, command: Comman
     case 'adjust-cp': {
       if (state.status !== 'playing') return refuse('battle-not-running', 'the battle is not running')
       if (!Number.isInteger(command.delta) || command.delta === 0) return refuse('invalid-amount', 'command points move in whole steps')
+      // A claim naming an ability is the 1 CP its prompt offers, in its own battle round, while that ability is still due.
+      if (command.ability !== undefined) {
+        if (state.settings.manual) return refuse('manual-tracking', 'a manually tracked battle records command points as they change')
+        if (command.missed) return refuse('missed-unsupported', 'an ability’s command point is claimed in the battle round it comes')
+        if (command.delta !== 1) return refuse('invalid-amount', 'an ability gains 1 command point')
+        const capped = bonusCpRefusal(player, state.round, 1)
+        if (capped) return capped
+        if (!dueAbilityCpGains(state, player.side).some((due) => due.ability === command.ability))
+          return refuse('ability-not-due', 'that ability gains no command point now')
+      }
       if (command.missed) {
         if (state.settings.manual) return refuse('manual-tracking', 'a manually tracked battle records command points as they change')
         const refusal = missedMomentRefusal(state, command.missed)
         if (refusal) return refusal
         if (command.delta < 0) return refuse('missed-unsupported', 'only a missed command point gain can be recorded late')
       }
-      if (command.ability !== undefined && command.delta < 0) return refuse('invalid-amount', 'only a command point gain names an ability')
       if (player.cp + command.delta < 0) return refuse('not-enough-cp', 'not enough command points')
       if (state.settings.manual) return null
       return command.delta > 0 ? bonusCpRefusal(player, command.missed?.round ?? state.round, command.delta) : null
@@ -2116,7 +2132,7 @@ function apply(state: BattleState, by: PlayerId, command: Command, seq: number, 
       state.attackerId = command.attackerId ?? state.attackerId ?? command.firstPlayerId
       state.result = null
       enterTurn(state, command.firstPlayerId, null, seq)
-      state.cpMoments = []
+      state.cpGainsReached = []
       startMoments(state, 'round')
       return
     }
@@ -2209,7 +2225,7 @@ function apply(state: BattleState, by: PlayerId, command: Command, seq: number, 
       }
       const endedRound = state.round
       state.round++
-      state.cpMoments = []
+      state.cpGainsReached = []
       if (state.firstPlayerId) {
         enterTurn(state, state.firstPlayerId, endedRound, seq)
         startMoments(state, 'round')
@@ -2433,39 +2449,66 @@ function startMoments(state: BattleState, depth: MomentDepth) {
 
 const sideInTurn = (state: BattleState) => state.players.find((candidate) => candidate.id === state.activePlayerId)?.side ?? null
 
+/** Whether a holder meets what its gain asks of it now: not destroyed, and on the battlefield or its side's Warlord. */
+function cpGainHolderQualifies(state: BattleState, player: PlayerState, unit: UnitState, condition?: CpGainCondition) {
+  if (unit.destroyed) return false
+  if (condition === 'on-battlefield') return unit.formation === 'battlefield'
+  if (condition === 'warlord') return unit.warlord === true && sideWarlord(state, player.side) === player.id
+  return true
+}
+
+/**
+ * Records each fielded gain (`cpGains`) that comes at this moment while its holder qualifies, so a holder that arrives
+ * from Reserves after its moment, or becomes the Warlord after it, is never offered that moment's CP.
+ */
 function reachMoment(state: BattleState, moment: ReminderMoment, phase: Phase | null, side: number | null) {
-  state.cpMoments.push({ moment, round: state.round, phase, side })
+  if (state.settings.manual) return
+  const boundary: CpBoundary = { moment, round: state.round, phase, side }
+  for (const player of state.players) {
+    for (const unit of player.units) {
+      for (const gain of unit.cpGains ?? []) {
+        if (!cpGainAt(gain.timing, boundary, player.side) || !cpGainHolderQualifies(state, player, unit, gain.condition)) continue
+        const reached = state.cpGainsReached.some(
+          (entry) => entry.playerId === player.id && entry.unitKey === unit.key && entry.ability === gain.ability,
+        )
+        if (reached) continue
+        state.cpGainsReached.push({
+          side: player.side,
+          playerId: player.id,
+          unitKey: unit.key,
+          ability: gain.ability,
+          ...(gain.condition ? { condition: gain.condition } : {}),
+        })
+      }
+    }
+  }
 }
 
 /** A typed CP gain `side` may claim now: the ability, the unit holding it as the table names it, and what it asks of it. */
 export type DueCpGain = { ability: string; unit: string; condition?: CpGainCondition }
 
 /**
- * The gain whose 1 CP `side` may claim now, for the prompt that records it as an `adjust-cp` naming its ability: in a
- * guided battle under way, while the side's 1 CP beyond Core CP this battle round is unspent (`bonusCpRefusal`), the first
- * gain held on the side (`cpGains`, in seat and list order) whose moment the battle has reached this round, by a holder
- * that still qualifies: not destroyed, set up on the battlefield for an `on-battlefield` gain, the side's Warlord for a
- * `warlord` one. Null when none is due. A manually tracked battle records its CP by hand, as it does Core CP.
+ * The gains whose 1 CP `side` may claim now, one per ability, for the prompt that records one as an `adjust-cp` naming it:
+ * in a guided battle under way, while the side's 1 CP beyond Core CP this battle round is unspent (`bonusCpRefusal`), each
+ * gain whose moment came this round while its holder qualified (`cpGainsReached`, in the order reached), by a holder that
+ * still qualifies: not destroyed, set up on the battlefield for an `on-battlefield` gain, the side's Warlord for a
+ * `warlord` one. A manually tracked battle records its CP by hand, as it does Core CP.
  */
-export function dueAbilityCpGain(state: BattleState, side: number): DueCpGain | null {
-  if (state.settings.manual || state.status !== 'playing') return null
-  if (bonusCpRefusal(sideCaptain(state, side), state.round, 1)) return null
-  for (const player of state.players) {
-    if (player.side !== side) continue
-    for (const unit of player.units) {
-      if (unit.destroyed) continue
-      for (const gain of unit.cpGains ?? []) {
-        if (gain.condition === 'on-battlefield' && unit.formation !== 'battlefield') continue
-        if (gain.condition === 'warlord' && !(unit.warlord && sideWarlord(state, side) === player.id)) continue
-        if (!state.cpMoments.some((moment) => cpGainAt(gain.timing, moment, side))) continue
-        const unitName = nicknamedUnit(unit.name, unit.nickname)
-        return gain.condition
-          ? { ability: gain.ability, unit: unitName, condition: gain.condition }
-          : { ability: gain.ability, unit: unitName }
-      }
-    }
+export function dueAbilityCpGains(state: BattleState, side: number): DueCpGain[] {
+  if (state.settings.manual || state.status !== 'playing') return []
+  if (bonusCpRefusal(sideCaptain(state, side), state.round, 1)) return []
+  const due: DueCpGain[] = []
+  for (const reached of state.cpGainsReached) {
+    if (reached.side !== side || due.some((gain) => gain.ability === reached.ability)) continue
+    const player = state.players.find((candidate) => candidate.id === reached.playerId)
+    const unit = player?.units.find((candidate) => candidate.key === reached.unitKey)
+    if (!player || !unit || !cpGainHolderQualifies(state, player, unit, reached.condition)) continue
+    const name = nicknamedUnit(unit.name, unit.nickname)
+    due.push(
+      reached.condition ? { ability: reached.ability, unit: name, condition: reached.condition } : { ability: reached.ability, unit: name },
+    )
   }
-  return null
+  return due
 }
 
 /** Carries a CP change through every moment since the one it belongs to. */

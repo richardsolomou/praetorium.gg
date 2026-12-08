@@ -3,10 +3,13 @@ import type { AddressInfo } from 'node:net'
 import { gunzipSync } from 'node:zlib'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { hostVariable, projectTokenVariable } from '../contracts/posthog'
-import { type Command, reduceBattle } from '../core/battle'
-import { ALICE, log, NAMES, PLAYERS, started as beganLog } from '../core/battle.fixtures'
+import { type Command, commandRefusal, reduceBattle } from '../core/battle'
+import { ALICE, BOB, log, NAMES, PLAYERS, started as beganLog } from '../core/battle.fixtures'
 import { type BattleView, battleView } from '../core/battleView'
 import { captureBattleCommand } from './battleTelemetry'
+import { submitBattleCommand } from './battleSubmission'
+import type { RepositoryPort } from './productRepository'
+import { PraetoriumService } from './service'
 import { createTelemetry } from './telemetry'
 
 type CaptureMessage = { distinctId: string; event: string; properties?: object }
@@ -15,6 +18,8 @@ const mocks = vi.hoisted(() => ({
   capture: vi.fn(),
   // The capture spy, or for one test the real SDK.
   telemetry: null as unknown,
+  // The battle service a submission reaches, for the test that submits through it.
+  battles: null as unknown as { submit: (...args: unknown[]) => Promise<unknown> },
   // Bases with one variant each, a list standing alone, and a variant whose base was deleted, leaving it alone in its group.
   rosters: new Map([
     ['base', { id: 'base', userId: 'player', baseRosterId: null }],
@@ -37,7 +42,9 @@ vi.mock('./app', () => ({
         return mocks.rosters.get(id)
       },
     },
+    rulesFor: async () => null,
     service: {
+      submit: (...args: unknown[]) => mocks.battles.submit(...args),
       rosterService: {
         // Like the real read, a group comes back only from its owner's library.
         rosterGroup: async (userId: string, roster: { id: string; baseRosterId: string | null }) =>
@@ -59,19 +66,110 @@ beforeEach(() => {
   }
 })
 
+/** A PostHog host on loopback that keeps every event the real SDK sends it. */
+async function loopbackSink() {
+  const received: { path: string; batch?: { event: string; properties: Record<string, unknown> }[] }[] = []
+  const server = createServer((request, response) => {
+    const chunks: Buffer[] = []
+    request.on('data', (chunk: Buffer) => chunks.push(chunk))
+    request.on('end', () => {
+      const raw = Buffer.concat(chunks)
+      const body = JSON.parse((request.headers['content-encoding'] === 'gzip' ? gunzipSync(raw) : raw).toString() || '{}')
+      received.push({ path: request.url!.split('?')[0]!, ...body })
+      // posthog-node treats a batch that is not answered event by event as failed.
+      const results = Object.fromEntries((body.batch ?? []).map(({ uuid }: { uuid: string }) => [uuid, { result: 'ok' }]))
+      response.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify(body.batch ? { results } : {}))
+    })
+  })
+  await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve))
+  const host = `http://127.0.0.1:${(server.address() as AddressInfo).port}`
+  const telemetry = createTelemetry({ [projectTokenVariable]: 'phc_test', [hostVariable]: host, NODE_ENV: 'production' })
+  return {
+    telemetry,
+    /** Flushes the SDK, closes the host, and answers the events it received by name. */
+    async close(name: string) {
+      await telemetry.shutdown()
+      server.closeAllConnections()
+      await new Promise((resolve) => server.close(resolve))
+      return received
+        .filter(({ path }) => path === '/i/v1/analytics/events')
+        .flatMap((body) => body.batch ?? [])
+        .filter(({ event }) => event === name)
+        .map(({ properties }) => properties)
+    },
+  }
+}
+
 it('reports a CP claimed from an ability, and no other CP gain', async () => {
-  const sent: unknown[] = []
-  for (const [command, answer] of [
-    [{ kind: 'adjust-cp', delta: 1, ability: 'Grand Strategist' }, appended],
-    [{ kind: 'adjust-cp', delta: 1 }, appended],
-    [{ kind: 'adjust-cp', delta: 1, ability: 'Grand Strategist' }, { result: { outcome: 'refused', code: 'cp-gain-limit', reason: '' } }],
-  ] satisfies [Command, Parameters<typeof captureBattleCommand>[3]][]) {
-    mocks.capture.mockReset()
-    await captureBattleCommand('player', 'battle-id', command, answer, 1, 'direct')
-    sent.push(submitted()?.ability_cp ?? 'none')
+  const strategist = {
+    ability: 'Grand Strategist',
+    timing: { moment: 'phase-start' as const, phase: 'command' as const, turn: 'your-turn' as const },
+  }
+  const fielded: Command = {
+    kind: 'attach-roster',
+    roster: {
+      name: 'Necrons',
+      text: 'Imotekh',
+      built: {
+        catalogueId: 'cat',
+        revision: 'rev',
+        limit: 2000,
+        detachment: null,
+        disposition: null,
+        units: [{ key: 'u0', name: 'Imotekh', points: 100, models: 1, cpGains: [strategist] }],
+      },
+    },
+  }
+  const players = NAMES.map((player, side) => ({ ...player, side, automated: false }))
+  // Alice's Command phase has begun, so Grand Strategist is due.
+  const history = {
+    battle: { id: 'battle', token: 'token', createdAt: 0 },
+    players,
+    log: log(
+      [ALICE, fielded],
+      [BOB, { kind: 'attach-roster', roster: { name: 'Marines', text: 'Marines' } }],
+      [ALICE, { kind: 'begin-battle', firstPlayerId: ALICE }],
+    ),
+  }
+  // Like the repository, the append answers stale past the sequence it was asked at, folds the stored log, refuses what
+  // the battle refuses and appends the rest.
+  const repository = {
+    battleHistoryByToken: async () => ({ ...history, log: [...history.log] }),
+    battleByToken: async () => ({ ...history, log: [...history.log] }),
+    submit: async ({ userId, expectedSeq, command }: { userId: string; expectedSeq: number; command: Command }) => {
+      const state = reduceBattle(PLAYERS, history.log, [0, 1])
+      if (expectedSeq !== state.seq) return { result: { outcome: 'stale', seq: state.seq }, log: history.log }
+      const refusal = commandRefusal(state, userId, command)
+      if (refusal) return { result: { outcome: 'refused', code: refusal.code, reason: refusal.message }, log: history.log }
+      history.log = [...history.log, { seq: state.seq + 1, by: userId, at: 0, command }]
+      return { result: { outcome: 'appended', seq: state.seq + 1 }, log: history.log }
+    },
+  }
+  mocks.battles = new PraetoriumService(
+    repository as unknown as RepositoryPort,
+    () => 10,
+    () => 0,
+  ) as never
+  const sink = await loopbackSink()
+  mocks.telemetry = sink.telemetry
+  let events: Record<string, unknown>[]
+  try {
+    // The claim, the same claim once the round's extra CP is spent, and the opponent's plain +1 CP.
+    for (const [by, command] of [
+      [ALICE, { kind: 'adjust-cp', delta: 1, ability: 'Grand Strategist' }],
+      [ALICE, { kind: 'adjust-cp', delta: 1, ability: 'Grand Strategist' }],
+      [BOB, { kind: 'adjust-cp', delta: 1 }],
+    ] satisfies [string, Command][])
+      await submitBattleCommand(by, { token: 'token', expectedSeq: history.log.length, command })
+  } finally {
+    events = await sink.close('battle_command_submitted')
   }
 
-  expect(sent).toEqual([1, 'none', 'none'])
+  expect(events.map((event) => [event.command, event.outcome, event.ability_cp ?? 'none'])).toEqual([
+    ['adjust-cp', 'appended', 1],
+    ['adjust-cp', 'refused', 'none'],
+    ['adjust-cp', 'appended', 'none'],
+  ])
 })
 
 it('reports the formation a unit was set to', async () => {
@@ -147,36 +245,16 @@ describe('the chess clock a battle holds', () => {
   // Through the real SDK, so an untimed battle reaches PostHog as an explicit null and false, not as a missing property
   // that reads as unknown.
   it('sends an untimed battle as no limit, not as unknown', async () => {
-    const received: { path: string; batch?: { event: string; properties: Record<string, unknown> }[] }[] = []
-    const server = createServer((request, response) => {
-      const chunks: Buffer[] = []
-      request.on('data', (chunk: Buffer) => chunks.push(chunk))
-      request.on('end', () => {
-        const raw = Buffer.concat(chunks)
-        const body = JSON.parse((request.headers['content-encoding'] === 'gzip' ? gunzipSync(raw) : raw).toString() || '{}')
-        received.push({ path: request.url!.split('?')[0]!, ...body })
-        // posthog-node treats a batch that is not answered event by event as failed.
-        const results = Object.fromEntries((body.batch ?? []).map(({ uuid }: { uuid: string }) => [uuid, { result: 'ok' }]))
-        response.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify(body.batch ? { results } : {}))
-      })
-    })
-    await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve))
-    const host = `http://127.0.0.1:${(server.address() as AddressInfo).port}`
-    const telemetry = createTelemetry({ [projectTokenVariable]: 'phc_test', [hostVariable]: host, NODE_ENV: 'production' })
-    mocks.telemetry = telemetry
+    const sink = await loopbackSink()
+    mocks.telemetry = sink.telemetry
+    let started: Record<string, unknown>[]
     try {
       await start(startedView())
     } finally {
-      await telemetry.shutdown()
-      server.closeAllConnections()
-      await new Promise((resolve) => server.close(resolve))
+      started = await sink.close('battle_started')
     }
 
-    const sent = received
-      .filter(({ path }) => path === '/i/v1/analytics/events')
-      .flatMap((body) => body.batch ?? [])
-      .find(({ event }) => event === 'battle_started')
-    expect(sent?.properties).toMatchObject({ clock_limit_minutes: null, clock_fixed: false })
+    expect(started[0]).toMatchObject({ clock_limit_minutes: null, clock_fixed: false })
   })
 })
 

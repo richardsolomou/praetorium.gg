@@ -220,7 +220,7 @@ function describe(
       return `${who} ends the ${before.phase} phase${forTarget}`
     }
     case 'adjust-cp': {
-      // A gain claimed from an ability that gains CP at a fixed moment (`dueAbilityCpGain`) names it.
+      // A gain claimed from an ability that gains CP at a fixed moment (`dueAbilityCpGains`) names it.
       const from = command.delta > 0 && command.ability ? ` from ${command.ability}` : ''
       if (targetId === by)
         return command.delta > 0 ? `${who} gains ${command.delta} CP${from}` : `${who} spends ${Math.abs(command.delta)} CP`

@@ -90,8 +90,8 @@ export type Side = {
   isActive: boolean
   cp: number
   canGainCp: boolean
-  /** The typed CP gain the side may claim now, which the CP gain prompt offers to record by its ability's name. */
-  dueCpGain: DueCpGain | null
+  /** The typed CP gains the side may claim now, which the CP gain prompt offers one at a time to record by its ability's name. */
+  dueCpGains: DueCpGain[]
   primary: number
   finalPrimary: number
   secondary: number
@@ -150,7 +150,7 @@ export function sides(view: BattleView, missions: readonly { side: number; missi
         cp: captain.cp,
         canGainCp: captain.canGainCp,
         // Absent from a view an older replica drew.
-        dueCpGain: captain.dueCpGain ?? null,
+        dueCpGains: captain.dueCpGains ?? [],
         primary: captain.primary,
         finalPrimary: captain.finalPrimary ?? 0,
         secondary: captain.secondary,
