@@ -121,19 +121,18 @@ export function withBearerSaves(
   for (const save of saves) {
     const model = plainName(save.model)
     const free = (line: UnitLine) => saveOn(line) === undefined || saveOn(line) === save.value
+    // Lines stand for models by the longest name they hold (`modelsOfLine`), so "Vanguard Veteran (Combat Shield)" is
+    // no Sergeant's where the Sergeant has a line of its own.
+    const models = [...new Set([...bearing.fielded.keys(), model])]
     const named = lines.filter((line) => {
       const bearer = qualifiedName(line.name)
-      return (
-        bearer !== null &&
-        free(line) &&
-        (model === bearer.base || model.startsWith(`${bearer.base} `)) &&
-        namesGrant(bearer.borne, save, bearing)
-      )
+      return bearer !== null && free(line) && modelsOfLine(line.name, models).includes(model) && namesGrant(bearer.borne, save, bearing)
     })
+    // A line of the model's alone, not one it shares with models of other kinds.
     const whole =
       named.length || save.bearers !== bearing.fielded.get(model)
         ? []
-        : lines.filter((line) => free(line) && (plainName(line.name) === model || plainName(line.name).startsWith(`${model} `)))
+        : lines.filter((line) => free(line) && modelsOfLine(line.name, models).join() === model)
     const line = named.length === 1 ? named[0] : !named.length && whole.length === 1 ? whole[0] : undefined
     if (!line || (takes.has(line) && takes.get(line) !== save.value)) unplaced.push(save)
     else if (saveOn(line) === undefined) takes.set(line, save.value)

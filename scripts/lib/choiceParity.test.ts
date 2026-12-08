@@ -145,6 +145,14 @@ it('puts a save on the line of a model every one of which bears it, as a Sergean
   const placed = withBearerSaves(vanguard, [save], vanguardBearing)
   expect(linesOf(placed.lines)).toEqual(['Vanguard Veterans with Jump Packs:2/25mm', 'Vanguard Veteran Sergeant with Jump Pack:2/5+/25mm'])
   expect(placed.unplaced).toEqual([])
+  // Not on a Veteran's shield line, whose name the Sergeant's starts, where the Sergeant has a line of its own.
+  const beside = withBearerSaves([line('Vanguard Veteran (Combat Shield)'), ...vanguard], [save], vanguardBearing)
+  expect(linesOf(beside.lines)).toEqual([
+    'Vanguard Veteran (Combat Shield):2/25mm',
+    'Vanguard Veterans with Jump Packs:2/25mm',
+    'Vanguard Veteran Sergeant with Jump Pack:2/5+/25mm',
+  ])
+  expect(beside.unplaced).toEqual([])
 })
 
 it('keeps a save one of several Veterans bears off the line they share, and lists it as on no line', () => {
