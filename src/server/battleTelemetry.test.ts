@@ -66,7 +66,41 @@ beforeEach(() => {
   }
 })
 
-it('reports the CP abilities gained on their own with the command that reached their moment, and only with it', async () => {
+/** A PostHog host on loopback that keeps every event the real SDK sends it. */
+async function loopbackSink() {
+  const received: { path: string; batch?: { event: string; properties: Record<string, unknown> }[] }[] = []
+  const server = createServer((request, response) => {
+    const chunks: Buffer[] = []
+    request.on('data', (chunk: Buffer) => chunks.push(chunk))
+    request.on('end', () => {
+      const raw = Buffer.concat(chunks)
+      const body = JSON.parse((request.headers['content-encoding'] === 'gzip' ? gunzipSync(raw) : raw).toString() || '{}')
+      received.push({ path: request.url!.split('?')[0]!, ...body })
+      // posthog-node treats a batch that is not answered event by event as failed.
+      const results = Object.fromEntries((body.batch ?? []).map(({ uuid }: { uuid: string }) => [uuid, { result: 'ok' }]))
+      response.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify(body.batch ? { results } : {}))
+    })
+  })
+  await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve))
+  const host = `http://127.0.0.1:${(server.address() as AddressInfo).port}`
+  const telemetry = createTelemetry({ [projectTokenVariable]: 'phc_test', [hostVariable]: host, NODE_ENV: 'production' })
+  return {
+    telemetry,
+    /** Flushes the SDK, closes the host, and answers the events it received by name. */
+    async close(name: string) {
+      await telemetry.shutdown()
+      server.closeAllConnections()
+      await new Promise((resolve) => server.close(resolve))
+      return received
+        .filter(({ path }) => path === '/i/v1/analytics/events')
+        .flatMap((body) => body.batch ?? [])
+        .filter(({ event }) => event === name)
+        .map(({ properties }) => properties)
+    },
+  }
+}
+
+it('reports a CP claimed from an ability, and no other CP gain', async () => {
   const strategist = {
     ability: 'Grand Strategist',
     timing: { moment: 'phase-start' as const, phase: 'command' as const, turn: 'your-turn' as const },
@@ -87,10 +121,15 @@ it('reports the CP abilities gained on their own with the command that reached t
     },
   }
   const players = NAMES.map((player, side) => ({ ...player, side, automated: false }))
+  // Alice's Command phase has begun, so Grand Strategist is due.
   const history = {
     battle: { id: 'battle', token: 'token', createdAt: 0 },
     players,
-    log: log([ALICE, fielded], [BOB, { kind: 'attach-roster', roster: { name: 'Marines', text: 'Marines' } }]),
+    log: log(
+      [ALICE, fielded],
+      [BOB, { kind: 'attach-roster', roster: { name: 'Marines', text: 'Marines' } }],
+      [ALICE, { kind: 'begin-battle', firstPlayerId: ALICE }],
+    ),
   }
   // Like the repository, the append answers stale past the sequence it was asked at, folds the stored log, refuses what
   // the battle refuses and appends the rest.
@@ -111,17 +150,25 @@ it('reports the CP abilities gained on their own with the command that reached t
     () => 10,
     () => 0,
   ) as never
-  const sent: unknown[] = []
-  for (const command of [{ kind: 'begin-battle', firstPlayerId: ALICE }, { kind: 'advance' }] satisfies Command[]) {
-    mocks.capture.mockReset()
-    const { result } = await submitBattleCommand(ALICE, { token: 'token', expectedSeq: history.log.length, command })
-    const event = submitted()
-    sent.push([result.outcome, event ? (event.ability_cp ?? 'none') : 'no event'])
+  const sink = await loopbackSink()
+  mocks.telemetry = sink.telemetry
+  let events: Record<string, unknown>[]
+  try {
+    // The claim, the same claim once the round's extra CP is spent, and the opponent's plain +1 CP.
+    for (const [by, command] of [
+      [ALICE, { kind: 'adjust-cp', delta: 1, ability: 'Grand Strategist' }],
+      [ALICE, { kind: 'adjust-cp', delta: 1, ability: 'Grand Strategist' }],
+      [BOB, { kind: 'adjust-cp', delta: 1 }],
+    ] satisfies [string, Command][])
+      await submitBattleCommand(by, { token: 'token', expectedSeq: history.log.length, command })
+  } finally {
+    events = await sink.close('battle_command_submitted')
   }
 
-  expect(sent).toEqual([
-    ['appended', 1],
-    ['appended', 'none'],
+  expect(events.map((event) => [event.command, event.outcome, event.ability_cp ?? 'none'])).toEqual([
+    ['adjust-cp', 'appended', 1],
+    ['adjust-cp', 'refused', 'none'],
+    ['adjust-cp', 'appended', 'none'],
   ])
 })
 
@@ -198,36 +245,16 @@ describe('the chess clock a battle holds', () => {
   // Through the real SDK, so an untimed battle reaches PostHog as an explicit null and false, not as a missing property
   // that reads as unknown.
   it('sends an untimed battle as no limit, not as unknown', async () => {
-    const received: { path: string; batch?: { event: string; properties: Record<string, unknown> }[] }[] = []
-    const server = createServer((request, response) => {
-      const chunks: Buffer[] = []
-      request.on('data', (chunk: Buffer) => chunks.push(chunk))
-      request.on('end', () => {
-        const raw = Buffer.concat(chunks)
-        const body = JSON.parse((request.headers['content-encoding'] === 'gzip' ? gunzipSync(raw) : raw).toString() || '{}')
-        received.push({ path: request.url!.split('?')[0]!, ...body })
-        // posthog-node treats a batch that is not answered event by event as failed.
-        const results = Object.fromEntries((body.batch ?? []).map(({ uuid }: { uuid: string }) => [uuid, { result: 'ok' }]))
-        response.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify(body.batch ? { results } : {}))
-      })
-    })
-    await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve))
-    const host = `http://127.0.0.1:${(server.address() as AddressInfo).port}`
-    const telemetry = createTelemetry({ [projectTokenVariable]: 'phc_test', [hostVariable]: host, NODE_ENV: 'production' })
-    mocks.telemetry = telemetry
+    const sink = await loopbackSink()
+    mocks.telemetry = sink.telemetry
+    let started: Record<string, unknown>[]
     try {
       await start(startedView())
     } finally {
-      await telemetry.shutdown()
-      server.closeAllConnections()
-      await new Promise((resolve) => server.close(resolve))
+      started = await sink.close('battle_started')
     }
 
-    const sent = received
-      .filter(({ path }) => path === '/i/v1/analytics/events')
-      .flatMap((body) => body.batch ?? [])
-      .find(({ event }) => event === 'battle_started')
-    expect(sent?.properties).toMatchObject({ clock_limit_minutes: null, clock_fixed: false })
+    expect(started[0]).toMatchObject({ clock_limit_minutes: null, clock_fixed: false })
   })
 })
 
