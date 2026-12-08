@@ -17,6 +17,7 @@ import { lockedRosterRefusal, storedRosterContent } from '../../../core/rosterLo
 import { ROSTER_VISIBILITIES } from '../../../core/savedRoster'
 import { migrateStoredRoster } from '../../../core/savedRosterMigrations'
 import { orderVariantGroup } from '../../../core/rosterVariants'
+import { picksSchema } from '../../../contracts/schemas'
 import type * as schema from '../../../db/schema'
 import { rosterPrices, rosters } from '../../../db/schema'
 import { pricingFingerprint } from '../../pricingFingerprint'
@@ -405,6 +406,10 @@ export async function saveRosterIn(tx: Context, input: ReturnType<typeof parseRo
   const current = await tx.db.rosters.id.find(input.id)
   if (current?.userId !== undefined && current.userId !== input.userId) return 'forbidden'
   if (lockedEdit(current, input)) return 'locked'
+  // A moved choice can add to a spread past what the reader takes. Checked here rather than in the parser, so a sync's
+  // delete or replay of the same list still goes through.
+  if (input.picksMoved && (input.picks.length > 1_000_000 || !picksSchema.safeParse(JSON.parse(input.picks)).success))
+    throw new SenderError('Invalid roster')
   const now = BigInt(input.now)
   const fields = {
     name: input.name,

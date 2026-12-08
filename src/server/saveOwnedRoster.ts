@@ -6,7 +6,7 @@ import { calculateRosterTotals } from '../shared/pricing'
 import type { saveRosterSchema } from '../contracts/schemas'
 import { convertedSetup } from '../core/rosterSetup'
 import { withHeldVs } from '../core/savedPicks'
-import { sentRosterIds } from '../core/retiredCatalogueIds'
+import { currentRosterIds } from '../core/retiredCatalogueIds'
 
 export async function saveOwnedRoster(
   userId: string,
@@ -66,9 +66,9 @@ export async function copySavedRoster(userId: string, id: string, variant: boole
     source: roster.source,
     printedDefaults: true,
   }
-  // Every other save reads its IDs through the save schema (`sentRosterIds`); a copy is built here, so it reads them alike
-  // before it is stored, and holds no ID the maps would still move.
-  const saved = sentRosterIds(setup ? { ...data, ...convertedSetup(setup) } : data)
+  // The copy takes the IDs a save of the same list stores (`parseRoster`), a folded rules version's book included: a
+  // source the rewrite skipped can still hold that book, which the save schema refuses.
+  const saved = currentRosterIds(setup ? { ...data, ...convertedSetup(setup) } : data)
   return { ...(await saveOwnedRoster(userId, saved, variant ? roster.id : null, variant ? null : roster.id)), data: saved }
 }
 

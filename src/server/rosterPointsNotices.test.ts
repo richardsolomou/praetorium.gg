@@ -1,6 +1,7 @@
 import { beforeEach, expect, it, vi } from 'vitest'
 import type { RosterPointsMark } from '../core/rosterPointsMarks'
 import { noticeRosterPointsChanges } from './rosterPointsNotices'
+import { rosterRow } from './rosterPersistence'
 
 const priced = vi.hoisted(() => [] as string[])
 /** What every list prices at now. */
@@ -21,7 +22,6 @@ vi.mock('./app', () => ({
     pricesRevision: (catalogueId: string) => prices[catalogueId.split('~')[0]!] ?? prices.current!,
   }),
 }))
-vi.mock('./rosterPersistence', () => ({ rosterFromRow: (row: { id: string; catalogueId: string }) => ({ ...row, updatedAt: 1 }) }))
 vi.mock('./rosterPrices', () => ({
   cachedRosterAssessmentsFor: async (rosters: { catalogueId: string }[]) => {
     priced.push(...rosters.map((roster) => roster.catalogueId))
@@ -29,13 +29,23 @@ vi.mock('./rosterPrices', () => ({
   },
 }))
 
+/** A stored row as `push_rosters` returns it, so the job reads it through the real `rosterFromRow`. */
 const list = (id: string, catalogueId: string, picks: { entryId: string }[] = []) => ({
+  ...rosterRow({ detachmentIds: [], picks, prep: null, printedDefaults: true }),
   id,
-  catalogueId,
-  detachmentIds: [],
-  picks,
   userId: 'u',
   name: id,
+  automaticName: false,
+  catalogueId,
+  disposition: null,
+  limit: 2_000,
+  pointsBudget: null,
+  locked: false,
+  archived: false,
+  visibility: 'private',
+  source: 'manual',
+  createdAt: 1,
+  updatedAt: 1,
 })
 const mark = (rosterId: string, revision: string, points = 1_000, updatedAt = 1): RosterPointsMark => ({
   rosterId,
@@ -108,7 +118,7 @@ it('leaves a list holding an ID a map moves to the rewrite, so it sends no false
     [list('stale', 'marines', [{ entryId: 'profile-unit-4eef-e313-1eea-94a6-d358-df4a-1c2f-4bff' }])],
     [mark('stale', 'r0', 990)],
   )
-  expect([await run(), priced, held.get('stale')?.points]).toEqual([0, [], 990])
+  expect([await run(), priced, [...held.values()]]).toEqual([0, [], [mark('stale', 'r0', 990)]])
 })
 
 it('says nothing when a mark from before prices revisions holds the same total', async () => {

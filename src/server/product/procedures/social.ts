@@ -781,11 +781,14 @@ export function parseRoster(payload: string) {
     borrowedDetachmentId: parsed.borrowedDetachmentId,
     picks,
   })
+  const picksMoved = JSON.stringify(read.picks) !== JSON.stringify(picks)
   return {
     ...parsed,
     catalogueId: read.catalogueId,
     detachmentId: JSON.stringify(read.detachmentIds),
     borrowedDetachmentId: read.borrowedDetachmentId ?? null,
-    picks: JSON.stringify(read.picks) === JSON.stringify(picks) ? parsed.picks : JSON.stringify(read.picks),
+    picks: picksMoved ? JSON.stringify(read.picks) : parsed.picks,
+    /** The maps moved a pick's IDs, so the save checks the stored picks still read (`saveRosterIn`). */
+    picksMoved,
   }
 }
