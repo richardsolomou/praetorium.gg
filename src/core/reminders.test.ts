@@ -265,6 +265,47 @@ describe('fieldedReminders', () => {
     expect(field([setting('detachment:other/rule')], [], ['kept'])).toEqual([])
   })
 
+  // The alert keeps the key it was saved under, so its account setting and dismissals still match it; an alert for a
+  // rule no record matches, as one only the card prints, freezes as before.
+  it('freezes the VS Data record of a Detachment rule beside the key the alert was saved under', () => {
+    expect(
+      fieldedReminders(
+        [setting('detachment:kept/oath'), setting('detachment:kept/card-only')],
+        { detachmentIds: ['kept'], units: [] },
+        [],
+        new Map(),
+        new Map([['detachment:kept/oath', 'host.kept.oath']]),
+      ),
+    ).toEqual([
+      { ...setting('detachment:kept/oath'), key: 'detachment:kept/oath:army', vsDataId: 'host.kept.oath' },
+      { ...setting('detachment:kept/card-only'), key: 'detachment:kept/card-only:army' },
+    ])
+  })
+
+  it('still alerts an army rule the Warlord gains CP by as the Warlord’s unit beside a Detachment rule’s record', () => {
+    expect(
+      fieldedReminders(
+        [setting('faction:oath'), setting('detachment:kept/zeal')],
+        { detachmentIds: ['kept'], units: [unit(0), unit(1)] },
+        [
+          [0, ['faction:oath']],
+          [1, ['faction:oath']],
+        ],
+        new Map([['faction:oath', 1]]),
+        new Map([['detachment:kept/zeal', 'host.kept.zeal']]),
+      ).map(({ key, unit: held, vsDataId }) => [key, held?.index ?? null, vsDataId ?? null]),
+    ).toEqual([
+      ['faction:oath:1', 1, null],
+      ['detachment:kept/zeal:army', null, 'host.kept.zeal'],
+    ])
+  })
+
+  // A frozen alert's record never becomes an account setting, which holds no record.
+  it('drops a frozen record from an account setting read back from a roster', () => {
+    const frozen = { ...setting('detachment:kept/oath'), key: 'detachment:kept/oath:army', vsDataId: 'host.kept.oath' }
+    expect(abilityRemindersFromRosters([{ updatedAt: 0, reminders: [frozen] }])).toEqual([setting('detachment:kept/oath')])
+  })
+
   it('keeps a battle within the roster reminder limit', () => {
     const shown = Array.from({ length: ROSTER_REMINDERS_MAX + 1 }, (_, key): [number, string[]] => [key, ['datasheet:shared']])
     expect(field([setting('datasheet:shared')], shown)).toHaveLength(ROSTER_REMINDERS_MAX)

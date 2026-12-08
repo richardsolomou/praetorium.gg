@@ -1,8 +1,11 @@
 import { describe, expect, it } from 'vitest'
 import { abilityRemindersFromRosters } from '../core/reminders'
 import { datasheetReminderAbilities, fieldingReminders } from '../shared/reminderAbilities'
+import type { LoadedCatalogue } from '../shared/catalogueIndex'
 import type { LoadedRules } from '../shared/rules'
-import { ability, bookOf } from './catalogue.fixtures'
+import { vsCurrentOf } from '../shared/vsCurrent'
+import { vsRosterData } from '../shared/vsDataLegality'
+import { ability, bookOf, shelfOf } from './catalogue.fixtures'
 
 const book = bookOf({
   sharedRules: [{ id: 'deep-strike-rule', name: 'Deep Strike', description: 'Arrive from reserves.' }],
@@ -161,5 +164,57 @@ describe('the abilities a roster’s units hold for alerts', () => {
         ).map((reminder) => reminder.key),
       ).toEqual(['upgrade:dark-ability:0'])
     })
+  })
+})
+
+// The book's own Guard Detachment, whose VS Data record lists Oath of Steel, and another faction's Raid, which a list of
+// this book can store but never buys.
+describe('a fielded Detachment rule’s alert', () => {
+  const record = (name: string, data: Record<string, unknown>) => ({ name, data: { formatVersion: 2, ...data } })
+  const vsRoster = {
+    ...vsRosterData(
+      {
+        release: 'test',
+        rulesVersion: { edition: '11th', update: 'test' },
+        unavailable: [],
+        points: [],
+        definitions: {
+          faction: { host: record('Host', {}), other: record('Other', {}) },
+          unit: { 'host.mob': record('Mob', { faction: 'host', keywords: ['INFANTRY'], sizes: [1] }) },
+          detachment: {
+            'host.guard': record('Guard', { faction: 'host', rules: ['host.guard.oath'] }),
+            'other.raid': record('Raid', { faction: 'other', rules: ['other.raid.havoc'] }),
+          },
+        },
+      },
+      { books: { cat: 'host' }, detachments: { guard: 'host.guard', raid: 'other.raid' }, units: { mob: 'host.mob' }, enhancements: {} },
+      null,
+      (id) => ({ mob: 'Mob' })[id],
+    ),
+    abilities: { records: { byId: {}, bySheet: {} }, names: { 'host.guard.oath': 'Oath of Steel', 'other.raid.havoc': 'Havoc' } },
+  }
+  const loaded = {
+    ...shelfOf({ selectionEntries: [{ id: 'mob', name: 'Mob', type: 'unit' }] }),
+    vsRoster,
+    vs: vsCurrentOf(vsRoster, 'test'),
+  } as unknown as LoadedCatalogue
+  const alert = (key: string) => ({ key, ability: key, description: '', timings })
+  const fielded = (detachmentIds: string[], keys: string[], reading = loaded) =>
+    fieldingReminders(reading, null, { catalogueId: 'cat', detachmentIds, picks: [] }, [], keys.map(alert))
+
+  // A rule only VS Data lists has no words to save, so its alert reads by the record alone.
+  it('freezes the record of a bought Detachment’s rule under the key its alert was saved by, and none for a card-only rule', () => {
+    expect(fielded(['guard'], ['detachment:guard/oath-of-steel', 'detachment:guard/card-only'])).toEqual([
+      { ...alert('detachment:guard/oath-of-steel'), key: 'detachment:guard/oath-of-steel:army', vsDataId: 'host.guard.oath' },
+      { ...alert('detachment:guard/card-only'), key: 'detachment:guard/card-only:army' },
+    ])
+  })
+
+  // An earlier rules version buys every Detachment a list stores, so there the borrowed one still alerts.
+  it('alerts for a borrowed Detachment only where the list buys it, with its record', () => {
+    expect([
+      fielded(['guard', 'raid'], ['detachment:raid/havoc']),
+      fielded(['guard', 'raid'], ['detachment:raid/havoc'], { ...loaded, vs: undefined }).map(({ key, vsDataId }) => [key, vsDataId]),
+    ]).toEqual([[], [['detachment:raid/havoc:army', 'other.raid.havoc']]])
   })
 })

@@ -48,11 +48,16 @@ export const rosterReminderSchema = z.object({
   unit: z.object({ index: z.number().int().min(0).max(99), name: z.string().min(1).max(REMINDER_ABILITY_MAX_LENGTH) }).optional(),
   whileDestroyed: z.boolean().optional(),
   timings: z.array(reminderTimingSchema).min(1).max(REMINDER_TIMINGS_MAX),
+  /**
+   * The VS Data record a fielded Detachment rule's alert is, frozen as the battle fields it (`fieldedReminders`), whose
+   * summary it reads even where its words are blank. Optional, so an older reader drops it and reads the words.
+   */
+  vsDataId: z.string().min(1).max(240).optional(),
 })
 export type RosterReminder = z.infer<typeof rosterReminderSchema>
 
 /** A player's alert for an ability, wherever they field a unit with it; a battle freezes it per unit through `fieldedReminders`. */
-export const abilityReminderSchema = rosterReminderSchema.omit({ unit: true })
+export const abilityReminderSchema = rosterReminderSchema.omit({ unit: true, vsDataId: true })
 export type AbilityReminder = z.infer<typeof abilityReminderSchema>
 
 export type ReminderSubject = {
@@ -91,7 +96,8 @@ type FixedEnhancement = { id: string }
  * The alerts a battle fields from a player's settings: one per unit holding each unit ability, one per army rule the
  * roster fields. `shown` lists, by unit key, the abilities each unit's datasheet shows. An army rule that gains CP only
  * through the Warlord, by alert key in `warlordRules`, alerts as the Warlord's unit, by its key there, so it stops once
- * the Warlord is destroyed.
+ * the Warlord is destroyed. A Detachment rule's alert freezes the VS Data record `detachmentRecords` names for its key,
+ * the key it was saved under, so no saved alert or dismissal changes key.
  */
 export function fieldedReminders(
   settings: readonly AbilityReminder[],
@@ -101,6 +107,7 @@ export function fieldedReminders(
   },
   shown: readonly (readonly [number, readonly string[]])[],
   warlordRules: ReadonlyMap<string, number> = new Map(),
+  detachmentRecords: ReadonlyMap<string, string> = new Map(),
 ): RosterReminder[] {
   const sheets = new Map(shown)
   const units = roster.units.map((unit) => ({
@@ -114,7 +121,11 @@ export function fieldedReminders(
       const kind = reminderKind(setting.key)
       const warlord = kind === 'faction' ? holders.find((unit) => unit.key === warlordRules.get(setting.key)) : undefined
       if (warlord) return [{ ...setting, key: `${setting.key}:${warlord.key}`, unit: { index: warlord.key, name: warlord.name } }]
-      if (kind === 'detachment' || (kind === 'faction' && holders.length)) return [{ ...setting, key: `${setting.key}:army` }]
+      if (kind === 'detachment') {
+        const vsDataId = detachmentRecords.get(setting.key)
+        return [{ ...setting, key: `${setting.key}:army`, ...(vsDataId ? { vsDataId } : {}) }]
+      }
+      if (kind === 'faction' && holders.length) return [{ ...setting, key: `${setting.key}:army` }]
       if (kind === 'faction') return []
       return holders.map((unit) => ({ ...setting, key: `${setting.key}:${unit.key}`, unit: { index: unit.key, name: unit.name } }))
     })
@@ -175,7 +186,7 @@ export function abilityRemindersFromRosters(
 ): AbilityReminder[] {
   const settings = new Map<string, AbilityReminder>()
   for (const roster of rosters.toSorted((left, right) => right.updatedAt - left.updatedAt)) {
-    for (const { unit: _unit, ...reminder } of roster.reminders) {
+    for (const { unit: _unit, vsDataId: _record, ...reminder } of roster.reminders) {
       const key = legacyAbilityKey(reminder)
       if (!settings.has(key)) settings.set(key, { ...reminder, key })
     }
