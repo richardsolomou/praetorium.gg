@@ -37,14 +37,24 @@ export function parseAbilityGrants(
     // one, as Localised Stealth Projectors, stays whole.
     const explicit = explicitDeployment ? deploymentAbilities(written) : []
     if (!explicitDeployment && !listed.length && mentionsDeploymentAbility(written)) return []
-    const names = [...new Set([...matched, ...listed, ...explicit])]
+    // One name each, whatever its case, the explicit grant's spelling first.
+    const seen = new Set<string>()
+    const names = [...explicit, ...matched, ...listed].filter((name) => {
+      const key = name.toLowerCase()
+      return !seen.has(key) && Boolean(seen.add(key))
+    })
     // A link that names the same ability with another value is a correction the prose has not caught up with.
     if (!names.length) names.push(linkedAbilities.length === 1 && sameAbility(written, linkedAbilities[0]!) ? linkedAbilities[0]! : written)
     return (
       names
         .filter((name) => explicitDeployment || mayUseUnlinked(name))
-        // VS Data names an explicit grant as printed, so Protocol (Beta) keeps its casing.
-        .map((name) => ({ name: explicitDeployment ? printedAbility(name) : titleCaseAbility(name), recipient, ...limits }))
+        // VS Data names an explicit grant as printed, so Protocol (Beta) keeps its casing; a deployment ability reads as
+        // the core ability it is, as Stealth.
+        .map((name) => ({
+          name: explicitDeployment && !deploymentAbilities(name).length ? printedAbility(name) : titleCaseAbility(name),
+          recipient,
+          ...limits,
+        }))
     )
   }
   return {

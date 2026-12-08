@@ -1645,7 +1645,8 @@ function abilitiesFromDetachments(
       return unitNamed(grant.recipients)
     })
     const beside = reaching.some((grant) => grant.attached || grant.target !== undefined) ? others() : []
-    const references = [...keywords, ...beside.flatMap((unit) => [...unit.keywords, ...unit.names])]
+    // A counterpart is the unit it stands with, never the recipient itself, so an unattached unit meets none.
+    const references = beside.flatMap((unit) => [...unit.keywords, ...unit.names])
     // VS Data names each ability as printed (`named`), so a deployment ability it grants holds by that name alone, and a
     // name only containing one, as Localised Stealth Projectors, stays whole (`parseAbilityGrants`).
     for (const grant of parsedAbilityGrants({ matched: true, grants: reaching }, attached, [], true, references)) {
@@ -1770,9 +1771,10 @@ function detachmentGrantsIn(loaded: LoadedCatalogue, catalogueId: string, contex
             loaded,
           )
   const ownKeywords = () => {
-    // VS Data's alone, so a keyword its catalogue tree holds and VS Data doesn't qualifies nothing.
-    const fielded = vsPick && vsCompanionOf(loaded, context, vsPick, context.unitKeywords)?.keywords
-    return fielded?.length ? fielded : own()
+    // VS Data's alone, so a keyword its catalogue tree holds and VS Data doesn't qualifies nothing; the tree's only where
+    // VS Data has no record of the unit.
+    const fielded = vsPick ? vsCompanionOf(loaded, context, vsPick, context.unitKeywords)?.keywords : undefined
+    return fielded ?? own()
   }
   return abilitiesFromDetachments(loaded, context.listCatalogueId ?? catalogueId, context.selections, () => ({
     keywords: ownKeywords(),
@@ -1797,7 +1799,7 @@ function detachmentGrantsIn(loaded: LoadedCatalogue, catalogueId: string, contex
         const vs = picked ? vsCompanionOf(loaded, context, picked) : null
         return {
           // A VS pick's are VS Data's alone, so one its stale catalogue tree holds qualifies nothing.
-          keywords: vs?.keywords.length ? vs.keywords : selectorNamesOf(byIndex[companion] ?? [], loaded),
+          keywords: vs ? vs.keywords : selectorNamesOf(byIndex[companion] ?? [], loaded),
           names: [...names.map(normalizeKeywordSelector), ...(vs?.names ?? [])],
           host: companion === context.host,
         }
@@ -1831,13 +1833,15 @@ function detachmentGrantNamesIn(
   }
   let models: readonly (readonly string[])[] | undefined
   const modelKeywords = () =>
-    (models ??= picked
-      ? vsFieldedModelKeywords(loaded, picked, unitKeywords(picked))
-      : at === undefined
-        ? []
-        : unitKeywordIds(context.selections, at, loaded.index, { primaryCatalogueId: catalogueId }).models.map((model) =>
-            selectorNamesOf(model.keywords, loaded),
-          ))
+    (models ??= picked ? vsFieldedModelKeywords(loaded, picked, unitKeywords(picked)) : at === undefined ? [] : catalogueModelKeywords(at))
+  // A catalogue pick's models by its tree, each holding too the keywords the list gives the unit beyond it (`keywords`,
+  // as pricing fields them), as a Detachment gives the whole unit one.
+  function catalogueModelKeywords(place: number) {
+    const tree = unitKeywordIds(context.selections, place, loaded.index, { primaryCatalogueId: catalogueId })
+    const held = new Set(selectorNamesOf(tree.keywords, loaded))
+    const given = (keywords ?? context.unitKeywords ?? []).map(selectorKeyword).filter((keyword) => !held.has(keyword))
+    return tree.models.map((model) => [...selectorNamesOf(model.keywords, loaded), ...given])
+  }
   // A catalogue unit whose tree holds no models of its own is its one model, which the grant reached by the unit's
   // keywords; a pick with neither VS Data's models nor a tree is read as holding none.
   const everyModel = (keyword: string) =>

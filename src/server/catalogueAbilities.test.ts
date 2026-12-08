@@ -2689,6 +2689,34 @@ describe('the abilities a Detachment VS Data defines grants', () => {
     ]).toEqual([true, false])
   })
 
+  it('meets a grant’s counterpart only by the unit it stands with, never by the recipient’s own keywords', () => {
+    const shelf = shelfWith(undefined, {
+      'host.cohort.veil': [
+        'Veil',
+        [
+          { ability: 'Veil', counterpart: ['TECH-PRIEST'], to: 'unit' },
+          { ability: 'Shroud', models: 'TECH-PRIEST', counterpart: ['TECH-PRIEST'], to: 'models' },
+        ],
+      ],
+    })
+    const patrol = {
+      id: 'patrol',
+      selections: [
+        { id: 'patrol-alpha', count: 1 },
+        { id: 'patrol-trooper', count: 4 },
+      ],
+    }
+    const beside = datasheetIn(shelf, 'cat', 'priest', {
+      selections: [{ id: 'cohort' }, patrol, { id: 'priest' }],
+      unitSelectionIndex: 2,
+      companions: [1],
+      host: 1,
+    })
+    const veiled = (abilities: { name: string; source?: string }[] | undefined) =>
+      abilities?.flatMap(({ name, source }) => (source === 'Veil' ? [name] : [])).toSorted()
+    expect([veiled(grantedTo('priest', shelf)), veiled(beside?.abilities)]).toEqual([[], ['Shroud', 'Veil']])
+  })
+
   it('gives no ability for a keyword a rule grants', () =>
     expect(
       grantedTo(
@@ -2848,6 +2876,30 @@ describe('the abilities a Detachment VS Data defines grants', () => {
       shelf,
       null,
     )?.units.map((unit) => unit.formationOptions)
+
+  it('counts a models’ grant for deployment where the list gives the whole unit its keyword', () =>
+    expect(
+      contextualAbilityNamesIn(
+        shelfWith(undefined, { 'host.cohort.acolytes': ['Acolytes', [{ ability: 'Deep Strike', models: 'ACOLYTE', to: 'models' }]] }),
+        'cat',
+        'patrol',
+        {
+          selections: [
+            { id: 'cohort' },
+            {
+              id: 'patrol',
+              selections: [
+                { id: 'patrol-alpha', count: 1 },
+                { id: 'patrol-trooper', count: 4 },
+              ],
+            },
+          ],
+          unitSelectionIndex: 1,
+          // As pricing fields it, with ACOLYTE a Detachment gives the unit, which its catalogue tree doesn't hold.
+          unitKeywords: ['Skitarii', 'Infantry', 'Tech-Priest', 'Acolyte'],
+        },
+      ).includes('Deep Strike'),
+    ).toBe(true))
 
   it('counts a models’ grant for deployment only where every model of the unit holds its keyword', () => {
     const shadow = shelfWith(undefined, {
