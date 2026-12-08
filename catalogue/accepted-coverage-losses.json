@@ -2090,5 +2090,44 @@
       "space-marines / Captain on Bike [Legends] search: weapon keyword:Melta 1",
       "ultramarines / Captain on Bike [Legends] search: weapon keyword:Melta 1"
     ]
+  },
+  {
+    "reason": "Detachment ability grants now read VS Data's printed name, Cabal of Sorcerers with a lowercase of, in place of the old prose title-cased Cabal Of Sorcerers, so the unit shows the ability once under its printed name and no duplicate chip sits beside a unit that already prints Cabal of Sorcerers.",
+    "entries": [
+      "thousand-sons / Ahriman abilities: Cabal Of Sorcerers",
+      "thousand-sons / Brayherd Shaman [Crucible] abilities: Cabal Of Sorcerers",
+      "thousand-sons / Chaos Land Raider abilities: Cabal Of Sorcerers",
+      "thousand-sons / Chaos Lord on Disc of Tzeentch [Legends] abilities: Cabal Of Sorcerers",
+      "thousand-sons / Chaos Predator Annihilator abilities: Cabal Of Sorcerers",
+      "thousand-sons / Chaos Predator Destructor abilities: Cabal Of Sorcerers",
+      "thousand-sons / Chaos Rhino abilities: Cabal Of Sorcerers",
+      "thousand-sons / Chaos Spawn abilities: Cabal Of Sorcerers",
+      "thousand-sons / Chaos Spawn (Flesh Change) abilities: Cabal Of Sorcerers",
+      "thousand-sons / Chaos Vindicator abilities: Cabal Of Sorcerers",
+      "thousand-sons / Daemon Prince of Tzeentch abilities: Cabal Of Sorcerers",
+      "thousand-sons / Daemon Prince of Tzeentch with wings abilities: Cabal Of Sorcerers",
+      "thousand-sons / Defiler abilities: Cabal Of Sorcerers",
+      "thousand-sons / Exalted Sorcerer abilities: Cabal Of Sorcerers",
+      "thousand-sons / Exalted Sorcerer on Disc of Tzeentch abilities: Cabal Of Sorcerers",
+      "thousand-sons / Forgefiend abilities: Cabal Of Sorcerers",
+      "thousand-sons / Helbrute abilities: Cabal Of Sorcerers",
+      "thousand-sons / Heldrake abilities: Cabal Of Sorcerers",
+      "thousand-sons / Hell Talon [Legends] abilities: Cabal Of Sorcerers",
+      "thousand-sons / Hellblade [Legends] abilities: Cabal Of Sorcerers",
+      "thousand-sons / Infernal Master abilities: Cabal Of Sorcerers",
+      "thousand-sons / Magister [Crucible] abilities: Cabal Of Sorcerers",
+      "thousand-sons / Magnus the Red abilities: Cabal Of Sorcerers",
+      "thousand-sons / Maulerfiend abilities: Cabal Of Sorcerers",
+      "thousand-sons / Mutalith Vortex Beast abilities: Cabal Of Sorcerers",
+      "thousand-sons / Rubric Marines abilities: Cabal Of Sorcerers",
+      "thousand-sons / Scarab Occult Terminators abilities: Cabal Of Sorcerers",
+      "thousand-sons / Sekhetar Robots abilities: Cabal Of Sorcerers",
+      "thousand-sons / Sorcerer abilities: Cabal Of Sorcerers",
+      "thousand-sons / Sorcerer in Terminator Armour abilities: Cabal Of Sorcerers",
+      "thousand-sons / Tzaangor Enlightened abilities: Cabal Of Sorcerers",
+      "thousand-sons / Tzaangor Enlightened with Fatecaster greatbows abilities: Cabal Of Sorcerers",
+      "thousand-sons / Tzaangor Shaman abilities: Cabal Of Sorcerers",
+      "thousand-sons / Tzaangors abilities: Cabal Of Sorcerers"
+    ]
   }
 ]
