@@ -12,19 +12,20 @@ import { squadMeetingChoosing, squadTables } from '../../../core/squad'
 import { ConfirmDialog } from '../../components/ConfirmDialog'
 import { Problem } from '../../components/Problem'
 import { ScoreFigure } from '../../components/ScoreFigure'
-import { openSealedEvent, pairSealedEventRound, reopenSwissTable, sealedEventResults, setTableBattlefield } from '../../functions'
+import { pairSealedEventRound, reopenSwissTable, sealedEventResults, setTableBattlefield } from '../../functions'
 import { useStartBattle } from '../battles/useStartBattle'
 import type { Battle } from '../battles/battle'
 import { SectionHeading } from '../../components/SectionHeading'
 import { safeFileName } from '../../downloadFile'
 import { countLabel } from '../../text'
 import { CopyRefusal, useExportText } from '../../useCopyText'
-import { eventName, squadName, useSealedEventRefresh, type SealedEvent } from './sealedEvent'
+import { eventName, useSealedEventRefresh, type SealedEvent } from './sealedEvent'
 import { TableBattlefield } from './TableBattlefield'
 import { ReportTableResult } from './ReportTableResult'
 import { RoundClock, SwapSeats } from './RoundTools'
 import { CheckIn, TiebreakChoice } from './CheckIn'
 import { nameColour } from '../../playerName'
+import { entrantLabels } from '../../playerLabels'
 import { OUTLINE_TAG } from '../../components/rosterSetup'
 import { SquadMeeting } from './SealedEventSquads'
 
@@ -174,34 +175,29 @@ export function SealedEventRounds({
   // Offered only once results carrying every table have loaded; a server from before the export answers none.
   const exportable = !sample && results?.tables != null && results.tables.length + teamByes.length > 0
   /**
-   * The file from one fresh read of the event and its results together: the page's results poll more slowly than its
-   * battles, so a table that just finished would otherwise go out as still in progress.
+   * The file from one fresh read of the results, which carries its tables, who sits at them and the teams' byes together:
+   * the page's results poll more slowly than its battles, so a table that just finished would otherwise go out as still in
+   * progress, and a second read could straddle a withdrawal. Names are told apart within that read, not the page's.
    */
   const roundsCsv = async () => {
-    const [event, read] = await Promise.all([
-      openSealedEvent({ data: { token } }),
-      sealedEventResults({ data: { token, eventToken: sealedEvent.eventToken } }),
-    ])
-    if (!event || !read?.tables) throw new CopyRefusal('Round results are not available yet. Try again.')
+    const read = await sealedEventResults({ data: { token, eventToken: sealedEvent.eventToken } })
+    if (!read?.tables || !read.entrants) throw new CopyRefusal('Round results are not available yet. Try again.')
+    const labels = entrantLabels(read.entrants)
     const entrants = new Map(
-      event.entries.map((entry) => [
-        entry.userId,
-        { name: label(entry), dropped: entry.dropped, team: squadName(event.squads, entry.squadId ?? null) },
+      read.entrants.map((entrant) => [
+        entrant.userId,
+        { name: labels.get(entrant.userId) ?? entrant.name, dropped: entrant.dropped, team: entrant.team },
       ]),
     )
-    const byes = event.teams
-      ? event.squadMatches
-          .filter((match) => match.bId === null)
-          .map((match) => ({ round: match.round, team: squadName(event.squads, match.aId) }))
-      : undefined
+    const byes = read.teamByes ?? undefined
     posthog.capture('sealed_event_rounds_exported', {
-      teams: Boolean(event.teams),
+      teams: byes !== undefined,
       partial: read.partial,
-      rounds: new Set((event.teams ? event.squadMatches : event.pairings).map((pairing) => pairing.round)).size,
+      rounds: new Set([...read.tables, ...(byes ?? [])].map((table) => table.round)).size,
       tables: read.tables.length + (byes?.length ?? 0),
     })
     return sealedEventRoundsCsv({
-      event: eventName(event),
+      event: eventName(sealedEvent),
       capturedAt: new Date(),
       partial: read.partial,
       tables: read.tables,

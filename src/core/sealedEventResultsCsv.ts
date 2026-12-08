@@ -34,7 +34,7 @@ export function sealedEventResultsCsv({
 }
 
 /** Who sits at a table, as the rounds export names them: a stand-in covers anyone the event no longer lists. */
-export type RoundsEntrant = { name: string; dropped: boolean; team?: string }
+export type RoundsEntrant = { name: string; dropped: boolean; team?: string | null }
 
 /**
  * Every Swiss table of every round, in order, with each player's victory points and how the table ended, in the seats
@@ -55,7 +55,7 @@ export function sealedEventRoundsCsv({
   partial: boolean
   tables: readonly SwissTable[]
   entrants: ReadonlyMap<string, RoundsEntrant>
-  teamByes?: readonly { round: number; team: string }[]
+  teamByes?: readonly { round: number; team: string | null }[]
 }) {
   const name = (userId: string) => entrants.get(userId)?.name ?? 'A player'
   const team = (userId: string) => entrants.get(userId)?.team ?? 'A team'
@@ -71,7 +71,7 @@ export function sealedEventRoundsCsv({
       return { round: table.round, table: table.table, cells: [...cells, result.label] }
     }),
     // A team's bye sits at no table: its meeting's number would collide with a player table of that round.
-    ...(teamByes ?? []).map((bye) => ({ round: bye.round, table: null, cells: [bye.team, '', '', '', '', '', 'Bye'] })),
+    ...(teamByes ?? []).map((bye) => ({ round: bye.round, table: null, cells: [bye.team ?? 'A team', '', '', '', '', '', 'Bye'] })),
   ]
   const columns = teams
     ? ['Team 1', 'Player 1', 'Player 1 VP', 'Team 2', 'Player 2', 'Player 2 VP']

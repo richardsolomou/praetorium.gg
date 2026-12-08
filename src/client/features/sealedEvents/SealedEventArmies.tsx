@@ -1,7 +1,7 @@
 import { Link } from '@tanstack/react-router'
 import { useMutation, useQuery } from '@tanstack/react-query'
 import { Check, Copy, Download, LoaderCircle } from 'lucide-react'
-import { useState, type ReactNode } from 'react'
+import { useRef, useState, type ReactNode } from 'react'
 import { posthog } from 'posthog-js'
 import { Button } from '@/components/ui/button'
 import { version } from '../../../../package.json'
@@ -90,13 +90,16 @@ export function SealedEventArmies({
     staleTime: Infinity,
     enabled: native && !sample,
   })
-  // In the app, a tap waits for the held lists, and for any read of a seal that changed since they were read.
-  const held = native ? (preloaded.isFetching ? undefined : preloaded.data) : undefined
+  // In the app, a tap waits for the held lists, and for any read of a seal that changed since they were read. A failed
+  // read again keeps the old lists as its data, so only a settled, current read is ever copied from.
+  const held = native && preloaded.isSuccess && !preloaded.isFetching && !preloaded.isStale ? preloaded.data : undefined
   const ready = hydrated && (!native || held !== undefined)
   const dispositionName = (id: string) => dispositionIn(references, id)?.name
   const factionName = (entry: RevealedEntry, roster: Roster) => {
     const catalogueId = roster.built?.catalogueId ?? ''
-    return entry.armyFaction?.displayName ?? factionFor(factions, catalogueId)?.displayName ?? catalogueId
+    // The page's faction is the army it last read, which a list sealed again since may have changed.
+    const sameFaction = entry.army?.catalogueId === catalogueId
+    return (sameFaction ? entry.armyFaction?.displayName : undefined) ?? factionFor(factions, catalogueId)?.displayName ?? catalogueId
   }
   const bundle = (read: SealedRosters) => {
     const sealed = new Map(read.map((entry) => [entry.userId, entry.roster]))
@@ -122,10 +125,13 @@ export function SealedEventArmies({
     )
   const listCopy = useCopyText()
   const [copying, setCopying] = useState<string | null>(null)
-  const [pendingUserId, setPendingUserId] = useState<string | null>(null)
+  // Each tap's own number, so an earlier copy that settles late never clears a later tap's spinner.
+  const copyAttempt = useRef(0)
+  const [pendingCopy, setPendingCopy] = useState<{ userId: string; id: number } | null>(null)
   const copyList = (entry: RevealedEntry) => {
+    const id = ++copyAttempt.current
     setCopying(entry.userId)
-    setPendingUserId(entry.userId)
+    setPendingCopy({ userId: entry.userId, id })
     const text = (rosters: SealedRosters) => {
       const roster = rosters.find((sealed) => sealed.userId === entry.userId)?.roster
       // Unsealed since this page last read the event, or not one the service can show.
@@ -135,13 +141,13 @@ export function SealedEventArmies({
     const outcome = { failure: 'Copy failed. Try again.', operation: 'sealed_event_roster_copy' }
     const written = held ? listCopy.copy(() => text(held), outcome) : listCopy.copy(openRosters().then(text), outcome)
     void written.then((done) => {
-      setPendingUserId((pending) => (pending === entry.userId ? null : pending))
+      setPendingCopy((current) => (current?.id === id ? null : current))
       if (done) posthog.capture('roster_export_copied', { format: 'readable', source: 'tournament' })
     })
   }
   const copyAction = (entry: RevealedEntry) => {
     if (!entry.army || sample) return null
-    const pending = pendingUserId === entry.userId
+    const pending = pendingCopy?.userId === entry.userId
     const copiedThis = !pending && listCopy.copied && copying === entry.userId
     return (
       <IconAction

@@ -29,15 +29,18 @@ vi.mock('../../functions', async (importOriginal) => ({
 }))
 vi.mock('../../queries', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../queries')>()),
-  factionIndexQuery: () => ({ queryKey: ['faction-index'], queryFn: async () => ({ factions: [] }) }),
+  factionIndexQuery: () => ({
+    queryKey: ['faction-index'],
+    queryFn: async () => ({ factions: [{ id: 'necrons', slug: 'necrons', displayName: 'Necrons' }] }),
+  }),
   gameReferencesQuery: () => ({ queryKey: ['game-references'], queryFn: async () => ({ dispositions: [] }) }),
 }))
 
-const sealed = (name: string): Roster => ({
+const sealed = (name: string, catalogueId = 'space-marines'): Roster => ({
   name,
   text: '',
   built: {
-    catalogueId: 'space-marines',
+    catalogueId,
     revision: 'r',
     limit: 1_000,
     detachment: 'Gladius Task Force',
@@ -169,18 +172,21 @@ it('copies one revealed list, starting the clipboard write during the tap while 
   page.unmount()
 })
 
-it('copies the replacement once the list is sealed again, though the page has not read the event since', async () => {
+it('copies the replacement once the list is sealed again, under its own faction, though the page has not read the event since', async () => {
   const page = await tournament()
   page.tapCopyAda()
   await settle(() => server.reads[0]!.answer())
 
+  // The page still shows Ada's Space Marines; the list sealed since fields Necrons.
   server.rosters = [
-    { userId: 'ada', roster: sealed('Iron Tide Reforged') },
+    { userId: 'ada', roster: sealed('Iron Tide Reforged', 'necrons') },
     { userId: 'bo', roster: sealed('Bo’s Host') },
   ]
   page.tapCopyAda()
   await settle(() => server.reads[1]!.answer())
-  expect(await clipboardText()).toMatch(/^Iron Tide Reforged \(80 Points\)\n/)
+  const text = await clipboardText()
+  expect(text).toMatch(/^Iron Tide Reforged \(80 Points\)\n\nNecrons\n/)
+  expect(text).not.toMatch(/Space Marines/)
   page.unmount()
 })
 

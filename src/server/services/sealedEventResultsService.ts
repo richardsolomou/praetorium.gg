@@ -80,6 +80,8 @@ export class SealedEventResultsService {
     // One read of every table serves the standings, the team meetings and the rounds export alike.
     const tables = swissMatches(sealedEvent.pairings, battles)
     const meetings = teams ? squadSwissMatches(sealedEvent.squadMatches, tables, teams.size, teams.scoring) : []
+    const swissRounds = sealedEvent.rounds !== null
+    const teamName = (squadId: string | null | undefined) => sealedEvent.squads.find((squad) => squad.id === squadId)?.name ?? null
     return {
       ...sealedEventResults(entrantIds, battles),
       ...(includeTableBattles && sealedEvent.organizer ? { battles } : {}),
@@ -92,9 +94,24 @@ export class SealedEventResultsService {
           )
         : null,
       meetings,
-      swiss:
-        sealedEvent.rounds === null ? null : swissStandings(entrantIds, tables, droppedIds(sealedEvent.entries), sealedEvent.scheduleFirst),
-      tables: sealedEvent.rounds === null ? null : tables,
+      swiss: swissRounds ? swissStandings(entrantIds, tables, droppedIds(sealedEvent.entries), sealedEvent.scheduleFirst) : null,
+      tables: swissRounds ? tables : null,
+      // Who sits at those tables and which teams sat out, from the same read, so a rounds export names every seat as the
+      // tables stood: a second read could land either side of a withdrawal.
+      entrants: swissRounds
+        ? sealedEvent.entries.map((entry) => ({
+            userId: entry.userId,
+            name: entry.name,
+            dropped: entry.dropped,
+            team: teams ? teamName(entry.squadId) : null,
+          }))
+        : null,
+      teamByes:
+        swissRounds && teams
+          ? sealedEvent.squadMatches
+              .filter((match) => match.bId === null)
+              .map((match) => ({ round: match.round, team: teamName(match.aId) }))
+          : null,
       partial: nextCursor !== null,
     }
   }
