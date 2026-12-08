@@ -93,15 +93,24 @@ describe.skipIf(!fs.existsSync(path.join(directory, 'definitions')))('a list as 
       units: [{ entryId, vs: { models, options: {} } }],
     }
     const xml = battleScribeRoster(data, loaded, rules, calculateRosterPrice(data, loaded, rules)!)
-    const statlines = [
-      ...xml.matchAll(/<selection [^>]*name="([^"]*)"[^>]*type="model"><profiles><profile [^>]*name="([^"]*)"[^>]*typeName="Unit"/g),
-    ]
-    expect(statlines.map((match) => [match[2], match[1]])).toEqual([
+    // Each stat line with the model, or the unit, it sits on: a selection's own profiles come before the selections in it.
+    const attribute = (tag: string, name: string) => new RegExp(`\\b${name}="([^"]*)"`).exec(tag)?.[1]
+    const statlines = xml
+      .split('<selection ')
+      .slice(1)
+      .flatMap((part) => {
+        const head = part.slice(0, part.indexOf('>'))
+        const on = attribute(head, 'type') === 'model' ? attribute(head, 'name') : 'the unit'
+        const own = part.split(/<selections\b/)[0]!
+        return [...own.matchAll(/<profile\s[^>]*>/g)].flatMap(([tag]) =>
+          attribute(tag, 'typeName') === 'Unit' ? [[attribute(tag, 'name'), on]] : [],
+        )
+      })
+    expect(statlines.sort()).toEqual([
       ['Chaplain Cassius', 'Chaplain Cassius'],
-      ['Kill Team Terminator', 'Garran Branatar'],
       ['Kill Team Biker', 'Jetek Suberei'],
+      ['Kill Team Terminator', 'Garran Branatar'],
       ['Kill Team Veteran', 'Vael Donatus'],
     ])
-    expect(xml.match(/typeName="Unit"/g)).toHaveLength(4)
   })
 })
