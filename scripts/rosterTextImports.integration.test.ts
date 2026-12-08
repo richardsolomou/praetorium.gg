@@ -1068,6 +1068,29 @@ Exported with App Version: v2.8.1 (1), Data Version: v${dataVersion}`
     expect(vsWargear(voidscarred, 'Corsair Voidscarred')).toContain('1x shredder')
   })
 
+  it("reads a Sisters Novitiate Squad's novitiate melee weapons as VS Data's, not the catalogue's novitiate melee weapon", () => {
+    const novitiates = official(
+      'Adepta Sororitas',
+      'Hallowed Martyrs',
+      'Sisters Novitiate Squad (90 points)\n  • 1x Novitiate Superior\n    • 1x Bolt pistol\n      1x Boltgun\n      1x Close combat weapon\n  • 9x Sister Novitiate\n    • 9x Autopistol\n      8x Autogun\n      8x Close combat weapon\n      1x Novitiate melee weapons',
+    )
+    expect(vsWargear(novitiates, 'Sisters Novitiate Squad')).toContain('1x novitiate-melee-weapons')
+  })
+
+  // Only the Decimus Kill Team's Astartes shield is VS Data's storm shield (`UNIT_SPELLINGS`): the import places the printed
+  // shield through the unit's VS Data names (`appSpellingsOf`) and spells it for VS Data by the unit (`vsSpelledWargear`).
+  it("places a Decimus Kill Team's printed storm shield as the Astartes shield VS Data calls a storm shield", () => {
+    const decimus = official(
+      'Deathwatch',
+      'Black Spear Task Force',
+      'Decimus Kill Team (110 points)\n  • 1x Kill Team Sergeant\n    • 1x Plasma pistol\n      1x Power weapon\n  • 1x Deathwatch Veteran with Heavy Thunder Hammer and Bolt Pistol\n    • 1x Power weapon\n      1x Storm shield\n  • 1x Deathwatch Veteran with Deathwatch Marksman Bolt Carbine, Special-issue Bolt Pistol and Knives and Fists\n    • 1x Deathwatch marksman bolt carbine\n      1x Knives and fists\n      1x Special-issue bolt pistol\n  • 1x Deathwatch Veteran with Stalker Bolt Rifle, Bolt Pistol and Knives and Fists\n    • 1x Bolt pistol\n      1x Knives and fists\n      1x Stalker bolt rifle\n  • 1x Gravis Veteran\n    • 1x Bolt pistol\n      1x Infernus heavy bolter\n      1x Knives and fists',
+    )
+    expect({
+      mismatches: summary(decimus).mismatches,
+      shields: vsWargear(decimus, 'Decimus Kill Team').filter((piece) => piece.endsWith('shield')),
+    }).toEqual({ mismatches: [], shields: ['1x storm-shield'] })
+  })
+
   // Either weapon fits either arm the Defiler swaps, and both ways arm it alike.
   it("reads a Defiler's swapped weapons as the first of its alike selections", () => {
     const defiler = officialApp(

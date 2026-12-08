@@ -52,7 +52,7 @@ export function vsSpelledWargear(
   for (const piece of unit.wargear) {
     // An allegiance is no wargear, though a VS pick's roster line names it beside its wargear, as BSData names a mark.
     if (named && same(piece.name).endsWith(named)) continue
-    const key = pick.vs ? wargearKey(piece.name).replace(ARTICLE, '') : vsSpelling(piece.name, known)
+    const key = pick.vs ? wargearKey(piece.name).replace(ARTICLE, '') : vsSpelling(piece.name, known, id)
     wargear.set(key, (wargear.get(key) ?? 0) + piece.count)
   }
   if (!pick.vs) {
