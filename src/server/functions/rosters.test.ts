@@ -6,7 +6,7 @@ import {
   type RosterDiscoveryFilter,
 } from '../../core/rosterDiscovery'
 import type { RosterSort } from '../../core/rosterSort'
-import { discoverRosters, playedArmyDraft, playerRosters, rosterAccess, rostersLentToMe } from './rosters'
+import { discoverRosters, importRoster, playedArmyDraft, playerRosters, rosterAccess, rostersLentToMe } from './rosters'
 import { playedCopy } from '../../core/playedArmies'
 
 const mocks = vi.hoisted(() => ({
@@ -19,6 +19,8 @@ const mocks = vi.hoisted(() => ({
   assessments: vi.fn(),
   totals: vi.fn(),
   publicRosters: vi.fn(),
+  capture: vi.fn(),
+  importInput: vi.fn(),
   viewerId: null as string | null,
 }))
 vi.mock('@tanstack/react-start', () => {
@@ -34,6 +36,7 @@ vi.mock('../app', () => ({
     pricesRevision: () => null,
     catalogue: () => null,
     repository: { rosterPrices: async () => [] },
+    telemetry: { posthog: { capture: mocks.capture } },
     service: {
       battleFeedService: { playedArmy: mocks.playedArmy },
       rosterService: {
@@ -50,6 +53,10 @@ vi.mock('../playerSession', () => ({
   forSignedIn: async (signedOut: unknown, work: (userId: string) => unknown) => (mocks.viewerId ? work(mocks.viewerId) : signedOut),
 }))
 vi.mock('../rosterPrices', () => ({ cachedRosterAssessmentsFor: mocks.assessments, cachedRosterTotalsFor: mocks.totals }))
+vi.mock('../rosterImport', async (original) => ({
+  ...(await original<typeof import('../rosterImport')>()),
+  importRosterInput: mocks.importInput,
+}))
 
 type Discovered = {
   rosters: { roster: { id: string }; owner: { name: string }; points: number | null; problem: string | null }[]
@@ -256,3 +263,40 @@ it.each([['current-rosters~2261-79a5-19d9-1668', '2261-79a5-19d9-1668']])(
     expect((await invokePlayedArmy({ data: { token: 'battle', playerId: 'player' } })).catalogueId).toBe(expected)
   },
 )
+
+describe('an imported list', () => {
+  const importText = importRoster as unknown as (input: { data: { file: string } }) => Promise<unknown>
+  /** The `roster_imported` properties a signed-in import sends for a list printed at one total and priced at another. */
+  const sent = async (reportedPoints: number | null, currentPoints: number | null) => {
+    mocks.viewerId = 'player'
+    mocks.importInput.mockResolvedValue({
+      result: {
+        catalogueId: 'necrons',
+        detachmentIds: [],
+        limit: 2000,
+        units: [{ entryId: 'technomancer' }],
+        unknown: [],
+        unplaced: [],
+        format: 'battlebase',
+        reportedPoints,
+        currentPoints,
+      },
+      loaded: null,
+      rules: null,
+    })
+    await importText({ data: { file: 'pasted list' } })
+    return mocks.capture.mock.calls.at(-1)?.[0].properties as Record<string, unknown>
+  }
+
+  it('records whether the printed total differs from the priced one, and never either total', async () => {
+    const differing = await sent(1995, 1005)
+    expect(differing).toMatchObject({ points_mismatch: true })
+    expect(Object.values(differing)).not.toContain(1995)
+    expect(Object.values(differing)).not.toContain(1005)
+    expect(await sent(1005, 1005)).toMatchObject({ points_mismatch: false })
+    // A total either side could not read is no disagreement.
+    expect(await sent(1995, null)).toMatchObject({ points_mismatch: false })
+    expect(await sent(null, 1005)).toMatchObject({ points_mismatch: false })
+    expect(await sent(Infinity, 1005)).toMatchObject({ points_mismatch: false })
+  })
+})
