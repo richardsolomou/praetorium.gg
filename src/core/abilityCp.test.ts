@@ -118,6 +118,15 @@ describe('CP an ability gains at a fixed moment', () => {
     expect(offers(state)).toEqual([null, null])
   })
 
+  it('stays claimable after an exempt gain, and an exempt gain stays open after the claim', () => {
+    const exempt: [string, Command] = [ALICE, { kind: 'adjust-cp', delta: 2, exempt: true }]
+    const first = reduceBattle(PLAYERS, duel([{ cpGains: [strategist] }], [{}], exempt))
+    const after = reduceBattle(PLAYERS, duel([{ cpGains: [strategist] }], [{}], [ALICE, claim('Grand Strategist')]))
+
+    expect([offers(first), validate(first, ALICE, claim('Grand Strategist'))]).toEqual([['Grand Strategist', null], null])
+    expect(validate(after, ALICE, exempt[1])).toBeNull()
+  })
+
   it('comes at the end of a turn from its End phase, the second turn of a round included, and ends with the round', () => {
     const at = (...after: [string, Command][]) =>
       offers(reduceBattle(PLAYERS, duel([{ cpGains: [atTurnEnd] }], [{ cpGains: [atTurnEnd] }], ...after)))

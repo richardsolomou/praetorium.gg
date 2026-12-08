@@ -516,6 +516,7 @@ export const commandSchema: z.ZodType<Command> = z.discriminatedUnion('kind', [
     kind: z.literal('adjust-cp'),
     delta: z.number().int(),
     ability: z.string().trim().min(1).max(ROSTER_NAME_MAX_LENGTH).optional(),
+    exempt: z.literal(true).optional(),
     playerId: id.optional(),
     missed,
   }),

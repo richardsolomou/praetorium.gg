@@ -191,6 +191,24 @@ describe('the account of the battle', () => {
     expect(text(battleReport(NAMES, history))).toContain('Bob adds 2 CP for Alice')
   })
 
+  it('marks a command point gain exempt from the round’s limit, live, late and for another player', () => {
+    const history = log(
+      ...started(),
+      [ALICE, { kind: 'adjust-cp', delta: 2, exempt: true }],
+      [BOB, { kind: 'adjust-cp', delta: 3, exempt: true, playerId: ALICE }],
+      ...turns(1, ALICE),
+      [ALICE, { kind: 'adjust-cp', delta: 1, exempt: true, missed: { round: 1, phase: 'command', turn: ALICE } }],
+    )
+
+    expect(text(battleReport(NAMES, history))).toEqual(
+      expect.arrayContaining([
+        'Alice gains 2 CP (exempt)',
+        'Bob adds 3 CP for Alice (exempt)',
+        'Alice gains 1 CP (exempt), recorded late for round 1, Alice’s command phase',
+      ]),
+    )
+  })
+
   it('names both players when one records another conceding', () => {
     const history = log(...started(), [ALICE, { kind: 'end-battle', reason: 'conceded', concededBy: BOB }])
 
