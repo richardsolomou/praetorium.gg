@@ -1,5 +1,11 @@
 # praetorium
 
+## 0.310.12 (2026-12-08)
+
+### Patch Changes
+
+- ce3c2d8: [rosters] A wargear option's rule in the list builder now shows its own VS Data summary, not another rule's of the same name.
+
 ## 0.310.11 (2026-12-08)
 
 ### Patch Changes
