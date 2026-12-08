@@ -39,4 +39,45 @@ describe.skipIf(!fs.existsSync(directory))('a VS Data ability by its aliases', (
     expect(abilitySummaryIn(units, silentKing.id, relentlessMarch.name, relentlessMarch.id)).toBe(summary)
     expect(datasheetAbilitySummary(units, silentKing.id, relentlessMarch.id, [], relentlessMarch.name)).toBe(summary)
   })
+
+  // Each is a profile of its own type under one of the unit's abilities, which VS Data aliases only by Game Datacards' id,
+  // and whose name, read without its "(Aura, Psychic)", names no record of the unit's: Angron's even reads "Overwhelmlng".
+  it.each([
+    {
+      unit: 'Angron',
+      book: 'df9a-59b2-f464-59ad',
+      entry: '37e4-799e-798f-19a8',
+      name: 'Overwhelming Wrath (Aura)',
+      record: 'world-eaters.angron.overwhelmlng-wrath-aura',
+    },
+    {
+      unit: 'Be’lakor',
+      book: 'd265-877b-e03d-30ca',
+      entry: 'dbc7-8a96-dbbc-7e29',
+      name: 'Wreathed in Shadows (Aura, Psychic)',
+      record: 'chaos-daemons.belakor.wreathed-in-shadows-aura-psychic',
+    },
+    {
+      unit: 'Be’lakor',
+      book: 'd265-877b-e03d-30ca',
+      entry: 'dbc7-8a96-dbbc-7e29',
+      name: 'Pall of Despair (Aura, Psychic)',
+      record: 'chaos-daemons.belakor.pall-of-despair-aura-psychic',
+    },
+    {
+      unit: 'Magnus the Red',
+      book: '1069-10ff-3ba9-873b',
+      entry: '87e5-234f-587c-b917',
+      name: 'Time Flux (Aura, Psychic)',
+      record: 'thousand-sons.magnus-the-red.time-flux-aura-psychic',
+    },
+  ])('finds $unit’s $name by the profile its datasheet prints, through our frozen alias', ({ book, entry, name, record }) => {
+    const sheet = datasheetIn(catalogue, book, entry)!
+    const profile = sheet.profiles.find((held) => held.name === name)!
+    const summary = units.abilities[record]
+    expect(profile).toBeDefined()
+    expect(summary).toBeDefined()
+    expect(abilitySummaryIn(units, sheet.id, profile.name, profile.id)).toBe(summary)
+    expect(datasheetAbilitySummary(units, sheet.id, profile.id, [], profile.name)).toBe(summary)
+  })
 })
