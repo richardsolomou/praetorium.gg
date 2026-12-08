@@ -140,8 +140,9 @@ const unresolvedKinds = (release: Release, id: string) =>
  * text joined to facts: `weaponAbilities` by `weaponAbilitiesFromDetachments`, `combat` by `rosterCombatRules`,
  * `reminder` by `detachmentReference`, `invulnerableSave` by `invulnerableSavesWithDetachments`, `reserves` by
  * `calculateRoster`'s Strategic Reserves exemptions, `armyFaction` by `outsideArmyFaction`, which `vsDetachmentRules`
- * and `rosterCombatRules` leave a rule out by, and `movement` by `measureRosterUnits`, which grades the keyword-scoped
- * moves `scopedMovementTools` reads. A PR that moves another kind adds it here.
+ * and `rosterCombatRules` leave a rule out by, `options` by `battleChoiceAllowancesFor`, which matches the group a rule
+ * offers to the allowances that widen its battle choice, and `movement` by `measureRosterUnits`, which grades the
+ * keyword-scoped moves `scopedMovementTools` reads. A PR that moves another kind adds it here.
  */
 const DETACHMENT_KINDS_READ_BY_ID = new Set([
   'weaponAbilities',
@@ -150,6 +151,7 @@ const DETACHMENT_KINDS_READ_BY_ID = new Set([
   'invulnerableSave',
   'reserves',
   'armyFaction',
+  'options',
   'movement',
 ])
 

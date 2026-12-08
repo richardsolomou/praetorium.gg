@@ -1,5 +1,5 @@
 import { expect, test } from './test'
-import { waitForRosterSave, chooseRosterAction, openRosterSetup, chooseOption, isRosterSave, PHONE } from './account'
+import { waitForRosterSave, chooseRosterAction, openRosterSetup, chooseOption, isRosterSave, takeWargear, PHONE } from './account'
 import { shot, expectNoHorizontalOverflow, expectNotAttachable, openBuilder, add, arrangeByRole, attach } from './builder.harness'
 import { screenshot } from './screenshots'
 
@@ -304,11 +304,14 @@ test('an enhancement changes the weapons of the model bearing it', async ({ page
   await expect(page.getByRole('button', { name: /A 6, modified from 4 by Destroyer Ankh/ }).first()).toBeVisible()
   await screenshot(page, 'destroyer-ankh.png', { fullPage: true })
 
-  // A weapon the Overlord could take rather than the one it holds says what it would
-  // do in this list, which is the point of showing it before the choice is made: the
-  // ankh makes it DESTROYER CULT, which Cold Fervour gives +2 Strength.
-  await expect(loadout.getByText('Staff of light')).not.toHaveCount(0)
+  // A weapon the Overlord could take rather than the one it holds is a plain name in the
+  // dropdown of what it holds; taken, it says what it does in this list: the ankh makes
+  // it DESTROYER CULT, which Cold Fervour gives +2 Strength.
+  await waitForRosterSave(page, () => takeWargear(loadout, 'Staff of light'))
+  await expect(loadout.locator('li[aria-label="Staff of light"][data-taken]')).toHaveCount(1)
   await expect(page.getByRole('button', { name: /S 7, modified from 5 by Cold Fervour/ }).first()).toBeVisible()
+  // The blade goes back for what follows.
+  await waitForRosterSave(page, () => takeWargear(loadout, 'Overlord’s blade and Tachyon arrow'))
 
   // Cursed Legion does not modify Immortals without an eligible leader.
   await page.getByLabel('Add a unit').fill('Immortals')

@@ -6,6 +6,7 @@ import {
   startBattle,
   uniqueName,
   waitForRosterSave,
+  takeWargear,
   addUnit,
   chooseRosterAction,
   createRoster,
@@ -220,9 +221,9 @@ test('a saved mixed-equipment pack agrees with export and the fielded army', asy
   const card = page.locator('[data-unit="Plague Marines"]')
   await card.getByRole('button', { name: /^Plague Marines/ }).click()
   const loadout = page.locator('aside[aria-label="Loadout"]')
-  // The Champion is one model, so his plasma gun is a row pressed in place of his boltgun.
+  // The Champion is one model, so his plasma gun is taken from his boltgun's dropdown.
   const champion = loadout.getByLabel('Plague Champion models').locator('xpath=ancestor::p[1]/..')
-  await waitForRosterSave(page, () => champion.locator('li[role="button"][aria-label="Plasma gun"]').click())
+  await waitForRosterSave(page, () => takeWargear(champion, 'Plasma gun'))
   await loadout.getByRole('combobox', { name: 'Swap a Boltgun' }).click()
   await waitForRosterSave(page, () => page.getByRole('option', { name: 'Plague spewer', exact: true }).click())
   const points = await page.locator('[data-stat="points"]').innerText()

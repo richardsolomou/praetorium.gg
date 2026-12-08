@@ -129,6 +129,102 @@ describe('vsShellSpreads', () => {
   it('leaves a pick that takes nothing to its own catalogue choices', () => {
     expect(vsShellSpreads(shell.squad, {})).toBeNull()
   })
+
+  it('takes the option a nested choice hangs from, which the tree needs before the nested group applies', () => {
+    const swap = 'host.captain.wargear'
+    const captain = vsShellOf({
+      captain: {
+        unit: 'host.captain',
+        unmatched: [],
+        choices: {
+          'unit/wargear|gauntlet': { options: { [swap]: { 'host.chainsword': 1 } } },
+          'unit/wargear/gauntlet/relic|blade': { options: { [swap]: { 'host.blade': 1, 'host.chainsword': -1 } } },
+        },
+      },
+    }).shell.captain
+    expect(vsShellSpreads(captain, { [swap]: { 'host.blade': 1 } })).toEqual({
+      'unit/wargear/gauntlet/relic': { blade: 1 },
+      'unit/wargear': { gauntlet: 1 },
+    })
+  })
+
+  it('fields the option a nested choice hangs from once where the pick also takes that option itself', () => {
+    const [arm, relic] = ['host.captain.arm', 'host.captain.relic']
+    const captain = vsShellOf({
+      captain: {
+        unit: 'host.captain',
+        unmatched: [],
+        choices: {
+          'unit/wargear|gauntlet': { options: { [arm]: { 'host.gauntlet': 1 } } },
+          'unit/wargear/gauntlet/relic|blade': { options: { [relic]: { 'host.blade': 1 } } },
+        },
+      },
+    }).shell.captain
+    expect(vsShellSpreads(captain, { [arm]: { 'host.gauntlet': 1 }, [relic]: { 'host.blade': 1 } })).toEqual({
+      'unit/wargear': { gauntlet: 1 },
+      'unit/wargear/gauntlet/relic': { blade: 1 },
+    })
+  })
+
+  it('leaves a slotted group as its slots hold it when a choice nested under one of its options is taken', () => {
+    const [arm, feed] = ['host.titan.arm', 'host.titan.feed']
+    const titan = vsShellOf({
+      titan: {
+        unit: 'host.titan',
+        unmatched: [],
+        choices: { 'arms/turbo/feed|belt': { options: { [feed]: { 'host.belt': 1 } } } },
+        slots: { arms: [{ option: arm, own: 'vulcan', takes: { turbo: 'host.turbo' } }] },
+      },
+    })
+    expect(vsShellSpreads(titan.shell.titan, { [feed]: { 'host.belt': 1 } }, titan.groups?.titan)).toEqual({
+      arms: { vulcan: 1, turbo: 0 },
+      'arms/turbo/feed': { belt: 1 },
+    })
+  })
+
+  it('fields a bearer for each weapon where one swaps on another model the weapon the option it hangs from brings', () => {
+    // A Dominion Squad's special-weapon Dominion brings a storm bolter its required weapon group holds by default; the
+    // meltagun swaps it, so a storm bolter and a meltagun are two Dominions, counted by the weapons they must carry.
+    const loadout = 'host.dominions.loadout'
+    const dominions = vsShellOf({
+      dominions: {
+        unit: 'host.dominions',
+        unmatched: [],
+        choices: {
+          'unit/models|special': { options: { [loadout]: { 'host.storm-bolter': 1 } } },
+          'unit/models/special/weapon|bolter': { options: {} },
+          'unit/models/special/weapon|melta': { options: { [loadout]: { 'host.storm-bolter': -1, 'host.meltagun': 1 } } },
+        },
+      },
+    }).shell.dominions
+    expect(vsShellSpreads(dominions, { [loadout]: { 'host.storm-bolter': 1, 'host.meltagun': 1 } })).toEqual({
+      'unit/models': { special: 2 },
+      'unit/models/special/weapon': { bolter: 1, melta: 1 },
+    })
+  })
+
+  it('takes an option as many times as the two options a group nested under it holds, where deeper choices take each', () => {
+    const [pick, sight] = ['host.squad.pick', 'host.squad.sight']
+    const squad = vsShellOf({
+      squad: {
+        unit: 'host.squad',
+        unmatched: [],
+        choices: {
+          'unit/models|gunner': { options: { [pick]: { 'host.gunner': 1 } } },
+          'unit/models/gunner/gun|plasma': { options: { [pick]: { 'host.plasma': 1 } } },
+          'unit/models/gunner/gun|melta': { options: { [pick]: { 'host.melta': 1 } } },
+          'unit/models/gunner/gun/plasma/sight|scope': { options: { [sight]: { 'host.scope': 1 } } },
+          'unit/models/gunner/gun/melta/sight|auspex': { options: { [sight]: { 'host.auspex': 1 } } },
+        },
+      },
+    }).shell.squad
+    expect(vsShellSpreads(squad, { [sight]: { 'host.scope': 1, 'host.auspex': 1 } })).toEqual({
+      'unit/models/gunner/gun/plasma/sight': { scope: 1 },
+      'unit/models/gunner/gun/melta/sight': { auspex: 1 },
+      'unit/models/gunner/gun': { plasma: 1, melta: 1 },
+      'unit/models': { gunner: 2 },
+    })
+  })
 })
 
 describe('a slotted group', () => {

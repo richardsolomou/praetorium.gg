@@ -7,7 +7,7 @@ import { uniqueBy } from '../core/collections'
 import { matchesKeywordSelector } from '../core/keywords'
 import { attachedUnit, attachmentHost } from '../core/attachedUnits'
 import { hasTextTokens } from '../core/sourceText'
-import { readText, type TextFacts, type TextFactsByKey } from '../core/textFacts'
+import { readText, type TextFacts } from '../core/textFacts'
 import { recoveryIn, type CombatRecovery } from '../core/combatRecovery'
 import { heldRecordCombat } from './vsDataEffects'
 import { vsHeldRuleFactsOf, vsRecordFactsOf, type VsRuleKey } from './vsDataLegality'
@@ -41,7 +41,7 @@ import {
 } from './vsCarrierProfiles'
 import type { Datasheet } from '../contracts/catalogue'
 import type { LoadedCatalogue } from './catalogueIndex'
-import { unmetKeywordsAt, withoutUnmet } from './fieldedKeywords'
+import { detachmentKeywordsIn, unmetKeywordsAt, withoutUnmet } from './fieldedKeywords'
 import { describeDatasheetAbilities } from './datasheetDescriptions'
 import { detachmentEnhancementNames } from './catalogueDescriptions'
 import { buildRosterPick, placedUnits, rosterDatasheetContext } from './rosterDatasheetContext'
@@ -100,7 +100,7 @@ const datasheetReadOf = (loaded: LoadedCatalogue, combatant: ReturnType<typeof f
   combatant && {
     ...readableCombatant(combatant),
     weaponAbilityRules: weaponAbilityRulesIn(loaded),
-    battleChoiceAllowances: battleChoiceAllowancesFor(combatant, loaded.index.textFacts),
+    battleChoiceAllowances: battleChoiceAllowancesFor(combatant, loaded),
   }
 
 /**
@@ -119,18 +119,23 @@ export function readableCombatant<T extends { rules: CombatRule[]; companions: {
 /**
  * What a combatant's abilities and enhancements, and those of the units leading it, allow the battle choices of its rules,
  * as a second Order, each matched to the rules it widens by name: read from the facts recorded for their tokens, so a
- * device holding no words answers as the server does.
+ * device holding no words answers as the server does. A rule the list's VS Data records bring, as a Detachment's or the
+ * army's, holds no words, so the options it offers are its record's (`options.offered`), read by its ID.
  */
 function battleChoiceAllowancesFor(
   combatant: { selected: Datasheet; rules: CombatRule[]; companions: { selected: Datasheet }[] },
-  facts: TextFactsByKey | undefined,
+  loaded: Pick<LoadedCatalogue, 'index' | 'vsRoster'>,
 ): BattleChoiceAllowance[] {
+  const facts = loaded.index.textFacts
   const stated = [combatant.selected, ...combatant.companions.map((member) => member.selected)].flatMap((sheet) =>
     [...sheet.abilities, ...(sheet.enhancements ?? [])].flatMap(({ description }) => (description ? allowancesIn(description, facts) : [])),
   )
   const offered = combatant.rules.map((rule) => ({
     name: rule.name,
-    options: offeredOptionsOf(rule.description, facts).map((options) => options.toLowerCase()),
+    options: (rule.vsDataId
+      ? (vsRecordFactsOf(loaded, `ability:${rule.vsDataId}`)?.offeredOptions ?? [])
+      : offeredOptionsOf(rule.description, facts)
+    ).map((options) => options.toLowerCase()),
   }))
   return allowancesWhile(stated, combatant.companions.length > 0).map((allowance) => ({
     ...allowance,
@@ -271,10 +276,11 @@ function withVsKeywords(
   const built = placedUnits(context.unitSelections).find((unit) => unit.pickIndex === pickIndex)?.vs
   const keywords = vsKeywordsAt(loaded, data, context, pickIndex)
   if (!built) {
-    // A catalogue pick's sheet without a keyword its VS Data unit grants only under a condition the list doesn't meet.
-    // Its unit keywords only, as the simulator has read them since #2852; its model keywords stay as the catalogue reads them.
-    const unmet = unmetKeywordsAt(loaded, data, context, pickIndex)
-    return unmet.size ? { ...sheet, keywords: withoutUnmet(sheet.keywords, unmet) } : sheet
+    // A catalogue pick's sheet without a keyword its VS Data unit grants only under a condition the list doesn't meet, and
+    // with those its Detachments' rules give it. Its unit keywords only, as the simulator has read them since #2852; its
+    // model keywords stay as the catalogue reads them.
+    const fielded = detachmentKeywordsIn(loaded, data)(withoutUnmet(sheet.keywords, unmetKeywordsAt(loaded, data, context, pickIndex)))
+    return fielded === sheet.keywords ? sheet : { ...sheet, keywords: fielded }
   }
   if (!keywords) return sheet
   const { modelKeywords: _catalogue, ...rest } = sheet
@@ -430,6 +436,7 @@ export function foughtCombatant(
   })
   const keywordIds = new Map<string, string[][]>()
   // A unit can take an attachment by a keyword the list gives it, as Bridgehead Strike makes Tempestus Scions Battleline.
+  const given = detachmentKeywordsIn(loaded, data)
   const keywords = data.picks.map((pick, index) => {
     const unit = placedUnits(context.unitSelections).find((candidate) => candidate.pickIndex === index)
     if (!unit) return undefined
@@ -439,7 +446,7 @@ export function foughtCombatant(
     const ids = remember(keywordIds, catalogueId, () =>
       keywordIdsBySelection(context.selections, loaded.index, { primaryCatalogueId: catalogueId }),
     )
-    return withoutUnmet(keywordNames(ids[unit.selectionIndex] ?? [], loaded.index), unmetKeywordsAt(loaded, data, context, index))
+    return given(withoutUnmet(keywordNames(ids[unit.selectionIndex] ?? [], loaded.index), unmetKeywordsAt(loaded, data, context, index)))
   })
   // Each pick's VS Data unit as the list's book names it, which its attachments are matched by (`AttachmentParty.vsUnit`).
   const unitIdsOf = (picks: readonly { entryId: string }[]) => picks.map((pick) => loaded.vs?.saved.unit(data.catalogueId, pick.entryId))

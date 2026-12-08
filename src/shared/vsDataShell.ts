@@ -86,6 +86,7 @@ export function vsShellOf(
       if (gains.length === 1 && gains[0]!.count === 1) file(held, gains[0]!)
     }
     for (const [held, taken] of baseTakes(entry.base, diffs)) if (!shell[entryId]?.[taken.option]?.[taken.choice]) file(held, taken)
+    for (const [held, taken] of nestedTakes(diffs)) file(held, taken)
     for (const [held, option] of baseGivenBack(entry.base, diffs)) file(held, { option, choice: '' })
   }
   // A choice a model takes and one of its weapons nested deeper both stand for it: the model's group, nearest the unit, comes first.
@@ -141,6 +142,28 @@ function baseTakes(
       givenUp.every((each) => each.some(({ option, choice }) => option === taken.option && choice === taken.choice)),
     )
     return always.length === 1 ? [[unchanged[0]!.held, { option: always[0]!.option, choice: always[0]!.choice }]] : []
+  })
+}
+
+/**
+ * The catalogue options nested under another option (`<group>/<option>/<nested>`) that stand for the one choice that
+ * option gains, as a Dominion Squad's special-weapon Dominion carries its artificer-crafted storm bolter in a group whose
+ * other options each swap it away: the one option of that group that changes nothing, where every other option gives that
+ * choice up. The option it hangs from files the choice first, so a pick taking it arms both the bearer and the weapon.
+ */
+function nestedTakes(diffs: { held: string; diff: Diff }[]): [string, Taken][] {
+  const gains = new Map(diffs.map(({ held, diff }) => [held, diff.filter(({ count }) => count > 0)]))
+  const groups = groupBy(diffs, ({ held }) => held.slice(0, held.lastIndexOf('|')))
+  return [...groups].flatMap(([key, group]) => {
+    const path = key.split('/')
+    if (path.length < 3) return []
+    const gained = gains.get(`${path.slice(0, -2).join('/')}|${path.at(-2)}`) ?? []
+    if (gained.length !== 1 || gained[0]!.count !== 1) return []
+    const { option, choice } = gained[0]!
+    const unchanged = group.filter(({ diff }) => !diff.length)
+    const others = group.filter(({ diff }) => diff.length)
+    const givesUp = ({ diff }: { diff: Diff }) => diff.some((each) => each.option === option && each.choice === choice && each.count < 0)
+    return unchanged.length === 1 && others.length && others.every(givesUp) ? [[unchanged[0]!.held, { option, choice }]] : []
   })
 }
 
@@ -336,11 +359,12 @@ export type VsShellSlots = { replaces: (option: string) => boolean; optionsOf: (
 
 /**
  * A VS pick's loadout as the spreads that arm the tree its readers take (the simulator, grades, datasheet weapon counts):
- * each taken choice the map files, on its own. One it doesn't file is reported in `unmapped`. Where that choice replaces
- * a default, the group its option's other choices are filed under is left empty rather than arming the default the pick
- * gave up, so long as no other choice fills it. Where the pick takes none of an option's choices, the catalogue option
- * filed for that option's default (`''`) arms its group, so long as nothing else fills it: the catalogue's first fielding
- * holds the entry's base there, not VS Data's default. Pricing and legality take `vsShellSpreads`.
+ * each taken choice the map files, on its own, with the option a nested one hangs from and the weapon a bearer option
+ * brings beneath it. One it doesn't file is reported in `unmapped`. Where that choice replaces a default, the group its
+ * option's other choices are filed under is left empty rather than arming the default the pick gave up, so long as no
+ * other choice fills it. Where the pick takes none of an option's choices, the catalogue option filed for that option's
+ * default (`''`) arms its group, so long as nothing else fills it: the catalogue's first fielding holds the entry's base
+ * there, not VS Data's default. Pricing and legality take `vsShellSpreads`.
  *
  * A slotted group (`groups.slots`) is spread whole, whatever the pick takes: each slot holds the catalogue option its taken
  * choice stands for, or its own where it takes none, so a stock Warhound Titan arms its plasma blastgun beside its vulcan
@@ -384,13 +408,46 @@ export function vsShellLoadout(
   }
   const slotted = new Set(Object.values(groups?.slots ?? {}).flatMap((held) => held.map(({ option }) => option)))
   const placed = (option: string, choice: string) => slotted.has(option) || owned.some((choices) => choices.get(option)?.has(choice))
+  const whole = (key: string) => Boolean(groups?.slots?.[key] || groups?.sets?.[key])
+  const bearing = new Set<string>()
   for (const [option, choices] of Object.entries(options))
     for (const [choice, count] of Object.entries(choices)) {
       if (count <= 0 || placed(option, choice)) continue
-      const [key, optionId] = shell?.[option]?.[choice]?.[0] ?? []
+      const held = shell?.[option]?.[choice] ?? []
+      const [key, optionId] = held[0] ?? []
       if (!key || !optionId) continue
-      const group = (spreads[key] ??= {})
-      group[optionId] = (group[optionId] ?? 0) + count
+      // The weapon a bearer option brings, filed under a group nested beneath it, is armed beside it: a model counted by
+      // the wargear it must carry (`buildUnit`) is counted there, as a Dominion with a storm bolter beside one with a meltagun.
+      for (const [at, id] of held.filter(([other], n) => n === 0 || (other.startsWith(`${key}/${optionId}/`) && !whole(other)))) {
+        const group = (spreads[at] ??= {})
+        group[id] = (group[id] ?? 0) + count
+        bearing.add(at)
+      }
+    }
+  // A group nested under another's option (`<group>/<option>/<nested>`) applies only while that option is taken, as a
+  // Gravis Captain's relic blade swaps the relic chainsword its boltstorm gauntlet option brings, so the option it hangs
+  // from is taken too: as many times as the nested group holds in all, deepest group first so an intermediate group's
+  // total reaches the option above it. It's raised to that rather than added to, so a pick that takes the option itself
+  // and an upgrade nested under it fields the option once; a choice that swaps the option's own weapon on another bearer
+  // already holds that weapon's bearers in the nested group beside it. A slotted or set group already holds what the pick
+  // takes, so none is raised.
+  const filed = new Set(
+    Object.values(shell ?? {}).flatMap((byChoice) =>
+      Object.values(byChoice)
+        .flat()
+        .map(([key, optionId]) => `${key}|${optionId}`),
+    ),
+  )
+  const depth = (key: string) => key.split('/').length
+  for (let level = Math.max(0, ...[...bearing].map(depth)); level > 2; level -= 1)
+    for (const key of [...bearing].filter((other) => depth(other) === level)) {
+      const path = key.split('/')
+      const [parent, parentOption] = [path.slice(0, -2).join('/'), path.at(-2)!]
+      if (!filed.has(`${parent}|${parentOption}`) || whole(parent)) continue
+      const total = Object.values(spreads[key] ?? {}).reduce((sum, count) => sum + count, 0)
+      const above = (spreads[parent] ??= {})
+      above[parentOption] = Math.max(above[parentOption] ?? 0, total)
+      bearing.add(parent)
     }
   const unmapped = vsShellUnmapped(shell, options)
   for (const miss of missed)
@@ -400,7 +457,6 @@ export function vsShellLoadout(
     const keys = new Set(Object.values(shell?.[option] ?? {}).flatMap((held) => (held[0] ? [held[0][0]] : [])))
     for (const key of keys) if (!spreads[key]) spreads[key] = Object.fromEntries(slots.optionsOf(key).map((optionId) => [optionId, 0]))
   }
-  const whole = (key: string) => Boolean(groups?.slots?.[key] || groups?.sets?.[key])
   for (const [option, byChoice] of Object.entries(shell ?? {})) {
     const [key, optionId] = byChoice['']?.[0] ?? []
     if (!key || !optionId || spreads[key] || whole(key) || slotted.has(option)) continue
