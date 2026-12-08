@@ -284,8 +284,10 @@ describe('an imported list', () => {
       loaded: null,
       rules: null,
     })
+    mocks.capture.mockClear()
     await importText({ data: { file: 'pasted list' } })
-    return mocks.capture.mock.calls.at(-1)?.[0].properties as Record<string, unknown>
+    expect(mocks.capture.mock.calls.map(([capture]) => capture.event)).toEqual(['roster_imported'])
+    return mocks.capture.mock.calls[0]![0].properties as Record<string, unknown>
   }
 
   it('records whether the printed total differs from the priced one, and never either total', async () => {

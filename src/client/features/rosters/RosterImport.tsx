@@ -388,7 +388,10 @@ export function RosterImport({
                     <ReviewRow label="Praetorium total" name="current">
                       {review.currentPoints === null ? 'Points unavailable' : `${review.currentPoints} points`}
                     </ReviewRow>
-                    {review.reportedPoints !== null && review.reportedPoints !== review.currentPoints ? (
+                    {review.reportedPoints !== null &&
+                    // A printed total too long to read as a number is no total, as `importPointsMismatch` reads it.
+                    Number.isFinite(review.reportedPoints) &&
+                    review.reportedPoints !== review.currentPoints ? (
                       <ReviewRow label="Export total" name="reported" warn={pointsDiffer}>
                         {review.reportedPoints} points
                       </ReviewRow>
