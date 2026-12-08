@@ -1,6 +1,7 @@
 import { z } from 'zod'
 import { version } from '../../package.json'
 import { imageDataUrlMaxLength } from '../core/base64'
+import { decodeSimulatorState } from './simulatorState'
 
 /** What a player says their feedback is, in the order the dialog offers. */
 export const FEEDBACK_KINDS = ['Problem', 'Idea', 'Other'] as const
@@ -54,27 +55,63 @@ export function feedbackTicketMessage({
 }
 
 const DETAILS = new RegExp(
-  `\\n\\n(${FEEDBACK_KINDS.join('|')}) · Praetorium (\\S+)(?:${ASSISTANT_MARK})?(?:\\nAbout: (.+))?(?:\\nDatasheet: (.+)\\nRecord: \\S+ / \\S+)?(\\nScreenshot: \\S+)?$`,
+  `\\n\\n(${FEEDBACK_KINDS.join('|')}) · Praetorium (\\S+)(${ASSISTANT_MARK})?(?:\\nAbout: (.+))?(?:\\nDatasheet: (.+)\\nRecord: \\S+ / \\S+)?(\\nScreenshot: \\S+)?$`,
 )
 
-/** What the player wrote in an opening message, apart from the details `feedbackTicketMessage` appended. */
-export function readTicketMessage(content: string): {
+type TicketMessage = {
   body: string
   kind?: FeedbackKind
   version?: string
   about?: string
   datasheet?: string
   screenshot: boolean
-} {
+}
+
+/** What the player wrote in an opening message, apart from the details `feedbackTicketMessage` appended. */
+export function readTicketMessage(content: string): TicketMessage {
+  return splitTicketMessage(content).read
+}
+
+function splitTicketMessage(content: string): { read: TicketMessage; assistant: boolean } {
   const details = DETAILS.exec(content)
-  if (!details) return { body: content, screenshot: false }
+  if (!details) return { read: { body: content, screenshot: false }, assistant: false }
   return {
-    body: content.slice(0, details.index),
-    kind: details[1] as FeedbackKind,
-    version: details[2],
-    about: details[3],
-    datasheet: details[4],
-    screenshot: Boolean(details[5]),
+    read: {
+      body: content.slice(0, details.index),
+      kind: details[1] as FeedbackKind,
+      version: details[2],
+      about: details[4],
+      datasheet: details[5],
+      screenshot: Boolean(details[6]),
+    },
+    assistant: Boolean(details[3]),
+  }
+}
+
+/**
+ * The simulator link `send_feedback` (`aboutLines` in `src/server/feedbackTools.ts`) writes just before the closing `Data:`
+ * line of an assistant's report. Only the app path is kept, so the link always opens on the origin the reader is on,
+ * whatever host it was written with.
+ */
+const SIMULATOR_LINE = /\nSimulator: (?:https?:\/\/[^/\s]+)?(\/simulator\?\S+)(?=\nData: [^\n]+$)/
+
+/**
+ * An opening message as its conversation bubble shows it: an assistant's simulator link moves out of the body into
+ * `simulatorUrl`, the app path the bubble links to. Everywhere else, such as `list_my_feedback` and previews, reads the
+ * body with the link in it, so reports with the same words about different matchups stay apart.
+ */
+export function readConversationOpening(content: string): TicketMessage & { simulatorUrl?: string } {
+  const { read, assistant } = splitTicketMessage(content)
+  // Only an assistant's report carries the footer; a player who types the same line keeps it as they wrote it.
+  const simulator = assistant ? SIMULATOR_LINE.exec(read.body) : null
+  // Read `s` as the router will, decoding `%65` and `+`; a link whose one matchup does not decode would open an empty
+  // simulator, so it stays in the body as written.
+  const states = simulator ? new URL(simulator[1]!, 'https://praetorium.gg').searchParams.getAll('s') : []
+  if (!simulator || states.length !== 1 || !decodeSimulatorState(states[0])) return read
+  return {
+    ...read,
+    body: read.body.slice(0, simulator.index) + read.body.slice(simulator.index + simulator[0].length),
+    simulatorUrl: simulator[1],
   }
 }
 
