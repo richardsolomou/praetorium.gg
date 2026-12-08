@@ -60,9 +60,10 @@ it('freezes a bought borrowed Detachment’s recorded Stratagems as they played,
   const rot = { key: 'chaos-daemons.plague-legion.rot', name: 'Rot', cp: 1, limit: 'phase' as const }
   const data: BattleDetachmentData = {
     index: { rules: new Map() },
+    options: { blood: 'Blood Legion', plague: 'Plague Legion' },
     records: {
-      blood: { name: 'Blood Legion', stratagems: [shroud], written: [{ id: shroud.key, type: 'Battle Tactic', description: null }] },
-      plague: { name: 'Plague Legion', stratagems: [rot], written: [] },
+      blood: { stratagems: [shroud], written: [{ id: shroud.key, type: 'Battle Tactic', description: null }] },
+      plague: { stratagems: [rot], written: [] },
     },
     live: new Map(),
     details: new Map(),
@@ -78,6 +79,23 @@ it('freezes a bought borrowed Detachment’s recorded Stratagems as they played,
     vsDataId: shroud.key,
     type: 'Battle Tactic',
   })
+})
+
+// A card only the VS Data releases type has no written words, but its record's ID still names its published summary.
+it('freezes the VS Data ID of a recorded Stratagem no rules card writes', () => {
+  const unfiled = { key: 'death-guard.flyblown-host.unfiled', name: 'Unfiled', cp: 2, limit: 'battle' as const }
+  const data: BattleDetachmentData = {
+    index: { rules: new Map() },
+    options: { d1: 'Flyblown Host' },
+    records: { d1: { stratagems: [unfiled], written: [{ id: unfiled.key, type: null, description: null }] } },
+    live: new Map(),
+    details: new Map(),
+    core: [],
+    coreDetails: [],
+    dataslate: null,
+  }
+  const rules = frozenArmyRulesSchema.parse(frozenArmyRules(faction, selectedBattleDetachmentData(data, ['Flyblown Host'], ['d1'])))
+  expect(rules.stratagems).toEqual([{ ...unfiled, type: null, core: false, vsDataId: unfiled.key }])
 })
 
 const EDITIONS = new Map([

@@ -75,7 +75,8 @@ it("reads a Detachment's rules, Enhancements and Stratagems from its VS Data rec
   })
 })
 
-// A card Game Datacards files under no Detachment, and writes no card for, still plays as the VS Data release types it.
+// A card Game Datacards files under no Detachment, and writes no card for, still plays as the VS Data release types it,
+// and carries its VS Data ID as its written card, which its published summary is read and frozen by.
 it('plays a record-listed Stratagem no Detachment pool files, with every play field the release types', () => {
   const unfiled: Stratagem = {
     key: 'space-marines.gladius.unlisted',
@@ -92,7 +93,13 @@ it('plays a record-listed Stratagem no Detachment pool files, with every play fi
       { ...rules, detachmentDetails: new Map(), unfiledStratagems: new Map([[unfiled.key, unfiled]]) },
       'gladius',
     ),
-  ).toEqual({ stratagems: [typed, unfiled], written: [] })
+  ).toEqual({
+    stratagems: [typed, unfiled],
+    written: [
+      { id: typed.key, type: null, description: null },
+      { id: unfiled.key, type: null, description: null },
+    ],
+  })
 })
 
 it('reads no Detachment for an option VS Data has no record of', () => expect(vsDetachmentRecord(loaded, rules, 'unknown')).toBeNull())

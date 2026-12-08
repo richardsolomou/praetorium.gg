@@ -14,10 +14,16 @@ const anvil = card('space-marines.anvil-siege-force.wall')
 // A book whose own cards print Gladius and Anvil, and which holds two Detachments another faction's rules file.
 const data: BattleDetachmentData = {
   index: { rules: new Map() },
+  options: {
+    blood: 'Blood Legion',
+    plague: 'Plague Legion',
+    gladius: 'Gladius Task Force',
+    anvil: 'Anvil Siege Force',
+  },
   records: {
-    blood: { name: 'Blood Legion', stratagems: [shroud, rage], written: [{ id: shroud.key, type: 'Battle Tactic', description: null }] },
-    plague: { name: 'Plague Legion', stratagems: [rot], written: [] },
-    gladius: { name: 'Gladius Task Force', stratagems: [oath], written: [] },
+    blood: { stratagems: [shroud, rage], written: [{ id: shroud.key, type: 'Battle Tactic', description: null }] },
+    plague: { stratagems: [rot], written: [] },
+    gladius: { stratagems: [oath], written: [] },
   },
   live: new Map([
     ['gladius-task-force', [oath, recovered]],
@@ -58,4 +64,18 @@ it('keeps a card the book’s rules pool under the name that the record doesn’
 
 it('reads a stored selection that names an object’s own property as no record', () => {
   expect(offered(['Anvil Siege Force'], ['__proto__'])).toEqual([anvil])
+})
+
+// Two options whose names read the same, of which VS Data records only one: the other still claims its own name.
+it('never plays a namesake’s record for an option VS Data doesn’t record', () => {
+  const namesakes: BattleDetachmentData = {
+    ...data,
+    options: { gladius: 'Gladius Task Force', legends: 'Legends - Gladius Task Force' },
+    records: { gladius: { stratagems: [rage], written: [] } },
+  }
+  const read = (detachmentIds?: string[]) => selectedBattleDetachmentData(namesakes, ['Gladius Task Force'], detachmentIds).stratagems
+  expect(read(['legends'])).toEqual([oath, recovered])
+  // Named alone, the name is neither option's alone, so the recorded one is not taken as its only match.
+  expect(read()).toEqual([oath, recovered])
+  expect(read(['gladius'])).toEqual([rage, oath, recovered])
 })

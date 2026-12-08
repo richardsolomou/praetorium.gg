@@ -12,11 +12,13 @@ type Recorded = NonNullable<ReturnType<typeof vsDetachmentPlayedStratagems>>
 
 export type BattleDetachmentData = {
   index: Pick<LoadedCatalogue['index'], 'rules'>
+  /** The catalogue's name for each Detachment option the book holds, by option ID, recorded or not. */
+  options: Record<string, string>
   /**
-   * Each Detachment option the book holds that VS Data records, by option ID: the catalogue's name for it and its
-   * record's Stratagems as a battle plays them (`vsDetachmentPlayedStratagems`), wherever the rules file it.
+   * Each of those options VS Data records, by option ID: its record's Stratagems as a battle plays them
+   * (`vsDetachmentPlayedStratagems`), wherever the rules file it.
    */
-  records: Record<string, Recorded & { name: string }>
+  records: Record<string, Recorded>
   live: NonNullable<ReturnType<LoadedRules['byDetachment']['get']>>
   details: NonNullable<ReturnType<LoadedRules['detachmentDetails']['get']>>
   core: LoadedRules['core']
@@ -32,12 +34,14 @@ export function battleDetachmentData(
   const book = loaded.index.catalogues.get(catalogueId)
   if (!book) return null
   const rulesId = rulesFaction(rules, routeSlug(book.name))
+  const options = loaded.detachments.get(catalogueId)?.options ?? []
   return {
     index: { rules: loaded.index.rules },
+    options: Object.fromEntries(options.map((option) => [option.id, option.name])),
     records: Object.fromEntries(
-      (loaded.detachments.get(catalogueId)?.options ?? []).flatMap((option) => {
+      options.flatMap((option) => {
         const recorded = vsDetachmentPlayedStratagems(loaded, rules, option.id)
-        return recorded ? [[option.id, { name: option.name, ...recorded }] as const] : []
+        return recorded ? [[option.id, recorded] as const] : []
       }),
     ),
     live: rules.byDetachment.get(rulesId) ?? new Map(),
@@ -89,12 +93,13 @@ const sameName = (one: string, other: string) =>
   routeSlug(one) === routeSlug(other) || joinKey(canonicalDetachmentName(one)) === joinKey(canonicalDetachmentName(other))
 
 /**
- * The recorded option each bought Detachment is, by its name: among the list's stored selections the one of that name,
- * since a list can store one it doesn't buy; else the book's one option of that name, as for an older log, a request that
- * names Detachments alone, or an import that kept a stored selection pricing dropped and named another Detachment from
- * its battle. Undefined where none is, which reads the cards by name. A place among the stored selections is no evidence
- * of which option a name is, so a stored selection the names don't account for is never read, and a Detachment never
- * plays another's record.
+ * The option each bought Detachment is, by its name: among the list's stored selections the one of that name, since a
+ * list can store one it doesn't buy; else the book's one option of that name, as for an older log, a request that names
+ * Detachments alone, or an import that kept a stored selection pricing dropped and named another Detachment from its
+ * battle. Undefined where none is. Options are told apart before any record is read, so one VS Data doesn't record
+ * still claims its name and reads the cards by name, rather than playing a namesake's record. A place among the stored
+ * selections is no evidence of which option a name is, so a stored selection the names don't account for is never read,
+ * and a Detachment never plays another's record.
  */
 function boughtOptionIds(data: BattleDetachmentData, names: readonly string[], detachmentIds: readonly string[] = []) {
   const taken = new Set<string>()
@@ -103,12 +108,9 @@ function boughtOptionIds(data: BattleDetachmentData, names: readonly string[], d
     return id
   }
   const matching = (candidates: readonly string[], name: string) =>
-    candidates.filter((id) => {
-      const record = recordOf(data, id)
-      return !taken.has(id) && record !== undefined && sameName(record.name, name)
-    })
+    candidates.filter((id) => !taken.has(id) && Object.hasOwn(data.options, id) && sameName(data.options[id]!, name))
   const stored = names.map((name) => claim(matching(detachmentIds, name)[0]))
-  const book = Object.keys(data.records)
+  const book = Object.keys(data.options)
   return stored.map((id, at) => {
     if (id !== undefined) return id
     const named = matching(book, names[at]!)

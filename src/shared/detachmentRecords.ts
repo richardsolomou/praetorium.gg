@@ -111,9 +111,10 @@ type WrittenStratagem = DetachmentRulesDetail['stratagems'][number]
 /**
  * A Detachment's Stratagems as a battle plays them, by its VS Data record: each the record lists, typed as the rules
  * version types it (cost, timing, windows and limit), wherever the rules file its Detachment, so a book that borrows
- * another faction's Detachment plays its cards; and each one's written card where the rules version writes one, by the
- * record's ID. One a pool files plays as the pool types it, else as the releases type it (`unfiledStratagems`); one
- * nothing types has no timing to play by, so it is left out. Null where VS Data has no record for the option.
+ * another faction's Detachment plays its cards; and each one's written card by the record's ID, with no type or words
+ * where the rules version writes none. One a pool files plays as the pool types it, else as the releases type it
+ * (`unfiledStratagems`); one nothing types has no timing to play by, so it is left out. Null where VS Data has no record
+ * for the option.
  */
 export function vsDetachmentPlayedStratagems(
   loaded: Loaded,
@@ -127,9 +128,12 @@ export function vsDetachmentPlayedStratagems(
   const ids = record.data.stratagems ?? []
   return {
     stratagems: ids.flatMap((id) => typedStratagem(rules, id) ?? []),
+    // A card only the releases type still carries its VS Data ID, with no words: the battle reads its published summary
+    // by that ID, and a retired battle keeps it to read it by.
     written: ids.flatMap((id) => {
       const card = written.get(id)
-      return card ? [{ id, type: card.type, description: card.description }] : []
+      if (card) return [{ id, type: card.type, description: card.description }]
+      return typedStratagem(rules, id) ? [{ id, type: null, description: null }] : []
     }),
   }
 }
