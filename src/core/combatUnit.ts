@@ -2,7 +2,7 @@ import type { CombatInput, CombatPhase } from './combat'
 import { combatSchema, rerollRank } from './combat'
 import type { CombatAttacker } from './combatScenario'
 import { combatTarget } from './combatProfiles'
-import type { CombatCarrier } from './combatLoadout'
+import { defendingCarrier, type CombatCarrier } from './combatLoadout'
 import {
   combatRuleDefences,
   combatRuleProjected,
@@ -11,7 +11,6 @@ import {
   type ActiveCombatRule,
   type CombatRuleEffect,
 } from './combatRules'
-import { combatTextKey } from './combatRuleCompiler'
 import { datasheetCharacteristicKind, defendingSheet } from './datasheetStructure'
 
 export type CombatMember = Omit<CombatAttacker, 'companions'> & {
@@ -203,8 +202,9 @@ function limitedDefences(member: CombatMember) {
 
 /**
  * A member's rules without the Wounds changes the catalogue already counts in its models' Wounds characteristic: one it
- * credits to the rule, or one in a profile it prints for the rule's bearers, as "Assault Terminator w/ Storm Shield".
- * Where another rule sets Wounds, which replaces that characteristic, an added Wounds stays as `printedWounds`.
+ * credits to the rule, or one in the line it prints for the bearers of the rule's piece, where every bearer stands on
+ * that line by ID (`bearerLines`), as "Assault Terminator w/ Storm Shield". Where another rule sets Wounds, which
+ * replaces that characteristic, an added Wounds stays as `printedWounds`.
  */
 function withoutProjectedWounds(member: CombatMember): readonly ActiveCombatRule[] {
   const lines = defendingSheet(member.sheet).profiles.flatMap((profile) =>
@@ -213,10 +213,12 @@ function withoutProjectedWounds(member: CombatMember): readonly ActiveCombatRule
   const modifiers = lines.flatMap((profile) =>
     profile.values.flatMap((value) => (datasheetCharacteristicKind(value.name) === 'wounds' ? (value.modifiers ?? []) : [])),
   )
-  const printed = (rule: ActiveCombatRule) =>
-    [rule.name, ...(rule.appliedAs ?? [])].some((name) =>
-      lines.some((profile) => combatTextKey(profile.name).includes(combatTextKey(name))),
-    )
+  const printed = ({ heldBy }: ActiveCombatRule) => {
+    const shown = heldBy ? member.sheet.bearerLines?.[heldBy] : undefined
+    if (!heldBy || !shown?.length) return false
+    const bearers = member.carriers.filter((carrier) => carrier.models > 0 && !carrier.unitWide && carrier.abilities?.[heldBy])
+    return bearers.length > 0 && bearers.every((carrier) => defendingCarrier(carrier).modelProfileIds?.some((id) => shown.includes(id)))
+  }
   const counted = (rule: ActiveCombatRule) => combatRuleProjected(rule, modifiers) || printed(rule)
   const resets = (member.rules ?? []).some(
     (rule) => !counted(rule) && rule.effects.some((effect) => effect.unitStat?.kind === 'wounds' && effect.unitStat.set !== undefined),

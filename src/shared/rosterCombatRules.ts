@@ -31,7 +31,14 @@ import type { RosterPick } from '../core/roster'
 import { datasheetIn, datasheetAbilitiesIn, vsPrintedBearerLines } from './catalogue'
 import { combatCarriers, type CombatCarrier, weaponProfiles } from '../core/combatLoadout'
 import { normalizedName, normalizedNameVariants } from '../core/name'
-import { onVsLines, vsCarriersFiring, vsCarriersOnBearerLines, vsCharacteristicGrants, vsDataFiring } from './vsCarrierProfiles'
+import {
+  onVsLines,
+  vsCarriersFiring,
+  vsCarriersOnBearerLines,
+  vsCharacteristicGrants,
+  vsDataFiring,
+  withBearerLines,
+} from './vsCarrierProfiles'
 import type { Datasheet } from '../contracts/catalogue'
 import type { LoadedCatalogue } from './catalogueIndex'
 import { unmetKeywordsAt, withoutUnmet } from './fieldedKeywords'
@@ -217,7 +224,13 @@ function vsFielding(
         }
       : { sheet: fielded, carriers: vsCarriersOnBearerLines(firing, sheet.profiles, printed) },
   )
-  const lined = onVsLines(loaded.vsProfiles, catalogueId, entryId, armed, vsCharacteristicGrants(loaded))
+  const lined = onVsLines(
+    loaded.vsProfiles,
+    catalogueId,
+    entryId,
+    { ...armed, sheet: withBearerLines(armed.sheet, printed) },
+    vsCharacteristicGrants(loaded),
+  )
   // A unit no datasheet prints stands on VS Data's lines alone, each model on its own (`vsOnlyCarriers`).
   const lines = printedSheet ? undefined : vsOnlyLines(loaded, catalogueId, entryId)
   return lines && lined.carriers ? { ...lined, carriers: vsOnlyCarriers(lines, lined.carriers) } : lined
