@@ -1,6 +1,6 @@
 import { randomBytes } from 'node:crypto'
 import { z } from 'zod'
-import { BCP_ID, type BcpEvent, bcpEventImportable, bcpEventSchema } from '../core/bcpBattle'
+import { type BcpEvent, bcpEventImportable, bcpEventSchema, bcpId } from '../core/bcpBattle'
 import { PROFILE_NAME_MAX_LENGTH } from '../core/profileName'
 import { fetchWithRetry } from './fetch'
 import type { ExternalLinkState } from './productOperator/battles'
@@ -103,61 +103,25 @@ export const bcpAccountLabel = (account: BcpUser) =>
     PROFILE_NAME_MAX_LENGTH,
   )
 
-// Pages and rounds are read item by item, so one entry BCP records oddly skips only itself.
-const players = z.object({ data: z.array(z.unknown()), nextKey: z.string().nullish() })
-const playerEntry = z.looseObject({ eventId: z.string() })
-const pairings = z.object({ active: z.array(z.unknown()) })
-const seatUser = z.looseObject({ user: z.looseObject({ id: z.string() }) })
-/**
- * A table it can read at all: an id and a first seat, whoever sat there; one without counts as BCP
- * recording it oddly rather than as an answer, so a round of nothing else answered nothing.
- */
-const tableShape = z.looseObject({
-  id: z.string().regex(BCP_ID),
-  player1: z.looseObject({ user: z.looseObject({ id: z.string().regex(BCP_ID) }).nullish() }),
-  player2: z.looseObject({ user: z.looseObject({ id: z.string().regex(BCP_ID) }).nullish() }).nullish(),
-})
-const satAt = (pairing: unknown, bcpUserId: string) =>
-  (['player1', 'player2'] as const).some(
-    (side) => seatUser.safeParse((pairing as Partial<Record<string, unknown>> | null | undefined)?.[side]).data?.user.id === bcpUserId,
-  )
-
-/** What `bcpBattles` reads in place of an event or round BCP failed to answer. */
-const FAILED = Symbol('failed')
+const players = z.object({ data: z.array(z.object({ eventId: bcpId })), nextKey: z.string().nullish() })
+const seat = z.looseObject({ user: z.looseObject({ id: bcpId }).nullish() })
+/** A table with an id and a first seat, whoever sat there; the rest stays unparsed until `bcpTable` reads it. */
+const bcpRowSchema = z.looseObject({ id: bcpId, player1: seat, player2: seat.nullish() })
+const pairings = z.object({ active: z.array(bcpRowSchema) })
 
 /**
  * The tables a BCP user sat at in 40k events of one player a side, newest event first, left
- * unparsed past who sat there so one unreadable table skips only itself. `truncated` says the
- * run left events out, having spent its budget or found more than it reads in one run, and
- * keeps what it read until then. An event, round, table or registration BCP fails to answer or
- * records oddly is left out alone, and `incomplete` says some were; when BCP answers none of the
- * events it found readably, none of the rounds of the 40k events it read with a table it can read
- * or none at all, or none of the registrations, the run fails. An event or round BCP no longer has
- * is left out alone too, but reads as nothing answered.
+ * unparsed past who sat there. `truncated` says the run left events out, having spent its budget
+ * or found more than it reads in one run, and keeps the events it read until then. Any
+ * registration, event or round BCP fails to answer, no longer has or records oddly fails the run
+ * with a bad gateway, as does a run cut short before it finished reading any event.
  */
 export async function bcpBattles(bcpUserId: string, budget = bcpBudget()) {
-  /** The run spent its requests or its time, so it reads nothing more. */
+  /** The run spent its time, or its requests while reading events, so it reads nothing more. */
   let spent = false
   let truncated = false
-  /**
-   * One event or round: `undefined` once the budget is spent, null for what BCP no longer has, and
-   * `FAILED` for a failure of BCP's own, so one broken event or round skips only itself.
-   */
-  const readOrSkip = async <T extends z.ZodType>(path: string, schema: T) => {
-    try {
-      return await get(path, schema, budget, { allowNotFound: true })
-    } catch (error) {
-      if (error instanceof BudgetSpent) {
-        spent = truncated = true
-        return undefined
-      }
-      if (budget.signal.aborted || !(error instanceof Response)) throw error
-      return FAILED
-    }
-  }
 
   const eventIds: string[] = []
-  let incomplete = false
   const seenCursors = new Set<string>()
   for (let cursor: string | null | undefined, pages = 0; ; pages++) {
     // Past this the run would have nothing left to read the events with.
@@ -169,7 +133,7 @@ export async function bcpBattles(bcpUserId: string, budget = bcpBudget()) {
     let page
     try {
       // A missing history is BCP failing, never a player with no games.
-      page = await get(`/players?${query}`, players, budget, { maxRequests: DISCOVERY_REQUESTS })
+      page = (await get(`/players?${query}`, players, budget, { maxRequests: DISCOVERY_REQUESTS }))!
     } catch (error) {
       if (!(error instanceof BudgetSpent)) throw error
       // Retries stop at the discovery allowance too, which ends only the finding; the deadline ends the run.
@@ -177,12 +141,7 @@ export async function bcpBattles(bcpUserId: string, budget = bcpBudget()) {
       spent = budget.deadline.aborted
       break
     }
-    if (!page) break
-    for (const entry of page.data) {
-      const parsed = playerEntry.safeParse(entry)
-      if (parsed.success) eventIds.push(parsed.data.eventId)
-      else incomplete = true
-    }
+    eventIds.push(...page.data.map((entry) => entry.eventId))
     cursor = page.nextKey
     // An empty page is the end of the history, whatever cursor comes with it.
     if (!cursor || page.data.length === 0) break
@@ -193,55 +152,42 @@ export async function bcpBattles(bcpUserId: string, budget = bcpBudget()) {
     }
     seenCursors.add(cursor)
   }
-  // A history of registrations BCP recorded none of readably is BCP failing, never a player with no games.
-  if (eventIds.length === 0 && incomplete) throw UNEXPECTED()
 
   // BCP lists a player's events oldest first; the newest come in first should the budget run out.
   const battles: { event: BcpEvent; pairing: unknown }[] = []
   const unique = [...new Set(eventIds)].toReversed()
-  let eventRead = false
-  /** The 40k events whose rounds the run asked for, and whether BCP answered any of those rounds. */
-  let eligibleEvents = 0
-  let roundRead = false
-  for (const eventId of unique) {
+  // None of these reads allows a 404, so none answers null: anything BCP no longer has fails the run as a refusal does.
+  /** Events read through to their last round, or found not to be 40k games of one player a side. */
+  let eventsChecked = 0
+  events: for (const eventId of unique) {
     if (spent) break
-    // An event BCP answers but records oddly, `null` included, fails like one it refuses; only a 404 is gone.
-    const event = await readOrSkip(`/events/${encodeURIComponent(eventId)}`, bcpEventSchema)
-    if (event === undefined) break
-    if (event === FAILED) {
-      incomplete = true
-      continue
+    let event
+    try {
+      event = (await get(`/events/${encodeURIComponent(eventId)}`, bcpEventSchema, budget))!
+    } catch (error) {
+      if (!(error instanceof BudgetSpent)) throw error
+      spent = truncated = true
+      break
     }
-    if (event === null) continue
-    eventRead = true
-    if (!bcpEventImportable(event)) continue
-    eligibleEvents++
-    for (let round = 1; round <= event.numberOfRounds!; round++) {
-      const query = new URLSearchParams({ eventId: event.id, round: String(round), pairingType: 'Pairing' })
-      const tables = await readOrSkip(`/events/${encodeURIComponent(event.id)}/pairings?${query}`, pairings)
-      if (tables === undefined) break
-      if (tables === FAILED) {
-        incomplete = true
-        continue
-      }
-      if (tables === null) continue
-      let usableRows = 0
-      for (const pairing of tables.active) {
-        if (!tableShape.safeParse(pairing).success) {
-          incomplete = true
-          continue
+    if (bcpEventImportable(event))
+      for (let round = 1; round <= event.numberOfRounds!; round++) {
+        const query = new URLSearchParams({ eventId: event.id, round: String(round), pairingType: 'Pairing' })
+        let tables
+        try {
+          tables = (await get(`/events/${encodeURIComponent(event.id)}/pairings?${query}`, pairings, budget))!
+        } catch (error) {
+          if (!(error instanceof BudgetSpent)) throw error
+          spent = truncated = true
+          break events
         }
-        usableRows++
-        if (satAt(pairing, bcpUserId)) battles.push({ event, pairing })
+        for (const pairing of tables.active)
+          if (pairing.player1.user?.id === bcpUserId || pairing.player2?.user?.id === bcpUserId) battles.push({ event, pairing })
       }
-      // A round of nothing but tables it cannot read answered nothing; an empty round is an answer.
-      if (tables.active.length === 0 || usableRows > 0) roundRead = true
-    }
+    eventsChecked++
   }
-  // A run that read none of the events it was after, or none of the rounds of its 40k events, brought
-  // nothing in, so it says so rather than link an empty history.
-  if ((!eventRead || (eligibleEvents > 0 && !roundRead)) && (truncated || incomplete)) throw spent ? TOO_SLOW() : UNEXPECTED()
-  return { battles, truncated, incomplete }
+  // A run cut short before it finished any event brought nothing in, so it says so rather than link an empty history.
+  if (truncated && eventsChecked === 0) throw spent ? TOO_SLOW() : UNEXPECTED()
+  return { battles, truncated }
 }
 
 const CHALLENGE_TTL_MS = 30 * 60_000

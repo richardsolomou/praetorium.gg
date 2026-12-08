@@ -166,6 +166,16 @@ describe.skipIf(!process.env.DATABASE_URL)('importing from Best Coast Pairings',
     expect([await links(me!.id), await battlesOf(me!.id)]).toEqual([[], []])
   })
 
+  it('leaves a proven account unlinked when BCP fails to answer its history', async () => {
+    const [me, them] = await players(2)
+    const bcp = serveBcp({ [me!.bcp]: `GT regular ${await bcpChallenge(me!.id, me!.bcp)}` }, [
+      { id: randomUUID(), seats: [me!.bcp, them!.bcp], points: [72, 60] },
+    ])
+    bcp.unproven.add(me!.bcp)
+    await expect(importBcpHistory(me!.id, me!.bcp)).rejects.toMatchObject({ status: 502 })
+    expect([await links(me!.id), await battlesOf(me!.id)]).toEqual([[], []])
+  })
+
   it('links a proven account, imports its games on the player’s seat, and brings nothing in twice', async () => {
     const [me, them] = await players(2)
     const bios = { [me!.bcp]: `GT regular ${await bcpChallenge(me!.id, me!.bcp)}` }

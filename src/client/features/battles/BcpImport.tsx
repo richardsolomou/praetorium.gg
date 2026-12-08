@@ -5,7 +5,7 @@ import { bcpAccountKey } from '../../queries/queryKeys'
 import { TrackerImport, type TrackerImportProps } from './TrackerImport'
 
 type Linked = NonNullable<Awaited<ReturnType<typeof bcpAccount>>>
-type Details = { accountName: string; truncated: boolean; incomplete: boolean }
+type Details = { accountName: string; truncated: boolean }
 
 /** What a Best Coast Pairings import says and asks for; the rest runs as every tracker's import does. */
 const BCP: Omit<TrackerImportProps<Linked, Details>, 'picker' | 'onBusy' | 'onDone'> = {
@@ -51,20 +51,15 @@ const BCP: Omit<TrackerImportProps<Linked, Details>, 'picker' | 'onBusy' | 'onDo
   start: async (profileUrl) => {
     const result = await importBcpBattles({ data: profileUrl === null ? {} : { bcpUserId: parseBcpProfileUrl(profileUrl)! } })
     if (result.outcome !== 'imported') return result
-    const { outcomes, counts, accountName, truncated, incomplete } = result
-    return { outcome: 'imported', outcomes, counts, details: { accountName, truncated, incomplete } }
+    const { outcomes, counts, accountName, truncated } = result
+    return { outcome: 'imported', outcomes, counts, details: { accountName, truncated } }
   },
-  telemetry: (details) => ({ truncated: details.truncated, incomplete: details.incomplete }),
+  telemetry: (details) => ({ truncated: details.truncated }),
   resultNotes: (details) => (
     <>
       {details.truncated ? (
         <p className="text-sm">
           This import reached its limit and brought in part of your Best Coast Pairings history; remaining events were left out.
-        </p>
-      ) : null}
-      {details.incomplete ? (
-        <p className="text-sm">
-          Best Coast Pairings didn’t answer for some of your events, so their games aren’t here yet. Try importing again later.
         </p>
       ) : null}
       <p className="text-sm text-dim">

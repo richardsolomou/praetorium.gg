@@ -25,7 +25,7 @@ export function parseBcpProfileUrl(input: string): string | null {
 }
 
 const text = z.string().max(500)
-const bcpId = z.string().regex(BCP_ID)
+export const bcpId = z.string().regex(BCP_ID)
 const seat = z.object({ faction: text.nullish(), user: z.object({ id: bcpId }).nullish() })
 const game = z.object({ points: z.number().nullish() })
 
