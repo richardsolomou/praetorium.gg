@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { rulesReferencedIn } from '../shared/catalogueRules'
-import { abilityNamesIn, datasheetIn } from '../shared/catalogue'
+import { abilityNamesIn, datasheetIn, detachmentAbilitiesIn } from '../shared/catalogue'
 import { describeDatasheetAbilities, describeDatasheetAbilitiesWithContributions } from '../shared/datasheetDescriptions'
 import { ability, bookOf, bookWithFacts, points, shelfOf } from './catalogue.fixtures'
 import type { LoadedRules } from '../shared/rules'
@@ -2337,54 +2337,59 @@ describe('the abilities a datasheet lists once for the VS Data ability they stan
     ...profile,
     characteristics: [{ name: 'Description', $text: text }],
   })
+  const sheetBook = (
+    unit: Partial<SelectionEntry>,
+    records: Record<string, string>,
+    { units, names = {} }: { units?: Record<string, string>; names?: Record<string, string> } = {},
+  ) => ({
+    ...bookOf({ selectionEntries: [{ id: 'sheet', name: 'Sheet', type: 'unit', ...unit }] }),
+    vsRoster: { ...roster(units), facts: {}, abilities: { records: { byId: records, bySheet: {} }, names } },
+  })
   const listed = (
     unit: Partial<SelectionEntry>,
     records: Record<string, string>,
     kind: 'wargear' | 'datasheet',
     {
-      units,
-      names = {},
       context,
+      ...links
     }: { units?: Record<string, string>; names?: Record<string, string>; context?: Parameters<typeof datasheetIn>[3] } = {},
-  ) =>
-    datasheetIn(
-      {
-        ...bookOf({ selectionEntries: [{ id: 'sheet', name: 'Sheet', type: 'unit', ...unit }] }),
-        vsRoster: { ...roster(units), facts: {}, abilities: { records: { byId: records, bySheet: {} }, names } },
-      },
-      'cat',
-      'sheet',
-      context,
-    )?.abilities.filter((shown) => shown.kind === kind)
+  ) => datasheetIn(sheetBook(unit, records, links), 'cat', 'sheet', context)?.abilities.filter((shown) => shown.kind === kind)
   const named = (shown: ReturnType<typeof listed>) => shown?.map(({ name }) => name)
 
+  const shieldOptions: Partial<SelectionEntry> = {
+    selectionEntries: (
+      [
+        ['one', 'The bearer has +1 Wounds.'],
+        ['other', 'Add 1 to the bearer’s Wounds characteristic.'],
+      ] as const
+    ).map(([id, text]) => ({
+      id,
+      name: 'Relic Shield',
+      type: 'upgrade' as const,
+      profiles: [worded(ability(`${id}-ability`, 'Relic Shield'), text)],
+    })),
+  }
+  const shieldRecords = (one: string, other: string) => ({ 'one-ability': `ability:${one}`, 'other-ability': `ability:${other}` })
   const shields = (one: string, other: string, context?: Parameters<typeof datasheetIn>[3]) =>
-    named(
-      listed(
-        {
-          selectionEntries: (
-            [
-              ['one', 'The bearer has +1 Wounds.'],
-              ['other', 'Add 1 to the bearer’s Wounds characteristic.'],
-            ] as const
-          ).map(([id, text]) => ({
-            id,
-            name: 'Relic Shield',
-            type: 'upgrade' as const,
-            profiles: [worded(ability(`${id}-ability`, 'Relic Shield'), text)],
-          })),
-        },
-        { 'one-ability': `ability:${one}`, 'other-ability': `ability:${other}` },
-        'wargear',
-        { context },
-      ),
-    )
+    named(listed(shieldOptions, shieldRecords(one, other), 'wargear', { context }))
 
   it('lists once the wargear abilities that stand for one VS Data ability, however the catalogue words them', () =>
     expect(shields('host.sheet.relic-shield', 'host.sheet.relic-shield')).toEqual(['Relic Shield']))
 
   it('keeps apart wargear abilities of one name that stand for different VS Data abilities', () =>
     expect(shields('host.sheet.relic-shield', 'host.sheet.storm-shield')).toEqual(['Relic Shield', 'Relic Shield']))
+
+  // The reference page lists every option's abilities as a default unit holding none.
+  it('lists once on the reference page the wargear abilities that stand for one VS Data ability', () =>
+    expect(
+      named(
+        detachmentAbilitiesIn(
+          sheetBook(shieldOptions, shieldRecords('host.sheet.relic-shield', 'host.sheet.relic-shield')),
+          'cat',
+          'sheet',
+        ).abilities.filter((shown) => shown.kind === 'wargear'),
+      ),
+    ).toEqual(['Relic Shield']))
 
   // Combat finds each piece's bearers by the profile they hold, so a pick's sheet keeps every piece its models hold.
   it('keeps apart the wargear a roster pick’s models hold, though they stand for one VS Data ability', () =>

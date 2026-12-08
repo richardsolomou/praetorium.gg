@@ -1083,8 +1083,9 @@ function walk(loaded: LoadedCatalogue, catalogueId: string, entryId: string, con
           grantedAbilities,
         ),
         (profileId) => vsAbilityRecordOf(loaded, catalogueId, entryId, profileId),
-        // A roster pick's sheet lists the wargear its models hold, which combat finds each piece's bearers by (`heldBy`).
-        context === undefined,
+        // A roster pick's sheet lists the wargear its models hold, which combat finds each piece's bearers by (`heldBy`);
+        // the view of every option, which the reference page reads, holds none.
+        !context || Boolean(context.everyWargearAbility),
       ),
       loaded.edition?.status === 'retired' ? undefined : vsCoreAbilitiesOf(loaded, catalogueId, entryId),
       (ability) => removedAbilities.has(abilityKey(ability)),
@@ -2737,8 +2738,8 @@ function vsAbilityRecordOf(loaded: LoadedCatalogue, catalogueId: string, entryId
  * trailing tag such as "[Legends]" aside, by the VS Data ability each stands for (`recordOf`), whose one summary the
  * sheet shows however the catalogue words it. VS Data links some differently named pieces to one record, as an earlier
  * rules version's Judiciar's Leader and Support, so the name keeps those apart. Of the copies merged, the sheet keeps,
- * in the first copy's place, the first whose own record that is, with text where one has it, so combat reads the record
- * a chaos book's Titan holds. Wargear merges by record only where `mergeWargear` says.
+ * in the first copy's place, the first with text, and of those the one whose own record that is, so combat reads the
+ * record a chaos book's Titan holds. Wargear merges by record only where `mergeWargear` says.
  */
 function uniqueAbilities(
   abilities: Datasheet['abilities'],
@@ -2754,7 +2755,8 @@ function uniqueAbilities(
       JSON.stringify({ name: ability.name.toLowerCase(), description: ability.description && comparableText(ability.description) }),
   )
   type Ability = Datasheet['abilities'][number]
-  // The record each copy merges under, and per record the copy kept: its own record first, then one with text.
+  // The record each copy merges under, and per record the copy kept: one with text first, which a card shows the summary
+  // by and combat reads alone, then the sheet's own record.
   const merged = new Map<Ability, string>()
   const kept = new Map<string, { ability: Ability; rank: number }>()
   for (const ability of worded) {
@@ -2766,7 +2768,7 @@ function uniqueAbilities(
       .trim()
       .toLowerCase()
     const key = JSON.stringify({ kind: ability.kind, record: read.record, name })
-    const rank = (read.own ? 2 : 0) + (ability.description ? 1 : 0)
+    const rank = (ability.description ? 2 : 0) + (read.own ? 1 : 0)
     merged.set(ability, key)
     if (rank > (kept.get(key)?.rank ?? -1)) kept.set(key, { ability, rank })
   }
