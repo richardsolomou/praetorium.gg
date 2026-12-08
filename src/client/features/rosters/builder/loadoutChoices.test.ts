@@ -577,6 +577,25 @@ describe('weapon slots', () => {
     ])
   })
 
+  it('keeps offering a set from menus while a counted set holds the same weapons, putting the counted one down first', () => {
+    const mounts: LoadoutChoice = {
+      ...group('mounts', ['Mount A', 'Mount B'], []),
+      room: 2,
+      options: [{ id: 'Bikes', name: 'Bikes', points: 0, count: 1, min: 0, max: 2 }],
+    }
+    const choices = [mounts, group('steed', ['Mount A', 'Mount B'], ['Steed'])]
+    const model = { ...loneModel(['Mount A', 'Mount B'], choices), fixed: ['Mount A', 'Mount B'].map((name) => ({ name, count: 0 })) }
+    const { slots } = weaponSlots(choiceCard(model, choices), 1)
+    expect(slots.map(({ held, line, offers }) => [held?.name, line, offers.map(({ name }) => name)])).toEqual([
+      ['Mount A', 'Replaced by Bikes', ['Steed']],
+      ['Mount B', 'Replaced by Bikes', ['Steed']],
+    ])
+    expect(slots[0]!.offers[0]!.steps).toEqual([
+      ['mounts', ''],
+      ['steed', 'Steed'],
+    ])
+  })
+
   it('leaves a squad’s card to its boxes', () => {
     const { choice, model } = squad()
     const card = choiceCard(model, [choice])

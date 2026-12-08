@@ -560,10 +560,20 @@ export function weaponSlots(
       continue
     }
     if (entry.kind === 'standing') {
-      // Only a set replaces it, so it is held until one is taken, and that set's slot stands in its place.
+      // Only a set replaces it, so it is held until one is taken, and that set's slot stands in its place. A counted set
+      // keeps its box instead, so the weapon keeps its slot while another set's menu still offers to replace it, saying
+      // what took it.
       const { standing } = entry
-      if (standing.count > 0)
-        slots.push({ key: `held:${standing.name}`, held: standing, offers: setsFor(standing.pieces ?? [standing.name], []) })
+      const sets = setsFor(standing.pieces ?? [standing.name], [])
+      const taken = takenAll(standing.answers)
+      if (standing.count > 0) slots.push({ key: `held:${standing.name}`, held: standing, offers: sets })
+      else if (sets.length && taken.length && !taken.some(({ group }) => picks(group)))
+        slots.push({
+          key: `held:${standing.name}`,
+          held: standing,
+          line: `Replaced by ${listed(taken.map(({ option }) => option.name))}`,
+          offers: sets,
+        })
       continue
     }
     const { box } = entry
