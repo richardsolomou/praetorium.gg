@@ -3,6 +3,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { z } from 'zod'
 import { type CatalogueIndex, nameOf, resolve } from '../src/core/catalogue'
+import { isCollectiveGroup } from '../src/core/collective'
 import { modelOwnerOf } from '../src/core/definitions'
 import { evaluate, type Selection } from '../src/core/evaluate'
 import { buildUnit, type CatalogueUnit } from '../src/core/roster'
@@ -25,7 +26,7 @@ import { ARTICLE, vsSpelling, withoutBsdataExtras, withoutCarried } from '../src
 import { selectionModelCount } from './lib/vsDataRosters'
 import { takenTogether } from './lib/optionKeyPaths'
 import { groupRoom } from './lib/groupRoom'
-import { evenShare, mostSharedWords } from './lib/optionShares'
+import { isUneven, mostSharedWords, type NamedRead, readsFromNone, soleRead, uniformShareOf } from './lib/optionShares'
 import { sorted, writeAllowlisted } from './lib/allowlistWrite'
 import { keepWithdrawn } from './lib/keepWithdrawn'
 import { modelsNamed as modelsNamedIn, same, words } from '../src/shared/vsDataModelNames'
@@ -341,9 +342,6 @@ const joined = (...all: Readonly<Record<string, Counts>>[]) => {
   return into
 }
 
-/** A problem VS Data's checker raises for an option taken by some of its carriers and not all, or with mixed choices. */
-const isUneven = (problem: string) => problem.startsWith('option-uniform:')
-
 const difference = (after: ReadonlyMap<string, number>, before: ReadonlyMap<string, number>) => {
   const delta = new Map(after)
   for (const [key, n] of before) add(delta, key, -n)
@@ -372,6 +370,12 @@ type UnitOptions = {
 }
 /** The choices and spreads a unit is built with. */
 type State = { choices: Readonly<Record<string, string>>; spreads: Readonly<Record<string, Readonly<Counts>>> }
+/** A way to read a key's change as VS Data selections, within `valid` and `most` moves. */
+type Reader = (
+  target: ReadonlyMap<string, number>,
+  valid?: (selections: Record<string, Counts>) => boolean,
+  most?: number,
+) => Record<string, Counts> | null
 type Option = Pick<UnitChoice['options'][number], 'id' | 'name' | 'count' | 'min' | 'max' | 'default' | 'profile'>
 const out: Record<string, UnitOptions> = {}
 const uncovered: string[] = []
@@ -500,6 +504,26 @@ for (const entry of composition.editions.filter((candidate) => candidate.base)) 
       }
     }
     const modelsNamed = (name: string | null | undefined, profile?: string | null) => modelsNamedIn(unit.models, unit.words, name, profile)
+    /** Each set of `carriers` named alike (every model where none is known) with the selections for `target` it reads. */
+    const readsByName = (
+      carriers: readonly string[] | undefined,
+      target: ReadonlyMap<string, number>,
+      made: Readonly<Record<string, Counts>>,
+      valid: (selections: Record<string, Counts>) => boolean,
+      most: number,
+    ): NamedRead[] => {
+      const ids = carriers ?? unit.models.map(({ id }) => id)
+      if (!ids.length) return [{ models: [], read: selectionsFor(movesFor(release, unit, undefined, made), target, valid, false, most) }]
+      const byName = new Map<string, string[]>()
+      for (const id of ids) {
+        const name = same(unit.models.find((model) => model.id === id)?.name ?? id)
+        byName.set(name, [...(byName.get(name) ?? []), id])
+      }
+      return [...byName.values()].map((models) => ({
+        models,
+        read: selectionsFor(movesFor(release, unit, models, made), target, valid, false, most),
+      }))
+    }
     /**
      * The selections for `target` that VS Data's checker accepts, the same whichever of `carriers` makes the choice
      * (all models where none is known), taking models named alike as one; null where they disagree.
@@ -511,64 +535,56 @@ for (const entry of composition.editions.filter((candidate) => candidate.base)) 
       valid: (selections: Record<string, Counts>) => boolean = (selections) => validOn(made, selections),
       most = MOST,
     ) => {
-      const ids = carriers ?? unit.models.map(({ id }) => id)
-      if (!ids.length) return selectionsFor(movesFor(release, unit, undefined, made), target, valid, false, most)
-      const byName = new Map<string, string[]>()
-      for (const id of ids) {
-        const name = same(unit.models.find((model) => model.id === id)?.name ?? id)
-        byName.set(name, [...(byName.get(name) ?? []), id])
-      }
-      const each = [...byName.values()].map((models) => selectionsFor(movesFor(release, unit, models, made), target, valid, false, most))
-      const first = JSON.stringify(sorted(each[0]))
-      return each.every((selections) => selections && JSON.stringify(sorted(selections)) === first) ? each[0]! : null
+      const each = readsByName(carriers, target, made, valid, most)
+      const first = JSON.stringify(sorted(each[0]!.read))
+      return each.every(({ read }) => read && JSON.stringify(sorted(read)) === first) ? each[0]!.read : null
     }
-    /**
-     * The VS Data models a BSData model name may stand for, in the order to try them: those `modelsNamed` gives, then,
-     * where they tie under different names, those sharing the most words with it, as Deathwatch Veteran w/ stalker bolt
-     * rifle ties the Gravis Veteran yet shares far more with the Stalker Bolt Rifle Veteran. Of models that agree, any
-     * few agree too, so the narrower read only maps a key the wider one leaves unmatched.
-     */
-    const candidatesNamed = (name: string | null | undefined, profile?: string | null) => {
-      const named = modelsNamed(name, profile)
-      if (!named) return []
-      const narrowed = name ? mostSharedWords(unit.models, name, named) : undefined
-      return narrowed ? [named, narrowed] : [named]
+    /** What selections change, as named items. */
+    const changeOf = (selections: Readonly<Record<string, Counts>>) => {
+      const change: Bag = new Map()
+      for (const [optionId, chosen] of Object.entries(selections))
+        for (const [choice, n] of Object.entries(chosen)) {
+          release.leaves(choice, n, change)
+          for (const [id, m] of Object.entries(unit.options.find((option) => option.id === optionId)?.replaces ?? {}))
+            release.leaves(id, -n * m, change)
+        }
+      return change
     }
     /**
      * One of a divided group's option as VS Data reads it where VS Data takes the option only uniformly, as Allarus
-     * Custodians take spears or axes and Cthonian Earthshakers one kind of shell: the selections for the whole group
-     * holding it, at the size the group is fielded at, shared evenly among its places. Null where BSData doesn't field the
-     * whole group so, VS Data's checker refuses it, the selections don't share evenly or one share is refused for more
-     * than taking the option unevenly.
+     * Custodians take spears or axes and Cthonian Earthshakers one kind of shell: `uniformShareOf` the whole group holding
+     * it at the size the group is fielded at, as BSData fields it, read by `read`.
      */
     const uniformShare = (
       choice: UnitChoice,
       option: Option,
-      carriers: readonly string[] | undefined,
+      oneDelta: ReadonlyMap<string, number>,
+      read: Reader,
       made: Readonly<Record<string, Counts>>,
       state: State,
       from: CatalogueUnit,
     ) => {
-      const room = groupRoom(from, choice)
-      if (room < 2 || option.max < room) return null
-      const counts = Object.fromEntries(choice.options.map(({ id }) => [id, id === option.id ? room : 0]))
-      const whole = build({ ...state, spreads: { ...state.spreads, [choice.key]: counts } }, from.size.models)
-      const held = whole?.choices.find(({ key }) => key === choice.key)?.options.find(({ id }) => id === option.id)?.count
-      if (!whole || held !== room || whole.size.models !== from.size.models) return null
-      const errorsOf = (built: CatalogueUnit) =>
-        evaluate([built.selection], index).errors.map((error) => `${error.entryId}|${error.message}`)
-      const before = new Set(errorsOf(from))
-      if (!errorsOf(whole).every((error) => before.has(error))) return null
       const total = from.size.models
-      const selections = translated(
-        carriers,
-        difference(bagOf(whole), bagOf(from)),
-        made,
-        (found) => !newProblems(made, found, total).length,
-        Math.max(MOST, room),
-      )
-      const share = selections && evenShare(selections, room)
-      return share && unevenOnly(made, share, [total]) ? share : null
+      const room = groupRoom(from, choice)
+      return uniformShareOf({
+        // A size only the catalogue fields has no VS Data unit to check.
+        readable: sizes.includes(total) && option.max >= room,
+        places: room,
+        oneDelta,
+        whole: () => {
+          const counts = Object.fromEntries(choice.options.map(({ id }) => [id, id === option.id ? room : 0]))
+          const whole = build({ ...state, spreads: { ...state.spreads, [choice.key]: counts } }, total)
+          const held = whole?.choices.find(({ key }) => key === choice.key)?.options.find(({ id }) => id === option.id)?.count
+          if (!whole || held !== room || whole.size.models !== total) return null
+          const errorsOf = (built: CatalogueUnit) =>
+            evaluate([built.selection], index).errors.map((error) => `${error.entryId}|${error.message}`)
+          const before = new Set(errorsOf(from))
+          if (!errorsOf(whole).every((error) => before.has(error))) return null
+          return read(difference(bagOf(whole), bagOf(from)), (found) => !newProblems(made, found, total).length, Math.max(MOST, room))
+        },
+        changeOf,
+        refusals: (share) => newProblems(made, share, total),
+      })
     }
     /**
      * The keys of a divided group that some pick of it, within its options' bounds, would make a unit VS Data's checker
@@ -877,11 +893,7 @@ for (const entry of composition.editions.filter((candidate) => candidate.base)) 
           choice.room > 1 &&
           !atFirstSize &&
           choice.options.some(({ count }) => count > 0) &&
-          !(
-            !base.choices.some((fielded) => fielded.key === choice.key) &&
-            full(from, choice) &&
-            choice.options.every(({ id, count }) => !count || id === choice.chosen)
-          )
+          !readsFromNone(choice, groupRoom(from, choice), base)
         const readings = options.flatMap((option) => {
           const key = `${choice.key}|${option.id}`
           if (key in result.choices || unmatched.has(key) || readWhole.has(key)) return []
@@ -914,21 +926,34 @@ for (const entry of composition.editions.filter((candidate) => candidate.base)) 
         })
         const owner = composing ? undefined : modelsNamed(choice.owner?.name, choice.owner?.profile)
         // Where every choice of a unit is one model's, the choices name no owner, as a Shining Spears squad's are all its
-        // Exarch's, so the model the choice's key sits inside is tried once all models disagree.
-        const pathOwner = composing || choice.owner ? null : modelOwnerOf(choice.key.split('/').slice(0, -1), index)
-        /** The carriers to try a key of `option` by, in order: as ever, then narrowed by name, then the key's model. */
-        const carriersFor = (option: Option) => {
+        // Exarch's, so the model the choice's key sits inside may claim it, unless its group is collective, which belongs to
+        // the whole unit wherever it hangs.
+        const trail = choice.key.split('/').slice(0, -1)
+        const group = index.definitions.get(choice.key.split('/').at(-1) ?? '')
+        const pathOwner =
+          composing || choice.owner || (group && resolve(group, index).type === undefined && isCollectiveGroup(group, index))
+            ? null
+            : modelOwnerOf(trail, index)
+        const pathModels = pathOwner ? modelsNamed(pathOwner.name, pathOwner.profile) : undefined
+        /**
+         * The ways to read a key of `option`, in order: as ever, every model it may be agreeing; then, where those disagree,
+         * the models the catalogue points to, by more shared words or by the key's model, only where no other can read it.
+         */
+        const readersFor = (option: Option): Reader[] => {
           const first = owner ?? (isModel(option.id) ? modelsNamed(option.name) : undefined)
-          const tried = [
-            first,
-            ...(choice.owner
-              ? candidatesNamed(choice.owner.name, choice.owner.profile)
-              : isModel(option.id)
-                ? candidatesNamed(option.name)
-                : []),
-            ...(pathOwner ? candidatesNamed(pathOwner.name, pathOwner.profile) : []),
+          const name = choice.owner?.name ?? (isModel(option.id) ? option.name : undefined)
+          const narrowed = first && name ? mostSharedWords(unit.models, name, first) : undefined
+          return [
+            (target, valid, most) => translated(first, target, made, valid, most),
+            ...[narrowed, pathModels].flatMap((named) =>
+              named
+                ? [
+                    (target: ReadonlyMap<string, number>, valid = (found: Record<string, Counts>) => validOn(made, found), most = MOST) =>
+                      soleRead(readsByName(first, target, made, valid, most), named),
+                  ]
+                : [],
+            ),
           ]
-          return tried.filter((carriers, at) => tried.findIndex((other) => JSON.stringify(other) === JSON.stringify(carriers)) === at)
         }
         const found = new Map<string, Translation>()
         for (const { key, option, delta } of readings) {
@@ -937,15 +962,15 @@ for (const entry of composition.editions.filter((candidate) => candidate.base)) 
             found.set(key, { allegiance })
             continue
           }
-          const carriers = carriersFor(option)
+          const readers = readersFor(option)
           // Nothing changing is a reading for the option first fielded, a unit composition, or an option naming wargear
           // the unit already carries. A divided group's option VS Data takes only uniformly is read by its share of the
           // whole group holding it.
           const selections = delta.size
-            ? (carriers.reduce<Record<string, Counts> | null>((read, tried) => read ?? translated(tried, delta, made), null) ??
+            ? (readers.reduce<Record<string, Counts> | null>((read, reader) => read ?? reader(delta), null) ??
               (choice.room > 1 && !composing
-                ? carriers.reduce<Record<string, Counts> | null>(
-                    (read, tried) => read ?? uniformShare(choice, option, tried, made, state, from),
+                ? readers.reduce<Record<string, Counts> | null>(
+                    (read, reader) => read ?? uniformShare(choice, option, delta, reader, made, state, from),
                     null,
                   )
                 : null))
