@@ -1,5 +1,11 @@
 # praetorium
 
+## 0.304.3 (2026-12-08)
+
+### Patch Changes
+
+- d1b196b: [simulator] Units only the official app's data has, such as Nobz on Warbikes and the Custodian Guard Sodalities, can now be picked and simulated, alone or with a Leader joined to them.
+
 ## 0.304.2 (2026-12-08)
 
 ### Patch Changes
