@@ -601,53 +601,50 @@ describe('an effect for some models in a unit', () => {
   })
 })
 
-it('adds no Wounds a shield’s bearers already have in the profile the catalogue prints for them', () => {
-  const squad = member('Squad', 2)
-  squad.sheet.profiles.push({
-    id: 'Squad:shield',
-    name: 'Squad w/ Storm Shield',
-    type: 'Unit',
-    values: Object.entries({ T: '4', Sv: '7+', W: '3' }).map(([characteristic, value]) => ({ name: characteristic, value })),
-  })
-  squad.carriers = [
-    { name: 'Squad', models: 1, modelProfileIds: ['Squad:model'], weapons: [{ name: 'Rifle', count: 1, profileIds: ['Squad:weapon'] }] },
-    { name: 'Squad', models: 1, modelProfileIds: ['Squad:shield'], weapons: [{ name: 'Rifle', count: 1, profileIds: ['Squad:weapon'] }] },
-  ]
-  squad.rules = [{ name: 'Storm Shield', effects: [{ role: 'defender', phases: ['ranged'], wounds: 1 }] }]
-  expect(
+describe('a shield’s Wounds in the line the catalogue prints for its bearers', () => {
+  // A squad of two whose second model takes a storm shield and stands on a line printing its Wound.
+  function shielded(bearerLines?: Record<string, string[]>) {
+    const squad = member('Squad', 2)
+    squad.sheet.profiles.push({
+      id: 'Squad:shield',
+      name: 'Squad w/ Storm Shield',
+      type: 'Unit',
+      values: Object.entries({ T: '4', Sv: '7+', W: '3' }).map(([characteristic, value]) => ({ name: characteristic, value })),
+    })
+    if (bearerLines) squad.sheet.bearerLines = bearerLines
+    squad.carriers = [
+      { name: 'Squad', models: 1, modelProfileIds: ['Squad:model'], weapons: [{ name: 'Rifle', count: 1, profileIds: ['Squad:weapon'] }] },
+      {
+        name: 'Squad',
+        models: 1,
+        modelProfileIds: ['Squad:shield'],
+        abilities: { shield: 1 },
+        weapons: [{ name: 'Rifle', count: 1, profileIds: ['Squad:weapon'] }],
+      },
+    ]
+    squad.rules = [
+      { name: 'Storm Shield', heldBy: 'shield', effects: [{ role: 'defender', phases: ['ranged'], bearerOnly: true, wounds: 1 }] },
+    ]
+    return squad
+  }
+  const wounds = (squad: CombatMember) =>
     combatUnitTarget(squad, 'ranged')
       .target!.groups.map((group) => group.wounds)
-      .toSorted((a, b) => a - b),
-  ).toEqual([2, 3])
-})
+      .toSorted((a, b) => a - b)
 
-it('adds a shield’s printed Wounds back onto Wounds another rule sets', () => {
-  const squad = member('Squad', 2)
-  squad.sheet.profiles.push({
-    id: 'Squad:shield',
-    name: 'Squad w/ Storm Shield',
-    type: 'Unit',
-    values: Object.entries({ T: '4', Sv: '7+', W: '3' }).map(([characteristic, value]) => ({ name: characteristic, value })),
+  // The line's name names the shield, but nothing records it as the shield bearers' line.
+  it('adds them to bearers on a line not recorded as theirs, whatever its name', () => {
+    expect(wounds(shielded())).toEqual([2, 4])
   })
-  squad.carriers = [
-    { name: 'Squad', models: 1, modelProfileIds: ['Squad:model'], weapons: [{ name: 'Rifle', count: 1, profileIds: ['Squad:weapon'] }] },
-    {
-      name: 'Squad',
-      models: 1,
-      modelProfileIds: ['Squad:shield'],
-      abilities: { 'Storm Shield': 1 },
-      weapons: [{ name: 'Rifle', count: 1, profileIds: ['Squad:weapon'] }],
-    },
-  ]
-  squad.rules = [
-    { name: 'Storm Shield', heldBy: 'Storm Shield', effects: [{ role: 'defender', phases: ['ranged'], bearerOnly: true, wounds: 1 }] },
-    { name: 'Giant', effects: [{ role: 'defender', phases: ['ranged'], unitStat: { kind: 'wounds', set: 4 } }] },
-  ]
-  expect(
-    combatUnitTarget(squad, 'ranged')
-      .target!.groups.map((group) => group.wounds)
-      .toSorted((a, b) => a - b),
-  ).toEqual([4, 5])
+
+  it('adds the printed Wounds back onto Wounds another rule sets', () => {
+    const squad = shielded({ shield: ['Squad:shield'] })
+    squad.rules = [
+      ...squad.rules!,
+      { name: 'Giant', effects: [{ role: 'defender', phases: ['ranged'], unitStat: { kind: 'wounds', set: 4 } }] },
+    ]
+    expect(wounds(squad)).toEqual([4, 5])
+  })
 })
 
 describe('Command Re-rolls in a matchup', () => {

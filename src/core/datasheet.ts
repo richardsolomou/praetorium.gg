@@ -46,6 +46,11 @@ export type Datasheet = {
   }[]
   /** For a VS pick, VS Data's own stat lines its models defend on in place of the Unit profiles, which the sheet still shows. */
   defence?: Datasheet['profiles']
+  /**
+   * For a VS pick, the catalogue's own lines for the bearers of each piece it takes, by the ability the piece brings
+   * (`vsAbilityId`), as "Wolf Guard Terminator w/ storm shield" for the storm shield's: each already prints the change.
+   */
+  bearerLines?: Record<string, string[]>
   /** Invulnerable saves only the models bearing some wargear gain, by model, where no profile is those models' alone. */
   bearerSaves?: { model: string; bearers: number; value: string; source: string }[]
   /** The abilities of the enhancements the unit takes, which pages print with the choice instead of as abilities. */
