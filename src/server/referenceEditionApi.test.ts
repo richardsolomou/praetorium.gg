@@ -19,7 +19,13 @@ const { reads } = vi.hoisted(() => ({
 }))
 vi.mock('./app', () => ({ app: () => reads }))
 
-import { referenceDatasheetResponse, referenceDocumentResponse, referenceFactionsResponse, referenceRecordResponse } from './referenceApi'
+import {
+  referenceDatasheetResponse,
+  referenceDetachmentResponse,
+  referenceDocumentResponse,
+  referenceFactionsResponse,
+  referenceRecordResponse,
+} from './referenceApi'
 
 const loaded = shelfOf(
   {
@@ -72,6 +78,9 @@ it('keeps support factions out of global reference discovery', async () => {
   expect(body.factions.map((faction: { id: string }) => faction.id)).toEqual(['codex~child'])
 })
 
-it('refuses a qualified support book that is absent from the edition', async () => {
-  expect((await referenceDatasheetResponse(request(), 'codex~missing', 'captain')).status).toBe(503)
-})
+it.each([referenceDatasheetResponse, referenceDetachmentResponse])(
+  'answers not found for a qualified support book that is absent from the edition',
+  async (read) => {
+    expect((await read(request(), 'codex~missing', 'captain')).status).toBe(404)
+  },
+)
