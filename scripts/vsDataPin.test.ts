@@ -20,15 +20,17 @@ it.each([
   expect(digestOf(moved)).not.toBe(digestOf(sources()))
 })
 
-it('takes only a standing review from someone with write access, naming these exact pins', () => {
+it('takes only a standing review from someone who can push, naming these exact pins', () => {
   const digest = digestOf(sources())
   const review = {
     body: `The release passes the production-copy gate.\n\n${approvalLine(digest)}\n`,
     state: 'COMMENTED',
-    author_association: 'OWNER',
+    authorCanPushToRepository: true,
   }
   expect(approves([review], digest)).toBe(true)
-  expect(approves([{ ...review, author_association: 'CONTRIBUTOR' }], digest)).toBe(false)
+  expect(approves([{ ...review, state: 'APPROVED' }], digest)).toBe(true)
+  expect(approves([{ ...review, authorCanPushToRepository: false }], digest)).toBe(false)
   expect(approves([{ ...review, state: 'DISMISSED' }], digest)).toBe(false)
+  expect(approves([{ ...review, state: 'PENDING' }], digest)).toBe(false)
   expect(approves([review], digestOf(sources(pin('1.0.1'))))).toBe(false)
 })

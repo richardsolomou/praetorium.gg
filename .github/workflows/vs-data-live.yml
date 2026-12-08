@@ -44,6 +44,8 @@ jobs:
           [ -n "$moved" ] || { echo "Every pin is VS Data's newest release"; exit 0; }
           pnpm exec oxfmt --write catalogue/sources.json
           approval="$(node scripts/vsDataPin.ts approval catalogue/sources.json)"
+          # The pins to approve, kept past the checkout of the pin's branch below.
+          cp catalogue/sources.json "$RUNNER_TEMP/pinned-sources.json"
           # Named by main's catalogue and snapshot pin too, so once either moves, a fresh PR replaces one that now conflicts.
           name="$(printf '%s %s' "$base" "$(git hash-object catalogue/sources.json)" | sha256sum | cut -c1-8)"
           {
@@ -115,9 +117,10 @@ jobs:
           # Every other baseline only reports in the snapshot build and CI; this one holds the pin back.
           pnpm exec tsx scripts/checkVsDataCoverage.ts
           # The approval names the pins computed from main above, which the branch's name hashes, so pins pushed to the
-          # branch since stay unapproved.
-          reviews="$(gh pr view "$BRANCH" --json reviews -q '.reviews[].body')"
-          if ! grep -qxF "$APPROVAL" <<<"$reviews"; then
+          # branch since stay unapproved. It counts only a review the pin check would, so a dismissed one gets replaced.
+          pr="$(gh pr view "$BRANCH" --json number -q .number)"
+          approved="$(node scripts/vsDataPin.ts approved "$RUNNER_TEMP/pinned-sources.json" "$pr")"
+          if [[ "$approved" != true ]]; then
             gh pr review "$BRANCH" --comment --body "$(printf 'The snapshot is pinned and no VS Data coverage count falls.\n\n%s\n' "$APPROVAL")"
           fi
           # Auto-merge refuses a PR whose required checks have already passed.
