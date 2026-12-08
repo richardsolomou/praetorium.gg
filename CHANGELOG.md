@@ -1,5 +1,11 @@
 # praetorium
 
+## 0.310.11 (2026-12-08)
+
+### Patch Changes
+
+- caf9243: [rosters] Your tags sit above your lists again, where folders were, so you can open one or make a new tag and pick its lists in one go.
+
 ## 0.310.10 (2026-12-08)
 
 ### Patch Changes
