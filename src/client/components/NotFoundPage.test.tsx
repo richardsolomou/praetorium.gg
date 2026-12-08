@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { createMemoryHistory, createRootRoute, createRoute, createRouter, RouterProvider } from '@tanstack/react-router'
+import { createMemoryHistory, createRootRoute, createRoute, createRouter, notFound, RouterProvider } from '@tanstack/react-router'
 import { act } from 'react'
 import { createRoot } from 'react-dom/client'
 import { beforeEach, expect, it, vi } from 'vitest'
@@ -13,16 +13,23 @@ vi.mock('posthog-js', () => ({ posthog: { capture, captureException: vi.fn(), __
 beforeEach(() => capture.mockClear())
 
 /**
- * A page under a router with one real page, the rosters list, whose loader can be held until `release`. An address
- * reported as missing keeps only the words a route spells out, so `/battles/missing` arrives as `/:id/:id`.
+ * A page under a router with one real page, the rosters list, whose loader can be held until `release` or made to find
+ * nothing with `remove`. An address reported as missing keeps only the words a route spells out, so `/battles/missing`
+ * arrives as `/:id/:id`.
  */
 async function pageAt(path: string) {
   let held = Promise.resolve()
+  let removed = false
   const rootRoute = createRootRoute({ notFoundComponent: NotFoundPage })
   const rostersRoute = createRoute({
     getParentRoute: () => rootRoute,
     path: '/rosters',
-    loader: () => held,
+    loader: () => {
+      if (removed) throw notFound()
+      return held
+    },
+    // Nothing kept once left, so coming back always asks the loader again.
+    gcTime: 0,
     component: () => <h1>Rosters</h1>,
   })
   const router = createRouter({
@@ -40,9 +47,12 @@ async function pageAt(path: string) {
     })
     return () => release()
   }
+  const remove = () => {
+    removed = true
+  }
   const heading = () => container.querySelector('h1')?.textContent
   const reported = () => capture.mock.calls.filter(([event]) => event === 'page_not_found').map(([, properties]) => properties.path)
-  return { router, root, hold, heading, reported }
+  return { router, root, hold, remove, heading, reported }
 }
 
 it('keeps a missing page as it was, and reports nothing more, while the page it leaves for loads', async () => {
@@ -83,5 +93,17 @@ it('draws and reports each missing page when one leads to another', async () => 
 
   expect(heading()).toBe('No such roster')
   expect(reported()).toEqual(['/:id/:id', '/rosters/:id'])
+  await act(async () => root.unmount())
+})
+
+it('draws and reports a page that went missing after it was left for a missing one', async () => {
+  const { router, root, remove, heading, reported } = await pageAt('/rosters')
+  await act(async () => router.navigate({ href: '/battles/missing' }))
+
+  remove()
+  await act(async () => router.navigate({ href: '/rosters' }))
+
+  expect(heading()).toBe('No such roster')
+  expect(reported()).toEqual(['/:id/:id', '/rosters'])
   await act(async () => root.unmount())
 })
