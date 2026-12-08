@@ -15,7 +15,7 @@ import {
 } from '../../components/Dialog'
 import { Choice } from '../../components/Choice'
 import { Stepper } from '../../components/Stepper'
-import { type BattleMoment, type Command, isNewOrders, type Phase, PHASES } from '../../../core/battle'
+import { type BattleMoment, type Command, isNewOrders, MAX_EXEMPT_CP, type Phase, PHASES } from '../../../core/battle'
 import { phaseName, stratagemTiming } from '../../../core/reminders'
 import { type Side, sideName, sideOf } from '../../sides'
 import type { SendCommand } from './useCommand'
@@ -28,6 +28,13 @@ const ACTIONS: { value: Action; name: string }[] = [
   { value: 'stratagem', name: 'Stratagem' },
   { value: 'score', name: 'Victory points' },
   { value: 'cp', name: 'CP gained' },
+]
+
+type Allowance = 'standard' | 'exempt'
+
+const ALLOWANCES: { value: Allowance; name: string }[] = [
+  { value: 'standard', name: 'Standard (+1 CP)' },
+  { value: 'exempt', name: 'Exempt from limit' },
 ]
 
 const PHASE_SHORT: Record<Phase, string> = {
@@ -76,6 +83,9 @@ export function MissedActionDialog({
   const [chosenMoment, setChosenMoment] = useState<number | null>(null)
   const [scoreKey, setScoreKey] = useState(PRIMARY)
   const [vp, setVp] = useState(1)
+  const [allowance, setAllowance] = useState<Allowance>('standard')
+  const [gained, setGained] = useState(1)
+  const exempt = allowance === 'exempt'
 
   const side = table.find((candidate) => String(candidate.index) === sideIndex) ?? table[0]
   const stratagems = side?.stratagems.filter((stratagem) => !isNewOrders(stratagem)) ?? []
@@ -100,7 +110,7 @@ export function MissedActionDialog({
   const command = ((): Command | null => {
     if (!side || !moment) return null
     const target = { playerId: side.captain.id, missed: moment }
-    if (action === 'cp') return { kind: 'adjust-cp', delta: 1, ...target }
+    if (action === 'cp') return { kind: 'adjust-cp', delta: exempt ? gained : 1, ...(exempt ? { exempt: true as const } : {}), ...target }
     if (action === 'stratagem')
       return stratagem ? { kind: 'use-stratagem', key: stratagem.key, ...(cost === stratagem.cp ? {} : { cp: cost }), ...target } : null
     return {
@@ -113,7 +123,7 @@ export function MissedActionDialog({
   const summary = (() => {
     if (!side) return null
     if (action === 'stratagem') return stratagem ? `${stratagem.name} for ${cost} CP` : null
-    if (action === 'cp') return '1 CP gained'
+    if (action === 'cp') return exempt ? `${gained} CP gained (exempt)` : '1 CP gained'
     return `${vp} VP for ${scoreKey === PRIMARY ? 'the primary mission' : (cards.find((card) => card.key === scoreKey)?.name ?? 'a mission')}`
   })()
 
@@ -230,7 +240,28 @@ export function MissedActionDialog({
               </div>
             </div>
           ) : null}
-          {action === 'cp' ? <p className="text-sm text-dim">Records the side’s 1 additional CP for that battle round.</p> : null}
+          {action === 'cp' ? (
+            <>
+              <Choice label="Allowance" value={allowance} columns={2} options={ALLOWANCES} onChange={setAllowance} />
+              {exempt ? (
+                <div className="grid grid-cols-[minmax(0,1fr)_auto] items-end gap-3">
+                  <p className="min-w-0 text-sm text-dim">CP a rule grants outside the 1 CP limit, which leaves that round’s +1 CP open.</p>
+                  <div className="pb-1.5">
+                    <Stepper
+                      label="command points"
+                      count={gained}
+                      countLabel={`${gained} CP`}
+                      onRemove={gained > 1 ? () => setGained(gained - 1) : undefined}
+                      onAdd={gained < MAX_EXEMPT_CP ? () => setGained(gained + 1) : undefined}
+                      blocked={`Max ${MAX_EXEMPT_CP} CP`}
+                    />
+                  </div>
+                </div>
+              ) : (
+                <p className="text-sm text-dim">Records the side’s 1 additional CP for that battle round.</p>
+              )}
+            </>
+          ) : null}
           <fieldset className="space-y-2">
             <legend className="eyebrow">When it happened</legend>
             {stratagem ? <p className="text-xs text-dim">Only the phases {stratagem.name} can be used in are open.</p> : null}

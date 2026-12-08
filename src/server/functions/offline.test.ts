@@ -5,7 +5,6 @@ import { ability, bookOf, points } from '../catalogue.fixtures'
 import { saveRosterSchema } from '../../contracts/schemas'
 import { emptyLocalState } from '../../contracts/localState'
 import { SyncEngine } from '../../client/offline/syncEngine'
-import { EXEMPT_CP_NOT_ENABLED } from '../battleSubmission'
 
 const mocks = vi.hoisted(() => ({
   user: { id: 'actor', impersonatedBy: null as string | null },
@@ -275,7 +274,7 @@ function persistedBattle(seeded: Persisted[]) {
   return log
 }
 
-const exemptGain = { kind: 'adjust-cp' as const, delta: 1, exempt: true as const }
+const exemptGain = { kind: 'adjust-cp' as const, delta: 2, exempt: true as const }
 const begun: Persisted = { seq: 1, operationId: 'begun', command: { kind: 'begin-battle', firstPlayerId: 'actor' } }
 
 /** Syncs one offline exempt command point gain through the device's queue, as the battle tracker would. */
@@ -306,23 +305,18 @@ async function syncExemptGain(data: Omit<ReturnType<typeof input>, 'command'> & 
   }
 }
 
-it('keeps a new offline exempt command point gain queued, unwritten, until a release records them', async () => {
-  const log = persistedBattle([begun])
-  const synced = await syncExemptGain({ ...input(), command: exemptGain })
-  expect({ ...synced, log }).toEqual({
-    queued: ['pending'],
-    battle: undefined,
-    failure: { status: 503, message: EXEMPT_CP_NOT_ENABLED },
-    log: [begun],
-  })
-})
-
-it('acknowledges an exempt command point gain the battle already holds, as after a rollback, without writing it again', async () => {
+it('syncs a new offline exempt command point gain once, and acknowledges its replay without writing it again', async () => {
   const data = { ...input(), command: exemptGain }
-  const held: Persisted = { seq: 2, operationId: data.operationId, command: exemptGain }
-  const log = persistedBattle([begun, held])
+  const log = persistedBattle([begun])
   const synced = await syncExemptGain(data)
-  expect({ ...synced, log }).toEqual({ queued: [], battle: { serverSeq: 2 }, failure: null, log: [begun, held] })
+  // The same operation again, as a device that lost the acknowledgement would send it.
+  const replayed = await syncExemptGain(data)
+  const held: Persisted = { seq: 2, operationId: data.operationId, command: exemptGain }
+  expect({ synced, replayed, log }).toEqual({
+    synced: { queued: [], battle: { serverSeq: 2 }, failure: null },
+    replayed: { queued: [], battle: { serverSeq: 2 }, failure: null },
+    log: [begun, held],
+  })
 })
 
 it('retries an accepted captured roster after its source was deleted without recapturing it', async () => {

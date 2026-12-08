@@ -1,7 +1,7 @@
 import { expect, it, vi } from 'vitest'
 import { sealedEventRosterFixture } from './sealedEventRoster.fixtures'
 import { app } from './app'
-import { EXEMPT_CP_NOT_ENABLED, submitBattleCommand, submittedBattleCommand } from './battleSubmission'
+import { submitBattleCommand, submittedBattleCommand } from './battleSubmission'
 import { ANNA, BEN, REFEREE, refereed } from './referee.fixtures'
 import { ALICE, BOB, builtRoster, log } from '../core/battle.fixtures'
 import { reduceBattle, type Command } from '../core/battle'
@@ -54,24 +54,19 @@ async function begun() {
   return { service, battles, token, status: reduceBattle(...battleFoldArgs(history.players as never, history.log)).status }
 }
 
-it('refuses an exempt command point gain a player submits, until the tracker records them, and leaves the battle as it was', async () => {
+it('records an exempt command point gain a player submits and leaves the round’s +1 CP open', async () => {
   const { service, battles, token, status } = await begun()
-  // No rules: the service skips mission and award reads, which a +1 CP gain doesn't need.
+  // No rules: the service skips mission and award reads, which a CP gain doesn't need.
   vi.mocked(app).mockReturnValue({ service, rulesFor: async () => null, telemetry: { posthog: { capture: vi.fn() } } } as never)
-  const before = structuredClone(battles.get(token)!.log)
-  const expectedSeq = before.at(-1)!.seq
-  const refusal = await submitBattleCommand(ANNA, { token, expectedSeq, command: { kind: 'adjust-cp', delta: 1, exempt: true } }).then(
-    () => {
-      throw new Error('Expected the exempt gain to be refused')
-    },
-    (error: Response) => error,
-  )
-  const refused = { status: refusal.status, message: await refusal.text(), log: structuredClone(battles.get(token)!.log) }
-  // The same gain without `exempt` appends, so the battle was live and the log check above could have caught a write.
-  const ordinary = await submitBattleCommand(ANNA, { token, expectedSeq, command: { kind: 'adjust-cp', delta: 1 } })
-  expect({ status, refused, ordinary: ordinary.result.outcome }).toEqual({
+  const expectedSeq = battles.get(token)!.log.at(-1)!.seq
+  const exempt = await submitBattleCommand(ANNA, { token, expectedSeq, command: { kind: 'adjust-cp', delta: 2, exempt: true } })
+  const logged = battles.get(token)!.log.at(-1)!.command
+  // The round's ordinary +1 CP is still open after the exempt gain, so it appends at the next sequence.
+  const ordinary = await submitBattleCommand(ANNA, { token, expectedSeq: expectedSeq + 1, command: { kind: 'adjust-cp', delta: 1 } })
+  expect({ status, exempt: exempt.result.outcome, logged, ordinary: ordinary.result.outcome }).toEqual({
     status: 'playing',
-    refused: { status: 400, message: EXEMPT_CP_NOT_ENABLED, log: before },
+    exempt: 'appended',
+    logged: { kind: 'adjust-cp', delta: 2, exempt: true },
     ordinary: 'appended',
   })
 })
