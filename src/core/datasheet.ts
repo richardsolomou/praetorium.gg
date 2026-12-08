@@ -149,7 +149,7 @@ const slugOf = (text: string) => text.replaceAll(/[^a-z0-9]+/g, '-').replaceAll(
 
 /**
  * The VS Data weapon or core ability a printed keyword is, by its `kind:id` among the records `has` holds, or null. A
- * value it takes, as `SUSTAINED HITS D3`, `ANTI-INFANTRY 3+` or `Deadly Demise D6+2`, and a qualifier, as `LETHAL HITS:
+ * value it takes, as `SUSTAINED HITS D3`, `ANTI-INFANTRY 3+`, `Scouts 6"` or `Deadly Demise D6+2`, and a qualifier, as `LETHAL HITS:
  * non-VEHICLE`, read as the ability itself; an Anti keyword is the one Anti ability where VS Data keeps no record of its
  * own. The one place a printed keyword becomes a record, which tooltips, summaries and bracketed runs all read through.
  */
@@ -159,8 +159,9 @@ export function keywordRecordKey(printed: string, has: (key: string) => boolean)
     .normalize('NFKC')
     .toLowerCase()
     .trim()
-  const plain = (name: string) => name.replace(/(?:\s+(?:\d*d\d+(?:\+\d+)?|\d+\+?|x\+?))+$/, '')
-  const forms = [lower, lower.split(':')[0]!].flatMap((name) => [plain(name).replace(/^anti-.*/, 'anti'), plain(name), name])
+  // A value is a roll, a dice expression or a distance in inches, as `Scouts 6"`.
+  const plain = (name: string) => name.replace(/(?:\s+(?:\d*d\d+(?:\+\d+)?|\d+(?:\+|["”″])?|x\+?))+$/, '')
+  const forms = [lower, lower.split(':')[0]!.trim()].flatMap((name) => [plain(name).replace(/^anti-.*/, 'anti'), plain(name), name])
   const slugs = [...new Set(forms.map(slugOf).filter(Boolean))]
   return slugs.flatMap((slug) => KEYWORD_RECORD_KINDS.map((kind) => `${kind}:${slug}`)).find(has) ?? null
 }

@@ -10,6 +10,7 @@ import { ruleUnitsQuery } from '../queries/references'
 import { useAbilitySummaries, useRuleSummaries } from '../ruleSummaries'
 import { abilitySummaryIn, datasheetAbilitySummary, unitsInBook } from '../../shared/vsDataAbilities'
 import { bold, counted, line, type Line, listed } from '../../shared/vsDataUnitLines'
+import { isVsOnlyEntry, VS_ONLY_ENTRY } from '../../shared/vsDataPoints'
 
 /**
  * What VS Data's roster and transport data say of one datasheet's unit: undefined while asked for, null where it has none.
@@ -41,8 +42,15 @@ export function vsDataUnitById(units: Pick<VsDataUnits, 'units'>, id: string): S
   return byId.get(id)
 }
 
-const unitIn = (units: VsDataUnits | null | undefined, entryId: string, vsUnitId?: string) =>
-  units === undefined ? undefined : (units?.units[entryId] ?? (units && vsUnitId ? vsDataUnitById(units, vsUnitId) : undefined) ?? null)
+/**
+ * A datasheet's unit: by its entry in the book, then by its own VS Data id, which the sheet names (`vsUnitId`) or a VS
+ * pick's `vs:<id>` entry is, as an aliased unit picked that way, an ally or a migrated pick, is keyed by its alias alone.
+ */
+function unitIn(units: VsDataUnits | null | undefined, entryId: string, vsUnitId?: string) {
+  if (units === undefined) return undefined
+  const id = vsUnitId ?? (isVsOnlyEntry(entryId) ? entryId.slice(VS_ONLY_ENTRY.length) : undefined)
+  return units?.units[entryId] ?? (units && id ? vsDataUnitById(units, id) : undefined) ?? null
+}
 
 /**
  * Whose abilities the rules texts inside it are, so one VS Data reaches only through their owner can be found: a
