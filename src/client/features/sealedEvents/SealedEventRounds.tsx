@@ -1,11 +1,13 @@
 import { useMutation } from '@tanstack/react-query'
 import { Link } from '@tanstack/react-router'
-import { Dices, Lock, RotateCcw, Shuffle, Swords } from 'lucide-react'
+import { Dices, Download, Lock, RotateCcw, Shuffle, Swords } from 'lucide-react'
+import { posthog } from 'posthog-js'
 import { type ReactNode, useState } from 'react'
 import { Button } from '@/components/ui/button'
 import { IconAction } from './SealedEventEntrants'
 import { swissRound, type SealedEventEntryView } from '../../../core/sealedEvent'
-import { rematches, type SwissMatch } from '../../../core/swiss'
+import { sealedEventRoundsCsv } from '../../../core/sealedEventResultsCsv'
+import { rematches, type SwissMatch, type SwissTable } from '../../../core/swiss'
 import { squadMeetingChoosing, squadTables } from '../../../core/squad'
 import { ConfirmDialog } from '../../components/ConfirmDialog'
 import { Problem } from '../../components/Problem'
@@ -14,8 +16,10 @@ import { pairSealedEventRound, reopenSwissTable, setTableBattlefield } from '../
 import { useStartBattle } from '../battles/useStartBattle'
 import type { Battle } from '../battles/battle'
 import { SectionHeading } from '../../components/SectionHeading'
+import { safeFileName } from '../../downloadFile'
 import { countLabel } from '../../text'
-import { useSealedEventRefresh, type SealedEvent } from './sealedEvent'
+import { useExportText } from '../../useCopyText'
+import { eventName, useSealedEventRefresh, type SealedEvent } from './sealedEvent'
 import { TableBattlefield } from './TableBattlefield'
 import { ReportTableResult } from './ReportTableResult'
 import { RoundClock, SwapSeats } from './RoundTools'
@@ -69,11 +73,14 @@ export function SealedEventRounds({
   onPlay,
   playing,
   meetings = NO_MEETINGS,
+  results,
   sample = false,
 }: {
   sealedEvent: SealedEvent
   token: string
   battles: readonly TableBattle[]
+  /** Every table as the results read it and whether that read was partial, which the rounds export needs together; absent while loading. */
+  results?: { tables: readonly SwissTable[] | null; partial: boolean } | null
   /** Each team meeting's result so far, as the results table counts it. */
   meetings?: readonly SwissMatch[]
   viewerId: string | null
@@ -154,23 +161,74 @@ export function SealedEventRounds({
   )
   const next = progress.round + 1
   const canPair = isOrganizer && next <= progress.rounds && progress.complete
+  const roundAction = canPair ? (
+    <Button size="sm" disabled={pair.isPending} onClick={() => pair.mutate()}>
+      <Shuffle /> {pair.isPending ? 'Pairing…' : `Pair round ${next}`}
+    </Button>
+  ) : isOrganizer && unset.length ? (
+    <Button size="sm" variant="outline" disabled={rollAll.isPending} onClick={() => rollAll.mutate()}>
+      <Dices /> {rollAll.isPending ? 'Rolling…' : 'Roll battlefields'}
+    </Button>
+  ) : null
+  const { exportText, native, copied, problem: exportProblem } = useExportText()
+  const teamByes = teams ? sealedEvent.squadMatches.filter((match) => match.bId === null) : []
+  // Offered only once the results have loaded, since their tables and whether the read was partial go into the file together.
+  const exportable =
+    !sample && results?.tables != null && results.tables.length + teamByes.length > 0
+      ? { tables: results.tables, partial: results.partial }
+      : null
+  const exportRounds = async ({ tables, partial }: { tables: readonly SwissTable[]; partial: boolean }) => {
+    const squadName = (squadId: string | null) => sealedEvent.squads.find((squad) => squad.id === squadId)?.name ?? 'A team'
+    const csv = sealedEventRoundsCsv({
+      event: eventName(sealedEvent),
+      capturedAt: new Date(),
+      partial,
+      tables,
+      dropped: new Set(entries.filter((entry) => entry.dropped).map((entry) => entry.userId)),
+      name: (userId) => seatLabel(userId).label,
+      ...(teams
+        ? {
+            teams: {
+              of: (userId: string) => squadName(entries.find((entry) => entry.userId === userId)?.squadId ?? null),
+              byes: teamByes.map((match) => ({ round: match.round, table: match.table, team: squadName(match.aId) })),
+            },
+          }
+        : {}),
+    })
+    posthog.capture('sealed_event_rounds_exported', {
+      teams: Boolean(teams),
+      partial,
+      rounds: rounds.length,
+      tables: tables.length + teamByes.length,
+    })
+    await exportText(csv, {
+      name: `${safeFileName(eventName(sealedEvent), 'tournament')}-rounds.csv`,
+      type: 'text/csv;charset=utf-8',
+      operation: 'sealed_event_rounds_export_copy',
+    })
+  }
+  const exportAction = exportable ? (
+    <Button variant="outline" size="sm" onClick={() => void exportRounds(exportable)}>
+      <Download /> {native ? (copied ? 'Copied rounds' : 'Copy rounds') : 'Export rounds'}
+    </Button>
+  ) : null
   return (
     <section data-sealed-event-rounds>
       <SectionHeading
         title={progress.round ? `Round ${progress.round} of ${progress.rounds}` : `${progress.rounds} Swiss rounds`}
         action={
-          canPair ? (
-            <Button size="sm" disabled={pair.isPending} onClick={() => pair.mutate()}>
-              <Shuffle /> {pair.isPending ? 'Pairing…' : `Pair round ${next}`}
-            </Button>
-          ) : isOrganizer && unset.length ? (
-            <Button size="sm" variant="outline" disabled={rollAll.isPending} onClick={() => rollAll.mutate()}>
-              <Dices /> {rollAll.isPending ? 'Rolling…' : 'Roll battlefields'}
-            </Button>
-          ) : null
+          roundAction && exportAction ? (
+            <div className="flex flex-wrap items-center gap-2">
+              {exportAction}
+              {roundAction}
+            </div>
+          ) : (
+            (roundAction ?? exportAction)
+          )
         }
       />
       {pair.error ? <Problem error={pair.error} className="mb-2" /> : null}
+      {exportProblem ? <Problem className="mb-2">{exportProblem}</Problem> : null}
       {isOrganizer && !canPair && unset.length ? (
         <p data-battlefields-unset className="mb-2 text-sm text-dim">
           Set this round’s battlefields so players can prepare. {countLabel(unset.length, 'table')} still to set.

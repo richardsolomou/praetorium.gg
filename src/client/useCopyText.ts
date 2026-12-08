@@ -14,12 +14,12 @@ export function useCopyText() {
     setCopied(false)
     setProblem(null)
   }, [])
-  /** Resolves whether the text reached the clipboard. */
-  const copy = async (text: string, { failure, operation }: { failure: string; operation: string }) => {
+  /** Resolves whether the write reached the clipboard; it must start during the tap, which browsers require of a write. */
+  const settle = async (write: () => Promise<void>, { failure, operation }: { failure: string; operation: string }) => {
     reset()
     const current = attempt.current
     try {
-      await navigator.clipboard.writeText(text)
+      await write()
       if (current === attempt.current) setCopied(true)
       return true
     } catch (error) {
@@ -28,7 +28,23 @@ export function useCopyText() {
       return false
     }
   }
-  return { copy, copied, problem, reset }
+  /** Resolves whether the text reached the clipboard. */
+  const copy = (text: string, outcome: { failure: string; operation: string }) => settle(() => navigator.clipboard.writeText(text), outcome)
+  /**
+   * Copies text still on its way, such as a read the tap started. Safari keeps the tap's permission only for a write
+   * started during it, so the write starts now and waits on the text; a browser without `ClipboardItem` writes it once it arrives.
+   */
+  const copyLater = (text: Promise<string>, outcome: { failure: string; operation: string }) =>
+    settle(
+      async () =>
+        typeof ClipboardItem !== 'undefined' && typeof navigator.clipboard.write === 'function'
+          ? navigator.clipboard.write([
+              new ClipboardItem({ 'text/plain': text.then((value) => new Blob([value], { type: 'text/plain' })) }),
+            ])
+          : navigator.clipboard.writeText(await text),
+      outcome,
+    )
+  return { copy, copyLater, copied, problem, reset }
 }
 
 const inNativeApp = () => nativeBridgeVersion() !== undefined

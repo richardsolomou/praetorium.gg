@@ -444,6 +444,7 @@ export function SealedEventView({
               onPlay={(opponentId) => battle.mutate({ opponentId })}
               playing={battle.isPending}
               meetings={results?.meetings}
+              results={results}
             />
           ) : null}
           {revealed ? (
