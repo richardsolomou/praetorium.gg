@@ -1474,13 +1474,38 @@ function calculateRoster(
         const companionSelectionIndex = companion ? placeOf(companion) : undefined
         return companionSelectionIndex !== undefined && companion !== unit ? [companionSelectionIndex] : []
       })
+      // The card reads the party the list's check does: the roster's book's index (`attachmentIndex`), its own selections.
+      const built = remember(
+        remember(builtAttachments, attachmentIndex, () => new WeakMap<BuiltUnit, ReturnType<typeof attachmentPartyOf>>()),
+        unit.source,
+        () => attachmentPartyOf(definition, attachmentIndex, ownSelectionsOf(unit)),
+      )
+      // Each copy with the wargear it carries, which a host its own wargear gives or takes away asks about.
+      const carried = carriedNamesOf(ownSelectionsOf(unit), loaded.index)
+      const vsUnit = loaded.vs?.saved.unit(data.catalogueId, unit.entryId)
+      const attachment = { ...built, attachment: inArmy(built.attachment, army, unitKeywords, carried), ...(vsUnit ? { vsUnit } : {}) }
       const hostPick = pickedByKey.get(host)
       const hostSelectionIndex = hostPick ? placeOf(hostPick) : undefined
+      const others = (attachedByHost.get(host) ?? []).filter((key) => key !== unit.key)
       const abilityContext = {
         selections,
         unitSelectionIndex,
         companions,
         ...(hostSelectionIndex === undefined ? {} : { host: hostSelectionIndex }),
+        // It leads by the role the list's check gives it in this army, as the card shows it.
+        leads: host !== unit.key && attachment.attachment?.kind === 'leader' && !attachment.attachment.joins,
+        // The units it stands with as the list reads them, a unit with no catalogue tree among them.
+        ...(others.length
+          ? {
+              attachedUnits: () =>
+                others.flatMap((key) => {
+                  const other = pickedByKey.get(key)
+                  return other ? [{ keywords: unitKeywordsOf(other), names: [other.name], host: key === host }] : []
+                }),
+            }
+          : {}),
+        // A VS pick fields VS Data's models, which a grant to some of them is checked against.
+        ...(unit.vs ? { vsUnit: unit.vs.unit } : {}),
         // A pick with no catalogue tree holds its Detachment's grants by these.
         unitKeywords,
         keywordIds: unitSelectionIndex === undefined ? [] : keywordsFor(catalogueId, unitSelectionIndex),
@@ -1630,12 +1655,6 @@ function calculateRoster(
         )
       // A VS pick's allegiance is no wargear, but the roster names it beside its wargear as it names a catalogue mark.
       const allegiance = unit.vs?.unit.allegiance && vsDefinitions?.get('allegiance', unit.vs.unit.allegiance)?.name
-      // The card reads the party the list's check does: the roster's book's index (`attachmentIndex`), its own selections.
-      const built = remember(
-        remember(builtAttachments, attachmentIndex, () => new WeakMap<BuiltUnit, ReturnType<typeof attachmentPartyOf>>()),
-        unit.source,
-        () => attachmentPartyOf(definition, attachmentIndex, ownSelectionsOf(unit)),
-      )
       const held = allegiance ? [...carriedWargear(unit), { name: allegiance, count: 1 }] : carriedWargear(unit)
       const { modelLines, wounds } = remember(builtModelLines, unit.source, () => {
         const carriers = unit.vs?.carriers ?? combatCarriers(catalogueTreeOf(unit), loaded.index, options)
@@ -1690,10 +1709,6 @@ function calculateRoster(
         }
         return { modelLines: linesOn(datasheetIn(loaded, catalogueId, unit.entryId)) }
       })
-      // Each copy with the wargear it carries, which a host its own wargear gives or takes away asks about.
-      const carried = carriedNamesOf(ownSelectionsOf(unit), loaded.index)
-      const vsUnit = loaded.vs?.saved.unit(data.catalogueId, unit.entryId)
-      const attachment = { ...built, attachment: inArmy(built.attachment, army, unitKeywords, carried), ...(vsUnit ? { vsUnit } : {}) }
       return {
         key: unit.key,
         entryId: unit.entryId,

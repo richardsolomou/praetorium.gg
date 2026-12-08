@@ -2561,8 +2561,16 @@ describe('the abilities a Detachment VS Data defines grants', () => {
                   keywords: ['SKITARII', 'INFANTRY'],
                   sizes: [5],
                 }),
-                // A unit only VS Data defines.
+                // Units only VS Data defines: one of SKITARII INFANTRY, and one whose one model is a TECH-PRIEST.
                 'host.stalkers': record('Stalkers', {
+                  faction: 'host',
+                  factionKeywords: ['HOST'],
+                  keywords: ['SKITARII', 'INFANTRY'],
+                  sizes: [5],
+                }),
+                'host.adepts': record('Adepts', { faction: 'host', factionKeywords: ['HOST'], keywords: ['SKITARII'], sizes: [1] }),
+                // One whose Alpha alone is a TECH-PRIEST.
+                'host.maniples': record('Maniples', {
                   faction: 'host',
                   factionKeywords: ['HOST'],
                   keywords: ['SKITARII', 'INFANTRY'],
@@ -2572,6 +2580,9 @@ describe('the abilities a Detachment VS Data defines grants', () => {
               model: {
                 'host.rangers.ranger': record('Ranger', { unit: 'host.rangers', min: 5, max: 5, wargear: {} }),
                 'host.stalkers.stalker': record('Stalker', { unit: 'host.stalkers', min: 5, max: 5, wargear: {} }),
+                'host.adepts.adept': record('Adept', { unit: 'host.adepts', min: 1, max: 1, wargear: {}, keywords: ['TECH-PRIEST'] }),
+                'host.maniples.alpha': record('Alpha', { unit: 'host.maniples', min: 1, max: 1, wargear: {}, keywords: ['TECH-PRIEST'] }),
+                'host.maniples.trooper': record('Trooper', { unit: 'host.maniples', min: 4, max: 4, wargear: {} }),
               },
               detachment: { 'host.cohort': record('Hunter Cohort', { faction: 'host', rules: Object.keys(all) }) },
             },
@@ -2629,8 +2640,50 @@ describe('the abilities a Detachment VS Data defines grants', () => {
       unitSelectionIndex: 2,
       companions: [1],
       host: 1,
+      leads: true,
     })?.abilities.find((granted) => granted.source === 'Retinue')
     expect([led?.name, grantedTo('priest')?.some((granted) => granted.source === 'Retinue')]).toEqual(['Feel No Pain 4+', false])
+  })
+
+  it('gives no leader’s grant to a CHARACTER attached in a role other than Leader in this army', () =>
+    expect(
+      datasheetIn(loaded, 'cat', 'priest', {
+        selections: [{ id: 'cohort' }, { id: 'rangers' }, { id: 'priest' }],
+        unitSelectionIndex: 2,
+        companions: [1],
+        host: 1,
+      })?.abilities.some((granted) => granted.source === 'Retinue'),
+    ).toBe(false))
+
+  it('reads a bodyguard unit only VS Data defines by its VS Data keywords', () =>
+    expect(
+      datasheetIn(loaded, 'cat', 'priest', {
+        selections: [{ id: 'cohort' }, { id: 'vs:host.stalkers' }, { id: 'priest' }],
+        unitSelectionIndex: 2,
+        companions: [1],
+        host: 1,
+        leads: true,
+        vsAtSelection: { 1: { unit: 'host.stalkers', models: { 'host.stalkers.stalker': 5 }, options: {} } },
+      })
+        ?.abilities.flatMap(({ source }) => (source ? [source] : []))
+        .toSorted(),
+    ).toEqual(['Data Screed', 'Retinue', 'Stealth Optimisation', 'Transference']))
+
+  it('gives each of one rule’s same-named grants its own chip', () => {
+    const cloak = shelfWith(undefined, {
+      'host.cohort.cloak': [
+        'Cloak',
+        [
+          { ability: 'Deep Strike', recipientKeywords: ['TECH-PRIEST'], to: 'unit' },
+          { ability: 'Deep Strike', models: 'TECH-PRIEST', to: 'models' },
+        ],
+      ],
+    })
+    const ids = datasheetIn(cloak, 'cat', 'priest', {
+      selections: [{ id: 'cohort' }, { id: 'priest' }],
+      unitSelectionIndex: 1,
+    })?.abilities.flatMap(({ id, source }) => (source === 'Cloak' ? [id] : []))
+    expect([ids?.length, new Set(ids).size]).toEqual([2, 2])
   })
 
   it('gives no leader’s grant to a CHARACTER that is the bodyguard unit others join', () =>
@@ -2718,6 +2771,32 @@ describe('the abilities a Detachment VS Data defines grants', () => {
     ).toBe('TECH-PRIEST')
     expect(deploymentOf(shadow, [{ entryId: 'patrol' }, { entryId: 'priest' }])).toEqual([[], ['deep-strike']])
   })
+
+  it('counts a models’ grant for deployment by the models a VS pick fields', () =>
+    expect(
+      deploymentOf(
+        shelfWith(undefined, {
+          'host.cohort.shadow': ['Shadow', [{ ability: 'Deep Strike', models: 'TECH-PRIEST', to: 'models' }]],
+        }),
+        [
+          { entryId: 'vs:host.maniples', vs: { models: { 'host.maniples.alpha': 1, 'host.maniples.trooper': 4 }, options: {} } },
+          { entryId: 'vs:host.adepts', vs: { models: { 'host.adepts.adept': 1 }, options: {} } },
+        ],
+      ),
+    ).toEqual([[], ['deep-strike']]))
+
+  it('counts for deployment only a grant of a deployment ability by its whole name', () =>
+    expect(
+      deploymentOf(
+        shelfWith(undefined, {
+          'host.cohort.protocols': [
+            'Protocols',
+            [{ ability: 'Deep Strike Protocols', recipientKeywords: ['SKITARII INFANTRY'], to: 'unit' }],
+          ],
+        }),
+        [{ entryId: 'rangers' }],
+      ),
+    ).toEqual([[]]))
 
   it('counts for deployment the grant a unit only VS Data defines holds by its keywords', () =>
     expect(

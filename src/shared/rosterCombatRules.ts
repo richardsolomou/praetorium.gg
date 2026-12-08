@@ -44,7 +44,7 @@ import type { LoadedCatalogue } from './catalogueIndex'
 import { unmetKeywordsAt, withoutUnmet } from './fieldedKeywords'
 import { describeDatasheetAbilities } from './datasheetDescriptions'
 import { detachmentEnhancementNames } from './catalogueDescriptions'
-import { buildRosterPick, placedUnits, rosterDatasheetContext } from './rosterDatasheetContext'
+import { buildRosterPick, leadsInList, placedUnits, rosterDatasheetContext } from './rosterDatasheetContext'
 import { vsOwnSelections, vsPickKeywords, vsPickModelKeywords } from './vsDataBuild'
 import { vsOnlyCarriers, vsOnlyEntryNamed, vsOnlyJoiners, vsOnlyLines, vsOnlySaves, vsOnlySheet } from './vsOnlySheet'
 import { withSaves } from './vsDataSaves'
@@ -397,6 +397,8 @@ export function foughtCombatant(
         companions: placedUnits(context.unitSelections)
           .filter((candidate) => members.includes(candidate.pickIndex) && candidate.pickIndex !== pickIndex)
           .map((candidate) => candidate.selectionIndex),
+        // Each member leads by its own role, not the selected pick's.
+        leads: leadsInList(loaded, data, context, pickIndex),
       }
       const member = vsFielding(
         loaded,
