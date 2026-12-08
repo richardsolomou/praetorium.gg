@@ -32,15 +32,14 @@ export function useCopyText() {
       return false
     }
   }
-  /** Resolves whether the text reached the clipboard; text worked out during the tap may refuse with a `CopyRefusal`. */
-  const copy = (text: string | (() => string), outcome: { failure: string; operation: string }) =>
-    settle(async () => navigator.clipboard.writeText(typeof text === 'string' ? text : text()), outcome)
   /**
-   * Copies text still on its way, such as a read the tap started. Safari keeps the tap's permission only for a write
-   * started during it, so the write starts now and waits on the text; a browser without `ClipboardItem` writes it once it arrives.
+   * Resolves whether the text reached the clipboard; text worked out during the tap may refuse with a `CopyRefusal`.
+   * Text still on its way, such as a read the tap started, is written as a `ClipboardItem` started now: Safari keeps the
+   * tap's permission only for a write started during it. A browser without `ClipboardItem` writes the text once it arrives.
    */
-  const copyLater = (text: Promise<string>, outcome: { failure: string; operation: string }) =>
+  const copy = (text: string | (() => string) | Promise<string>, outcome: { failure: string; operation: string }) =>
     settle(async () => {
+      if (!(text instanceof Promise)) return navigator.clipboard.writeText(typeof text === 'string' ? text : text())
       if (typeof ClipboardItem === 'undefined' || typeof navigator.clipboard.write !== 'function')
         return navigator.clipboard.writeText(await text)
       const blob = text.then((value) => new Blob([value], { type: 'text/plain' }))
@@ -55,7 +54,7 @@ export function useCopyText() {
         throw error
       }
     }, outcome)
-  return { copy, copyLater, copied, problem, reset }
+  return { copy, copied, problem, reset }
 }
 
 const inNativeApp = () => nativeBridgeVersion() !== undefined
@@ -67,9 +66,13 @@ export function useExportText() {
   // first render ("Copy") differ from the server's ("Export") and break hydration.
   const native = useClientValue(inNativeApp, false)
   // A tap replayed after hydration runs the hydration render's handler, so the action reads the bridge itself.
-  const exportText = async (text: string, { name, type, operation }: { name: string; type: string; operation: string }) => {
+  // Text still on its way goes to `copy` during the tap, so the app's write keeps the tap's permission; a download waits for it.
+  const exportText = async (
+    text: string | Promise<string>,
+    { name, type, operation }: { name: string; type: string; operation: string },
+  ) => {
     if (inNativeApp()) await copy(text, { failure: 'Copy failed. Try again.', operation })
-    else downloadFile(name, text, type)
+    else downloadFile(name, await text, type)
   }
   return { exportText, native, copied, problem }
 }

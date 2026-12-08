@@ -12,14 +12,14 @@ import { squadMeetingChoosing, squadTables } from '../../../core/squad'
 import { ConfirmDialog } from '../../components/ConfirmDialog'
 import { Problem } from '../../components/Problem'
 import { ScoreFigure } from '../../components/ScoreFigure'
-import { pairSealedEventRound, reopenSwissTable, setTableBattlefield } from '../../functions'
+import { openSealedEvent, pairSealedEventRound, reopenSwissTable, sealedEventResults, setTableBattlefield } from '../../functions'
 import { useStartBattle } from '../battles/useStartBattle'
 import type { Battle } from '../battles/battle'
 import { SectionHeading } from '../../components/SectionHeading'
 import { safeFileName } from '../../downloadFile'
 import { countLabel } from '../../text'
-import { useExportText } from '../../useCopyText'
-import { eventName, useSealedEventRefresh, type SealedEvent } from './sealedEvent'
+import { CopyRefusal, useExportText } from '../../useCopyText'
+import { eventName, squadName, useSealedEventRefresh, type SealedEvent } from './sealedEvent'
 import { TableBattlefield } from './TableBattlefield'
 import { ReportTableResult } from './ReportTableResult'
 import { RoundClock, SwapSeats } from './RoundTools'
@@ -171,43 +171,56 @@ export function SealedEventRounds({
   ) : null
   const { exportText, native, copied, problem: exportProblem } = useExportText()
   const teamByes = teams ? sealedEvent.squadMatches.filter((match) => match.bId === null) : []
-  // Offered only once the results have loaded, since their tables and whether the read was partial go into the file together.
-  const exportable =
-    !sample && results?.tables != null && results.tables.length + teamByes.length > 0
-      ? { tables: results.tables, partial: results.partial }
-      : null
-  const exportRounds = async ({ tables, partial }: { tables: readonly SwissTable[]; partial: boolean }) => {
-    const squadName = (squadId: string | null) => sealedEvent.squads.find((squad) => squad.id === squadId)?.name ?? 'A team'
-    const csv = sealedEventRoundsCsv({
-      event: eventName(sealedEvent),
-      capturedAt: new Date(),
-      partial,
-      tables,
-      dropped: new Set(entries.filter((entry) => entry.dropped).map((entry) => entry.userId)),
-      name: (userId) => seatLabel(userId).label,
-      ...(teams
-        ? {
-            teams: {
-              of: (userId: string) => squadName(entries.find((entry) => entry.userId === userId)?.squadId ?? null),
-              byes: teamByes.map((match) => ({ round: match.round, team: squadName(match.aId) })),
-            },
-          }
-        : {}),
-    })
+  // Offered only once results carrying every table have loaded; a server from before the export answers none.
+  const exportable = !sample && results?.tables != null && results.tables.length + teamByes.length > 0
+  /**
+   * The file from one fresh read of the event and its results together: the page's results poll more slowly than its
+   * battles, so a table that just finished would otherwise go out as still in progress.
+   */
+  const roundsCsv = async () => {
+    const [event, read] = await Promise.all([
+      openSealedEvent({ data: { token } }),
+      sealedEventResults({ data: { token, eventToken: sealedEvent.eventToken } }),
+    ])
+    if (!event || !read?.tables) throw new CopyRefusal('Round results are not available yet. Try again.')
+    const entrants = new Map(
+      event.entries.map((entry) => [
+        entry.userId,
+        { name: label(entry), dropped: entry.dropped, team: squadName(event.squads, entry.squadId ?? null) },
+      ]),
+    )
+    const byes = event.teams
+      ? event.squadMatches
+          .filter((match) => match.bId === null)
+          .map((match) => ({ round: match.round, team: squadName(event.squads, match.aId) }))
+      : undefined
     posthog.capture('sealed_event_rounds_exported', {
-      teams: Boolean(teams),
-      partial,
-      rounds: rounds.length,
-      tables: tables.length + teamByes.length,
+      teams: Boolean(event.teams),
+      partial: read.partial,
+      rounds: new Set((event.teams ? event.squadMatches : event.pairings).map((pairing) => pairing.round)).size,
+      tables: read.tables.length + (byes?.length ?? 0),
     })
-    await exportText(csv, {
-      name: `${safeFileName(eventName(sealedEvent), 'tournament')}-rounds.csv`,
-      type: 'text/csv;charset=utf-8',
-      operation: 'sealed_event_rounds_export_copy',
+    return sealedEventRoundsCsv({
+      event: eventName(event),
+      capturedAt: new Date(),
+      partial: read.partial,
+      tables: read.tables,
+      entrants,
+      ...(byes ? { teamByes: byes } : {}),
     })
   }
+  // The export starts during the tap, so the app's copy keeps the tap's permission; the mutation only tracks it.
+  const exported = useMutation({ mutationFn: (started: Promise<void>) => started })
+  const exportRounds = () =>
+    exported.mutate(
+      exportText(roundsCsv(), {
+        name: `${safeFileName(eventName(sealedEvent), 'tournament')}-rounds.csv`,
+        type: 'text/csv;charset=utf-8',
+        operation: 'sealed_event_rounds_export_copy',
+      }),
+    )
   const exportAction = exportable ? (
-    <Button variant="outline" size="sm" onClick={() => void exportRounds(exportable)}>
+    <Button variant="outline" size="sm" disabled={exported.isPending} onClick={exportRounds}>
       <Download /> {native ? (copied ? 'Copied rounds' : 'Copy rounds') : 'Export rounds'}
     </Button>
   ) : null
@@ -227,6 +240,7 @@ export function SealedEventRounds({
         }
       />
       {pair.error ? <Problem error={pair.error} className="mb-2" /> : null}
+      {exported.error ? <Problem error={exported.error} className="mb-2" /> : null}
       {exportProblem ? <Problem className="mb-2">{exportProblem}</Problem> : null}
       {isOrganizer && !canPair && unset.length ? (
         <p data-battlefields-unset className="mb-2 text-sm text-dim">

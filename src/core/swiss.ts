@@ -19,8 +19,14 @@ export type SwissMatch = {
   vp: readonly [number, number]
 }
 
-/** A paired table as an export reports it: how far its battle got, `unavailable` when the read of the event's battles left it out. */
-export type SwissTable = SwissMatch & { table: number; status: 'finished' | 'playing' | 'setup' | 'not-started' | 'unavailable' }
+/**
+ * A paired table as an export reports it: how far its battle got, `unavailable` when the read of the event's battles left
+ * it out. Only a finished table has an outcome.
+ */
+export type SwissTable = Omit<SwissMatch, 'outcome'> & { table: number } & (
+    | { status: 'finished'; outcome: 'a' | 'b' | 'draw' }
+    | { status: 'playing' | 'setup' | 'not-started' | 'unavailable'; outcome: null }
+  )
 
 type SwissRow = {
   userId: string

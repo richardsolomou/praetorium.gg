@@ -1,6 +1,7 @@
 import { expect, it, vi } from 'vitest'
 import type { Command } from '../core/battle'
 import { log, roster } from '../core/battle.fixtures'
+import { SEALED_EVENT_RESULTS_BATTLE_LIMIT } from '../core/sealedEventResults'
 import { battleCard } from './battleCard.fixtures'
 import type { RepositoryPort } from './productRepository'
 import { PraetoriumService } from './service'
@@ -63,40 +64,52 @@ async function tablesOf(rounds: number | null) {
     battleToken,
   })
   const players = ['ada', 'bo', 'cy', 'di', 'ed', 'flo', 'gus', 'hal', 'ivy', 'jo', 'kit', 'lou']
+  const sealedEvent = {
+    organizerIds: ['organizer'],
+    eventToken: 'event',
+    rounds,
+    revealedAt: 1,
+    scheduleFirst: false,
+    teams: null,
+    squads: [],
+    squadMatches: [],
+    // Open play pairs no tables.
+    pairings:
+      rounds === null
+        ? []
+        : [
+            pairing(1, 'ada', 'bo', 'conceded'),
+            pairing(2, 'cy', 'di', 'reported'),
+            pairing(3, 'ed', 'flo', 'playing'),
+            pairing(4, 'gus', 'hal', 'setup'),
+            pairing(5, 'ivy', 'jo', null),
+            // Linked to a battle past the capped read.
+            pairing(6, 'kit', 'lou', 'unread'),
+          ],
+    entries: players.map((userId) => ({ userId, status: 'accepted', submitted: true, dropped: false })),
+  }
+  // The event's battles, newest first: the tables' own, other players' battles that fill the rest of the capped read,
+  // and the oldest table's battle beyond it.
+  const feed = [
+    // The higher score conceded, so the result follows the concession.
+    card('conceded', ['ada', 'bo'], begun('ada'), scores('ada', 80), scores('bo', 20), [
+      'bo',
+      { kind: 'end-battle', reason: 'conceded', concededBy: 'ada' },
+    ]),
+    card('reported', ['cy', 'di'], begun('cy'), ['cy', { kind: 'report-result', vp: { cy: 70, di: 45 } }]),
+    card('playing', ['ed', 'flo'], begun('ed'), scores('ed', 10)),
+    card('setup', ['gus', 'hal']),
+    ...Array.from({ length: SEALED_EVENT_RESULTS_BATTLE_LIMIT - 4 }, (_, index) => card(`casual-${index}`, [`x${index}`, `y${index}`])),
+    card('unread', ['kit', 'lou'], begun('kit')),
+  ]
+  const ours = (token: string, eventToken: string | undefined) => token === 'tournament' && eventToken === 'event'
   const repository = {
-    sealedEventByToken: vi.fn().mockResolvedValue({
-      organizerIds: ['organizer'],
-      eventToken: 'event',
-      rounds,
-      revealedAt: 1,
-      scheduleFirst: false,
-      teams: null,
-      squads: [],
-      squadMatches: [],
-      pairings: [
-        pairing(1, 'ada', 'bo', 'conceded'),
-        pairing(2, 'cy', 'di', 'won'),
-        pairing(3, 'ed', 'flo', 'playing'),
-        pairing(4, 'gus', 'hal', 'setup'),
-        pairing(5, 'ivy', 'jo', null),
-        // Linked to a battle past the capped read.
-        pairing(6, 'kit', 'lou', 'unread'),
-      ],
-      entries: players.map((userId) => ({ userId, status: 'accepted', submitted: true, dropped: false })),
-    }),
-    battlesBySealedEvent: vi.fn().mockResolvedValue({
-      battles: [
-        // The higher score conceded, so the result follows the concession.
-        card('conceded', ['ada', 'bo'], begun('ada'), scores('ada', 80), scores('bo', 20), [
-          'bo',
-          { kind: 'end-battle', reason: 'conceded', concededBy: 'ada' },
-        ]),
-        card('won', ['cy', 'di'], begun('cy'), scores('cy', 70), scores('di', 45), ['cy', { kind: 'end-battle', reason: 'completed' }]),
-        card('playing', ['ed', 'flo'], begun('ed'), scores('ed', 10)),
-        card('setup', ['gus', 'hal']),
-      ],
-      nextCursor: { at: 0, id: 'older' },
-    }),
+    sealedEventByToken: async (token: string, _viewerId: string | null, eventToken?: string) =>
+      ours(token, eventToken) ? sealedEvent : null,
+    battlesBySealedEvent: async (token: string, eventToken: string, page: { limit: number }) =>
+      ours(token, eventToken)
+        ? { battles: feed.slice(0, page.limit), nextCursor: feed.length > page.limit ? { at: 0, id: 'older' } : null }
+        : { battles: [], nextCursor: null },
   } as unknown as RepositoryPort
   const service = new PraetoriumService(
     repository,

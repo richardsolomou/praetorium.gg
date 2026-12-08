@@ -25,17 +25,19 @@ describe('sealedEvent results CSV', () => {
 const NAMES: Record<string, string> = { ada: 'Ada', bo: 'Bo', cy: 'Cy', di: 'Di' }
 const TEAMS: Record<string, string> = { ada: 'Hammers', bo: 'Anvils', cy: 'Hammers', di: 'Anvils' }
 
-const seat = (round: number, table: number, a: string, b: string | null, status: SwissTable['status'] = 'not-started'): SwissTable => ({
+const seat = (
+  round: number,
+  table: number,
+  a: string,
+  b: string | null,
+  status: Exclude<SwissTable['status'], 'finished'> = 'not-started',
+): SwissTable => ({ round, table, a, b, status, outcome: null, vp: [0, 0] })
+const finished = (round: number, table: number, a: string, b: string, outcome: 'a' | 'b' | 'draw', vp: [number, number]): SwissTable => ({
   round,
   table,
   a,
   b,
-  status,
-  outcome: null,
-  vp: [0, 0],
-})
-const finished = (round: number, table: number, a: string, b: string, outcome: 'a' | 'b' | 'draw', vp: [number, number]): SwissTable => ({
-  ...seat(round, table, a, b, 'finished'),
+  status: 'finished',
   outcome,
   vp,
 })
@@ -46,24 +48,29 @@ function rounds(
   {
     dropped = [],
     partial = false,
-    teams,
+    teamByes,
     names = NAMES,
   }: {
     dropped?: string[]
     partial?: boolean
-    teams?: { round: number; team: string }[]
+    teamByes?: { round: number; team: string }[]
     names?: Record<string, string>
   } = {},
 ) {
+  const entrants = new Map(
+    Object.entries(names).map(([userId, name]) => [
+      userId,
+      { name, dropped: dropped.includes(userId), ...(teamByes ? { team: TEAMS[userId] } : {}) },
+    ]),
+  )
   const records = parseCsv(
     sealedEventRoundsCsv({
       event: 'Autumn Open',
       capturedAt: new Date('2026-10-26T12:00:00Z'),
       partial,
       tables,
-      dropped: new Set(dropped),
-      name: (userId) => names[userId] ?? 'A player',
-      ...(teams ? { teams: { of: (userId: string) => TEAMS[userId] ?? 'A team', byes: teams } } : {}),
+      entrants,
+      ...(teamByes ? { teamByes } : {}),
     }),
   )
   return {
@@ -157,7 +164,7 @@ describe('sealedEvent rounds CSV', () => {
           finished(2, 1, 'ada', 'di', 'a', [70, 20]),
         ],
         {
-          teams: [{ round: 1, team: 'Chisels' }],
+          teamByes: [{ round: 1, team: 'Chisels' }],
         },
       ).body,
     ).toEqual([
@@ -166,6 +173,20 @@ describe('sealedEvent rounds CSV', () => {
       ['1', '2', 'Hammers', 'Cy', '60', 'Anvils', 'Di', '45', 'Win — Cy'],
       ['1', '', 'Chisels', '', '', '', '', '', 'Bye'],
       ['2', '1', 'Hammers', 'Ada', '70', 'Anvils', 'Di', '20', 'Win — Ada'],
+    ])
+  })
+
+  it('names a player or team the event no longer lists with a stand-in', () => {
+    expect(rounds([finished(1, 1, 'ada', 'zed', 'b', [10, 20])], { teamByes: [] }).body[1]).toEqual([
+      '1',
+      '1',
+      'Hammers',
+      'Ada',
+      '10',
+      'A team',
+      'A player',
+      '20',
+      'Win — A player',
     ])
   })
 

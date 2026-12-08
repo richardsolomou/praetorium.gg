@@ -33,49 +33,56 @@ export function sealedEventResultsCsv({
   ])
 }
 
+/** Who sits at a table, as the rounds export names them: a stand-in covers anyone the event no longer lists. */
+export type RoundsEntrant = { name: string; dropped?: boolean; team?: string }
+
 /**
  * Every Swiss table of every round, in order, with each player's victory points and how the table ended, in the seats
- * the round paired. Only a finished table has scores. At a team tournament each player's team is named and a team's
- * bye is a row of its own after its round's tables; picks still pending and meeting totals are left out.
+ * the round paired. Only a finished table has scores. At a team tournament, which `teamByes` marks even when no team had
+ * a bye, each player's team is named and a team's bye is a row of its own after its round's tables; picks still pending
+ * and meeting totals are left out.
  */
 export function sealedEventRoundsCsv({
   event,
   capturedAt,
   partial,
   tables,
-  dropped,
-  name,
-  teams,
+  entrants,
+  teamByes,
 }: {
   event: string
   capturedAt: Date
   partial: boolean
   tables: readonly SwissTable[]
-  dropped: ReadonlySet<string>
-  name: (userId: string) => string
-  teams?: { of: (userId: string) => string; byes: readonly { round: number; team: string }[] }
+  entrants: ReadonlyMap<string, RoundsEntrant>
+  teamByes?: readonly { round: number; team: string }[]
 }) {
-  const rows = [
+  const name = (userId: string) => entrants.get(userId)?.name ?? 'A player'
+  const team = (userId: string) => entrants.get(userId)?.team ?? 'A team'
+  const dropped = new Set([...entrants].filter(([, entrant]) => entrant.dropped).map(([userId]) => userId))
+  const teams = teamByes !== undefined
+  const rows: { round: number; table: number | null; cells: readonly (string | number)[] }[] = [
     ...tables.map((table) => {
       const result = tableResult(table, dropped, name)
       const scored = result.scored ? table.vp : (['', ''] as const)
       const a = [name(table.a), scored[0]]
       const b = table.b === null ? ['', ''] : [name(table.b), scored[1]]
-      const cells = teams ? [teams.of(table.a), ...a, table.b === null ? '' : teams.of(table.b), ...b] : [...a, ...b]
-      return { round: table.round, table: table.table, bye: false, cells: [table.round, table.table, ...cells, result.label] }
+      const cells = teams ? [team(table.a), ...a, table.b === null ? '' : team(table.b), ...b] : [...a, ...b]
+      return { round: table.round, table: table.table, cells: [...cells, result.label] }
     }),
     // A team's bye sits at no table: its meeting's number would collide with a player table of that round.
-    ...(teams?.byes ?? []).map((bye) => ({
-      round: bye.round,
-      table: 0,
-      bye: true,
-      cells: [bye.round, '', bye.team, '', '', '', '', '', 'Bye'],
-    })),
-  ].toSorted((one, other) => one.round - other.round || Number(one.bye) - Number(other.bye) || one.table - other.table)
+    ...(teamByes ?? []).map((bye) => ({ round: bye.round, table: null, cells: [bye.team, '', '', '', '', '', 'Bye'] })),
+  ]
   const columns = teams
     ? ['Team 1', 'Player 1', 'Player 1 VP', 'Team 2', 'Player 2', 'Player 2 VP']
     : ['Player 1', 'Player 1 VP', 'Player 2', 'Player 2 VP']
-  return csv([...heading(event, capturedAt, partial), ['Round', 'Table', ...columns, 'Result'], ...rows.map((row) => row.cells)])
+  return csv([
+    ...heading(event, capturedAt, partial),
+    ['Round', 'Table', ...columns, 'Result'],
+    ...rows
+      .toSorted((one, other) => one.round - other.round || (one.table ?? Infinity) - (other.table ?? Infinity))
+      .map((row) => [row.round, row.table ?? '', ...row.cells]),
+  ])
 }
 
 /**
@@ -85,7 +92,7 @@ export function sealedEventRoundsCsv({
  */
 function tableResult(table: SwissTable, dropped: ReadonlySet<string>, name: (userId: string) => string) {
   if (table.b === null) return { scored: false, label: 'Bye' }
-  if (table.status === 'finished' && table.outcome !== null)
+  if (table.status === 'finished')
     return { scored: true, label: table.outcome === 'draw' ? 'Draw' : `Win — ${name(table.outcome === 'a' ? table.a : table.b)}` }
   if (table.status === 'unavailable') return { scored: false, label: 'Unavailable' }
   const forfeit = swissForfeit(table, dropped)
