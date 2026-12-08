@@ -91,6 +91,8 @@ export type TextFacts = {
   weaponGrants?: WeaponAbilityGrant[]
   reserveSelectors?: string[]
   reserveExemption?: true
+  /** Set where VS Data's record holds a `reserves` block Praetorium cannot read, as one it leaves unresolved. */
+  reserveUnread?: true
   references?: string[]
   attachment?: AttachmentClaim
   /** The units a Leader may join through this unit instead, by the name the text gives them. */

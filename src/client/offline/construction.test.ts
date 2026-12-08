@@ -306,10 +306,13 @@ it('stops waiting for the device when the read is cancelled', async () => {
 it('does not ask the server for a cancelled read the device failed', async () => {
   connect()
   const controller = new AbortController()
-  mocks.device.mockReturnValue(Promise.reject(new Error('worker failed')))
-  controller.abort(new Error('left the page'))
+  const failed = Promise.reject(new Error('worker failed'))
+  mocks.device.mockReturnValue(failed)
   const online = vi.fn()
-  await expect(details(online, controller.signal)).rejects.toThrow('left the page')
+  const answer = details(online, controller.signal)
+  // The failure settles the read first; the page leaves before the read falls back to the server.
+  void failed.catch(() => controller.abort(new Error('left the page')))
+  await expect(answer).rejects.toThrow('left the page')
   expect(online).not.toHaveBeenCalled()
 })
 
