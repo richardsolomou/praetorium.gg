@@ -7,6 +7,7 @@ import { rosterGrades } from '../src/core/rosterGrades'
 import { namedCombatant } from '../src/server/combatTools'
 import { rosterCombatant } from '../src/shared/rosterCombatRules'
 import { gradeReferences, measureRosterUnits, referenceUnit, type ReferenceUnit } from '../src/shared/rosterGradeMeasures'
+import { textFactsOfVsData } from '../src/shared/vsDataEffects'
 import { sharedSnapshot } from './lib/catalogueSnapshotLoad'
 import { snapshotCombatSource } from './lib/snapshotCombatSource'
 import { NECRON_DESTROYER_LIST, NECRON_SKORPEKH_LIST } from './rosterGradeLists.fixtures'
@@ -70,6 +71,67 @@ describe.skipIf(!fs.existsSync(directory))('roster grade facts read from the cat
     })!
     const talons = projection.selected.profiles.find((profile) => profile.name === 'Hormagaunt talons')!
     expect(talons.values.find((value) => value.name === 'Keywords')?.value).toBe(keywords)
+  })
+})
+
+describe.skipIf(!fs.existsSync(directory))('the movement a bought Detachment allows', () => {
+  let snapshot: ReturnType<typeof sharedSnapshot>
+  let catalogueId: string
+  let eldritchRaiders: string
+
+  beforeAll(() => {
+    snapshot = sharedSnapshot(directory)
+    catalogueId = snapshot.catalogue.factions.find((faction) => faction.name.endsWith('Aeldari'))!.id
+    eldritchRaiders = snapshot.catalogue.detachments.get(catalogueId)!.options.find((option) => option.name === 'Eldritch Raiders')!.id
+  }, 180_000)
+
+  // A rule no datasheet of the list prints, so only its VS Data record, read by the Detachment's rule ID, can move them.
+  const yrielsOwn = 'ability:aeldari.eldritch-raiders.yriels-own'
+  const entry = (name: string) =>
+    [...snapshot.catalogue.index.datasheets.get(catalogueId)!].find(
+      (id) => nameOf(snapshot.catalogue.index.definitions.get(id)!, snapshot.catalogue.index.definitions) === name,
+    )!
+  // The snapshot's own facts for every other rule, with Yriel's Own as VS Data states it in `blocks`.
+  const measured = (blocks: Record<string, unknown>) => {
+    const vsRoster = snapshot.catalogue.vsRoster!
+    return measureRosterUnits({
+      loaded: { ...snapshot.catalogue, vsRoster: { ...vsRoster, facts: { ...vsRoster.facts, [yrielsOwn]: textFactsOfVsData(blocks) } } },
+      rules: snapshot.rules,
+      data: {
+        catalogueId,
+        detachmentIds: [eldritchRaiders],
+        disposition: null,
+        limit: 1000,
+        units: [{ entryId: entry('Corsair Voidreavers') }, { entryId: entry('Guardian Defenders') }],
+      },
+      references: { targets: {}, attackers: [] },
+      calculate: async () => [],
+    })
+  }
+  const advancesAndCharges = (units: Awaited<ReturnType<typeof measured>>) =>
+    units.map((unit) => [unit.name, (unit.movementTools ?? []).includes('Advance and charge'), unit.advanceAndCharge ?? false])
+
+  // Scoped to keywords only one unit of the list holds, so the other stands for a unit the rule does not reach. A selector of
+  // several keywords reaches only a unit holding every one, as `SHADOW LEGION KHORNE` does.
+  it.each([
+    { selector: 'ANHRATHE', reached: true },
+    { selector: 'AELDARI ANHRATHE', reached: true },
+    { selector: 'ANHRATHE GUARDIANS', reached: false },
+  ])('gives Advance and charge by the rule ID only to the units $selector scopes it to', async ({ selector, reached }) => {
+    // oxlint-disable-next-line unicorn/no-thenable -- VS Data names the field; the entry is never awaited.
+    const allows = { kind: 'allows', to: 'friendly', move: 'advance', then: ['charge'], recipientKeywords: [selector] }
+    expect(advancesAndCharges(await measured({ combat: null, movement: [allows] }))).toEqual([
+      ['Corsair Voidreavers', reached, reached],
+      ['Guardian Defenders', false, false],
+    ])
+  })
+
+  // VS Data's unscoped `roster.movement` names no units, and a Detachment's rule may reach only some of its army.
+  it('gives no unit the movement a rule leaves unscoped', async () => {
+    expect(advancesAndCharges(await measured({ combat: null, roster: { movement: ['advance-and-charge'] } }))).toEqual([
+      ['Corsair Voidreavers', false, false],
+      ['Guardian Defenders', false, false],
+    ])
   })
 })
 
@@ -161,16 +223,19 @@ describe.skipIf(!fs.existsSync(directory))('what a roster grade says it graded',
     expect(wargearLeftOut).toEqual([{ wargear: 'Shieldvanes', changes: ['M 12" → 8"', 'Sv 4+ → 3+'] }])
   })
 
-  // The simulator gives the whole unit Shieldvanes' save once any model has them, and the unit moves at its slowest
-  // model's 8″, so taking them on the rest changes nothing it measures.
-  it('notes nothing for Shieldvanes the Tomb Blades already take on some models', async () => {
+  // Shieldvanes' save is its bearers' alone, while the unit already moves at its slowest model's 8″, so taking them on the
+  // rest changes only their save.
+  it('notes only the save Shieldvanes would give the Tomb Blades not yet taking them', async () => {
     const tombBlades = NECRON_DESTROYER_LIST.units.find((pick) => pick.vs?.models['necrons.tomb-blades.tomb-blade'])!
     const partly = {
       ...tombBlades,
       vs: { ...tombBlades.vs!, options: { 'necrons.tomb-blades.tomb-blade-wargear-2': { 'necrons.tomb-blades.shieldvanes': 1 } } },
     }
     const [unit] = await graded({ ...NECRON_DESTROYER_LIST, units: [partly] })
-    expect([unit?.entries?.[0]?.wargear.includes('Shieldvanes'), unit?.wargearLeftOut]).toEqual([true, undefined])
+    expect([unit?.entries?.[0]?.wargear.includes('Shieldvanes'), unit?.wargearLeftOut]).toEqual([
+      true,
+      [{ wargear: 'Shieldvanes', changes: ['Sv 3+ ×1/4+ ×2 → 3+'] }],
+    ])
   })
 
   it('notes a Mistshield left off as a 4+ invulnerable save for the one Felarch who would carry it', async () => {

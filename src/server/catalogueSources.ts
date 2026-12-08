@@ -91,11 +91,7 @@ export const readRevisions = (directory: string, historical = false) =>
 export type CatalogueSourceConfig = z.infer<typeof catalogueSourcesSchema>
 export type BattlemasterSource = CatalogueSourceConfig['battlemaster']
 export type ReleaseSource = z.infer<typeof releaseSourceSchema>
-/** Every release a release source pins: its own, then each earlier one under the same project. */
-export const releasesOf = ({ earlier = [], ...source }: ReleaseSource): ReleaseSource[] => [
-  source,
-  ...earlier.map((pin) => ({ ...source, ...pin })),
-]
+export { releasesOf } from './releasePins.ts'
 
 export const catalogueSources = catalogueSourcesSchema.parse(rawSources)
 

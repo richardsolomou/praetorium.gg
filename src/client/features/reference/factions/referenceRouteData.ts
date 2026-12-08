@@ -4,6 +4,7 @@ import { currentRulesFor } from '../../../../core/currentRules'
 import { factionReferenceHref } from '../../../../core/factionReferenceRoute'
 import { datasheetPreview, detachmentPreview, factionPreview, pageHead, previewImage, referencePageHead } from '../../../linkPreview'
 import {
+  datasheetHomeQuery,
   datasheetSlugQuery,
   detachmentDetailQuery,
   favouriteDetachmentsQuery,
@@ -14,6 +15,7 @@ import {
   referenceChangesQuery,
   factionDatasheetsQuery,
 } from '../../../queries'
+import { isOffline } from '../../../offline/reads'
 
 type Faction = NonNullable<Awaited<ReturnType<typeof loadReferenceFaction>>>
 
@@ -72,7 +74,16 @@ export async function loadFactionDatasheet(queryClient: QueryClient, catalogueId
   const faction = await loadReferenceFaction(queryClient, catalogueId, rules)
   if (!faction) throw notFound()
   const sheet = await queryClient.query({ ...datasheetSlugQuery(faction.id, entryId), staleTime: 'static' })
-  if (!sheet) throw notFound()
+  if (!sheet) {
+    // A chapter or an army with allies fields units whose page another faction holds, so its address for one opens that page.
+    // A failed lookup stays an error: as a 404 it could be cached past a catalogue refresh that answers it.
+    // Offline the lookup is skipped, not answered, so reconnecting still asks the server.
+    if (isOffline()) throw notFound()
+    const home = await queryClient.query({ ...datasheetHomeQuery(faction.id, entryId), staleTime: 'static' })
+    if (home && home !== factionReferenceHref(faction, `/datasheets/${entryId}`))
+      throw redirect({ href: home, statusCode: 307, headers: { 'Cache-Control': 'no-store' } })
+    throw notFound()
+  }
   // A slug gains and loses its id suffix between catalogue updates, so a cached permanent redirect from one form could bounce back from the other.
   if (sheet.slug !== entryId)
     throw redirect({

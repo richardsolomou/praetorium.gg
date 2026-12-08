@@ -1,0 +1,41 @@
+diff --git a/definitions/Imperium - Space Marines.json b/definitions/Imperium - Space Marines.json
+--- a/definitions/Imperium - Space Marines.json
++++ b/definitions/Imperium - Space Marines.json
+@@ -16743,7 +16743,7 @@
+                             "childName": "Combat Shield",
+                             "field": "selections",
+                             "includeChildSelections": true,
+-                            "scope": "parent",
++                            "scope": "self",
+                             "shared": true,
+                             "type": "atLeast",
+                             "value": 1
+@@ -16990,8 +16990,27 @@
+                       {"name": "W", "$text": "2", "typeId": "750a-a2ec-90d3-21fe"},
+                       {"name": "LD", "$text": "6+", "typeId": "58d2-b879-49c7-43bc"},
+                       {"name": "OC", "$text": "1", "typeId": "bef7-942a-1a23-59f8"},
+-                      {"name": "InSv", "$text": "5+", "typeId": "55a7-5b54-c60d-11dc"},
++                      {"name": "InSv", "$text": "", "typeId": "55a7-5b54-c60d-11dc"},
+                       {"name": "Base", "$text": "32mm", "typeId": "nr-base-size"}
++                    ],
++                    "modifiers": [
++                      {
++                        "field": "55a7-5b54-c60d-11dc",
++                        "type": "set",
++                        "value": "5+",
++                        "conditions": [
++                          {
++                            "childId": "6c69-8684-8f59-b2bb",
++                            "childName": "Combat Shield",
++                            "field": "selections",
++                            "includeChildSelections": true,
++                            "scope": "self",
++                            "shared": true,
++                            "type": "atLeast",
++                            "value": 1
++                          }
++                        ]
++                      }
+                     ]
+                   }
+                 ]

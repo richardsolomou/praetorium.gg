@@ -9,6 +9,7 @@ import { factionFor } from '../factions'
 import { SEARCH_MIN_LENGTH } from '../../core/referenceSearch'
 import {
   datasheetBySlug,
+  datasheetHome,
   deployments,
   detachmentDetail,
   detachmentRules,
@@ -118,6 +119,12 @@ export const datasheetSlugQuery = (catalogueId: string, slug: string) =>
   queryOptions({
     ...referenceQuery(['datasheet-slug', catalogueId, slug], () => datasheetBySlug({ data: { catalogueId, slug } })),
     enabled: Boolean(catalogueId && slug),
+  })
+/** Not saved for offline reading: the route skips it without a connection, so no offline miss is cached as the answer. */
+export const datasheetHomeQuery = (catalogueId: string, slug: string) =>
+  queryOptions({
+    queryKey: ['datasheet-home', catalogueId, slug],
+    queryFn: () => datasheetHome({ data: { catalogueId, slug } }),
   })
 export const detachmentRulesQuery = (catalogueId: string, detachmentNames: readonly string[]) =>
   queryOptions({

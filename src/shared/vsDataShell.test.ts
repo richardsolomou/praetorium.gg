@@ -66,6 +66,19 @@ describe('vsShellOf for a choice the entry’s base already takes', () => {
     expect(seer({ 'unit/gun|lance': lance }, ['unit/gun|axe'])?.['host.seer.wargear']?.['host.cannon']).toEqual([['unit/gun', 'cannon']])
   })
 
+  it('gives back VS Data’s default where a pick takes none of the option’s choices', () => {
+    // The catalogue's laser undoes the base's cannon, as a Falcon's Scatter Laser does its shuriken cannon.
+    const laser = { options: { 'host.seer.wargear': { 'host.cannon': -1 } } }
+    const pod = { options: { 'host.seer.extras': { 'host.pod': 1 } } }
+    const filed = seer({ 'unit/gun|lance': lance, 'unit/gun|laser': laser, 'unit/extras|pod': pod })
+    expect(vsShellSpreads(filed, {})).toEqual({ 'unit/gun': { laser: 1 } })
+    expect(vsShellSpreads(filed, { 'host.seer.extras': { 'host.pod': 1 } })).toEqual({
+      'unit/extras': { pod: 1 },
+      'unit/gun': { laser: 1 },
+    })
+    expect(vsShellSpreads(filed, { 'host.seer.wargear': { 'host.lance': 1 } })).toEqual({ 'unit/gun': { lance: 1 } })
+  })
+
   it('arms a saved pick’s catalogue tree with the base’s weapon beside one the map already filed', () => {
     // The seer's cannon is its gun's first option; a pick taking it with the pod builds both into the tree pricing reads.
     const upgrade = (id: string) => ({ id, name: id, type: 'upgrade' as const, collective: true })
@@ -200,6 +213,37 @@ describe('a set group', () => {
     expect(pioneerSpreads({ [pioneerWargear]: { 'ion-beamer': 1, searchlight: 1 } })).toEqual({
       heavy: { beamer: 1 },
       rollbar: { searchlight: 1 },
+    })
+  })
+
+  // Dire Avengers: a set group holds the shrine tokens, while the Exarch's catapult gives back the diresword the base takes.
+  const exarch = 'avengers.exarch-weapon'
+  const avengers = vsShellOf({
+    avengers: {
+      unit: 'aeldari.dire-avengers',
+      base: { options: { [exarch]: { diresword: 1 } } },
+      choices: {
+        'exarch/weapon|glaive': { options: { [exarch]: { diresword: -1, glaive: 1 } } },
+        'exarch/weapon|catapult': { options: { [exarch]: { diresword: -1 } } },
+      },
+      unmatched: [],
+      sets: {
+        shrine: [
+          { held: {}, options: {} },
+          { held: { token: 1 }, options: { 'avengers.wargear': { token: 1 } } },
+        ],
+      },
+    },
+  })
+  const avengerSpreads = (options: Record<string, Record<string, number>>) =>
+    vsShellSpreads(avengers.shell.avengers, options, avengers.groups?.avengers)
+
+  it('gives back the base’s default beside a set group’s row, never into it', () => {
+    expect(avengerSpreads({})).toEqual({ shrine: { token: 0 }, 'exarch/weapon': { catapult: 1 } })
+    expect(avengerSpreads({ 'avengers.wargear': { token: 1 } })).toEqual({ shrine: { token: 1 }, 'exarch/weapon': { catapult: 1 } })
+    expect(avengerSpreads({ 'avengers.wargear': { token: 1 }, [exarch]: { glaive: 1 } })).toEqual({
+      shrine: { token: 1 },
+      'exarch/weapon': { glaive: 1 },
     })
   })
 })

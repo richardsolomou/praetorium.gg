@@ -1,0 +1,26 @@
+diff --git a/definitions/Imperium - Agents of the Imperium.json b/definitions/Imperium - Agents of the Imperium.json
+--- a/definitions/Imperium - Agents of the Imperium.json
++++ b/definitions/Imperium - Agents of the Imperium.json
+@@ -16427,4 +16427,15 @@
+                   }
+                 ],
++                "selectionEntries": [
++                  {
++                    "name": "Simulacrum Imperialis",
++                    "id": "beaf-0a45-daa6-f72e",
++                    "hidden": false,
++                    "import": true,
++                    "type": "upgrade",
++                    "constraints": [
++                      {"id": "6f40-9ad6-ba35-4e33", "field": "selections", "includeChildSelections": false, "scope": "parent", "shared": true, "type": "min", "value": 1},
++                      {"id": "0e0e-22cd-d2ff-afee", "field": "selections", "includeChildSelections": false, "scope": "parent", "shared": true, "type": "max", "value": 1}
++                    ],
+                 "profiles": [
+                   {
+@@ -16437,4 +16448,6 @@
+                   }
+                 ]
++                  }
++                ]
+               },
+               {
