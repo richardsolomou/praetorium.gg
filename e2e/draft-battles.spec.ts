@@ -180,12 +180,18 @@ test('a faction-only King of the Colosseum duel leaves its battlefield optional,
   await field(1, 'Orks', 'War Horde')
 
   // Nothing is chosen for the table: the layout waits for a press, and only a chosen one can be cleared.
-  await expandStep(host, 'battlefield')
   const step = host.locator('#setup-battlefield')
   const select = step.getByRole('button', { name: 'Select King of the Colosseum 2.0', exact: true })
+  // expandStep doesn't wait, so while the page is still rendering it can miss the Expand button and leave the step
+  // closed. Retry until the layout shows, whether the step opened by itself or needed the press.
+  const openBattlefield = () =>
+    expect(async () => {
+      await expandStep(host, 'battlefield')
+      await expect(select).toBeVisible({ timeout: 1_000 })
+    }).toPass({ timeout: 10_000 })
+  await openBattlefield()
   const clear = step.getByRole('button', { name: 'Clear battlefield' })
   const colosseums = step.getByRole('button', { name: /^Select(?:ed)? King of the Colosseum/ })
-  await expect(select).toBeVisible()
   await expect(colosseums).toHaveCount(1)
   expect(served()).toBeGreaterThan(0)
   await expect(clear).toHaveCount(0)
@@ -201,8 +207,7 @@ test('a faction-only King of the Colosseum duel leaves its battlefield optional,
   await host.goto('/battles')
   await host.locator('html[data-hydrated]').waitFor({ state: 'attached' })
   await followLink(host.locator(`a[href="${new URL(url).pathname}"]`).first(), url)
-  await expandStep(host, 'battlefield')
-  await expect(select).toBeVisible()
+  await openBattlefield()
   await expect(colosseums).toHaveCount(1)
   expect(served()).toBeGreaterThan(before)
   await expect(clear).toHaveCount(0)
