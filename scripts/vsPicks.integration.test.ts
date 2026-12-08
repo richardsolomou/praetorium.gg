@@ -10,7 +10,9 @@ import type { LoadedRules } from '../src/shared/rules'
 import { vsDefinitionsOf } from '../src/shared/vsDataBuild'
 import { rosterCombatant } from '../src/shared/rosterCombatRules'
 import { rosterLoadoutDatasheets } from '../src/shared/rosterReads'
-import { readVsDataRelease } from '../src/server/vsDataSummaries'
+import { vsDataSummariesSteps } from '../src/server/vsDataSummaries'
+import { completeSteps } from '../src/shared/steps'
+import { unitsInBook } from '../src/shared/vsDataAbilities'
 import { baseLabel, baseNeeds, pickKinds } from '../src/client/features/rosters/builder/baseNeeds'
 import { sharedSnapshot } from './lib/catalogueSnapshotLoad'
 
@@ -245,7 +247,9 @@ describe.skipIf(!fs.existsSync(path.join(directory, 'summaries')))('the bases a 
     const list = { catalogueId, detachmentIds: [], picks: [pick] }
     const unit = calculateRosterPrice({ ...list, disposition: null, limit: 2000, units: list.picks }, loaded, rules)!.units[0]!
     const sheets = rosterLoadoutDatasheets(loaded, { ...list, entryId: pick.entryId, pickIndex: 0 }, rules)
-    const needs = baseNeeds(readVsDataRelease(directory)!.units['orks.boyz']!.bases, pickKinds(unit, sheets, true), unit.size.models)
+    // The editor's own read of the pick's VS Data unit: the served units by datasheet entry, as its book reads them.
+    const units = unitsInBook(completeSteps(vsDataSummariesSteps(directory, []))!.unitsIn(null), catalogueId)
+    const needs = baseNeeds(units.units[pick.entryId]!.bases, pickKinds(unit, sheets, true), unit.size.models)
     expect(needs?.map((need) => [need.count, need.sizes.map((size) => baseLabel(size).size), need.who])).toEqual([
       [9, ['32mm'], 'Boy ×9'],
       [1, ['40mm'], 'Nob'],

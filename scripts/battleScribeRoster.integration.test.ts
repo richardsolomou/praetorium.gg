@@ -5,6 +5,7 @@ import { nameOf } from '../src/core/catalogue'
 import { battleScribeRoster } from '../src/shared/battleScribeRoster'
 import type { LoadedCatalogue } from '../src/shared/catalogueIndex'
 import { calculateRosterPrice } from '../src/shared/pricing'
+import { vsDefinitionsOf, vsUnitIdOf } from '../src/shared/vsDataBuild'
 import type { LoadedRules } from '../src/shared/rules'
 import { sharedSnapshot } from './lib/catalogueSnapshotLoad'
 
@@ -68,5 +69,39 @@ describe.skipIf(!fs.existsSync(path.join(directory, 'definitions')))('a list as 
 
   it("arms a model whose weapon the sheet leaves out, as a Subductor Squad's Cyber-mastiff", () => {
     expect(modelWeapons(rosterOf('Imperium - Astra Militarum', ['Subductor Squad']))).not.toContain(0)
+  })
+
+  // Yellowscribe pools a unit's stat lines whether they sit on the unit or a model, so each must be in the file once, as
+  // Kill Team Cassius's three shared ones, which VS Data gives to the models wearing them, on the first model of each.
+  it("writes each of a VS pick's stat lines once, on the first model it describes", () => {
+    const catalogueId = loaded.factions.find((candidate) => candidate.name === 'Imperium - Agents of the Imperium')!.id
+    const entryId = [...loaded.index.datasheets.get(catalogueId)!].find(
+      (id) => nameOf(loaded.index.definitions.get(id)!, loaded.index.definitions) === 'Kill Team Cassius [Legends]',
+    )!
+    const unit = vsUnitIdOf(loaded, catalogueId, entryId)!
+    const models = Object.fromEntries(
+      vsDefinitionsOf(loaded)!
+        .modelsOf(unit)
+        .map((model) => [model.id, 1]),
+    )
+    const data = {
+      name: 'Check',
+      catalogueId,
+      detachmentIds: [],
+      disposition: null,
+      limit: 2000,
+      units: [{ entryId, vs: { models, options: {} } }],
+    }
+    const xml = battleScribeRoster(data, loaded, rules, calculateRosterPrice(data, loaded, rules)!)
+    const statlines = [
+      ...xml.matchAll(/<selection [^>]*name="([^"]*)"[^>]*type="model"><profiles><profile [^>]*name="([^"]*)"[^>]*typeName="Unit"/g),
+    ]
+    expect(statlines.map((match) => [match[2], match[1]])).toEqual([
+      ['Chaplain Cassius', 'Chaplain Cassius'],
+      ['Kill Team Terminator', 'Garran Branatar'],
+      ['Kill Team Biker', 'Jetek Suberei'],
+      ['Kill Team Veteran', 'Vael Donatus'],
+    ])
+    expect(xml.match(/typeName="Unit"/g)).toHaveLength(4)
   })
 })
