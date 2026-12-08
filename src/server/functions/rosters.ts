@@ -10,7 +10,7 @@ import { calculateRosterPrice } from '../../shared/pricing'
 import { cachedRosterAssessmentsFor, cachedRosterPrice, cachedRosterTotalsFor, cachedRosterVerdictsFor } from '../rosterPrices'
 import { type RosterPrice, rosterPricesFor } from '../storedRosterPrices'
 import { mutationRpc, rpc } from '../rpc'
-import { exportRosterFile, pricedDispositionNames } from '../../shared/rosterFiles'
+import { exportRosterFile, importPointsMismatch, pricedDispositionNames } from '../../shared/rosterFiles'
 import { importRosterInput } from '../rosterImport'
 import { captureMutation } from '../mutationTelemetry'
 import { captureRosterCreated } from '../rosterTelemetry'
@@ -28,7 +28,7 @@ import { discoverCountsFor } from '../discoverIndex'
 import { discoverCountsSchema } from '../../core/discoverCounts'
 import { saveOwnedRoster } from '../saveOwnedRoster'
 import { rosterActions } from '../rosterActions'
-import { currentCatalogueFamilyId, currentEntryId, currentRosterIds } from '../../core/retiredCatalogueIds'
+import { currentCatalogueFamilyId, currentEntryId } from '../../core/retiredCatalogueIds'
 import { byId, groupBy, chunks } from '../../core/collections'
 import type { RosterPick } from '../../core/roster'
 import { wishlistSuggestions as suggestFromRosters } from '../../core/wishlistSuggestions'
@@ -226,7 +226,8 @@ export const rosterDiscoveryCounts = createServerFn({ method: 'GET' })
       const groups = await instance.service.rosterService.discoveryGroups(view, viewerId)
       return discoveryCounts(
         groups.map((group) => ({
-          ...currentRosterIds({ catalogueId: group.catalogueId, detachmentIds: detachmentIds(group.detachmentId) }),
+          catalogueId: group.catalogueId,
+          detachmentIds: detachmentIds(group.detachmentId),
           limit: group.limit,
           disposition: group.disposition,
           ownerId: group.ownerId ?? undefined,
@@ -636,6 +637,7 @@ export const importRoster = createServerFn({ method: 'POST' })
             input: isRosterExchangeCode(data.file) ? 'exchange-code' : 'text',
             missing_count: result.unknown.length,
             unplaced_count: result.unplaced.length,
+            points_mismatch: importPointsMismatch(result),
           },
         })
       }

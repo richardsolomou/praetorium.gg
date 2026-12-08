@@ -28,9 +28,11 @@ export function PrivacyPolicy() {
           and actions recorded during a game, friendships, the friends you lend a roster to, datasheets in your collection with their owned,
           built and painted model counts and photos, your wishlist, favourites, the combat simulator matchups you last ran, practice
           opponents you seat, the names of guest opponents in battles from before every seat needed an account, the finished public
-          BattleBase games you import, with their armies and your opponents' BattleBase names, and the BattleBase account you link. A linked
-          account puts you in your seat in any game imported with you in it, whoever imports it. An imported game is a battle like any
-          other: public, and in records and standings.
+          BattleBase games you import, with their armies and your opponents' BattleBase names, and the BattleBase account you link, the
+          finished Best Coast Pairings tournament games you import, with both factions, the final scores and the dates but not your
+          opponents' names, and the Best Coast Pairings account you link. A linked account puts you in your seat in any game imported with
+          you in it, whoever imports it. An imported game is public, like any battle. BattleBase games appear in records and standings; Best
+          Coast Pairings games appear in battle records and stay out of standings.
         </p>
         <h3 className="text-sm tracking-label text-bone">Technical data</h3>
         <p>
@@ -145,6 +147,10 @@ export function PrivacyPolicy() {
           <li>An email delivery provider, to send account email.</li>
           <li>Apple, Google, Discord or GitHub, when you use one of them to sign in.</li>
           <li>BattleBase, which receives the BattleBase username you enter when you import your games from it.</li>
+          <li>
+            Best Coast Pairings, which receives the Best Coast Pairings user ID in the profile link you enter when you import your games
+            from it.
+          </li>
           <li>
             TypeSafe, which checks each collection photo and profile picture you upload for content that does not belong on the service.
           </li>

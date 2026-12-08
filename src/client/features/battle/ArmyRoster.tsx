@@ -9,7 +9,7 @@ import { casualtyOutcome, type Command, transportLabel, type UnitState } from '.
 import { battleUnitCounts } from '../../../core/attachedUnits'
 import type { SendCommand } from './useCommand'
 import { armyShelves } from './armyUnits'
-import type { Army, Side } from '../../sides'
+import { type Army, NO_UNITS, type Side, unitless } from '../../sides'
 import { ArmyIdentity } from './ArmyIdentity'
 import { Section } from '../rosters/builder/Section'
 import { UnitCard } from '../rosters/builder/UnitCard'
@@ -20,7 +20,6 @@ import type { BattleCombatSelection } from '../simulator/BattleCombatDialog'
 import { tint } from './battleTints'
 import { ArmyLoadout, standingWargearCounts } from './ArmyLoadout'
 import { ArmyThreats } from './ArmyThreats'
-import { isVsOnlyEntry } from '../../../shared/vsDataPoints'
 import { OUTLINE_TAG } from '../../components/rosterSetup'
 
 type Props = {
@@ -157,8 +156,9 @@ export function ArmyRoster({ army, side, finished, actionable, pending, blocked 
         </Section>
       ) : null}
     </div>
+  ) : unitless(army) ? (
+    <p className="text-sm text-dim">{NO_UNITS}</p>
   ) : (
-    /* A list attached before the battle knew how to read one is still the army. */
     <pre className="overflow-auto rounded-lg border border-edge bg-sunken p-3 font-rules text-sm whitespace-pre-wrap select-text">
       {roster.text}
     </pre>
@@ -311,9 +311,8 @@ function BattleUnit({
       editable={false}
       fallen={fallen}
       tools={
-        // The simulator fights catalogue datasheets, which a unit only VS Data defines has none of.
         // A crossed-off bodyguard is simulated from the Destroyed shelf, where it is drawn whole.
-        onSimulate && !fallen && !(unit.entryId && isVsOnlyEntry(unit.entryId)) ? (
+        onSimulate && !fallen ? (
           <ControlTooltip label={`Simulate ${unit.name}`}>
             <Button
               variant="ghost"

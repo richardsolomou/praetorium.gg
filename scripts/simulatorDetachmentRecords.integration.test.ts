@@ -6,6 +6,8 @@ import { pickerUnitsFor } from '../src/shared/pickerUnits'
 import { combatRuleRecord, type CombatRule } from '../src/core/combatRules'
 import { rosterCombatants } from '../src/shared/rosterCombatants'
 import type { LoadedRules } from '../src/shared/rules'
+import type { TextFacts } from '../src/core/textFacts'
+import { textFactsOfVsData } from '../src/shared/vsDataEffects'
 import { vsFirstPickOf } from '../src/shared/vsDataPicks'
 import { sharedSnapshot } from './lib/catalogueSnapshotLoad'
 
@@ -158,5 +160,56 @@ describe.skipIf(!fs.existsSync(path.join(directory, 'definitions')))('the rules 
     const unread: LoadedCatalogue = { ...loaded, vsRoster: { ...loaded.vsRoster!, facts } }
     const combatant = combatantOf(thousandSons, [changehost], undefined, unread)
     expect(combatRuleRecord([combatant?.rules ?? []], {}).unsupported).toContain('Daemonic Illusions (Aura)')
+  })
+
+  // A rule VS Data says takes no part in combat beyond granting Fights First is applied where the unit's sheet already has
+  // it, as the catalogue gives an Emissaries Imperatus list's Custodes units, and listed as not calculated where it doesn't.
+  it('lists a no-combat rule for its grants only where the unit lacks them', { timeout: 60_000 }, () => {
+    const custodes = book('Imperium - Adeptus Custodes')
+    const emissaries = option(custodes, 'Emissaries Imperatus')
+    const heralds = 'ability:adeptus-custodes.emissaries-imperatus.heralds-of-the-throne'
+    // As VS Data publishes it from v0.18.32: its grant beside a null combat block.
+    const grant = { ability: 'Fights First', named: true, recipientKeywords: ['ADEPTUS CUSTODES'], to: 'unit' }
+    const facts = { ...loaded.vsRoster!.facts, [heralds]: textFactsOfVsData({ combat: null, grants: { abilities: [grant] } }) }
+    const noCombat: LoadedCatalogue = { ...loaded, vsRoster: { ...loaded.vsRoster!, facts } }
+    const listed = ['Custodian Guard Sodality', 'Warhound Titan'].map((unit) =>
+      (combatantOf(custodes, [emissaries], unit, noCombat)?.rules ?? []).some((rule) => rule.name === 'Heralds of the Throne'),
+    )
+    expect(listed).toEqual([false, true])
+  })
+
+  /** The snapshot with these facts laid over records' own, as the summaries hold what VS Data's `detail` blocks state. */
+  const withFacts = (changes: Record<string, Partial<TextFacts>>): LoadedCatalogue => {
+    const facts = { ...loaded.vsRoster!.facts }
+    for (const [id, change] of Object.entries(changes)) facts[`ability:${id}`] = { ...facts[`ability:${id}`], ...change }
+    return { ...loaded, vsRoster: { ...loaded.vsRoster!, facts } }
+  }
+  const lists = (read: CombatRule[], name: string) => read.some((rule) => rule.name === name)
+
+  // Harbingers of Dread holds with CHAOS KNIGHTS as the Army Faction alone, so a War Dog's own copy reads in a Chaos Knights
+  // list and not in a Titanicus Traitoris one.
+  it('reads a datasheet’s copy of an army rule only under the Army Faction its record names', { timeout: 60_000 }, () => {
+    const named = withFacts({ 'chaos-knights.harbingers-of-dread': { armyFaction: 'CHAOS KNIGHTS' } })
+    expect([
+      lists(combatantOf(book('Chaos - Titanicus Traitoris'), [], 'War Dog Karnivore', named)?.rules ?? [], 'Harbingers of Dread'),
+      lists(combatantOf(book('Chaos - Chaos Knights'), [], 'War Dog Karnivore', named)?.rules ?? [], 'Harbingers of Dread'),
+    ]).toEqual([false, true])
+  })
+
+  // Cults of the Dark Gods gives a Chaos Space Marines list's Khorne Berzerkers HERETIC ASTARTES in place of WORLD EATERS,
+  // so they are the army's own units and take its army rules, as Plague Marines do in place of DEATH GUARD.
+  it('gives the army’s rules to a unit an army rule makes the army’s own', { timeout: 60_000 }, () => {
+    const marines = book('Chaos - Chaos Space Marines')
+    const cults = withFacts({
+      'chaos-space-marines.cults-of-the-dark-gods': {
+        factionReplacement: {
+          units: ['KHORNE BERZERKERS', 'NOISE MARINES', 'PLAGUE MARINES', 'RUBRIC MARINES'],
+          keyword: 'HERETIC ASTARTES',
+        },
+      },
+    })
+    const takesDarkPacts = (unit: string) =>
+      (combatantOf(marines, [], unit, cults)?.rules ?? []).some((rule) => rule.id.startsWith('army:') && rule.name === 'Dark Pacts')
+    expect(['Khorne Berzerkers', 'Plague Marines'].map(takesDarkPacts)).toEqual([true, true])
   })
 })

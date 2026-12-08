@@ -4,8 +4,8 @@ import os from 'node:os'
 import path from 'node:path'
 import { afterEach, beforeEach, expect, test } from 'vitest'
 import { parse, stringify } from 'yaml'
-import { iosDeliveryChanged, iosDeliveryFingerprint } from './iosDelivery'
-import { planIosDelivery } from './iosDeliveryPlan'
+import { mobileDeliveryChanged, mobileDeliveryFingerprint } from './mobileDelivery'
+import { planMobileDelivery } from './mobileDeliveryPlan'
 
 let root: string
 let base: string
@@ -33,15 +33,20 @@ const initialLock = {
 const releaseWorkflow = parse(readFileSync(new URL('../.github/workflows/release.yml', import.meta.url), 'utf8')) as {
   jobs: { 'after-release': { steps: { id?: string; name?: string; run?: string }[] } }
 }
-const checkCommand = releaseWorkflow.jobs['after-release'].steps.find((step) => step.id === 'ios')!.run!
+const checkCommand = releaseWorkflow.jobs['after-release'].steps.find((step) => step.id === 'mobile')!.run!
 
-function releaseCheck(delivered: string | null, runs: { status: string; display_title: string }[] = [], failApi = false) {
+function releaseCheck(
+  delivered: string | null,
+  runs: { status: string; display_title: string }[] = [],
+  failApi = false,
+  androidDelivered = delivered,
+) {
   file(
     'test-bin/gh',
-    `#!/bin/sh\nif [ "$TEST_API_FAIL" = true ]; then exit 23; fi\ncase "$2" in\n  */deployments\\?*) printf '%s' "$TEST_DEPLOYMENTS" | jq -r "$4" ;;\n  */runs\\?*) printf '%s' "$TEST_RUNS" | jq -r "$4" ;;\n  *) exit 24 ;;\nesac\n`,
+    `#!/bin/sh\nif [ "$TEST_API_FAIL" = true ]; then exit 23; fi\ncase "$2" in\n  *environment=mobile-android-stable*) printf '%s' "$TEST_ANDROID_DEPLOYMENTS" | jq -r "$4" ;;\n  */deployments\\?*) printf '%s' "$TEST_DEPLOYMENTS" | jq -r "$4" ;;\n  */runs\\?*) printf '%s' "$TEST_RUNS" | jq -r "$4" ;;\n  *) exit 24 ;;\nesac\n`,
   )
   const tool = new URL('../node_modules/tsx/dist/cli.mjs', import.meta.url).pathname
-  const script = new URL('./iosDelivery.ts', import.meta.url).pathname
+  const script = new URL('./mobileDelivery.ts', import.meta.url).pathname
   const quote = (value: string) => `'${value.replaceAll("'", "'\\''")}'`
   file('test-bin/pnpm', `#!/bin/sh\nshift 3\nexec ${quote(process.execPath)} ${quote(tool)} ${quote(script)} "$@"\n`)
   execFileSync('chmod', ['+x', 'test-bin/gh', 'test-bin/pnpm'], { cwd: root })
@@ -55,6 +60,7 @@ function releaseCheck(delivered: string | null, runs: { status: string; display_
       GITHUB_REPOSITORY: 'test/app',
       GITHUB_OUTPUT: output,
       TEST_DEPLOYMENTS: JSON.stringify(delivered ? [{ sha: delivered }] : []),
+      TEST_ANDROID_DEPLOYMENTS: JSON.stringify(androidDelivered ? [{ sha: androidDelivered }] : []),
       TEST_RUNS: JSON.stringify({ workflow_runs: runs }),
       TEST_API_FAIL: String(failApi),
     },
@@ -78,7 +84,7 @@ function commit() {
 }
 
 beforeEach(() => {
-  root = mkdtempSync(path.join(os.tmpdir(), 'praetorium-ios-delivery-'))
+  root = mkdtempSync(path.join(os.tmpdir(), 'praetorium-mobile-delivery-'))
   git('init', '--quiet')
   file('package.json', JSON.stringify({ name: 'web', version: '1.0.0', packageManager: 'pnpm@11.15.0', engines: { node: '24' } }))
   file('pnpm-lock.yaml', stringify(initialLock))
@@ -94,9 +100,9 @@ beforeEach(() => {
 
 afterEach(() => rmSync(root, { recursive: true, force: true }))
 
-test('skips iOS delivery when only web code changes', () => {
+test('skips mobile delivery when only web code changes', () => {
   file('src/routes/index.tsx', 'web change')
-  expect(iosDeliveryChanged(root, base, commit())).toBe(false)
+  expect(mobileDeliveryChanged(root, base, commit())).toBe(false)
 })
 
 test.each(['EXPO_PUBLIC_POSTHOG_API_KEY', 'EXPO_PUBLIC_POSTHOG_HOST', 'EXPO_PUBLIC_APP_URL'])(
@@ -105,27 +111,27 @@ test.each(['EXPO_PUBLIC_POSTHOG_API_KEY', 'EXPO_PUBLIC_POSTHOG_HOST', 'EXPO_PUBL
     const previous = {
       runtimeVersion: 'installed-runtime',
       appVersion: '1.0.0',
-      inputFingerprint: iosDeliveryFingerprint(root, base, { [name]: 'previous-value' }),
+      inputFingerprint: mobileDeliveryFingerprint(root, base, { [name]: 'previous-value' }),
     }
-    const current = { ...previous, inputFingerprint: iosDeliveryFingerprint(root, base, { [name]: 'replacement-value' }) }
+    const current = { ...previous, inputFingerprint: mobileDeliveryFingerprint(root, base, { [name]: 'replacement-value' }) }
     const receipt = { sha: base, payload: previous }
-    expect(planIosDelivery(root, base, current, receipt, receipt, false)).toEqual({ build: false, update: true })
+    expect(planMobileDelivery(root, base, current, receipt, receipt, false)).toEqual({ build: false, update: true })
   },
 )
 
 test('distinguishes an unset public variable from an empty value', () => {
-  expect(iosDeliveryFingerprint(root, base, {})).not.toBe(iosDeliveryFingerprint(root, base, { EXPO_PUBLIC_APP_URL: '' }))
+  expect(mobileDeliveryFingerprint(root, base, {})).not.toBe(mobileDeliveryFingerprint(root, base, { EXPO_PUBLIC_APP_URL: '' }))
 })
 
 test('ignores private environment changes in the delivery fingerprint', () => {
-  expect(iosDeliveryFingerprint(root, base, { EXPO_TOKEN: 'first-token' })).toBe(
-    iosDeliveryFingerprint(root, base, { EXPO_TOKEN: 'replacement-token' }),
+  expect(mobileDeliveryFingerprint(root, base, { EXPO_TOKEN: 'first-token' })).toBe(
+    mobileDeliveryFingerprint(root, base, { EXPO_TOKEN: 'replacement-token' }),
   )
 })
 
 test('keeps the delivery fingerprint stable when public variable order changes', () => {
-  expect(iosDeliveryFingerprint(root, base, { EXPO_PUBLIC_APP_URL: 'app', EXPO_PUBLIC_POSTHOG_HOST: 'host' })).toBe(
-    iosDeliveryFingerprint(root, base, { EXPO_PUBLIC_POSTHOG_HOST: 'host', EXPO_PUBLIC_APP_URL: 'app' }),
+  expect(mobileDeliveryFingerprint(root, base, { EXPO_PUBLIC_APP_URL: 'app', EXPO_PUBLIC_POSTHOG_HOST: 'host' })).toBe(
+    mobileDeliveryFingerprint(root, base, { EXPO_PUBLIC_POSTHOG_HOST: 'host', EXPO_PUBLIC_APP_URL: 'app' }),
   )
 })
 
@@ -140,7 +146,7 @@ test('skips web version, scripts, and dependency changes in the root manifest', 
       engines: { node: '24' },
     }),
   )
-  expect(iosDeliveryChanged(root, base, commit())).toBe(false)
+  expect(mobileDeliveryChanged(root, base, commit())).toBe(false)
 })
 
 test('skips a web-only lockfile update even when the root importer and package resolutions change', () => {
@@ -148,19 +154,19 @@ test('skips a web-only lockfile update even when the root importer and package r
   lock.importers['.'].dependencies.web.version = '2.0.0'
   lock.packages['web@1.0.0'].resolution.integrity = 'replacement web bytes'
   file('pnpm-lock.yaml', stringify(lock))
-  expect(iosDeliveryChanged(root, base, commit())).toBe(false)
+  expect(mobileDeliveryChanged(root, base, commit())).toBe(false)
 })
 
 test('reads the application lockfile after pnpm configuration dependencies', () => {
   file('pnpm-lock.yaml', `---\nlockfileVersion: '9.0'\nimporters:\n  .:\n    configDependencies: {}\n---\n${stringify(initialLock)}`)
-  expect(iosDeliveryChanged(root, base, commit())).toBe(false)
+  expect(mobileDeliveryChanged(root, base, commit())).toBe(false)
 })
 
 test('delivers native dependency changes after pnpm configuration dependencies', () => {
   const lock = structuredClone(initialLock)
   lock.packages['storage@1.0.0'].resolution.integrity = 'replacement native bytes'
   file('pnpm-lock.yaml', `---\nlockfileVersion: '9.0'\nimporters:\n  .:\n    configDependencies: {}\n---\n${stringify(lock)}`)
-  expect(iosDeliveryChanged(root, base, commit())).toBe(true)
+  expect(mobileDeliveryChanged(root, base, commit())).toBe(true)
 })
 
 test('skips dependency age exceptions and workspace comments', () => {
@@ -168,17 +174,17 @@ test('skips dependency age exceptions and workspace comments', () => {
     'pnpm-workspace.yaml',
     'packages: [., mobile]\n# Reviewed web SDK update\nminimumReleaseAge: 10080\nminimumReleaseAgeExclude: [web@2.0.0]\n',
   )
-  expect(iosDeliveryChanged(root, base, commit())).toBe(false)
+  expect(mobileDeliveryChanged(root, base, commit())).toBe(false)
 })
 
 test('delivers changes to workspace package extensions', () => {
   file('pnpm-workspace.yaml', 'packages: [., mobile]\npackageExtensions: {native: {dependencies: {storage: 1.0.0}}}\n')
-  expect(iosDeliveryChanged(root, base, commit())).toBe(true)
+  expect(mobileDeliveryChanged(root, base, commit())).toBe(true)
 })
 
 test.each(['mobile/src/localStateStorage.ts', 'src/contracts/localState.ts'])('delivers mobile JavaScript when %s changes', (name) => {
   file(name, `${readFileSync(path.join(root, name), 'utf8')}\nchanged native input`)
-  expect(iosDeliveryChanged(root, base, commit())).toBe(true)
+  expect(mobileDeliveryChanged(root, base, commit())).toBe(true)
 })
 
 test('delivers shared code imported transitively by native storage', () => {
@@ -186,7 +192,7 @@ test('delivers shared code imported transitively by native storage', () => {
   file('src/contracts/storageValidation.ts', 'export const parseLocalState = () => null\n')
   base = commit()
   file('src/contracts/storageValidation.ts', 'export const parseLocalState = () => true\n')
-  expect(iosDeliveryChanged(root, base, commit())).toBe(true)
+  expect(mobileDeliveryChanged(root, base, commit())).toBe(true)
 })
 
 test.each(["import type { State } from './webModel'", "export type { State } from './webModel'"])(
@@ -196,89 +202,89 @@ test.each(["import type { State } from './webModel'", "export type { State } fro
     file('src/contracts/webModel.ts', 'export type State = string\n')
     base = commit()
     file('src/contracts/webModel.ts', 'export type State = number\n')
-    expect(iosDeliveryChanged(root, base, commit())).toBe(false)
+    expect(mobileDeliveryChanged(root, base, commit())).toBe(false)
   },
 )
 
 test('delivers when native storage is deleted', () => {
   rmSync(path.join(root, 'mobile/src/localStateStorage.ts'))
-  expect(iosDeliveryChanged(root, base, commit())).toBe(true)
+  expect(mobileDeliveryChanged(root, base, commit())).toBe(true)
 })
 
 test('delivers when a native transitive dependency changes without changing the mobile importer', () => {
   const lock = structuredClone(initialLock)
   lock.packages['storage@1.0.0'].resolution.integrity = 'replacement native bytes'
   file('pnpm-lock.yaml', stringify(lock))
-  expect(iosDeliveryChanged(root, base, commit())).toBe(true)
+  expect(mobileDeliveryChanged(root, base, commit())).toBe(true)
 })
 
 test('delivers when a root dependency used by shared native code changes', () => {
   const lock = structuredClone(initialLock)
   lock.packages['zod@4.5.4'].resolution.integrity = 'replacement shared bytes'
   file('pnpm-lock.yaml', stringify(lock))
-  expect(iosDeliveryChanged(root, base, commit())).toBe(true)
+  expect(mobileDeliveryChanged(root, base, commit())).toBe(true)
 })
 
 test('delivers when the mobile importer changes', () => {
   const lock = structuredClone(initialLock)
   lock.importers.mobile.dependencies.native.specifier = '^1.0.0'
   file('pnpm-lock.yaml', stringify(lock))
-  expect(iosDeliveryChanged(root, base, commit())).toBe(true)
+  expect(mobileDeliveryChanged(root, base, commit())).toBe(true)
 })
 
 test('includes a mobile version bump in the generated release commit', () => {
   file('src/routes/index.tsx', 'web update')
   commit()
   file('mobile/package.json', JSON.stringify({ version: '1.1.0' }))
-  expect(iosDeliveryChanged(root, base, commit())).toBe(true)
+  expect(mobileDeliveryChanged(root, base, commit())).toBe(true)
 })
 
-test('delivers when there is no recorded iOS delivery', () => {
-  expect(iosDeliveryChanged(root, '0'.repeat(40), base)).toBe(true)
+test('delivers when there is no recorded mobile delivery', () => {
+  expect(mobileDeliveryChanged(root, '0'.repeat(40), base)).toBe(true)
 })
 
 test('skips another delivery when a pending build already includes the native change', () => {
   file('mobile/src/localStateStorage.ts', 'new native storage')
   const pending = commit()
   file('src/routes/index.tsx', 'later web update')
-  expect(iosDeliveryChanged(root, base, commit(), [pending])).toBe(false)
+  expect(mobileDeliveryChanged(root, base, commit(), [pending])).toBe(false)
 })
 
 test('delivers when a pending build does not include a later native change', () => {
   file('mobile/src/localStateStorage.ts', 'new native storage')
   const pending = commit()
   file('mobile/src/localStateStorage.ts', 'additional native storage change')
-  expect(iosDeliveryChanged(root, base, commit(), [pending])).toBe(true)
+  expect(mobileDeliveryChanged(root, base, commit(), [pending])).toBe(true)
 })
 
 test('keeps native changes eligible after a failed build and subsequent web-only pushes', () => {
   file('mobile/src/localStateStorage.ts', 'new native storage')
   commit()
   file('src/routes/index.tsx', 'later web update')
-  expect(iosDeliveryChanged(root, base, commit())).toBe(true)
+  expect(mobileDeliveryChanged(root, base, commit())).toBe(true)
 })
 
 test('does not roll back a newer delivered native revision from an older release run', () => {
   file('mobile/src/localStateStorage.ts', 'new native storage')
   const delivered = commit()
-  expect(iosDeliveryChanged(root, delivered, base)).toBe(false)
+  expect(mobileDeliveryChanged(root, delivered, base)).toBe(false)
 })
 
 test('does not queue an older native revision after a newer pending build', () => {
   file('mobile/src/localStateStorage.ts', 'new native storage')
   const pending = commit()
-  expect(iosDeliveryChanged(root, '0'.repeat(40), base, [pending])).toBe(false)
+  expect(mobileDeliveryChanged(root, '0'.repeat(40), base, [pending])).toBe(false)
 })
 
 test('fails instead of silently skipping an unavailable base revision', () => {
-  expect(() => iosDeliveryChanged(root, '1'.repeat(40), base)).toThrow()
+  expect(() => mobileDeliveryChanged(root, '1'.repeat(40), base)).toThrow()
 })
 
 test('fails instead of silently skipping an incomplete native dependency graph', () => {
   const lock = structuredClone(initialLock)
   delete (lock.snapshots as Record<string, unknown>)['storage@1.0.0']
   file('pnpm-lock.yaml', stringify(lock))
-  expect(() => iosDeliveryChanged(root, base, commit())).toThrow('storage@1.0.0')
+  expect(() => mobileDeliveryChanged(root, base, commit())).toThrow('storage@1.0.0')
 })
 
 test('the release workflow skips delivery after a web-only update', () => {
@@ -293,6 +299,11 @@ test('the release workflow delivers changed native storage', () => {
   expect(releaseCheck(base)).toMatchObject({ status: 0, output: 'changed=true\n' })
 })
 
+test('the release workflow delivers native changes one platform has not received', () => {
+  file('mobile/src/localStateStorage.ts', 'new native storage')
+  expect(releaseCheck(commit(), [], false, base)).toMatchObject({ status: 0, output: 'changed=true\n' })
+})
+
 test('the release workflow establishes its first delivery baseline', () => {
   expect(releaseCheck(null)).toMatchObject({ status: 0, output: 'changed=true\n' })
 })
@@ -302,7 +313,10 @@ test.each(['queued', 'in_progress'])('the release workflow skips inputs already 
   const pending = commit()
   file('src/routes/index.tsx', 'later web update')
   commit()
-  expect(releaseCheck(base, [{ status, display_title: `iOS delivery ${pending}` }])).toMatchObject({ status: 0, output: 'changed=false\n' })
+  expect(releaseCheck(base, [{ status, display_title: `Mobile delivery ${pending}` }])).toMatchObject({
+    status: 0,
+    output: 'changed=false\n',
+  })
 })
 
 test('the release workflow retries native changes after a completed failed delivery', () => {
@@ -310,7 +324,7 @@ test('the release workflow retries native changes after a completed failed deliv
   const failed = commit()
   file('src/routes/index.tsx', 'later web update')
   commit()
-  expect(releaseCheck(base, [{ status: 'completed', display_title: `iOS delivery ${failed}` }])).toMatchObject({
+  expect(releaseCheck(base, [{ status: 'completed', display_title: `Mobile delivery ${failed}` }])).toMatchObject({
     status: 0,
     output: 'changed=true\n',
   })
@@ -323,7 +337,7 @@ test('the release workflow stops if GitHub delivery history cannot be read', () 
 test('automatic releases dispatch delivery without forcing a native build', () => {
   file('test-bin/gh', '#!/bin/sh\nprintf "%s\\n" "$@"\n')
   execFileSync('chmod', ['+x', 'test-bin/gh'], { cwd: root })
-  const command = releaseWorkflow.jobs['after-release'].steps.find((step) => step.name === 'Deliver changed iOS application')!.run!
+  const command = releaseWorkflow.jobs['after-release'].steps.find((step) => step.name === 'Deliver the changed mobile applications')!.run!
   const args = execFileSync('bash', ['-euo', 'pipefail', '-c', command], {
     cwd: root,
     encoding: 'utf8',

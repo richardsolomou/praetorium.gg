@@ -27,7 +27,8 @@ import {
 } from './battle'
 import { UNIT_GROUPS } from './unitGroups'
 import { NON_MATCHED_PLAY_KINDS } from './name'
-import { rosterReminderSchema, ROSTER_REMINDERS_MAX } from './reminders'
+import { reminderTimingSchema, rosterReminderSchema, ROSTER_REMINDERS_MAX } from './reminders'
+import { CP_GAIN_CONDITIONS, CP_GAINS_MAX } from './abilityCp'
 import { MISSION_SELECTION_KINDS } from './missionSelections'
 import { UNIT_NICKNAME_MAX_LENGTH, UNIT_NOTE_MAX_LENGTH } from './unitNotes'
 import { PROFILE_NAME_MAX_LENGTH } from './profileName'
@@ -38,6 +39,8 @@ const ruleId = z.string().min(1).max(128)
 const rosterLimit = z.number().int().min(0).max(POINTS_BUDGET_MAX)
 /** Each side's time for the whole battle on its chess clock. */
 export const clockLimitMinutes = z.number().int().min(5).max(300)
+/** One side's final victory points as `report-result` takes them. */
+export const reportedVp = z.number().int().min(0).max(999)
 const name = z.string().min(1).max(ROSTER_NAME_MAX_LENGTH)
 export const MODEL_LINES_MAX = 20
 const modelLine = z
@@ -411,6 +414,16 @@ export const commandSchema: z.ZodType<Command> = z.discriminatedUnion('kind', [
                 transportCapacity: printedTransportSchema.optional(),
                 keywords: z.array(z.string().max(100)).max(60).optional(),
                 startsEmbarkedIn: id.optional(),
+                cpGains: z
+                  .array(
+                    z.object({
+                      ability: name,
+                      timing: reminderTimingSchema,
+                      condition: z.enum(CP_GAIN_CONDITIONS).optional(),
+                    }),
+                  )
+                  .max(CP_GAINS_MAX)
+                  .optional(),
               }),
             )
             .max(200),
@@ -440,7 +453,7 @@ export const commandSchema: z.ZodType<Command> = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('set-battlefield'), patternId: ruleId, terrainLayoutId: ruleId }),
   z.object({ kind: z.literal('fix-battlefield'), patternId: ruleId, terrainLayoutId: ruleId }),
   z.object({ kind: z.literal('fix-clock'), minutes: clockLimitMinutes.nullable() }),
-  z.object({ kind: z.literal('report-result'), vp: z.record(id, z.number().int().min(0).max(999)) }),
+  z.object({ kind: z.literal('report-result'), vp: z.record(id, reportedVp) }),
   z.object({
     kind: z.literal('use-stratagem'),
     key: ruleId,
@@ -499,7 +512,14 @@ export const commandSchema: z.ZodType<Command> = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('select-secret'), secondary, playerId: id.optional() }),
   z.object({ kind: z.literal('reveal-secret'), playerId: id.optional() }),
   z.object({ kind: z.literal('begin-battle'), firstPlayerId: id, attackerId: id.optional() }),
-  z.object({ kind: z.literal('adjust-cp'), delta: z.number().int(), playerId: id.optional(), missed }),
+  z.object({
+    kind: z.literal('adjust-cp'),
+    delta: z.number().int(),
+    ability: z.string().trim().min(1).max(ROSTER_NAME_MAX_LENGTH).optional(),
+    exempt: z.literal(true).optional(),
+    playerId: id.optional(),
+    missed,
+  }),
   z.object({
     kind: z.literal('resolve-tactical-hand'),
     keys: z.array(id).optional(),

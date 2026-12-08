@@ -1,8 +1,10 @@
 import { attachmentHost, standingAttachments } from '../core/attachedUnits'
 import { byId, groupBy, uniqueBy } from '../core/collections'
+import { combatTextKey } from '../core/combatRuleCompiler'
 import type { CombatRule } from '../core/combatRules'
 import type { FrozenCombat } from '../core/commands'
 import type { Datasheet } from '../core/datasheet'
+import { datasheetCharacteristicKind, defendingSheet } from '../core/datasheetStructure'
 import type { RosterPick } from '../core/roster'
 import type { LoadedCatalogue } from './catalogueIndex'
 import { foughtDatasheetCombatant, rosterProjectionCache, type RosterRecoveryRule } from './rosterCombatRules'
@@ -42,10 +44,12 @@ const unitKey = (pickIndex: number, standing: readonly number[]) => `${pickIndex
 
 /**
  * What a sheet shows beyond what combat reads, as its composition, wargear options, costs and who may join it: a frozen
- * unit keeps only what the simulator fights with, so a battle's log carries no more of the catalogue than it needs.
+ * unit keeps only what the simulator fights with, so a battle's log carries no more of the catalogue than it needs. It
+ * always holds `bearerLines`, so a read tells it from a freeze made before sheets held them (`withFrozenWoundsRead`).
  */
 const combatSheet = (sheet: Datasheet): Datasheet => ({
   ...sheet,
+  bearerLines: sheet.bearerLines ?? {},
   referenceRoute: null,
   composition: [],
   loadout: null,
@@ -210,6 +214,32 @@ const withoutFallen = <T extends { rules: CombatRule[]; recovery?: { rules: Rost
   return { ...member, rules, ...(recovery ? { recovery } : {}) }
 }
 
+/** Whether any of a rule's readings changes Wounds, the only changes a line can print in its Wounds. */
+const changesWounds = ({ reading }: CombatRule) =>
+  [...(reading?.compiled?.choices ?? []), ...(reading?.legacy ?? [])].some((choice) =>
+    choice.effects.some((effect) => effect.wounds !== undefined || effect.unitStat?.kind === 'wounds'),
+  )
+
+/**
+ * A member frozen before sheets held `bearerLines`, with the rules whose Wounds change its lines printed as the battle
+ * read them when it was fielded: those a line's name holds, for every model (`frozenPrintedWounds`), so the battle fights
+ * as it was fielded. The names are matched here, once, on what that freeze holds; the simulator reads no line's name.
+ */
+const withFrozenWoundsRead = <T extends { selected: Datasheet; rules: CombatRule[] }>(member: T): T => {
+  if (member.selected.bearerLines) return member
+  const lines = defendingSheet(member.selected).profiles.flatMap((profile) =>
+    profile.values.some((value) => datasheetCharacteristicKind(value.name) === 'wounds') ? [combatTextKey(profile.name)] : [],
+  )
+  const printed = member.rules.filter(
+    (rule) =>
+      changesWounds(rule) &&
+      [rule.name, ...(rule.appliedAs ?? [])].some((name) => lines.some((line) => line.includes(combatTextKey(name)))),
+  )
+  // With none, the unit's lines' credits decide alone, as they did then.
+  if (!printed.length) return member
+  return { ...member, selected: { ...member.selected, frozenPrintedWounds: [...new Set(printed.map((rule) => rule.name))] } }
+}
+
 /**
  * The frozen units at `pickIndices` with `inactivePicks` gone, or null where the freeze holds any of them in no such
  * set, which the caller reads from the catalogue.
@@ -243,8 +273,8 @@ export function frozenCombatants(
     if (typeof stored !== 'string') return undefined
     const combatant = structuredClone(expand(JSON.parse(stored))) as FrozenCombatant
     return {
-      ...withoutFallen(combatant, inactivePicks),
-      companions: combatant.companions.map((member) => withoutFallen(member, inactivePicks)),
+      ...withFrozenWoundsRead(withoutFallen(combatant, inactivePicks)),
+      companions: combatant.companions.map((member) => withFrozenWoundsRead(withoutFallen(member, inactivePicks))),
     }
   })
   return read.every((combatant) => combatant !== undefined) ? read : null

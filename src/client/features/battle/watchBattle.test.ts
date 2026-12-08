@@ -192,6 +192,22 @@ describe('watch battle snapshot', () => {
     ])
   })
 
+  it('describes an alert saved without words by its rule, and keeps words its author wrote', () => {
+    const snapshot = project(
+      screen(),
+      [
+        {
+          context: { round: 1, activePlayerId: ALICE, phase: 'command' },
+          moment: 'Start of your Command phase',
+          reminders: [{ ...personalReminder('upgrade'), description: '' }, personalReminder('note')],
+        },
+      ],
+      () => null,
+      () => 'Rebuild destroyed models.',
+    )
+    expect(snapshot?.reminders.map((reminder) => reminder.description)).toEqual(['Rebuild destroyed models.', 'A personal note.'])
+  })
+
   it('describes a VS Data award by its summary', () => {
     const award: MissionAward = {
       vp: 3,

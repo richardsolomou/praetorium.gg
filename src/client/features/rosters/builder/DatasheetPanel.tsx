@@ -105,8 +105,8 @@ export function DatasheetPanel({
     return (
       <div className="flex h-full items-center justify-center p-6">
         <p className="max-w-64 text-center text-xs text-dim">
-          Only the official app's data has this unit, so its datasheet, the simulator and the Tabletop Simulator file can't show it yet. Its
-          points and list checks are as the app has them.
+          Only the official app's data has this unit, so its datasheet and the Tabletop Simulator file can't show it yet. Its points and
+          list checks are as the app has them.
         </p>
       </div>
     )

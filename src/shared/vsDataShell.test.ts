@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import rawUnits from '../../catalogue/legacy-ids/units.json' with { type: 'json' }
-import { legacyIdsSchema } from '../core/legacyIds'
+import { type LegacySet, type LegacySlot, legacyIdsSchema } from '../core/legacyIds'
 import type { Selection } from '../core/evaluate'
 import { buildUnit } from '../core/roster'
 import { shelfOf } from '../server/catalogue.fixtures'
@@ -115,6 +115,92 @@ describe('vsShellOf for a choice the entry’s base already takes', () => {
 describe('vsShellSpreads', () => {
   it('leaves a pick that takes nothing to its own catalogue choices', () => {
     expect(vsShellSpreads(shell.squad, {})).toBeNull()
+  })
+})
+
+describe('a slotted group', () => {
+  // A Warhound Titan's arms: one catalogue group holding two weapons, where VS Data gives each arm its own option.
+  const plasmaArm = 'warhound.plasma-blastgun-arm'
+  const vulcanArm = 'warhound.vulcan-mega-bolter-arm'
+  const slots: Record<string, LegacySlot[]> = {
+    arms: [
+      { option: plasmaArm, own: 'plasma', takes: { vulcan: 'vulcan', inferno: 'inferno', turbo: 'turbo' } },
+      { option: vulcanArm, own: 'vulcan', takes: { plasma: 'plasma', inferno: 'inferno', turbo: 'turbo' } },
+    ],
+  }
+  const base = { options: { [plasmaArm]: { vulcan: 1 } } }
+  const titan = vsShellOf({ warhound: { unit: 'titan-legions.warhound-titan', base, choices: {}, unmatched: [], slots } })
+  const spreadsOf = (options: Record<string, Record<string, number>>) =>
+    vsShellSpreads(titan.shell.warhound, options, titan.groups?.warhound)
+
+  it('files each weapon under every arm that takes it', () => {
+    expect(titan.shell.warhound?.[plasmaArm]?.turbo).toEqual([['arms', 'turbo']])
+    expect(titan.shell.warhound?.[vulcanArm]?.turbo).toEqual([['arms', 'turbo']])
+  })
+
+  it('arms each arm a pick leaves alone with its own weapon', () => {
+    expect(spreadsOf({})).toEqual({ arms: { plasma: 1, vulcan: 1, inferno: 0, turbo: 0 } })
+    expect(spreadsOf({ [vulcanArm]: { inferno: 1 } })).toEqual({ arms: { plasma: 1, vulcan: 0, inferno: 1, turbo: 0 } })
+  })
+
+  it('arms two of one weapon where both arms take it', () => {
+    expect(spreadsOf({ [plasmaArm]: { turbo: 1 }, [vulcanArm]: { turbo: 1 } })).toEqual({
+      arms: { plasma: 0, vulcan: 0, inferno: 0, turbo: 2 },
+    })
+  })
+})
+
+describe('a set group', () => {
+  // A Hekaton Land Fortress's sponsons, as `options.json` reads them whole: each held set beside the VS Data selections it is.
+  const oneSponson = 'hekaton.twin-bolt-cannon'
+  const bothSponsons = 'hekaton.2-twin-bolt-cannon'
+  const sets: Record<string, LegacySet[]> = {
+    sponsons: [
+      { held: { bolt: 2 }, options: {} },
+      { held: { beamer: 1, bolt: 1 }, options: { [oneSponson]: { beamer: 1 } } },
+      { held: { beamer: 2 }, options: { [bothSponsons]: { 'two-beamers': 1 } } },
+    ],
+  }
+  const hekaton = vsShellOf({ hekaton: { unit: 'leagues-of-votann.hekaton-land-fortress', choices: {}, unmatched: [], sets } })
+  const spreadsOf = (options: Record<string, Record<string, number>>) =>
+    vsShellSpreads(hekaton.shell.hekaton, options, hekaton.groups?.hekaton)
+
+  it('spreads the held set of the row a pick takes', () => {
+    expect(spreadsOf({})).toEqual({ sponsons: { beamer: 0, bolt: 2 } })
+    expect(spreadsOf({ [bothSponsons]: { 'two-beamers': 1 } })).toEqual({ sponsons: { beamer: 2, bolt: 0 } })
+  })
+
+  it('spreads nothing where no row holds what a pick takes, though each choice alone is in one', () => {
+    expect(spreadsOf({ [oneSponson]: { beamer: 1 } })).toEqual({ sponsons: { beamer: 1, bolt: 1 } })
+    expect(spreadsOf({ [oneSponson]: { beamer: 1 }, [bothSponsons]: { 'two-beamers': 1 } })).toBeNull()
+  })
+
+  // Hernkyn Pioneers: one VS Data option holds the ion beamer a heavy weapon set reads and the rollbar searchlight another
+  // group maps key by key.
+  const pioneerWargear = 'pioneers.wargear'
+  const pioneerSets: Record<string, LegacySet[]> = {
+    heavy: [
+      { held: {}, options: {} },
+      { held: { beamer: 1 }, options: { [pioneerWargear]: { 'ion-beamer': 1 } } },
+    ],
+  }
+  const pioneers = vsShellOf({
+    pioneers: {
+      unit: 'leagues-of-votann.hernkyn-pioneers',
+      choices: { 'rollbar|searchlight': { options: { [pioneerWargear]: { searchlight: 1 } } } },
+      unmatched: [],
+      sets: pioneerSets,
+    },
+  })
+  const pioneerSpreads = (options: Record<string, Record<string, number>>) =>
+    vsShellSpreads(pioneers.shell.pioneers, options, pioneers.groups?.pioneers)
+
+  it('spreads a mapped choice key by key beside a set group that shares its VS Data option', () => {
+    expect(pioneerSpreads({ [pioneerWargear]: { searchlight: 1 } })).toEqual({ heavy: { beamer: 0 }, rollbar: { searchlight: 1 } })
+    expect(pioneerSpreads({ [pioneerWargear]: { 'ion-beamer': 1, searchlight: 1 } })).toEqual({
+      heavy: { beamer: 1 },
+      rollbar: { searchlight: 1 },
+    })
   })
 })
 

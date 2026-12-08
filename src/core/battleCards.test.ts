@@ -501,6 +501,57 @@ describe('secondaries', () => {
     expect(validate(tacticalEnd([ALICE, { kind: 'adjust-cp', delta: 1 }]), ALICE, { kind: 'advance' })).toBeNull()
   })
 
+  describe('beside a gain exempt from the round’s limit', () => {
+    const deck = [
+      { key: 'a', name: 'Behind Enemy Lines' },
+      { key: 'b', name: 'Bring It Down' },
+      { key: 'c', name: 'Area Denial' },
+    ]
+    /** Builds a history the way the repository does, refusing any command the domain refuses. */
+    const play = (history: [string, Command][], ...after: [string, Command][]) => {
+      const done = [...history]
+      for (const [by, command] of after) {
+        const refused = validate(reduceBattle(PLAYERS, log(...done)), by, command)
+        if (refused) throw new Error(`${command.kind}: ${refused}`)
+        done.push([by, command])
+      }
+      return done
+    }
+    /** The deck set before the battle begins, two cards drawn and reviewed, and Alice's turn played to its End phase. */
+    const handAtEnd = () =>
+      play(
+        [],
+        [ALICE, roster('Ultramarines')],
+        [BOB, roster('Death Guard')],
+        [ALICE, { kind: 'set-prep', stratagems: [], primary: null, secondaryMode: 'tactical', secondaries: [], secondaryDeck: deck }],
+        [ALICE, { kind: 'begin-battle', firstPlayerId: ALICE }],
+        [ALICE, { kind: 'draw-secondaries', secondaries: deck.slice(0, 2) }],
+        [ALICE, { kind: 'acknowledge-draw' }],
+        ...turns(5, ALICE),
+      )
+    const exempt: [string, Command] = [ALICE, { kind: 'adjust-cp', delta: 2, exempt: true }]
+    const discard: [string, Command] = [ALICE, { kind: 'resolve-tactical-hand', keys: ['a'], gainCp: true }]
+    const aliceSide = (history: [string, Command][]) =>
+      battleView({ token: 'abc' }, NAMES, reduceBattle(PLAYERS, log(...history)), ALICE).players[0]!
+
+    it('still asks for the hand review after an exempt gain', () => {
+      expect(validate(reduceBattle(PLAYERS, log(...play(handAtEnd(), exempt))), ALICE, { kind: 'advance' })).toBe(
+        'review the tactical hand before ending the turn',
+      )
+    })
+
+    it.each([
+      ['the exempt gain first', [exempt, discard]],
+      ['the discard first', [discard, exempt]],
+    ])('takes both gains with %s, then ends the turn', (_, gains) => {
+      const history = play(handAtEnd(), ...gains)
+      const side = aliceSide(history)
+
+      expect([side.cp, side.cpGained, side.cpByRound[0], side.canGainCp]).toEqual([4, 4, 4, false])
+      expect(validate(reduceBattle(PLAYERS, log(...history)), ALICE, { kind: 'advance' })).toBeNull()
+    })
+  })
+
   it('refuses to grant a command point when nothing is discarded', () => {
     expect(validate(tacticalEnd(), ALICE, { kind: 'resolve-tactical-hand', keys: [], gainCp: true })).toBe(
       'discard a secondary to gain a command point',

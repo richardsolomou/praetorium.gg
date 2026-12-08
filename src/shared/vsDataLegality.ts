@@ -1,5 +1,13 @@
 import { type VsDataConstruction, type VsDataDefinitions, vsDataDefinitions, type VsKeywordChanges } from '../core/vsDataConstruction'
-import { checkVsRoster, enhancementAdmits, keywordsOf, type VsProblem, type VsRoster, type VsRosterUnit } from '../core/vsDataRoster'
+import {
+  checkVsRoster,
+  enhancementAdmits,
+  keywordsOf,
+  type VsProblem,
+  type VsProblemCode,
+  type VsRoster,
+  type VsRosterUnit,
+} from '../core/vsDataRoster'
 import { grantedOutright, type TextFacts, type TextFactsByKey, type VsRecordFacts } from '../core/textFacts'
 import { combatFactsIn } from './textFacts'
 import { heldRecordCombat } from './vsDataEffects'
@@ -325,11 +333,31 @@ export function vsDataEnhancementsRefused(
  */
 export const vsDataErrors = (...args: Parameters<typeof vsDataCheck>): VsDataError[] | null => vsDataCheck(...args)?.errors ?? null
 
-/** `vsDataErrors` with the roster VS Data checked and its definitions, which the builder's unit limits read again. */
+/** VS Data's checks on a list's Detachments alone, the only ones an army with no units can still break. */
+const DETACHMENT_PROBLEMS: ReadonlySet<VsProblemCode> = new Set([
+  'detachment-faction',
+  'detachment-count',
+  'detachment-excluded',
+  'detachment-repeated',
+  'detachment-group',
+])
+
+/**
+ * What VS Data's checker finds wrong with a list's Detachments, as `vsDataErrors` says it: their count, faction, exclusions,
+ * repeats and groups, for an army fielded from its faction and Detachments alone. Null where VS Data cannot place the list.
+ */
+export const vsDataDetachmentErrors = (data: VsRosterData | undefined, list: Parameters<typeof vsDataCheck>[1]) =>
+  vsDataCheck(data, list, [], DETACHMENT_PROBLEMS)?.errors ?? null
+
+/**
+ * `vsDataErrors` with the roster VS Data checked and its definitions, which the builder's unit limits read again; with
+ * `only`, just the problems of those kinds, as an army fielded from its Detachments alone is told them (`described`).
+ */
 export function vsDataCheck(
   data: VsRosterData | undefined,
   list: { catalogueId: string; detachmentIds: readonly string[]; borrowedDetachmentId?: string | null; limit: number },
   units: readonly CheckedUnit[],
+  only?: ReadonlySet<VsProblemCode>,
 ): { errors: VsDataError[]; definitions: VsDataDefinitions; roster: VsRoster } | null {
   const placed = vsDataPlacement(data, list)
   if (!data || !placed) return null
@@ -370,10 +398,11 @@ export function vsDataCheck(
   const priced = checked.map(({ unit }) => ({ points: unit.points ?? 0, unpriced: [] }))
   const price = { units: priced, points: priced.reduce((sum, { points }) => sum + points, 0), detachmentPoints: 0, unpriced: [] }
   const errors = checkVsRoster(definitions, roster, price)
+    .filter((problem) => !only || only.has(problem.code))
     .filter((problem) => problem.code !== 'allegiance-missing' || checked[problem.unit ?? -1]?.offersAllegiance)
     // Saying it takes no Detachment says each one it holds is not its own.
     .filter((problem) => !without || problem.code !== 'detachment-faction')
-    .flatMap((problem) => described(problem, checked, definitions) ?? [])
+    .flatMap((problem) => described(problem, checked, definitions, Boolean(only)) ?? [])
   // A faction that takes no Detachment borrows none either, King of the Colosseum's borrowed disposition included.
   const borrows = without && list.borrowedDetachmentId && !errors.some((error) => error.message === 'takes no Detachment')
   return {
@@ -429,8 +458,17 @@ const same = (name: string) =>
     .replace(/\bupgrade$/, '')
     .replace(/[^a-z0-9]/g, '')
 
-/** A problem in a player's words; null for what the catalogue's checks or the format rules already say. */
-function described(problem: VsProblem, checked: { unit: CheckedUnit }[], definitions: VsDataDefinitions): VsDataError | null {
+/**
+ * A problem in a player's words; null for what the catalogue's checks or the format rules already say. `detachmentsOnly`
+ * also words a repeated or excluded Detachment, which a saved list leaves to the catalogue's checks but an army fielded
+ * from its Detachments alone has no catalogue check to answer.
+ */
+function described(
+  problem: VsProblem,
+  checked: { unit: CheckedUnit }[],
+  definitions: VsDataDefinitions,
+  detachmentsOnly = false,
+): VsDataError | null {
   const unit = problem.unit === undefined ? undefined : checked[problem.unit]?.unit
   const owner = unit ? { entryId: unit.entryId, entryName: unit.name } : { entryId: 'army', entryName: 'Army' }
   const named = (text: string) =>
@@ -477,6 +515,10 @@ function described(problem: VsProblem, checked: { unit: CheckedUnit }[], definit
     'allegiance-choice': named(problem.message.replace(/^.*? cannot take/, 'cannot take')),
     'allegiance-requires': named(problem.message),
     'allegiance-limit': named(problem.message),
+    ...(detachmentsOnly && {
+      'detachment-repeated': named(problem.message),
+      'detachment-excluded': named(problem.message.replace(/ is excluded from .* rosters$/, ' cannot be taken by this army')),
+    }),
   }
   // Only a unit VS Data fields by its IDs has its own models and wargear read; another's are the catalogue's to say.
   const text = message[problem.code] ?? (unit?.vs ? unitWords(problem, named) : undefined)

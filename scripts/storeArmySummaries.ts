@@ -5,7 +5,6 @@ import {
   type ArmyListing,
   type ArmySummary,
   onEarlierRulesVersion,
-  pricingCatalogueId,
   type StoredArmySummary,
   summaryRow,
 } from '../src/core/armySummaries'
@@ -90,10 +89,7 @@ const listed: { version: string; row: StoredArmySummary }[] = []
 const fingerprintOf = (listing: ArmyListing, priceable: Priceable) =>
   listing.battleId === null
     ? pricingFingerprint(priceable, editions.pricesRevision(priceable.catalogueId))
-    : playedFingerprint(
-        listing,
-        priceRevision(editions.pricesRevision(pricingCatalogueId(listing.catalogueId)), editions.everyPricesRevision()),
-      )
+    : playedFingerprint(listing, priceRevision(editions.pricesRevision(listing.catalogueId), editions.everyPricesRevision()))
 const add = (listing: ArmyListing, priceable: Priceable) => {
   const fingerprint = fingerprintOf(listing, priceable)
   const priced = { catalogueId: priceable.catalogueId, fingerprint: fingerprint ?? '' }

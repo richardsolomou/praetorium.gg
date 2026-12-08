@@ -1,16 +1,31 @@
 {
   "format": "praetorium.legacy-options-shared.v1",
   "options": {
+    "astra-militarum.cadian-command-squad.cadian-veteran-guardsman-laspistol": ["astra-militarum.cadian-command-squad.bolt-pistol"],
     "chaos-space-marines.chaos-lord-on-steed-of-slaanesh.chaos-lord-on-steed-of-slaanesh-bolt-pistol": [
       "chaos-space-marines.chaos-lord-on-steed-of-slaanesh.accursed-weapon",
       "chaos-space-marines.chaos-lord-on-steed-of-slaanesh.plasma-pistol",
       "chaos-space-marines.chaos-lord-on-steed-of-slaanesh.power-fist"
     ],
+    "chaos-space-marines.chaos-terminator-squad.chaos-terminator-combi-bolter": ["chaos-space-marines.chaos-terminator-squad.combi-weapon"],
+    "chaos-space-marines.chosen.chosen-accursed-weapon": ["chaos-space-marines.chosen.power-fist"],
     "deathwatch.fortis-kill-team.deathwatch-intercessor-with-plasma-incinerator-bolt-pistol-and-knives-and-fists-bolt-pistol": [
       "deathwatch.fortis-kill-team.plasma-pistol"
     ],
+    "drukhari.wracks.acothyst-twin-torturers-tools": [
+      "drukhari.wracks.hexrifle-and-torturers-tool",
+      "drukhari.wracks.liquifier-gun-and-torturers-tool",
+      "drukhari.wracks.ossefactor-and-torturers-tool",
+      "drukhari.wracks.stinger-pistol-and-torturers-tool"
+    ],
+    "leagues-of-votann.kinhost-commander.ranged-weapons": ["leagues-of-votann.kinhost-commander.autoch-pattern-bolter"],
+    "leagues-of-votann.living-ancestor.ranged-weapons": ["leagues-of-votann.living-ancestor.autoch-pattern-bolter"],
+    "leagues-of-votann.steeljack-elder.ranged-weapons": ["leagues-of-votann.steeljack-elder.autoch-pattern-bolter"],
     "space-marines.assault-squad-with-jump-packs.assault-marines-with-jump-packs-astartes-chainsword": [
       "space-marines.assault-squad-with-jump-packs.eviscerator"
+    ],
+    "space-marines.relic-terminator-squad.relic-terminator-sergeant-combi-bolter-and-power-fist": [
+      "space-marines.relic-terminator-squad.twin-lightning-claws"
     ],
     "space-marines.stormraven-gunship.stormraven-gunship-wargear": [
       "space-marines.stormraven-gunship.twin-heavy-plasma-cannon",

@@ -1,6 +1,5 @@
 import { z } from 'zod'
 import { catalogueEditionId } from './catalogueEdition'
-import { currentRosterIds } from './retiredCatalogueIds'
 
 /** The most summaries one read or write carries. */
 export const ARMY_SUMMARIES_MAX = 500
@@ -40,12 +39,9 @@ export const storedArmySummarySchema = armySummarySchema.extend({
 })
 export type StoredArmySummary = z.infer<typeof storedArmySummarySchema>
 
-/** The catalogue a list on this one prices on, after any fold of a retired rules version into another. */
-export const pricingCatalogueId = (catalogueId: string) => currentRosterIds({ catalogueId, detachmentIds: [] }).catalogueId
-
 /**
  * Whether a list priced on this catalogue is on a rules version this faction index names as before the current one and
- * not a preview, read after any fold, as pricing reads it. Only those public rosters' summaries are stored: a points update
+ * not a preview. Only those public rosters' summaries are stored: a points update
  * reprices the current version in place, a preview changes until it is released, and a version this index does not name,
  * such as one a newer release added during a rolling deploy, is not known to be either.
  */
@@ -57,7 +53,7 @@ export function onEarlierRulesVersion(
     factions.flatMap(({ isDefault, edition }) => (edition && (isDefault || edition.status === 'preview') ? [edition.id] : [])),
   )
   return (catalogueId: string) => {
-    const version = catalogueEditionId(pricingCatalogueId(catalogueId))
+    const version = catalogueEditionId(catalogueId)
     return version !== null && known.has(version) && !live.has(version)
   }
 }
@@ -110,5 +106,5 @@ export function summaryRow(
   if (summary.points === null || !keepsSummary(listing, earlier)) return null
   if (listing.battleId === null && !earlier(priced.catalogueId)) return null
   const { id: key, userId, battleId } = listing
-  return { key, userId, battleId, fingerprint: priced.fingerprint, catalogueId: pricingCatalogueId(priced.catalogueId), ...summary }
+  return { key, userId, battleId, fingerprint: priced.fingerprint, catalogueId: priced.catalogueId, ...summary }
 }

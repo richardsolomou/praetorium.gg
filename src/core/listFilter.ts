@@ -57,11 +57,13 @@ export type FacetAddress = string | number
 
 export function facetText(facet: Facet | undefined): FacetAddress | undefined {
   if (!facet || (!facet.in.length && !facet.out.length && !facet.all)) return undefined
-  // `encodeURIComponent` leaves `*` as it is, and a value starting with one would read as the every-value mark.
-  const encoded = (value: string) => encodeURIComponent(value).replaceAll('*', '%2A')
+  // `encodeURIComponent` leaves `*` and `!` as they are, and a value starting with one would read as the every-value or the
+  // excluded mark, as a tag named `!GT` would.
+  const encoded = (value: string) => encodeURIComponent(value).replaceAll('*', '%2A').replaceAll('!', '%21')
   const text = [...facet.in.map(encoded), ...facet.out.map((value) => `!${encoded(value)}`)].join(',')
   if (facet.all) return `*${text}`
-  return /^[1-9]\d*$/.test(text) ? Number(text) : text
+  // Only a number the address keeps exactly becomes one; a longer run of digits, such as a tag's name, stays text.
+  return /^[1-9]\d*$/.test(text) && Number.isSafeInteger(Number(text)) ? Number(text) : text
 }
 
 export const PERIODS = ['7d', '30d', '90d', '1y'] as const

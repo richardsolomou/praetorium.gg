@@ -60,6 +60,7 @@ import {
   vsCarriesCharacteristicChanges,
   vsEnhancementGrantsOf,
   vsPrintedBearerLines,
+  vsDetachmentRules,
   fieldedWoundsOf,
   woundsOf,
 } from './catalogue'
@@ -899,21 +900,43 @@ function calculateRoster(
     return { option, detail, ...describedEnhancements(loaded, data.catalogueId, option, detail) }
   })
   const mfmDetachments = chosen.flatMap((option) => mfmDetachmentFor(loaded, data.catalogueId, option) ?? [])
-  const strategicReserveFactsComplete =
+  // Which units a Detachment's rules keep out of the Strategic Reserves cap: one VS Data names rules for, and holds facts
+  // for every one of, reads each rule's `reserves` facts by its ID, so a missing or unread card leaves them known; any
+  // other reads its card's text. An Enhancement's exemption reads its own description either way.
+  const reserveRules = detachmentSpecials.map((special) => {
+    const named = loaded.vsRoster?.facts ? vsDetachmentRules(loaded, data.catalogueId, special.option.id) : null
+    return {
+      ...special,
+      // A `reserves` block VS Data leaves unresolved may exempt any unit, which no card stands for, even where VS Data
+      // holds no facts for another of its rules.
+      reserveUnread: named?.some(({ facts }) => facts?.reserveUnread) ?? false,
+      vsRules: named?.every(({ facts }) => facts) ? named : null,
+    }
+  })
+  // A Detachment read by ID without its card offers no Enhancements to check, so each one the list holds is checked instead
+  // (`heldEnhancementsDescribed`), as one whose description is unread may exempt its bearer.
+  const cardlessDetachment = reserveRules.some(({ detail, vsRules }) => Boolean(vsRules) && !detail)
+  const cardFactsComplete =
     Boolean(rules) &&
-    detachmentSpecials.every(({ option, detail, catalogue, described }) => {
-      if (!detail || detail.rules.some((rule) => !rule.description)) return false
-      const offered = [...detail.enhancements, ...detail.upgrades]
+    reserveRules.every(({ option, detail, catalogue, described, vsRules, reserveUnread }) => {
+      if (reserveUnread) return false
+      if (!vsRules && (!detail || detail.rules.some((rule) => !rule.description))) return false
+      const offered = [...(detail?.enhancements ?? []), ...(detail?.upgrades ?? [])]
       return (
         offered.every((enhancement) => described.has(descriptionKey(option.name, enhancement.name))) &&
         (catalogue?.forcedEnhancements ?? []).every((enhancement) => Boolean(enhancement.description))
       )
     })
-  const reserveExemptionSelectors = reserveSelectorsIn(
-    detachmentSpecials.flatMap(({ detail }) => detail?.rules.map((rule) => rule.description) ?? []),
-    loaded.index.textFacts,
+  const reserveExemptionSelectors = reserveRules.flatMap(({ detail, vsRules }) =>
+    vsRules
+      ? vsRules.flatMap(({ facts }) => facts?.reserveSelectors ?? [])
+      : reserveSelectorsIn(detail?.rules.map((rule) => rule.description) ?? [], loaded.index.textFacts),
   )
   const enhancementDescriptions = new Map(detachmentSpecials.flatMap(({ described }) => [...described]))
+  const heldEnhancementsDescribed = (held: Iterable<{ enhancements: readonly string[] }>) =>
+    [...held].every(({ enhancements }) =>
+      enhancements.every((enhancement) => findEnhancementDescription(enhancementDescriptions, chosen, enhancement) !== null),
+    )
   // On the current rules version, whether a catalogue option is an Enhancement or an upgrade, and whose it is, are VS
   // Data's: the record the frozen maps file it under in a chosen Detachment. An earlier rules version, and a download saved
   // before the maps, read the cards' and the field manual's names instead.
@@ -1418,7 +1441,7 @@ function calculateRoster(
     builtAsSaved: !savedChanges.length,
     /** The list's attachment errors alone, as its check reads them, which the simulator reads too. */
     attachmentErrors: attachmentErrorsSaidOnce,
-    strategicReserveFactsComplete,
+    strategicReserveFactsComplete: cardFactsComplete && (!cardlessDetachment || heldEnhancementsDescribed(specialsByKey.values())),
     points,
     errors,
     unhandled: [

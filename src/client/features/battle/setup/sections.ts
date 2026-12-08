@@ -15,5 +15,11 @@ export const SECTION_IDS = [
 ] as const
 export type SectionId = (typeof SECTION_IDS)[number]
 
+/**
+ * The order the page shows the steps in. It differs from `SECTION_IDS`, whose indexes the log keeps: the player brings
+ * their opponent in before choosing how to track, so Opponent comes first on the page while keeping its stored index.
+ */
+export const STEP_ORDER: readonly SectionId[] = ['opponent', ...SECTION_IDS.filter((id) => id !== 'opponent')]
+
 /** Changes some battle settings, sending the rest as they stand, and runs `then` once the change is appended. */
 export type Configure = (settings: Partial<Omit<Extract<Command, { kind: 'configure-battle' }>, 'kind'>>, then?: () => void) => void
