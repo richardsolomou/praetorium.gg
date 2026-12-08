@@ -15,12 +15,13 @@ import { scoringMoment } from '../../../core/scoringDraft'
 import { commandSchema, frozenArmyRulesSchema, frozenCombatSchema } from '../../../core/commands'
 import { swissResultLocked } from '../../../core/swiss'
 import { isGuestSeat } from '../../../core/newBattle'
-import { externalPlayerKey, IMPORT_SOURCES } from '../../../core/importSources'
+import { externalPlayerKey, IMPORT_SOURCES, type ImportSource } from '../../../core/importSources'
 import { guestClaimRefusal, guestSessionCurrent } from '../../../core/guestSession'
 import { PROFILE_NAME_MAX_LENGTH } from '../../../core/profileName'
 import { SenderError, t, type Context, type RowOf, procedure, readProcedure } from '../runtime'
 import type * as schema from '../../../db/schema'
 import { battleCombatFreezes } from '../../../db/schema'
+import { deletedUser, user } from '../../../db/authSchema'
 import { and, asc, eq, gt } from 'drizzle-orm'
 import {
   dropBattleSummaries,
@@ -30,10 +31,13 @@ import {
   battleGroupIds,
   battleState,
   battleSyncSchema,
+  bumpRevision,
   cancelFriendInviteIn,
   decodePayload,
   deleteBattle,
   dropScoringDrafts,
+  externalRevisionScope,
+  externalUserRevisionScope,
   GROUP_MEMBERS_ONLY,
   hasScoringDrafts,
   idInput,
@@ -458,14 +462,34 @@ export const linkExternalInput = z.strictObject({
   ...externalPlayer,
   userId: idInput,
   name: z.string().trim().min(1).max(PROFILE_NAME_MAX_LENGTH),
+  /**
+   * The link state `externalAccountLinkState` read when the player was shown the code they proved
+   * the account with. Given, the link goes ahead only while all of it still holds.
+   */
+  expectedLink: z
+    .strictObject({
+      revision: z.string().regex(/^\d+$/).max(20),
+      owner: z.string().nullable(),
+      userPlayerId: z.string().nullable(),
+      userRevision: z.string().regex(/^\d+$/).max(20),
+    })
+    .optional(),
 })
+
+/** Why a link refuses once the account or the player's own link changed since the code that proves it was shown. */
+export const EXTERNAL_LINK_CHANGED = 'External account link changed; prove ownership again.'
+
+/** The account that holds a player on another tracker, or null when nobody linked it. */
+async function externalOwner(ctx: Context, source: ImportSource, playerId: string) {
+  return (await ctx.db.externalAccounts.key.find(externalPlayerKey(source, playerId)))?.userId ?? null
+}
 
 /**
  * Seats an account in every copied battle its player sat in as a guest. A seat it cannot take is
- * left as it is: a battle it already sits in, or one still being played. Returns how many it took.
+ * left as it is: a battle it already sits in, or one still being played. Returns the battles it took a seat in.
  */
 export async function seatExternalPlayer(ctx: Context, player: string, userId: string, battleId?: string) {
-  let seated = 0
+  const seated: string[] = []
   for (const row of await ctx.db.importedSeats.player.filter(player)) {
     if (battleId !== undefined && row.battleId !== battleId) continue
     const [, seatId] = JSON.parse(row.key) as [string, string]
@@ -481,7 +505,7 @@ export async function seatExternalPlayer(ctx: Context, player: string, userId: s
     )
       continue
     await claimSeat(ctx, seat, userId, seats)
-    seated++
+    seated.push(row.battleId)
   }
   return seated
 }
@@ -491,29 +515,117 @@ export async function seatExternalPlayer(ctx: Context, player: string, userId: s
  * player sat in: `absent` when nobody has copied it, `seated` when the account already sits there,
  * `unavailable` when that seat is taken, and `claimed` once the account sits there.
  */
-export const claimImportedBattle = procedure({ payload: t.string() }, async (tx, { payload }) => {
-  const input = decodePayload(claimImportedInput, payload, 'Invalid imported battle')
+export const claimImportedBattle = procedure({ payload: t.string() }, (tx, { payload }) =>
+  claimImportedIn(tx, decodePayload(claimImportedInput, payload, 'Invalid imported battle')),
+)
+
+/** `claimImportedBattle` inside a transaction already open, which `importBattle` shares. */
+export async function claimImportedIn(ctx: Context, input: z.infer<typeof claimImportedInput>) {
   if (isGuestSeat(input.userId)) throw new SenderError('Invalid user ID')
-  const row = await tx.db.battleImports.key.find(JSON.stringify([input.source, input.sourceId]))
+  // Only whoever holds the source account now takes its seats, read in the same transaction as the seat.
+  if ((await externalOwner(ctx, input.source, input.playerId)) !== input.userId) throw new SenderError('Invalid imported battle')
+  const row = await ctx.db.battleImports.key.find(JSON.stringify([input.source, input.sourceId]))
   if (!row) return 'absent'
-  if (await tx.db.battleUsers.key.find(JSON.stringify([row.battleId, input.userId]))) return 'seated'
-  const seated = await seatExternalPlayer(tx, externalPlayerKey(input.source, input.playerId), input.userId, row.battleId)
-  return seated ? 'claimed' : 'unavailable'
-})
+  if (await ctx.db.battleUsers.key.find(JSON.stringify([row.battleId, input.userId]))) return 'seated'
+  const seated = await seatExternalPlayer(ctx, externalPlayerKey(input.source, input.playerId), input.userId, row.battleId)
+  return seated.length ? 'claimed' : 'unavailable'
+}
 
 /**
  * Records that an account on another tracker is this player's, once they proved it, and seats them
  * in every battle already copied from it where they sat as a guest. A later proof moves the
- * account to whoever gave it; battles the earlier owner was already seated in stay theirs.
+ * account to whoever gave it; battles the earlier owner was already seated in stay theirs. A
+ * player links one Best Coast Pairings account, so proving another replaces the one linked before.
+ * Returns the ids on the tracker of the battles it seated them in, so an import that links the
+ * account can tell those from battles already theirs.
  */
 export const linkExternalAccount = procedure({ payload: t.string() }, async (tx, { payload }) => {
   const input = decodePayload(linkExternalInput, payload, 'Invalid external account')
   if (isGuestSeat(input.userId)) throw new SenderError('Invalid user ID')
+  // An account deleted, or whose data deletion has begun, links nothing: a run that proved the
+  // account before then would otherwise leave a link and a revision behind for nobody. Deleting the
+  // data records the deletion in its own transaction, so a link racing it conflicts and reads it on retry.
+  const [account] = await tx.sql.select({ id: user.id }).from(user).where(eq(user.id, input.userId)).limit(1)
+  const [deleted] = await tx.sql.select({ id: deletedUser.id }).from(deletedUser).where(eq(deletedUser.id, input.userId)).limit(1)
+  if (!account || deleted) throw new SenderError('Invalid user ID')
   const key = externalPlayerKey(input.source, input.playerId)
+  // A proof shown before the account or this player's own link changed since, say on a replica
+  // draining in a deploy, never moves it. The account's revision refuses an account that went and
+  // came back; its holder, one a replica that never bumps the revision unlinked; the player's own
+  // account, one they linked in place of it elsewhere meanwhile, which this link would otherwise
+  // drop; and the player's own revision, one they switched away from and back to since.
+  if (input.expectedLink !== undefined) {
+    const current = await externalLinkState(tx, input.source, input.playerId, input.userId)
+    if (
+      current.revision !== input.expectedLink.revision ||
+      current.owner !== input.expectedLink.owner ||
+      current.userPlayerId !== input.expectedLink.userPlayerId ||
+      current.userRevision !== input.expectedLink.userRevision
+    )
+      throw new SenderError(EXTERNAL_LINK_CHANGED)
+  }
+  // A player links one BCP account; BattleBase keeps each account it was given, for switching between them.
+  if (input.source === 'bcp')
+    for (const row of await tx.db.externalAccounts.userId.filter(input.userId))
+      if (row.key !== key && (JSON.parse(row.key) as [string, string])[0] === input.source) {
+        await tx.db.externalAccounts.key.delete(row.key)
+        await bumpRevision(tx, externalRevisionScope(row.key))
+      }
+  // Whoever held the account before loses it, so a proof they were shown since counts no more either.
+  const previousOwner = await externalOwner(tx, input.source, input.playerId)
+  if (previousOwner !== null && previousOwner !== input.userId)
+    await bumpRevision(tx, externalUserRevisionScope(input.source, previousOwner))
   await tx.db.externalAccounts.key.delete(key)
   await tx.db.externalAccounts.insert({ key, userId: input.userId, name: input.name })
-  return seatExternalPlayer(tx, key, input.userId)
+  await bumpRevision(tx, externalRevisionScope(key))
+  await bumpRevision(tx, externalUserRevisionScope(input.source, input.userId))
+  const sourceIds: string[] = []
+  for (const battleId of await seatExternalPlayer(tx, key, input.userId)) {
+    const copied = await tx.db.battleImports.battleId.find(battleId)
+    if (copied) sourceIds.push((JSON.parse(copied.key) as [string, string])[1])
+  }
+  return sourceIds
 })
+
+/** How many times the account under `key` was linked or unlinked, as a non-negative integer string. */
+async function externalRevision(ctx: Context, key: string) {
+  return ((await ctx.db.publicRevisions.scope.find(externalRevisionScope(key)))?.revision ?? 0n).toString()
+}
+
+/** How many times the account `userId` holds on `source` changed, as a non-negative integer string. */
+async function externalUserRevision(ctx: Context, source: ImportSource, userId: string) {
+  return ((await ctx.db.publicRevisions.scope.find(externalUserRevisionScope(source, userId)))?.revision ?? 0n).toString()
+}
+
+/**
+ * What a link of `playerId` by `userId` checks still holds: how many times the account was linked
+ * or unlinked, who holds it, which account on the same tracker `userId` holds, each null for none,
+ * and how many times that changed.
+ */
+async function externalLinkState(ctx: Context, source: ImportSource, playerId: string, userId: string) {
+  const key = externalPlayerKey(source, playerId)
+  const own = (await ctx.db.externalAccounts.userId.filter(userId))
+    .map((row) => JSON.parse(row.key) as [string, string])
+    .filter(([rowSource]) => rowSource === source)
+    .map(([, rowPlayerId]) => rowPlayerId)
+    .toSorted()
+  return {
+    revision: await externalRevision(ctx, key),
+    owner: await externalOwner(ctx, source, playerId),
+    userPlayerId: own[0] ?? null,
+    userRevision: await externalUserRevision(ctx, source, userId),
+  }
+}
+
+/** `externalLinkState`, read when a player is shown the code that proves an account on another tracker. */
+export const externalAccountLinkState = readProcedure(
+  { source: t.string(), playerId: t.string(), userId: t.string() },
+  (tx, { source, playerId, userId }) => {
+    const input = z.object({ ...externalPlayer, userId: idInput }).safeParse({ source, playerId, userId })
+    if (!input.success) throw new SenderError('Invalid external account')
+    return externalLinkState(tx, input.data.source, input.data.playerId, input.data.userId)
+  },
+)
 
 /** The accounts on other trackers a player proved are theirs. */
 export const externalAccountsByUser = readProcedure({ userId: t.string() }, async (tx, { userId }) =>

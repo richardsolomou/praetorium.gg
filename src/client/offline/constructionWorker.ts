@@ -95,7 +95,10 @@ export function deviceConstructionRead<K extends ConstructionReadName>(
   name: K,
   data: ConstructionReadData<K>,
   catalogueId?: string,
+  signal?: AbortSignal,
 ): Promise<ConstructionReadResult<K>> | null {
+  // A read cancelled before it starts, such as while its page's modules loaded, never waits on the device's preparation.
+  if (signal?.aborted) return null
   const units = UNIT_READS.has(name)
   const source = deviceSource()
   const keys = preparation(catalogueId, units)
@@ -136,7 +139,8 @@ export function prepareDeviceConstruction(catalogueId?: string, units = false) {
  */
 export function deviceLoadoutSearch(input: { catalogueId: string }, signal: AbortSignal): Response | null {
   const source = deviceSource()
-  if (!source) return null
+  // A search cancelled before it starts never waits on the device's preparation; the server's fetch rejects it.
+  if (!source || signal.aborted) return null
   const current = workerFor(source)
   prepareDeviceConstruction(input.catalogueId)
   const ready = prepared(current, preparation(input.catalogueId, false))
@@ -240,6 +244,15 @@ function answered(current: Running, answer: ConstructionWorkerAnswer) {
     }
     settle(current)
     return rest(current)
+  }
+  if ('built' in answer) {
+    // A disconnected read and a loadout search wait for the build; a connected read goes to the server meanwhile.
+    const key = buildKey(answer.catalogueId)
+    posthog.capture('offline_construction_built', {
+      duration_ms: answer.built,
+      waited: current.waiters.some((waiter) => waiter.keys.includes(key)),
+    })
+    return
   }
   const pending = current.pending.get(answer.id)
   current.pending.delete(answer.id)

@@ -18,6 +18,7 @@ import {
   combatRuleRoles,
   combatRuleWeapons,
   withModelAttacks,
+  type ActiveCombatRule,
   type CombatRule,
   type CombatRuleJudge,
   judgedCombatRule,
@@ -593,6 +594,84 @@ describe('combat rule effects', () => {
     )
     const active = { name: 'Cold Fervour', appliedAs: ['Cursed Legion', 'Murdermind'], effects }
     expect(combatWeapons(combatRuleProfiles(sheet, [active], 'attacker'), [], 'melee')[0]?.weapon?.strength).toBe(6)
+  })
+  describe("a change the catalogue credits to the unit's name", () => {
+    const own = (name: string, text: string) => ({
+      name,
+      source: 'Unit',
+      own: true as const,
+      effects: combatRuleChoices(rule(text))[0]!.effects,
+    })
+    const credited = (name: string, value: string, baseValue: string) => {
+      const sheet = weapons()
+      Object.assign(
+        sheet.profiles[1]!.values.find((characteristic) => characteristic.name === name)!,
+        {
+          value,
+          baseValue,
+          modifiers: ['Unit'],
+        },
+      )
+      return sheet
+    }
+    const melee = (sheet: Datasheet, rules: ActiveCombatRule[]) =>
+      combatWeapons(combatRuleProfiles(sheet, rules, 'attacker'), [], 'melee')[0]?.weapon
+
+    it("does not reapply the unit's own rule", () =>
+      expect(
+        melee(credited('AP', '-2', '-1'), [
+          own('Aura', 'Improve the Armour Penetration characteristic of melee weapons equipped by models in this unit by 1.'),
+        ])?.ap,
+      ).toBe(-2))
+    it('still applies a namesake unit’s rule that is not the unit’s own', () => {
+      const { own: _own, ...nearby } = own(
+        'Aura',
+        'Improve the Armour Penetration characteristic of melee weapons equipped by models in this unit by 1.',
+      )
+      expect(melee(credited('AP', '-2', '-1'), [nearby])?.ap).toBe(-3)
+    })
+    it('still applies a second ability beyond the printed change', () =>
+      expect(
+        melee(credited('S', '5', '4'), [
+          own('First', 'Add 1 to the Strength characteristic of melee weapons equipped by models in this unit.'),
+          own('Second', 'Add 1 to the Strength characteristic of melee weapons equipped by models in this unit.'),
+        ])?.strength,
+      ).toBe(6))
+    it('still grants a keyword whose kind the weapon printed before the change', () =>
+      expect(
+        melee(credited('Keywords', 'Sustained Hits 1, Assault', 'Sustained Hits 1'), [
+          own('Fury', 'Melee weapons equipped by models in this unit have the [SUSTAINED HITS 2] ability.'),
+        ])?.sustained,
+      ).toBe(2))
+    it('still grants a stronger numbered keyword than the one the change added', () =>
+      expect(
+        melee(credited('Keywords', 'Sustained Hits 1', ''), [
+          own('Fury', 'Melee weapons equipped by models in this unit have the [SUSTAINED HITS 2] ability.'),
+        ])?.sustained,
+      ).toBe(2))
+    it('leaves the share of a rule credited by its own name out of what the unit spends', () => {
+      const sheet = credited('S', '6', '4')
+      sheet.profiles[1]!.values.find((value) => value.name === 'S')!.modifiers = ['Unit', 'Named']
+      const add = 'Add 1 to the Strength characteristic of melee weapons equipped by models in this unit.'
+      const named = { name: 'Named', effects: combatRuleChoices(rule(add))[0]!.effects }
+      expect(melee(sheet, [own('First', add), own('Second', add), named])?.strength).toBe(7)
+      expect(melee(sheet, [own('First', add), own('Second', add)])?.strength).toBe(7)
+    })
+    it('still grants a keyword for any target beside one the change limited to some', () => {
+      const sheet = credited('Keywords', 'Sustained Hits 1: non-Vehicle', '')
+      const fury = own('Fury', 'Melee weapons equipped by models in this unit have the [SUSTAINED HITS 2] ability.')
+      const granted = combatRuleProfiles(sheet, [fury], 'attacker', ['Vehicle'])
+      expect(granted.profiles[1]!.values.find((value) => value.name === 'Keywords')?.value).toBe('SUSTAINED HITS 2')
+      expect(combatWeapons(granted, ['Infantry'], 'melee')[0]?.weapon?.sustained).toBe(2)
+    })
+    it("counts a leader's leading ability as its own once it reaches the unit it leads", () => {
+      const leading = judgedCombatRule(
+        rule('While this model is leading a unit, weapons equipped by models in that unit have the [LETHAL HITS] ability.'),
+        { origin: 'own', attached: true, keywords: [], unitKeywords: [], supportKeywords: [] },
+      )
+      expect(leading?.scope).toBe('attached')
+      expect(activeCombatRules([leading!], {})[0]?.own).toBe(true)
+    })
   })
   it('does not reapply a rule the catalogue credits under another case', () => {
     const effects = combatRuleChoices(rule('Add 2 to the Strength characteristic of weapons equipped by models in this unit.'))[0]!.effects

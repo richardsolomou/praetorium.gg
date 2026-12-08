@@ -2,6 +2,7 @@ import { expect, it } from 'vitest'
 import type { LoadedRules } from '../shared/rules'
 import { bookOf, bookWithFacts, fixtureToken, withCards } from './catalogue.fixtures'
 import { detachmentReference } from '../shared/detachmentReference'
+import { vsRosterData } from '../shared/vsDataLegality'
 
 it('appends catalogue-only keyword definitions to detachment rule cards', () => {
   const loaded = bookOf({
@@ -474,4 +475,74 @@ it('prices an Enhancement a VS Data-priced Detachment leaves out at the field ma
   } as Partial<LoadedRules> as LoadedRules
 
   expect(detachmentReference(loaded, rules, 'cat', 'black-spear-task-force')?.enhancements[0]?.points).toBe(20)
+})
+
+it("suggests an empty alert for a rule held under another Army Faction, so the editor doesn't read the card's words", () => {
+  const record = (name: string, data: Record<string, unknown>) => ({ name, data: { formatVersion: 2, ...data } })
+  const book = bookOf({
+    sharedSelectionEntries: [
+      {
+        id: 'wrapper',
+        name: 'Detachment',
+        type: 'upgrade',
+        selectionEntryGroups: [
+          {
+            id: 'choices',
+            name: 'Detachment',
+            selectionEntries: [
+              {
+                id: 'shield',
+                name: 'Shield Host',
+                type: 'upgrade',
+                rules: [{ id: 'ward', name: 'Ward', description: 'At the start of your Command phase, hold the line.' }],
+              },
+            ],
+          },
+        ],
+      },
+    ],
+  })
+  const vsRoster = vsRosterData(
+    {
+      release: 'test',
+      rulesVersion: { edition: '11th', update: 'test' },
+      unavailable: [],
+      points: [],
+      definitions: {
+        faction: { host: record('Host', {}) },
+        // The book's own datasheets print HOST, its lists' one Army Faction.
+        unit: { 'host.sentinel': record('Sentinel', { faction: 'host', factionKeywords: ['HOST'], keywords: [], sizes: [1] }) },
+        detachment: { 'host.shield': record('Shield Host', { faction: 'host', rules: ['host.shield.ward'] }) },
+      },
+    },
+    { books: { cat: 'host' }, detachments: { shield: 'host.shield' }, units: {}, enhancements: {} },
+    null,
+    () => undefined,
+  )
+  const timings = [{ moment: 'turn-start' as const, phase: null, turn: 'your-turn' as const }]
+  const rules = {
+    attribution: 'Community data',
+    factionKeys: new Map(),
+    detachmentReferences: new Map(),
+    detachmentDetails: new Map(),
+    dispositions: new Map(),
+  } as Partial<LoadedRules> as LoadedRules
+  const reminderOf = (armyFaction: string) => {
+    const ward = detachmentReference(
+      {
+        ...book,
+        vsRoster: {
+          ...vsRoster,
+          facts: { 'ability:host.shield.ward': { reminder: { timings }, armyFaction } },
+          abilities: { records: { byId: {}, bySheet: {} }, names: { 'host.shield.ward': 'Ward' } },
+        },
+      },
+      rules,
+      'cat',
+      'shield-host',
+    )?.rules.find((rule) => rule.name === 'Ward')
+    return ward && 'reminder' in ward ? ward.reminder : undefined
+  }
+
+  expect([reminderOf('Host'), reminderOf('Other Host')]).toEqual([{ timings }, { timings: [] }])
 })

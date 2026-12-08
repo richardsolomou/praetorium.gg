@@ -123,6 +123,10 @@ describe('manual tracking', () => {
     expect(commandRefusal(fold(...manualStart()), ALICE, { kind: 'adjust-cp', delta: -1 })?.code).toBe('not-enough-cp')
   })
 
+  it('refuses an exempt gain, since nothing caps its gains', () => {
+    expect(commandRefusal(fold(...manualStart()), ALICE, { kind: 'adjust-cp', delta: 2, exempt: true })?.code).toBe('manual-tracking')
+  })
+
   it('refuses a command point change recorded late', () => {
     const state = fold(...manualStart(), [ALICE, { kind: 'advance' }])
     const missed = { round: 1, phase: 'command' as const, turn: ALICE }

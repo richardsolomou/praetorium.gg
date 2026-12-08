@@ -267,7 +267,16 @@ describe('exclusive squad weapon choices', () => {
                     id: 'model',
                     name: 'Trooper',
                     type: 'model',
-                    selectionEntries: [{ id: 'Pistol', name: 'Pistol', type: 'upgrade', collective: true, profiles: [profile('Pistol')] }],
+                    selectionEntries: [
+                      { id: 'Pistol', name: 'Pistol', type: 'upgrade', collective: true, profiles: [profile('Pistol')] },
+                      {
+                        id: 'Shield',
+                        name: 'Shield',
+                        type: 'upgrade',
+                        collective: true,
+                        profiles: [{ id: 'shield-rule', name: 'Shield', typeName: 'Abilities' }],
+                      },
+                    ],
                     selectionEntryGroups: [
                       {
                         id: 'weapons',
@@ -359,6 +368,17 @@ describe('exclusive squad weapon choices', () => {
       selections: [...model.selections!, { id: 'Pistol', count: 1 }],
     }))
     expect(combatCarriers(selected, book()).map(({ models }) => models)).toEqual([4])
+  })
+  // Split two and two by their weapons and pistols, each choice's models would hold half a shield, which no model can.
+  it('keeps a squad whole where one shield is shared across an exclusive choice', () => {
+    const selected = selection(2, 2)
+    selected.selections = selected.selections!.map((model) => ({
+      ...model,
+      selections: [...model.selections!, { id: 'Pistol', count: 4 }, { id: 'Shield', count: 1 }],
+    }))
+    expect(combatCarriers(selected, book()).map(({ models, abilities }) => ({ models, abilities }))).toEqual([
+      { models: 4, abilities: { 'shield-rule': 1 } },
+    ])
   })
   it('optimizes all mixed allocations without dropping either weapon', () => {
     const target = { groups: [{ models: 1, toughness: 4, save: 3, wounds: 10, invulnerable: null }], feelNoPain: null }

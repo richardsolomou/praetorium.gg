@@ -197,11 +197,15 @@ export function combatCarriers(selection: Selection, index: CatalogueIndex, opti
       const allocated = group?.selections?.filter((entry) => (entry.count ?? 1) > 0) ?? []
       const shared = { ...node, selections: node.selections?.filter((child) => child !== group) }
       const sharedWeapons = group ? equippedWeapons(shared, index, models) : []
-      // One exclusive choice fixes ownership; independent partial choices cannot be correlated.
+      const sharedAbilities = group ? Object.values(heldAbilities([shared], index, models).abilities ?? {}) : []
+      // One exclusive choice fixes ownership; independent partial choices cannot be correlated. Shared wargear, a weapon or
+      // one that only gives an ability, as a collective shield, splits across the choices only where every model holds as
+      // many, so no choice's models hold part of one.
       const separate =
         group &&
         allocated.reduce((total, entry) => total + (entry.count ?? 1), 0) === models &&
         sharedWeapons.every((weapon) => weapon.count % models === 0) &&
+        sharedAbilities.every((held) => held % models === 0) &&
         selectionCountBoundsAt(selection, [...path, group.id], index, options)?.maximum === 1
       if (separate)
         for (const entry of allocated) {

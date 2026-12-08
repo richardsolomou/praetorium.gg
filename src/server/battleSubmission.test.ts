@@ -1,8 +1,8 @@
 import { expect, it, vi } from 'vitest'
 import { sealedEventRosterFixture } from './sealedEventRoster.fixtures'
 import { app } from './app'
-import { submittedBattleCommand } from './battleSubmission'
-import { ANNA, BEN, REFEREE, refereed } from './referee.fixtures'
+import { submitBattleCommand, submittedBattleCommand } from './battleSubmission'
+import { ANNA, BEN, REFEREE, begun, refereed } from './referee.fixtures'
 import { ALICE, BOB, log } from '../core/battle.fixtures'
 import type { Command } from '../core/battle'
 import { vsRosterData, type VsRosterData } from '../shared/vsDataLegality'
@@ -37,6 +37,23 @@ async function withList(owner: string, visibility: Visibility) {
   return (sender: string, playerId?: string) =>
     submittedBattleCommand(sender, token, { kind: 'attach-saved-roster', rosterId: list.id, ...(playerId ? { playerId } : {}) }, 0)
 }
+
+it('records an exempt command point gain a player submits and leaves the round’s +1 CP open', async () => {
+  const { service, battles, token, status } = await begun()
+  // No rules: the service skips mission and award reads, which a CP gain doesn't need.
+  vi.mocked(app).mockReturnValue({ service, rulesFor: async () => null, telemetry: { posthog: { capture: vi.fn() } } } as never)
+  const expectedSeq = battles.get(token)!.log.at(-1)!.seq
+  const exempt = await submitBattleCommand(ANNA, { token, expectedSeq, command: { kind: 'adjust-cp', delta: 2, exempt: true } })
+  const logged = battles.get(token)!.log.at(-1)!.command
+  // The round's ordinary +1 CP is still open after the exempt gain, so it appends at the next sequence.
+  const ordinary = await submitBattleCommand(ANNA, { token, expectedSeq: expectedSeq + 1, command: { kind: 'adjust-cp', delta: 1 } })
+  expect({ status, exempt: exempt.result.outcome, logged, ordinary: ordinary.result.outcome }).toEqual({
+    status: 'playing',
+    exempt: 'appended',
+    logged: { kind: 'adjust-cp', delta: 2, exempt: true },
+    ordinary: 'appended',
+  })
+})
 
 it('lets the referee field a seated player’s public list for them', async () => {
   const field = await withList(ANNA, 'public')
