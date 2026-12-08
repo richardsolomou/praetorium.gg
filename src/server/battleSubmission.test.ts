@@ -56,7 +56,8 @@ async function begun() {
 
 it('refuses an exempt command point gain a player submits, until the tracker records them, and leaves the battle as it was', async () => {
   const { service, battles, token, status } = await begun()
-  vi.mocked(app).mockReturnValue({ service, rulesFor: async () => ({}) } as never)
+  // No rules: the service skips mission and award reads, which a +1 CP gain doesn't need.
+  vi.mocked(app).mockReturnValue({ service, rulesFor: async () => null } as never)
   const before = structuredClone(battles.get(token)!.log)
   const expectedSeq = before.at(-1)!.seq
   const refusal = await submitBattleCommand(ANNA, { token, expectedSeq, command: { kind: 'adjust-cp', delta: 1, exempt: true } }).then(
