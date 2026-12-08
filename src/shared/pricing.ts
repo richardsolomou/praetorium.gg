@@ -420,7 +420,7 @@ function savedVersionNotes(loaded: LoadedCatalogue, picked: readonly { name: str
   })
 }
 
-/** The list beside the Detachments it buys, which alone give its VS picks keywords where it stores others (`vsPickErrors`). */
+/** The list beside the Detachments it buys, which alone give its units keywords where it stores others (`vsDataCheck`). */
 const withBought = (loaded: LoadedCatalogue, data: PriceInput) => ({
   ...data,
   boughtDetachmentIds: boughtDetachmentIds(loaded, data.catalogueId, data.detachmentIds),
@@ -1125,8 +1125,9 @@ function calculateRoster(
     vs: unit.vs && !unit.vs.rulesVersion ? unit.vs.unit : undefined,
     points: unitPoints.get(unit.key) ?? 0,
   }))
-  // Legality reads the list as stored, so a Detachment it holds but doesn't buy, borrowed or not, is refused.
-  const vsChecked = vsDataCheck(loaded.vsRoster, data, checkedUnits)
+  // Legality reads the list as stored, so a Detachment it holds but doesn't buy, borrowed or not, is refused; only those it
+  // buys give its units keywords.
+  const vsChecked = vsDataCheck(loaded.vsRoster, withBought(loaded, data), checkedUnits)
   const vsData = vsChecked?.errors ?? null
   // A keyword's points cap is VS Data's to say wherever VS Data limits every ally it counts, as Deathwatch's 500 in a
   // chapter or the Unaligned Forces fortifications. Where it also counts a datasheet VS Data's limit doesn't list, both

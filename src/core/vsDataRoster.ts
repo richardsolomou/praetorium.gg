@@ -130,16 +130,30 @@ function unitKeywords(unit: UnitData, roster: VsRoster, allegiance?: string, hel
  * its size alone carries what the catalogue builds, so no wargear gives it any.
  */
 export function keywordsOf(definitions: VsDataDefinitions, roster: VsRoster, picked: VsRosterUnit): string[] {
+  const own = ownKeywordsOf(definitions, roster, picked)
+  if (!own) return []
+  const keywords = [...own, ...givenBeyond(definitions, roster, own)]
+  return picked.size !== undefined && !picked.models ? keywords : withKeywordChanges(definitions, picked, keywords)
+}
+
+/** The keywords a picked unit's Detachments' rules give it in this roster beyond its own, as `keywordsOf` adds them. */
+export function givenKeywordsOf(definitions: VsDataDefinitions, roster: VsRoster, picked: VsRosterUnit): string[] {
+  const own = ownKeywordsOf(definitions, roster, picked)
+  return own ? givenBeyond(definitions, roster, own) : []
+}
+
+/** A picked unit's keywords in this roster before its Detachments' rules give it any; null for a unit VS Data lacks. */
+function ownKeywordsOf(definitions: VsDataDefinitions, roster: VsRoster, picked: VsRosterUnit): string[] | null {
   const unit = definitions.get('unit', picked.unit)
-  if (!unit) return []
+  if (!unit) return null
   const sizeOnly = picked.size !== undefined && !picked.models
-  const own = unitKeywords(unit.data, roster, picked.allegiance, sizeOnly ? undefined : carried(definitions, picked))
+  return unitKeywords(unit.data, roster, picked.allegiance, sizeOnly ? undefined : carried(definitions, picked))
+}
+
+/** The keywords the roster's granting Detachments give a unit holding `own`, each it doesn't already hold, in any case. */
+function givenBeyond(definitions: VsDataDefinitions, roster: VsRoster, own: string[]): string[] {
   const held = new Set(upper(own))
-  const keywords = [
-    ...own,
-    ...detachmentKeywordsOf(definitions, roster.grantingDetachments ?? roster.detachments, own).filter((keyword) => !held.has(keyword)),
-  ]
-  return sizeOnly ? keywords : withKeywordChanges(definitions, picked, keywords)
+  return detachmentKeywordsOf(definitions, roster.grantingDetachments ?? roster.detachments, own).filter((keyword) => !held.has(keyword))
 }
 
 /**

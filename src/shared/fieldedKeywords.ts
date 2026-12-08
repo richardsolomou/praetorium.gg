@@ -76,27 +76,26 @@ export function conditionalKeywordsUnmetIn(
  * `names` with the keywords the Detachments a list buys give a unit holding them, read from their rules' VS Data records by
  * ID as a VS pick's are (`detachmentKeywordsOf`), as Abhuman Auxiliaries makes Ratlings ABHUMAN: a catalogue pick, or a
  * datasheet the picker offers, then holds them whether or not the catalogue's walk of the Detachment gives them, and one it
- * gives too is held once. A rule names its units by the keywords they hold, `names` unless `holds` says otherwise, as a VS
- * pick's sheet holds those VS Data fields it with. `names` as they are where the rules version holds no VS Data for the
- * list's Detachments.
+ * gives too is held once. `names` as they are where the rules version holds no VS Data for the list's Detachments.
  */
 export function detachmentKeywordsIn(
   loaded: LoadedCatalogue,
   list: { catalogueId: string; detachmentIds: readonly string[] },
-): (names: string[], holds?: readonly string[]) => string[] {
+): (names: string[]) => string[] {
   const data = loaded.vsRoster
   const detachments = data
     ? boughtDetachmentIds(loaded, list.catalogueId, list.detachmentIds).flatMap((id) => data.detachments[id] ?? [])
     : []
   if (!data || !detachments.length) return (names) => names
   const definitions = vsRosterDefinitions(data)
-  return (names, holds = names) => {
-    const held = new Set(names.map(keywordKey))
-    const given = detachmentKeywordsOf(definitions, detachments, holds.map(withoutFactionPrefix))
-      .map(keywordName)
-      .filter((name) => !held.has(keywordKey(name)))
-    return given.length ? [...names, ...given] : names
-  }
+  return (names) => withKeywords(names, detachmentKeywordsOf(definitions, detachments, names.map(withoutFactionPrefix)).map(keywordName))
+}
+
+/** `names` with each of `added` they don't already hold, in any case or faction prefix; `names` itself where none is new. */
+export function withKeywords(names: string[], added: readonly string[]): string[] {
+  const held = new Set(names.map(keywordKey))
+  const given = added.filter((name) => !held.has(keywordKey(name)))
+  return given.length ? [...names, ...given] : names
 }
 
 /** `names` without those `unmet` holds, as `conditionalKeywordsUnmetIn` reads them. */

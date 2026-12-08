@@ -360,10 +360,17 @@ export const vsDataDetachmentErrors = (data: VsRosterData | undefined, list: Par
 /**
  * `vsDataErrors` with the roster VS Data checked and its definitions, which the builder's unit limits read again; with
  * `only`, just the problems of those kinds, as an army fielded from its Detachments alone is told them (`described`).
+ * Only the Detachments the list buys (`boughtDetachmentIds`, where it stores others) give its units keywords.
  */
 export function vsDataCheck(
   data: VsRosterData | undefined,
-  list: { catalogueId: string; detachmentIds: readonly string[]; borrowedDetachmentId?: string | null; limit: number },
+  list: {
+    catalogueId: string
+    detachmentIds: readonly string[]
+    boughtDetachmentIds?: readonly string[]
+    borrowedDetachmentId?: string | null
+    limit: number
+  },
   units: readonly CheckedUnit[],
   only?: ReadonlySet<VsProblemCode>,
 ): { errors: VsDataError[]; definitions: VsDataDefinitions; roster: VsRoster } | null {
@@ -400,6 +407,7 @@ export function vsDataCheck(
   const roster = {
     faction,
     detachments: detachments as string[],
+    ...grantingIn(list, (ids) => ids.flatMap((id) => data.detachments[id] ?? [])),
     ...(battleSize ? { battleSize } : {}),
     units: checked.map(({ read }) => read),
   }
@@ -664,14 +672,30 @@ export function vsPickErrors(
       return vs && definitions.get('detachment', vs) ? [vs] : []
     })
   const detachments = defined(list.detachmentIds)
-  const bought = list.boughtDetachmentIds
-  const granting = bought && bought !== list.detachmentIds ? { grantingDetachments: defined(bought) } : {}
   const battleSize = definitions.all('battle-size').find((size) => size.data.points === list.limit)?.id
-  const roster = { faction, detachments, ...granting, ...(battleSize ? { battleSize } : {}), units: picks.map(({ read }) => read) }
+  const roster = {
+    faction,
+    detachments,
+    ...grantingIn(list, defined),
+    ...(battleSize ? { battleSize } : {}),
+    units: picks.map(({ read }) => read),
+  }
   const unpriced = { units: [], points: 0, detachmentPoints: 0, unpriced: [] }
   return checkVsRoster(definitions, roster, unpriced)
     .filter((problem) => problem.unit !== undefined && OWN_PROBLEMS.has(problem.code))
     .flatMap((problem) => described(problem, picks, definitions) ?? [])
+}
+
+/**
+ * A VS roster's `grantingDetachments`, by VS Data ID, where the list buys fewer Detachments than it stores: a stale list
+ * may store one its book doesn't offer, which the checker reports from `detachments` but which gives no keywords.
+ */
+function grantingIn(
+  list: { detachmentIds: readonly string[]; boughtDetachmentIds?: readonly string[] },
+  vsIds: (ids: readonly string[]) => string[],
+): { grantingDetachments?: string[] } {
+  const bought = list.boughtDetachmentIds
+  return bought && bought !== list.detachmentIds ? { grantingDetachments: vsIds(bought) } : {}
 }
 
 /** The catalogue options a list's Detachments offer as VS Data Enhancements, whose limits VS Data's checker then says. */

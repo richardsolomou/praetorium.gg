@@ -8,6 +8,7 @@ import { steppedSizes, type VsBuiltUnit } from '../core/vsDataBuild'
 import {
   carried,
   countedKeywordsOf,
+  givenKeywordsOf,
   keywordsOf,
   priceVsRoster,
   type VsRoster,
@@ -194,7 +195,7 @@ function builtVsPick(
   const offered = bought && release ? (enhancement: string) => bought.vs(release, enhancement) : undefined
   const vs = found?.enhancement && offered && !offered(found.enhancement) ? withoutEnhancement(found) : found
   if (vs && definitions && unit) {
-    const { faction, detachments } = vsListOf(loaded, list.catalogueId, list.detachmentIds)
+    const { faction, detachments, ...granting } = vsListOf(loaded, list.catalogueId, list.detachmentIds)
     const filed = Object.entries(loaded.vsRoster?.enhancements ?? {}).find(
       ([key, id]) => id === vs.enhancement && detachments.includes(key.slice(0, key.indexOf('/'))),
     )
@@ -242,7 +243,7 @@ function builtVsPick(
     const selection =
       repicked && built.selection ? vsCarriedOnly(built.selection, loaded.index, definitions, built.vs.unit) : built.selection
     // The player edits what VS Data offers the pick, so its choices and Warlord are VS Data's, not the catalogue tree's.
-    const roster = { roster: { faction: faction ?? '', detachments }, warlordElsewhere: context.warlordElsewhere, offered }
+    const roster = { roster: { faction: faction ?? '', detachments, ...granting }, warlordElsewhere: context.warlordElsewhere, offered }
     // A Warlord a datasheet must be, as Angron must, is VS Data's too (`warlord: 'required'`), so its toggle says so.
     return {
       ...built,
@@ -343,11 +344,24 @@ function pricesIn(
  */
 export function vsPickKeywords(
   loaded: LoadedCatalogue,
-  list: { catalogueId: string; detachmentIds: readonly string[]; limit?: number },
+  list: { catalogueId: string; detachmentIds: readonly string[]; limit: number },
   units: readonly { entryId: string; vs?: BuiltUnit['vs'] }[],
   position: number,
 ): string[] | null {
   return vsPickKeywordsFor(loaded, list, units)(position)
+}
+
+/**
+ * The keywords a VS pick's Detachments' rules give it in its list beyond its own (`givenKeywordsOf`), as `vsPickKeywords`
+ * reads them: what a sheet drawn from its catalogue tree adds to show the pick as VS Data fields it.
+ */
+export function vsPickGivenKeywords(
+  loaded: LoadedCatalogue,
+  list: { catalogueId: string; detachmentIds: readonly string[] },
+  units: readonly { entryId: string; vs?: BuiltUnit['vs'] }[],
+  position: number,
+): string[] | null {
+  return vsPickReadFor(loaded, list, units, givenKeywordsOf)(position)
 }
 
 /**
@@ -357,8 +371,18 @@ export function vsPickKeywords(
  */
 export function vsPickKeywordsFor(
   loaded: LoadedCatalogue,
+  stored: { catalogueId: string; detachmentIds: readonly string[]; limit: number },
+  units: readonly { entryId: string; vs?: BuiltUnit['vs'] }[],
+): (position: number) => string[] | null {
+  return vsPickReadFor(loaded, stored, units, countedKeywordsOf)
+}
+
+/** One keyword `read` of each VS pick in a list under the Detachments it buys, reusing one VS Data roster. */
+function vsPickReadFor(
+  loaded: LoadedCatalogue,
   stored: { catalogueId: string; detachmentIds: readonly string[]; limit?: number },
   units: readonly { entryId: string; vs?: BuiltUnit['vs'] }[],
+  read: (definitions: VsDataDefinitions, roster: VsRoster, picked: VsRoster['units'][number]) => string[],
 ): (position: number) => string[] | null {
   const list = { ...stored, detachmentIds: boughtDetachmentIds(loaded, stored.catalogueId, stored.detachmentIds) }
   let definitions: VsDataDefinitions | null | undefined
@@ -369,7 +393,7 @@ export function vsPickKeywordsFor(
     definitions ??= vsDefinitionsOf(loaded)
     if (!definitions?.get('unit', built.unit.unit)) return null
     roster ??= vsRosterOf(loaded, definitions, list, units).roster
-    return countedKeywordsOf(definitions, roster, built.unit).map(keywordName)
+    return read(definitions, roster, built.unit).map(keywordName)
   }
 }
 
