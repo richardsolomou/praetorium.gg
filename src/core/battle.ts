@@ -44,6 +44,8 @@ import {
   teamArmyProblems,
   rosterBattleFormat,
   pointsBudgetsAgree,
+  allowsFactionOnly,
+  isFactionOnlyArmy,
 } from './battleFormat'
 import {
   type UnitFormation,
@@ -130,6 +132,7 @@ export {
   borrowedDispositionError,
   detachmentPointsError,
   factionOnlyFormat,
+  allowsFactionOnly,
   isFactionOnlyArmy,
   fitsBattleSize,
   evenArmyPoints,
@@ -774,6 +777,7 @@ export type RefusalCode =
   | 'missing-warlord'
   | 'missing-player'
   | 'missing-roster'
+  | 'faction-only-army'
   | 'missing-terrain'
   | 'mission-cards-mismatch'
   | 'mission-cards-unprepared'
@@ -1194,7 +1198,9 @@ export function validate(state: BattleState, by: PlayerId, command: Command, org
 /**
  * The prompts a table works through before play moves on, which another tracker recorded
  * the game without: settling and reviewing each turn, drawing a full hand, and the cap on
- * extra command points. Skipping them changes no total the fold reaches.
+ * extra command points. Skipping them changes no total the fold reaches. A game copied with
+ * a list its catalogue could not rebuild names that army by its faction alone, and was
+ * already played that way.
  */
 const IMPORTED_GATES: ReadonlySet<RefusalCode> = new Set([
   'settlement-owed',
@@ -1204,6 +1210,7 @@ const IMPORTED_GATES: ReadonlySet<RefusalCode> = new Set([
   'tactical-hand-unreviewed',
   'draw-limit',
   'cp-gain-limit',
+  'faction-only-army',
 ])
 
 /**
@@ -1448,6 +1455,13 @@ export function commandRefusal(state: BattleState, by: PlayerId, command: Comman
         const reserveError = strategicReserveSideError(state, candidate)
         if (reserveError) return reserveError
       }
+      // A faction-only army stays at a table that no longer takes one, once its places go back to the link or an ally
+      // joins, until a saved list replaces it.
+      if (!allowsFactionOnly(state) && state.players.some(isFactionOnlyArmy))
+        return refuse(
+          'faction-only-army',
+          state.settings.teamBattle ? 'every army in a team battle needs a list' : 'choose a saved list for this battle',
+        )
       return null
     }
     case 'adjust-cp': {
@@ -2130,7 +2144,12 @@ function apply(state: BattleState, by: PlayerId, command: Command, seq: number, 
       state.status = 'playing'
       state.round = 1
       state.firstPlayerId = command.firstPlayerId
-      state.attackerId = command.attackerId ?? state.attackerId ?? command.firstPlayerId
+      // A duel of faction-only armies may start without a Defender, so it has no Attacker rather than one made up from
+      // the first turn; every other battle folds as it always has.
+      state.attackerId =
+        command.attackerId ??
+        state.attackerId ??
+        (allowsFactionOnly(state) && state.players.every(isFactionOnlyArmy) ? null : command.firstPlayerId)
       state.result = null
       enterTurn(state, command.firstPlayerId, null, seq)
       state.cpGainsReached = []

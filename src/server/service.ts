@@ -31,6 +31,7 @@ import {
   type Command,
   commandArmy,
   factionOnlyFormat,
+  allowsFactionOnly,
   isGameSize,
   fieldedPicks,
   mayRebase,
@@ -354,16 +355,16 @@ export class PraetoriumService {
    */
   async factionOnlyArmyFormat(token: string, userId: string, playerId: string, expectedSeq: number, requestedLimit?: number) {
     const history = await mustFindBattle(this.repository, token)
-    const [creator, ...others] = history.players
+    const notYours = () => new Response('only a place you play takes an army from its faction and detachment', { status: 403 })
     const target = history.players.find((player) => player.id === playerId)
-    // A creator still alone at the table has not chosen to play both sides yet.
-    if (creator?.id !== userId || !others.length || !others.every(isPracticeSeat) || !target)
-      throw new Response('only a place you play takes an army from its faction and detachment', { status: 403 })
+    if (history.players[0]?.id !== userId || !target) throw notYours()
     // A sequence past the log was never seen, so nothing was checked there: the log could reach it before the append.
     if (expectedSeq > (history.log.at(-1)?.seq ?? 0)) throw new Response('that battle sequence has not happened yet', { status: 409 })
     const state = foldHistory({ ...history, log: battleLogThroughSeq(history.log, expectedSeq) })
     if (state.status !== 'setup') throw new Response('the battle has started', { status: 409 })
     if (state.settings.teamBattle) throw new Response('every army in a team battle needs a list', { status: 409 })
+    // A creator still alone at the table has not chosen to track both sides yet.
+    if (!allowsFactionOnly({ settings: state.settings, players: history.players })) throw notYours()
     if (state.players.find((player) => player.id === playerId)?.roster)
       throw new Response(`${ROSTER_NOT_USABLE}: that place already has an army; remove it first`, { status: 409 })
     const format = factionOnlyFormat(state)

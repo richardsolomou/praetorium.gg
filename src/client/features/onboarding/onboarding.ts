@@ -232,6 +232,7 @@ export const ONBOARDING_UI: Record<OnboardingStepId, OnboardingStep> = {
     placement: 'bottom',
     next: 'battle-setup-deploy',
     nextLabel: 'Next',
+    optional: true,
   },
   'battle-setup-deploy': {
     task: 'battle',
@@ -243,6 +244,7 @@ export const ONBOARDING_UI: Record<OnboardingStepId, OnboardingStep> = {
     placement: 'bottom',
     next: 'battle-setup-first',
     nextLabel: 'Next',
+    optional: true,
   },
   'battle-setup-first': {
     task: 'battle',

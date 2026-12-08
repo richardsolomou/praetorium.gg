@@ -17,8 +17,8 @@ import {
   FIXED_SECONDARIES,
   isKotcLimit,
   isFactionOnlyArmy,
+  allowsFactionOnly,
 } from '../core/battle'
-import { isPracticeSeat } from '../core/newBattle'
 import { KOTC_BATTLEFIELD_MATCHUP_IDS } from '../contracts/terrain'
 import { terrainMatchupIds } from '../contracts/terrainReference'
 import type { MissionAward } from '../core/scoring'
@@ -183,9 +183,8 @@ export function setupReferenceError(state: ReturnType<typeof reduceBattle>, rule
   return null
 }
 
-/** A battle against a place its creator plays whose every army is a faction and Detachments alone (`isFactionOnlyArmy`). */
-const rosterlessPractice = (state: BattleState) =>
-  state.players.length > 0 && state.players.some(isPracticeSeat) && state.players.every(isFactionOnlyArmy)
+/** A duel against a place its creator plays whose every army is a faction and Detachments alone (`isFactionOnlyArmy`). */
+const rosterlessPractice = (state: BattleState) => allowsFactionOnly(state) && state.players.every(isFactionOnlyArmy)
 
 function completeDeck(cards: { key: string }[] | null | undefined, expected: Set<string>): boolean {
   return cards?.length === expected.size && cards.every((card) => expected.has(currentMissionId(card.key)))

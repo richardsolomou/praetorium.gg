@@ -1,7 +1,7 @@
 import { expect, it } from 'vitest'
-import { type Command, reduceBattle, sideDisposition } from '../core/battle'
+import { type Command, reduceBattle, sideDisposition, validate } from '../core/battle'
 import { terrainMatchupIds } from '../contracts/terrainReference'
-import { ALICE, BOB, PLAYERS, builtRoster, log } from '../core/battle.fixtures'
+import { ALICE, BOB, PLAYERS, builtRoster, factionOnly, log } from '../core/battle.fixtures'
 import type { MissionAward } from '../core/scoring'
 import {
   hydrateAuthoritativeAwards,
@@ -243,14 +243,15 @@ it('still asks a guided battle for its battlefield', () => {
 it('starts a practice battle whose every army is a faction and Detachment alone without a battlefield, but checks one it chose', () => {
   const loaded = { ...rules, deployments: [], terrainLayouts: [], primaries: [], secondaries: [] } as unknown as LoadedRules
   const armies: [string, Command][] = [
-    [ALICE, builtRoster('First', [])],
-    [BOB, builtRoster('Second', [])],
+    [ALICE, factionOnly('First')],
+    [BOB, factionOnly('Second')],
   ]
   const rosterless = (...after: [string, Command][]) => reduceBattle(PLAYERS, log(...armies, ...after), undefined, [BOB])
   expect([
+    validate(rosterless(), ALICE, { kind: 'begin-battle', firstPlayerId: ALICE }),
     setupReferenceError(rosterless(), loaded)?.code ?? null,
     setupReferenceError(rosterless([ALICE, { kind: 'set-deployment', patternId: 'nowhere' }]), loaded)?.code,
-  ]).toEqual([null, 'unknown-deployment'])
+  ]).toEqual([null, null, 'unknown-deployment'])
 })
 
 it('meets the current pack with the Game Datacards IDs a battle saved its battlefield by', () => {

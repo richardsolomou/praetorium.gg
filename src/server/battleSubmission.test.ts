@@ -3,7 +3,7 @@ import { sealedEventRosterFixture } from './sealedEventRoster.fixtures'
 import { app } from './app'
 import { submittedBattleCommand } from './battleSubmission'
 import { ANNA, BEN, REFEREE, refereed } from './referee.fixtures'
-import { ALICE, BOB, builtRoster, log } from '../core/battle.fixtures'
+import { ALICE, BOB, log } from '../core/battle.fixtures'
 import type { Command } from '../core/battle'
 import { vsRosterData, type VsRosterData } from '../shared/vsDataLegality'
 import { bookOf } from './catalogue.fixtures'
@@ -183,17 +183,18 @@ it('keeps a faction-only army to a duel whose every other place its creator play
   expect(refusals).toEqual([403, 403, 403])
 })
 
-/** A practice duel sized by its lists, whose practice place fields a `limit`-point list built here, at sequence 2. */
-function fieldedAt(limit: number) {
-  const fielded = builtRoster('Orks', []) as Extract<Command, { kind: 'attach-roster' }>
-  const roster = { ...fielded.roster, built: { ...fielded.roster.built!, limit } }
-  return duel([{ id: ALICE }, { id: PRACTICE, automated: true }], null, {
-    before: [[ALICE, { ...fielded, roster, playerId: PRACTICE }]],
-  })
+/**
+ * A practice duel sized by its lists, whose practice place has fielded a `limit`-point faction-only army at sequence 2,
+ * fielded as a battle fields one, so the log holds what a real append would.
+ */
+async function fieldedAt(limit: number) {
+  const seats = [{ id: ALICE }, { id: PRACTICE, automated: true }]
+  const fielded = await duel(seats, null)(ALICE, PRACTICE, ['one'], 1, limit)
+  return duel(seats, null, { before: [[ALICE, fielded]] })
 }
 
 it('fields the creator’s own place from its faction at the size the other army set, and refuses another size', async () => {
-  const field = fieldedAt(1000)
+  const field = await fieldedAt(1000)
   const mismatch = await field(ALICE, ALICE, ['one'], 2, 2000).catch((error: Response) => error.text())
   expect([await field(ALICE, ALICE), mismatch]).toMatchObject([
     { kind: 'attach-roster', playerId: ALICE, roster: { built: { limit: 1000 } } },

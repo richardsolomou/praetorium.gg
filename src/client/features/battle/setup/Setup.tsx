@@ -24,6 +24,7 @@ import {
   shortSides,
   battleCapacity,
   factionOnlyFormat,
+  allowsFactionOnly,
 } from '../../../../core/battle'
 import { battleCommandsSettled } from '../../../pendingWrites'
 import { battleGroupsQuery, battleQuery, gameReferencesQuery } from '../../../queries'
@@ -162,7 +163,8 @@ export function Setup({ view, mission, missions, send: sendCommand, attachRoster
   // Every army, which a place nobody has joined yet still owes.
   const ready = attached === view.players.length && openCount === 0
   // Every army is a faction and Detachments alone, so no unit is held back, deployed or moved before the battle.
-  const noRosters = !manual && ready && table.every((side) => side.armies.length > 0 && side.armies.every(unitless))
+  const factionOnlyAllowed = allowsFactionOnly(view)
+  const noRosters = !manual && ready && factionOnlyAllowed && table.every((side) => side.armies.length > 0 && side.armies.every(unitless))
   const skipped = (id: SectionId) => (manual && MANUAL_SKIPS.has(id)) || (noRosters && ROSTERLESS_SKIPS.has(id))
   const optional = (id: SectionId) => noRosters && ROSTERLESS_OPTIONAL.has(id)
   /** Numbered by the steps the battle plays, so a skipped one leaves no gap. */
@@ -205,6 +207,17 @@ export function Setup({ view, mission, missions, send: sendCommand, attachRoster
   const budgetsDiffer = ready && !team && !view.settings.sizeFromSides && !pointsBudgetsAgree(view)
   const short = shortSides(view)[0]
   const armyProblem = ready ? teamArmyProblems(view)[0] : undefined
+  /*
+   * A faction-only army left at a table that no longer takes one, once its places go back to the link or an ally joins
+   * a side: said on the card that holds it until a saved list replaces it.
+   */
+  const factionOnlyProblem = factionOnlyAllowed
+    ? undefined
+    : table.some((side) => side.armies.some(unitless))
+      ? team
+        ? 'Every army in a team battle needs a list.'
+        : 'Choose a saved list for this battle.'
+      : undefined
   /** Said on the card of the side it belongs to. */
   const armyProblemText = armyProblem
     ? armyProblem.code === 'allies-mismatch'
@@ -242,6 +255,7 @@ export function Setup({ view, mission, missions, send: sendCommand, attachRoster
     ...awaited.map((army) => `${army.playerName}’s army`),
     ...(ready && view.settings.limit === null ? ['Battle size'] : []),
     ...(view.settings.limit !== null && (budgetsDiffer || armyProblem) ? ['Points budget'] : []),
+    ...(factionOnlyProblem ? ['Saved list'] : []),
     ...(leaderless.length ? ['Warlord'] : []),
     ...(manual
       ? []
@@ -327,7 +341,7 @@ export function Setup({ view, mission, missions, send: sendCommand, attachRoster
             })
           : battleSizeLabel(view.settings.limit, pointsBudget)
   const checked = (id: SectionId) => (view.setupChecked ?? []).includes(SECTION_IDS.indexOf(id))
-  const armiesIn = view.settings.limit !== null && ready && !budgetsDiffer && !armyProblem && !leaderless.length
+  const armiesIn = view.settings.limit !== null && ready && !budgetsDiffer && !armyProblem && !factionOnlyProblem && !leaderless.length
   const complete: Record<SectionId, boolean> = {
     format: (view.settings.limit !== null || sizeFixed) && (manual || Boolean(chosenPack)),
     opponent: openCount === 0,
@@ -380,7 +394,8 @@ export function Setup({ view, mission, missions, send: sendCommand, attachRoster
       const ticking = !settled[id]
       send({ kind: 'set-setup-checked', step: SECTION_IDS.indexOf(id), checked: ticking })
       collapse(id, ticking)
-      if (ticking) land(STEP_ORDER.slice(STEP_ORDER.indexOf(id) + 1).find((later) => !skipped(later) && !settled[later]))
+      if (ticking)
+        land(STEP_ORDER.slice(STEP_ORDER.indexOf(id) + 1).find((later) => !skipped(later) && !optional(later) && !settled[later]))
     },
   })
   /** The first step the table still owes an answer to, which the bar takes the reader to. */
@@ -488,8 +503,7 @@ export function Setup({ view, mission, missions, send: sendCommand, attachRoster
                       onShare: share,
                       onChoose: (army) => chooseRoster(army.playerId),
                       // An army without a list here, on either side the viewer plays; a team battle needs a list for every army.
-                      factionOnly:
-                        playingAll && !view.settings.teamBattle ? { open: (army) => chooseFactionOnly(army.playerId) } : undefined,
+                      factionOnly: playingAll && factionOnlyAllowed ? { open: (army) => chooseFactionOnly(army.playerId) } : undefined,
                       onAddAlly: (side) =>
                         changePlaces && places![side] === 1
                           ? () => changePlaces(side, 1, playingAll ? () => fill.mutate() : undefined)
@@ -497,7 +511,12 @@ export function Setup({ view, mission, missions, send: sendCommand, attachRoster
                       onRemovePlace: removePlace,
                       inviteInstead,
                       onRemovePlayer: removePlayer,
-                      problems: (side) => (armyProblem?.side === side ? armyProblemText : undefined),
+                      problems: (side) =>
+                        armyProblem?.side === side
+                          ? armyProblemText
+                          : table.find((candidate) => candidate.index === side)?.armies.some(unitless)
+                            ? factionOnlyProblem
+                            : undefined,
                     }
               }
             />
@@ -795,7 +814,7 @@ export function Setup({ view, mission, missions, send: sendCommand, attachRoster
           {attachRoster && !watching ? (
             <>
               <ArmyChooser view={view} sides={table} attachRoster={attachRoster} pending={busy} problem={problem} />
-              {playingAll && !view.settings.teamBattle ? (
+              {playingAll && factionOnlyAllowed ? (
                 <FactionOnlyArmyChooser
                   limit={factionOnlySize?.limit ?? null}
                   attachRoster={attachRoster}

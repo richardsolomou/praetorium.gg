@@ -1,20 +1,16 @@
 import { useQuery } from '@tanstack/react-query'
 import { useState } from 'react'
 import { Button } from '@/components/ui/button'
-import { Label } from '@/components/ui/label'
-import { battleSizeOptionLabel, DEFAULT_GAME_LIMIT, detachmentLimit, GAME_SIZES } from '../../../../core/battle'
+import { DEFAULT_GAME_LIMIT, detachmentLimit } from '../../../../core/battle'
 import { Dialog, DialogBody, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '../../../components/Dialog'
 import { Problem } from '../../../components/Problem'
-import { SearchableSelect, type SearchableGroup } from '../../../components/SearchableSelect'
 import { factionIndexQuery, factionQuery } from '../../../queries/references'
 import { useHistoryDialog } from '../../../useHistoryDialog'
 import { DetachmentsField, detachmentChoice, FactionField } from '../../rosters/ArmyChoiceFields'
 import type { RosterAttachment } from '../useCommand'
+import { BattleSizeSelect } from './FormatStep'
 
 const EMPTY = { catalogueId: '', detachmentIds: [] as string[] }
-const SIZE_GROUPS: SearchableGroup[] = [
-  { label: '', items: GAME_SIZES.map((size) => ({ label: battleSizeOptionLabel(size), value: String(size.limit) })) },
-]
 
 /**
  * Fielding an army for a place the viewer plays, either side, from its faction and Detachments alone, for a game where
@@ -60,8 +56,7 @@ export function FactionOnlyArmyChooser({
   const incomplete =
     !faction || (!setup.detachmentIds.length && !faction.withoutDetachments) || unavailableIds.length > 0 || Boolean(pointsError)
   // A smaller size can hold fewer Detachments, as King of the Colosseum holds one, so the extra ones go with the change.
-  const changeSize = (value: string) => {
-    const next = Number(value)
+  const changeSize = (next: number) => {
     setSize(next)
     choose({ ...setup, detachmentIds: setup.detachmentIds.slice(0, detachmentLimit(next)) })
   }
@@ -91,21 +86,13 @@ export function FactionOnlyArmyChooser({
             <Problem error={indexRead.error ?? factionRead.error} />
           ) : null}
           {limit === null ? (
-            <div>
-              <Label className="eyebrow block" htmlFor="faction-only-size">
-                Battle size
-              </Label>
-              <SearchableSelect
-                id="faction-only-size"
-                ariaLabel="Battle size"
-                value={String(size)}
-                groups={SIZE_GROUPS}
-                onValueChange={changeSize}
-                placeholder="Battle size"
-                searchPlaceholder="Search sizes…"
-                className="mt-1 h-11 w-full"
-              />
-            </div>
+            <BattleSizeSelect
+              id="faction-only-size"
+              limit={size}
+              onChange={changeSize}
+              labelClassName="eyebrow block"
+              className="mt-1 h-11 w-full"
+            />
           ) : null}
           <div>
             <FactionField

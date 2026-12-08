@@ -23,7 +23,7 @@ import {
 } from './battle'
 import { battleView } from './battleView'
 import { guestSeatId } from './newBattle'
-import { ALICE, BOB, CAROL, NAMES, PLAYERS, advance, builtRoster, log, roster, started } from './battle.fixtures'
+import { ALICE, BOB, CAROL, NAMES, PLAYERS, advance, builtRoster, factionOnly, log, roster, started } from './battle.fixtures'
 
 describe('setup', () => {
   const fourSeatState = (sides: number[], rosterLimits: number[] = [1_000, 1_000, 1_000, 1_000], nextLimit?: number) => {
@@ -38,10 +38,12 @@ describe('setup', () => {
       playerCount: 4,
       clockLimitMinutes: null,
     }
+    // Saved lists, which a team battle needs: a faction-only army has no saved ID.
     const list = (playerId: string, limit: number): Command => ({
       kind: 'attach-roster',
       playerId,
       roster: {
+        id: `${playerId}-list`,
         name: `${playerId} army`,
         text: 'units',
         built: { catalogueId: 'cat', revision: 'rev', limit, detachment: null, disposition: null, units: [] },
@@ -287,6 +289,35 @@ describe('setup', () => {
     expect(validate(state, ALICE, { kind: 'begin-battle', firstPlayerId: ALICE })).toBe('both armies need a list')
   })
 
+  it('refuses to begin with a faction-only army once the table is a team battle or a duel between accounts', () => {
+    const team = reduceBattle(
+      [ALICE, BOB, CAROL, 'dave'],
+      log(
+        [
+          ALICE,
+          {
+            kind: 'configure-battle',
+            limit: 2_000,
+            missionPackId: null,
+            terrainLayoutId: null,
+            twistId: null,
+            teamBattle: true,
+            playerCount: 4,
+            clockLimitMinutes: null,
+          },
+        ],
+        ...[ALICE, BOB, CAROL, 'dave'].map((id) => [ALICE, { ...factionOnly(`${id} army`), playerId: id }] as [string, Command]),
+      ),
+      [0, 0, 1, 1],
+      [BOB, CAROL, 'dave'],
+    )
+    const accounts = reduceBattle(PLAYERS, log([ALICE, factionOnly('Orks')], [BOB, factionOnly('Necrons')]))
+    expect([team, accounts].map((state) => validate(state, ALICE, { kind: 'begin-battle', firstPlayerId: ALICE }))).toEqual([
+      'every army in a team battle needs a list',
+      'choose a saved list for this battle',
+    ])
+  })
+
   it('refuses to take back a seat that has no army', () => {
     expect(validate(reduceBattle(PLAYERS, log()), ALICE, { kind: 'detach-roster' })).toBe('that seat has no army')
   })
@@ -451,6 +482,7 @@ describe('setup', () => {
     const army = (name: string, disposition: string, limit: number): Command => ({
       kind: 'attach-roster',
       roster: {
+        id: name,
         name,
         text: name,
         built: { catalogueId: 'cat', revision: 'rev', limit, detachment: null, disposition, units: [] },

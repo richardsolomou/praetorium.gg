@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
-import { type Command } from './battle'
+import { type Command, reduceBattle } from './battle'
 import { battleReport } from './battleReport'
-import { ALICE, BOB, CAROL, NAMES, builtRoster, log, roster, started, turns, text } from './battle.fixtures'
+import { ALICE, BOB, CAROL, NAMES, PLAYERS, builtRoster, factionOnly, log, roster, started, turns, text } from './battle.fixtures'
 
 describe('the account of the battle', () => {
   it('reports prompt and timer actions from the command log', () => {
@@ -87,6 +87,25 @@ describe('the account of the battle', () => {
     expect(text(battleReport(NAMES, history))).toContain(
       'The battle begins, Bob attacking and Alice taking the first turn; both sides gain 1 CP',
     )
+  })
+
+  it('names no attacker in a duel of faction-only armies started without a Defender, and keeps one the table chose', () => {
+    // Bob's place is one Alice plays, so both armies may be a faction alone.
+    const players = NAMES.map((player) => ({ ...player, automated: player.id === BOB }))
+    const armies: [string, Command][] = [
+      [ALICE, factionOnly('Orks')],
+      [BOB, factionOnly('Necrons')],
+    ]
+    const begin: [string, Command] = [ALICE, { kind: 'begin-battle', firstPlayerId: ALICE }]
+    const chosen: [string, Command] = [ALICE, { kind: 'set-attacker', attackerId: BOB }]
+    const opening = (...entries: [string, Command][]) => ({
+      attackerId: reduceBattle(PLAYERS, log(...entries), undefined, [BOB]).attackerId,
+      begins: text(battleReport(players, log(...entries))).find((line) => line.startsWith('The battle begins')),
+    })
+    expect([opening(...armies, begin), opening(...armies, chosen, begin)]).toEqual([
+      { attackerId: null, begins: 'The battle begins, Alice taking the first turn; both sides gain 1 CP' },
+      { attackerId: BOB, begins: 'The battle begins, Bob attacking and Alice taking the first turn; both sides gain 1 CP' },
+    ])
   })
 
   it('names a battle sized by its rosters without a points total', () => {

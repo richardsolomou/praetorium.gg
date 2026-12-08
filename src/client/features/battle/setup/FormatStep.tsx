@@ -23,6 +23,41 @@ const sizeOptions = (teamBattle: boolean): SearchableGroup[] => [
   },
 ]
 
+/** The one control that asks for a battle size, for the table's and for a faction-only army's where the table sets none. */
+export function BattleSizeSelect({
+  id,
+  limit,
+  onChange,
+  teamBattle = false,
+  labelClassName,
+  className,
+}: {
+  id: string
+  limit: number | null
+  onChange: (limit: number) => void
+  teamBattle?: boolean
+  labelClassName: string
+  className: string
+}) {
+  return (
+    <div>
+      <Label htmlFor={id} className={labelClassName}>
+        Battle size
+      </Label>
+      <SearchableSelect
+        id={id}
+        ariaLabel="Battle size"
+        groups={sizeOptions(teamBattle)}
+        value={limit === null ? '' : String(limit)}
+        onValueChange={(value) => onChange(Number(value))}
+        placeholder="Choose a battle size"
+        searchPlaceholder="Search sizes…"
+        className={className}
+      />
+    </div>
+  )
+}
+
 /** How the battle is tracked, its size, mission pack, chess clock and group, which the whole table shares. */
 export function FormatStep({
   view,
@@ -76,21 +111,14 @@ export function FormatStep({
         </div>
       )}
       {sizeFixed ? null : (
-        <div>
-          <Label htmlFor={BATTLE_SIZE_CONTROL} className="text-sm font-medium text-dim">
-            Battle size
-          </Label>
-          <SearchableSelect
-            id={BATTLE_SIZE_CONTROL}
-            ariaLabel="Battle size"
-            groups={sizeOptions(team)}
-            value={view.settings.limit === null ? '' : String(view.settings.limit)}
-            onValueChange={(value) => configure({ limit: Number(value) })}
-            placeholder="Choose a battle size"
-            searchPlaceholder="Search sizes…"
-            className="mt-1 h-11"
-          />
-        </div>
+        <BattleSizeSelect
+          id={BATTLE_SIZE_CONTROL}
+          limit={view.settings.limit}
+          teamBattle={team}
+          onChange={(limit) => configure({ limit })}
+          labelClassName="text-sm font-medium text-dim"
+          className="mt-1 h-11"
+        />
       )}
       {references && references.packs.length > 1 && !manual ? (
         <fieldset>

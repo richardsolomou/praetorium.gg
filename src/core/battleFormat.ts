@@ -1,6 +1,7 @@
 import { sidePlayers } from './battlePrimitives'
 import type { BattleSettings } from './battle'
 import { battleCapacity } from './battleSeats'
+import { isPracticeSeat } from './newBattle'
 
 /** How many detachments one roster may hold whatever its size says, and so how many names a pooled card may name. */
 export const DETACHMENTS_MAX = 3
@@ -304,10 +305,23 @@ export function factionOnlyFormat(state: {
   settings: Pick<BattleSettings, 'limit' | 'sizeFromRosters'>
   players: readonly { roster: { built?: TableBuilt } | null }[]
 }): { limit: number; pointsBudget: number | null } | null {
-  if (!state.settings.sizeFromRosters) return state.settings.limit === null ? null : { limit: state.settings.limit, pointsBudget: null }
   const built = state.players.find((player) => player.roster?.built)?.roster?.built
-  return built ? { limit: built.limit, pointsBudget: built.pointsBudget ?? null } : null
+  const limit = state.settings.sizeFromRosters ? built?.limit : state.settings.limit
+  return limit == null ? null : { limit, pointsBudget: built?.pointsBudget ?? null }
 }
+
+/**
+ * Whether this battle may field an army from its faction and Detachments alone: a duel, not a team battle, between one
+ * account and a place its creator plays. The one answer setup, the server and `begin-battle` all ask.
+ */
+export const allowsFactionOnly = (state: {
+  settings: Pick<BattleSettings, 'teamBattle'>
+  players: readonly { id: string; automated: boolean }[]
+}): boolean =>
+  !state.settings.teamBattle &&
+  state.players.length === 2 &&
+  state.players.filter((player) => !isPracticeSeat(player)).length === 1 &&
+  state.players.some(isPracticeSeat)
 
 /** A faction-only army: a list built here with no saved ID and no units, which a saved list with no units never is. */
 export const isFactionOnlyArmy = (army: { roster: { id?: string; built?: unknown } | null; units: readonly unknown[] }) =>

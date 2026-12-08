@@ -29,6 +29,14 @@ describe('faction-only army size', () => {
       { limit: 2000, pointsBudget: 1750 },
     ])
   })
+
+  it('keeps the custom budget of the list already fielded at a battle of fixed size', () => {
+    const table = {
+      settings: { limit: 2000, sizeFromRosters: false },
+      players: [{ roster: { built: { limit: 2000, pointsBudget: 1750 } } }, { roster: null }],
+    }
+    expect(factionOnlyFormat(table)).toEqual({ limit: 2000, pointsBudget: 1750 })
+  })
 })
 
 describe('Incursion detachment points', () => {
