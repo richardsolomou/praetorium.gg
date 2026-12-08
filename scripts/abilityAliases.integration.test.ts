@@ -1,9 +1,11 @@
 import fs from 'node:fs'
 import { beforeAll, describe, expect, it } from 'vitest'
 import { vsDataSummariesSteps } from '../src/server/vsDataSummaries'
+import { datasheetIn } from '../src/shared/catalogue'
 import { completeSteps } from '../src/shared/steps'
 import type { VsDataUnits } from '../src/shared/vsData'
-import { abilitySummaryIn } from '../src/shared/vsDataAbilities'
+import { abilitySummaryIn, datasheetAbilitySummary } from '../src/shared/vsDataAbilities'
+import { sharedSnapshot } from './lib/catalogueSnapshotLoad'
 
 const directory = process.env.CATALOGUE_DIR ?? 'catalogue-data'
 
@@ -23,4 +25,15 @@ describe.skipIf(!fs.existsSync(directory))('a VS Data ability by its aliases', (
 
   it('finds an ability VS Data aliases to its BSData profile on a datasheet it has no unit for', () =>
     expect(abilitySummaryIn(units, 'c19c-2ff4-3765-b37f', 'Malus Codicium', '3aa6-2e1e-cf55-6803')).not.toBeNull())
+
+  it('finds The Silent King’s Relentless March by the profile its datasheet prints, through our frozen alias', () => {
+    const silentKing = datasheetIn(sharedSnapshot(directory).catalogue, 'b654-a18a-ea1-3bf2', '9bf2-9132-e24a-20cb')!
+    // BSData prints it as a "Triarch Abilities" profile, which the sheet keeps among its profiles rather than its abilities.
+    const relentlessMarch = silentKing.profiles.find((profile) => profile.name === 'Relentless March (Aura)')!
+    const summary = units.abilities['necrons.the-silent-king.relentless-march-aura']
+    expect(relentlessMarch).toBeDefined()
+    expect(summary).toBeDefined()
+    expect(abilitySummaryIn(units, silentKing.id, relentlessMarch.name, relentlessMarch.id)).toBe(summary)
+    expect(datasheetAbilitySummary(units, silentKing.id, relentlessMarch.id, [], relentlessMarch.name)).toBe(summary)
+  })
 })
