@@ -1,5 +1,15 @@
 import { expect, it } from 'vitest'
-import { abilitiesAgree, bearerSaveLines, deadRulings, optionGrantsAgree, parityListing } from './choiceParity'
+import {
+  abilitiesAgree,
+  bearerLineReached,
+  bearerSaveLines,
+  bearingOf,
+  deadRulings,
+  optionGrantsAgree,
+  parityListing,
+  sheetDelta,
+  withBearerSaves,
+} from './choiceParity'
 
 // The entries a listing compares a unit by.
 const entriesOf = (listing: ReturnType<typeof parityListing>, unitId: string) =>
@@ -78,6 +88,129 @@ it('keeps a bearer’s line whose other characteristics differ from the catalogu
 
 it('keeps a bearer’s line named for wargear the VS build did not select', () => {
   expect(bearerSaveLines([veteran('5')], [veteranLine], ['Combat shield']).size).toBe(0)
+})
+
+// Stat lines whose names are what is compared; their values stand for a model's characteristics.
+const line = (name: string, save?: string) => ({
+  name,
+  values: [{ name: 'OC', value: '2' }, ...(save ? [{ name: 'InSv', value: save }] : []), { name: 'Base', value: '25mm' }],
+})
+const linesOf = (lines: readonly { name: string; values: readonly { value: string }[] }[]) =>
+  lines.map((shown) => `${shown.name}:${shown.values.map((value) => value.value).join('/')}`)
+// An Imperial Navy Breachers squad's Endurant Shield, taken with the heavy shotgun, which VS Data lists for its bearer.
+const endurantShield = { model: 'Navis Armsman', bearers: 1, value: '4+', source: 'Endurant Shield' }
+const armsmen = bearingOf(
+  [['Endurant Shield and Navis Heavy Shotgun', 'Endurant Shield', 'Navis Heavy Shotgun'], ['Plasma Gun']],
+  [{ name: 'Navis Armsman', count: 9 }],
+)
+
+it('puts a save only its bearers gain on the line named for the wargear granting it, not on the model’s own line', () => {
+  const placed = withBearerSaves(
+    [line('Navis Armsman w/ heavy shotgun'), line('Navis Armsman w/ plasma gun'), line('Navis Armsman')],
+    [endurantShield],
+    armsmen,
+  )
+  expect(linesOf(placed.lines)).toEqual([
+    'Navis Armsman w/ heavy shotgun:2/4+/25mm',
+    'Navis Armsman w/ plasma gun:2/25mm',
+    'Navis Armsman:2/25mm',
+  ])
+  expect(placed.unplaced).toEqual([])
+})
+
+it('keeps a save off the line of other selected wargear, and lists it as on no line', () => {
+  const placed = withBearerSaves([line('Navis Armsman w/ plasma gun'), line('Navis Armsman')], [endurantShield], armsmen)
+  expect(linesOf(placed.lines)).toEqual(['Navis Armsman w/ plasma gun:2/25mm', 'Navis Armsman:2/25mm'])
+  expect(placed.unplaced).toEqual([endurantShield])
+})
+
+it('puts a save on a line named for its source, for a model whose name the line starts', () => {
+  const save = { model: 'Deathwatch Veteran with Heavy Thunder Hammer and Bolt Pistol', bearers: 1, value: '4+', source: 'Storm Shield' }
+  const placed = withBearerSaves([line('Deathwatch Veteran (Storm Shield)'), line('Deathwatch Veteran')], [save], bearingOf([], []))
+  expect(linesOf(placed.lines)).toEqual(['Deathwatch Veteran (Storm Shield):2/4+/25mm', 'Deathwatch Veteran:2/25mm'])
+})
+
+// A Vanguard Veteran Squad with Jump Packs: four Veterans on a shared line, and a Sergeant on a line of its own.
+const vanguard = [line('Vanguard Veterans with Jump Packs'), line('Vanguard Veteran Sergeant with Jump Pack')]
+const vanguardBearing = bearingOf(
+  [['Combat Shield']],
+  [
+    { name: 'Vanguard Veteran', count: 4 },
+    { name: 'Vanguard Veteran Sergeant', count: 1 },
+  ],
+)
+
+it('puts a save on the line of a model every one of which bears it, as a Sergeant’s Combat Shield', () => {
+  const save = { model: 'Vanguard Veteran Sergeant', bearers: 1, value: '5+', source: 'Combat Shield' }
+  const placed = withBearerSaves(vanguard, [save], vanguardBearing)
+  expect(linesOf(placed.lines)).toEqual(['Vanguard Veterans with Jump Packs:2/25mm', 'Vanguard Veteran Sergeant with Jump Pack:2/5+/25mm'])
+  expect(placed.unplaced).toEqual([])
+  // Not on a Veteran's shield line, whose name the Sergeant's starts, where the Sergeant has a line of its own.
+  const beside = withBearerSaves([line('Vanguard Veteran (Combat Shield)'), ...vanguard], [save], vanguardBearing)
+  expect(linesOf(beside.lines)).toEqual([
+    'Vanguard Veteran (Combat Shield):2/25mm',
+    'Vanguard Veterans with Jump Packs:2/25mm',
+    'Vanguard Veteran Sergeant with Jump Pack:2/5+/25mm',
+  ])
+  expect(beside.unplaced).toEqual([])
+})
+
+it('keeps a save one of several Veterans bears off the line they share, and lists it as on no line', () => {
+  const save = { model: 'Vanguard Veteran', bearers: 1, value: '5+', source: 'Combat Shield' }
+  const placed = withBearerSaves(vanguard, [save], vanguardBearing)
+  expect(linesOf(placed.lines)).toEqual(['Vanguard Veterans with Jump Packs:2/25mm', 'Vanguard Veteran Sergeant with Jump Pack:2/25mm'])
+  expect(placed.unplaced).toEqual([save])
+})
+
+it('reaches a catalogue bearer line named for the wargear granting the save, by the values of the bearer’s line', () => {
+  const mistshield = { model: 'Voidscarred Felarch', bearers: 1, value: '4+', source: 'Mistshield' }
+  const felarch = bearingOf(
+    [['Mistshield']],
+    [
+      { name: 'Corsair Voidscarred', count: 4 },
+      { name: 'Voidscarred Felarch', count: 1 },
+    ],
+  )
+  expect(bearerLineReached(line('Corsair Voidscarred (Mistshield)', '4+'), [line('Corsair Voidscarred')], [mistshield], felarch)).toBe(true)
+  // Named for other wargear, or beside several lines none of which is the bearer's.
+  expect(bearerLineReached(line('Corsair Voidscarred (Faolchu)', '4+'), [line('Corsair Voidscarred')], [mistshield], felarch)).toBe(false)
+  expect(
+    bearerLineReached(
+      line('Corsair Voidscarred (Mistshield)', '4+'),
+      [line('Corsair Voidscarred'), line('Soul Weaver')],
+      [mistshield],
+      felarch,
+    ),
+  ).toBe(false)
+})
+
+it('reaches a catalogue bearer line only for the model it names', () => {
+  const sergeantLine = line('Vanguard Veteran Sergeant (Combat Shield)', '5+')
+  const sergeants = { model: 'Vanguard Veteran Sergeant', bearers: 1, value: '5+', source: 'Combat Shield' }
+  const veterans = { ...sergeants, model: 'Vanguard Veteran' }
+  expect(bearerLineReached(sergeantLine, vanguard, [sergeants], vanguardBearing)).toBe(true)
+  expect(bearerLineReached(sergeantLine, vanguard, [veterans], vanguardBearing)).toBe(false)
+  // A line naming none of the models is reached by the bearer's own VS line, and the Sergeant's stands for no Veteran.
+  expect(bearerLineReached(line('Vanguard Veterans (Combat Shield)', '5+'), vanguard, [veterans], vanguardBearing)).toBe(false)
+})
+
+it('lists each characteristic, line and ability two sheets differ by', () => {
+  const delta = sheetDelta(
+    { lines: [line('Huron Blackheart'), line('Retinue')], abilities: ['Lord of Badab', 'Tyrant'] },
+    {
+      lines: [
+        {
+          name: 'Huron Blackheart',
+          values: [
+            { name: 'OC', value: '1' },
+            { name: 'Base', value: '25mm' },
+          ],
+        },
+      ],
+      abilities: ['Lord of Badab'],
+    },
+  )
+  expect(delta).toEqual(['Huron Blackheart OC: BSData 1, VS Data 2', 'only VS Data has line Retinue', 'only VS Data has ability Tyrant'])
 })
 
 it('compares an entry no book prints as its own once, by the first catalogue listing it', () => {
