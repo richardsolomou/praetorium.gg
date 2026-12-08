@@ -2465,4 +2465,56 @@ describe('the abilities a datasheet lists once for the VS Data ability they stan
         },
       )?.map(({ id }) => id),
     ).toEqual(['imperial']))
+
+  // VS Data offers a piece's rule by its untagged name, which the catalogue prints as "Orbital Comms Array [Aura]".
+  it('lists once on the reference page a wargear rule VS Data offers that the catalogue prints under a tag', () => {
+    const array = 'host.sheet.orbital-comms-array'
+    const book = {
+      ...bookOf({
+        selectionEntries: [
+          {
+            id: 'sheet',
+            name: 'Sheet',
+            type: 'unit',
+            selectionEntries: [
+              {
+                id: 'array',
+                name: 'Orbital comms array',
+                type: 'upgrade',
+                profiles: [worded(ability('array-ability', 'Orbital Comms Array [Aura]'), 'The catalogue’s words.')],
+              },
+            ],
+          },
+        ],
+      }),
+      vsRoster: {
+        ...vsRosterData(
+          {
+            release: 'test',
+            rulesVersion: { edition: '11th', update: 'test' },
+            unavailable: [],
+            points: [],
+            definitions: {
+              faction: { host: record('Host') },
+              unit: { 'host.sheet': record('Sheet', { faction: 'host', keywords: [], sizes: [1] }) },
+              model: { 'host.sheet.model': record('Model', { unit: 'host.sheet', min: 1, max: 1, wargear: { [array]: 1 } }) },
+              wargear: { [array]: record('Orbital comms array', { rules: [array] }) },
+            },
+          },
+          { books: { cat: 'host' }, detachments: {}, units: { sheet: 'host.sheet' }, enhancements: {} },
+          null,
+          () => 'Sheet',
+        ),
+        abilities: { records: { byId: { 'array-ability': `ability:${array}` }, bySheet: {} }, names: { [array]: 'Orbital Comms Array' } },
+      },
+    }
+    expect(
+      datasheetIn(book, 'cat', 'sheet', {
+        selections: [{ id: 'sheet' }] as never,
+        unitSelectionIndex: 0,
+        vsAtSelection: { 0: { unit: 'host.sheet', models: {}, options: {} } },
+        everyWargearAbility: true,
+      })?.abilities.filter((shown) => /^orbital/i.test(shown.name)),
+    ).toEqual([expect.objectContaining({ id: 'array-ability' })])
+  })
 })
