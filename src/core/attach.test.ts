@@ -1083,7 +1083,7 @@ describe('attachment legality', () => {
         },
       ],
     })
-    // An export keeps a refused link out of the file, but not a unit left on its own.
+    // A grouped import drops only the links the list refuses, not a unit left on its own.
     expect(
       listAttachmentErrors([{ entryId: 'ancient' }, { entryId: 'captain', attachedTo: 0 }], index).map(({ position, kind }) => ({
         position,
@@ -1542,7 +1542,7 @@ describe('a Leader whose own wargear VS Data says changes its hosts', () => {
   })
 })
 
-it('admits a host whose condition the army or the unit meets through any one of its alternatives', () => {
+it('admits a host whose condition the army or the unit meets through any one of its alternatives, and only then', () => {
   const attachment = {
     kind: 'leader' as const,
     targets: [],
@@ -1552,11 +1552,10 @@ it('admits a host whose condition the army or the unit meets through any one of 
       { kind: 'leader' as const, targets: ['Paladin Squad'], wargear: ['Terminator Armour', 'Cataphractii Armour'] },
     ],
   }
-  expect(inArmy(attachment, new Set(['zealots']), ['Infantry'], ['Terminator Armour']).targets).toEqual([
-    'Chosen',
-    'Termagants',
-    'Paladin Squad',
-  ])
+  expect([
+    inArmy(attachment, new Set(['zealots']), ['Infantry'], ['Terminator Armour']).targets,
+    inArmy(attachment, new Set(['warband']), ['Monster'], ['Power Armour']).targets,
+  ]).toEqual([['Chosen', 'Termagants', 'Paladin Squad'], []])
 })
 
 describe('the hosts a VS Data rule a unit holds adds, with no catalogue association to give them', () => {
