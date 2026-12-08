@@ -40,7 +40,10 @@ async function withList(owner: string, visibility: Visibility) {
 
 it('refuses an exempt command point gain before reading the battle, until the tracker records them', async () => {
   vi.mocked(app).mockReset()
-  const refusal: Response = await submittedBattleCommand(ALICE, 'token', { kind: 'adjust-cp', delta: 1, exempt: true }, 0).catch(
+  const refusal = await submittedBattleCommand(ALICE, 'token', { kind: 'adjust-cp', delta: 1, exempt: true }, 0).then(
+    () => {
+      throw new Error('Expected the exempt gain to be refused')
+    },
     (error: Response) => error,
   )
   expect([refusal.status, await refusal.text(), vi.mocked(app).mock.calls.length]).toEqual([400, EXEMPT_CP_NOT_ENABLED, 0])
