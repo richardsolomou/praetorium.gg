@@ -298,18 +298,10 @@ it('syncs a new offline exempt command point gain once, and acknowledges its rep
   const afterSync = structuredClone(battles.get(token)!.log)
   // The same operation again, from the battle it was queued on, as a device that lost the acknowledgement sends it.
   const replayed = await syncQueued(workspace, operationId, queued)
-  // The product database refuses offline metadata without its fingerprint before appending, so the sync must send one.
-  const unfingerprinted = await service
-    .submitWithWorkspace(token, ANNA, workspace.serverSeq + 1, gain as never, null, {
-      operationId: crypto.randomUUID(),
-      recordedAt: 100,
-    } as never)
-    .catch((error: Error) => error.message)
   const acknowledged = { queued: [], serverSeq: workspace.serverSeq + 1, failure: null }
   expect({
     synced,
     replayed,
-    unfingerprinted,
     appended: afterSync
       .filter((entry) => entry.seq > workspace.serverSeq)
       .map(({ seq, by, command, operationId: held }) => ({ seq, by, command, held })),
@@ -318,7 +310,6 @@ it('syncs a new offline exempt command point gain once, and acknowledges its rep
   }).toEqual({
     synced: acknowledged,
     replayed: acknowledged,
-    unfingerprinted: 'Invalid battle command',
     appended: [{ seq: workspace.serverSeq + 1, by: ANNA, command: gain, held: operationId }],
     log: afterSync,
     captured: ['battle_command_submitted'],

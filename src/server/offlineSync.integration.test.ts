@@ -360,6 +360,11 @@ describe.skipIf(!process.env.DATABASE_URL)('offline sync', () => {
       appended: [{ seq: begun + 1, by: owner, command: { kind: 'adjust-cp', delta: 2, exempt: true }, operationId: input.operationId }],
     })
     await expect(operator.submit({ ...input, fingerprint: 'b'.repeat(64) })).rejects.toThrow('Operation ID reused')
+    // A new offline gain that arrives without its fingerprint is refused before it appends, rather than stored unmatchable.
+    await expect(operator.submit({ ...input, expectedSeq: begun + 1, operationId: randomUUID(), fingerprint: undefined })).rejects.toThrow(
+      'Invalid battle command',
+    )
+    expect((await operator.battleForOperator(battleId)).log).toEqual(log)
   })
   it('reports one new application across concurrent battle-command retries', async () => {
     const operator = store()

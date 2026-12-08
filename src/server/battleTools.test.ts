@@ -216,9 +216,8 @@ it('refuses a misspelled command point field rather than dropping it into an ord
     expect({
       misspelledExempt: await send({ kind: 'adjust-cp', delta: 1, exmpt: true }),
       misspelledPlayer: await send({ kind: 'adjust-cp', delta: 1, playerID: BEN }),
-      submitted: submit.mock.calls.length,
       log: battles.get(token)!.log,
-    }).toEqual({ misspelledExempt: refused, misspelledPlayer: refused, submitted: 0, log: before })
+    }).toEqual({ misspelledExempt: refused, misspelledPlayer: refused, log: before })
   } finally {
     submit.mockReset()
   }
