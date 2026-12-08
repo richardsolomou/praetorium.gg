@@ -105,7 +105,7 @@ it.skipIf(!read)(
 )
 
 it.skipIf(!read)(
-  'keeps the catalogue’s reading of a transport whose printed rule gives wargear a load VS Data’s capacity has none for',
+  'adds to VS Data’s capacity each load the printed rule gives wargear that VS Data’s capacity has none for',
   () => {
     const tau = 'd81a-61dd-6d27-a3ce'
     const shieldline = 'ccdd-dd99-2db3-bcad'
@@ -129,12 +129,12 @@ it.skipIf(!read)(
     const [catalogue] = catalogueBattleDetailsIn(uncovered, tau, [shieldline])
     expect(catalogue?.transportCapacity?.conditions).toHaveLength(1)
     expect(unitBattleDetailsIn(uncovered, tau, [shieldline])).toEqual([catalogue])
-    // VS Data's capacity with a load for other wargear only: the printed platform load it lacks keeps the catalogue's reading,
-    // which holds both loads, as a frozen capacity's missing load would leave the platform carrying the default. VS Data hangs
-    // a load on wargear or on a model, as it does the platform's.
+    // VS Data's capacity with a load for other wargear only takes the printed platform load it lacks beside its own, as the
+    // catalogue's reading does, as a frozen capacity's missing load would leave the platform carrying the default. VS Data
+    // hangs a load on wargear or on a model, as it does the platform's.
     const [load] = platform!
     const named = (name: string) => loadWargear({ wargear: name })
-    const platformName = named((load!.wargear ? definitions.wargear : definitions.model)![load!.wargear ?? load!.model!]!.name)
+    const platformName = named((load!.wargear ? definitions.wargear : definitions.model)![load!.wargear ?? load!.model]!.name)
     const [other, { name: otherName }] = Object.entries(definitions.wargear!).find(([, { name }]) => named(name) !== platformName)!
     const partial = withCapacity({ ...capacity, whenEquipped: [{ wargear: other, pool: load!.pool }] })
     const [frozen] = unitBattleDetailsIn(partial, tau, [shieldline])
@@ -142,6 +142,51 @@ it.skipIf(!read)(
     expect(frozen?.transportCapacity?.conditions.map(loadWargear)).toEqual([named(otherName), platformName])
     // VS Data's own load for the platform stands, with no Transport ability linked.
     expect(unitBattleDetailsIn(unlinked(read!), tau, [shieldline])[0]?.transportCapacity?.conditions).toHaveLength(1)
+  },
+  120_000,
+)
+
+it.skipIf(!read)(
+  'freezes a shared transport’s own book’s VS Data capacity whatever loads the defining book’s VS Data record adds',
+  () => {
+    // The Deathwatch Corvus Blackstar: VS Data's unit in the fielding book is not the one the defining book's reading carries.
+    const name = (entryId: string) => read!.index.definitions.get(entryId)?.name
+    const shared = pairs().find(
+      ({ details, catalogue }) =>
+        name(details.entryId) === 'Corvus Blackstar' &&
+        JSON.stringify(details.transportCapacity) !== JSON.stringify(catalogue?.transportCapacity),
+    )!
+    const {
+      catalogueId,
+      details: { entryId },
+    } = shared
+    const ownerUnit = read!.vs!.saved.unit(read!.index.catalogueOf.get(entryId) ?? catalogueId, entryId)!
+    const { definitions } = read!.vsRoster!.construction
+    const profiles = definitions['transport-profile']!
+    const profile = profiles[ownerUnit]!
+    const capacity = profile.data.capacity as TransportCapacity
+    const own = unitBattleDetailsIn(unlinked(read!), catalogueId, [entryId])[0]!.transportCapacity!
+    // A load the defining book's record alone gives, for wargear neither the fielding book's capacity nor the printed rule loads.
+    const covered = new Set([...own.conditions, ...(shared.catalogue?.transportCapacity?.conditions ?? [])].map(loadWargear))
+    const [wargear, { name: wargearName }] = Object.entries(definitions.wargear!).find(
+      ([, { name: piece }]) => !covered.has(loadWargear({ wargear: piece })),
+    )!
+    const changed = unlinked(read!, {
+      ...read!.vsRoster!.construction,
+      definitions: {
+        ...definitions,
+        'transport-profile': {
+          ...profiles,
+          [ownerUnit]: {
+            ...profile,
+            data: { ...profile.data, capacity: { ...capacity, whenEquipped: [{ wargear, pool: capacity.loads[0]![0]! }] } },
+          },
+        },
+      },
+    })
+    const added = loadWargear({ wargear: wargearName })
+    expect(catalogueBattleDetailsIn(changed, catalogueId, [entryId])[0]?.transportCapacity?.conditions.map(loadWargear)).toContain(added)
+    expect(unitBattleDetailsIn(changed, catalogueId, [entryId])[0]?.transportCapacity).toEqual(own)
   },
   120_000,
 )
