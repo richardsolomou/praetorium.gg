@@ -8,7 +8,7 @@ import { combatTextKey } from '../../../../core/combatRuleCompiler'
 import type { RosterPick } from '../../../../core/roster'
 import type { Datasheet } from '../../../../contracts/catalogue'
 import { combatantDatasheetQuery, type Fielded } from '../../../queries'
-import { CombatRuleSummary, type CombatRuleOwners } from '../../simulator/CombatRuleLabel'
+import { CombatRuleSummary, summarizedRule, type CombatRuleOwners } from '../../simulator/CombatRuleLabel'
 import { HoverTooltip, TooltipCard } from '../../../components/HoverTooltip'
 import { Tooltip, TooltipTrigger } from '@/components/ui/tooltip'
 import { RuleSummaryText } from '../../../components/RuleSummaryText'
@@ -69,7 +69,17 @@ export function useBattleChoices({
   const enabled = scope !== undefined
   const stored = useBattleChoicePicks(scope)
   const data = useCombatantDatasheet({ enabled, catalogueId, entryId, detachmentIds, picks, pickIndex, fielded })
-  const choices = useMemo(() => (enabled && data ? battleChoices(data.rules, data.battleChoiceAllowances) : []), [enabled, data])
+  // Each choice's rule carries the VS Data record its projection verified, so its name reads that record's summary.
+  const choices = useMemo(
+    () =>
+      enabled && data
+        ? battleChoices(data.rules, data.battleChoiceAllowances).map((choice) => {
+            const rule = summarizedRule(choice.rule, data.ruleVsDataIds)
+            return rule === choice.rule ? choice : { ...choice, rule }
+          })
+        : [],
+    [enabled, data],
+  )
   const lineUp = picks.map((pick) => pick.entryId).join(',')
   const units = stored.picks.lineUp === lineUp ? stored.picks.units : {}
   const unitPick = (choice: BattleChoice) => (pickIndex === null ? undefined : unitPicksOf(units, picks, pickIndex, choice.rule.name))
