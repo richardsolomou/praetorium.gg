@@ -209,7 +209,8 @@ it('refuses a misspelled command point field rather than dropping it into an ord
     const expectedSeq = before.at(-1)!.seq
     const send = async (command: object) => {
       const { result } = await call(ANNA, 'submit_battle_action', { token, expectedSeq, command })
-      return { isError: result.isError, validation: result.content?.[0]?.text?.startsWith('Input validation error') }
+      // The SDK wraps a schema refusal in McpError, which prefixes the InvalidParams code to its message.
+      return { isError: result.isError, validation: result.content?.[0]?.text?.startsWith('MCP error -32602: Input validation error') }
     }
     const refused = { isError: true, validation: true }
     expect({
