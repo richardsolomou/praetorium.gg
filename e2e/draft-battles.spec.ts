@@ -1,3 +1,4 @@
+import type { Page } from '@playwright/test'
 import { expect, test } from './test'
 import {
   attachRoster,
@@ -16,6 +17,45 @@ import {
   uniqueName,
   expandStep,
 } from './account'
+
+/** A node of the seroval tree each JSON frame of a server function's answer carries: objects, arrays and strings here. */
+type SerovalNode = { t: number; s?: unknown; a?: SerovalNode[]; p?: { k: string[]; v: SerovalNode[] } }
+const property = (node: SerovalNode, key: string) => node.p?.v[node.p.k.indexOf(key)]
+/** Every frame of TanStack Start's framed answer opens with a type byte, a 4-byte stream id and a 4-byte length. */
+const FRAME_HEADER = 9
+
+/**
+ * Serves only the named layout from every terrain read for King of the Colosseum, and counts the answers it trimmed.
+ * Only reads from the browser pass here: a full page load gets its terrain from the server's own loader.
+ */
+async function serveOnlyLayout(page: Page, name: string) {
+  let served = 0
+  await page.route('**/_serverFn/**', async (route) => {
+    const request = decodeURIComponent(route.request().url())
+    if (route.request().method() !== 'GET' || !request.includes('"matchupIds"') || !request.includes('king-of-the-colosseum'))
+      return route.fallback()
+    const response = await route.fetch()
+    const body = await response.body()
+    // An answer in any other shape goes through untouched, and the page then shows more than one Colosseum.
+    const framed = response.headers()['content-type']?.includes('application/x-tss-framed') && body.length > FRAME_HEADER && body[0] === 0
+    if (!framed) return route.fulfill({ response })
+    const length = body.readUInt32BE(5)
+    const answer = JSON.parse(body.subarray(FRAME_HEADER, FRAME_HEADER + length).toString()) as SerovalNode
+    const layouts = property(answer, 'layouts')
+    const kept = layouts?.a?.filter((layout) => property(layout, 'name')?.s === name)
+    if (!layouts || kept?.length !== 1) return route.fulfill({ response })
+    layouts.a = kept
+    const json = Buffer.from(JSON.stringify(answer))
+    const header = Buffer.from(body.subarray(0, FRAME_HEADER))
+    header.writeUInt32BE(json.length, 5)
+    const headers = { ...response.headers() }
+    delete headers['content-length']
+    delete headers['content-encoding']
+    served++
+    await route.fulfill({ response, headers, body: Buffer.concat([header, json, body.subarray(FRAME_HEADER + length)]) })
+  })
+  return () => served
+}
 
 test('a draft battle fills through its link and leaves the drafts once every army is in', async ({ browser }) => {
   const host = await (await browser.newContext()).newPage()
@@ -100,7 +140,9 @@ test('a place you play goes back to the link after its army is chosen, and a dra
 test('a faction-only King of the Colosseum duel leaves its battlefield optional, and a cleared one stays cleared', async ({ browser }) => {
   const host = await (await browser.newContext()).newPage()
   await signUp(host, uniqueName('Colosseum host'))
-  await newBattle(host)
+  // With one Colosseum on offer, a battle whose battlefield isn't optional would choose it by itself.
+  const served = await serveOnlyLayout(host, 'King of the Colosseum 2.0')
+  const url = await newBattle(host)
   await chooseTracking(host)
   await playBothSides(host)
   const dialog = host.getByRole('dialog', { name: 'Faction and detachment only' })
@@ -123,7 +165,10 @@ test('a faction-only King of the Colosseum duel leaves its battlefield optional,
   const step = host.locator('#setup-battlefield')
   const select = step.getByRole('button', { name: 'Select King of the Colosseum 2.0', exact: true })
   const clear = step.getByRole('button', { name: 'Clear battlefield' })
+  const colosseums = step.getByRole('button', { name: /^Select(?:ed)? King of the Colosseum/ })
   await expect(select).toBeVisible()
+  await expect(colosseums).toHaveCount(1)
+  expect(served()).toBeGreaterThan(0)
   await expect(clear).toHaveCount(0)
   await select.click()
   await expect(step.getByRole('button', { name: 'Selected King of the Colosseum 2.0', exact: true })).toBeVisible()
@@ -131,10 +176,16 @@ test('a faction-only King of the Colosseum duel leaves its battlefield optional,
   await clear.click()
   await expect(clear).toHaveCount(0)
   await expect(select).toBeVisible()
-  // A cleared battlefield is not chosen again by itself, even when the step mounts afresh.
-  await host.reload()
+  // A cleared battlefield is not chosen again by itself, even when the step mounts afresh on a new page. A reload would
+  // take its terrain from the server's loader, which offers every Colosseum, so the battle opens from the battles page.
+  const before = served()
+  await host.goto('/battles')
+  await host.locator('html[data-hydrated]').waitFor({ state: 'attached' })
+  await followLink(host.locator(`a[href="${new URL(url).pathname}"]`).first(), url)
   await expandStep(host, 'battlefield')
   await expect(select).toBeVisible()
+  await expect(colosseums).toHaveCount(1)
+  expect(served()).toBeGreaterThan(before)
   await expect(clear).toHaveCount(0)
 
   await setupStep(host, 'Secondaries')
