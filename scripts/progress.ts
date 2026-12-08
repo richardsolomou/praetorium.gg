@@ -126,7 +126,14 @@ const takenUnits = (release: Release) =>
   release.definitions.all('unit').filter((unit) => !release.definitions.unavailable.has(unit.id) && unit.data.perRoster !== 0)
 const unitName = (unit: Definition<'unit'>) => (unit.data.legends ? `${unit.name} (Legends)` : unit.name)
 /** Whether matched-play lists may take the datasheet: VS Data flags neither Warhammer Legends nor a Crucible copy on it. */
-const inMatchedPlay = (unit: Definition<'unit'> | undefined) => !unit?.data.legends && !unit?.data.crucible
+const inMatchedPlay = (unit: Definition<'unit'>) => !unit.data.legends && !unit.data.crucible
+/** The datasheets a matched-play list may take, by ID: a compared ID the release does not define is none of them. */
+const matchedPlayIds = (release: Release) =>
+  new Set(
+    takenUnits(release)
+      .filter(inMatchedPlay)
+      .map((unit) => unit.id),
+  )
 const factionName = (release: Release, faction: string) => release.definitions.get('faction', faction)?.name ?? faction
 const hasEffects = (release: Release, id: string) => Object.keys(release.effects[`ability:${id}`] ?? {}).length > 0
 /** The kinds of effect block a rule's VS Data record carries, `references` being links to other records rather than an effect. */
@@ -188,12 +195,12 @@ function datasheets(release: Release, only: (unit: Definition<'unit'>) => boolea
     })
 }
 
-/** The compared datasheets, or only those `only` keeps, that agree on one of the parity tool's checks. */
-function agreeing(release: Release, check: string, only: (unit: Definition<'unit'> | undefined) => boolean = () => true): Item[] | null {
+/** The compared datasheets, or only those whose IDs `only` holds, that agree on one of the parity tool's checks. */
+function agreeing(release: Release, check: string, only?: ReadonlySet<string>): Item[] | null {
   if (!release.choice) return null
   return release.choice.units.flatMap((verdict) => {
+    if (only && !only.has(verdict.unit)) return []
     const unit = release.definitions.get('unit', verdict.unit)
-    if (!only(unit)) return []
     const details = verdict.differences[check]
     return [{ name: unit ? unitName(unit) : verdict.unit, done: !details, reason: details && reasonOf({ [check]: details }) }]
   })
@@ -302,11 +309,14 @@ const measures: { kind: string; of: (release: Release) => Row | null }[] = [
   { kind: 'Datasheets built as VS picks', of: (release) => rowOf('', datasheets(release)) },
   { kind: 'Matched-play datasheets built as VS picks', of: (release) => rowOf('', datasheets(release, inMatchedPlay)) },
   { kind: 'Datasheets whose sheet matches', of: (release) => nullableRow(agreeing(release, 'datasheet')) },
-  { kind: 'Matched-play datasheets whose sheet matches', of: (release) => nullableRow(agreeing(release, 'datasheet', inMatchedPlay)) },
+  {
+    kind: 'Matched-play datasheets whose sheet matches',
+    of: (release) => nullableRow(agreeing(release, 'datasheet', matchedPlayIds(release))),
+  },
   { kind: 'Datasheets the simulator fights alike', of: (release) => nullableRow(agreeing(release, 'simulator')) },
   {
     kind: 'Matched-play datasheets the simulator fights alike',
-    of: (release) => nullableRow(agreeing(release, 'simulator', inMatchedPlay)),
+    of: (release) => nullableRow(agreeing(release, 'simulator', matchedPlayIds(release))),
   },
   { kind: 'Detachments whose rules VS Data types', of: (release) => rowOf('', detachments(release)) },
   { kind: 'Detachments whose rules reach players through VS Data', of: (release) => rowOf('', detachmentsReached(release)) },
