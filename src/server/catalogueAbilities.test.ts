@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { rulesReferencedIn } from '../shared/catalogueRules'
 import { abilityNamesIn, contextualAbilityNamesIn, datasheetIn, detachmentAbilitiesIn } from '../shared/catalogue'
+import { calculateRosterPrice } from '../shared/pricing'
 import { describeDatasheetAbilities, describeDatasheetAbilitiesWithContributions } from '../shared/datasheetDescriptions'
 import { ability, bookOf, bookWithFacts, points, shelfOf } from './catalogue.fixtures'
 import type { LoadedRules } from '../shared/rules'
@@ -2505,6 +2506,26 @@ describe('the abilities a Detachment VS Data defines grants', () => {
       unitOf('hunters', 'Hunters', ['Skitarii', 'Infantry'], [ability('hunters-stealth', 'Stealth')]),
       unitOf('tank', 'Tank', ['Vehicle']),
       unitOf('priest', 'Priest', ['Character', 'Tech-Priest']),
+      // A unit only one of whose models is a TECH-PRIEST.
+      {
+        ...unitOf('patrol', 'Patrol', ['Skitarii', 'Infantry']),
+        selectionEntries: (
+          [
+            ['alpha', 'Alpha', ['Tech-Priest'], 1],
+            ['trooper', 'Trooper', [], 4],
+          ] as const
+        ).map(([id, name, held, count]) => ({
+          ...unitOf(`patrol-${id}`, name, [...held]),
+          type: 'model' as const,
+          constraints: (['min', 'max'] as const).map((type) => ({
+            id: `patrol-${id}-${type}`,
+            type,
+            value: count,
+            field: 'selections',
+            scope: 'parent',
+          })),
+        })),
+      },
     ],
   })
   // As VS Data's effect blocks state them: a grant to the units a rule names, to some models, to a CHARACTER leading a
@@ -2519,8 +2540,10 @@ describe('the abilities a Detachment VS Data defines grants', () => {
     'host.cohort.transference': ['Transference', [{ ability: 'Feel No Pain 5+', conditional: true, to: 'unit' }]],
     'host.cohort.ambush': ['Ambush', [{ ability: 'Fights First', picked: {}, recipientKeywords: ['VEHICLE'], to: 'unit' }]],
   }
-  const shelfWith = (armyFaction?: string) =>
-    ({
+  type Rules = typeof rules
+  const shelfWith = (armyFaction?: string, more: Rules = {}) => {
+    const all = { ...rules, ...more }
+    return {
       ...book,
       vsRoster: {
         ...vsRosterData(
@@ -2538,9 +2561,19 @@ describe('the abilities a Detachment VS Data defines grants', () => {
                   keywords: ['SKITARII', 'INFANTRY'],
                   sizes: [5],
                 }),
+                // A unit only VS Data defines.
+                'host.stalkers': record('Stalkers', {
+                  faction: 'host',
+                  factionKeywords: ['HOST'],
+                  keywords: ['SKITARII', 'INFANTRY'],
+                  sizes: [5],
+                }),
               },
-              model: { 'host.rangers.ranger': record('Ranger', { unit: 'host.rangers', min: 5, max: 5, wargear: {} }) },
-              detachment: { 'host.cohort': record('Hunter Cohort', { faction: 'host', rules: Object.keys(rules) }) },
+              model: {
+                'host.rangers.ranger': record('Ranger', { unit: 'host.rangers', min: 5, max: 5, wargear: {} }),
+                'host.stalkers.stalker': record('Stalker', { unit: 'host.stalkers', min: 5, max: 5, wargear: {} }),
+              },
+              detachment: { 'host.cohort': record('Hunter Cohort', { faction: 'host', rules: Object.keys(all) }) },
             },
           },
           { books: { cat: 'host' }, detachments: { cohort: 'host.cohort' }, units: { rangers: 'host.rangers' }, enhancements: {} },
@@ -2548,7 +2581,7 @@ describe('the abilities a Detachment VS Data defines grants', () => {
           () => 'Rangers',
         ),
         facts: Object.fromEntries(
-          Object.entries(rules).map(([id, [, granted]]) => [
+          Object.entries(all).map(([id, [, granted]]) => [
             `ability:${id}`,
             textFactsOfVsData({
               grants: { abilities: granted.map((grant) => ({ ...grant, named: true })) },
@@ -2559,10 +2592,11 @@ describe('the abilities a Detachment VS Data defines grants', () => {
         ),
         abilities: {
           records: { byId: {}, bySheet: {} },
-          names: Object.fromEntries(Object.entries(rules).map(([id, [name]]) => [id, name])),
+          names: Object.fromEntries(Object.entries(all).map(([id, [name]]) => [id, name])),
         },
       },
-    }) as typeof book
+    } as typeof book
+  }
   const loaded = shelfWith()
   const grantedTo = (entryId: string, shelf = loaded, vs = false) =>
     datasheetIn(shelf, 'cat', entryId, {
@@ -2594,9 +2628,60 @@ describe('the abilities a Detachment VS Data defines grants', () => {
       selections: [{ id: 'cohort' }, { id: 'rangers' }, { id: 'priest' }],
       unitSelectionIndex: 2,
       companions: [1],
+      host: 1,
     })?.abilities.find((granted) => granted.source === 'Retinue')
     expect([led?.name, grantedTo('priest')?.some((granted) => granted.source === 'Retinue')]).toEqual(['Feel No Pain 4+', false])
   })
+
+  it('gives no leader’s grant to a CHARACTER that is the bodyguard unit others join', () =>
+    expect(
+      datasheetIn(loaded, 'cat', 'priest', {
+        selections: [{ id: 'cohort' }, { id: 'priest' }, { id: 'rangers' }],
+        unitSelectionIndex: 1,
+        companions: [2],
+        host: 1,
+      })?.abilities.some((granted) => granted.source === 'Retinue'),
+    ).toBe(false))
+
+  it('gives a Leader the grant to the units a rule names while it leads one', () =>
+    expect(
+      datasheetIn(loaded, 'cat', 'priest', {
+        selections: [{ id: 'cohort' }, { id: 'rangers' }, { id: 'priest' }],
+        unitSelectionIndex: 2,
+        companions: [1],
+        host: 1,
+      })?.abilities.find((granted) => granted.source === 'Stealth Optimisation')?.name,
+    ).toBe('Stealth'))
+
+  it('keeps whole an ability whose name only contains a deployment ability', () =>
+    expect(
+      grantedTo(
+        'hunters',
+        shelfWith(undefined, {
+          'host.cohort.projectors': [
+            'Projectors',
+            [{ ability: 'Localised Stealth Projectors', recipientKeywords: ['SKITARII INFANTRY'], to: 'unit' }],
+          ],
+        }),
+      ),
+    ).toContainEqual({ name: 'Localised Stealth Projectors', kind: 'core', source: 'Projectors' }))
+
+  it('keeps a grant to some models apart from the same ability the whole unit is given', () =>
+    expect(
+      grantedTo(
+        'priest',
+        shelfWith(undefined, {
+          'host.cohort.veil': ['Veil', [{ ability: 'Deep Strike', recipientKeywords: ['TECH-PRIEST'], to: 'unit' }]],
+          'host.cohort.shadow': ['Shadow', [{ ability: 'Deep Strike', models: 'TECH-PRIEST', to: 'models' }]],
+        }),
+      )
+        ?.filter((granted) => granted.name === 'Deep Strike')
+        .map(({ source, models }) => [source, models ?? null])
+        .toSorted(),
+    ).toEqual([
+      ['Shadow', 'TECH-PRIEST'],
+      ['Veil', null],
+    ]))
 
   it('counts only a grant a unit holds outright among the abilities deployment reads', () => {
     const names = contextualAbilityNamesIn(loaded, 'cat', 'tank', { selections: [{ id: 'cohort' }, { id: 'tank' }], unitSelectionIndex: 1 })
@@ -2605,6 +2690,44 @@ describe('the abilities a Detachment VS Data defines grants', () => {
       contextualAbilityNamesIn(loaded, 'cat', 'rangers', { selections: [{ id: 'cohort' }, { id: 'rangers' }], unitSelectionIndex: 1 }),
     ).toEqual(['Stealth'])
   })
+
+  // As a list prices its units, which says what deployment each may use.
+  const deploymentOf = (shelf: typeof loaded, units: RosterPick[]) =>
+    calculateRosterPrice(
+      { catalogueId: 'cat', detachmentIds: ['cohort'], disposition: null, waivedRules: ['warlord'], limit: 2000, units },
+      shelf,
+      null,
+    )?.units.map((unit) => unit.formationOptions)
+
+  it('counts a models’ grant for deployment only where every model of the unit holds its keyword', () => {
+    const shadow = shelfWith(undefined, {
+      'host.cohort.shadow': ['Shadow', [{ ability: 'Deep Strike', models: 'TECH-PRIEST', to: 'models' }]],
+    })
+    const patrol = {
+      id: 'patrol',
+      selections: [
+        { id: 'patrol-alpha', count: 1 },
+        { id: 'patrol-trooper', count: 4 },
+      ],
+    }
+    // The grant reaches the patrol's TECH-PRIEST, so its sheet shows it.
+    expect(
+      datasheetIn(shadow, 'cat', 'patrol', { selections: [{ id: 'cohort' }, patrol], unitSelectionIndex: 1 })?.abilities.find(
+        (granted) => granted.source === 'Shadow',
+      )?.models,
+    ).toBe('TECH-PRIEST')
+    expect(deploymentOf(shadow, [{ entryId: 'patrol' }, { entryId: 'priest' }])).toEqual([[], ['deep-strike']])
+  })
+
+  it('counts for deployment the grant a unit only VS Data defines holds by its keywords', () =>
+    expect(
+      deploymentOf(
+        shelfWith(undefined, {
+          'host.cohort.drop': ['Drop', [{ ability: 'Deep Strike', recipientKeywords: ['SKITARII INFANTRY'], to: 'unit' }]],
+        }),
+        [{ entryId: 'vs:host.stalkers', vs: { models: { 'host.stalkers.stalker': 5 }, options: {} } }],
+      ),
+    ).toEqual([['deep-strike']]))
 
   it('gives nothing from a rule held under another Army Faction', () =>
     expect([grantedTo('rangers', shelfWith('Host')), grantedTo('rangers', shelfWith('Other Host'))]).toEqual([[stealth, transference], []]))

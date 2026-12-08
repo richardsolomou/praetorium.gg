@@ -1474,10 +1474,15 @@ function calculateRoster(
         const companionSelectionIndex = companion ? placeOf(companion) : undefined
         return companionSelectionIndex !== undefined && companion !== unit ? [companionSelectionIndex] : []
       })
+      const hostPick = pickedByKey.get(host)
+      const hostSelectionIndex = hostPick ? placeOf(hostPick) : undefined
       const abilityContext = {
         selections,
         unitSelectionIndex,
         companions,
+        ...(hostSelectionIndex === undefined ? {} : { host: hostSelectionIndex }),
+        // A pick with no catalogue tree holds its Detachment's grants by these.
+        unitKeywords,
         keywordIds: unitSelectionIndex === undefined ? [] : keywordsFor(catalogueId, unitSelectionIndex),
         rosterKeywordIds: keywordMatrixFor(catalogueId),
         // The list buys its Detachments, whose rules' grants reach an allied pick too, from its own book.

@@ -25,7 +25,7 @@ import {
   targetOf,
 } from '../core/catalogue'
 import { comparableText, withoutText } from '../core/sourceText'
-import { attachmentRoles } from '../core/attach'
+import { attachmentOf, attachmentRoles } from '../core/attach'
 import { type PrintedTransport, withPrintedWargear } from '../core/transport'
 import {
   flattenedModifiers,
@@ -197,6 +197,10 @@ type DatasheetContext = {
   everyWargearAbility?: boolean
   /** The units that count as this one, by position: a character and what it leads. */
   companions?: readonly number[]
+  /** The bodyguard unit among them, by position, which its Leaders join. */
+  host?: number
+  /** The unit's keywords by name, as a pick with no catalogue tree holds them. */
+  unitKeywords?: readonly string[]
   keywordIds?: readonly string[]
   rosterKeywordIds?: readonly (readonly string[])[]
   /** Shared by paired projections of the same roster and unit. */
@@ -276,12 +280,15 @@ export function contextualAbilityNamesIn(
   entryId: string,
   context: Pick<
     DatasheetContext,
-    'selections' | 'unitSelectionIndex' | 'companions' | 'keywordIds' | 'rosterKeywordIds' | 'listCatalogueId'
+    'selections' | 'unitSelectionIndex' | 'companions' | 'host' | 'keywordIds' | 'rosterKeywordIds' | 'listCatalogueId' | 'unitKeywords'
   >,
   { ownRules = true } = {},
 ): string[] {
+  // A pick with no catalogue tree holds its Detachment's grants by the keywords it holds.
+  const detachmentGrants = () =>
+    detachmentGrantNamesIn(loaded, catalogueId, context, context.unitSelectionIndex === undefined ? context.unitKeywords : undefined)
   const root = loaded.index.definitions.get(entryId)
-  if (!root) return []
+  if (!root) return [...new Set(detachmentGrants())]
   const selected =
     context.unitSelectionIndex === undefined
       ? defaultSelection(entryId, loaded.index, { primaryCatalogueId: catalogueId })
@@ -316,9 +323,7 @@ export function contextualAbilityNamesIn(
         context.rosterKeywordIds,
       ).map((ability) => ability.name),
       // A Detachment's grant counts only where it holds outright: one under a condition is no deployment ability yet.
-      ...detachmentGrantsIn(loaded, catalogueId, context).flatMap((ability) =>
-        ability.condition || removed.has(abilityKey(ability.name)) ? [] : [ability.name],
-      ),
+      ...detachmentGrants().filter((name) => !removed.has(abilityKey(name))),
     ]),
   ]
 }
@@ -1531,18 +1536,24 @@ export function vsDetachmentRules(loaded: LoadedCatalogue, catalogueId: string, 
 type DetachmentGrantHolder = {
   /** Its keywords, its models' among them, as a rule's selectors match them (`selectorNamesOf`). */
   keywords: readonly string[]
-  /** The keywords and names of each unit standing with it, as a CHARACTER leading them does. */
-  companions: () => readonly (readonly string[])[]
+  /** Whether it stands in an attached unit with others. */
+  attached: boolean
+  /** The other units of its attached unit: their keywords and names, and which of them is the bodyguard unit. */
+  companions: () => readonly DetachmentGrantCompanion[]
+  /** Whether it joins its attached unit's bodyguard unit as a Leader, rather than being that unit or supporting it. */
+  leads: () => boolean
 }
+type DetachmentGrantCompanion = { keywords: readonly string[]; names: readonly string[]; host: boolean }
 
 /**
  * The abilities the rules of the Detachments a list buys give a unit by VS Data's `grants`, as Heralds of the Throne's
  * Fights First reaches ADEPTUS CUSTODES units: a unit's grant reaches the units holding the keywords it names, any unit
- * where it names none, a models' grant the unit's models holding its keyword, and a leader's grant a CHARACTER leading a
- * unit it names. A grant to units the player picks as the battle begins is deployment's own (`pickedGrants`), so it gives
- * none here. One that holds only under its rule's condition or option is starred with that condition, so neither the
- * simulator nor deployment reads it as held. Read by `listCatalogueId`, the list's book, whose Army Faction its rules hold
- * under (`vsDetachmentRules`).
+ * where it names none, and an attached unit by the keywords of all its units, so a Leader takes what its bodyguard unit
+ * is given; a models' grant reaches the unit's models holding its keyword; and a leader's grant reaches a Leader whose
+ * bodyguard unit it names. A grant to units the player picks as the battle begins is deployment's own (`pickedGrants`),
+ * so it gives none here. One that holds only under its rule's condition or option is starred with that condition, so
+ * neither the simulator nor deployment reads it as held. Read by `listCatalogueId`, the list's book, whose Army Faction
+ * its rules hold under (`vsDetachmentRules`).
  */
 function abilitiesFromDetachments(
   loaded: LoadedCatalogue,
@@ -1563,14 +1574,15 @@ function abilitiesFromDetachments(
     (rule) => rule.id,
   ).flatMap(({ id, name, facts }) => (facts?.abilityGrants?.grants.length ? [{ id, name, grants: facts.abilityGrants.grants }] : []))
   if (!granting.length) return []
-  // Reading the unit's keywords is a roster evaluation, so it waits for a rule that grants something.
-  const { keywords, companions } = holder()
+  // Reading the unit's keywords is a roster evaluation, so it waits for a rule that grants something, and those of the
+  // units it stands with for a grant that asks for them.
+  const { keywords, attached, companions, leads } = holder()
+  let standing: readonly DetachmentGrantCompanion[] | undefined
+  const others = () => (standing ??= attached ? companions() : [])
   const named = (recipients: readonly string[] | undefined, held: readonly string[]) =>
     !recipients?.length || matchesKeywordSelector(recipients.join(', '), held)
-  // The units it stands with are a roster evaluation too, which only a leader's, an attached unit's or a counterpart's
-  // grant asks for.
-  let standing: readonly (readonly string[])[] | undefined
-  const others = () => (standing ??= companions())
+  const unitNamed = (recipients: readonly string[] | undefined) =>
+    named(recipients, keywords) || (attached && named(recipients, [...keywords, ...others().flatMap((unit) => unit.keywords)]))
   const found = new Map<
     string,
     { name: string; models?: string; condition?: string; conditional?: true; option?: string; sources: Set<string>; ids: Set<string> }
@@ -1578,14 +1590,15 @@ function abilitiesFromDetachments(
   for (const rule of granting) {
     const reaching = rule.grants.filter((grant) => {
       if (grant.recipient === 'bearer') return false
-      if (grant.recipient === 'leader') return keywords.includes('character') && others().some((unit) => named(grant.recipients, unit))
+      if (grant.recipient === 'leader') return leads() && others().some((unit) => unit.host && named(grant.recipients, unit.keywords))
       if (grant.recipient === 'models' && !matchesKeywordSelector(grant.models, keywords)) return false
-      return named(grant.recipients, keywords)
+      return unitNamed(grant.recipients)
     })
     const beside = reaching.some((grant) => 'written' in grant && (grant.attached || grant.target !== undefined)) ? others() : []
-    // The rule links no ability of the unit's, so a deployment ability it grants holds by its own naming alone.
-    const parsed = parsedAbilityGrants({ matched: true, grants: reaching }, beside.length > 0, [], true, [...keywords, ...beside.flat()])
-    for (const grant of parsed) {
+    const references = [...keywords, ...beside.flatMap((unit) => [...unit.keywords, ...unit.names])]
+    // VS Data names each ability as printed (`named`), so a deployment ability it grants holds by that name alone, and a
+    // name only containing one, as Localised Stealth Projectors, stays whole (`parseAbilityGrants`).
+    for (const grant of parsedAbilityGrants({ matched: true, grants: reaching }, attached, [], true, references)) {
       const limited = Boolean(grant.condition || grant.option || grant.conditional)
       const key = JSON.stringify([abilityKey(grant.name), grant.models?.toLowerCase() ?? '', grant.condition ?? '', limited, grant.option])
       const granted = found.get(key) ?? {
@@ -1620,50 +1633,83 @@ function abilitiesFromDetachments(
   })
 }
 
-/** The keywords and names of the units standing with a unit, by their places in `selections`, as `DetachmentGrantHolder` reads them. */
-function companionsIn(
-  loaded: LoadedCatalogue,
-  catalogueId: string,
-  selections: readonly Selection[],
-  companionIndexes: readonly number[],
-  rosterKeywordIds?: readonly (readonly string[])[],
-) {
-  if (!companionIndexes.length) return []
-  const byIndex = rosterKeywordIds ?? keywordIdsBySelection(selections, loaded.index, { primaryCatalogueId: catalogueId })
-  return companionIndexes.map((at) => {
-    const selection = selections[at]
-    const definition = selection ? loaded.index.definitions.get(selection.id) : undefined
-    const names = definition
-      ? [nameOf(definition, loaded.index.definitions), nameOf(targetOf(definition, loaded.index.definitions), loaded.index.definitions)]
-      : []
-    return [...selectorNamesOf(byIndex[at] ?? [], loaded), ...names.map(normalizeKeywordSelector)]
+type DetachmentGrantContext = Pick<
+  DatasheetContext,
+  'selections' | 'unitSelectionIndex' | 'companions' | 'host' | 'keywordIds' | 'rosterKeywordIds' | 'listCatalogueId'
+>
+
+/**
+ * The abilities the list's Detachment rules give the unit a datasheet context reads (`abilitiesFromDetachments`), by the
+ * keywords its catalogue tree holds, or by `keywords`, by name, where given, as a pick with no catalogue tree is read.
+ */
+function detachmentGrantsIn(loaded: LoadedCatalogue, catalogueId: string, context: DetachmentGrantContext, keywords?: readonly string[]) {
+  const at = context.unitSelectionIndex
+  if (at === undefined && !keywords) return []
+  const companionIndexes = context.companions ?? []
+  return abilitiesFromDetachments(loaded, context.listCatalogueId ?? catalogueId, context.selections, () => {
+    const held = keywords
+      ? keywords.map((keyword) => normalizeKeywordSelector(withoutFactionPrefix(keyword)))
+      : selectorNamesOf(
+          context.keywordIds ?? keywordIds(context.selections, at!, loaded.index, { primaryCatalogueId: catalogueId }),
+          loaded,
+        )
+    return {
+      keywords: held,
+      attached: companionIndexes.length > 0,
+      companions: () => {
+        const byIndex =
+          context.rosterKeywordIds ?? keywordIdsBySelection(context.selections, loaded.index, { primaryCatalogueId: catalogueId })
+        return companionIndexes.map((companion) => {
+          const definition = loaded.index.definitions.get(context.selections[companion]?.id ?? '')
+          const names = definition
+            ? [
+                nameOf(definition, loaded.index.definitions),
+                nameOf(targetOf(definition, loaded.index.definitions), loaded.index.definitions),
+              ]
+            : []
+          return {
+            keywords: selectorNamesOf(byIndex[companion] ?? [], loaded),
+            names: names.map(normalizeKeywordSelector),
+            host: companion === context.host,
+          }
+        })
+      },
+      // A Leader joins the bodyguard unit, which stands at `host`; a unit with no attachment reading of its own leads where
+      // it is a CHARACTER, as a unit only VS Data defines does.
+      leads: () => {
+        if (context.host === undefined || at === undefined || at === context.host) return false
+        const definition = loaded.index.definitions.get(context.selections[at]?.id ?? '')
+        const kind = definition ? attachmentOf(definition, loaded.index)?.kind : undefined
+        return kind ? kind === 'leader' : held.includes('character')
+      },
+    }
   })
 }
 
 /**
- * The abilities the list's Detachment rules give the unit a datasheet context reads (`abilitiesFromDetachments`), by the
- * keywords its catalogue tree holds, or by `keywords` where it has none.
+ * The names of the abilities the list's Detachment rules give a unit outright, as deployment reads them: none that holds
+ * only under its rule's condition, and a models' grant only where every model of the unit holds its keyword.
  */
-function detachmentGrantsIn(
+function detachmentGrantNamesIn(
   loaded: LoadedCatalogue,
   catalogueId: string,
-  context: Pick<
-    DatasheetContext,
-    'selections' | 'unitSelectionIndex' | 'companions' | 'keywordIds' | 'rosterKeywordIds' | 'listCatalogueId'
-  >,
+  context: DetachmentGrantContext,
   keywords?: readonly string[],
 ) {
   const at = context.unitSelectionIndex
-  if (at === undefined) return []
-  return abilitiesFromDetachments(loaded, context.listCatalogueId ?? catalogueId, context.selections, () => ({
-    keywords: keywords
-      ? keywords.map((keyword) => normalizeKeywordSelector(withoutFactionPrefix(keyword)))
-      : selectorNamesOf(
-          context.keywordIds ?? keywordIds(context.selections, at, loaded.index, { primaryCatalogueId: catalogueId }),
-          loaded,
-        ),
-    companions: () => companionsIn(loaded, catalogueId, context.selections, context.companions ?? [], context.rosterKeywordIds),
-  }))
+  let models: readonly (readonly string[])[] | undefined
+  const modelKeywords = () =>
+    (models ??=
+      at === undefined
+        ? []
+        : unitKeywordIds(context.selections, at, loaded.index, { primaryCatalogueId: catalogueId }).models.map((model) =>
+            selectorNamesOf(model.keywords, loaded),
+          ))
+  // A unit whose tree holds no models of its own is its one model, which the grant reached by the unit's keywords.
+  const everyModel = (keyword: string) => at !== undefined && modelKeywords().every((held) => matchesKeywordSelector(keyword, held))
+  return detachmentGrantsIn(loaded, catalogueId, context, keywords).flatMap((ability) =>
+    ability.condition || (ability.models && !everyModel(ability.models)) ? [] : [ability.name],
+  )
 }
 
 /**
@@ -3069,9 +3115,9 @@ function vsAbilityRecordOf(loaded: LoadedCatalogue, catalogueId: string, entryId
 }
 
 /**
- * The sheet's abilities, each once: first by name and text, then, but for core rules, those of one kind and name by the
- * VS Data ability each stands for (`recordOf`), whose one summary the sheet shows however the catalogue words it. VS
- * Data links some differently named rules to one record, as an earlier rules version's Judiciar's Leader and Support,
+ * The sheet's abilities, each once: first by name, text, the models it reaches and the condition it holds under, then,
+ * but for core rules, those of one kind and name by the VS Data ability each stands for (`recordOf`), whose one summary
+ * the sheet shows however the catalogue words it. VS Data links some differently named rules to one record, as an earlier rules version's Judiciar's Leader and Support,
  * or a Legends Court of the Archon's "Court of the Archon" and "Court of the Archon [Legends]", so the name, its tag
  * included, keeps those apart. Of the copies merged, the sheet keeps, in the first copy's place, the first with text,
  * and of those the one whose own record that is, so combat reads the record a chaos book's Titan holds. Wargear merges
@@ -3087,8 +3133,15 @@ function uniqueAbilities(
   )
   const worded = uniqueBy(
     abilities.filter((ability) => ability.kind === 'wargear' || !wargearNames.has(ability.name.trim().toLowerCase())),
+    // A grant to some of the unit's models, or under a condition, is a copy of its own, as Shadow Legion's Deep Strike for
+    // its models beside one the whole unit holds.
     (ability) =>
-      JSON.stringify({ name: ability.name.toLowerCase(), description: ability.description && comparableText(ability.description) }),
+      JSON.stringify({
+        name: ability.name.toLowerCase(),
+        description: ability.description && comparableText(ability.description),
+        models: ability.models?.toLowerCase() ?? '',
+        condition: ability.condition ?? '',
+      }),
   )
   type Ability = Datasheet['abilities'][number]
   // The record each copy merges under, and per record the copy kept: one with text first, which a card shows the summary

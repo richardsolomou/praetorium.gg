@@ -33,8 +33,10 @@ export function parseAbilityGrants(
     if (/\binvulnerable save\b/iu.test(written)) return []
     const matched = linkedAbilities.filter((name) => ruleReferenceMatches(written, name) || ruleReferenceMatches(name, written))
     const listed = listedAbilities(written, linkedAbilities)
-    const explicit = explicitDeployment ? (normalizeAbilityText(written).match(DEPLOYMENT_ABILITIES) ?? []) : []
-    if (!listed.length && !explicit.length && mentionsDeploymentAbility(written)) return []
+    // An explicit grant names its abilities as printed: a list of deployment abilities splits, and a name only containing
+    // one, as Localised Stealth Projectors, stays whole.
+    const explicit = explicitDeployment ? deploymentAbilities(written) : []
+    if (!explicitDeployment && !listed.length && mentionsDeploymentAbility(written)) return []
     const names = [...new Set([...matched, ...listed, ...explicit])]
     // A link that names the same ability with another value is a correction the prose has not caught up with.
     if (!names.length) names.push(linkedAbilities.length === 1 && sameAbility(written, linkedAbilities[0]!) ? linkedAbilities[0]! : written)

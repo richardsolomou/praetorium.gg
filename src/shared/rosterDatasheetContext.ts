@@ -1,4 +1,4 @@
-import { attachedUnit } from '../core/attachedUnits'
+import { attachedUnit, attachmentHost } from '../core/attachedUnits'
 import type { Selection } from '../core/evaluate'
 import type { RosterPick } from '../core/roster'
 import { hasWarlordToggle } from '../core/unitChoices'
@@ -89,6 +89,8 @@ export function rosterDatasheetContext(
   const selected = placed.find((unit) => unit.pickIndex === data.pickIndex)
   if (!selected) return undefined
   const attached = attachedUnit(data.picks, data.pickIndex)
+  const hostIndex = attached.length ? attachmentHost(data.picks, data.pickIndex) : undefined
+  const host = placed.find((unit) => unit.pickIndex === hostIndex)?.selectionIndex
   // The list's faction and Detachments decide the keywords each pick takes, an allied pick's too.
   const vsList = vsListOf(loaded, data.listCatalogueId ?? data.catalogueId, data.detachmentIds)
   return {
@@ -103,6 +105,8 @@ export function rosterDatasheetContext(
     },
     unitSelectionIndex: selected.selectionIndex,
     companions: placed.flatMap((unit) => (attached.includes(unit.pickIndex) ? [unit.selectionIndex] : [])),
+    // The bodyguard unit its Leaders join, where the pick stands in an attached unit.
+    ...(host === undefined ? {} : { host }),
     ...(data.listCatalogueId && data.listCatalogueId !== data.catalogueId ? { listCatalogueId: data.listCatalogueId } : {}),
   }
 }
