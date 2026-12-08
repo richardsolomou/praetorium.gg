@@ -10,7 +10,6 @@ import {
   joinBattle,
   newBattle,
   playBothSides,
-  recordFirstTurn,
   setupStep,
   shareBattleLink,
   signUp,
@@ -212,10 +211,20 @@ test('a faction-only King of the Colosseum duel leaves its battlefield optional,
   expect(served()).toBeGreaterThan(before)
   await expect(clear).toHaveCount(0)
 
+  // Both detachments offer two Force Dispositions, so First turn stays locked until each side plays one.
+  await setupStep(host, 'Mission')
+  const mission = host.locator('#setup-mission')
+  await mission.getByRole('button', { name: /^Play Priority Assets for / }).click()
+  await mission.getByRole('button', { name: 'Play Purge the Foe for Orks', exact: true }).click()
   await setupStep(host, 'Secondaries')
   await expect(host.locator('[data-secondary-deck-ready]').first()).toBeAttached()
   await expect(host.locator('[data-secondary-deck-ready="false"]')).toHaveCount(0)
-  await recordFirstTurn(host)
+  // Not recordFirstTurn, which answers Defender: this duel starts with both Battlefield and Defender unanswered.
+  await setupStep(host, 'First turn')
+  const first = host.locator('#setup-first-turn').getByRole('group', { name: 'First turn' }).getByRole('button').first()
+  await expect(first).toBeEnabled()
+  await first.click()
+  await expect(host.locator('#setup-first-turn')).toHaveAttribute('data-complete', 'true')
   await host.getByRole('button', { name: 'Start battle' }).click()
   await expect(
     host
