@@ -1,5 +1,12 @@
 # praetorium
 
+## 0.309.1 (2026-12-08)
+
+### Patch Changes
+
+- cf22913: [reference] The Imperial Agents Sisters of Battle Squad now lists the Simulacrum Imperialis among its wargear, and on a list only once a Sister carries it.
+- 5a7752d: [reference] The Vanguard Veteran Squad with Jump Packs now shows a combat shield's 5+ invulnerable save only on the model that takes one.
+
 ## 0.309.0 (2026-12-08)
 
 ### Minor Changes
