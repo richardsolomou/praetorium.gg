@@ -244,12 +244,14 @@ export function profileModifiers(
         includeEntries: target.includeEntries,
         recursive: target.recursive,
         // A whole-unit modifier from the unit this one is attached to belongs to
-        // every model here, which is what being one unit means.
+        // every model here, which is what being one unit means. An annotation is
+        // not: it names whose weapon it is, as a Coldstar Commander's, so it stays
+        // on the bearer's own profiles rather than on its bodyguard's copies.
         global:
           target.forces ||
           origin === root ||
           Boolean(origin.force) ||
-          (target.group && !own.has(origin)) ||
+          (target.group && !own.has(origin) && modifier.field !== 'annotation') ||
           (origin.target.type === 'model' && target.includeEntries && target.recursive && profileType === 'Unit'),
         profileType,
       }
