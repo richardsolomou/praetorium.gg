@@ -520,15 +520,17 @@ function compositionRequest(
 /**
  * Whether a unit fields a saved choice's option where its key puts it, the key naming a path through the datasheet.
  * The build files a saved choice under whatever path its key names, so a stale key is in the tree it made but not here.
+ * A lone upgrade's key already ends in the upgrade it saves. A model split across selections may carry it on any of them.
  */
 export function fieldsSavedChoice(selection: Selection, key: string, optionId: string, index: CatalogueIndex) {
-  const path = [...key.split('/'), optionId]
+  const steps = key.split('/')
+  const path = steps.at(-1) === optionId ? steps : [...steps, optionId]
   let holder = index.definitions.get(selection.id)
   for (const id of path) {
     holder = holder && childrenOf(holder, index).find((child) => child.id === id)?.definition
     if (!holder) return false
   }
-  return countAt(selection, path) > 0
+  return allAt(selection, path).some((held) => (held.count ?? 1) > 0)
 }
 
 export function resolveUnitChoice(selection: Selection, key: string, optionId: string, index: CatalogueIndex) {
