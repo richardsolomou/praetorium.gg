@@ -2734,11 +2734,11 @@ function vsAbilityRecordOf(loaded: LoadedCatalogue, catalogueId: string, entryId
 
 /**
  * The sheet's abilities, each once: first by name and text, then, but for core rules, those of one kind and name, a
- * trailing tag such as "[Legends]" aside, by the VS Data ability each stands for (`recordOf`, or the one VS Data adds it
- * as), whose one summary the sheet shows however the catalogue words it. VS Data links some differently named pieces to
- * one record, as an earlier rules version's Judiciar's Leader and Support, so the name keeps those apart. Of the copies
- * merged, the sheet keeps, in the first copy's place, the first whose own record that is, with text where one has it, so
- * combat reads the record a chaos book's Titan holds. Wargear merges by record only where `mergeWargear` says.
+ * trailing tag such as "[Legends]" aside, by the VS Data ability each stands for (`recordOf`), whose one summary the
+ * sheet shows however the catalogue words it. VS Data links some differently named pieces to one record, as an earlier
+ * rules version's Judiciar's Leader and Support, so the name keeps those apart. Of the copies merged, the sheet keeps,
+ * in the first copy's place, the first whose own record that is, with text where one has it, so combat reads the record
+ * a chaos book's Titan holds. Wargear merges by record only where `mergeWargear` says.
  */
 function uniqueAbilities(
   abilities: Datasheet['abilities'],
@@ -2754,12 +2754,12 @@ function uniqueAbilities(
       JSON.stringify({ name: ability.name.toLowerCase(), description: ability.description && comparableText(ability.description) }),
   )
   type Ability = Datasheet['abilities'][number]
-  // Each copy the second pass reads, with how well it stands for its record: its own record first, then one with text.
-  const merged = new Map<Ability, { key: string; rank: number }>()
+  // The record each copy merges under, and per record the copy kept: its own record first, then one with text.
+  const merged = new Map<Ability, string>()
   const kept = new Map<string, { ability: Ability; rank: number }>()
   for (const ability of worded) {
     if (ability.kind === 'core' || (ability.kind === 'wargear' && !mergeWargear)) continue
-    const read = recordOf(ability.id) ?? (ability.vsDataId ? { record: `ability:${ability.vsDataId}`, own: true } : undefined)
+    const read = recordOf(ability.id)
     if (!read) continue
     const name = ability.name
       .replace(/\s*\[[^\]]*\]\s*$/, '')
@@ -2767,12 +2767,12 @@ function uniqueAbilities(
       .toLowerCase()
     const key = JSON.stringify({ kind: ability.kind, record: read.record, name })
     const rank = (read.own ? 2 : 0) + (ability.description ? 1 : 0)
-    merged.set(ability, { key, rank })
+    merged.set(ability, key)
     if (rank > (kept.get(key)?.rank ?? -1)) kept.set(key, { ability, rank })
   }
   const placed = new Set<string>()
   return worded.flatMap((ability) => {
-    const key = merged.get(ability)?.key
+    const key = merged.get(ability)
     if (key === undefined) return [ability]
     if (placed.has(key)) return []
     placed.add(key)
