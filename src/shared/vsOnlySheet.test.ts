@@ -85,23 +85,34 @@ describe('a unit only VS Data defines of several stat lines', () => {
     ])
   })
 
-  it('names apart saves of one roll that protect different models or hold under different conditions', () => {
-    const differing = lines.map((line, at) => ({
-      ...line,
-      saves: [
-        { roll: 5, against: at ? ('ranged' as const) : ('melee' as const) },
-        { roll: 4, conditional: true as const },
-      ],
-    }))
+  it('tells apart saves of one roll that protect different models or hold under different conditions', () => {
+    // The Sergeant's against melee attacks and the Troopers' against ranged ones, and two of the Troopers' under conditions.
+    const [sergeant, trooper] = lines
+    const differing: typeof lines = [
+      { ...sergeant!, saves: [{ roll: 5, against: 'melee' }] },
+      {
+        ...trooper!,
+        saves: [
+          { roll: 5, against: 'ranged' },
+          { roll: 4, conditional: true, summary: 'While it is in **cover**.' },
+          { roll: 4, conditional: true, summary: 'While a Sergeant leads it.' },
+        ],
+      },
+    ]
     const { rules } = withSaves({ selected: sheet, rules: [] as CombatRule[] }, vsOnlySaves(differing))
     const on = Object.fromEntries(rules.map((rule) => [`${rule.source}:${rule.name}`, 1]))
-    expect([rules.map((rule) => rule.name), activeCombatRules(rules, on).length]).toEqual([
+    expect([
+      rules.map((rule) => [rule.name, rule.description]),
+      new Set(rules.map((rule) => rule.id)).size,
+      activeCombatRules(rules, on).length,
+    ]).toEqual([
       [
-        'Invulnerable save 5+ (Sergeant, melee)',
-        'Invulnerable save 4+ (Sergeant, conditional)',
-        'Invulnerable save 5+ (Trooper, ranged)',
-        'Invulnerable save 4+ (Trooper, conditional)',
+        ['Invulnerable save 5+ (Sergeant, melee)', 'Against melee attacks'],
+        ['Invulnerable save 5+ (Trooper, ranged)', 'Against ranged attacks'],
+        ['Invulnerable save 4+ (Trooper, conditional, 1)', 'While it is in cover.'],
+        ['Invulnerable save 4+ (Trooper, conditional, 2)', 'While a Sergeant leads it.'],
       ],
+      4,
       4,
     ])
   })
