@@ -1625,3 +1625,126 @@ describe('a spread into a group with room for one', () => {
     expect(crest?.selections?.map((held) => held.id)).toEqual(['teleport'])
   })
 })
+
+describe('a squad-wide weapon group on a model the squad takes only to carry it', () => {
+  // A Paladin Squad's shape: up to two Paladins with a heavy weapon, four at ten models, each carrying one of the
+  // weapons, which the data stores as squad totals. `guarded` adds a cap elsewhere: one psycannon in the squad.
+  const paladins = (guarded = false) =>
+    indexOf({
+      sharedSelectionEntries: [
+        {
+          id: 'paladins',
+          name: 'Paladin Squad',
+          type: 'unit',
+          selectionEntryGroups: [
+            {
+              id: 'squad',
+              name: 'Paladins',
+              defaultSelectionEntryId: 'paladin',
+              constraints: [
+                { id: 'squad-min', type: 'min', value: 5, field: 'selections', scope: 'parent' },
+                { id: 'squad-max', type: 'max', value: 10, field: 'selections', scope: 'parent' },
+              ],
+              selectionEntries: [
+                { id: 'paladin', name: 'Paladin', type: 'model' },
+                {
+                  id: 'gunner',
+                  name: 'Paladin with Heavy Weapon',
+                  type: 'model',
+                  constraints: [{ id: 'gunner-max', type: 'max', value: 2, field: 'selections', scope: 'parent' }],
+                  modifiers: [
+                    {
+                      type: 'set',
+                      field: 'gunner-max',
+                      value: 4,
+                      conditions: [
+                        { type: 'atLeast', value: 10, field: 'selections', scope: 'unit', childId: 'model', includeChildSelections: true },
+                      ],
+                    },
+                    ...(guarded
+                      ? [
+                          {
+                            type: 'add' as const,
+                            field: 'error',
+                            value: 'Max 1 psycannon in squad',
+                            conditions: [
+                              {
+                                type: 'greaterThan' as const,
+                                value: 1,
+                                field: 'selections',
+                                scope: 'unit',
+                                childId: 'psycannon',
+                                includeChildSelections: true,
+                              },
+                            ],
+                          },
+                        ]
+                      : []),
+                  ],
+                  selectionEntryGroups: [
+                    {
+                      id: 'heavy',
+                      name: 'Heavy Weapon',
+                      constraints: [
+                        ...mandatory('heavy-min'),
+                        { id: 'heavy-max', type: 'max', value: 1, field: 'selections', scope: 'parent' },
+                      ],
+                      selectionEntries: [
+                        { id: 'incinerator', name: 'Incinerator', type: 'upgrade', collective: true },
+                        { id: 'psycannon', name: 'Psycannon', type: 'upgrade', collective: true },
+                        { id: 'psilencer', name: 'Psilencer', type: 'upgrade', collective: true },
+                      ],
+                    },
+                  ],
+                },
+              ],
+            },
+          ],
+        },
+      ],
+    })
+  const HEAVY = 'squad/gunner/heavy'
+  const built = (index: CatalogueIndex, models: number, counts: Record<string, number>) =>
+    buildUnit('paladins', index, models, undefined, { spreads: { [HEAVY]: counts } })!
+  const held = (unit: ReturnType<typeof built>) =>
+    Object.fromEntries(unit.choices.find((choice) => choice.key === HEAVY)!.options.map((option) => [option.id, option.count]))
+  const gunners = (unit: ReturnType<typeof built>) =>
+    unit.choices.find((choice) => choice.key === 'squad')!.options.find((option) => option.id === 'gunner')!.count
+
+  it('stands each weapon asked for on a model of its own, keeping the squad its size', () => {
+    const index = paladins()
+    const unit = built(index, 10, { incinerator: 0, psycannon: 4, psilencer: 0 })
+    expect([gunners(unit), held(unit), modelCountOf(unit.selection, index)]).toEqual([
+      4,
+      { incinerator: 0, psycannon: 4, psilencer: 0 },
+      10,
+    ])
+    expect(evaluate([unit.selection], index).errors).toEqual([])
+  })
+
+  it('divides the models between the weapons asked for', () => {
+    const index = paladins()
+    const unit = built(index, 10, { incinerator: 1, psycannon: 2, psilencer: 1 })
+    expect([gunners(unit), held(unit)]).toEqual([4, { incinerator: 1, psycannon: 2, psilencer: 1 }])
+    expect(evaluate([unit.selection], index).errors).toEqual([])
+  })
+
+  it('fields no more than the squad may take of the model', () => {
+    const index = paladins()
+    expect(held(built(index, 10, { psycannon: 5 })).psycannon).toBe(4)
+    expect(held(built(index, 5, { psilencer: 3 })).psilencer).toBe(2)
+  })
+
+  it('offers the models the squad can still take, before it has any', () => {
+    const choice = buildUnit('paladins', paladins(), 10)!.choices.find((candidate) => candidate.key === HEAVY)!
+    expect([choice.room, choice.options.map((option) => option.max)]).toEqual([4, [4, 4, 4]])
+  })
+
+  it('stops where another cap of the unit would break', () => {
+    const index = paladins(true)
+    const unit = built(index, 10, { psycannon: 2 })
+    expect([gunners(unit), held(unit).psycannon]).toEqual([1, 1])
+    const choice = buildUnit('paladins', index, 10)!.choices.find((candidate) => candidate.key === HEAVY)!
+    expect(choice.options.find((option) => option.id === 'psycannon')?.max).toBe(1)
+  })
+})
