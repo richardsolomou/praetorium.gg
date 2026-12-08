@@ -141,13 +141,15 @@ describe.skipIf(!fs.existsSync(path.join(directory, 'definitions')))('Bondsman D
       const { sourcePicks: _picks, ...rule } = [...knight!.rules, ...armiger!.rules].find(
         (candidate) => dutyOf(candidate) === duty.crusader,
       )!
-      // The Duty as such a battle froze it: the Knight's own rule, with the Knight's keywords.
+      // The Duty as v0.18.35's freeze holds it: one of the Knight's own abilities, with the Knight's keywords and no
+      // picks that bring it, its reading the same as the Armiger's now.
       const ownDuty: CombatRule = {
         ...rule,
         id: `unit:${duty.crusader}`,
         scope: 'unit',
         included: false,
         keywords: knight!.selected.keywords,
+        own: true,
       }
       const withoutDuties = (member: FrozenCombatant) => member.rules.filter((candidate) => !isDuty(candidate))
       const fielded: FrozenCombatant[] = [
