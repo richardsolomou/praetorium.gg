@@ -1654,21 +1654,23 @@ describe('catalogue-backed deployment rules', () => {
 
   describe('a Detachment VS Data names its rules for', () => {
     const record = (name: string, data: Record<string, unknown>) => ({ name, data: { formatVersion: 2, ...data } })
-    const vsRoster = vsRosterData(
-      {
-        release: 'test',
-        rulesVersion: { edition: '11th', update: 'test' },
-        unavailable: [],
-        points: [],
-        definitions: {
-          faction: { orks: record('Orks', {}) },
-          detachment: { 'orks.flyboyz': record('Flyboyz', { faction: 'orks', rules: ['orks.flyboyz.loons'] }) },
+    const vsRosterNaming = (rules: string[]) =>
+      vsRosterData(
+        {
+          release: 'test',
+          rulesVersion: { edition: '11th', update: 'test' },
+          unavailable: [],
+          points: [],
+          definitions: {
+            faction: { orks: record('Orks', {}) },
+            detachment: { 'orks.flyboyz': record('Flyboyz', { faction: 'orks', rules }) },
+          },
         },
-      },
-      { books: { cat: 'orks' }, detachments: { flyboyz: 'orks.flyboyz' }, units: {}, enhancements: {} },
-      null,
-      () => undefined,
-    )
+        { books: { cat: 'orks' }, detachments: { flyboyz: 'orks.flyboyz' }, units: {}, enhancements: {} },
+        null,
+        () => undefined,
+      )
+    const vsRoster = vsRosterNaming(['orks.flyboyz.loons'])
     const book = detachmentBook(
       {
         id: 'dakkajet',
@@ -1753,6 +1755,17 @@ describe('catalogue-backed deployment rules', () => {
     it("does not count its facts complete where VS Data leaves a rule's reserves unresolved, card or not", () => {
       const unresolved = withFacts({ 'ability:orks.flyboyz.loons': { reserveUnread: true } })
       expect(price(flyboyzRules(), { entryId: 'warboss' }, unresolved)?.strategicReserveFactsComplete).toBe(false)
+    })
+
+    it('does not count its facts complete where one rule is unresolved and VS Data holds no facts for another', () => {
+      const twoRules = {
+        ...book,
+        vsRoster: {
+          ...vsRosterNaming(['orks.flyboyz.loons', 'orks.flyboyz.dakka']),
+          facts: { 'ability:orks.flyboyz.loons': { reserveUnread: true } },
+        },
+      } as typeof book
+      expect(price(flyboyzRules(), { entryId: 'warboss' }, twoRules)?.strategicReserveFactsComplete).toBe(false)
     })
 
     it("keeps an Enhancement's exemption, read from its own description, beside the rules' by ID", () => {
