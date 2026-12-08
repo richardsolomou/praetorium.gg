@@ -458,14 +458,18 @@ export function SpecialChoice({
         {options.map((option) => {
           // An enhancement reads as its detachment's: by its VS Data id, as that detachment's page shows it; else by its text.
           const owner = option.detachment && detachmentRuleOwners?.[option.detachment]
+          const byText = option.description ? (
+            <RuleText text={option.description} rules={option.keywordRules} className={PROSE} {...(owner ? { name: option.name } : {})} />
+          ) : owner ? (
+            <SummaryByName name={option.name} className={PROSE} />
+          ) : null
+          // Its text and name only stand in where the rules version publishes no record of that id.
           const text =
             option.vsDataId && owner ? (
-              <SummaryById catalogueId={ownerCatalogueId(owner)} id={option.vsDataId} className={PROSE} />
-            ) : option.description ? (
-              <RuleText text={option.description} rules={option.keywordRules} className={PROSE} {...(owner ? { name: option.name } : {})} />
-            ) : owner ? (
-              <SummaryByName name={option.name} className={PROSE} />
-            ) : null
+              <SummaryById catalogueId={ownerCatalogueId(owner)} id={option.vsDataId} className={PROSE} fallback={byText} />
+            ) : (
+              byText
+            )
           const reminder =
             reminders && choice.chosen === option.id ? <ReminderButton subject={subject(option)} controls={reminders} rule={text} /> : null
           return (
@@ -665,26 +669,33 @@ export function AbilityNotes({
   rules: Datasheet['keywordRules']
   named?: (ability: Datasheet['abilities'][number]) => boolean
 }) {
+  // The owner's rules version, whose records its abilities' VS Data ids name.
   const catalogueId = useContext(DatasheetUnit)?.split('#')[0]
   return (
     <>
-      {matching.map((ability) => (
-        <div key={ability.id}>
-          {named(ability) ? <p className="eyebrow pt-2">{ability.name}</p> : null}
-          {ability.description ? (
-            <RuleText
-              text={ability.description}
-              rules={rules}
-              className={PROSE}
-              // The unit's own ability reads its record by id, as the datasheet's does; an upgrade is its detachment's.
-              {...(ownAbility(ability) ? { name: ability.name, abilityId: ability.id } : {})}
-            />
-          ) : ability.vsDataId && catalogueId ? (
-            // A rule only VS Data gives the wargear reads its summary, as the datasheet's list of wargear abilities does.
-            <SummaryById catalogueId={catalogueId} id={ability.vsDataId} className={PROSE} />
-          ) : null}
-        </div>
-      ))}
+      {matching.map((ability) => {
+        const byText = ability.description ? (
+          <RuleText
+            text={ability.description}
+            rules={rules}
+            className={PROSE}
+            // The unit's own ability reads its record by id, as the datasheet's does; an upgrade is its detachment's.
+            {...(ownAbility(ability) ? { name: ability.name, abilityId: ability.id } : {})}
+          />
+        ) : null
+        return (
+          <div key={ability.id}>
+            {named(ability) ? <p className="eyebrow pt-2">{ability.name}</p> : null}
+            {ability.vsDataId && catalogueId ? (
+              // Its VS Data record first, in the owner's rules version: its text's token or profile id can name another
+              // record of the same name. The text stands in only where that version publishes no record of the id.
+              <SummaryById catalogueId={catalogueId} id={ability.vsDataId} className={PROSE} fallback={byText} />
+            ) : (
+              byText
+            )}
+          </div>
+        )
+      })}
     </>
   )
 }
