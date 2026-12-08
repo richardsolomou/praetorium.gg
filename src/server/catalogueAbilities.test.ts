@@ -2572,6 +2572,8 @@ describe('the abilities a Detachment VS Data defines grants', () => {
                   sizes: [5],
                 }),
                 'host.adepts': record('Adepts', { faction: 'host', factionKeywords: ['HOST'], keywords: ['SKITARII'], sizes: [1] }),
+                // The Squad datasheet's unit, its own so the one above stays a unit only VS Data defines.
+                'host.acolytes': record('Acolytes', { faction: 'host', factionKeywords: ['HOST'], keywords: ['SKITARII'], sizes: [1] }),
                 // One whose Alpha alone is a TECH-PRIEST.
                 'host.maniples': record('Maniples', {
                   faction: 'host',
@@ -2584,6 +2586,13 @@ describe('the abilities a Detachment VS Data defines grants', () => {
                 'host.rangers.ranger': record('Ranger', { unit: 'host.rangers', min: 5, max: 5, wargear: {} }),
                 'host.stalkers.stalker': record('Stalker', { unit: 'host.stalkers', min: 5, max: 5, wargear: {} }),
                 'host.adepts.adept': record('Adept', { unit: 'host.adepts', min: 1, max: 1, wargear: {}, keywords: ['TECH-PRIEST'] }),
+                'host.acolytes.acolyte': record('Acolyte', {
+                  unit: 'host.acolytes',
+                  min: 1,
+                  max: 1,
+                  wargear: {},
+                  keywords: ['TECH-PRIEST'],
+                }),
                 'host.maniples.alpha': record('Alpha', { unit: 'host.maniples', min: 1, max: 1, wargear: {}, keywords: ['TECH-PRIEST'] }),
                 'host.maniples.trooper': record('Trooper', { unit: 'host.maniples', min: 4, max: 4, wargear: {} }),
               },
@@ -2593,7 +2602,7 @@ describe('the abilities a Detachment VS Data defines grants', () => {
           {
             books: { cat: 'host' },
             detachments: { cohort: 'host.cohort' },
-            units: { rangers: 'host.rangers', squad: 'host.adepts' },
+            units: { rangers: 'host.rangers', squad: 'host.acolytes' },
             enhancements: {},
           },
           null,
@@ -2645,7 +2654,7 @@ describe('the abilities a Detachment VS Data defines grants', () => {
       datasheetIn(loaded, 'cat', 'squad', {
         selections: [{ id: 'cohort' }, { id: 'squad' }],
         unitSelectionIndex: 1,
-        vsAtSelection: { 1: { unit: 'host.adepts', models: { 'host.adepts.adept': 1 }, options: {} } },
+        vsAtSelection: { 1: { unit: 'host.acolytes', models: { 'host.acolytes.acolyte': 1 }, options: {} } },
       })?.abilities.some((granted) => granted.source === 'Data Screed'),
     ).toBe(true))
 
@@ -2841,7 +2850,7 @@ describe('the abilities a Detachment VS Data defines grants', () => {
           { entryId: 'vs:host.maniples', vs: { models: { 'host.maniples.alpha': 1 }, options: {} } },
           { entryId: 'vs:host.adepts', vs: { models: { 'host.adepts.adept': 1 }, options: {} } },
           // A VS pick of a datasheet the catalogue prints without the keyword its VS Data models hold.
-          { entryId: 'squad', vs: { models: { 'host.adepts.adept': 1 }, options: {} } },
+          { entryId: 'squad', vs: { models: { 'host.acolytes.acolyte': 1 }, options: {} } },
         ],
       ),
     ).toEqual([[], [], ['deep-strike'], ['deep-strike']]))
