@@ -28,13 +28,12 @@ import {
 } from '../core/evaluate'
 import { type ModelKind, modelKindsOf, modelRowSources, choiceOptionWargear, ownChoiceOptionWargear } from '../core/modelKinds'
 import { type LabelUnit, rosterLabel } from '../core/rosterLabel'
-import { buildUnit, type BuiltUnit, catalogueTreeOf, resolveUnitChoice } from '../core/roster'
+import { buildUnit, type BuiltUnit, catalogueTreeOf, fieldsSavedChoice, resolveUnitChoice } from '../core/roster'
 import { countedEnhancements } from '../core/vsDataRoster'
 import { type UnavailableSelection, unavailableRosterSelections } from '../core/rosterSelections'
 import { isRosterToggle } from '../core/definitions'
 import { type ChoiceOptions, hasWarlordToggle, isUnitCompositionChoice, type UnitChoice, unitChoices } from '../core/unitChoices'
 import { withUnitSpread } from '../core/unitSpread'
-import { countAt } from '../core/selection'
 import { wargearOf } from '../core/wargear'
 import { rulesReferencedIn } from './catalogueRules'
 import { vsUnitRecords } from '../core/vsDataUnit'
@@ -674,7 +673,7 @@ function selectionProblems(data: PriceInput, picked: ReturnType<typeof rosterFor
       },
       (key, choiceKey, optionId) => {
         const selection = byKey.get(key)?.selection
-        return Boolean(selection && countAt(selection, [...choiceKey.split('/'), optionId]) > 0)
+        return Boolean(selection && fieldsSavedChoice(selection, choiceKey, optionId, loaded.index))
       },
     ),
     ...lost,

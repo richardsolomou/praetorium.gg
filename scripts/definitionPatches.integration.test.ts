@@ -76,6 +76,11 @@ describe.skipIf(!fs.existsSync(path.join(directory, 'definitions')))('datasheets
       expect(carried(THUNDERHAWK, saved)).toMatchObject({ 'Hellstrike missile battery': 1 })
       expect(priced(THUNDERHAWK, saved)).toEqual({ points: 850, errors: [] })
     })
+
+    it('still asks to reselect a Hellstrike missile battery saved under a path the datasheet does not hold', () =>
+      expect(priced(THUNDERHAWK, { choices: { [BOMBS_OR_MISSILES.split('/').at(-1)!]: HELLSTRIKE } }).errors).toEqual([
+        'a saved choice is no longer available; reselect this unit’s options',
+      ]))
   })
 
   describe.each([
