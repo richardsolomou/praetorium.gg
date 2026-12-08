@@ -49,6 +49,12 @@ const joinsUnnamed = (record: VsAttachment) =>
   Boolean(record.joins?.some((join) => !join.targets?.length) || record.conditional?.some((entry) => !entry.targets?.length))
 
 /**
+ * The role a record joins its hosts in: its own, else support for one that joins a unit as a further member, outside the
+ * Leader role, as an X-101 joins a unit a Tech-Priest leads; else leader.
+ */
+const roleOf = (record: VsAttachment) => record.kind ?? (record.joins ? 'support' : 'leader')
+
+/**
  * The units only VS Data defines whose attachment records let them join a host of `name`, in any role, army or way
  * (`named`), as a Big Mek on Warbike joins Warbikers, which no catalogue datasheet relates. With `unnamed`, also those
  * whose records let them join hosts they don't name. The list's own check still judges each.
@@ -59,7 +65,7 @@ export function vsOnlyJoiners(loaded: LoadedCatalogue, catalogueId: string, name
   return vsOnlyUnitsIn(loaded, catalogueId).flatMap(({ entryId, unit }) => {
     const record = records[entryId]
     if (!record || !(record.named.some((host) => normalizedName(host) === wanted) || (unnamed && joinsUnnamed(record)))) return []
-    return [{ kind: record.kind ?? 'leader', name: vsUnitName(unit), entryId, route: null }]
+    return [{ kind: roleOf(record), name: vsUnitName(unit), entryId, route: null }]
   })
 }
 
@@ -67,7 +73,7 @@ export function vsOnlyJoiners(loaded: LoadedCatalogue, catalogueId: string, name
 function vsOnlyHosts(loaded: LoadedCatalogue, catalogueId: string, entryId: string): DatasheetRelationship[] {
   const record = attachmentIndexFor(loaded, catalogueId).attachments?.[entryId]
   return (record?.named ?? []).map((target) => {
-    const related = relationshipFor(loaded, catalogueId, target, record?.kind ?? 'leader')
+    const related = relationshipFor(loaded, catalogueId, target, record ? roleOf(record) : 'leader')
     return related.entryId ? related : { ...related, entryId: vsOnlyEntryNamed(loaded, catalogueId, target) ?? null }
   })
 }
