@@ -97,3 +97,15 @@ it.each([referenceDatasheetResponse, referenceDetachmentResponse])(
     expect((await read(request(), 'codex~parent', 'captain')).status).toBe(503)
   },
 )
+
+it.each([referenceDatasheetResponse, referenceDetachmentResponse])(
+  'stays unavailable for a qualified book while the catalogue is not ready',
+  async (read) => {
+    const sync = vi.spyOn(reads, 'sync').mockReturnValue({ status: 'working' })
+    try {
+      expect((await read(request(), 'codex~missing', 'captain')).status).toBe(503)
+    } finally {
+      sync.mockRestore()
+    }
+  },
+)
