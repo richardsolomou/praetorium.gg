@@ -1,5 +1,11 @@
 # praetorium
 
+## 0.308.6 (2026-12-08)
+
+### Patch Changes
+
+- 15c32f4: [simulator] The combat simulator offers Bondsman buffs on eligible Armigers and leaves them off until you choose them.
+
 ## 0.308.5 (2026-12-08)
 
 ### Patch Changes
