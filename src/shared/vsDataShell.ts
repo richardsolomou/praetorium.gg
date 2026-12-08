@@ -155,11 +155,13 @@ function baseGivenBack(
 ): [string, string][] {
   if (!base || base === 'unmatched') return []
   return Object.entries(base.options).flatMap(([option, choices]) => {
+    // Only a base choice taken once, as `baseTakes` reads it: one catalogue option then gives back the whole default, so
+    // the loadout writes it once. A base of two of a choice may need two catalogue options, which nothing here can tell.
     const taken = Object.entries(choices).filter(([, count]) => count !== 0)
-    if (taken.length !== 1) return []
-    const [choice, count] = taken[0]!
+    if (taken.length !== 1 || taken[0]![1] !== 1) return []
+    const [choice] = taken[0]!
     return diffs.flatMap(({ held, diff }) =>
-      diff.length === 1 && diff[0]!.option === option && diff[0]!.choice === choice && diff[0]!.count === -count
+      diff.length === 1 && diff[0]!.option === option && diff[0]!.choice === choice && diff[0]!.count === -1
         ? [[held, option] as [string, string]]
         : [],
     )
@@ -345,7 +347,8 @@ export type VsShellSlots = { replaces: (option: string) => boolean; optionsOf: (
  * mega-bolter rather than the catalogue's two vulcans. A slot whose choice no catalogue option stands for holds nothing.
  * A set group is spread as the row holding exactly what the pick takes of the choices its rows name holds; where no row
  * does, every such choice it takes is unmapped, so two choices each in a row of their own never arm a set neither holds.
- * Other choices of the same VS Data options are spread key by key, as another group's.
+ * Other choices of the same VS Data options are spread key by key, as another group's. A default is never given back
+ * into a slotted or set group, nor for a slotted option: the slot already arms its own, and the set its row.
  */
 export function vsShellLoadout(
   shell: VsShell[string] | undefined,
@@ -397,9 +400,12 @@ export function vsShellLoadout(
     const keys = new Set(Object.values(shell?.[option] ?? {}).flatMap((held) => (held[0] ? [held[0][0]] : [])))
     for (const key of keys) if (!spreads[key]) spreads[key] = Object.fromEntries(slots.optionsOf(key).map((optionId) => [optionId, 0]))
   }
+  const whole = (key: string) => Boolean(groups?.slots?.[key] || groups?.sets?.[key])
   for (const [option, byChoice] of Object.entries(shell ?? {})) {
     const [key, optionId] = byChoice['']?.[0] ?? []
-    if (!key || !optionId || spreads[key] || Object.values(options[option] ?? {}).some((count) => count > 0)) continue
+    if (!key || !optionId || spreads[key] || whole(key) || slotted.has(option)) continue
+    if (Object.values(options[option] ?? {}).some((count) => count > 0)) continue
+    // One of the option undoes the base's one choice (`baseGivenBack`), so one gives VS Data's default back.
     spreads[key] = { [optionId]: 1 }
   }
   return { spreads: Object.keys(spreads).length ? spreads : null, unmapped }

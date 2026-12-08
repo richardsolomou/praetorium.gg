@@ -215,6 +215,37 @@ describe('a set group', () => {
       rollbar: { searchlight: 1 },
     })
   })
+
+  // Dire Avengers: a set group holds the shrine tokens, while the Exarch's catapult gives back the diresword the base takes.
+  const exarch = 'avengers.exarch-weapon'
+  const avengers = vsShellOf({
+    avengers: {
+      unit: 'aeldari.dire-avengers',
+      base: { options: { [exarch]: { diresword: 1 } } },
+      choices: {
+        'exarch/weapon|glaive': { options: { [exarch]: { diresword: -1, glaive: 1 } } },
+        'exarch/weapon|catapult': { options: { [exarch]: { diresword: -1 } } },
+      },
+      unmatched: [],
+      sets: {
+        shrine: [
+          { held: {}, options: {} },
+          { held: { token: 1 }, options: { 'avengers.wargear': { token: 1 } } },
+        ],
+      },
+    },
+  })
+  const avengerSpreads = (options: Record<string, Record<string, number>>) =>
+    vsShellSpreads(avengers.shell.avengers, options, avengers.groups?.avengers)
+
+  it('gives back the base’s default beside a set group’s row, never into it', () => {
+    expect(avengerSpreads({})).toEqual({ shrine: { token: 0 }, 'exarch/weapon': { catapult: 1 } })
+    expect(avengerSpreads({ 'avengers.wargear': { token: 1 } })).toEqual({ shrine: { token: 1 }, 'exarch/weapon': { catapult: 1 } })
+    expect(avengerSpreads({ 'avengers.wargear': { token: 1 }, [exarch]: { glaive: 1 } })).toEqual({
+      shrine: { token: 1 },
+      'exarch/weapon': { glaive: 1 },
+    })
+  })
 })
 
 describe('vsSwornDatasheets', () => {
