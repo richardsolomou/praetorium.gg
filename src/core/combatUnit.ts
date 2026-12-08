@@ -153,23 +153,26 @@ function limitedDefences(member: CombatMember) {
   const effects = new Map<CombatRuleEffect, string>()
   let carriers: readonly CombatCarrier[] = member.carriers
   const fielded = member.carriers.filter((carrier) => carrier.models > 0 && !carrier.unitWide)
-  const rules = withoutProjectedWounds(member).map((rule) => ({
+  const projected = withoutProjectedWounds(member)
+  const rules = projected.rules.map((rule) => ({
     ...rule,
     effects: rule.effects.flatMap((effect) => {
-      const models =
+      const limit =
         effect.role === 'defender' &&
         (GROUP_DEFENCES.some((field) => effect[field] !== undefined) ||
           effect.unitStat?.kind === 'toughness' ||
           effect.unitStat?.kind === 'wounds')
           ? effectModels(effect, rule, member)
           : undefined
+      const scope = projected.scopes.get(effect)
+      const models = limit && scope ? (carrier: CombatCarrier) => (scope.reaches(carrier) ? limit(carrier) : 0) : limit
       if (!models) return [effect]
       const reached = fielded.length ? fielded.map(models) : [models({ name: member.sheet.name, models: 1, weapons: [] }) ? 1 : 0]
       if (reached.every((count) => !count)) return []
       if (!fielded.length || reached.every((count, at) => count === fielded[at]!.models)) return [effect]
       // Effects limited alike, as a wargear's invulnerable save and Feel No Pain, mark the same models once.
       const bearer = effect.bearerOnly ? rule.heldBy : undefined
-      const mark = `\u0000${JSON.stringify([effect.modelKeywords, effect.excludedModelKeywords, bearer])}`
+      const mark = `\u0000${JSON.stringify([effect.modelKeywords, effect.excludedModelKeywords, bearer, ...(scope ? [scope.printed] : [])])}`
       effects.set(effect, mark)
       if (marks.has(mark)) return [effect]
       marks.set(mark, rule.name)
@@ -200,44 +203,84 @@ function limitedDefences(member: CombatMember) {
   return { rules, carriers, marks, effects }
 }
 
+/** The bearers a Wounds change split from its rule reaches: those whose line counts it already, or the others. */
+type WoundsScope = { printed: boolean; reaches: (carrier: CombatCarrier) => boolean }
+
+const changesWounds = (effect: CombatRuleEffect) => effect.wounds !== undefined || effect.unitStat?.kind === 'wounds'
+
 /**
- * A member's rules without the Wounds changes the catalogue already counts in its models' Wounds characteristic: one it
- * credits to the rule, or one in the line it prints for the bearers of the rule's piece, where every bearer stands on
- * that line by ID (`bearerLines`), as "Assault Terminator w/ Storm Shield". Where another rule sets Wounds, which
- * replaces that characteristic, an added Wounds stays as `printedWounds`.
+ * A member's rules without the Wounds changes the catalogue already counts in its models' Wounds characteristic, and the
+ * bearers each change split from its rule reaches (`scopes`). A change only a piece's bearers gain is counted on a bearer
+ * whose line credits the rule, or is the line the sheet records for the piece's bearers by ID (`bearerLines`), as
+ * "Assault Terminator w/ Storm Shield"; where only some bearers stand on such a line, the change reaches the others
+ * alone. Any other is counted where the unit's lines credit it. Where another rule sets Wounds, which replaces that
+ * characteristic, an added Wounds stays as `printedWounds`.
  */
-function withoutProjectedWounds(member: CombatMember): readonly ActiveCombatRule[] {
+function withoutProjectedWounds(member: CombatMember) {
   const lines = defendingSheet(member.sheet).profiles.flatMap((profile) =>
     profile.values.some((value) => datasheetCharacteristicKind(value.name) === 'wounds') ? [profile] : [],
   )
-  const modifiers = lines.flatMap((profile) =>
-    profile.values.flatMap((value) => (datasheetCharacteristicKind(value.name) === 'wounds' ? (value.modifiers ?? []) : [])),
-  )
-  const printed = ({ heldBy }: ActiveCombatRule) => {
-    const shown = heldBy ? member.sheet.bearerLines?.[heldBy] : undefined
-    if (!heldBy || !shown?.length) return false
-    const bearers = member.carriers.filter((carrier) => carrier.models > 0 && !carrier.unitWide && carrier.abilities?.[heldBy])
-    return bearers.length > 0 && bearers.every((carrier) => defendingCarrier(carrier).modelProfileIds?.some((id) => shown.includes(id)))
+  const creditsIn = (profiles: typeof lines) =>
+    profiles.flatMap((profile) =>
+      profile.values.flatMap((value) => (datasheetCharacteristicKind(value.name) === 'wounds' ? (value.modifiers ?? []) : [])),
+    )
+  const modifiers = creditsIn(lines)
+  // Whether the line a bearer defends on counts the rule's change; for one on no line the unit prints, the unit's lines.
+  const countedOn = (rule: ActiveCombatRule, carrier: CombatCarrier) => {
+    const ids = defendingCarrier(carrier).modelProfileIds ?? []
+    const own = lines.filter((line) => ids.includes(line.id))
+    if (!own.length) return combatRuleProjected(rule, modifiers)
+    const recorded = rule.heldBy ? member.sheet.bearerLines?.[rule.heldBy] : undefined
+    return own.some((line) => recorded?.includes(line.id)) || combatRuleProjected(rule, creditsIn(own))
   }
-  const counted = (rule: ActiveCombatRule) => combatRuleProjected(rule, modifiers) || printed(rule)
+  const bearersOf = ({ heldBy, effects }: ActiveCombatRule) =>
+    heldBy && effects.filter(changesWounds).every((effect) => effect.bearerOnly)
+      ? member.carriers.filter((carrier) => carrier.models > 0 && !carrier.unitWide && carrier.abilities?.[heldBy])
+      : []
+  // Each rule's bearers whose line counts its change, or for a rule no fielded bearer holds, whether the unit's lines do.
+  const counts = new Map(
+    (member.rules ?? []).map((rule) => {
+      const bearers = bearersOf(rule)
+      if (!bearers.length) return [rule, combatRuleProjected(rule, modifiers) ? 'all' : 'none'] as const
+      const printed = bearers.filter((carrier) => countedOn(rule, carrier)).length
+      return [rule, printed === bearers.length ? 'all' : printed ? 'some' : 'none'] as const
+    }),
+  )
   const resets = (member.rules ?? []).some(
-    (rule) => !counted(rule) && rule.effects.some((effect) => effect.unitStat?.kind === 'wounds' && effect.unitStat.set !== undefined),
+    (rule) =>
+      counts.get(rule) !== 'all' && rule.effects.some((effect) => effect.unitStat?.kind === 'wounds' && effect.unitStat.set !== undefined),
   )
-  return (member.rules ?? []).map((rule) =>
-    counted(rule)
-      ? {
-          ...rule,
-          effects: rule.effects.flatMap((effect) => {
-            const { wounds, unitStat, ...rest } = effect
-            if (wounds === undefined && unitStat?.kind !== 'wounds') return [effect]
-            const kept = {
-              ...rest,
-              ...(unitStat && unitStat.kind !== 'wounds' ? { unitStat } : {}),
-              ...(resets && wounds !== undefined ? { printedWounds: wounds } : {}),
-            }
-            return Object.keys(kept).some((field) => field !== 'role' && field !== 'phases' && field !== 'bearerOnly') ? [kept] : []
-          }),
+  const scopes = new Map<CombatRuleEffect, WoundsScope>()
+  const meaningful = (effect: CombatRuleEffect) =>
+    Object.keys(effect).some((field) => field !== 'role' && field !== 'phases' && field !== 'bearerOnly')
+  const rules = (member.rules ?? []).map((rule): ActiveCombatRule => {
+    const count = counts.get(rule)
+    if (count === 'none') return rule
+    return {
+      ...rule,
+      effects: rule.effects.flatMap((effect) => {
+        const { wounds, unitStat, ...rest } = effect
+        if (!changesWounds(effect)) return [effect]
+        const kept = { ...rest, ...(unitStat && unitStat.kind !== 'wounds' ? { unitStat } : {}) }
+        const printedWounds = resets && wounds !== undefined ? { printedWounds: wounds } : {}
+        if (count === 'all') return meaningful({ ...kept, ...printedWounds }) ? [{ ...kept, ...printedWounds }] : []
+        // Bearers on both kinds of line: the change, and any printed Wounds kept, each reach their own.
+        const scope = {
+          role: effect.role,
+          phases: effect.phases,
+          bearerOnly: true as const,
+          ...(effect.modelKeywords ? { modelKeywords: effect.modelKeywords } : {}),
+          ...(effect.excludedModelKeywords ? { excludedModelKeywords: effect.excludedModelKeywords } : {}),
         }
-      : rule,
-  )
+        const change = { ...scope, ...(wounds !== undefined ? { wounds } : {}), ...(unitStat?.kind === 'wounds' ? { unitStat } : {}) }
+        scopes.set(change, { printed: false, reaches: (carrier) => !countedOn(rule, carrier) })
+        const split = [...(meaningful(kept) ? [kept] : []), change]
+        if (!('printedWounds' in printedWounds)) return split
+        const shown = { ...scope, ...printedWounds }
+        scopes.set(shown, { printed: true, reaches: (carrier) => countedOn(rule, carrier) })
+        return [...split, shown]
+      }),
+    }
+  })
+  return { rules, scopes }
 }

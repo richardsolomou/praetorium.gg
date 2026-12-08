@@ -48,7 +48,7 @@ export const namespaceCarriers = (entries: CombatCarrier[], prefix: string) =>
 
 /**
  * An attached member's sheet with every profile ID it holds under the member's prefix, as `namespaceCarriers` gives its
- * carriers': its profiles and its `defence` lines.
+ * carriers': its profiles, its `defence` lines and the lines it records for its pieces' bearers (`bearerLines`).
  */
 export function namespaceSheet<Sheet extends Datasheet>(sheet: Sheet, prefix: string): Sheet {
   const ids = (profiles: Datasheet['profiles']) => profiles.map((profile) => ({ ...profile, id: `${prefix}${profile.id}` }))
@@ -56,6 +56,13 @@ export function namespaceSheet<Sheet extends Datasheet>(sheet: Sheet, prefix: st
     ...sheet,
     profiles: ids(sheet.profiles),
     ...(sheet.defence ? { defence: ids(sheet.defence) } : {}),
+    ...(sheet.bearerLines
+      ? {
+          bearerLines: Object.fromEntries(
+            Object.entries(sheet.bearerLines).map(([ability, lines]) => [ability, lines.map((id) => `${prefix}${id}`)]),
+          ),
+        }
+      : {}),
   }
 }
 
