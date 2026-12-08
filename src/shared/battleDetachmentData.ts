@@ -90,9 +90,11 @@ const sameName = (one: string, other: string) =>
 
 /**
  * The recorded option each bought Detachment is, by its name: among the list's stored selections the one of that name,
- * since a list can store one it doesn't buy; else the one in its place where the list bought every one it stored, as
- * after a rename; else, as for an older log or a request that names Detachments alone, the book's option of that name.
- * Undefined where none is, which reads the cards by name. A stored selection the names don't account for is never read.
+ * since a list can store one it doesn't buy; else the book's one option of that name, as for an older log, a request that
+ * names Detachments alone, or an import that kept a stored selection pricing dropped and named another Detachment from
+ * its battle. Undefined where none is, which reads the cards by name. A place among the stored selections is no evidence
+ * of which option a name is, so a stored selection the names don't account for is never read, and a Detachment never
+ * plays another's record.
  */
 function boughtOptionIds(data: BattleDetachmentData, names: readonly string[], detachmentIds: readonly string[] = []) {
   const taken = new Set<string>()
@@ -100,21 +102,16 @@ function boughtOptionIds(data: BattleDetachmentData, names: readonly string[], d
     if (id !== undefined) taken.add(id)
     return id
   }
-  const named = (candidates: readonly string[], name: string) =>
-    claim(
-      candidates.find((id) => {
-        const record = recordOf(data, id)
-        return !taken.has(id) && record !== undefined && sameName(record.name, name)
-      }),
-    )
-  const stored = names.map((name) => named(detachmentIds, name))
-  const placed =
-    detachmentIds.length === names.length
-      ? stored.map((id, at) => {
-          const candidate = detachmentIds[at]!
-          return id ?? (recordOf(data, candidate) && !taken.has(candidate) ? claim(candidate) : undefined)
-        })
-      : stored
+  const matching = (candidates: readonly string[], name: string) =>
+    candidates.filter((id) => {
+      const record = recordOf(data, id)
+      return !taken.has(id) && record !== undefined && sameName(record.name, name)
+    })
+  const stored = names.map((name) => claim(matching(detachmentIds, name)[0]))
   const book = Object.keys(data.records)
-  return placed.map((id, at) => id ?? named(book, names[at]!))
+  return stored.map((id, at) => {
+    if (id !== undefined) return id
+    const named = matching(book, names[at]!)
+    return named.length === 1 ? claim(named[0]) : undefined
+  })
 }

@@ -2,7 +2,7 @@ import { expect, it } from 'vitest'
 import type { Stratagem } from '../core/battle'
 import type { VsDataConstruction } from '../core/vsDataConstruction'
 import type { LoadedRules } from './rules'
-import { vsArmyRules, vsDetachmentRecord } from './detachmentRecords'
+import { vsArmyRules, vsDetachmentPlayedStratagems, vsDetachmentRecord } from './detachmentRecords'
 
 const record = (name: string, data: Record<string, unknown>) => ({ name, data: { formatVersion: 2, ...data } })
 const construction: VsDataConstruction = {
@@ -73,6 +73,26 @@ it("reads a Detachment's rules, Enhancements and Stratagems from its VS Data rec
       { id: 'space-marines.gladius.unlisted', name: 'Unlisted' },
     ],
   })
+})
+
+// A card Game Datacards files under no Detachment, and writes no card for, still plays as the VS Data release types it.
+it('plays a record-listed Stratagem no Detachment pool files, with every play field the release types', () => {
+  const unfiled: Stratagem = {
+    key: 'space-marines.gladius.unlisted',
+    name: 'Unlisted',
+    cp: 2,
+    limit: 'battle',
+    phases: ['movement'],
+    turn: 'opponent-turn',
+    windows: [{ phase: 'movement', turn: 'opponent-turn' }],
+  }
+  expect(
+    vsDetachmentPlayedStratagems(
+      loaded,
+      { ...rules, detachmentDetails: new Map(), unfiledStratagems: new Map([[unfiled.key, unfiled]]) },
+      'gladius',
+    ),
+  ).toEqual({ stratagems: [typed, unfiled], written: [] })
 })
 
 it('reads no Detachment for an option VS Data has no record of', () => expect(vsDetachmentRecord(loaded, rules, 'unknown')).toBeNull())

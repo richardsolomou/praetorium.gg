@@ -41,8 +41,8 @@ import {
   stratagemSchema,
 } from '../core/commands'
 import {
+  currentBattleDetachmentIds,
   currentCatalogueId,
-  currentDetachmentId,
   currentEntryId,
   currentRosterIds,
   sentRosterIds,
@@ -662,11 +662,10 @@ export const detachmentRulesSchema = z
     detachmentNames: z.array(z.string().min(1).max(120)).min(1).max(DETACHMENTS_MAX),
     detachmentIds: z.array(detachmentIdSchema).max(DETACHMENTS_MAX).optional(),
   })
-  .overwrite(({ detachmentIds, ...data }) => ({
-    ...data,
-    catalogueId: currentCatalogueId(data.catalogueId),
-    ...(detachmentIds ? { detachmentIds: detachmentIds.map((detachment) => currentDetachmentId(detachment, data.catalogueId)) } : {}),
-  }))
+  .overwrite(({ detachmentIds, ...data }) => {
+    const current = currentBattleDetachmentIds({ catalogueId: data.catalogueId, detachmentIds })
+    return { ...data, catalogueId: current.catalogueId, ...(detachmentIds ? { detachmentIds: current.detachmentIds } : {}) }
+  })
 export const detachmentDetailSchema = z.object({ catalogueId, slug })
 /** A source file as rules-text tokens name it. */
 export const TEXT_HOMES_MAX = 50

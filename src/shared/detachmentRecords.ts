@@ -31,14 +31,14 @@ const nameOf = (loaded: Loaded, id: string) => loaded.vsRoster?.abilities?.names
 /** The Detachment a catalogue option is, by its VS Data record; null where VS Data has none for it. */
 export function vsDetachmentRecord(
   loaded: Loaded,
-  rules: Pick<LoadedRules, 'byDetachment'> | null,
+  rules: Pick<LoadedRules, 'byDetachment' | 'unfiledStratagems'> | null,
   optionId: string,
 ): VsDetachmentRecord | null {
   const vsDataId = loaded.vsRoster?.detachments[optionId]
   const definitions = vsDefinitionsOf(loaded)
   const record = vsDataId ? definitions?.get('detachment', vsDataId) : undefined
   if (!vsDataId || !record) return null
-  const typed = rules ? typedStratagems(rules) : new Map<string, Stratagem>()
+  const typed = (id: string) => (rules ? typedStratagem(rules, id) : undefined)
   return {
     optionId,
     vsDataId,
@@ -49,7 +49,7 @@ export function vsDetachmentRecord(
       name: definitions?.get('enhancement', id)?.name ?? nameOf(loaded, id),
     })),
     stratagems: (record.data.stratagems ?? []).map((id) => {
-      const stratagem = typed.get(id)
+      const stratagem = typed(id)
       return {
         id,
         name: stratagem?.name ?? nameOf(loaded, id),
@@ -85,7 +85,15 @@ export function vsArmyRules(loaded: Loaded, catalogueId: string): VsRuleRef[] {
   return ids.map((id) => ({ id, name: nameOf(loaded, id) }))
 }
 
-/** Every Stratagem the rules version types, by VS Data id, which its Detachments' records name. */
+/**
+ * A Stratagem a Detachment's record names, as the rules version types it: as a Detachment's pool files it, else as the
+ * VS Data releases type one no pool files (`unfiledStratagems`), so a record-listed card still plays by its cost, timing,
+ * windows and limit.
+ */
+const typedStratagem = (rules: Pick<LoadedRules, 'byDetachment' | 'unfiledStratagems'>, id: string) =>
+  typedStratagems(rules).get(id) ?? rules.unfiledStratagems?.get(id)
+
+/** Every Stratagem the rules version's Detachment pools type, by VS Data id. */
 const typedByRules = new WeakMap<object, Map<string, Stratagem>>()
 function typedStratagems(rules: Pick<LoadedRules, 'byDetachment'>) {
   let typed = typedByRules.get(rules.byDetachment)
@@ -104,22 +112,21 @@ type WrittenStratagem = DetachmentRulesDetail['stratagems'][number]
  * A Detachment's Stratagems as a battle plays them, by its VS Data record: each the record lists, typed as the rules
  * version types it (cost, timing, windows and limit), wherever the rules file its Detachment, so a book that borrows
  * another faction's Detachment plays its cards; and each one's written card where the rules version writes one, by the
- * record's ID. One no Detachment's pool types has no timing to play by, so it is left out; null where VS Data has no
- * record for the option.
+ * record's ID. One a pool files plays as the pool types it, else as the releases type it (`unfiledStratagems`); one
+ * nothing types has no timing to play by, so it is left out. Null where VS Data has no record for the option.
  */
 export function vsDetachmentPlayedStratagems(
   loaded: Loaded,
-  rules: Pick<LoadedRules, 'byDetachment' | 'detachmentDetails'>,
+  rules: Pick<LoadedRules, 'byDetachment' | 'detachmentDetails' | 'unfiledStratagems'>,
   optionId: string,
 ): { stratagems: Stratagem[]; written: Pick<WrittenStratagem, 'id' | 'type' | 'description'>[] } | null {
   const vsDataId = loaded.vsRoster?.detachments[optionId]
   const record = vsDataId ? vsDefinitionsOf(loaded)?.get('detachment', vsDataId) : undefined
   if (!record) return null
-  const typed = typedStratagems(rules)
   const written = writtenStratagems(rules)
   const ids = record.data.stratagems ?? []
   return {
-    stratagems: ids.flatMap((id) => typed.get(id) ?? []),
+    stratagems: ids.flatMap((id) => typedStratagem(rules, id) ?? []),
     written: ids.flatMap((id) => {
       const card = written.get(id)
       return card ? [{ id, type: card.type, description: card.description }] : []
@@ -146,7 +153,7 @@ function writtenStratagems(rules: Pick<LoadedRules, 'detachmentDetails'>) {
  */
 export function vsDetachmentStratagems(
   loaded: Loaded,
-  rules: Pick<LoadedRules, 'byDetachment' | 'detachmentDetails'>,
+  rules: Pick<LoadedRules, 'byDetachment' | 'detachmentDetails' | 'unfiledStratagems'>,
   optionId: string,
 ): (WrittenStratagem & { vsDataId: string })[] {
   const written = writtenStratagems(rules)

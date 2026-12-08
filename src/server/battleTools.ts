@@ -19,6 +19,7 @@ import {
 import type { BattleView } from '../core/battleView'
 import { scoringDueFromTheirTurn } from '../core/battleSecondaries'
 import { commandSchema, idSchema, rosterLimitSchema, ruleIdSchema } from '../core/commands'
+import { currentBattleDetachmentIds } from '../core/retiredCatalogueIds'
 import { sideStratagems } from '../core/sideStratagems'
 import { KOTC_BATTLEFIELD_MATCHUP_IDS } from '../contracts/terrain'
 import { terrainMatchupIds } from '../contracts/terrainReference'
@@ -297,8 +298,10 @@ async function sidePool(view: BattleView, side: number) {
         const built = roster!.built!
         const detachments = builtDetachments(built).map((detachment) => detachment.name)
         if (roster!.frozenRules) return { detachments, rules: frozenDetachmentRules(roster!.frozenRules) }
-        const data = await app().battleDetachmentDataFor(built.catalogueId)
-        return { detachments, rules: data && selectedBattleDetachmentData(data, detachments, built.detachmentIds) }
+        // Under current IDs as the browser's request reads them, so a saved retired book or Detachment ID plays the same pool.
+        const { catalogueId, detachmentIds } = currentBattleDetachmentIds(built)
+        const data = await app().battleDetachmentDataFor(catalogueId)
+        return { detachments, rules: data && selectedBattleDetachmentData(data, detachments, detachmentIds) }
       }),
   )
   const core = armies.find((army) => army.rules)?.rules?.core ?? []

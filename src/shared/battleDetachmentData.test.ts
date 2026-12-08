@@ -46,8 +46,10 @@ it('reads the book’s Detachment of each name where a request names them alone,
   expect(offered(['Blood Legion'])).toEqual([shroud, rage])
 })
 
-it('reads a renamed Detachment by its place where the list bought every one it stored', () => {
-  expect(offered(['Bloodthirst Legion', 'Plague Legion'], ['blood', 'plague'])).toEqual([shroud, rage, rot])
+// A BattleBase import keeps a stored selection pricing dropped and names the Detachment its battle header gives.
+it('reads a bought name by the book’s option of that name, never by a stored selection in its place', () => {
+  expect(offered(['Plague Legion'], ['blood'])).toEqual([rot])
+  expect(offered(['Bloodthirst Legion'], ['blood'])).toEqual([])
 })
 
 it('keeps a card the book’s rules pool under the name that the record doesn’t list, and reads one with no record by name', () => {

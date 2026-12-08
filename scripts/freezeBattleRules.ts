@@ -2,7 +2,7 @@ import path from 'node:path'
 import { z } from 'zod'
 import { builtDetachments } from '../src/core/battle'
 import { catalogueEditionId } from '../src/core/catalogueEdition'
-import { historyList } from '../src/core/historyIds'
+import { currentBattleDetachmentIds } from '../src/core/retiredCatalogueIds'
 import { commandSchema, frozenArmyRulesSchema } from '../src/core/commands'
 import { readCatalogueComposition } from '../src/server/catalogueComposition'
 import { catalogueEditionLoaders } from '../src/server/catalogueEditions'
@@ -85,9 +85,9 @@ for (const { id } of await database.select({ id: battles.id }).from(battles)) {
       continue
     }
     const detachments = builtDetachments(built).map((detachment) => detachment.name)
-    // The stored selections as the version's own book reads them, as `fieldedArmyVersion` read its book, so each bought
-    // Detachment freezes its VS Data record's Stratagems as the battle offered them.
-    const { detachmentIds } = historyList({ catalogueId: built.catalogueId, detachmentIds: built.detachmentIds ?? [] })
+    // The stored selections as every battle reader of the pool reads them, so each bought Detachment freezes its VS Data
+    // record's Stratagems as the battle offered them.
+    const { detachmentIds } = currentBattleDetachmentIds(built)
     const frozen = frozenArmyRulesSchema.parse(frozenArmyRules(faction, selectedBattleDetachmentData(data, detachments, detachmentIds)))
     const answer = await callProduct(database, () => {}, 'freeze_army_rules', [id, seq, JSON.stringify(frozen)])
     if (!z.object({ changed: z.boolean() }).parse(answer).changed) continue
