@@ -1,5 +1,17 @@
 # praetorium
 
+## 0.310.13 (2026-12-08)
+
+### Patch Changes
+
+- 1626dff: [rosters] A new Cadian Command Squad’s Veteran Guardsman now starts with a laspistol instead of a bolt pistol.
+- 1626dff: [rosters] A Decimus Kill Team Veteran who takes the shield now gives up their bolt pistol along with the heavy thunder hammer.
+- aaeebbb: [rosters] A list no longer asks you to reselect a unit’s options when it saved a pick the unit now always carries, such as the Thunderhawk Gunship’s Hellstrike missile battery.
+- 33f8dfe: [reference] Searching for what an ability, Detachment rule, Enhancement or Stratagem does now finds it by the same rule summary its reference page shows.
+- 1626dff: [rosters] The Novitiate Superior in a Sisters Novitiate Squad now carries a close combat weapon.
+- 1626dff: [rosters] The Thunderhawk Gunship now lists Thunderhawk Cluster Bombs as an ability and always carries its Hellstrike missile battery, so a list that picked the bombs asks you to reselect its weapons.
+- 1626dff: [rosters] Wolf Guard Headtakers now only field 3 or 6 Headtakers with no Hunting Wolves or one wolf per Headtaker.
+
 ## 0.310.12 (2026-12-08)
 
 ### Patch Changes
