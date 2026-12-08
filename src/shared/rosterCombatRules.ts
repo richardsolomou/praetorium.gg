@@ -442,8 +442,9 @@ export function foughtCombatant(
   }
   const candidateSelection = (entryId: string, built: NonNullable<ReturnType<typeof buildRosterPick>>) =>
     built.selection ?? (built.vs && isVsOnlyEntry(entryId) ? vsOwnSelections(loaded, entryId, built.vs) : undefined)
-  // A catalogue host's sheet relates the catalogue's joiners only; VS Data's records name the units only it defines.
-  const vsJoiners = hostSheet && !isVsOnlyEntry(hostPick.entryId) ? vsOnlyJoiners(loaded, data.catalogueId, hostSheet.name) : []
+  // A catalogue host's sheet relates the catalogue's joiners only; VS Data's records name the units only it defines, and
+  // let some join hosts they don't name, as an X-101 joins a unit a Tech-Priest leads, which the check below judges.
+  const vsJoiners = hostSheet ? vsOnlyJoiners(loaded, data.catalogueId, hostSheet.name, true) : []
   // A character the army decides the role of, as Cato Sicarius leading or supporting, is offered once; its role is the list's.
   const optionsFor = (replaceIndex?: number) =>
     uniqueBy(
@@ -702,7 +703,9 @@ function rosterNeighbours(
     // A VS pick's keywords are VS Data's, as its own sheet's are, and stand with the unit it joins with no sheet to read.
     const keywords = vsKeywordsAt(loaded, data, context, unit.pickIndex)
     const read = source ?? (keywords ? { name: pick.entryId, abilities: [], enhancements: [], keywords } : null)
-    return [{ unit, vs, source: read && keywords ? { ...read, keywords } : read }]
+    // A unit only VS Data defines has no catalogue words to read, so its rules read by VS Data's facts even in a unit the
+    // catalogue builds the rest of, as a Ministorum Priest's Holy Hatred reaches the Sisters of Battle Squad it leads.
+    return [{ unit, vs: vs || isVsOnlyEntry(pick.entryId), source: read && keywords ? { ...read, keywords } : read }]
   })
   const unitKeywords = [
     ...new Set([

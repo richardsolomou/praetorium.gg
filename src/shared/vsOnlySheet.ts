@@ -1,4 +1,5 @@
 import type { AbilityKind, Datasheet } from '../contracts/catalogue'
+import type { VsAttachment } from '../core/attach'
 import type { CombatCarrier } from '../core/combatLoadout'
 import type { DatasheetRelationship } from '../core/datasheet'
 import { normalizedName } from '../core/name'
@@ -43,16 +44,21 @@ export function vsOnlyEntryNamed(loaded: LoadedCatalogue, catalogueId: string, n
   return vsOnlyUnitsIn(loaded, catalogueId).find(({ unit }) => normalizedName(vsUnitName(unit)) === wanted)?.entryId
 }
 
+/** Whether a record lets its unit join hosts by no name, by their keywords or who leads them, as an X-101 joins any unit a Tech-Priest leads. */
+const joinsUnnamed = (record: VsAttachment) =>
+  Boolean(record.joins?.some((join) => !join.targets?.length) || record.conditional?.some((entry) => !entry.targets?.length))
+
 /**
- * The units only VS Data defines whose attachment records let them join a host of `name`, as a Big Mek on Warbike joins
- * Warbikers, which no catalogue datasheet relates; the list's own check still judges each.
+ * The units only VS Data defines whose attachment records let them join a host of `name`, in any role, army or way
+ * (`named`), as a Big Mek on Warbike joins Warbikers, which no catalogue datasheet relates. With `unnamed`, also those
+ * whose records let them join hosts they don't name. The list's own check still judges each.
  */
-export function vsOnlyJoiners(loaded: LoadedCatalogue, catalogueId: string, name: string): DatasheetRelationship[] {
+export function vsOnlyJoiners(loaded: LoadedCatalogue, catalogueId: string, name: string, unnamed = false): DatasheetRelationship[] {
   const wanted = normalizedName(name)
   const records = attachmentIndexFor(loaded, catalogueId).attachments ?? {}
   return vsOnlyUnitsIn(loaded, catalogueId).flatMap(({ entryId, unit }) => {
     const record = records[entryId]
-    if (!record?.targets.some((target) => normalizedName(target) === wanted)) return []
+    if (!record || !(record.named.some((host) => normalizedName(host) === wanted) || (unnamed && joinsUnnamed(record)))) return []
     return [{ kind: record.kind ?? 'leader', name: vsUnitName(unit), entryId, route: null }]
   })
 }
@@ -60,7 +66,7 @@ export function vsOnlyJoiners(loaded: LoadedCatalogue, catalogueId: string, name
 /** The hosts a unit's attachment record names, each the catalogue's datasheet of that name or a unit only VS Data defines. */
 function vsOnlyHosts(loaded: LoadedCatalogue, catalogueId: string, entryId: string): DatasheetRelationship[] {
   const record = attachmentIndexFor(loaded, catalogueId).attachments?.[entryId]
-  return (record?.targets ?? []).map((target) => {
+  return (record?.named ?? []).map((target) => {
     const related = relationshipFor(loaded, catalogueId, target, record?.kind ?? 'leader')
     return related.entryId ? related : { ...related, entryId: vsOnlyEntryNamed(loaded, catalogueId, target) ?? null }
   })
@@ -155,21 +161,25 @@ export function vsOnlyLines(loaded: LoadedCatalogue, catalogueId: string, entryI
 
 /**
  * A VS-only unit's carriers, each standing on the stat line VS Data prints for its model (`vs:<line>`), as its sheet's
- * profiles are, so a unit of several lines counts and allocates each model by its own. A carrier already placed, or of
- * a model no line names, stays as it is.
+ * profiles are, so a unit of several lines counts and allocates each model by its own. In a unit of several lines each
+ * also holds its line's name among its keywords, which a save only that line holds is limited to (`vsOnlySaves`). A
+ * carrier already placed, or of a model no line names, stays as it is.
  */
 export function vsOnlyCarriers(lines: UnitLines, carriers: CombatCarrier[]) {
   const lineOf = (model: string | undefined) =>
     lines.length === 1 && !lines[0]!.modelIds ? lines[0] : lines.find((line) => model !== undefined && line.modelIds?.includes(model))
   return carriers.map((carrier) => {
     const line = carrier.modelProfileIds || carrier.unitWide ? undefined : lineOf(carrier.model)
-    return line ? { ...carrier, modelProfileIds: [`vs:${line.id}`] } : carrier
+    if (!line) return carrier
+    const keywords = lines.length > 1 ? { keywords: [...(carrier.keywords ?? []), line.name] } : {}
+    return { ...carrier, modelProfileIds: [`vs:${line.id}`], ...keywords }
   })
 }
 
 /**
  * The invulnerable saves a VS-only unit's stat lines print, each on its line's profile, as VS Data's served units give a
- * datasheet's (`withSaves`), so one against only ranged or melee attacks, or under a condition, is a rule of its own.
+ * datasheet's (`withSaves`), so one against only ranged or melee attacks, or under a condition, is a rule of its own,
+ * which in a unit of several lines reaches the models of its line alone where the others don't hold it.
  */
 export function vsOnlySaves(lines: UnitLines): VsDataInvulnerableSave[] {
   return lines.flatMap((line) =>
