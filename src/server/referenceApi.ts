@@ -113,12 +113,14 @@ export async function referenceUnitsFor(faction: string, query: ReferenceUnitsQu
 /**
  * The page of a unit a faction fields from another faction's catalogue, by its slug under the faction, as `list_units` cites
  * it: a chapter's Incursor Squad reads on the Space Marines page. Null when the faction fields no such unit or the unit has
- * no page elsewhere.
+ * no page elsewhere. Throws 503 while no snapshot can answer, so a read during a catalogue refresh is never kept as "no page".
  */
 export async function referenceDatasheetHome(catalogueId: string, slug: string) {
-  const corpus = await activeReferenceCorpus(catalogueId)
-  const loaded = corpus && (await app().catalogueFor(catalogueId))
-  if (!corpus || !loaded) return null
+  const corpus = await corpusFor(catalogueId)
+  if (corpus === 'unavailable') throw new Response('Reference data is unavailable. Try again shortly.', { status: 503 })
+  if (corpus === 'no book') return null
+  const loaded = await app().catalogueFor(catalogueId)
+  if (!loaded) return null
   const unit = datasheetPageBySlug(unitsIn(loaded, catalogueId, '', { nonMatchedPlay: true }), slug)
   const sheet = unit && factionDatasheets(corpus, loaded, catalogueId, await currentFactionIds()).get(unit.id)
   return sheet && sheet.catalogueId !== catalogueId ? datasheetCitation(corpus, sheet).url : null
@@ -384,18 +386,26 @@ async function referenceResponse(request: Request, revision: string, key: string
 const referenceUnavailable = () => problem('reference data is unavailable', 503)
 
 /**
- * The corpus a catalogue ID reads, or the problem that answers in its place. On a ready server, an edition-qualified
- * book that does not exist reads as null (an unconfigured edition, or a book the edition does not hold), while a failed
- * edition load throws, so that null is a 404. A catalogue refresh during the read may be why it gave up: that stays 503.
- * Only a qualified ID notes the generation first, because each `app()` reads the live catalogue's pointer from disk.
+ * The corpus a catalogue ID reads, `'no book'` when the ID names none, or `'unavailable'` while no snapshot can answer. On a
+ * ready server, an edition-qualified book that does not exist reads as null (an unconfigured edition, or a book the edition
+ * does not hold), while a failed edition load throws, so that null names no book. A catalogue refresh during the read may
+ * be why it gave up: that stays unavailable. Only a qualified ID notes the generation first, because each `app()` reads the
+ * live catalogue's pointer from disk.
  */
-async function corpusOrProblem(catalogueId: string, notFound: string) {
+async function corpusFor(catalogueId: string): Promise<ReferenceCorpus | 'no book' | 'unavailable'> {
   const generation = catalogueEditionId(catalogueId) ? app().catalogueGeneration : null
   const corpus = await activeReferenceCorpus(catalogueId)
   if (corpus) return corpus
-  if (generation === null) return referenceUnavailable()
+  if (generation === null) return 'unavailable'
   const instance = app()
-  return instance.sync().status === 'ready' && instance.catalogueGeneration === generation ? problem(notFound, 404) : referenceUnavailable()
+  return instance.sync().status === 'ready' && instance.catalogueGeneration === generation ? 'no book' : 'unavailable'
+}
+
+/** The corpus a catalogue ID reads, or the problem that answers in its place: 404 for no such book, else 503. */
+async function corpusOrProblem(catalogueId: string, notFound: string) {
+  const corpus = await corpusFor(catalogueId)
+  if (corpus === 'no book') return problem(notFound, 404)
+  return corpus === 'unavailable' ? referenceUnavailable() : corpus
 }
 
 const filterParam = (url: URL, name: string) => url.searchParams.get(name)?.trim() || undefined

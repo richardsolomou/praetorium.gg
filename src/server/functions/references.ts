@@ -49,11 +49,12 @@ import {
   textHomesSchema,
 } from '../../contracts/schemas'
 
-/** A reference read, cached against the snapshot's ETag when fetched directly. */
+/** A reference read, cached against the snapshot's ETag when fetched directly; a failed read is never cached. */
 function snapshotRpc<T>(work: () => Promise<T>) {
-  return rpc(() => {
+  return rpc(async () => {
+    const result = await work()
     cacheUntilSnapshotChanges()
-    return work()
+    return result
   })
 }
 
