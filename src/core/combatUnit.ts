@@ -214,9 +214,10 @@ const changesWounds = (effect: CombatRuleEffect) => effect.wounds !== undefined 
  * whose own line credits the rule, or is the line the sheet records for the piece's bearers by ID (`bearerLines`), as
  * "Assault Terminator w/ Storm Shield"; where only some bearers stand on such a line, the change reaches the others
  * alone. Any other, and one for a bearer on no line the unit prints, is counted where the unit's lines credit it. A unit
- * from a battle frozen before sheets held `bearerLines` counts a change for every model where its lines credit the rule
- * or the freeze lists it (`frozenPrintedWounds`), as that battle read it. Where another rule sets Wounds, which replaces that characteristic, an
- * added Wounds stays as `printedWounds`.
+ * from a battle frozen before bearers read their own line's credits counts a change any of its lines credit for every
+ * bearer (`woundsCredits`), and one frozen before sheets held `bearerLines` one the freeze lists too (`frozenPrintedWounds`),
+ * as that battle read it. Where another rule sets Wounds, which replaces that characteristic, an added Wounds stays as
+ * `printedWounds`.
  */
 function withoutProjectedWounds(member: CombatMember) {
   const lines = defendingSheet(member.sheet).profiles.flatMap((profile) =>
@@ -231,6 +232,7 @@ function withoutProjectedWounds(member: CombatMember) {
   // Whether the line a bearer defends on counts the rule's change, found as its target finds it (`carrierModelProfiles`):
   // by ID, else as the datasheet kept or names its model's; for one on no line the unit prints, the unit's lines.
   const countedOn = (rule: ActiveCombatRule, carrier: CombatCarrier) => {
+    if (member.sheet.woundsCredits === 'unit' && combatRuleProjected(rule, modifiers)) return true
     const at = carrierModelProfiles(member.sheet.defence ? defendingCarrier(carrier) : carrier, units)
     const own = lines.filter((line) => at.some((index) => units[index]!.id === line.id))
     if (!own.length) return combatRuleProjected(rule, modifiers)

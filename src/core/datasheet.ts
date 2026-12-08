@@ -57,6 +57,12 @@ export type Datasheet = {
    * already print for every model, as that battle read them when it was fielded (`frozenCombatants`).
    */
   frozenPrintedWounds?: string[]
+  /**
+   * How a Wounds credit a line holds reaches the unit's bearers: every sheet a battle freezes holds `'line'`, each bearer
+   * reading the credits of the line it stands on; a read of a freeze made before sets `'unit'`, so a credit any of its lines
+   * holds counts for every bearer, as that battle read it (`frozenCombatants`).
+   */
+  woundsCredits?: 'line' | 'unit'
   /** Invulnerable saves only the models bearing some wargear gain, by model, where no profile is those models' alone. */
   bearerSaves?: { model: string; bearers: number; value: string; source: string }[]
   /** The abilities of the enhancements the unit takes, which pages print with the choice instead of as abilities. */
