@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { reduceBattle, type Roster } from './battle'
-import { BCP_40K, type BcpEvent, type BcpPairing, bcpPairingImport, parseBcpProfileUrl } from './bcpBattle'
+import { BCP_40K, type BcpEvent, bcpTable, bcpTableCommands, parseBcpProfileUrl } from './bcpBattle'
 
 describe('a Best Coast Pairings profile link', () => {
   it.each([
@@ -28,7 +28,7 @@ describe('a Best Coast Pairings profile link', () => {
 
 const ME = 'bcp-me'
 const THEM = 'bcp-them'
-const seats = { bcpUserId: ME, userId: 'me', guestId: 'guest:battle:0' }
+const seats = { userId: 'me', guestId: 'guest:battle:0' }
 const own: Roster = {
   name: 'Space Marines',
   text: 'Space Marines',
@@ -38,7 +38,6 @@ const opponent: Roster = { name: 'Mystery Legion', text: 'Mystery Legion' }
 
 const event = (patch: Partial<BcpEvent> = {}): BcpEvent => ({
   id: 'event1',
-  name: 'Spring GT',
   eventDate: '2026-04-11T09:00:00.000Z',
   pointsValue: 2000,
   numberOfRounds: 5,
@@ -48,39 +47,42 @@ const event = (patch: Partial<BcpEvent> = {}): BcpEvent => ({
   ...patch,
 })
 
-type Table = Partial<BcpPairing> & { first?: string; second?: string; mine?: number; theirs?: number }
+type Table = Record<string, unknown> & { first?: string; second?: string; mine?: number; theirs?: number }
 
-const pairing = ({ first = ME, second = THEM, mine = 72, theirs = 60, ...patch }: Table = {}): BcpPairing => ({
+/** A table as BCP answers it, with fields an import never reads, such as each seat's registration id, left off. */
+const pairing = ({ first = ME, second = THEM, mine = 72, theirs = 60, ...patch }: Table = {}) => ({
   id: 'pairing1',
-  round: 2,
   isDone: true,
   updated_at: '2026-04-11T15:30:00.000Z',
-  player1: { id: 'p1', faction: 'Space Marines', user: { id: first } },
-  player2: { id: 'p2', faction: 'Mystery Legion', user: { id: second } },
+  player1: { faction: first === ME ? 'Space Marines' : 'Mystery Legion', user: { id: first } },
+  player2: { faction: first === ME ? 'Mystery Legion' : 'Space Marines', user: { id: second } },
   player1Game: { points: first === ME ? mine : theirs },
   player2Game: { points: first === ME ? theirs : mine },
   ...patch,
 })
 
-function imported(table: BcpPairing = pairing(), at: BcpEvent = event()) {
-  const copy = bcpPairingImport(at, table, seats, { own, opponent })
-  if (typeof copy === 'string') throw new Error(copy)
-  return copy
+function table(raw: unknown = pairing(), at: BcpEvent = event()) {
+  const found = bcpTable(at, raw, ME)
+  if (typeof found === 'string') throw new Error(found)
+  return found
 }
 
-const folded = (table?: BcpPairing, at?: BcpEvent) =>
-  reduceBattle(
+function folded(raw?: unknown, at?: BcpEvent) {
+  const commands = bcpTableCommands(table(raw, at), seats, { own, opponent })
+  if (typeof commands === 'string') throw new Error(commands)
+  return reduceBattle(
     [seats.userId, seats.guestId],
-    imported(table, at).commands.map((command, index) => ({ seq: index + 1, by: seats.userId, at: 0, command })),
+    commands.map((command, index) => ({ seq: index + 1, by: seats.userId, at: 0, command })),
     [0, 1],
   )
+}
 
 describe('a finished Best Coast Pairings table', () => {
   it.each([
     ['the first player', pairing()],
     ['the second player', pairing({ first: THEM, second: ME })],
-  ])('reports both final scores on this app’s seats when the importer was %s', (_case, table) => {
-    const state = folded(table)
+  ])('reports both final scores on this app’s seats when the importer was %s', (_case, raw) => {
+    const state = folded(raw)
     expect([state.status, state.result?.reason, state.settings.manual]).toEqual(['finished', 'reported', true])
     expect(state.players.map((player) => [player.id, player.primary, player.roster?.name])).toEqual([
       ['me', 72, 'Space Marines'],
@@ -88,13 +90,21 @@ describe('a finished Best Coast Pairings table', () => {
     ])
   })
 
-  it('stands the opponent in as a guest under a fixed name, never their BCP name', () => {
-    expect(imported()).toMatchObject({ sourceId: 'pairing1', opponentId: THEM, guestName: 'BCP opponent' })
+  it.each([
+    ['the first player', pairing()],
+    ['the second player', pairing({ first: THEM, second: ME })],
+  ])('names each side’s faction and the opponent from the importer’s side when the importer was %s', (_case, raw) => {
+    expect(table(raw)).toMatchObject({
+      sourceId: 'pairing1',
+      opponentId: THEM,
+      ownFaction: 'Space Marines',
+      opponentFaction: 'Mystery Legion',
+    })
   })
 
   it('is dated when its result was last entered, or on the event’s day without one', () => {
-    expect(imported().createdAt).toBe(Date.parse('2026-04-11T15:30:00.000Z'))
-    expect(imported(pairing({ updated_at: null })).createdAt).toBe(Date.parse('2026-04-11T09:00:00.000Z'))
+    expect(table().createdAt).toBe(Date.parse('2026-04-11T15:30:00.000Z'))
+    expect(table(pairing({ updated_at: null })).createdAt).toBe(Date.parse('2026-04-11T09:00:00.000Z'))
   })
 
   it('keeps a draw', () => {
@@ -106,8 +116,7 @@ describe('a finished Best Coast Pairings table', () => {
     ['no points value', 0, null],
     ['a size this app does not play', 1750, null],
   ])('plays at the event’s points only for %s', (_case, pointsValue, limit) => {
-    const configure = imported(pairing(), event({ pointsValue })).commands[0]
-    expect(configure).toMatchObject({ kind: 'configure-battle', limit, manual: true })
+    expect(folded(pairing(), event({ pointsValue })).settings.limit).toBe(limit)
   })
 })
 
@@ -125,7 +134,8 @@ describe('a Best Coast Pairings table that stays out', () => {
     ['a fractional score', pairing({ theirs: 12.5 }), event(), 'skipped'],
     ['a missing score', pairing({ player2Game: { points: null } }), event(), 'skipped'],
     ['no date at all', pairing({ updated_at: null }), event({ eventDate: 'soon' }), 'skipped'],
-  ] as const)('leaves out %s', (_case, table, at, outcome) => {
-    expect(bcpPairingImport(at, table, seats, { own, opponent })).toBe(outcome)
+    ['a table BCP answers oddly', { id: 'pairing1', player1: 'nobody' }, event(), 'skipped'],
+  ] as const)('leaves out %s', (_case, raw, at, outcome) => {
+    expect(bcpTable(at, raw, ME)).toBe(outcome)
   })
 })

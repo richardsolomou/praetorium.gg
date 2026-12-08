@@ -491,15 +491,19 @@ export async function seatExternalPlayer(ctx: Context, player: string, userId: s
  * player sat in: `absent` when nobody has copied it, `seated` when the account already sits there,
  * `unavailable` when that seat is taken, and `claimed` once the account sits there.
  */
-export const claimImportedBattle = procedure({ payload: t.string() }, async (tx, { payload }) => {
-  const input = decodePayload(claimImportedInput, payload, 'Invalid imported battle')
+export const claimImportedBattle = procedure({ payload: t.string() }, (tx, { payload }) =>
+  claimImportedIn(tx, decodePayload(claimImportedInput, payload, 'Invalid imported battle')),
+)
+
+/** `claimImportedBattle` inside a transaction already open, which `importBattle` shares. */
+export async function claimImportedIn(ctx: Context, input: z.infer<typeof claimImportedInput>) {
   if (isGuestSeat(input.userId)) throw new SenderError('Invalid user ID')
-  const row = await tx.db.battleImports.key.find(JSON.stringify([input.source, input.sourceId]))
+  const row = await ctx.db.battleImports.key.find(JSON.stringify([input.source, input.sourceId]))
   if (!row) return 'absent'
-  if (await tx.db.battleUsers.key.find(JSON.stringify([row.battleId, input.userId]))) return 'seated'
-  const seated = await seatExternalPlayer(tx, externalPlayerKey(input.source, input.playerId), input.userId, row.battleId)
+  if (await ctx.db.battleUsers.key.find(JSON.stringify([row.battleId, input.userId]))) return 'seated'
+  const seated = await seatExternalPlayer(ctx, externalPlayerKey(input.source, input.playerId), input.userId, row.battleId)
   return seated ? 'claimed' : 'unavailable'
-})
+}
 
 /**
  * Records that an account on another tracker is this player's, once they proved it, and seats them

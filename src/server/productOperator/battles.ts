@@ -209,6 +209,26 @@ export function withBattles<B extends ProductBase>(Base: B) {
       return this.read('claim_imported_battle', [JSON.stringify(input)], z.enum(['absent', 'seated', 'unavailable', 'claimed']))
     }
 
+    /**
+     * Creates a battle copied from another tracker, or settles the player into the copy another
+     * import of the same game already made: `imported`, else `claimImportedBattle`'s answer.
+     */
+    async importBattle(input: {
+      id: string
+      token: string
+      userId: string
+      guestNames: string[]
+      initialCommands: Command[]
+      now: number
+      imported: { source: ImportSource; sourceId: string; times: number[]; players: [string, string] }
+    }) {
+      return this.read(
+        'import_battle',
+        [JSON.stringify({ ...input, allyIds: [], opponentIds: [] })],
+        z.enum(['imported', 'claimed', 'seated', 'unavailable']),
+      )
+    }
+
     async linkExternalAccount(input: { source: ImportSource; playerId: string; userId: string; name: string }) {
       return this.read('link_external_account', [JSON.stringify(input)], z.number().int().nonnegative())
     }

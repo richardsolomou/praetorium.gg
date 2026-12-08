@@ -8,18 +8,53 @@ import { fetchWithRetry } from './fetch'
 const ENDPOINT = 'https://newprod-api.bestcoastpairings.com/v1'
 const HEADERS = { 'client-id': 'web-app', env: 'bcp' }
 const PAGE = 50
-/** What one import may ask BCP for, so a long history ends the run with the newest events in rather than holding the server. */
+/** What one import may ask BCP for, retries included, so a long history ends the run with the newest events in rather than holding the server. */
 const MAX_REQUESTS = 60
 const MAX_MS = 25_000
 
 const UNEXPECTED = () => new Response('Best Coast Pairings did not answer as expected. Try again later.', { status: 502 })
 
-async function get<T extends z.ZodType>(path: string, schema: T, signal?: AbortSignal): Promise<z.infer<T> | null> {
-  const response = await fetchWithRetry(`${ENDPOINT}${path}`, { headers: HEADERS, signal })
-  if (response.status === 404) return null
-  const data = response.ok ? schema.safeParse(await response.json().catch(() => null)) : null
-  if (!data?.success) throw UNEXPECTED()
-  return data.data
+/** What is left of one import's allowance of BCP requests and time. */
+export type BcpBudget = { readonly signal: AbortSignal; readonly deadline: AbortSignal; requests: number }
+
+/** Thrown once a run has spent its requests or its time. */
+class BudgetSpent extends Error {}
+
+/**
+ * One import's allowance: `MAX_REQUESTS` attempts in all and one deadline `ms` away, which also
+ * ends any request, body read or wait between retries still running. `signal` stops it sooner.
+ */
+export function bcpBudget(signal?: AbortSignal, ms = MAX_MS): BcpBudget {
+  const deadline = AbortSignal.timeout(ms)
+  return { signal: signal ? AbortSignal.any([signal, deadline]) : deadline, deadline, requests: 0 }
+}
+
+async function get<T extends z.ZodType>(path: string, schema: T, budget: BcpBudget): Promise<z.infer<T> | null> {
+  try {
+    const response = await fetchWithRetry(
+      `${ENDPOINT}${path}`,
+      { headers: HEADERS, signal: budget.signal },
+      {
+        beforeAttempt: () => {
+          if (budget.requests >= MAX_REQUESTS) throw new BudgetSpent()
+          budget.requests++
+        },
+      },
+    )
+    if (response.status === 404) return null
+    if (!response.ok) throw UNEXPECTED()
+    const body: unknown = await response.json().catch((error: unknown) => {
+      // A body cut off by the deadline is the deadline's, not an answer BCP got wrong.
+      if (budget.signal.aborted) throw error
+      return null
+    })
+    const data = schema.safeParse(body)
+    if (!data.success) throw UNEXPECTED()
+    return data.data
+  } catch (error) {
+    // The run's own deadline, rather than whoever called it, cut this request short.
+    throw budget.deadline.aborted && budget.signal.reason === budget.deadline.reason ? new BudgetSpent() : error
+  }
 }
 
 const user = z.object({
@@ -32,7 +67,14 @@ const user = z.object({
 export type BcpUser = z.infer<typeof user>
 
 /** A BCP user by id; null when BCP has none. */
-export const bcpUser = (bcpUserId: string, signal?: AbortSignal) => get(`/users/${encodeURIComponent(bcpUserId)}`, user, signal)
+export async function bcpUser(bcpUserId: string, budget = bcpBudget()) {
+  try {
+    return await get(`/users/${encodeURIComponent(bcpUserId)}`, user, budget)
+  } catch (error) {
+    if (error instanceof BudgetSpent) throw new Response('Best Coast Pairings is taking too long. Try again shortly.', { status: 503 })
+    throw error
+  }
+}
 
 /** The name a linked BCP account shows under: its nickname, else its name, else its id. */
 export const bcpAccountLabel = (account: BcpUser) =>
@@ -49,19 +91,18 @@ const pairings = z.object({ active: z.array(z.looseObject({ player1: sideUser, p
 /**
  * The tables a BCP user sat at in 40k events of one player a side, newest event first, left
  * unparsed past who sat there so one unreadable table skips only itself. `truncated` says the
- * run stopped at its budget before reading every event.
+ * run spent its budget before reading every event, and keeps what it read until then.
  */
-export async function bcpBattles(bcpUserId: string, signal?: AbortSignal) {
-  const deadline = Date.now() + MAX_MS
-  let requests = 0
+export async function bcpBattles(bcpUserId: string, budget = bcpBudget()) {
   let truncated = false
   const read = async <T extends z.ZodType>(path: string, schema: T) => {
-    if (requests >= MAX_REQUESTS || Date.now() >= deadline) {
+    try {
+      return await get(path, schema, budget)
+    } catch (error) {
+      if (!(error instanceof BudgetSpent)) throw error
       truncated = true
       return undefined
     }
-    requests++
-    return get(path, schema, signal)
   }
 
   const eventIds: string[] = []

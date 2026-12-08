@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import { expect, it } from 'vitest'
-import { BCP_40K, bcpPairingImport } from '../core/bcpBattle'
+import { BCP_40K, BCP_GUEST_NAME, bcpTable, bcpTableCommands } from '../core/bcpBattle'
 import { guestSeatId } from '../core/newBattle'
 import { user } from '../db/authSchema'
 import { freshDatabase } from '../db/testDatabase'
@@ -300,67 +300,123 @@ it.skipIf(!process.env.DATABASE_URL)('keeps both reported scores when a BCP oppo
   }
 })
 
+const BCP_EVENT = { id: 'event1', eventDate: '2026-04-11T09:00:00.000Z', pointsValue: 2000, numberOfRounds: 5, gameSystemId: BCP_40K }
+
+/** One finished BCP table as BCP answers it: the opponent's Space Marines on 60 against the creator's Necrons on 72. */
+const bcpPairing = (id: string) => ({
+  id,
+  isDone: true,
+  updated_at: '2026-04-11T15:30:00.000Z',
+  player1: { faction: 'Space Marines', user: { id: 'bcp-opponent' } },
+  player2: { faction: 'Necrons', user: { id: 'bcp-creator' } },
+  player1Game: { points: 60 },
+  player2Game: { points: 72 },
+})
+
+/** One player's import of a BCP table, made as `importBcpBattle` makes it, and the token of the battle it would create. */
+function importBcp(repository: ProductRepository, userId: string, bcpUserId: string, sourceId: string) {
+  const table = bcpTable(BCP_EVENT, bcpPairing(sourceId), bcpUserId)
+  if (typeof table === 'string') throw new Error(table)
+  const [id, token] = [randomUUID(), randomUUID()]
+  const army = (name: string | null) => ({ name: name ?? 'Unknown army', text: name ?? 'Unknown army' })
+  const commands = bcpTableCommands(
+    table,
+    { userId, guestId: guestSeatId(id, 0) },
+    { own: army(table.ownFaction), opponent: army(table.opponentFaction) },
+  )
+  if (commands === 'skipped') throw new Error(commands)
+  const outcome = repository.importBattle({
+    id,
+    token,
+    userId,
+    guestNames: [BCP_GUEST_NAME],
+    initialCommands: commands,
+    now: table.createdAt,
+    imported: { source: 'bcp', sourceId, times: commands.map(() => table.createdAt), players: [bcpUserId, table.opponentId] },
+  })
+  return { token, outcome }
+}
+
+/** Each seated player's army and reported score in a battle, by account. */
+async function bcpSeats(repository: ProductRepository, token: string) {
+  const history = (await repository.battleHistoryByToken(token))!
+  return {
+    createdAt: history.battle.createdAt,
+    seats: Object.fromEntries(foldHistory(history).players.map((player) => [player.id, [player.roster?.name, player.primary]])),
+  }
+}
+
+async function bcpPlayers() {
+  const local = await freshDatabase()
+  const repository = new ProductRepository(new AccountRepository(local.database), new ProductOperator(local.database))
+  const [creatorId, opponentId] = [randomUUID(), randomUUID()]
+  const now = new Date()
+  await local.database.insert(user).values([
+    { id: creatorId, name: 'Creator', email: `${creatorId}@example.com`, emailVerified: true, createdAt: now, updatedAt: now },
+    { id: opponentId, name: 'Opponent', email: `${opponentId}@example.com`, emailVerified: true, createdAt: now, updatedAt: now },
+  ])
+  await repository.linkExternalAccount({ source: 'bcp', playerId: 'bcp-creator', userId: creatorId, name: 'Creator' })
+  const linkOpponent = () =>
+    repository.linkExternalAccount({ source: 'bcp', playerId: 'bcp-opponent', userId: opponentId, name: 'Opponent' })
+  return { local, repository, creatorId, opponentId, linkOpponent }
+}
+
 for (const linked of ['before', 'after'] as const)
   it.skipIf(!process.env.DATABASE_URL)(
     `shares one BCP battle with both armies, scores and its date when the opponent links ${linked} the import`,
     async () => {
-      const local = await freshDatabase()
-      const repository = new ProductRepository(new AccountRepository(local.database), new ProductOperator(local.database))
-      const [creatorId, opponentId, battleId, battleToken] = [randomUUID(), randomUUID(), randomUUID(), randomUUID()]
+      const { local, repository, creatorId, opponentId, linkOpponent } = await bcpPlayers()
       try {
-        const now = new Date()
-        await local.database.insert(user).values([
-          { id: creatorId, name: 'Creator', email: `${creatorId}@example.com`, emailVerified: true, createdAt: now, updatedAt: now },
-          { id: opponentId, name: 'Opponent', email: `${opponentId}@example.com`, emailVerified: true, createdAt: now, updatedAt: now },
-        ])
-        const link = () => repository.linkExternalAccount({ source: 'bcp', playerId: 'bcp-opponent', userId: opponentId, name: 'Opponent' })
-        await repository.linkExternalAccount({ source: 'bcp', playerId: 'bcp-creator', userId: creatorId, name: 'Creator' })
-        if (linked === 'before') await link()
-        const army = (name: string) => ({ name, text: name })
-        const copy = bcpPairingImport(
-          { id: 'event1', eventDate: '2026-04-11T09:00:00.000Z', pointsValue: 2000, numberOfRounds: 5, gameSystemId: BCP_40K },
-          {
-            id: 'pairing1',
-            round: 1,
-            isDone: true,
-            updated_at: '2026-04-11T15:30:00.000Z',
-            player1: { id: 'p1', faction: 'Space Marines', user: { id: 'bcp-opponent' } },
-            player2: { id: 'p2', faction: 'Necrons', user: { id: 'bcp-creator' } },
-            player1Game: { points: 60 },
-            player2Game: { points: 72 },
-          },
-          { bcpUserId: 'bcp-creator', userId: creatorId, guestId: guestSeatId(battleId, 0) },
-          { own: army('Necrons'), opponent: army('Space Marines') },
-        )
-        if (typeof copy === 'string') throw new Error(copy)
-        await repository.createBattle({
-          id: battleId,
-          token: battleToken,
-          userId: creatorId,
-          guestNames: [copy.guestName],
-          initialCommands: copy.commands,
-          now: copy.createdAt,
-          imported: {
-            source: 'bcp',
-            sourceId: copy.sourceId,
-            times: copy.commands.map(() => copy.createdAt),
-            players: ['bcp-creator', copy.opponentId],
-          },
-        })
-        if (linked === 'after') expect(await link()).toBe(1)
+        if (linked === 'before') await linkOpponent()
+        const created = importBcp(repository, creatorId, 'bcp-creator', 'pairing1')
+        expect(await created.outcome).toBe('imported')
+        if (linked === 'after') expect(await linkOpponent()).toBe(1)
 
-        const history = (await repository.battleHistoryByToken(battleToken))!
-        expect(history.battle.createdAt).toBe(Date.parse('2026-04-11T15:30:00.000Z'))
-        expect(foldHistory(history).players.map((player) => [player.id, player.primary, player.roster?.name])).toEqual([
-          [creatorId, 72, 'Necrons'],
-          [opponentId, 60, 'Space Marines'],
-        ])
-        // The opponent importing the same table finds themselves already seated in it.
-        expect(
-          await repository.claimImportedBattle({ source: 'bcp', sourceId: 'pairing1', userId: opponentId, playerId: 'bcp-opponent' }),
-        ).toBe('seated')
+        // The opponent importing the same table finds themselves already in it rather than making another.
+        expect(await importBcp(repository, opponentId, 'bcp-opponent', 'pairing1').outcome).toBe('seated')
+        expect(await bcpSeats(repository, created.token)).toEqual({
+          createdAt: Date.parse('2026-04-11T15:30:00.000Z'),
+          seats: { [creatorId]: ['Necrons', 72], [opponentId]: ['Space Marines', 60] },
+        })
       } finally {
         await local.close()
       }
     },
   )
+
+it.skipIf(!process.env.DATABASE_URL)('ends two imports of one BCP table racing each other with one battle', async () => {
+  const { local, repository, creatorId, opponentId, linkOpponent } = await bcpPlayers()
+  try {
+    await linkOpponent()
+    for (const [sourceId, racers] of [
+      ['both-players', [creatorId, opponentId]],
+      ['same-player', [creatorId, creatorId]],
+    ] as const) {
+      const imports = racers.map((userId) => importBcp(repository, userId, userId === creatorId ? 'bcp-creator' : 'bcp-opponent', sourceId))
+      const outcomes = await Promise.all(imports.map((attempt) => attempt.outcome))
+      expect(outcomes.toSorted()).toEqual(['imported', 'seated'])
+      const winner = imports[outcomes.indexOf('imported')]!
+      expect((await bcpSeats(repository, winner.token)).seats).toEqual({
+        [creatorId]: ['Necrons', 72],
+        [opponentId]: ['Space Marines', 60],
+      })
+      const loser = imports[outcomes.indexOf('seated')]!
+      expect(await repository.battleHistoryByToken(loser.token)).toBeUndefined()
+    }
+  } finally {
+    await local.close()
+  }
+})
+
+it.skipIf(!process.env.DATABASE_URL)('claims the guest seat an opponent sat in when their import of a BCP table lands second', async () => {
+  const { local, repository, creatorId, opponentId } = await bcpPlayers()
+  try {
+    const created = importBcp(repository, creatorId, 'bcp-creator', 'pairing1')
+    expect(await created.outcome).toBe('imported')
+    // Not linked yet, so the import that lands second claims the guest seat its BCP player sat in.
+    expect(await importBcp(repository, opponentId, 'bcp-opponent', 'pairing1').outcome).toBe('claimed')
+    expect((await bcpSeats(repository, created.token)).seats).toEqual({ [creatorId]: ['Necrons', 72], [opponentId]: ['Space Marines', 60] })
+  } finally {
+    await local.close()
+  }
+})

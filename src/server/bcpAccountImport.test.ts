@@ -1,52 +1,79 @@
-import { beforeEach, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import type { RepositoryPort } from './productRepository'
 
-const { externalAccountsByUser, linkExternalAccount, claimImportedBattle, createBattle, bcpUser, bcpBattles, current } = vi.hoisted(() => ({
-  externalAccountsByUser: vi.fn(),
-  linkExternalAccount: vi.fn(),
-  claimImportedBattle: vi.fn(),
-  createBattle: vi.fn(),
-  bcpUser: vi.fn(),
-  bcpBattles: vi.fn(),
+type Stored = Parameters<RepositoryPort['importBattle']>[0]
+
+/** The product data an import reaches, kept in memory: linked accounts and the battles imported, by source table. */
+const { store, current } = vi.hoisted(() => ({
+  store: {
+    links: new Map<string, { source: string; playerId: string; name: string }>(),
+    battles: new Map<string, unknown>(),
+  },
   current: {} as { service?: unknown },
 }))
 vi.mock('./app', () => ({
   app: () => ({
-    repository: { externalAccountsByUser, linkExternalAccount },
+    repository: {
+      externalAccountsByUser: async (userId: string) => [...store.links].filter(([owner]) => owner === userId).map(([, link]) => link),
+      linkExternalAccount: async ({ userId, ...link }: { source: string; playerId: string; userId: string; name: string }) => {
+        store.links.set(userId, link)
+        return 0
+      },
+    },
     catalogue: () => ({ factions: [{ id: 'sm', name: 'Imperium - Space Marines', references: [] }], index: { revision: 'rev' } }),
     catalogueTranslations: () => new Map(),
     service: current.service,
   }),
 }))
-vi.mock('./bcp', async (original) => ({ ...(await original<typeof import('./bcp')>()), bcpUser, bcpBattles }))
 
+import { reduceBattle } from '../core/battle'
 import { BCP_40K } from '../core/bcpBattle'
+import { guestSeatId } from '../core/newBattle'
 import { bcpCode } from './bcp'
 import { importBcpHistory } from './bcpAccountImport'
 import { PraetoriumService } from './service'
 
 current.service = new PraetoriumService(
-  { claimImportedBattle, createBattle } as unknown as RepositoryPort,
+  {
+    // A table another import already brought in seats this player there; any other is created.
+    importBattle: async (battle: Stored) => {
+      if (store.battles.has(battle.imported.sourceId)) return 'claimed'
+      store.battles.set(battle.imported.sourceId, battle)
+      return 'imported'
+    },
+  } as unknown as RepositoryPort,
   () => 0,
   () => 0,
 )
 
 const PROFILE = 'https://www.bestcoastpairings.com/user/bcp-me'
-const event = { id: 'event1', eventDate: '2026-04-11T09:00:00.000Z', pointsValue: 2000, numberOfRounds: 3, gameSystemId: BCP_40K }
+const event = { id: 'event1', eventDate: '2026-04-11T09:00:00.000Z', pointsValue: 2000, numberOfRounds: 1, gameSystemId: BCP_40K }
 const table = (id: string) => ({
-  event,
-  pairing: {
-    id,
-    round: 1,
-    isDone: true,
-    updated_at: '2026-04-11T15:30:00.000Z',
-    player1: { id: 'p1', faction: 'Space Marines', user: { id: 'bcp-me' } },
-    player2: { id: 'p2', faction: 'Mystery Legion', user: { id: 'bcp-them' } },
-    player1Game: { points: 72 },
-    player2Game: { points: 60 },
-  },
+  id,
+  isDone: true,
+  updated_at: '2026-04-11T15:30:00.000Z',
+  player1: { faction: 'Space Marines', user: { id: 'bcp-me' } },
+  player2: { faction: 'Mystery Legion', user: { id: 'bcp-them' } },
+  player1Game: { points: 72 },
+  player2Game: { points: 60 },
 })
 const verified = { id: 'bcp-me', nickname: 'Warboss', bio: `GT regular ${bcpCode('player-1', 'bcp-me')}` }
+const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status })
+
+/** BCP as the import reads it: `profile` answers the user's page, and each event holds one table per id in `tables`. */
+function bcp({ profile = () => json(verified), tables = ['pairing1'] }: { profile?: () => Response; tables?: string[] } = {}) {
+  const asked: string[] = []
+  vi.stubGlobal('fetch', async (input: string | URL) => {
+    const url = new URL(String(input))
+    asked.push(url.pathname)
+    if (url.pathname.startsWith('/v1/users/')) return profile()
+    if (url.pathname === '/v1/players') return json({ data: tables.map((id) => ({ eventId: `event-${id}` })) })
+    const [, , , eventId, pairings] = url.pathname.split('/')
+    const id = eventId!.replace('event-', '')
+    return pairings ? json({ active: [table(id)] }) : json({ ...event, id: eventId })
+  })
+  return asked
+}
 
 async function imported(profileUrl?: string) {
   const result = await importBcpHistory('player-1', profileUrl)
@@ -55,55 +82,61 @@ async function imported(profileUrl?: string) {
 }
 
 beforeEach(() => {
-  vi.resetAllMocks()
-  externalAccountsByUser.mockResolvedValue([])
-  linkExternalAccount.mockResolvedValue(0)
-  bcpBattles.mockResolvedValue({ battles: [], truncated: false })
+  store.links.clear()
+  store.battles.clear()
 })
+afterEach(() => vi.unstubAllGlobals())
 
 it('finds no account a profile link names that BCP does not have', async () => {
-  bcpUser.mockResolvedValueOnce(null)
+  bcp({ profile: () => new Response(null, { status: 404 }) })
   expect(await importBcpHistory('player-1', PROFILE)).toEqual({ outcome: 'not-found' })
 })
 
 it('leaves an account whose bio lacks this player’s code unlinked, and reads none of its games', async () => {
-  bcpUser.mockResolvedValueOnce({ ...verified, bio: bcpCode('someone-else', 'bcp-me') })
-  const result = await importBcpHistory('player-1', PROFILE)
-  expect([result.outcome, linkExternalAccount.mock.calls.length, bcpBattles.mock.calls.length]).toEqual(['unverified', 0, 0])
+  const asked = bcp({ profile: () => json({ ...verified, bio: bcpCode('someone-else', 'bcp-me') }) })
+  expect(await importBcpHistory('player-1', PROFILE)).toEqual({ outcome: 'unverified' })
+  expect([store.links.size, asked.filter((path) => path !== '/v1/users/bcp-me')]).toEqual([0, []])
 })
 
 it('links a verified account and imports its games with both scores on this app’s seats', async () => {
-  bcpUser.mockResolvedValueOnce(verified)
-  bcpBattles.mockResolvedValueOnce({ battles: [table('pairing1')], truncated: true })
-  claimImportedBattle.mockResolvedValueOnce('absent')
-  createBattle.mockResolvedValueOnce({})
+  bcp()
   const result = await imported(PROFILE)
-  expect(bcpUser).toHaveBeenCalledWith('bcp-me')
-  expect(linkExternalAccount).toHaveBeenCalledWith({ source: 'bcp', playerId: 'bcp-me', userId: 'player-1', name: 'Warboss' })
-  expect(result).toMatchObject({ accountName: 'Warboss', truncated: true, counts: { imported: 1 } })
-  const [created] = createBattle.mock.calls[0]!
-  expect(created).toMatchObject({
+  expect(result).toMatchObject({ accountName: 'Warboss', truncated: false, counts: { imported: 1 } })
+  expect(store.links.get('player-1')).toEqual({ source: 'bcp', playerId: 'bcp-me', name: 'Warboss' })
+  const battle = store.battles.get('pairing1') as Stored
+  expect(battle).toMatchObject({
     userId: 'player-1',
     guestNames: ['BCP opponent'],
-    imported: { source: 'bcp', sourceId: 'pairing1', players: ['bcp-me', 'bcp-them'] },
+    imported: { source: 'bcp', players: ['bcp-me', 'bcp-them'] },
   })
-  expect(created.initialCommands.at(-1)).toEqual({ kind: 'report-result', vp: { 'player-1': 72, [`guest:${created.id}:0`]: 60 } })
+  const guest = guestSeatId(battle.id, 0)
+  const state = reduceBattle(
+    ['player-1', guest],
+    battle.initialCommands.map((command, at) => ({ seq: at + 1, by: 'player-1', at: battle.now, command })),
+    [0, 1],
+  )
+  expect(state.players.map((player) => [player.id, player.primary, player.roster?.name])).toEqual([
+    ['player-1', 72, 'Space Marines'],
+    [guest, 60, 'Mystery Legion'],
+  ])
 })
 
-it('imports again from the linked account without a profile link or the code', async () => {
-  externalAccountsByUser.mockResolvedValue([{ source: 'bcp', playerId: 'bcp-me', name: 'Warboss' }])
-  bcpUser.mockResolvedValueOnce({ ...verified, bio: null })
-  await imported()
-  expect([bcpUser.mock.calls[0]![0], bcpBattles.mock.calls[0]![0], linkExternalAccount.mock.calls.length]).toEqual(['bcp-me', 'bcp-me', 0])
+it('imports again from the linked account without its profile, so a profile BCP cannot answer stops nothing', async () => {
+  store.links.set('player-1', { source: 'bcp', playerId: 'bcp-me', name: 'Warboss' })
+  bcp({ profile: () => new Response(null, { status: 500 }) })
+  const result = await imported()
+  expect(result).toMatchObject({ accountName: 'Warboss', counts: { imported: 1 } })
+  expect(store.links.get('player-1')).toEqual({ source: 'bcp', playerId: 'bcp-me', name: 'Warboss' })
 })
 
 it('joins the battle an opponent’s import created first, and carries on with the next game', async () => {
-  externalAccountsByUser.mockResolvedValue([{ source: 'bcp', playerId: 'bcp-me', name: 'Warboss' }])
-  bcpUser.mockResolvedValueOnce(verified)
-  bcpBattles.mockResolvedValueOnce({ battles: [table('raced'), table('later')], truncated: false })
-  claimImportedBattle.mockResolvedValueOnce('absent').mockResolvedValueOnce('claimed').mockResolvedValueOnce('absent')
-  createBattle.mockRejectedValueOnce(new Error('Product create_battle refused: Battle already imported')).mockResolvedValueOnce({})
+  store.links.set('player-1', { source: 'bcp', playerId: 'bcp-me', name: 'Warboss' })
+  store.battles.set('raced', {})
+  bcp({ tables: ['later', 'raced'] })
   const result = await imported()
-  expect(result.outcomes).toEqual(['joined', 'imported'])
-  expect(claimImportedBattle.mock.calls.map(([claim]) => claim.sourceId)).toEqual(['raced', 'raced', 'later'])
+  // Events come in newest first, and BCP lists them oldest first.
+  expect([result.outcomes, result.counts]).toEqual([
+    ['joined', 'imported'],
+    { imported: 1, joined: 1, alreadyImported: 0, unfinished: 0, skipped: 0 },
+  ])
 })

@@ -7,6 +7,8 @@ const RETRYABLE_STATUS = new Set([408, 429])
 export type FetchRetryOptions = {
   timeoutMs?: number
   minTimeoutMs?: number
+  /** Runs before every attempt, retries included; what it throws ends the request with that error. */
+  beforeAttempt?: () => void
 }
 
 class RetryableResponseError extends Error {
@@ -19,12 +21,13 @@ class RetryableResponseError extends Error {
 export function fetchWithRetry(
   input: string | URL,
   init: RequestInit = {},
-  { timeoutMs = 15_000, minTimeoutMs = 250 }: FetchRetryOptions = {},
+  { timeoutMs = 15_000, minTimeoutMs = 250, beforeAttempt }: FetchRetryOptions = {},
 ): Promise<Response> {
   const upstream = new URL(input).host
   return withServerSpan(`upstream.${upstream}`, () =>
     pRetry(
       async () => {
+        beforeAttempt?.()
         const timeout = AbortSignal.timeout(timeoutMs)
         const signal = init.signal ? AbortSignal.any([init.signal, timeout]) : timeout
         const response = await fetch(input, { ...init, signal }).catch((error: unknown) => {
@@ -39,6 +42,8 @@ export function fetchWithRetry(
         return response
       },
       {
+        // The caller's signal also ends the wait between attempts, and stops any further one.
+        signal: init.signal ?? undefined,
         retries: 2,
         minTimeout: minTimeoutMs,
         factor: 2,

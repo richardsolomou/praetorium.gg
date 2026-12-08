@@ -1,5 +1,6 @@
 import { z } from 'zod'
 import { applyEntry, type Command, emptyBattle, importedCommandRefusal, isGameSize, type PlayerId, type Roster } from './battle'
+import { reportedVp } from './commands'
 
 /** Best Coast Pairings' id for Warhammer 40,000, the one game system an import reads. */
 export const BCP_40K = 'WGMSzfKFYA'
@@ -24,13 +25,12 @@ export function parseBcpProfileUrl(input: string): string | null {
 
 const text = z.string().max(500)
 const bcpId = z.string().regex(BCP_ID)
-const seat = z.object({ id: text, faction: text.nullish(), user: z.object({ id: bcpId }).nullish() })
+const seat = z.object({ faction: text.nullish(), user: z.object({ id: bcpId }).nullish() })
 const game = z.object({ points: z.number().nullish() })
 
 /** The part of a BCP event an import reads. */
 export const bcpEventSchema = z.object({
   id: bcpId,
-  name: text.nullish(),
   eventDate: text.nullish(),
   pointsValue: z.number().nullish(),
   numberOfRounds: z.number().int().nullish(),
@@ -40,9 +40,8 @@ export const bcpEventSchema = z.object({
 })
 
 /** One table of one round of a BCP event; each side's `user` is the account its player signed in with. */
-export const bcpPairingSchema = z.object({
+const bcpPairingSchema = z.object({
   id: bcpId,
-  round: z.number().int(),
   isDone: z.boolean().nullish(),
   updated_at: text.nullish(),
   player1: seat.nullish(),
@@ -51,74 +50,78 @@ export const bcpPairingSchema = z.object({
   player2Game: game.nullish(),
 })
 
-export const bcpBattleSchema = z.object({ event: bcpEventSchema, pairing: bcpPairingSchema })
-
 export type BcpEvent = z.infer<typeof bcpEventSchema>
-export type BcpPairing = z.infer<typeof bcpPairingSchema>
 
 /** Whether an event's games can come across: a 40k event of one player a side, with rounds. */
 export const bcpEventImportable = (event: BcpEvent) =>
   event.gameSystemId === BCP_40K && !event.doublesEvent && !event.teamEvent && (event.numberOfRounds ?? 0) >= 1
 
 /** The event's points limit when it is a battle size this app plays; never one made up for it. */
-export const bcpLimit = (event: BcpEvent) =>
-  typeof event.pointsValue === 'number' && isGameSize(event.pointsValue) ? event.pointsValue : null
+const bcpLimit = (event: BcpEvent) => (typeof event.pointsValue === 'number' && isGameSize(event.pointsValue) ? event.pointsValue : null)
 
-/** The importer's side of a table and the opponent's, when the importer sat at it. */
-function sidesOf(pairing: BcpPairing, bcpUserId: string) {
-  const first = pairing.player1?.user?.id === bcpUserId
-  if (!first && pairing.player2?.user?.id !== bcpUserId) return null
-  return first
-    ? { own: pairing.player1!, opponent: pairing.player2, ownGame: pairing.player1Game, opponentGame: pairing.player2Game }
-    : { own: pairing.player2!, opponent: pairing.player1, ownGame: pairing.player2Game, opponentGame: pairing.player1Game }
-}
-
-/** The faction BCP names for each side, for building the armies before the import. */
-export function bcpFactions(pairing: BcpPairing, bcpUserId: string) {
-  const sides = sidesOf(pairing, bcpUserId)
-  return { own: sides?.own.faction ?? null, opponent: sides?.opponent?.faction ?? null }
-}
-
-/** A score `report-result` takes. */
-const reportable = (points: number | null | undefined): points is number =>
-  typeof points === 'number' && Number.isInteger(points) && points >= 0 && points <= 999
-
-type BcpImport = {
+/** A finished BCP table seen from the importer's side, with what an import keeps of it. */
+export type BcpTable = {
   sourceId: string
   createdAt: number
   /** The opponent's BCP user id, which the guest seat stands for. */
   opponentId: string
-  guestName: string
-  commands: Command[]
+  ownFaction: string | null
+  opponentFaction: string | null
+  myPoints: number
+  theirPoints: number
+  /** The event's points limit when this app plays that size. */
+  limit: number | null
 }
 
 /**
- * A finished BCP table as a manually tracked battle that reports the final scores: BCP records
- * each side's faction and points, and no list, mission, round or command point to replay.
+ * Reads one table of an event as BCP answers it and turns it to face the importer, once: what
+ * every later step reads. A table another pair played is `not-a-player`; one that cannot come
+ * across, such as a bye or a score `report-result` cannot take, is `skipped`.
  */
-export function bcpPairingImport(
-  event: BcpEvent,
-  pairing: BcpPairing,
-  seats: { bcpUserId: string; userId: PlayerId; guestId: PlayerId },
-  armies: { own: Roster; opponent: Roster },
-): BcpImport | 'skipped' | 'unfinished' | 'not-a-player' {
+export function bcpTable(event: BcpEvent, raw: unknown, bcpUserId: string): BcpTable | 'skipped' | 'unfinished' | 'not-a-player' {
   if (!bcpEventImportable(event)) return 'skipped'
+  const parsed = bcpPairingSchema.safeParse(raw)
+  if (!parsed.success) return 'skipped'
+  const pairing = parsed.data
+  const first = pairing.player1?.user?.id === bcpUserId
+  if (!first && pairing.player2?.user?.id !== bcpUserId) return 'not-a-player'
   if (!pairing.isDone) return 'unfinished'
-  const sides = sidesOf(pairing, seats.bcpUserId)
-  if (!sides) return 'not-a-player'
-  const opponentId = sides.opponent?.user?.id
-  if (!opponentId || opponentId === seats.bcpUserId) return 'skipped'
-  const mine = sides.ownGame?.points
-  const theirs = sides.opponentGame?.points
-  if (!reportable(mine) || !reportable(theirs)) return 'skipped'
+  const [own, opponent, ownGame, opponentGame] = first
+    ? [pairing.player1, pairing.player2, pairing.player1Game, pairing.player2Game]
+    : [pairing.player2, pairing.player1, pairing.player2Game, pairing.player1Game]
+  const opponentId = opponent?.user?.id
+  if (!opponentId || opponentId === bcpUserId) return 'skipped'
+  const mine = reportedVp.safeParse(ownGame?.points)
+  const theirs = reportedVp.safeParse(opponentGame?.points)
+  if (!mine.success || !theirs.success) return 'skipped'
   const updated = Date.parse(pairing.updated_at ?? '')
   const createdAt = Number.isFinite(updated) ? updated : Date.parse(event.eventDate ?? '')
   if (!Number.isFinite(createdAt)) return 'skipped'
+  return {
+    sourceId: pairing.id,
+    createdAt,
+    opponentId,
+    ownFaction: own?.faction ?? null,
+    opponentFaction: opponent?.faction ?? null,
+    myPoints: mine.data,
+    theirPoints: theirs.data,
+    limit: bcpLimit(event),
+  }
+}
 
+/**
+ * A finished BCP table as the commands of a manually tracked battle that reports the final scores:
+ * BCP records each side's faction and points, and no list, mission, round or command point to replay.
+ */
+export function bcpTableCommands(
+  table: BcpTable,
+  seats: { userId: PlayerId; guestId: PlayerId },
+  armies: { own: Roster; opponent: Roster },
+): Command[] | 'skipped' {
   const commands: Command[] = [
     {
       kind: 'configure-battle',
-      limit: bcpLimit(event),
+      limit: table.limit,
       missionPackId: null,
       terrainLayoutId: null,
       twistId: null,
@@ -130,14 +133,13 @@ export function bcpPairingImport(
     { kind: 'attach-roster', roster: armies.own },
     { kind: 'attach-roster', roster: armies.opponent, playerId: seats.guestId },
     // Keyed by this app's seats, which a claimed seat renames; BCP's ids stay with the import record.
-    { kind: 'report-result', vp: { [seats.userId]: mine, [seats.guestId]: theirs } },
+    { kind: 'report-result', vp: { [seats.userId]: table.myPoints, [seats.guestId]: table.theirPoints } },
   ]
   const state = emptyBattle([seats.userId, seats.guestId], [0, 1])
   for (const [at, command] of commands.entries()) {
     if (importedCommandRefusal(state, seats.userId, command)) return 'skipped'
     state.seq = at + 1
-    applyEntry(state, { seq: at + 1, by: seats.userId, at: createdAt, command })
+    applyEntry(state, { seq: at + 1, by: seats.userId, at: table.createdAt, command })
   }
-  if (state.status !== 'finished') return 'skipped'
-  return { sourceId: pairing.id, createdAt, opponentId, guestName: BCP_GUEST_NAME, commands }
+  return state.status === 'finished' ? commands : 'skipped'
 }

@@ -8,7 +8,7 @@ import {
   type CreateBattleInput,
 } from '../core/newBattle'
 import { type BattlebaseBattle, battlebaseBattleImport, battlebaseBattleSchema } from '../core/battlebaseBattle'
-import { bcpBattleSchema, bcpFactions, bcpLimit, bcpPairingImport } from '../core/bcpBattle'
+import { BCP_GUEST_NAME, type BcpTable, bcpTableCommands } from '../core/bcpBattle'
 import { matchingSealedEventBattles } from '../shared/sealedEventBattleOptions'
 import type { BattleFaction } from '../shared/battleSummary'
 import { offlineIdentifier, offlineContext } from './offlineContext'
@@ -597,53 +597,34 @@ export class PraetoriumService {
   /**
    * Brings one finished table of a BCP event in as a battle of the player's own, seated as
    * `importBattlebaseBattle` seats a BattleBase one; an opponent not yet linked sits as a guest
-   * under a fixed name. `armies` builds each side from the faction BCP names for it.
+   * under a fixed name. Creating it and finding the opponent's copy of it are one step, so two
+   * imports of one table racing each other end in one battle.
    */
   async importBcpBattle(
     userId: string,
     bcpUserId: string,
-    raw: unknown,
-    armies: (factions: ReturnType<typeof bcpFactions>, limit: number | null) => { own: Roster; opponent: Roster },
-  ): Promise<'imported' | 'joined' | 'alreadyImported' | 'unfinished' | 'skipped'> {
-    const parsed = bcpBattleSchema.safeParse(raw)
-    if (!parsed.success) return 'skipped'
-    const { event, pairing } = parsed.data
-    if (!pairing.isDone) return 'unfinished'
-    const claim = () => this.repository.claimImportedBattle({ source: 'bcp', sourceId: pairing.id, userId, playerId: bcpUserId })
-    const joined = (found: Awaited<ReturnType<typeof claim>>): 'joined' | 'alreadyImported' | 'skipped' =>
-      found === 'claimed' ? 'joined' : found === 'seated' ? 'alreadyImported' : 'skipped'
-    const first = await claim()
-    if (first !== 'absent') return joined(first)
+    table: BcpTable,
+    armies: { own: Roster; opponent: Roster },
+  ): Promise<'imported' | 'joined' | 'alreadyImported' | 'skipped'> {
     const id = randomUUID()
-    const copy = bcpPairingImport(
-      event,
-      pairing,
-      { bcpUserId, userId, guestId: guestSeatId(id, 0) },
-      armies(bcpFactions(pairing, bcpUserId), bcpLimit(event)),
-    )
-    if (typeof copy === 'string') return copy === 'unfinished' ? 'unfinished' : 'skipped'
-    try {
-      await this.repository.createBattle({
-        id,
-        token: randomToken(),
-        userId,
-        guestNames: [copy.guestName],
-        initialCommands: copy.commands,
-        now: copy.createdAt,
-        imported: {
-          source: 'bcp',
-          sourceId: copy.sourceId,
-          times: copy.commands.map(() => copy.createdAt),
-          players: [bcpUserId, copy.opponentId],
-        },
-      })
-    } catch (error) {
-      // The opponent's import of the same table landed first, so this player joins theirs.
-      if (!(error instanceof Error && error.message.endsWith('Battle already imported'))) throw error
-      const again = await claim()
-      return again === 'absent' ? 'skipped' : joined(again)
-    }
-    return 'imported'
+    const commands = bcpTableCommands(table, { userId, guestId: guestSeatId(id, 0) }, armies)
+    if (commands === 'skipped') return 'skipped'
+    const outcome = await this.repository.importBattle({
+      id,
+      token: randomToken(),
+      userId,
+      guestNames: [BCP_GUEST_NAME],
+      initialCommands: commands,
+      now: table.createdAt,
+      imported: {
+        source: 'bcp',
+        sourceId: table.sourceId,
+        times: commands.map(() => table.createdAt),
+        players: [bcpUserId, table.opponentId],
+      },
+    })
+    // A table someone else's import already brought in seats this player there, or is left out when their seat is taken.
+    return ({ imported: 'imported', claimed: 'joined', seated: 'alreadyImported', unavailable: 'skipped' } as const)[outcome]
   }
 
   async sealedEventBattleOptions(userId: string, input?: string | NewBattlePlayers) {
