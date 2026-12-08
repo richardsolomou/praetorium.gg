@@ -192,7 +192,7 @@ export function Setup({ view, mission, missions, send: sendCommand, attachRoster
   const owed = table.flatMap((side) => side.armies).filter((army) => army.played && !army.roster)
   const awaited = table.flatMap((side) => side.armies).filter((army) => !army.played && !army.roster)
   const undecided = table.filter((side) => side.dispositionChoices.length > 1 && !side.disposition)
-  const dispositionWait = dispositionWaits(undecided)
+  const dispositionWait = dispositionWaits(table)
   const leaderless = table.filter((side) => side.warlordChoices.length > 1 && !side.warlord)
   const missingCards = table.filter((side) => !missionCardsReady(side))
   const kotc = isKotcLimit(view.settings.limit)

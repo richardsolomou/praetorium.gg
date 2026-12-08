@@ -29,11 +29,15 @@ function Answer({ value, detail, tone }: { value: ReactNode; detail?: ReactNode;
  */
 export type DispositionWait = 'choose' | 'waiting' | null
 
-/** Each side's {@link DispositionWait}, read from the sides that still owe a Force Disposition. */
-export const dispositionWaits =
-  (undecided: readonly { index: number }[]) =>
-  (side: { index: number }): DispositionWait =>
-    undecided.some((candidate) => candidate.index === side.index) ? 'choose' : undecided.length ? 'waiting' : null
+/**
+ * Each side's {@link DispositionWait}, read from all sides at the table. Only a side that has a disposition waits on its
+ * opponent's: a text-only list plays none, so its primary never comes from a matchup and there is nothing to wait for.
+ */
+export function dispositionWaits(table: readonly Pick<Side, 'index' | 'disposition' | 'dispositionChoices'>[]) {
+  const undecided = table.filter((side) => side.dispositionChoices.length > 1 && !side.disposition)
+  return (side: Pick<Side, 'index' | 'disposition'>): DispositionWait =>
+    undecided.some((candidate) => candidate.index === side.index) ? 'choose' : undecided.length && side.disposition ? 'waiting' : null
+}
 
 export function MissionAnswer({
   side,

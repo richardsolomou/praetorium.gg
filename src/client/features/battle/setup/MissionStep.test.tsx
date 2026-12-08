@@ -1,10 +1,10 @@
 // @vitest-environment happy-dom
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { act, type ReactNode } from 'react'
+import { act, type ReactNode, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import { afterEach, expect, it, vi } from 'vitest'
 import { reduceBattle, type Command } from '../../../../core/battle'
-import { ALICE, BOB, log, NAMES } from '../../../../core/battle.fixtures'
+import { ALICE, BOB, log, NAMES, roster } from '../../../../core/battle.fixtures'
 import { battleView } from '../../../../core/battleView'
 import { type gameReferencesQuery, type QueryData } from '../../../queries'
 import { sides } from '../../../sides'
@@ -46,21 +46,23 @@ const army = (name: string): Command => ({
   },
 })
 
-/** Alice and Bob with their lists in, then each side's disposition the log records. */
-function battle(...picks: { side: number; disposition: string }[]) {
-  const state = reduceBattle(
-    [ALICE, BOB],
-    log(
-      [ALICE, army('Necrons')],
-      [BOB, army('Orks')],
-      ...picks.map(({ side, disposition }): [string, Command] => [side ? BOB : ALICE, { kind: 'set-side-disposition', side, disposition }]),
-    ),
-  )
-  const seated = sides(battleView({ token: 'test' }, NAMES, state, ALICE))
-  return { table: seated, wait: dispositionWaits(seated.filter((side) => side.dispositionChoices.length > 1 && !side.disposition)) }
-}
+type Entry = [player: string, command: Command]
 
-type Battle = ReturnType<typeof battle>
+/** The player who sends a command: a side's disposition comes from that side. */
+const entry = (command: Command): Entry => [command.kind === 'set-side-disposition' && command.side ? BOB : ALICE, command]
+
+/** Alice and Bob with their lists in, then each side's disposition the log records. */
+const battle = (
+  picks: { side: number; disposition: string }[] = [],
+  lists: { alice: Command; bob: Command } = { alice: army('Necrons'), bob: army('Orks') },
+): Entry[] => [
+  [ALICE, lists.alice],
+  [BOB, lists.bob],
+  ...picks.map(({ side, disposition }) => entry({ kind: 'set-side-disposition', side, disposition })),
+]
+
+/** The sides as Alice sees them, folded from the log. */
+const seat = (entries: readonly Entry[]) => sides(battleView({ token: 'test' }, NAMES, reduceBattle([ALICE, BOB], log(...entries)), ALICE))
 
 let cleanup: (() => Promise<void>) | undefined
 afterEach(async () => {
@@ -84,12 +86,14 @@ async function render(node: ReactNode) {
   return container
 }
 
-async function renderStep({ table, wait }: Battle, sharedPrimaryOwed = false) {
-  const send = vi.fn()
-  const container = await render(
+/** The Mission step over a battle that folds each command it sends into its log, as the live battle does. */
+function Table({ start, sharedPrimaryOwed }: { start: readonly Entry[]; sharedPrimaryOwed: boolean }) {
+  const [entries, setEntries] = useState(start)
+  const table = seat(entries)
+  return (
     <MissionStep
       sides={table}
-      send={send}
+      send={(command) => setEntries((before) => [...before, entry(command)])}
       configure={vi.fn()}
       busy={false}
       twists={[]}
@@ -97,74 +101,114 @@ async function renderStep({ table, wait }: Battle, sharedPrimaryOwed = false) {
       twistPrimaryId={null}
       twistPrimaries={false}
       sharedPrimaryOwed={sharedPrimaryOwed}
-      dispositionWait={wait}
+      dispositionWait={dispositionWaits(table)}
       primaryCardFor={() => undefined}
       onRead={vi.fn()}
-    />,
+    />
   )
+}
+
+async function renderStep(start: readonly Entry[], sharedPrimaryOwed = false) {
+  const container = await render(<Table start={start} sharedPrimaryOwed={sharedPrimaryOwed} />)
+  /** A side's column, found by the heading that names it for screen readers. */
+  const column = (name: string) => {
+    const heading = [...container.querySelectorAll('[role="heading"], h1, h2, h3, h4, h5, h6')].find((node) => node.textContent === name)
+    if (!heading?.parentElement) throw new Error(`No column for ${name}`)
+    return heading.parentElement
+  }
+  /** A side's Force Disposition choice, found by its legend. */
+  const group = (name: string) => {
+    const fieldset = [...container.querySelectorAll('fieldset')].find(
+      (candidate) => candidate.querySelector('legend')?.textContent === `Force Disposition for ${name}`,
+    )
+    if (!fieldset) throw new Error(`No Force Disposition choice for ${name}`)
+    return fieldset
+  }
+  const pressed = (name: string, disposition: string) => {
+    const button = group(name).querySelector<HTMLButtonElement>(`button[aria-label="Play ${disposition} for ${name}"]`)
+    if (!button) throw new Error(`No ${disposition} for ${name}`)
+    return button.getAttribute('aria-pressed')
+  }
   return {
-    send,
-    // One line per side, in seating order, above its Force Disposition choice.
-    lines: () => [...container.querySelectorAll('p')].map((line) => line.textContent),
-    legends: () => [...container.querySelectorAll('fieldset > legend')].map((legend) => legend.textContent),
-    button: (label: string) => container.querySelector<HTMLButtonElement>(`button[aria-label="${label}"]`)!,
+    text: (name: string) => column(name).textContent ?? '',
+    pressed,
+    play: (name: string, disposition: string) =>
+      act(async () => group(name).querySelector<HTMLButtonElement>(`button[aria-label="Play ${disposition} for ${name}"]`)!.click()),
   }
 }
 
 it.each([false, true])(
   'asks each undecided side for its Force Disposition before anything else, sharedPrimaryOwed=%s',
   async (sharedPrimaryOwed) => {
-    const { send, lines, legends, button } = await renderStep(battle(), sharedPrimaryOwed)
-    expect(lines()).toEqual([CHOOSE, CHOOSE])
-    expect(lines()).not.toContain(NO_MISSION)
-    expect(lines()).not.toContain(NOT_CHOSEN)
-    expect(legends()).toEqual(['Force Disposition for Alice', 'Force Disposition for Bob'])
-    for (const label of ['Play Take and Hold for Alice', 'Play Purge the Foe for Alice', 'Play Take and Hold for Bob']) {
-      expect(button(label).getAttribute('aria-pressed')).toBe('false')
+    const { text, pressed } = await renderStep(battle(), sharedPrimaryOwed)
+    for (const name of ['Alice', 'Bob']) {
+      expect(text(name)).toContain(CHOOSE)
+      expect(text(name)).not.toContain(NO_MISSION)
+      expect(text(name)).not.toContain(NOT_CHOSEN)
+      for (const disposition of ['Take and Hold', 'Purge the Foe']) expect(pressed(name, disposition)).toBe('false')
     }
-    await act(async () => button('Play Purge the Foe for Alice').click())
-    expect(send).toHaveBeenCalledExactlyOnceWith({ kind: 'set-side-disposition', side: 0, disposition: 'purge-the-foe' })
   },
 )
 
-it('tells a decided side it waits on the other while the other is still asked to choose', async () => {
-  const { lines, button } = await renderStep(battle({ side: 0, disposition: 'take-and-hold' }))
-  expect(lines()).toEqual([WAITING, CHOOSE])
-  expect(button('Play Take and Hold for Alice').getAttribute('aria-pressed')).toBe('true')
-  expect(button('Play Purge the Foe for Alice').getAttribute('aria-pressed')).toBe('false')
-  expect(button('Play Take and Hold for Bob').getAttribute('aria-pressed')).toBe('false')
+it('plays a chosen Force Disposition and leaves the side waiting on the other while the other is still asked', async () => {
+  const { text, pressed, play } = await renderStep(battle())
+  await play('Alice', 'Purge the Foe')
+  expect(pressed('Alice', 'Purge the Foe')).toBe('true')
+  expect(pressed('Alice', 'Take and Hold')).toBe('false')
+  expect(text('Alice')).toContain(WAITING)
+  expect(text('Alice')).not.toContain(CHOOSE)
+  expect(text('Bob')).toContain(CHOOSE)
+  expect(pressed('Bob', 'Purge the Foe')).toBe('false')
 })
 
-const named = (id: string | null | undefined) => DISPOSITIONS.find((entry) => entry.id === id) ?? null
+it('asks the side that owes a choice without telling a text-only list it waits', async () => {
+  const { text, pressed } = await renderStep(battle([], { alice: roster('Legacy text'), bob: army('Orks') }))
+  expect(text('Bob')).toContain(CHOOSE)
+  expect(pressed('Bob', 'Take and Hold')).toBe('false')
+  expect(text('Alice')).not.toContain(WAITING)
+  expect(text('Alice')).toContain(NO_MISSION)
+})
 
-/** Each side's Mission answer, one per row, with its value and detail as separate lines. */
-async function answers({ table, wait }: Battle) {
+const named = (id: string | null | undefined) => DISPOSITIONS.find((candidate) => candidate.id === id) ?? null
+
+/** Each side's Mission answer, as the text its row reads. */
+async function answers(entries: readonly Entry[]) {
+  const table = seat(entries)
+  const wait = dispositionWaits(table)
   const container = await render(
     <ul>
       {table.map((side) => (
-        <li key={side.index}>
+        <li key={side.index} data-side={side.index}>
           <MissionAnswer side={side} dispositionWait={wait(side)} nameDisposition={named} />
         </li>
       ))}
     </ul>,
   )
-  return [...container.querySelectorAll('li')].map((row) => [...row.querySelectorAll('span')].map((line) => line.textContent))
+  return (index: number) => container.querySelector(`[data-side="${index}"]`)?.textContent ?? ''
 }
 
 it('says the matchup has no mission only once both sides have chosen', async () => {
-  const chosen = battle({ side: 0, disposition: 'take-and-hold' }, { side: 1, disposition: 'purge-the-foe' })
-  const { lines } = await renderStep(chosen)
-  expect(lines()).toEqual([NO_MISSION, NO_MISSION])
-  await cleanup?.()
-  expect(await answers(chosen)).toEqual([
-    ['No mission yet', 'Take and Hold'],
-    ['No mission yet', 'Purge the Foe'],
+  const chosen = battle([
+    { side: 0, disposition: 'take-and-hold' },
+    { side: 1, disposition: 'purge-the-foe' },
   ])
+  const { text } = await renderStep(chosen)
+  expect(text('Alice')).toContain(NO_MISSION)
+  expect(text('Bob')).toContain(NO_MISSION)
+  await cleanup?.()
+  const row = await answers(chosen)
+  expect(row(0)).toBe('No mission yetTake and Hold')
+  expect(row(1)).toBe('No mission yetPurge the Foe')
 })
 
 it('summarises an undecided side as needing its choice and a decided one as waiting on its opponent', async () => {
-  expect(await answers(battle({ side: 1, disposition: 'purge-the-foe' }))).toEqual([
-    ['Choose a disposition'],
-    ['Waiting on opponent', 'Purge the Foe'],
-  ])
+  const row = await answers(battle([{ side: 1, disposition: 'purge-the-foe' }]))
+  expect(row(0)).toBe('Choose a disposition')
+  expect(row(1)).toBe('Waiting on opponentPurge the Foe')
+})
+
+it('summarises a text-only list as having no mission yet, not as waiting on its opponent', async () => {
+  const row = await answers(battle([], { alice: roster('Legacy text'), bob: army('Orks') }))
+  expect(row(0)).toBe('No mission yet')
+  expect(row(1)).toBe('Choose a disposition')
 })
