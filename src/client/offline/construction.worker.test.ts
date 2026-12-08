@@ -7,6 +7,7 @@ const mocks = vi.hoisted(() => ({
   read: vi.fn(),
   source: vi.fn(),
   steps: vi.fn(),
+  build: vi.fn(),
 }))
 
 vi.mock('./referenceStore', () => ({ readPart: mocks.part }))
@@ -14,7 +15,7 @@ vi.mock('../../shared/combatLoadouts', () => ({ combatLoadoutCandidates: mocks.c
 vi.mock('./constructionSource', async (actual) => ({
   loadConstructionData: (await actual<typeof import('./constructionSource')>()).loadConstructionData,
   constructionSource: mocks.source,
-  buildConstruction: () => ({ catalogue: {}, rules: {} }),
+  buildConstruction: mocks.build,
   runConstructionRead: mocks.read,
 }))
 vi.mock('../../shared/pickerUnits', () => ({ pickerConstruction: mocks.steps }))
@@ -36,6 +37,7 @@ beforeEach(async () => {
   mocks.source.mockReturnValue({ revision: 'base' })
   mocks.read.mockReturnValue('answer')
   mocks.steps.mockImplementation(function* () {})
+  mocks.build.mockImplementation(() => ({ catalogue: {}, rules: {} }))
   const scope: {
     onmessage?: (event: { data: ConstructionWorkerRequest }) => Promise<unknown>
     postMessage: (answer: ConstructionWorkerAnswer) => void
@@ -129,8 +131,18 @@ it('reports the keys it prepared once a faction is ready', async () => {
 })
 
 it('reports how long a rules version took to load and build, once per cold build', async () => {
-  // The first clock read starts the load; every later one, the build's end included, reads 4.4 s on.
-  vi.spyOn(performance, 'now').mockReturnValueOnce(1000).mockReturnValue(5400)
+  // Reading each of the two parts and building each move the clock on, so only a timing that spans all three reads 4.4 s.
+  let clock = 1000
+  vi.spyOn(performance, 'now').mockImplementation(() => clock)
+  const decode = mocks.part.getMockImplementation()!
+  mocks.part.mockImplementation((asset: string, limit: number) => {
+    clock += 1000
+    return decode(asset, limit)
+  })
+  mocks.build.mockImplementation(() => {
+    clock += 2400
+    return { catalogue: {}, rules: {} }
+  })
   await prepare()
   await prepare('other')
   expect(posted.filter((answer) => 'built' in answer)).toEqual([{ built: 4400, catalogueId: 'cat' }])
