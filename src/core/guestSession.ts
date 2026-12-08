@@ -38,9 +38,10 @@ export function claimedLog<T extends { by: string; command: unknown }>(
 
 /** A reported score is the one command keyed by seat, so its score map is the one place a seat is renamed as a key. */
 function claimedCommand<T>(command: T, accounts: ReadonlyMap<string, string>): T {
-  const { kind, vp } = command as { kind?: unknown; vp?: Record<string, number> }
+  if (!command || typeof command !== 'object' || Array.isArray(command)) return renameSeats(command, accounts)
+  const { kind, vp } = command as { kind?: unknown; vp?: unknown }
   const keyed =
-    kind === 'report-result' && vp
+    kind === 'report-result' && vp && typeof vp === 'object' && !Array.isArray(vp)
       ? ({
           ...(command as object),
           vp: Object.fromEntries(Object.entries(vp).map(([seat, score]) => [accounts.get(seat) ?? seat, score])),

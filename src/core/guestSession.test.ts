@@ -76,6 +76,16 @@ describe('reading a claimed seat on a reported battle', () => {
     ])
   })
 
+  it('keeps a seat as a key anywhere but the reported score', () => {
+    const keyed = {
+      ...reportedLog()[0]!,
+      command: { kind: 'attach-roster', rosters: { 'guest:battle:0': 'roster-1' } },
+    } as unknown as LoggedCommand
+    expect(claimedLog([keyed], claims).map((entry) => entry.command)).toEqual([
+      { kind: 'attach-roster', rosters: { 'guest:battle:0': 'roster-1' } },
+    ])
+  })
+
   it('leaves the reported log it reads as it was written', () => {
     const log = reportedLog()
     const written = structuredClone(log)
