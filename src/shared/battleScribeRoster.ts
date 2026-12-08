@@ -47,7 +47,7 @@ export function battleScribeRoster(
   )
   const definitions = vsUnits.size ? vsDefinitionsOf(loaded) : null
   const list = vsListOf(loaded, data.catalogueId, data.detachmentIds)
-  const vsRoster = { faction: list.faction ?? '', detachments: list.detachments, units: [...vsUnits.values()] }
+  const vsRoster = { ...list, faction: list.faction ?? '', units: [...vsUnits.values()] }
   const units = priced.units.flatMap((unit) => {
     const pick = data.units[unit.key]
     const context = rosterDatasheetContext(loaded, { ...roster, pickIndex: unit.key }, prepared)

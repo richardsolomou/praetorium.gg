@@ -28,6 +28,7 @@ import { summariesOfFile } from '../vsDataSummaries'
 import { selectedBattleDetachmentData } from '../../shared/battleDetachmentData'
 import { detachmentReference } from '../../shared/detachmentReference'
 import { referenceDatasheetBySlug, referenceFactionDatasheets, referenceRuleIndex, referenceRuleSection } from '../referenceCatalogue'
+import { referenceDatasheetHome } from '../referenceApi'
 import {
   combatLoadoutSchema,
   datasheetOfferedBySchema,
@@ -50,10 +51,7 @@ import {
 
 /** A reference read, cached against the snapshot's ETag when fetched directly. */
 function snapshotRpc<T>(work: () => Promise<T>) {
-  return rpc(() => {
-    cacheUntilSnapshotChanges()
-    return work()
-  })
+  return rpc(() => cacheUntilSnapshotChanges(work))
 }
 
 export const factionIndex = createServerFn({ method: 'GET' }).handler(() => snapshotRpc(async () => app().factionIndexFor()))
@@ -283,6 +281,11 @@ export const datasheetBySlug = createServerFn({ method: 'GET' })
       })
     }),
   )
+
+/** Where a faction's address for a unit leads when another faction's catalogue holds its page; null when it has no page. */
+export const datasheetHome = createServerFn({ method: 'GET' })
+  .validator(datasheetSlugSchema)
+  .handler(({ data }) => snapshotRpc(() => referenceDatasheetHome(data.catalogueId, data.slug)))
 
 /**
  * The stratagems a detachment brings, and the words printed on them.

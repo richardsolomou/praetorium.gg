@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { LoadoutChoice, LoadoutModel } from './loadoutModel'
-import { type CardEntry, choiceCard, moveTo, oneMore, squadLoadout, stepsFor, twinNotes } from './loadoutChoices'
+import { type CardEntry, choiceCard, moveTo, oneMore, squadLoadout, stepsFor, twinNotes, weaponSlots } from './loadoutChoices'
 
 const SPECIALS = ['Flamer', 'Grenade Launcher', 'Meltagun']
 
@@ -420,5 +420,232 @@ describe('a squad whose specialist counts among its swapped weapons, as a Deathw
 
   it('keeps room for as many cyclones as the squad’s size allows while a heavy weapon is taken', () => {
     expect(terminators(1)?.specials[0]?.most).toBe(2)
+  })
+})
+
+/** Each slot as what it holds, or None, and the names it offers in its place. */
+const slotsRead = (entries: CardEntry[]) =>
+  weaponSlots(entries, 1).slots.map((slot) => [slot.held?.name ?? 'None', slot.offers.map((offer) => offer.name)])
+
+const PAIR = 'Master-crafted Power Weapon and Neo-volkite Pistol'
+const ALL = '2× Master-crafted Power Weapon and Neo-volkite Pistol'
+
+describe('weapon slots', () => {
+  it('gives a lone model a slot per weapon it holds, each offering its swaps and the sets that replace it', () => {
+    const { choices, model } = lieutenant()
+    const card = choiceCard(model, choices)
+    expect(slotsRead(card)).toEqual([
+      ['Bolt Pistol', ['Heavy Bolt Pistol', ALL, PAIR]],
+      ['Ceramite Fists', ['Power Fist', 'Master-crafted Power Weapon', ALL]],
+      ['Master-crafted Bolter', ['Master-crafted Power Weapon', 'Plasma Pistol', 'Power Fist', ALL, PAIR]],
+    ])
+    expect(weaponSlots(card, 1).rest).toEqual([])
+  })
+
+  it('says what else a set replaces where it is offered', () => {
+    const { choices, model } = lieutenant()
+    const [pistol] = weaponSlots(choiceCard(model, choices), 1).slots
+    expect(pistol!.offers.filter((offer) => offer.note).map((offer) => offer.note)).toEqual([
+      'Also replaces Ceramite Fists and Master-crafted Bolter',
+      'Also replaces Master-crafted Bolter',
+    ])
+  })
+
+  it('draws a taken set as one slot in place of the weapons it replaced, offering them back and their own swaps', () => {
+    const { choices, model } = lieutenant({ pair: PAIR })
+    const card = choiceCard(model, choices)
+    expect(slotsRead(card)).toEqual([
+      ['Ceramite Fists', ['Power Fist', 'Master-crafted Power Weapon', ALL]],
+      [
+        PAIR,
+        ['Bolt Pistol and Master-crafted Bolter', 'Heavy Bolt Pistol', 'Master-crafted Power Weapon', 'Plasma Pistol', 'Power Fist', ALL],
+      ],
+    ])
+    const set = weaponSlots(card, 1).slots[1]!
+    expect(set.replaces).toEqual(['Bolt Pistol', 'Master-crafted Bolter'])
+    expect(set.offers[0]!.steps).toEqual([['pair', '']])
+  })
+
+  it('puts down a swap a set would replace before taking the set', () => {
+    const { choices, model } = lieutenant({ bolter: 'Plasma Pistol' })
+    const slots = weaponSlots(choiceCard(model, choices), 1).slots
+    expect([slots[2]!.held?.name, slots[2]!.offers.map((offer) => offer.name)]).toEqual([
+      'Plasma Pistol',
+      ['Master-crafted Bolter', 'Master-crafted Power Weapon', 'Power Fist', ALL, PAIR],
+    ])
+    expect(slots[0]!.offers.find((offer) => offer.name === PAIR)!.steps).toEqual([
+      ['bolter', ''],
+      ['pair', PAIR],
+    ])
+    expect(slots[2]!.offers[0]!.steps).toEqual([['bolter', '']])
+  })
+
+  it('offers a vehicle’s optional wargear from a slot starting on None, leaving what only adds as it is', () => {
+    const choices = [
+      group('sponsons', ['Storm Bolters'], ['Fragstorm Grenade Launchers']),
+      group('arrays', [], ['Bellicatus Missile Array', 'Orbital Comms Array']),
+      group('stubber', [], ['Ironhail Heavy Stubber']),
+    ]
+    const card = choiceCard(loneModel(['Storm Bolters', 'Armoured Hull'], choices), choices)
+    expect(slotsRead(card)).toEqual([
+      ['Storm Bolters', ['Fragstorm Grenade Launchers']],
+      ['None', ['Bellicatus Missile Array', 'Orbital Comms Array']],
+    ])
+    expect(weaponSlots(card, 1).rest.map((entry) => (entry.kind === 'box' ? entry.box.line.text : entry.kind))).toEqual([
+      'carried',
+      'Optional',
+    ])
+  })
+
+  it('names the place each slot fills, as a tank’s Sponsons', () => {
+    const choices = [
+      { ...group('sponsons', ['Storm Bolters'], ['Fragstorm Grenade Launchers']), slotLabel: 'Sponsons' },
+      { ...group('arrays', [], ['Bellicatus Missile Array', 'Orbital Comms Array']), slotLabel: 'Hull' },
+      group('gun', ['Twin Lascannon'], ['Twin Heavy Bolter']),
+    ]
+    const card = choiceCard(loneModel(['Storm Bolters', 'Twin Lascannon'], choices), choices)
+    expect(weaponSlots(card, 1).slots.map(({ label, line }) => [label, line])).toEqual([
+      ['Sponsons', undefined],
+      [undefined, undefined],
+      ['Hull', 'Up to one of these'],
+    ])
+  })
+
+  it('lets a slot holding optional wargear put it down again', () => {
+    const choices = [group('arrays', [], ['Bellicatus Missile Array', 'Orbital Comms Array'], 'Orbital Comms Array')]
+    const [slot] = weaponSlots(choiceCard(loneModel([], choices), choices), 1).slots
+    expect([slot!.held?.name, slot!.offers.map((offer) => [offer.name, offer.steps])]).toEqual([
+      'Orbital Comms Array',
+      [
+        ['None', [['arrays', '']]],
+        ['Bellicatus Missile Array', [['arrays', 'Bellicatus Missile Array']]],
+      ],
+    ])
+  })
+
+  it('takes a weapon one of a set’s weapons could swap to by putting the set down first', () => {
+    const { choices, model } = lieutenant({ pair: PAIR })
+    const set = weaponSlots(choiceCard(model, choices), 1).slots[1]!
+    expect(set.offers.find((offer) => offer.name === 'Plasma Pistol')!.steps).toEqual([
+      ['pair', ''],
+      ['bolter', 'Plasma Pistol'],
+    ])
+  })
+
+  it('offers a set that alone replaces the weapons it starts with once, as a Telemon’s guns', () => {
+    const guns = ['Adrathic Desolator', 'Arachnus Storm Cannon']
+    const choices = [group('gun', ['Dual Caestus Fists', 'Twin Neutronium Cascade Projectors'], guns)]
+    const card = choiceCard(loneModel(['Dual Caestus Fists', 'Twin Neutronium Cascade Projectors'], choices), choices)
+    expect(slotsRead(card)).toEqual([['Dual Caestus Fists and Twin Neutronium Cascade Projectors', guns]])
+  })
+
+  it('keeps a set a lone model counts in its box, out of the other weapons’ menus', () => {
+    const mounts: LoadoutChoice = {
+      ...group('mounts', ['Mount A', 'Mount B'], []),
+      room: 2,
+      options: [{ id: 'Bikes', name: 'Bikes', points: 0, count: 0, min: 0, max: 2 }],
+    }
+    const choices = [group('a', ['Mount A'], ['Lance']), mounts]
+    const card = choiceCard(loneModel(['Mount A', 'Mount B'], choices), choices)
+    expect(slotsRead(card)).toEqual([
+      ['Mount B', []],
+      ['Mount A', ['Lance']],
+    ])
+    expect(weaponSlots(card, 1).rest.map((entry) => entry.kind === 'box' && entry.box.key)).toEqual(['mounts'])
+  })
+
+  it('draws one of two identical weapons swapped beside the one still held, the swap offering it back', () => {
+    const choices = [group('choppa', ['Slugga'], ['Choppa', 'Kustom Shoota'], 'Choppa')]
+    const model = { ...loneModel(['Slugga'], choices), fixed: [{ name: 'Slugga', count: 1 }] }
+    expect(slotsRead(choiceCard(model, choices))).toEqual([
+      ['Slugga', []],
+      ['Choppa', ['Slugga', 'Kustom Shoota']],
+    ])
+  })
+
+  it('keeps the slot and swaps of a weapon a counted set took, saying what took it', () => {
+    const mounts: LoadoutChoice = {
+      ...group('mounts', ['Mount A', 'Mount B'], []),
+      room: 2,
+      options: [{ id: 'Bikes', name: 'Bikes', points: 0, count: 1, min: 0, max: 2 }],
+    }
+    const choices = [group('a', ['Mount A'], ['Lance']), mounts]
+    const model = { ...loneModel(['Mount A', 'Mount B'], choices), fixed: ['Mount A', 'Mount B'].map((name) => ({ name, count: 0 })) }
+    const { slots } = weaponSlots(choiceCard(model, choices), 1)
+    expect(slots.map(({ held, line, offers }) => [held?.name, line, offers.map(({ name }) => name)])).toEqual([
+      ['Mount A', 'Replaced by Bikes', ['Lance']],
+    ])
+  })
+
+  it('keeps offering a set from menus while a counted set holds the same weapons, putting the counted one down first', () => {
+    const mounts: LoadoutChoice = {
+      ...group('mounts', ['Mount A', 'Mount B'], []),
+      room: 2,
+      options: [{ id: 'Bikes', name: 'Bikes', points: 0, count: 1, min: 0, max: 2 }],
+    }
+    const choices = [mounts, group('steed', ['Mount A', 'Mount B'], ['Steed'])]
+    const model = { ...loneModel(['Mount A', 'Mount B'], choices), fixed: ['Mount A', 'Mount B'].map((name) => ({ name, count: 0 })) }
+    const { slots } = weaponSlots(choiceCard(model, choices), 1)
+    expect(slots.map(({ held, line, offers }) => [held?.name, line, offers.map(({ name }) => name)])).toEqual([
+      ['Mount A', 'Replaced by Bikes', ['Steed']],
+      ['Mount B', 'Replaced by Bikes', ['Steed']],
+    ])
+    expect(slots[0]!.offers[0]!.steps).toEqual([
+      ['mounts', ''],
+      ['steed', 'Steed'],
+    ])
+  })
+
+  it('leaves a squad’s card to its boxes', () => {
+    const { choice, model } = squad()
+    const card = choiceCard(model, [choice])
+    expect(weaponSlots(card, 10)).toEqual({ slots: [], rest: card })
+  })
+})
+
+const OVERLORD = 'necrons.overlord.'
+const OVERLORD_CHOICE = `${OVERLORD}overlord-tachyon-arrow-and-overlords-blade`
+
+/** The Overlord's blade and arrow, which VS Data swaps for each of two weapons alone or with a Resurrection Orb. */
+const overlord = (taken = '') => {
+  const options = [
+    ['staff-of-light', 'Staff of light', 0],
+    ['voidscythe', 'Voidscythe', 5],
+    ['resurrection-orb-and-staff-of-light', 'Resurrection Orb and Staff of light', 15],
+    ['resurrection-orb-and-voidscythe', 'Resurrection Orb and Voidscythe', 20],
+  ] as const
+  const choice: LoadoutChoice = {
+    ...group(OVERLORD_CHOICE, ['Overlord’s blade', 'Tachyon arrow'], [], taken && `${OVERLORD}${taken}`),
+    options: options.map(([id, name, points]) => ({ id: `${OVERLORD}${id}`, name, points, count: id === taken ? 1 : 0, min: 0, max: 1 })),
+  }
+  return choiceCard(loneModel(['Overlord’s blade', 'Tachyon arrow'], [choice]), [choice])
+}
+
+describe('the Overlord’s slot', () => {
+  it('offers its weapons without the Orb VS Data pairs them with, which it carries as a toggle of its own', () => {
+    const [slot] = weaponSlots(overlord(), 1, { orb: true }).slots
+    expect([slot!.held?.name, slot!.offers.map(({ name }) => name), slot!.orb]).toEqual([
+      'Overlord’s blade and Tachyon arrow',
+      ['Staff of light', 'Voidscythe'],
+      { taken: false },
+    ])
+  })
+
+  it('keeps the Orb when the weapon it comes with is changed, and puts it down on its own', () => {
+    const [slot] = weaponSlots(overlord('resurrection-orb-and-staff-of-light'), 1, { orb: true }).slots
+    expect([slot!.held?.name, slot!.replaces, slot!.offers.map(({ name, steps }) => [name, steps])]).toEqual([
+      'Staff of light',
+      ['Overlord’s blade and Tachyon arrow'],
+      [
+        ['Overlord’s blade and Tachyon arrow', [[OVERLORD_CHOICE, '']]],
+        ['Voidscythe', [[OVERLORD_CHOICE, `${OVERLORD}resurrection-orb-and-voidscythe`]]],
+      ],
+    ])
+    expect(slot!.orb).toEqual({ taken: true, points: 15, steps: [[OVERLORD_CHOICE, `${OVERLORD}staff-of-light`]] })
+  })
+
+  it('offers every VS Data answer where the Orb is not drawn apart', () => {
+    const [slot] = weaponSlots(overlord(), 1).slots
+    expect([slot!.offers.length, slot!.orb]).toEqual([4, undefined])
   })
 })

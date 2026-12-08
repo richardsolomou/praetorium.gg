@@ -57,6 +57,7 @@ vi.mock('./app', () => ({
 
 import {
   parseReferenceSearch,
+  referenceDatasheetHome,
   referenceDocumentResponse,
   referenceGuideResponse,
   referenceIndexResponse,
@@ -204,6 +205,13 @@ it('returns unavailable rather than an empty reference', async () => {
   state.available = false
 
   expect((await referenceSearchResponse(new Request('https://praetorium.gg/api/reference/v1/search?q=movement'))).status).toBe(503)
+})
+
+it('refuses a shared datasheet address while the corpus is unavailable rather than answering it has no page', async () => {
+  state.available = false
+
+  // A null here would be memoized for the snapshot, so the address would keep its 404 after the refresh finished.
+  await expect(referenceDatasheetHome('dark-angels', 'aggressor-squad')).rejects.toMatchObject({ status: 503 })
 })
 
 it('stops serving a memoized corpus when authoritative sync fails', async () => {

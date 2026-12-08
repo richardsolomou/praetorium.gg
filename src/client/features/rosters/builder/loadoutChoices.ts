@@ -1,3 +1,4 @@
+import { uniqueBy } from '../../../../core/collections'
 import { sameWargear } from '../../../../core/wargearNames'
 import { type LoadoutChoice, loadoutFixedCount, type LoadoutModel, type LoadoutOption, modelCount, type SpreadUpdate } from './loadoutModel'
 
@@ -457,6 +458,211 @@ export function squadLoadout(card: readonly CardEntry[], bodies: number, special
     }
   }
   return null
+}
+
+/**
+ * The Overlord's Resurrection Orb: whether it is taken, what it adds, and the answer that takes or puts it down, which
+ * only a weapon it comes with gives.
+ */
+export type Orb = { taken: boolean; points?: number; steps?: [string, string][] }
+
+/** VS Data stores the Overlord's Orb with each compatible weapon. Keep those IDs when editing either piece. */
+export function overlordWeapons(choice: LoadoutChoice) {
+  const unit = 'necrons.overlord.'
+  if (choice.key !== `${unit}overlord-tachyon-arrow-and-overlords-blade` || choice.options.length !== 4) return undefined
+  const pairs = ['staff-of-light', 'voidscythe'].flatMap((slug) => {
+    const weapon = choice.options.find(({ id }) => id === `${unit}${slug}`)
+    const withOrb = choice.options.find(({ id }) => id === `${unit}resurrection-orb-and-${slug}`)
+    return weapon && withOrb ? [{ weapon, withOrb }] : []
+  })
+  if (pairs.length !== 2) return undefined
+  const equipped = pairs.find(({ weapon, withOrb }) => weapon.count > 0 || withOrb.count > 0)
+  const hasOrb = Boolean(equipped?.withOrb.count)
+  const orb: Orb = equipped
+    ? {
+        taken: hasOrb,
+        points: equipped.withOrb.points - equipped.weapon.points,
+        steps: [[choice.key, hasOrb ? equipped.weapon.id : equipped.withOrb.id]],
+      }
+    : { taken: false }
+  return { pairs, equipped, hasOrb, orb }
+}
+
+/** Something a slot could hold instead, and the answers that take it, given in order. */
+export type SlotOffer = { key: string; name: string; pieces?: readonly string[]; points?: number; note?: string; steps: [string, string][] }
+
+/**
+ * One place on a lone model's card: what it holds and how many, or `null` for optional wargear not taken, and what it
+ * offers in its place. `replaces` names the weapons a swap or set took away; `line` says what an optional choice allows;
+ * `label` names the place its box fills, as a tank's Sponsons; `orb` is the Overlord's Resurrection Orb, taken beside
+ * the weapon the slot holds.
+ */
+export type WeaponSlot = {
+  key: string
+  held: { name: string; pieces?: readonly string[]; points?: number; count: number } | null
+  replaces?: string[]
+  line?: string
+  label?: string
+  offers: SlotOffer[]
+  orb?: Orb
+}
+
+/**
+ * A lone model's choices read as slots, as a character or a vehicle holds its wargear: one per weapon it holds, each
+ * offering its swaps and every set that replaces it, a set taken in place of the weapons it replaced, and optional
+ * wargear starting on None. What adds on its own and anything counted stay boxes, in `rest`. With `orb`, the Overlord's
+ * weapons are offered without the Resurrection Orb VS Data pairs them with, which the slot carries as its own toggle.
+ */
+export function weaponSlots(
+  card: readonly CardEntry[],
+  bodies: number,
+  { orb = false }: { orb?: boolean } = {},
+): { slots: WeaponSlot[]; rest: CardEntry[] } {
+  if (bodies !== 1) return { slots: [], rest: [...card] }
+  const picks = ({ rows }: ChoiceGroup) => rows.every((row) => row.mode === 'pick')
+  // Only answers a press gives whole: a counted group keeps its stepper box, so its options are never offered twice.
+  const groups = [
+    ...new Set(
+      card.flatMap((entry) => (entry.kind === 'box' ? entry.box.groups : entry.kind === 'standing' ? entry.standing.answers : [])),
+    ),
+  ].filter(picks)
+  /** `option` offered under the name of `shown`, as the Overlord's Voidscythe that keeps the Orb it comes with. */
+  const offer = (group: ChoiceGroup, option: LoadoutOption, note?: string, shown: LoadoutOption = option): SlotOffer => ({
+    key: `${group.choice.key}/${shown.id}`,
+    name: shown.name,
+    ...(shown.pieces ? { pieces: shown.pieces } : {}),
+    ...(shown.points ? { points: shown.points } : {}),
+    ...(note ? { note } : {}),
+    steps: stepsFor(group, option.id, card),
+  })
+  const untaken = (group: ChoiceGroup, note?: string) =>
+    group.rows.filter(({ option }) => option.count === 0).map(({ option }) => offer(group, option, note))
+  const isSet = ({ choice }: ChoiceGroup) => !choice.addsOnly && (choice.replaces?.length ?? 0) > 1
+  const replacing = (group: ChoiceGroup, name: string) => group.choice.replaces?.some((gone) => sameWargear(gone.name, name)) ?? false
+  /** Every set not taken that replaces one of `weapons`, but those already offered as the slot's own, saying what else it takes away. */
+  const setsFor = (weapons: readonly string[], own: readonly ChoiceGroup[]) =>
+    groups
+      .filter((group) => isSet(group) && !own.includes(group) && weapons.some((name) => replacing(group, name)))
+      .flatMap((group) => {
+        const others = group.choice.replaces!.map((gone) => gone.name).filter((name) => !weapons.some((held) => sameWargear(held, name)))
+        return untaken(group, others.length ? `Also replaces ${listed(others)}` : undefined)
+      })
+  const takenAll = (inside: readonly ChoiceGroup[]) =>
+    inside.flatMap((group) => group.rows.filter(({ option }) => option.count > 0).map(({ option }) => ({ group, option })))
+  const takenIn = (inside: readonly ChoiceGroup[]) => takenAll(inside)[0]
+  const unique = (offers: readonly SlotOffer[]) => uniqueBy(offers, ({ key }) => key)
+
+  const slots: WeaponSlot[] = []
+  const rest: CardEntry[] = []
+  for (const entry of card) {
+    if (entry.kind === 'carried') {
+      rest.push(entry)
+      continue
+    }
+    if (entry.kind === 'standing') {
+      // Only a set replaces it, so it is held until one is taken, and that set's slot stands in its place. A counted set
+      // keeps its box instead, so the weapon keeps its slot while another set's menu still offers to replace it, saying
+      // what took it.
+      const { standing } = entry
+      const sets = setsFor(standing.pieces ?? [standing.name], [])
+      const taken = takenAll(standing.answers)
+      if (standing.count > 0) slots.push({ key: `held:${standing.name}`, held: standing, offers: sets })
+      else if (sets.length && taken.length && !taken.some(({ group }) => picks(group)))
+        slots.push({
+          key: `held:${standing.name}`,
+          held: standing,
+          line: `Replaced by ${listed(taken.map(({ option }) => option.name))}`,
+          offers: sets,
+        })
+      continue
+    }
+    const { box } = entry
+    const standing = box.standing[0]
+    const label = box.line.label ? { label: box.line.label } : {}
+    if (!box.groups.every(picks)) {
+      rest.push(entry)
+    } else if (standing) {
+      const pieces = standing.pieces ?? [standing.name]
+      const sets = setsFor(pieces, box.groups)
+      const paired = orb && box.groups.length === 1 ? overlordWeapons(box.groups[0]!.choice) : undefined
+      // The Overlord's weapons are offered bare, each keeping the Orb if the one held has it.
+      const own = paired
+        ? paired.pairs
+            .filter((pair) => pair !== paired.equipped)
+            .map(({ weapon, withOrb }) => offer(box.groups[0]!, paired.hasOrb ? withOrb : weapon, undefined, weapon))
+        : box.groups.flatMap((group) => untaken(group))
+      const shown = (option: LoadoutOption) => (paired?.equipped?.withOrb === option ? paired.equipped.weapon : option)
+      const taken = takenAll(box.groups)
+      const from = slots.length
+      if (standing.count === 0 && box.replacedBy.length) {
+        // A set holding this weapon's place is drawn as the set's own slot. One counted keeps its box, so the weapon keeps
+        // its slot, and the swaps in its menu, saying what took it.
+        const drawn = groups.some(
+          (group) => isSet(group) && !box.groups.includes(group) && takenIn([group]) && pieces.some((name) => replacing(group, name)),
+        )
+        if (drawn) continue
+        slots.push({
+          key: box.key,
+          held: standing,
+          line: `Replaced by ${listed(box.replacedBy)}`,
+          ...label,
+          offers: unique([...own, ...sets]),
+        })
+      } else if (standing.count > 0 || !taken.length) {
+        // Where some are still held, as one of a Nob's two pistols, what took another's place answers for the box's swaps.
+        slots.push({ key: box.key, held: standing, ...label, offers: unique([...(taken.length ? [] : own), ...sets]) })
+      }
+      // Each answer taken holds the place of the weapon it replaced, offering it back.
+      for (const { group, option } of taken) {
+        const back: SlotOffer = { key: `${box.key}/back`, name: standing.name, pieces: standing.pieces, steps: [[group.choice.key, '']] }
+        slots.push({
+          key: slots.length === from ? box.key : `${box.key}/${group.choice.key}/${option.id}`,
+          held: shown(option),
+          replaces: [standing.name],
+          ...label,
+          offers: unique([back, ...own, ...sets]),
+        })
+      }
+      if (paired && slots[from]) slots[from] = { ...slots[from], orb: paired.orb }
+    } else if (box.groups.every(isSet)) {
+      // A set not taken is offered from each weapon it replaces; one taken holds their place, offering them back, each
+      // one's own swaps and the other sets over them.
+      const taken = takenIn(box.groups)
+      if (!taken) continue
+      const gone = taken.group.choice.replaces!.map((piece) => piece.name)
+      const swaps = gone.flatMap((name) =>
+        groups
+          .filter((group) => !isSet(group) && !group.choice.addsOnly && replacing(group, name))
+          .flatMap((group) => untaken(group, `In place of ${name}`)),
+      )
+      slots.push({
+        key: box.key,
+        held: taken.option,
+        replaces: gone,
+        ...label,
+        offers: unique([
+          { key: `${box.key}/back`, name: listed(gone), pieces: gone, steps: [[taken.group.choice.key, '']] },
+          ...untaken(taken.group),
+          ...swaps,
+          ...setsFor(gone, [taken.group]),
+        ]),
+      })
+    } else if (box.key !== 'optional' && box.groups.length === 1) {
+      const group = box.groups[0]!
+      const taken = takenIn(box.groups)
+      const none: SlotOffer = { key: `${box.key}/none`, name: 'None', steps: [[group.choice.key, '']] }
+      slots.push({
+        key: box.key,
+        held: taken?.option ?? null,
+        line: box.line.text,
+        ...label,
+        offers: [...(taken && group.choice.optional ? [none] : []), ...untaken(group)],
+      })
+    } else {
+      rest.push(entry)
+    }
+  }
+  return { slots, rest }
 }
 
 /** How a row tells itself apart from the same option a card offers elsewhere, by `choiceKey/optionId`. */

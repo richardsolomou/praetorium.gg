@@ -531,6 +531,73 @@ describe('the profile modifiers on a datasheet', () => {
     )
   })
 
+  it('gives a combat shield’s save only to the model that takes it, as the Vanguard Veteran Squad’s patch reads it', () => {
+    const shieldSave = {
+      type: 'set' as const,
+      field: 'invulnerable-save',
+      value: '5+',
+      conditions: [
+        { type: 'atLeast' as const, value: 1, field: 'selections', scope: 'self', childId: 'shield', includeChildSelections: true },
+      ],
+    }
+    const line = (id: string, name: string, shielded = false) => ({
+      id,
+      name,
+      typeName: 'Unit',
+      characteristics: [
+        { name: 'Sv', typeId: 'save', $text: '3+' },
+        { name: 'InSv', typeId: 'invulnerable-save', $text: '' },
+      ],
+      ...(shielded ? { modifiers: [shieldSave] } : {}),
+    })
+    const shield = (id: string) => ({ id, name: 'Combat Shield', type: 'selectionEntry' as const, targetId: 'shield' })
+    const book = bookOf({
+      sharedSelectionEntries: [{ id: 'shield', name: 'Combat Shield', type: 'upgrade' }],
+      selectionEntries: [
+        {
+          id: 'squad',
+          name: 'Squad',
+          type: 'unit',
+          selectionEntries: [
+            {
+              id: 'sergeant',
+              name: 'Sergeant',
+              type: 'model',
+              profiles: [line('sergeant-line', 'Sergeant', true)],
+              entryLinks: [shield('sergeant-shield')],
+            },
+            { id: 'veteran', name: 'Veteran', type: 'model', profiles: [line('veteran-line', 'Veteran')] },
+            {
+              id: 'shield-veteran',
+              name: 'Veteran with Shield',
+              type: 'model',
+              profiles: [line('shield-veteran-line', 'Veteran', true)],
+              entryLinks: [shield('veteran-shield')],
+            },
+          ],
+        },
+      ],
+    })
+    const savesWith = (models: { id: string; selections?: { id: string }[] }[]) =>
+      datasheetIn(book, 'cat', 'squad', { selections: [{ id: 'squad', selections: models }], unitSelectionIndex: 0 })?.profiles.map(
+        (profile) => [profile.name, profile.values.find((value) => value.name === 'InSv')?.value],
+      )
+
+    expect(savesWith([{ id: 'sergeant' }, { id: 'veteran' }])).toEqual([
+      ['Sergeant', undefined],
+      ['Veteran', undefined],
+    ])
+    expect(savesWith([{ id: 'sergeant' }, { id: 'veteran' }, { id: 'shield-veteran', selections: [{ id: 'veteran-shield' }] }])).toEqual([
+      ['Sergeant', undefined],
+      ['Veteran', undefined],
+      ['Veteran', '5+'],
+    ])
+    expect(savesWith([{ id: 'sergeant', selections: [{ id: 'sergeant-shield' }] }, { id: 'veteran' }])).toEqual([
+      ['Sergeant', '5+'],
+      ['Veteran', undefined],
+    ])
+  })
+
   it('applies modifiers declared on a linked profile', () => {
     const book = bookOf({
       sharedProfiles: [

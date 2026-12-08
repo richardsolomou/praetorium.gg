@@ -41,7 +41,7 @@ import {
 } from './vsCarrierProfiles'
 import type { Datasheet } from '../contracts/catalogue'
 import type { LoadedCatalogue } from './catalogueIndex'
-import { unmetKeywordsAt, withoutUnmet } from './fieldedKeywords'
+import { detachmentKeywordsIn, unmetKeywordsAt, withoutUnmet } from './fieldedKeywords'
 import { describeDatasheetAbilities } from './datasheetDescriptions'
 import { detachmentEnhancementNames } from './catalogueDescriptions'
 import { buildRosterPick, placedUnits, rosterDatasheetContext } from './rosterDatasheetContext'
@@ -50,7 +50,7 @@ import { vsOnlyCarriers, vsOnlyEntryNamed, vsOnlyJoiners, vsOnlyLines, vsOnlySav
 import { withSaves } from './vsDataSaves'
 import { vsFirstPickOf } from './vsDataPicks'
 import { isVsOnlyEntry } from './vsDataPoints'
-import type { VsBuiltUnit } from '../core/vsDataBuild'
+import { vsAbilityId, type VsBuiltUnit } from '../core/vsDataBuild'
 import { attachmentIndexFor } from './vsBookAttachments'
 import { rosterAttachmentErrors } from './pricing'
 import type { LoadedRules } from './rules'
@@ -271,10 +271,11 @@ function withVsKeywords(
   const built = placedUnits(context.unitSelections).find((unit) => unit.pickIndex === pickIndex)?.vs
   const keywords = vsKeywordsAt(loaded, data, context, pickIndex)
   if (!built) {
-    // A catalogue pick's sheet without a keyword its VS Data unit grants only under a condition the list doesn't meet.
-    // Its unit keywords only, as the simulator has read them since #2852; its model keywords stay as the catalogue reads them.
-    const unmet = unmetKeywordsAt(loaded, data, context, pickIndex)
-    return unmet.size ? { ...sheet, keywords: withoutUnmet(sheet.keywords, unmet) } : sheet
+    // A catalogue pick's sheet without a keyword its VS Data unit grants only under a condition the list doesn't meet, and
+    // with those its Detachments' rules give it. Its unit keywords only, as the simulator has read them since #2852; its
+    // model keywords stay as the catalogue reads them.
+    const fielded = detachmentKeywordsIn(loaded, data)(withoutUnmet(sheet.keywords, unmetKeywordsAt(loaded, data, context, pickIndex)))
+    return fielded === sheet.keywords ? sheet : { ...sheet, keywords: fielded }
   }
   if (!keywords) return sheet
   const { modelKeywords: _catalogue, ...rest } = sheet
@@ -430,6 +431,7 @@ export function foughtCombatant(
   })
   const keywordIds = new Map<string, string[][]>()
   // A unit can take an attachment by a keyword the list gives it, as Bridgehead Strike makes Tempestus Scions Battleline.
+  const given = detachmentKeywordsIn(loaded, data)
   const keywords = data.picks.map((pick, index) => {
     const unit = placedUnits(context.unitSelections).find((candidate) => candidate.pickIndex === index)
     if (!unit) return undefined
@@ -439,7 +441,7 @@ export function foughtCombatant(
     const ids = remember(keywordIds, catalogueId, () =>
       keywordIdsBySelection(context.selections, loaded.index, { primaryCatalogueId: catalogueId }),
     )
-    return withoutUnmet(keywordNames(ids[unit.selectionIndex] ?? [], loaded.index), unmetKeywordsAt(loaded, data, context, index))
+    return given(withoutUnmet(keywordNames(ids[unit.selectionIndex] ?? [], loaded.index), unmetKeywordsAt(loaded, data, context, index)))
   })
   // Each pick's VS Data unit as the list's book names it, which its attachments are matched by (`AttachmentParty.vsUnit`).
   const unitIdsOf = (picks: readonly { entryId: string }[]) => picks.map((pick) => loaded.vs?.saved.unit(data.catalogueId, pick.entryId))
@@ -808,6 +810,15 @@ function rosterCombatRules(
     const record = recordOf(ability)
     return Boolean(record && outsideArmyFaction(loaded, data.catalogueId, vsRecordFactsOf(loaded, record as VsRuleKey)))
   }
+  // A pick VS Data builds has carriers holding the abilities their wargear brings by VS Data's id (`vsAbilityId`), which a
+  // wargear ability the catalogue prints, as a Bullgryn's Brute Shield, names by its record, so its bearer-only effects
+  // reach its bearers alone rather than every model. One whose VS Data reference retired is built by the catalogue, whose
+  // carriers hold the catalogue's id.
+  const builtByVs = Boolean(placedUnits(context.unitSelections).find((unit) => unit.pickIndex === data.pickIndex)?.vs)
+  const heldById = (ability: (typeof sheet.abilities)[number]) => {
+    const record = builtByVs && !ability.vsDataId ? recordOf(ability) : undefined
+    return record?.startsWith('ability:') ? vsAbilityId(record.slice('ability:'.length)) : ability.id
+  }
   for (const ability of [...sheet.abilities, ...(sheet.enhancements ?? [])]) {
     if (heldOutsideArmyFaction(ability)) continue
     // A VS pick's carriers hold the abilities their wargear brings by this id, so an effect only its bearer gains reaches them alone.
@@ -822,7 +833,7 @@ function rosterCombatRules(
         description: ability.description ?? '',
         scope: 'unit',
         ...(ability.kind === 'upgrade' && ability.source ? { appliedAs: [ability.source] } : {}),
-        ...(ability.kind === 'wargear' ? { heldBy: ability.id } : {}),
+        ...(ability.kind === 'wargear' ? { heldBy: heldById(ability) } : {}),
         // Projection applies a Feel No Pain as a core ability, and one limited to models with a keyword, or to the leader, to those models alone.
         included:
           (ability.kind === 'core' && /^Feel No Pain [2-6]\+$/.test(ability.name)) ||

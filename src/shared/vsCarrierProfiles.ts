@@ -226,6 +226,10 @@ export function vsDataFiring(
  * VS Data's carriers, each holding an ability its datasheet prints a bearer line for standing on that line rather than on
  * its model's: the one the sheet adds (`vsBearerLineId`), else the catalogue's own for the piece that brings it
  * (`vsPrintedBearerLines`). The line prints the change the ability makes, which the simulator then reads from it.
+ *
+ * A model no line is named for stands on a line the sheet splits from one several models share, as the Bullgryn's is
+ * its Bone 'ead's too: on the line split off for a piece it bears, else on the one line split from, which it shares
+ * with whoever bears none.
  */
 export function vsCarriersOnBearerLines(
   carriers: readonly CombatCarrier[],
@@ -233,14 +237,18 @@ export function vsCarriersOnBearerLines(
   printed: ReadonlyMap<string, ReadonlySet<string>>,
 ) {
   const lines = profiles.filter((profile) => profile.type === 'Unit')
+  const splitFrom = (line: Datasheet['profiles'][number]) => lines.find((base) => line.id.startsWith(`${base.id}|`))
+  const bases = [...new Set(lines.flatMap((line) => splitFrom(line) ?? []))]
   return carriers.map((carrier) => {
     if (carrier.modelProfileIds) return carrier
     const held = Object.entries(carrier.abilities ?? {}).flatMap(([ability, count]) => (count > 0 ? [ability] : []))
-    if (!held.length) return carrier
     const own = lines.filter((line) => normalizeCombatKeyword(line.name) === normalizeCombatKeyword(carrier.name))
     const added = lines.find((line) => own.some((model) => held.some((ability) => line.id === vsBearerLineId(model.id, ability))))
     const bearer = added ?? lines.find((line) => held.some((ability) => printed.get(ability)?.has(line.id)))
-    return bearer ? { ...carrier, modelProfileIds: [bearer.id] } : carrier
+    if (bearer) return { ...carrier, modelProfileIds: [bearer.id] }
+    if (own.length || bases.length !== 1) return carrier
+    const apart = lines.find((line) => held.some((ability) => line.id === vsBearerLineId(bases[0]!.id, ability)))
+    return { ...carrier, modelProfileIds: [(apart ?? bases[0]!).id] }
   })
 }
 
