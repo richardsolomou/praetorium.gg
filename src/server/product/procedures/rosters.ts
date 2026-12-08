@@ -38,7 +38,6 @@ import {
   pageCursorInput,
   playedInPublic,
   parseRoster,
-  withCurrentIds,
   recheckAchievements,
   removeFromCollectionIn,
   safeNumber,
@@ -386,8 +385,7 @@ export function savedPointsBudget(current: StoredRoster | null, input: ReturnTyp
 export function lockedEdit(current: StoredRoster | null, input: ReturnType<typeof parseRoster>) {
   return current?.locked
     ? lockedRosterRefusal(
-        // Compared as the save parser maps the sent list: a locked row the rewrite has not reached can hold moved IDs.
-        { ...storedRosterContent(withCurrentIds(migrateStoredRoster(current))), locked: current.locked },
+        { ...storedRosterContent(migrateStoredRoster(current)), locked: current.locked },
         storedRosterContent({ ...input, pointsBudget: savedPointsBudget(current, input) }),
       )
     : null

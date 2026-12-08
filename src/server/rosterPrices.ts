@@ -1,4 +1,3 @@
-import { createHash } from 'node:crypto'
 import { setImmediate as yieldToEventLoop } from 'node:timers/promises'
 import { catalogueEditionId } from '../core/catalogueEdition'
 import { RecentlyUsed, remember } from '../core/collections'
@@ -12,20 +11,13 @@ import type { FieldedUnit } from '../core/fieldedUnits'
 
 /**
  * A list's total and display name change only when the list or the catalogue
- * does, and both are in the key: `updatedAt` moves with every save, the IDs with the
- * roster ID rewrite, and the revision with every snapshot. A stale entry can therefore
- * never be served, only evicted.
+ * does, and both are in the key: `updatedAt` moves with every save and the revision
+ * with every snapshot. A stale entry can therefore never be served, only evicted.
  */
 const rosterTotalsCache = new RecentlyUsed<string, ReturnType<typeof calculateRosterTotals>>(10_000)
 
-const revisionKey = (roster: TotalsRoster, revision: string) =>
-  `${roster.id}:${new Date(roster.updatedAt).getTime()}:${revision}:${idsKey(roster)}`
-
-/** The IDs a list holds, which `scripts/rewriteRosterIds.ts` moves without a save, so its `updatedAt` stays. */
-const idsKey = (roster: TotalsRoster) =>
-  createHash('sha256')
-    .update(JSON.stringify([roster.catalogueId, roster.detachmentIds, roster.picks]))
-    .digest('base64url')
+const revisionKey = (roster: { id: string; updatedAt: Date | number }, revision: string) =>
+  `${roster.id}:${new Date(roster.updatedAt).getTime()}:${revision}`
 
 /**
  * A list's price and assessment depend only on what pricing reads of it and what every rules version prices from, its
