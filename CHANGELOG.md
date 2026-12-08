@@ -1,5 +1,12 @@
 # praetorium
 
+## 0.305.3 (2026-12-08)
+
+### Patch Changes
+
+- 904544f: [reference] The Silent King's Relentless March (Aura) now shows its description on the datasheet and in the list editor.
+- 904544f: [battles] Alerts for Enhancements and unit upgrades, such as Recursive Reanimation on Tomb Blades, now show the rule's description.
+
 ## 0.305.2 (2026-12-08)
 
 ### Patch Changes
