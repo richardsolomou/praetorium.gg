@@ -55,6 +55,12 @@ describe('unitTotal', () => {
     expect(unitTotal(unit, 'wounds')).toBe(15)
   })
 
+  it('counts the printed Wounds of a unit the simulator cannot field', () => {
+    const unit = mixedUnit()
+    unit.sheet.profiles[0]!.values.push({ name: 'InSv', value: '4+*' })
+    expect(unitTotal(unit, 'wounds')).toBe(14)
+  })
+
   it('counts the objective control of each model type in a mixed unit', () => {
     expect(unitTotal(mixedUnit(), 'objective-control')).toBe(11)
   })
