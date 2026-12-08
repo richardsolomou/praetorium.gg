@@ -33,6 +33,40 @@ it('leaves the units of a row saved since a printed default won unmarked', () =>
   expect(JSON.parse(migrateStoredRoster({ ...row, printedDefaults: true }).picks)[0].floor).toBeUndefined()
 })
 
+// A unit only VS Data defines, with options its player chose: the migration reads no catalogue or VS Data to upgrade it.
+const vsPick = {
+  entryId: 'vs:necrons.warriors',
+  vs: { models: { 'necrons.warriors.warrior': 10 }, options: { 'necrons.warriors.warrior': { 'necrons.warriors.reaper': 10 } } },
+}
+
+it.each([
+  { saved: 'before a printed default won', printedDefaults: undefined, floor: { floor: true } },
+  { saved: 'since a printed default won', printedDefaults: true, floor: {} },
+])('keeps the VS Data options a player chose on a unit saved $saved', ({ printedDefaults, floor }) => {
+  const migrated = migrateStoredRoster({ ...row, printedDefaults, picks: JSON.stringify([vsPick]) })
+  expect(JSON.parse(migrated.picks)).toEqual([{ ...vsPick, ...floor }])
+})
+
+it('leaves units an older save already marked to keep their cheapest choices exactly as stored', () => {
+  const picks = JSON.stringify([
+    { entryId: 'overlord', choices: { weapon: 'staff' }, floor: true },
+    { ...vsPick, floor: true },
+  ])
+  expect(migrateStoredRoster({ ...row, picks }).picks).toBe(picks)
+})
+
+it('keeps a retained rules version and stored fields it does not know', () => {
+  const retained = { ...row, catalogueId: 'legacy~necrons', ownerId: 'player', shareCode: 'code', publishedAt: 3n }
+  expect(migrateStoredRoster(retained)).toEqual({
+    ...retained,
+    automaticName: true,
+    locked: false,
+    detachmentId: '["awakened-dynasty"]',
+    printedDefaults: true,
+    picks: '[{"entryId":"overlord","nickname":"Leader","note":"Hold home","choices":{"weapon":"staff"},"floor":true}]',
+  })
+})
+
 it('preserves current metadata and ordered detachments on repeated upgrades', () => {
   const current = { ...row, automaticName: false, locked: true, detachmentId: '["first","second"]' }
   const migrated = migrateStoredRoster(current)

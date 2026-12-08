@@ -661,9 +661,9 @@ export const vsLinkedAbilities = (definitions: VsDataDefinitions, unit: string):
     return new Set([...choiceBound(definitions, unit), ...(definitions.get('unit', unit)?.data.abilities ?? []), ...enhancements])
   })
 
-/** The abilities the wargear a unit can carry brings: its models' and its own, every option's choices, and what they include. */
-const choiceBound = (definitions: VsDataDefinitions, unit: string): ReadonlySet<string> =>
-  cachedIn(boundAbilities, definitions, unit, () => {
+/** The wargear a unit can carry, by ID: its models' and its own, every option's choices, and what they include. */
+export const vsUnitWargear = (definitions: VsDataDefinitions, unit: string): ReadonlySet<string> =>
+  cachedIn(unitWargear, definitions, unit, () => {
     const pieces = new Set<string>()
     const add = (id: string) => {
       if (pieces.has(id)) return
@@ -673,8 +673,17 @@ const choiceBound = (definitions: VsDataDefinitions, unit: string): ReadonlySet<
     for (const model of definitions.modelsOf(unit)) for (const id of Object.keys(model.data.wargear)) add(id)
     for (const id of Object.keys(definitions.get('unit', unit)?.data.wargear ?? {})) add(id)
     for (const option of definitions.optionsOf(unit)) for (const id of option.data.choices) add(id)
-    return new Set([...pieces].flatMap((id) => definitions.get('wargear', id)?.data.rules ?? []))
+    return pieces
   })
+
+/** The abilities the wargear a unit can carry brings (`vsUnitWargear`). */
+const choiceBound = (definitions: VsDataDefinitions, unit: string): ReadonlySet<string> =>
+  cachedIn(
+    boundAbilities,
+    definitions,
+    unit,
+    () => new Set([...vsUnitWargear(definitions, unit)].flatMap((id) => definitions.get('wargear', id)?.data.rules ?? [])),
+  )
 
 /** The abilities every piece of wargear a unit is offered brings, whether or not a pick of it carries the piece. */
 export const vsOfferedAbilities = (definitions: VsDataDefinitions, unit: string): ReadonlySet<string> => choiceBound(definitions, unit)
@@ -721,6 +730,7 @@ export function vsAbilityBearers(
 }
 const linkedAbilities = new WeakMap<VsDataDefinitions, Map<string, ReadonlySet<string>>>()
 const boundAbilities = new WeakMap<VsDataDefinitions, Map<string, ReadonlySet<string>>>()
+const unitWargear = new WeakMap<VsDataDefinitions, Map<string, ReadonlySet<string>>>()
 
 /**
  * Every reason the roster is not legal under these definitions, in roster order: VS Data's `checkRoster`

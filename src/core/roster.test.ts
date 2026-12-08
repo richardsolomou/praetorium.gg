@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { buildIndex, type Catalogue, type CatalogueFile, type SelectionEntry } from './catalogue'
 import { evaluate } from './evaluate'
 import { defaultSelection, withChoice } from './expand'
-import { buildUnit, resolveUnitChoice } from './roster'
+import { buildUnit, fieldsSavedChoice, resolveUnitChoice } from './roster'
 import { unitChoices } from './unitChoices'
 import { modelKindsOf } from './modelKinds'
 import { withUnitSpread } from './unitSpread'
@@ -3590,4 +3590,58 @@ describe('a weapon spread on a squad grown to the size asked for', () => {
     })
     expect(counts(built)).toEqual({ Fists: 6, Cannon: 5, Melta: 1 })
   })
+})
+
+describe('a saved choice the unit still fields', () => {
+  const index = indexOf({
+    sharedSelectionEntries: [
+      {
+        id: 'squad',
+        name: 'Squad',
+        type: 'unit',
+        selectionEntries: [
+          {
+            id: 'veteran',
+            name: 'Veteran',
+            type: 'model',
+            selectionEntryGroups: [
+              {
+                id: 'pistol',
+                name: 'Pistol',
+                selectionEntries: [
+                  { id: 'laspistol', name: 'Laspistol', type: 'upgrade' },
+                  { id: 'bolt-pistol', name: 'Bolt pistol', type: 'upgrade' },
+                ],
+              },
+            ],
+          },
+          { id: 'banner', name: 'Banner', type: 'upgrade' },
+        ],
+      },
+    ],
+  })
+  const squad = {
+    id: 'squad',
+    selections: [
+      { id: 'veteran', count: 2, selections: [{ id: 'pistol', selections: [{ id: 'bolt-pistol', count: 2 }] }] },
+      { id: 'veteran', count: 1, selections: [{ id: 'pistol', selections: [{ id: 'laspistol', count: 1 }] }] },
+      { id: 'banner', count: 1 },
+    ],
+  }
+
+  it('finds an option only a later model of a split carries', () =>
+    expect(fieldsSavedChoice(squad, 'veteran/pistol', 'laspistol', index)).toBe(true))
+
+  it('reads a lone upgrade whose key ends in the upgrade itself', () =>
+    expect(fieldsSavedChoice(squad, 'banner', 'banner', index)).toBe(true))
+
+  it('refuses an option filed under a key the datasheet does not hold', () =>
+    expect(
+      fieldsSavedChoice(
+        { ...squad, selections: [...squad.selections, { id: 'pistol', selections: [{ id: 'laspistol' }] }] },
+        'pistol',
+        'laspistol',
+        index,
+      ),
+    ).toBe(false))
 })
