@@ -1,5 +1,12 @@
 # praetorium
 
+## 0.310.9 (2026-12-08)
+
+### Patch Changes
+
+- 4fabfd5: [rosters] An imported list that prints a Sisters Novitiate Squad's novitiate melee weapons or a Decimus Kill Team's storm shield now gives the unit that wargear.
+- 2d97177: [simulator] A model that takes a Storm Shield now gains its Wound even when another model in the unit, such as its Sergeant, has a profile that already prints the shield's Wound.
+
 ## 0.310.8 (2026-12-08)
 
 ### Patch Changes
