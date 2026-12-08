@@ -1197,10 +1197,11 @@ export function textFactsOfVsData(blocks: Readonly<Record<string, unknown>>): Te
   const roster = blockOf(blocks, 'roster')
   // A `movement` entry letting units Advance and then charge is the roster grades' Advance and charge, kept only where VS
   // Data scopes it to some units' keywords; an unscoped one reaches the grades through `roster.movement`. Reach scores
-  // what a unit can always do, so an entry that holds only under a condition or within a range of another unit is left out.
+  // what a unit can always do, so an entry that holds only under a condition or within a range of another unit is left out,
+  // and so is one for a unit's Leader or bearer alone rather than the friendly units its keywords name.
   const scopedMovementTools = (blockOf(blocks, 'movement') ?? []).flatMap((entry) =>
     entry.kind === 'allows' &&
-    entry.to !== 'enemy' &&
+    entry.to === 'friendly' &&
     entry.move === 'advance' &&
     entry.then.includes('charge') &&
     entry.recipientKeywords &&

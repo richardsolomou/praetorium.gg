@@ -663,12 +663,16 @@ it('reads Advance and charge from a movement entry only with the keywords it is 
     [{ tool: 'Advance and charge', recipients: recipientKeywords }],
     true,
   ])
-  // Unscoped, only under a condition, or only within range of another unit, it is no movement the unit always has.
+  // Unscoped, only under a condition, only within range of another unit, or only for a Leader, it is no movement the
+  // friendly units its keywords name always have.
   expect(
-    [allows, { ...allows, recipientKeywords, conditional: true }, { ...allows, recipientKeywords, withinInches: 6 }].map(
-      (entry) => textFactsOfVsData({ movement: [entry] }).scopedMovementTools,
-    ),
-  ).toEqual([undefined, undefined, undefined])
+    [
+      allows,
+      { ...allows, recipientKeywords, conditional: true },
+      { ...allows, recipientKeywords, withinInches: 6 },
+      { ...allows, recipientKeywords, to: 'leader' },
+    ].map((entry) => textFactsOfVsData({ movement: [entry] }).scopedMovementTools),
+  ).toEqual([undefined, undefined, undefined, undefined])
 })
 
 // A record Praetorium cannot read all of may act in a fight, however much of it it can read.
