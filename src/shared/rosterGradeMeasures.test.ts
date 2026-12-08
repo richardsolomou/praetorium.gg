@@ -11,6 +11,8 @@ const mixedUnit = (): CombatantSnapshot => ({
         name: 'Light model',
         type: 'Unit',
         values: [
+          { name: 'T', value: '4' },
+          { name: 'Sv', value: '3+' },
           { name: 'W', value: '1' },
           { name: 'OC', value: '1' },
         ],
@@ -20,6 +22,8 @@ const mixedUnit = (): CombatantSnapshot => ({
         name: 'Heavy model',
         type: 'Unit',
         values: [
+          { name: 'T', value: '4' },
+          { name: 'Sv', value: '3+' },
           { name: 'W', value: '3' },
           { name: 'OC', value: '2' },
         ],
@@ -36,6 +40,19 @@ const mixedUnit = (): CombatantSnapshot => ({
 describe('unitTotal', () => {
   it('counts the wounds of each model type in a mixed unit', () => {
     expect(unitTotal(mixedUnit(), 'wounds')).toBe(14)
+  })
+
+  it('counts the Wounds a bearer’s wargear adds, as the simulator fields them', () => {
+    const unit = mixedUnit()
+    unit.carriers = [
+      { name: 'Light model', modelProfileIds: ['light'], models: 4, weapons: [] },
+      { name: 'Light model with shield', modelProfileIds: ['light'], models: 1, weapons: [], abilities: { shield: 1 } },
+      unit.carriers[1]!,
+    ]
+    unit.rules = [
+      { name: 'Shield', heldBy: 'shield', effects: [{ role: 'defender', phases: ['ranged', 'melee'], bearerOnly: true, wounds: 1 }] },
+    ]
+    expect(unitTotal(unit, 'wounds')).toBe(15)
   })
 
   it('counts the objective control of each model type in a mixed unit', () => {
