@@ -161,16 +161,19 @@ describe.skipIf(!fs.existsSync(directory))('what a roster grade says it graded',
     expect(wargearLeftOut).toEqual([{ wargear: 'Shieldvanes', changes: ['M 12" → 8"', 'Sv 4+ → 3+'] }])
   })
 
-  // The simulator gives the whole unit Shieldvanes' save once any model has them, and the unit moves at its slowest
-  // model's 8″, so taking them on the rest changes nothing it measures.
-  it('notes nothing for Shieldvanes the Tomb Blades already take on some models', async () => {
+  // Shieldvanes' save is its bearers' alone, while the unit already moves at its slowest model's 8″, so taking them on the
+  // rest changes only their save.
+  it('notes only the save Shieldvanes would give the Tomb Blades not yet taking them', async () => {
     const tombBlades = NECRON_DESTROYER_LIST.units.find((pick) => pick.vs?.models['necrons.tomb-blades.tomb-blade'])!
     const partly = {
       ...tombBlades,
       vs: { ...tombBlades.vs!, options: { 'necrons.tomb-blades.tomb-blade-wargear-2': { 'necrons.tomb-blades.shieldvanes': 1 } } },
     }
     const [unit] = await graded({ ...NECRON_DESTROYER_LIST, units: [partly] })
-    expect([unit?.entries?.[0]?.wargear.includes('Shieldvanes'), unit?.wargearLeftOut]).toEqual([true, undefined])
+    expect([unit?.entries?.[0]?.wargear.includes('Shieldvanes'), unit?.wargearLeftOut]).toEqual([
+      true,
+      [{ wargear: 'Shieldvanes', changes: ['Sv 3+ ×1/4+ ×2 → 3+'] }],
+    ])
   })
 
   it('notes a Mistshield left off as a 4+ invulnerable save for the one Felarch who would carry it', async () => {
