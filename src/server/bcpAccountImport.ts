@@ -4,6 +4,7 @@ import { bcpAccountLabel, bcpBattles, bcpBudget, bcpUser, invalidateBcpChallenge
 import { bcpArmyRoster } from './bcpImport'
 import { ProductRequestError } from './product/dispatch'
 import { EXTERNAL_LINK_CHANGED } from './product/procedures/social'
+import type { ExternalLinkState } from './productOperator/battles'
 import { inTurn } from './rpc'
 
 export async function linkedBcpAccount(userId: string) {
@@ -11,9 +12,12 @@ export async function linkedBcpAccount(userId: string) {
   return accounts.find((account) => account.source === 'bcp') ?? null
 }
 
-/** The code this player puts in the bio of BCP account `bcpUserId`, bound to that account's link revision now. */
+/**
+ * The code this player puts in the bio of BCP account `bcpUserId`, bound to that account's link
+ * revision and holder and to the BCP account this player holds, as they are now.
+ */
 export async function bcpChallenge(userId: string, bcpUserId: string) {
-  return issueBcpChallenge(userId, bcpUserId, await app().repository.externalAccountRevision('bcp', bcpUserId))
+  return issueBcpChallenge(userId, bcpUserId, await app().repository.externalAccountLinkState('bcp', bcpUserId, userId))
 }
 
 /**
@@ -47,7 +51,7 @@ export async function importBcpHistory(userId: string, bcpUserId?: string) {
     // One allowance for the whole run, the profile read included.
     const budget = bcpBudget()
     let account: { id: string; name: string }
-    let expectedRevision: string | undefined
+    let expectedLink: ExternalLinkState | undefined
     if (proving) {
       if (!requested) return { outcome: 'not-found' as const }
       // Held before BCP is asked anything, so a second run for the account is turned away at once.
@@ -58,7 +62,7 @@ export async function importBcpHistory(userId: string, bcpUserId?: string) {
       const matched = matchBcpChallenge(userId, user.id, user.bio)
       if (!matched) return { outcome: 'unverified' as const }
       account = { id: user.id, name: bcpAccountLabel(user) }
-      expectedRevision = matched.expectedRevision
+      expectedLink = matched.expectedLink
     } else {
       account = { id: linked.playerId, name: linked.name }
       hold(`bcp:${account.id}`)
@@ -67,23 +71,26 @@ export async function importBcpHistory(userId: string, bcpUserId?: string) {
     if (!loaded) throw new Response('Army data is unavailable. Try again later.', { status: 503 })
     const { battles, truncated, incomplete } = await bcpBattles(account.id, budget)
     let joined = 0
-    if (proving) {
+    // Set only when this run proves the account, which it links before importing anything.
+    if (expectedLink) {
       try {
         joined = await instance.repository.linkExternalAccount({
           source: 'bcp',
           playerId: account.id,
           userId,
           name: account.name,
-          expectedRevision,
+          expectedLink,
         })
       } catch (error) {
         if (!(error instanceof ProductRequestError && error.message.endsWith(EXTERNAL_LINK_CHANGED))) throw error
-        // The account was linked or unlinked since this code was shown, so it proves nothing more; the player proves it again.
-        invalidateBcpChallenges(account.id)
+        // The account or the player's own link changed since this code was shown, so it proves nothing
+        // more and the player proves it again; a code shown since, bound to the change, still counts.
+        invalidateBcpChallenges(account.id, { exactly: expectedLink })
         return { outcome: 'unverified' as const }
       }
-      // A code still in the bio, shown to this player or any other, never links the account again.
-      invalidateBcpChallenges(account.id)
+      // A code still in the bio, shown to this player or any other before this link, never links the
+      // account again; one shown since, bound to the revision this link made, still proves it.
+      invalidateBcpChallenges(account.id, { through: expectedLink.revision })
     }
     const translations = instance.catalogueTranslations()
     const outcomes = inTurn(battles, async ({ event, pairing }) => {

@@ -461,13 +461,15 @@ export const linkExternalInput = z.strictObject({
   userId: idInput,
   name: z.string().trim().min(1).max(PROFILE_NAME_MAX_LENGTH),
   /**
-   * The account's link revision when the player was shown the code they proved it with. Given,
-   * the link goes ahead only while it is still that, however many times the account moved since.
+   * The link state `externalAccountLinkState` read when the player was shown the code they proved
+   * the account with. Given, the link goes ahead only while all of it still holds.
    */
-  expectedRevision: z.string().regex(/^\d+$/).max(20).optional(),
+  expectedLink: z
+    .strictObject({ revision: z.string().regex(/^\d+$/).max(20), owner: z.string().nullable(), userPlayerId: z.string().nullable() })
+    .optional(),
 })
 
-/** Why a link refuses once the account was linked or unlinked since the code that proves it was shown. */
+/** Why a link refuses once the account or the player's own link changed since the code that proves it was shown. */
 export const EXTERNAL_LINK_CHANGED = 'External account link changed; prove ownership again.'
 
 /** The account that holds a player on another tracker, or null when nobody linked it. */
@@ -532,10 +534,19 @@ export const linkExternalAccount = procedure({ payload: t.string() }, async (tx,
   const input = decodePayload(linkExternalInput, payload, 'Invalid external account')
   if (isGuestSeat(input.userId)) throw new SenderError('Invalid user ID')
   const key = externalPlayerKey(input.source, input.playerId)
-  // A proof shown before the account was linked or unlinked since, say by a replica draining in a
-  // deploy, never moves it. A revision rather than its holder, so an account that went and came back is refused too.
-  if (input.expectedRevision !== undefined && (await externalRevision(tx, key)) !== input.expectedRevision)
-    throw new SenderError(EXTERNAL_LINK_CHANGED)
+  // A proof shown before the account or this player's own link changed since, say on a replica
+  // draining in a deploy, never moves it. The revision refuses an account that went and came back;
+  // its holder, one a replica that never bumps the revision unlinked; and the player's own account,
+  // one they linked in place of it elsewhere meanwhile, which this link would otherwise drop.
+  if (input.expectedLink !== undefined) {
+    const current = await externalLinkState(tx, input.source, input.playerId, input.userId)
+    if (
+      current.revision !== input.expectedLink.revision ||
+      current.owner !== input.expectedLink.owner ||
+      current.userPlayerId !== input.expectedLink.userPlayerId
+    )
+      throw new SenderError(EXTERNAL_LINK_CHANGED)
+  }
   // A player links one BCP account; BattleBase keeps each account it was given, for switching between them.
   if (input.source === 'bcp')
     for (const row of await tx.db.externalAccounts.userId.filter(input.userId))
@@ -554,12 +565,29 @@ async function externalRevision(ctx: Context, key: string) {
   return ((await ctx.db.publicRevisions.scope.find(externalRevisionScope(key)))?.revision ?? 0n).toString()
 }
 
-/** How many times a player on another tracker was linked or unlinked, as a non-negative integer string. */
-export const externalAccountRevision = readProcedure({ source: t.string(), playerId: t.string() }, (tx, { source, playerId }) => {
-  const input = z.object(externalPlayer).safeParse({ source, playerId })
-  if (!input.success) throw new SenderError('Invalid external account')
-  return externalRevision(tx, externalPlayerKey(input.data.source, input.data.playerId))
-})
+/**
+ * What a link of `playerId` by `userId` checks still holds: how many times the account was linked
+ * or unlinked, who holds it, and which account on the same tracker `userId` holds, each null for none.
+ */
+async function externalLinkState(ctx: Context, source: ImportSource, playerId: string, userId: string) {
+  const key = externalPlayerKey(source, playerId)
+  const own = (await ctx.db.externalAccounts.userId.filter(userId))
+    .map((row) => JSON.parse(row.key) as [string, string])
+    .filter(([rowSource]) => rowSource === source)
+    .map(([, rowPlayerId]) => rowPlayerId)
+    .toSorted()
+  return { revision: await externalRevision(ctx, key), owner: await externalOwner(ctx, source, playerId), userPlayerId: own[0] ?? null }
+}
+
+/** `externalLinkState`, read when a player is shown the code that proves an account on another tracker. */
+export const externalAccountLinkState = readProcedure(
+  { source: t.string(), playerId: t.string(), userId: t.string() },
+  (tx, { source, playerId, userId }) => {
+    const input = z.object({ ...externalPlayer, userId: idInput }).safeParse({ source, playerId, userId })
+    if (!input.success) throw new SenderError('Invalid external account')
+    return externalLinkState(tx, input.data.source, input.data.playerId, input.data.userId)
+  },
+)
 
 /** The accounts on other trackers a player proved are theirs. */
 export const externalAccountsByUser = readProcedure({ userId: t.string() }, async (tx, { userId }) =>

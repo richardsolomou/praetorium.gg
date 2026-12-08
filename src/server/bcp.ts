@@ -3,6 +3,7 @@ import { z } from 'zod'
 import { type BcpEvent, bcpEventImportable, bcpEventSchema } from '../core/bcpBattle'
 import { PROFILE_NAME_MAX_LENGTH } from '../core/profileName'
 import { fetchWithRetry } from './fetch'
+import type { ExternalLinkState } from './productOperator/battles'
 
 /** BCP publishes no API; this is the one its own web app reads, which answers public events without signing in. */
 const ENDPOINT = 'https://newprod-api.bestcoastpairings.com/v1'
@@ -119,9 +120,11 @@ const FAILED = Symbol('failed')
  * The tables a BCP user sat at in 40k events of one player a side, newest event first, left
  * unparsed past who sat there so one unreadable table skips only itself. `truncated` says the
  * run left events out, having spent its budget or found more than it reads in one run, and
- * keeps what it read until then. An event, round or registration BCP fails to answer or records
- * oddly is left out alone, and `incomplete` says some were; when BCP answers none of the events it
- * found, none of the rounds of the 40k events it read, or none of the registrations, the run fails.
+ * keeps what it read until then. An event, round, table or registration BCP fails to answer or
+ * records oddly is left out alone, and `incomplete` says some were; when BCP answers none of the
+ * events it found readably, none of the rounds of the 40k events it read with a table it can read
+ * or none at all, or none of the registrations, the run fails. An event or round BCP no longer has
+ * is left out alone too, but reads as nothing answered.
  */
 export async function bcpBattles(bcpUserId: string, budget = bcpBudget()) {
   /** The run spent its requests or its time, so it reads nothing more. */
@@ -199,9 +202,14 @@ export async function bcpBattles(bcpUserId: string, budget = bcpBudget()) {
       incomplete = true
       continue
     }
-    eventRead = true
+    if (raw === null) continue
     const event = bcpEventSchema.safeParse(raw)
-    if (!event.success || !bcpEventImportable(event.data)) continue
+    if (!event.success) {
+      incomplete = true
+      continue
+    }
+    eventRead = true
+    if (!bcpEventImportable(event.data)) continue
     eligibleEvents++
     for (let round = 1; round <= event.data.numberOfRounds!; round++) {
       const query = new URLSearchParams({ eventId: event.data.id, round: String(round), pairingType: 'Pairing' })
@@ -211,8 +219,18 @@ export async function bcpBattles(bcpUserId: string, budget = bcpBudget()) {
         incomplete = true
         continue
       }
-      roundRead = true
-      for (const pairing of tables?.active ?? []) if (satAt(pairing, bcpUserId)) battles.push({ event: event.data, pairing })
+      if (tables === null) continue
+      let usableRows = 0
+      for (const pairing of tables.active) {
+        if (typeof pairing !== 'object' || pairing === null || Array.isArray(pairing)) {
+          incomplete = true
+          continue
+        }
+        usableRows++
+        if (satAt(pairing, bcpUserId)) battles.push({ event: event.data, pairing })
+      }
+      // A round of nothing but tables it cannot read answered nothing; an empty round is an answer.
+      if (tables.active.length === 0 || usableRows > 0) roundRead = true
     }
   }
   // A run that read none of the events it was after, or none of the rounds of its 40k events, brought
@@ -229,40 +247,56 @@ const CHALLENGE_MAX = 10_000
  * Bounded and held in this process, as `rateLimit` holds its windows: one replica serves the app,
  * and a code lost to a restart only means asking for another.
  */
-const challenges = new Map<string, { bcpUserId: string; code: string; expiresAt: number; expectedRevision: string }>()
+const challenges = new Map<string, { bcpUserId: string; code: string; expiresAt: number; expectedLink: ExternalLinkState }>()
+
+const sameLink = (a: ExternalLinkState, b: ExternalLinkState) =>
+  a.revision === b.revision && a.owner === b.owner && a.userPlayerId === b.userPlayerId
 
 /**
  * The code a player puts in their BCP profile bio to show the account is theirs. It is random,
  * so it says nothing of either account; it lasts `CHALLENGE_TTL_MS`, proves only the BCP account
  * it was shown for, and is the account's only code, so asking for another drops the last. It
- * keeps `expectedRevision`, the BCP account's link revision when it was shown, and links it only
- * while that holds: a code another process issued before the account was linked or unlinked
- * since, and so never dropped, moves nothing, even once the account is back with whoever held it.
+ * keeps `expectedLink`, the BCP account's link revision and holder and the player's own linked
+ * account when it was shown, and links it only while all of that holds: a code another process
+ * issued before either link changed since, and so never dropped, moves nothing, even once the
+ * account is back with whoever held it.
  */
-export function issueBcpChallenge(userId: string, bcpUserId: string, expectedRevision: string) {
+export function issueBcpChallenge(userId: string, bcpUserId: string, expectedLink: ExternalLinkState) {
   const now = Date.now()
   const current = challenges.get(userId)
-  if (current && current.bcpUserId === bcpUserId && current.expectedRevision === expectedRevision && current.expiresAt > now)
+  if (current && current.bcpUserId === bcpUserId && sameLink(current.expectedLink, expectedLink) && current.expiresAt > now)
     return current.code
   if (!current && challenges.size >= CHALLENGE_MAX)
     for (const [key, challenge] of challenges) if (challenge.expiresAt <= now) challenges.delete(key)
   if (!current && challenges.size >= CHALLENGE_MAX)
     throw new Response('Too many players are linking Best Coast Pairings accounts right now. Try again shortly.', { status: 503 })
   const code = `praetorium-${randomBytes(8).toString('hex')}`
-  challenges.set(userId, { bcpUserId, code, expiresAt: now + CHALLENGE_TTL_MS, expectedRevision })
+  challenges.set(userId, { bcpUserId, code, expiresAt: now + CHALLENGE_TTL_MS, expectedLink })
   return code
 }
 
-/** The unexpired code this account was shown for this BCP account and its link revision then, when `bio` shows the code; else null. */
+/** The unexpired code this account was shown for this BCP account and the link state then, when `bio` shows the code; else null. */
 export function matchBcpChallenge(userId: string, bcpUserId: string, bio: string | null | undefined) {
   const challenge = challenges.get(userId)
   if (!challenge || challenge.bcpUserId !== bcpUserId || challenge.expiresAt <= Date.now() || !bio?.includes(challenge.code)) return null
-  return { code: challenge.code, expectedRevision: challenge.expectedRevision }
+  return { code: challenge.code, expectedLink: challenge.expectedLink }
 }
 
-/** Drops every code shown for a BCP account, once it is linked, so a code left in its bio proves nothing more. */
-export function invalidateBcpChallenges(bcpUserId: string) {
-  for (const [key, challenge] of challenges) if (challenge.bcpUserId === bcpUserId) challenges.delete(key)
+/**
+ * Drops the codes shown for a BCP account that can link it no more: with `exactly`, those bound to
+ * that link state, once a link refused it; with `through`, every one shown at or before that link
+ * revision, once a link moved the account past it, so a code left in its bio proves nothing more.
+ * A code shown since, bound to the account's newer revision, is kept.
+ */
+export function invalidateBcpChallenges(bcpUserId: string, stale: { exactly: ExternalLinkState } | { through: string }) {
+  for (const [key, challenge] of challenges) {
+    if (challenge.bcpUserId !== bcpUserId) continue
+    const spent =
+      'exactly' in stale
+        ? sameLink(challenge.expectedLink, stale.exactly)
+        : BigInt(challenge.expectedLink.revision) <= BigInt(stale.through)
+    if (spent) challenges.delete(key)
+  }
 }
 
 /** Drops every code; for tests. */

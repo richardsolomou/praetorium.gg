@@ -13,12 +13,15 @@ const json = (body: unknown, status = 200) => new Response(JSON.stringify(body),
 type Answer = Response | Promise<Response> | null | undefined
 type Bcp = {
   users?: Record<string, object>
+  /** The user's registrations, oldest first, which BCP pages by the `limit` asked for. */
+  registrations?: unknown[]
   /**
-   * The user's events as BCP pages them, oldest first; every page past the first is asked for by
-   * the last one's cursor, and none holds more than the `limit` asked for.
+   * In place of `registrations`, the pages BCP answers whatever `limit` is asked for, for histories
+   * paged oddly or finely; every page past the first is asked for by the last one's cursor, and
+   * one holding more than the `limit` asked for is refused.
    */
   pages?: unknown[][]
-  /** A cursor for the last page too, as BCP handing one back twice. */
+  /** With `pages`, a cursor for the last page too, as BCP handing one back twice. */
   repeatLastCursor?: boolean
   /** A user other than `me` whose history is paged. */
   userId?: string
@@ -34,8 +37,19 @@ type Bcp = {
  * web app's client headers or with a cursor BCP never gave, is refused, which fails the import.
  * `received` counts every request that reaches it, retries included.
  */
-function serveBcp({ users = {}, pages = [[]], repeatLastCursor = false, userId = 'me', events = {}, rounds = () => [], answer }: Bcp) {
+function serveBcp({
+  users = {},
+  registrations = [],
+  pages,
+  repeatLastCursor = false,
+  userId = 'me',
+  events = {},
+  rounds = () => [],
+  answer,
+}: Bcp) {
   const served = { received: 0 }
+  /** The cursors handed out for `registrations`: the offset of the next page. */
+  const offsets = new Set<string>()
   vi.stubGlobal('fetch', async (input: string | URL, init?: RequestInit) => {
     served.received++
     const url = new URL(String(input))
@@ -54,18 +68,25 @@ function serveBcp({ users = {}, pages = [[]], repeatLastCursor = false, userId =
     if (kind === 'users' && id && !sub) return users[id] ? json(users[id]) : new Response(null, { status: 404 })
     if (kind === 'players' && !id) {
       const cursor = param('nextKey')
-      const at = cursor === null ? 0 : pages.findIndex((_, index) => cursor === `page-${index}`)
       const known = new Set(['userId', 'limit', 'nextKey'])
       const limit = Number(param('limit'))
       if (
-        at < 0 ||
         param('userId') !== userId ||
         !/^[1-9]\d*$/.test(param('limit') ?? '') ||
         limit > 100 ||
-        pages[at]!.length > limit ||
         [...url.searchParams.keys()].some((key) => !known.has(key))
       )
         return new Response(null, { status: 400 })
+      if (!pages) {
+        if (cursor !== null && !offsets.has(cursor)) return new Response(null, { status: 400 })
+        const offset = cursor === null ? 0 : Number(cursor)
+        const end = offset + limit
+        const nextKey = end < registrations.length ? String(end) : null
+        if (nextKey) offsets.add(nextKey)
+        return json({ data: registrations.slice(offset, end), nextKey })
+      }
+      const at = cursor === null ? 0 : pages.findIndex((_, index) => cursor === `page-${index}`)
+      if (at < 0 || pages[at]!.length > limit) return new Response(null, { status: 400 })
       const last = at === pages.length - 1
       return json({ data: pages[at], nextKey: last ? (repeatLastCursor ? `page-${at}` : null) : `page-${at + 1}` })
     }
@@ -184,7 +205,7 @@ const entries = (...eventIds: string[]) => eventIds.map((eventId) => ({ eventId 
 function history(count: number, answer?: Bcp['answer']) {
   const eventIds = Array.from({ length: count }, (_, at) => `e${at}`)
   return serveBcp({
-    pages: [entries(...eventIds)],
+    registrations: entries(...eventIds),
     events: Object.fromEntries(eventIds.map((id) => [id, event(id)])),
     rounds: (eventId) => [table(`${eventId}-table`, 'me', 'them')],
     answer,
@@ -194,7 +215,7 @@ function history(count: number, answer?: Bcp['answer']) {
 describe('a BCP user’s tables', () => {
   it('pages through every event, newest first, and keeps only tables the user sat at in importable events', async () => {
     serveBcp({
-      pages: [entries('old', 'doubles', 'old'), entries('other', 'new')],
+      registrations: entries('old', 'doubles', 'old', 'other', 'new'),
       events: {
         old: event('old', { numberOfRounds: 2 }),
         doubles: event('doubles', { doublesEvent: true }),
@@ -211,7 +232,7 @@ describe('a BCP user’s tables', () => {
 
   it('reads past an entry or a table BCP records oddly, and says an entry was left out', async () => {
     serveBcp({
-      pages: [[{ eventId: 7 }, null, 'e0', { eventId: 'e1' }]],
+      registrations: [{ eventId: 7 }, null, 'e0', { eventId: 'e1' }],
       events: { e1: event('e1') },
       rounds: () => [{ id: 'odd', player1: { user: 'someone' } }, { player2: 7 }, null, 'table', table('mine', 'them', 'me')],
     })
@@ -220,13 +241,13 @@ describe('a BCP user’s tables', () => {
   })
 
   it('fails with a bad gateway when BCP records every one of the player’s entries oddly, rather than finding no games', async () => {
-    serveBcp({ pages: [[{ eventId: 7 }, null, 'e0']] })
+    serveBcp({ registrations: [{ eventId: 7 }, null, 'e0'] })
     await expect(bcpBattles('me')).rejects.toMatchObject({ status: 502 })
   })
 
   it('leaves out only the event or round BCP fails to answer, and says some were left out', async () => {
     serveBcp({
-      pages: [entries('gone', 'refused', 'rounds')],
+      registrations: entries('gone', 'refused', 'rounds'),
       events: { refused: event('refused'), rounds: event('rounds', { numberOfRounds: 3 }) },
       rounds: (eventId, round) => [table(`${eventId}-${round}`, 'me', 'them')],
       answer: (url) =>
@@ -245,7 +266,7 @@ describe('a BCP user’s tables', () => {
 
   it('fails with a bad gateway when BCP answers none of the rounds of a 40k event it found, rather than finding no games', async () => {
     serveBcp({
-      pages: [entries('e0', 'other')],
+      registrations: entries('e0', 'other'),
       events: { e0: event('e0', { numberOfRounds: 2 }), other: event('other', { gameSystemId: 'aos' }) },
       answer: (url) => {
         if (!url.pathname.endsWith('/pairings')) return null
@@ -253,6 +274,37 @@ describe('a BCP user’s tables', () => {
       },
     })
     await expect(withoutWaiting(() => bcpBattles('me'))).rejects.toMatchObject({ status: 502 })
+  })
+
+  it.each([
+    ['events it no longer has or refuses', (url: URL) => url.pathname === '/v1/events/gone', '/v1/events/refused'],
+    ['rounds it no longer has or refuses', (url: URL) => url.pathname === '/v1/events/gone/pairings', '/v1/events/refused/pairings'],
+  ])('fails with a bad gateway when BCP answers only %s, rather than finding no games', async (_case, missing, refused) => {
+    serveBcp({
+      registrations: entries('gone', 'refused'),
+      events: { gone: event('gone'), refused: event('refused') },
+      rounds: (eventId) => [table(`${eventId}-table`, 'me', 'them')],
+      answer: (url) => {
+        if (missing(url)) return new Response(null, { status: 404 })
+        return url.pathname === refused ? new Response(null, { status: 403 }) : null
+      },
+    })
+    await expect(bcpBattles('me')).rejects.toMatchObject({ status: 502 })
+  })
+
+  it('fails with a bad gateway when BCP answers its rounds with tables it cannot read, rather than finding no games', async () => {
+    serveBcp({ registrations: entries('e0'), events: { e0: event('e0') }, rounds: () => [null] })
+    await expect(bcpBattles('me')).rejects.toMatchObject({ status: 502 })
+  })
+
+  it('keeps the rounds it can read beside one of tables it cannot, and says some were left out', async () => {
+    serveBcp({
+      registrations: entries('e0'),
+      events: { e0: event('e0', { numberOfRounds: 2 }) },
+      rounds: (eventId, round) => (round === 1 ? [null] : [table(`${eventId}-${round}`, 'me', 'them')]),
+    })
+    const { battles, incomplete } = await bcpBattles('me')
+    expect([ids(battles), incomplete]).toEqual([['e0-2'], true])
   })
 
   it('finds a whole history that ends on an empty page, whatever cursor comes with it', async () => {
@@ -355,19 +407,22 @@ describe('a BCP user’s tables', () => {
   })
 })
 
+/** The link state of an account nobody ever linked, with its player holding no account either. */
+const unlinked = { revision: '0', owner: null, userPlayerId: null }
+
 /** Whether `bio` proves `bcpUserId` is the player's, by the code they were shown for it. */
 const matched = (userId: string, bcpUserId: string, bio: string) => matchBcpChallenge(userId, bcpUserId, bio) !== null
 
 describe('the code that proves a BCP account', () => {
   it('is random and stays the same while it lasts', () => {
-    const code = issueBcpChallenge('player-1', 'bcp-me', '0')
+    const code = issueBcpChallenge('player-1', 'bcp-me', unlinked)
     expect(code).toMatch(/^praetorium-[0-9a-f]{16}$/)
-    expect(issueBcpChallenge('player-1', 'bcp-me', '0')).toBe(code)
-    expect(issueBcpChallenge('player-2', 'bcp-me', '0')).not.toBe(code)
+    expect(issueBcpChallenge('player-1', 'bcp-me', unlinked)).toBe(code)
+    expect(issueBcpChallenge('player-2', 'bcp-me', unlinked)).not.toBe(code)
   })
 
   it('proves only the account it was shown for, to the player it was shown to', () => {
-    const code = issueBcpChallenge('player-1', 'bcp-me', '0')
+    const code = issueBcpChallenge('player-1', 'bcp-me', unlinked)
     const bio = `GT regular ${code}`
     expect(matched('player-1', 'bcp-me', bio)).toBe(true)
     expect(matched('player-1', 'bcp-me', 'GT regular')).toBe(false)
@@ -376,28 +431,32 @@ describe('the code that proves a BCP account', () => {
   })
 
   it('stops proving anything once the player asks for a code for another account', () => {
-    const code = issueBcpChallenge('player-1', 'bcp-me', '0')
-    issueBcpChallenge('player-1', 'bcp-other', '0')
+    const code = issueBcpChallenge('player-1', 'bcp-me', unlinked)
+    issueBcpChallenge('player-1', 'bcp-other', unlinked)
     expect(matched('player-1', 'bcp-me', code)).toBe(false)
   })
 
-  it('is shown afresh, bound to the account’s link revision now, once it is linked or unlinked', () => {
-    const code = issueBcpChallenge('player-1', 'bcp-me', '0')
-    const again = issueBcpChallenge('player-1', 'bcp-me', '1')
+  it.each([
+    ['the account is linked', { revision: '1', owner: 'player-2', userPlayerId: null }],
+    ['its holder is dropped', { revision: '0', owner: 'player-2', userPlayerId: null }],
+    ['the player links another account', { revision: '0', owner: null, userPlayerId: 'bcp-other' }],
+  ])('is shown afresh, bound to the link state now, once %s', (_case, linked) => {
+    const code = issueBcpChallenge('player-1', 'bcp-me', unlinked)
+    const again = issueBcpChallenge('player-1', 'bcp-me', linked)
     expect(again).not.toBe(code)
     expect([matchBcpChallenge('player-1', 'bcp-me', code), matchBcpChallenge('player-1', 'bcp-me', again)]).toEqual([
       null,
-      { code: again, expectedRevision: '1' },
+      { code: again, expectedLink: linked },
     ])
   })
 
   it('lasts 30 minutes', () => {
     vi.useFakeTimers({ toFake: ['Date'] })
-    const code = issueBcpChallenge('player-1', 'bcp-me', '0')
+    const code = issueBcpChallenge('player-1', 'bcp-me', unlinked)
     vi.advanceTimersByTime(30 * 60_000 - 1)
     expect(matched('player-1', 'bcp-me', code)).toBe(true)
     vi.advanceTimersByTime(1)
     expect(matched('player-1', 'bcp-me', code)).toBe(false)
-    expect(issueBcpChallenge('player-1', 'bcp-me', '0')).not.toBe(code)
+    expect(issueBcpChallenge('player-1', 'bcp-me', unlinked)).not.toBe(code)
   })
 })

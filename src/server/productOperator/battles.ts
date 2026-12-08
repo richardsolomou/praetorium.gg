@@ -22,6 +22,15 @@ const battleSnapshot = z.object({
   ),
 })
 const battleLink = z.object({ invite: z.string(), invitedIds: z.array(z.string()) })
+
+const externalLinkState = z.object({
+  revision: z.string().regex(/^\d+$/),
+  owner: z.string().nullable(),
+  userPlayerId: z.string().nullable(),
+})
+/** What a link of an account on another tracker checks still holds, read when its proof was shown. */
+export type ExternalLinkState = z.infer<typeof externalLinkState>
+
 /** Folded by this server's own code, so only its version is checked rather than parsing every seat again. */
 const battleDigestRow = z.custom<BattleDigest>(
   (value) => typeof value === 'object' && value !== null && (value as BattleDigest).version === BATTLE_DIGEST_VERSION,
@@ -229,13 +238,20 @@ export function withBattles<B extends ProductBase>(Base: B) {
       )
     }
 
-    /** `expectedRevision`, when given, refuses the link unless the account's link revision is still that. */
-    async linkExternalAccount(input: { source: ImportSource; playerId: string; userId: string; name: string; expectedRevision?: string }) {
+    /** `expectedLink`, when given, refuses the link unless `externalAccountLinkState` still reads exactly that. */
+    async linkExternalAccount(input: {
+      source: ImportSource
+      playerId: string
+      userId: string
+      name: string
+      expectedLink?: ExternalLinkState
+    }) {
       return this.read('link_external_account', [JSON.stringify(input)], z.number().int().nonnegative())
     }
 
-    async externalAccountRevision(source: ImportSource, playerId: string) {
-      return this.read('external_account_revision', [source, playerId], z.string().regex(/^\d+$/), false)
+    /** The account's link revision, who holds it, and which account on `source` `userId` holds, each null for none. */
+    async externalAccountLinkState(source: ImportSource, playerId: string, userId: string): Promise<ExternalLinkState> {
+      return this.read('external_account_link_state', [source, playerId, userId], externalLinkState, false)
     }
 
     async externalAccountsByUser(userId: string) {

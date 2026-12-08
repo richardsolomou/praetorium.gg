@@ -34,7 +34,7 @@ export function withAccounts<B extends RepositoryBase>(Base: B) {
   return class AccountArea extends forwarding([
     'syncReceipt',
     'linkExternalAccount',
-    'externalAccountRevision',
+    'externalAccountLinkState',
     'externalAccountsByUser',
     'practiceOpponentIds',
   ])(Base) {

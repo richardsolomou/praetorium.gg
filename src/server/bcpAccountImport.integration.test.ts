@@ -1,7 +1,10 @@
 import { randomUUID } from 'node:crypto'
+import { eq } from 'drizzle-orm'
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
 import { BCP_40K } from '../core/bcpBattle'
+import { externalPlayerKey } from '../core/importSources'
 import { user } from '../db/authSchema'
+import { externalAccounts } from '../db/schema'
 import { freshDatabase } from '../db/testDatabase'
 import { AccountRepository } from './accountRepository'
 import { app } from './app'
@@ -16,6 +19,8 @@ vi.mock('./app', () => ({ app: vi.fn() }))
 
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status })
 const PAIRED_AT = '2026-04-11T13:00:00.000Z'
+/** The link state of an account nobody ever linked, shown to a player holding no account either. */
+const UNLINKED = { revision: '0', owner: null, userPlayerId: null }
 
 /** One table of a one-round 40k event, `seats[0]` on Space Marines and `seats[1]` on Necrons. */
 type Table = { id: string; seats: [string, string]; points: [number, number] }
@@ -270,7 +275,7 @@ describe.skipIf(!process.env.DATABASE_URL)('importing from Best Coast Pairings',
 
     // A replica draining in a deploy showed the first player a code before the second linked the
     // account, and never heard of the link, so its code was never dropped.
-    bios[account] = issueBcpChallenge(first!.id, account, '0')
+    bios[account] = issueBcpChallenge(first!.id, account, UNLINKED)
     expect(await importBcpHistory(first!.id, account)).toEqual({ outcome: 'unverified' })
     expect(await importBcpHistory(first!.id, account)).toEqual({ outcome: 'unverified' })
     expect([await links(first!.id), (await links(second!.id)).map((link) => link.playerId)]).toEqual([[], [account]])
@@ -297,7 +302,7 @@ describe.skipIf(!process.env.DATABASE_URL)('importing from Best Coast Pairings',
 
     // A replica draining in a deploy showed the first player a code before either link, while
     // nobody held the account either, and never heard of the links, so its code was never dropped.
-    bios[account] = issueBcpChallenge(first!.id, account, '0')
+    bios[account] = issueBcpChallenge(first!.id, account, UNLINKED)
     expect(await importBcpHistory(first!.id, account)).toEqual({ outcome: 'unverified' })
     expect([await links(first!.id), (await battlesOf(first!.id)).length]).toEqual([[], 0])
 
@@ -305,6 +310,66 @@ describe.skipIf(!process.env.DATABASE_URL)('importing from Best Coast Pairings',
     bios[account] = await bcpChallenge(first!.id, account)
     expect(await imported(first!.id, account)).toMatchObject({ outcome: 'imported' })
     expect((await links(first!.id)).map((link) => link.playerId)).toEqual([account])
+  })
+
+  it('refuses a proof shown while someone held the account, once a replica that never bumps the revision unlinked it', async () => {
+    const [first, second] = await players(2)
+    const account = first!.bcp
+    const bios: Record<string, string> = {}
+    serveBcp(bios, [{ id: randomUUID(), seats: [account, `bcp-${randomUUID()}`], points: [72, 60] }])
+    bios[account] = await bcpChallenge(second!.id, account)
+    await imported(second!.id, account)
+    bios[account] = await bcpChallenge(first!.id, account)
+    // A replica draining in a deploy, from before link revisions, drops the second player's link and leaves the revision as it was.
+    await fresh.database.delete(externalAccounts).where(eq(externalAccounts.key, externalPlayerKey('bcp', account)))
+
+    expect(await importBcpHistory(first!.id, account)).toEqual({ outcome: 'unverified' })
+    expect([await links(first!.id), (await battlesOf(first!.id)).length]).toEqual([[], 0])
+  })
+
+  it('refuses a proof of one account once the player linked another elsewhere since, keeping the newer link', async () => {
+    const [me] = await players(1)
+    const older = me!.bcp
+    const newer = `bcp-${randomUUID()}`
+    const bios: Record<string, string> = {}
+    serveBcp(bios, [])
+    // Another replica showed the player a code for `older` while they held no account, then they proved `newer` here.
+    bios[newer] = await bcpChallenge(me!.id, newer)
+    await imported(me!.id, newer)
+    bios[older] = issueBcpChallenge(me!.id, older, UNLINKED)
+
+    expect(await importBcpHistory(me!.id, older)).toEqual({ outcome: 'unverified' })
+    expect((await links(me!.id)).map((link) => link.playerId)).toEqual([newer])
+  })
+
+  it('keeps a code shown while a refused proof was importing, and links the account with it', async () => {
+    const [first, second] = await players(2)
+    const account = first!.bcp
+    const bios: Record<string, string> = {}
+    const bcp = serveBcp(bios, [])
+    bios[account] = await bcpChallenge(second!.id, account)
+    await imported(second!.id, account)
+
+    // A code a draining replica showed before the second player linked the account, refused once the run reaches the link.
+    bios[account] = issueBcpChallenge(first!.id, account, UNLINKED)
+    let open = () => {}
+    bcp.gate = new Promise<void>((resolve) => {
+      open = () => resolve()
+    })
+    const reached = new Promise<void>((resolve) => {
+      bcp.reached = () => resolve()
+    })
+    const stale = importBcpHistory(first!.id, account)
+    await reached
+    // Meanwhile the player asks for a code here, bound to the account as it is now.
+    const shownNow = await bcpChallenge(first!.id, account)
+    open()
+    expect(await stale).toEqual({ outcome: 'unverified' })
+
+    bcp.gate = null
+    bios[account] = shownNow
+    expect(await imported(first!.id, account)).toMatchObject({ outcome: 'imported' })
+    expect([(await links(first!.id)).map((link) => link.playerId), await links(second!.id)]).toEqual([[account], []])
   })
 
   it('seats only whoever holds an account now in the games imported with it', async () => {
