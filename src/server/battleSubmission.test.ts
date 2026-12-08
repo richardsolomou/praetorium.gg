@@ -1,7 +1,7 @@
 import { expect, it, vi } from 'vitest'
 import { sealedEventRosterFixture } from './sealedEventRoster.fixtures'
 import { app } from './app'
-import { submittedBattleCommand } from './battleSubmission'
+import { EXEMPT_CP_NOT_ENABLED, submittedBattleCommand } from './battleSubmission'
 import { ANNA, BEN, REFEREE, refereed } from './referee.fixtures'
 import { ALICE, BOB, log } from '../core/battle.fixtures'
 import type { Command } from '../core/battle'
@@ -37,6 +37,14 @@ async function withList(owner: string, visibility: Visibility) {
   return (sender: string, playerId?: string) =>
     submittedBattleCommand(sender, token, { kind: 'attach-saved-roster', rosterId: list.id, ...(playerId ? { playerId } : {}) }, 0)
 }
+
+it('refuses an exempt command point gain before reading the battle, until the tracker records them', async () => {
+  vi.mocked(app).mockReset()
+  const refusal: Response = await submittedBattleCommand(ALICE, 'token', { kind: 'adjust-cp', delta: 1, exempt: true }, 0).catch(
+    (error: Response) => error,
+  )
+  expect([refusal.status, await refusal.text(), vi.mocked(app).mock.calls.length]).toEqual([400, EXEMPT_CP_NOT_ENABLED, 0])
+})
 
 it('lets the referee field a seated player’s public list for them', async () => {
   const field = await withList(ANNA, 'public')

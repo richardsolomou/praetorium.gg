@@ -1,4 +1,5 @@
 import { beforeEach, expect, it, vi } from 'vitest'
+import { z } from 'zod'
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
 import { WebStandardStreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/webStandardStreamableHttp.js'
 import { reduceBattle, type Command } from '../core/battle'
@@ -32,7 +33,7 @@ vi.mock('./app', () => ({
 }))
 
 import { AgentTools } from './agentTools'
-import { registerBattleTools } from './battleTools'
+import { agentCommandSchema, registerBattleTools } from './battleTools'
 
 beforeEach(() => {
   capture.mockReset()
@@ -147,6 +148,18 @@ it('submits a battle command with the current sequence and account identity', as
   submit.mockResolvedValueOnce({ result: { outcome: 'appended' } })
   await battleAction({ kind: 'set-painted', painted: true })
   expect(submit).toHaveBeenLastCalledWith('battle-1', 'player-1', 4, { kind: 'set-painted', painted: true }, null, undefined, true)
+})
+
+it('keeps exempt command point gains out of what an agent may send until the tracker records them', async () => {
+  const options = z.toJSONSchema(agentCommandSchema, { io: 'input' }).oneOf as { properties: { kind: { const: string } } }[]
+  const adjustCp = options.find((option) => option.properties.kind.const === 'adjust-cp')!
+  submit.mockClear()
+  const response = await battleAction({ kind: 'adjust-cp', delta: 1, exempt: true })
+  expect([
+    Object.keys(adjustCp.properties).includes('exempt'),
+    JSON.stringify(response).includes('exempt'),
+    submit.mock.calls.length,
+  ]).toEqual([false, true, 0])
 })
 
 it('counts a battle an agent creates as a direct creation of that battle', async () => {
