@@ -7,38 +7,92 @@ import {
   type IndexedResult,
   type OwnSearchData,
 } from '../core/referenceSearch'
-import { withoutText } from '../core/sourceText'
 
 export type { GlobalSearchIndex, GlobalSearchResult }
 import { nameOf, targetOf } from '../core/catalogue'
-import { datasheetSearchFieldsIn } from '../shared/catalogue'
+import type { RuleSummary } from '../contracts/rules'
+import { datasheetIn, datasheetSearchFieldsIn } from '../shared/catalogue'
 import { datasheetSlug, datasheetsOf, isReferenceDatasheet, type LoadedCatalogue } from '../shared/catalogueIndex'
 import { isOfferedDatasheetIn } from '../shared/catalogueUnit'
+import { describeDatasheetAbilities } from '../shared/datasheetDescriptions'
+import { vsDetachmentRecord } from '../shared/detachmentRecords'
 import { alliedSource } from '../shared/vsDataOffers'
 import { factionsFor } from '../shared/factionReferences'
 import { detachmentReference } from '../shared/detachmentReference'
 import { gameReferencesFor } from '../shared/gameReferences'
+import { summaryPlainText } from '../shared/ruleSummaries'
+import { withVsDetachmentRecord } from './canonicalCatalogue'
+import { datasheetOwner, detachmentOwner, ruleSummaryFinder, type RuleSummaryFinder } from './referenceSummaries'
 import { ruleIndexOf } from './rulesCore'
+import type { VsDataSummaries } from './vsDataSummaries'
 import { factionReferenceHref } from '../core/factionReferenceRoute'
 import type { LoadedRules } from '../shared/rules'
+
+/**
+ * Moves whenever what the index reads or how it ranks changes, so a cached search answer (`referenceSearchResponse`'s
+ * ETag) is not served past a release that would answer it otherwise.
+ */
+export const GLOBAL_SEARCH_INDEX_VERSION = 'vs-data-summaries-1'
 
 type Sources = {
   catalogue: LoadedCatalogue | null
   catalogueIndex?: GlobalSearchIndex
   rules: LoadedRules | null
+  /** The VS Data summaries what abilities and cards do is searched by, where `catalogue` is indexed here. */
+  summaries?: VsDataSummaries | null
   /** The signed-in player's own data, or nothing when the request carries no session. */
   own: () => Promise<OwnSearchData | null>
 }
 
-const globalSearchIndexes = new WeakMap<LoadedCatalogue, { rules: LoadedRules | null; index: GlobalSearchIndex }>()
+const globalSearchIndexes = new WeakMap<
+  LoadedCatalogue,
+  { rules: LoadedRules | null; summaries: VsDataSummaries | null; index: GlobalSearchIndex }
+>()
 
-function globalSearchIndexFor(loaded: LoadedCatalogue, rules: LoadedRules | null, catalogueIds?: ReadonlySet<string>): GlobalSearchIndex {
+/** The kinds of datasheet ability whose effect is searched; a faction's or a core rule's says nothing of one unit. */
+const EFFECT_KINDS = new Set(['datasheet', 'wargear', 'upgrade'])
+
+/** What a summary says, as searched text; a rule with no summary says nothing, whatever its source prints. */
+const effectOf = (summary: RuleSummary | null) => (summary ? summaryPlainText(summary) : null)
+
+/**
+ * What each ability of a datasheet does, by the VS Data summary its reference page shows (`datasheetSummaries`): the
+ * record its VS Data id names, else the one its BSData id or printed token joins for its book (`unitsInBook`).
+ */
+function abilityEffects(
+  loaded: LoadedCatalogue,
+  rules: LoadedRules | null,
+  finder: RuleSummaryFinder,
+  catalogueId: string,
+  entryId: string,
+) {
+  const sheet = describeDatasheetAbilities(loaded, catalogueId, datasheetIn(loaded, catalogueId, entryId), rules, { reference: true })
+  if (!sheet) return []
+  const owner = datasheetOwner({ catalogueId, id: sheet.id })
+  return sheet.abilities.flatMap((ability) => {
+    if (!EFFECT_KINDS.has(ability.kind)) return []
+    const description = effectOf(
+      ability.vsDataId
+        ? finder.byId(catalogueId, ability.vsDataId)
+        : ability.description
+          ? finder.rule(ability.description, { name: ability.name, id: ability.id, owner })
+          : null,
+    )
+    return description ? [{ name: ability.name, description }] : []
+  })
+}
+
+function globalSearchIndexFor(
+  loaded: LoadedCatalogue,
+  rules: LoadedRules | null,
+  summaries: VsDataSummaries | null,
+  catalogueIds?: ReadonlySet<string>,
+): GlobalSearchIndex {
   const cached = globalSearchIndexes.get(loaded)
-  if (!catalogueIds && cached?.rules === rules) return cached.index
+  if (!catalogueIds && cached?.rules === rules && cached.summaries === summaries) return cached.index
 
-  // Search reads what a text says where the catalogue holds its words; a card's token says nothing to search.
-  const words = loaded.definitions?.words ?? ((text: string) => text)
-  const searchable = <T extends string | null>(text: T) => (text === null ? text : withoutText(words(text))) as T
+  // Search reads what a rule does from its VS Data summary, found as its page finds it, never from a source's words.
+  const finder = ruleSummaryFinder(summaries)
   const factions: IndexedResult[] = []
   const detachments: IndexedDetachment[] = []
   const datasheets: IndexedDatasheet[] = []
@@ -55,29 +109,33 @@ function globalSearchIndexFor(loaded: LoadedCatalogue, rules: LoadedRules | null
     })
     for (const detachment of faction.detachments) {
       if (!faction.referenceDetachmentIds.includes(detachment.id)) continue
-      const detail = rules ? detachmentReference(loaded, rules, faction.id, detachment.slug) : null
+      const reference = rules ? detachmentReference(loaded, rules, faction.id, detachment.slug) : null
+      // The cards its page lists, by VS Data's record of the Detachment as the reference compiles them (`compileCanonicalDetachments`).
+      const detail = reference && withVsDetachmentRecord(reference, vsDetachmentRecord(loaded, rules, detachment.id))
+      const owner = detachmentOwner({ catalogueId: faction.id, factionSlug: faction.slug, slug: detachment.slug })
+      // A card's summary as its page shows it (`detachmentSummaries`): by its VS Data id, else by the rule its text prints.
+      const card = (part: { name: string; description: string | null; vsDataId?: string; bsdataId?: string }) =>
+        effectOf(
+          part.vsDataId
+            ? finder.byId(faction.id, part.vsDataId)
+            : part.description
+              ? finder.rule(part.description, { name: part.name, id: part.bsdataId, owner })
+              : null,
+        )
       detachments.push({
         search: detachment.name.toLowerCase(),
         cards: [
-          ...(detail?.rules ?? []).map((card) => ({
-            kind: 'detachment rule' as const,
-            name: card.name,
-            description: searchable(card.description),
-          })),
-          ...(detail?.enhancements ?? []).map((card) => ({
+          ...(detail?.rules ?? []).map((rule) => ({ kind: 'detachment rule' as const, name: rule.name, description: card(rule) })),
+          ...(detail?.enhancements ?? []).map((enhancement) => ({
             kind: 'enhancement' as const,
-            name: card.name,
-            description: searchable(card.description),
+            name: enhancement.name,
+            description: card(enhancement),
           })),
-          ...(detail?.upgrades ?? []).map((card) => ({
-            kind: 'upgrade' as const,
-            name: card.name,
-            description: searchable(card.description),
-          })),
-          ...(detail?.stratagems ?? []).map((card) => ({
+          ...(detail?.upgrades ?? []).map((upgrade) => ({ kind: 'upgrade' as const, name: upgrade.name, description: card(upgrade) })),
+          ...(detail?.stratagems ?? []).map((stratagem) => ({
             kind: 'stratagem' as const,
-            name: card.name,
-            description: searchable(card.description),
+            name: stratagem.name,
+            description: effectOf(finder.byId(faction.id, stratagem.id)),
           })),
         ],
         result: {
@@ -94,8 +152,10 @@ function globalSearchIndexFor(loaded: LoadedCatalogue, rules: LoadedRules | null
       const entry = loaded.index.definitions.get(entryId)
       if (!entry || !isOfferedDatasheetIn(loaded, faction.id, entryId, entry, true) || !isReferenceDatasheet(loaded, faction.id, entryId))
         continue
-      const fields = datasheetSearchFieldsIn(loaded, faction.id, entryId, true)
-      if (!fields) continue
+      const found = datasheetSearchFieldsIn(loaded, faction.id, entryId)
+      if (!found) continue
+      const effects = abilityEffects(loaded, rules, finder, faction.id, entryId)
+      const fields = effects.length ? { ...found, abilityDescriptions: effects } : found
       const name = nameOf(entry, loaded.index.definitions)
       datasheets.push({
         targetId: targetOf(entry, loaded.index.definitions).id,
@@ -114,12 +174,18 @@ function globalSearchIndexFor(loaded: LoadedCatalogue, rules: LoadedRules | null
     }
   }
   const index = { factions, detachments, datasheets, missions: indexedMissions(rules), rules: indexedRules(rules) }
-  if (!catalogueIds) globalSearchIndexes.set(loaded, { rules, index })
+  if (!catalogueIds) globalSearchIndexes.set(loaded, { rules, summaries, index })
   return index
 }
 
-export function compiledGlobalSearchIndex(loaded: LoadedCatalogue, rules: LoadedRules | null, catalogueIds?: ReadonlySet<string>) {
-  return globalSearchIndexFor(loaded, rules, catalogueIds)
+/** Every faction, detachment and datasheet of `loaded` (those of `catalogueIds` where given), with what their rules do by `summaries`. */
+export function compiledGlobalSearchIndex(
+  loaded: LoadedCatalogue,
+  rules: LoadedRules | null,
+  summaries: VsDataSummaries | null = null,
+  catalogueIds?: ReadonlySet<string>,
+) {
+  return globalSearchIndexFor(loaded, rules, summaries, catalogueIds)
 }
 
 /** The index without what abilities and cards say, which only the server searches: what a device downloads. */
@@ -136,7 +202,8 @@ export const publishedSearchIndex = (index: GlobalSearchIndex): GlobalSearchInde
 })
 
 export async function searchEverything(query: string, sources: Sources): Promise<GlobalSearchResult[]> {
-  const index = sources.catalogueIndex ?? (sources.catalogue ? globalSearchIndexFor(sources.catalogue, sources.rules) : null)
+  const index =
+    sources.catalogueIndex ?? (sources.catalogue ? globalSearchIndexFor(sources.catalogue, sources.rules, sources.summaries ?? null) : null)
   return searchAll(
     query,
     index ?? {

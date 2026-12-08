@@ -54,7 +54,10 @@ const indices = new WeakMap<ReferenceDocument[], IndexedDocument[]>()
 
 type RankedReferenceResult = ReferenceSearchResult & { score: number }
 
-/** `catalogue` adds the datasheets and detachments whose abilities and cards say what was asked, which only the server reads. */
+/**
+ * `catalogue` adds the datasheets and detachments whose abilities and cards do what was asked, by their VS Data summaries,
+ * which only the server's index holds.
+ */
 export function searchReference(
   corpus: ReferenceCorpus,
   input: ReferenceSearchInput,
@@ -72,8 +75,8 @@ const EFFECT_REASONS = new Set(['ability', 'detachment rule', 'enhancement', 'up
 const documentsByUrl = new WeakMap<ReferenceDocument[], Map<string, ReferenceDocument>>()
 
 /**
- * Records found by what one of their abilities or cards says rather than by their own words, each pointing at that
- * ability's section; the section withholds the words, so a match never publishes them. Ranked below every other match.
+ * Records found by what the summary of one of their abilities or cards says rather than by their own words, each pointing
+ * at that ability's section, which carries the same summary. Ranked below every other match.
  */
 function rankEffectPart(
   corpus: ReferenceCorpus,

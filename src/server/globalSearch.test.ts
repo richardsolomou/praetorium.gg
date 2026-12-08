@@ -1,8 +1,33 @@
 import { describe, expect, it } from 'vitest'
-import { categories, points, shelfOf } from './catalogue.fixtures'
-import { compiledGlobalSearchIndex, searchEverything } from './globalSearch'
+import { categories, fixtureToken, points, shelfOf } from './catalogue.fixtures'
+import { compiledGlobalSearchIndex, publishedSearchIndex, searchEverything } from './globalSearch'
 import type { LoadedRules } from '../shared/rules'
-import type { RuleDocument } from '../contracts/rules'
+import type { RuleDocument, RuleSummary } from '../contracts/rules'
+import type { VsDataUnits } from '../shared/vsData'
+import type { VsDataSummaries } from './vsDataSummaries'
+import { searchAll } from '../core/referenceSearch'
+
+const summary = (text: string): RuleSummary => ({ blocks: [{ paragraph: [{ text }] }], questions: [] })
+
+/** One pinned release as `ruleSummaryFinder` reads it: each unit and ability by VS Data id, and each BSData alias. */
+const releaseOf = (units: Partial<VsDataUnits>) =>
+  ({
+    holderOf: () => null,
+    editionOfFile: () => null,
+    unitsIn: () => ({ units: {}, abilities: {}, aliases: {}, ...units }),
+    abilities: () => ({}),
+    coreRules: () => ({}),
+    summariesIn: () => ({ records: {}, texts: {}, entries: {} }),
+  }) as Partial<VsDataSummaries> as VsDataSummaries
+
+const unit = (id: string) => ({ id }) as VsDataUnits['units'][string]
+
+const ability = (id: string, name: string, text: string) => ({
+  id,
+  name,
+  typeName: 'Abilities',
+  characteristics: [{ name: 'Description', $text: text }],
+})
 
 it('links preview search results through the stable faction path', () => {
   const catalogue = shelfOf({
@@ -56,7 +81,7 @@ describe('global datasheet search', () => {
     const results = await searchEverything('guard', { catalogue, rules: null, own: async () => null })
     expect(results.filter((result) => result.group === 'Datasheets')).toHaveLength(60)
   })
-  it('finds command-phase CP generators through the compiled ability description', async () => {
+  it("finds a datasheet by what its ability's VS Data summary says, joined by the profile's BSData alias", async () => {
     const catalogue = shelfOf({
       name: 'Necrons',
       selectionEntries: [
@@ -65,26 +90,145 @@ describe('global datasheet search', () => {
           name: 'Strategist',
           type: 'model',
           costs: points(100),
-          profiles: [
-            {
-              id: 'grand-strategist',
-              name: 'Grand Strategist',
-              typeName: 'Abilities',
-              characteristics: [{ name: 'Description', $text: 'You gain 1 CP in your Command phase.' }],
-            },
-          ],
+          profiles: [ability('grand-strategist', 'Grand Strategist', fixtureToken('Printed words of Grand Strategist.'))],
         },
       ],
     })
+    const summaries = releaseOf({
+      abilities: { 'necrons.strategist.grand-strategist': summary('You gain 1 CP in your Command phase.') },
+      aliases: { 'grand-strategist': 'necrons.strategist.grand-strategist' },
+    })
     const results = await searchEverything('gain 1cp command phase', {
       catalogue: null,
-      catalogueIndex: compiledGlobalSearchIndex(catalogue, null),
+      catalogueIndex: compiledGlobalSearchIndex(catalogue, null, summaries),
       rules: null,
       own: async () => null,
     })
     expect(results.filter((result) => result.group === 'Datasheets').map(({ label, matchReasons }) => ({ label, matchReasons }))).toEqual([
       { label: 'Strategist', matchReasons: [{ kind: 'ability', value: 'Grand Strategist' }] },
     ])
+  })
+  it('reads no effect from an ability VS Data has no summary for, whatever its source prints', async () => {
+    const catalogue = shelfOf({
+      name: 'Necrons',
+      selectionEntries: [
+        {
+          id: 'strategist',
+          name: 'Strategist',
+          type: 'model',
+          costs: points(100),
+          profiles: [ability('grand-strategist', 'Grand Strategist', 'You gain 1 CP in your Command phase.')],
+        },
+      ],
+    })
+    const index = compiledGlobalSearchIndex(catalogue, null, releaseOf({}))
+    const datasheets = async (query: string) =>
+      (await searchEverything(query, { catalogue: null, catalogueIndex: index, rules: null, own: async () => null })).filter(
+        (result) => result.group === 'Datasheets',
+      )
+    expect(index.datasheets[0]?.fields.abilityDescriptions).toBeUndefined()
+    expect(await datasheets('gain 1cp command phase')).toEqual([])
+    // Its name is still found.
+    expect((await datasheets('grand strategist')).map(({ label }) => label)).toEqual(['Strategist'])
+  })
+  it("reads a same-named ability from each book's own VS Data unit", async () => {
+    const catalogue = shelfOf(
+      {
+        name: 'Space Marines',
+        selectionEntries: [
+          {
+            id: 'sergeant',
+            name: 'Veteran Sergeant',
+            type: 'model',
+            costs: points(20),
+            profiles: [ability('oath-marines', 'Battle Oath', fixtureToken('Printed words of the Marines oath.'))],
+          },
+        ],
+      },
+      {
+        name: 'Dark Angels',
+        selectionEntries: [
+          {
+            id: 'sergeant-angels',
+            name: 'Veteran Sergeant',
+            type: 'model',
+            costs: points(20),
+            profiles: [ability('oath-angels', 'Battle Oath', fixtureToken('Printed words of the Angels oath.'))],
+          },
+        ],
+      },
+    )
+    // The second book reads its datasheet as its own unit only through the book's `<book>/<datasheet>` key (`unitsInBook`).
+    const summaries = releaseOf({
+      units: { sergeant: unit('marines-sergeant'), 'cat-1/sergeant-angels': unit('angels-sergeant') },
+      abilities: {
+        'marines-sergeant.battle-oath': summary('Re-roll hit rolls against the chosen target.'),
+        'angels-sergeant.battle-oath': summary('Re-roll wound rolls against the chosen target.'),
+      },
+    })
+    const index = compiledGlobalSearchIndex(catalogue, null, summaries)
+    const found = async (query: string) =>
+      (await searchEverything(query, { catalogue: null, catalogueIndex: index, rules: null, own: async () => null }))
+        .filter((result) => result.group === 'Datasheets')
+        .map(({ detail, matchReasons }) => ({ detail, matchReasons }))
+    expect(await found('re-roll wound rolls')).toEqual([
+      { detail: 'Dark Angels', matchReasons: [{ kind: 'ability', value: 'Battle Oath' }] },
+    ])
+    expect(await found('re-roll hit rolls')).toEqual([
+      { detail: 'Space Marines', matchReasons: [{ kind: 'ability', value: 'Battle Oath' }] },
+    ])
+  })
+  it('keeps what abilities and cards do out of the index a device downloads', async () => {
+    const catalogue = shelfOf({
+      name: 'Necrons',
+      selectionEntries: [
+        {
+          id: 'strategist',
+          name: 'Strategist',
+          type: 'model',
+          costs: points(100),
+          profiles: [ability('grand-strategist', 'Grand Strategist', fixtureToken('Printed words of Grand Strategist.'))],
+        },
+      ],
+    })
+    const index = compiledGlobalSearchIndex(
+      catalogue,
+      null,
+      releaseOf({
+        abilities: { 'necrons.strategist.grand-strategist': summary('You gain 1 CP in your Command phase.') },
+        aliases: { 'grand-strategist': 'necrons.strategist.grand-strategist' },
+      }),
+    )
+    const published = publishedSearchIndex(index)
+    expect(JSON.stringify(published)).not.toContain('Command phase')
+    expect(searchAll('gain 1cp command phase', published, null).filter((result) => result.group === 'Datasheets')).toEqual([])
+    expect(searchAll('grand strategist', published, null).map(({ label }) => label)).toContain('Strategist')
+  })
+  it('answers alike from the compiled index and from the copy a prepared runtime stores', () => {
+    const catalogue = shelfOf({
+      name: 'Necrons',
+      selectionEntries: [
+        {
+          id: 'strategist',
+          name: 'Strategist',
+          type: 'model',
+          costs: points(100),
+          profiles: [ability('grand-strategist', 'Grand Strategist', fixtureToken('Printed words of Grand Strategist.'))],
+        },
+      ],
+    })
+    const index = compiledGlobalSearchIndex(
+      catalogue,
+      null,
+      releaseOf({
+        abilities: { 'necrons.strategist.grand-strategist': summary('You gain 1 CP in your Command phase.') },
+        aliases: { 'grand-strategist': 'necrons.strategist.grand-strategist' },
+      }),
+    )
+    // A prepared runtime holds the index as JSON (`writeCatalogueRuntime`), so it must read back as the same index.
+    const stored = JSON.parse(JSON.stringify(index)) as typeof index
+    for (const query of ['gain 1cp command phase', 'strategist', 'necrons'])
+      expect(searchAll(query, stored, null)).toEqual(searchAll(query, index, null))
   })
   it('finds a datasheet by structured metadata and explains the match', async () => {
     const catalogue = shelfOf({
@@ -334,33 +478,44 @@ describe('global datasheet search', () => {
       name: 'Black Spear Task Force',
       points: null,
       dispositions: [],
-      rules: [{ name: 'Masterful Tactics', description: 'You gain 1 CP in your Command phase.' }],
-      upgrades: [{ name: 'Veteran Training', points: 10, description: null }],
+      rules: [{ name: 'Masterful Tactics', description: 'Printed words.', vsDataId: 'deathwatch.black-spear.masterful-tactics' }],
+      // No summary: its printed words say nothing to search.
+      upgrades: [{ name: 'Veteran Training', points: 10, description: 'Re-roll Advance rolls for the bearer.' }],
       enhancements: [
         {
           name: 'Superior Creation',
           points: 25,
-          description: 'The bearer can declare a charge even if it Advanced this turn.',
+          description: 'Printed words.',
           eligibility: null,
+          vsDataId: 'deathwatch.black-spear.superior-creation',
         },
       ],
       stratagems: [
         {
-          id: 'stratagem',
+          id: 'deathwatch.black-spear.unyielding-sentinels',
           name: 'Unyielding Sentinels',
           cp: 1,
           type: null,
           phases: [],
           turn: null,
-          description: 'Each time a model is destroyed, that model can fight before it is removed.',
+          description: 'Printed words.',
         },
       ],
+    })
+    const summaries = releaseOf({
+      abilities: {
+        'deathwatch.black-spear.masterful-tactics': summary('You gain 1 CP in your Command phase.'),
+        'deathwatch.black-spear.superior-creation': summary('The bearer can declare a charge even if it Advanced this turn.'),
+        'deathwatch.black-spear.unyielding-sentinels': summary(
+          'Each time a model is destroyed, that model can fight before it is removed.',
+        ),
+      },
     })
 
     for (const query of ['superior creation', 'unyielding sentinels', 'veteran training']) {
       const matches = await searchEverything(query, {
         catalogue: null,
-        catalogueIndex: compiledGlobalSearchIndex(catalogue, rules),
+        catalogueIndex: compiledGlobalSearchIndex(catalogue, rules, summaries),
         rules,
         own: async () => null,
       })
@@ -375,14 +530,16 @@ describe('global datasheet search', () => {
       ['advance and charge', 'enhancement', 'Superior Creation'],
       ['fight on death', 'stratagem', 'Unyielding Sentinels'],
     ]) {
-      const matches = await searchEverything(query!, { catalogue, rules, own: async () => null })
+      const matches = await searchEverything(query!, { catalogue, rules, summaries, own: async () => null })
       expect(matches.filter((result) => result.group === 'Detachments')).toEqual([
         expect.objectContaining({ label: 'Black Spear Task Force', matchReasons: [{ kind, value }] }),
       ])
     }
-    for (const query of ['gain 2cp', 'advance fight death']) {
+    for (const query of ['gain 2cp', 'advance fight death', 'printed words', 're-roll advance rolls']) {
       expect(
-        (await searchEverything(query, { catalogue, rules, own: async () => null })).filter((result) => result.group === 'Detachments'),
+        (await searchEverything(query, { catalogue, rules, summaries, own: async () => null })).filter(
+          (result) => result.group === 'Detachments',
+        ),
       ).toEqual([])
     }
 
@@ -488,7 +645,7 @@ it('scopes catalogue search without contaminating the complete cached index', ()
     { id: 'first', name: 'First', selectionEntries: [{ id: 'one', name: 'One', type: 'unit' }] },
     { id: 'second', name: 'Second', selectionEntries: [{ id: 'two', name: 'Two', type: 'unit' }] },
   )
-  compiledGlobalSearchIndex(loaded, null, new Set(['second']))
+  compiledGlobalSearchIndex(loaded, null, null, new Set(['second']))
   expect(compiledGlobalSearchIndex(loaded, null).factions.map(({ result }) => result.label)).toEqual(['First', 'Second'])
 })
 
@@ -497,5 +654,5 @@ it('searches only the requested factions', () => {
     { id: 'first', name: 'First', selectionEntries: [{ id: 'one', name: 'One', type: 'unit' }] },
     { id: 'second', name: 'Second', selectionEntries: [{ id: 'two', name: 'Two', type: 'unit' }] },
   )
-  expect(compiledGlobalSearchIndex(loaded, null, new Set(['second'])).factions.map(({ result }) => result.label)).toEqual(['Second'])
+  expect(compiledGlobalSearchIndex(loaded, null, null, new Set(['second'])).factions.map(({ result }) => result.label)).toEqual(['Second'])
 })
