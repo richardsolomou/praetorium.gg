@@ -2,8 +2,7 @@ import { beforeEach, expect, it, vi } from 'vitest'
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
 import { WebStandardStreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/webStandardStreamableHttp.js'
 import { reduceBattle, type Command } from '../core/battle'
-import { ALICE, BOB, NAMES, PLAYERS, builtRoster, factionOnly, log, roster, started, turns } from '../core/battle.fixtures'
-import { battleFoldArgs } from '../core/offlineBattle'
+import { ALICE, BOB, NAMES, PLAYERS, factionOnly, log, roster, started, turns } from '../core/battle.fixtures'
 import type { MissionAward } from '../core/scoring'
 import { battleView } from '../core/battleView'
 
@@ -34,7 +33,7 @@ vi.mock('./app', () => ({
 
 import { AgentTools } from './agentTools'
 import { registerBattleTools } from './battleTools'
-import { ANNA, BEN, REFEREE, refereed } from './referee.fixtures'
+import { ANNA, BEN, begun } from './referee.fixtures'
 
 beforeEach(() => {
   capture.mockReset()
@@ -155,56 +154,70 @@ it('submits a battle command with the current sequence and account identity', as
   expect(submit).toHaveBeenLastCalledWith('battle-1', 'player-1', 4, { kind: 'set-painted', painted: true }, null, undefined, true)
 })
 
-/**
- * A battle the referee set up between Anna and Ben and began, in its first battle round with no side's additional command
- * point gained yet, so the domain would append an exempt or ordinary +1 CP.
- */
-async function begun() {
-  const { service, battles, token } = await refereed()
-  const opened = await service.screen(token, REFEREE)
-  const seq = opened.kind === 'battle' ? opened.view.seq : -1
-  await service.submit(token, REFEREE, seq, builtRoster('Ultramarines', ['Intercessors']))
-  await service.submit(token, REFEREE, seq + 1, { ...builtRoster('Death Guard', ['Plague Marines']), playerId: BEN } as Command)
-  await service.submit(token, REFEREE, seq + 2, { kind: 'begin-battle', firstPlayerId: BEN })
-  const history = battles.get(token)!
-  return { service, battles, token, status: reduceBattle(...battleFoldArgs(history.players as never, history.log)).status }
-}
-
-it('keeps exempt command point gains out of what an agent may send until the tracker records them', async () => {
+it('lets an agent record an exempt command point gain that leaves the round’s +1 CP open', async () => {
   const { service, battles, token, status } = await begun()
-  // Route submits to the real service, so an exempt gain that slipped past validation would land in the log.
+  // Route submits to the real service, so the gain is validated and appended as the server does.
   submit.mockImplementation((...args: Parameters<typeof service.submit>) => service.submit(...args))
+  const anna = async () => {
+    const screen = await service.screen(token, ANNA)
+    const player = screen.kind === 'battle' ? screen.view.players.find((candidate) => candidate.id === ANNA) : undefined
+    return { cp: player?.cp, canGainCp: player?.canGainCp }
+  }
   try {
     const listed = await mcp(ANNA, 'tools/list', {})
     type Option = { properties?: { kind?: { const?: string } } & Record<string, unknown> }
     const command = listed.result.tools.find((tool: { name: string }) => tool.name === 'submit_battle_action').inputSchema.properties
       .command as { oneOf?: Option[]; anyOf?: Option[] }
     const adjustCp = [...(command.oneOf ?? []), ...(command.anyOf ?? [])].find((option) => option.properties?.kind?.const === 'adjust-cp')
-    const before = structuredClone(battles.get(token)!.log)
-    const expectedSeq = before.at(-1)!.seq
-    const response = await call(ANNA, 'submit_battle_action', {
+    const before = await anna()
+    const expectedSeq = battles.get(token)!.log.at(-1)!.seq
+    const exempt = await call(ANNA, 'submit_battle_action', { token, expectedSeq, command: { kind: 'adjust-cp', delta: 2, exempt: true } })
+    const gained = await anna()
+    // The round's ordinary +1 CP is still open after the exempt gain, so it appends at the next sequence.
+    const ordinary = await call(ANNA, 'submit_battle_action', {
       token,
-      expectedSeq,
-      command: { kind: 'adjust-cp', delta: 1, exempt: true },
+      expectedSeq: expectedSeq + 1,
+      command: { kind: 'adjust-cp', delta: 1 },
     })
-    const after = structuredClone(battles.get(token)!.log)
-    // The same gain without `exempt` appends, so the battle was live and the log check could have caught a write.
-    const ordinary = await call(ANNA, 'submit_battle_action', { token, expectedSeq, command: { kind: 'adjust-cp', delta: 1 } })
     expect({
       status,
       advertised: { delta: 'delta' in adjustCp!.properties!, exempt: 'exempt' in adjustCp!.properties! },
-      refused: response.result.isError,
-      names: response.result.content[0].text.includes('exempt'),
-      log: after,
+      exempt: exempt.result.structuredContent?.result?.outcome,
+      logged: battles.get(token)!.log.find((entry) => entry.seq === expectedSeq + 1)?.command,
+      gained: { cp: gained.cp! - before.cp!, canGainCp: gained.canGainCp },
       ordinary: ordinary.result.structuredContent?.result?.outcome,
     }).toEqual({
       status: 'playing',
-      advertised: { delta: true, exempt: false },
-      refused: true,
-      names: true,
-      log: before,
+      advertised: { delta: true, exempt: true },
+      exempt: 'appended',
+      logged: { kind: 'adjust-cp', delta: 2, exempt: true },
+      gained: { cp: 2, canGainCp: true },
       ordinary: 'appended',
     })
+  } finally {
+    submit.mockReset()
+  }
+})
+
+it('refuses a misspelled command point field rather than dropping it into an ordinary gain on the sender’s seat', async () => {
+  const { service, battles, token } = await begun()
+  // Route submits to the real service, so anything the tool let through would append as the server does.
+  submit.mockReset()
+  submit.mockImplementation((...args: Parameters<typeof service.submit>) => service.submit(...args))
+  try {
+    const before = structuredClone(battles.get(token)!.log)
+    const expectedSeq = before.at(-1)!.seq
+    const send = async (command: object) => {
+      const { result } = await call(ANNA, 'submit_battle_action', { token, expectedSeq, command })
+      // The SDK wraps a schema refusal in McpError, which prefixes the InvalidParams code to its message.
+      return { isError: result.isError, validation: result.content?.[0]?.text?.startsWith('MCP error -32602: Input validation error') }
+    }
+    const refused = { isError: true, validation: true }
+    expect({
+      misspelledExempt: await send({ kind: 'adjust-cp', delta: 1, exmpt: true }),
+      misspelledPlayer: await send({ kind: 'adjust-cp', delta: 1, playerID: BEN }),
+      log: battles.get(token)!.log,
+    }).toEqual({ misspelledExempt: refused, misspelledPlayer: refused, log: before })
   } finally {
     submit.mockReset()
   }

@@ -5,6 +5,7 @@ import {
   FIXED_SECONDARIES,
   STRATAGEM_CP_MAX,
   isKotcLimit,
+  MAX_EXEMPT_CP,
   rosterlessDuel,
   scoringDue,
   secondaryDrawTarget,
@@ -190,10 +191,12 @@ export const agentCommandSchema = z.discriminatedUnion('kind', [
     {
       delta: 'Whole CP to add (positive) or remove (negative).',
       ability: 'With a gain of 1, one of players[].dueCpGains[].ability, which the report credits it to.',
+      exempt: `true for a gain of 1 to ${MAX_EXEMPT_CP} the rules exempt from the 1 extra CP a battle round, which leaves that allowance (players[].canGainCp) unspent; guided battles only, never with ability.`,
       ...PLAYER_FIELD,
     },
-    // Agents can't send `exempt` until the tracker records exempt gains; strict, so one sent is refused rather than dropped.
-    commandShape('adjust-cp').omit({ exempt: true }).strict(),
+    // Strict, so a misspelled `exempt` or `playerId` is refused rather than dropped, which would turn an exempt gain into one
+    // that spends the round's +1 CP, or credit the sender's own seat.
+    commandShape('adjust-cp').strict(),
   ),
   command('use-stratagem', 'Spends CP on a stratagem in its phase; next.stratagems lists those usable now.', {
     key: 'The stratagem key from players[].stratagems[].key.',
