@@ -136,7 +136,8 @@ export function prepareDeviceConstruction(catalogueId?: string, units = false) {
  */
 export function deviceLoadoutSearch(input: { catalogueId: string }, signal: AbortSignal): Response | null {
   const source = deviceSource()
-  if (!source) return null
+  // A search cancelled before it starts never waits on the device's preparation; the server's fetch rejects it.
+  if (!source || signal.aborted) return null
   const current = workerFor(source)
   prepareDeviceConstruction(input.catalogueId)
   const ready = prepared(current, preparation(input.catalogueId, false))
