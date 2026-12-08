@@ -2474,6 +2474,107 @@ describe('a squad grown past its minimum', () => {
   })
 })
 
+describe('a squad resized between its smallest and largest builds', () => {
+  const armed = (id: string, name: string, weapon: string, constraints: SelectionEntry['constraints']): SelectionEntry => ({
+    id,
+    name,
+    type: 'model',
+    constraints,
+    selectionEntries: [{ id: `${id}-weapon`, name: weapon, type: 'upgrade', constraints: mandatory(`${id}-weapon-min`) }],
+  })
+  const bounded = (id: string, min: number, max: number) => [
+    ...(min ? [{ id: `${id}-min`, type: 'min' as const, value: min, field: 'selections', scope: 'parent' }] : []),
+    { id: `${id}-max`, type: 'max' as const, value: max, field: 'selections', scope: 'parent' },
+  ]
+  const leader = (id: string, weapon: string) => ({
+    id: `${id}-group`,
+    name: id,
+    selectionEntries: [armed(id, id, weapon, bounded(id, 1, 1))],
+  })
+  const carried = (unit: string, index: ReturnType<typeof indexOf>, models: number) => {
+    const built = buildUnit(unit, index, models)!
+    expect(evaluate([built.selection], index).errors).toEqual([])
+    return Object.fromEntries(wargearOf(built.selection, index).map((piece) => [piece.name, piece.count]))
+  }
+
+  // Reavers: two to five riders with no default, beside two kinds of rider with a special weapon the player may add.
+  it('grows the riders it must field rather than adding a special weapon', () => {
+    const index = indexOf({
+      sharedSelectionEntries: [
+        {
+          id: 'reavers',
+          name: 'Reavers',
+          type: 'unit',
+          selectionEntryGroups: [
+            {
+              id: 'riders',
+              name: '2-5 Reavers',
+              constraints: bounded('riders', 2, 5),
+              selectionEntries: [
+                armed('rider', 'Reaver', 'Splinter rifle', bounded('rider', 2, 5)),
+                armed('blaster', 'Reaver with Blaster', 'Blaster', bounded('blaster', 0, 2)),
+                armed('lance', 'Reaver with Heat Lance', 'Heat lance', bounded('lance', 0, 2)),
+              ],
+            },
+            leader('champion', 'Champion rifle'),
+          ],
+        },
+      ],
+    })
+
+    for (const models of [4, 5, 6]) expect(carried('reavers', index, models)).toEqual({ 'Splinter rifle': models - 1, 'Champion rifle': 1 })
+  })
+
+  // Neophyte Hybrids: the group defaults to a body it must field four of, listed beside an icon and heavy weapons.
+  it('grows the default body rather than adding an icon or a heavy weapon', () => {
+    const index = indexOf({
+      sharedSelectionEntries: [
+        {
+          id: 'neophytes',
+          name: 'Neophyte Hybrids',
+          type: 'unit',
+          selectionEntryGroups: [
+            {
+              id: 'hybrids',
+              name: '9-19 Neophyte Hybrids',
+              defaultSelectionEntryId: 'firearm',
+              constraints: bounded('hybrids', 9, 19),
+              selectionEntries: [
+                armed('firearm', 'Neophyte Hybrid w/ Hybrid Firearm', 'Hybrid firearm', bounded('firearm', 4, 19)),
+                armed('icon', 'Neophyte Hybrid w/ Cult Icon', 'Cult Icon', bounded('icon', 0, 1)),
+                armed('heavy', 'Neophyte Hybrid w/ Heavy Weapon', 'Mining laser', bounded('heavy', 0, 4)),
+              ],
+            },
+            leader('neophyte-leader', 'Leader autopistol'),
+          ],
+        },
+      ],
+    })
+
+    for (const models of [11, 12, 15, 19, 20])
+      expect(carried('neophytes', index, models)).toEqual({ 'Hybrid firearm': models - 1, 'Leader autopistol': 1 })
+  })
+
+  // Squighog Boyz list their one-to-two Nobs first; a second Nob comes with the squad's size, not before its Boyz.
+  it('grows the squad before another model it must field', () => {
+    const index = indexOf({
+      sharedSelectionEntries: [
+        {
+          id: 'squighogs',
+          name: 'Squighog Boyz',
+          type: 'unit',
+          selectionEntryGroups: [
+            { id: 'nobs', name: '1-2 Nobs', selectionEntries: [armed('nob', 'Nob', 'Big choppa', bounded('nob', 1, 2))] },
+            { id: 'boyz', name: '3-6 Boyz', selectionEntries: [armed('boy', 'Boy', 'Stikka', bounded('boy', 3, 6))] },
+          ],
+        },
+      ],
+    })
+
+    expect(carried('squighogs', index, 5)).toEqual({ 'Big choppa': 1, Stikka: 4 })
+  })
+})
+
 describe('a specialist that lowers its squadmates’ minimum', () => {
   // An Intercessor with a grenade launcher stands in for one of the four Intercessors a
   // five-model squad must field: the data lowers their minimum once one is taken.
