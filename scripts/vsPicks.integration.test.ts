@@ -9,6 +9,11 @@ import { calculateRosterPrice } from '../src/shared/pricing'
 import type { LoadedRules } from '../src/shared/rules'
 import { vsDefinitionsOf } from '../src/shared/vsDataBuild'
 import { rosterCombatant } from '../src/shared/rosterCombatRules'
+import { rosterLoadoutDatasheets } from '../src/shared/rosterReads'
+import { vsDataSummariesSteps } from '../src/server/vsDataSummaries'
+import { completeSteps } from '../src/shared/steps'
+import { unitsInBook } from '../src/shared/vsDataAbilities'
+import { baseLabel, baseNeeds, pickKinds } from '../src/client/features/rosters/builder/baseNeeds'
 import { sharedSnapshot } from './lib/catalogueSnapshotLoad'
 
 const directory = process.env.CATALOGUE_DIR ?? 'catalogue-data'
@@ -229,5 +234,25 @@ describe.skipIf(!fs.existsSync(path.join(directory, 'definitions')))('a pick fie
   it('builds from the catalogue where VS Data does not field the datasheet', () => {
     const vs = { models: { nothing: 3 }, options: {} }
     expect(priced({ entryId: legends, vs })[0]!.size.models).toBe(priced({ entryId: legends })[0]!.size.models)
+  })
+})
+
+describe.skipIf(!fs.existsSync(path.join(directory, 'summaries')))('the bases a saved VS pick needs', () => {
+  // A list's Boyz as the roster editor saves them, read as it counts their bases: the pinned release gives a Boy and a Nob
+  // one size each, where an older one offered every model a choice of two.
+  it('stands each Boy on 32mm and the Nob on 40mm', () => {
+    const { catalogue: loaded, rules } = sharedSnapshot(directory)
+    const catalogueId = 'a55f-b7b3-6c65-a05f'
+    const pick = { entryId: '187-93d6-1ac7-dbde', vs: { models: { 'orks.boyz.boy': 9, 'orks.boyz.nob': 1 }, options: {} } }
+    const list = { catalogueId, detachmentIds: [], picks: [pick] }
+    const unit = calculateRosterPrice({ ...list, disposition: null, limit: 2000, units: list.picks }, loaded, rules)!.units[0]!
+    const sheets = rosterLoadoutDatasheets(loaded, { ...list, entryId: pick.entryId, pickIndex: 0 }, rules)
+    // The editor's own read of the pick's VS Data unit: the served units by datasheet entry, as its book reads them.
+    const units = unitsInBook(completeSteps(vsDataSummariesSteps(directory, []))!.unitsIn(null), catalogueId)
+    const needs = baseNeeds(units.units[pick.entryId]!.bases, pickKinds(unit, sheets, true), unit.size.models)
+    expect(needs?.map((need) => [need.count, need.sizes.map((size) => baseLabel(size).size), need.who])).toEqual([
+      [9, ['32mm'], 'Boy ×9'],
+      [1, ['40mm'], 'Nob'],
+    ])
   })
 })

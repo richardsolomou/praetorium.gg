@@ -1035,7 +1035,7 @@ export function ListBuilder({
                     frozen={Boolean(frozen)}
                     preview={preview}
                     selected={selected}
-                    combatDisabled={!selectedUnit || isVsOnlyEntry(selectedUnit.entryId)}
+                    combatDisabled={!selectedUnit}
                     onCombat={(pickIndex) => openCombat(pickIndex, false)}
                     showReference={Boolean(inspectedEntryId)}
                     referenceRoute={referenceRoute}

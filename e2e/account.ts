@@ -863,6 +863,25 @@ export async function skipMissionChoices(page: Page) {
   }
 }
 
+const cpGainPrompt = (page: Page) => page.getByRole('dialog', { name: 'Command point ability', exact: true })
+
+/**
+ * Skips, for the rest of the battle, each ability CP gain the tracker asks about once the turn's other prompts close,
+ * which a list holding such an ability meets at the start of every command phase. Skipping writes no command and leaves
+ * CP untouched, so tests about something else keep their CP and command counts.
+ */
+async function skipCpGains(page: Page) {
+  const prompt = cpGainPrompt(page)
+  for (let guard = 0; guard < 4 && (await prompt.isVisible().catch(() => false)); guard += 1) {
+    // The description names the side when the table plays both, so it tells two sides' same ability apart.
+    const asked = await prompt.textContent()
+    await prompt.getByRole('button', { name: /^Skip .+ for a period$/ }).click()
+    await page.getByRole('menuitem', { name: 'This battle', exact: true }).click()
+    // A closing dialog still counts as visible, so wait for this one to go rather than for the prompt to hide.
+    await expect.poll(async () => (await prompt.isVisible().catch(() => false)) && (await prompt.textContent()) === asked).toBe(false)
+  }
+}
+
 export async function takeTheTurn(page: Page, { keepChoices = false }: { keepChoices?: boolean } = {}) {
   for (let guard = 0; guard < 3; guard += 1) {
     const seen = await Promise.race([
@@ -879,13 +898,24 @@ export async function takeTheTurn(page: Page, { keepChoices = false }: { keepCho
         .waitFor({ state: 'visible', timeout: 8_000 })
         .then(() =>
           advanceButton(page)
-            .or(page.getByRole('dialog', { name: /^Battle reminders?$| · choices$/ }))
+            .or(page.getByRole('dialog', { name: /^Battle reminders?$| · choices$|^Command point ability$/ }))
             .first()
             .waitFor({ state: 'visible', timeout: 8_000 }),
         )
         .then(() => 'board'),
     ]).catch(() => 'board')
-    if (seen === 'board') return keepChoices ? undefined : skipMissionChoices(page)
+    if (seen === 'board') {
+      if (keepChoices) return skipCpGains(page)
+      await skipMissionChoices(page)
+      // The CP prompt waits for every mission choice to close, so it can open only once the last one is skipped.
+      await advanceButton(page)
+        .or(cpGainPrompt(page))
+        .or(page.getByRole('dialog', { name: /^Battle reminders?$/ }))
+        .first()
+        .waitFor({ state: 'visible', timeout: 8_000 })
+        .catch(() => undefined)
+      return skipCpGains(page)
+    }
     const prompt = seen === 'owed' ? owedPrompt(page) : drawPrompt(page)
     if (seen === 'drawn') await clearDrawPrompt(prompt)
     else {
@@ -911,6 +941,7 @@ export async function advance(
   for (let guard = 0; guard < 3; guard += 1) {
     if (dismissReminders && (await dismissBattleReminder(page))) continue
     if (!keepChoices) await skipMissionChoices(page)
+    await skipCpGains(page)
     for (const [kind, prompt] of [
       ['owed', owedPrompt(page)],
       ['draw', drawPrompt(page)],
@@ -926,7 +957,7 @@ export async function advance(
     const before = await phase.textContent()
     // The button stays disabled until the last command lands, and a prompt opening instead hides it.
     const ready = advanceButton(page).and(page.locator(':enabled'))
-    await expect(ready.or(reminder).or(owedPrompt(page)).or(drawPrompt(page)).first()).toBeVisible()
+    await expect(ready.or(reminder).or(owedPrompt(page)).or(drawPrompt(page)).or(cpGainPrompt(page)).first()).toBeVisible()
     // A prompt opening as the turn starts can cover the button; giving up quickly lets the next pass answer it.
     const clicked =
       (await ready.isVisible()) &&
@@ -971,6 +1002,7 @@ export async function advance(
       }
       await expect.poll(() => phase.textContent()).not.toBe(before)
       if (!keepChoices) await skipMissionChoices(page)
+      await skipCpGains(page)
       break
     }
     if (guard === 2) throw new Error('Never reached the button that ends the phase')

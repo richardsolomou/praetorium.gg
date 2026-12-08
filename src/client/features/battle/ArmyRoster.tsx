@@ -20,7 +20,6 @@ import type { BattleCombatSelection } from '../simulator/BattleCombatDialog'
 import { tint } from './battleTints'
 import { ArmyLoadout, standingWargearCounts } from './ArmyLoadout'
 import { ArmyThreats } from './ArmyThreats'
-import { isVsOnlyEntry } from '../../../shared/vsDataPoints'
 import { OUTLINE_TAG } from '../../components/rosterSetup'
 
 type Props = {
@@ -312,9 +311,8 @@ function BattleUnit({
       editable={false}
       fallen={fallen}
       tools={
-        // The simulator fights catalogue datasheets, which a unit only VS Data defines has none of.
         // A crossed-off bodyguard is simulated from the Destroyed shelf, where it is drawn whole.
-        onSimulate && !fallen && !(unit.entryId && isVsOnlyEntry(unit.entryId)) ? (
+        onSimulate && !fallen ? (
           <ControlTooltip label={`Simulate ${unit.name}`}>
             <Button
               variant="ghost"
