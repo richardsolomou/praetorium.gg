@@ -42,14 +42,20 @@ export function rosterDatasheetSelections(
     detachmentIds: string[]
     picks: RosterPick[]
   },
+  /**
+   * Whether each pick is built in the list's book with its entry ID mapped in its own, an ally's frozen entry as its
+   * unit, as the loadout of a pick with no catalogue tree reads the units it stands with (`rosterLoadoutDatasheets`).
+   * Every other reader builds each pick in the book read with (`catalogueId`), as pricing builds each in the list's.
+   */
+  { picksInOwnBook = false }: { picksInOwnBook?: boolean } = {},
 ) {
-  // The list buys its Detachments from its own book, whichever book a pick's sheet is read with, and each pick is built
-  // in the list as pricing builds it, its entry ID mapped in its own book, so an ally's frozen entry reads as its unit
-  // whichever pick's sheet is read.
+  // The list buys its Detachments from its own book, whichever book a pick's sheet is read with.
   const listCatalogueId = data.listCatalogueId ?? data.catalogueId
   const detachments = rosterDetachments(loaded, listCatalogueId, data.detachmentIds).selections
   const builtUnits = data.picks.flatMap((pick, index) => {
-    const unit = buildRosterPick(loaded, listCatalogueId, detachments, pick, data.detachmentIds, pick.catalogueId)
+    const unit = picksInOwnBook
+      ? buildRosterPick(loaded, listCatalogueId, detachments, pick, data.detachmentIds, pick.catalogueId)
+      : buildRosterPick(loaded, data.catalogueId, detachments, pick, data.detachmentIds)
     if (!unit) return []
     // A VS pick is sized by its `vs`, so only a catalogue build can be asked for a size it does not field.
     const refused = !unit.vs && pick.models !== undefined && pick.models !== unit.size.models ? pick.models : undefined

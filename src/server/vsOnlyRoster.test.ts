@@ -143,13 +143,14 @@ describe('the builder’s loadout of a VS pick with no catalogue tree', () => {
   const veteran = 'space-marines.vs-only-veteran'
   const sororitas = { catalogueId: 'b39e-4401-8f3e-fdf7', faction: 'adepta-sororitas' } as const
   const priest = { entryId: 'bae0-e71d-e269-e7af', unit: 'adepta-sororitas.ministorum-priest' } as const
-  const sole = (unit: string, name: string, wargear: readonly string[], keywords: readonly string[] = []) => ({
+  const sole = (unit: string, name: string, wargear: readonly string[], keywords: readonly string[] = [], more = {}) => ({
     unit: {
       [unit]: record(name, {
         faction: unit.slice(0, unit.indexOf('.')),
         coreAbilities: [],
         keywords: ['INFANTRY', ...keywords],
         sizes: [1],
+        ...more,
       }),
     },
     model: {
@@ -161,7 +162,10 @@ describe('the builder’s loadout of a VS pick with no catalogue tree', () => {
       }),
     },
   })
-  const veteranRecords = sole(veteran, 'Test Veteran', ['gun', 'fist'])
+  // The Veteran is VANGUARD only in a list of the Gladius Task Force, a keyword its record doesn't print.
+  const veteranRecords = sole(veteran, 'Test Veteran', ['gun', 'fist'], [], {
+    conditionalKeywords: [{ keywords: ['VANGUARD'], when: { detachment: gladiusTaskForce.id } }],
+  })
   const priestRecords = sole(priest.unit, 'Ministorum Priest', ['pistol'], ['MINISTORUM'])
   // The squad's stat line and weapons, with the Bolt Rifle as strong as `strength`.
   const squadLines = (strength: number) => ({
@@ -176,10 +180,14 @@ describe('the builder’s loadout of a VS pick with no catalogue tree', () => {
   const doctrine = `${gladiusTaskForce.id}.test-doctrine`
   // And one that gives Fights First to MINISTORUM units, an attached unit holding one among them.
   const zeal = `${gladiusTaskForce.id}.test-zeal`
+  // And one that gives VANGUARD units Infiltrators.
+  const vanguard = `${gladiusTaskForce.id}.test-vanguard`
   const released = vsOnlyLoaded({
     definitions: {
       faction: { [sororitas.faction]: record('Adepta Sororitas') },
-      detachment: { [gladiusTaskForce.id]: record('Gladius Task Force', { faction: spaceMarines.faction, rules: [doctrine, zeal] }) },
+      detachment: {
+        [gladiusTaskForce.id]: record('Gladius Task Force', { faction: spaceMarines.faction, rules: [doctrine, zeal, vanguard] }),
+      },
       unit: { ...veteranRecords.unit, ...priestRecords.unit },
       model: { ...veteranRecords.model, ...priestRecords.model },
       wargear: {
@@ -223,6 +231,9 @@ describe('the builder’s loadout of a VS pick with no catalogue tree', () => {
         [`ability:${doctrine}`]: textFactsOfVsData({ grants: { abilities: [{ ability: 'Stealth', to: 'unit', named: true }] } }),
         [`ability:${zeal}`]: textFactsOfVsData({
           grants: { abilities: [{ ability: 'Fights First', to: 'unit', named: true, recipientKeywords: ['MINISTORUM'] }] },
+        }),
+        [`ability:${vanguard}`]: textFactsOfVsData({
+          grants: { abilities: [{ ability: 'Infiltrators', to: 'unit', named: true, recipientKeywords: ['VANGUARD'] }] },
         }),
       },
     },
@@ -313,6 +324,13 @@ describe('the builder’s loadout of a VS pick with no catalogue tree', () => {
         ['Grenade Launcher', null],
       ],
     ])
+  })
+
+  it('gives a pick the grant a keyword it holds only in its list reaches, as its list fields it', () => {
+    const sheets = loadout([picked(`vs:${veteran}`)], 0)
+    const infiltrates = (sheet: { abilities: { name: string }[] } | null | undefined) =>
+      Boolean(sheet?.abilities.some((ability) => ability.name === 'Infiltrators'))
+    expect([infiltrates(sheets.selected), infiltrates(sheets.available)]).toEqual([true, true])
   })
 
   it('reads a `vs:` entry, and keeps its weapons where two modes of one are named alike', () => {

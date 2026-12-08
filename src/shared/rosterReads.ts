@@ -8,7 +8,7 @@ import { datasheetViewsIn, datasheetIn, withDetachmentGrants } from './catalogue
 import { describeDatasheetAbilities } from './datasheetDescriptions'
 import { datacardOf } from './datasheetJoin'
 import { detachmentKeywordsIn, fieldedSheet, unmetKeywordsAt, withKeywords } from './fieldedKeywords'
-import { vsDefinitionsOf, vsPickGivenKeywords } from './vsDataBuild'
+import { vsDefinitionsOf, vsPickFieldedKeywordsFor, vsPickGivenKeywords } from './vsDataBuild'
 import { vsOnlyLoadout, vsReleaseOf } from './vsOnlySheet'
 
 type ListData = {
@@ -24,14 +24,13 @@ type FieldedSheet = { keywords: string[]; modelKeywords?: { models: string[]; ke
 
 export function rosterLoadoutDatasheets(loaded: LoadedCatalogue, data: ListData & { pickIndex: number | null }, rules: LoadedRules | null) {
   const { pickIndex } = data
-  const roster = pickIndex === null ? undefined : rosterDatasheetSelections(loaded, data)
-  const built = roster && pickIndex !== null ? roster.vsUnits[pickIndex] : undefined
   // A VS pick no catalogue tree stands for, whether a `vs:` entry or a frozen entry the catalogue no longer defines, reads
-  // from its VS build alone, as pricing reads it; any other pick from its tree, a VS pick's beside its VS Data.
-  const own =
-    built && roster && pickIndex !== null && !loaded.index.definitions.has(data.entryId)
-      ? vsOwnViews(loaded, { ...data, pickIndex }, roster, built)
-      : null
+  // from its VS build alone, as pricing reads it, with each unit it stands with built by its own book's entry; any other
+  // pick from its tree, a VS pick's beside its VS Data.
+  const untreed = !loaded.index.definitions.has(data.entryId)
+  const roster = pickIndex === null ? undefined : rosterDatasheetSelections(loaded, data, { picksInOwnBook: untreed })
+  const built = roster && pickIndex !== null ? roster.vsUnits[pickIndex] : undefined
+  const own = built && roster && pickIndex !== null && untreed ? vsOwnViews(loaded, { ...data, pickIndex }, roster, built) : null
   const context = own ? undefined : rosterDatasheetContext(loaded, data, roster)
   const read = context ? datasheetViewsIn(loaded, data.catalogueId, data.entryId, context) : null
   const views =
@@ -112,10 +111,16 @@ function vsOwnViews(
 ) {
   const read = vsOnlyLoadout(loaded, data.catalogueId, data.entryId, vs)
   if (!read) return null
+  // Its keywords as fielded in its list, those its allegiance, wargear and Detachments give it among them, as pricing
+  // matches its grants by (`vsPickFieldedKeywordsFor`); a list's keywords never hang on its points.
+  const list = { catalogueId: data.listCatalogueId ?? data.catalogueId, detachmentIds: data.detachmentIds, limit: 0 }
+  const picked = data.picks.map((pick, at) => ({ entryId: pick.entryId, vs: roster.vsUnits[at] }))
+  const unitKeywords = vsPickFieldedKeywordsFor(loaded, list, picked)(data.pickIndex)
   const context = {
     selections: roster.selections,
     // The units it stands with, as pricing reads them, which a grant to a bodyguard's keyword or a Leader asks.
     ...attachmentOfUntreedPick(loaded, data, roster, data.pickIndex),
+    ...(unitKeywords ? { unitKeywords } : {}),
     vsUnit: vs.unit,
     vsDefinitions: vsDefinitionsOf(vsReleaseOf(loaded, vs)) ?? undefined,
     ...(data.listCatalogueId ? { listCatalogueId: data.listCatalogueId } : {}),
