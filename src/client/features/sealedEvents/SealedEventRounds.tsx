@@ -1,31 +1,35 @@
 import { useMutation } from '@tanstack/react-query'
 import { Link } from '@tanstack/react-router'
-import { Dices, Lock, RotateCcw, Shuffle, Swords } from 'lucide-react'
+import { Dices, Download, Lock, RotateCcw, Shuffle, Swords } from 'lucide-react'
+import { posthog } from 'posthog-js'
 import { type ReactNode, useState } from 'react'
 import { Button } from '@/components/ui/button'
 import { IconAction } from './SealedEventEntrants'
 import { swissRound, type SealedEventEntryView } from '../../../core/sealedEvent'
-import { rematches, type SwissMatch } from '../../../core/swiss'
+import { sealedEventRoundsCsv } from '../../../core/sealedEventResultsCsv'
+import { rematches, type SwissMatch, type SwissTable } from '../../../core/swiss'
 import { squadMeetingChoosing, squadTables } from '../../../core/squad'
 import { ConfirmDialog } from '../../components/ConfirmDialog'
 import { Problem } from '../../components/Problem'
 import { ScoreFigure } from '../../components/ScoreFigure'
-import { pairSealedEventRound, reopenSwissTable, setTableBattlefield } from '../../functions'
+import { pairSealedEventRound, reopenSwissTable, sealedEventResults, setTableBattlefield } from '../../functions'
 import { useStartBattle } from '../battles/useStartBattle'
 import type { Battle } from '../battles/battle'
 import { SectionHeading } from '../../components/SectionHeading'
+import { safeFileName } from '../../downloadFile'
 import { countLabel } from '../../text'
-import { useSealedEventRefresh, type SealedEvent } from './sealedEvent'
+import { CopyRefusal, useExportText } from '../../useCopyText'
+import { eventName, useSealedEventRefresh, type SealedEvent } from './sealedEvent'
 import { TableBattlefield } from './TableBattlefield'
 import { ReportTableResult } from './ReportTableResult'
 import { RoundClock, SwapSeats } from './RoundTools'
 import { CheckIn, TiebreakChoice } from './CheckIn'
 import { nameColour } from '../../playerName'
+import { entrantLabels } from '../../playerLabels'
 import { OUTLINE_TAG } from '../../components/rosterSetup'
 import { SquadMeeting } from './SealedEventSquads'
 
 type Pairing = SealedEvent['pairings'][number]
-const NO_MEETINGS: readonly SwissMatch[] = []
 /** What the rounds read of a table's battle, which the sample tournament supplies without a real one. */
 type TableBattle = Pick<Battle, 'token' | 'status' | 'scores' | 'playerIds'>
 
@@ -68,14 +72,17 @@ export function SealedEventRounds({
   label,
   onPlay,
   playing,
-  meetings = NO_MEETINGS,
+  results,
   sample = false,
 }: {
   sealedEvent: SealedEvent
   token: string
   battles: readonly TableBattle[]
-  /** Each team meeting's result so far, as the results table counts it. */
-  meetings?: readonly SwissMatch[]
+  /**
+   * The results read: each team meeting's result so far, every table, and whether that read was partial, which the rounds
+   * export needs together. Absent while loading.
+   */
+  results?: { meetings: readonly SwissMatch[]; tables: readonly SwissTable[] | null; partial: boolean } | null
   viewerId: string | null
   isOrganizer: boolean
   entries: readonly SealedEventEntryView[]
@@ -154,23 +161,83 @@ export function SealedEventRounds({
   )
   const next = progress.round + 1
   const canPair = isOrganizer && next <= progress.rounds && progress.complete
+  const roundAction = canPair ? (
+    <Button size="sm" disabled={pair.isPending} onClick={() => pair.mutate()}>
+      <Shuffle /> {pair.isPending ? 'Pairing…' : `Pair round ${next}`}
+    </Button>
+  ) : isOrganizer && unset.length ? (
+    <Button size="sm" variant="outline" disabled={rollAll.isPending} onClick={() => rollAll.mutate()}>
+      <Dices /> {rollAll.isPending ? 'Rolling…' : 'Roll battlefields'}
+    </Button>
+  ) : null
+  const { exportText, native, copied, problem: exportProblem } = useExportText()
+  const teamByes = teams ? sealedEvent.squadMatches.filter((match) => match.bId === null) : []
+  // Offered only once results carrying every table have loaded; a server from before the export answers none.
+  const exportable = !sample && results?.tables != null && results.tables.length + teamByes.length > 0
+  /**
+   * The file from one fresh read of the results, which carries its tables, who sits at them and the teams' byes together:
+   * the page's results poll more slowly than its battles, so a table that just finished would otherwise go out as still in
+   * progress, and a second read could straddle a withdrawal. Names are told apart within that read, not the page's.
+   */
+  const roundsCsv = async () => {
+    const read = await sealedEventResults({ data: { token, eventToken: sealedEvent.eventToken } })
+    if (!read?.tables || !read.entrants) throw new CopyRefusal('Round results are not available yet. Try again.')
+    const labels = entrantLabels(read.entrants)
+    const entrants = new Map(
+      read.entrants.map((entrant) => [
+        entrant.userId,
+        { name: labels.get(entrant.userId) ?? entrant.name, dropped: entrant.dropped, team: entrant.team },
+      ]),
+    )
+    const byes = read.teamByes ?? undefined
+    posthog.capture('sealed_event_rounds_exported', {
+      teams: byes !== undefined,
+      partial: read.partial,
+      rounds: new Set([...read.tables, ...(byes ?? [])].map((table) => table.round)).size,
+      tables: read.tables.length + (byes?.length ?? 0),
+    })
+    return sealedEventRoundsCsv({
+      event: eventName(sealedEvent),
+      capturedAt: new Date(),
+      partial: read.partial,
+      tables: read.tables,
+      entrants,
+      teamByes: byes,
+    })
+  }
+  // The export starts during the tap, so the app's copy keeps the tap's permission; the mutation only tracks it.
+  const exported = useMutation({ mutationFn: (started: Promise<void>) => started })
+  const exportRounds = () =>
+    exported.mutate(
+      exportText(roundsCsv(), {
+        name: `${safeFileName(eventName(sealedEvent), 'tournament')}-rounds.csv`,
+        type: 'text/csv;charset=utf-8',
+        operation: 'sealed_event_rounds_export_copy',
+      }),
+    )
+  const exportAction = exportable ? (
+    <Button variant="outline" size="sm" disabled={exported.isPending} onClick={exportRounds}>
+      <Download /> {native ? (copied ? 'Copied rounds' : 'Copy rounds') : 'Export rounds'}
+    </Button>
+  ) : null
   return (
     <section data-sealed-event-rounds>
       <SectionHeading
         title={progress.round ? `Round ${progress.round} of ${progress.rounds}` : `${progress.rounds} Swiss rounds`}
         action={
-          canPair ? (
-            <Button size="sm" disabled={pair.isPending} onClick={() => pair.mutate()}>
-              <Shuffle /> {pair.isPending ? 'Pairing…' : `Pair round ${next}`}
-            </Button>
-          ) : isOrganizer && unset.length ? (
-            <Button size="sm" variant="outline" disabled={rollAll.isPending} onClick={() => rollAll.mutate()}>
-              <Dices /> {rollAll.isPending ? 'Rolling…' : 'Roll battlefields'}
-            </Button>
-          ) : null
+          roundAction && exportAction ? (
+            <div className="flex flex-wrap items-center gap-2">
+              {exportAction}
+              {roundAction}
+            </div>
+          ) : (
+            (roundAction ?? exportAction)
+          )
         }
       />
       {pair.error ? <Problem error={pair.error} className="mb-2" /> : null}
+      {exported.error ? <Problem error={exported.error} className="mb-2" /> : null}
+      {exportProblem ? <Problem className="mb-2">{exportProblem}</Problem> : null}
       {isOrganizer && !canPair && unset.length ? (
         <p data-battlefields-unset className="mb-2 text-sm text-dim">
           Set this round’s battlefields so players can prepare. {countLabel(unset.length, 'table')} still to set.
@@ -272,7 +339,7 @@ export function SealedEventRounds({
                           const tables = sealedEvent.pairings.filter(
                             (pairing) => pairing.round === round && pairing.table >= first && pairing.table <= last,
                           )
-                          const result = meetings.find((meeting) => meeting.round === round && meeting.a === match.aId)
+                          const result = results?.meetings.find((meeting) => meeting.round === round && meeting.a === match.aId)
                           return (
                             <SquadMeeting
                               key={match.table}
