@@ -1,5 +1,11 @@
 # praetorium
 
+## 0.308.4 (2026-12-08)
+
+### Patch Changes
+
+- 53e1970: [rosters] The AI roster assessment fits more lists by giving each army rule's summary once and by listing unit rules by name before refusing a list as too large.
+
 ## 0.308.3 (2026-12-08)
 
 ### Patch Changes
