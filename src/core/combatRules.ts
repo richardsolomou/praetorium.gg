@@ -864,13 +864,14 @@ export function combatRuleProfiles(
             if (held.some((value) => combatTextKey(value) === combatTextKey(keyword))) continue
             if (numbered?.amount !== undefined && !numbered.target) {
               const [low, high] = amountBounds(numbered.amount)
+              // One held for some targets alone never makes a grant for every target needless, but one it outdoes is gone.
               const previous = held.flatMap((value) => {
                 const parsed = combatKeyword(value)
-                return parsed?.kind === numbered.kind && parsed.amount !== undefined && !parsed.target
-                  ? [{ value, bounds: amountBounds(parsed.amount) }]
+                return parsed?.kind === numbered.kind && parsed.amount !== undefined
+                  ? [{ value, bounds: amountBounds(parsed.amount), targeted: Boolean(parsed.target) }]
                   : []
               })
-              if (previous.some(({ bounds: [minimum] }) => minimum >= high)) continue
+              if (previous.some(({ bounds: [minimum], targeted }) => !targeted && minimum >= high)) continue
               for (const {
                 value,
                 bounds: [, maximum],
