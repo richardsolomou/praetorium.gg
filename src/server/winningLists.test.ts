@@ -387,17 +387,26 @@ it('serves verdicts imported under BSData on a catalogue read from VS Data alone
   // BSData's Emperor's Champion (Anointed) and Emperor's Champion are both VS Data's Emperor's Champion.
   const blackTemplars = { book: '36d3-36bc-68dd-40ac', anointed: '6026-02a5-3a68-b768' }
   const record = (name: string, faction?: string) => ({ name, data: { formatVersion: 2, ...(faction ? { faction } : {}) } })
-  const catalogue = vsOnlyCatalogue(
+  const vsOnly = vsOnlyCatalogue(
     vsOnlyLoaded({
       definitions: {
         faction: { ultramarines: record('Ultramarines'), 'black-templars': record('Black Templars') },
         unit: {
           'space-marines.marneus-calgar': record('Marneus Calgar', 'space-marines'),
           'black-templars.emperors-champion': record("Emperor's Champion", 'black-templars'),
+          // No datasheet stands for it, so it is held under its own ID, which has no frozen name.
+          'space-marines.vs-only-unit': record('VS Only Unit', 'space-marines'),
         },
       },
     }),
   )
+  // Naming reads VS Data and the frozen names alone, never a BSData definition, even for a key with no frozen name.
+  const definitions = Object.assign(new Map(), {
+    get: (entryId: string) => {
+      throw new Error(`read the BSData definition of ${entryId}`)
+    },
+  })
+  const catalogue: LoadedCatalogue = { ...vsOnly, index: { ...vsOnly.index, definitions } }
   const verdictOf = (catalogueId: string, datasheets: string[]) => {
     const { id: _, placing: __, record: ___, event: ____, ...verdict } = list('', catalogueId, datasheets)
     return verdict
