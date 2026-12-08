@@ -747,7 +747,7 @@ export function combatRuleProfiles(
   targetKeywords: readonly string[] = [],
   opposingRules: readonly ActiveCombatRule[] = [],
 ): Datasheet {
-  const scoped = [
+  const scoped: { rule: ActiveCombatRule; role: CombatRuleEffect['role']; keywords: readonly string[] }[] = [
     ...rules.map((rule) => ({ rule, role, keywords: targetKeywords })),
     ...opposingRules.map((rule) => ({ rule, role: role === 'attacker' ? 'defender' : 'attacker', keywords: sheet.keywords })),
   ]
@@ -791,25 +791,36 @@ export function combatRuleProfiles(
           const left = unitChange.has(kind) ? unitChange.get(kind) : printedChange(original)
           unitChange.set(kind, left === undefined ? undefined : left - added)
         }
+      // Each credit to the unit's name stands for one rule, so it covers no more of the unit's own rules than it is listed,
+      // even where a rule credited by its own name is switched off and leaves its share in the printed change.
+      const unitSpends = new Map<DatasheetCharacteristicKind, number>()
       const spendsUnitCredit = (rule: ActiveCombatRule, modifier: NonNullable<CombatRuleEffect['characteristic']>) => {
         const original = originalOf(modifier.kind)
         const add = plainAdd(modifier)
         if (!rule.own || !unitCredited(original) || add === undefined) return false
+        const spent = unitSpends.get(modifier.kind) ?? 0
+        if (spent >= (original.modifiers?.filter((source) => creditKey(source) === creditKey(sheet.name)).length ?? 0)) return false
         const left = unitChange.has(modifier.kind) ? unitChange.get(modifier.kind) : printedChange(original)
         if (left === undefined || (add > 0 ? left < add : left > add)) return false
         unitChange.set(modifier.kind, left - add)
+        unitSpends.set(modifier.kind, spent + 1)
         return true
       }
       // A weapon keyword the catalogue adds under the unit's name, not printed before it, that holds the one the rule
-      // grants: of its kind, and where both are numbered, as strong at the least as the grant at its most.
-      const unitAddedKeyword = (rule: ActiveCombatRule, printed: Characteristic | undefined, keyword: string) => {
+      // grants: of its kind, limited to the same targets if to any, as a Lethal Hits for non-MONSTER/VEHICLE targets holds
+      // only a grant the rule makes against those, and where both are numbered, as strong at the least as the grant at its most.
+      const unitAddedKeyword = (rule: ActiveCombatRule, effect: CombatRuleEffect, printed: Characteristic | undefined) => {
+        const keyword = effect.keyword!
         if (!rule.own || !unitCredited(printed)) return false
         const before = new Set(splitWeaponKeywords(printed.baseValue).map(combatTextKey))
         const granted = combatKeyword(keyword)
+        const grantedTarget = granted?.target ?? effectTarget(effect)
         return splitWeaponKeywords(printed.value).some((value) => {
           if (combatKeywordKind(value) !== combatKeywordKind(keyword) || before.has(combatTextKey(value))) return false
           const held = combatKeyword(value)
-          if (granted?.amount === undefined || granted.target || held?.amount === undefined || held.target) return true
+          if (held?.target && !(grantedTarget && sameTarget(held.target, grantedTarget))) return false
+          if (held?.critical !== undefined && granted?.critical !== undefined && held.critical > granted.critical) return false
+          if (granted?.amount === undefined || held?.amount === undefined) return true
           return amountBounds(held.amount)[0] >= amountBounds(granted.amount)[1]
         })
       }
@@ -846,7 +857,7 @@ export function combatRuleProfiles(
               effectRole === role &&
               ((combatRuleProjected(rule, printed?.modifiers) &&
                 splitWeaponKeywords(printed?.value).some((value) => combatKeywordKind(value) === combatKeywordKind(keyword))) ||
-                unitAddedKeyword(rule, printed, keyword))
+                unitAddedKeyword(rule, effect, printed))
             )
               continue
             const numbered = combatKeyword(keyword)
@@ -913,6 +924,18 @@ type Adjustment = {
 /** The least and most a numbered weapon ability's amount can be, by which a stronger instance of it replaces a weaker one. */
 function amountBounds(amount: number | DiceExpression): [number, number] {
   return typeof amount === 'number' ? [amount, amount] : [amount.dice + amount.bonus, amount.dice * amount.sides + amount.bonus]
+}
+
+type KeywordTarget = { keywords: readonly string[]; excluded: boolean }
+/** The targets an effect alone limits itself to, as a weapon keyword's own targets are written, or undefined for any or both. */
+function effectTarget({ targetKeywords, excludedTargetKeywords }: CombatRuleEffect): KeywordTarget | undefined {
+  if (targetKeywords && !excludedTargetKeywords) return { keywords: targetKeywords, excluded: false }
+  if (excludedTargetKeywords && !targetKeywords) return { keywords: excludedTargetKeywords, excluded: true }
+  return undefined
+}
+const sameTarget = (left: KeywordTarget, right: KeywordTarget) => {
+  const keys = (target: KeywordTarget) => [...new Set(target.keywords.map(combatTextKey))].toSorted((a, b) => a.localeCompare(b)).join('/')
+  return left.excluded === right.excluded && keys(left) === keys(right)
 }
 
 /** A characteristic change that only adds a number to it, as a credit to the unit's name can stand for, or undefined. */

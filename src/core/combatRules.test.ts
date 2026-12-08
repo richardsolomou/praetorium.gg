@@ -655,6 +655,12 @@ describe('combat rule effects', () => {
       const add = 'Add 1 to the Strength characteristic of melee weapons equipped by models in this unit.'
       const named = { name: 'Named', effects: combatRuleChoices(rule(add))[0]!.effects }
       expect(melee(sheet, [own('First', add), own('Second', add), named])?.strength).toBe(7)
+      expect(melee(sheet, [own('First', add), own('Second', add)])?.strength).toBe(7)
+    })
+    it('still grants a keyword for any target beside one the change limited to some', () => {
+      const sheet = credited('Keywords', 'Sustained Hits 1: non-Vehicle', '')
+      const fury = own('Fury', 'Melee weapons equipped by models in this unit have the [SUSTAINED HITS 2] ability.')
+      expect(combatWeapons(combatRuleProfiles(sheet, [fury], 'attacker', ['Vehicle']), ['Vehicle'], 'melee')[0]?.weapon?.sustained).toBe(2)
     })
     it("counts a leader's leading ability as its own once it reaches the unit it leads", () => {
       const leading = judgedCombatRule(
