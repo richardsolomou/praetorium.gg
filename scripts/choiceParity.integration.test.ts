@@ -2,6 +2,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { beforeAll, describe, expect, it } from 'vitest'
 import type { VsDataDefinitions } from '../src/core/vsDataConstruction'
+import { vsCarriedAbilities } from '../src/core/vsDataRoster'
 import { vsFirstFielding } from '../src/core/vsDataUnit'
 import { vsDefinitionsOf } from '../src/shared/vsDataBuild'
 import { sharedSnapshot } from './lib/catalogueSnapshotLoad'
@@ -30,13 +31,15 @@ describe.skipIf(!fs.existsSync(path.join(directory, 'definitions')))('a pair of 
     expect(both?.models).toEqual({ [`${ridgerunners}.achilles-ridgerunner`]: 2 })
   })
 
-  it('fields each model the first fielding leaves out, as a Voidscarred squad grown to take its Soul Weaver', () => {
+  it('fields a model the first fielding leaves out at the smallest size that holds it, as a Voidscarred Soul Weaver with Channeller Stones', () => {
     const fieldings = vsAlternateFieldings(
       definitions,
       vsFirstFielding(definitions, voidscarred),
       definitions.get('unit', voidscarred)!.data.sizes,
     )
-    const soulWeaver = fieldings.find((unit) => (unit.models?.[`${voidscarred}.soul-weaver`] ?? 0) > 0)
-    expect(soulWeaver && Object.values(soulWeaver.models ?? {}).reduce((total, n) => total + n, 0)).toBeGreaterThan(5)
+    const soulWeaver = fieldings.find((unit) => (unit.models?.[`${voidscarred}.soul-weaver`] ?? 0) > 0)!
+    // A squad of five has no room for one.
+    expect(Object.values(soulWeaver.models ?? {}).reduce((total, n) => total + n, 0)).toBe(6)
+    expect(vsCarriedAbilities(definitions, soulWeaver).has(`${voidscarred}.channeller-stones`)).toBe(true)
   })
 })
