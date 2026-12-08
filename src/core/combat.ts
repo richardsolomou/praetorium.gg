@@ -141,7 +141,7 @@ export const combatSchema = z.object({
     woundReroll: reroll,
     lethal: z.boolean(),
     commandReroll: z.enum(['attacks', 'hit', 'wound', 'save', 'damage']).optional(),
-    /** One hit, wound, damage or save roll each that either unit's rules let it re-roll this phase, spent like the Command Re-roll. */
+    /** One hit, wound, damage or save roll each that either unit's rules, or the defender's Command Re-roll, let it re-roll this phase. */
     singleRerolls: z
       .array(z.enum(['hit', 'wound', 'damage', 'save']))
       .max(12)

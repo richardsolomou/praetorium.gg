@@ -115,3 +115,16 @@ it('reads its own faction’s rule of the exact name a datasheet prints, as an a
   expect(datasheetAbilitySummary(units, 'karanak-entry', undefined, [], 'Shadow of Chaos')).toBe(
     units.abilities['chaos-daemons.shadow-of-chaos'],
   ))
+
+const upgrade = 'necrons.skyshroud-spearhead.recursive-reanimation-upgrade'
+const necrons: VsDataUnits = {
+  units: { 'blades-entry': { id: 'necrons.tomb-blades', sizes: [], models: [], options: [] } },
+  aliases: {},
+  abilities: { [upgrade]: warptime },
+}
+
+it('reads an ability by the VS Data id an alert keys it by, where no alias names it', () =>
+  expect(datasheetAbilitySummary(necrons, 'blades-entry', upgrade, [])).toBe(warptime))
+
+it('reads no record for a VS Data id its frozen alias withholds', () =>
+  expect(datasheetAbilitySummary({ ...necrons, aliases: { [`blades-entry/${upgrade}`]: '' } }, 'blades-entry', upgrade, [])).toBeNull())

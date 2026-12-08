@@ -7,6 +7,8 @@ import {
   sideDisposition,
   sideDispositionChoices,
   sideWarlord,
+  dueAbilityCpGains,
+  type DueCpGain,
   sideWarlordChoices,
   sidePaintedPoints,
   type PlayerId,
@@ -128,6 +130,8 @@ export type BattleView = {
     cpSpent: number
     cpByRound: number[]
     canGainCp: boolean
+    /** The typed CP gains the side may claim now (`dueAbilityCpGains`), which the player is prompted for; absent from an older server's view. */
+    dueCpGains?: DueCpGain[]
     primary: number
     secondary: number
     total: number
@@ -304,6 +308,7 @@ export function battleView(
         cpSpent: resources.cpSpent,
         cpByRound: resources.cpByRound,
         canGainCp: state.settings.manual === true || (resources.bonusCpByRound[state.round - 1] ?? 0) < 1,
+        dueCpGains: dueAbilityCpGains(state, player.side),
         primary: resources.primary,
         secondary: resources.secondary,
         total: resources.primary + resources.secondary + (state.status === 'setup' ? 0 : sidePaintedPoints(state, player.side)),

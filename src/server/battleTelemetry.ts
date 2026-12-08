@@ -58,6 +58,8 @@ export async function captureBattleCommand(
     ...(command.kind === 'set-unit-formation' ? { formation: command.formation } : {}),
     ...(command.kind === 'configure-battle' ? { clock_limit_minutes: command.clockLimitMinutes } : {}),
     ...('missed' in command && command.missed ? { missed: true } : {}),
+    // A CP an ability gains at a fixed moment, claimed from the prompt that names it.
+    ...(command.kind === 'adjust-cp' && command.ability && result.outcome === 'appended' ? { ability_cp: 1 } : {}),
     // The embarks the list asked for; setup can still drop one that no longer fits.
     ...(command.kind === 'attach-roster'
       ? { listed_embark_count: command.roster.built?.units.filter((unit) => unit.startsEmbarkedIn).length ?? 0 }

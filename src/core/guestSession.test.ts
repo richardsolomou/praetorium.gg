@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { GUEST_SESSION_MS, claimedLog, guestClaimRefusal, guestSessionCurrent } from './guestSession'
-import type { LoggedCommand } from './battle'
+import { type LoggedCommand, reduceBattle } from './battle'
 
 describe('guest sessions', () => {
   it('keeps a device that joined within the session window', () => {
@@ -56,6 +56,55 @@ describe('reading a claimed seat', () => {
   })
 
   it('leaves the log it reads as it was written', () => {
+    const written = structuredClone(log)
+    claimedLog(log, claims)
+    expect(log).toEqual(written)
+  })
+})
+
+describe('reading a claimed seat on a reported battle', () => {
+  const reportedLog = (): LoggedCommand[] => [
+    { seq: 1, by: 'host', at: 5, command: { kind: 'report-result', vp: { host: 72, 'guest:battle:0': 60 } } },
+  ]
+  const claims = [{ seatId: 'guest:battle:0', userId: 'newcomer' }]
+
+  it('keeps both players’ scores once the guest seat is claimed', () => {
+    const state = reduceBattle(['host', 'newcomer'], claimedLog(reportedLog(), claims))
+    expect(state.players.map((player) => [player.id, player.primary])).toEqual([
+      ['host', 72],
+      ['newcomer', 60],
+    ])
+  })
+
+  it('keeps a seat as a key anywhere but the reported score', () => {
+    const keyed: LoggedCommand = {
+      seq: 1,
+      by: 'host',
+      at: 5,
+      command: {
+        kind: 'attach-roster',
+        roster: {
+          name: 'Hosts',
+          text: '10 Intercessors',
+          built: {
+            catalogueId: 'cat',
+            revision: 'rev',
+            limit: 2000,
+            detachment: null,
+            disposition: null,
+            picks: [{ entryId: 'intercessors', choices: { 'guest:battle:0': 'bolt-rifle' } }],
+            units: [],
+          },
+        },
+      },
+    }
+    const [claimed] = claimedLog([keyed], claims)
+    if (claimed?.command.kind !== 'attach-roster') throw new Error('expected an attached roster')
+    expect(claimed.command.roster.built?.picks?.[0]?.choices).toEqual({ 'guest:battle:0': 'bolt-rifle' })
+  })
+
+  it('leaves the reported log it reads as it was written', () => {
+    const log = reportedLog()
     const written = structuredClone(log)
     claimedLog(log, claims)
     expect(log).toEqual(written)

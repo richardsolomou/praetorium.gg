@@ -14,6 +14,8 @@ import { completeSteps } from '../shared/steps'
 import { calculateRosterPrice } from '../shared/pricing'
 import { compileCanonicalCatalogue } from './canonicalCatalogue'
 import { prepareCatalogueRuntime } from '../../scripts/lib/catalogueRuntimeCache'
+import { isFull } from './referenceLookups'
+import { referenceCorpusFor, versionRecords } from './referenceCorpus'
 
 let directory: string
 let output: string
@@ -218,7 +220,10 @@ it('recompiles version 12 packages when preparing the base and edition runtime',
   })
   const prepared = readCatalogueRuntime(directory, output)
   expect([
-    prepared.read('startup').canonical.datasheets.find((sheet) => sheet.catalogueId === 'army')?.points,
+    prepared
+      .read('startup')
+      .canonical.datasheets.filter(isFull)
+      .find((sheet) => sheet.catalogueId === 'army')?.points,
     prepared.read('version-1.canonical').datasheets[0]?.points,
   ]).toEqual([10, 10])
 })
@@ -255,15 +260,42 @@ it('preserves a legacy book ID that also matches the current faction route', () 
   expect(versions.resolve('army')).toBe('army')
 })
 
-it('shares edition reference records with the combined reference', () => {
-  withEditions()
+it("shares a default version's records with the combined reference and keeps only lookups of any other's", () => {
+  withEditions(true)
   const runtime = readCatalogueRuntime(directory, output)
-  const edition = runtime.read('version-1.canonical')
-  expect(edition.datasheets[0]).toBe(runtime.read('startup').canonical.datasheets.find((sheet) => sheet.catalogueId === 'version-1~army'))
+  const held = (catalogueId: string) => runtime.read('startup').canonical.datasheets.find((sheet) => sheet.catalogueId === catalogueId)
+  expect({
+    shared: runtime.read('version-1.canonical').datasheets[0] === held('version-1~army'),
+    older: Object.keys(held('version-2~army')!).toSorted(),
+    own: runtime.read('version-2.canonical').datasheets[0]?.points,
+  }).toEqual({ shared: true, older: ['catalogueId', 'faction', 'id', 'lookup', 'referenceRoute'], own: 10 })
+})
+
+it("builds the corpus from an older version's full records and reads them from its own runtime reference", () => {
+  const versions = withEditions()
+  const sources = { catalogue: () => null, rules: () => null }
+  const corpus = referenceCorpusFor({
+    ...sources,
+    canonicalCatalogue: () => versions.servingCatalogue(null),
+    fullCatalogue: () => versions.canonicalCatalogue(null),
+    versionReference: versions.peekCanonical,
+  })!
+  expect({
+    revision: corpus.revision,
+    documents: corpus.documents.filter((document) => document.id.startsWith('datasheet:version-2~army:')).length,
+    records: versionRecords(corpus, 'version-2~army').datasheets.map((sheet) => [sheet.catalogueId, sheet.points]),
+  }).toEqual({
+    revision: referenceCorpusFor({ ...sources, canonicalCatalogue: () => versions.canonicalCatalogue(null) })!.revision,
+    documents: 1,
+    records: [
+      ['army', 10],
+      ['version-2~army', 10],
+    ],
+  })
 })
 
 it.each([-1, 0.5, 999999])('rejects an invalid prepared reference index %s', (index) => {
-  withEditions()
+  withEditions(true)
   const file = path.join(output, 'version-1.canonical.json')
   const reference = JSON.parse(fs.readFileSync(file, 'utf8'))
   replaceRuntimeFile('version-1.canonical', JSON.stringify({ ...reference, datasheets: [index] }))

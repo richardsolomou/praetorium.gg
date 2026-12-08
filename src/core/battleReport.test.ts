@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
-import { type Command } from './battle'
+import { type Command, reduceBattle } from './battle'
 import { battleReport } from './battleReport'
-import { ALICE, BOB, CAROL, NAMES, builtRoster, log, roster, started, turns, text } from './battle.fixtures'
+import { ALICE, BOB, CAROL, NAMES, PLAYERS, builtRoster, factionOnly, log, roster, started, turns, text } from './battle.fixtures'
 
 describe('the account of the battle', () => {
   it('reports prompt and timer actions from the command log', () => {
@@ -89,6 +89,25 @@ describe('the account of the battle', () => {
     )
   })
 
+  it('names no attacker in a duel of faction-only armies started without a Defender, and keeps one the table chose', () => {
+    // Bob's place is one Alice plays, so both armies may be a faction alone.
+    const players = NAMES.map((player) => ({ ...player, automated: player.id === BOB }))
+    const armies: [string, Command][] = [
+      [ALICE, factionOnly('Orks')],
+      [ALICE, { ...factionOnly('Necrons'), playerId: BOB }],
+    ]
+    const begin: [string, Command] = [ALICE, { kind: 'begin-battle', firstPlayerId: ALICE }]
+    const chosen: [string, Command] = [ALICE, { kind: 'set-attacker', attackerId: BOB }]
+    const opening = (...entries: [string, Command][]) => ({
+      attackerId: reduceBattle(PLAYERS, log(...entries), undefined, [BOB]).attackerId,
+      begins: text(battleReport(players, log(...entries))).find((line) => line.startsWith('The battle begins')),
+    })
+    expect([opening(...armies, begin), opening(...armies, chosen, begin)]).toEqual([
+      { attackerId: null, begins: 'The battle begins, Alice taking the first turn; both sides gain 1 CP' },
+      { attackerId: BOB, begins: 'The battle begins, Bob attacking and Alice taking the first turn; both sides gain 1 CP' },
+    ])
+  })
+
   it('names a battle sized by its rosters without a points total', () => {
     const configure: Command = {
       kind: 'configure-battle',
@@ -170,6 +189,24 @@ describe('the account of the battle', () => {
     const history = log(...started(), [BOB, { kind: 'adjust-cp', delta: 2, playerId: ALICE }])
 
     expect(text(battleReport(NAMES, history))).toContain('Bob adds 2 CP for Alice')
+  })
+
+  it('marks a command point gain exempt from the round’s limit, live, late and for another player', () => {
+    const history = log(
+      ...started(),
+      [ALICE, { kind: 'adjust-cp', delta: 2, exempt: true }],
+      [BOB, { kind: 'adjust-cp', delta: 3, exempt: true, playerId: ALICE }],
+      ...turns(1, ALICE),
+      [ALICE, { kind: 'adjust-cp', delta: 1, exempt: true, missed: { round: 1, phase: 'command', turn: ALICE } }],
+    )
+
+    expect(text(battleReport(NAMES, history))).toEqual(
+      expect.arrayContaining([
+        'Alice gains 2 CP (exempt)',
+        'Bob adds 3 CP for Alice (exempt)',
+        'Alice gains 1 CP (exempt), recorded late for round 1, Alice’s command phase',
+      ]),
+    )
   })
 
   it('names both players when one records another conceding', () => {

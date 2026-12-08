@@ -60,6 +60,8 @@ type Props = {
   tools?: ReactNode
   alertCount?: number
   editable?: boolean
+  /** Destroyed in a battle but still drawn, as a bodyguard unit beside the characters who joined it: its name is struck through. */
+  fallen?: boolean
 } & Partial<Editing>
 
 /** Everything a card only has while its roster can still be changed. */
@@ -125,6 +127,7 @@ export function UnitCard({
   tools,
   alertCount = 0,
   editable = true,
+  fallen = false,
 }: Props) {
   const rowClassName = `relative min-w-0 max-w-full border-b border-edge px-2 transition-colors [contain:layout_style] ${
     selected ? 'bg-raised' : 'hover:bg-panel/60'
@@ -165,7 +168,7 @@ export function UnitCard({
                 {row.label}
               </span>
             ))}
-            <span>{nickname ?? unit.name}</span>
+            <span className={fallen ? 'line-through opacity-75' : undefined}>{nickname ?? unit.name}</span>
             {models === null ? null : (
               <span className="ml-1.5 font-medium text-faint">
                 <span aria-hidden>×</span>

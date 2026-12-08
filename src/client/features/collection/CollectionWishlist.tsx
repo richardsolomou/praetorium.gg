@@ -80,7 +80,8 @@ export function CollectionWishlist({ datasheets }: { datasheets: ReadonlyMap<str
         searchPlaceholder="Search datasheets…"
         loading={units.isPending}
         onUnitChange={(_, entryId) => void set(entryId, 1).catch(() => undefined)}
-        index={(units.data ?? []).map((book) => ({ ...book, units: book.units.filter((unit) => !wishes.data?.[unit.id]) }))}
+        // A unit only VS Data defines (`vs`) is the simulator's alone; a collection holds datasheets.
+        index={(units.data ?? []).map((book) => ({ ...book, units: book.units.filter((unit) => !unit.vs && !wishes.data?.[unit.id]) }))}
       />
       {armies.map((army) => {
         const first = army[0]!.sheet

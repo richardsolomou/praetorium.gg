@@ -49,7 +49,7 @@ Players then start their tournament battles from the tournament page, and finish
 
 If a revealed roster has a mistake, press the unseal button on that player's roster row, then **Unseal roster**, so they can seal a corrected one. Battles already started keep the roster they began with.
 
-Anyone who can see the revealed rosters and results can save them. **Export rosters** writes every list as it was sealed into one text file, and **Export CSV** saves the results table. A saved file can't be recalled later.
+Anyone who can see the revealed rosters and results can save them. **Export rosters** writes every list as it was sealed into one text file, and **Export CSV** saves the results table. To copy one player's list, for example to paste it into another tournament app, press the copy button on their roster row. With Swiss rounds, **Export rounds** saves every round's tables as a spreadsheet: who played whom at each table, their victory points and the result, including byes, drops and tables still playing. In the app these buttons copy instead of saving a file. A saved file can't be recalled later.
 
 ## Swiss rounds
 

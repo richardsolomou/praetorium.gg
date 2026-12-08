@@ -1,5 +1,5 @@
 import type { PlayerDefaults } from '../../core/playerDefaults'
-import type { RosterFolderChange } from '../../core/rosterFolders'
+import type { RosterTagChange } from '../../core/rosterTags'
 import type { RecentMatchup } from '../../core/recentMatchups'
 import { ABILITY_REMINDERS_FULL, type AbilityReminder } from '../../core/reminders'
 import type { PushPlatform } from '../../core/notificationConfig'
@@ -31,8 +31,8 @@ export class PreferencesService {
     return this.repository.setPushEnabled(userId, enabled, this.clock())
   }
 
-  changeRosterFolders(userId: string, change: RosterFolderChange) {
-    return this.repository.changeRosterFolders(userId, change, this.clock())
+  changeRosterTags(userId: string, change: RosterTagChange) {
+    return this.repository.changeRosterTags(userId, change, this.clock())
   }
 
   setPlayerDefaults(userId: string, defaults: PlayerDefaults) {
@@ -52,7 +52,7 @@ export class PreferencesService {
 
   async forgetMatchup(userId: string, shared: string) {
     const pairing = simulatorPairing(shared)
-    if (pairing) await this.repository.forgetMatchup(userId, pairing)
+    return pairing ? this.repository.forgetMatchup(userId, pairing) : false
   }
 
   async setAbilityReminder(userId: string, reminder: AbilityReminder) {

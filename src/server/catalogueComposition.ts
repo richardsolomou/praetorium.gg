@@ -8,6 +8,7 @@ import { catalogueSourcesSchema, repositorySourceSchema } from './catalogueSourc
 import { loadMfm } from './mfm'
 import { mfmVersions } from '../shared/mfm'
 import { isSafeRelativePath } from './relativePath'
+import { frozenNameOf } from '../shared/frozenNames'
 import { idsIn } from '../shared/vsDataPoints'
 import { CATALOGUE_COMPOSITION_FILE, PRICES_FILE } from './pricesRevisions'
 
@@ -110,7 +111,8 @@ const PRICED_ID_MAPS = ['books', 'detachments', 'enhancements', 'units']
  * A hash of what a rules version prices and is judged from: the bytes of every file in its own data under the snapshot
  * root `directory` but sources no price reads (`UNPRICED`), its VS Data release files and those of the release its
  * `summaries` names, and, from the `catalogue/` configuration it was composed with, each frozen ID map as that version
- * reads it, the entries it defines (`defined-entries.json`) and, for the base version, the options map its shell reads.
+ * reads it, the entries it defines (`defined-entries.json`) with the frozen name each answers to there
+ * (`legacy-ids/{datasheet,entry}-names.json`) and, for the base version, the options map its shell reads.
  * Anything else, as another version's release or entry, leaves it as it was.
  */
 export function pricesRevisionOf(directory: string, entry: CatalogueComposition['editions'][number], configuration: string) {
@@ -136,7 +138,24 @@ export function pricesRevisionOf(directory: string, entry: CatalogueComposition[
         add(`legacy-ids/${name}.json#${field}`, JSON.stringify([...idsIn(map as Record<string, unknown>, version)].sort(byKey)))
   }
   const defined = json(path.join(configuration, 'defined-entries.json')) as { versions?: Record<string, unknown> } | null
-  add('defined-entries.json', JSON.stringify(defined?.versions?.[entry.edition.id] ?? null))
+  const listed = defined?.versions?.[entry.edition.id]
+  add('defined-entries.json', JSON.stringify(listed ?? null))
+  // Pricing reads a datasheet or Enhancement option at a VS Data price only by its frozen name, so each defined entry's
+  // name, as `frozenNameIn` reads it for this version, is hashed too. A version that defines none reads no name, and
+  // hashes nothing for them, so its revision, and the stored summaries under it, stay as they were.
+  const entries = Array.isArray(listed) ? [...new Set(listed.map(String))].sort() : []
+  if (entries.length) {
+    const names = (file: string) => {
+      const read = json(path.join(configuration, 'legacy-ids', file)) as { names?: Record<string, string[]> } | null
+      return new Map(Object.entries(read?.names ?? {}))
+    }
+    const nameOf = frozenNameOf(
+      { datasheetNames: names('datasheet-names.json'), entryNames: names('entry-names.json') },
+      new Set(entries),
+      entry.edition.id,
+    )
+    add('legacy-ids/*-names.json', JSON.stringify(entries.map((id) => [id, nameOf(id) ?? null])))
+  }
   if (entry.base) add('legacy-ids/options.json', JSON.stringify(json(path.join(configuration, 'legacy-ids', 'options.json'))))
   return digest.digest('hex')
 }

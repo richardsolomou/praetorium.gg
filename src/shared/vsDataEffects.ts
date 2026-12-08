@@ -1,9 +1,11 @@
 import { z } from 'zod'
 import { uniqueBy } from '../core/collections'
+import { COMBAT_PHASES, type CombatPhase } from '../core/combat'
 import type { CombatFacts } from '../core/combatReading'
 import type { CombatReading, CombatRuleChoice, CombatRuleEffect, CombatTarget } from '../core/combatRules'
 import { combatTextKey, type RuleQuestion } from '../core/combatRuleCompiler'
 import { REMINDER_TIMINGS_MAX, type ReminderPhase, type ReminderTiming } from '../core/reminders'
+import { CP_GAIN_CONDITIONS } from '../core/abilityCp'
 import { ADVANCE_AND_CHARGE } from '../core/unitReach'
 import type {
   CharacteristicChange,
@@ -38,6 +40,8 @@ const effectSchema = z.strictObject({
   weaponLacks: keyword.optional(),
   lostWeaponAbility: keyword.optional(),
   weapon: z.string().min(1).optional(),
+  /** Weapons the effect leaves out, as Full Throttle Assault's +1 Damage leaves out the Thunder Hammer. */
+  excludedWeapons: z.array(z.string().min(1)).min(1).optional(),
   characteristic: z
     .strictObject({
       name: z.enum(['range', 'attacks', 'ballistic-skill', 'weapon-skill', 'strength', 'armour-penetration', 'damage']),
@@ -230,6 +234,8 @@ const grantPickSchema = z.strictObject({
 const grantSchema = z
   .strictObject({
     ability: z.string().min(1),
+    /** The granted ability's record ID, where VS Data resolves the name to exactly one record. */
+    record: z.string().min(1).optional(),
     to: z.enum(['bearer', 'leader', 'unit', 'models']),
     models: keyword.optional(),
     named: z.literal(true).optional(),
@@ -286,6 +292,21 @@ const weaponAbilitiesSchema = z
   .min(1)
 const turnSchema = z.enum(['own', 'opponent', 'any'])
 const reminderSchema = z.strictObject({ timings: z.array(timingSchema), whileDestroyed: z.literal(true).optional() })
+/**
+ * A rule's 1 CP at a fixed moment, each moment spelled one way: a phase moment names one phase and its turn, a turn moment
+ * its turn, and a battle round's moment neither (VS Data's `docs/rule-facts.md`).
+ */
+const cpGainTimingSchema = z.union([
+  z.strictObject({
+    at: z.enum(['phase-start', 'phase-end']),
+    phase: z.enum(['command', 'movement', 'shooting', 'charge', 'fight']),
+    turn: turnSchema,
+    firstRoundOnly: z.literal(true).optional(),
+  }),
+  z.strictObject({ at: z.enum(['turn-start', 'turn-end']), turn: turnSchema, firstRoundOnly: z.literal(true).optional() }),
+  z.strictObject({ at: z.enum(['round-start', 'round-end']), firstRoundOnly: z.literal(true).optional() }),
+])
+const cpGainSchema = z.strictObject({ timing: cpGainTimingSchema, condition: z.enum(CP_GAIN_CONDITIONS).optional() })
 const reach = { recipientKeywords: selectors.optional(), withinInches: z.int().min(1).optional(), conditional: z.literal(true).optional() }
 const movementTo = z.enum(['unit', 'bearer', 'leader', 'enemy', 'friendly'])
 const movementSchema = z
@@ -467,13 +488,15 @@ export const vsDataEffectBlocksSchema = z.object({
   ).optional(),
   upgradesWeapon: orUnresolved(z.literal(true)).optional(),
   reminder: orUnresolved(reminderSchema).optional(),
+  cpGain: orUnresolved(cpGainSchema).optional(),
   movement: orUnresolved(movementSchema).optional(),
   battleShock: orUnresolved(battleShockSchema).optional(),
   roster: orUnresolved(rosterSchema).optional(),
   attachment: orUnresolved(attachmentSchema).optional(),
   options: orUnresolved(optionsSchema).optional(),
   references: z.array(z.string().min(1)).optional(),
-  combat: orUnresolved(combatSchema).optional(),
+  /** Null where VS Data has read the rule and states it takes no part in combat. */
+  combat: orUnresolved(combatSchema).nullable().optional(),
 })
 export type VsDataEffectBlocks = z.infer<typeof vsDataEffectBlocksSchema>
 
@@ -499,6 +522,7 @@ export const EFFECT_BLOCKS = [
   'invulnerableSave',
   'upgradesWeapon',
   'reminder',
+  'cpGain',
   'movement',
   'battleShock',
   'roster',
@@ -537,6 +561,7 @@ const SELECTORS = new Set([
   'phases',
   'bearerOnly',
   'weapon',
+  'excludedWeapons',
   'targetKeywords',
   'excludedTargetKeywords',
   'modelKeywords',
@@ -791,7 +816,7 @@ function targetOf(target: z.infer<typeof unitTargetSchema> | undefined): CombatT
  * A rule VS Data holds back the reading of, in every placement: it takes part in combat, but nothing it does is calculated,
  * so the simulator says so rather than leaving it out.
  */
-const UNREAD: CombatFacts = {
+export const UNREAD_COMBAT: CombatFacts = {
   judging: { target: null },
   readings: Object.fromEntries(
     ['unit', 'attached', 'nearby', 'detachment', 'stratagem'].flatMap((scope) =>
@@ -801,6 +826,41 @@ const UNREAD: CombatFacts = {
     ),
   ),
   leaves: [{ compiled: null, legacy: [], legacyDefault: 0, roles: ['attacker', 'defender'] }],
+}
+
+/**
+ * A record's combat with every placement its block reads nothing for held back as `UNREAD_COMBAT` holds it, for a rule
+ * read by its record alone: there it is listed as not calculated, never read from a card's words. A Stratagem placement
+ * whose every reading is empty, where the record states effects elsewhere, is held back too, as A Trap Well Laid's,
+ * whose record reads its effects only for its unit: a Stratagem the unit can use stays listed rather than dropped.
+ */
+export function withUnreadPlacements(combat: CombatFacts): CombatFacts {
+  const unread = combat.leaves.length
+  const held = Object.fromEntries(Object.keys(UNREAD_COMBAT.readings).map((key) => [key, [unread]]))
+  const stated = recordedPhases(combat).length > 0
+  // A placement's tree holds its readings as the numbers standing alone in it; a question's numbers are its branches.
+  const readsNothing = (nodes: (typeof combat.readings)[string]) =>
+    nodes.every((node) => typeof node !== 'number' || emptyReading(combat.leaves[node]!))
+  const readings = Object.fromEntries(
+    Object.entries(combat.readings).map(([key, nodes]) => [
+      key,
+      stated && key.startsWith('stratagem:') && readsNothing(nodes) ? [unread] : nodes,
+    ]),
+  )
+  return { ...combat, readings: { ...held, ...readings }, leaves: [...combat.leaves, ...UNREAD_COMBAT.leaves] }
+}
+
+const emptyReading = (reading: CombatReading) =>
+  !reading.compiled?.choices.length && !reading.legacy.length && !reading.roles.length && !reading.shown?.choices.length
+
+/** The phases a record's combat effects reach, in the simulator's order; none where it states no effect. */
+export function recordedPhases(combat: CombatFacts): CombatPhase[] {
+  const reached = new Set(
+    combat.leaves.flatMap((leaf) =>
+      [...(leaf.compiled?.choices ?? []), ...leaf.legacy].flatMap((choice) => choice.effects.flatMap((effect) => effect.phases)),
+    ),
+  )
+  return COMBAT_PHASES.filter((phase) => reached.has(phase))
 }
 
 const uncalculated = (reading: CombatReading) => !reading.compiled && !reading.legacy.length && !reading.roles.length && !reading.shown
@@ -815,7 +875,7 @@ export function combatOfVsDataOrWords(facts: CombatFacts | null | undefined, rol
   const read = roles()
   if (!read.length) return facts ?? null
   const unread: CombatReading = { compiled: null, legacy: [], legacyDefault: 0, roles: read }
-  if (!facts) return { ...UNREAD, leaves: [unread] }
+  if (!facts) return { ...UNREAD_COMBAT, leaves: [unread] }
   return { ...facts, leaves: facts.leaves.map((leaf) => (uncalculated(leaf) ? unread : leaf)) }
 }
 
@@ -940,6 +1000,7 @@ function shownChangeOf(effect: VsDataEffect, where: Omit<WeaponChange, 'profileT
         !effect.targetKeywords &&
         !effect.excludedTargetKeywords &&
         !effect.weapon &&
+        !effect.excludedWeapons &&
         !effect.weaponHas &&
         !effect.weaponLacks &&
         !effect.condition &&
@@ -954,7 +1015,9 @@ function shownChangeOf(effect: VsDataEffect, where: Omit<WeaponChange, 'profileT
   // A change under a condition of the attack is no characteristic of the weapon; one against some targets is only as a
   // weapon ability naming them, as a datasheet prints Lethal Hits: Non-Monster/Vehicle.
   const targeted = Boolean(effect.targetKeywords || effect.excludedTargetKeywords)
-  if (effect.condition || effect.lostWeaponAbility || (effect.targetKeywords && effect.excludedTargetKeywords)) return { stats: [] }
+  // A change some weapons are left out of is no line a datasheet prints for the rest, so the simulator applies it alone.
+  if (effect.condition || effect.lostWeaponAbility || effect.excludedWeapons || (effect.targetKeywords && effect.excludedTargetKeywords))
+    return { stats: [] }
   if (targeted && !effect.weaponAbility) return { stats: [] }
   const targets = effect.targetKeywords ?? effect.excludedTargetKeywords
   const ability =
@@ -1043,6 +1106,7 @@ function grantOf(grant: z.infer<typeof grantSchema>): WrittenAbilityGrant {
     ...(grant.conditional ? { conditional: true as const } : {}),
     ...(grant.option ? { option: grant.option } : {}),
     ...(grant.recipientKeywords ? { recipients: grant.recipientKeywords } : {}),
+    ...(grant.record ? { record: grant.record } : {}),
   }
   if (grant.to === 'models') return { name: grant.ability, recipient: 'models', models: grant.models!, ...qualifiers }
   return {
@@ -1096,6 +1160,19 @@ function blockOf<Block extends (typeof EFFECT_BLOCKS)[number]>(blocks: Readonly<
     : (value as Exclude<z.infer<(typeof vsDataEffectBlocksSchema.shape)[Block]>, { unresolved: string }> | undefined)
 }
 
+const detailConditionsSchema = z.object({
+  armyFaction: z.string().optional().catch(undefined),
+  factionReplacement: z
+    .object({ units: z.array(z.string()), keyword: z.string() })
+    .optional()
+    .catch(undefined),
+})
+/** The conditions compaction carries from a record's `detail`, beside its blocks: neither is an effect of its own. */
+function detailConditions(blocks: Readonly<Record<string, unknown>>): Pick<TextFacts, 'armyFaction' | 'factionReplacement'> {
+  const { armyFaction, factionReplacement } = detailConditionsSchema.parse(blocks)
+  return { ...(armyFaction ? { armyFaction } : {}), ...(factionReplacement ? { factionReplacement } : {}) }
+}
+
 /**
  * The facts one VS Data record's effect blocks state, in the shape Praetorium's rules read. A block VS Data holds back as
  * unresolved states nothing, so what it would cover reads as not calculated, as an unread text does.
@@ -1107,6 +1184,7 @@ export function textFactsOfVsData(blocks: Readonly<Record<string, unknown>>): Te
   const reserves = blockOf(blocks, 'reserves')
   const invulnerableSave = blockOf(blocks, 'invulnerableSave')
   const reminder = blockOf(blocks, 'reminder')
+  const cpGain = blockOf(blocks, 'cpGain')
   const battleShock = blockOf(blocks, 'battleShock')
   // A rule's own reminder says when a player acts on it; the moves and Battle-shock tests it states say so where it has none.
   const implied = uniqueBy(
@@ -1151,7 +1229,13 @@ export function textFactsOfVsData(blocks: Readonly<Record<string, unknown>>): Te
     }),
     (change) => JSON.stringify(change),
   )
-  const unreadCombat = blocks.combat !== undefined && !combat
+  // VS Data states a rule takes no part in combat by a null block; a missing one says nothing either way.
+  const statesNoCombat = blocks.combat === null
+  const fightBlocks = statesNoCombat ? (['grants', 'invulnerableSave'] as const).filter((block) => blocks[block] !== undefined) : []
+  const unreadCombat = blocks.combat !== undefined && !combat && !statesNoCombat
+  // A block Praetorium holds back as unresolved, or a field it does not know at all (`unread`), may do anything.
+  const unreadEffects =
+    Array.isArray(blocks.unread) || EFFECT_BLOCKS.some((block) => block !== 'combat' && isUnresolvedBlock(blocks[block]))
   const references = blockOf(blocks, 'references')
   const weaponGrants = weaponAbilities.flatMap((grant) =>
     grant.to === 'army'
@@ -1185,6 +1269,7 @@ export function textFactsOfVsData(blocks: Readonly<Record<string, unknown>>): Te
       ? { abilityGrants: statementOf([...(grants?.abilities ?? []), ...shown], grants?.keywords) }
       : {}),
     ...(grants && grants.normalized !== undefined ? { normalizedAbilityGrants: statementOf(grants.normalized?.abilities) } : {}),
+    ...detailConditions(blocks),
     ...(removes?.abilities?.length ? { abilityRemovals: removes.abilities.map(({ ability, to }) => ({ ability, recipient: to })) } : {}),
     ...(removes?.keywords?.length
       ? { keywordRemovals: removes.keywords.map(({ keyword: removed, to }) => ({ keyword: removed, recipient: to })) }
@@ -1195,6 +1280,7 @@ export function textFactsOfVsData(blocks: Readonly<Record<string, unknown>>): Te
     ...(ledWeaponGrant ? { ledWeaponGrant } : {}),
     ...(reserves?.exemptUnits ? { reserveSelectors: reserves.exemptUnits } : {}),
     ...(reserves?.exempt ? { reserveExemption: true } : {}),
+    ...(blocks.reserves !== undefined && !reserves ? { reserveUnread: true } : {}),
     // A datasheet shows a save the unit always has; a conditional or some models' save is left to the simulator's reading.
     ...(invulnerableSave && !invulnerableSave.conditional && !invulnerableSave.keywords && !invulnerableSave.against
       ? { invulnerableSave: `${invulnerableSave.roll}+` }
@@ -1216,6 +1302,9 @@ export function textFactsOfVsData(blocks: Readonly<Record<string, unknown>>): Te
       : implied.length
         ? { reminder: { timings: implied } }
         : {}),
+    ...(cpGain
+      ? { cpGain: { timing: reminderTimingOf(cpGain.timing), ...(cpGain.condition ? { condition: cpGain.condition } : {}) } }
+      : {}),
     // VS Data writes weapon abilities and the units a rule adds in capitals, as selectors; Praetorium names them as printed.
     ...(roster?.addsUnits ? { unitGeneration: roster.addsUnits.map((added) => ({ ...added, unit: titleCaseAbility(added.unit) })) } : {}),
     ...(roster?.movement ? { movementTools: roster.movement.map((movement) => MOVEMENT[movement]) } : {}),
@@ -1242,6 +1331,52 @@ export function textFactsOfVsData(blocks: Readonly<Record<string, unknown>>): Te
         }
       : {}),
     ...(references ? { references } : {}),
-    combat: combat ? combatOf(combat) : unreadCombat ? UNREAD : null,
+    ...(statesNoCombat ? { noCombat: true } : {}),
+    ...(fightBlocks.length ? { fightBlocks } : {}),
+    ...(unreadEffects ? { unreadEffects: true } : {}),
+    combat: combat ? combatOf(combat) : unreadCombat ? UNREAD_COMBAT : null,
   }
+}
+
+/**
+ * The fact kinds whose effect is wholly outside a fight: arriving from reserves, building or joining the army, moving
+ * outside a fight, and gaining CP at a moment of the battle. `references` and `reminder` state no effect, so they place a
+ * rule neither in nor out of one.
+ */
+const OUTSIDE_COMBAT = new Set<keyof TextFacts>([
+  'cpGain',
+  'reserveSelectors',
+  'reserveExemption',
+  'reserveUnread',
+  'unitGeneration',
+  'attachment',
+  'substitutes',
+  'movementTools',
+])
+const NO_EFFECT = new Set<keyof TextFacts>([
+  'references',
+  'reminder',
+  'combat',
+  'noCombat',
+  'fightBlocks',
+  'armyFaction',
+  'factionReplacement',
+])
+const isUnresolvedBlock = (value: unknown) => Boolean(value) && typeof value === 'object' && 'unresolved' in (value as object)
+
+/**
+ * Whether a VS Data record's own facts place its rule wholly outside combat, so the simulator leaves it out rather than
+ * list it as not calculated. A record stating no combat block is no proof the rule takes no part (`heldRecordCombat`),
+ * and its facts read `combat: null` as one VS Data never read for combat does; one VS Data marks as taking none
+ * (`noCombat`, its own `combat: null`), or whose every effect is of a kind no fight reads, is. Any other fact, and any kind
+ * this set does not know, keeps the rule listed as not calculated.
+ */
+export function actsOutsideCombat(facts: TextFacts): boolean {
+  // VS Data's word that the rule takes no part stands over any field of it Praetorium cannot read, but not over the
+  // grants or invulnerable save it states beside it, which a fight can read.
+  if (facts.noCombat) return !facts.fightBlocks
+  if (facts.unreadEffects) return false
+  if (facts.combat) return false
+  const kinds = (Object.keys(facts) as (keyof TextFacts)[]).filter((kind) => facts[kind] !== undefined && !NO_EFFECT.has(kind))
+  return kinds.length > 0 && kinds.every((kind) => OUTSIDE_COMBAT.has(kind))
 }

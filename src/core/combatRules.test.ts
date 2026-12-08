@@ -7,6 +7,7 @@ import {
   combatRuleSelections,
   combatRuleRecord,
   combatRuleChoices,
+  combatRuleOptionPicks,
   combatRuleAppliesTo,
   combatRuleRecipient,
   combatRuleDefault,
@@ -17,6 +18,7 @@ import {
   combatRuleRoles,
   combatRuleWeapons,
   withModelAttacks,
+  type ActiveCombatRule,
   type CombatRule,
   type CombatRuleJudge,
   judgedCombatRule,
@@ -207,6 +209,43 @@ it('applies together the options of which VS Data says a player picks several', 
       { ...rangedAttack, keyword: 'Lethal Hits' },
     ],
   })
+})
+
+it('lets the simulator apply more options together than VS Data says a player picks, keeping the number of each pair', () => {
+  const blessing = (option: string, keyword: string) => ({ label: option, option, effects: [{ ...rangedAttack, keyword }] })
+  const blessings = rule('', {
+    reading: {
+      compiled: {
+        choices: [
+          blessing('Martial Excellence', 'Sustained Hits 1'),
+          blessing('Warp Blades', 'Lethal Hits'),
+          blessing('Decapitating Strikes', 'Devastating Wounds'),
+        ],
+        defaultChoice: 0,
+      },
+      legacy: [],
+      legacyDefault: 0,
+      roles: ['attacker'],
+      picks: 2,
+    },
+  })
+  const choices = combatRuleChoices(blessings)
+  // A saved simulator link holds a pair by its number, so the pairs keep theirs and all three come after them.
+  expect(choices.map(({ label }) => label)).toEqual([
+    'Martial Excellence',
+    'Warp Blades',
+    'Decapitating Strikes',
+    'Martial Excellence and Warp Blades',
+    'Martial Excellence and Decapitating Strikes',
+    'Warp Blades and Decapitating Strikes',
+    'Martial Excellence and Warp Blades and Decapitating Strikes',
+  ])
+  expect(choices.at(-1)!.effects).toEqual([
+    { ...rangedAttack, keyword: 'Sustained Hits 1' },
+    { ...rangedAttack, keyword: 'Lethal Hits' },
+    { ...rangedAttack, keyword: 'Devastating Wounds' },
+  ])
+  expect(combatRuleOptionPicks(blessings)?.[5 - 1]).toEqual([0, 2])
 })
 
 it('orders the combinations it adds by how many options each holds, not by the words in their names', () => {
@@ -555,6 +594,84 @@ describe('combat rule effects', () => {
     )
     const active = { name: 'Cold Fervour', appliedAs: ['Cursed Legion', 'Murdermind'], effects }
     expect(combatWeapons(combatRuleProfiles(sheet, [active], 'attacker'), [], 'melee')[0]?.weapon?.strength).toBe(6)
+  })
+  describe("a change the catalogue credits to the unit's name", () => {
+    const own = (name: string, text: string) => ({
+      name,
+      source: 'Unit',
+      own: true as const,
+      effects: combatRuleChoices(rule(text))[0]!.effects,
+    })
+    const credited = (name: string, value: string, baseValue: string) => {
+      const sheet = weapons()
+      Object.assign(
+        sheet.profiles[1]!.values.find((characteristic) => characteristic.name === name)!,
+        {
+          value,
+          baseValue,
+          modifiers: ['Unit'],
+        },
+      )
+      return sheet
+    }
+    const melee = (sheet: Datasheet, rules: ActiveCombatRule[]) =>
+      combatWeapons(combatRuleProfiles(sheet, rules, 'attacker'), [], 'melee')[0]?.weapon
+
+    it("does not reapply the unit's own rule", () =>
+      expect(
+        melee(credited('AP', '-2', '-1'), [
+          own('Aura', 'Improve the Armour Penetration characteristic of melee weapons equipped by models in this unit by 1.'),
+        ])?.ap,
+      ).toBe(-2))
+    it('still applies a namesake unit’s rule that is not the unit’s own', () => {
+      const { own: _own, ...nearby } = own(
+        'Aura',
+        'Improve the Armour Penetration characteristic of melee weapons equipped by models in this unit by 1.',
+      )
+      expect(melee(credited('AP', '-2', '-1'), [nearby])?.ap).toBe(-3)
+    })
+    it('still applies a second ability beyond the printed change', () =>
+      expect(
+        melee(credited('S', '5', '4'), [
+          own('First', 'Add 1 to the Strength characteristic of melee weapons equipped by models in this unit.'),
+          own('Second', 'Add 1 to the Strength characteristic of melee weapons equipped by models in this unit.'),
+        ])?.strength,
+      ).toBe(6))
+    it('still grants a keyword whose kind the weapon printed before the change', () =>
+      expect(
+        melee(credited('Keywords', 'Sustained Hits 1, Assault', 'Sustained Hits 1'), [
+          own('Fury', 'Melee weapons equipped by models in this unit have the [SUSTAINED HITS 2] ability.'),
+        ])?.sustained,
+      ).toBe(2))
+    it('still grants a stronger numbered keyword than the one the change added', () =>
+      expect(
+        melee(credited('Keywords', 'Sustained Hits 1', ''), [
+          own('Fury', 'Melee weapons equipped by models in this unit have the [SUSTAINED HITS 2] ability.'),
+        ])?.sustained,
+      ).toBe(2))
+    it('leaves the share of a rule credited by its own name out of what the unit spends', () => {
+      const sheet = credited('S', '6', '4')
+      sheet.profiles[1]!.values.find((value) => value.name === 'S')!.modifiers = ['Unit', 'Named']
+      const add = 'Add 1 to the Strength characteristic of melee weapons equipped by models in this unit.'
+      const named = { name: 'Named', effects: combatRuleChoices(rule(add))[0]!.effects }
+      expect(melee(sheet, [own('First', add), own('Second', add), named])?.strength).toBe(7)
+      expect(melee(sheet, [own('First', add), own('Second', add)])?.strength).toBe(7)
+    })
+    it('still grants a keyword for any target beside one the change limited to some', () => {
+      const sheet = credited('Keywords', 'Sustained Hits 1: non-Vehicle', '')
+      const fury = own('Fury', 'Melee weapons equipped by models in this unit have the [SUSTAINED HITS 2] ability.')
+      const granted = combatRuleProfiles(sheet, [fury], 'attacker', ['Vehicle'])
+      expect(granted.profiles[1]!.values.find((value) => value.name === 'Keywords')?.value).toBe('SUSTAINED HITS 2')
+      expect(combatWeapons(granted, ['Infantry'], 'melee')[0]?.weapon?.sustained).toBe(2)
+    })
+    it("counts a leader's leading ability as its own once it reaches the unit it leads", () => {
+      const leading = judgedCombatRule(
+        rule('While this model is leading a unit, weapons equipped by models in that unit have the [LETHAL HITS] ability.'),
+        { origin: 'own', attached: true, keywords: [], unitKeywords: [], supportKeywords: [] },
+      )
+      expect(leading?.scope).toBe('attached')
+      expect(activeCombatRules([leading!], {})[0]?.own).toBe(true)
+    })
   })
   it('does not reapply a rule the catalogue credits under another case', () => {
     const effects = combatRuleChoices(rule('Add 2 to the Strength characteristic of weapons equipped by models in this unit.'))[0]!.effects
@@ -1049,4 +1166,40 @@ describe('combatRuleRecord', () => {
     const record = combatRuleRecord([[counted], [conditional]], selected.choices)
     expect([record.applied, record.off]).toEqual([['Shield'], []])
   })
+
+  // A unit's own Dark Pacts reads; the army's record of it is one VS Data has not read, which stays reported.
+  it('reports a VS record as not calculated beside an active namesake that is not that record', () => {
+    const unread = { compiled: null, legacy: [], legacyDefault: 0, roles: ['attacker' as const, 'defender' as const] }
+    const own = rule('', { id: 'unit:pacts', name: 'Dark Pacts', source: 'Chaos Lord', reading: reading('defender', ['melee'], 1) })
+    const army = rule('', {
+      id: 'army:pacts',
+      name: 'Dark Pacts',
+      source: 'Army rule',
+      scope: 'detachment',
+      vsDataId: 'chaos-space-marines.dark-pacts',
+      reading: unread,
+    })
+    const selected = combatRuleSelections([own, army], {})
+    expect(combatRuleRecord([[own, army]], selected.choices)).toEqual({ applied: ['Dark Pacts'], off: [], unsupported: ['Dark Pacts'] })
+  })
+})
+
+// Two Detachments can each list a Stratagem of one name and cost, as two VS records.
+it('chooses two same-named Stratagems of different VS records apart', () => {
+  const first = rule('', {
+    id: 'stratagem:a',
+    name: 'Exit the Stage',
+    source: '1 CP',
+    scope: 'stratagem',
+    vsDataId: 'aeldari.ghosts-of-the-webway.exit-the-stage',
+    reading: {
+      compiled: { choices: [{ label: 'Active', effects: [{ role: 'defender', phases: ['ranged'], invulnerable: 4 }] }], defaultChoice: 0 },
+      legacy: [],
+      legacyDefault: 0,
+      roles: ['defender'],
+    },
+  })
+  const second = { ...first, id: 'stratagem:b', vsDataId: 'aeldari.fateful-performance.exit-the-stage' }
+  const selected = combatRuleSelections([first, second], { 'stratagem:b': 1 })
+  expect([selected.rules.length, selected.active([first, second]).length]).toEqual([2, 1])
 })

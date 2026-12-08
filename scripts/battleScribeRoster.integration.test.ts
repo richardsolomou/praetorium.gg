@@ -5,6 +5,7 @@ import { nameOf } from '../src/core/catalogue'
 import { battleScribeRoster } from '../src/shared/battleScribeRoster'
 import type { LoadedCatalogue } from '../src/shared/catalogueIndex'
 import { calculateRosterPrice } from '../src/shared/pricing'
+import { vsDefinitionsOf, vsUnitIdOf } from '../src/shared/vsDataBuild'
 import type { LoadedRules } from '../src/shared/rules'
 import { sharedSnapshot } from './lib/catalogueSnapshotLoad'
 
@@ -68,5 +69,48 @@ describe.skipIf(!fs.existsSync(path.join(directory, 'definitions')))('a list as 
 
   it("arms a model whose weapon the sheet leaves out, as a Subductor Squad's Cyber-mastiff", () => {
     expect(modelWeapons(rosterOf('Imperium - Astra Militarum', ['Subductor Squad']))).not.toContain(0)
+  })
+
+  // Yellowscribe pools a unit's stat lines whether they sit on the unit or a model, so each must be in the file once, as
+  // Kill Team Cassius's three shared ones, which VS Data gives to the models wearing them, on the first model of each.
+  it("writes each of a VS pick's stat lines once, on the first model it describes", () => {
+    const catalogueId = loaded.factions.find((candidate) => candidate.name === 'Imperium - Agents of the Imperium')!.id
+    const entryId = [...loaded.index.datasheets.get(catalogueId)!].find(
+      (id) => nameOf(loaded.index.definitions.get(id)!, loaded.index.definitions) === 'Kill Team Cassius [Legends]',
+    )!
+    const unit = vsUnitIdOf(loaded, catalogueId, entryId)!
+    const models = Object.fromEntries(
+      vsDefinitionsOf(loaded)!
+        .modelsOf(unit)
+        .map((model) => [model.id, 1]),
+    )
+    const data = {
+      name: 'Check',
+      catalogueId,
+      detachmentIds: [],
+      disposition: null,
+      limit: 2000,
+      units: [{ entryId, vs: { models, options: {} } }],
+    }
+    const xml = battleScribeRoster(data, loaded, rules, calculateRosterPrice(data, loaded, rules)!)
+    // Each stat line with the model, or the unit, it sits on: a selection's own profiles come before the selections in it.
+    const attribute = (tag: string, name: string) => new RegExp(`\\b${name}="([^"]*)"`).exec(tag)?.[1]
+    const statlines = xml
+      .split('<selection ')
+      .slice(1)
+      .flatMap((part) => {
+        const head = part.slice(0, part.indexOf('>'))
+        const on = attribute(head, 'type') === 'model' ? attribute(head, 'name') : 'the unit'
+        const own = part.split(/<selections\b/)[0]!
+        return [...own.matchAll(/<profile\s[^>]*>/g)].flatMap(([tag]) =>
+          attribute(tag, 'typeName') === 'Unit' ? [[attribute(tag, 'name'), on]] : [],
+        )
+      })
+    expect(statlines.sort((a, b) => a.join().localeCompare(b.join()))).toEqual([
+      ['Chaplain Cassius', 'Chaplain Cassius'],
+      ['Kill Team Biker', 'Jetek Suberei'],
+      ['Kill Team Terminator', 'Garran Branatar'],
+      ['Kill Team Veteran', 'Vael Donatus'],
+    ])
   })
 })

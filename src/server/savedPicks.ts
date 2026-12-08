@@ -147,6 +147,8 @@ export function servedLoadout<T extends { catalogueId: string; pick: RosterPick;
 ): T {
   const translations = savedPicksFor(loadout.createdAt)
   if (!translations) return loadout
+  // Loadouts keep the maps: `scripts/rewriteRosterIds.ts` rewrites rosters only, so a loadout saved before a map change
+  // still holds the IDs it moved.
   const stored = [loadout.pick, ...(loadout.joined ?? [])]
   const read = currentRosterIds({ catalogueId: loadout.catalogueId, detachmentIds: [], picks: stored, updatedAt: loadout.createdAt })
   const rulesVersion = rulesVersionOf(read.catalogueId)

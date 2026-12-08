@@ -122,12 +122,42 @@ export function withoutUnit<T extends Attached<UnitKey>>(units: readonly T[], ke
   return units.flatMap((unit) => (unit.key === key ? [] : [unit.attachedTo === key ? { ...unit, attachedTo: undefined } : unit]))
 }
 
-/** Counts the units an army plays after attached datasheets have formed one unit. */
+/**
+ * What is left of an army, as its battle's Units list draws it: the units standing, and every destroyed unit a standing one
+ * is attached through, its bodyguard and a Command Squad a Loyal Protector joined on the way. So the characters a destroyed
+ * bodyguard leaves stay one unit with it, where the player last saw them. A loop has no bottom, so its units stand alone,
+ * as `attachedHost` draws them, and none is held.
+ */
+export function remainingUnits<T extends Attached<UnitKey> & { destroyed: boolean }>(units: readonly T[]): T[] {
+  const held = new Set<T>()
+  for (const unit of units) {
+    if (unit.destroyed) continue
+    const host = attachedHost(units, unit)
+    // The same lookup `attachedHost` walks, so this reaches the host it found.
+    for (let next = unit; next !== host;) {
+      const joined = units.find((candidate) => candidate.key === next.attachedTo)
+      if (!joined) break
+      held.add(joined)
+      next = joined
+    }
+  }
+  return units.filter((unit) => !unit.destroyed || held.has(unit))
+}
+
+/**
+ * Counts the units an army plays after attached datasheets have formed one unit.
+ *
+ * What stands is counted from `remainingUnits`, as the Units list groups it, so the readout and the list agree: the
+ * characters left by a destroyed bodyguard read as the one unit they joined rather than one more each.
+ */
 export function battleUnitCounts<T extends Deployable<UnitKey> & { destroyed: boolean; deployed: boolean }>(units: readonly T[]) {
+  const remaining = remainingUnits(units)
+  const standing = ({ host, joined }: AttachedUnit<T>) => [host, ...joined].some((unit) => !unit.destroyed)
   return {
     total: attachedUnitCount(units),
-    standing: attachedUnitCount(units.filter((unit) => !unit.destroyed)),
-    deployed: attachedUnitCount(units.filter((unit) => unit.deployed && !unit.destroyed)),
+    standing: attachedUnitCount(remaining),
+    // Grouped only through units on the battlefield, so one still in reserves never joins two deployed ones.
+    deployed: attachedUnitList(remaining.filter((unit) => unit.deployed)).filter(standing).length,
   }
 }
 

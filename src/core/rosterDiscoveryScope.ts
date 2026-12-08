@@ -1,5 +1,4 @@
 import { editionFamilyId, listFamilyId, rulesVersionDetails, type CatalogueEdition } from './catalogueEdition'
-import { savedCatalogueIds, savedDetachmentIds } from './retiredCatalogueIds'
 import { facetActive, facetMatches, type Facet } from './listFilter'
 import { ROSTER_DISCOVERY_MAX_SCOPE_IDS, type RosterDiscoveryFilter, type RulesVersionStatus } from './rosterDiscovery'
 import { matchesSearch } from './text'
@@ -27,9 +26,9 @@ export function discoveryScope(filter: ArmyFilter, factions: readonly IndexedFac
     facetActive(filter.faction) || facetActive(filter.rules) ? factions.filter(inScope).map((faction) => faction.id) : null
   if (catalogueIds && !catalogueIds.length) return null
   return {
-    catalogueIds: catalogueIds && savedCatalogueIds(catalogueIds),
-    detachmentIds: filter.detachment?.in.length ? savedDetachmentIds([...filter.detachment.in]) : null,
-    excludedDetachmentIds: filter.detachment?.out.length ? savedDetachmentIds([...filter.detachment.out]) : [],
+    catalogueIds,
+    detachmentIds: filter.detachment?.in.length ? [...filter.detachment.in] : null,
+    excludedDetachmentIds: filter.detachment?.out.length ? [...filter.detachment.out] : [],
   }
 }
 
@@ -45,10 +44,10 @@ export function namedArmyIds(
   })[],
 ) {
   const families = new Set(factions.filter((faction) => matchesSearch(faction.displayName, q)).map(({ id }) => editionFamilyId(id)))
-  const catalogueIds = savedCatalogueIds(factions.filter(({ id }) => families.has(editionFamilyId(id))).map(({ id }) => id))
-  const detachmentIds = savedDetachmentIds([
+  const catalogueIds = factions.filter(({ id }) => families.has(editionFamilyId(id))).map(({ id }) => id)
+  const detachmentIds = [
     ...new Set(factions.flatMap((faction) => faction.detachments.filter(({ name }) => matchesSearch(name, q)).map(({ id }) => id))),
-  ])
+  ]
   return {
     ...(catalogueIds.length ? { namedCatalogueIds: catalogueIds.slice(0, ROSTER_DISCOVERY_MAX_SCOPE_IDS) } : {}),
     ...(detachmentIds.length ? { namedDetachmentIds: detachmentIds.slice(0, ROSTER_DISCOVERY_MAX_SCOPE_IDS) } : {}),

@@ -31,7 +31,7 @@ test('New battle seats only accounts', async ({ page }) => {
     // The other side comes in by a link to an account, or is played from this device.
     await expect(page.locator('#setup-opponent').getByRole('group', { name: 'How they join' }).getByRole('button')).toHaveText([
       /^Share a link/,
-      /^Play both sides/,
+      /^Track on this device/,
     ])
     await expect(page.locator('main')).not.toContainText('Guest')
     await screenshot(page, `new-battle-${viewport.width}.png`)

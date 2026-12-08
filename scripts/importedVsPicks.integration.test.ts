@@ -189,7 +189,7 @@ describe.skipIf(!fs.existsSync(path.join(directory, 'definitions')))('an importe
   })
 
   // Spellings only a datasheet's profiles read (`PROFILE_SPELLINGS`) never reach an import, which reads `SPELLINGS` alone.
-  const listed = (army: string, detachment: string, unit: string) =>
+  const listed = (army: string, detachment: string, unit: string, maps: ReturnType<typeof importVsMaps> | null = importVsMaps()) =>
     importRosterFile(
       {
         file: `Test (2,000 Points)\n\n${army}\n${detachment}\nPriority Assets\nStrike Force (2,000 Points)\n\nOTHER DATASHEETS\n\n${unit}\n`,
@@ -199,22 +199,10 @@ describe.skipIf(!fs.existsSync(path.join(directory, 'definitions')))('an importe
       rules,
       undefined,
       undefined,
-      importVsMaps(),
+      maps ?? undefined,
     )
 
-  it('stays a catalogue pick where the list prints a spelling only profiles read, as a Defiler’s Pyraflux magma cutter or a Knight’s Icarus autocannons', () => {
-    const defiler = listed(
-      'Thousand Sons',
-      'Grand Coven (3 Detachment Points)',
-      [
-        'Defiler (310 Points)',
-        '  • 1x Ectoplasma destructor',
-        '  • 2x Pyraflux magma cutter',
-        '  • 1x Heavy reaper autocannon',
-        '  • 1x Heavy reaper autocannon',
-        '  • 1x Shearing claws',
-      ].join('\n'),
-    )
+  it('stays a catalogue pick where the list prints a spelling only profiles read, as a Knight’s Icarus autocannons', () => {
     const preceptor = listed(
       'Imperial Knights',
       'Valourstrike Lance (3 Detachment Points)',
@@ -226,12 +214,24 @@ describe.skipIf(!fs.existsSync(path.join(directory, 'definitions')))('an importe
         '  • 1x Thunderstrike gauntlet',
       ].join('\n'),
     )
-    const cutters = calculateRosterPrice(
-      { catalogueId: defiler.catalogueId!, detachmentIds: [], disposition: null, limit: 2000, units: defiler.units },
-      loaded,
-      rules,
-    )?.units[0]?.wargear.find((piece) => piece.name === 'Pyraflux magma cutter')
-    expect([defiler.units[0]!.vs, preceptor.units[0]!.vs, cutters?.count]).toEqual([undefined, undefined, 2])
+    expect(preceptor.units[0]!.vs).toBeUndefined()
+  })
+
+  it('comes in as a VS pick at the catalogue pick’s points where `SPELLINGS` folds its swap, as a Defiler’s Pyraflux magma cutter', () => {
+    const unit = [
+      'Defiler (310 Points)',
+      '  • 1x Ectoplasma destructor',
+      '  • 2x Pyraflux magma cutter',
+      '  • 1x Heavy reaper autocannon',
+      '  • 1x Heavy reaper autocannon',
+      '  • 1x Shearing claws',
+    ].join('\n')
+    const defiler = listed('Thousand Sons', 'Grand Coven (3 Detachment Points)', unit)
+    const points = (units: typeof defiler.units) =>
+      calculateRosterPrice({ catalogueId: defiler.catalogueId!, detachmentIds: [], disposition: null, limit: 2000, units }, loaded, rules)
+        ?.units[0]?.points
+    const plain = listed('Thousand Sons', 'Grand Coven (3 Detachment Points)', unit, null)
+    expect([Boolean(defiler.units[0]!.vs), points(defiler.units)]).toEqual([true, points(plain.units)])
   })
 
   it('still reports a piece only a profile spelling names, as a Cultist Champion’s Novitiate autopistol', () => {

@@ -9,9 +9,13 @@ import { combatKeyword, combatKeywordKind, combatKeywordPhraseMatches } from '..
 import { canonicalDetachmentName } from '../core/detachmentName'
 import { cachedIn, remember, uniqueBy } from '../core/collections'
 import {
+  type Condition,
+  type ConditionGroup,
   type Definition,
   definitionAndTarget,
   isAbilityProfile,
+  type Modifier,
+  type ModifierGroup,
   profileDescription,
   type InfoGroup,
   type InfoLink,
@@ -71,6 +75,8 @@ import { vsDefinitionsOf, vsUnitIdOf } from './vsDataBuild'
 import { vsCoreAbilitiesOf, withVsCoreValues } from './vsDataCoreAbilities'
 import { vsShellIn } from './vsDataShell'
 import { vsRecordFactsOf } from './vsDataLegality'
+import { outsideArmyFaction } from './vsDataOffers'
+import { inBook } from './vsDataPoints'
 import { vsDataRecordOfBsdata } from './vsData'
 import type { VsDataDefinitions } from '../core/vsDataConstruction'
 import {
@@ -198,6 +204,11 @@ type DatasheetContext = {
   vsAtSelection?: Readonly<Record<number, VsRosterUnit>>
   /** The roster those picks stand in, whose faction, Detachments and Warlord decide the keywords each takes. */
   vsRoster?: VsRoster
+  /**
+   * The list's own book, where the sheet is read with another, as an allied pick's is: the list buys its Detachments, and
+   * their rules hold under its Army Faction, by this book.
+   */
+  listCatalogueId?: string
   /**
    * A sheet the simulator fields, which leaves off the changes VS Data's shown readings make that it applies from the
    * same rules' combat readings (`vsShownChanges`), so a profile printing them would count them twice: every weapon
@@ -616,7 +627,14 @@ function walk(loaded: LoadedCatalogue, catalogueId: string, entryId: string, con
   const grantedWeaponAbilities =
     context && !abilitiesOnly
       ? [
-          ...weaponAbilitiesFromDetachments(context.selections, context.unitSelectionIndex, loaded, catalogueId, context.keywordIds),
+          ...weaponAbilitiesFromDetachments(
+            context.selections,
+            context.unitSelectionIndex,
+            loaded,
+            catalogueId,
+            context.keywordIds,
+            context.listCatalogueId,
+          ),
           ...weaponAbilitiesInSelectedUnit(context, loaded),
           ...weaponAbilitiesInAttachedUnit(context, loaded),
         ]
@@ -1062,7 +1080,7 @@ function walk(loaded: LoadedCatalogue, catalogueId: string, entryId: string, con
       withoutPrintedBearerLines(
         displayProfiles,
         bearersOf,
-        vsPrintedBearerLines(loaded, entryId, context?.vsAtSelection?.[context.unitSelectionIndex ?? -1]),
+        vsPrintedBearerLines(loaded, catalogueId, entryId, context?.vsAtSelection?.[context.unitSelectionIndex ?? -1]),
       ),
     ),
     bearerSaves: bearerSavesOf(grantedInvulnerableSaves, displayProfiles, savedOn),
@@ -1077,6 +1095,10 @@ function walk(loaded: LoadedCatalogue, catalogueId: string, entryId: string, con
           ),
           grantedAbilities,
         ),
+        (profileId) => vsAbilityRecordOf(loaded, catalogueId, entryId, profileId),
+        // A roster pick's sheet lists the wargear its models hold, which combat finds each piece's bearers by (`heldBy`);
+        // the view of every option, which the reference page reads, holds none.
+        !context || Boolean(context.everyWargearAbility),
       ),
       loaded.edition?.status === 'retired' ? undefined : vsCoreAbilitiesOf(loaded, catalogueId, entryId),
       (ability) => removedAbilities.has(abilityKey(ability)),
@@ -1292,9 +1314,10 @@ function weaponAbilitiesFromDetachments(
   loaded: LoadedCatalogue,
   catalogueId: string,
   selectedKeywordIds?: readonly string[],
+  listCatalogueId = catalogueId,
 ): GrantedWeaponAbility[] {
   if (unitSelectionIndex === undefined) return []
-  const optionIds = boughtOptionIds(loaded, catalogueId)
+  const optionIds = boughtOptionIds(loaded, listCatalogueId)
   if (!optionIds.size) return []
   const keywordNames = selectorNamesOf(
     selectedKeywordIds ?? keywordIds(selections, unitSelectionIndex, loaded.index, { primaryCatalogueId: catalogueId }),
@@ -1316,7 +1339,7 @@ function weaponAbilitiesFromDetachments(
     }
   }
   for (const definition of selectedDefinitions) {
-    const vsRules = vsDetachmentRules(loaded, definition.id)
+    const vsRules = vsDetachmentRules(loaded, listCatalogueId, definition.id)
     if (vsRules) {
       for (const { name, facts } of vsRules) grant(facts?.weaponGrants ?? [], name)
       continue
@@ -1357,17 +1380,18 @@ const boughtOptionIds = (loaded: LoadedCatalogue, catalogueId: string) =>
  * gives none here until VS Data says which.
  */
 function invulnerableSavesWithDetachments(context: DatasheetContext, loaded: LoadedCatalogue, catalogueId: string) {
-  const saves = invulnerableSavesInSelectedUnit(context, loaded)
+  const saves = invulnerableSavesInSelectedUnit(context, loaded, catalogueId)
   const { selections, unitSelectionIndex } = context
   const unit = unitSelectionIndex === undefined ? undefined : selections[unitSelectionIndex]
   if (unitSelectionIndex === undefined || !unit) return saves
-  const optionIds = boughtOptionIds(loaded, catalogueId)
+  const listCatalogueId = context.listCatalogueId ?? catalogueId
+  const optionIds = boughtOptionIds(loaded, listCatalogueId)
   const scoped = definitionsInSelections(
     selections,
     selections.map((_, index) => index),
     loaded.index,
   ).flatMap((selected) => {
-    const rules = optionIds.has(selected.id) ? vsDetachmentRules(loaded, selected.id) : null
+    const rules = optionIds.has(selected.id) ? vsDetachmentRules(loaded, listCatalogueId, selected.id) : null
     if (!rules || rules.some(({ facts }) => facts?.invulnerableSave)) return []
     return rules.flatMap(({ name, facts }) => (facts?.invulnerableSaveFor ? [{ name, save: facts.invulnerableSaveFor }] : []))
   })
@@ -1396,16 +1420,21 @@ function invulnerableSavesWithDetachments(context: DatasheetContext, loaded: Loa
   return [...saves, ...granted.values()]
 }
 
-/** The rules VS Data says a Detachment of the list has, with their names and facts; null where VS Data names it none. */
-export function vsDetachmentRules(loaded: LoadedCatalogue, detachmentId: string) {
+/**
+ * The rules VS Data says a Detachment of the list has, with their names and facts; null where VS Data names it none. A
+ * rule whose record holds it under another Army Faction than the book's (`outsideArmyFaction`) does nothing in this
+ * list, so it is left out, though the Detachment still reads by VS Data alone.
+ */
+export function vsDetachmentRules(loaded: LoadedCatalogue, catalogueId: string, detachmentId: string) {
   const id = loaded.vsRoster?.detachments[detachmentId]
   const rules = id ? vsDefinitionsOf(loaded)?.get('detachment', id)?.data.rules : undefined
   if (!rules?.length) return null
-  return rules.map((rule) => ({
-    id: rule,
-    name: loaded.vsRoster?.abilities?.names[rule] ?? rule,
-    facts: vsRecordFactsOf(loaded, `ability:${rule}`),
-  }))
+  return rules.flatMap((rule) => {
+    const facts = vsRecordFactsOf(loaded, `ability:${rule}`)
+    return outsideArmyFaction(loaded, catalogueId, facts)
+      ? []
+      : [{ id: rule, name: loaded.vsRoster?.abilities?.names[rule] ?? rule, facts }]
+  })
 }
 
 function grantedAbilitiesInAttachedUnit(
@@ -1825,7 +1854,11 @@ function weaponAbilitiesInAttachedUnit(context: DatasheetContext, loaded: Loaded
   return [...found.values()]
 }
 
-function invulnerableSavesInSelectedUnit(context: DatasheetContext, loaded: LoadedCatalogue): GrantedInvulnerableSave[] {
+function invulnerableSavesInSelectedUnit(
+  context: DatasheetContext,
+  loaded: LoadedCatalogue,
+  catalogueId: string,
+): GrantedInvulnerableSave[] {
   const { selections, unitSelectionIndex } = context
   if (unitSelectionIndex === undefined) return []
   const { index } = loaded
@@ -1842,7 +1875,9 @@ function invulnerableSavesInSelectedUnit(context: DatasheetContext, loaded: Load
   // stands for alone, placed by the models' names.
   const vsOnly = vsOnlyAt(context, unitSelectionIndex)
   const printed =
-    holding && vsOnly ? vsPrintedBearerLines(loaded, selections[unitSelectionIndex]!.id, context.vsAtSelection?.[unitSelectionIndex]) : null
+    holding && vsOnly
+      ? vsPrintedBearerLines(loaded, catalogueId, selections[unitSelectionIndex]!.id, context.vsAtSelection?.[unitSelectionIndex])
+      : null
   for (const { ability, name, facts } of (vsOnly ? holding?.held() : holding?.unshown()) ?? []) {
     if (!facts?.invulnerableSave) continue
     const groups = holding!.bearers(ability)
@@ -2068,14 +2103,15 @@ function vsShownChanges(
     const someBearers = groups.filter((group) => group.bearers > 0 && group.bearers < group.models).map((group) => group.model)
     return [{ source: name, ability, weapons, stats, bearers, someBearers, piece: holding.pieces(ability)[0] ?? name, answers }]
   })
-  const optionIds = boughtOptionIds(loaded, catalogueId)
+  const listCatalogueId = context.listCatalogueId ?? catalogueId
+  const optionIds = boughtOptionIds(loaded, listCatalogueId)
   const detachments = definitionsInSelections(
     context.selections,
     context.selections.map((_, index) => index),
     loaded.index,
   ).filter((definition) => optionIds.has(definition.id))
   const army = uniqueBy(
-    detachments.flatMap((definition) => vsDetachmentRules(loaded, definition.id) ?? []),
+    detachments.flatMap((definition) => vsDetachmentRules(loaded, listCatalogueId, definition.id) ?? []),
     (rule) => rule.id,
   ).flatMap(({ id, name, facts }) => {
     const weapons = (facts?.weaponChanges ?? []).filter(
@@ -2313,48 +2349,129 @@ function withoutPrintedBearerLines(
  */
 export function vsPrintedBearerLines(
   loaded: LoadedCatalogue,
+  catalogueId: string,
   entryId: string,
   picked: Pick<VsRosterUnit, 'options'> | undefined,
 ): Map<string, Set<string>> {
+  if (!picked) return new Map()
+  const taken = Object.entries(picked.options ?? {}).flatMap(([option, choices]) =>
+    Object.entries(choices).flatMap(([choice, count]) => (count > 0 ? [[option, choice] as const] : [])),
+  )
+  const printed = shellBearerLines(
+    loaded,
+    catalogueId,
+    entryId,
+    () => taken,
+    (option) => unitProfilesUnder(loaded, option),
+  )
+  return new Map([...printed].map(([ability, lines]) => [vsAbilityId(ability), lines]))
+}
+
+/**
+ * The catalogue's own lines for the bearers of a catalogue pick's pieces, by the sheet's wargear ability each piece
+ * brings: the lines `vsPrintedBearerLines` finds under every piece the options map files, whichever the pick takes, and
+ * those whose Wounds the catalogue changes where that option is taken (`woundsChangedFor`), each under the sheet's
+ * ability that VS Data's aliases verify is the piece's (`vsDataRecordOfBsdata`), never a name alike.
+ */
+export function catalogueBearerLines(
+  loaded: LoadedCatalogue,
+  catalogueId: string,
+  entryId: string,
+  abilities: readonly Pick<Datasheet['abilities'][number], 'id' | 'kind'>[],
+): Map<string, Set<string>> {
   const found = new Map<string, Set<string>>()
-  const definitions = picked ? vsDefinitionsOf(loaded) : null
-  if (!picked || !definitions) return found
-  const shell = vsShellIn(loaded, entryId)
-  if (!shell) return found
+  const aliases = loaded.vsRoster?.abilities?.records
+  if (!aliases) return found
+  const changed = woundsChangedFor(loaded, entryId)
+  const printed = shellBearerLines(
+    loaded,
+    catalogueId,
+    entryId,
+    (shell) => Object.entries(shell).flatMap(([option, choices]) => Object.keys(choices).map((choice) => [option, choice] as const)),
+    (option) => [...unitProfilesUnder(loaded, option), ...changed(option)],
+  )
+  for (const ability of abilities) {
+    const record = ability.kind === 'wargear' ? vsDataRecordOfBsdata(aliases, ability.id, entryId) : undefined
+    const lines = record?.startsWith('ability:') ? printed.get(record.slice('ability:'.length)) : undefined
+    if (lines) found.set(ability.id, lines)
+  }
+  return found
+}
+
+/** The lines (`linesOf`) of the catalogue options the options map files each of `chosen` pieces under, by the VS Data abilities each brings. */
+function shellBearerLines(
+  loaded: LoadedCatalogue,
+  catalogueId: string,
+  entryId: string,
+  chosen: (shell: NonNullable<ReturnType<typeof vsShellIn>>) => readonly (readonly [option: string, choice: string])[],
+  linesOf: (catalogueOption: string) => string[],
+): Map<string, Set<string>> {
+  const found = new Map<string, Set<string>>()
+  const definitions = vsDefinitionsOf(loaded)
+  const shell = definitions ? vsShellIn(loaded, catalogueId, entryId) : undefined
+  if (!definitions || !shell) return found
   const rulesOf = (id: string, seen = new Set<string>()): string[] => {
     if (seen.has(id)) return []
     seen.add(id)
     const wargear = definitions.get('wargear', id)?.data
     return [...(wargear?.rules ?? []), ...Object.keys(wargear?.includes ?? {}).flatMap((inner) => rulesOf(inner, seen))]
   }
-  for (const [option, choices] of Object.entries(picked.options ?? {}))
-    for (const [choice, count] of Object.entries(choices)) {
-      if (count <= 0) continue
-      const lines = (shell[option]?.[choice] ?? []).flatMap(([, catalogueOption]) => unitProfilesUnder(loaded, catalogueOption))
-      if (!lines.length) continue
-      for (const ability of rulesOf(choice)) {
-        const held = vsAbilityId(ability)
-        found.set(held, new Set([...(found.get(held) ?? []), ...lines]))
-      }
-    }
+  for (const [option, choice] of chosen(shell)) {
+    const lines = (shell[option]?.[choice] ?? []).flatMap(([, catalogueOption]) => linesOf(catalogueOption))
+    if (!lines.length) continue
+    for (const ability of rulesOf(choice)) found.set(ability, new Set([...(found.get(ability) ?? []), ...lines]))
+  }
   return found
 }
 
 /** The ids of the Unit profiles a catalogue definition, its target and everything below them hold. */
-function unitProfilesUnder(loaded: LoadedCatalogue, id: string) {
-  const found = new Set<string>()
+const unitProfilesUnder = (loaded: LoadedCatalogue, id: string) => [...new Set(unitLinesUnder(loaded, id).map((profile) => profile.id))]
+
+function unitLinesUnder(loaded: LoadedCatalogue, id: string) {
+  const found: Profile[] = []
   const seen = new Set<string>()
   const visit = (definition: Definition | undefined) => {
     if (!definition || seen.has(definition.id)) return
     seen.add(definition.id)
     for (const source of definitionAndTarget(definition, loaded.index)) {
-      for (const profile of source.profiles ?? []) if (profile.typeName === 'Unit') found.add(profile.id)
+      for (const profile of source.profiles ?? []) if (profile.typeName === 'Unit') found.push(profile)
       for (const child of [...(source.selectionEntries ?? []), ...(source.selectionEntryGroups ?? []), ...(source.entryLinks ?? [])])
         visit(child)
     }
   }
   visit(loaded.index.definitions.get(id))
-  return [...found]
+  return found
+}
+
+/**
+ * The ids of a datasheet entry's Unit profiles whose Wounds a modifier of the profile's own changes on the condition
+ * that a catalogue option is taken, as the Assault Terminator Sergeant's line gains a Wound where its option holding a
+ * storm shield is: the line the catalogue prints for that option's bearer.
+ */
+function woundsChangedFor(loaded: LoadedCatalogue, entryId: string) {
+  const lines = unitLinesUnder(loaded, entryId)
+  const conditionsIn = (held: { conditions?: Condition[]; conditionGroups?: ConditionGroup[] }): Condition[] => [
+    ...(held.conditions ?? []),
+    ...(held.conditionGroups ?? []).flatMap(conditionsIn),
+  ]
+  const takes = (option: string) => (condition: Condition) =>
+    condition.childId === option &&
+    condition.field === 'selections' &&
+    ((condition.type === 'atLeast' && condition.value >= 1) || (condition.type === 'greaterThan' && condition.value >= 0))
+  const changes = (
+    field: string,
+    option: string,
+    modifiers: readonly Modifier[] = [],
+    groups: readonly ModifierGroup[] = [],
+    held: Condition[] = [],
+  ): boolean =>
+    modifiers.some((modifier) => modifier.field === field && [...held, ...conditionsIn(modifier)].some(takes(option))) ||
+    groups.some((group) => changes(field, option, group.modifiers, group.modifierGroups, [...held, ...conditionsIn(group)]))
+  return (option: string) =>
+    lines.flatMap((line) => {
+      const wounds = line.characteristics?.find((value) => datasheetCharacteristicKind(value.name ?? '') === 'wounds')?.typeId
+      return wounds && changes(wounds, option, line.modifiers, line.modifierGroups) ? [line.id] : []
+    })
 }
 
 /**
@@ -2619,15 +2736,68 @@ function withGrantsOverLinks(own: Datasheet['abilities'], granted: Datasheet['ab
   ]
 }
 
-function uniqueAbilities(abilities: Datasheet['abilities']) {
+/**
+ * The VS Data ability a profile on the datasheet stands for, as its summary reads it (`datasheetAbilitySummary`): a
+ * record shared from another unit is the book's own unit's record of that rule where it has one, as a chaos book's Titan
+ * reads its Chaos Titan's Titanic Fire Support where the shared profile's record is the Imperial Titan's. `own` says the
+ * profile's record is that one already, as combat reads it (`rosterCombatRules`).
+ */
+function vsAbilityRecordOf(loaded: LoadedCatalogue, catalogueId: string, entryId: string, profileId: string) {
+  const roster = loaded.vsRoster
+  const links = roster?.abilities
+  if (!roster || !links) return undefined
+  const record = vsDataRecordOfBsdata(links.records, profileId, entryId)
+  if (!record?.startsWith('ability:')) return undefined
+  // A record frozen for this datasheet is its own already.
+  const owner = links.records.bySheet[`${entryId}/${profileId}`] === undefined ? inBook(roster.units, catalogueId, entryId) : undefined
+  const swapped = owner && !record.startsWith(`ability:${owner}.`) ? `${owner}.${record.slice(record.lastIndexOf('.') + 1)}` : undefined
+  return swapped && links.names[swapped] ? { record: `ability:${swapped}`, own: false } : { record, own: true }
+}
+
+/**
+ * The sheet's abilities, each once: first by name and text, then, but for core rules, those of one kind and name by the
+ * VS Data ability each stands for (`recordOf`), whose one summary the sheet shows however the catalogue words it. VS
+ * Data links some differently named rules to one record, as an earlier rules version's Judiciar's Leader and Support,
+ * or a Legends Court of the Archon's "Court of the Archon" and "Court of the Archon [Legends]", so the name, its tag
+ * included, keeps those apart. Of the copies merged, the sheet keeps, in the first copy's place, the first with text,
+ * and of those the one whose own record that is, so combat reads the record a chaos book's Titan holds. Wargear merges
+ * by record only where `mergeWargear` says.
+ */
+function uniqueAbilities(
+  abilities: Datasheet['abilities'],
+  recordOf: (profileId: string) => { record: string; own: boolean } | undefined,
+  mergeWargear: boolean,
+) {
   const wargearNames = new Set(
     abilities.filter((ability) => ability.kind === 'wargear').map((ability) => ability.name.trim().toLowerCase()),
   )
-  return uniqueBy(
+  const worded = uniqueBy(
     abilities.filter((ability) => ability.kind === 'wargear' || !wargearNames.has(ability.name.trim().toLowerCase())),
     (ability) =>
       JSON.stringify({ name: ability.name.toLowerCase(), description: ability.description && comparableText(ability.description) }),
   )
+  type Ability = Datasheet['abilities'][number]
+  // The record each copy merges under, and per record the copy kept: one with text first, which a card shows the summary
+  // by and combat reads alone, then the sheet's own record.
+  const merged = new Map<Ability, string>()
+  const kept = new Map<string, { ability: Ability; rank: number }>()
+  for (const ability of worded) {
+    if (ability.kind === 'core' || (ability.kind === 'wargear' && !mergeWargear)) continue
+    const read = recordOf(ability.id)
+    if (!read) continue
+    const key = JSON.stringify({ kind: ability.kind, record: read.record, name: ability.name.trim().toLowerCase() })
+    const rank = (ability.description ? 2 : 0) + (read.own ? 1 : 0)
+    merged.set(ability, key)
+    if (rank > (kept.get(key)?.rank ?? -1)) kept.set(key, { ability, rank })
+  }
+  const placed = new Set<string>()
+  return worded.flatMap((ability) => {
+    const key = merged.get(ability)
+    if (key === undefined) return [ability]
+    if (placed.has(key)) return []
+    placed.add(key)
+    return [kept.get(key)!.ability]
+  })
 }
 
 export function datasheetInBySlug(loaded: LoadedCatalogue, catalogueId: string, slug: string) {
