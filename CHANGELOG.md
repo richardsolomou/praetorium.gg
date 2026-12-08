@@ -1,5 +1,11 @@
 # praetorium
 
+## 0.308.3 (2026-12-08)
+
+### Patch Changes
+
+- 3d35921: [rosters] A Detachment rule that keeps some units out of the Strategic Reserves points cap now applies even when its card text is missing.
+
 ## 0.308.2 (2026-12-08)
 
 ### Patch Changes
