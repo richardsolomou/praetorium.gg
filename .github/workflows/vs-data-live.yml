@@ -44,8 +44,10 @@ jobs:
           [ -n "$moved" ] || { echo "Every pin is VS Data's newest release"; exit 0; }
           pnpm exec oxfmt --write catalogue/sources.json
           approval="$(node scripts/vsDataPin.ts approval catalogue/sources.json)"
-          # The pins to approve, kept past the checkout of the pin's branch below.
+          # The pins to approve, and main's validator to approve them with, kept past the checkout of the pin's branch
+          # below: an older pin branch may carry no validator, or one that reads pins differently.
           cp catalogue/sources.json "$RUNNER_TEMP/pinned-sources.json"
+          git worktree add --detach --quiet "$RUNNER_TEMP/main" HEAD
           # Named by main's catalogue and snapshot pin too, so once either moves, a fresh PR replaces one that now conflicts.
           name="$(printf '%s %s' "$base" "$(git hash-object catalogue/sources.json)" | sha256sum | cut -c1-8)"
           {
@@ -119,7 +121,7 @@ jobs:
           # The approval names the pins computed from main above, which the branch's name hashes, so pins pushed to the
           # branch since stay unapproved. It counts only a review the pin check would, so a dismissed one gets replaced.
           pr="$(gh pr view "$BRANCH" --json number -q .number)"
-          approved="$(node scripts/vsDataPin.ts approved "$RUNNER_TEMP/pinned-sources.json" "$pr")"
+          approved="$(node "$RUNNER_TEMP/main/scripts/vsDataPin.ts" approved "$RUNNER_TEMP/pinned-sources.json" "$pr")"
           if [[ "$approved" != true ]]; then
             gh pr review "$BRANCH" --comment --body "$(printf 'The snapshot is pinned and no VS Data coverage count falls.\n\n%s\n' "$APPROVAL")"
           fi
