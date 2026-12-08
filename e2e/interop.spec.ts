@@ -118,6 +118,7 @@ async function importReviewed(page: Page, text: string, entries: number, points?
   if (points) {
     await expect(review.locator('[data-import-figure="reported"]')).toHaveCount(0)
     await expect(review.locator('[data-import-figure="current"]')).toHaveText(points)
+    await expect(review.locator('[data-import-clean]')).toHaveCount(1)
   }
   await expect(review.getByRole('alert')).toHaveCount(0)
   await review.getByRole('button', { name: 'Import roster', exact: true }).click()
@@ -128,6 +129,28 @@ async function importReviewed(page: Page, text: string, entries: number, points?
   await chooseRosterAction(page, 'Export')
   return page.getByRole('dialog', { name: 'Export roster' })
 }
+
+test('an import whose printed total differs from the Praetorium total warns instead of showing a clean match', async ({ page }) => {
+  await signUp(page, 'Mismatched importer')
+  const review = await openImport(page)
+  await review.getByLabel('Roster text').fill(`Mismatched army (2000 Points)
+
+Necrons
+Awakened Dynasty
+Strike Force (2,000 Points)
+
+CHARACTER
+
+Technomancer (70 Points)
+  • Warlord
+
+Exported with BattleBase, Data Version: v20260812`)
+  await review.getByRole('button', { name: 'Import pasted roster', exact: true }).click()
+  await expect(review).toContainText('1 of 1 matched entry')
+  await expect(review.locator('[data-import-figure="reported"]')).toHaveText('2000 points')
+  await expect(review.locator('[data-tone="warning"]')).toContainText('Export total')
+  await expect(review.locator('[data-import-clean]')).toHaveCount(0)
+})
 
 test('official and New Recruit rosters keep their units, choices and attachments after import and reload', async ({ page }) => {
   await arrangeByRole(page)

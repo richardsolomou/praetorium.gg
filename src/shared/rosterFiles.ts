@@ -222,6 +222,10 @@ function readImport(file: string): { parsed: TextRoster; format: RosterTextForma
 const savedSource = (format: RosterTextFormat): RosterSource =>
   format === 'praetorium' || format === 'newrecruit' || format === 'battlebase' ? format : 'roster-file'
 
+/** Whether an import printed a points total and Praetorium priced the list at a different one. */
+export const importPointsMismatch = ({ reportedPoints, currentPoints }: { reportedPoints: number | null; currentPoints: number | null }) =>
+  reportedPoints !== null && currentPoints !== null && reportedPoints !== currentPoints
+
 /** The format of a pasted text, or `unrecognized` when no importer reads it. */
 export function importRosterFormat(file: string): RosterTextFormat | 'unrecognized' {
   return parsedImport(file)?.format ?? 'unrecognized'
