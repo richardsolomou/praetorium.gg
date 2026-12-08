@@ -28853,7 +28853,7 @@
       "base": "unmatched",
       "choices": {
         "1b76-72b8-ea-5a9c|d41-1d2e-95eb-356b": {
-          "options": {}
+          "allegiance": "chaos-daemons.daemonic-allegiance.khorne"
         }
       },
       "unit": "chaos-daemons.spined-chaos-beast",
@@ -41596,7 +41596,7 @@
       "base": "unmatched",
       "choices": {
         "4d19-bc7d-8609-3f87|b67d-d376-822f-bce": {
-          "options": {}
+          "allegiance": "chaos-daemons.daemonic-allegiance.khorne"
         }
       },
       "unit": "chaos-daemons.furies",
@@ -45085,7 +45085,7 @@
       "base": "unmatched",
       "choices": {
         "4be9-6dee-8603-fef7|24c9-2fd3-53c7-1b04": {
-          "options": {}
+          "allegiance": "chaos-daemons.daemonic-allegiance.khorne"
         }
       },
       "unit": "chaos-daemons.giant-chaos-spawn",

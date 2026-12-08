@@ -1,10 +1,10 @@
 Open [Battles](/battles) and choose **New battle**. Setup opens straight away with just you at the table, as a **Draft**.
 
-![Battle setup on a new draft: your card with Choose army, an empty Opponent card with Share a link, and the Tracking step.](screenshot:track-a-battle-new-battle 'A new battle starts as a draft')
+![Battle setup on a new draft: your card with Choose army, an empty Opponent card with Share a link, and the Opponent step.](screenshot:track-a-battle-new-battle 'A new battle starts as a draft')
 
-1. Under **Tracking**, keep **Guided**, which is already selected, or switch to **Manual**.
-2. Choose your army on your card at the top. The first list chosen sets the battle size, and a bigger or smaller list changes it.
-3. Bring your opponent in under **Opponent** (see below).
+1. Choose your army on your card at the top. The first list chosen sets the battle size, and a bigger or smaller list changes it.
+2. Bring your opponent in under **Opponent** (see below).
+3. Under **Tracking**, keep **Guided**, which is already selected, or switch to **Manual**.
 4. Answer the rest of setup and choose **Start battle**.
 
 ![The Tracking step with the Guided and Manual choices.](screenshot:track-a-battle-tracking 'Tracking: Guided or Manual')
@@ -23,7 +23,7 @@ One phone in the middle of the table is enough, because anyone at the table can 
 - **Invite a friend** sends a friend a notification they join from. If you're both in the same tournament, Praetorium offers to play your game there instead.
 - **Play both sides** makes every place yours: you choose every army from your own lists and play them all on this device. Each place is named after the army you choose for it. Until you start the battle, **Invite players instead** gives your places back to the link. Each place you play offers it on its card too. A battle you play alone doesn't count in your record or on the [leaderboard](/leaderboard).
 
-To track a game against someone who doesn't use Praetorium, pick **Faction and detachment only** on your opponent's card instead of **Choose army**. Choose their faction and detachments, then **Use this army**. The battle tracks their score, CP, mission and detachment stratagems, and the place is named after the faction. Their units aren't recorded, so Reserves, Deploy and Units say so, and nothing is saved to your rosters. It needs a connection, works in a one-on-one battle, and takes the battle's size. In a battle sized by its lists, choose your own army first.
+To track a game against someone who doesn't use Praetorium, pick **Pick faction only** on your opponent's card instead of **Choose army**. Choose their faction and detachments, then **Use this army**. The battle tracks their score, CP, mission and detachment stratagems, and the place is named after the faction. Their units aren't recorded, so Reserves, Deploy and Units say so, and nothing is saved to your rosters. It needs a connection, works in a one-on-one battle, and takes the battle's size. In a battle sized by its lists, choose your own army first.
 
 Otherwise everyone in a battle has their own account, so the result goes in every player's record.
 

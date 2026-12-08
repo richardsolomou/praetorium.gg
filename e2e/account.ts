@@ -541,7 +541,7 @@ export async function expandStep(page: Page, id: string) {
   if (await expand.isVisible()) await expand.click()
 }
 
-/** Sets the Tracking step, Guided from the start, and waits for the Opponent step to open. */
+/** Sets the Tracking step, Guided from the start, and waits until the Opponent step above it is open. */
 export async function chooseTracking(page: Page, tracking: 'Guided' | 'Manual' = 'Guided') {
   await expandStep(page, 'format')
   const choice = page.locator('#setup-format').getByRole('group', { name: 'How you track it' })
