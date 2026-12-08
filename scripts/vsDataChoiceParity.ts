@@ -55,6 +55,7 @@ import { inBook } from '../src/shared/vsDataPoints'
 import { vsDataRecordOfBsdata } from '../src/shared/vsData'
 import { vsRecordFactsOf } from '../src/shared/vsDataLegality'
 import { vsShellIn } from '../src/shared/vsDataShell'
+import { heldOnlyWhileChosen } from '../src/shared/catalogue'
 import type { ChoiceParityResult } from './lib/progress'
 import { abilitiesAgree, bearerSaveLines, deadRulings, optionGrantsAgree, parityListing, vsPairFielding } from './lib/choiceParity'
 import { carriedKeywords } from './lib/carriedKeywords'
@@ -851,8 +852,12 @@ for (const { catalogueId, entryId, unitId } of listing.values()) {
       return sheetKey(sheet, characteristicsOf(sheet))
     }
     // A weapon keyword BSData links to a weapon's option as an ability is a core rule VS Data keeps on the weapon's profile.
+    // A chip held only while one of its rule's options is chosen is no part of the default datasheet either.
     const sheetKey = (sheet: NonNullable<ReturnType<typeof combatSheet>>, lines: readonly string[]) =>
-      JSON.stringify([lines.toSorted(), sheet.abilities.flatMap((ability) => (weaponRule(ability.name) ? [] : [ability.name])).toSorted()])
+      JSON.stringify([
+        lines.toSorted(),
+        sheet.abilities.flatMap((ability) => (weaponRule(ability.name) || heldOnlyWhileChosen(ability) ? [] : [ability.name])).toSorted(),
+      ])
     // What a VS build's carried wargear changes, the sheet credits to the ability that brings it, under VS Data's name or
     // that of the catalogue ability standing for it; with those values put back, a line the catalogue prints unchanged
     // agrees, and each change is listed.

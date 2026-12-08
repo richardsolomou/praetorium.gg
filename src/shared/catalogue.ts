@@ -1437,6 +1437,11 @@ export function vsDetachmentRules(loaded: LoadedCatalogue, catalogueId: string, 
   })
 }
 
+const CHOSEN_ONLY = ' is chosen'
+/** Whether a granted chip holds only while the player picks one of its rule's options (`grantedAbilitiesInAttachedUnit`). */
+export const heldOnlyWhileChosen = (ability: Pick<Datasheet['abilities'][number], 'id' | 'condition'>) =>
+  ability.id.startsWith('granted:') && Boolean(ability.condition?.endsWith(CHOSEN_ONLY))
+
 function grantedAbilitiesInAttachedUnit(
   selections: readonly Selection[],
   unitSelectionIndex: number | undefined,
@@ -1561,7 +1566,7 @@ function grantedAbilitiesInAttachedUnit(
     // VS Data types no words for a further condition, so the chip names the rules whose summaries give it. The name stays
     // as granted, since the simulator reads a Feel No Pain by it, except for one only an option of its rule gives, which
     // the simulator applies through that option's choice instead.
-    const stated = [condition, option ? `while ${option} is chosen` : conditional && `while ${rules.join(' or ')} applies`]
+    const stated = [condition, option ? `while ${option}${CHOSEN_ONLY}` : conditional && `while ${rules.join(' or ')} applies`]
       .filter(Boolean)
       .join(' ')
     return {

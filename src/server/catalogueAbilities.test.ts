@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { rulesReferencedIn } from '../shared/catalogueRules'
-import { abilityNamesIn, datasheetIn, detachmentAbilitiesIn } from '../shared/catalogue'
+import { abilityNamesIn, datasheetIn, detachmentAbilitiesIn, heldOnlyWhileChosen } from '../shared/catalogue'
 import { describeDatasheetAbilities, describeDatasheetAbilitiesWithContributions } from '../shared/datasheetDescriptions'
 import { ability, bookOf, bookWithFacts, points, shelfOf } from './catalogue.fixtures'
 import type { LoadedRules } from '../shared/rules'
@@ -809,6 +809,8 @@ describe('the abilities and wargear a datasheet lists', () => {
         condition: 'while Rally Icon is chosen',
       },
     ])
+    // Parity with the catalogue leaves the chosen-only chip off the default datasheet, never the standing one.
+    expect(granted?.filter(heldOnlyWhileChosen).map((shown) => shown.name)).toEqual(['Feel No Pain 6+*'])
   })
 
   /**
