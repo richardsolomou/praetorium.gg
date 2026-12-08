@@ -5,6 +5,8 @@ import { ability, bookOf, points } from '../catalogue.fixtures'
 import { saveRosterSchema } from '../../contracts/schemas'
 import { emptyLocalState } from '../../contracts/localState'
 import { SyncEngine } from '../../client/offline/syncEngine'
+import { commandSchema } from '../../core/commands'
+import { z } from 'zod'
 
 const mocks = vi.hoisted(() => ({
   user: { id: 'actor', impersonatedBy: null as string | null },
@@ -242,16 +244,17 @@ it('syncs an unrelated roster after retaining a deleted battle command for revie
   }).toEqual({ retained: [{ resource: 'battle:battle', status: 'refused' }], roster: { name: 'Saved army' } })
 })
 
-type Persisted = { seq: number; operationId: string; command: object }
+type Persisted = { seq: number; operationId: string; fingerprint: string; command: object }
 
 /**
  * A battle's persisted log and the operations it applied, answering a sync as `submit_battle` does: an operation it
- * already holds answers with its stored sequence and appends nothing.
+ * already holds answers with its stored sequence and appends nothing, and refuses one whose payload fingerprint differs.
  */
 function persistedBattle(seeded: Persisted[]) {
   const log = structuredClone(seeded)
-  const appliedOps = new Map(log.map((entry) => [entry.operationId, entry.seq]))
-  mocks.hasBattleOperation.mockImplementation(async (_token: string, _playerId: string, operationId: string) => appliedOps.has(operationId))
+  mocks.hasBattleOperation.mockImplementation(async (_token: string, _playerId: string, operationId: string) =>
+    log.some((entry) => entry.operationId === operationId),
+  )
   mocks.submitWithWorkspace.mockImplementation(
     async (
       _token: string,
@@ -259,14 +262,16 @@ function persistedBattle(seeded: Persisted[]) {
       expectedSeq: number,
       command: object,
       _rules: unknown,
-      { operationId }: { operationId: string },
+      { operationId, fingerprint }: { operationId: string; fingerprint: string },
     ) => {
-      const held = appliedOps.get(operationId)
-      if (held !== undefined) return { result: { outcome: 'appended', seq: held }, applied: false }
+      const held = log.find((entry) => entry.operationId === operationId)
+      if (held) {
+        if (held.fingerprint !== fingerprint) throw new Error('Operation ID reused for a different action')
+        return { result: { outcome: 'appended', seq: held.seq }, applied: false }
+      }
       if (expectedSeq !== log.length) return { result: { outcome: 'stale', seq: log.length } }
       const seq = log.length + 1
-      log.push({ seq, operationId, command })
-      appliedOps.set(operationId, seq)
+      log.push({ seq, operationId, fingerprint, command: structuredClone(command) })
       return { result: { outcome: 'appended', seq }, applied: true }
     },
   )
@@ -274,25 +279,41 @@ function persistedBattle(seeded: Persisted[]) {
   return log
 }
 
+const syncBattleCommandInput = z.object({
+  owner: z.string(),
+  operationId: z.string(),
+  token: z.string(),
+  expectedSeq: z.number(),
+  recordedAt: z.number(),
+  catalogueRevision: z.string(),
+  command: commandSchema,
+})
 const exemptGain = { kind: 'adjust-cp' as const, delta: 2, exempt: true as const }
-const begun: Persisted = { seq: 1, operationId: 'begun', command: { kind: 'begin-battle', firstPlayerId: 'actor' } }
+const begun: Persisted = { seq: 1, operationId: 'begun', fingerprint: 'begun', command: { kind: 'begin-battle', firstPlayerId: 'actor' } }
 
-/** Syncs one offline exempt command point gain through the device's queue, as the battle tracker would. */
-async function syncExemptGain(data: Omit<ReturnType<typeof input>, 'command'> & { command: typeof exemptGain }) {
+/**
+ * Syncs one queued offline exempt command point gain as the device's runtime does: the server function reads the
+ * operation's own queued payload, validated as the server's validator would, not the test's copy of it.
+ */
+async function syncExemptGain(
+  operationId: string,
+  payload: Omit<ReturnType<typeof input>, 'owner' | 'operationId' | 'command'> & { command: typeof exemptGain },
+) {
   let state = emptyLocalState('actor')
   const engine = new SyncEngine(
     { read: async () => state, change: async (update) => (state = update(state)) },
-    async () => {
+    async (operation) => {
+      const data = syncBattleCommandInput.parse({ ...(operation.input as object), owner: state.owner, operationId: operation.id })
       const answer = await invoke({ data })
       return answer.outcome === 'applied' ? { outcome: 'applied', data: answer.workspace, serverVersion: answer.version } : answer
     },
     () => {},
   )
   await engine.enqueue({
-    id: data.operationId,
+    id: operationId,
     resource: 'battle:battle',
     kind: 'battleCommand',
-    input: {},
+    input: payload,
     createdAt: 1,
     status: 'pending',
   })
@@ -306,15 +327,17 @@ async function syncExemptGain(data: Omit<ReturnType<typeof input>, 'command'> & 
 }
 
 it('syncs a new offline exempt command point gain once, and acknowledges its replay without writing it again', async () => {
-  const data = { ...input(), command: exemptGain }
+  const { owner: _owner, operationId, ...payload } = { ...input(), command: exemptGain }
   const log = persistedBattle([begun])
-  const synced = await syncExemptGain(data)
+  const synced = await syncExemptGain(operationId, payload)
+  const afterSync = structuredClone(log)
   // The same operation again, as a device that lost the acknowledgement would send it.
-  const replayed = await syncExemptGain(data)
-  const held: Persisted = { seq: 2, operationId: data.operationId, command: exemptGain }
-  expect({ synced, replayed, log }).toEqual({
+  const replayed = await syncExemptGain(operationId, payload)
+  const held = { seq: 2, operationId, fingerprint: expect.any(String), command: { kind: 'adjust-cp', delta: 2, exempt: true } }
+  expect({ synced, replayed, afterSync, log }).toEqual({
     synced: { queued: [], battle: { serverSeq: 2 }, failure: null },
     replayed: { queued: [], battle: { serverSeq: 2 }, failure: null },
+    afterSync: [begun, held],
     log: [begun, held],
   })
 })
