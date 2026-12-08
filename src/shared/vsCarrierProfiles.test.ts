@@ -78,6 +78,16 @@ it('orders the weapons of a model each source names otherwise as the catalogue c
   ])
 })
 
+it('keeps the datasheet order for a model the catalogue names but holds no profiles for', () => {
+  const catalogue = [
+    { name: 'Model', models: 1, weapons: [{ name: 'First', count: 1 }] },
+    { name: 'Other', models: 1, weapons: ['Second', 'First'].map((name) => ({ name, count: 1, profileIds: [name.toLowerCase()] })) },
+  ]
+  const weapons = vsCarriersFiring(carrying('Second', 'First'), [profile('first', 'First'), profile('second', 'Second')], catalogue)[0]!
+    .weapons
+  expect(weapons.map((weapon) => weapon.name)).toEqual(['First', 'Second'])
+})
+
 it('takes only the order, not the profiles, of the catalogue carrier standing in for a model named otherwise', () => {
   const vs = [
     { name: 'Trooper', models: 4, weapons: ['Fists', 'Blade'].map((name) => ({ name, count: 4 })) },
