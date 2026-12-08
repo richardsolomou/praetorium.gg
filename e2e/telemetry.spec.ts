@@ -693,7 +693,7 @@ test('a reply appears in an open conversation without reloading it', async ({ pa
   await expect(conversation.getByText('Looking into it')).toBeVisible({ timeout: 15_000 })
 })
 
-type SeededMessage = { content: string; author_type: 'customer' | 'human'; author_name?: string }
+type SeededMessage = { content: string; author_type: 'customer' | 'human' }
 
 /** Opens a conversation stubbed Support already holds, so a test reads its messages without waiting on a reply poll. */
 async function openSeededConversation(page: Page, messages: SeededMessage[]) {
@@ -755,7 +755,7 @@ test('long unbroken words wrap inside a conversation on desktop and phone', asyn
   const { panel, conversation } = await openSeededConversation(page, [
     { content: feedbackTicketMessage({ kind: 'Problem', message: `${subject}\n\n${pasted}`, about }), author_type: 'customer' },
     { content: playerToken, author_type: 'customer' },
-    { content: `Can you run this?\n\n\`\`\`\n${teamToken}\n\`\`\``, author_type: 'human', author_name: 'Richard' },
+    { content: `Can you run this?\n\n\`\`\`\n${teamToken}\n\`\`\``, author_type: 'human' },
   ])
 
   // A player's bubble overflowing to the left leaves every scrollWidth unchanged, so each part is measured too.

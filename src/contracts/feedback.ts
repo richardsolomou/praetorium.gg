@@ -106,7 +106,7 @@ export function readConversationOpening(content: string): TicketMessage & { simu
   const simulator = assistant ? SIMULATOR_LINE.exec(read.body) : null
   // A link whose matchup does not decode would open an empty simulator, so it stays in the body as written.
   const state = simulator && new URL(simulator[1]!, 'https://praetorium.gg').searchParams.get('s')
-  if (!simulator || !decodeSimulatorState(state ?? undefined)) return { ...read, simulatorUrl: undefined }
+  if (!simulator || !decodeSimulatorState(state ?? undefined)) return read
   return {
     ...read,
     body: read.body.slice(0, simulator.index) + read.body.slice(simulator.index + simulator[0].length),
