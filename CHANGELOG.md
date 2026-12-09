@@ -1,5 +1,24 @@
 # praetorium
 
+## 0.311.4 (2026-12-09)
+
+### Patch Changes
+
+- 07403ff: [rosters] Decimus Kill Teams saved or imported with a storm shield on the hammer Veteran, and Cthonian Earthshakers saved or imported with Tremor shells, now keep that wargear when they build from the current datasheet.
+
+## 0.311.3 (2026-12-09)
+
+### Patch Changes
+
+- 2365ce6: [simulator] A rule that sets a model's Save, such as the Kinhost Commander's Cthonian Augmentations, now gives that Save in the simulator even when it is worse than the model's own.
+- 13b2976: [rosters] Forty-two more Crucible of Champions and Warhammer Legends datasheets, among them the Kinhost Commander, the Magos, the Skathach Wraithknight and the Storm Eagle Gunship, now build straight from their current wargear options.
+
+## 0.311.2 (2026-12-09)
+
+### Patch Changes
+
+- 7dac766: [rosters] Crucible upgrades on 41 more datasheets show the abilities they grant and the profile changes they make, and Enhanced Augurs in the Cohort Acquisitus Detachment applies to RECON AUGURY units.
+
 ## 0.311.1 (2026-12-09)
 
 ### Patch Changes

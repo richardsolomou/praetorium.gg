@@ -536,9 +536,9 @@ const RULED: {
   {
     check: 'datasheet',
     units: new Set(['leagues-of-votann.cthonian-earthshakers']),
-    detail: /^characteristics or abilities differ with the default loadout$/,
-    delta: /^only VS Data has ability Destabilising Quakes$/,
-    why: 'the app lists Destabilising Quakes as a datasheet ability, as VS Data does, where BSData nests it under wargear',
+    detail: /^characteristics or abilities differ with the default loadout(, Tremor shells)?$/,
+    delta: /^only VS Data has ability (Destabilising Quakes|Geomantic Hunters)$/,
+    why: 'the app lists Destabilising Quakes and Geomantic Hunters as datasheet abilities, as VS Data does, where BSData nests them under the Tremor shells and Breacher ordnance wargear',
   },
   {
     check: 'datasheet',
@@ -923,6 +923,46 @@ const RULED: {
     detail: /^characteristics or abilities differ with the default loadout, Power fist, Power weapon, Thunder hammer$/,
     delta: /^only BSData has ability Storm Shield$/,
     why: 'BSData prints the Storm Shield ability on every build; VS Data links it to the storm shield, so it shows only on a build where a Veteran Biker carries one',
+  },
+  // The last Legends wave of #2007, on VS Data v0.18.40: each row settles only the exact difference its review read.
+  {
+    check: 'keywords',
+    ...reviewed({
+      'blood-angels.death-company-dreadnought-with-magna-grapple': [
+        'BSData adeptusastartes,bloodangels,deathcompany,deathcompanydreadnought,dreadnought,imperium,vehicle,walker, VS Data adeptusastartes,bloodangels,deathcompanydreadnought,dreadnought,imperium,vehicle,walker',
+      ],
+      'death-guard.terrax-pattern-termite': [
+        'BSData chaos,dedicatedtransport,nurgle,terraxpatterntermite,transport,vehicle, VS Data chaos,deathguard,dedicatedtransport,nurgle,terraxpatterntermite,transport,vehicle',
+      ],
+    }),
+    why: 'the Magna-Grapple Dreadnought’s Legends keyword row has no DEATH COMPANY, which BSData adds; and VS Data gives the Death Guard Termite, a Horus Heresy copy BSData leaves without a faction keyword, its book’s DEATH GUARD (VS Data DECISIONS, “A copy with no faction keyword”)',
+  },
+  {
+    check: 'wargear',
+    ...reviewed({
+      'space-marines.librarian-on-bike': ['only BSData offers smite'],
+      'tau-empire.great-knarloc': ['only BSData offers kroot-bolt-thrower-and-kroot-rifle'],
+    }),
+    why: 'the Librarian on Bike’s Smite profile is one neither its composition nor any option gives, which VS Data leaves unlinked as printed (VS Data DECISIONS, “three sheets that contradict themselves”); and VS Data takes the Great Knarloc’s bolt thrower and rifle as the two pieces of wargear they are, where BSData bundles them as one',
+  },
+  {
+    check: 'datasheet',
+    units: new Set(['adeptus-custodes.aleya']),
+    detail: /^characteristics or abilities differ with the default loadout$/,
+    delta: /^only VS Data has ability Fights First$/,
+    why: 'the app (build 995) gives Aleya Fights First, which BSData’s sheet leaves off',
+  },
+  {
+    check: 'datasheet',
+    ...reviewed({
+      'thousand-sons.brayherd-shaman': [
+        'characteristics or abilities differ with Brayherd Shaman:6"/4/5+/4/7+/1/4+/32mm (VS builds show 6"/4/5+/4/7+/1/5+/32mm or 10"/4/5+/4/7+/1/5+/32mm) and arcaneshieldpsychic, which no VS build reaches',
+      ],
+      'thousand-sons.magister': [
+        'characteristics or abilities differ with Magister:6"/4/3+/4/6+/1/4+/40mm (VS builds show 6"/4/3+/4/6+/1/5+/40mm or 10"/4/3+/4/6+/1/5+/40mm or 5"/5/2+/5/6+/1/4+/40mm) and arcaneshieldpsychic, which no VS build reaches',
+      ],
+    }),
+    why: 'BSData shows the Crucible Arcane Shield, and the 4+ invulnerable save it gives, on the bearer with no condition, where its printed text gives it to the unit the bearer leads; VS Data keeps the bearer’s own invulnerable save',
   },
 ]
 /**
@@ -1532,8 +1572,9 @@ for (const { catalogueId, entryId, unitId } of listing.values()) {
       return { lines: lines.map((line) => (line.unit ? placed.lines[statLines.indexOf(line)]! : line)), unplaced: placed.unplaced }
     }
     // A save no line takes stays in the sheet's key as a line of its own, so the sheets differ where it goes unshown. One
-    // the catalogue sheet states through an ability of its source's name giving that same save (`shown`, by
-    // `statedSaves`), as it gives a storm shield's 4+ where no line prints it, is not lost.
+    // the catalogue sheet states through an ability of its source's name, as BSData or VS Data spells it on the unit,
+    // giving that same save (`shown`, by `statedSaves`), as it gives a storm shield's 4+ where no line prints it, is not
+    // lost: a Decimus Kill Team's Astartes shield ability gives the save of VS Data's storm shield.
     const characteristicsOf = (
       sheet: Sheet,
       bearing?: Bearing,
@@ -1552,7 +1593,7 @@ for (const { catalogueId, entryId, unitId } of listing.values()) {
     const statedSaves = (sheet: Sheet) =>
       sheet.abilities.flatMap((ability) => {
         const value = ability.description && invulnerableSaveOf(ability.description, loaded.index.textFacts)
-        return value ? [`${same(ability.name)} ${value}`] : []
+        return value ? [...new Set([`${same(ability.name)} ${value}`, `${same(vsSpelling(ability.name, vs.names, unitId))} ${value}`])] : []
       })
     const sheetOf = (pick: RosterPick, bearing?: Bearing, shown?: readonly string[]) => {
       const sheet = playerSheet(pick)
