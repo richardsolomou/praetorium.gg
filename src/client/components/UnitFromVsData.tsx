@@ -28,9 +28,14 @@ function useVsDataUnits(catalogueId: string, enabled: boolean): VsDataUnits | nu
 
 /** A rules version's VS Data units and abilities, the current one's where `edition` is null. */
 function useEditionUnits(edition: string | null, enabled: boolean): VsDataUnits | null | undefined {
-  const { data, isPending } = useQuery({ ...ruleUnitsQuery(edition), enabled })
-  if (!enabled) return null
-  return data ?? (isPending ? undefined : null)
+  return useEditionAnswer(edition, enabled).units
+}
+
+/** `useEditionUnits`, and whether its read failed with nothing cached, which is not an answer that it holds nothing. */
+function useEditionAnswer(edition: string | null, enabled: boolean) {
+  const { data, isPending, isError } = useQuery({ ...ruleUnitsQuery(edition), enabled })
+  if (!enabled) return { units: null, failed: false }
+  return { units: data ?? (isPending ? undefined : null), failed: !data && isError }
 }
 
 type ServedUnit = VsDataUnits['units'][string]
@@ -142,16 +147,34 @@ export function useSourcedRuleSummaries(rules: readonly SourcedRule[]): (RuleSum
  * null where there is none.
  */
 export function useVsDataSummaries(catalogueId: string, ids: readonly (string | undefined)[]) {
+  const read = useVsDataSummaryReads(catalogueId, ids)
+  return (id: string): RuleSummary | null | undefined => {
+    const summary = read(id)
+    return summary === 'failed' ? null : summary
+  }
+}
+
+/**
+ * One rule's summary by VS Data id as `useVsDataSummaries` reads it, but `'failed'` where a rules version it needed could
+ * not be read, so a caller falls back to another reading only where the record is known to be unpublished.
+ */
+export const useVsDataSummaryRead = (catalogueId: string, id: string) => useVsDataSummaryReads(catalogueId, [id])(id)
+
+function useVsDataSummaryReads(catalogueId: string, ids: readonly (string | undefined)[]) {
   const wanted = ids.filter((id): id is string => Boolean(id))
   const edition = catalogueEditionId(catalogueId)
-  const own = useEditionUnits(edition, wanted.length > 0)
-  const unpublished = edition !== null && own !== undefined && wanted.some((id) => !own?.abilities[id])
-  const current = useEditionUnits(null, unpublished)
-  return (id: string): RuleSummary | null | undefined => {
-    if (own === undefined) return undefined
-    const summary = own?.abilities[id]
+  const own = useEditionAnswer(edition, wanted.length > 0)
+  // Only an answer read is known to lack a record; a failed read sends nothing on to the current rules version.
+  const ownUnits = own.units
+  const unpublished = edition !== null && Boolean(ownUnits) && wanted.some((id) => !ownUnits?.abilities[id])
+  const current = useEditionAnswer(null, unpublished)
+  return (id: string): RuleSummary | null | undefined | 'failed' => {
+    if (own.failed) return 'failed'
+    if (ownUnits === undefined) return undefined
+    const summary = ownUnits?.abilities[id]
     if (summary || !unpublished) return summary ?? null
-    return current === undefined ? undefined : (current?.abilities[id] ?? null)
+    if (current.failed) return 'failed'
+    return current.units === undefined ? undefined : (current.units?.abilities[id] ?? null)
   }
 }
 

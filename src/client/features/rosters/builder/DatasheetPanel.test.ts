@@ -69,6 +69,58 @@ it('explains a unit’s ability by the VS Data record it is before the words its
   expect(markup).toContain('Roll eight dice.')
 })
 
+describe('a unit’s ability the list’s detachment gives it', () => {
+  const fury = 'world-eaters.possessed-slaughterband.brazen-fury'
+  const summary = (text: string) => ({ blocks: [{ paragraph: [{ text }] }], questions: [] })
+  const detachmentRules = [
+    { id: 'slaughterband/brazen-fury', kind: 'detachment', name: 'Brazen Fury', detachmentId: 'slaughterband', vsDataId: fury },
+  ]
+  const detachmentRuleOwners = { slaughterband: 'world-eaters-catalogue#@world-eaters.possessed-slaughterband' }
+  const render = (client: QueryClient, ability: Parameters<typeof AbilitySummary>[0]['abilities'][number], catalogueId: string) =>
+    renderToStaticMarkup(
+      createElement(
+        QueryClientProvider,
+        { client },
+        createElement(
+          DatasheetUnit.Provider,
+          { value: 'world-eaters-catalogue#eightbound' },
+          createElement(AbilitySummary, { abilities: [ability], rules: [], catalogueId, detachmentRules, detachmentRuleOwners }),
+        ),
+      ),
+    )
+
+  it('is read in the detachment’s rules version where it is the detachment rule’s own record', () => {
+    const client = new QueryClient()
+    client.setQueryData(ruleUnitsQuery(null).queryKey, { units: {}, aliases: {}, abilities: { [fury]: summary('The detachment’s fury.') } })
+    client.setQueryData(ruleUnitsQuery('old').queryKey, { units: {}, aliases: {}, abilities: { [fury]: summary('The ally’s fury.') } })
+    const markup = render(client, { id: 'brazen', kind: 'datasheet', name: 'Brazen Fury', description: null, vsDataId: fury }, 'old~ally')
+    expect([markup.includes('The detachment’s fury.'), markup.includes('The ally’s fury.')]).toEqual([true, false])
+  })
+
+  it('is not a detachment rule of its name that names another record', () => {
+    const client = new QueryClient()
+    const units: VsDataUnits = {
+      units: { eightbound: { id: 'world-eaters.eightbound', sizes: [], models: [], options: [] } },
+      aliases: {},
+      abilities: { [fury]: summary('The detachment’s fury.') },
+    }
+    client.setQueryData(ruleUnitsQuery(null).queryKey, units)
+    client.setQueryData(ruleSummariesQuery('2df30069').queryKey, { records: {}, texts: {}, entries: {} })
+    const markup = render(
+      client,
+      {
+        id: 'brazen',
+        kind: 'datasheet',
+        name: 'Brazen Fury',
+        description: '⟦2df30069:plain:47ec78527ac7a330⟧',
+        vsDataId: 'world-eaters.eightbound.brazen-fury',
+      },
+      'world-eaters-catalogue',
+    )
+    expect(markup).not.toContain('The detachment’s fury.')
+  })
+})
+
 describe('the transport section of a unit VS Data both types the capacity of and summarises', () => {
   const client = new QueryClient()
   const units: VsDataUnits = {

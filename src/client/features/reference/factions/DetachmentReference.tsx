@@ -206,7 +206,7 @@ function Unavailable() {
  * A detachment card's VS Data summary, by its VS Data id; a rule only BSData prints has none, and shows the record its
  * BSData id is, else the one its text prints, as does a card whose record the rules version does not publish.
  */
-function CardSummary({
+export function CardSummary({
   card,
   catalogueId,
   rules,
@@ -216,9 +216,13 @@ function CardSummary({
   rules: KeywordRule[]
 }) {
   const worded = card.description ? (
-    <RuleText text={card.description} rules={rules} name={card.name} abilityId={card.bsdataId} fallback={<Unavailable />} />
+    <RuleText text={card.description} rules={rules} name={card.name} abilityId={card.bsdataId} />
   ) : (
     <Unavailable />
   )
-  return card.vsDataId ? <SummaryById catalogueId={catalogueId} id={card.vsDataId} fallback={worded} /> : worded
+  return card.vsDataId ? (
+    <SummaryById catalogueId={catalogueId} id={card.vsDataId} fallback={<Unavailable />} unpublished={worded} />
+  ) : (
+    worded
+  )
 }

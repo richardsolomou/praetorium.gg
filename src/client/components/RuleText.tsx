@@ -6,7 +6,7 @@ import type { RuleLinks } from '../ruleLinks'
 import { Keyword, type KeywordRule } from './Keyword'
 import { RuleMarkup } from './RuleMarkup'
 import { RuleSummarySkeleton, RuleSummaryText } from './RuleSummaryText'
-import { DatasheetUnit, ownerCatalogueId, useSourcedRuleSummaries, useUnitAbilitySummary, useVsDataSummaries } from './UnitFromVsData'
+import { DatasheetUnit, ownerCatalogueId, useSourcedRuleSummaries, useUnitAbilitySummary, useVsDataSummaryRead } from './UnitFromVsData'
 import { hasTextTokens } from '../../core/sourceText'
 
 const noRules: KeywordRule[] = []
@@ -113,7 +113,8 @@ export function RuleText({
         catalogueId={recordCatalogue}
         id={vsDataId}
         className={rule.className}
-        fallback={<WordedRule {...rule} fallback={rule.fallback ?? null} />}
+        fallback={rule.fallback ?? null}
+        unpublished={<WordedRule {...rule} fallback={rule.fallback ?? null} />}
       />
     )
   return <WordedRule {...rule} fallback={rule.fallback ?? null} />
@@ -148,18 +149,27 @@ export function SummaryById({
   id,
   className,
   fallback = null,
+  unpublished,
   abilities,
 }: {
   catalogueId: string
   id: string
   className?: string
+  /** What shows where it has no summary, as where its rules version could not be read. */
   fallback?: ReactNode
+  /**
+   * What shows where its rules version, and the current one, were read and publish no such record, as the words an older
+   * answer names it by: never where the read failed, as the record may be there. `fallback` where not given.
+   */
+  unpublished?: ReactNode
   /** Whether the abilities it names open their own summaries, which one shown in a tooltip does not. */
   abilities?: boolean
 }) {
-  const summary = useVsDataSummaries(catalogueId, [id])(id)
-  if (summary === undefined) return <RuleSummarySkeleton className={className} />
-  return summary ? <RuleSummaryText summary={summary} className={className} abilities={abilities} /> : fallback
+  const read = useVsDataSummaryRead(catalogueId, id)
+  if (read === undefined) return <RuleSummarySkeleton className={className} />
+  if (read === 'failed') return fallback
+  if (read) return <RuleSummaryText summary={read} className={className} abilities={abilities} />
+  return unpublished === undefined ? fallback : unpublished
 }
 
 /** A rule the catalogue prints no text for, by its owner's VS Data record of its exact name inside `DatasheetUnit`. */

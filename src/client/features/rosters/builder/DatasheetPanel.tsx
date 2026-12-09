@@ -327,18 +327,24 @@ export function AbilitySummary({
         </h2>
         <div className="mt-2 border-t border-edge">
           {found.map((ability) => {
+            // A rule the list's detachment gives the unit, as Possessed Slaughterband's Brazen Fury on Eightbound, is that
+            // detachment's: the one that is its VS Data record, else the one of its name where either names no record, as
+            // two rules naming different records are different rules whatever they are called.
+            const byRecord = ability.vsDataId ? detachmentRules?.find((rule) => rule.vsDataId === ability.vsDataId) : undefined
+            const granted = byRecord ?? detachmentRules?.find((rule) => rule.name === ability.name && (!ability.vsDataId || !rule.vsDataId))
+            const owner = ownerOf(granted)
             const worded = ability.description ? (
               <RuleText text={ability.description} rules={rules} name={ability.name} abilityId={ability.id} />
             ) : null
-            // The VS Data record the ability is comes before the words its text prints, which name a record by its file.
+            // The VS Data record the ability is comes before the words its text prints, which name a record by its file; a
+            // detachment's own record is read in that detachment's rules version, as its chip reads it.
+            const recordCatalogue = byRecord && owner ? ownerCatalogueId(owner) : catalogueId
             const text =
-              ability.vsDataId && catalogueId ? <SummaryById catalogueId={catalogueId} id={ability.vsDataId} fallback={worded} /> : worded
-            // A rule the list's detachment gives the unit, as Possessed Slaughterband's Brazen Fury on Eightbound, is that
-            // detachment's: the one that is its VS Data record, else the one of its name.
-            const granted =
-              (ability.vsDataId ? detachmentRules?.find((rule) => rule.vsDataId === ability.vsDataId) : undefined) ??
-              detachmentRules?.find((rule) => rule.name === ability.name)
-            const owner = ownerOf(granted)
+              ability.vsDataId && recordCatalogue ? (
+                <SummaryById catalogueId={recordCatalogue} id={ability.vsDataId} unpublished={worded} />
+              ) : (
+                worded
+              )
             const body = (
               <>
                 <div className="flex items-start justify-between gap-2">
@@ -376,7 +382,13 @@ export function AbilitySummary({
           const named = <KeywordExplanation name={rule.name} rules={described} />
           const explained =
             rule.vsDataId && recordCatalogue ? (
-              <SummaryById catalogueId={recordCatalogue} id={rule.vsDataId} className="mt-0 text-xs" abilities={false} fallback={named} />
+              <SummaryById
+                catalogueId={recordCatalogue}
+                id={rule.vsDataId}
+                className="mt-0 text-xs"
+                abilities={false}
+                unpublished={named}
+              />
             ) : null
           const chip = (
             <>
