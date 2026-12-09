@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { buildIndex, type Catalogue, type CatalogueFile } from '../core/catalogue'
 import { unitsIn } from '../shared/cataloguePicker'
 import { detachmentsOf } from '../shared/catalogueIndex'
-import { calculateRosterPrice } from '../shared/pricing'
+import { calculateRosterPrice, calculateRosterTotals } from '../shared/pricing'
 import { boughtDetachmentIds } from '../shared/rosterDetachments'
 import { vsCurrentOf } from '../shared/vsCurrent'
 import { vsDataErrors, vsRosterData } from '../shared/vsDataLegality'
@@ -202,6 +202,14 @@ describe('the Detachments a book offers under VS Data', () => {
       ['This roster has a detachment, which this army cannot take.'],
       ['storm'],
     ])
+  })
+
+  it('names a Titan list by its book, not by a Detachment it holds but does not buy, on the current rules version', () => {
+    const list = { catalogueId: 'cat-2', detachmentIds: ['storm'], disposition: null, limit: 2000, units: [] }
+    expect([
+      calculateRosterTotals(list, { ...loaded, vs: vsCurrentOf(vsRoster, 'test') }, null)?.label,
+      calculateRosterTotals(list, loaded, null)?.label,
+    ]).toEqual(['Book 2 2K', 'Storm 2K'])
   })
 
   it('buys only the Detachments a current book offers, never another book’s', () => {
