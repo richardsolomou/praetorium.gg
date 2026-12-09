@@ -1094,7 +1094,18 @@ for (const entry of composition.editions.filter((candidate) => candidate.base)) 
           next = taking(at, next, choice, option)
         }
         const both = build(next, total)
-        if (!both) return false
+        // The build lets go of a choice another closes rather than reporting it, so a build no longer holding both keys
+        // as taken, at `total`, is no pick BSData accepts.
+        const held = (choiceKey: string, optionId: string) => {
+          const choice = both?.choices.find((offered) => offered.key === choiceKey)
+          if (!choice) return false
+          const spread = next.spreads[choiceKey]
+          return choice.room === 1 || !spread
+            ? choice.chosen === optionId
+            : Object.entries(spread).every(([id, n]) => (choice.options.find((option) => option.id === id)?.count ?? 0) === n)
+        }
+        if (!both || both.size.models !== total) return false
+        if (!keys.every(({ choice, key }) => held(choice, key.slice(choice.length + 1)))) return false
         const before = errorsOf(at)
         return [...errorsOf(both)].every((error) => before.has(error))
       }
