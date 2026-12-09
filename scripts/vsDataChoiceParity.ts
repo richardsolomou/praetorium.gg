@@ -835,7 +835,7 @@ const RULED: {
       ],
       'space-marines.centurion-assault-squad': [
         'BSData adeptusastartes,centurion,centurionassaultsquad,explosives,imperium,infantry, VS Data adeptusastartes,centurion,centurionassaultsquad,imperium,infantry',
-        'BSData keywords change with Centurion Bolters, Centurion Assault Launchers',
+        'BSData keywords change with Centurion Bolters (-explosives), Centurion Assault Launchers (-explosives)',
       ],
     }),
     why: 'the app (build 995) gives the jump-pack Death Company FLY and JUMP PACK, and the Centurion Assault Squad no EXPLOSIVES on its keyword row or from its launcher, as the Game Datacards card prints it',
@@ -1758,7 +1758,15 @@ for (const { catalogueId, entryId, unitId } of listing.values()) {
       const named = vsChoices.filter(({ choice }) => same(definitions.get('wargear', choice)?.name ?? '') === same(option))
       const takes = ({ option: vsOption, choice }: (typeof vsChoices)[number]) =>
         vsKeywordsOf(vsPickOf(vsWithChoice(definitions, first, vsOption, { [choice]: 1 })), taking) === taking
-      return optionGrantsAgree(filed, named, takes) ? [] : [option]
+      if (optionGrantsAgree(filed, named, takes)) return []
+      // The keywords the option adds (+) and takes away (-), so a ruling settles only the change it reviewed.
+      const had = bsKeywords.split(',')
+      const has = taking.split(',')
+      const change = [
+        ...has.filter((keyword) => keyword && !had.includes(keyword)).map((keyword) => `+${keyword}`),
+        ...had.filter((keyword) => keyword && !has.includes(keyword)).map((keyword) => `-${keyword}`),
+      ]
+      return [`${option} (${change.join(' ')})`]
     })
     if (granting.length) differ('keywords', unitId, `BSData keywords change with ${granting.join(', ')}`)
     const changing: string[] = []
