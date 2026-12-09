@@ -48,6 +48,7 @@ export const noticeSubjectSchema = z.union([
   }),
   z.object({ kind: z.enum(['group-member-requested', 'group-member-accepted']), groupToken: token }),
   z.object({ kind: z.literal('group-league-deadline-reminder'), groupToken: token, round: z.number().int().positive() }),
+  z.object({ kind: z.literal('group-league-complete'), groupToken: token }),
   /** An army-data update changed the totals of `count` lists the recipient saved; it keeps only the ones it names. */
   z.object({
     kind: z.literal('roster-points-changed'),
@@ -184,6 +185,13 @@ export function noticeMessage(notice: StoredNotice, names: { actor?: string; sea
         title: names.group,
         // As with the seal reminder, the deadline itself stays on the page, in the recipient's own timezone.
         body: `Round ${notice.round} of the league ends soon. Finish your game before the deadline.`,
+        path: `/groups/${encodeURIComponent(notice.groupToken)}?tab=league`,
+      }
+    case 'group-league-complete':
+      if (!names.group) return null
+      return {
+        title: names.group,
+        body: 'Every league game is played. See who won and the final table.',
         path: `/groups/${encodeURIComponent(notice.groupToken)}?tab=league`,
       }
     case 'roster-points-changed':

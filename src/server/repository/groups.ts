@@ -5,7 +5,7 @@ import { forwarding, profileOf, type RepositoryBase } from './area'
 
 /** Groups, their members and their leagues. */
 export function withGroups<B extends RepositoryBase>(Base: B) {
-  return class GroupRepository extends forwarding(['groupNames', 'claimLeagueDeadlineReminders'])(Base) {
+  return class GroupRepository extends forwarding(['groupNames', 'claimLeagueDeadlineReminders', 'claimCompleteLeagues'])(Base) {
     createGroup(input: {
       id: string
       token: string

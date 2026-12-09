@@ -292,6 +292,10 @@ export function withGroupsAndTournaments<B extends ProductBase>(Base: B) {
       )
     }
 
+    async claimCompleteLeagues() {
+      return this.read('claim_complete_leagues', [], z.array(z.object({ groupToken: z.string(), recipientIds: z.array(z.string()) })))
+    }
+
     async groupByToken(token: string) {
       return this.read('group_by_token', [token], groupRecord.nullable())
     }
