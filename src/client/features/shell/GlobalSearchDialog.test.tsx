@@ -121,6 +121,11 @@ it('keeps search open with a retry when its results fail to load, and shows them
   await settle()
   expect(document.querySelector('[aria-label="Search results"]')).not.toBeNull()
   expect(document.body.textContent).not.toContain('Search could not load')
+
+  // Once the results show, Enter opens the highlighted one again, which closes search.
+  await act(async () => input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true })))
+  await settle()
+  expect(input.isConnected).toBe(false)
 })
 
 it('leaves any other failure of the results to the page around search', async () => {
