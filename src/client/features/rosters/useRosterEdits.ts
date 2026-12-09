@@ -68,6 +68,10 @@ export function useRosterEdits({
   })
   // A crawler that caches responses by address alone can answer with another list's price, naming places this list lacks.
   const pricedOtherPicks = priced?.units.some((unit) => picks[unit.key] === undefined) ?? false
+  // Reported, so a price held back here stays as visible as the crash it replaces.
+  useEffect(() => {
+    if (pricedOtherPicks) posthog.captureException(new Error('A roster price names picks this list lacks'), { operation: 'roster_embarks' })
+  }, [pricedOtherPicks])
   const embarksPending = pricePending || battleDetailsPending || pricedOtherPicks
   // The picks the last judgement described, so the next one knows which units the player has since changed.
   const judgedPicks = useRef(picks)
