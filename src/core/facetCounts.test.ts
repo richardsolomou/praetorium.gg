@@ -17,14 +17,14 @@ const row = (id: string, size: string, tags: string[], legality?: string, base?:
 })
 
 test('a choice asking for any value counts on its own and keeps what its filter rules out', () => {
-  const rows = [row('a', '2000', ['gt', 'paint']), row('b', '2000', ['club'])]
-  expect(countFacets(rows, counting({ tag: { in: ['club'], out: ['paint'] } })).tag).toEqual({ club: 1 })
-  expect(countFacets(rows, counting({ tag: { in: ['club'], out: [] } })).tag).toEqual({ gt: 1, paint: 1, club: 1 })
+  const rows = [row('a', '2000', ['gt', 'paint']), row('b', '2000', ['casual'])]
+  expect(countFacets(rows, counting({ tag: { in: ['casual'], out: ['paint'] } })).tag).toEqual({ casual: 1 })
+  expect(countFacets(rows, counting({ tag: { in: ['casual'], out: [] } })).tag).toEqual({ gt: 1, paint: 1, casual: 1 })
 })
 
 test('a choice asking for every value counts with those already chosen', () => {
-  const rows = [row('a', '2000', ['gt', 'club']), row('b', '2000', ['gt'])]
-  expect(countFacets(rows, counting({ tag: { in: ['gt'], out: [], all: true } })).tag).toEqual({ gt: 2, club: 1 })
+  const rows = [row('a', '2000', ['gt', 'casual']), row('b', '2000', ['gt'])]
+  expect(countFacets(rows, counting({ tag: { in: ['gt'], out: [], all: true } })).tag).toEqual({ gt: 2, casual: 1 })
 })
 
 test('a list and its variants count once for each value any of them matches, even when the base does not', () => {
@@ -39,7 +39,7 @@ test('a list and its variants count once for each value any of them matches, eve
 
 test('a count waits while a list replacing its filter could let in has a fact still loading', () => {
   // Only `a`, inside every filter, was priced; `b` fails the size filter, so only the size count could let it in.
-  const rows = [row('a', '2000', ['gt'], 'legal'), row('b', '1000', ['club'])]
+  const rows = [row('a', '2000', ['gt'], 'legal'), row('b', '1000', ['casual'])]
   const chosen = { size: { in: ['2000'], out: [] }, legality: { in: ['legal'], out: [] } }
   const counts = countFacets(rows, counting(chosen))
   expect(counts.size).toBeUndefined()
@@ -49,7 +49,7 @@ test('a count waits while a list replacing its filter could let in has a fact st
 })
 
 test('a filter whose facts are still loading has no count, and narrows no other until it is chosen', () => {
-  const rows = [row('a', '2000', ['gt']), row('b', '1000', ['club'])]
+  const rows = [row('a', '2000', ['gt']), row('b', '1000', ['casual'])]
   const counts = countFacets(rows, counting({ size: { in: ['2000'], out: [] } }))
   expect(counts.legality).toBeUndefined()
   expect(counts.tag).toEqual({ gt: 1 })

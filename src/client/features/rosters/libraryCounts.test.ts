@@ -13,12 +13,12 @@ test('a tag chip counts the lists it would open beside the other filters, each w
   const rows = [
     row('a', { tag: ['gt'] }),
     row('a2', { tag: ['gt'], limit: ['1000'] }, { baseRosterId: 'a' }),
-    row('old', { tag: ['club'], limit: ['1000'] }),
+    row('old', { tag: ['casual'], limit: ['1000'] }),
     row('b', { tag: ['gt'], limit: ['1000'] }),
   ]
-  // The open tag rules `club` out and asks for every tag; a chip opens only its own tag, so neither carries over.
-  const { tags } = libraryCounts(rows, { limit: { in: ['1000'], out: [] }, tag: { in: ['gt'], out: ['club'], all: true } })
-  expect(tags).toEqual({ all: 3, byTag: { gt: 2, club: 1 } })
+  // The open tag rules `casual` out and asks for every tag; a chip opens only its own tag, so neither carries over.
+  const { tags } = libraryCounts(rows, { limit: { in: ['1000'], out: [] }, tag: { in: ['gt'], out: ['casual'], all: true } })
+  expect(tags).toEqual({ all: 3, byTag: { gt: 2, casual: 1 } })
 })
 
 test('the open tag narrows what each filter counts', () => {
