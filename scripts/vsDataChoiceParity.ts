@@ -1889,14 +1889,16 @@ if (values.json) {
         [...differences].flatMap(([check, byUnit]) => (!accepted(check) && byUnit.has(unit) ? [[check, byUnit.get(unit)!]] : [])),
       ),
     })),
-    // Built as VS picks wherever a list takes them, though no comparison has a verdict on them (`vsOnlyUnitsIn`).
+    // Built as VS picks wherever a list takes them, though no comparison has a verdict on them (`vsOnlyUnitsIn`). Only the
+    // ones the picker offers count: listed for the book with every faction refusal applied (`unitIdsIn`), and let into lists.
     vsOnly: [
       ...new Set(
-        loaded.factions.flatMap((faction) =>
-          vsOnlyUnitsIn(loaded, faction.id).flatMap(({ entryId, unit }) =>
-            isOfferedToLists(loaded, faction.id, entryId) ? [unit.id] : [],
-          ),
-        ),
+        loaded.factions.flatMap((faction) => {
+          const listed = new Set(unitIdsIn(loaded, faction.id, { nonMatchedPlay: true }))
+          return vsOnlyUnitsIn(loaded, faction.id).flatMap(({ entryId, unit }) =>
+            listed.has(entryId) && isOfferedToLists(loaded, faction.id, entryId) ? [unit.id] : [],
+          )
+        }),
       ),
     ].toSorted(),
   }
