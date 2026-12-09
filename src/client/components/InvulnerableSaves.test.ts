@@ -41,3 +41,17 @@ it('shows a save only some models bear by those models, apart from the line they
       undefined,
     ).map(({ model, value }) => [model, value]),
   ).toEqual([['Voidreaver Felarch (Mistshield)', '4+']]))
+
+it('keeps a bearer’s save on its bearers beside VS Data’s typed saves for the unit', () =>
+  expect(
+    shownSaves(
+      {
+        profiles: [profile('5+*')],
+        bearerSaves: [{ model: 'Knight Paladin', bearers: 1, value: '4+', source: 'Ion shield' }],
+      },
+      typed,
+    ).map(({ model, value }) => [model, value]),
+  ).toEqual([
+    [undefined, '5+'],
+    ['Knight Paladin (Ion shield)', '4+'],
+  ]))

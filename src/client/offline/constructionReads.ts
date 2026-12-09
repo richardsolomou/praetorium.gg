@@ -1,5 +1,5 @@
 import type * as server from '../../server/functions'
-import { priceSchema, datasheetSchema, combatLoadoutSchema, reminderAbilitiesSchema } from '../../contracts/schemas'
+import { priceSchema, datasheetSchema, combatLoadoutSchema, detachmentRulesSchema, reminderAbilitiesSchema } from '../../contracts/schemas'
 import { datasheetReminderAbilities } from '../../shared/reminderAbilities'
 import { calculateRosterPrice } from '../../shared/pricing'
 import { pickerUnitsFor, booksOffering } from '../../shared/pickerUnits'
@@ -49,8 +49,10 @@ export const constructionReads = {
   unitBattleDetails: ({ catalogue }: Construction, data: Data<typeof server.unitBattleDetails>) =>
     unitBattleDetailsIn(catalogue, data.catalogueId, data.entryIds),
   detachmentRules: ({ catalogue, rules }: Construction, data: Data<typeof server.detachmentRules>) => {
-    const selected = battleDetachmentData(catalogue, rules, data.catalogueId)
-    return selected ? selectedBattleDetachmentData(selected, data.detachmentNames) : null
+    // Read under current IDs as the server reads it, so the device picks the same records.
+    const { catalogueId, detachmentNames, detachmentIds } = detachmentRulesSchema.parse(data)
+    const selected = battleDetachmentData(catalogue, rules, catalogueId)
+    return selected ? selectedBattleDetachmentData(selected, detachmentNames, detachmentIds) : null
   },
   exportRoster: ({ catalogue, rules }: Construction, data: Data<typeof server.exportRoster>) => {
     const priced = calculateRosterPrice(priceSchema.parse(data), catalogue, rules)

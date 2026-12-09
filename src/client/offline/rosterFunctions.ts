@@ -25,7 +25,7 @@ import {
   type RosterInput,
 } from './localRuntime'
 import { calculateRosterPrice, savedRosterPriceInput } from '../../shared/pricing'
-import { rosterLoadoutDatasheets } from '../../shared/rosterReads'
+import { rosterLoadoutDatasheets, savedPickRead } from '../../shared/rosterReads'
 import { rosterFaction } from '../../shared/rosterFaction'
 import { listUnitCount } from '../../core/attachedUnits'
 import { rosterUseProblem } from '../../core/rosterLegality'
@@ -570,16 +570,9 @@ export async function savedRosterLoadoutDatasheets(
   const resource = `roster:${args.data.id}`
   const local = await localDocument<LocalRoster | null>(resource)
   const inputFor = (roster: LocalRoster) => {
-    const pick = roster.picks[args.data.pickIndex]
-    if (!pick) throw new Error('This unit is no longer in the roster.')
-    return {
-      catalogueId: roster.catalogueId,
-      entryId: pick.entryId,
-      detachmentIds: roster.detachmentIds,
-      picks: roster.picks,
-      pickIndex: args.data.pickIndex,
-      everyWeapon: false,
-    }
+    const read = savedPickRead(roster, args.data.pickIndex)
+    if (!read) throw new Error('This unit is no longer in the roster.')
+    return { ...read, everyWeapon: false }
   }
   if (local && (isOffline() || (await hasLocalChanges(resource))))
     return checked(loadoutDatasheets({ data: inputFor(local), signal: args.signal }))

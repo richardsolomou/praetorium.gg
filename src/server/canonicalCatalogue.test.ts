@@ -60,6 +60,33 @@ function catalogue(selectionEntries = [squad]) {
   return loaded
 }
 
+/** The test catalogue with VS Data defining its Squad as `host.squad`, of a Sergeant and 4–9 Troopers. */
+function withVsSquad() {
+  const record = (name: string, data: Record<string, unknown>) => ({ name, data: { formatVersion: 2, ...data } })
+  return {
+    ...catalogue(),
+    vsRoster: vsRosterData(
+      {
+        release: 'test',
+        rulesVersion: { edition: '11th', update: 'test' },
+        unavailable: [],
+        points: [],
+        definitions: {
+          faction: { host: record('Host', {}) },
+          unit: { 'host.squad': record('Squad', { faction: 'host', keywords: ['INFANTRY'], sizes: [5, 10] }) },
+          model: {
+            'host.squad.sergeant': record('Sergeant', { unit: 'host.squad', min: 1, max: 1, wargear: {} }),
+            'host.squad.trooper': record('Trooper', { unit: 'host.squad', min: 4, max: 9, wargear: {} }),
+          },
+        },
+      },
+      { books: { cat: 'host' }, detachments: {}, units: { squad: 'host.squad' }, enhancements: {} },
+      null,
+      () => 'Squad',
+    ),
+  }
+}
+
 describe('canonical catalogue', () => {
   it('retains authored attribution on reference datasheets', () => {
     const loaded = catalogue()
@@ -97,29 +124,7 @@ describe('canonical catalogue', () => {
     })
   })
   it('counts the models of a datasheet VS Data defines as its unit fields them', () => {
-    const record = (name: string, data: Record<string, unknown>) => ({ name, data: { formatVersion: 2, ...data } })
-    const loaded = {
-      ...catalogue(),
-      vsRoster: vsRosterData(
-        {
-          release: 'test',
-          rulesVersion: { edition: '11th', update: 'test' },
-          unavailable: [],
-          points: [],
-          definitions: {
-            faction: { host: record('Host', {}) },
-            unit: { 'host.squad': record('Squad', { faction: 'host', keywords: ['INFANTRY'], sizes: [5, 10] }) },
-            model: {
-              'host.squad.sergeant': record('Sergeant', { unit: 'host.squad', min: 1, max: 1, wargear: {} }),
-              'host.squad.trooper': record('Trooper', { unit: 'host.squad', min: 4, max: 9, wargear: {} }),
-            },
-          },
-        },
-        { books: { cat: 'host' }, detachments: {}, units: { squad: 'host.squad' }, enhancements: {} },
-        null,
-        () => 'Squad',
-      ),
-    }
+    const loaded = withVsSquad()
 
     expect(compileCanonicalCatalogue(loaded, revisions).datasheets[0]?.composition).toEqual([
       '1 × Sergeant',
@@ -670,6 +675,25 @@ describe('canonical catalogue', () => {
       fs.writeFileSync(file, JSON.stringify({ ...compileCanonicalCatalogue(catalogue(), revisions), compilerVersion }))
       expect(readCanonicalCatalogue(file).compilerVersion).toBe(compilerVersion)
       expect(loadCanonicalCatalogue(root)).toBeNull()
+    } finally {
+      fs.rmSync(root, { recursive: true, force: true })
+    }
+  })
+
+  it('keeps the VS Data unit a datasheet is, and the VS Data ability of each ability, through the packaged copy', () => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), 'praetorium-canonical-vs-ids-'))
+    try {
+      const packaged = compileCanonicalCatalogue(withVsSquad(), revisions)
+      const sheet = packaged.datasheets[0]!
+      sheet.abilities = [{ id: 'vs-ability', name: 'Hold Fast', description: null, kind: 'datasheet', vsDataId: 'host.squad.hold-fast' }]
+      fs.mkdirSync(path.join(root, 'canonical'))
+      fs.writeFileSync(path.join(root, 'canonical', 'catalogue.json'), JSON.stringify(packaged))
+      const loaded = loadCanonicalCatalogue(root)?.datasheets[0]
+
+      expect({ unit: loaded?.vsUnitId, ability: loaded?.abilities[0]?.vsDataId }).toEqual({
+        unit: 'host.squad',
+        ability: 'host.squad.hold-fast',
+      })
     } finally {
       fs.rmSync(root, { recursive: true, force: true })
     }

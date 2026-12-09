@@ -223,6 +223,34 @@ export function vsDataFiring(
 }
 
 /**
+ * A VS pick's weapons as the list builder shows them where no catalogue profile stands beside VS Data's: every weapon
+ * line VS Data prints for the unit, in its order, and its carriers with each weapon holding the lines of the wargear it
+ * is, which count it. Unlike `vsDataFiring`, which fights with one mode and so leaves a unit with a weapon whose modes it
+ * cannot tell apart to the catalogue's profiles, listing a weapon asks for no mode, so each weapon holds every line of
+ * its wargear and no other weapon is lost. Null where VS Data prints no weapon lines for the unit.
+ */
+export function vsWeaponLines(
+  index: VsProfilesIndex | undefined,
+  catalogueId: string,
+  entryId: string,
+  carriers: readonly CombatCarrier[],
+): { weapons: Datasheet['profiles']; carriers: CombatCarrier[] } | null {
+  const unit = vsUnitOf(index, catalogueId, entryId)
+  const lines = unit ? index?.lines[unit]?.weapons : undefined
+  if (!lines?.length) return null
+  return {
+    weapons: lines.map((line) => profileOf(line, undefined)),
+    carriers: carriers.map((carrier) => ({
+      ...carrier,
+      weapons: carrier.weapons.map(({ profileIds: _catalogue, ...weapon }) => {
+        const profileIds = lines.filter((line) => line.wargear && weapon.wargear?.includes(line.wargear)).map((line) => line.id)
+        return profileIds.length ? { ...weapon, profileIds } : weapon
+      }),
+    })),
+  }
+}
+
+/**
  * VS Data's carriers, each holding an ability its datasheet prints a bearer line for standing on that line rather than on
  * its model's: the one the sheet adds (`vsBearerLineId`), else the catalogue's own for the piece that brings it
  * (`vsPrintedBearerLines`). The line prints the change the ability makes, which the simulator then reads from it.

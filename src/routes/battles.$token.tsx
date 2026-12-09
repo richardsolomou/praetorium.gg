@@ -41,9 +41,9 @@ export const Route = createFileRoute('/battles/$token')({
       ...(matchupIds.length ? [context.queryClient.query({ ...terrainReferencesQuery(matchupIds), staleTime: 'static' })] : []),
       // A battle keeps a retired rules version's army itself, so it never asks the catalogue for one.
       ...screen.view.players.flatMap((player) => {
-        const { catalogueId, detachmentNames } = armyRulesRequest(player.roster)
+        const { catalogueId, detachmentNames, detachmentIds } = armyRulesRequest(player.roster)
         return catalogueId && detachmentNames.length && !player.roster?.frozenRules
-          ? [context.queryClient.query({ ...detachmentRulesQuery(catalogueId, detachmentNames), staleTime: 'static' })]
+          ? [context.queryClient.query({ ...detachmentRulesQuery(catalogueId, detachmentNames, detachmentIds), staleTime: 'static' })]
           : []
       }),
       // Each army's own faction, instead of every faction the instance knows.

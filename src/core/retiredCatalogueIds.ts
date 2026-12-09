@@ -231,6 +231,17 @@ type RosterIds = Parameters<typeof currentRosterIds>[0]
 export const sentRosterIds = <T extends RosterIds>(roster: T): T =>
   onFoldedEdition(roster.catalogueId) ? roster : currentRosterIds(roster)
 
+/**
+ * A battle army's book and stored Detachment selections under current IDs, the one read every reader of its Stratagem
+ * pool takes before it picks a catalogue and matches records: the browser's request, the offline read, MCP `sidePool`
+ * and the retirement freezer. A plain ID moves through the retired-ID maps; one qualified by its rules version is that
+ * version's own and stays. An edition fold never moves a Detachment ID, so the freezer's history read agrees on them.
+ */
+export function currentBattleDetachmentIds(built: { catalogueId: string; detachmentIds?: readonly string[] }) {
+  const { catalogueId, detachmentIds } = idsWithinRulesVersion({ catalogueId: built.catalogueId, detachmentIds: built.detachmentIds ?? [] })
+  return { catalogueId, detachmentIds: [...detachmentIds] }
+}
+
 function idsWithinRulesVersion<T extends RosterIds>(roster: T): T {
   return {
     ...roster,
