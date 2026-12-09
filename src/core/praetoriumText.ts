@@ -17,7 +17,7 @@ type Piece = { name: string; count: number }
 export function readableWargear(
   wargear: readonly Piece[],
   allegiance: string | undefined,
-  kindLines: readonly KindLine[] | undefined,
+  kindLines: readonly (Omit<KindLine, 'wargear'> & { wargear: readonly Piece[] })[] | undefined,
 ): { modelLines?: KindLine[]; wargear: Piece[] } {
   const held = [...wargear]
   const sworn = allegiance ? held.findLastIndex((piece) => piece.name === allegiance && piece.count === 1) : -1
