@@ -1,5 +1,11 @@
 # praetorium
 
+## 0.310.29 (2026-12-09)
+
+### Patch Changes
+
+- 75da586: [rosters] Pasted lists now bring in units the unit picker offers that have no older datasheet, such as the Mega Dread, instead of leaving them out as unknown.
+
 ## 0.310.28 (2026-12-09)
 
 ### Patch Changes
