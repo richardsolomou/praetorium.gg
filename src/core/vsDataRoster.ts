@@ -57,6 +57,7 @@ export type VsProblemCode =
   | 'enhancement-keywords'
   | 'enhancement-repeated'
   | 'roster-limit'
+  | 'crucible-limit'
   | 'unit-limit'
   | 'warlord-repeated'
   | 'warlord-ineligible'
@@ -546,6 +547,12 @@ export function checkVsUnit(definitions: VsDataDefinitions, picked: VsRosterUnit
 }
 
 /**
+ * How many units of Crucible datasheets (`crucible: true`) a roster holds together, whichever datasheets they are, as VS
+ * Data's `CRUCIBLE_UNITS_PER_ROSTER` (vs-data#309). No keyword or per-unit limit can state it: the datasheets share none.
+ */
+export const CRUCIBLE_UNITS_PER_ROSTER = 3
+
+/**
  * How many copies of `unit` the roster may hold, by the limits `checkVsRoster` reads: its own for the battle size, its
  * faction's keyword limits and its ally entry's, each less what the roster's other units already count against it. An
  * ally limit other units lift (`free`) grows with them, and `unlockedBy` names their keywords where that limit is the
@@ -569,6 +576,10 @@ export function vsUnitAllowance(
     record.data.perRoster ??
     size?.duplicates
   if (own !== undefined) found.push({ limit: own, unlockedBy: null })
+  if (record.data.crucible) {
+    const crucible = others.filter((picked) => definitions.get('unit', picked.unit)?.data.crucible).length
+    found.push({ limit: Math.max(0, CRUCIBLE_UNITS_PER_ROSTER - crucible), unlockedBy: null })
+  }
   for (const shared of faction?.unitLimits ?? []) {
     const { max } = shared.detachments?.find((row) => fieldingDetachments(roster).includes(row.detachment)) ?? shared
     if (max === undefined || !holdsAll(keywords, shared.keywords)) continue
@@ -788,6 +799,7 @@ export function checkVsRoster(definitions: VsDataDefinitions, roster: VsRoster, 
   const members = allies.map(() => [] as number[])
   const keywordsAt: string[][] = []
   const copies = new Map<string, number>()
+  let crucibleUnits = 0
   const enhancementCounts = new Map<string, number>()
   let enhancementCount = 0
   const unitLimits = (faction?.unitLimits ?? []).map((limit) => {
@@ -821,6 +833,8 @@ export function checkVsRoster(definitions: VsDataDefinitions, roster: VsRoster, 
       unit.data.perRoster ??
       size?.duplicates
     if (copies.get(unit.id) === (limit ?? Infinity) + 1) add('roster-limit', `${unit.name} is limited to ${limit} per roster`)
+    if (unit.data.crucible && ++crucibleUnits === CRUCIBLE_UNITS_PER_ROSTER + 1)
+      add('crucible-limit', `a roster holds at most ${CRUCIBLE_UNITS_PER_ROSTER} Crucible units across all datasheets`)
     for (const shared of unitLimits) {
       if (!holdsAll(counted, shared.keywords)) continue
       shared.count++
