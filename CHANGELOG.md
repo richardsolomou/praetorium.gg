@@ -1,5 +1,11 @@
 # praetorium
 
+## 0.310.25 (2026-12-09)
+
+### Patch Changes
+
+- cb2038c: [app] When search can't load on a dropped connection, it now says so with a Retry button instead of replacing the whole app with an error page.
+
 ## 0.310.24 (2026-12-09)
 
 ### Patch Changes
