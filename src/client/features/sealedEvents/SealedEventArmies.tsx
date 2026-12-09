@@ -194,8 +194,8 @@ export function SealedEventArmies({
 
 /**
  * Revealed lists as compact rows, split into side-by-side columns by 2v1 side or doubles team. A titled side is simulated
- * as a whole from its heading; a duel's untitled run leaves simulating to each row. `bare` drops the outer frame for a
- * list that sits inside a card, and `actions` adds anything a row offers first, such as playing that opponent.
+ * as a whole from its heading; a duel's untitled run leaves simulating to each row. `bare` keeps only the rule above, for
+ * a list that follows other rows, and `actions` adds anything a row offers first, such as playing that opponent.
  */
 /** What a revealed entry plays: its faction's mark, the list and its points, or why there is none to show. */
 export function SealedListLine({
@@ -324,7 +324,7 @@ export function RevealedLists({
       {groups.map((group) => {
         const opponent = group.entries.find((entry) => entry.army)
         return (
-          <section key={group.key} data-group={group.key} aria-label={group.title} className={`min-w-0 ${bare ? 'bg-panel' : 'bg-void'}`}>
+          <section key={group.key} data-group={group.key} aria-label={group.title} className="min-w-0 bg-void">
             {group.title ? (
               <div className="flex min-h-8 items-center gap-2 pt-2 pr-2 pl-3">
                 <div className="min-w-0 flex-1">

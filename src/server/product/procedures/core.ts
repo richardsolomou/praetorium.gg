@@ -437,7 +437,6 @@ export async function gamePastAt(ctx: Context, { game, event }: Extract<EventHos
   }
   return hiddenListGamePastAt({
     playsAt: event.playsAt === undefined ? null : Number(event.playsAt),
-    revealedAt: event.revealedAt === undefined ? null : Number(event.revealedAt),
     supersededAt: game.supersededAt === undefined ? null : Number(game.supersededAt),
     timeZone: game.timeZone ?? 'UTC',
   })

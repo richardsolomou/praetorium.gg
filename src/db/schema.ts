@@ -631,6 +631,8 @@ export const groupLeagues = pgTable('group_leagues', {
   deadlines: text('deadlines'),
   remindedDeadlines: text('reminded_deadlines'),
   clockLimitMinutes: integer('clock_limit_minutes'),
+  /** `pending` until its completion is announced, then `sent`; absent on a league published before announcements, which is announced only if seen unfinished first. */
+  completionNotice: text('completion_notice'),
 })
 
 export const groupLeaguePlayers = pgTable(

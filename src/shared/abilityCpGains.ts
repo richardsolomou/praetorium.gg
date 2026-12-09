@@ -1,4 +1,4 @@
-import { CP_GAINS_MAX, type FrozenCpGain } from '../core/abilityCp'
+import { CP_GAINS_MAX, EVENT_CP_GAINS_MAX, type FrozenCpGain, type FrozenEventCpGain } from '../core/abilityCp'
 import { ROSTER_NAME_MAX_LENGTH } from '../core/battleFormat'
 import { fieldedPicks, type Roster } from '../core/battle'
 import { remember } from '../core/collections'
@@ -7,9 +7,10 @@ import type { VsRecordFacts } from '../core/textFacts'
 import { currentRosterIds } from '../core/retiredCatalogueIds'
 import type { RosterPick } from '../core/roster'
 import { vsHeldAbilities } from '../core/vsDataRoster'
-import { datasheetAbilitiesIn } from './catalogue'
+import { datasheetAbilitiesIn, vsDetachmentRules } from './catalogue'
 import type { LoadedCatalogue } from './catalogueIndex'
 import { rosterDatasheetContext, rosterDatasheetSelections } from './rosterDatasheetContext'
+import { boughtDetachmentIds } from './rosterDetachments'
 import { vsDataRecordOfBsdata } from './vsData'
 import { vsDefinitionsOf } from './vsDataBuild'
 
@@ -70,29 +71,56 @@ function readCpGains(loaded: LoadedCatalogue, roster: GainRoster) {
 }
 
 /**
+ * The CP the rules of the Detachments a list buys (`boughtDetachmentIds`) gain each time an event happens, as Heroes of
+ * Legend's for completing an Oath's Deed: the `cpGain` of each rule VS Data gives the Detachment, read by the rule's own ID
+ * (`vsDetachmentRules`), never by its card's words, one per rule. A rule's gain at a fixed moment has no holder in the
+ * army to reach that moment with, so it is left out, as is every `{ unresolved }` one.
+ */
+export function detachmentEventCpGains(
+  loaded: LoadedCatalogue,
+  roster: Pick<GainRoster, 'catalogueId' | 'detachmentIds'>,
+): FrozenEventCpGain[] {
+  const gains: FrozenEventCpGain[] = []
+  for (const id of boughtDetachmentIds(loaded, roster.catalogueId, roster.detachmentIds)) {
+    for (const { name, facts } of vsDetachmentRules(loaded, roster.catalogueId, id) ?? []) {
+      const gain = facts?.cpGainEvent
+      const ability = name.slice(0, ROSTER_NAME_MAX_LENGTH).trim()
+      if (gain && ability && !gains.some((held) => held.ability === ability)) gains.push({ ability, ...gain })
+    }
+  }
+  return gains.slice(0, EVENT_CP_GAINS_MAX)
+}
+
+/**
  * A fielded list with each unit's typed CP gains frozen into it (`cpGains`), which the battle offers its side as it reaches
- * their moments (`dueAbilityCpGains`); whatever a sender put there is dropped. It reads the picks the fold plays (`fieldedPicks`), and freezes nothing
- * where they no longer build into the units the list froze, one for one.
+ * their moments (`dueAbilityCpGains`), and its Detachments' gains on an event (`eventCpGains`, `detachmentEventCpGains`),
+ * which the side claims whenever the event happens (`eventAbilityCpGains`); whatever a sender put in either is dropped. It
+ * reads the picks the fold plays (`fieldedPicks`), and freezes no unit's gains where they no longer build into the units
+ * the list froze, one for one; its Detachments' gains hold whatever its units are.
  */
 export function withFrozenCpGains<T extends Roster>(roster: T, loaded: LoadedCatalogue): T {
   const built = roster.built
   if (!built) return roster
+  const { eventCpGains: _sentEvents, ...kept } = built
   const units = built.units.map(({ cpGains: _sent, ...unit }) => unit)
-  const unfrozen = { ...roster, built: { ...built, units } }
-  const picks = fieldedPicks(built)
-  if (!picks?.length) return unfrozen
+  const unfrozen = { ...roster, built: { ...kept, units } }
+  const picks = fieldedPicks(built) ?? []
   try {
     const current = currentRosterIds({ catalogueId: built.catalogueId, detachmentIds: built.detachmentIds ?? [], picks })
     const list = { catalogueId: current.catalogueId, detachmentIds: current.detachmentIds, picks: current.picks ?? [] }
+    const events = detachmentEventCpGains(loaded, list)
+    const army = events.length ? { ...kept, units, eventCpGains: events } : { ...kept, units }
+    if (!picks.length) return { ...roster, built: army }
     const { found: gains, placed } = readCpGains(loaded, list)
     // A unit froze under the ID its pick was saved with, or the one the rules version reads it by now.
     const fieldsAs = (at: number, entryId: string | undefined) => entryId === picks[at]?.entryId || entryId === list.picks[at]?.entryId
-    if (!gains.size) return unfrozen
-    if (placed.length !== units.length || placed.some((unit, at) => !fieldsAs(unit.pickIndex, units[at]!.entryId))) return unfrozen
+    if (!gains.size) return { ...roster, built: army }
+    if (placed.length !== units.length || placed.some((unit, at) => !fieldsAs(unit.pickIndex, units[at]!.entryId)))
+      return { ...roster, built: army }
     return {
       ...roster,
       built: {
-        ...built,
+        ...army,
         units: units.map((unit, at) => {
           const held = gains.get(placed[at]!.pickIndex)?.gains
           return held ? { ...unit, cpGains: held.map((gain) => ({ ...gain, timing: { ...gain.timing } })) } : unit

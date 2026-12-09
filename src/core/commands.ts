@@ -28,7 +28,7 @@ import {
 import { UNIT_GROUPS } from './unitGroups'
 import { NON_MATCHED_PLAY_KINDS } from './name'
 import { reminderTimingSchema, rosterReminderSchema, ROSTER_REMINDERS_MAX } from './reminders'
-import { CP_GAIN_CONDITIONS, CP_GAINS_MAX } from './abilityCp'
+import { CP_GAIN_CONDITIONS, CP_GAIN_EVENTS, CP_GAINS_MAX, EVENT_CP_GAINS_MAX } from './abilityCp'
 import { MISSION_SELECTION_KINDS } from './missionSelections'
 import { UNIT_NICKNAME_MAX_LENGTH, UNIT_NOTE_MAX_LENGTH } from './unitNotes'
 import { PROFILE_NAME_MAX_LENGTH } from './profileName'
@@ -354,6 +354,10 @@ export const commandSchema: z.ZodType<Command> = z.discriminatedUnion('kind', [
           picks: z.array(rosterPickSchema).max(100).optional(),
           /** Fielded by code that starts a choice on its printed default; picks fielded before keep their cheapest. */
           printedDefaults: z.literal(true).optional(),
+          eventCpGains: z
+            .array(z.object({ ability: name, event: z.enum(CP_GAIN_EVENTS), conditional: z.literal(true).optional() }))
+            .max(EVENT_CP_GAINS_MAX)
+            .optional(),
           units: z
             .array(
               z.object({

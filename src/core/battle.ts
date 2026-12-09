@@ -83,7 +83,7 @@ import {
 } from './battleSecondaries'
 import { playedMoment, momentOrder, missedMomentRefusal, missedScoreRefusal } from './battleMoments'
 import { flooredPicks } from './printedDefaults'
-import { cpGainAt, type CpBoundary, type CpGainCondition, type FrozenCpGain } from './abilityCp'
+import { cpGainAt, type CpBoundary, type CpGainCondition, type FrozenCpGain, type FrozenEventCpGain } from './abilityCp'
 import { nicknamedUnit } from './unitNotes'
 import type { ReminderMoment } from './reminders'
 
@@ -262,6 +262,8 @@ export type BuiltRoster = {
   picks?: RosterPick[]
   /** Fielded by code that starts a choice on its printed default; picks fielded before keep their cheapest. */
   printedDefaults?: true
+  /** The 1 CP its Detachments' rules gain each time an event happens, by VS Data's `cpGain`; absent from older logs. */
+  eventCpGains?: FrozenEventCpGain[]
   /**
    * The units as submitted, fixed at the moment the list was attached.
    *
@@ -1505,7 +1507,8 @@ export function commandRefusal(state: BattleState, by: PlayerId, command: Comman
         if (command.delta !== 1) return refuse('invalid-amount', 'an ability gains 1 command point')
         const capped = bonusCpRefusal(player, state.round, 1)
         if (capped) return capped
-        if (!dueAbilityCpGains(state, player.side).some((due) => due.ability === command.ability))
+        const named = (gain: { ability: string }) => gain.ability === command.ability
+        if (!dueAbilityCpGains(state, player.side).some(named) && !eventAbilityCpGains(state, player.side).some(named))
           return refuse('ability-not-due', 'that ability gains no command point now')
       }
       if (command.missed) {
@@ -2566,6 +2569,28 @@ export function dueAbilityCpGains(state: BattleState, side: number): DueCpGain[]
     )
   }
   return due
+}
+
+/** A rule's CP gain on an event its side may claim (`eventAbilityCpGains`): the rule, and whether only some events count. */
+export type EventCpGain = { ability: string; conditional?: true }
+
+/**
+ * The gains on an event the lists of `side` hold (`eventCpGains`), one per rule, which the side claims as an `adjust-cp`
+ * naming it whenever the event happens: the battle tracks no such event, so each stays claimable through a guided battle,
+ * under the round's 1 CP beyond Core CP (`bonusCpRefusal`) like every other gain. A manually tracked battle has none.
+ */
+export function eventAbilityCpGains(state: BattleState, side: number): EventCpGain[] {
+  if (state.settings.manual) return []
+  const gains: EventCpGain[] = []
+  for (const player of sidePlayers(state, side)) {
+    for (const gain of player.roster?.built?.eventCpGains ?? []) {
+      // Trimmed as a claim's ability is (`commandSchema`), so a name the catalogue pads still matches its claim.
+      const ability = gain.ability.trim()
+      if (gains.some((held) => held.ability === ability)) continue
+      gains.push(gain.conditional ? { ability, conditional: true } : { ability })
+    }
+  }
+  return gains
 }
 
 /** Carries a CP change through every moment since the one it belongs to. */
