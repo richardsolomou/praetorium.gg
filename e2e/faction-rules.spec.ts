@@ -134,6 +134,7 @@ test('versioned reference addresses move permanently to their version-free page'
   ]) {
     const response = await request.get(from, { maxRedirects: 0 })
     expect(response.status(), from).toBe(301)
+    expect(response.headers()['cache-control'], from).toBe('public, max-age=3600')
     const location = new URL(response.headers().location, 'http://origin')
     expect(location.pathname + location.search, from).toBe(to)
   }
