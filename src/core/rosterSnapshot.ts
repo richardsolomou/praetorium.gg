@@ -92,7 +92,7 @@ export type SealedTextFacts = {
   /** The Detachment a valid borrow takes its Force Disposition from. */
   borrowedDetachment?: string
   /** Each unit's, by the position of the pick it was priced from; every unit names its book, its army's own as null. */
-  units: ReadonlyMap<number, { joinRole?: JoinRole; alliedFaction: string | null; allegiance?: string; kindLines?: readonly KindLine[] }>
+  units: ReadonlyMap<number, { joinRole?: JoinRole; alliedFaction: string | null; allegiance?: string; kindLines?: KindLine[] }>
 }
 
 /** A list as a battle fields it; one frozen for sealing also keeps what its readable copy writes (`SealedTextFacts`). */
@@ -236,9 +236,8 @@ export function frozenUnits(
         ...(facts.joinRole && hostsByPick.has(unit.key) ? { joinRole: facts.joinRole } : {}),
         alliedFaction: facts.alliedFaction,
         ...(facts.allegiance ? { allegiance: facts.allegiance } : {}),
-        ...(facts.kindLines
-          ? { kindLines: facts.kindLines.map((line) => ({ ...line, wargear: line.wargear.map((piece) => ({ ...piece })) })) }
-          : {}),
+        // Parsed fresh for this freeze (`sealedTextFacts`), so the snapshot can keep them as they are.
+        ...(facts.kindLines ? { kindLines: facts.kindLines } : {}),
       }),
     }
   })

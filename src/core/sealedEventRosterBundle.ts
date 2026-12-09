@@ -1,8 +1,6 @@
 import { joiningKind } from './attachmentRows'
 import { type BuiltRoster, battleSizeTitle, builtDetachments, pointsSpent, type Roster, type SubmittedUnit } from './battle'
-import { matchedPlayName } from './name'
 import { type PraetoriumTextRoster, type PraetoriumTextUnit, readableWargear, toPraetoriumText } from './praetoriumText'
-import { nicknamedUnit } from './unitNotes'
 
 export const SEALED_COPIES_NOTICE = 'Sealed copies as revealed; later edits to players’ saved rosters are not included.'
 
@@ -82,9 +80,8 @@ function sealedTextRoster(
 type Relations = { attachedTo?: number; embarkedIn?: number }
 
 /**
- * Which unit each sealed unit joined and starts embarked in, by place. A list sealed before its units named either keeps
- * them in its frozen picks, or, before those too, says only whom a character leads or supports, which names its host when
- * no other unit shares that name.
+ * Which unit each sealed unit joined and starts embarked in, by place. A list sealed before its units named whom they
+ * joined keeps it in its frozen picks; its words are no guide, as they were written by place and a skipped pick moves them.
  */
 function sealedRelations(built: BuiltRoster): Relations[] {
   const { units } = built
@@ -102,33 +99,13 @@ function sealedRelations(built: BuiltRoster): Relations[] {
     pickOf.push(at === -1 ? undefined : at)
     if (at !== -1) next = at + 1
   }
-  const unitOfPick = (pick: number | undefined) => {
-    const at = pick === undefined ? -1 : pickOf.indexOf(pick)
-    return at === -1 ? undefined : at
-  }
-  const namedOnce = (name: string, self: number) => {
-    const named = units.flatMap((unit, at) =>
-      at !== self && [nicknamedUnit(unit.name, unit.nickname), unit.name, matchedPlayName(unit.name)].includes(name) ? [at] : [],
-    )
-    return named.length === 1 ? named[0] : undefined
-  }
   return units.map((unit, at) => {
     const pickAt = pickOf[at]
-    const pick = pickAt === undefined ? undefined : picks[pickAt]
-    const joining = unit.joined?.find((row) => joiningKind(row.label) !== undefined)
-    const attachedTo =
-      unit.attachedTo !== undefined
-        ? placeOf(unit.attachedTo)
-        : pick?.attachedTo !== undefined
-          ? unitOfPick(pick.attachedTo)
-          : joining && namedOnce(joining.name, at)
-    // A joined character rides with the unit it joined, as the snapshot freezes it (`frozenUnits`).
-    const embarkedIn =
-      unit.startsEmbarkedIn !== undefined
-        ? placeOf(unit.startsEmbarkedIn)
-        : pick?.attachedTo === undefined
-          ? unitOfPick(pick?.embarkedIn)
-          : undefined
+    const hostPick = unit.attachedTo === undefined && pickAt !== undefined ? picks[pickAt]?.attachedTo : undefined
+    const host = hostPick === undefined ? -1 : pickOf.indexOf(hostPick)
+    const attachedTo = unit.attachedTo !== undefined ? placeOf(unit.attachedTo) : host === -1 ? undefined : host
+    // Starting embarks were frozen on the unit from the release that first recorded them.
+    const embarkedIn = placeOf(unit.startsEmbarkedIn)
     return { ...(attachedTo === undefined ? {} : { attachedTo }), ...(embarkedIn === undefined ? {} : { embarkedIn }) }
   })
 }

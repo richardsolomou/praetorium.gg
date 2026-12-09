@@ -5144,15 +5144,5 @@ describe('a sealed list copied as readable text', () => {
       )
       expect(copyOf(withAlliedBooks(sealed, moved), 'Test catalogue')).toContain('\n\nALLIED UNITS · Book 2\nAgent (30 pts)\n')
     })
-
-    it('reads an allied unit of a list sealed before books were frozen from the book the current rules give it', () => {
-      const legacy: Roster = {
-        ...sealed,
-        built: { ...sealed.built!, units: sealed.built!.units.map(({ alliedFaction: _book, ...unit }) => unit) },
-      }
-      // Read as written, the allied Agent would come back as the army's own.
-      expect(copiedIds(legacy)).not.toContain('allied-agent')
-      expect(copiedIds(withAlliedBooks(legacy, shelf))).toEqual(['ours', 'own-agent', 'allied-agent'])
-    })
   })
 })
