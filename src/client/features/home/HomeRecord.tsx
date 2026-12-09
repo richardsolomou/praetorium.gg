@@ -24,7 +24,7 @@ export type HomeForm = {
 }
 
 /**
- * The player's standing under the greeting, as the same row of facts a profile opens with: their record, win rate,
+ * The player's standing in the greeting band, as the same row of facts a profile opens with: their record, win rate,
  * how their rating moved, their place, their latest results and the army they bring most.
  *
  * Each fact opens where it is broken down. A skeleton of the same height holds the
@@ -41,7 +41,7 @@ export function HomeRecord({
   form: HomeForm
   className?: string
 }) {
-  if (!data) return <Skeleton className={cn('h-19 rounded-none', className)} aria-label="Loading your record" />
+  if (!data) return <Skeleton className={cn('h-19 rounded-xl', className)} aria-label="Loading your record" />
   const { record, rank } = data
   if (!record.battles) {
     return <p className={cn('text-sm text-dim', className)}>Your record starts with your first finished battle.</p>
@@ -53,7 +53,10 @@ export function HomeRecord({
     <section
       aria-label="Your record"
       data-home-record
-      className={cn('grid grid-cols-2 border-y border-edge sm:flex sm:flex-wrap sm:divide-x sm:divide-edge', className)}
+      className={cn(
+        'grid grid-cols-2 overflow-hidden rounded-xl border border-edge bg-void/60 sm:flex sm:flex-wrap sm:divide-x sm:divide-edge',
+        className,
+      )}
     >
       <Link {...profile}>
         <Fact label="Record">

@@ -199,3 +199,27 @@ describe('groups and tournaments', () => {
     expect(markup).toContain('Garage')
   })
 })
+
+describe('what is waiting', () => {
+  const league = (opponent: string, overdue: boolean) => ({
+    groupToken: opponent,
+    groupName: 'Garage',
+    round: 2,
+    opponent,
+    deadline: null,
+    overdue,
+  })
+
+  it('names an overdue league game before the next one, and at most two things', () => {
+    const markup = render({
+      leagueGames: [league('Sam', false), league('Jo', true)],
+      tournaments: [{ token: 't', name: 'Winter Open', playsAt: 0, status: { label: 'Accepted', tint: 'text-bone' } }],
+    })
+    expect(text(markup)).toContain('League game against Jo overdue · League game against Sam to play')
+    expect(markup).not.toContain('Winter Open on')
+  })
+
+  it('says nothing when nothing is waiting', () => {
+    expect(render()).not.toContain('data-home-status')
+  })
+})

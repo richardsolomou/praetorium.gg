@@ -1,4 +1,5 @@
 import { Link } from '@tanstack/react-router'
+import { cn } from '@/lib/utils'
 import { ShelfLink } from '../../components/ShelfLink'
 import { type ReactNode, useState } from 'react'
 import { buttonClass } from '../../components/buttonClass'
@@ -22,11 +23,15 @@ import { battleOutcome } from '../../../core/standings'
 import { HomeRivals, type Rival } from './HomeRivals'
 import { type HomeRoster, HomeRosters } from './HomeRosters'
 import { HomeInProgress, type LeagueGameDue, type RosterDue } from './HomeInProgress'
+import { type HomeStatusPart, homeStatus } from './homeStatus'
+import { PlayerAvatar } from '../../components/PlayerAvatar'
+import { useDateFormatting } from '../../dates'
+import { factionColour } from '../../../core/factionColours'
 
 /** What the page draws, with nothing left to fetch. */
 export type HomeData = {
   /** `usesApp`: they opened the mobile app in the past month, so Home stops offering it. */
-  me: { id: string; name: string; usesApp?: boolean } | null
+  me: { id: string; name: string; image?: string | null; usesApp?: boolean } | null
   mine: readonly Battle[]
   friends: readonly Battle[]
   open: readonly Battle[]
@@ -99,6 +104,7 @@ export function HomeView({
   const finished = mine.filter((battle) => battle.status === 'finished' && !battle.playerDetails?.some(isPracticeSeat))
   const played = finished.slice(0, LINES_SHOWN)
   const detail = useBattleDetail()
+  const { date } = useDateFormatting()
   // A visitor's hero is the most recent public battle, so the shelf below must not
   // print it again two inches further down.
   const hero = me ? undefined : open.find(live)
@@ -107,18 +113,23 @@ export function HomeView({
     // A player who only builds lists has no record to show, and a strip of dashes would say they are losing.
     const battled = onboarding?.completedTasks.includes('battle') ?? false
     const opponents = <HomeRivals userId={me.id} rivals={rivals} />
-    const stats = battled && record !== null ? <HomeRecord userId={me.id} data={record} form={homeForm(finished, me.id)} /> : null
+    const form = homeForm(finished, me.id)
+    const stats = battled && record !== null ? <HomeRecord userId={me.id} data={record} form={form} /> : null
     return (
       <main className="w-full">
         {/* Setup asks for an army first, so a player with neither a list nor a game is offered the list. */}
         <Welcome
           name={me.name}
+          image={me.image}
           returning={mine.length > 0 || rosterCount > 0}
           newBattle={rosterCount > 0 || mine.length > 0 ? newBattle : null}
+          status={homeStatus({ games: going, leagueGames, rostersDue, tournaments }, date)}
+          tint={battled && form.main ? factionColour(form.main.faction.slug, form.main.faction.displayName) : undefined}
+          record={stats}
         />
         {notifications}
         <div className="mx-auto w-full max-w-6xl space-y-8 px-5 py-6 sm:px-6 sm:py-8">
-          {/* The game being played leads the page across both columns, with the player's standing under it. */}
+          {/* The game being played leads the page across both columns; the player's standing is in the band above it. */}
           <HomeInProgress
             games={going}
             staleGames={stale}
@@ -129,7 +140,6 @@ export function HomeView({
             changedRosters={changedRosters.size}
             friendRequests={friendRequests}
           />
-          {stats}
           <Columns
             lead={
               battled ? null : (
@@ -224,25 +234,61 @@ function AllMyBattles() {
 }
 
 /**
- * The signed-in greeting on the masthead band, sized like a page title, with the two ways to start something.
+ * The signed-in band: the player's avatar and greeting, sized like a page title, a line naming what is waiting for them,
+ * the two ways to start something, and their record under it. Their most-played army's colour runs along its top edge,
+ * as a faction's does on the pages that belong to it.
  */
-function Welcome({ name, returning, newBattle }: { name: string; returning: boolean; newBattle?: ReactNode }) {
+function Welcome({
+  name,
+  image,
+  returning,
+  newBattle,
+  status,
+  tint,
+  record,
+}: {
+  name: string
+  image?: string | null
+  returning: boolean
+  newBattle?: ReactNode
+  status: readonly HomeStatusPart[]
+  tint?: string
+  record?: ReactNode
+}) {
   const firstName = name.trim().split(/\s+/)[0]
   const greeting = returning ? 'Welcome back' : 'Welcome'
   return (
-    <section className="masthead-bleed relative overflow-hidden border-b border-edge bg-masthead">
+    <section
+      className={cn('masthead-bleed relative overflow-hidden border-b border-edge bg-masthead', tint && 'border-t-[3px] [--band-top:3px]')}
+      style={tint ? { borderTopColor: tint } : undefined}
+    >
       <div className="relative mx-auto max-w-6xl px-5 py-6 sm:px-6 sm:py-8">
         <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-4">
-          {/* Each half stays whole, so a narrow screen breaks after the comma rather than inside the greeting. */}
-          <h1 className="text-2xl leading-tight sm:text-3xl sm:leading-none">
-            <span className="whitespace-nowrap">{firstName ? `${greeting},` : greeting}</span>
-            {firstName ? (
-              <>
-                {' '}
-                <span className="whitespace-nowrap">{firstName}</span>
-              </>
-            ) : null}
-          </h1>
+          <div className="flex min-w-0 items-center gap-4">
+            <PlayerAvatar name={name} image={image} className="size-12 text-xl max-sm:hidden sm:size-14" />
+            <div className="min-w-0">
+              {/* Each half stays whole, so a narrow screen breaks after the comma rather than inside the greeting. */}
+              <h1 className="text-2xl leading-tight sm:text-3xl sm:leading-none">
+                <span className="whitespace-nowrap">{firstName ? `${greeting},` : greeting}</span>
+                {firstName ? (
+                  <>
+                    {' '}
+                    <span className="whitespace-nowrap">{firstName}</span>
+                  </>
+                ) : null}
+              </h1>
+              {status.length ? (
+                <p data-home-status className="mt-2 text-base text-dim">
+                  {status.map((part, index) => (
+                    <span key={part.text}>
+                      {index ? ' · ' : null}
+                      <span className={part.urgent ? 'font-semibold text-discarded' : undefined}>{part.text}</span>
+                    </span>
+                  ))}
+                </p>
+              ) : null}
+            </div>
+          </div>
           <div className="flex flex-wrap gap-2">
             <Link to="/rosters/new" className={buttonClass({ variant: 'outline' })}>
               Build a roster
@@ -250,6 +296,7 @@ function Welcome({ name, returning, newBattle }: { name: string; returning: bool
             {newBattle}
           </div>
         </div>
+        {record ? <div className="mt-5">{record}</div> : null}
       </div>
     </section>
   )
