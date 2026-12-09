@@ -183,8 +183,8 @@ test('official and New Recruit rosters keep their units, choices and attachments
     '· Enhancement: Mark of the Nekrosor',
     /3× Lokhust Heavy Destroyer — [^\n]*Gauss destructor/,
     /6× Lokhust Destroyer — [^\n]*Gauss cannon/,
-    /6× Skorpekh Destroyer — [^\n]*Skorpekh hyperphase weapons/,
-    /\b2× Plasmacyte\b/,
+    '• 4× Skorpekh Destroyer — Skorpekh hyperphase weapons',
+    '• 2× Skorpekh Destroyer — Skorpekh hyperphase weapons, Plasmacyte',
   ])
     await expect(necrons.locator('pre')).toContainText(line)
   await necrons.getByRole('button', { name: 'Close', exact: true }).click()
