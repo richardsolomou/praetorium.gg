@@ -206,3 +206,11 @@ it('serves a datasheet ability VS Data keys the summary of its record, with no p
     retiredById: null,
   })
 })
+
+// A keyword rule's name reads as one VS Data record, as its chip reads it (`useKeywordSummary`): "Anti-Infantry 4+" is
+// Anti, which no name a datasheet ability takes ("anti-infantry") would find.
+it('serves a keyword rule the summary of the record its name reads as, as its chip does', () => {
+  const { summaries } = snapshot([{ kind: 'weapon-ability', id: 'anti', aliases: [], summary: 'Wounds the keyword more easily.' }])
+  const found = ruleSummaryFinder(summaries).keywordRule({ name: 'Anti-Infantry 4+', description: null })
+  expect(found).toMatchObject({ blocks: [{ paragraph: [{ text: 'Wounds the keyword more easily.' }] }] })
+})
