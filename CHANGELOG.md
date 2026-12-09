@@ -1,5 +1,11 @@
 # praetorium
 
+## 0.310.16 (2026-12-09)
+
+### Patch Changes
+
+- 8b75e7a: [simulator] Hovering a unit's ability in the simulator or in its battle choices shows the ability's rules for more units, where it said no description was available.
+
 ## 0.310.15 (2026-12-09)
 
 ### Patch Changes
