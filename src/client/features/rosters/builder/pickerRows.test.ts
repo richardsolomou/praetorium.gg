@@ -86,7 +86,7 @@ describe('pickerFilterCounts', () => {
       loadouts,
       query: '',
       filters: ['big'],
-      active: new Set(),
+      active: new Set<string>(),
       widens: () => false,
       keeps: (active) => (entryId, points) => !active.has('big') || big(entryId, points),
     })
