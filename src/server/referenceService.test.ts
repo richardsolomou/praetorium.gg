@@ -151,6 +151,10 @@ it('states the cap Crucible datasheets share wherever it lists one', () => {
     crucibleUnitLimit: 3,
     units: expect.arrayContaining([expect.objectContaining({ name: 'Champion [Crucible]', nonMatchedPlay: 'crucible' })]),
   })
+  expect(referenceUnits(lordsCorpus(), crucibles, 'cat', { nonMatchedPlay: true, query: 'overlord' })).toMatchObject({
+    crucibleUnitLimit: null,
+    units: [expect.objectContaining({ name: 'Overlord' })],
+  })
 })
 
 it('names only the leaders a matched play list can take', () => {

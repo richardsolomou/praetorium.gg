@@ -99,8 +99,9 @@ export function referenceUnits(
     detachments: selectedDetachment
       ? null
       : factionDetachments(corpus, loaded, foundFaction.id, currentCatalogueIds).map(detachmentOverview),
-    // Each unit's limit is read against an empty list, so the cap the Crucible datasheets share is stated once beside them.
-    crucibleUnitLimit: offered.some((unit) => unit.nonMatchedPlay === 'crucible') ? CRUCIBLE_UNITS_PER_ROSTER : null,
+    // Each unit's limit is read against an empty list, so the cap the Crucible datasheets share is stated once beside them,
+    // and only when this answer lists one of them.
+    crucibleUnitLimit: units.some((unit) => unit.nonMatchedPlay === 'crucible') ? CRUCIBLE_UNITS_PER_ROSTER : null,
     units,
     revisions: corpus.catalogue.revisions,
   }
