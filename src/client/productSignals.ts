@@ -20,6 +20,7 @@ const queryFamilies = {
     'player-rosters',
     'player-profile',
     'discovered-rosters',
+    'roster-view-counts',
     'roster-loans',
     'rosters-lent-to-me',
     'outdated-sealed-event-entries',
@@ -40,7 +41,7 @@ const queryFamilies = {
     'achievement-news',
   ],
   favourites: ['favourite-factions', 'favourite-detachments', 'favourite-datasheets', 'achievement-news'],
-  friends: ['friendships', 'friend-battles', 'opponents', 'player-profile', 'player-search', 'achievement-news'],
+  friends: ['friendships', 'friend-battles', 'opponents', 'player-profile', 'player-search', 'roster-view-counts', 'achievement-news'],
   invites: ['friend-invite'],
   onboarding: ['onboarding'],
   settings: [
@@ -50,6 +51,7 @@ const queryFamilies = {
     'public-battles',
     'friend-battles',
     'played-armies',
+    'roster-view-counts',
     'trending-rosters',
     'roster-tags',
     'achievement-news',
@@ -74,6 +76,7 @@ const queryFamilies = {
     'player-profile',
     'sealed-event-battles',
     'played-armies',
+    'roster-view-counts',
     'trending-rosters',
     'battle-groups',
     'saved-roster-plays',
@@ -97,9 +100,10 @@ const publicQueryFamilies = {
     'group-league',
     'saved-roster-plays',
     'played-armies',
+    'roster-view-counts',
     'trending-rosters',
   ],
-  rosters: ['player-rosters', 'shared-roster', 'roster-access', 'discovered-rosters', 'trending-rosters'],
+  rosters: ['player-rosters', 'shared-roster', 'roster-access', 'discovered-rosters', 'roster-view-counts', 'trending-rosters'],
   'sealed-events': [
     'sealed-events',
     'sealed-event',
@@ -115,7 +119,7 @@ const publicQueryFamilies = {
 
 type ProductScope = keyof typeof queryFamilies
 
-const followRosterSignals = new Set<string>(['discovered-rosters', 'roster-loans', 'rosters-lent-to-me'])
+const followRosterSignals = new Set<string>(['discovered-rosters', 'roster-view-counts', 'roster-loans', 'rosters-lent-to-me'])
 /** What a roster write refreshes; live roster signals refresh discovery and loans, so the write does not wait on them. */
 export const savedRosterFamilies = new Set<string>(queryFamilies.rosters.filter((family) => !followRosterSignals.has(family)))
 

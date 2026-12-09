@@ -179,9 +179,10 @@ export type RosterViewCounts = Partial<Record<ViewFacet, Record<string, number>>
 
 /**
  * How many lists each value of each filter of a Friends, Public or Played tab would leave beside its other filters, as
- * `discoverCounts` counts. Unlike Discover, a tab's own feed prices a battle's army the summaries job has not reached
- * when a filter needs it, so that army's price, legality and units are not known yet rather than none: a filter reading
- * them has no count, and while one is in use neither has any other.
+ * `discoverCounts` counts. Unlike Discover, a tab's own feed prices a battle's army that has no stored summary when a
+ * filter needs it, so that army's price, legality and units are unknown here rather than none: a filter reading them has
+ * no count, and while one is in use neither has any other. Most such armies wait for the summaries job, but one on a
+ * version with no prices revision, or one that cannot be priced, is never stored, so it stays unknown for good.
  */
 export function rosterViewCounts(
   rows: readonly (DiscoverRow & { ownerId?: string })[],
@@ -195,7 +196,7 @@ export function rosterViewCounts(
     chosen: filter,
     valuesOf: (row, facet) => {
       if (facet === 'owner') return row.ownerId ? [row.ownerId] : []
-      // A battle's army is stored with no points only until the summaries job reaches it (`readPlayed`).
+      // A battle's army with no stored summary (`readPlayed`) is priced only by the feed that reads it.
       if (row.source === 'played' && row.points === null && PRICED_FACETS.has(facet)) return undefined
       return valuesOf(row, facet, factions, filter.unit)
     },

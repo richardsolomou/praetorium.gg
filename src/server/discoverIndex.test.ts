@@ -132,9 +132,14 @@ it('finds rosters by a search as the Public tab does, an owner the account searc
   expect((await viewCounts({ view: 'public', q: 'zed' }))?.size).toEqual({ '2000': 2 })
 })
 
-it('gives Public no counts while a roster in it is still unpriced, rather than counting it under none', async () => {
+it('gives Public no counts while a warm-up left a roster in it unpriced, rather than counting it under none', async () => {
   publicRosters(roster('friend'), roster('stranger'))
-  mocks.priced.mockImplementation(async (lists: readonly unknown[]) => lists.map((_, index) => (index ? summary : null)))
+  const priced = mocks.priced.getMockImplementation()!
+  mocks.priced.mockImplementation(async (lists: readonly unknown[], reading?: { warm?: boolean }) =>
+    reading?.warm ? lists.map(() => null) : priced(lists, reading),
+  )
+  const { discoverCountsFor } = await import('./discoverIndex')
+  await discoverCountsFor(discoverCountsSchema.parse({}), null, { warm: true })
   expect(await viewCounts({ view: 'public' })).toBeNull()
 })
 
