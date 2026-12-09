@@ -18,7 +18,9 @@ import {
   withoutUpgrade,
 } from './mfm'
 import { factionContentOf } from './factionNames'
-import { reminderIn } from './textFacts'
+import { reminderSuggestionOf } from './datasheetDescriptions'
+import { vsRecordFactsOf } from './vsDataLegality'
+import { outsideArmyFaction } from './vsDataOffers'
 
 export function detachmentReference(loaded: LoadedCatalogue, rules: LoadedRules, catalogueId: string, detachmentSlug: string) {
   const faction = loaded.index.catalogues.get(catalogueId)
@@ -108,13 +110,15 @@ export function detachmentReference(loaded: LoadedCatalogue, rules: LoadedRules,
     ...(vsDataId ? { vsDataId } : {}),
     points: vsMfmDetachment(loaded.vsPoints, option.id)?.dp ?? null,
     dispositions: detachmentDispositions(loaded, detail, option).map((disposition) => rules.dispositions?.get(disposition) ?? disposition),
-    // An alert for a rule suggests when the rule's VS Data record says it acts, else when its card's words do.
+    // An alert for a rule suggests when the rule's VS Data record says it acts, else when its card's words do
+    // (`reminderSuggestionOf`). A card naming a record the Detachment's VS Data rules miss still reads that record.
     rules: detachmentRuleCards.map((rule) => {
       const sameRule = (candidate: { id: string; name: string }) =>
         rule.vsDataId ? rule.vsDataId === candidate.id : sameRuleName(rule.name, candidate.name)
-      if (outside.some(sameRule)) return { ...rule, reminder: { timings: [] } }
-      const vs = vsRules?.find(sameRule)
-      const reminder = vs?.facts?.reminder ?? (rule.description ? reminderIn(rule.description, loaded.index.textFacts) : undefined)
+      const vsFacts = vsRules?.find(sameRule)?.facts ?? (rule.vsDataId ? vsRecordFactsOf(loaded, `ability:${rule.vsDataId}`) : undefined)
+      // A card's record the Detachment's rules miss can still hold its rule under another Army Faction.
+      if (outside.some(sameRule) || outsideArmyFaction(loaded, catalogueId, vsFacts)) return { ...rule, reminder: { timings: [] } }
+      const reminder = reminderSuggestionOf(loaded, rule.description, vsFacts)
       return reminder ? { ...rule, reminder } : rule
     }),
     enhancements,
