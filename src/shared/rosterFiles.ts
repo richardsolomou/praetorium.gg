@@ -40,8 +40,7 @@ import { wargearKey } from '../core/wargearNames'
 import { textNickname, textNote, type TextRoster, type TextRosterUnit } from '../core/textRoster'
 import { nicknamedUnit } from '../core/unitNotes'
 import { battleScribeRosterFile } from './battleScribeRoster'
-import { gwTextGroup, type GwTextRoster } from '../core/gwText'
-import { fromPraetoriumText, isPraetoriumText, type PraetoriumTextRoster, toPraetoriumText } from '../core/praetoriumText'
+import { fromPraetoriumText, isPraetoriumText, type PraetoriumTextRoster, sectionOf, toPraetoriumText } from '../core/praetoriumText'
 import type { UnitGroup } from '../core/unitGroups'
 import {
   allowsPointsBudget,
@@ -3019,12 +3018,12 @@ export function readableRoster(
       entry: unit.key + 1,
       attachedToEntry: data.units[unit.key]?.attachedTo !== undefined ? data.units[unit.key]!.attachedTo! + 1 : undefined,
       points: unit.points,
-      group: gwTextGroup(unit.group),
+      group: sectionOf(unit.group),
       warlord: hasWarlordToggle(unit.toggles),
       joined: attachmentRows(keyedPicks, unitsByPick, unit.key).map(({ label, name }) => ({ label, name })),
       enhancements: unit.enhancements,
       upgrades: unit.upgrades,
       wargear: unit.wargear.map(({ name, count }) => ({ name, count })),
     })),
-  } satisfies GwTextRoster
+  }
 }

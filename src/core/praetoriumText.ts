@@ -1,4 +1,5 @@
 import { attachedHost } from './attachedUnits'
+import type { JoinRole } from './battle'
 import { type CatalogueEdition, editionLabel } from './catalogueEdition'
 import { groupBy } from './collections'
 import { matchedPlayName, nonMatchedPlayKind, type NonMatchedPlayKind } from './name'
@@ -6,7 +7,6 @@ import { textNickname, type TextRoster, type TextRosterUnit } from './textRoster
 import type { UnitGroup } from './unitGroups'
 
 type Piece = { name: string; count: number }
-type JoinRole = 'leader' | 'support' | 'joins'
 
 export type PraetoriumTextUnit = {
   /** The datasheet's name; a Legends or Crucible mark on it is written as a tag instead. */
@@ -58,7 +58,8 @@ const SECTIONS: Record<Section, string> = {
   other: 'OTHER DATASHEETS',
 }
 const ALLIED_SECTION = 'ALLIED UNITS · '
-const sectionOf = (group: UnitGroup): Section =>
+/** The section of a readable list a unit of this group is written under. */
+export const sectionOf = (group: UnitGroup): Section =>
   group === 'epic-hero' || group === 'character' ? 'character' : group === 'battleline' || group === 'transport' ? group : 'other'
 
 const ROLE_TAGS: Record<JoinRole, string> = { leader: 'Leader', support: 'Support', joins: 'Joins' }

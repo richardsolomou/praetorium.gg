@@ -264,6 +264,8 @@ export type BuiltRoster = {
   printedDefaults?: true
   /** The 1 CP its Detachments' rules gain each time an event happens, by VS Data's `cpGain`; absent from older logs. */
   eventCpGains?: FrozenEventCpGain[]
+  /** The Detachment a valid King of the Colosseum borrow takes its Force Disposition from; absent where none, and from older snapshots. */
+  borrowedDetachment?: string
   /**
    * The units as submitted, fixed at the moment the list was attached.
    *
@@ -315,6 +317,8 @@ export type SubmittedUnit = {
   enhancements?: string[]
   upgrades?: string[]
   joined?: { label: string; name: string }[]
+  /** How it joins the unit `attachedTo` names, as a readable list tags it; absent from older snapshots, which say it in `joined`. */
+  joinRole?: JoinRole
   /**
    * The unit this character joined, by key.
    *
@@ -343,6 +347,16 @@ export type SubmittedUnit = {
   transportCapacity?: PrintedTransport
   /** The datasheet's keywords, which a transport's rule names to say who may ride; absent from older logs. */
   keywords?: string[]
+  /** The book an allied unit is borrowed from, as players name it; absent for the army's own units and from older snapshots. */
+  alliedFaction?: string
+  /** A VS pick's sworn allegiance, which `wargear` also lists last; absent where it swears none and from older snapshots. */
+  allegiance?: string
+  /**
+   * Its models by kind as a readable list writes them, never named for their wargear as `modelLines` are, each line with
+   * what it carries under the names `wargear` holds it by. Frozen with a sealed list only; absent elsewhere and from older
+   * snapshots, which write the unit's wargear whole.
+   */
+  kindLines?: KindLine[]
   /** The transport the list starts this unit in, by key; setup judges it again through `startingEmbarks`. */
   startsEmbarkedIn?: string
   /** While joined to a unit, this one can embark within any transport that unit can. */
@@ -364,6 +378,13 @@ export type GrantPick = {
   withinInches?: number
   limited?: true
 }
+
+/** How a unit joins another: as its Leader, in Support, or as part of it outside both roles. */
+export const JOIN_ROLES = ['leader', 'support', 'joins'] as const
+export type JoinRole = (typeof JOIN_ROLES)[number]
+
+/** A line of a unit's models by kind, as a readable list writes it. */
+export type KindLine = { name: string; models: number; wargear: { name: string; count: number }[] }
 
 export type ModelLine = {
   name: string

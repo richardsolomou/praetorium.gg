@@ -17,7 +17,8 @@ import type { LoadedRules } from '../shared/rules'
 import { withVsDataSaves } from '../shared/vsDataSaves'
 import { servedVsDataUnits, vsDataUnitsOf } from './servedVsData'
 import type { VsDataSummaries } from './vsDataSummaries'
-import { calculateRosterPrice, savedRosterPriceInput } from '../shared/pricing'
+import { calculateRosterExportPrice, calculateRosterPrice, savedRosterPriceInput } from '../shared/pricing'
+import { alliedSource } from '../shared/vsDataOffers'
 import { factionDisplayName } from '../shared/factionNames'
 import { vsDataDetachmentErrors } from '../shared/vsDataLegality'
 
@@ -76,7 +77,8 @@ async function frozenRoster(
   const catalogue = await requireCatalogue(saved.catalogueId)
   const rules = await app().rulesFor(saved.catalogueId)
   if (!rules) throw new Response('army rules data is not available', { status: 409 })
-  const priced = calculateRosterPrice(savedRosterPriceInput(saved), catalogue, rules)
+  // A sealed list is copied out as readable text, so it freezes its units' models by kind as an export prices them.
+  const priced = (options.sealing ? calculateRosterExportPrice : calculateRosterPrice)(savedRosterPriceInput(saved), catalogue, rules)
   if (!priced) throw new Response('army data is not available', { status: 409 })
   // An army known by its faction alone has no units to answer what asks for them, as a Warlord or two Infantry units do;
   // its faction, Detachments and points still answer theirs: VS Data's Detachment checks, and pricing's own Detachment
@@ -88,7 +90,11 @@ async function frozenRoster(
     catalogue,
     saved.catalogueId,
     saved.picks.map((pick) => pick.entryId),
-  )
+  ).map((detail) => {
+    // The book an allied unit is borrowed from, as the readable export names it (`alliedSource`).
+    const source = alliedSource(catalogue, saved.catalogueId, detail.entryId)
+    return source ? { ...detail, alliedFaction: factionDisplayName(source) } : detail
+  })
   const faction = options.factionOnly ? catalogue.factions.find((entry) => entry.id === saved.catalogueId) : undefined
   const snapshot = rosterSnapshot(
     {
