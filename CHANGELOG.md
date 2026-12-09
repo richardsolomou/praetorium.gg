@@ -1,5 +1,15 @@
 # praetorium
 
+## 0.312.0 (2026-12-09)
+
+### Minor Changes
+
+- 8835bec: [rosters] On Mine, each filter value and tag says how many of your lists it would show beside your search and other filters, and one that would show none is greyed out.
+
+### Patch Changes
+
+- 7e03822: [rosters] On Discover, a filter value you ruled out now says how many lists choosing it would show, and can be chosen, instead of showing 0 and greyed out.
+
 ## 0.311.6 (2026-12-09)
 
 ### Patch Changes
