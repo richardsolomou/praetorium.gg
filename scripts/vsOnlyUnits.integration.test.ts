@@ -61,9 +61,10 @@ const vsOnlyLegends: Record<string, Record<string, LegendsPoints>> = {
 }
 
 /**
- * The Legends units of the same set that a BSData datasheet stands for, by the datasheet's entry ID lists save them
- * as, with the VS Data unit each must read as (`catalogue/legacy-ids/units.json`). BSData hides them, so the picker
- * doesn't offer them, but a list holding one still reads it as VS Data's unit and prices it at VS Data's points.
+ * Legends units a hidden BSData datasheet stands for, by the datasheet's entry ID lists save them as, with the VS Data
+ * unit each must read as (`catalogue/legacy-ids/units.json`). BSData hides them, so the picker doesn't offer them, but a
+ * list holding one still reads it as VS Data's unit, builds it as a VS pick (`vsNativeUnits.json`) and prices it at VS
+ * Data's points: in its own faction's book, and in a chapter's whose parent faction owns it, as the Ultramarines'.
  */
 const legacyLegends: Record<string, Record<string, readonly [unit: string, points: LegendsPoints]>> = {
   'Imperium - Adeptus Astartes - Ultramarines': {
@@ -71,6 +72,10 @@ const legacyLegends: Record<string, Record<string, readonly [unit: string, point
     '64be-7146-5008-3e1d': ['space-marines.sergeant-chronus', 75],
     'e77f-29fb-5f25-9bed': ['space-marines.sergeant-telion', 70],
     '8561-6da9-fb56-15f': ['space-marines.tyrannic-war-veterans', 85],
+  },
+  'Imperium - Adeptus Astartes - Space Marines': {
+    '6a6e-7e3d-2721-35bc': ['space-marines.relic-contemptor-dreadnought', 140],
+    '569e-478f-3778-555b': ['space-marines.deimos-predator', 115],
   },
 }
 
@@ -115,7 +120,7 @@ describe.skipIf(!fs.existsSync(path.join(directory, 'definitions')))('a unit onl
     ;({ catalogue: loaded, rules } = sharedSnapshot(directory))
   })
 
-  describe('the Legends units no legacy comparison has a verdict on', () => {
+  describe('the Legends units only VS Data defines or the catalogue hides', () => {
     const listOf = (book: string) => {
       const catalogueId = loaded.factions.find((faction) => faction.name === book)!.id
       return { catalogueId, detachmentIds: [loaded.detachments.get(catalogueId)!.options[0]!.id] }
@@ -158,7 +163,7 @@ describe.skipIf(!fs.existsSync(path.join(directory, 'definitions')))('a unit onl
             }
           })
         })
-        const reopened = built.map(({ entryId, models, vs, picks }) => {
+        const reopened = built.map(({ models, vs, picks }) => {
           const saved = saveRosterSchema.parse({
             name: '',
             ...list,
@@ -174,8 +179,8 @@ describe.skipIf(!fs.existsSync(path.join(directory, 'definitions')))('a unit onl
           const price = calculateRosterPrice(savedRosterPriceInput(roster), loaded, rules)
           return [
             roster.picks,
-            // A `vs:` unit is always a VS pick; a legacy datasheet is one only once the builder fields it natively.
-            !isVsOnlyEntry(entryId) || Boolean(vs),
+            // A `vs:` unit is always a VS pick, and each hidden datasheet here is one because the builder fields it natively.
+            Boolean(vs),
             price?.builtAsSaved,
             price?.units.map((priced) => [
               priced.entryId,
