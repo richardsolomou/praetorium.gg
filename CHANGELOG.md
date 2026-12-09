@@ -1,5 +1,11 @@
 # praetorium
 
+## 0.311.0 (2026-12-09)
+
+### Minor Changes
+
+- ef3c443: [battles] In a guided battle, a Detachment rule that gains CP when something happens, such as Heroes of Legend when you complete an Oath's Deed, can now be claimed by name from the menu beside **+1 CP**, and the battle report credits the rule.
+
 ## 0.310.34 (2026-12-09)
 
 ### Patch Changes
