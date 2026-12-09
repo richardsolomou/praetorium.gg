@@ -835,10 +835,10 @@ const RULED: {
       ],
       'space-marines.centurion-assault-squad': [
         'BSData adeptusastartes,centurion,centurionassaultsquad,explosives,imperium,infantry, VS Data adeptusastartes,centurion,centurionassaultsquad,imperium,infantry',
-        'BSData keywords change with Centurion Bolters (-explosives), Centurion Assault Launchers (-explosives)',
+        'BSData keywords change with Centurion Bolters (-explosives), Centurion Assault Launchers (+grenades)',
       ],
     }),
-    why: 'the app (build 995) gives the jump-pack Death Company FLY and JUMP PACK, and the Centurion Assault Squad no EXPLOSIVES on its keyword row or from its launcher, as the Game Datacards card prints it',
+    why: 'the app (build 995) gives the jump-pack Death Company FLY and JUMP PACK, and the Centurion Assault Squad no EXPLOSIVES on its keyword row and no GRENADES from its Centurion Assault Launchers, as the Game Datacards card prints it',
   },
   {
     check: 'keywords',
