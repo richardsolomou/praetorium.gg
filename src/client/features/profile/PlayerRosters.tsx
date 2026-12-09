@@ -4,7 +4,7 @@ import { countBy } from '../../../core/collections'
 import { facetMatches, facetText } from '../../../core/listFilter'
 import { matchesRosterAssessment, ROSTER_SEARCH_MAX_LENGTH } from '../../../core/rosterDiscovery'
 import { sortRosters } from '../../../core/rosterSort'
-import { FilterBar, type FilterDimension } from '../../components/FilterBar'
+import { countedDimension, FilterBar, type FilterDimension } from '../../components/FilterBar'
 import { NoFilterMatches } from '../../components/NoFilterMatches'
 import { ungrouped } from '../../components/SearchableSelect'
 import type { QueryData, factionIndexQuery } from '../../queries'
@@ -12,7 +12,7 @@ import { facetsOf } from '../../searchParams'
 import { PLAYER_ROSTER_FACETS, type PlayerRosterSearch } from './profileSearch'
 import { countLabel, matchesSearch } from '../../text'
 import {
-  countedDimension,
+  NO_MATCHES_BESIDE_FILTERS,
   RosterSortMenu,
   ROSTER_POINTS_DIMENSION,
   rosterDetachmentDimension,
@@ -96,7 +96,9 @@ export function PlayerRosters({
       ),
     },
     ROSTER_POINTS_DIMENSION,
-  ].map((dimension) => countedDimension(dimension, counts[dimension.key as (typeof PLAYER_ROSTER_FACETS)[number]]))
+  ].map((dimension) =>
+    countedDimension(dimension, counts[dimension.key as (typeof PLAYER_ROSTER_FACETS)[number]], NO_MATCHES_BESIDE_FILTERS),
+  )
   const { sort } = search
   return (
     <section data-player-rosters className="space-y-4">

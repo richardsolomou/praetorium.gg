@@ -12,7 +12,7 @@ import { PageContent, PageHeader } from '../../components/Page'
 import { PageState } from '../../components/PageState'
 import { Problem } from '../../components/Problem'
 import { ungrouped } from '../../components/SearchableSelect'
-import { FilterBar, type FilterDimension } from '../../components/FilterBar'
+import { countedDimension, FilterBar, type FilterDimension } from '../../components/FilterBar'
 import { NoFilterMatches } from '../../components/NoFilterMatches'
 import { useFavouriteFactions } from '../../favouriteFactions'
 import { winningList } from '../../functions'
@@ -47,7 +47,7 @@ import { TournamentListSources } from './TournamentListSources'
 import { openWinningImport } from './winningListImport'
 import { WINNING_FACETS, type DiscoverSearch, type WinningSearch } from './rosterSearch'
 import { winningListCounts, winningListFilters, winningListMatches, type WinningListFacts } from './winningListCounts'
-import { countedDimension } from './RosterFilters'
+import { NO_MATCHES_BESIDE_FILTERS } from './RosterFilters'
 
 export type WinningList = NonNullable<QueryData<typeof winningListsQuery>['lists']>[number]
 
@@ -167,7 +167,9 @@ export function WinningListsPage({ search }: { search: WinningSearch }) {
           filters,
         )
       : undefined
-  const counted = dimensions.map((dimension) => countedDimension(dimension, counts?.[dimension.key as (typeof WINNING_FACETS)[number]]))
+  const counted = dimensions.map((dimension) =>
+    countedDimension(dimension, counts?.[dimension.key as (typeof WINNING_FACETS)[number]], NO_MATCHES_BESIDE_FILTERS),
+  )
   const active = Object.values(search).some(Boolean)
   const choose = (next: WinningSearch) =>
     void navigate({ to: '/rosters', search: { view: 'tournament-lists', ...next }, replace: true, resetScroll: false })
