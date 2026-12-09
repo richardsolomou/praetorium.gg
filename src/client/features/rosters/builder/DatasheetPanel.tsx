@@ -20,6 +20,7 @@ import { ReminderButton, type ReminderControls } from '../ReminderButton'
 import type { ReminderSubject } from '../../../../core/reminders'
 import { Problem } from '../../../components/Problem'
 import { isVsOnlyEntry } from '../../../../shared/vsDataPoints'
+import { abilityRecordKey } from '../../../../core/datasheet'
 
 type Props = {
   catalogueId: string
@@ -92,7 +93,7 @@ export function DatasheetPanel({
     onReferenceRoute?.(entryId ? { entryId, route: vsOnly ? null : referenceRoute } : null)
     return () => onReferenceRoute?.(null)
   }, [entryId, onReferenceRoute, referenceRoute, vsOnly])
-  const vsDataSaves = useVsDataUnit(catalogueId, entryId ?? '', Boolean(catalogueId && entryId))?.invulnerableSaves
+  const vsDataSaves = useVsDataUnit(catalogueId, entryId ?? '', Boolean(catalogueId && entryId), sheet?.vsUnitId)?.invulnerableSaves
 
   if (!entryId) {
     return (
@@ -152,7 +153,7 @@ export function DatasheetPanel({
         detachmentRuleOwners={detachmentRuleOwners}
       />
       <ProfileRules profiles={sheet.profiles} rules={sheet.keywordRules} compact />
-      <TransportRule text={transport} catalogueId={catalogueId} entryId={sheet.id} abilities={sheet.abilities} />
+      <TransportRule text={transport} catalogueId={catalogueId} entryId={sheet.id} vsUnitId={sheet.vsUnitId} abilities={sheet.abilities} />
       {sheet.referenceRoute ? (
         <div className="border-t border-edge pt-3">
           <UnitKeywords className="min-w-0" sheet={sheet} />
@@ -290,12 +291,21 @@ export function AbilitySummary({
                     condition={ability.condition}
                     grantSource={ability.source}
                     highlightNote={false}
+                    summaryKey={abilityRecordKey(ability)}
                   />
                   {reminders ? (
                     <ReminderButton
                       subject={ability}
                       controls={reminders}
-                      rule={<KeywordExplanation name={ability.name} rules={described} note={note} condition={ability.condition} />}
+                      rule={
+                        <KeywordExplanation
+                          name={ability.name}
+                          rules={described}
+                          note={note}
+                          condition={ability.condition}
+                          summaryKey={abilityRecordKey(ability)}
+                        />
+                      }
                     />
                   ) : null}
                 </span>
@@ -376,14 +386,17 @@ export function TransportRule({
   text,
   catalogueId,
   entryId,
+  vsUnitId,
   abilities,
 }: {
   text: string | null
   catalogueId: string
   entryId: string
-  abilities: readonly Pick<Datasheet['abilities'][number], 'name'>[]
+  /** The sheet's own VS Data unit, read where its entry names none. */
+  vsUnitId?: string
+  abilities: readonly { name: string; description?: string | null; vsDataId?: string }[]
 }) {
-  const capacity = useTransportCapacity(catalogueId, entryId, Boolean(text), abilities)
+  const capacity = useTransportCapacity(catalogueId, entryId, Boolean(text), abilities, vsUnitId)
   if (!capacity) return null
   return (
     <section>
