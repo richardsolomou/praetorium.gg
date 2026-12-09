@@ -1,5 +1,11 @@
 # praetorium
 
+## 0.310.23 (2026-12-09)
+
+### Patch Changes
+
+- 93c38a3: [rosters] Printed packs now summarise abilities and weapon keywords only the official app's data describes, and Tabletop Simulator files read each unit's ability summaries from its own army, an allied unit's included.
+
 ## 0.310.22 (2026-12-09)
 
 ### Patch Changes
