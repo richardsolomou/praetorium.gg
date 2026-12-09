@@ -1,5 +1,11 @@
 # praetorium
 
+## 0.311.2 (2026-12-09)
+
+### Patch Changes
+
+- 7dac766: [rosters] Crucible upgrades on 41 more datasheets show the abilities they grant and the profile changes they make, and Enhanced Augurs in the Cohort Acquisitus Detachment applies to RECON AUGURY units.
+
 ## 0.311.1 (2026-12-09)
 
 ### Patch Changes
