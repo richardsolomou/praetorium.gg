@@ -106,8 +106,10 @@ export function frozenNameIn(rulesVersion: string | undefined): EntryName {
 }
 
 /** The ID of the base rules version of the snapshot `directory` is. */
-export const baseRulesVersionIn = (directory: string) =>
-  readCatalogueComposition(directory)?.editions.find((entry) => entry.base)?.edition.id
+export const baseRulesVersionIn = (directory: string) => baseEditionIn(directory)?.id
+
+/** The base rules version of the snapshot `directory` is, which its plain book IDs read as. */
+export const baseEditionIn = (directory: string) => readCatalogueComposition(directory)?.editions.find((entry) => entry.base)?.edition
 
 /**
  * A rules version's own construction file, or with `folded` the one of the release VS Data folded it into, read from the

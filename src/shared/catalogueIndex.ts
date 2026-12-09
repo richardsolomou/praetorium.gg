@@ -12,6 +12,7 @@ import { vsCurrentOf } from './vsCurrent'
 import { recordedDetachments } from './vsDataOffers'
 import type { VsLoaded } from './vsLoaded'
 import type { TextFacts } from '../core/textFacts'
+import type { CatalogueEdition } from '../core/catalogueEdition'
 import rawBookNames from '../../catalogue/legacy-ids/book-names.json' with { type: 'json' }
 type CatalogueReference = { id: string; name: string; datasheets: number; detachments: number }
 type DetachmentOptions = { wrapperId: string; groupId: string; options: DetachmentOption[] }
@@ -24,6 +25,11 @@ export type LoadedCatalogue = VsLoaded & {
   detachments: Map<string, DetachmentOptions>
   factionContents: Map<string, FactionContent>
   mfm?: MfmIndex | null
+  /**
+   * The base rules version a catalogue loaded without its own `edition` serves, which its plain book IDs read as: its
+   * factions are named for it rather than for the field manual its points source was scraped from.
+   */
+  servedEdition?: Pick<CatalogueEdition, 'id' | 'name' | 'slug'>
   /** Game Datacards, read once here and handed to the rules loader. */
   datacards: LoadedDatacards
   /** The catalogue's own texts as the server read them from its files; a device's catalogue has none. */

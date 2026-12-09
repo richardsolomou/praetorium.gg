@@ -1056,6 +1056,8 @@ const reachesWeapon = (effect: CombatRuleEffect, name: string) =>
   (!effect.weapon || weaponKey(effect.weapon) === weaponKey(name)) &&
   !effect.excludedWeapons?.some((excluded) => weaponKey(excluded) === weaponKey(name))
 
+const STEALTH = /^stealth$/i
+
 export function combatRuleOptions(
   rules: readonly ActiveCombatRule[],
   role: CombatRuleEffect['role'],
@@ -1072,7 +1074,11 @@ export function combatRuleOptions(
           result.singleRerolls = [...(result.singleRerolls ?? []), ...effect.options.singleRerolls]
         continue
       }
-      if (effect.options.cover) result.cover = true
+      if (effect.options.cover) {
+        result.cover = true
+        // Stealth, the unit's own or one a rule gives it, is cover that [Ignores Cover] leaves in place (Core Rules 24.18).
+        if (STEALTH.test(effect.ability ?? '') || STEALTH.test(rule.name)) result.stealth = true
+      }
       for (const field of ['hitModifier', 'woundModifier'] as const) result[field] = (result[field] ?? 0) + (effect.options[field] ?? 0)
       result.positiveWoundModifier = (result.positiveWoundModifier ?? 0) + Math.max(0, effect.options.woundModifier ?? 0)
       result.psychicHitModifier = (result.psychicHitModifier ?? 0) + Math.max(0, effect.options.hitModifier ?? 0)

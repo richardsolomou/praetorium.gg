@@ -871,6 +871,19 @@ describe('combat rule effects', () => {
         'ranged',
       ).hitModifier,
     ).toBe(2))
+  const coverRule = (name: string, ability?: string) => ({
+    name,
+    effects: [{ role: 'defender' as const, phases: ['ranged' as const], options: { cover: true }, ...(ability ? { ability } : {}) }],
+  })
+  it.each([
+    ['the Stealth ability', coverRule('Stealth'), true],
+    ['a rule that gives Stealth', coverRule('Shrouded', 'Stealth'), true],
+    ['any other cover', coverRule('Smoke'), undefined],
+  ])('marks cover from %s as Stealth, which [Ignores Cover] leaves in place', (_, defence, stealth) => {
+    const options = combatRuleOptions([defence], 'defender', 'ranged')
+    expect(options.cover).toBe(true)
+    expect(options.stealth).toBe(stealth)
+  })
   describe('single-die re-rolls limited to some targets', () => {
     const optics = [
       {

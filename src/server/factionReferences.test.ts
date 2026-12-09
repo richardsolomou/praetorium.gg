@@ -275,6 +275,13 @@ it('names root rules from the faction points release', () => {
   expect(factionsFor(loaded, null).factions[0]?.rulesName).toBe('MFM 1.5')
 })
 
+it('names root rules for the rules version the snapshot serves them on over an older points source', () => {
+  const loaded = bookOf({ name: 'Orks', selectionEntries: [{ id: 'unit', name: 'Unit', type: 'unit' }] })
+  loaded.mfm = new Map([['orks', { slug: 'orks', version: '1.6', units: [] }]])
+  loaded.servedEdition = { id: 'mfm-1-7', name: 'MFM 1.7', slug: 'mfm-1-7' }
+  expect(factionsFor(loaded, null).factions[0]).toMatchObject({ rulesName: 'MFM 1.7', rulesSlug: 'mfm-1-7' })
+})
+
 it('does not present authored points as an official MFM release', () => {
   const loaded = bookOf({ name: 'Adeptus Custodes', selectionEntries: [{ id: 'unit', name: 'Unit', type: 'unit' }] })
   loaded.mfm = new Map([['adeptus-custodes', { slug: 'adeptus-custodes', version: '1.5', attribution: 'Community preview', units: [] }]])
