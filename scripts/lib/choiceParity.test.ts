@@ -7,8 +7,10 @@ import {
   bearerLineReached,
   bearerSaveLines,
   bearingOf,
+  deadOverrides,
   deadRulings,
   legalMost,
+  onlyKeywordsAdded,
   optionalModelGroups,
   optionGrantsAgree,
   parityListing,
@@ -267,6 +269,28 @@ it('flags a ruling no difference matched', () => {
 it('keeps a ruling a difference of each named unit matched', () => {
   const rulings = [{ units: new Set(['a', 'b']), why: 'w' }]
   expect(deadRulings(rulings, new Map([[0, new Set(['a', 'b'])]]))).toEqual([])
+})
+
+it('flags a simulator override never reached, or reached without fielding its VS build', () => {
+  const faults = new Map([
+    ['fielded', []],
+    // A retired option: the roster falls back to the catalogue's build and VS Data's checker refuses it.
+    ['retired', ['the roster builds it from BSData', 'unknown option x']],
+  ])
+  expect(deadOverrides(['fielded', 'retired', 'unreached'], faults)).toEqual([
+    "simulated as another build: retired, which VS Data doesn't field: the roster builds it from BSData; unknown option x",
+    'simulated as another build: unreached',
+  ])
+})
+
+it('settles a keywords difference only where VS Data adds exactly the ruled keyword', () => {
+  expect(onlyKeywordsAdded('BSData monster,vehicle, VS Data frame,monster,vehicle', ['frame'])).toBe(true)
+  // VS Data also drops one, or adds another.
+  expect(onlyKeywordsAdded('BSData monster,vehicle, VS Data frame,vehicle', ['frame'])).toBe(false)
+  expect(onlyKeywordsAdded('BSData vehicle, VS Data fly,frame,vehicle', ['frame'])).toBe(false)
+  // FRAME on both sides, with another difference.
+  expect(onlyKeywordsAdded('BSData frame,vehicle, VS Data frame,fly,vehicle', ['frame'])).toBe(false)
+  expect(onlyKeywordsAdded('BSData keywords change with X', ['frame'])).toBe(false)
 })
 
 // Whether a VS Data choice's build has the catalogue option's keywords.

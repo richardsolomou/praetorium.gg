@@ -345,6 +345,35 @@ export function deadRulings(
 }
 
 /**
+ * The simulator overrides a comparison leaves unused, by VS Data unit ID: each it never reached, and each it reached whose
+ * build the roster fields from BSData or VS Data's checker refuses, as one naming a retired option, where both sides would
+ * simulate the catalogue's build and agree. `faults` holds, by unit, what kept each reached override from its VS build.
+ */
+export function deadOverrides(units: Iterable<string>, faults: ReadonlyMap<string, readonly string[]>) {
+  return [...units].flatMap((unit) => {
+    const found = faults.get(unit)
+    if (!found) return [`simulated as another build: ${unit}`]
+    return found.length ? [`simulated as another build: ${unit}, which VS Data doesn't field: ${[...new Set(found)].join('; ')}`] : []
+  })
+}
+
+/**
+ * Whether a keywords difference ("BSData a,b, VS Data a,b,c") is VS Data adding exactly `added` to BSData's keywords and
+ * nothing else, so a ruling for one keyword the app prints settles no difference where either side also lacks another.
+ */
+export function onlyKeywordsAdded(detail: string, added: readonly string[]) {
+  const [, bsdata, vs] = /^BSData (\S*), VS Data (\S*)$/.exec(detail) ?? []
+  if (bsdata === undefined || vs === undefined) return false
+  const bs = new Set(bsdata.split(',').filter(Boolean))
+  const own = new Set(vs.split(',').filter(Boolean))
+  return (
+    [...bs].every((keyword) => own.has(keyword)) &&
+    own.size === bs.size + added.length &&
+    added.every((keyword) => own.has(keyword) && !bs.has(keyword))
+  )
+}
+
+/**
  * Whether VS Data grants the keywords a catalogue option gives, given the VS Data choices the options map files the
  * option under (`mapped`), those of its name (`named`), and whether one choice's build has the option's keywords. The
  * map's choices stand for the option whenever it names any, so a same-named choice cannot hide a mapped one that lacks
