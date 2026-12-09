@@ -1,8 +1,10 @@
 import { describe, expect, it } from 'vitest'
 import { buildIndex } from '../core/catalogue'
 import { importNamesOf } from '../shared/importNames'
+import type { ImportVsMaps } from '../shared/importedVsPicks'
 import { importRosterFile } from '../shared/rosterFiles'
 import type { LoadedRules } from '../shared/rules'
+import { vsCurrentOf } from '../shared/vsCurrent'
 import { legacyImportIds } from './legacyNames'
 import { gladiusTaskForce, intercessorSquad, spaceMarines, VS_ONLY_RULES_VERSION, vsOnlyCatalogue, vsOnlyLoaded } from './vsOnly.fixtures'
 
@@ -185,39 +187,42 @@ ${footer}`,
 })
 
 describe('a list imported with BSData definitions', () => {
-  it('matches no unit only VS Data defines, as before VS Data could stand in for the catalogue', () => {
-    // A book holding one BSData datasheet, and a squad only VS Data defines, as an older download meets a newer unit.
-    const added = 'space-marines.test-reivers'
-    const vsOnly = vsOnlyCatalogue(
-      vsOnlyLoaded({
-        definitions: {
-          unit: {
-            [added]: record('Test Reivers', { faction: spaceMarines.faction, keywords: ['INFANTRY', 'ADEPTUS ASTARTES'], sizes: [5] }),
-          },
-          model: { [`${added}.reiver`]: record('Reiver', { unit: added, min: 5, max: 5, wargear: {} }) },
+  // A book holding one BSData datasheet, and a squad only VS Data defines, as an older download meets a newer unit.
+  const added = 'space-marines.test-reivers'
+  const vsOnly = vsOnlyCatalogue(
+    vsOnlyLoaded({
+      definitions: {
+        unit: {
+          [added]: record('Test Reivers', { faction: spaceMarines.faction, keywords: ['INFANTRY', 'ADEPTUS ASTARTES'], sizes: [5] }),
         },
-        factions: [
-          {
-            id: spaceMarines.faction,
-            detachments: [],
-            units: [{ id: added, name: 'Test Reivers', tiers: [{ copies: { from: 1 }, costs: [{ models: 5, points: 80 }] }] }],
-          },
-        ],
-      }),
-    )
-    const index = buildIndex(
-      [
-        { gameSystem: { id: 'gs', name: 'Test', costTypes: [{ id: 'pts', name: 'pts' }] } },
+        model: { [`${added}.reiver`]: record('Reiver', { unit: added, min: 5, max: 5, wargear: {} }) },
+      },
+      factions: [
         {
-          catalogue: {
-            id: spaceMarines.catalogueId,
-            name: 'Imperium - Adeptus Astartes - Space Marines',
-            selectionEntries: [{ id: intercessorSquad.entryId, name: 'Intercessor Squad', type: 'unit' }],
-          },
+          id: spaceMarines.faction,
+          detachments: [],
+          units: [{ id: added, name: 'Test Reivers', tiers: [{ copies: { from: 1 }, costs: [{ models: 5, points: 80 }] }] }],
         },
       ],
-      'test',
-    )
+    }),
+  )
+  const index = buildIndex(
+    [
+      { gameSystem: { id: 'gs', name: 'Test', costTypes: [{ id: 'pts', name: 'pts' }] } },
+      {
+        catalogue: {
+          id: spaceMarines.catalogueId,
+          name: 'Imperium - Adeptus Astartes - Space Marines',
+          selectionEntries: [{ id: intercessorSquad.entryId, name: 'Intercessor Squad', type: 'unit' }],
+        },
+      },
+    ],
+    'test',
+  )
+  const reivers = `Test Reivers (80 Points)
+  • 5x Reiver`
+
+  it('matches no unit only VS Data defines, as before VS Data could stand in for the catalogue', () => {
     const list = `Reivers (80 Points)
 
 Space Marines
@@ -226,13 +231,34 @@ Strike Force (2,000 Points)
 
 INFANTRY
 
-Test Reivers (80 Points)
-  • 5x Reiver
+${reivers}
 
 ${footer}`
     // Read with no frozen names, as an older offline download is, so a datasheet is named by what defines it.
     const imported = importRosterFile({ file: list }, { ...vsOnly, index })
     expect(imported.units.map((unit) => unit.entryId)).toEqual([])
     expect(imported.unknown.map((unknown) => unknown.name)).toContain('Test Reivers')
+  })
+
+  it('reads the unit the picker offers by its `vs:` entry beside a catalogue datasheet, on the current server', () => {
+    // The current rules version as the server reads it, with the frozen maps a device never holds.
+    const current = { ...vsOnly, index, vs: vsCurrentOf(vsOnly.vsRoster!, VS_ONLY_RULES_VERSION) }
+    const maps: ImportVsMaps = { options: {}, allegiances: {}, models: new Set() }
+    const list = file.replace('Gladius (85 Points)', 'Gladius (165 Points)').replace(footer, `INFANTRY\n\n${reivers}\n\n${footer}`)
+    const imported = importRosterFile({ file: list }, current, undefined, rules, undefined, undefined, maps)
+    expect({
+      units: imported.units.map((unit) => [unit.entryId, unit.vs]),
+      currentPoints: imported.currentPoints,
+      unknown: imported.unknown,
+      unplaced: imported.unplaced,
+    }).toEqual({
+      units: [
+        [intercessorSquad.entryId, { models: { [intercessorSquad.sergeant]: 1, [intercessorSquad.intercessor]: 4 }, options: {} }],
+        [`vs:${added}`, { models: { [`${added}.reiver`]: 5 }, options: {} }],
+      ],
+      currentPoints: 165,
+      unknown: [],
+      unplaced: [],
+    })
   })
 })

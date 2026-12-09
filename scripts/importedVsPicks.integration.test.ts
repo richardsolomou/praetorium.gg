@@ -50,6 +50,35 @@ describe.skipIf(!fs.existsSync(path.join(directory, 'definitions')))('an importe
     expect(imported().units[0]!.vs).toBeUndefined()
   })
 
+  // A Legends unit only VS Data defines, which the picker offers an Orks list by its `vs:` entry, its klaw swapped for a killsaw.
+  const megaDread = (maps?: ReturnType<typeof importVsMaps>) => {
+    const unit = ['Mega Dread (225 Points)', '  • 2x Boombits', '  • 1x Dread killsaw', '  • 1x Killkannon', '  • 1x Stompy feet'].join(
+      '\n',
+    )
+    const list = `Test (225 Points)\n\nOrks\nWar Horde\nStrike Force (2,000 Points)\n\nOTHER DATASHEETS\n\n${unit}\n`
+    return importRosterFile({ file: list }, loaded, undefined, rules, undefined, undefined, maps)
+  }
+
+  it('comes in as a VS pick of the unit only VS Data defines that the picker offers, on the current server', () => {
+    const dread = 'orks.mega-dread'
+    const read = megaDread(importVsMaps())
+    expect({
+      units: read.units.map((unit) => [unit.entryId, unit.vs?.options]),
+      currentPoints: read.currentPoints,
+      unknown: read.unknown.map((entry) => entry.name),
+      unplaced: read.unplaced,
+    }).toEqual({
+      units: [[`vs:${dread}`, { [`${dread}.mega-dread-dread-rippa-klaw`]: { [`${dread}.dread-killsaw`]: 1 } }]],
+      currentPoints: 225,
+      unknown: [],
+      unplaced: [],
+    })
+  })
+
+  it('reads the unit only VS Data defines as unknown where the frozen maps are not held, as on a device', () => {
+    expect(megaDread().unknown.map((entry) => entry.name)).toContain('Mega Dread')
+  })
+
   // BSData lists a drone's weapon beside the drone, where VS Data files it as a profile of the drone.
   const carried = (unit: string) =>
     importRosterFile(

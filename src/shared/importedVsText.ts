@@ -28,7 +28,7 @@ import {
   vsByKind,
 } from './vsDataSolver'
 import { ARTICLE, CARRIED, leaves, vsKeySpelling, vsModelCount, withoutBsdataExtras, withoutCarried } from './wargearSpellings'
-import { inBook } from './vsDataPoints'
+import { inBook, isVsOnlyEntry } from './vsDataPoints'
 
 type List = { catalogueId: string; detachmentIds: readonly string[] }
 
@@ -320,15 +320,17 @@ export function vsPrintReading(
 }
 
 /**
- * A text unit of a datasheet the builder adds by VS Data in the current rules version, read straight into a VS pick: the
- * print as `vsPrintReading` reads it. A list spelled in BSData's names (`bsData`) takes the selections the frozen
- * per-choice map gives its lines where they give the unit exactly what the list states; any other takes the fewest
- * selections VS Data's checker accepts that do, ties going to the one placing each piece on the model the list prints it
- * under. Undefined where the print does not read or the wargear reads more than one way.
+ * A text unit of a datasheet the builder adds by VS Data in the current rules version, or of a unit only VS Data defines,
+ * read straight into a VS pick: the print as `vsPrintReading` reads it. A list spelled in BSData's names (`bsData`) takes
+ * the selections the frozen per-choice map gives its lines where they give the unit exactly what the list states; any
+ * other takes the fewest selections VS Data's checker accepts that do, ties going to the one placing each piece on the
+ * model the list prints it under. Undefined where the print does not read or the wargear reads more than one way.
  */
 export function vsTextPick(loaded: VsLoaded, list: List, entryId: string, unit: TextRosterUnit, bsData?: BsDataNames): VsPick | undefined {
   const id = vsUnitIdOf(loaded, list.catalogueId, entryId)
-  if (!id || !isVsNative(loaded, id)) return undefined
+  // As the builder adds them (`vsFirstPickOf`): a catalogue datasheet VS Data fields natively, or a unit only VS Data
+  // defines, which no catalogue tree can read instead. `vsPrintReading` still leaves an earlier rules version to the catalogue.
+  if (!id || !(isVsNative(loaded, id) || isVsOnlyEntry(entryId))) return undefined
   const reading = vsPrintReading(loaded, list, entryId, unit, bsData)
   if (!reading || reading.enhancements.length > 1) return undefined
   const { definitions, map, bsDataNamed, models, lines, under, mapListed, defaults, delta, moves, warlord } = reading

@@ -3485,6 +3485,198 @@ ${footer}`
   })
 })
 
+describe('a unit only VS Data defines that the picker offers beside BSData books', () => {
+  // Immortals and an Overlord are catalogue datasheets VS Data reads; the Lord and the Warden have no datasheet, so the
+  // picker offers them as `vs:test.lord` and `vs:test.warden`. Both Leaders lead Immortals.
+  const record = (name: string, data: Record<string, unknown>) => ({ name, data: { formatVersion: 2, ...data } })
+  const units: Record<string, [id: string, name: string, keywords: string[]]> = {
+    immortals: ['test.immortals', 'Immortals', ['INFANTRY']],
+    overlord: ['test.overlord', 'Overlord', ['INFANTRY', 'CHARACTER']],
+    lord: ['test.lord', 'Lord', ['INFANTRY', 'CHARACTER']],
+    warden: ['test.warden', 'Warden', ['INFANTRY', 'CHARACTER']],
+  }
+  const vsRoster = {
+    ...vsRosterData(
+      {
+        release: 'test',
+        rulesVersion: { edition: '11th', update: 'MFM 1.6' },
+        unavailable: [],
+        points: [
+          {
+            id: 'mfm-1-6',
+            factions: [
+              {
+                id: 'test',
+                detachments: [],
+                units: Object.values(units).map(([id, name]) => ({
+                  id,
+                  name,
+                  tiers: [{ copies: { from: 1 }, costs: [{ models: 1, points: 60 }] }],
+                })),
+              },
+            ],
+          },
+        ],
+        definitions: {
+          faction: { test: record('Necrons', {}) },
+          detachment: { 'test.awakened-dynasty': record('Awakened Dynasty', { faction: 'test' }) },
+          unit: Object.fromEntries(
+            Object.values(units).map(([id, name, keywords]) => [id, record(name, { faction: 'test', keywords, sizes: [1] })]),
+          ),
+          model: Object.fromEntries(
+            Object.values(units).map(([id, name]) => [`${id}.model`, record(name, { unit: id, min: 1, max: 1, wargear: {} })]),
+          ),
+          attachment: {
+            'test.overlord': { name: 'Overlord', data: { unit: 'test.overlord', leads: ['test.immortals'] } },
+            'test.lord': { name: 'Lord', data: { unit: 'test.lord', leads: ['test.immortals'] } },
+          },
+        },
+      },
+      // The frozen maps read the two catalogue datasheets alone.
+      { books: { necrons: 'test' }, detachments: {}, units: { immortals: 'test.immortals', overlord: 'test.overlord' }, enhancements: {} },
+      null,
+      (id) => units[id]?.[1],
+    ),
+    rulesVersion: 'mfm-1-6',
+  }
+  const necrons: LoadedCatalogue = {
+    ...loaded,
+    index: buildIndex(
+      [
+        system,
+        {
+          catalogue: {
+            id: 'necrons',
+            name: 'Xenos - Necrons',
+            selectionEntries: [
+              { id: 'immortals', name: 'Immortals', type: 'unit' },
+              {
+                id: 'overlord',
+                name: 'Overlord',
+                type: 'unit',
+                profiles: [
+                  {
+                    id: 'leader',
+                    name: 'Leader',
+                    characteristics: [{ name: 'Description', $text: 'This model can be attached to the following unit:\n■ IMMORTALS' }],
+                  },
+                ],
+              },
+            ],
+          },
+        },
+      ],
+      'test-revision',
+    ),
+    factions: [{ id: 'necrons', name: 'Xenos - Necrons', references: [] }],
+    detachments: new Map(),
+    vsRoster,
+    vs: vsCurrentOf(vsRoster, 'mfm-1-6'),
+  }
+  /** The frozen maps the server passes, with no datasheet in them. */
+  const emptyMaps: ImportVsMaps = { options: {}, allegiances: {}, models: new Set() }
+
+  it('comes in unbuilt, and says so, where its printed loadout does not read', () => {
+    const file = `Lords (60 Points)
+
+Necrons
+Awakened Dynasty (1 Detachment Points)
+Strike Force (2,000 Points)
+
+CHARACTERS
+
+Lord (60 Points)
+  • 1x Lord
+     ◦ 1x Gauss blaster
+
+Exported with App Version: v2.8.1 (1), Data Version: v995`
+    const read = (vsMaps?: ImportVsMaps) => {
+      const imported = importRosterFile({ file }, necrons, undefined, null, undefined, undefined, vsMaps)
+      return {
+        units: imported.units.map((unit) => [unit.entryId, unit.vs ?? null]),
+        // The book offers no Detachment here, so the list's own is unknown either way.
+        unknownLord: imported.unknown.some((entry) => entry.name === 'Lord'),
+        unplaced: imported.unplaced,
+      }
+    }
+    // A device holds no frozen maps, so it reads the unit as unknown, as before the picker offered it.
+    expect([read(emptyMaps), read()]).toEqual([
+      {
+        units: [['vs:test.lord', null]],
+        unknownLord: false,
+        unplaced: [{ unit: 'Lord', choices: [{ name: 'Lord', reason: 'its loadout could not be read, so add it again' }] }],
+      },
+      { units: [], unknownLord: true, unplaced: [] },
+    ])
+  })
+
+  it('reads as unknown a name whose translations name two units only VS Data defines', () => {
+    const file = `Seigneurs (60 Points)
+
+Necrons
+Awakened Dynasty (1 Detachment Points)
+Strike Force (2,000 Points)
+
+CHARACTERS
+
+Seigneur (60 Points)
+  • 1x Seigneur
+
+Exported with App Version: v2.8.1 (1), Data Version: v995`
+    // A list builder's translation that gives the Lord and the Warden one name says neither.
+    const translations = new Map([
+      ['Lord', ['Seigneur']],
+      ['Warden', ['Seigneur']],
+    ])
+    const imported = importRosterFile({ file }, necrons, undefined, null, translations, undefined, emptyMaps)
+    expect([imported.units, imported.unknown.some((entry) => entry.name === 'Seigneur')]).toEqual([[], true])
+  })
+
+  it('attaches the Leader VS Data alone defines in its group, and says why the Leader after it stays unattached', () => {
+    const imported = importRosterFile(
+      {
+        file: `Necrons [0 points]
+Necrons
+Battle Size: Strike Force (2000 point limit)
+
+Detachments: Awakened Dynasty (1/3 Detachment Points)
+
+Attached Unit
+
+  Immortals (0 points)
+    • 1 Immortal
+
+  Lord (0 points)
+    • 1 Lord
+
+  Overlord (0 points)
+    • Warlord
+
+Created with WarOrgan ()`,
+      },
+      necrons,
+      undefined,
+      null,
+      undefined,
+      undefined,
+      emptyMaps,
+    )
+    expect({
+      units: imported.units.map((unit) => [unit.entryId, unit.attachedTo]),
+      notes: imported.unplaced.flatMap(({ choices }) =>
+        choices.flatMap((choice) => (choice.name.startsWith('Attached to') ? [`${choice.name}: ${choice.reason}`] : [])),
+      ),
+    }).toEqual({
+      units: [
+        ['immortals', undefined],
+        ['vs:test.lord', 0],
+        ['overlord', undefined],
+      ],
+      notes: ['Attached to Immortals: as the list fields it, it cannot lead Immortals, which is already led by Lord'],
+    })
+  })
+})
+
 describe('a squad whose models are named for their loadouts', () => {
   const upgrade = (id: string, name: string) => ({
     id,
