@@ -154,8 +154,9 @@ const holdsModels = (definition: Definition | undefined): boolean => {
   const entries = [...(target.selectionEntries ?? []), ...(target.entryLinks ?? []), ...(target.selectionEntryGroups ?? [])]
   return entries.length > 0 && entries.every(holdsModels)
 }
-// The form the catalogue's own constraints report in (`evaluate`), each on the entry whose count it limits.
-const CONSTRAINT = /^(needs at least|allows at most) \d+, has \d+$/
+// The form the catalogue's own constraints report in (`evaluate`), each on the entry whose count it limits. A count
+// read per holder can be fractional, as half a weapon two models share.
+const CONSTRAINT = /^(needs at least|allows at most) \d+(?:\.\d+)?, has \d+(?:\.\d+)?$/
 /**
  * The catalogue's own model-count constraints a list of one pick breaks: those on a model or a group of models, as a
  * Corsair Voidscarred squad's Voidscarred group needing four. A limit on wargear, as Atalan Jackals' one grenade launcher,
