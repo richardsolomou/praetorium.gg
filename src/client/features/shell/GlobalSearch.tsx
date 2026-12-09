@@ -26,10 +26,14 @@ import { rememberSearch } from './searchHistory'
 import { useGlobalSearch } from './useGlobalSearch'
 import { inSearchOrder, SEARCH_MIN_LENGTH } from '../../../core/referenceSearch'
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogTitle } from '../../components/Dialog'
+import { ModuleLoadBoundary } from '../../components/ModuleLoadBoundary'
 
-// Shown only once search opens, so their datasheet and rules previews load then rather than with every page.
-const RecentSearches = lazy(() => import('./RecentSearches').then((module) => ({ default: module.RecentSearches })))
-const SearchResults = lazy(() => import('./SearchResults').then((module) => ({ default: module.SearchResults })))
+// Shown only once search opens, so their datasheet and rules previews load then rather than with every page. New ones
+// ask for the code again after a failed download, which a `lazy` component never does.
+const searchParts = () => ({
+  RecentSearches: lazy(() => import('./RecentSearches').then((module) => ({ default: module.RecentSearches }))),
+  SearchResults: lazy(() => import('./SearchResults').then((module) => ({ default: module.SearchResults }))),
+})
 
 type GlobalSearchContextValue = {
   open: () => void
@@ -44,6 +48,7 @@ export function GlobalSearchProvider({ children }: { children: ReactNode }) {
   const navigate = useNavigate()
   const router = useRouter()
   const [open, setOpen] = useState(false)
+  const [{ RecentSearches, SearchResults }, setSearchParts] = useState(searchParts)
   const [query, setQuery] = useState('')
   const [selectedIndex, setSelectedIndex] = useState(0)
   const listId = useId()
@@ -209,20 +214,38 @@ export function GlobalSearchProvider({ children }: { children: ReactNode }) {
                   <p className="py-10 text-center text-sm text-dim">No results for “{trimmed}”.</p>
                 )
               ) : null}
-              <Suspense fallback={null}>
-                <SearchResults
-                  before={
-                    trimmed ? null : (
-                      <RecentSearches onOpen={(result) => void go(result, true)} onEmptied={() => inputRef.current?.focus()} />
-                    )
-                  }
-                  results={results}
-                  query={settled}
-                  listId={listId}
-                  selectedIndex={Math.min(selectedIndex, results.length - 1)}
-                  onSelect={(result) => void go(result)}
-                />
-              </Suspense>
+              <ModuleLoadBoundary
+                renderFallback={(retry) => (
+                  <p className="flex items-center justify-center gap-3 py-10 text-sm text-dim">
+                    <span>Search could not load. Check your connection.</span>
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      onClick={() => {
+                        setSearchParts(searchParts())
+                        retry()
+                      }}
+                    >
+                      Retry
+                    </Button>
+                  </p>
+                )}
+              >
+                <Suspense fallback={null}>
+                  <SearchResults
+                    before={
+                      trimmed ? null : (
+                        <RecentSearches onOpen={(result) => void go(result, true)} onEmptied={() => inputRef.current?.focus()} />
+                      )
+                    }
+                    results={results}
+                    query={settled}
+                    listId={listId}
+                    selectedIndex={Math.min(selectedIndex, results.length - 1)}
+                    onSelect={(result) => void go(result)}
+                  />
+                </Suspense>
+              </ModuleLoadBoundary>
             </div>
             <div
               className="flex items-center justify-end gap-4 border-t border-edge bg-sunken px-3 py-2 text-3xs text-dim pointer-coarse:hidden"
