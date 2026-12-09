@@ -624,6 +624,18 @@ it('narrows players by role', async () => {
   })
 })
 
+it('counts players by role beside the search, whichever roles are chosen', async () => {
+  const tag = randomUUID()
+  const [, , practice] = await insertPlayers([
+    { name: `Roles ${tag} admin`, role: 'admin' },
+    { name: `Roles ${tag} user` },
+    { name: `Roles ${tag} practice` },
+    { name: `Elsewhere ${tag}` },
+  ])
+  const accounts = new AccountRepository(local.database)
+  expect(await accounts.adminUserRoleCounts({ query: `Roles ${tag}`, role: ['admin'] }, [practice!])).toEqual({ admin: 1, user: 1 })
+})
+
 function productWithRosters(rosters: Map<string, number>) {
   const product = {
     practiceOpponentIds: async () => [],
