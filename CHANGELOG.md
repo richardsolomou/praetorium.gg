@@ -1,5 +1,11 @@
 # praetorium
 
+## 0.313.2 (2026-12-09)
+
+### Patch Changes
+
+- 0243300: [battles] Once a leader is marked destroyed, the unit it led no longer shows that leader's abilities in the Units dialog, such as the Feel No Pain 5+ a Technomancer gives Canoptek Wraiths.
+
 ## 0.313.1 (2026-12-09)
 
 ### Patch Changes
