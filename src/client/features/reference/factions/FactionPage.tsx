@@ -1,11 +1,10 @@
 import { withArticle } from '../../../text'
-import { RulesVersionLabel } from '../../../components/RulesVersionLabel'
 import { FactionReferenceLink } from '../../../components/FactionReferenceLink'
 import { useQuery } from '@tanstack/react-query'
-import { Link, useNavigate } from '@tanstack/react-router'
+import { Link } from '@tanstack/react-router'
 import { ChevronRight } from 'lucide-react'
 import { favouriteDetachmentsFirst, useFavouriteDetachments } from '../../../favouriteDetachments'
-import { factionIndexQuery, factionQuery } from '../../../queries'
+import { factionQuery } from '../../../queries'
 import { FavouriteDetachmentToggle } from './FavouriteDetachmentToggle'
 import { FavouriteFactionToggle } from './FavouriteFactionToggle'
 import { FactionMark } from '../../../components/FactionMark'
@@ -15,11 +14,7 @@ import { RuleText } from '../../../components/RuleText'
 import { DatasheetUnit, factionRulesOwner } from '../../../components/UnitFromVsData'
 import { routeSlug } from '../../../../core/slug'
 import { PageContent, PageHeader } from '../../../components/Page'
-import { SearchableSelect } from '../../../components/SearchableSelect'
-import { rulesVersionLabel } from '../../../../core/catalogueEdition'
-import { currentCatalogueFamilyId } from '../../../../core/retiredCatalogueIds'
 import { useDateFormatting } from '../../../dates'
-import { factionReferenceHref } from '../../../../core/factionReferenceRoute'
 import { StartRoster } from '../../rosters/ReferenceRosterActions'
 import { SectionHeading } from '../../../components/SectionHeading'
 import { BackLink } from '../BackLink'
@@ -34,13 +29,9 @@ const STAT_LINK =
 
 export function FactionPage({ catalogueId }: { catalogueId: string }) {
   const { data: faction } = useQuery(factionQuery(catalogueId))
-  const { data: index } = useQuery(factionIndexQuery())
-  const navigate = useNavigate()
   const { date } = useDateFormatting()
   const { favourites } = useFavouriteDetachments()
   if (!faction) return null
-  const editions = index?.factions.filter((entry) => currentCatalogueFamilyId(entry.id) === currentCatalogueFamilyId(faction.id)) ?? []
-  editions.sort((left, right) => Number(right.isDefault) - Number(left.isDefault))
   const reference = faction.references[0]
   const pageActions = (
     <div className="flex items-center gap-1">
@@ -60,38 +51,7 @@ export function FactionPage({ catalogueId }: { catalogueId: string }) {
         tint={factionColour(faction.slug, faction.displayName)}
         title={faction.displayName}
         media={<FactionMark faction={faction} size="lg" />}
-        actions={
-          editions.length > 1 ? (
-            <div className="grid grid-cols-[minmax(0,20rem)_auto] items-center gap-2">
-              <div className="min-w-0">
-                <SearchableSelect
-                  id="reference-edition"
-                  ariaLabel="Rules version"
-                  placeholder="Choose a rules version"
-                  popupClassName="min-w-80 max-w-[calc(100vw-2rem)]"
-                  value={faction.id}
-                  groups={[
-                    {
-                      label: '',
-                      items: editions.map((entry) => ({
-                        value: entry.id,
-                        label: rulesVersionLabel(entry),
-                        content: <RulesVersionLabel faction={entry} />,
-                      })),
-                    },
-                  ]}
-                  onValueChange={(id) => {
-                    const selected = editions.find((entry) => entry.id === id)
-                    if (selected) void navigate({ href: factionReferenceHref(selected) })
-                  }}
-                />
-              </div>
-              {pageActions}
-            </div>
-          ) : (
-            pageActions
-          )
-        }
+        actions={pageActions}
       />
       <PageContent className="space-y-6">
         <BackLink to="/factions">Factions</BackLink>

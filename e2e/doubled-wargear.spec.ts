@@ -69,10 +69,7 @@ test(`saved Tankbustas count doubled fixed weapons through reload and view at 39
   await page.setViewportSize({ width: 390, height: 900 })
   await signUp(page, uniqueName('Doubled Tankbustas'))
   await seededRoster(page, { faction: 'Orks', detachment: 'War Horde' })
-  await expect(page.getByRole('link', { name: 'Orks', exact: true, includeHidden: true })).toHaveAttribute(
-    'href',
-    '/factions/orks/rules/mfm-1-6',
-  )
+  await expect(page.getByRole('link', { name: 'Orks', exact: true, includeHidden: true })).toHaveAttribute('href', '/factions/orks')
   await addUnit(page, 'Tankbustas')
   await closePicker(page)
   const operator = await productOperator()

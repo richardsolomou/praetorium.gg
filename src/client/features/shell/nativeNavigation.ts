@@ -47,23 +47,19 @@ export function nativeNavigation(path: string, search: Record<string, unknown> =
   }
   if (root === 'factions') {
     if (!id) return { section: 'factions', title: 'Factions' }
-    const versioned = child === 'rules' && detail
-    const factionPath = `/factions/${id}${versioned ? `/rules/${detail}` : ''}`
-    const referenceChild = versioned ? segments[4] : child
-    const referenceDetail = versioned ? segments[5] : detail
-    const version = typeof search.rules === 'string' ? `?${new URLSearchParams({ rules: search.rules })}` : ''
-    if (referenceChild === 'datasheets' && referenceDetail) {
+    const factionPath = `/factions/${id}`
+    if (child === 'datasheets' && detail) {
       return {
-        back: `${factionPath}/datasheets${version}`,
+        back: `${factionPath}/datasheets`,
         section: 'factions',
         title: 'Datasheet',
       }
     }
-    if (referenceChild) {
+    if (child) {
       return {
-        back: `${factionPath}${version}`,
+        back: factionPath,
         section: 'factions',
-        title: referenceChild === 'detachments' ? 'Detachment' : 'Datasheets',
+        title: child === 'detachments' ? 'Detachment' : 'Datasheets',
       }
     }
     return { back: '/factions', section: 'factions', title: 'Faction' }

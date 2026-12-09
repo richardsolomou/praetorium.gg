@@ -98,10 +98,6 @@ const { history } = vi.hoisted(() => ({
     entries: [] as CatalogueHistoryEntry[],
   },
 }))
-const factions = [
-  { id: 'test', displayName: 'Test', isDefault: true },
-  { id: 'old~test', displayName: 'Test', isDefault: false, edition: { id: 'old', slug: 'old-rules', name: 'Old', status: 'retired' } },
-]
 const canonical = {
   datasheets: [{ catalogueId: 'test-catalogue', id: 'unit', referenceRoute: { catalogueId: 'test', slug: 'unit' } }],
   detachments: [],
@@ -110,7 +106,6 @@ vi.mock('./app', () => ({
   app: () => ({
     catalogueHistoryFor: async () => history.entries,
     canonicalCatalogueFor: async () => canonical,
-    factionsFor: async () => ({ factions }),
   }),
 }))
 
@@ -151,30 +146,20 @@ it('lists canonical reference pages in the snapshot sitemap', async () => {
   )
 })
 
-it('lists versioned faction and datasheet index destinations without their aliases', async () => {
-  corpus.documents[0]!.url = '/factions/test/rules/mfm-1-6/datasheets/unit'
-  corpus.documents[1]!.url = '/factions/test/rules/mfm-1-6/detachments/detachment'
-
+it('lists faction and datasheet index destinations without their aliases', async () => {
   expect([...(await sitemap()).matchAll(/<loc>([^<]*\/factions\/test[^<]*)<\/loc>/g)].map((match) => match[1])).toEqual([
-    'https://praetorium.gg/factions/test/rules/mfm-1-6',
-    'https://praetorium.gg/factions/test/rules/mfm-1-6/datasheets',
-    'https://praetorium.gg/factions/test/rules/mfm-1-6/datasheets/unit',
-    'https://praetorium.gg/factions/test/rules/mfm-1-6/detachments/detachment',
+    'https://praetorium.gg/factions/test',
+    'https://praetorium.gg/factions/test/datasheets',
+    'https://praetorium.gg/factions/test/datasheets/unit',
+    'https://praetorium.gg/factions/test/detachments/detachment',
   ])
 })
 
-it('leaves other rules versions out, since their pages name the current copy as canonical', async () => {
-  corpus.documents[0]!.url = '/factions/test/rules/old-rules/datasheets/unit'
-
-  expect(await sitemap()).not.toContain('old-rules')
-})
-
-it('keeps historical lastmod dates on versioned reference destinations', async () => {
-  corpus.documents[0]!.url = '/factions/test/rules/mfm-1-6/datasheets/unit'
+it('keeps historical lastmod dates on reference destinations', async () => {
   history.entries = [factionUpdate('a', Date.UTC(2026, 8, 2))]
 
   expect(await sitemap()).toContain(
-    '<loc>https://praetorium.gg/factions/test/rules/mfm-1-6/datasheets/unit</loc><lastmod>2026-09-02T00:00:00.000Z</lastmod>',
+    '<loc>https://praetorium.gg/factions/test/datasheets/unit</loc><lastmod>2026-09-02T00:00:00.000Z</lastmod>',
   )
 })
 

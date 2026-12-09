@@ -57,29 +57,25 @@ function canonical(revision: string, text: string): CanonicalCatalogue {
   }
 }
 
-it.each([
-  { rulesSlug: 'mfm-1-6', edition: null, expected: 'mfm-1-6' },
-  {
-    rulesSlug: 'mfm-1-6',
-    edition: { id: 'previous', slug: 'codex-2026-10-13', name: 'Codex', status: 'released' as const },
-    expected: 'codex-2026-10-13',
+it.each([{ edition: null }, { edition: { id: 'previous', slug: 'codex-2026-10-13', name: 'Codex', status: 'released' as const } }])(
+  'publishes version-free datasheet URLs whatever the rules version (%o)',
+  ({ edition }) => {
+    const loaded = bookOf({ name: 'Example Army', selectionEntries: [{ id: 'unit', name: 'Test Unit', type: 'unit' }] })
+    loaded.factionContents.set('example-army', withCards('Example Army', new Map([['Test Unit', card()]])))
+    const sources = {
+      canonicalCatalogue: () => compileCanonicalCatalogue(loaded, { definitions: 'one' }),
+      catalogue: () => loaded,
+      rules: () => null,
+      factions: [{ id: 'cat', slug: 'example-army', displayName: 'Example Army', edition, ...noDetachments }],
+    }
+
+    expect(referenceCorpusFor(sources)?.byId.get('datasheet:example-army:test-unit')?.url).toBe(
+      '/factions/example-army/datasheets/test-unit',
+    )
   },
-])('publishes datasheet URLs for the selected $expected rules', ({ rulesSlug, edition, expected }) => {
-  const loaded = bookOf({ name: 'Example Army', selectionEntries: [{ id: 'unit', name: 'Test Unit', type: 'unit' }] })
-  loaded.factionContents.set('example-army', withCards('Example Army', new Map([['Test Unit', card()]])))
-  const sources = {
-    canonicalCatalogue: () => compileCanonicalCatalogue(loaded, { definitions: 'one' }),
-    catalogue: () => loaded,
-    rules: () => null,
-    factions: [{ id: 'cat', slug: 'example-army', displayName: 'Example Army', rulesSlug, edition, ...noDetachments }],
-  }
+)
 
-  expect(referenceCorpusFor(sources)?.byId.get('datasheet:example-army:test-unit')?.url).toBe(
-    `/factions/example-army/rules/${expected}/datasheets/test-unit`,
-  )
-})
-
-it('invalidates cached citations when the faction rules route changes', () => {
+it('invalidates cached citations when the faction route changes', () => {
   const loaded = bookOf({ name: 'Example Army', selectionEntries: [{ id: 'unit', name: 'Test Unit', type: 'unit' }] })
   loaded.factionContents.set('example-army', withCards('Example Army', new Map([['Test Unit', card()]])))
   const source = compileCanonicalCatalogue(loaded, { definitions: 'one' })
@@ -87,10 +83,10 @@ it('invalidates cached citations when the faction rules route changes', () => {
     canonicalCatalogue: () => source,
     catalogue: () => loaded,
     rules: () => null,
-    factions: [{ id: 'cat', slug: 'example-army', displayName: 'Example Army', rulesSlug: 'mfm-1-5', ...noDetachments }],
+    factions: [{ id: 'cat', slug: 'example-army', displayName: 'Example Army', ...noDetachments }],
   }
   const before = referenceCorpusFor(sources)!
-  sources.factions = [{ ...sources.factions[0]!, rulesSlug: 'mfm-1-6' }]
+  sources.factions = [{ ...sources.factions[0]!, displayName: 'Renamed Army' }]
 
   expect(referenceCorpusFor(sources)!.revision).not.toBe(before.revision)
 })
@@ -663,7 +659,7 @@ it('summarizes a datasheet ability by the VS Data record it carries, with no pri
   ])
 })
 
-it('publishes the selected rules route for detachment documents and sections', () => {
+it('publishes the version-free route for detachment documents and sections of any rules version', () => {
   const source = canonical('one', 'Rule text.')
   source.detachments.push({
     catalogueId: 'previous~test',
@@ -698,8 +694,8 @@ it('publishes the selected rules route for detachment documents and sections', (
   })!.byId.get('detachment:previous~test:detachment')!
 
   expect([document.url, document.sections[0]?.url]).toEqual([
-    '/factions/test-faction/rules/codex-2026-10-13/detachments/detachment',
-    '/factions/test-faction/rules/codex-2026-10-13/detachments/detachment#summary',
+    '/factions/test-faction/detachments/detachment',
+    '/factions/test-faction/detachments/detachment#summary',
   ])
 })
 

@@ -575,14 +575,14 @@ test('a smaller desktop moves the picker into a drawer without losing unit detai
   await expect(loadout.getByText('Invulnerable save', { exact: true })).toBeVisible()
   await expect(loadout.getByText('Grand Illusion', { exact: true })).toBeVisible()
   const fullDatasheet = loadout.getByRole('link', { name: 'Open full datasheet in a new tab' })
-  await expect(fullDatasheet).toHaveAttribute('href', /\/factions\/necrons\/rules\/mfm-1-6\/datasheets\//)
+  await expect(fullDatasheet).toHaveAttribute('href', /\/factions\/necrons\/datasheets\//)
   await expect(fullDatasheet).toHaveAttribute('target', '_blank')
   await fullDatasheet.hover()
   await expect(page.getByRole('tooltip')).toHaveText('Open full datasheet in a new tab')
   const opened = page.waitForEvent('popup')
   await fullDatasheet.click()
   const fullDatasheetPage = await opened
-  await expect(fullDatasheetPage).toHaveURL(/\/factions\/necrons\/rules\/mfm-1-6\/datasheets\//)
+  await expect(fullDatasheetPage).toHaveURL(/\/factions\/necrons\/datasheets\//)
   await fullDatasheetPage.close()
 
   await page.setViewportSize({ width: 1440, height: 900 })
@@ -1208,9 +1208,9 @@ test('Death Guard champions expose their legal wargear', async ({ page }) => {
   await expectNoPageOverflow(page)
   await expectNoHorizontalOverflow(loadout)
   const plagueMarinesDatasheet = loadout.getByRole('link', { name: 'Open full datasheet in a new tab' })
-  await expect(plagueMarinesDatasheet).toHaveAttribute('href', '/factions/death-guard/rules/mfm-1-6/datasheets/plague-marines')
+  await expect(plagueMarinesDatasheet).toHaveAttribute('href', '/factions/death-guard/datasheets/plague-marines')
   const [openedPlagueMarines] = await Promise.all([page.waitForEvent('popup'), plagueMarinesDatasheet.click()])
-  await expect(openedPlagueMarines).toHaveURL(/\/factions\/death-guard\/rules\/mfm-1-6\/datasheets\/plague-marines/)
+  await expect(openedPlagueMarines).toHaveURL(/\/factions\/death-guard\/datasheets\/plague-marines/)
   await openedPlagueMarines.close()
   // The Champion is one model, so his power fist is taken from his plague knives' dropdown and holds their place.
   const plagueChampion = loadout.getByLabel('Plague Champion models').locator('xpath=ancestor::p[1]/..')

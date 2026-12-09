@@ -4,7 +4,6 @@ import { withTimeout } from '../abortSignals'
 export { terrainMatchupIds } from '../../contracts/terrainReference'
 import { loadSearch, offlineSearch } from '../offline/runtime'
 import { queryOptions, type QueryClient } from '@tanstack/react-query'
-import { referenceFactionId } from '../../core/factionReferenceRoute'
 import { factionFor } from '../factions'
 import { SEARCH_MIN_LENGTH } from '../../core/referenceSearch'
 import {
@@ -50,11 +49,13 @@ export function cachedFaction(client: QueryClient, catalogueId: string) {
   return factionFor({ factions }, catalogueId)
 }
 
-export async function loadReferenceFaction(client: QueryClient, catalogueId: string, rules?: string) {
-  const index = await client.query({ ...factionIndexQuery(), staleTime: 'static' })
-  const selected = rules ? referenceFactionId(index?.factions ?? [], catalogueId, rules) : catalogueId
-  const loaded = selected ? await client.query({ ...factionQuery(selected), staleTime: 'static' }) : null
-  if (loaded && loaded.id !== selected) client.setQueryData(factionQuery(loaded.id).queryKey, loaded)
+export async function loadReferenceFaction(client: QueryClient, catalogueId: string) {
+  // The index comes along so a link the page renders to another faction, by its ID, finds that faction's path on the server too.
+  const [, loaded] = await Promise.all([
+    client.query({ ...factionIndexQuery(), staleTime: 'static' }),
+    client.query({ ...factionQuery(catalogueId), staleTime: 'static' }),
+  ])
+  if (loaded && loaded.id !== catalogueId) client.setQueryData(factionQuery(loaded.id).queryKey, loaded)
   return loaded
 }
 export const favouriteFactionsQuery = () =>

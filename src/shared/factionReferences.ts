@@ -111,7 +111,7 @@ function factionSummary(loaded: LoadedCatalogue, rules: LoadedRules | null | und
       id: faction.id,
       slug: loaded.edition ? faction.id : slugId,
       edition: loaded.edition ?? null,
-      ...(version ? { rulesName: `MFM ${version}`, rulesSlug: `mfm-${routeSlug(version)}` } : {}),
+      ...(version ? { rulesName: `MFM ${version}` } : {}),
       baseCatalogueId: catalogueEditionId(faction.id) ? faction.id.split('~')[1]! : faction.id,
       isDefault: loaded.edition ? loaded.edition.default : true,
       name: faction.name,
