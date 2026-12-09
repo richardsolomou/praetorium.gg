@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import { calculateRosterAssessment, calculateRosterPrice, calculateRosterTotals } from '../shared/pricing'
-import { bookOf, points, PTS } from './catalogue.fixtures'
+import { vsFirstPickOf } from '../shared/vsDataPicks'
+import { bookOf, points, PTS, shelfOf } from './catalogue.fixtures'
+import { gladiusList, intercessorSquad, vsOnlyCatalogue } from './vsOnly.fixtures'
 import type { LoadedRules } from '../shared/rules'
 import type { PriceInput } from '../contracts/schemas'
 
@@ -72,6 +74,36 @@ describe("a list's total and fallback name", () => {
 
   it('names the priciest unit wherever it stands in the list', () => {
     expect(calculateRosterTotals(list([{ entryId: 'hexmark' }, { entryId: 'ctan' }]), necrons(), null)?.label).toBe("HL 1K - C'tan")
+    expect(calculateRosterTotals(list([{ entryId: 'ctan' }, { entryId: 'hexmark' }]), necrons(), null)?.label).toBe("HL 1K - C'tan")
+  })
+
+  it('keeps the name the list was saved under', () => {
+    expect(calculateRosterTotals(list([{ entryId: 'ctan' }]), necrons(), null, 'Tomb world')).toEqual({ points: 330, label: 'Tomb world' })
+  })
+
+  it("totals a list of another book with the allies it takes, named by the list's own book", () => {
+    const loaded = shelfOf(
+      { name: 'Imperial Agents', selectionEntries: [{ id: 'inquisitor', name: 'Inquisitor', type: 'unit', costs: points(55) }] },
+      {
+        name: 'Grey Knights',
+        selectionEntries: [{ id: 'brotherhood', name: 'Brotherhood Terminator Squad', type: 'unit', costs: points(185) }],
+      },
+    )
+    const ally = { entryId: 'inquisitor', catalogueId: 'cat' }
+    const input = { ...list([ally, { entryId: 'brotherhood' }, ally], []), catalogueId: 'cat-1' }
+
+    expect(calculateRosterTotals(input, loaded, null)).toEqual({ points: 295, label: 'Grey Knights 1K - Brotherhood' })
+    expect(calculateRosterPrice(input, loaded, null)?.points).toBe(295)
+  })
+
+  it('totals a list of VS picks at the price the builder shows', () => {
+    const loaded = vsOnlyCatalogue()
+    const input = { ...gladiusList, detachmentIds: [...gladiusList.detachmentIds], disposition: null }
+    const squad = { entryId: intercessorSquad.entryId, vs: vsFirstPickOf(loaded, input, intercessorSquad.entryId)! }
+    const twoSquads = { ...input, units: [squad, squad] }
+
+    expect(calculateRosterTotals(twoSquads, loaded, null)).toEqual({ points: 170, label: 'GTF 2K - Intercessor' })
+    expect(calculateRosterPrice(twoSquads, loaded, null)?.points).toBe(170)
   })
 
   it('names a list without a Detachment by its faction', () => {

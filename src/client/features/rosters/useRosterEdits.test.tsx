@@ -1,0 +1,115 @@
+// @vitest-environment happy-dom
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { act } from 'react'
+import { createRoot } from 'react-dom/client'
+import { expect, it, vi } from 'vitest'
+import { setupPriceQuery, unitBattleDetailsQuery } from '../../queries'
+import type { KeyedPick } from './rosterPicks'
+import { useRosterEdits } from './useRosterEdits'
+import type { useRosterPrice } from './useRosterPrice'
+
+const captureException = vi.hoisted(() => vi.fn())
+vi.mock('posthog-js', () => ({ posthog: { capture: vi.fn(), captureException } }))
+
+;(globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true
+
+type Price = ReturnType<typeof useRosterPrice>
+type Embarks = ReturnType<typeof useRosterEdits>['embarks']
+
+const CATALOGUE = 'space-marines'
+const unit = (key: number, entryId: string, models: number, keywords: string[], transport = false) => ({
+  key,
+  entryId,
+  name: entryId,
+  points: 80,
+  group: transport ? 'transport' : 'battleline',
+  keywords,
+  toggles: [],
+  size: { models, resizable: false },
+  attachment: null,
+  wargear: [],
+  enhancements: [],
+  upgrades: [],
+  formationOptions: [],
+  prebattleRules: [],
+  ...(transport ? { transport: true } : {}),
+})
+const picks: KeyedPick[] = [
+  { entryId: 'Intercessors', key: 0 },
+  { entryId: 'Rhino', key: 1 },
+]
+
+function priceOf(units: ReturnType<typeof unit>[]): Price {
+  const priced = { units } as unknown as NonNullable<Price['priced']>
+  return {
+    priceRequest: setupPriceQuery({ catalogueId: CATALOGUE, detachmentIds: [], disposition: null, limit: 2000 }, picks),
+    priced,
+    units: priced.units,
+    pickUnits: [],
+    pricePending: false,
+    priceLoading: false,
+    priceFailed: false,
+    retryPrice: () => Promise.reject(new Error('not asked')),
+    unitLimits: new Map(),
+    limitUnlocks: new Map(),
+    firstPicks: new Map(),
+    evaluatedPicks: { current: new Map() },
+  }
+}
+
+function Builder({ price, seen }: { price: Price; seen: (embarks: Embarks) => void }) {
+  const { embarks } = useRosterEdits({
+    picks,
+    setPicks: () => {},
+    annotated: picks,
+    held: {},
+    allocateKey: () => picks.length,
+    catalogueId: CATALOGUE,
+    price,
+    building: false,
+    editable: false,
+    locked: false,
+    setSelected: () => {},
+  })
+  seen(embarks)
+  return null
+}
+
+it('waits for a price that names only these picks before judging embarks', () => {
+  const client = new QueryClient()
+  client.setQueryData(
+    unitBattleDetailsQuery(
+      CATALOGUE,
+      picks.map((pick) => pick.entryId),
+    ).queryKey,
+    [{ entryId: 'Rhino', transportRule: 'This model has a transport capacity of 10 INFANTRY models.' }],
+  )
+  const crashes: unknown[] = []
+  const root = createRoot(document.createElement('div'), { onUncaughtError: (error) => crashes.push(error) })
+  let embarks: Embarks = null
+  const seen = (shown: Embarks) => {
+    embarks = shown
+  }
+  const draw = (price: Price) =>
+    act(() =>
+      root.render(
+        <QueryClientProvider client={client}>
+          <Builder price={price} seen={seen} />
+        </QueryClientProvider>,
+      ),
+    )
+
+  // Another list's answer, as a response cache keyed by address alone can serve: its Rhino stands at a place these picks lack.
+  draw(priceOf([unit(0, 'Intercessors', 5, ['Infantry']), unit(1, 'Scouts', 5, ['Infantry']), unit(2, 'Rhino', 1, ['Vehicle'], true)]))
+  expect(crashes).toEqual([])
+  expect(embarks).toBeNull()
+  expect(captureException).toHaveBeenCalledTimes(1)
+
+  draw(priceOf([unit(0, 'Intercessors', 5, ['Infantry']), unit(1, 'Rhino', 1, ['Vehicle'], true)]))
+  expect(crashes).toEqual([])
+  expect((embarks as Embarks)?.get(0)?.canBoard).toEqual([
+    { passenger: 0, transport: 1, name: 'Rhino', detail: '0/10 models', reason: null },
+  ])
+  expect(captureException).toHaveBeenCalledTimes(1)
+  act(() => root.unmount())
+})
