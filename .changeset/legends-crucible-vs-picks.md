@@ -2,4 +2,4 @@
 'praetorium.gg': patch
 ---
 
-[rosters] Verified Warhammer Legends, promotional and Crucible of Champions datasheets now build straight from VS Data, as matched-play datasheets already do.
+[rosters] Many more Warhammer Legends, promotional and Crucible of Champions units are now built as the official app prints them, with its sizes, weapon counts and wargear.
