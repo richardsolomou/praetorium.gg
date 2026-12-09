@@ -224,6 +224,10 @@ test('the tag strip makes a tag on the lists picked, then opens it, the untagged
   await strip.getByRole('link', { name: 'All, 2 rosters' }).click()
   await expect(page.locator('[data-roster="Dynasty 2k"]')).toBeVisible()
   await expect(page.locator('[data-roster="Another list"]')).toBeVisible()
+  // Each chip counts beside the filters, and one that would open none can't be opened; All always can.
+  await page.goto('/rosters?limit=1000')
+  await expect(strip.getByRole('link', { name: 'All, 0 rosters' })).toBeVisible()
+  await expect(strip.getByRole('button', { name: 'GT, 0 rosters' })).toHaveAttribute('aria-disabled', 'true')
 })
 
 test('renaming a tag to another tag’s name asks first, then merges them for every browser', async ({ browser, page }) => {

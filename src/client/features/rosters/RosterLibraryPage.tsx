@@ -100,6 +100,7 @@ import { Problem } from '../../components/Problem'
 import { countLabel } from '../../text'
 import { LIBRARY_FACETS, type RosterLibrarySearch, UNTAGGED } from './rosterSearch'
 import { libraryCounts, type LibraryCounts } from './libraryCounts'
+import { tallyOf } from '../../../core/facetCounts'
 
 const UPDATE_GROUPS = ungrouped([
   { label: 'Older rules', value: 'older' },
@@ -395,7 +396,7 @@ export function RosterLibraryPage({
   const tagCount = (scope: TagScope) => {
     if (scope.kind === 'all') return counts?.tags.all
     const byTag = counts?.tags.byTag
-    return byTag && (byTag[scope.kind === 'untagged' ? UNTAGGED : tagKey(scope.name)] ?? 0)
+    return byTag && tallyOf(byTag, scope.kind === 'untagged' ? UNTAGGED : tagKey(scope.name))
   }
   const changedLists = changedIds.size
   const olderLists = available ? saved.filter(olderRules).length : 0

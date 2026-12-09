@@ -45,7 +45,7 @@ import { errorMessage } from '../../queryClient'
 import { showsOptionalDatasheet, useHiddenDatasheetSources } from '../../datasheetSources'
 import { factionSelectGroups } from './builder/factions'
 import { CreateRoster } from './CreateRoster'
-import { DiscoverSortMenu, RosterSortMenu, ROSTER_ASSESSMENT_DIMENSIONS } from './RosterFilters'
+import { DiscoverSortMenu, NO_MATCHES_BESIDE_FILTERS, RosterSortMenu, ROSTER_ASSESSMENT_DIMENSIONS } from './RosterFilters'
 import { factionFamilies } from './factionFamilies'
 import { FilterBar, type FilterDimension } from '../../components/FilterBar'
 import { NoFilterMatches } from '../../components/NoFilterMatches'
@@ -323,11 +323,7 @@ export function RosterDiscoveryPage({ view, search: address }: { view: RosterAud
           ...dimension,
           // Only Discover counts loadouts; the other tabs count each datasheet over the whole tab.
           unavailable: (value: string) =>
-            tally[keyOf(value)] || (!discover && isLoadout(value))
-              ? null
-              : discover
-                ? 'No lists match this beside your other filters.'
-                : 'No lists have this.',
+            tally[keyOf(value)] || (!discover && isLoadout(value)) ? null : discover ? NO_MATCHES_BESIDE_FILTERS : 'No lists have this.',
           groups: dimension.groups.map((group) => ({
             ...group,
             items: group.items.map((item) =>

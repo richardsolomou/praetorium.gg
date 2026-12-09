@@ -2,10 +2,16 @@ import { facetActive, facetMatches, type Facet } from './listFilter'
 
 /**
  * The facet a candidate value makes of its filter's own choices: one asking for any of them asks for the candidate
- * alone, one asking for all of them adds it to those already chosen. What the filter rules out stays either way.
+ * alone, one asking for all of them adds it to those already chosen. What the filter rules out stays either way, except
+ * the candidate itself, which choosing it takes out of the exclusions.
  */
-export const withCandidate = (own: Facet | undefined, value: string): Facet =>
-  own?.all ? { ...own, in: [...own.in, value] } : { in: [value], out: own?.out ?? [] }
+export function withCandidate(own: Facet | undefined, value: string): Facet {
+  const out = (own?.out ?? []).filter((excluded) => excluded !== value)
+  return own?.all ? { ...own, in: [...own.in, value], out } : { in: [value], out }
+}
+
+/** A value's count in a tally, nought when absent, whatever the value is named, `__proto__` included. */
+export const tallyOf = (tally: Readonly<Record<string, number>>, value: string) => (Object.hasOwn(tally, value) ? tally[value]! : 0)
 
 /** How a list's rows are counted under its filters. The caller says what each filter reads; the counting is the same everywhere. */
 export type FacetCounting<Row, Key extends string> = {

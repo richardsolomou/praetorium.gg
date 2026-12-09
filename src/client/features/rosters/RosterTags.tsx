@@ -38,6 +38,7 @@ import { OfflineRefusal } from '../../offline/offlineRefusal'
 import { rosterTagsQuery } from '../../queries'
 import { countLabel, matchesSearch } from '../../text'
 import { UNTAGGED } from './rosterSearch'
+import { NO_MATCHES_BESIDE_FILTERS } from './RosterFilters'
 import { TAG_CHIP } from './RosterSummary'
 
 type Listed = { id: string; baseRosterId?: string | null }
@@ -490,8 +491,6 @@ const CHIP_OPEN = 'border-parchment bg-raised text-bone'
 /** A chip's place in the library: every list, the lists carrying one tag, or the lists with none. */
 export type TagScope = { kind: 'all' } | { kind: 'tag'; name: string } | { kind: 'untagged' }
 
-const NO_SCOPE_MATCHES = 'No lists match this beside your other filters.'
-
 /**
  * A chip says how many lists it opens once that is known. One opening none cannot be opened, unless it is All or the open
  * chip, which always lead back.
@@ -541,11 +540,11 @@ function ScopeChip({
           >
             {content}
             <span id={reasonId} className="sr-only">
-              {NO_SCOPE_MATCHES}
+              {NO_MATCHES_BESIDE_FILTERS}
             </span>
           </TooltipTrigger>
           <TooltipContent side="bottom" className="max-w-60 text-xs">
-            {NO_SCOPE_MATCHES}
+            {NO_MATCHES_BESIDE_FILTERS}
           </TooltipContent>
         </Tooltip>
       </li>

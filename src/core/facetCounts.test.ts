@@ -22,6 +22,11 @@ test('a choice asking for any value counts on its own and keeps what its filter 
   expect(countFacets(rows, counting({ tag: { in: ['casual'], out: [] } })).tag).toEqual({ gt: 1, paint: 1, casual: 1 })
 })
 
+test('a value its own filter rules out counts the lists choosing it would show', () => {
+  const rows = [row('a', '2000', ['gt']), row('b', '2000', ['casual'])]
+  expect(countFacets(rows, counting({ tag: { in: [], out: ['gt'] } })).tag).toEqual({ gt: 1, casual: 1 })
+})
+
 test('a choice asking for every value counts with those already chosen', () => {
   const rows = [row('a', '2000', ['gt', 'casual']), row('b', '2000', ['gt'])]
   expect(countFacets(rows, counting({ tag: { in: ['gt'], out: [], all: true } })).tag).toEqual({ gt: 2, casual: 1 })
