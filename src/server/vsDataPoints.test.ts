@@ -21,10 +21,10 @@ const retired = (id: string) => ({
 beforeEach(() => {
   root = fs.mkdtempSync(path.join(os.tmpdir(), 'vs-data-points-'))
   const composition = JSON.parse(fs.readFileSync(path.resolve('catalogue/composition.json'), 'utf8'))
-  composition.editions.push(retired('earlier'), { ...retired('codex'), summaries: 'mfm-1-6' })
+  composition.editions.push(retired('earlier'), { ...retired('codex'), summaries: 'mfm-1-7' })
   fs.writeFileSync(path.join(root, 'composition.json'), JSON.stringify(composition))
   fs.mkdirSync(path.join(root, 'summaries'))
-  for (const id of ['mfm-1-6', 'earlier']) {
+  for (const id of ['mfm-1-7', 'earlier']) {
     fs.writeFileSync(path.join(root, 'summaries', `${id}.construction.json`), JSON.stringify(construction(id)))
     fs.mkdirSync(path.join(root, 'editions', id), { recursive: true })
   }
@@ -40,12 +40,12 @@ describe('a rules version VS Data folded into another’s release', () => {
   beforeEach(() => {
     fs.mkdirSync(path.join(root, 'editions', 'codex'), { recursive: true })
     fs.writeFileSync(
-      path.join(root, 'summaries', 'mfm-1-6.construction.json'),
+      path.join(root, 'summaries', 'mfm-1-7.construction.json'),
       JSON.stringify({
-        ...construction('mfm-1-6'),
+        ...construction('mfm-1-7'),
         definitions: { detachment: { [detachment]: { name: 'Aquilan Shield', data: { formatVersion: 2, faction: 'adeptus-custodes' } } } },
         points: [
-          { id: 'mfm-1-6', factions: [{ id: 'adeptus-custodes', detachments: [{ id: detachment, dp: 1, enhancements: [] }], units: [] }] },
+          { id: 'mfm-1-7', factions: [{ id: 'adeptus-custodes', detachments: [{ id: detachment, dp: 1, enhancements: [] }], units: [] }] },
         ],
       }),
     )
@@ -66,9 +66,9 @@ describe('the current rules version read by VS Data IDs', () => {
   const champion = 'grey-knights.champion-of-titan'
   beforeEach(() => {
     fs.writeFileSync(
-      path.join(root, 'summaries', 'mfm-1-6.construction.json'),
+      path.join(root, 'summaries', 'mfm-1-7.construction.json'),
       JSON.stringify({
-        ...construction('mfm-1-6'),
+        ...construction('mfm-1-7'),
         definitions: {
           faction: { 'grey-knights': { name: 'Grey Knights', data: { formatVersion: 2 } } },
           unit: {
@@ -82,8 +82,8 @@ describe('the current rules version read by VS Data IDs', () => {
   it("reads the base release's construction file with no catalogue", () => {
     const current = vsCurrentIn(root)
     expect([current?.rulesVersion, current?.release, current?.definitions.get('unit', champion)?.name]).toEqual([
-      'mfm-1-6',
-      'mfm-1-6',
+      'mfm-1-7',
+      'mfm-1-7',
       'Champion of Titan',
     ])
   })
@@ -105,7 +105,7 @@ describe('the current rules version read by VS Data IDs', () => {
   })
 
   it('reads nothing from a snapshot with no current release', () => {
-    fs.rmSync(path.join(root, 'summaries', 'mfm-1-6.construction.json'))
+    fs.rmSync(path.join(root, 'summaries', 'mfm-1-7.construction.json'))
     expect(vsCurrentIn(root)).toBeNull()
   })
 })
@@ -114,7 +114,7 @@ it('takes the base rules version as current whether a list names it or not, and 
   const named = (id: string) => ({ id, name: id, status: 'released' as const })
   expect([
     isCurrentRulesVersion(root),
-    isCurrentRulesVersion(root, named('mfm-1-6')),
+    isCurrentRulesVersion(root, named('mfm-1-7')),
     isCurrentRulesVersion(root, named('earlier')),
   ]).toEqual([true, true, false])
 })
@@ -130,6 +130,6 @@ describe('a base rules version still in preview', () => {
   })
 
   it('is no current rules version, named or not, and gives no read model', () => {
-    expect([isCurrentRulesVersion(root), isCurrentRulesVersion(root, { id: 'mfm-1-6' }), vsCurrentIn(root)]).toEqual([false, false, null])
+    expect([isCurrentRulesVersion(root), isCurrentRulesVersion(root, { id: 'mfm-1-7' }), vsCurrentIn(root)]).toEqual([false, false, null])
   })
 })

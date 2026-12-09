@@ -434,21 +434,21 @@ const ARMIES = {
     },
   },
   'Space Marines': {
-    catalogueId: 'mfm-1-6~e0af-67df-9d63-8fb7',
+    catalogueId: 'mfm-1-7~e0af-67df-9d63-8fb7',
     detachments: {
       'Gladius Task Force': ['d2dc-693e-b491-b16d', 'take-and-hold'],
       'Tactical Brethren': ['ec44-c977-f09b-3f28', 'priority-assets'],
     },
   },
   'Dark Angels': {
-    catalogueId: 'mfm-1-6~470a-6daa-9014-12df',
+    catalogueId: 'mfm-1-7~470a-6daa-9014-12df',
     detachments: {
       'Inner Circle Task Force': ['a141-49c8-fd84-4c6d', 'priority-assets'],
       'Wrath of the Rock': ['9d23-833a-17cb-2d7d', 'take-and-hold'],
     },
   },
   'Adeptus Custodes': {
-    catalogueId: 'mfm-1-6~1f19-6509-d906-ca10',
+    catalogueId: 'mfm-1-7~1f19-6509-d906-ca10',
     detachments: { 'Aquilan Shield': ['pc-a9d7919f28ff8531bbfa48e0', 'take-and-hold'] },
   },
   Aeldari: { catalogueId: '34a5-8c7e-f468-82d1', detachments: { Warhost: ['3c31-6fac-9914-827a', 'reconnaissance'] } },

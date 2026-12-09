@@ -70,14 +70,14 @@ test('Custodes codex presentation', async ({ page, context }) => {
   await expect(page.locator('[data-rules-version]')).toHaveCount(0)
   await expect(page.locator('[data-unit="Allarus Custodians"]')).toContainText('Vexilla')
   await page.goto('/factions/adeptus-custodes')
-  await expect(page).toHaveURL(/\/factions\/adeptus-custodes\/rules\/mfm-1-6$/)
+  await expect(page).toHaveURL(/\/factions\/adeptus-custodes\/rules\/mfm-1-7$/)
   for (const viewport of [desktopContext.viewport, phone]) {
     await page.setViewportSize(viewport)
     await expect(page.locator('[data-faction-mark]')).toHaveCSS('background-color', 'rgb(191, 155, 48)')
     await expect(page.locator('main header [data-rules-version]')).toHaveCount(0)
     await screenshot(page, `custodes-reference-${viewport.width}.png`)
   }
-  await page.goto('/factions/adeptus-custodes/rules/mfm-1-6/datasheets/allarus-custodians')
+  await page.goto('/factions/adeptus-custodes/rules/mfm-1-7/datasheets/allarus-custodians')
   for (const viewport of [desktopContext.viewport, phone]) {
     await page.setViewportSize(viewport)
     await expect(page.locator('[data-rules-version]')).toHaveCount(0)
@@ -140,7 +140,7 @@ test('faction index cards work with touch', async ({ browser }) => {
   await row.scrollIntoViewIfNeeded()
   await expect(row).not.toContainText('rules versions')
   await row.getByRole('link').first().tap()
-  await expect(page).toHaveURL(/\/factions\/adeptus-custodes\/rules\/mfm-1-6$/)
+  await expect(page).toHaveURL(/\/factions\/adeptus-custodes\/rules\/mfm-1-7$/)
   await expect(page.getByRole('combobox', { name: 'Rules version' })).toHaveCount(0)
   await expectNoHorizontalOverflow(page.locator('body'))
   await page.goto('/factions/adeptus-custodes/rules/unknown-version')

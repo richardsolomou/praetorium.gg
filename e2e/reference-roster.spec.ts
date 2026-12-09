@@ -45,7 +45,7 @@ test('a conditional core ability explains its grant first in the reference and r
   const unit = 'Daemon Prince of Nurgle'
   const context = await browser.newContext({ hasTouch: true, isMobile: true, viewport: { width: 375, height: 667 } })
   const page = await context.newPage()
-  await page.goto('/factions/death-guard/rules/mfm-1-6/datasheets/daemon-prince-of-nurgle')
+  await page.goto('/factions/death-guard/rules/mfm-1-7/datasheets/daemon-prince-of-nurgle')
 
   const tooltip = page.getByRole('tooltip')
   const checkGrant = async () => {

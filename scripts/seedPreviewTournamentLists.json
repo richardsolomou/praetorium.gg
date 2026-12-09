@@ -287,14 +287,14 @@
   {
     "id": "preview-top-adeptus-custodes",
     "name": "Adeptus Custodes · 1st at GT Jurásico Alicante",
-    "catalogueId": "mfm-1-6~1f19-6509-d906-ca10",
+    "catalogueId": "mfm-1-7~1f19-6509-d906-ca10",
     "detachmentIds": ["pc-31d7cd24c363c1708944daa9", "3b75-a700-050c-06f5", "1bb5-5aba-6c8f-7afc"],
     "disposition": "take-and-hold",
     "limit": 2000,
     "picks": [
       {
         "entryId": "87ec-de53-6df9-9c22",
-        "catalogueId": "mfm-1-6~1f19-6509-d906-ca10",
+        "catalogueId": "mfm-1-7~1f19-6509-d906-ca10",
         "models": 1,
         "attachedTo": 1,
         "vs": {
@@ -307,7 +307,7 @@
       },
       {
         "entryId": "9f10-d8db-a7b3-5784",
-        "catalogueId": "mfm-1-6~1f19-6509-d906-ca10",
+        "catalogueId": "mfm-1-7~1f19-6509-d906-ca10",
         "models": 3,
         "choices": {
           "pc-49310f76ddc0dd13885bfcea": "pc-49310f76ddc0dd13885bfcea",
@@ -323,7 +323,7 @@
       },
       {
         "entryId": "afa2-9ab7-5385-547d",
-        "catalogueId": "mfm-1-6~1f19-6509-d906-ca10",
+        "catalogueId": "mfm-1-7~1f19-6509-d906-ca10",
         "models": 1,
         "attachedTo": 3,
         "vs": {
@@ -340,7 +340,7 @@
       },
       {
         "entryId": "9f10-d8db-a7b3-5784",
-        "catalogueId": "mfm-1-6~1f19-6509-d906-ca10",
+        "catalogueId": "mfm-1-7~1f19-6509-d906-ca10",
         "models": 2,
         "choices": {
           "pc-49310f76ddc0dd13885bfcea": "pc-49310f76ddc0dd13885bfcea",
@@ -356,7 +356,7 @@
       },
       {
         "entryId": "pc-a964693fde263e2e10b3432c",
-        "catalogueId": "mfm-1-6~1f19-6509-d906-ca10",
+        "catalogueId": "mfm-1-7~1f19-6509-d906-ca10",
         "models": 1,
         "vs": {
           "models": {
@@ -367,7 +367,7 @@
       },
       {
         "entryId": "fccb-aa74-dcb9-5209",
-        "catalogueId": "mfm-1-6~1f19-6509-d906-ca10",
+        "catalogueId": "mfm-1-7~1f19-6509-d906-ca10",
         "models": 1,
         "spreads": {},
         "toggles": {},
@@ -381,7 +381,7 @@
       },
       {
         "entryId": "71c0-19d8-f88b-c89",
-        "catalogueId": "mfm-1-6~1f19-6509-d906-ca10",
+        "catalogueId": "mfm-1-7~1f19-6509-d906-ca10",
         "models": 4,
         "vs": {
           "models": {
@@ -392,7 +392,7 @@
       },
       {
         "entryId": "71c0-19d8-f88b-c89",
-        "catalogueId": "mfm-1-6~1f19-6509-d906-ca10",
+        "catalogueId": "mfm-1-7~1f19-6509-d906-ca10",
         "models": 4,
         "vs": {
           "models": {
@@ -403,7 +403,7 @@
       },
       {
         "entryId": "be63-e831-bd3f-8209",
-        "catalogueId": "mfm-1-6~1f19-6509-d906-ca10",
+        "catalogueId": "mfm-1-7~1f19-6509-d906-ca10",
         "models": 1,
         "choices": {
           "pc-0b740130de08f464eaa7512a/pc-2da757973a56fcb38371db7c": "pc-0710be1e43aeee2b6a36080d"
@@ -420,7 +420,7 @@
       },
       {
         "entryId": "23ec-128a-efbe-797f",
-        "catalogueId": "mfm-1-6~1f19-6509-d906-ca10",
+        "catalogueId": "mfm-1-7~1f19-6509-d906-ca10",
         "models": 5,
         "vs": {
           "models": {
@@ -431,7 +431,7 @@
       },
       {
         "entryId": "23ec-128a-efbe-797f",
-        "catalogueId": "mfm-1-6~1f19-6509-d906-ca10",
+        "catalogueId": "mfm-1-7~1f19-6509-d906-ca10",
         "models": 5,
         "vs": {
           "models": {
@@ -442,7 +442,7 @@
       },
       {
         "entryId": "23ec-128a-efbe-797f",
-        "catalogueId": "mfm-1-6~1f19-6509-d906-ca10",
+        "catalogueId": "mfm-1-7~1f19-6509-d906-ca10",
         "models": 5,
         "vs": {
           "models": {
@@ -2150,14 +2150,14 @@
   {
     "id": "preview-top-blood-angels",
     "name": "Blood Angels · 1st at Ultimate Bolteure Confrontation UBC",
-    "catalogueId": "mfm-1-6~4ef9-15ce-e3e6-36de",
+    "catalogueId": "mfm-1-7~4ef9-15ce-e3e6-36de",
     "detachmentIds": ["b611-6312-f2d4-5e13", "549e-86b2-b786-c802", "aa86-1617-4029-fcd7"],
     "disposition": "purge-the-foe",
     "limit": 2000,
     "picks": [
       {
         "entryId": "959a-a3bc-4814-fa9a",
-        "catalogueId": "mfm-1-6~4ef9-15ce-e3e6-36de",
+        "catalogueId": "mfm-1-7~4ef9-15ce-e3e6-36de",
         "models": 1,
         "choices": {
           "2182-e922-8da2-747f": "6870-d610-1ec4-3582",
@@ -2171,7 +2171,7 @@
       },
       {
         "entryId": "618c-29ed-bec5-bd81",
-        "catalogueId": "mfm-1-6~4ef9-15ce-e3e6-36de",
+        "catalogueId": "mfm-1-7~4ef9-15ce-e3e6-36de",
         "models": 1,
         "spreads": {},
         "toggles": {
@@ -2188,7 +2188,7 @@
       },
       {
         "entryId": "d641-aa45-acbb-beff",
-        "catalogueId": "mfm-1-6~4ef9-15ce-e3e6-36de",
+        "catalogueId": "mfm-1-7~4ef9-15ce-e3e6-36de",
         "models": 1,
         "attachedTo": 11,
         "vs": {
@@ -2200,7 +2200,7 @@
       },
       {
         "entryId": "eacb-5067-279-84c4",
-        "catalogueId": "mfm-1-6~4ef9-15ce-e3e6-36de",
+        "catalogueId": "mfm-1-7~4ef9-15ce-e3e6-36de",
         "models": 1,
         "choices": {
           "af3f-e75e-0a33-495f/a538-3b22-104c-6547": "f126-f2a2-ed42-1efc",
@@ -2235,7 +2235,7 @@
       },
       {
         "entryId": "eacb-5067-279-84c4",
-        "catalogueId": "mfm-1-6~4ef9-15ce-e3e6-36de",
+        "catalogueId": "mfm-1-7~4ef9-15ce-e3e6-36de",
         "models": 1,
         "choices": {
           "af3f-e75e-0a33-495f/a538-3b22-104c-6547": "f126-f2a2-ed42-1efc",
@@ -2270,7 +2270,7 @@
       },
       {
         "entryId": "1b37-d674-f2ef-6d3b",
-        "catalogueId": "mfm-1-6~4ef9-15ce-e3e6-36de",
+        "catalogueId": "mfm-1-7~4ef9-15ce-e3e6-36de",
         "models": 3,
         "spreads": {
           "f59c-c864-bd59-1759": {
@@ -2293,7 +2293,7 @@
       },
       {
         "entryId": "1b37-d674-f2ef-6d3b",
-        "catalogueId": "mfm-1-6~4ef9-15ce-e3e6-36de",
+        "catalogueId": "mfm-1-7~4ef9-15ce-e3e6-36de",
         "models": 3,
         "spreads": {
           "f59c-c864-bd59-1759": {
@@ -2316,7 +2316,7 @@
       },
       {
         "entryId": "3fe5-fdf6-5abc-c60f",
-        "catalogueId": "mfm-1-6~4ef9-15ce-e3e6-36de",
+        "catalogueId": "mfm-1-7~4ef9-15ce-e3e6-36de",
         "models": 1,
         "vs": {
           "models": {
@@ -2334,7 +2334,7 @@
       },
       {
         "entryId": "3fe5-fdf6-5abc-c60f",
-        "catalogueId": "mfm-1-6~4ef9-15ce-e3e6-36de",
+        "catalogueId": "mfm-1-7~4ef9-15ce-e3e6-36de",
         "models": 1,
         "vs": {
           "models": {
@@ -2352,7 +2352,7 @@
       },
       {
         "entryId": "da66-4d12-2b43-4360",
-        "catalogueId": "mfm-1-6~4ef9-15ce-e3e6-36de",
+        "catalogueId": "mfm-1-7~4ef9-15ce-e3e6-36de",
         "models": 6,
         "choices": {
           "83c3-d5a9-bc75-339f/c8e5-e034-e794-c00c/633b-b6e7-1fef-6fab": "1127-b57d-6246-a536",
@@ -2367,7 +2367,7 @@
       },
       {
         "entryId": "60a7-f8f9-1a93-41f0",
-        "catalogueId": "mfm-1-6~4ef9-15ce-e3e6-36de",
+        "catalogueId": "mfm-1-7~4ef9-15ce-e3e6-36de",
         "models": 6,
         "vs": {
           "models": {
@@ -2378,7 +2378,7 @@
       },
       {
         "entryId": "60a7-f8f9-1a93-41f0",
-        "catalogueId": "mfm-1-6~4ef9-15ce-e3e6-36de",
+        "catalogueId": "mfm-1-7~4ef9-15ce-e3e6-36de",
         "models": 6,
         "choices": {
           "ec02-7893-52a8-e59d/e16a-4382-f18d-ca93": "b681-8092-2465-7ba0"
@@ -2393,7 +2393,7 @@
       },
       {
         "entryId": "60a7-f8f9-1a93-41f0",
-        "catalogueId": "mfm-1-6~4ef9-15ce-e3e6-36de",
+        "catalogueId": "mfm-1-7~4ef9-15ce-e3e6-36de",
         "models": 6,
         "choices": {
           "ec02-7893-52a8-e59d/e16a-4382-f18d-ca93": "b681-8092-2465-7ba0"
@@ -3038,14 +3038,14 @@
   {
     "id": "preview-top-dark-angels",
     "name": "Dark Angels · 1st at Fantasia Fanatic L 40k",
-    "catalogueId": "mfm-1-6~470a-6daa-9014-12df",
+    "catalogueId": "mfm-1-7~470a-6daa-9014-12df",
     "detachmentIds": ["64a6-9332-de28-21a9", "549e-86b2-b786-c802", "50ed-e07c-8f6b-b035"],
     "disposition": "take-and-hold",
     "limit": 2000,
     "picks": [
       {
         "entryId": "7dff-dd08-e80c-9117",
-        "catalogueId": "mfm-1-6~470a-6daa-9014-12df",
+        "catalogueId": "mfm-1-7~470a-6daa-9014-12df",
         "models": 1,
         "spreads": {},
         "toggles": {
@@ -3061,7 +3061,7 @@
       },
       {
         "entryId": "e1ac-1406-1081-8ea3",
-        "catalogueId": "mfm-1-6~470a-6daa-9014-12df",
+        "catalogueId": "mfm-1-7~470a-6daa-9014-12df",
         "models": 3,
         "attachedTo": 2,
         "vs": {
@@ -3075,7 +3075,7 @@
       },
       {
         "entryId": "da66-4d12-2b43-4360",
-        "catalogueId": "mfm-1-6~470a-6daa-9014-12df",
+        "catalogueId": "mfm-1-7~470a-6daa-9014-12df",
         "models": 3,
         "vs": {
           "models": {
@@ -3094,7 +3094,7 @@
       },
       {
         "entryId": "618c-29ed-bec5-bd81",
-        "catalogueId": "mfm-1-6~470a-6daa-9014-12df",
+        "catalogueId": "mfm-1-7~470a-6daa-9014-12df",
         "models": 1,
         "spreads": {},
         "toggles": {
@@ -3111,7 +3111,7 @@
       },
       {
         "entryId": "e1ac-1406-1081-8ea3",
-        "catalogueId": "mfm-1-6~470a-6daa-9014-12df",
+        "catalogueId": "mfm-1-7~470a-6daa-9014-12df",
         "models": 3,
         "attachedTo": 5,
         "vs": {
@@ -3125,7 +3125,7 @@
       },
       {
         "entryId": "da66-4d12-2b43-4360",
-        "catalogueId": "mfm-1-6~470a-6daa-9014-12df",
+        "catalogueId": "mfm-1-7~470a-6daa-9014-12df",
         "models": 3,
         "vs": {
           "models": {
@@ -3144,7 +3144,7 @@
       },
       {
         "entryId": "b74b-59ba-5719-319d",
-        "catalogueId": "mfm-1-6~470a-6daa-9014-12df",
+        "catalogueId": "mfm-1-7~470a-6daa-9014-12df",
         "models": 1,
         "vs": {
           "models": {
@@ -3156,7 +3156,7 @@
       },
       {
         "entryId": "8a1e-45c9-7719-b8c3",
-        "catalogueId": "mfm-1-6~470a-6daa-9014-12df",
+        "catalogueId": "mfm-1-7~470a-6daa-9014-12df",
         "models": 4,
         "spreads": {},
         "toggles": {},
@@ -3172,7 +3172,7 @@
       },
       {
         "entryId": "19ec-f615-a22c-431",
-        "catalogueId": "mfm-1-6~470a-6daa-9014-12df",
+        "catalogueId": "mfm-1-7~470a-6daa-9014-12df",
         "models": 5,
         "vs": {
           "models": {
@@ -3184,7 +3184,7 @@
       },
       {
         "entryId": "19ec-f615-a22c-431",
-        "catalogueId": "mfm-1-6~470a-6daa-9014-12df",
+        "catalogueId": "mfm-1-7~470a-6daa-9014-12df",
         "models": 5,
         "vs": {
           "models": {
@@ -3196,7 +3196,7 @@
       },
       {
         "entryId": "bb86-bce3-6729-371a",
-        "catalogueId": "mfm-1-6~470a-6daa-9014-12df",
+        "catalogueId": "mfm-1-7~470a-6daa-9014-12df",
         "models": 3,
         "spreads": {},
         "toggles": {},
@@ -3209,7 +3209,7 @@
       },
       {
         "entryId": "031c-5afa-268d-9b47",
-        "catalogueId": "mfm-1-6~470a-6daa-9014-12df",
+        "catalogueId": "mfm-1-7~470a-6daa-9014-12df",
         "models": 1,
         "vs": {
           "models": {
@@ -3220,7 +3220,7 @@
       },
       {
         "entryId": "56cf-ad9f-8a14-d354",
-        "catalogueId": "mfm-1-6~470a-6daa-9014-12df",
+        "catalogueId": "mfm-1-7~470a-6daa-9014-12df",
         "models": 1,
         "choices": {
           "dcbf-7b5c-9de0-5ea2/1205-1daa-db65-7b2f": "c03c-8878-8ace-49f1"
@@ -3237,7 +3237,7 @@
       },
       {
         "entryId": "56cf-ad9f-8a14-d354",
-        "catalogueId": "mfm-1-6~470a-6daa-9014-12df",
+        "catalogueId": "mfm-1-7~470a-6daa-9014-12df",
         "models": 1,
         "choices": {
           "dcbf-7b5c-9de0-5ea2/1205-1daa-db65-7b2f": "c03c-8878-8ace-49f1"
@@ -3254,7 +3254,7 @@
       },
       {
         "entryId": "56cf-ad9f-8a14-d354",
-        "catalogueId": "mfm-1-6~470a-6daa-9014-12df",
+        "catalogueId": "mfm-1-7~470a-6daa-9014-12df",
         "models": 1,
         "vs": {
           "models": {
@@ -6631,14 +6631,14 @@
   {
     "id": "preview-top-salamanders",
     "name": "Salamanders · 1st at Warhound GT in October",
-    "catalogueId": "mfm-1-6~2261-79a5-19d9-1668",
+    "catalogueId": "mfm-1-7~2261-79a5-19d9-1668",
     "detachmentIds": ["e073-8fe8-5b59-48f0", "aa86-1617-4029-fcd7"],
     "disposition": "priority-assets",
     "limit": 2000,
     "picks": [
       {
         "entryId": "e1d6-3316-2209-dc77",
-        "catalogueId": "mfm-1-6~2261-79a5-19d9-1668",
+        "catalogueId": "mfm-1-7~2261-79a5-19d9-1668",
         "models": 1,
         "vs": {
           "models": {
@@ -6650,7 +6650,7 @@
       },
       {
         "entryId": "3fe5-fdf6-5abc-c60f",
-        "catalogueId": "mfm-1-6~2261-79a5-19d9-1668",
+        "catalogueId": "mfm-1-7~2261-79a5-19d9-1668",
         "models": 1,
         "vs": {
           "models": {
@@ -6668,7 +6668,7 @@
       },
       {
         "entryId": "3fe5-fdf6-5abc-c60f",
-        "catalogueId": "mfm-1-6~2261-79a5-19d9-1668",
+        "catalogueId": "mfm-1-7~2261-79a5-19d9-1668",
         "models": 1,
         "vs": {
           "models": {
@@ -6686,7 +6686,7 @@
       },
       {
         "entryId": "d0e-d643-2621-7cc9",
-        "catalogueId": "mfm-1-6~2261-79a5-19d9-1668",
+        "catalogueId": "mfm-1-7~2261-79a5-19d9-1668",
         "models": 6,
         "vs": {
           "models": {
@@ -6698,7 +6698,7 @@
       },
       {
         "entryId": "1b37-d674-f2ef-6d3b",
-        "catalogueId": "mfm-1-6~2261-79a5-19d9-1668",
+        "catalogueId": "mfm-1-7~2261-79a5-19d9-1668",
         "models": 3,
         "vs": {
           "models": {
@@ -6714,7 +6714,7 @@
       },
       {
         "entryId": "1b37-d674-f2ef-6d3b",
-        "catalogueId": "mfm-1-6~2261-79a5-19d9-1668",
+        "catalogueId": "mfm-1-7~2261-79a5-19d9-1668",
         "models": 3,
         "vs": {
           "models": {
@@ -6730,7 +6730,7 @@
       },
       {
         "entryId": "af30-8cda-c8d2-4ac3",
-        "catalogueId": "mfm-1-6~2261-79a5-19d9-1668",
+        "catalogueId": "mfm-1-7~2261-79a5-19d9-1668",
         "models": 1,
         "vs": {
           "models": {
@@ -6741,7 +6741,7 @@
       },
       {
         "entryId": "19ec-f615-a22c-431",
-        "catalogueId": "mfm-1-6~2261-79a5-19d9-1668",
+        "catalogueId": "mfm-1-7~2261-79a5-19d9-1668",
         "models": 5,
         "vs": {
           "models": {
@@ -6753,7 +6753,7 @@
       },
       {
         "entryId": "20b3-f504-9c79-bc74",
-        "catalogueId": "mfm-1-6~2261-79a5-19d9-1668",
+        "catalogueId": "mfm-1-7~2261-79a5-19d9-1668",
         "models": 5,
         "vs": {
           "models": {
@@ -6765,7 +6765,7 @@
       },
       {
         "entryId": "20b3-f504-9c79-bc74",
-        "catalogueId": "mfm-1-6~2261-79a5-19d9-1668",
+        "catalogueId": "mfm-1-7~2261-79a5-19d9-1668",
         "models": 5,
         "vs": {
           "models": {
@@ -6777,7 +6777,7 @@
       },
       {
         "entryId": "8b71-580f-ad19-83d7",
-        "catalogueId": "mfm-1-6~2261-79a5-19d9-1668",
+        "catalogueId": "mfm-1-7~2261-79a5-19d9-1668",
         "models": 1,
         "choices": {
           "266c-3f4c-4aed-9472/8d7b-3dfe-7b91-2490/692c-f7be-75d4-ba2d/f1f6-718e-222f-9ed5": "b440-75d0-9e95-486a"
@@ -6797,7 +6797,7 @@
       },
       {
         "entryId": "8b71-580f-ad19-83d7",
-        "catalogueId": "mfm-1-6~2261-79a5-19d9-1668",
+        "catalogueId": "mfm-1-7~2261-79a5-19d9-1668",
         "models": 1,
         "choices": {
           "266c-3f4c-4aed-9472/8d7b-3dfe-7b91-2490/692c-f7be-75d4-ba2d/f1f6-718e-222f-9ed5": "b440-75d0-9e95-486a"
@@ -6817,7 +6817,7 @@
       },
       {
         "entryId": "2b9d-9c13-9277-d157",
-        "catalogueId": "mfm-1-6~2261-79a5-19d9-1668",
+        "catalogueId": "mfm-1-7~2261-79a5-19d9-1668",
         "models": 1,
         "vs": {
           "models": {
@@ -6838,7 +6838,7 @@
       },
       {
         "entryId": "031c-5afa-268d-9b47",
-        "catalogueId": "mfm-1-6~2261-79a5-19d9-1668",
+        "catalogueId": "mfm-1-7~2261-79a5-19d9-1668",
         "models": 1,
         "vs": {
           "models": {
@@ -6853,7 +6853,7 @@
       },
       {
         "entryId": "031c-5afa-268d-9b47",
-        "catalogueId": "mfm-1-6~2261-79a5-19d9-1668",
+        "catalogueId": "mfm-1-7~2261-79a5-19d9-1668",
         "models": 1,
         "vs": {
           "models": {
@@ -6868,7 +6868,7 @@
       },
       {
         "entryId": "6d49-e23e-978b-7160",
-        "catalogueId": "mfm-1-6~2261-79a5-19d9-1668",
+        "catalogueId": "mfm-1-7~2261-79a5-19d9-1668",
         "models": 1,
         "vs": {
           "models": {
@@ -6883,7 +6883,7 @@
       },
       {
         "entryId": "3c0a-10a9-8f84-26a3",
-        "catalogueId": "mfm-1-6~2261-79a5-19d9-1668",
+        "catalogueId": "mfm-1-7~2261-79a5-19d9-1668",
         "models": 5,
         "vs": {
           "models": {

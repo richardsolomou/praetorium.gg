@@ -45,7 +45,7 @@ const codex = {
   sources: { datacards: { ...catalogueSources.datacards, revision: '0'.repeat(40) } },
   overlays: [],
 }
-const folded = 'mfm-1-6'
+const folded = 'mfm-1-7'
 
 /** A snapshot of the base rules and the Custodes codex, each printing the stratagem, with a release per summary given. */
 function snapshot(
@@ -90,7 +90,7 @@ afterEach(() => {
 })
 
 it('names a stratagem summary for every string its card prints', () => {
-  const { summaries, base } = snapshot([{ update: 'MFM 1.6', summary: 'Pick one of your units to hit more often this phase.' }])
+  const { summaries, base } = snapshot([{ update: 'MFM 1.7', summary: 'Pick one of your units to hit more often this phase.' }])
   const answer = summaries!.summariesIn(base)
   expect([answer.texts[textHash(stratagem.when.en)], answer.texts[textHash(effect)]]).toEqual([
     ['ability:necrons.test.focused-fire'],
@@ -99,23 +99,23 @@ it('names a stratagem summary for every string its card prints', () => {
 })
 
 it('withholds a summary that repeats a sentence of the card', () => {
-  const { summaries, base } = snapshot([{ update: 'MFM 1.6', summary: `Use this in your Shooting phase. ${effect}` }])
+  const { summaries, base } = snapshot([{ update: 'MFM 1.7', summary: `Use this in your Shooting phase. ${effect}` }])
   expect(summaries!.summariesIn(base).texts).toEqual({})
 })
 
 it('summarizes no rules version but the one a release describes', () => {
-  const { summaries, custodes } = snapshot([{ update: 'MFM 1.6', summary: 'Pick one of your units to hit more often.' }])
+  const { summaries, custodes } = snapshot([{ update: 'MFM 1.7', summary: 'Pick one of your units to hit more often.' }])
   expect(summaries!.summariesIn(custodes).texts).toEqual({})
 })
 
 it('reads a rules version VS Data folded into another with that one’s release', () => {
-  const { summaries, custodes } = snapshot([{ update: 'MFM 1.6', summary: 'Pick one of your units to hit more often.' }], [], [], [], true)
+  const { summaries, custodes } = snapshot([{ update: 'MFM 1.7', summary: 'Pick one of your units to hit more often.' }], [], [], [], true)
   expect(summaries!.summariesIn(custodes).texts[textHash(effect)]).toEqual(['ability:necrons.test.focused-fire'])
 })
 
 it('reads an earlier rules version’s cards with that version’s own release', () => {
   const { summaries, custodes } = snapshot([
-    { update: 'MFM 1.6', summary: 'Pick one of your units to hit more often.' },
+    { update: 'MFM 1.7', summary: 'Pick one of your units to hit more often.' },
     { update: codex.edition.name, summary: 'Under the codex, pick a unit to hit more often.' },
   ])
   const answer = summaries!.summariesIn(custodes)
@@ -126,7 +126,7 @@ it('reads an earlier rules version’s cards with that version’s own release',
 
 it('opens a weapon ability a summary prints in brackets', () => {
   const lethalHits = { kind: 'weapon-ability', id: 'lethal-hits', aliases: [], summary: 'A Critical Hit wounds automatically.' }
-  const { summaries, base } = snapshot([{ update: 'MFM 1.6', summary: 'Its weapons gain [LETHAL HITS] this phase.' }], [lethalHits])
+  const { summaries, base } = snapshot([{ update: 'MFM 1.7', summary: 'Its weapons gain [LETHAL HITS] this phase.' }], [lethalHits])
   expect(summaries!.summariesIn(base).records['ability:necrons.test.focused-fire']?.blocks).toEqual([
     {
       paragraph: [
@@ -147,7 +147,7 @@ it('opens the weapon ability a run names where its link names the ability’s co
   }
   const summary = 'Its weapons gain [DEVASTATING WOUNDS].'
   const data = { summarySpans: [{ start: 17, end: 37, bold: true, target: { kind: 'core-rule', id: 'devastating-wounds' } }] }
-  const { summaries, base } = snapshot([{ update: 'MFM 1.6', summary, data }], [devastatingWounds])
+  const { summaries, base } = snapshot([{ update: 'MFM 1.7', summary, data }], [devastatingWounds])
   expect(summaries!.summariesIn(base).records['ability:necrons.test.focused-fire']?.blocks?.[0]).toEqual({
     paragraph: [
       { text: 'Its weapons gain ' },
@@ -166,7 +166,7 @@ it('serves a Stratagem’s parts apart, each read as its summary is', () => {
   }
   const summary = `**When:** ${parts.when}\n\n**Target:** ${parts.target}\n\n**Effect:** ${parts.effect}\n\n**Restrictions:** ${parts.restrictions}`
   const lethalHits = { kind: 'weapon-ability', id: 'lethal-hits', aliases: [], summary: 'A Critical Hit wounds automatically.' }
-  const { summaries, base } = snapshot([{ update: 'MFM 1.6', summary, data: { parts } }], [lethalHits])
+  const { summaries, base } = snapshot([{ update: 'MFM 1.7', summary, data: { parts } }], [lethalHits])
   expect(summaries!.summariesIn(base).records['ability:necrons.test.focused-fire']?.parts).toEqual({
     when: [{ paragraph: [{ text: 'Your Shooting phase.' }] }],
     target: [{ paragraph: [{ text: 'One ' }, { text: 'INFANTRY', bold: true }, { text: ' unit.' }] }],
@@ -179,7 +179,7 @@ it('serves a Stratagem written in parts as the same words its summary joins them
   const parts = { when: 'Your Shooting phase.', target: '**One** unit.', effect: 'Pick one:\n\n- Hit rolls get +1.\n- Wound rolls get +1.' }
   const summary = `**When:** ${parts.when}\n\n**Target:** ${parts.target}\n\n**Effect:** ${parts.effect}`
   const read = (data?: Record<string, unknown>) => {
-    const { summaries, base } = snapshot([{ update: 'MFM 1.6', summary, ...(data ? { data } : {}) }])
+    const { summaries, base } = snapshot([{ update: 'MFM 1.7', summary, ...(data ? { data } : {}) }])
     return summaryPlainText(summaries!.summariesIn(base).records['ability:necrons.test.focused-fire']!)
   }
   expect(read({ parts })).toBe(read())
@@ -188,7 +188,7 @@ it('serves a Stratagem written in parts as the same words its summary joins them
 it('serves a Markdown summary as its paragraphs and lists, its links landing on the rules they name', () => {
   const summary = 'Pick one:\n\n- [Lethal Hits](vsdata:weapon-ability/lethal-hits)\n- **Re-roll** a Hit roll of 1.'
   const lethalHits = { kind: 'weapon-ability', id: 'lethal-hits', aliases: [], summary: 'A Critical Hit wounds automatically.' }
-  const { summaries, base } = snapshot([{ update: 'MFM 1.6', summary }], [lethalHits])
+  const { summaries, base } = snapshot([{ update: 'MFM 1.7', summary }], [lethalHits])
   expect(summaries!.summariesIn(base).records['ability:necrons.test.focused-fire']?.blocks).toEqual([
     { paragraph: [{ text: 'Pick one:' }] },
     {
@@ -205,7 +205,7 @@ it('reads a core rule clarification printed in an FAQ’s own words as that FAQ'
   const ruling = 'Measure to the closest point of the base.'
   const faq = { kind: 'faq', id: 'core-rules.errata.drawing-a-line', aliases: ['gdc.faq.72526908.2ec3.4aba.be92.5988e42686e5'] }
   const { summaries, card } = snapshot(
-    [{ update: 'MFM 1.6', summary: 'Pick one of your units to hit more often.' }],
+    [{ update: 'MFM 1.7', summary: 'Pick one of your units to hit more often.' }],
     [{ ...faq, summary: 'Lines run between the nearest edges of the bases.' }],
     [
       ['faqs.json', { faqs: [{ id: '72526908-2ec3-4aba-be92-5988e42686e5', errataText: ruling }] }],
@@ -230,7 +230,7 @@ it('reads a core rule clarification printed in an FAQ’s own words as that FAQ'
 it('serves a linked bracketed weapon ability as that ability, bold with its brackets', () => {
   const summary = 'Its weapons gain **[[DEVASTATING WOUNDS]](vsdata:weapon-ability/devastating-wounds)** this phase.'
   const devastating = { kind: 'weapon-ability', id: 'devastating-wounds', aliases: [], summary: 'Critical Wounds become mortal wounds.' }
-  const { summaries, base } = snapshot([{ update: 'MFM 1.6', summary }], [devastating])
+  const { summaries, base } = snapshot([{ update: 'MFM 1.7', summary }], [devastating])
   expect(summaries!.summariesIn(base).records['ability:necrons.test.focused-fire']?.blocks).toEqual([
     {
       paragraph: [
@@ -250,7 +250,7 @@ it('links a bracketed weapon ability to the core rule that prints it', () => {
     sections: [{ slug: 'core-abilities', entries: [{ id: 'devastating-wounds', anchor: '24.05', clarifications: [] }] }],
   }
   const { summaries, base } = snapshot(
-    [{ update: 'MFM 1.6', summary: 'Its weapons gain [DEVASTATING WOUNDS] this phase.' }],
+    [{ update: 'MFM 1.7', summary: 'Its weapons gain [DEVASTATING WOUNDS] this phase.' }],
     [devastating, rule],
     [],
     [document as unknown as RuleDocument],
@@ -279,7 +279,7 @@ it('serves a retired record’s key the summary of the record replacing it, neve
     aliases: [record('').aliases[0]!],
     retired: { replacedBy: [other.id] },
   }
-  const { summaries, base } = snapshot([{ update: 'MFM 1.6', summary: 'Pick one of your units.' }], [other], [], [], false, [retired])
+  const { summaries, base } = snapshot([{ update: 'MFM 1.7', summary: 'Pick one of your units.' }], [other], [], [], false, [retired])
   const served = summaries!.summariesByKey(null, [`ability:${retired.id}`])[`ability:${retired.id}`]
   expect({
     retired: served ? summaryPlainText(served) : null,
@@ -288,7 +288,7 @@ it('serves a retired record’s key the summary of the record replacing it, neve
 })
 
 it('serves summaries by record key with the official source and citations they name, and null for one it lacks', () => {
-  const { summaries } = snapshot([{ update: 'MFM 1.6', summary: 'Pick one of your units.', data: { provisional: true } }])
+  const { summaries } = snapshot([{ update: 'MFM 1.7', summary: 'Pick one of your units.', data: { provisional: true } }])
   const served = summaries!.summariesByKey(null, ['ability:necrons.test.focused-fire', 'ability:necrons.test.missing'])
   expect({
     found: served['ability:necrons.test.focused-fire'] && {
@@ -309,7 +309,7 @@ it('serves summaries by record key with the official source and citations they n
 
 it('serves a retained rules version’s summaries by record key from its own release, and none for one it has no release of', () => {
   const { summaries } = snapshot([
-    { update: 'MFM 1.6', summary: 'Pick one of your units to hit more often.' },
+    { update: 'MFM 1.7', summary: 'Pick one of your units to hit more often.' },
     { update: codex.edition.name, summary: 'Under the codex, pick a unit to hit more often.' },
   ])
   const key = 'ability:necrons.test.focused-fire'
@@ -321,7 +321,7 @@ it('serves a retained rules version’s summaries by record key from its own rel
 
 it('keeps nothing read of a rules version once it is forgotten', () => {
   const { summaries, custodes } = snapshot([
-    { update: 'MFM 1.6', summary: 'Pick one of your units to hit more often.' },
+    { update: 'MFM 1.7', summary: 'Pick one of your units to hit more often.' },
     { update: codex.edition.name, summary: 'Under the codex, pick a unit to hit more often.' },
   ])
   const reads: string[] = []
@@ -353,7 +353,7 @@ it('keeps nothing read of a rules version once it is forgotten', () => {
 
 it('serves the rules documents’ summaries by their own ids, apart from every other record', () => {
   const rule = { kind: 'core-rule', id: 'moving', aliases: [], summary: 'Units move in the Movement phase.' }
-  const { summaries } = snapshot([{ update: 'MFM 1.6', summary: 'Move one unit.' }], [rule])
+  const { summaries } = snapshot([{ update: 'MFM 1.7', summary: 'Move one unit.' }], [rule])
   expect(Object.keys(summaries!.summariesIn(RULE_SUMMARIES).records)).toEqual(['core-rule:moving'])
 })
 
@@ -364,7 +364,7 @@ it('reads a detachment rule only BSData prints by its BSData id, for its own fac
     aliases: ['bsdata.1a2b.3c4d.5e6f.7a8b'],
     summary: 'Fight with renewed fury.',
   }
-  const { summaries } = snapshot([{ update: 'MFM 1.6', summary: 'Pick one of your units to hit more often.' }], [bloodtainted])
+  const { summaries } = snapshot([{ update: 'MFM 1.7', summary: 'Pick one of your units to hit more often.' }], [bloodtainted])
   const units = summaries!.unitsIn(null)
   const summary = units.abilities['chaos-daemons.blood-legion.blood-tainted']
   expect(
@@ -377,7 +377,7 @@ it('reads a detachment rule only BSData prints by its BSData id, for its own fac
 it('serves a unit no BSData alias names under the entry a VS pick holds it by, and an aliased one only by its alias', () => {
   const unit = (id: string, aliases: string[]) => ({ kind: 'unit', id, name: id, aliases, category: 'rosters', data: { sizes: [1] } })
   const { summaries } = snapshot(
-    [{ update: 'MFM 1.6', summary: 'Pick one of your units to hit more often.' }],
+    [{ update: 'MFM 1.7', summary: 'Pick one of your units to hit more often.' }],
     [unit('necrons.test-aliased', ['bsdata.aa11.bb22']), unit('necrons.test-only', [])],
   )
   const { units } = summaries!.unitsIn(null)
