@@ -112,7 +112,7 @@ function aliceDraft({
     repository,
     () => 5,
     () => 0,
-    { notify: (sent: unknown[]) => void notices.push(...sent) },
+    { notify: (sent: readonly unknown[]) => void notices.push(...sent) },
   )
   return { service, notices, token: battle.token, moment: () => scoringMoment(state()) }
 }
