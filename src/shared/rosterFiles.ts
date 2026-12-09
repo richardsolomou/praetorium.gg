@@ -97,7 +97,8 @@ import { fieldManualDetachment, isUpgrade, withoutUpgrade } from './mfm'
 import { rosterDetachments } from './rosterDetachments'
 import { importRosterSchema, type ExportRosterInput, type ImportRosterInput } from '../contracts/schemas'
 import { calculateRosterPrice, rosterAttachmentErrors, unavailablePriceSelections } from './pricing'
-import { holdsNoBsdataBooks, vsOnlyUnitsIn, vsUnitName } from './vsDataOffers'
+import { holdsNoBsdataBooks, vsDataRefused, vsOnlyUnitsIn, vsUnitName } from './vsDataOffers'
+import { isVsUnoffered } from './vsDataPicks'
 import type { LoadedRules } from './rules'
 import type { RosterExchange } from '../core/rosterExchange'
 import type { RosterPick, VsPick } from '../core/roster'
@@ -821,6 +822,21 @@ function importTextRoster(
   const vsOnlyNames = new Map(
     holdsNoBsdataBooks(loaded) ? vsOnlyUnitsIn(loaded, faction.id).map(({ entryId, unit }) => [entryId, vsUnitName(unit)]) : [],
   )
+  // Beside BSData books, a unit only VS Data defines that the picker offers the list comes in by its `vs:` entry, read
+  // only after every catalogue datasheet had its turn and only on the current rules version the server reads with the
+  // frozen maps; a device, which holds none, and an earlier rules version read such a unit as unknown, as before. As in
+  // the picker, one VS Data refuses the list's book or Detachments stays out; a Legends or Crucible unit comes in as a
+  // catalogue Legends datasheet does, for the list's check to judge.
+  const offeredVs =
+    !holdsNoBsdataBooks(loaded) && spellings.vsMaps && loaded.vs && (!loaded.edition || loaded.edition.default)
+      ? (() => {
+          const refused = vsDataRefused(loaded, faction.id, detachmentIds)
+          return vsOnlyUnitsIn(loaded, faction.id).filter(
+            ({ entryId, unit }) => isVsOnlyEntry(entryId) && !refused.has(entryId) && !isVsUnoffered(loaded, unit.id),
+          )
+        })()
+      : []
+  const offeredVsNames = new Map(offeredVs.map(({ entryId, unit }) => [entryId, vsUnitName(unit)]))
   /** An allegiance as VS Data names it, as a note says it. */
   const godOf = (allegiance: string | undefined) =>
     (allegiance && vsDefinitionsOf(loaded)?.get('allegiance', allegiance)?.name) ?? allegiance ?? 'its god'
@@ -829,7 +845,7 @@ function importTextRoster(
     const definition = loaded.index.definitions.get(id)
     return definition
       ? nameOf(definition, loaded.index.definitions)
-      : (frozenNames(appNames.datasheetNames, loaded, id, () => []).at(-1) ?? vsOnlyNames.get(id) ?? id)
+      : (frozenNames(appNames.datasheetNames, loaded, id, () => []).at(-1) ?? vsOnlyNames.get(id) ?? offeredVsNames.get(id) ?? id)
   }
   const datasheets = [...(loaded.index.datasheets.get(faction.id) ?? []), ...vsOnlyNames.keys()].flatMap((id) =>
     frozenNames(appNames.datasheetNames, loaded, id, () => {
@@ -842,6 +858,19 @@ function importTextRoster(
   // A list can also name it after its faction, as 40k.app's "Chaos Warhound Titan" is a Chaos army's "Warhound Titan".
   const factionWords = new Set(bookNames(faction).flatMap((name) => normalized(name).split(/[\s-]+/)))
   const spelled = (name: string) => name.replaceAll('defence', 'defense')
+  /**
+   * The one offered `vs:` entry a list's name, or its English, names, with or without its "[Legends]" mark, as a list
+   * names a Legends datasheet; none where it names none or several.
+   */
+  const offeredVsNamed = (name: string) =>
+    [name, ...englishNames(name, translations).map(normalized)]
+      .map((candidate) => {
+        const found = offeredVs.filter(({ unit }) =>
+          [unit.name, vsUnitName(unit)].some((own) => spelled(normalized(own)) === spelled(candidate)),
+        )
+        return found.length === 1 ? found[0]!.entryId : undefined
+      })
+      .find(Boolean)
   // A retired datasheet can keep the current one's name, hidden until it moves to Legends, as the 200-point Marneus Calgar does.
   const shownFirst = (matches: typeof datasheets) =>
     matches.find((datasheet) => {
@@ -897,6 +926,7 @@ function importTextRoster(
         : undefined)
     const variants = named ? [] : variantNamed(listed)
     const gods = named || variants.length ? [] : allegiancesOf(listed.name)
+    const offeredEntry = named || variants.length || gods.length ? undefined : offeredVsNamed(normalized(listed.name))
     // A unit reads straight into VS Data where it reads one way: a list spelled in the app's names anywhere, any other
     // through the frozen per-choice map first, as today's reading reads BSData's names before the app's. Only the server
     // holds the map, so a device reads those lists through the catalogue as before.
@@ -924,7 +954,7 @@ function importTextRoster(
       ? { entryId: named, unit: listed }
       : variants.length === 1
         ? variants[0]!
-        : { entryId: readGod?.entryId ?? guessed ?? null, unit: listed }
+        : { entryId: readGod?.entryId ?? guessed ?? offeredEntry ?? null, unit: listed }
     if (!entryId) {
       unknown.push({
         name: label(unit, sourceIndex),
@@ -953,8 +983,8 @@ function importTextRoster(
       return [{ entryId, catalogueId: faction.id, vs, ...kept }]
     }
     // With no BSData books, a unit VS Data can't read has nothing else to read it: it comes in unbuilt, for the player to add
-    // again, and says so.
-    if (vsOnly) {
+    // again, and says so; so does an offered `vs:` entry, which no catalogue tree reads.
+    if (vsOnly || isVsOnlyEntry(entryId)) {
       note(unplaced, sourceIndex, [...allegiance, { name: unit.name, reason: 'its loadout could not be read, so add it again' }])
       return [{ entryId, catalogueId: faction.id, ...kept }]
     }
@@ -972,20 +1002,19 @@ function importTextRoster(
   attachTextUnits(parsed.units, units, sourceToImported)
   // VS Data decides a joiner's hosts where it records them, as the builder does; the catalogue's reading stands elsewhere.
   const joins = (member: { entryId: string }, host: { entryId: string }) => {
+    // In the current rules version, VS Data decides by its own units, read from the list's IDs at this boundary, before
+    // any catalogue tree is asked for, as a `vs:` entry has none.
+    const joiner = loaded.vs?.saved.unit(faction.id, member.entryId)
+    const bodyguardUnit = loaded.vs?.saved.unit(faction.id, host.entryId)
+    const vsDecided = loaded.vs && joiner && bodyguardUnit ? vsDecidesUnitHost(loaded.vs.definitions, joiner, bodyguardUnit) : undefined
+    if (vsDecided !== undefined) return vsDecided
     const leader = loaded.index.definitions.get(member.entryId)
     const bodyguard = loaded.index.definitions.get(host.entryId)
     if (!leader || !bodyguard) return false
     const hostName = nameOf(bodyguard, loaded.index.definitions)
     const hostKeywords = keywordsIn(loaded, faction.id, host.entryId)
     const attachment = referenceAttachmentOf(leader, loaded.index)
-    // In the current rules version, VS Data decides by its own units, read from the list's IDs at this boundary.
-    const joiner = loaded.vs?.saved.unit(faction.id, member.entryId)
-    const bodyguardUnit = loaded.vs?.saved.unit(faction.id, host.entryId)
-    const decided = loaded.vs
-      ? joiner && bodyguardUnit
-        ? vsDecidesUnitHost(loaded.vs.definitions, joiner, bodyguardUnit)
-        : undefined
-      : vsDecidesHost(loaded.index, member.entryId, hostName, hostKeywords)
+    const decided = loaded.vs ? undefined : vsDecidesHost(loaded.index, member.entryId, hostName, hostKeywords)
     return decided ?? Boolean(attachment && admitsHost(attachment, hostName, hostKeywords))
   }
   // The links pricing refuses among those `linked` makes, in the whole list as imported so far, each unit with the loadout
