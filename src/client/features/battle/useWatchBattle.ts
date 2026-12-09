@@ -12,9 +12,8 @@ import type { ReferenceCard } from './MissionCards'
 import { watchBattle, watchBattleReminders, type WatchReminderPrompt } from './watchBattle'
 import { summaryPlainText } from '../../../shared/ruleSummaries'
 import { useStableValue } from '../../useStableValue'
-import { useSourcedRuleSummaries } from '../../components/UnitFromVsData'
 import type { RosterReminder } from '../../../core/reminders'
-import { reminderSummarySource } from './reminderSummaries'
+import { reminderSummarySource, useReminderSummaries } from './reminderSummaries'
 import { followedBattle, followBattle } from './watchFollowing'
 
 export function useWatchBattle(
@@ -32,10 +31,11 @@ export function useWatchBattle(
     () => (available ? watchBattleReminders(view, missions, referenceFor, prompts) : []),
     [available, view, missions, referenceFor, prompts],
   )
-  // A watch holds no rules text, so each rule goes to it as its summary's plain text: an alert's as its dialog finds it.
+  // A watch holds no rules text, so each rule goes to it as its summary's plain text: an alert's as its dialog finds it,
+  // by the VS Data record a Detachment rule's alert froze where it has one, its words blank or not.
   const built = view.players.find((player) => player.isViewer)?.roster?.built
-  const reminderSummaries = useSourcedRuleSummaries(
-    reminders.map((reminder) => ({ text: reminder.description, name: reminder.ability, ...reminderSummarySource(reminder, built) })),
+  const reminderSummaries = useReminderSummaries(
+    reminders.map((reminder) => ({ reminder, source: reminderSummarySource(reminder, built) })),
   )
   const { data: missionSummaries, isPending: describingMissions } = useQuery({
     ...ruleSummariesQuery(MISSION_SUMMARIES),
