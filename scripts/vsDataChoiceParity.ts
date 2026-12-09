@@ -63,6 +63,9 @@ import { vsRecordFactsOf } from '../src/shared/vsDataLegality'
 import { invulnerableSaveOf } from '../src/shared/textFacts'
 import { vsShellIn } from '../src/shared/vsDataShell'
 import { heldOnlyWhileChosen } from '../src/shared/catalogue'
+import { boundedGroups, sizeOf } from '../src/core/unitSize'
+import { UNBOUNDED } from '../src/core/definitions'
+import { vsAbilityId } from '../src/core/vsDataBuild'
 import type { ChoiceParityResult } from './lib/progress'
 import {
   abilitiesAgree,
@@ -75,8 +78,12 @@ import {
   bearingOf,
   canonical,
   legalMost,
+  optionalModelGroups,
+  profileFamiliesAgree,
   sheetDelta,
+  sizesWithOptionalModels,
   vsAlternateFieldings,
+  vsChoiceWitness,
   vsLegalFieldings,
   vsLegalSteps,
   vsPairFielding,
@@ -166,6 +173,40 @@ const compositionErrors = (priced: ReturnType<typeof pricing>) =>
   (priced?.errors ?? []).filter((error) => CONSTRAINT.test(error.message) && holdsModels(loaded.index.definitions.get(error.entryId)))
 const price = (catalogueId: string, entryId: string, detachmentIds: string[], models?: number) =>
   priceOf(catalogueId, { entryId, ...(models ? { models } : {}) }, detachmentIds)
+/** Whether the catalogue builds a pick at exactly `size` models, breaking none of its model-count constraints. */
+const fieldsExactly = (catalogueId: string, pick: RosterPick, size: number) => {
+  const priced = pricing(catalogueId, { ...pick, models: size })
+  return priced?.units[0]?.size.models === size && !compositionErrors(priced).length
+}
+/**
+ * The sizes BSData fields a datasheet at, where they differ from VS Data's: those of the catalogue's size range (`admits`)
+ * it builds within its model-count constraints, as a Corsair Voidscarred squad of fewer than five breaks its Voidscarred
+ * group's, and the totals each optional model group its size leaves out adds (`optionalModelGroups`), which VS Data's
+ * sizes count, as Wolf Guard Headtakers' 3 or 6 Headtakers with none, 3 or 6 Hunting Wolves field 3, 6 or 12.
+ */
+function bsdataSizes(catalogueId: string, entryId: string, plain: Priced, admits: readonly number[]) {
+  const sized = admits.filter((size) => fieldsExactly(catalogueId, { entryId }, size))
+  const selection = buildRosterPick(loaded, catalogueId, [], { entryId })?.selection
+  if (!selection) return sized
+  // Each group is grown through the choice the catalogue offers its models by.
+  const groups = optionalModelGroups(boundedGroups(selection, loaded.index), sizeOf(selection, loaded.index).path, UNBOUNDED).flatMap(
+    (group) => {
+      const key = group.adjust.slice(0, -1).join('/')
+      const optionId = group.adjust.at(-1)!
+      const choice = plain.choices.find((candidate) => candidate.key === key && candidate.options.some((option) => option.id === optionId))
+      return choice ? [{ ...group, choice, optionId }] : []
+    },
+  )
+  return sizesWithOptionalModels(sized, admits, groups, (body, { choice, optionId }, count) => {
+    const pick: RosterPick | null =
+      choice.room > 1
+        ? { entryId, spreads: { [choice.key]: { [optionId]: count } } }
+        : count === 1
+          ? { entryId, choices: { [choice.key]: optionId } }
+          : null
+    return pick !== null && fieldsExactly(catalogueId, pick, body + count)
+  })
+}
 /**
  * BSData categories its own checks read that no datasheet prints, which VS Data carries as allies, a Detachment's
  * conditional keyword (Shadow Legion) and allegiances (Undivided) instead: they say nothing about the datasheet a player sees.
@@ -499,13 +540,6 @@ const RULED: {
     detail: /^characteristics or abilities differ with the default loadout$/,
     delta: /^only VS Data has ability Destabilising Quakes$/,
     why: 'the app lists Destabilising Quakes as a datasheet ability, as VS Data does, where BSData nests it under wargear',
-  },
-  {
-    check: 'datasheet',
-    units: new Set(['space-marines.thunderhawk-gunship']),
-    detail: /^characteristics or abilities differ with the default loadout, Turbo-laser Destructor$/,
-    delta: /^only VS Data has ability Thunderhawk Cluster Bombs$/,
-    why: 'the app lists Thunderhawk Cluster Bombs as a datasheet ability, as VS Data does, where BSData nests it under wargear; the Thunderhawk’s wargear difference stays',
   },
 ]
 /**
@@ -971,15 +1005,8 @@ for (const { catalogueId, entryId, unitId } of listing.values()) {
 
     count('sizes')
     const bsAdmits = plain.size.options ?? Array.from({ length: plain.size.max - plain.size.min + 1 }, (_, at) => plain.size.min + at)
-    // Where the sizes differ, BSData's are those it builds that break none of its model-count constraints, as a Corsair
-    // Voidscarred squad of fewer than five, which the catalogue's size range admits, breaks its Voidscarred group's.
-    const bsSizes =
-      bsAdmits.join() === sizes.join()
-        ? bsAdmits
-        : bsAdmits.filter((size) => {
-            const priced = pricing(faction.id, { entryId, models: size })
-            return priced?.units[0]?.size.models === size && !compositionErrors(priced).length
-          })
+    // Where the sizes differ, BSData's are those it builds (`bsdataSizes`).
+    const bsSizes = bsAdmits.join() === sizes.join() ? bsAdmits : bsdataSizes(faction.id, entryId, plain, bsAdmits)
     if (bsSizes.join() !== sizes.join()) {
       // BSData's catalogue admits every size between the smallest and largest; the field manual prices only some of them.
       const listed = sizes.every((size) => bsSizes.includes(size)) && sizes[0] === bsSizes[0] && sizes.at(-1) === bsSizes.at(-1)
@@ -1068,6 +1095,7 @@ for (const { catalogueId, entryId, unitId } of listing.values()) {
       const lines = sheet.profiles
         .filter((profile) => profile.type !== 'Ranged Weapons' && profile.type !== 'Melee Weapons')
         .map((profile) => ({
+          id: profile.id,
           unit: profile.type === 'Unit',
           name: profile.name,
           values: profile.values.map((value) => ({ name: value.name, value: printed(value, profile.name) })),
@@ -1216,9 +1244,39 @@ for (const { catalogueId, entryId, unitId } of listing.values()) {
         { lines: linesOf(catalogue).lines, abilities: abilityNames(catalogue) },
       )
     }
+    // Where a held bearer effect splits a catalogue line in two (`profileFamiliesAgree`): every other line, every ability,
+    // and every save on no line as the catalogue's.
+    const familiesAgree = (unit: VsRosterUnit, catalogueSheet: Sheet | null | undefined) => {
+      const vsSheet = playerSheet(vsPickOf(unit))
+      if (!vsSheet || !catalogueSheet) return false
+      const built = linesOf(vsSheet, bearingFor(unit))
+      const printed = linesOf(catalogueSheet)
+      const others = (lines: typeof built.lines) =>
+        JSON.stringify(
+          lines.flatMap((line) => (line.unit ? [] : [`${line.name}:${line.values.map((value) => value.value).join('/')}`])).toSorted(),
+        )
+      if (unshown(built.unplaced, statedSaves(catalogueSheet)).length || others(built.lines) !== others(printed.lines)) return false
+      if (JSON.stringify(abilityNames(vsSheet).toSorted()) !== JSON.stringify(abilityNames(catalogueSheet).toSorted())) return false
+      // The typed effects on characteristics the build's carried wargear brings, as a Shield Drone's Wounds or Shieldvanes'
+      // Move and Save on their own bearers, by the ID a bearer's line adds for each.
+      const effects = new Map(
+        [...vsCarriedAbilities(definitions, unit)].flatMap((id) => {
+          const facts = vsRecordFactsOf(loaded, `ability:${id}`)
+          const typed =
+            Boolean(facts?.characteristics?.length) ||
+            Boolean(facts?.statChanges?.some((change) => change.scope === 'own' && change.bearerOnly))
+          return typed ? [[vsAbilityId(id), loaded.vsRoster?.abilities?.names[id] ?? id] as const] : []
+        }),
+      )
+      return profileFamiliesAgree(
+        built.lines.filter((line) => line.unit),
+        printed.lines.filter((line) => line.unit),
+        effects,
+      )
+    }
     /**
-     * Whether a VS build's sheet agrees with a catalogue pick's as printed, or once its carried wargear's changes are put
-     * back, leaving out only the abilities its selected wargear's own records bring.
+     * Whether a VS build's sheet agrees with a catalogue pick's as printed, once its carried wargear's changes are put
+     * back, or by profile family (`familiesAgree`), leaving out only the abilities its selected wargear's own records bring.
      */
     const agrees = (unit: VsRosterUnit, pick: RosterPick) => {
       const catalogueSheet = playerSheet(pick)
@@ -1229,21 +1287,23 @@ for (const { catalogueId, entryId, unitId } of listing.values()) {
       const own = ownAbilities(unit)
       if (agreesApart(unit, built, catalogue, own)) return true
       const base = putBack(unit, shown)
-      if (!base?.changes.length || (base.key !== catalogue && !agreesApart(unit, base.key, catalogue, own))) {
-        deltas.push(...deltaOf(unit, catalogueSheet))
-        return false
+      if (base?.changes.length && (base.key === catalogue || agreesApart(unit, base.key, catalogue, own))) {
+        statChanges.push(...base.changes)
+        return true
       }
-      statChanges.push(...base.changes)
-      return true
+      if (familiesAgree(unit, catalogueSheet)) return true
+      deltas.push(...deltaOf(unit, catalogueSheet))
+      return false
     }
     const choiceAt = new Map(plain.choices.map((choice) => [choice.key, choice]))
-    const catalogueOption = (key: string, optionId: string, name: string) => ({
+    // As many of the option as a VS build takes, up to the choice's room, as 5 Lychguard's shields taken together.
+    const catalogueOption = (key: string, optionId: string, name: string, many = 1) => ({
       key,
       optionId,
       name,
       pick:
         (choiceAt.get(key)?.room ?? 1) > 1
-          ? ({ entryId, spreads: { [key]: { [optionId]: 1 } } } satisfies RosterPick)
+          ? ({ entryId, spreads: { [key]: { [optionId]: Math.min(many, choiceAt.get(key)!.room) } } } satisfies RosterPick)
           : ({ entryId, choices: { [key]: optionId } } satisfies RosterPick),
     })
     const optionPicks = plain.choices
@@ -1285,8 +1345,9 @@ for (const { catalogueId, entryId, unitId } of listing.values()) {
         const name = definitions.get('wargear', choice.id)?.name ?? choice.id
         const standsFor = shell?.[option.id]?.[choice.id]?.[0]
         if (!standsFor) continue
-        const taken = vsWithChoice(definitions, first, option.id, { [choice.id]: 1 })
-        if (taken && !agrees(taken, catalogueOption(...standsFor, name).pick)) changing.push(name)
+        const taken = vsChoiceWitness(definitions, first, option, choice.id)
+        const many = taken.options?.[option.id]?.[choice.id] ?? 1
+        if (!agrees(taken, catalogueOption(...standsFor, name, many).pick)) changing.push(name)
       }
     // Choices taken together, or one at its most, can crowd each other out of the catalogue tree, where a group holds fewer
     // than VS Data allows, so each must keep the abilities it gives alone.
@@ -1297,7 +1358,8 @@ for (const { catalogueId, entryId, unitId } of listing.values()) {
     const unarmed = abilitiesIn(first)
     const takes = vsUnitOptions(definitions, first).flatMap((option) =>
       option.choices.map((choice) => {
-        const once = vsWithChoice(definitions, first, option.id, { [choice.id]: 1 })
+        // Taken once, or on all its carriers where a uniform option refuses one alone (`vsChoiceWitness`).
+        const once = vsChoiceWitness(definitions, first, option, choice.id)
         return {
           option: option.id,
           choice: choice.id,
@@ -1326,7 +1388,7 @@ for (const { catalogueId, entryId, unitId } of listing.values()) {
       }),
     )
     const unplaced = vsUnitOptions(definitions, first).flatMap((option) =>
-      option.choices.flatMap((choice) => (shell?.[option.id]?.[choice.id]?.[0] ? [] : [{ option: option.id, choice: choice.id }])),
+      option.choices.flatMap((choice) => (shell?.[option.id]?.[choice.id]?.[0] ? [] : [{ option, choice: choice.id }])),
     )
     if (unplaced.length) {
       const linked = vsLinkedAbilities(definitions, unitId)
@@ -1422,9 +1484,9 @@ for (const { catalogueId, entryId, unitId } of listing.values()) {
       })
       if (unreached.length) changing.push(`${unreached.map(nameOf).join(' and ')}, which no VS build reaches`)
       for (const { option, choice } of unplaced) {
-        const taken = vsWithChoice(definitions, first, option, { [choice]: 1 })
-        const sheet = taken && playerSheet(vsPickOf(taken))
-        if (!taken || !sheet) continue
+        const taken = vsChoiceWitness(definitions, first, option, choice)
+        const sheet = playerSheet(vsPickOf(taken))
+        if (!sheet) continue
         const held = vsHeldAbilities(definitions, taken)
         if (taken.enhancement) held.delete(taken.enhancement)
         const shown = new Set(sheet.abilities.flatMap((ability) => [recordOf(ability) ?? []].flat().filter((id) => linked.has(id))))

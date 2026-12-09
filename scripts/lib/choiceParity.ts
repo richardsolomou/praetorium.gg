@@ -111,12 +111,12 @@ const modelsOfLine = (line: string, models: readonly string[]) => {
  * Sergeant with Jump Pack"). A line shared with models that lack it never takes it. A save no line takes, or several
  * could, is `unplaced`, for the comparison to show.
  */
-export function withBearerSaves(
-  lines: readonly UnitLine[],
+export function withBearerSaves<Line extends UnitLine>(
+  lines: readonly Line[],
   saves: readonly BearerSave[],
   bearing: Bearing,
-): { lines: UnitLine[]; unplaced: BearerSave[] } {
-  const takes = new Map<UnitLine, string>()
+): { lines: Line[]; unplaced: BearerSave[] } {
+  const takes = new Map<Line, string>()
   const unplaced: BearerSave[] = []
   for (const save of saves) {
     const model = plainName(save.model)
@@ -175,6 +175,55 @@ export function bearerLineReached(catalogue: UnitLine, vs: readonly UnitLine[], 
           standsFor.includes(model) ||
           (shared && modelsOfLine(line.name, models).some((other) => standsFor.includes(other)))),
     )
+  })
+}
+
+/** A Unit line with the id of the profile it prints: the catalogue's, or for a bearer's line, that id and what it holds. */
+export type ProfileLine = UnitLine & { id: string }
+
+/** A line's model and the equipment its name qualifies it by ("Tomb Blade (Shieldvanes)", "Navis Armsman w/ heavy shotgun"). */
+const qualified = (name: string) => {
+  const found = qualifiedName(name)
+  return found ? { base: found.base, borne: found.borne as string | null } : { base: plainName(name), borne: null }
+}
+const valuesOf = (line: UnitLine) => line.values.map((value) => `${value.name}=${value.value}`).join('/')
+const lineKey = (line: UnitLine) => `${plainName(line.name)}:${valuesOf(line)}`
+
+/**
+ * Whether a VS build's Unit lines agree with a catalogue pick's by profile family, where one of the build's bearer effects
+ * splits a catalogue line in two. The sheet keeps a line's catalogue profile ID for its models without the effect and
+ * prints its bearers on a line of their own (`vsBearerLineId`, the ID and the effect), as 1 of 2 Shas'ui taking a Shield
+ * Drone shows 4 and 5 Wounds where the catalogue prints the one 5 Wounds line, and 1 Tomb Blade's Shieldvanes an 8" 3+
+ * line beside the unmodified 12" 4+ one. `effects` holds, by the ID a bearer line adds, the name of each typed bearer
+ * effect the build's held wargear brings.
+ *
+ * Each catalogue line must be printed, every characteristic alike, by a line of its family: the original or a sibling.
+ * Their names may differ only by an equipment qualifier naming the held effect of the line that prints it. A family's
+ * other lines are allowed only where a sibling of a held effect splits it; every other family must match line for line.
+ */
+export function profileFamiliesAgree(vs: readonly ProfileLine[], catalogue: readonly ProfileLine[], effects: ReadonlyMap<string, string>) {
+  const rootOf = (id: string) => id.split('|')[0]!
+  const heldOf = (line: ProfileLine) => line.id.split('|').slice(1)
+  const families = new Set([...vs, ...catalogue].map((line) => rootOf(line.id)))
+  return [...families].every((root) => {
+    const vsLines = vs.filter((line) => rootOf(line.id) === root)
+    const printed = catalogue.filter((line) => rootOf(line.id) === root)
+    // A catalogue sheet prints no bearer lines of its own, so a split there is no family this reads.
+    if (printed.some((line) => heldOf(line).length)) return false
+    const split = vsLines.some((line) => heldOf(line).length > 0)
+    const accounted = vsLines.every((line) => heldOf(line).every((held) => effects.has(held)))
+    if (!split || !accounted || !printed.length)
+      return JSON.stringify(vsLines.map(lineKey).toSorted()) === JSON.stringify(printed.map(lineKey).toSorted())
+    // Two names that differ name the same model, and each qualifier names an effect the printing line holds.
+    const named = (line: ProfileLine, other: ProfileLine) => {
+      if (plainName(line.name) === plainName(other.name)) return true
+      const held = new Set(heldOf(line).map((id) => plainName(effects.get(id)!)))
+      const holds = (borne: string | null) => borne === null || held.has(borne)
+      const one = qualified(line.name)
+      const two = qualified(other.name)
+      return one.base === two.base && holds(one.borne) && holds(two.borne)
+    }
+    return printed.every((line) => vsLines.some((other) => valuesOf(other) === valuesOf(line) && named(other, line)))
   })
 }
 
@@ -262,6 +311,51 @@ export function vsPairFielding(
     if (!vsUnitProblems(definitions, both).length) return both
   }
   return null
+}
+
+/**
+ * The build that shows a VS Data choice taken: once, as a choice that splits across carriers is taken one at a time, or
+ * where the checker refuses that as a uniform option taken on only some of its carriers (`option-uniform`), on all of
+ * them, as 5 Lychguard take dispersion shields together or not at all, which is that build only where the checker
+ * accepts it. Otherwise the build taking it once stands, for the comparison to show what it differs by.
+ */
+export function vsChoiceWitness(
+  definitions: VsDataDefinitions,
+  picked: VsRosterUnit,
+  option: Pick<VsUnitOption, 'id' | 'uniform' | 'bounds'>,
+  choice: string,
+): VsRosterUnit {
+  const once = vsWithChoice(definitions, picked, option.id, { [choice]: 1 })
+  if (!option.uniform || !vsUnitProblems(definitions, once).some((problem) => problem.code === 'option-uniform')) return once
+  const whole = vsWithChoice(definitions, picked, option.id, { [choice]: option.bounds.max })
+  return vsUnitProblems(definitions, whole).length ? once : whole
+}
+
+/** A group of models a unit may add beside the models its size counts: its bounds, and the path to grow it by. */
+export type ModelGroup = { min: number; max: number; adjust: readonly string[] }
+
+/**
+ * The groups of models a unit may add that its size leaves out (`sizeOf`): optional and bounded, and off `sizePath`, as
+ * Wolf Guard Headtakers' 0 to 6 Hunting Wolves beside the 3 to 6 Headtakers the catalogue sizes.
+ */
+export const optionalModelGroups = <Group extends ModelGroup>(groups: readonly Group[], sizePath: readonly string[], unbounded: number) =>
+  groups.filter((group) => group.min === 0 && group.max > 0 && group.max < unbounded && group.adjust.join('/') !== sizePath.join('/'))
+
+/**
+ * The sizes a unit fields with its optional model groups: `sizes`, and each of `bodies` with 1 to each group's maximum of
+ * its models, one group at a time, wherever `fields` says the catalogue builds that total exactly within its model-count
+ * constraints, as 3 Headtakers with 3 Hunting Wolves field 6 and 6 with 6 field 12.
+ */
+export function sizesWithOptionalModels<Group extends ModelGroup>(
+  sizes: readonly number[],
+  bodies: readonly number[],
+  groups: readonly Group[],
+  fields: (body: number, group: Group, count: number) => boolean,
+) {
+  const found = new Set(sizes)
+  for (const group of groups)
+    for (const body of bodies) for (let count = 1; count <= group.max; count++) if (fields(body, group, count)) found.add(body + count)
+  return [...found].toSorted((left, right) => left - right)
 }
 
 /** A value as JSON with its objects' keys sorted, so two builds holding the same choices read alike in any order. */
