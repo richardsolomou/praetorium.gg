@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest'
 import type { Roster } from '../../core/battle'
 import type { RepositoryPort } from '../productRepository'
+import { PraetoriumService } from '../service'
 import { SealedEventService } from './sealedEventService'
 
 const sealed: Roster = {
@@ -40,5 +41,29 @@ describe('revealed sealed event rosters', () => {
 
   it('leaves out the owner’s reminders and unit notes', async () => {
     expect(JSON.stringify(await rosters(1))).not.toMatch(/Private/)
+  })
+})
+
+describe('revealed sealed event rosters through the app’s service', () => {
+  const revealed = (alliedBooks?: (roster: Roster) => Promise<Roster>) => {
+    const sealedRosters = vi.fn().mockResolvedValue({ revealedAt: 1, rosters: [{ userId: 'ada', snapshot: JSON.stringify(sealed) }] })
+    const repository = { sealedRosters } as Partial<RepositoryPort> as RepositoryPort
+    const args = [repository, () => 1, () => 0, { notify: vi.fn() }, undefined, undefined, undefined, undefined, undefined] as const
+    const service = alliedBooks ? new PraetoriumService(...args, alliedBooks) : new PraetoriumService(...args)
+    return service.sealedEventService.revealedSealedEventRosters('tournament')
+  }
+
+  it('names each unit’s book as the app finds it for a list sealed before books were frozen', async () => {
+    const withBooks = async (roster: Roster): Promise<Roster> => ({
+      ...roster,
+      built: { ...roster.built!, units: roster.built!.units.map((unit) => ({ ...unit, alliedFaction: 'Agents of the Imperium' })) },
+    })
+    const [entry] = await revealed(withBooks)
+    expect(entry?.roster?.built?.units.map((unit) => unit.alliedFaction)).toEqual(['Agents of the Imperium'])
+  })
+
+  it('reveals the list as sealed where nothing looks its books up', async () => {
+    const [entry] = await revealed()
+    expect(entry?.roster?.built?.units.map((unit) => unit.name)).toEqual(['Captain'])
   })
 })
