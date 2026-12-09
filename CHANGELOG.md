@@ -1,5 +1,12 @@
 # praetorium
 
+## 0.310.21 (2026-12-09)
+
+### Patch Changes
+
+- 0c30430: [rosters] Einhyr Hearthguard now count the Hesyr's EtaCarn plasma gun on their unit card, so a five-model unit shows five plasma guns instead of four.
+- 0c30430: [rosters] Resizing a squad such as Reavers or Neophyte Hybrids now adds its ordinary models instead of a special weapon or Cult Icon you didn't ask for.
+
 ## 0.310.20 (2026-12-09)
 
 ### Patch Changes
