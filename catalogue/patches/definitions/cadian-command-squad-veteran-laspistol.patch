@@ -1,0 +1,8 @@
+diff --git a/definitions/Imperium - Astra Militarum - Library.json b/definitions/Imperium - Astra Militarum - Library.json
+index 665bdf7c2..dc93427d8 100644
+--- a/definitions/Imperium - Astra Militarum - Library.json	
++++ b/definitions/Imperium - Astra Militarum - Library.json	
+@@ -5641,2 +5641,3 @@
+                     "id": "af41-4488-ba17-95bd",
++                    "defaultSelectionEntryId": "566e-6598-488c-26a3",
+                     "hidden": false,

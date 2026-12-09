@@ -1,13 +1,23 @@
 import { expect, it } from 'vitest'
+import { vsDataDefinitions } from '../../src/core/vsDataConstruction'
+import type { VsRosterUnit } from '../../src/core/vsDataRoster'
+import { vsFirstFielding, vsUnitOptions, vsUnitProblems } from '../../src/core/vsDataUnit'
 import {
   abilitiesAgree,
   bearerLineReached,
   bearerSaveLines,
   bearingOf,
   deadRulings,
+  legalMost,
+  optionalModelGroups,
   optionGrantsAgree,
   parityListing,
+  profileFamiliesAgree,
   sheetDelta,
+  sizesWithOptionalModels,
+  vsChoiceWitness,
+  vsLegalFieldings,
+  vsLegalSteps,
   withBearerSaves,
 } from './choiceParity'
 
@@ -276,4 +286,339 @@ it('reads an option the options map does not place by the choice of its name', (
 
 it('finds no grant for an option no VS Data choice stands for', () => {
   expect(optionGrantsAgree([], [], grants)).toBe(false)
+})
+
+// A build as how many pieces each of its choices holds, with what each choice has room for and what the checker accepts.
+const fieldings = (room: Record<string, number>, accepts: (build: Record<string, number>) => boolean) => ({
+  held: (build: Record<string, number>) => Object.values(build).reduce((total, n) => total + n, 0),
+  steps: (build: Record<string, number>) =>
+    Object.keys(room).flatMap((choice) => {
+      const next = { ...build, [choice]: (build[choice] ?? 0) + 1 }
+      return next[choice]! <= room[choice]! && accepts(next) ? [next] : []
+    }),
+})
+
+it('holds a cap the checker puts across choices whose own rooms allow more', () => {
+  // A Ynnari Reaver squad's Reavers and Champion: room for five and one, two in all.
+  const { held, steps } = fieldings({ reavers: 5, champion: 1 }, (build) => (build.reavers ?? 0) + (build.champion ?? 0) <= 2)
+  expect(legalMost([{}], held, steps)).toBe(2)
+})
+
+it('counts a piece every compatible carrier bears, not the most one choice gives', () => {
+  // Two Battle Sisters' special weapon choices, each with room for one meltagun.
+  const { held, steps } = fieldings({ heavyOrSpecial: 1, special: 1 }, () => true)
+  expect(legalMost([{}], held, steps)).toBe(2)
+})
+
+it('reaches a piece only a start that takes another option first opens', () => {
+  // A thunder hammer the checker accepts only beside a relic shield.
+  const { steps } = fieldings({ hammer: 1 }, (build) => build.shield === 1)
+  expect(legalMost([{}, { shield: 1 }], (build) => build.hammer ?? 0, steps)).toBe(1)
+})
+
+it('takes the step that holds the most where taking a smaller one first would leave no room', () => {
+  // A Kratos's swap of 2 heavy bolters for 2 lascannons and of 4 for 4 lascannons, one of either.
+  const steps = (build: Record<string, number>): Record<string, number>[] => (Object.keys(build).length ? [] : [{ two: 2 }, { four: 4 }])
+  expect(legalMost([{}], (build) => (build.two ?? 0) + (build.four ?? 0), steps)).toBe(4)
+})
+
+it('follows each step that ties, as the first can block what the others allow together', () => {
+  // A sergeant's special weapon the checker refuses beside either trooper's, whose two together hold more.
+  const { held, steps } = fieldings({ sergeant: 1, first: 1, second: 1 }, (build) => !build.sergeant || (!build.first && !build.second))
+  expect(legalMost([{}], held, steps)).toBe(2)
+})
+
+const record = (name: string, data: Record<string, unknown>) => ({ name, data: { formatVersion: 2, ...data } })
+const vsFixture = vsDataDefinitions({
+  release: 'test',
+  rulesVersion: { edition: '11th', update: 'test' },
+  unavailable: [],
+  points: [],
+  definitions: {
+    faction: { host: record('Host', {}) },
+    unit: {
+      'host.commander': record('Commander', { faction: 'host', keywords: [], sizes: [1] }),
+      'host.guard': record('Guard', { faction: 'host', keywords: [], sizes: [3] }),
+      'host.rider': record('Rider', { faction: 'host', keywords: [], sizes: [1] }),
+      'host.squad': record('Squad', { faction: 'host', keywords: [], sizes: [5] }),
+      'host.chariot': record('Chariot', {
+        faction: 'host',
+        keywords: [],
+        sizes: [1],
+        optionGroups: [{ options: [{ option: 'host.chariot.blades' }], min: 2, max: 2 }],
+      }),
+    },
+    model: {
+      'host.commander.commander': record('Commander', { unit: 'host.commander', min: 1, max: 1, wargear: { 'host.pistol': 1 } }),
+      'host.guard.guard': record('Guard', { unit: 'host.guard', min: 3, max: 3, wargear: { 'host.spear': 1 } }),
+      'host.rider.rider': record('Rider', { unit: 'host.rider', min: 1, max: 1, wargear: {} }),
+      'host.squad.trooper': record('Trooper', { unit: 'host.squad', min: 5, max: 5, wargear: { 'host.spear': 1 } }),
+      'host.chariot.chariot': record('Chariot', { unit: 'host.chariot', min: 1, max: 1, wargear: {} }),
+    },
+    'roster-option': {
+      'host.commander.mount': record('Mount', {
+        unit: 'host.commander',
+        carrier: 'host.commander.commander',
+        per: 'carrier',
+        choose: { min: 0, max: 1 },
+        choices: ['host.steed'],
+      }),
+      'host.commander.lance': record('Lance', {
+        unit: 'host.commander',
+        carrier: 'host.commander.commander',
+        per: 'carrier',
+        choose: { min: 0, max: 1 },
+        choices: ['host.lance'],
+        requires: { option: 'host.commander.mount', choices: ['host.steed'] },
+      }),
+      'host.guard.axes': record('Axes', {
+        unit: 'host.guard',
+        carrier: 'host.guard.guard',
+        per: 'carrier',
+        choose: { min: 0, max: 1 },
+        uniform: true,
+        replaces: { 'host.spear': 1 },
+        choices: ['host.axe'],
+      }),
+      'host.rider.mount': record('Mount', {
+        unit: 'host.rider',
+        carrier: 'host.rider.rider',
+        per: 'carrier',
+        choose: { min: 1, max: 1 },
+        choices: ['host.boots', 'host.steed'],
+      }),
+      'host.rider.lance': record('Lance', {
+        unit: 'host.rider',
+        carrier: 'host.rider.rider',
+        per: 'carrier',
+        choose: { min: 0, max: 1 },
+        choices: ['host.lance'],
+        requires: { option: 'host.rider.mount', choices: ['host.steed'] },
+      }),
+      'host.squad.blades': record('Blades', {
+        unit: 'host.squad',
+        carrier: 'host.squad.trooper',
+        per: 'carrier',
+        choose: { min: 0, max: 1 },
+        replaces: { 'host.spear': 1 },
+        choices: ['host.blade'],
+      }),
+      // Uniform, so one horn alone is refused, and capped at 2, so all 5 are too.
+      'host.squad.horns': record('Horns', {
+        unit: 'host.squad',
+        carrier: 'host.squad.trooper',
+        per: 'carrier',
+        choose: { min: 0, max: 1 },
+        uniform: true,
+        choices: ['host.horn'],
+        caps: [{ choices: ['host.horn'], max: 2 }],
+      }),
+      'host.chariot.blades': record('Blades', {
+        unit: 'host.chariot',
+        carrier: 'host.chariot.chariot',
+        per: 'carrier',
+        choose: { min: 0, max: 2 },
+        choices: ['host.blade', 'host.horn'],
+      }),
+    },
+    wargear: {
+      'host.pistol': record('Pistol', {}),
+      'host.steed': record('Steed', {}),
+      'host.lance': record('Lance', {}),
+      'host.spear': record('Spear', {}),
+      'host.axe': record('Axe', {}),
+      'host.boots': record('Boots', {}),
+      'host.blade': record('Blade', {}),
+      'host.horn': record('Horn', {}),
+    },
+  },
+})
+// How many of one choice a VS Data build takes, and its legal steps toward more.
+const vsTaking = (option: string, choice: string) => ({
+  held: (picked: VsRosterUnit) => picked.options?.[option]?.[choice] ?? 0,
+  steps: (picked: VsRosterUnit) => vsLegalSteps(vsFixture, picked, (id) => id === choice),
+})
+
+it('takes a closed VS Data option with the choice that opens it', () => {
+  // A Front-line Commander's frag lance, which only its Noble Steed opens.
+  const { held, steps } = vsTaking('host.commander.lance', 'host.lance')
+  expect(legalMost([vsFirstFielding(vsFixture, 'host.commander')], held, steps)).toBe(1)
+})
+
+it('trades a full VS Data option to the choice that opens a closed one', () => {
+  // A rider that must take one mount, fielded on foot, trades its boots for the steed its lance needs.
+  const first = { ...vsFirstFielding(vsFixture, 'host.rider'), options: { 'host.rider.mount': { 'host.boots': 1 } } }
+  expect(vsUnitProblems(vsFixture, first)).toHaveLength(0)
+  const { held, steps } = vsTaking('host.rider.lance', 'host.lance')
+  expect(legalMost([first], held, steps)).toBe(1)
+})
+
+it('takes a uniform VS Data option on all its carriers at once', () => {
+  // 3 Allarus Custodians' castellan axes, which the checker refuses on 1 of them.
+  const { held, steps } = vsTaking('host.guard.axes', 'host.axe')
+  expect(legalMost([vsFirstFielding(vsFixture, 'host.guard')], held, steps)).toBe(3)
+})
+
+it('fills the choices a VS Data unit must take before reading what it reaches', () => {
+  // A Daemonic Charioteer's first fielding takes none of the 2 melee weapons its options must take together.
+  const first = vsFirstFielding(vsFixture, 'host.chariot')
+  expect(vsUnitProblems(vsFixture, first)).not.toHaveLength(0)
+  const legal = vsLegalFieldings(vsFixture, [first])
+  expect(legal.length).toBeGreaterThan(0)
+  for (const picked of legal) expect(vsUnitProblems(vsFixture, picked)).toHaveLength(0)
+})
+
+it('shows a uniform VS Data choice on all its carriers, which the checker refuses on one alone', () => {
+  // 5 Lychguard take dispersion shields together or not at all.
+  const first = vsFirstFielding(vsFixture, 'host.guard')
+  const axes = vsUnitOptions(vsFixture, first).find((option) => option.id === 'host.guard.axes')!
+  const witness = vsChoiceWitness(vsFixture, first, axes, 'host.axe')
+  expect(witness.options?.['host.guard.axes']).toEqual({ 'host.axe': 3 })
+  expect(vsUnitProblems(vsFixture, witness)).toHaveLength(0)
+})
+
+// A choice of the 5-Trooper squad's, as the witness for it takes it.
+const squadWitness = (optionId: string, choice: string) => {
+  const first = vsFirstFielding(vsFixture, 'host.squad')
+  const option = vsUnitOptions(vsFixture, first).find((candidate) => candidate.id === optionId)!
+  return vsChoiceWitness(vsFixture, first, option, choice).options?.[optionId]
+}
+
+it('shows a VS Data choice that splits across 5 carriers taken once', () => {
+  expect(squadWitness('host.squad.blades', 'host.blade')).toEqual({ 'host.blade': 1 })
+})
+
+it('keeps the build taking a uniform choice once where the checker refuses it on all its carriers too', () => {
+  expect(squadWitness('host.squad.horns', 'host.horn')).toEqual({ 'host.horn': 1 })
+})
+
+// A Unit line by its profile ID: Move, Wounds, Save and any invulnerable save.
+const profileLine = (id: string, name: string, wounds: string, move = '10"', save = '3+', invulnerable?: string) => ({
+  id,
+  name,
+  values: [
+    { name: 'M', value: move },
+    { name: 'Sv', value: save },
+    { name: 'W', value: wounds },
+    ...(invulnerable ? [{ name: 'InSv', value: invulnerable }] : []),
+  ],
+})
+const drone = 'vs:tau.crisis.shield-drone'
+const droneHeld = new Map([[drone, { name: 'Shield Drone', changes: [{ kind: 'wounds', add: 1 }] }]])
+// 1 of 2 Shas'ui taking a Shield Drone: VS Data prints both groups, the catalogue only the bearer's 5 Wounds.
+const crisisVs = [
+  profileLine('ui', 'Crisis Shas’ui', '4'),
+  profileLine(`ui|${drone}`, 'Crisis Shas’ui (Shield Drone)', '5'),
+  profileLine('vre', 'Crisis Shas’vre', '4'),
+]
+const crisisCatalogue = [profileLine('ui', 'Crisis Shas’ui (Shield Drone)', '5'), profileLine('vre', 'Crisis Shas’vre', '4')]
+
+it('agrees where a held bearer effect splits a catalogue line its bearers’ sibling line prints', () => {
+  expect(profileFamiliesAgree(crisisVs, crisisCatalogue, droneHeld)).toBe(true)
+})
+
+it('flags a split no held bearer effect accounts for', () => {
+  expect(profileFamiliesAgree(crisisVs, crisisCatalogue, new Map())).toBe(false)
+})
+
+it('flags a catalogue line no line of its family prints every characteristic of', () => {
+  const catalogue = [profileLine('ui', 'Crisis Shas’ui (Shield Drone)', '6'), profileLine('vre', 'Crisis Shas’vre', '4')]
+  expect(profileFamiliesAgree(crisisVs, catalogue, droneHeld)).toBe(false)
+})
+
+it('keeps a family the effect does not split line for line', () => {
+  // An unchanged Shas'vre, or an intrinsic 4+ invulnerable save, must still match.
+  const catalogue = [profileLine('ui', 'Crisis Shas’ui (Shield Drone)', '5'), profileLine('vre', 'Crisis Shas’vre', '4', '10"', '3+', '4+')]
+  expect(profileFamiliesAgree(crisisVs, catalogue, droneHeld)).toBe(false)
+})
+
+it('reads a qualifier only the bearers’ line prints as the held effect', () => {
+  // 1 Tomb Blade's Shieldvanes: the catalogue's one line prints the bearer's 8" and 3+ under the model's own name.
+  const shieldvanes = 'vs:necrons.tomb-blades.shieldvanes'
+  const vs = [
+    profileLine('blade', 'Tomb Blade', '2', '12"', '4+'),
+    profileLine(`blade|${shieldvanes}`, 'Tomb Blade (Shieldvanes)', '2', '8"', '3+'),
+  ]
+  const catalogue = [profileLine('blade', 'Tomb Blade', '2', '8"', '3+')]
+  const held = {
+    name: 'Shieldvanes',
+    changes: [
+      { kind: 'save', set: 3 },
+      { kind: 'movement', set: 8 },
+    ],
+  }
+  expect(profileFamiliesAgree(vs, catalogue, new Map([[shieldvanes, held]]))).toBe(true)
+})
+
+it('flags a qualifier naming equipment other than the held effect', () => {
+  const catalogue = [profileLine('ui', 'Crisis Shas’ui (Gun Drone)', '5'), profileLine('vre', 'Crisis Shas’vre', '4')]
+  expect(profileFamiliesAgree(crisisVs, catalogue, droneHeld)).toBe(false)
+})
+
+it('flags a bearers’ line that prints more than its held effect gives, where the original matches the catalogue', () => {
+  // 1 of 2 Shas'ui taking a Shield Drone: the catalogue's unchanged 4 Wounds line, and a bearers' 6 Wounds for a +1.
+  const vs = [profileLine('ui', 'Crisis Shas’ui', '4'), profileLine(`ui|${drone}`, 'Crisis Shas’ui (Shield Drone)', '6')]
+  expect(profileFamiliesAgree(vs, [profileLine('ui', 'Crisis Shas’ui', '4')], droneHeld)).toBe(false)
+})
+
+it('flags a bearers’ line that drops its model’s intrinsic invulnerable save', () => {
+  // A Sunforge Shas'ui's own 4+, which a Shield Drone never takes away.
+  const original = profileLine('ui', 'Crisis Shas’ui', '4', '10"', '3+', '4+')
+  const vs = [original, profileLine(`ui|${drone}`, 'Crisis Shas’ui (Shield Drone)', '5')]
+  expect(profileFamiliesAgree(vs, [original], droneHeld)).toBe(false)
+})
+
+it('lets a bearers’ line drop a save another piece’s modifier gives the others', () => {
+  // Bullgryn keeping their Slabshield beside a Bone 'ead's Brute Shield: its 4+ is not theirs.
+  const slabshield = 'vs:astra-militarum.bullgryn-squad.slabshield'
+  const shielded = {
+    ...profileLine('bullgryn', 'Bullgryn (Brute shield)', '3'),
+    values: [...profileLine('bullgryn', '', '3').values, { name: 'InSv', value: '4+', modifiers: ['Brute Shield'] }],
+  }
+  const vs = [shielded, profileLine(`bullgryn|${slabshield}`, 'Bullgryn (Slabshield)', '4')]
+  const held = new Map([[slabshield, { name: 'Slabshield', changes: [{ kind: 'wounds', set: 4 }] }]])
+  expect(profileFamiliesAgree(vs, [shielded], held)).toBe(true)
+})
+
+it('flags a bearers’ line that drops an intrinsic invulnerable save a piece improved on the original', () => {
+  // The others' 4+ improved to 3+ by a piece the bearers gave up is still a 4+ of their own.
+  const improved = {
+    ...profileLine('ui', 'Crisis Shas’ui', '4'),
+    values: [...profileLine('ui', '', '4').values, { name: 'InSv', value: '3+', baseValue: '4+', modifiers: ['Iridium Armour'] }],
+  }
+  const vs = [improved, profileLine(`ui|${drone}`, 'Crisis Shas’ui (Shield Drone)', '5')]
+  expect(profileFamiliesAgree(vs, [improved], droneHeld)).toBe(false)
+  const kept = profileLine(`ui|${drone}`, 'Crisis Shas’ui (Shield Drone)', '5', '10"', '3+', '4+')
+  expect(profileFamiliesAgree([improved, kept], [improved], droneHeld)).toBe(true)
+})
+
+it('flags a bearers’ line that loses a change the whole unit takes', () => {
+  // A unit-wide 12" Move is the bearers' too: only an invulnerable save falls back to the value beneath it.
+  const moved = {
+    ...profileLine('ui', 'Crisis Shas’ui', '4'),
+    values: profileLine('ui', '', '4').values.map((value) =>
+      value.name === 'M' ? { name: 'M', value: '12"', baseValue: '10"', modifiers: ['Unit-wide'] } : value,
+    ),
+  }
+  const slower = profileLine(`ui|${drone}`, 'Crisis Shas’ui (Shield Drone)', '5')
+  expect(profileFamiliesAgree([moved, slower], [moved], droneHeld)).toBe(false)
+  const kept = profileLine(`ui|${drone}`, 'Crisis Shas’ui (Shield Drone)', '5', '12"')
+  expect(profileFamiliesAgree([moved, kept], [moved], droneHeld)).toBe(true)
+})
+
+// Wolf Guard Headtakers: 3 to 6 Headtakers the size counts, and 0 to 6 Hunting Wolves beside them.
+const headtakers = { min: 3, max: 6, adjust: ['squad', 'headtaker'] }
+const wolves = { min: 0, max: 6, adjust: ['pack', 'wolf'] }
+
+it('reads the optional bounded model groups off the size path', () => {
+  const unbounded = { min: 0, max: Number.MAX_SAFE_INTEGER, adjust: ['horde', 'body'] }
+  expect(optionalModelGroups([headtakers, wolves, unbounded], headtakers.adjust, Number.MAX_SAFE_INTEGER)).toEqual([wolves])
+  // A group the size grows, as a Broadside's optional Shas'ui, is the size itself.
+  expect(optionalModelGroups([wolves], wolves.adjust, Number.MAX_SAFE_INTEGER)).toEqual([])
+})
+
+it('adds the totals an optional model group fields to the sizes the catalogue builds', () => {
+  // The catalogue fields 3 or 6 Headtakers, with as many Hunting Wolves or none.
+  const fields = (body: number, group: typeof wolves, count: number) => count <= group.max && body % 3 === 0 && count === body
+  expect(sizesWithOptionalModels([3, 6], [3, 4, 5, 6], [wolves], fields)).toEqual([3, 6, 12])
 })

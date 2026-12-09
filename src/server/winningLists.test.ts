@@ -19,6 +19,7 @@ import { ROSTER_DISCOVERY_PAGE_SIZE } from '../core/rosterDiscovery'
 import { tournamentDiscoveryPage } from './tournamentDiscoveryPage'
 import { tournamentDiscoverySchema } from '../core/tournamentDiscovery'
 import { importListhammerSnapshot, stageListhammerSnapshot } from './listhammerLists'
+import { vsOnlyCatalogue, vsOnlyLoaded } from './vsOnly.fixtures'
 
 const list = (
   id: string,
@@ -377,6 +378,92 @@ it('counts a cached verdict on a frozen book no fold covers towards its current 
   expect({ book: served?.catalogueId, counts: store.unitCounts('e0af-67df-9d63-8fb7') }).toEqual({
     book: 'legacy-profiles~e0af-67df-9d63-8fb8',
     counts: { lists: 1, units: { captain: 1 } },
+  })
+})
+
+it('serves verdicts imported under BSData on a catalogue read from VS Data alone, counting them by the same IDs', async () => {
+  const directory = await fs.mkdtemp(path.join(os.tmpdir(), 'winning-lists-'))
+  const ultramarines = { book: '4029-9237-e8db-af55', calgar: '984d-c25b-86dd-9970' }
+  // BSData's Emperor's Champion (Anointed) and Emperor's Champion are both VS Data's Emperor's Champion.
+  const blackTemplars = { book: '36d3-36bc-68dd-40ac', anointed: '6026-02a5-3a68-b768' }
+  const record = (name: string, faction?: string) => ({ name, data: { formatVersion: 2, ...(faction ? { faction } : {}) } })
+  const vsOnly = vsOnlyCatalogue(
+    vsOnlyLoaded({
+      definitions: {
+        faction: { ultramarines: record('Ultramarines'), 'black-templars': record('Black Templars') },
+        unit: {
+          'space-marines.marneus-calgar': record('Marneus Calgar', 'space-marines'),
+          'black-templars.emperors-champion': record("Emperor's Champion", 'black-templars'),
+          // No datasheet stands for it, so it is held under its own ID, which has no frozen name.
+          'space-marines.vs-only-unit': record('VS Only Unit', 'space-marines'),
+        },
+      },
+    }),
+  )
+  // Naming reads VS Data and the frozen names alone, never a BSData definition, even for a key with no frozen name.
+  const definitions = Object.assign(new Map(), {
+    get: (entryId: string) => {
+      throw new Error(`read the BSData definition of ${entryId}`)
+    },
+  })
+  const catalogue: LoadedCatalogue = { ...vsOnly, index: { ...vsOnly.index, definitions } }
+  const verdictOf = (catalogueId: string, datasheets: string[]) => {
+    const { id: _, placing: __, record: ___, event: ____, ...verdict } = list('', catalogueId, datasheets)
+    return verdict
+  }
+  const calgarList = '79bd96d67c746de718c92002c798f0ce'
+  const championList = '0123456789abcdef0123456789abcdef'
+  await fs.writeFile(
+    path.join(directory, 'events.json'),
+    JSON.stringify([
+      { eventId: 'gt', name: 'gt', date: '2026-11-14', players: [{ ranking: 1, record: 'W5 L0 D0', list: calgarList }] },
+      { eventId: 'rtt', name: 'rtt', date: '2026-11-07', players: [{ ranking: 2, record: 'W4 L1 D0', list: championList }] },
+    ]),
+  )
+  await fs.writeFile(
+    path.join(directory, 'verdicts.json'),
+    JSON.stringify({
+      revision: catalogue.index.revision,
+      lists: {
+        // Marneus Calgar on the early MFM 1.5 Ultramarines book, which folds into the current one.
+        [calgarList]: verdictOf('legacy-profiles~a603-5039-f08d-e841', ['profile-unit-a603-5039-f08d-e841-5302-e1f9-0338-76f9']),
+        [championList]: verdictOf(blackTemplars.book, [blackTemplars.anointed, 'retired-datasheet']),
+      },
+    }),
+  )
+
+  const store = winningListsStore(
+    directory,
+    () => catalogue,
+    (error) => {
+      throw error
+    },
+  )
+  await store.prepare()
+  const served = store.lists().lists ?? []
+  const names = (id: string) => served.find((found) => found.id === id)?.datasheets.map(({ id: entryId, name }) => [entryId, name])
+  expect({ calgar: names(calgarList), champion: names(championList) }).toEqual({
+    calgar: [[ultramarines.calgar, 'Marneus Calgar']],
+    // A name VS Data gives two datasheets, and a datasheet it has no record for, keep the names their verdict stored.
+    champion: [
+      [blackTemplars.anointed, blackTemplars.anointed],
+      ['retired-datasheet', 'retired-datasheet'],
+    ],
+  })
+  // The catalogue's books are VS Data's, under the IDs the served lists are counted and filtered by.
+  expect(catalogue.factions.map(({ id }) => id)).toEqual(expect.arrayContaining([ultramarines.book, blackTemplars.book]))
+  expect({
+    ultramarines: store.unitCounts(ultramarines.book),
+    blackTemplars: store.unitCounts(blackTemplars.book),
+    discovered: tournamentDiscoveryPage(
+      served,
+      [],
+      tournamentDiscoverySchema.parse({ faction: { in: [ultramarines.book] }, unit: { in: [ultramarines.calgar] }, q: 'Marneus Calgar' }),
+    ).lists.map(({ id }) => id),
+  }).toEqual({
+    ultramarines: { lists: 1, units: { [ultramarines.calgar]: 1 } },
+    blackTemplars: { lists: 1, units: { [blackTemplars.anointed]: 1, 'retired-datasheet': 1 } },
+    discovered: [calgarList],
   })
 })
 

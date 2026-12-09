@@ -18,6 +18,7 @@ const sharedSnapshotSuites = [
   'combatRecovery',
   'crucibleTacticusLeaders',
   'custodesAttachments',
+  'definitionPatches',
   'detachmentKeywords',
   'detachmentNames',
   'exclusiveDetachments',

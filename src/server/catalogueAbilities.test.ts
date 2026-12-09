@@ -3256,3 +3256,45 @@ describe('the abilities a datasheet lists once for the VS Data ability they stan
       )?.map(({ id }) => id),
     ).toEqual(['imperial']))
 })
+
+describe('the alert a datasheet ability suggests', () => {
+  const record = (name: string, data: Record<string, unknown>) => ({ name, data: { formatVersion: 2, ...data } })
+  const timings = [{ moment: 'phase-start' as const, phase: 'shooting' as const, turn: 'your-turn' as const }]
+  const book = bookOf({ selectionEntries: [{ id: 'trooper', name: 'Trooper', type: 'unit' }] })
+  const loaded = {
+    ...book,
+    vsRoster: {
+      ...vsRosterData(
+        {
+          release: 'test',
+          rulesVersion: { edition: '11th', update: 'test' },
+          unavailable: [],
+          points: [],
+          definitions: { faction: { host: record('Host', {}) } },
+        },
+        { books: { cat: 'host' }, detachments: {}, units: {}, enhancements: {} },
+        null,
+        () => undefined,
+      ),
+      facts: { 'ability:host.volley': { reminder: { timings } }, 'ability:host.vigil': { reminder: { timings: [] } } },
+      abilities: { records: { byId: { vigil: 'ability:host.vigil' }, bySheet: {} }, names: {} },
+    },
+  }
+
+  // VS Data reading a rule as acting at no moment holds over words that name one; the editor no longer reads words.
+  it('suggests what VS Data records, an empty list included, and reads only the app’s own words without a record', () => {
+    const words = 'At the start of your Command phase, keep watch.'
+    const abilities = [
+      { id: 'vs-volley', name: 'Volley', description: null, kind: 'wargear' as const, vsDataId: 'host.volley' },
+      { id: 'vigil', name: 'Vigil', description: words, kind: 'datasheet' as const },
+      { id: 'watch', name: 'Watch', description: words, kind: 'datasheet' as const },
+    ]
+    const sheet = { ...datasheetIn(book, 'cat', 'trooper')!, abilities }
+
+    expect(describeDatasheetAbilities(loaded, 'cat', sheet, null)?.abilities.map(({ name, reminder }) => [name, reminder])).toEqual([
+      ['Volley', { timings }],
+      ['Vigil', { timings: [] }],
+      ['Watch', { timings: [{ moment: 'phase-start', phase: 'command', turn: 'your-turn' }] }],
+    ])
+  })
+})

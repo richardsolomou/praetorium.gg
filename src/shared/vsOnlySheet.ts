@@ -1,20 +1,22 @@
 import type { AbilityKind, Datasheet } from '../contracts/catalogue'
 import type { RuleSummary } from '../contracts/rules'
 import type { VsAttachment } from '../core/attach'
+import { cachedIn } from '../core/collections'
 import type { CombatCarrier } from '../core/combatLoadout'
 import type { DatasheetRelationship } from '../core/datasheet'
+import { type DatasheetSearchFields, dedupeWeapons } from '../core/datasheetSearch'
 import { normalizedName } from '../core/name'
 import { summaryBlocks, type SummaryInline } from '../core/summaryMarkdown'
 import { vsAbilityId } from '../core/vsDataBuild'
 import type { CoreAbility } from '../core/vsDataConstruction'
-import { vsCarriedAbilities, vsHeldAbilities, type VsRosterUnit } from '../core/vsDataRoster'
+import { vsCarriedAbilities, vsHeldAbilities, type VsRosterUnit, vsUnitWargear } from '../core/vsDataRoster'
 import type { LoadedCatalogue } from './catalogueIndex'
 import { relationshipFor, relationshipsFor } from './catalogueRelationships'
 import type { VsDataInvulnerableSave } from './vsData'
 import { attachmentIndexFor } from './vsBookAttachments'
 import { vsDefinitionsOf } from './vsDataBuild'
 import { vsOnlyUnitOf, vsOnlyUnitsIn, vsUnitName } from './vsDataOffers'
-import { vsUnitOf, type VsProfilesIndex } from './vsDataProfiles'
+import { unreadableKeyword, vsUnitOf, type VsProfilesIndex } from './vsDataProfiles'
 
 /** The characteristics a VS Data stat line prints, by the names a datasheet's Unit profile gives them. */
 const UNIT_NAMES = { movement: 'M', toughness: 'T', save: 'Sv', wounds: 'W', leadership: 'Ld', 'objective-control': 'OC' } as const
@@ -156,6 +158,47 @@ export function vsOnlySheet(
     supporters: relatedBy('support', related.supporters),
     keywordRules: [],
   }
+}
+
+const searchFields = new WeakMap<LoadedCatalogue, Map<string, DatasheetSearchFields | null>>()
+
+/**
+ * What search reads of a unit only VS Data defines, which no catalogue tree walks: its name and keywords; the abilities
+ * its records link by name, its core abilities, its own, and those the wargear it can take brings; the weapons its typed
+ * profiles print, by their wargear's name, and their keywords; and the wargear it can take (`vsUnitWargear`). Null for
+ * any other pick.
+ */
+export function vsOnlySearchFields(loaded: LoadedCatalogue, catalogueId: string, entryId: string): DatasheetSearchFields | null {
+  return cachedIn(searchFields, loaded, `${catalogueId}:${entryId}`, () => {
+    const unit = vsOnlyUnitOf(loaded, catalogueId, entryId)
+    if (!unit) return null
+    const definitions = vsDefinitionsOf(loaded)
+    const named = { name: vsUnitName(unit), keywords: unit.data.keywords }
+    if (!definitions) return { ...named, abilities: [], weapons: [], weaponKeywords: [], wargear: [] }
+    const names = loaded.vsRoster?.abilities?.names ?? {}
+    const wargear = [...vsUnitWargear(definitions, unit.id)].flatMap((id) => definitions.get('wargear', id) ?? [])
+    // An ability with no English name stays out, as its ID is no word a player searches by.
+    const linked = [...(unit.data.abilities ?? []), ...wargear.flatMap((piece) => piece.data.rules ?? [])].flatMap((id) => names[id] ?? [])
+    const core = (unit.data.coreAbilities ?? []).flatMap((typed) => coreName(typed) ?? [])
+    const weapons = definitions.weaponProfilesOf(unit.id)
+    return {
+      ...named,
+      abilities: [...new Set([...core, ...linked])],
+      weapons: dedupeWeapons(
+        weapons.map((weapon) => (weapon.data.wargear && definitions.get('wargear', weapon.data.wargear)?.name) || weapon.name),
+      ),
+      weaponKeywords: [
+        ...new Set(
+          weapons.flatMap((weapon) =>
+            weapon.data.gaps?.some((gap) => gap.field === 'keywords')
+              ? []
+              : (weapon.data.keywords ?? []).filter((keyword) => !unreadableKeyword(keyword)),
+          ),
+        ),
+      ],
+      wargear: [...new Set(wargear.map((piece) => piece.name))],
+    }
+  })
 }
 
 /** A VS Data unit's stat lines, as the profiles index holds them. */

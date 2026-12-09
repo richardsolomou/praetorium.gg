@@ -15,6 +15,7 @@ import { VS_DATA_ATTRIBUTION } from '../shared/vsData'
 import { KOTC_MATCHUP_ID } from '../contracts/terrain'
 import { missionMatchup, referenceRecord } from './referenceService'
 import { missionMatchupSchema } from './referenceSchemas'
+import type { VsDataSummaries } from './vsDataSummaries'
 
 /** A faction whose detachments offer no force disposition. */
 const noDetachments = { icon: null, referenceDetachmentIds: [], detachments: [] }
@@ -623,6 +624,42 @@ it('keeps missing source descriptions explicit in bounded documents', () => {
   expect(document.sections.filter((entry) => entry.text === 'Description unavailable.').map((entry) => entry.id)).toEqual([
     'rule-unknown-rule',
     'enhancement-unknown-enhancement',
+  ])
+})
+
+// A VS pick's ability the catalogue prints no text for is still a rule its section summarizes, by the VS Data record it
+// carries, with no placeholder beside it; one whose record has no summary says its description is unavailable and serves none.
+it('summarizes a datasheet ability by the VS Data record it carries, with no printed text', () => {
+  const loaded = bookOf({ name: 'Example Army', selectionEntries: [{ id: 'unit', name: 'Test Unit', type: 'unit' }] })
+  loaded.factionContents.set('example-army', withCards('Example Army', new Map([['Test Unit', card()]])))
+  const compiled = compileCanonicalCatalogue(loaded, { definitions: 'one' })
+  const keyed = (id: string, name: string, vsDataId: string) => ({ id, name, description: null, kind: 'wargear' as const, vsDataId })
+  const source = {
+    ...compiled,
+    datasheets: compiled.datasheets.map((sheet) => ({
+      ...sheet,
+      abilities: [keyed('vs-signal', 'Signal', 'example.unit.signal'), keyed('vs-missing', 'Missing', 'example.unit.missing')],
+    })),
+  }
+  const summary = { blocks: [{ paragraph: [{ text: 'Call in support.' }] }], questions: [] }
+  const summaries = {
+    holderOf: () => null,
+    unitsIn: () => ({ units: {}, abilities: { 'example.unit.signal': summary }, aliases: {} }),
+    summariesByKey: (_edition: string | null, keys: readonly string[]) => Object.fromEntries(keys.map((key) => [key, null])),
+    abilities: () => ({}),
+    coreRules: () => ({}),
+  } as unknown as VsDataSummaries
+  const document = referenceCorpusFor({ canonicalCatalogue: () => source, catalogue: () => null, rules: () => null, summaries })!.byId.get(
+    'datasheet:example-army:test-unit',
+  )!
+
+  expect(
+    document.sections
+      .filter((entry) => entry.id.startsWith('ability-'))
+      .map(({ id, text, ruleSummary }) => ({ id, text, summary: ruleSummary?.text })),
+  ).toEqual([
+    { id: 'ability-vs-signal', text: '', summary: 'Call in support.' },
+    { id: 'ability-vs-missing', text: 'Description unavailable.', summary: undefined },
   ])
 })
 

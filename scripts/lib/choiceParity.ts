@@ -1,7 +1,7 @@
 import type { VsDataDefinitions } from '../../src/core/vsDataConstruction'
 import { modelBounds, modelCounts, type VsRosterUnit } from '../../src/core/vsDataRoster'
-import { vsRegrouped, vsResized, vsUnitProblems, vsWithChoice } from '../../src/core/vsDataUnit'
-import { withInvulnerableColumn } from '../../src/core/datasheetStructure'
+import { vsRegrouped, vsResized, vsUnitOptions, vsUnitProblems, type VsUnitOption, vsWithChoice } from '../../src/core/vsDataUnit'
+import { datasheetCharacteristicKind, withInvulnerableColumn } from '../../src/core/datasheetStructure'
 
 /**
  * A datasheet a catalogue lists: its catalogue, entry, the VS Data unit it is in that book, whether that unit is the
@@ -111,12 +111,12 @@ const modelsOfLine = (line: string, models: readonly string[]) => {
  * Sergeant with Jump Pack"). A line shared with models that lack it never takes it. A save no line takes, or several
  * could, is `unplaced`, for the comparison to show.
  */
-export function withBearerSaves(
-  lines: readonly UnitLine[],
+export function withBearerSaves<Line extends UnitLine>(
+  lines: readonly Line[],
   saves: readonly BearerSave[],
   bearing: Bearing,
-): { lines: UnitLine[]; unplaced: BearerSave[] } {
-  const takes = new Map<UnitLine, string>()
+): { lines: Line[]; unplaced: BearerSave[] } {
+  const takes = new Map<Line, string>()
   const unplaced: BearerSave[] = []
   for (const save of saves) {
     const model = plainName(save.model)
@@ -175,6 +175,124 @@ export function bearerLineReached(catalogue: UnitLine, vs: readonly UnitLine[], 
           standsFor.includes(model) ||
           (shared && modelsOfLine(line.name, models).some((other) => standsFor.includes(other)))),
     )
+  })
+}
+
+/**
+ * A Unit line with the id of the profile it prints: the catalogue's, or for a bearer's line, that id and what it holds.
+ * A value a modifier changed keeps its sources (`modifiers`) and what it was before them (`baseValue`), as the sheet prints
+ * them: empty where a modifier alone gives it, as a granted invulnerable save.
+ */
+export type ProfileLine = {
+  id: string
+  name: string
+  values: readonly { name: string; value: string; baseValue?: string; modifiers?: readonly string[] }[]
+}
+
+/** A change a bearer effect makes to one characteristic of its bearers, by `datasheetCharacteristicKind`. */
+export type BearerChange = { kind: string; set?: number; add?: number }
+/** A typed bearer effect a build's held wargear brings: its name, and what it changes on its bearers. */
+export type BearerEffect = { name: string; changes: readonly BearerChange[] }
+
+/** A line's model and the equipment its name qualifies it by ("Tomb Blade (Shieldvanes)", "Navis Armsman w/ heavy shotgun"). */
+const qualified = (name: string) => {
+  const found = qualifiedName(name)
+  return found ? { base: found.base, borne: found.borne as string | null } : { base: plainName(name), borne: null }
+}
+const valuesOf = (line: ProfileLine) => line.values.map((value) => `${value.name}=${value.value}`).join('/')
+const lineKey = (line: ProfileLine) => `${plainName(line.name)}:${valuesOf(line)}`
+
+/** A characteristic as `changes` leave it: the number in `printed` set or added to, else one written as its kind prints. */
+function changed(printed: string, kind: string, changes: readonly BearerChange[]) {
+  const found = printed.match(/\d+/)
+  let value = found ? Number(found[0]) : 0
+  for (const change of changes) value = change.set ?? value + (change.add ?? 0)
+  if (found) return printed.replace(/\d+/, String(value))
+  return kind === 'movement' ? `${value}"` : ['save', 'invulnerable-save', 'leadership'].includes(kind) ? `${value}+` : String(value)
+}
+
+/**
+ * Whether a bearers' line prints what its `held` effects make of the line its models print without them: each
+ * characteristic an effect changes as that change leaves it, and every other as the original prints it, or, for an
+ * invulnerable save another piece's modifier changed, as it was before (`baseValue`), so an intrinsic 4+ a piece
+ * improves to 3+ is never lost. A change the whole unit takes, as a Move made 12", stays on the bearers' line too. Only an invulnerable save a modifier alone gives the others, as the save of a Brute Shield
+ * the bearers took their Slabshield in place of, may be left off.
+ */
+function bearersPrint(bearers: ProfileLine, original: ProfileLine, held: readonly BearerEffect[]) {
+  const changesOf = (name: string) => {
+    const kind = datasheetCharacteristicKind(name)
+    return { kind, changes: held.flatMap((effect) => effect.changes.filter((change) => change.kind === kind)) }
+  }
+  const kept = original.values.every((value) => {
+    const own = bearers.values.find((other) => other.name === value.name)
+    if (changesOf(value.name).changes.length) return Boolean(own)
+    if (!value.modifiers?.length) return own?.value === value.value
+    const invulnerable = datasheetCharacteristicKind(value.name) === 'invulnerable-save'
+    if (!own) return invulnerable && !value.baseValue
+    return own.value === value.value || (invulnerable && Boolean(value.baseValue) && own.value === value.baseValue)
+  })
+  return (
+    kept &&
+    bearers.values.every((value) => {
+      const { kind, changes } = changesOf(value.name)
+      const before = original.values.find((other) => other.name === value.name)
+      return changes.length ? value.value === changed(before?.value ?? '', kind, changes) : Boolean(before)
+    })
+  )
+}
+
+/**
+ * Whether a VS build's Unit lines agree with a catalogue pick's by profile family, where one of the build's bearer effects
+ * splits a catalogue line in two. The sheet keeps a line's catalogue profile ID for its models without the effect and
+ * prints its bearers on a line of their own (`vsBearerLineId`, the ID and the effect), as 1 of 2 Shas'ui taking a Shield
+ * Drone shows 4 and 5 Wounds where the catalogue prints the one 5 Wounds line, and 1 Tomb Blade's Shieldvanes an 8" 3+
+ * line beside the unmodified 12" 4+ one. `effects` holds, by the ID a bearer line adds, each typed bearer effect the
+ * build's held wargear brings.
+ *
+ * Each catalogue line must be printed, every characteristic alike, by a line of its family: the original or a sibling.
+ * Their names may differ only by an equipment qualifier naming the held effect of the line that prints it. A family's
+ * other lines are allowed only where a sibling of a held effect splits it, and every sibling must print what its effects
+ * make of the original (`bearersPrint`); every other family must match line for line.
+ */
+export function profileFamiliesAgree(
+  vs: readonly ProfileLine[],
+  catalogue: readonly ProfileLine[],
+  effects: ReadonlyMap<string, BearerEffect>,
+) {
+  const rootOf = (id: string) => id.split('|')[0]!
+  const heldOf = (line: ProfileLine) => line.id.split('|').slice(1)
+  const families = new Set([...vs, ...catalogue].map((line) => rootOf(line.id)))
+  return [...families].every((root) => {
+    const vsLines = vs.filter((line) => rootOf(line.id) === root)
+    const printed = catalogue.filter((line) => rootOf(line.id) === root)
+    // A catalogue sheet prints no bearer lines of its own, so a split there is no family this reads.
+    if (printed.some((line) => heldOf(line).length)) return false
+    const split = vsLines.some((line) => heldOf(line).length > 0)
+    const accounted = vsLines.every((line) => heldOf(line).every((held) => effects.has(held)))
+    if (!split || !accounted || !printed.length)
+      return JSON.stringify(vsLines.map(lineKey).toSorted()) === JSON.stringify(printed.map(lineKey).toSorted())
+    const original = vsLines.find((line) => line.id === root)
+    const siblingsHold =
+      original !== undefined &&
+      vsLines.every(
+        (line) =>
+          line === original ||
+          bearersPrint(
+            line,
+            original,
+            heldOf(line).map((held) => effects.get(held)!),
+          ),
+      )
+    // Two names that differ name the same model, and each qualifier names an effect the printing line holds.
+    const named = (line: ProfileLine, other: ProfileLine) => {
+      if (plainName(line.name) === plainName(other.name)) return true
+      const held = new Set(heldOf(line).map((id) => plainName(effects.get(id)!.name)))
+      const holds = (borne: string | null) => borne === null || held.has(borne)
+      const one = qualified(line.name)
+      const two = qualified(other.name)
+      return one.base === two.base && holds(one.borne) && holds(two.borne)
+    }
+    return siblingsHold && printed.every((line) => vsLines.some((other) => valuesOf(other) === valuesOf(line) && named(other, line)))
   })
 }
 
@@ -262,6 +380,183 @@ export function vsPairFielding(
     if (!vsUnitProblems(definitions, both).length) return both
   }
   return null
+}
+
+/**
+ * The build that shows a VS Data choice taken: once, as a choice that splits across carriers is taken one at a time, or
+ * where the checker refuses that as a uniform option taken on only some of its carriers (`option-uniform`), on all of
+ * them, as 5 Lychguard take dispersion shields together or not at all, which is that build only where the checker
+ * accepts it. Otherwise the build taking it once stands, for the comparison to show what it differs by.
+ */
+export function vsChoiceWitness(
+  definitions: VsDataDefinitions,
+  picked: VsRosterUnit,
+  option: Pick<VsUnitOption, 'id' | 'uniform' | 'bounds'>,
+  choice: string,
+): VsRosterUnit {
+  const once = vsWithChoice(definitions, picked, option.id, { [choice]: 1 })
+  if (!option.uniform || !vsUnitProblems(definitions, once).some((problem) => problem.code === 'option-uniform')) return once
+  const whole = vsWithChoice(definitions, picked, option.id, { [choice]: option.bounds.max })
+  return vsUnitProblems(definitions, whole).length ? once : whole
+}
+
+/** A group of models a unit may add beside the models its size counts: its bounds, and the path to grow it by. */
+export type ModelGroup = { min: number; max: number; adjust: readonly string[] }
+
+/**
+ * The groups of models a unit may add that its size leaves out (`sizeOf`): optional and bounded, and off `sizePath`, as
+ * Wolf Guard Headtakers' 0 to 6 Hunting Wolves beside the 3 to 6 Headtakers the catalogue sizes.
+ */
+export const optionalModelGroups = <Group extends ModelGroup>(groups: readonly Group[], sizePath: readonly string[], unbounded: number) =>
+  groups.filter((group) => group.min === 0 && group.max > 0 && group.max < unbounded && group.adjust.join('/') !== sizePath.join('/'))
+
+/**
+ * The sizes a unit fields with its optional model groups: `sizes`, and each of `bodies` with 1 to each group's maximum of
+ * its models, one group at a time, wherever `fields` says the catalogue builds that total exactly within its model-count
+ * constraints, as 3 Headtakers with 3 Hunting Wolves field 6 and 6 with 6 field 12.
+ */
+export function sizesWithOptionalModels<Group extends ModelGroup>(
+  sizes: readonly number[],
+  bodies: readonly number[],
+  groups: readonly Group[],
+  fields: (body: number, group: Group, count: number) => boolean,
+) {
+  const found = new Set(sizes)
+  for (const group of groups)
+    for (const body of bodies) for (let count = 1; count <= group.max; count++) if (fields(body, group, count)) found.add(body + count)
+  return [...found].toSorted((left, right) => left - right)
+}
+
+/** A value as JSON with its objects' keys sorted, so two builds holding the same choices read alike in any order. */
+export const canonical = (value: unknown) =>
+  JSON.stringify(value, (_, held: unknown) =>
+    held && typeof held === 'object' && !Array.isArray(held)
+      ? Object.fromEntries(Object.entries(held).toSorted(([left], [right]) => (left < right ? -1 : left > right ? 1 : 0)))
+      : held,
+  )
+
+/**
+ * The most of one piece of wargear a side's legal fieldings hold, as the player could build them: from each of `starts`,
+ * the build takes the one of its `steps` that holds the most more of the piece (`held`), again and again until none holds
+ * more. The most, not the first, as a Kratos's 4 lascannons come in one swap a cap shares with the swap of 2, which taken
+ * first would leave no room for it. Where several steps tie, the first is always followed and up to `ties` more in all,
+ * as one of them can block what the others allow together; a build reached twice (`id`) is followed once.
+ * `steps` yields only builds the side's own checker accepts, so a cap several choices share, as a Ynnari Reaver squad's
+ * two cluster caltrops across its Reavers and its Champion, holds where each choice's own room would allow more; and
+ * pieces are counted as the build holds them, so two Battle Sisters each bearing a meltagun count two, and one
+ * composition choice holding two mauler chainblades counts both.
+ */
+export function legalMost<Build>(
+  starts: Iterable<Build>,
+  held: (build: Build) => number,
+  steps: (build: Build) => Iterable<Build>,
+  id: (build: Build) => string = canonical,
+  ties = 4,
+) {
+  let most = 0
+  let spare = ties
+  const seen = new Set<string>()
+  const climb = (build: Build, holds: number) => {
+    most = Math.max(most, holds)
+    let best = holds
+    let tied: Build[] = []
+    for (const step of steps(build)) {
+      const n = held(step)
+      if (n > best) {
+        best = n
+        tied = [step]
+      } else if (n === best && n > holds) tied.push(step)
+    }
+    tied.forEach((step, at) => {
+      const key = id(step)
+      if (seen.has(key) || (at > 0 && spare-- <= 0)) return
+      seen.add(key)
+      climb(step, best)
+    })
+  }
+  for (const start of starts) climb(start, held(start))
+  return most
+}
+
+/**
+ * Legal fieldings near `fieldings`: each one `vsUnitProblems` accepts as it is, and for one that only lacks choices
+ * several options must take together, as a Daemonic Charioteer's melee weapons, the fewest steps that fill them, up to
+ * `depth`, each step leaving no other problem.
+ */
+export function vsLegalFieldings(definitions: VsDataDefinitions, fieldings: readonly VsRosterUnit[], depth = 3) {
+  const short = (picked: VsRosterUnit) => vsUnitProblems(definitions, picked).every((problem) => problem.code === 'option-group-count')
+  return fieldings.flatMap((fielding) => {
+    let frontier = [fielding]
+    for (let step = 0; step <= depth && frontier.length; step++) {
+      const legal = frontier.filter((picked) => !vsUnitProblems(definitions, picked).length)
+      if (legal.length) return legal
+      const seen = new Set<string>()
+      frontier = frontier
+        .flatMap((picked) => [...vsLegalSteps(definitions, picked, () => true, short)])
+        .filter((picked) => {
+          const key = canonical(picked)
+          return !seen.has(key) && Boolean(seen.add(key))
+        })
+        .slice(0, 64)
+    }
+    return []
+  })
+}
+
+/**
+ * The VS Data unit's legal steps toward one more of a piece, where `carries` says which wargear choices hold it: each a
+ * build `vsUnitProblems` accepts. A choice is taken once more beside its option's others or in place of one of them, as
+ * a Stormraven's 2 hurricane bolters replace its 1, the swap a BSData choice of one makes; a uniform option's choice on
+ * all its carriers at once, as 3 Allarus Custodians take castellan axes together or not at all; and a closed option's
+ * choice with the choice of another that opens it, taken beside that option's others or in place of one, as a Front-line
+ * Commander's Noble Steed opens its frag lance, which adds none of the piece and so is never a step alone.
+ */
+export function* vsLegalSteps(
+  definitions: VsDataDefinitions,
+  picked: VsRosterUnit,
+  carries: (choice: string) => boolean,
+  legal = (next: VsRosterUnit) => !vsUnitProblems(definitions, next).length,
+): Generator<VsRosterUnit> {
+  // A choice once more, beside the option's others or in place of one of them, as a required one-of-two option holding
+  // the choice that leaves the piece closed trades it for the one that opens it.
+  const another = (held: Record<string, number>, choice: string) => {
+    const more = { ...held, [choice]: (held[choice] ?? 0) + 1 }
+    const traded = Object.entries(held).flatMap(([id, n]) =>
+      id !== choice && n > 0 ? [Object.fromEntries(Object.entries({ ...more, [id]: n - 1 }).filter(([, m]) => m > 0))] : [],
+    )
+    return { more, traded }
+  }
+  function* takes(from: VsRosterUnit, option: VsUnitOption) {
+    const held = from.options?.[option.id] ?? {}
+    for (const choice of option.choices) {
+      if (!carries(choice.id)) continue
+      const { more, traded } = another(held, choice.id)
+      const whole = option.uniform && option.bounds.max > choice.count ? [{ [choice.id]: option.bounds.max }] : []
+      for (const chosen of [...(choice.count < choice.most ? [more] : []), ...traded, ...whole]) {
+        const next = vsWithChoice(definitions, from, option.id, chosen)
+        if (legal(next)) yield next
+      }
+    }
+  }
+  const options = vsUnitOptions(definitions, picked)
+  for (const option of options) {
+    if (!option.choices.some((choice) => carries(choice.id))) continue
+    if (option.open) {
+      yield* takes(picked, option)
+      continue
+    }
+    for (const other of options) {
+      if (other === option || !other.open) continue
+      for (const choice of other.choices) {
+        const { more, traded } = another(picked.options?.[other.id] ?? {}, choice.id)
+        for (const chosen of [...(choice.count < choice.most ? [more] : []), ...traded]) {
+          const first = vsWithChoice(definitions, picked, other.id, chosen)
+          const opens = vsUnitOptions(definitions, first).find((candidate) => candidate.id === option.id)
+          if (opens?.open) yield* takes(first, opens)
+        }
+      }
+    }
+  }
 }
 
 /**
