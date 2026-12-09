@@ -1,5 +1,11 @@
 # praetorium
 
+## 0.310.26 (2026-12-09)
+
+### Patch Changes
+
+- f1a6fde: [rosters] Twenty-two more datasheets, among them Allarus Custodians, Shining Spears, the Decimus Kill Team and Thunderwolf Cavalry, now build straight from the current datasheet's wargear options, and lists saved with them open with the same picks.
+
 ## 0.310.25 (2026-12-09)
 
 ### Patch Changes
