@@ -43,6 +43,7 @@ import { datasheetPageBySlug } from '../core/datasheetSlug'
 import { unitsIn } from '../shared/cataloguePicker'
 import { currentFactionIdsOf } from '../shared/factionReferences'
 import { answerRuleSummary } from './servedVsData'
+import { GLOBAL_SEARCH_INDEX_VERSION } from './globalSearch'
 import { RecentlyUsed } from '../core/collections'
 import { datasheetWithSummaries, detachmentWithSummaries, sectionWithSummaries } from './referenceSummaries'
 
@@ -196,7 +197,8 @@ export const referenceSearchResponse = rateLimited(async (request: Request) => {
         `## [${entry.title}](${entry.section.url})\n\n${[entry.faction, entry.kind, entry.section.title].filter(Boolean).join(' · ')}\n\n${entry.excerpt}`,
     ),
   ].join('\n\n')
-  return referenceResponse(request, corpus.revision, `search:${JSON.stringify(parsed)}`, result, markdown)
+  // The corpus revision moves with the data; the index version moves with what search reads and how it ranks.
+  return referenceResponse(request, corpus.revision, `search:${GLOBAL_SEARCH_INDEX_VERSION}:${JSON.stringify(parsed)}`, result, markdown)
 })
 
 export const referenceFactionsResponse = rateLimited(async (request: Request) => {

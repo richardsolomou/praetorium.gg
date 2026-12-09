@@ -25,6 +25,7 @@ import { vsDataCheck, vsDataChecks } from './vsDataLegality'
 import { type VsRoster, vsNameLimitUnheld, vsUnitAllowance } from '../core/vsDataRoster'
 import type { VsDataDefinitions } from '../core/vsDataConstruction'
 import { vsShelfKeywords } from '../core/vsDataShelf'
+import { vsOnlySearchFields } from './vsOnlySheet'
 import { isNonMatchedPlayIn, isOfferedDatasheet, listPriceOf, nonMatchedPlayKindIn, rosterPrices, seedListPrice } from './catalogueUnit'
 import { completeSteps, type Steps, type Stepwise, stepwise } from './steps'
 
@@ -128,18 +129,14 @@ export function unitsIn(loaded: LoadedCatalogue, catalogueId: string, query: str
   )
 }
 
-/** What search reads of a datasheet, and of a unit only VS Data defines, which has its name and keywords to read. */
+/** What search reads of a datasheet, and of a unit only VS Data defines, by its records (`vsOnlySearchFields`). */
 export function searchFieldsOf(
   loaded: LoadedCatalogue,
   catalogueId: string,
   entryId: string,
   effects = false,
 ): DatasheetSearchFields | null {
-  const fields = datasheetSearchFieldsIn(loaded, catalogueId, entryId, effects)
-  const unit = !fields && vsOnlyUnitOf(loaded, catalogueId, entryId)
-  return unit
-    ? { name: vsUnitName(unit), keywords: unit.data.keywords, abilities: [], weapons: [], weaponKeywords: [], wargear: [] }
-    : fields
+  return datasheetSearchFieldsIn(loaded, catalogueId, entryId, effects) ?? vsOnlySearchFields(loaded, catalogueId, entryId)
 }
 
 export type UnitListOptions = {

@@ -112,7 +112,7 @@ const canonicalDatasheetSchema = z.object({
       source: z.string().optional(),
       description: z.string().nullable(),
       kind: z.enum(['core', 'faction', 'datasheet', 'rule', 'upgrade', 'wargear']),
-      /** The VS Data ability whose summary the page shows where the catalogue prints no text. */
+      // The VS Data ability a sheet holds that the catalogue prints no text for, whose summary agents and the page read by it.
       vsDataId: z.string().optional(),
       models: z.string().optional(),
       condition: z.string().optional(),

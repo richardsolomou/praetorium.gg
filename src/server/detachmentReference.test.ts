@@ -520,29 +520,47 @@ it("suggests an empty alert for a rule held under another Army Faction, so the e
     () => undefined,
   )
   const timings = [{ moment: 'turn-start' as const, phase: null, turn: 'your-turn' as const }]
+  // The card's Oath names a record the Detachment's VS Data rules do not list, held under another Army Faction.
+  const card = {
+    id: 'shield-host',
+    name: 'Shield Host',
+    points: null,
+    dispositions: [],
+    rules: [{ name: 'Oath', description: 'At the start of your Command phase, swear an oath.', vsDataId: 'other.oath' }],
+    enhancements: [],
+    upgrades: [],
+    stratagems: [],
+  }
   const rules = {
     attribution: 'Community data',
     factionKeys: new Map(),
     detachmentReferences: new Map(),
-    detachmentDetails: new Map(),
+    detachmentDetails: new Map([['test-catalogue', new Map([['shield-host', card]])]]),
     dispositions: new Map(),
   } as Partial<LoadedRules> as LoadedRules
-  const reminderOf = (armyFaction: string) => {
-    const ward = detachmentReference(
+  const reminderOf = (armyFaction: string, name = 'Ward') => {
+    const found = detachmentReference(
       {
         ...book,
         vsRoster: {
           ...vsRoster,
-          facts: { 'ability:host.shield.ward': { reminder: { timings }, armyFaction } },
-          abilities: { records: { byId: {}, bySheet: {} }, names: { 'host.shield.ward': 'Ward' } },
+          facts: {
+            'ability:host.shield.ward': { reminder: { timings }, armyFaction },
+            'ability:other.oath': { reminder: { timings }, armyFaction: 'Other Host' },
+          },
+          abilities: { records: { byId: {}, bySheet: {} }, names: { 'host.shield.ward': 'Ward', 'other.oath': 'Oath' } },
         },
       },
       rules,
       'cat',
       'shield-host',
-    )?.rules.find((rule) => rule.name === 'Ward')
-    return ward && 'reminder' in ward ? ward.reminder : undefined
+    )?.rules.find((rule) => rule.name === name)
+    return found && 'reminder' in found ? found.reminder : undefined
   }
 
-  expect([reminderOf('Host'), reminderOf('Other Host')]).toEqual([{ timings }, { timings: [] }])
+  expect([reminderOf('Host'), reminderOf('Other Host'), reminderOf('Host', 'Oath')]).toEqual([
+    { timings },
+    { timings: [] },
+    { timings: [] },
+  ])
 })

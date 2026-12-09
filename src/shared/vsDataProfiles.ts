@@ -86,7 +86,7 @@ function unitValue(field: (typeof UNIT_FIELDS)[keyof typeof UNIT_FIELDS], data: 
 }
 
 /** A keyword VS Data prints with rules words in it, as some printed `[ONE SHOT]: …` sentences are, which no datasheet shows. */
-const unreadableKeyword = (keyword: string) => /[.[\]]/.test(keyword)
+export const unreadableKeyword = (keyword: string) => /[.[\]]/.test(keyword)
 
 /**
  * A weapon keyword spelled as the rules version's keyword glossary names its ability, its parameter as printed, so
