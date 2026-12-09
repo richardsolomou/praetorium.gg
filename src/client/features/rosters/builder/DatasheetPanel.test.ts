@@ -38,6 +38,37 @@ it('explains a unit’s ability that the list’s detachment gives it by that de
   expect(markup).toContain('The detachment’s fury.')
 })
 
+it('explains a unit’s ability by the VS Data record it is before the words its text prints', () => {
+  const client = new QueryClient()
+  const units: VsDataUnits = {
+    units: {},
+    aliases: {},
+    abilities: { 'world-eaters.blessings-of-khorne': { blocks: [{ paragraph: [{ text: 'Roll eight dice.' }] }], questions: [] } },
+  }
+  client.setQueryData(ruleUnitsQuery(null).queryKey, units)
+  client.setQueryData(ruleSummariesQuery('2df30069').queryKey, { records: {}, texts: {}, entries: {} })
+  const markup = renderToStaticMarkup(
+    createElement(
+      QueryClientProvider,
+      { client },
+      createElement(AbilitySummary, {
+        abilities: [
+          {
+            id: 'blessings',
+            kind: 'datasheet',
+            name: 'Blessings',
+            description: '⟦2df30069:plain:47ec78527ac7a330⟧',
+            vsDataId: 'world-eaters.blessings-of-khorne',
+          },
+        ],
+        rules: [],
+        catalogueId: 'world-eaters-catalogue',
+      }),
+    ),
+  )
+  expect(markup).toContain('Roll eight dice.')
+})
+
 describe('the transport section of a unit VS Data both types the capacity of and summarises', () => {
   const client = new QueryClient()
   const units: VsDataUnits = {

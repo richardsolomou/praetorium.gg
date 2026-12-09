@@ -57,7 +57,9 @@ export function DetachmentReference({
       />
     )
 
-  const owner = faction ? detachmentRulesOwner(catalogueId, faction.slug, slug, detachment.vsDataId) : null
+  // The detachment's own VS Data record names its rules' owner wherever it is known, as on a list's page for another book's
+  // detachment, which shows no faction; else the faction's slug and the detachment's name do.
+  const owner = detachment.vsDataId || faction ? detachmentRulesOwner(catalogueId, faction?.slug ?? '', slug, detachment.vsDataId) : null
   return (
     <DatasheetUnit.Provider value={owner}>
       <div id="summary">
@@ -202,7 +204,7 @@ function Unavailable() {
 
 /**
  * A detachment card's VS Data summary, by its VS Data id; a rule only BSData prints has none, and shows the record its
- * BSData id is, else the one its text prints.
+ * BSData id is, else the one its text prints, as does a card whose record the rules version does not publish.
  */
 function CardSummary({
   card,
@@ -213,6 +215,10 @@ function CardSummary({
   catalogueId: string
   rules: KeywordRule[]
 }) {
-  if (card.vsDataId) return <SummaryById catalogueId={catalogueId} id={card.vsDataId} fallback={<Unavailable />} />
-  return card.description ? <RuleText text={card.description} rules={rules} name={card.name} abilityId={card.bsdataId} /> : <Unavailable />
+  const worded = card.description ? (
+    <RuleText text={card.description} rules={rules} name={card.name} abilityId={card.bsdataId} fallback={<Unavailable />} />
+  ) : (
+    <Unavailable />
+  )
+  return card.vsDataId ? <SummaryById catalogueId={catalogueId} id={card.vsDataId} fallback={worded} /> : worded
 }

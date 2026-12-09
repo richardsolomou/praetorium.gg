@@ -12,15 +12,16 @@ import { UnitProfile, WeaponSummary } from '../../../components/DatasheetProfile
 import { Keyword, KeywordExplanation, KEYWORD_TAG_CLASS, UnitKeywords } from '../../../components/Keyword'
 import { abilitySections, attachmentGroups, primaryUnitProfile, referenceAbilities, separateTransport } from '../../../datasheet'
 import { RuleText, SummaryById } from '../../../components/RuleText'
-import { DatasheetUnit, datasheetUnit, useVsDataUnit } from '../../../components/UnitFromVsData'
+import { DatasheetUnit, datasheetUnit, ownerCatalogueId, useVsDataUnit } from '../../../components/UnitFromVsData'
+import { HoverTooltip } from '../../../components/HoverTooltip'
 import { InvulnerableSaves, shownSaves } from '../../../components/InvulnerableSaves'
 import { useTransportCapacity } from '../../../components/TransportCapacity'
 import { ProfileRules } from '../ProfileRules'
 import { ReminderButton, type ReminderControls } from '../ReminderButton'
-import type { ReminderSubject } from '../../../../core/reminders'
 import { Problem } from '../../../components/Problem'
 import { isVsOnlyEntry } from '../../../../shared/vsDataPoints'
 import { abilityRecordKey } from '../../../../core/datasheet'
+import type { DetachmentRule } from './useDetachmentRules'
 
 type Props = {
   catalogueId: string
@@ -37,7 +38,7 @@ type Props = {
   /** `route` is undefined while the sheet loads and null when the datasheet has no reference page. */
   onReferenceRoute?: (reference: { entryId: string; route: Datasheet['referenceRoute'] | undefined } | null) => void
   abilityReminders?: ReminderControls
-  detachmentRules?: readonly ReminderSubject[]
+  detachmentRules?: readonly DetachmentRule[]
   /** Whose rules each detachment's are, by detachment id, as `detachmentRuleOwners` names them. */
   detachmentRuleOwners?: Readonly<Record<string, string>>
   /** A list a battle or sealed event froze, read on the rules version it was fielded under. */
@@ -258,9 +259,13 @@ export function AbilitySummary({
   /** The list's catalogue, whose rules version a VS pick's ability summary (`vsDataId`) is read in. */
   catalogueId?: string
   reminders?: ReminderControls
-  detachmentRules?: readonly ReminderSubject[]
+  detachmentRules?: readonly DetachmentRule[]
   detachmentRuleOwners?: Readonly<Record<string, string>>
 }) {
+  const ownerOf = (rule: DetachmentRule | undefined) => {
+    const detachmentId = rule?.detachmentId ?? rule?.id?.split('/')[0]
+    return detachmentId ? detachmentRuleOwners?.[detachmentId] : undefined
+  }
   const sections = Object.entries(abilitySections).map(([kind, title]) => {
     const found = abilities.filter((ability) => ability.kind === kind)
     if (!found.length) return null
@@ -322,14 +327,18 @@ export function AbilitySummary({
         </h2>
         <div className="mt-2 border-t border-edge">
           {found.map((ability) => {
-            const text = ability.description ? (
+            const worded = ability.description ? (
               <RuleText text={ability.description} rules={rules} name={ability.name} abilityId={ability.id} />
-            ) : ability.vsDataId && catalogueId ? (
-              <SummaryById catalogueId={catalogueId} id={ability.vsDataId} />
             ) : null
-            // A rule the list's detachment gives the unit by name, as Possessed Slaughterband's Brazen Fury on Eightbound, is that detachment's.
-            const granted = detachmentRules?.find((rule) => rule.name === ability.name)
-            const owner = granted?.id && detachmentRuleOwners?.[granted.id.split('/')[0]!]
+            // The VS Data record the ability is comes before the words its text prints, which name a record by its file.
+            const text =
+              ability.vsDataId && catalogueId ? <SummaryById catalogueId={catalogueId} id={ability.vsDataId} fallback={worded} /> : worded
+            // A rule the list's detachment gives the unit, as Possessed Slaughterband's Brazen Fury on Eightbound, is that
+            // detachment's: the one that is its VS Data record, else the one of its name.
+            const granted =
+              (ability.vsDataId ? detachmentRules?.find((rule) => rule.vsDataId === ability.vsDataId) : undefined) ??
+              detachmentRules?.find((rule) => rule.name === ability.name)
+            const owner = ownerOf(granted)
             const body = (
               <>
                 <div className="flex items-start justify-between gap-2">
@@ -361,13 +370,24 @@ export function AbilitySummary({
       </h2>
       <div className="mt-2 flex flex-wrap gap-1">
         {detachmentRules.map((rule) => {
-          const owner = rule.id && detachmentRuleOwners?.[rule.id.split('/')[0]!]
+          const owner = ownerOf(rule)
+          // A rule that names its VS Data record reads it in its owner's rules version, before its name or its words.
+          const recordCatalogue = owner ? ownerCatalogueId(owner) : catalogueId
+          const named = <KeywordExplanation name={rule.name} rules={described} />
+          const explained =
+            rule.vsDataId && recordCatalogue ? (
+              <SummaryById catalogueId={recordCatalogue} id={rule.vsDataId} className="mt-0 text-xs" abilities={false} fallback={named} />
+            ) : null
           const chip = (
             <>
-              <Keyword name={rule.name} rules={described} className={KEYWORD_TAG_CLASS} />
-              {reminders ? (
-                <ReminderButton subject={rule} controls={reminders} rule={<KeywordExplanation name={rule.name} rules={described} />} />
-              ) : null}
+              {explained ? (
+                <HoverTooltip className={`${KEYWORD_TAG_CLASS} hover:text-bone`} title={rule.name} body={explained}>
+                  {rule.name}
+                </HoverTooltip>
+              ) : (
+                <Keyword name={rule.name} rules={described} className={KEYWORD_TAG_CLASS} />
+              )}
+              {reminders ? <ReminderButton subject={rule} controls={reminders} rule={explained ?? named} /> : null}
             </>
           )
           return (
