@@ -1,5 +1,11 @@
 # praetorium
 
+## 0.314.0 (2026-12-09)
+
+### Minor Changes
+
+- a000298: [rosters] On Tournament lists, a player's profile rosters and the roster choice for a battle or sealed event, each filter value says how many lists it would show beside your search and other filters, and one that would show none is greyed out.
+
 ## 0.313.2 (2026-12-09)
 
 ### Patch Changes
