@@ -1,5 +1,11 @@
 # praetorium
 
+## 0.310.27 (2026-12-09)
+
+### Patch Changes
+
+- c3b59d4: [rosters] Warhammer Legends, promotional and Crucible of Champions units now use their printed datasheet sizes, weapon counts and wargear when added to a list.
+
 ## 0.310.26 (2026-12-09)
 
 ### Patch Changes
