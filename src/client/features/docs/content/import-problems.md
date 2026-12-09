@@ -42,7 +42,7 @@ Ask the sender to move the roster onto a current rules version, or to send its *
 
 ### The import says the exported codex version isn't available
 
-The Praetorium text names a rules version that's no longer offered. Ask for an exchange code, or import it onto the current rules: remove ` · Ruleset: …` from the end of the `Praetorium.gg · v…` line, or delete the `Ruleset:` line at the end of an older export.
+The Praetorium text names a rules version that's no longer offered. Ask for an exchange code, or import it onto the current rules: remove `· Ruleset: …` from the end of the `Praetorium.gg · v…` line, or delete the `Ruleset:` line at the end of an older export.
 
 ### Praetorium text "was edited or lost its indentation"
 
