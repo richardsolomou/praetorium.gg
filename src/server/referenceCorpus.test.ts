@@ -659,15 +659,15 @@ it('summarizes a datasheet ability by the VS Data record it carries, with no pri
   ])
 })
 
-it('publishes the version-free route for detachment documents and sections of any rules version', () => {
+it('opens a record of another rules version on the base page of that name, or its faction page where the base lacks it', () => {
   const source = canonical('one', 'Rule text.')
-  source.detachments.push({
-    catalogueId: 'previous~test',
+  const detachment = (factionSlug: string, slug: string) => ({
+    catalogueId: factionSlug,
     faction: 'Test Faction',
-    factionSlug: 'previous~test',
-    id: 'detachment',
-    slug: 'detachment',
-    name: 'Detachment',
+    factionSlug,
+    id: slug,
+    slug,
+    name: slug,
     points: null,
     dispositions: [],
     rules: [{ name: 'Rule', description: null }],
@@ -676,26 +676,24 @@ it('publishes the version-free route for detachment documents and sections of an
     stratagems: [],
     keywordRules: [],
     attribution: 'Community data',
-    provenance: { definitions: { revision: 'one', detachmentId: 'detachment' }, datacards: { revision: 'one' } },
+    provenance: { definitions: { revision: 'one', detachmentId: slug }, datacards: { revision: 'one' } },
   })
-  const document = referenceCorpusFor({
+  source.detachments.push(detachment('test', 'kept'), detachment('previous~test', 'kept'), detachment('previous~test', 'dropped'))
+  const edition = { id: 'previous', slug: 'codex-2026-10-13', name: 'Codex', status: 'released' as const }
+  const corpus = referenceCorpusFor({
     canonicalCatalogue: () => source,
     catalogue: () => null,
     rules: () => null,
     factions: [
-      {
-        id: 'previous~test',
-        slug: 'previous~test',
-        displayName: 'Test Faction',
-        edition: { id: 'previous', slug: 'codex-2026-10-13', name: 'Codex', status: 'released' },
-        ...noDetachments,
-      },
+      { id: 'test', slug: 'test', displayName: 'Test Faction', isDefault: true, ...noDetachments },
+      { id: 'previous~test', slug: 'previous~test', displayName: 'Test Faction', edition, isDefault: false, ...noDetachments },
     ],
-  })!.byId.get('detachment:previous~test:detachment')!
+  })!
+  const urls = (id: string) => [corpus.byId.get(id)!.url, corpus.byId.get(id)!.sections[0]?.url]
 
-  expect([document.url, document.sections[0]?.url]).toEqual([
-    '/factions/test-faction/detachments/detachment',
-    '/factions/test-faction/detachments/detachment#summary',
+  expect([urls('detachment:previous~test:kept'), urls('detachment:previous~test:dropped')]).toEqual([
+    ['/factions/test-faction/detachments/kept', '/factions/test-faction/detachments/kept#summary'],
+    ['/factions/test-faction', '/factions/test-faction#summary'],
   ])
 })
 

@@ -14,7 +14,7 @@
 - `grade_roster`'s per-unit `rules.unsupported` and `simulate_combat`'s `notCalculated` share one predicate, `combatRuleNotCalculated`; change what counts as uncalculated there, so both tools keep reporting the same rules.
 - Every MCP tool declares a `title` and explicit `readOnlyHint`, `destructiveHint`, and `openWorldHint`.
 - Reference content must be in server-rendered HTML: `pnpm reference:verify https://<deployment>`.
-- Faction reference pages, and every link, canonical, sitemap entry, search result and agent URL to them, carry no rules version: `factionReferenceHref` builds each one, and they show the base rules only. Old `/factions/<id>/rules/<version>/…` addresses answer 301 to the version-free path, whatever the version (`src/routes/factions.$catalogueId.rules.$.tsx`).
+- Faction reference pages, and every link, canonical, sitemap entry, search result and agent URL to them, carry no rules version: `factionReferenceHref` builds each one, and they show the base rules only, so a record of another rules version opens the base page of that name, or its faction's page where the base lacks it (`referencePages` in `src/server/referenceCorpus.ts`), and the sitemap lists the base's records only. Old `/factions/<id>/rules/<version>/…` addresses answer 301 to the version-free path, whatever the version (`src/routes/factions.$catalogueId.rules.$.tsx`).
 
 ## Publishing
 

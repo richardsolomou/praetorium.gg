@@ -40,7 +40,12 @@ export async function referenceSitemap(request: Request) {
     if (path !== '/missions') paths.set(path, paths.get(path) ?? null)
   }
   for (const doc of PRODUCT_DOCS) add(`/docs/${doc.slug}`)
+  // A record of another rules version opens the base's page or its faction's, so only the base's own records are listed.
+  const otherVersions = new Set(
+    ((await app().factionsFor())?.factions ?? []).flatMap((faction) => (faction.isDefault ? [] : [faction.id, faction.slug])),
+  )
   for (const document of corpus.documents) {
+    if (otherVersions.has(document.id.split(':')[1]!)) continue
     add(document.url.split('#')[0]!)
     for (const section of document.sections) add(section.url.split('#')[0]!)
     if (document.kind === 'datasheet' || document.kind === 'detachment') {

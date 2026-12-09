@@ -17,9 +17,10 @@ export function factionReferenceHref(faction: Pick<ReferenceFaction, 'displayNam
 
 /**
  * The version-free address of a page once served under `/factions/<id>/rules/<version>`, so the version is dropped
- * whatever it names: the base, a retired version, or one that never existed.
+ * whatever it names: the base, a retired version, or one that never existed. The router matches `rules` in any case, so
+ * this does too, or a capitalised address would redirect to itself.
  */
 export function versionlessFactionPath(pathname: string) {
-  const path = pathname.replace(/^(\/factions\/[^/]+)\/rules(?:\/[^/]*)?/, '$1')
+  const path = pathname.replace(/^(\/factions\/[^/]+)\/rules(?:\/[^/]*)?/i, '$1')
   return path.length > 1 && path.endsWith('/') ? path.slice(0, -1) : path
 }

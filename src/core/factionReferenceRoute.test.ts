@@ -17,6 +17,7 @@ it.each([
   ['/factions/necrons/rules/mfm-1-6/', '/factions/necrons'],
   ['/factions/necrons/rules/mfm-1-6', '/factions/necrons'],
   ['/factions/necrons/rules', '/factions/necrons'],
+  ['/factions/necrons/Rules/mfm-1-6/datasheets', '/factions/necrons/datasheets'],
 ])('drops the rules version from %s', (from, to) => {
   expect(versionlessFactionPath(from)).toBe(to)
 })

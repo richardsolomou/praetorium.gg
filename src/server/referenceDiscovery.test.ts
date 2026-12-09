@@ -98,6 +98,10 @@ const { history } = vi.hoisted(() => ({
     entries: [] as CatalogueHistoryEntry[],
   },
 }))
+const factions = [
+  { id: 'test', slug: 'test', displayName: 'Test', isDefault: true },
+  { id: 'old~test', slug: 'old~test', displayName: 'Test', isDefault: false, edition: { id: 'old', name: 'Old', status: 'retired' } },
+]
 const canonical = {
   datasheets: [{ catalogueId: 'test-catalogue', id: 'unit', referenceRoute: { catalogueId: 'test', slug: 'unit' } }],
   detachments: [],
@@ -106,6 +110,7 @@ vi.mock('./app', () => ({
   app: () => ({
     catalogueHistoryFor: async () => history.entries,
     canonicalCatalogueFor: async () => canonical,
+    factionsFor: async () => ({ factions }),
   }),
 }))
 
@@ -115,6 +120,7 @@ afterEach(() => {
   corpus.revision = 'snapshot-one'
   corpus.catalogue.revisions.definitions = 'revision'
   history.entries = []
+  corpus.documents[0]!.id = 'datasheet:test:unit'
   corpus.documents[0]!.url = '/factions/test/datasheets/unit'
   corpus.documents[1]!.url = '/factions/test/detachments/detachment'
 })
@@ -153,6 +159,14 @@ it('lists faction and datasheet index destinations without their aliases', async
     'https://praetorium.gg/factions/test/datasheets/unit',
     'https://praetorium.gg/factions/test/detachments/detachment',
   ])
+})
+
+it('leaves out records of other rules versions, which open the base pages', async () => {
+  corpus.documents[0]!.id = 'datasheet:old~test:retired-unit'
+  // The corpus sends a record the base lacks to its faction's page, which has no datasheet index below it to derive.
+  corpus.documents[0]!.url = '/factions/test'
+
+  expect(await sitemap()).not.toContain('<loc>https://praetorium.gg/datasheets</loc>')
 })
 
 it('keeps historical lastmod dates on reference destinations', async () => {

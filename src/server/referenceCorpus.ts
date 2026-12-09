@@ -180,25 +180,21 @@ function* referenceCorpusSteps(sources: ReferenceSources): Steps<ReferenceCorpus
   const files: CorpusFiles = { locations: sources.textLocations ?? NO_LOCATIONS, summaries: ruleSummaryFinder(sources.summaries ?? null) }
   const cached = corpora.get(canonical)
   if (cached && isCurrent(cached, sources, loaded, rules)) return cached.corpus
-  const factionPaths = new Map<string, string>()
-  for (const faction of sources.factions ?? []) {
-    const path = factionReferenceHref(faction)
-    factionPaths.set(faction.id, path)
-    factionPaths.set(faction.slug, path)
-  }
   const compiled =
     canonical.detachments.length || !loaded || !rules ? null : compileCanonicalDetachments(loaded, canonical.revisions, rules)
   const full = completeCatalogue(sources, canonical)
   // Documents and the revision read every record in full; the corpus keeps the reference it was given.
   const catalogue = compiled ? { ...full, detachments: compiled } : full
   const kept = compiled ? { ...canonical, detachments: compiled } : canonical
+  const pageFor = referencePages(sources.factions ?? [], catalogue)
   const unsorted: ReferenceDocument[] = []
   for (const sheet of catalogue.datasheets) {
-    unsorted.push(datasheetDocument(files, sheet, factionPaths))
+    const route = datasheetRoute(sheet)
+    unsorted.push(datasheetDocument(files, sheet, pageFor(route.catalogueId, 'datasheets', route.slug)))
     yield
   }
   for (const detachment of catalogue.detachments) {
-    unsorted.push(detachmentDocument(files, detachment, factionPaths))
+    unsorted.push(detachmentDocument(files, detachment, pageFor(detachment.factionSlug, 'detachments', detachment.slug)))
     yield
   }
   if (rules) {
@@ -708,9 +704,38 @@ const attribution = (value: string | null) => (value ? [value] : [])
 /** The page a datasheet is read on, which also keys its reference record. */
 export const datasheetRoute = (sheet: CanonicalDatasheet) => sheet.referenceRoute ?? { catalogueId: sheet.catalogueId, slug: sheet.slug }
 
-function datasheetDocument(files: CorpusFiles, sheet: CanonicalDatasheet, factionPaths: ReadonlyMap<string, string>): ReferenceDocument {
+/**
+ * The page a record is read on. Reference pages show the base rules only, so a record of another rules version opens the
+ * base's page of the same name, or its faction's page where the base has no such record, never an address that 404s.
+ */
+function referencePages(
+  factions: readonly (ReferenceFaction & { slug: string })[],
+  catalogue: { datasheets: readonly CanonicalDatasheet[]; detachments: readonly CanonicalDetachment[] },
+) {
+  const factionPaths = new Map<string, string>()
+  const otherVersions = new Set<string>()
+  for (const faction of factions) {
+    const path = factionReferenceHref(faction)
+    factionPaths.set(faction.id, path)
+    factionPaths.set(faction.slug, path)
+    if (faction.isDefault === false) otherVersions.add(faction.id).add(faction.slug)
+  }
+  const factionPath = (faction: string) => factionPaths.get(faction) ?? `/factions/${faction}`
+  const basePages = new Set<string>()
+  for (const sheet of catalogue.datasheets) {
+    const route = datasheetRoute(sheet)
+    if (!otherVersions.has(route.catalogueId)) basePages.add(`${factionPath(route.catalogueId)}/datasheets/${route.slug}`)
+  }
+  for (const detachment of catalogue.detachments)
+    if (!otherVersions.has(detachment.factionSlug)) basePages.add(`${factionPath(detachment.factionSlug)}/detachments/${detachment.slug}`)
+  return (faction: string, kind: 'datasheets' | 'detachments', slug: string) => {
+    const page = `${factionPath(faction)}/${kind}/${slug}`
+    return !otherVersions.has(faction) || basePages.has(page) ? page : factionPath(faction)
+  }
+}
+
+function datasheetDocument(files: CorpusFiles, sheet: CanonicalDatasheet, url: string): ReferenceDocument {
   const route = datasheetRoute(sheet)
-  const url = `${factionPaths.get(route.catalogueId) ?? `/factions/${route.catalogueId}`}/datasheets/${route.slug}`
   const relationships = [...sheet.attachments, ...sheet.leaders, ...sheet.supporters].map((entry) => entry.name)
   const { entryId } = sheet.provenance.definitions
   const summaries = datasheetSummaries(files.summaries, sheet)
@@ -791,12 +816,7 @@ function revisionsForDatasheet(sheet: CanonicalDatasheet) {
   })
 }
 
-function detachmentDocument(
-  files: CorpusFiles,
-  detachment: CanonicalDetachment,
-  factionPaths: ReadonlyMap<string, string>,
-): ReferenceDocument {
-  const url = `${factionPaths.get(detachment.factionSlug) ?? `/factions/${detachment.factionSlug}`}/detachments/${detachment.slug}`
+function detachmentDocument(files: CorpusFiles, detachment: CanonicalDetachment, url: string): ReferenceDocument {
   const summaries = detachmentSummaries(files.summaries, detachment)
   return {
     id: `detachment:${detachment.factionSlug}:${detachment.slug}`,
