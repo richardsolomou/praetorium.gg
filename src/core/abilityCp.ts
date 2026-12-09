@@ -18,6 +18,20 @@ export const CP_GAINS_MAX = 10
  */
 export type FrozenCpGain = { ability: string; timing: ReminderTiming; condition?: CpGainCondition }
 
+/** The events VS Data's `cpGain` gains 1 CP on, rather than at a fixed moment: completing an Oath's Deed. */
+export const CP_GAIN_EVENTS = ['oath-deed-completed'] as const
+export type CpGainEvent = (typeof CP_GAIN_EVENTS)[number]
+
+/** The most event gains one fielded list freezes. */
+export const EVENT_CP_GAINS_MAX = 10
+
+/**
+ * A Detachment rule's 1 CP each time an event happens, frozen with the list when it is fielded, as VS Data's `cpGain` types
+ * it: the rule's name, which its claim names the gain by, the event, and whether a further condition limits which events
+ * count. The battle tracks no such event, so the side claims it whenever it happens, under the round's 1 CP limit.
+ */
+export type FrozenEventCpGain = { ability: string; event: CpGainEvent; conditional?: true }
+
 /** A moment the battle reaches: which kind, in which battle round, the phase for a phase moment, and whose turn it is. */
 export type CpBoundary = { moment: ReminderMoment; round: number; phase: Phase | null; side: number | null }
 

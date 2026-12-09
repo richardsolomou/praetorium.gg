@@ -1,4 +1,4 @@
-import { FIXED_SECONDARIES, pointsSpent, type DueCpGain } from '../core/battle'
+import { FIXED_SECONDARIES, pointsSpent, type DueCpGain, type EventCpGain } from '../core/battle'
 import type { BattleView } from '../core/battleView'
 
 type ViewPlayer = BattleView['players'][number]
@@ -92,6 +92,8 @@ export type Side = {
   canGainCp: boolean
   /** The typed CP gains the side may claim now, which the CP gain prompt offers one at a time to record by its ability's name. */
   dueCpGains: DueCpGain[]
+  /** The rules' CP gains on an event the side claims by name whenever the event happens, under the round's 1 CP limit. */
+  eventCpGains: EventCpGain[]
   primary: number
   finalPrimary: number
   secondary: number
@@ -151,6 +153,7 @@ export function sides(view: BattleView, missions: readonly { side: number; missi
         canGainCp: captain.canGainCp,
         // Absent from a view an older replica drew.
         dueCpGains: captain.dueCpGains ?? [],
+        eventCpGains: captain.eventCpGains ?? [],
         primary: captain.primary,
         finalPrimary: captain.finalPrimary ?? 0,
         secondary: captain.secondary,
