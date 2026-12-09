@@ -225,8 +225,9 @@ function unitLines(unit: PraetoriumTextUnit, at: number, depth: number, labelOf:
 }
 
 const TITLE = /^(.+) — (\d[\d,]*) \/ (\d[\d,]*) pts(?: \(budget: (\d[\d,]*) pts\))?$/
-// The rules version is optional, so a player can remove it to import a list onto the current rules.
-const FOOTER = /^Praetorium\.gg · v(\S+?)(?: · (.+?))?(?: · Ruleset: (\S+))?$/
+// The rules version is optional, so a player can remove it to import a list onto the current rules. The edition label never
+// holds a `Ruleset:` segment, so a damaged rules version refuses the footer instead of reading as part of the label.
+const FOOTER = /^Praetorium\.gg · v(\S+?)(?: · (?!Ruleset:)((?:(?! · Ruleset:).)+))?(?: · Ruleset: (\S+))?$/
 const UNIT =
   /^(?<name>.+?)(?: #(?<number>\d+))?(?: "(?<nickname>(?:[^"\\]|\\.)*)")?(?: \[(?<tags>[^\]]*)\])? \((?:(?<models>\d+) models, )?(?<points>\d[\d,]*) pts\)(?<rest>.*)$/
 const COUNTED = /^(\d+)× (.+)$/

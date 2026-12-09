@@ -465,5 +465,15 @@ describe('Praetorium text', () => {
     const removed = fromPraetoriumText(text.replace(' · Ruleset: v42~necrons', ''))
     expect(removed).toMatchObject({ native: true, units: [{ name: 'Overlord' }] })
     expect(removed).not.toHaveProperty('ruleset')
+    expect(fromPraetoriumText(text.replace('Ruleset: v42~necrons', 'Ruleset: v42 necrons'))).toBeNull()
+  })
+
+  it('reads the rules version from a footer without an edition and refuses a damaged one', () => {
+    const text = toPraetoriumText(roster({ units: [unit({ name: 'Overlord', group: 'character', points: 85 })] }), META)
+    expect(text).toContain('Praetorium.gg · v1.2.3 · Ruleset: v42~necrons')
+    expect(fromPraetoriumText(text)).toMatchObject({ native: true, ruleset: 'v42~necrons' })
+    expect(fromPraetoriumText(text.replace(' · Ruleset: v42~necrons', ''))).not.toHaveProperty('ruleset')
+    expect(fromPraetoriumText(text.replace('Ruleset: v42~necrons', 'Ruleset: '))).toBeNull()
+    expect(fromPraetoriumText(text.replace('Ruleset: v42~necrons', 'Ruleset: v42 necrons'))).toBeNull()
   })
 })
