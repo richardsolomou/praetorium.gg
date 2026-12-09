@@ -56,6 +56,8 @@ type Props = {
   loading?: boolean
   detachmentIds: readonly string[]
   picks: readonly RosterPick[]
+  /** The picks in-battle choices are kept against, where they differ from `picks`, as a battle's do once a unit falls. */
+  choicePicks?: readonly RosterPick[]
   pickIndex: number | null
   onChoose: (key: string, optionId: string) => void
   onSpread: (key: string, update: SpreadUpdate) => void
@@ -106,6 +108,7 @@ export function Loadout({
   loading = false,
   detachmentIds,
   picks,
+  choicePicks = picks,
   pickIndex,
   onChoose,
   onSpread,
@@ -135,6 +138,7 @@ export function Loadout({
   const { data: faction } = useQuery({ ...factionQuery(catalogueId), enabled: Boolean(catalogueId) })
   const ruleOwners = useMemo(() => detachmentRuleOwners(catalogueId, faction), [catalogueId, faction])
   const settledPicks = useSettled(picks)
+  const settledChoicePicks = useSettled(choicePicks)
 
   // A pane that swapped units keeps nothing from the last one; one that only had a
   // count changed keeps what it was showing, so the profiles do not blink.
@@ -184,6 +188,7 @@ export function Loadout({
     entryId: unit?.entryId,
     detachmentIds: detachments,
     picks: settledPicks,
+    choicePicks: settledChoicePicks,
     pickIndex,
     fielded,
   })

@@ -39,7 +39,8 @@ test("a destroyed leader's abilities leave the datasheet of the unit it led, and
   const list = army.locator('[data-army-list]')
   const wraiths = list.locator('[data-unit="Canoptek Wraiths"]')
   const inspect = wraiths.getByRole('button', { name: 'Canoptek Wraiths', exact: true })
-  await inspect.click()
+  // The row's middle is its wound counters, which take their own clicks; its name, top left, opens the datasheet.
+  await inspect.click({ position: { x: 8, y: 8 } })
   const loadout = army.locator('[data-army-loadout]')
   // Rites of Reanimation gives the unit a Technomancer leads Feel No Pain 5+; Canoptek Wraiths have none of their own.
   const feelNoPain = loadout.getByRole('button', { name: 'Feel No Pain 5+', exact: true })

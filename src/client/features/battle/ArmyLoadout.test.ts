@@ -8,6 +8,7 @@ import { loadoutDatasheetsQuery, setupPriceQuery } from '../../queries'
 import { ArmyLoadout, standingLoadoutPicks, standingWargear, standingWargearCounts } from './ArmyLoadout'
 import { datasheetFixture } from '../../../core/datasheet.fixtures'
 import { normalisePicks } from '../rosters/rosterPicks'
+import { unitPicksOf, withUnitPicks } from '../../../core/battleChoicePicks'
 
 const unit = {
   key: '0-retired-entry',
@@ -186,12 +187,10 @@ describe('the picks a battle datasheet is read with', () => {
       { entryId: 'wraiths' },
       { entryId: 'technomancer', attachedTo: 3 },
     ]
-    // The Wraiths and their Technomancer wait in deep strike.
-    const units = picks.map(({ entryId }, at) => ({ ...fielded(entryId), formation: at < 3 ? 'battlefield' : 'deep-strike' }))
+    const units = picks.map(({ entryId }) => fielded(entryId))
     const kept = priced([0, 'warriors'], [1, 'cryptek'], [2, 'noble'], [3, 'wraiths'], [4, 'technomancer'])
     const fallen = (...at: number[]) => units.map((member, index) => ({ ...member, destroyed: at.includes(index) }))
 
-    // A unit off the table has not fallen, so it stays joined.
     expect(joined(standingLoadoutPicks(picks, units, kept))).toEqual([undefined, 0, 0, undefined, 3])
     expect(joined(standingLoadoutPicks(picks, fallen(4), kept))).toEqual([undefined, 0, 0, undefined, undefined])
     expect(joined(standingLoadoutPicks(picks, fallen(1), kept))).toEqual([undefined, undefined, 0, undefined, 3])
@@ -210,5 +209,20 @@ describe('the picks a battle datasheet is read with', () => {
     // A unit whose datasheet is not the one priced at its place is left standing rather than guessed at.
     const unpriced = [fielded('wraiths'), fielded('immortals', true), fielded('technomancer')]
     expect(joined(standingLoadoutPicks(picks, unpriced, kept))).toEqual([undefined, undefined, undefined, 2])
+  })
+
+  it("keeps an attached unit's in-battle picks where they were made, through a loss and back", () => {
+    // Wraiths led by a Technomancer, given an Order while joined, which the whole attached unit keeps under the Wraiths.
+    const picks = [{ entryId: 'wraiths' }, { entryId: 'technomancer', attachedTo: 0 }]
+    const kept = priced([0, 'wraiths'], [1, 'technomancer'])
+    const ordered = withUnitPicks({}, picks, 1, 'Order', ['Advance'])
+    const lost = standingLoadoutPicks(picks, [fielded('wraiths', true), fielded('technomancer')], kept)
+
+    // Read against the standing picks, the Technomancer left alone would lose the Order its unit was given,
+    expect(unitPicksOf(ordered, lost, 1, 'Order')).toBeUndefined()
+    // so the battle keeps choices against the list as fielded, and the Wraiths brought back read the newer Order.
+    expect(unitPicksOf(ordered, picks, 1, 'Order')).toEqual(['Advance'])
+    const reordered = withUnitPicks(ordered, picks, 1, 'Order', ['Hold'])
+    expect(unitPicksOf(reordered, picks, 0, 'Order')).toEqual(['Hold'])
   })
 })

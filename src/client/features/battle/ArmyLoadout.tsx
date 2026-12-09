@@ -20,7 +20,15 @@ import type { RosterPick } from '../../../core/roster'
  * `seek` is the model line a player pressed, renewed on every press so pressing it again scrolls back to it. `army.units`
  * is the army as the Units list shows it, with casualties pressed but not yet recorded.
  */
-export function ArmyLoadout({ army, unit, seek }: { army: Army; unit: UnitState; seek?: { line: number; press: number } }) {
+export function ArmyLoadout({
+  army,
+  unit,
+  seek,
+}: {
+  army: Omit<Army, 'units'> & { units: readonly UnitState[] }
+  unit: UnitState
+  seek?: { line: number; press: number }
+}) {
   const built = army.roster!.built!
   const picks = normalisePicks(built.picks ?? [])
   const detachmentIds = built.detachmentIds ?? []
@@ -65,6 +73,8 @@ export function ArmyLoadout({ army, unit, seek }: { army: Army; unit: UnitState;
             loading={!priced}
             detachmentIds={detachmentIds}
             picks={standing}
+            // A pick made for an attached unit is kept under the unit as fielded, so it outlasts the unit's losses.
+            choicePicks={picks}
             pickIndex={selected?.key ?? null}
             onChoose={ignoreEdit}
             onSpread={ignoreEdit}
