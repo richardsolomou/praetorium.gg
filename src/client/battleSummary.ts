@@ -20,6 +20,8 @@ type BattleSummary = {
   armies: readonly (string | null)[]
   factions?: readonly (StandingFaction | null)[]
   detachments: readonly string[][]
+  /** Each seat's primary mission by name; a feed answer cached before it was added has none. */
+  missions?: readonly (string | null)[]
   scores: readonly number[]
   sides: readonly number[]
   /** How far the battle moved each player's leaderboard rating, by player id. */
@@ -36,6 +38,8 @@ export type SummarySide = {
     army: string | null
     faction: StandingFaction | null
     detachments: string[]
+    /** The primary mission this seat plays, which differs between the two sides of a matchup. */
+    mission: string | null
     /** How far this battle moved the player's leaderboard rating; null when it did not count or the list does not say. */
     ratingChange: number | null
   }[]
@@ -66,6 +70,7 @@ export function summarySides(battle: BattleSummary): SummarySide[] {
             army: battle.armies[at] ?? null,
             faction: battle.factions?.[at] ?? null,
             detachments: [...(battle.detachments[at] ?? [])],
+            mission: battle.missions?.[at] ?? null,
             ratingChange: (player && battle.ratingChanges?.[player.id]) ?? null,
           },
         ]

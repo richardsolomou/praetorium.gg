@@ -89,6 +89,9 @@ export function battleSummary(
     secondaries: digest.seats.map((seat) => seat.secondary),
     scores: digest.seats.map((seat) => seat.score),
     mission: rules && viewerSeat ? matchupMission(rules, digest.settings, viewerSeat.matchup) : null,
+    // Each seat's own primary, by name, since the two sides of a matchup play different ones. Optional for readers:
+    // a feed answer cached by an older release has none.
+    missions: digest.seats.map((seat) => (rules ? (matchupMission(rules, digest.settings, seat.matchup)?.name ?? null) : null)),
     deploymentId: digest.deploymentId,
     settings: digest.settings,
     // Whether it counts for a group or tournament, without naming one a private group keeps to its players.
