@@ -48,11 +48,26 @@ export function modelKindLines(
   unitHeld: ReadonlySet<string>,
 ): { name: string; models: number; wargear: { name: string; count: number }[] }[] {
   const lines = sameCarriers(carriers)
-  return (lines.length === 1 ? bearersApart(lines[0]!, carriers, wargear, unitHeld, false) : lines).map((line) => {
+  const kinds = lines.length === 1 ? bearersApart(lines[0]!, carriers, wargear, unitHeld, false) : lines
+  // A "w/" name can outlive the swap of the piece it names, so a mark adds only a piece no model carries as a weapon
+  // (a vox-caster), and never more of it than the unit's wargear holds beyond what the lines already carry.
+  const carried = new Set(
+    carriers.flatMap((carrier) => carrier.weapons.filter((weapon) => weapon.count > 0).map((weapon) => wargearKey(weapon.name))),
+  )
+  const remaining = new Map<string, number>()
+  for (const piece of wargear) remaining.set(wargearKey(piece.name), (remaining.get(wargearKey(piece.name)) ?? 0) + piece.count)
+  for (const piece of kinds.flatMap((line) => line.wargear)) {
+    const left = remaining.get(wargearKey(piece.name))
+    if (left !== undefined) remaining.set(wargearKey(piece.name), left - piece.count)
+  }
+  return kinds.map((line) => {
     const mark = markOf(line)
     const listed =
       mark && !line.wargear.some((piece) => wargearKey(piece.name) === wargearKey(mark)) ? markedPiece(mark, wargear) : undefined
-    const held = listed ? [...line.wargear, { name: listed.name, count: line.models }] : line.wargear
+    const key = listed && !carried.has(wargearKey(listed.name)) ? wargearKey(listed.name) : undefined
+    const count = key ? Math.min(line.models, remaining.get(key) ?? 0) : 0
+    if (key && count > 0) remaining.set(key, remaining.get(key)! - count)
+    const held = listed && count > 0 ? [...line.wargear, { name: listed.name, count }] : line.wargear
     return {
       name: line.name,
       models: line.models,
