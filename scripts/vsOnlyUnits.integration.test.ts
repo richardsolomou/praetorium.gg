@@ -242,7 +242,8 @@ describe.skipIf(!fs.existsSync(path.join(directory, 'definitions')))('a unit onl
           rendered,
         ]).toEqual([
           [legacy],
-          undefined,
+          // The translation drops only Enhancement and upgrade choices, so the ordinary wargear choices stay.
+          legacy.choices,
           {
             models: { [`${deimos}.deimos-predator`]: 1 },
             options: {
