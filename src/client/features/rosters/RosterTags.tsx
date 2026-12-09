@@ -6,6 +6,7 @@ import { Button } from '@/components/ui/button'
 import { Combobox, ComboboxInput, ComboboxItem, ComboboxList } from '@/components/ui/combobox'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
+import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { cn } from '@/lib/utils'
 import {
   applyRosterTagChange,
@@ -37,6 +38,7 @@ import { OfflineRefusal } from '../../offline/offlineRefusal'
 import { rosterTagsQuery } from '../../queries'
 import { countLabel, matchesSearch } from '../../text'
 import { UNTAGGED } from './rosterSearch'
+import { NO_MATCHES_BESIDE_FILTERS } from './RosterFilters'
 import { TAG_CHIP } from './RosterSummary'
 
 type Listed = { id: string; baseRosterId?: string | null }
@@ -489,7 +491,64 @@ const CHIP_OPEN = 'border-parchment bg-raised text-bone'
 /** A chip's place in the library: every list, the lists carrying one tag, or the lists with none. */
 export type TagScope = { kind: 'all' } | { kind: 'tag'; name: string } | { kind: 'untagged' }
 
-function ScopeChip({ label, count, tag, open }: { label: string; count: number; tag: FacetAddress | undefined; open: boolean }) {
+/**
+ * A chip says how many lists it opens once that is known. One opening none cannot be opened, unless it is All or the open
+ * chip, which always lead back.
+ */
+function ScopeChip({
+  label,
+  count,
+  tag,
+  open,
+}: {
+  label: string
+  count: number | undefined
+  tag: FacetAddress | undefined
+  open: boolean
+}) {
+  const [explaining, setExplaining] = useState(false)
+  const reasonId = useId()
+  const content = (
+    <>
+      <span className="max-w-48 truncate">{label}</span>
+      {count === undefined ? null : (
+        <span aria-hidden className="readout text-xs font-semibold text-faint">
+          {count}
+        </span>
+      )}
+    </>
+  )
+  const chipClass = cn(buttonClass({ variant: 'outline', size: 'sm' }), CHIP, open && CHIP_OPEN)
+  // All carries no tag.
+  if (count === 0 && !open && tag !== undefined)
+    return (
+      <li className="flex shrink-0">
+        {/* Its reason waits behind a tap, as a refused filter choice's does. */}
+        <Tooltip open={explaining} onOpenChange={setExplaining}>
+          <TooltipTrigger
+            closeOnClick={false}
+            render={
+              <button
+                type="button"
+                aria-disabled="true"
+                aria-label={`${label}, ${countLabel(0, 'roster')}`}
+                aria-describedby={reasonId}
+                onClick={() => setExplaining(true)}
+                className={cn(chipClass, 'cursor-not-allowed opacity-60 hover:text-dim')}
+              />
+            }
+          >
+            {content}
+            <span id={reasonId} className="sr-only">
+              {NO_MATCHES_BESIDE_FILTERS}
+            </span>
+          </TooltipTrigger>
+          <TooltipContent side="bottom" className="max-w-60 text-xs">
+            {NO_MATCHES_BESIDE_FILTERS}
+          </TooltipContent>
+        </Tooltip>
+      </li>
+    )
   return (
     <li className="flex shrink-0">
       <Link
@@ -498,14 +557,11 @@ function ScopeChip({ label, count, tag, open }: { label: string; count: number; 
         // Opening a tag keeps the search and the other filters, which then narrow it.
         search={(previous) => ({ ...previous, tag })}
         aria-current={open ? 'page' : undefined}
-        aria-label={`${label}, ${countLabel(count, 'roster')}`}
+        aria-label={count === undefined ? label : `${label}, ${countLabel(count, 'roster')}`}
         title={label}
-        className={cn(buttonClass({ variant: 'outline', size: 'sm' }), CHIP, open && CHIP_OPEN)}
+        className={chipClass}
       >
-        <span className="max-w-48 truncate">{label}</span>
-        <span aria-hidden className="readout text-xs font-semibold text-faint">
-          {count}
-        </span>
+        {content}
       </Link>
     </li>
   )
@@ -525,7 +581,8 @@ export function TagStrip({
   names: readonly string[]
   /** The chip the address opens, if one does. */
   open: TagScope | null
-  count: (scope: TagScope) => number
+  /** How many lists a chip opens beside the search and the other filters, or `undefined` while that is unknown. */
+  count: (scope: TagScope) => number | undefined
   onNew: () => void
   onManage: () => void
 }) {

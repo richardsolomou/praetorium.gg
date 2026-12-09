@@ -2,6 +2,7 @@ import type { FilterDimension } from '../../components/FilterBar'
 import { ungrouped } from '../../components/SearchableSelect'
 import { countBy } from '../../../core/collections'
 import { ROSTER_POINTS_BANDS } from '../../../core/rosterDiscovery'
+import { tallyOf } from '../../../core/facetCounts'
 import { ArrowDownUp, Rows3 } from 'lucide-react'
 import { Fragment } from 'react'
 import { Button } from '@/components/ui/button'
@@ -201,5 +202,23 @@ export function rosterDetachmentDimension(
         .map(([id, count]) => ({ label: detachmentNames.get(id) ?? id, value: id, detail: String(count) }))
         .toSorted((left, right) => left.label.localeCompare(right.label)),
     ),
+  }
+}
+
+/** Why a filter value or tag chip that counts its lists beside the other filters cannot be chosen. */
+export const NO_MATCHES_BESIDE_FILTERS = 'No lists match this beside your other filters.'
+
+/**
+ * A filter whose choices each say how many lists they would leave beside the other filters, a choice leaving none
+ * refused. While the count is unknown no choice says a number, rather than one that may be wrong.
+ */
+export function countedDimension(dimension: FilterDimension, tally: Readonly<Record<string, number>> | undefined): FilterDimension {
+  return {
+    ...dimension,
+    unavailable: tally ? (value) => (tallyOf(tally, value) ? null : NO_MATCHES_BESIDE_FILTERS) : undefined,
+    groups: dimension.groups.map((group) => ({
+      ...group,
+      items: group.items.map((item) => ({ ...item, detail: tally ? String(tallyOf(tally, item.value)) : undefined })),
+    })),
   }
 }

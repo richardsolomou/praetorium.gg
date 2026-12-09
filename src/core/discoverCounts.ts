@@ -1,5 +1,6 @@
 import { z } from 'zod'
 import { listFamilyId } from './catalogueEdition'
+import { countFacets } from './facetCounts'
 import { facetActive, facetMatches, facetSchema, periodBounds, periodFields, withinPeriod, type Facet } from './listFilter'
 import { ROSTER_POINTS_BANDS, rosterDiscoveryFilterSchema } from './rosterDiscovery'
 import { rulesVersionStatus, takesDetachments } from './rosterDiscoveryScope'
@@ -111,19 +112,17 @@ function valuesOf(
   }
 }
 
-type Values = Record<CountFacet, readonly string[]>
-
 /** Whether a row is inside one filter, reading detachments a faction at a time as the feeds do. */
 function fits(
   row: DiscoverRow,
-  values: Values,
   facet: CountFacet,
   chosen: Facet | undefined,
+  values: readonly string[],
   factions: ReadonlyMap<string, IndexedFaction>,
 ) {
   // An unpriced army fails these filters whichever way they are set, as one excluding a value could still hold it.
   if (row.source === 'played' && row.points === null && PRICED_FACETS.has(facet) && facetActive(chosen)) return false
-  return facet === 'detachment' ? takesDetachments(chosen, row, factions) : facetMatches(chosen, values[facet])
+  return facet === 'detachment' ? takesDetachments(chosen, row, factions) : facetMatches(chosen, values)
 }
 
 /**
@@ -137,26 +136,14 @@ export function discoverCounts(
   now: number,
 ): DiscoverCounts {
   const bounds = periodBounds(filter, now)
-  // Each row is read once: what every filter sees in it, and the one filter, if any, that rules it out. A row two filters
-  // rule out counts under none of them.
-  const read = rows.flatMap((row) => {
-    if ((row.playedAt !== undefined && !withinPeriod(row.playedAt, bounds)) || (filter.q && !row.matches(filter.q))) return []
-    const values = Object.fromEntries(DISCOVER_COUNT_FACETS.map((facet) => [facet, valuesOf(row, facet, factions, filter.unit)])) as Values
-    const failing = DISCOVER_COUNT_FACETS.filter((facet) => !fits(row, values, facet, filter[facet], factions))
-    return failing.length > 1 ? [] : [{ row, values, failing: failing[0] }]
-  })
-  return Object.fromEntries(
-    DISCOVER_COUNT_FACETS.map((facet) => {
-      const own: Facet | undefined = filter[facet]
-      const tally: Record<string, number> = {}
-      for (const { row, values, failing } of read) {
-        if (failing && failing !== facet) continue
-        for (const value of new Set(values[facet])) {
-          const chosen = own?.all ? { ...own, in: [...own.in, value] } : { in: [value], out: own?.out ?? [] }
-          if (fits(row, values, facet, chosen, factions)) tally[value] = (tally[value] ?? 0) + 1
-        }
-      }
-      return [facet, tally]
-    }),
+  const searched = rows.filter(
+    (row) => (row.playedAt === undefined || withinPeriod(row.playedAt, bounds)) && (!filter.q || row.matches(filter.q)),
   )
+  // Every fact a Discover row holds is known, so every filter gets a count.
+  return countFacets(searched, {
+    keys: DISCOVER_COUNT_FACETS,
+    chosen: filter,
+    valuesOf: (row, facet) => valuesOf(row, facet, factions, filter.unit),
+    fits: (row, facet, chosen, values) => fits(row, facet, chosen, values, factions),
+  })
 }

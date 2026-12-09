@@ -853,9 +853,10 @@ test('a player can enter through the roster library and browse the product', asy
     page.getByText("Build one from your faction's datasheets, or bring in a list you already made in another app."),
   ).toBeVisible()
   await page.getByRole('button', { name: 'Battle size', exact: true }).click()
-  await page.getByRole('button', { name: /^Incursion/ }).click()
-  await expect(page).toHaveURL('/rosters?limit=1000')
+  // With no lists yet, no size would find one, so each is refused.
+  await expect(page.getByRole('button', { name: /^Incursion/ })).toHaveAttribute('aria-disabled', 'true')
   await page.keyboard.press('Escape')
+  await page.goto('/rosters?limit=1000')
   await page.getByRole('button', { name: 'Clear filters' }).click()
   await expect(page).toHaveURL('/rosters')
   await page.getByRole('button', { name: /^Sort:/ }).click()

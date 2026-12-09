@@ -96,15 +96,14 @@ type RosterAssessmentFilter = { legality?: Facet; points?: Facet }
 export const rosterAssessmentFilterActive = (filter: RosterAssessmentFilter) => facetActive(filter.legality) || facetActive(filter.points)
 
 /** A roster the current data could not price is in no band and neither legal nor illegal, so only an exclusion lets it through. */
-export function matchesRosterAssessment(
-  filter: RosterAssessmentFilter,
-  { points, problem }: { points: number | null; problem: string | null },
-) {
-  if (points === null) return facetMatches(filter.legality, []) && facetMatches(filter.points, [])
-  return (
-    facetMatches(filter.legality, [problem ?? 'legal']) &&
-    facetMatches(filter.points, [ROSTER_POINTS_BANDS.find((band) => points < band.below)!.value])
-  )
+export function rosterAssessmentValues({ points, problem }: { points: number | null; problem: string | null }) {
+  if (points === null) return { legality: [], points: [] }
+  return { legality: [problem ?? 'legal'], points: [ROSTER_POINTS_BANDS.find((band) => points < band.below)!.value] }
+}
+
+export function matchesRosterAssessment(filter: RosterAssessmentFilter, assessment: { points: number | null; problem: string | null }) {
+  const values = rosterAssessmentValues(assessment)
+  return facetMatches(filter.legality, values.legality) && facetMatches(filter.points, values.points)
 }
 
 /**
