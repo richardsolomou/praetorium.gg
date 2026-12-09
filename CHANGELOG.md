@@ -1,5 +1,23 @@
 # praetorium
 
+## 0.310.26 (2026-12-09)
+
+### Patch Changes
+
+- f1a6fde: [rosters] Twenty-two more datasheets, among them Allarus Custodians, Shining Spears, the Decimus Kill Team and Thunderwolf Cavalry, now build straight from the current datasheet's wargear options, and lists saved with them open with the same picks.
+
+## 0.310.25 (2026-12-09)
+
+### Patch Changes
+
+- cb2038c: [app] When search can't load on a dropped connection, it now says so with a Retry button instead of replacing the whole app with an error page.
+
+## 0.310.24 (2026-12-09)
+
+### Patch Changes
+
+- 5b7b012: [rosters] Opening a winning list or saved roster with a transport no longer sometimes shows an error page.
+
 ## 0.310.23 (2026-12-09)
 
 ### Patch Changes

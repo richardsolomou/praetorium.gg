@@ -15256,17 +15256,40 @@
         "908b-eced-c966-cdf1/d7f7-e77e-6f54-a9a/2bd8-899d-bff8-a5a8|62f2-562f-ed0c-4cb5": {
           "options": {}
         },
+        "908b-eced-c966-cdf1/d7f7-e77e-6f54-a9a/2bd8-899d-bff8-a5a8|e281-2b27-3eb8-432d": {
+          "options": {
+            "aeldari.shining-spears.shining-spear-exarch-laser-lance": {
+              "aeldari.shining-spears.star-lance": 1
+            }
+          }
+        },
+        "908b-eced-c966-cdf1/d7f7-e77e-6f54-a9a/2bd8-899d-bff8-a5a8|f078-c62-2a33-af9": {
+          "options": {
+            "aeldari.shining-spears.shining-spear-exarch-laser-lance": {
+              "aeldari.shining-spears.paragon-sabre": 1
+            }
+          }
+        },
+        "908b-eced-c966-cdf1/d7f7-e77e-6f54-a9a/7de0-390f-6ee0-8210|7de0-390f-6ee0-8210": {
+          "options": {
+            "aeldari.shining-spears.shining-spear-exarch-wargear": {
+              "aeldari.shining-spears.shimmershield": 1
+            }
+          }
+        },
+        "908b-eced-c966-cdf1/d7f7-e77e-6f54-a9a/e111-85e7-b8be-d31f|4ccf-c833-b713-2f0f": {
+          "options": {
+            "aeldari.shining-spears.shining-spear-exarch-twin-shuriken-catapult": {
+              "aeldari.shining-spears.shuriken-cannon": 1
+            }
+          }
+        },
         "908b-eced-c966-cdf1/d7f7-e77e-6f54-a9a/e111-85e7-b8be-d31f|b9d3-701e-a87f-a83d": {
           "options": {}
         }
       },
       "unit": "aeldari.shining-spears",
-      "unmatched": [
-        "908b-eced-c966-cdf1/d7f7-e77e-6f54-a9a/2bd8-899d-bff8-a5a8|e281-2b27-3eb8-432d",
-        "908b-eced-c966-cdf1/d7f7-e77e-6f54-a9a/2bd8-899d-bff8-a5a8|f078-c62-2a33-af9",
-        "908b-eced-c966-cdf1/d7f7-e77e-6f54-a9a/7de0-390f-6ee0-8210|7de0-390f-6ee0-8210",
-        "908b-eced-c966-cdf1/d7f7-e77e-6f54-a9a/e111-85e7-b8be-d31f|4ccf-c833-b713-2f0f"
-      ]
+      "unmatched": []
     },
     "4a7d-9d6d-4e47-e990": {
       "choices": {
@@ -19780,7 +19803,6 @@
       "unmatched": ["117b-dee5-f271-2507/acac-e978-cd95-4640|e2ba-d167-3412-3277"]
     },
     "5a25-df80-8da1-cad9": {
-      "base": "unmatched",
       "choices": {
         "18ec-e67b-f093-e599/1def-632a-6338-bdb6|2571-29be-e50f-3544": {
           "options": {
@@ -19798,6 +19820,13 @@
         },
         "18ec-e67b-f093-e599/1def-632a-6338-bdb6|bc7f-e34c-abf3-3a15": {
           "options": {}
+        },
+        "8918-877c-c5da-24ac|15eb-5b5e-8ac7-5100": {
+          "options": {
+            "adepta-sororitas.sisters-novitiate-squad.sister-novitiate-close-combat-weapon-and-autogun": {
+              "adepta-sororitas.sisters-novitiate-squad.novitiate-melee-weapons": 1
+            }
+          }
         },
         "8918-877c-c5da-24ac|3a3f-a211-11ab-af21": {
           "options": {}
@@ -19825,7 +19854,7 @@
         }
       },
       "unit": "adepta-sororitas.sisters-novitiate-squad",
-      "unmatched": ["8918-877c-c5da-24ac|15eb-5b5e-8ac7-5100"]
+      "unmatched": []
     },
     "5a2c-b554-1672-2893": {
       "choices": {
@@ -25582,7 +25611,6 @@
       "unmatched": []
     },
     "775d-c8f4-8d6a-e768": {
-      "base": "unmatched",
       "choices": {
         "9b16-d2ac-0438-bd82/e830-b3b0-1c4f-cc0d/e96b-50ae-d75e-0f5f/6d25-b72b-ec7e-904f|579-7570-767a-830f": {
           "options": {
@@ -25649,8 +25677,22 @@
             }
           }
         },
-        "e30e-3613-f593-fb0e/e27a-8715-6403-beb2/af41-4488-ba17-95bd|dd81-91f7-2b89-9579": {
+        "e30e-3613-f593-fb0e/e27a-8715-6403-beb2/af41-4488-ba17-95bd|2a22-87a4-ddd9-c6f8": {
+          "options": {
+            "astra-militarum.cadian-command-squad.cadian-veteran-guardsman-laspistol": {
+              "astra-militarum.cadian-command-squad.plasma-pistol": 1
+            }
+          }
+        },
+        "e30e-3613-f593-fb0e/e27a-8715-6403-beb2/af41-4488-ba17-95bd|566e-6598-488c-26a3": {
           "options": {}
+        },
+        "e30e-3613-f593-fb0e/e27a-8715-6403-beb2/af41-4488-ba17-95bd|dd81-91f7-2b89-9579": {
+          "options": {
+            "astra-militarum.cadian-command-squad.cadian-veteran-guardsman-laspistol": {
+              "astra-militarum.cadian-command-squad.bolt-pistol": 1
+            }
+          }
         },
         "e30e-3613-f593-fb0e/e27a-8715-6403-beb2/cb4c-a941-fe47-e06d|7888-3dc5-67b2-beb4": {
           "options": {
@@ -25699,10 +25741,7 @@
         }
       },
       "unit": "astra-militarum.cadian-command-squad",
-      "unmatched": [
-        "e30e-3613-f593-fb0e/e27a-8715-6403-beb2/af41-4488-ba17-95bd|2a22-87a4-ddd9-c6f8",
-        "e30e-3613-f593-fb0e/e27a-8715-6403-beb2/af41-4488-ba17-95bd|566e-6598-488c-26a3"
-      ]
+      "unmatched": []
     },
     "7761-8028-1bf8-3dd7": {
       "base": "unmatched",
@@ -30314,7 +30353,6 @@
       "unmatched": []
     },
     "8dc8-dc9b-f696-2f61": {
-      "base": "unmatched",
       "choices": {
         "3a09-983a-42fc-5656/d0d6-4170-a69d-1196/457f-226a-35f6-5607|0777-ae0e-9a5b-3b29": {
           "options": {
@@ -34186,11 +34224,25 @@
             }
           }
         },
+        "pc-b139cbeb2d877261459acf38/pc-5f0dbfb66da23c867c1d0e4d/pc-d22198c24d3891b4be9b5a4d/pc-69e1ec0e22931506a896e0dd|pc-9b1e1489aa9959306552e493": {
+          "options": {
+            "adeptus-custodes.allarus-custodians.allarus-custodians-guardian-spear": {
+              "adeptus-custodes.allarus-custodians.castellan-axe": 1
+            }
+          }
+        },
         "pc-b139cbeb2d877261459acf38/pc-5f0dbfb66da23c867c1d0e4d/pc-d22198c24d3891b4be9b5a4d/pc-69e1ec0e22931506a896e0dd|pc-a553b07898bde0271f9f0464": {
           "options": {}
         },
         "pc-b139cbeb2d877261459acf38/pc-e37294357ffee1c00c5eeca0/pc-cdd28c66d2be95840f68014d/pc-1fc9266ab6038ba0cf523e6f|pc-3a6f731b94d2fe6755e8cc7e": {
           "options": {}
+        },
+        "pc-b139cbeb2d877261459acf38/pc-e37294357ffee1c00c5eeca0/pc-cdd28c66d2be95840f68014d/pc-1fc9266ab6038ba0cf523e6f|pc-82dae41c4c8a33854d6c6513": {
+          "options": {
+            "adeptus-custodes.allarus-custodians.allarus-custodians-guardian-spear": {
+              "adeptus-custodes.allarus-custodians.castellan-axe": 1
+            }
+          }
         },
         "pc-b139cbeb2d877261459acf38|pc-5f0dbfb66da23c867c1d0e4d": {
           "options": {}
@@ -34200,10 +34252,7 @@
         }
       },
       "unit": "adeptus-custodes.allarus-custodians",
-      "unmatched": [
-        "pc-b139cbeb2d877261459acf38/pc-5f0dbfb66da23c867c1d0e4d/pc-d22198c24d3891b4be9b5a4d/pc-69e1ec0e22931506a896e0dd|pc-9b1e1489aa9959306552e493",
-        "pc-b139cbeb2d877261459acf38/pc-e37294357ffee1c00c5eeca0/pc-cdd28c66d2be95840f68014d/pc-1fc9266ab6038ba0cf523e6f|pc-82dae41c4c8a33854d6c6513"
-      ]
+      "unmatched": []
     },
     "9f1a-3683-293c-18d9": {
       "base": "unmatched",
@@ -45880,6 +45929,13 @@
             }
           }
         },
+        "533d-0199-bf20-fc31|7864-17ff-b88c-9f54": {
+          "options": {
+            "imperial-agents.sisters-of-battle-squad.battle-sister-wargear": {
+              "imperial-agents.sisters-of-battle-squad.simulacrum-imperialis": 1
+            }
+          }
+        },
         "533d-0199-bf20-fc31|92aa-5976-6bbe-3376": {
           "options": {
             "imperial-agents.sisters-of-battle-squad.battle-sister-loadout": {
@@ -45948,7 +46004,7 @@
         }
       },
       "unit": "imperial-agents.sisters-of-battle-squad",
-      "unmatched": ["533d-0199-bf20-fc31|7864-17ff-b88c-9f54"]
+      "unmatched": []
     },
     "d218-e450-350e-fa87": {
       "choices": {},
@@ -46384,11 +46440,32 @@
     },
     "d41f-7e7c-18f1-4b98": {
       "choices": {
+        "27aa-0757-7a11-2050/7065-df9c-4dff-aa9a/738d-ec99-12e9-5c38/3899-8463-5291-674b|ca2c-e43d-614d-4db4": {
+          "options": {
+            "deathwatch.decimus-kill-team.gravis-veteran-infernus-heavy-bolter": {
+              "deathwatch.decimus-kill-team.frag-cannon": 1
+            }
+          }
+        },
+        "27aa-0757-7a11-2050/7065-df9c-4dff-aa9a/738d-ec99-12e9-5c38/3899-8463-5291-674b|e2b3-c14f-5a6a-b660": {
+          "options": {
+            "deathwatch.decimus-kill-team.gravis-veteran-infernus-heavy-bolter": {
+              "deathwatch.decimus-kill-team.grenade-launcher-and-hellstorm-bolt-rifle": 1
+            }
+          }
+        },
         "27aa-0757-7a11-2050/7065-df9c-4dff-aa9a/738d-ec99-12e9-5c38/3899-8463-5291-674b|eb92-7d50-f15b-4ad5": {
           "options": {}
         },
         "27aa-0757-7a11-2050/7065-df9c-4dff-aa9a/7d75-fc7c-85a5-6c4d/b439-6122-b494-52d7|4b89-bd85-ed45-0ce4": {
           "options": {}
+        },
+        "27aa-0757-7a11-2050/7065-df9c-4dff-aa9a/7d75-fc7c-85a5-6c4d/b439-6122-b494-52d7|90d2-e9fa-5d17-cf52": {
+          "options": {
+            "deathwatch.decimus-kill-team.deathwatch-veteran-with-stalker-bolt-rifle-bolt-pistol-and-knives-and-fists-stalker-bolt-rifle": {
+              "deathwatch.decimus-kill-team.plasma-incinerator": 1
+            }
+          }
         },
         "27aa-0757-7a11-2050/7065-df9c-4dff-aa9a/b53a-6c65-04c8-e6be/d23a-cc50-b438-ff2b|f1d9-6336-7a0c-64cf": {
           "options": {}
@@ -46416,6 +46493,13 @@
         "27aa-0757-7a11-2050/dc49-0e3b-208b-c2ad/f253-3812-3f51-926c/b439-6122-b494-52d7|4b89-bd85-ed45-0ce4": {
           "options": {}
         },
+        "27aa-0757-7a11-2050/dc49-0e3b-208b-c2ad/f253-3812-3f51-926c/b439-6122-b494-52d7|90d2-e9fa-5d17-cf52": {
+          "options": {
+            "deathwatch.decimus-kill-team.deathwatch-veteran-with-stalker-bolt-rifle-bolt-pistol-and-knives-and-fists-stalker-bolt-rifle": {
+              "deathwatch.decimus-kill-team.plasma-incinerator": 1
+            }
+          }
+        },
         "27aa-0757-7a11-2050|7065-df9c-4dff-aa9a": {
           "options": {}
         },
@@ -46425,12 +46509,8 @@
       },
       "unit": "deathwatch.decimus-kill-team",
       "unmatched": [
-        "27aa-0757-7a11-2050/7065-df9c-4dff-aa9a/738d-ec99-12e9-5c38/3899-8463-5291-674b|ca2c-e43d-614d-4db4",
-        "27aa-0757-7a11-2050/7065-df9c-4dff-aa9a/738d-ec99-12e9-5c38/3899-8463-5291-674b|e2b3-c14f-5a6a-b660",
-        "27aa-0757-7a11-2050/7065-df9c-4dff-aa9a/7d75-fc7c-85a5-6c4d/b439-6122-b494-52d7|90d2-e9fa-5d17-cf52",
         "27aa-0757-7a11-2050/7065-df9c-4dff-aa9a/b53a-6c65-04c8-e6be/d23a-cc50-b438-ff2b|d289-4aa1-775c-f349",
-        "27aa-0757-7a11-2050/dc49-0e3b-208b-c2ad/a535-f3f8-3ca3-c97b/d23a-cc50-b438-ff2b|d289-4aa1-775c-f349",
-        "27aa-0757-7a11-2050/dc49-0e3b-208b-c2ad/f253-3812-3f51-926c/b439-6122-b494-52d7|90d2-e9fa-5d17-cf52"
+        "27aa-0757-7a11-2050/dc49-0e3b-208b-c2ad/a535-f3f8-3ca3-c97b/d23a-cc50-b438-ff2b|d289-4aa1-775c-f349"
       ]
     },
     "d49b-c44e-3421-4d3f": {
