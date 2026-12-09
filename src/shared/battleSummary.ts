@@ -1,7 +1,7 @@
 import { type BattleState, builtDetachments } from '../core/battle'
 import type { BattleDigest } from '../core/battleDigest'
 import { isPracticeSeat, playedSeatName } from '../core/newBattle'
-import { matchupMission } from './battleRules'
+import { matchupMission, primaryReplacement } from './battleRules'
 import type { BattleMissionRules } from './rules'
 import type { StandingFaction } from '../core/standings'
 import { historyFaction, historyFactionOf } from '../core/historyIds'
@@ -90,10 +90,14 @@ export function battleSummary(
     scores: digest.seats.map((seat) => seat.score),
     mission: rules && viewerSeat ? matchupMission(rules, digest.settings, viewerSeat.matchup) : null,
     // Each seat's own primary, by name, since the two sides of a matchup play different ones: the card it recorded,
-    // which a twist may have swapped or shared, else the one its matchup deals. Optional for readers: a feed answer
-    // cached by an older release has none.
+    // which a twist may have swapped or shared, else the one its matchup deals. Under a twist that replaces primaries
+    // the matchup's would be wrong, so a seat names none until preparation records its card. Optional for readers: a
+    // feed answer cached by an older release has none.
     missions: digest.seats.map(
-      (seat) => seat.primaryCard?.name ?? (rules ? matchupMission(rules, digest.settings, seat.matchup)?.name : null) ?? null,
+      (seat) =>
+        seat.primaryCard?.name ??
+        (rules && !primaryReplacement(digest, rules) ? matchupMission(rules, digest.settings, seat.matchup)?.name : null) ??
+        null,
     ),
     deploymentId: digest.deploymentId,
     settings: digest.settings,
