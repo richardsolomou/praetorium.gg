@@ -4,7 +4,7 @@ import { canonicalDetachmentName } from '../core/detachmentName'
 import { routeSlug } from '../core/slug'
 import { ruleReferenceMatches, splitWeaponKeywords } from '../core/ruleReference'
 import { rulesNamed, rulesReferencedIn } from './catalogueRules'
-import { datasheetIn, detachmentAbilitiesIn } from './catalogue'
+import { datasheetIn, detachmentAbilitiesIn, vsDataAbilityIdOf } from './catalogue'
 import type { LoadedCatalogue } from './catalogueIndex'
 import { type LoadedRules, rulesFaction } from './rules'
 import { joinKey } from '../core/text'
@@ -115,7 +115,15 @@ export function describeDatasheetAbilitiesWithContributions(
       ...(reminder ? { reminder } : {}),
     }
   }
-  const abilities = visibleAbilities.map(describeAbility)
+  // A reference sheet keys each ability VS Data links by its record, so the page, search and an agent's summary read the
+  // one summary, its owner's where the profile's record is shared, whether or not the catalogue prints text for it.
+  // Reminder facts were read above, by the profile's own link, as a roster's sheet reads them.
+  const keyedByRecord = (ability: ReturnType<typeof describeAbility>) => {
+    if (!options.reference || ability.vsDataId || ability.kind === 'core') return ability
+    const vsDataId = vsDataAbilityIdOf(loaded, catalogueId, sheet.id, ability.id)
+    return vsDataId ? { ...ability, vsDataId } : ability
+  }
+  const abilities = visibleAbilities.map((ability) => keyedByRecord(describeAbility(ability)))
   const weaponAbilityNames = weaponKeywords(sheet.profiles)
   const takes = enhancementsTaken(loaded, catalogueId, sheet)
   const abilitiesByDetachment = new Map(

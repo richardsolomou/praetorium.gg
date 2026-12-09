@@ -1,5 +1,29 @@
 # praetorium
 
+## 0.310.31 (2026-12-09)
+
+### Patch Changes
+
+- e6b1ced: [rosters] The Crucible Magos, Cohort Commander and Ironstrider Alpha's power weapon now shows a Weapon Skill of 3+ instead of 3.
+
+## 0.310.30 (2026-12-09)
+
+### Patch Changes
+
+- e5746c8: [rosters] Comparing a variant with its base now names every added, removed or changed unit as the current rules data names it, including units that have no older datasheet.
+
+## 0.310.29 (2026-12-09)
+
+### Patch Changes
+
+- 75da586: [rosters] Pasted lists now bring in units the unit picker offers that have no older datasheet, such as the Mega Dread, instead of leaving them out as unknown.
+
+## 0.310.28 (2026-12-09)
+
+### Patch Changes
+
+- 3f306b7: [reference] Angron's Overwhelming Wrath (Aura), Be'lakor's Wreathed in Shadows and Pall of Despair, and Magnus the Red's Time Flux now show their descriptions on the datasheet and in the list editor.
+
 ## 0.310.27 (2026-12-09)
 
 ### Patch Changes

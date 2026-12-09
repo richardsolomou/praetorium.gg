@@ -182,7 +182,14 @@ export function Abilities({
             <h3 className="text-sm">{ability.source ?? ability.name}</h3>
             {ability.source ? <p className="eyebrow mt-1">{ability.name}</p> : null}
             {ability.description ? (
-              <RuleText text={ability.description} rules={rules} name={ability.name} abilityId={ability.id} />
+              <RuleText
+                text={ability.description}
+                rules={rules}
+                name={ability.name}
+                abilityId={ability.id}
+                vsDataId={ability.vsDataId}
+                catalogueId={catalogueId}
+              />
             ) : ability.vsDataId && catalogueId ? (
               <SummaryById catalogueId={catalogueId} id={ability.vsDataId} />
             ) : null}

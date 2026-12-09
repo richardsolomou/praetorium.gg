@@ -41,7 +41,10 @@ export type Datasheet = {
     source?: string
     description: string | null
     kind: AbilityKind
-    /** The VS Data ability a VS pick holds that the catalogue prints no text for, whose summary and facts it reads. */
+    /**
+     * The VS Data ability a VS pick holds that the catalogue prints no text for, whose summary and facts it reads; on a
+     * reference sheet, every ability VS Data links, whose summary the page and search read by it.
+     */
     vsDataId?: string
     /** The keyword a granted ability is limited to, when only some models in the unit have it. */
     models?: string

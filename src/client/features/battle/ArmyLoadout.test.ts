@@ -97,7 +97,6 @@ describe('a fielded unit whose wargear fills a named place', () => {
       selected: { ...sheet, detachments: [], attribution: null },
       available: { ...sheet, detachments: [], attribution: null },
       carriers: [],
-      datacardJoin: 'missing',
     } as never)
 
     const markup = renderToStaticMarkup(

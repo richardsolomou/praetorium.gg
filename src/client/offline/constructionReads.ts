@@ -104,9 +104,9 @@ export const constructionReadEvents: {
     properties: rosterPricedProperties(data, catalogue, rules, result),
     sampleRate: ROSTER_PRICED_SAMPLE_RATE,
   }),
-  loadoutDatasheets: (_, data, result) => ({
+  loadoutDatasheets: (_, data) => ({
     name: 'roster_datasheet_loaded',
-    properties: rosterDatasheetLoadedProperties(datasheetSchema.parse(data), result, false),
+    properties: rosterDatasheetLoadedProperties(datasheetSchema.parse(data), false),
   }),
 }
 
