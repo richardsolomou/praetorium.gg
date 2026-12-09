@@ -46,7 +46,7 @@ Your tags sit above your lists, each with how many lists carry it. Choose one to
 
 Choose **New tag** to name a tag and pick the lists it goes on. A name you already use, whatever its case, adds those lists to that tag. To change one list's tags, choose **Tags…** in its menu: type to find a tag you already use, most-used first, or type a new name and press Enter to make it. A tag exists while a list carries it: take it off every list and it's gone. **Untagged** is kept for lists with no tags.
 
-**Manage tags** lists every tag with how many lists carry it, and renames, merges or deletes one on every list at once. Renaming a tag to another tag's name merges the two, after asking. Deleting a tag removes no list. Saved views and **Clear filters** leave the tag you have open as it is.
+**Manage tags** lists every tag with how many lists carry it, and renames, merges or deletes one on every list at once. Renaming a tag to another tag's name merges the two, after asking. Deleting a tag removes no list. **Clear filters** leaves the tag you have open as it is.
 
 A variant carries its base list's tags and keeps them when it becomes its own roster, and a duplicate carries the tags of the list it came from.
 

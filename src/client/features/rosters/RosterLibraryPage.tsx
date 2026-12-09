@@ -1044,9 +1044,8 @@ function RosterLibraryFilters({
         value: periodSearch(search),
         onChange: (next) => onChange({ ...search, period: undefined, from: undefined, to: undefined, ...next }),
       }}
-      // The open tag is the strip's, not a filter's: saved views never keep it, and clearing or applying one keeps it.
-      address={{ ...search, tag: undefined }}
-      onApply={(next) => onChange({ ...next, tag: search.tag })}
+      // The open tag is the strip's, not a filter's, so clearing the filters keeps it.
+      onClear={() => onChange({ tag: search.tag })}
       sort={sort}
     />
   )

@@ -230,8 +230,7 @@ export function WinningListsPage({ search }: { search: WinningSearch }) {
             value: periodSearch(search),
             onChange: (next) => choose({ ...search, period: undefined, from: undefined, to: undefined, ...next }),
           }}
-          address={search}
-          onApply={(next) => choose(next)}
+          onClear={() => choose({})}
           summary={active && lists ? countLabel(shown.length, 'list') : null}
         />
         {open.isError ? <Problem>Could not open that list: {errorMessage(open.error)}</Problem> : null}

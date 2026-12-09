@@ -96,8 +96,7 @@ export function useRosterChoiceFilter({ rosters, lent }: { rosters: readonly Sav
           dimensions={dimensions}
           value={facets}
           onChange={(key, facet) => setSearch({ ...search, [key]: facetText(facet) })}
-          address={address}
-          onApply={(next) => setSearch({ ...next, sort: search.sort })}
+          onClear={() => setSearch({ sort: search.sort })}
           sort={<RosterSortMenu value={sort} onChange={(next) => setSearch({ ...search, sort: next })} />}
           summary={countLabel(count, 'roster')}
         />

@@ -173,8 +173,7 @@ export function BattleFilters({
         value: periodSearch(search),
         onChange: (next) => onChange({ ...search, period: undefined, from: undefined, to: undefined, ...next }),
       }}
-      address={search}
-      onApply={(address) => onChange(address)}
+      onClear={() => onChange({})}
       sort={<BattleOrderMenu order={order} onOrder={onOrder} />}
       summary={updating ? 'Updating…' : null}
     />
