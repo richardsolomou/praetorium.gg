@@ -12,10 +12,17 @@ import { factionIndexQuery } from '../../queries'
 import { facetsOf } from '../../searchParams'
 import { countLabel, matchesSearch } from '../../text'
 import type { LentRoster } from './LentRosters'
-import { RosterSortMenu, ROSTER_ASSESSMENT_DIMENSIONS, rosterDetachmentDimension, rosterFactionDimension } from './RosterFilters'
+import {
+  countedDimension,
+  RosterSortMenu,
+  ROSTER_ASSESSMENT_DIMENSIONS,
+  rosterDetachmentDimension,
+  rosterFactionDimension,
+} from './RosterFilters'
 import type { SavedRoster } from './rosterLibrary'
 import { useRosterPages } from './rosterPages'
 import { rosterTitle } from './RosterSummary'
+import { savedRosterCounts, type SavedRosterCountRow } from './savedRosterCounts'
 
 const FACETS = ['faction', 'detachment', 'size', 'legality', 'points'] as const
 type ChoiceSearch = { q?: string; sort?: RosterSort } & Partial<Record<(typeof FACETS)[number], FacetAddress>>
@@ -33,13 +40,17 @@ export function useRosterChoiceFilter({ rosters, lent }: { rosters: readonly Sav
   const facets = facetsOf(search, FACETS)
   const needsAssessment = rosterAssessmentFilterActive(facets)
   const factionOf = (roster: SavedRoster) => factions.find((faction) => faction.id === roster.catalogueId)
+  const searched = (roster: SavedRoster) => {
+    const faction = factionOf(roster)
+    return !search.q || matchesSearch(`${rosterTitle(roster, faction)} ${faction?.displayName ?? ''}`, search.q)
+  }
   const matches = (roster: SavedRoster) => {
     const faction = factionOf(roster)
     return (
       facetMatches(facets.faction, faction ? [faction.slug] : []) &&
       facetMatches(facets.detachment, roster.detachmentIds) &&
       facetMatches(facets.size, [String(roster.limit)]) &&
-      (!search.q || matchesSearch(`${rosterTitle(roster, faction)} ${faction?.displayName ?? ''}`, search.q))
+      searched(roster)
     )
   }
   const candidates = rosters.filter(matches)
@@ -55,6 +66,22 @@ export function useRosterChoiceFilter({ rosters, lent }: { rosters: readonly Sav
 
   const all = [...rosters, ...lent.map(({ summary }) => summary)]
   const perSize = countBy(all, (roster) => roster.limit)
+  // Each choice says how many lists it would leave beside the search and the other filters. Your own lists are priced
+  // only while legality or points is chosen, and then only those the other filters keep: until a list a count could
+  // include is priced, that count shows no number rather than a nought that may be wrong.
+  const countRow = (roster: SavedRoster, assessment: SavedRosterCountRow['assessment']): SavedRosterCountRow => ({
+    faction: index ? (factionOf(roster)?.slug ?? null) : undefined,
+    detachmentIds: roster.detachmentIds,
+    limit: roster.limit,
+    assessment,
+  })
+  const counts = savedRosterCounts(
+    [
+      ...rosters.filter(searched).map((roster) => countRow(roster, assessed.byId.get(roster.id))),
+      ...lent.filter(({ summary }) => searched(summary)).map(({ summary, points, problem }) => countRow(summary, { points, problem })),
+    ],
+    facets,
+  )
   const dimensions: FilterDimension[] = [
     rosterFactionDimension(all, factions, favourites),
     rosterDetachmentDimension(all, factions),
@@ -67,12 +94,11 @@ export function useRosterChoiceFilter({ rosters, lent }: { rosters: readonly Sav
         GAME_SIZES.filter((size) => perSize.has(size.limit)).map((size) => ({
           label: battleSizeOptionLabel(size),
           value: String(size.limit),
-          detail: String(perSize.get(size.limit)),
         })),
       ),
     },
     ...ROSTER_ASSESSMENT_DIMENSIONS,
-  ]
+  ].map((dimension) => countedDimension(dimension, counts[dimension.key as (typeof FACETS)[number]]))
   const { sort: _sort, ...address } = search
   const count = shownRosters.length + shownLent.length
   return {
