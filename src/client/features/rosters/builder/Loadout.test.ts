@@ -33,7 +33,6 @@ function loadoutMarkup(
       selected: { ...sheet, detachments: [], attribution: null },
       available: { ...sheet, detachments: [], attribution: null },
       carriers: [],
-      datacardJoin: 'missing',
     }
     queryClient.setQueryData(loadoutDatasheetsQuery('catalogue', unit.entryId, [], picks, 0).queryKey, data)
   }
@@ -389,7 +388,6 @@ it("reads an allied unit's battle choices with its list's book, as the simulator
     selected: { ...sheet, detachments: [], attribution: null },
     available: { ...sheet, detachments: [], attribution: null },
     carriers: [],
-    datacardJoin: 'missing',
   }
   queryClient.setQueryData(loadoutDatasheetsQuery('ally-book', 'ally', [], picks, 0, undefined, false, 'list-book').queryKey, sheets)
   const stances = {
@@ -472,7 +470,6 @@ describe('a pick no catalogue datasheet stands for', () => {
       selected: { ...sheet, detachments: [], attribution: null },
       available: { ...sheet, detachments: [], attribution: null },
       carriers: [],
-      datacardJoin: 'missing',
     }
     queryClient.setQueryData(
       loadoutDatasheetsQuery('ally-book', unit.entryId, [], picks, 0, undefined, false, 'list-book').queryKey,

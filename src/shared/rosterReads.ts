@@ -6,7 +6,6 @@ import type { LoadedRules } from './rules'
 import { attachmentOfUntreedPick, rosterDatasheetContext, rosterDatasheetSelections } from './rosterDatasheetContext'
 import { datasheetViewsIn, datasheetIn, withDetachmentGrants } from './catalogue'
 import { describeDatasheetAbilities } from './datasheetDescriptions'
-import { datacardOf } from './datasheetJoin'
 import { detachmentKeywordsIn, fieldedSheet, unmetKeywordsAt, withKeywords } from './fieldedKeywords'
 import { vsDefinitionsOf, vsPickFieldedKeywordsFor, vsPickGivenKeywords } from './vsDataBuild'
 import { vsOnlyLoadout, vsReleaseOf } from './vsOnlySheet'
@@ -42,7 +41,6 @@ export function rosterLoadoutDatasheets(loaded: LoadedCatalogue, data: ListData 
   const alone = views ? null : rosterDatasheet(loaded, data, undefined, false, rules)
   const vs = own || context ? built : undefined
   return {
-    datacardJoin: datacardOf(loaded, data.catalogueId, data.entryId) ? ('name' as const) : ('missing' as const),
     carriers: views?.carriers ?? [],
     // A VS pick's models as VS Data fields them, which `carriers`, read from its catalogue tree, are not: that tree can
     // field other models, as a Canis Rex's also holds Sir Hekhtur.

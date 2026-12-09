@@ -179,7 +179,7 @@ export const loadoutDatasheets = createServerFn({ method: 'POST' })
           distinctId: userId,
           event: 'roster_datasheet_loaded',
           properties: {
-            ...rosterDatasheetLoadedProperties(data, result, false),
+            ...rosterDatasheetLoadedProperties(data, false),
             duration_ms: Math.round(performance.now() - startedAt),
           },
         })
@@ -235,7 +235,7 @@ export const savedRosterLoadoutDatasheets = createServerFn({ method: 'GET' })
           distinctId: userId,
           event: 'roster_datasheet_loaded',
           properties: {
-            ...rosterDatasheetLoadedProperties(roster, result, true),
+            ...rosterDatasheetLoadedProperties(roster, true),
             duration_ms: Math.round(performance.now() - startedAt),
           },
         })
