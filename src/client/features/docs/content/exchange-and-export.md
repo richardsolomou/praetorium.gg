@@ -10,11 +10,13 @@ A code carries units, custom names, model counts, equipment, attachments, units 
 
 ## Exporting a list
 
-Open a roster's menu and choose **Export**, then **Copy text** or, in the browser, **Download text**. Other builders can read it and Praetorium can import it back. Faction, units, detachments, enhancements and wargear are named as the official app names them.
+Open a roster's menu and choose **Export**, then **Copy text** or, in the browser, **Download text**. The text is easy to read and to send to an organiser, and Praetorium imports it back. Faction, units, detachments, enhancements and wargear are named as the official app names them.
 
 ![The Export roster dialog showing the roster as text, with Download text and Copy text.](screenshot:import-a-roster-export-text 'Copy text')
 
-The text includes custom unit names, model counts, equipment, enhancements, the Warlord, attachments, setup and rules version. Unit notes, preparation, rule waivers and optional rules are left out.
+The units sit under the app's section headings, such as **CHARACTERS** and **BATTLELINE**, with allies under their own book's heading. Each line of models shows what those models carry, and a `Unit:` line shows gear the unit holds as a whole. A unit joining another is written beneath it, and a unit that starts embarked names its transport. Copies of a transport are numbered, as `Rhino #2`, so you can tell which one it is.
+
+The text includes custom unit names, each model's loadout, unit-wide gear, attachments, embarked units, allies, enhancements, upgrades, allegiances, the Warlord, Legends and Crucible units, setup, a borrowed Force Disposition and the rules version. Unit notes, preparation, rule waivers, other optional rules and list problems are left out.
 
 ## Tabletop Simulator
 
