@@ -1,5 +1,11 @@
 # praetorium
 
+## 0.310.34 (2026-12-09)
+
+### Patch Changes
+
+- 382d86e: [rosters] Corsair Voidscarred saved or imported with a shredder, or with a blaster in its place, now keep that weapon when they build from the current datasheet.
+
 ## 0.310.33 (2026-12-09)
 
 ### Patch Changes
