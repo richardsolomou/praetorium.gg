@@ -66,7 +66,9 @@ export function useRosterEdits({
     enabled: !frozen && carried,
     placeholderData: keepPreviousData,
   })
-  const embarksPending = pricePending || battleDetailsPending
+  // A crawler that caches responses by address alone can answer with another list's price, naming places this list lacks.
+  const pricedOtherPicks = priced?.units.some((unit) => picks[unit.key] === undefined) ?? false
+  const embarksPending = pricePending || battleDetailsPending || pricedOtherPicks
   // The picks the last judgement described, so the next one knows which units the player has since changed.
   const judgedPicks = useRef(picks)
   // Judged only once the price and details describe these picks, so positions line up.
