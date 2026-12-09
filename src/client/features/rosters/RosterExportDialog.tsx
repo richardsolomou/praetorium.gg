@@ -37,7 +37,9 @@ export function RosterExportDialog({ exported, onClose }: { exported: RosterText
       <DialogContent size="md" className="sm:top-8 sm:translate-y-0">
         <DialogHeader>
           <DialogTitle className="text-2xl">Export roster</DialogTitle>
-          <DialogDescription>Take your roster to another app, a tournament organiser or Tabletop Simulator.</DialogDescription>
+          <DialogDescription>
+            Share your roster as text, bring it back into Praetorium, or export a file for Tabletop Simulator.
+          </DialogDescription>
         </DialogHeader>
         {exported ? <ExportBody exported={exported} /> : null}
       </DialogContent>
@@ -65,7 +67,7 @@ function ExportBody({ exported }: { exported: RosterTextExport }) {
         label="Export as"
         value={format}
         options={[
-          { value: 'readable', name: 'Text', detail: 'For other apps and organisers' },
+          { value: 'readable', name: 'Text', detail: 'For organisers and Praetorium' },
           { value: 'ros', name: 'Tabletop Simulator', detail: 'A roster file for Yellowscribe' },
         ]}
         onChange={(next) => {

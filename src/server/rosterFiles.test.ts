@@ -18,6 +18,7 @@ import {
   groupHosts,
   importReachOf,
   pricedRosterExport,
+  DAMAGED_PRAETORIUM_TEXT,
 } from '../shared/rosterFiles'
 import type { LoadedCatalogue } from '../shared/catalogueIndex'
 import type { ImportFallback, ImportVsMaps } from '../shared/importedVsPicks'
@@ -4849,6 +4850,11 @@ describe("Praetorium's readable text", () => {
     })
   })
 
+  it('says an edited export is damaged rather than unsupported', () => {
+    const damaged = native('Immortals (5 models, 100 pts)').replace('Native — 200', 'Native 200')
+    expect(importRosterFile({ file: damaged }, loaded).unknown).toEqual([{ name: 'the pasted text', reason: DAMAGED_PRAETORIUM_TEXT }])
+  })
+
   it('names the unit a joiner joined when that unit did not import', () => {
     const imported = importRosterFile({ file: native('Unknown Ark (100 pts)\n  + Lokhust Lord [Leader] (100 pts)') }, loaded)
     expect(imported.unplaced.find((row) => row.unit === 'Lokhust Lord')?.choices).toContainEqual({
@@ -4946,6 +4952,27 @@ describe("Praetorium's readable text", () => {
       )
       expect(misfiled.units.map((unit) => unit.entryId)).toEqual(['ours'])
       expect(misfiled.unknown.map((unit) => unit.name)).toEqual(['Ours (entry 2)'])
+    })
+
+    it('reads a joiner from the main army under an allied host from its own book, not the host’s', () => {
+      const { text } = pricedRosterExport(
+        { ...data, units: [{ entryId: 'allied-agent' }, { entryId: 'own-agent', attachedTo: 0 }] },
+        shelf,
+        null,
+      )!.file
+      expect(text).toContain('\n\nALLIED UNITS · Book 2\nAgent (30 pts)\n  + Agent [Own book] (20 pts)\n')
+      expect(importRosterFile({ file: text }, shelf).units).toMatchObject([
+        { entryId: 'allied-agent' },
+        { entryId: 'own-agent', attachedTo: 0 },
+      ])
+    })
+
+    it('still reads each unit from its own book once the rules version is removed from the footer', () => {
+      const { text } = pricedRosterExport(data, shelf, null)!.file
+      const current = text.replace(/ · Ruleset: \S+$/m, '')
+      expect(current).not.toContain('Ruleset:')
+      expect(importRosterCatalogueId(current)).toBeNull()
+      expect(importRosterFile({ file: current }, shelf).units.map((unit) => unit.entryId)).toEqual(['ours', 'own-agent', 'allied-agent'])
     })
   })
 

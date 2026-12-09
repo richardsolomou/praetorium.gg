@@ -321,6 +321,8 @@ function matchesBookName(stated: string, name: string, translations: CatalogueTr
 const unaccented = (value: string) => normalized(value).normalize('NFD').replace(/\p{M}/gu, '')
 
 export const UNSUPPORTED_ARMY_TEXT = 'it is not a supported army-text export'
+export const DAMAGED_PRAETORIUM_TEXT =
+  'this Praetorium export was edited or lost its indentation; export it again or ask for an exchange code'
 
 /** Hears why each imported pick stays a catalogue pick rather than coming in as a VS pick (`ImportFallback`). */
 export type ImportFallbackListener = (entryId: string, fallback: ImportFallback) => void
@@ -344,7 +346,7 @@ export function importRosterFile(
     catalogueName: null,
     detachmentIds: [],
     units: [],
-    unknown: [{ name: 'the pasted text', reason: UNSUPPORTED_ARMY_TEXT }],
+    unknown: [{ name: 'the pasted text', reason: isPraetoriumText(data.file) ? DAMAGED_PRAETORIUM_TEXT : UNSUPPORTED_ARMY_TEXT }],
     unplaced: [],
     source: null,
     format: null,
@@ -964,7 +966,7 @@ function importTextRoster(
   // Some apps print a "Soul Grinder" with no allegiance at all, so the unit still comes in, as the first god's, for the player to check.
   const allegiancesOf = (name: string, ally?: string | null) =>
     CHAOS_GODS.flatMap((god) => datasheetNamed(`${god} ${normalized(name)}`, ally) ?? [])
-  const native = parsed.ruleset !== undefined
+  const native = parsed.native === true
   // Praetorium's text marks a Legends or Crucible unit, which the catalogue can name without the mark; the datasheet's own
   // record has to carry that mark for the bare name to read as it.
   const markedBare = (name: string, ally?: string | null) => {

@@ -17,6 +17,8 @@ export type TextRoster = {
    * does; BSData's, as NewRecruit's does; else unknown.
    */
   spelling?: 'app' | 'newrecruit'
+  /** Praetorium wrote the list in its own readable text, whose allied units name the book each is read from. */
+  native?: boolean
   /** The rules version the list was built under, as Praetorium's own text names it in its footer. */
   ruleset?: string
   /** The Detachment a King of the Colosseum list borrows its Force Disposition from. */

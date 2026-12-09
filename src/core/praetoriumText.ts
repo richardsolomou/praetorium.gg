@@ -65,6 +65,8 @@ const ROLE_TAGS: Record<JoinRole, string> = { leader: 'Leader', support: 'Suppor
 const ROLES = new Set(Object.values(ROLE_TAGS))
 const MARKS = new Set(['Warlord', 'Legends', 'Crucible'])
 const ALLIED = 'Allied: '
+/** A main-army unit joining an allied host, whose section would otherwise read it from the host's book. */
+const OWN_BOOK = 'Own book'
 const BORROWED = ' · Borrowed detachment: '
 const MARK = 'Praetorium.gg · v'
 const RULESET = /^(?:[a-z0-9-]{1,20}~)?[^\s~]{1,40}$/
@@ -185,6 +187,7 @@ function unitLines(unit: PraetoriumTextUnit, at: number, depth: number, labelOf:
     ...(unit.warlord ? ['Warlord'] : []),
     ...(kind === 'legends' ? ['Legends'] : kind === 'crucible' ? ['Crucible'] : []),
     ...(depth > 0 && unit.alliedFaction && unit.alliedFaction !== sectionAlly ? [`${ALLIED}${oneLine(unit.alliedFaction)}`] : []),
+    ...(depth > 0 && sectionAlly && !unit.alliedFaction ? [OWN_BOOK] : []),
   ]
   const meta = [
     ...unit.enhancements.map((name) => `Enhancement: ${oneLine(name)}`),
@@ -222,7 +225,8 @@ function unitLines(unit: PraetoriumTextUnit, at: number, depth: number, labelOf:
 }
 
 const TITLE = /^(.+) — (\d[\d,]*) \/ (\d[\d,]*) pts(?: \(budget: (\d[\d,]*) pts\))?$/
-const FOOTER = /^Praetorium\.gg · v(\S+?)(?: · (.+?))? · Ruleset: (\S+)$/
+// The rules version is optional, so a player can remove it to import a list onto the current rules.
+const FOOTER = /^Praetorium\.gg · v(\S+?)(?: · (.+?))?(?: · Ruleset: (\S+))?$/
 const UNIT =
   /^(?<name>.+?)(?: #(?<number>\d+))?(?: "(?<nickname>(?:[^"\\]|\\.)*)")?(?: \[(?<tags>[^\]]*)\])? \((?:(?<models>\d+) models, )?(?<points>\d[\d,]*) pts\)(?<rest>.*)$/
 const COUNTED = /^(\d+)× (.+)$/
@@ -254,7 +258,7 @@ export function fromPraetoriumText(text: string): TextRoster | null {
     .map((line) => line.trimEnd())
   const footerAt = lines.findLastIndex((line) => line.trim().startsWith(MARK))
   const closing = lines[footerAt]!.trim().match(FOOTER)
-  if (!closing || !RULESET.test(closing[3]!)) return null
+  if (!closing || (closing[3] !== undefined && !RULESET.test(closing[3]))) return null
   if (lines.slice(footerAt + 1).some((line) => line.trim())) return null
 
   const start = lines.findIndex((line) => line.trim())
@@ -326,7 +330,8 @@ export function fromPraetoriumText(text: string): TextRoster | null {
     limit: budget ?? limit,
     sizeName: army[2]!.trim(),
     reportedPoints: number(title[2]!),
-    ruleset: closing[3]!,
+    native: true,
+    ...(closing[3] === undefined ? {} : { ruleset: closing[3] }),
     ...(disposition.borrowed ? { borrowedDetachment: disposition.borrowed } : {}),
     units,
     ...(unread.length ? { unread } : {}),
@@ -356,11 +361,14 @@ function readUnit(
   const tags = groups.tags === undefined ? [] : groups.tags.split(', ')
   // A joiner's tags can open with how it joins, which only its place under its host decides; no other tag is Praetorium's.
   if (host && ROLES.has(tags[0] ?? '')) tags.shift()
-  if (tags.some((tag) => !MARKS.has(tag) && !tag.startsWith(ALLIED))) return null
+  if (tags.some((tag) => !MARKS.has(tag) && tag !== OWN_BOOK && !tag.startsWith(ALLIED))) return null
   const allied = tags.find((tag) => tag.startsWith(ALLIED))?.slice(ALLIED.length)
+  // Only a joiner under an allied host says it is from the main army's book, and it can't say it is an ally too.
+  const own = tags.includes(OWN_BOOK)
+  if (own && (!host || !ally || allied !== undefined)) return null
   const name = groups.name!.trim()
   const nickname = groups.nickname === undefined ? undefined : textNickname(groups.nickname.replace(/\\(.)/g, '$1'))
-  const alliedFaction = allied ?? ally
+  const alliedFaction = own ? undefined : (allied ?? ally)
   const unit: TextRosterUnit = {
     // The mark is the datasheet's own name for a Legends or Crucible unit, which an import matches first.
     name: tags.includes('Legends') ? `${name} [Legends]` : tags.includes('Crucible') ? `${name} [Crucible]` : name,

@@ -125,7 +125,7 @@ test('a full saved army prints selected equipment, both detachments and every pa
   await expect(pack.locator('[data-rule-summary]').first()).toBeVisible()
   const immortals = pack.locator('[data-print-datasheet="Immortals"]')
   await expect(immortals).toContainText('10× Gauss blaster')
-  expect(exported).toContain('10x Gauss blaster')
+  expect(exported).toMatch(/10× Immortal — [^\n]*Gauss blaster/)
   await page.setViewportSize(PHONE)
   await expect(page.getByRole('button', { name: 'Print battle reference pack', exact: true })).toBeVisible()
   await screenshot(page, 'print-pack-phone.png')

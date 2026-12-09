@@ -42,9 +42,9 @@ Ask the sender to move the roster onto a current rules version, or to send its *
 
 ### The import says the exported codex version isn't available
 
-The Praetorium text names a rules version that's no longer offered. Ask for an exchange code, or delete the `Ruleset:` line at the end of an older export to import onto the current rules.
+The Praetorium text names a rules version that's no longer offered. Ask for an exchange code, or import it onto the current rules: remove ` · Ruleset: …` from the end of the `Praetorium.gg · v…` line, or delete the `Ruleset:` line at the end of an older export.
 
-### Praetorium text "is not a supported army-text export"
+### Praetorium text "was edited or lost its indentation"
 
 Text that ends with the `Praetorium.gg · v…` line is only read the way Praetorium writes it, so an edited header, footer or unit line stops the whole list from importing. So does changed indentation, since it says which unit each line and each joined unit belongs to. Export the list again, or ask for an exchange code.
 

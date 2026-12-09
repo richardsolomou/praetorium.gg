@@ -343,6 +343,24 @@ describe('Praetorium text', () => {
     ])
   })
 
+  it('tags a joiner from the main army under an allied host so it reads back from its own book', () => {
+    const text = toPraetoriumText(
+      roster({
+        units: [
+          unit({ name: 'Inquisitor', group: 'character', points: 55, alliedFaction: 'Imperial Agents' }),
+          unit({ name: 'Overlord', group: 'character', points: 85, attachedTo: 0, joinRole: 'leader' }),
+        ],
+      }),
+      META,
+    )
+    expect(text).toContain('\n\nALLIED UNITS · Imperial Agents\nInquisitor (55 pts)\n  + Overlord [Leader, Own book] (85 pts)\n')
+    expect(fromPraetoriumText(text)!.units.map((candidate) => [candidate.name, candidate.alliedFaction])).toEqual([
+      ['Inquisitor', 'Imperial Agents'],
+      ['Overlord', undefined],
+    ])
+    expect(fromPraetoriumText(text.replace('[Leader, Own book]', '[Leader, Own book, Allied: Imperial Agents]'))).toBeNull()
+  })
+
   it('names Detachments with their points and a custom budget beside the battle size', () => {
     const text = toPraetoriumText(
       roster({
@@ -434,8 +452,18 @@ describe('Praetorium text', () => {
     expect(fromPraetoriumText(text)).not.toBeNull()
     expect(fromPraetoriumText(text.replace('Overlord (85 pts)', 'Overlord, 85 points'))).toBeNull()
     expect(fromPraetoriumText(text.replace('Tomb World — 1,995', 'Tomb World 1,995'))).toBeNull()
-    expect(fromPraetoriumText(text.replace(' · Ruleset: v42~necrons', ''))).toBeNull()
     expect(fromPraetoriumText(text.replace('CHARACTERS\n', 'CHARACTERS\n  + Overlord [Leader] (85 pts)\n'))).toBeNull()
     expect(fromPraetoriumText('Tomb World\n\nExported with Praetorium.gg v1.2.3\n')).toBeNull()
+  })
+
+  it('reads a footer whose rules version was removed, so the list imports onto the current rules', () => {
+    const text = toPraetoriumText(roster({ units: [unit({ name: 'Overlord', group: 'character', points: 85 })] }), {
+      ...META,
+      edition: { name: 'Codex 2026', status: 'preview' },
+    })
+    expect(fromPraetoriumText(text)).toMatchObject({ native: true, ruleset: 'v42~necrons' })
+    const removed = fromPraetoriumText(text.replace(' · Ruleset: v42~necrons', ''))
+    expect(removed).toMatchObject({ native: true, units: [{ name: 'Overlord' }] })
+    expect(removed).not.toHaveProperty('ruleset')
   })
 })
