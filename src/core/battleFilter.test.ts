@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest'
-import { matchesBattle, type BattleFilter } from './battleFilter'
+import { battleFacetCounts, matchesBattle, type BattleFilter } from './battleFilter'
 import { facetText, parseFacet, periodBounds } from './listFilter'
 
 const faction = (slug: string) => ({ slug, displayName: slug.toUpperCase(), icon: null, edition: null })
@@ -83,4 +83,16 @@ test('a link from before multiple choices reads as one value', () => {
 
 test('a lone number stays a number so the address has no quotes', () => {
   expect(facetText({ in: ['2000'], out: [] })).toBe(2000)
+})
+
+const counts = (filter: BattleFilter, viewer: string | null = null) => battleFacetCounts([{ battle, at: 1_000 }], filter, viewer, 1_000)
+
+test('a detachment counts on the side that fielded the chosen army', () => {
+  const { detachment, against } = counts({ faction: { in: ['necrons'], out: [] } })
+  expect({ detachment, against }).toEqual({ detachment: { Hypercrypt: 1 }, against: { orks: 1 } })
+})
+
+test('a seated viewer counts their own side as their army and the other as the opponent', () => {
+  const { faction, against, result } = counts({}, 'cy')
+  expect({ faction, against, result }).toEqual({ faction: { necrons: 1, tau: 1 }, against: { orks: 1 }, result: { lost: 1 } })
 })

@@ -108,3 +108,28 @@ it('reads a profile battle’s result from its player’s seat, not the reader�
 
   expect(battles.map((battle) => battle.token)).toEqual(['token'])
 })
+
+const profileCounts = (nextCursor: { at: number; id: string } | null) => {
+  const history = {
+    battle: { id: 'battle', token: 'token', createdAt: 0 },
+    at: 5,
+    players: NAMES.map((player, side) => ({ ...player, side, automated: false })),
+    log: log(...started(), [ALICE, { kind: 'end-battle', reason: 'conceded', concededBy: ALICE }]),
+  }
+  const repository = {
+    battlesInProfile: vi.fn().mockResolvedValue({ battles: [battleCard(history)], nextCursor }),
+  } as unknown as RepositoryPort
+  return new PraetoriumService(
+    repository,
+    () => 10,
+    () => 0,
+  ).profileService.playerBattleCounts(ALICE, null, {})
+}
+
+it('counts a profile’s battles from its player’s seat, not the reader’s', async () => {
+  expect((await profileCounts(null))?.result).toEqual({ lost: 1 })
+})
+
+it('gives no counts for a profile with more battles than one count reads', async () => {
+  expect(await profileCounts({ at: 0, id: 'older' })).toBeNull()
+})
