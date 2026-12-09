@@ -1125,7 +1125,7 @@ export function combatRuleDefences(
             effects.reduce(
               (roll, effect) =>
                 effect.improveSave ? Math.min(roll, Math.max(effect.improveSave.best, roll - effect.improveSave.by)) : roll,
-              effects.reduce((roll, effect) => (effect.save === undefined ? roll : Math.min(roll, effect.save)), group.save),
+              setSave(effects, group.save),
             ) + attacks.reduce((total, effect) => total + (effect.targetSaveModifier ?? 0), 0),
           ),
         ),
@@ -1153,6 +1153,15 @@ const setStat = (effects: readonly CombatRuleEffect[], kind: 'toughness' | 'woun
     (value, effect) => (effect.unitStat?.kind === kind && effect.unitStat.set !== undefined ? effect.unitStat.set : value),
     printed,
   )
+
+/**
+ * A Save characteristic a rule sets replaces the printed one, even when it is worse, as a 5+ set on a 3+ model. Where
+ * several rules set it, the defender applies the best of them.
+ */
+const setSave = (effects: readonly CombatRuleEffect[], printed: number) => {
+  const set = effects.flatMap((effect) => (effect.save === undefined ? [] : [effect.save]))
+  return set.length ? Math.min(...set) : printed
+}
 
 /** The best re-roll of saving throws the unit's rules give it. */
 function saveRerollOf(rules: readonly ActiveCombatRule[], printed: CombatInput['target']['saveReroll']) {
