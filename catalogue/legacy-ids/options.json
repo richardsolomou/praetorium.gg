@@ -21822,12 +21822,19 @@
     },
     "65b1-0764-a678-d9c7": {
       "choices": {
+        "260f-c2f8-6d2a-fe24/407f-7414-00fe-a189|84ba-4fd7-04ed-d283": {
+          "options": {
+            "leagues-of-votann.cthonian-earthshakers.cthonian-earthshakers-breacher-ordnance": {
+              "leagues-of-votann.cthonian-earthshakers.tremor-shells": 1
+            }
+          }
+        },
         "260f-c2f8-6d2a-fe24/407f-7414-00fe-a189|9170-fbc8-e679-4182": {
           "options": {}
         }
       },
       "unit": "leagues-of-votann.cthonian-earthshakers",
-      "unmatched": ["260f-c2f8-6d2a-fe24/407f-7414-00fe-a189|84ba-4fd7-04ed-d283"]
+      "unmatched": []
     },
     "65e1-b02a-90a8-6ff2": {
       "choices": {
@@ -46480,6 +46487,13 @@
             }
           }
         },
+        "27aa-0757-7a11-2050/7065-df9c-4dff-aa9a/b53a-6c65-04c8-e6be/d23a-cc50-b438-ff2b|d289-4aa1-775c-f349": {
+          "options": {
+            "deathwatch.decimus-kill-team.deathwatch-veteran-with-heavy-thunder-hammer-and-bolt-pistol-bolt-pistol-and-heavy-thunder-hammer": {
+              "deathwatch.decimus-kill-team.power-weapon-and-storm-shield": 1
+            }
+          }
+        },
         "27aa-0757-7a11-2050/7065-df9c-4dff-aa9a/b53a-6c65-04c8-e6be/d23a-cc50-b438-ff2b|f1d9-6336-7a0c-64cf": {
           "options": {}
         },
@@ -46499,6 +46513,13 @@
         },
         "27aa-0757-7a11-2050/dc49-0e3b-208b-c2ad/49b8-f2b6-a45c-be63/3899-8463-5291-674b|eb92-7d50-f15b-4ad5": {
           "options": {}
+        },
+        "27aa-0757-7a11-2050/dc49-0e3b-208b-c2ad/a535-f3f8-3ca3-c97b/d23a-cc50-b438-ff2b|d289-4aa1-775c-f349": {
+          "options": {
+            "deathwatch.decimus-kill-team.deathwatch-veteran-with-heavy-thunder-hammer-and-bolt-pistol-bolt-pistol-and-heavy-thunder-hammer": {
+              "deathwatch.decimus-kill-team.power-weapon-and-storm-shield": 1
+            }
+          }
         },
         "27aa-0757-7a11-2050/dc49-0e3b-208b-c2ad/a535-f3f8-3ca3-c97b/d23a-cc50-b438-ff2b|f1d9-6336-7a0c-64cf": {
           "options": {}
@@ -46521,10 +46542,7 @@
         }
       },
       "unit": "deathwatch.decimus-kill-team",
-      "unmatched": [
-        "27aa-0757-7a11-2050/7065-df9c-4dff-aa9a/b53a-6c65-04c8-e6be/d23a-cc50-b438-ff2b|d289-4aa1-775c-f349",
-        "27aa-0757-7a11-2050/dc49-0e3b-208b-c2ad/a535-f3f8-3ca3-c97b/d23a-cc50-b438-ff2b|d289-4aa1-775c-f349"
-      ]
+      "unmatched": []
     },
     "d49b-c44e-3421-4d3f": {
       "choices": {},
