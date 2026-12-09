@@ -89,13 +89,13 @@ export function battleSummary(
     secondaries: digest.seats.map((seat) => seat.secondary),
     scores: digest.seats.map((seat) => seat.score),
     mission: rules && viewerSeat ? matchupMission(rules, digest.settings, viewerSeat.matchup) : null,
-    // Each seat's own primary, by name, since the two sides of a matchup play different ones: the card it recorded,
-    // which a twist may have swapped or shared, else the one its matchup deals. Under a twist that replaces primaries
-    // the matchup's would be wrong, so a seat names none until preparation records its card. Optional for readers: a
-    // feed answer cached by an older release has none.
+    // Each seat's own primary, by name, since the two sides of a matchup play different ones. Once the game starts,
+    // the card the seat recorded, which a twist may have swapped or shared; in setup a disposition can still change
+    // after preparing, so the one its current matchup deals, or none under a twist that replaces primaries. Optional
+    // for readers: a feed answer cached by an older release has none.
     missions: digest.seats.map(
       (seat) =>
-        seat.primaryCard?.name ??
+        (digest.status === 'setup' ? null : seat.primaryCard?.name) ??
         (rules && !primaryReplacement(digest, rules) ? matchupMission(rules, digest.settings, seat.matchup)?.name : null) ??
         null,
     ),
