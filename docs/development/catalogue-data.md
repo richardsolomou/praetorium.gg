@@ -2,6 +2,8 @@
 
 Pins live in `catalogue/composition.json`, `catalogue/sources.json`, and `catalogue.json`; corrections in [`catalogue/patches/`](../../catalogue/patches/README.md). [Running locally](running-locally.md#catalogue) covers setup.
 
+Battlemaster serves only its latest catalogue. Once it moves off `battlemaster.revision`, materializing reads the pinned layouts from the release `catalogue.json` locks (`fetchSnapshotFiles`, with the store's read key) and refuses them unless they hash to the pin, so moving the pin needs a catalogue Battlemaster still serves.
+
 ## Rules text
 
 - Never serve or show either source's rules text in any form, construction data and the offline download included: the browser never loads them either, and every rule a player reads is a VS Data summary. Read Game Datacards strings through `SourceTexts` (`src/core/sourceText.ts`); the catalogue reads BSData's rules texts as tokens from load (`src/server/definitionTexts.ts`). Whatever a rule reads from words is recorded in `TextFacts` (`src/core/textFacts.ts`) and read through `readText` or `statedIn`, so the server and a device answer alike: a card rule's combat reading is recorded beside its token, or, for a rule of several tokens such as a stratagem, under all their keys (`factsKey`); `scripts/clientText.integration.test.ts` enforces this.

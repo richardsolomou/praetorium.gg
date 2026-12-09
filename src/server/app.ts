@@ -675,10 +675,14 @@ export function app(): App {
     setInterval(expireRosterEngagement, 60 * 60 * 1000).unref()
     // The product database records each reminder as it hands it out, so a restart or a second server never sends one twice; a claim
     // whose answer is lost is never sent, so the first one waits out the startup load rather than risk the call timing out.
-    const remindLeagueDeadlines = () =>
+    const remindLeagueDeadlines = () => {
       void instance.service.groupService
         .remindLeagueDeadlines()
         .catch((error: unknown) => reportServerFailure({ event: 'league_deadline_reminders_failed', error }))
+      void instance.service.groupService
+        .announceCompleteLeagues()
+        .catch((error: unknown) => reportServerFailure({ event: 'league_completion_announcements_failed', error }))
+    }
     setInterval(remindLeagueDeadlines, 60 * 60 * 1000).unref()
     // A restart drops the freezes still queued off the click, so the sweep queues again every army still marked pending, each
     // by its own key, a page at a time in key order. A freeze stored or refused leaves the status index, so the sweep never

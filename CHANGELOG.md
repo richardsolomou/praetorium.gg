@@ -1,5 +1,21 @@
 # praetorium
 
+## 0.311.1 (2026-12-09)
+
+### Patch Changes
+
+- 616c423: [events] A finished league no longer keeps a line on the group's overview; its winner and final table stay on the League tab.
+- 616c423: [events] A group's overview now keeps its most recent past hidden-list game, and the Battles tab shows the latest five battles before the past games, with the rest a click away.
+- 616c423: [events] League players now get a notification when the league's last game is played, and a finished league stays under Up next for you only for organizers, who start the next one.
+- 616c423: [events] Past hidden-list games now show their lists without a click, each game set apart under its own heading.
+- 616c423: [events] A hidden-list game without a date no longer moves to past games at midnight after its lists are revealed; it stays on the group's overview until someone starts a new game.
+
+## 0.311.0 (2026-12-09)
+
+### Minor Changes
+
+- ef3c443: [battles] In a guided battle, a Detachment rule that gains CP when something happens, such as Heroes of Legend when you complete an Oath's Deed, can now be claimed by name from the menu beside **+1 CP**, and the battle report credits the rule.
+
 ## 0.310.34 (2026-12-09)
 
 ### Patch Changes

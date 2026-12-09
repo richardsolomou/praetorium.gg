@@ -57,12 +57,9 @@ async function boundedDownload(url: URL, label: string, limit: number) {
 /** The mission packs `source` names, Chapter Approved first: its layouts sit at the directory root, any other pack's in a folder named after the pack. */
 const missionPacks = (source: BattlemasterSource) => [source.missionPack, ...(source.combatPatrolPack ? [source.combatPatrolPack] : [])]
 
-async function packCatalogue(source: BattlemasterSource, missionPack: string) {
-  const url = new URL('/v1.1/public/tts/layouts', source.baseUrl)
-  url.searchParams.set('owner', source.owner)
-  url.searchParams.set('missionPack', missionPack)
-  url.searchParams.set('text', '0')
-  const body = parseJson(await boundedDownload(url, `${missionPack} catalog`, MAX_BATTLEMASTER_CATALOG_BYTES))
+const packFolder = (source: BattlemasterSource, missionPack: string) => (missionPack === source.missionPack ? '' : missionPack)
+
+function checkedCatalog(body: unknown) {
   if (!battlemasterCatalogSchema.safeParse(body).success) throw new Error('catalog has an unexpected shape')
   // The validated body itself, not the parsed copy, keeps every served field in its order for catalog.json.
   const catalog = body as BattlemasterCatalog
@@ -70,43 +67,67 @@ async function packCatalogue(source: BattlemasterSource, missionPack: string) {
   return catalog
 }
 
+async function packCatalogue(source: BattlemasterSource, missionPack: string) {
+  const url = new URL('/v1.1/public/tts/layouts', source.baseUrl)
+  url.searchParams.set('owner', source.owner)
+  url.searchParams.set('missionPack', missionPack)
+  url.searchParams.set('text', '0')
+  return checkedCatalog(parseJson(await boundedDownload(url, `${missionPack} catalog`, MAX_BATTLEMASTER_CATALOG_BYTES)))
+}
+
+type PackCatalog = { missionPack: string; catalog: BattlemasterCatalog }
+
+// A source naming Chapter Approved alone keeps the revision its snapshots were published under.
+const catalogueRevision = (catalogs: PackCatalog[]) => hash('sha256', catalogs.map(({ catalog }) => catalog.catalogKey).join('\n'))
+
 /** The live layout catalogue of each of `source`'s packs, and the revision that pins them. */
 export async function battlemasterCatalogue(source: BattlemasterSource) {
-  const catalogs: { missionPack: string; catalog: BattlemasterCatalog }[] = []
+  const catalogs: PackCatalog[] = []
   for (const missionPack of missionPacks(source)) catalogs.push({ missionPack, catalog: await packCatalogue(source, missionPack) })
-  // A source naming Chapter Approved alone keeps the revision its snapshots were published under.
-  return { catalogs, revision: hash('sha256', catalogs.map(({ catalog }) => catalog.catalogKey).join('\n')) }
+  return { catalogs, revision: catalogueRevision(catalogs) }
 }
+
+/**
+ * Battlemaster's own files at the pinned revision, keyed by their path under `battlemaster/`, such as a
+ * published catalogue release holds; asked for only once the live catalogue has moved off the pin.
+ */
+export type PinnedBattlemasterCopy = (liveRevision: string) => Promise<ReadonlyMap<string, Uint8Array>>
 
 /**
  * Battlemaster layouts for the pinned catalogue. With `cacheRoot`, layouts kept from an earlier
  * download of the same catalogue revision are reused when they still match the live catalogue's
  * layout keys, and the cache is refreshed after any download.
+ *
+ * Battlemaster serves only its latest catalogue, so once it moves off the pin the layouts come from
+ * `pinnedCopy` instead, checked against the pin as a download is; without one the pin cannot be built.
  */
 export async function fetchBattlemasterInto(
   source: BattlemasterSource,
   target: string,
   cacheRoot = process.env.CATALOGUE_BATTLEMASTER_CACHE?.trim() || null,
+  pinnedCopy?: PinnedBattlemasterCopy,
 ) {
-  const { catalogs, revision } = await battlemasterCatalogue(source)
-  if (revision !== source.revision) throw new Error('catalog does not match the pinned revision')
+  const live = await battlemasterCatalogue(source)
+  const pinned = live.revision === source.revision ? null : await pinnedBattlemaster(source, live.revision, pinnedCopy)
+  const catalogs = pinned?.catalogs ?? live.catalogs
 
-  const cache = cacheRoot ? path.join(cacheRoot, source.revision) : null
+  const cache = cacheRoot && !pinned ? path.join(cacheRoot, source.revision) : null
   const staging = `${target}.incoming`
   fs.rmSync(staging, { recursive: true, force: true })
   let total = 0
   let downloaded = false
 
   for (const { missionPack, catalog } of catalogs) {
-    const folder = missionPack === source.missionPack ? '' : missionPack
+    const folder = packFolder(source, missionPack)
     fs.mkdirSync(path.join(staging, folder, 'layouts'), { recursive: true })
     fs.writeFileSync(path.join(staging, folder, 'catalog.json'), `${JSON.stringify(catalog)}\n`)
     for (const entry of catalog.layouts) {
       if (!/^terrain-[0-9a-f-]+$/.test(entry.id)) throw new Error(`unsafe layout id ${entry.id}`)
       if (!/^[0-9a-f-]+$/.test(entry.owner)) throw new Error(`unsafe owner id for ${entry.id}`)
-      const layout =
-        (cache && cachedLayout(path.join(cache, folder), entry, source.baseUrl)) ||
-        ((downloaded = true), await downloadLayout(source, entry))
+      const layout = pinned
+        ? pinnedLayout(pinned.files, folder, entry, source.baseUrl)
+        : (cache && cachedLayout(path.join(cache, folder), entry, source.baseUrl)) ||
+          ((downloaded = true), await downloadLayout(source, entry))
       for (const file of [layout.detail, layout.lite]) {
         if (file && file.length > MAX_BATTLEMASTER_FILE_BYTES) throw new Error(`${entry.id} exceeds ${MAX_BATTLEMASTER_FILE_BYTES} bytes`)
         total += file?.length ?? 0
@@ -132,6 +153,36 @@ export async function fetchBattlemasterInto(
 type BattlemasterLayout = { detail: Uint8Array; lite: Uint8Array | null }
 
 const parseJson = (bytes: Uint8Array) => JSON.parse(new TextDecoder().decode(bytes)) as unknown
+
+/** Each pack's catalogue in `pinnedCopy`, refused unless together they are the pinned revision. */
+async function pinnedBattlemaster(source: BattlemasterSource, liveRevision: string, pinnedCopy: PinnedBattlemasterCopy | undefined) {
+  if (!pinnedCopy) throw new Error('catalog does not match the pinned revision')
+  const files = await pinnedCopy(liveRevision)
+  const catalogs = missionPacks(source).map((missionPack) => {
+    const bytes = files.get(path.posix.join(packFolder(source, missionPack), 'catalog.json'))
+    if (!bytes) throw new Error(`pinned Battlemaster copy has no ${missionPack} catalog`)
+    return { missionPack, catalog: checkedCatalog(parseJson(bytes)) }
+  })
+  if (catalogueRevision(catalogs) !== source.revision) throw new Error('pinned Battlemaster copy does not match the pinned revision')
+  return { catalogs, files }
+}
+
+/** A layout of the pinned copy, refused unless it is the one its catalogue entry names. */
+function pinnedLayout(
+  files: ReadonlyMap<string, Uint8Array>,
+  folder: string,
+  entry: BattlemasterCatalog['layouts'][number],
+  baseUrl: string,
+): BattlemasterLayout {
+  const detail = files.get(path.posix.join(folder, 'layouts', `${entry.id}.json`))
+  const parsed = detail && (parseJson(detail) as BattlemasterDetail)
+  if (!detail || !parsed || !battlemasterDetailMatches(entry, parsed, baseUrl))
+    throw new Error(`pinned Battlemaster copy has no matching ${entry.id}`)
+  if (!parsed.layout?.chapterApprovedSlot) return { detail, lite: null }
+  const lite = files.get(path.posix.join(folder, 'layouts', `${entry.id}.lite.json`))
+  if (!lite) throw new Error(`pinned Battlemaster copy has no objective layout for ${entry.id}`)
+  return { detail, lite }
+}
 
 /** A cached layout that still matches the live catalogue entry; anything else is downloaded again. */
 function cachedLayout(cache: string, entry: BattlemasterCatalog['layouts'][number], baseUrl: string): BattlemasterLayout | null {

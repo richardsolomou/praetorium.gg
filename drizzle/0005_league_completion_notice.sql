@@ -1,0 +1,1 @@
+ALTER TABLE "group_leagues" ADD COLUMN "completion_notice" text;

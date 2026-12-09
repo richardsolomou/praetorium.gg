@@ -45,7 +45,6 @@ import { warmLocalRules } from '../../offline/construction'
 import { DropdownMenuItem } from '../../components/Menu'
 import { nameColour } from '../../playerName'
 import { SealingPlayer } from './SealingPlayer'
-import { DisclosureChevron } from '../../components/DisclosureChevron'
 
 type Game = Group['games'][number]
 type Player = Game['players'][number]
@@ -80,18 +79,13 @@ export function GroupHiddenListGame({
   group,
   game,
   viewerId,
-  highlighted = false,
   embedded = false,
-  folded = false,
 }: {
   group: Group
   game: Game
   viewerId: string | null
-  highlighted?: boolean
-  /** A past game's row in a list, read for the battles it produced. */
+  /** A past game's card, read for the battles it produced and the lists they were played with. */
   embedded?: boolean
-  /** Set as a hairline row among other past games, with its lists folded until asked for. */
-  folded?: boolean
 }) {
   const { defaultMissionPackId, openBattle } = useStartBattle()
   // Sealing a roster and starting a battle price lists with the rules on this device, which take a moment to prepare.
@@ -334,7 +328,7 @@ export function GroupHiddenListGame({
     </ul>
   )
   const gameBattles = battles.length ? (
-    <div className={embedded ? '' : 'border-t border-edge'}>
+    <div className="border-t border-edge">
       {embedded ? null : <p className="eyebrow px-4 pt-3 pb-1 text-dim">Battles</p>}
       <ul aria-label={`Battles of ${gameName}`} className="divide-y divide-edge">
         {battles.map((battle) => (
@@ -349,11 +343,12 @@ export function GroupHiddenListGame({
       id={`game-${game.token}`}
       data-hidden-list-game={game.token}
       aria-label={`Hidden-list game: ${gameName}`}
-      className={folded ? 'border-b border-edge' : `part overflow-hidden ${highlighted ? 'border-parchment/60' : ''}`}
+      // Each block below the title draws the rule above it, so the game closes with one beneath.
+      className="border-b border-edge"
     >
       {embedded ? (
         <>
-          <div className={`flex min-w-0 items-center gap-3 py-2 pr-2 pl-4 ${folded ? '' : 'border-b border-edge'}`}>
+          <div className="flex min-w-0 items-center gap-3 py-2 pr-2">
             <span className="flex min-w-0 flex-1 flex-col sm:flex-row sm:items-baseline sm:gap-3">
               <span className="min-w-0 truncate font-semibold sm:flex-1">{gameName}</span>
               <span className="text-sm text-dim sm:shrink-0">
@@ -366,27 +361,18 @@ export function GroupHiddenListGame({
             </span>
             {menu}
           </div>
-          {gameBattles}
-          {sealed.length && folded ? (
-            <details className="group/lists" open={highlighted}>
-              <summary className="flex min-h-10 cursor-pointer items-center gap-1.5 px-4 py-1.5 text-xs text-dim hover:bg-raised">
-                <DisclosureChevron />
-                Lists · {countLabel(sealed.length, 'player')}
-              </summary>
-              {sharing}
-              {revealedLists}
-            </details>
-          ) : sealed.length ? (
-            <div className="border-t border-edge">
-              <p className="px-4 py-2 text-sm text-dim">Lists · {countLabel(sealed.length, 'player')}</p>
+          {sealed.length ? (
+            // The lists draw their own rule, so only a sharing prompt above them needs one.
+            <div className={sharing ? 'border-t border-edge' : ''}>
               {sharing}
               {revealedLists}
             </div>
           ) : null}
+          {gameBattles}
         </>
       ) : (
         <>
-          <div className="flex min-w-0 items-start gap-3 p-4 pb-3">
+          <div className="flex min-w-0 items-start gap-3 pr-2 pb-3">
             <div className="min-w-0 flex-1">
               <p className="eyebrow">Hidden-list game</p>
               <h3 className="mt-1 text-xl leading-tight break-words">{gameName}</h3>
