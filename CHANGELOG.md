@@ -1,5 +1,12 @@
 # praetorium
 
+## 0.311.3 (2026-12-09)
+
+### Patch Changes
+
+- 2365ce6: [simulator] A rule that sets a model's Save, such as the Kinhost Commander's Cthonian Augmentations, now gives that Save in the simulator even when it is worse than the model's own.
+- 13b2976: [rosters] Forty-two more Crucible of Champions and Warhammer Legends datasheets, among them the Kinhost Commander, the Magos, the Skathach Wraithknight and the Storm Eagle Gunship, now build straight from their current wargear options.
+
 ## 0.311.2 (2026-12-09)
 
 ### Patch Changes
