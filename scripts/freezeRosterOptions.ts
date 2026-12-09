@@ -1070,13 +1070,34 @@ for (const entry of composition.editions.filter((candidate) => candidate.base)) 
           )
         }
       }
-      // Two keys of different choices made together must still make a unit VS Data's checker accepts.
+      // Two keys of different choices made together must still make a unit VS Data's checker accepts, at each size BSData's
+      // checker accepts them together, as `refused` reads a group: a pair BSData refuses at a size, as two special weapons
+      // in a squad too small for both, says nothing against either key there.
       // Two keys no one build takes together, as an option and one beneath another option of the same pick-one choice, are
       // never checked together.
       const built = new Map(
         from.choices.map((choice) => [choice.key, { room: choice.room, options: new Set(choice.options.map(({ id }) => id)) }]),
       )
       const choiceOf = (choice: string) => built.get(choice)
+      const errorsOf = (fielded: CatalogueUnit) =>
+        new Set(evaluate([fielded.selection], index).errors.map((error) => `${error.entryId}|${error.message}`))
+      /** Whether BSData's checker accepts the unit at `total` with both keys taken, raising nothing it does there without. */
+      const bsdataAcceptsAt = (keys: readonly { choice: string; key: string }[], total: number) => {
+        const at = total === from.size.models ? from : build(state, total)
+        if (!at) return false
+        let next = state
+        for (const { choice: choiceKey, key } of keys) {
+          const choice = at.choices.find((offered) => offered.key === choiceKey)
+          const optionId = key.slice(choiceKey.length + 1)
+          const option = optionId === '' ? NOTHING : choice?.options.find(({ id }) => id === optionId)
+          if (!choice || !option) return false
+          next = taking(at, next, choice, option)
+        }
+        const both = build(next, total)
+        if (!both) return false
+        const before = errorsOf(at)
+        return [...errorsOf(both)].every((error) => before.has(error))
+      }
       const refusedTogether = new Set<string>()
       for (const [at, one] of together.entries())
         for (const other of together.slice(at + 1)) {
@@ -1086,7 +1107,7 @@ for (const entry of composition.editions.filter((candidate) => candidate.base)) 
             (result.choices[one.key] as { options: Record<string, Counts> }).options,
             (result.choices[other.key] as { options: Record<string, Counts> }).options,
           )
-          if (validOn(made, selections) || unevenOnly(made, selections)) continue
+          if (sizes.every((total) => unevenOnly(made, selections, [total]) || !bsdataAcceptsAt([one, other], total))) continue
           refusedTogether.add(one.key)
           refusedTogether.add(other.key)
           if (process.env.OPTIONS_DEBUG) debug.push(`${unitId}\trefused together\t${one.key} ${other.key}`)
