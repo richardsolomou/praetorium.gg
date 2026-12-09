@@ -10,7 +10,7 @@ import type * as Server from '../../server/functions'
 import * as server from '../../server/functions'
 import { battleWorkspace } from '../../server/functions/offline'
 import type { BattleWorkspace } from '../../contracts/battleWorkspace'
-import type { LocalState } from '../../contracts/localState'
+import { holdsBattleWork, type LocalState } from '../../contracts/localState'
 import { commandSchema } from '../../core/commands'
 import { createBattleSchema, rosterContentSchema, submitSchema } from '../../contracts/schemas'
 import { appendLocalCommand, resolveLocalDraw, localBattleState } from '../../core/offlineBattle'
@@ -526,8 +526,7 @@ const UNCOUNTED_MS = 60_000
  */
 export async function battleFeedCounts(args: Parameters<typeof server.battleFeedCounts>[0]): ReturnType<typeof server.battleFeedCounts> {
   if (isOffline()) return null
-  const state = await localEngine()?.storage.read()
-  if (state?.operations.some((operation) => operation.resource.startsWith('battle:'))) return null
+  if (holdsBattleWork(await localEngine()?.storage.read())) return null
   const { period, from, to } = args.data.filter ?? {}
   const walk = JSON.stringify([localOwner()?.id ?? null, args.data.feed, period ?? null, from ?? null, to ?? null])
   if (Date.now() - (uncounted.get(walk) ?? -Infinity) < UNCOUNTED_MS) return null

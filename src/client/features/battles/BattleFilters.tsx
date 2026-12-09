@@ -19,7 +19,8 @@ import {
   opponentsQuery,
 } from '../../queries'
 import { facetsOf, periodSearch } from '../../searchParams'
-import { useOnline } from '../../offline/reads'
+import { localWorkQuery, useOnline } from '../../offline/reads'
+import { holdsBattleWork } from '../../../contracts/localState'
 import { factionFamilies } from '../rosters/factionFamilies'
 import { factionSelectGroups } from '../rosters/builder/factions'
 import { battleFilterOf, type BattleListSearch } from './battleSearch'
@@ -113,13 +114,14 @@ export function BattleFilters({
   const { favourites } = useFavouriteFactions(signedIn)
   const facets = facetsOf(search, BATTLE_FILTER_FACETS)
   const online = useOnline()
+  const { data: localWork } = useQuery({ ...localWorkQuery(), enabled: signedIn })
   const counted = useQuery({
     ...battleCountsQuery(feed, battleFilterOf(search)),
     enabled: online && (signedIn || (view !== 'mine' && view !== 'friends')),
   })
   // The previous filter's counts stay while this one's load, but they could refuse a choice this filter finds: no numbers
-  // meanwhile. Offline the list answers from this device, which can hold battles the service's last count missed.
-  const counts = !online || counted.isPlaceholderData ? undefined : (counted.data ?? undefined)
+  // meanwhile. Offline, or with a battle change still to sync, the list holds battles the service's count has not seen.
+  const counts = !online || holdsBattleWork(localWork) || counted.isPlaceholderData ? undefined : (counted.data ?? undefined)
 
   const factions = index?.factions ?? []
   const families = factionFamilies(factions)

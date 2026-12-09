@@ -132,8 +132,8 @@ export const friendBattlesQuery = (filter?: BattleFilter, order?: BattleOrder) =
 /**
  * How many battles of a feed each filter value would show beside the others, null when the feed is too large to count
  * whole. Not under the feed's key: a public feed refreshes on every public battle's signal, and each count rereads up to
- * 2,000 battles, so counts refresh only on the reader's own battle signal and sync, or on a new filter. The last answer
- * stays while the next loads.
+ * 2,000 battles, so counts refresh once a minute while shown, on the reader's own battle, friendship and sync signals,
+ * and on a new filter. The last answer stays while the next loads.
  */
 export const battleCountsQuery = (feed: BattleCountFeed, filter: BattleFilter) =>
   queryOptions({
@@ -141,6 +141,7 @@ export const battleCountsQuery = (feed: BattleCountFeed, filter: BattleFilter) =
     queryFn: () => battleFeedCounts({ data: { feed, filter } }),
     placeholderData: keepPreviousData,
     staleTime: 60_000,
+    refetchInterval: 60_000,
     refetchOnWindowFocus: false,
   })
 

@@ -14,7 +14,7 @@ vi.mock('./localRuntime', () => ({
 }))
 afterEach(() => {
   vi.unstubAllGlobals()
-  mocks.counts.mockClear()
+  vi.useRealTimers()
   mocks.operations = []
 })
 
@@ -36,11 +36,13 @@ it.each([
   expect(await counts(onLine, waiting)).toBeNull()
 })
 
-it('walks a feed too large to count once a minute, not once per filter in its period', async () => {
-  mocks.counts.mockResolvedValue(null)
-  await counts(true, [], { period: '30d' })
-  await counts(true, [], { period: '30d', status: { in: ['finished'], out: [] } })
-  await counts(true, [], { period: '7d' })
+it('answers a feed too large to count from memory for a minute, for any filter in its period', async () => {
+  vi.useFakeTimers({ toFake: ['Date'] })
+  mocks.counts.mockResolvedValueOnce(null)
+  expect(await counts(true, [], { period: '30d' })).toBeNull()
 
-  expect(mocks.counts).toHaveBeenCalledTimes(2)
+  expect(await counts(true, [], { period: '30d', status: { in: ['finished'], out: [] } })).toBeNull()
+  expect(await counts(true, [], { period: '7d' })).toEqual({ status: { finished: 1 } })
+  vi.setSystemTime(Date.now() + 60_000)
+  expect(await counts(true, [], { period: '30d' })).toEqual({ status: { finished: 1 } })
 })
