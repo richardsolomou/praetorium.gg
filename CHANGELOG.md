@@ -1,5 +1,12 @@
 # praetorium
 
+## 0.310.19 (2026-12-09)
+
+### Patch Changes
+
+- 89ca384: [rosters] Paladin Squads can arm every Paladin with a heavy weapon with a psycannon or psilencer, up to four at ten models, instead of only one.
+- 6ca5602: [rosters] A weapon keyword now explains itself on hover wherever the official app's data has its rule, even when the datasheet prints no rule for it.
+
 ## 0.310.18 (2026-12-09)
 
 ### Patch Changes
