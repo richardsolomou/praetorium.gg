@@ -1,5 +1,11 @@
 # praetorium
 
+## 0.313.1 (2026-12-09)
+
+### Patch Changes
+
+- 025033b: [battles] Ophydian Destroyers and Skorpekh Destroyers with Plasmacytes no longer split a Destroyer into a separate Plasmacyte wound row in battle tracking.
+
 ## 0.313.0 (2026-12-09)
 
 ### Minor Changes
