@@ -2713,8 +2713,14 @@ describe('a squad resized between its smallest and largest builds', () => {
 
   // A pick that saved its choices alone, as a VS Data pick translated from its loadout does, is sized around them as it
   // was when saved; only a pick that saved nothing grows its plain bodies first.
-  const chosen = (unit: string, index: ReturnType<typeof indexOf>, models: number, choices?: Record<string, string>) => {
-    const built = buildUnit(unit, index, models, choices)!
+  const chosen = (
+    unit: string,
+    index: ReturnType<typeof indexOf>,
+    models: number,
+    choices?: Record<string, string>,
+    spreads?: Record<string, Record<string, number>>,
+  ) => {
+    const built = buildUnit(unit, index, models, choices, spreads && { spreads })!
     expect(evaluate([built.selection], index).errors).toEqual([])
     return Object.fromEntries(wargearOf(built.selection, index).map((piece) => [piece.name, piece.count]))
   }
@@ -2757,7 +2763,8 @@ describe('a squad resized between its smallest and largest builds', () => {
       expect(chosen('bullgryns', index, models, { 'bodies/bullgryn/arms': 'Maul' })).toEqual({ Maul: models - 1, 'Leader gauntlet': 1 })
   })
 
-  // Sword Brethren: four to ten brothers beside up to two with lightning claws, saved with power weapons.
+  // Sword Brethren: four to ten brothers beside up to two with lightning claws, saved with power weapons, or with an
+  // Upgrade and their brothers' weapons, whose spreads hold no count for the brother with claws.
   it('keeps the specialist a pick that saved choices was sized with', () => {
     const index = indexOf({
       sharedSelectionEntries: [
@@ -2783,13 +2790,26 @@ describe('a squad resized between its smallest and largest builds', () => {
                 ]),
               ],
             },
+            {
+              id: 'upgrades',
+              name: 'Upgrades',
+              constraints: bounded('upgrades', 0, 1),
+              selectionEntries: [{ id: 'Heirloom', name: 'Heirloom', type: 'upgrade' }],
+            },
           ],
         },
       ],
     })
+    const weaponsSaved = { 'brothers/brother/melee': { Chainsword: 4, 'Power weapon': 0 } }
 
     expect(chosen('brethren', index, 5, { 'brothers/brother/melee': 'Power weapon' })).toEqual({ 'Power weapon': 4, 'Lightning claws': 1 })
+    expect(chosen('brethren', index, 5, { upgrades: 'Heirloom' }, weaponsSaved)).toEqual({
+      Chainsword: 4,
+      'Lightning claws': 1,
+      Heirloom: 1,
+    })
     expect(chosen('brethren', index, 5)).toEqual({ Chainsword: 5 })
+    expect(chosen('brethren', index, 5, undefined, weaponsSaved)).toEqual({ Chainsword: 5 })
   })
 })
 

@@ -608,9 +608,12 @@ function withModelComposition(
   if (modelCountOf(selection, index) === models) return selection
   const scaled = withProportionalModels(selection, models, index)
   if (modelCountOf(scaled, index) === models) return scaled
-  // Only a pick that saved neither choices nor spreads is resized afresh, growing its bodies first; one that did is sized
-  // around them. A VS Data pick translated from saved choices, as Bullgryn with mauls, carries choices alone.
-  const spreads = Object.keys(context?.spreads ?? {}).length ? context?.spreads : undefined
+  // Only a pick that saved neither choices nor spreads is resized afresh, growing its bodies first. One that saved choices
+  // is sized as it was when saved, with any spreads laid out after: a VS Data pick translated from saved choices, as
+  // Bullgryn with mauls, or Sword Brethren saved with an Upgrade beside their brothers' weapons, whose spreads hold no
+  // count for the brother with lightning claws they were saved with. Only one that saved spreads alone grows just the
+  // models those spreads hold.
+  const spreads = !explicit.size && Object.keys(context?.spreads ?? {}).length ? context?.spreads : undefined
   const afresh = !explicit.size && !spreads
   const fitted = withOptionalModels(selection, models, index, afresh, spreads)
   if (modelCountOf(fitted, index) === models) return fitted
