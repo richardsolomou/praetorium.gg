@@ -65,7 +65,7 @@ describe.skipIf(!process.env.DATABASE_URL)('joining a battle through its link', 
       places: [1, 1],
       clockLimitMinutes: null,
     }
-    const battle = await operator.createBattle({
+    const { battle } = await operator.createBattle({
       id: randomUUID(),
       token: randomUUID(),
       userId: ids.Alice,
