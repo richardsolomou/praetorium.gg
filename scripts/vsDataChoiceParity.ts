@@ -41,6 +41,8 @@ import { readCatalogueComposition } from '../src/server/catalogueComposition'
 import { catalogueEditionLoaders } from '../src/server/catalogueEditions'
 import { editionCatalogueId } from '../src/core/catalogueEdition'
 import { unitIdsIn } from '../src/shared/cataloguePicker'
+import { vsOnlyUnitsIn } from '../src/shared/vsDataOffers'
+import { isOfferedToLists } from '../src/shared/vsDataPicks'
 import { datasheetsOf } from '../src/shared/catalogueIndex'
 import { rosterDetachments } from '../src/shared/rosterDetachments'
 import { calculateCombat, DEFAULT_COMBAT_OPTIONS } from '../src/core/combat'
@@ -331,6 +333,12 @@ const RULED: {
   },
   {
     check: 'wargear',
+    units: /^adepta-sororitas\.canoness$/,
+    detail: /^only VS Data offers rod-of-office$/,
+    why: 'the app (build 995) lets a Canoness with a plasma pistol and a power weapon take a Rod of Office, which BSData does not offer',
+  },
+  {
+    check: 'wargear',
     units: /^black-templars\.emperors-champion$/,
     detail:
       /^only BSData offers (master-of-arms|epitome-of-piety|instrument-of-the-emperor|adaptable-executioner|inspirational-fighter|front-line-crusader)$/,
@@ -365,12 +373,6 @@ const RULED: {
     units: /^astra-militarum\.ratlings$/,
     detail: /^Abhuman Auxiliaries: only BSData sharpeyeslightfingers only VS Data sharpeyes$/,
     why: 'the app (build 995) names the Enhancement Sharp Eyes',
-  },
-  {
-    check: 'wargear',
-    units: /^thousand-sons\.defiler$/,
-    detail: /^only (BSData offers pyraflux-magma-cutter|VS Data offers pyraflux-magma-cutters)$/,
-    why: 'the card prints the Thousand Sons Defiler’s swap as 2 pyraflux magma cutters',
   },
   {
     check: 'sizes',
@@ -508,24 +510,6 @@ const RULED: {
     units: /^(deathwatch\.deathwatch-terminator-squad|space-wolves\.wolf-scouts)$/,
     detail: /^(?!.*\bnone\b)/,
     why: 'Slice 2’s ruling: VS Data starts on the app’s (build 995) default, five Terminators each with a storm bolter and power fist where BSData arms two, and six Wolf Scouts where BSData fields twelve',
-  },
-  {
-    check: 'datasheet',
-    units: /^dark-angels\.(deathwing-knights|deathwing-terminator-squad)$/,
-    detail: /^characteristics or abilities differ with feelnopain4, which no VS build reaches$/,
-    why: "the app (build 995) gives Watcher in the Dark's Feel No Pain only against mortal wounds, once per battle; BSData prints a standing one",
-  },
-  {
-    check: 'datasheet',
-    units: /^adepta-sororitas\.canoness$/,
-    detail: /^characteristics or abilities differ with feelnopain4, which no VS build reaches$/,
-    why: "the app (build 995) limits the Null Rod's Feel No Pain to mortal wounds and Psychic Attacks; BSData prints one against all damage",
-  },
-  {
-    check: 'wargear counts',
-    units: /^adepta-sororitas\.canoness$/,
-    detail: /^rod-of-office: BSData up to 0, VS Data up to 1 at 1$/,
-    why: 'the app (build 995) lets a Canoness with a plasma pistol and a power weapon take a Rod of Office, which BSData does not offer',
   },
   {
     check: 'datasheet',
@@ -1164,8 +1148,21 @@ function legalReach(unit: {
 
 const NATIVE_FILE = path.join(import.meta.dirname, '../src/shared/vsNativeUnits.json')
 const bookOf = (catalogueId: string) => ids.books[catalogueId.slice(catalogueId.indexOf('~') + 1)]
-// Legends and Crucible datasheets are built from BSData, as most stay with the catalogue's checks (`vsDataChecks`).
 const matchedPlay = new Set(loaded.factions.flatMap((faction) => unitIdsIn(loaded, faction.id).flatMap((id) => mapped.get(id) ?? [])))
+// The Legends and Crucible units the picker offers a list by a catalogue datasheet in the current rules version: listed for
+// a book and let into its lists (`isOfferedToLists`). A Legends datasheet the catalogue hides is compared below, but a list
+// can't add it, so it never becomes a VS pick here; nor can an unoffered one, which `vsUnofferedUnits.json` parks.
+const offeredOutsideMatchedPlay = new Set(
+  version.base
+    ? loaded.factions.flatMap((faction) =>
+        unitIdsIn(loaded, faction.id, { nonMatchedPlay: true }).flatMap((entryId) => {
+          const unit = inBook(mapped, faction.id, entryId)
+          const data = unit ? definitions.get('unit', unit)?.data : undefined
+          return unit && (data?.legends || data?.crucible) && isOfferedToLists(loaded, faction.id, entryId) ? [unit] : []
+        }),
+      )
+    : [],
+)
 const listing = parityListing(
   loaded.factions.flatMap((faction) => {
     const book = bookOf(faction.id)
@@ -1892,6 +1889,16 @@ if (values.json) {
         [...differences].flatMap(([check, byUnit]) => (!accepted(check) && byUnit.has(unit) ? [[check, byUnit.get(unit)!]] : [])),
       ),
     })),
+    // Built as VS picks wherever a list takes them, though no comparison has a verdict on them (`vsOnlyUnitsIn`).
+    vsOnly: [
+      ...new Set(
+        loaded.factions.flatMap((faction) =>
+          vsOnlyUnitsIn(loaded, faction.id).flatMap(({ entryId, unit }) =>
+            isOfferedToLists(loaded, faction.id, entryId) ? [unit.id] : [],
+          ),
+        ),
+      ),
+    ].toSorted(),
   }
   fs.mkdirSync(path.dirname(values.json), { recursive: true })
   fs.writeFileSync(values.json, `${JSON.stringify(result)}\n`)
@@ -1905,11 +1912,12 @@ const dead = only
 for (const ruling of dead) console.log(`unused ruling: ${ruling}`)
 if (values.write && version.base && dead.length) throw new Error(`${dead.length} rulings settle no difference; remove them first`)
 
-// The datasheets the builder fields by VS Data: every matched-play one compared that differs only where VS Data follows the app.
+// The datasheets the builder fields by VS Data: every one compared that differs only where VS Data follows the app and is
+// either a matched-play one or, in the current rules version, a Legends or Crucible one the picker offers.
 if (values.write) {
-  const native = [...compared]
-    .filter((unit) => !differing.has(unit) && matchedPlay.has(unit) && !definitions.get('unit', unit)!.data.legends && !HELD_BACK.has(unit))
-    .toSorted()
+  const offered = (unit: string) =>
+    (matchedPlay.has(unit) && !definitions.get('unit', unit)!.data.legends) || offeredOutsideMatchedPlay.has(unit)
+  const native = [...compared].filter((unit) => !differing.has(unit) && offered(unit) && !HELD_BACK.has(unit)).toSorted()
   for (const [unit, why] of HELD_BACK) console.log(`held back ${unit}: ${why}`)
   const written = JSON.parse(fs.readFileSync(NATIVE_FILE, 'utf8')) as Record<string, string[]>
   written[version.edition.id] = native

@@ -2,7 +2,16 @@
 export type ChoiceParityResult = {
   edition: string
   units: { unit: string; held?: string; differences: Record<string, string[]> }[]
+  /** The units the picker offers only by a `vs:` entry no catalogue datasheet stands for, which a list adds as VS picks. */
+  vsOnly?: string[]
 }
+
+/**
+ * The units the builder adds as VS picks in a rules version, each once: those `vsNativeUnits.json` holds and those the
+ * picker offers only by a `vs:` entry, which are VS picks without a place in that file.
+ */
+export const builtAsVsPicks = (native: readonly string[] = [], choice?: Pick<ChoiceParityResult, 'vsOnly'>) =>
+  new Set([...native, ...(choice?.vsOnly ?? [])])
 
 /** One thing measured: done, or not with the short reason the parity tool gives. */
 export type Item = { name: string; done: boolean; reason?: string }

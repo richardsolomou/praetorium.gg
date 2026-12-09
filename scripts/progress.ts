@@ -18,6 +18,7 @@ import { type Definition, type VsDataDefinitions, vsDataConstructionSchema, vsDa
 import { readCatalogueComposition } from '../src/server/catalogueComposition'
 import { idsIn } from '../src/shared/vsDataPoints'
 import {
+  builtAsVsPicks,
   type ChoiceParityResult,
   fitSections,
   headlineIn,
@@ -169,12 +170,13 @@ const DETACHMENT_KINDS_READ_BY_ID = new Set([
 
 /**
  * Every datasheet VS Data defines and offers, or only those `only` keeps, done once the builder adds it as a VS pick, else why
- * the parity tool keeps it back. One that agrees on every check is kept back for being Warhammer Legends or Crucible, which
- * `vsDataChoiceParity.ts --write` leaves to the catalogue, or else is waiting for that run to promote it.
+ * the parity tool keeps it back. One that agrees on every check is kept back for being a Warhammer Legends or Crucible one
+ * the picker doesn't offer, which `vsDataChoiceParity.ts --write` leaves to the catalogue, or else is waiting for that run
+ * to promote it.
  */
 function datasheets(release: Release, only: (unit: Definition<'unit'>) => boolean = () => true): Item[] {
   const verdicts = new Map(release.choice?.units.map((verdict) => [verdict.unit, verdict]))
-  const built = new Set(native[release.id] ?? [])
+  const built = builtAsVsPicks(native[release.id], release.choice)
   return takenUnits(release)
     .filter(only)
     .map((unit) => {
@@ -187,9 +189,9 @@ function datasheets(release: Release, only: (unit: Definition<'unit'>) => boolea
             ? `held back: ${verdict.held}`
             : (reasonOf(verdict.differences) ??
               (unit.data.legends
-                ? 'Warhammer Legends, not built as a VS pick yet'
+                ? 'Warhammer Legends, not offered by the picker'
                 : unit.data.crucible
-                  ? 'Crucible, not offered in matched play'
+                  ? 'Crucible, not offered by the picker'
                   : 'agrees on every check, not promoted to a VS pick yet'))
       return { name: unitName(unit), done: built.has(unit.id), reason }
     })
@@ -416,7 +418,7 @@ const vsBody = fitSections(
     `How much of list building reads VS Data alone, toward #2007. Each row is measured from the parity tools on each rules version that keeps a VS Data release; the checklists below are ${current.name}.`,
     headlineMarker(vsHeadline),
     table,
-    'Matched-play datasheets: those a matched-play list may take, leaving out the Warhammer Legends and Crucible datasheets VS Data flags, which `scripts/vsDataChoiceParity.ts --write` never builds as VS picks. The datasheet rows above them count both.',
+    'Matched-play datasheets: those a matched-play list may take, leaving out the Warhammer Legends and Crucible datasheets VS Data flags. The datasheet rows above them count both, each unit once whether the picker offers it by a catalogue datasheet or by a unit only VS Data defines.',
     'Attachment pairs settled: a pair the catalogue alone and VS Data agree on, one only VS Data admits by its own reading, one VS Data admits only in some armies (the builder checks every condition it keeps), or one VS Data drops that is a ruled correction (`scripts/attachmentRulings.json`). What is left is work: hosts the catalogue reader misses, hosts with no VS Data unit, and drops not yet ruled. Attachment pairs that agree with the legacy catalogue: a pair the catalogue alone and VS Data agree on.',
     corpus ? '' : 'The tournament-list row is measured only on a local run, as the list corpus is not public.',
     footer,
