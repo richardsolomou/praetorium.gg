@@ -153,6 +153,7 @@ export function FilterBar({
   placeholder: string
   maxQueryLength: number
   dimensions: FilterDimension[]
+  /** Every facet the list applies, which Clear filters empties. */
   value: Record<string, Facet | undefined>
   onChange: (key: string, facet: Facet | undefined) => void
   period?: { label: string; value: PeriodFilter; onChange: (next: PeriodFilter) => void }
@@ -163,7 +164,8 @@ export function FilterBar({
 }) {
   const [preferences, save] = usePreferences(scope)
   const periodActive = Boolean(period && periodLabel(period.value))
-  const active = Boolean(query) || periodActive || dimensions.some((dimension) => facetActive(value[dimension.key]))
+  // Every facet the list applies counts, even one this view offers no pill for, such as a shared link's result on Public.
+  const active = Boolean(query) || periodActive || Object.values(value).some(facetActive)
   const isPinned = (dimension: FilterDimension) => preferences.pinned?.includes(dimension.key) ?? Boolean(dimension.pinned)
   // A filter in use always shows, or a shared link could narrow the list with nothing on screen to say so.
   const shown = dimensions.filter(
