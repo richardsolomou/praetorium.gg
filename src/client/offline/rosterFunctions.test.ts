@@ -13,6 +13,8 @@ import {
   setRosterVisibility,
 } from '../functions'
 import { LOCKED_ROSTER_MESSAGE } from '../../core/rosterLock'
+import type { LoadedCatalogue } from '../../shared/catalogueIndex'
+import { gladiusList, intercessorSquad, spaceMarines, vsOnlyCatalogue, vsOnlyLoaded } from '../../server/vsOnly.fixtures'
 
 const mocks = vi.hoisted(() => ({
   owner: 'alice',
@@ -24,6 +26,7 @@ const mocks = vi.hoisted(() => ({
   changeMany: vi.fn(),
   access: vi.fn(),
   engines: new Map<string, ReturnType<typeof engine>>(),
+  built: undefined as { catalogue: LoadedCatalogue } | undefined,
 }))
 const client = new QueryClient()
 vi.mock('../../server/functions', () => ({
@@ -34,7 +37,7 @@ vi.mock('../../server/functions', () => ({
   rosterAccess: mocks.access,
 }))
 vi.mock('./actionFunctions', () => ({ playerDefaults: mocks.defaults }))
-vi.mock('./construction', () => ({ localConstruction: () => null, builtConstruction: () => undefined }))
+vi.mock('./construction', () => ({ localConstruction: () => null, builtConstruction: () => mocks.built }))
 vi.mock('./localRuntime', () => ({
   localOwner: () => ({ id: mocks.owner }),
   localEngine: () => mocks.engines.get(mocks.owner),
@@ -66,6 +69,7 @@ beforeEach(() => {
   vi.stubGlobal('window', {})
   vi.stubGlobal('navigator', { onLine: false })
   mocks.owner = 'alice'
+  mocks.built = undefined
   mocks.engines.set('alice', engine('alice'))
   mocks.engines.set('bob', engine('bob'))
   client.clear()
@@ -110,6 +114,25 @@ it('compares an offline variant with a base saved under retired IDs as the serve
   }))
   const access = await rosterAccess({ data: { id: 'variant' } })
   expect(access?.differences).toMatchObject({ setup: [], added: [], removed: [] })
+})
+
+it('names an offline variant’s units from VS Data, as the server does, where the catalogue defines none of them', async () => {
+  // A unit no catalogue datasheet stands for, which a list holds by its `vs:` entry.
+  const reivers = 'space-marines.fixture-reivers'
+  const unit = { [reivers]: { name: 'Fixture Reivers', data: { formatVersion: 2, faction: spaceMarines.faction } } }
+  mocks.built = { catalogue: vsOnlyCatalogue(vsOnlyLoaded({ definitions: { unit } })) }
+  const list = { ...roster, ...gladiusList, detachmentIds: [...gladiusList.detachmentIds] }
+  const base = { ...list, id: 'base', picks: [{ entryId: intercessorSquad.entryId }] }
+  const variant = { ...list, id: 'variant', baseRosterId: 'base', picks: [{ entryId: `vs:${reivers}` }] }
+  await mocks.engines.get('alice')!.storage.change((state: ReturnType<typeof emptyLocalState>) => ({
+    ...state,
+    documents: { 'roster:base': { data: base, serverVersion: 1 }, 'roster:variant': { data: variant, serverVersion: 1 } },
+  }))
+  const access = await rosterAccess({ data: { id: 'variant' } })
+  expect(access?.differences).toMatchObject({
+    added: [{ name: 'Fixture Reivers', count: 1 }],
+    removed: [{ name: 'Intercessor Squad', count: 1 }],
+  })
 })
 
 it('leaves the new account roster download intact when an old account response arrives', async () => {
