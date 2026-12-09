@@ -215,16 +215,26 @@ export function vsTransport(
   }
 }
 
+/** The wargear a conditional load hangs on, as the checks match it against the wargear a transport fields. */
+export function loadWargear(condition: { wargear: string }) {
+  return condition.wargear.replaceAll('*', '').toLowerCase().trim()
+}
+
 /**
- * VS Data's capacity with the loads wargear gives in the printed rule, where VS Data records none, as a Tidewall
- * Shieldline's defence platform. The wargear changes only how many ride: what may ride stays VS Data's, as the printed
- * platform sentence misnames T'AU EMPIRE INFANTRY.
+ * VS Data's capacity with each load wargear gives in the printed rule that VS Data records none for, as a Tidewall
+ * Shieldline's defence platform; VS Data's own loads stand, whether it hangs them on wargear or on a model. The wargear
+ * changes only how many ride: what may ride stays VS Data's, as the printed platform sentence misnames T'AU EMPIRE INFANTRY.
  */
 export function withPrintedWargear(capacity: PrintedTransport, printed: PrintedTransport | null | undefined): PrintedTransport {
-  if (!printed?.conditions.length || capacity.conditions.length) return capacity
+  const covered = new Set(capacity.conditions.map(loadWargear))
+  const missing = (printed?.conditions ?? []).filter((condition) => !covered.has(loadWargear(condition)))
+  if (!missing.length) return capacity
   return {
     ...capacity,
-    conditions: printed.conditions.map(({ wargear, capacity: models }) => ({ ...capacity.main, wargear, capacity: models })),
+    conditions: [
+      ...capacity.conditions,
+      ...missing.map(({ wargear, capacity: models }) => ({ ...capacity.main, wargear, capacity: models })),
+    ],
   }
 }
 
@@ -241,7 +251,7 @@ export function transportRule(
   const { main, instead, conditions, pools, alternatives, excluded, space } = read
   if (conditions.length && !wargear) return null
   const selected = conditions.filter((condition) =>
-    wargear?.some((piece) => piece.count > 0 && piece.name.toLowerCase() === condition.wargear.replaceAll('*', '').toLowerCase().trim()),
+    wargear?.some((piece) => piece.count > 0 && piece.name.toLowerCase() === loadWargear(condition)),
   )
   if (selected.length > 1) return null
   const first = selected[0] ?? main

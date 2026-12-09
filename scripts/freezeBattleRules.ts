@@ -2,6 +2,7 @@ import path from 'node:path'
 import { z } from 'zod'
 import { builtDetachments } from '../src/core/battle'
 import { catalogueEditionId } from '../src/core/catalogueEdition'
+import { currentBattleDetachmentIds } from '../src/core/retiredCatalogueIds'
 import { commandSchema, frozenArmyRulesSchema } from '../src/core/commands'
 import { readCatalogueComposition } from '../src/server/catalogueComposition'
 import { catalogueEditionLoaders } from '../src/server/catalogueEditions'
@@ -84,7 +85,10 @@ for (const { id } of await database.select({ id: battles.id }).from(battles)) {
       continue
     }
     const detachments = builtDetachments(built).map((detachment) => detachment.name)
-    const frozen = frozenArmyRulesSchema.parse(frozenArmyRules(faction, selectedBattleDetachmentData(data, detachments)))
+    // The stored selections as every battle reader of the pool reads them, so each bought Detachment freezes its VS Data
+    // record's Stratagems as the battle offered them.
+    const { detachmentIds } = currentBattleDetachmentIds(built)
+    const frozen = frozenArmyRulesSchema.parse(frozenArmyRules(faction, selectedBattleDetachmentData(data, detachments, detachmentIds)))
     const answer = await callProduct(database, () => {}, 'freeze_army_rules', [id, seq, JSON.stringify(frozen)])
     if (!z.object({ changed: z.boolean() }).parse(answer).changed) continue
     count(edition, catalogueEditionId(built.catalogueId) ? 'frozen' : 'plainFrozen')

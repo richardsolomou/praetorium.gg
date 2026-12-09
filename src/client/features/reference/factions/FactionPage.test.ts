@@ -35,3 +35,24 @@ it('explains an army rule the catalogue prints by the faction’s own VS Data re
   )
   expect(markup).toContain('Once per battle, call the Waaagh!')
 })
+
+it('explains an army rule its faction plays from its parent faction by the record the rule names', () => {
+  const client = new QueryClient()
+  const units: VsDataUnits = {
+    units: {},
+    aliases: {},
+    abilities: { 'space-marines.oath-of-moment': { blocks: [{ paragraph: [{ text: 'Choose one enemy unit.' }] }], questions: [] } },
+  }
+  client.setQueryData(ruleUnitsQuery(null).queryKey, units)
+  const markup = renderToStaticMarkup(
+    createElement(
+      QueryClientProvider,
+      { client },
+      createElement(FactionAbilities, {
+        faction: { id: 'space-wolves-catalogue', displayName: 'Space Wolves' },
+        rules: [{ name: 'Oath of Moment', description: '', vsDataId: 'space-marines.oath-of-moment' }],
+      }),
+    ),
+  )
+  expect(markup).toContain('Choose one enemy unit.')
+})

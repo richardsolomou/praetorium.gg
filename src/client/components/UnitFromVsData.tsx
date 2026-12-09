@@ -10,10 +10,14 @@ import { ruleUnitsQuery } from '../queries/references'
 import { useAbilitySummaries, useRuleSummaries } from '../ruleSummaries'
 import { abilitySummaryIn, datasheetAbilitySummary, unitsInBook } from '../../shared/vsDataAbilities'
 import { bold, counted, line, type Line, listed } from '../../shared/vsDataUnitLines'
+import { isVsOnlyEntry, VS_ONLY_ENTRY } from '../../shared/vsDataPoints'
 
-/** What VS Data's roster and transport data say of one datasheet's unit: undefined while asked for, null where it has none. */
-export function useVsDataUnit(catalogueId: string, entryId: string, enabled = true): VsDataUnit | null | undefined {
-  return unitIn(useVsDataUnits(catalogueId, enabled), entryId)
+/**
+ * What VS Data's roster and transport data say of one datasheet's unit: undefined while asked for, null where it has none.
+ * Read by its entry in the book, then by the VS Data unit the sheet names (`Datasheet.vsUnitId`) where it gives one.
+ */
+export function useVsDataUnit(catalogueId: string, entryId: string, enabled = true, vsUnitId?: string): VsDataUnit | null | undefined {
+  return unitIn(useVsDataUnits(catalogueId, enabled), entryId, vsUnitId)
 }
 
 /** The VS Data units of the rules version `catalogueId` is of, as its book reads them (`unitsInBook`). */
@@ -24,13 +28,34 @@ function useVsDataUnits(catalogueId: string, enabled: boolean): VsDataUnits | nu
 
 /** A rules version's VS Data units and abilities, the current one's where `edition` is null. */
 function useEditionUnits(edition: string | null, enabled: boolean): VsDataUnits | null | undefined {
-  const { data, isPending } = useQuery({ ...ruleUnitsQuery(edition), enabled })
-  if (!enabled) return null
-  return data ?? (isPending ? undefined : null)
+  return useEditionAnswer(edition, enabled).units
 }
 
-const unitIn = (units: VsDataUnits | null | undefined, entryId: string) =>
-  units === undefined ? undefined : (units?.units[entryId] ?? null)
+/** `useEditionUnits`, and whether its read failed with nothing cached, which is not an answer that it holds nothing. */
+function useEditionAnswer(edition: string | null, enabled: boolean) {
+  const { data, isPending, isError } = useQuery({ ...ruleUnitsQuery(edition), enabled })
+  if (!enabled) return { units: null, failed: false }
+  return { units: data ?? (isPending ? undefined : null), failed: !data && isError }
+}
+
+type ServedUnit = VsDataUnits['units'][string]
+// Each answer's units by their own VS Data id, as the answer keys each by the entries that name it (`vsDataSummariesSteps`).
+const unitsById = new WeakMap<VsDataUnits['units'], ReadonlyMap<string, ServedUnit>>()
+/** A served unit by its own VS Data id, whichever entry the answer keys it by. */
+export function vsDataUnitById(units: Pick<VsDataUnits, 'units'>, id: string): ServedUnit | undefined {
+  const byId = remember(unitsById, units.units, () => new Map(Object.values(units.units).map((unit) => [unit.id, unit])))
+  return byId.get(id)
+}
+
+/**
+ * A datasheet's unit: by its entry in the book, then by its own VS Data id, which the sheet names (`vsUnitId`) or a VS
+ * pick's `vs:<id>` entry is, as an aliased unit picked that way, an ally or a migrated pick, is keyed by its alias alone.
+ */
+function unitIn(units: VsDataUnits | null | undefined, entryId: string, vsUnitId?: string) {
+  if (units === undefined) return undefined
+  const id = vsUnitId ?? (isVsOnlyEntry(entryId) ? entryId.slice(VS_ONLY_ENTRY.length) : undefined)
+  return units?.units[entryId] ?? (units && id ? vsDataUnitById(units, id) : undefined) ?? null
+}
 
 /**
  * Whose abilities the rules texts inside it are, so one VS Data reaches only through their owner can be found: a
@@ -125,6 +150,8 @@ export function useVsDataSummaries(catalogueId: string, ids: readonly (string | 
   const wanted = ids.filter((id): id is string => Boolean(id))
   const edition = catalogueEditionId(catalogueId)
   const own = useEditionUnits(edition, wanted.length > 0)
+  // A rules version that could not be read is asked of the current one too, as a battle's alert with blank words reads
+  // the summary the current release gives its record (`reminderRuleSummary`).
   const unpublished = edition !== null && own !== undefined && wanted.some((id) => !own?.abilities[id])
   const current = useEditionUnits(null, unpublished)
   return (id: string): RuleSummary | null | undefined => {
@@ -132,6 +159,31 @@ export function useVsDataSummaries(catalogueId: string, ids: readonly (string | 
     const summary = own?.abilities[id]
     if (summary || !unpublished) return summary ?? null
     return current === undefined ? undefined : (current?.abilities[id] ?? null)
+  }
+}
+
+/**
+ * One rule's summary by VS Data id in the rules version `catalogueId` is of, then in the current one, as
+ * `useVsDataSummaries` reads it, but `'failed'` where a rules version it needed could not be read and nothing else asked:
+ * a caller falls back to another reading only where the record is known to be unpublished.
+ */
+export const useVsDataSummaryRead = (catalogueId: string, id: string) => useVsDataSummaryReads(catalogueId, [id])(id)
+
+function useVsDataSummaryReads(catalogueId: string, ids: readonly (string | undefined)[]) {
+  const wanted = ids.filter((id): id is string => Boolean(id))
+  const edition = catalogueEditionId(catalogueId)
+  const own = useEditionAnswer(edition, wanted.length > 0)
+  // Only an answer read is known to lack a record; a failed read sends nothing on to the current rules version.
+  const ownUnits = own.units
+  const unpublished = edition !== null && Boolean(ownUnits) && wanted.some((id) => !ownUnits?.abilities[id])
+  const current = useEditionAnswer(null, unpublished)
+  return (id: string): RuleSummary | null | undefined | 'failed' => {
+    if (own.failed) return 'failed'
+    if (ownUnits === undefined) return undefined
+    const summary = ownUnits?.abilities[id]
+    if (summary || !unpublished) return summary ?? null
+    if (current.failed) return 'failed'
+    return current.units === undefined ? undefined : (current.units?.abilities[id] ?? null)
   }
 }
 

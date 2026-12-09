@@ -24,18 +24,33 @@ describe('armyRulesRequest', () => {
           ],
         }),
       ),
-    ).toEqual({ catalogueId: 'cat', detachmentNames: ['Gladius Task Force', 'Anvil Siege Force'] })
+    ).toEqual({ catalogueId: 'cat', detachmentNames: ['Gladius Task Force', 'Anvil Siege Force'], detachmentIds: [] })
+  })
+
+  // The names say what the list bought; its stored selections, which can hold one it didn't buy, only say which of the
+  // book's Detachments each name is, so the server reads each bought one's VS Data record.
+  it('sends the list’s stored selections beside the Detachments it bought', () => {
+    expect(
+      armyRulesRequest(
+        built({
+          detachment: 'Gladius Task Force',
+          detachments: [{ name: 'Gladius Task Force', points: 1 }],
+          detachmentIds: ['unbought-option', 'gladius-option'],
+        }),
+      ),
+    ).toEqual({ catalogueId: 'cat', detachmentNames: ['Gladius Task Force'], detachmentIds: ['unbought-option', 'gladius-option'] })
   })
 
   it('falls back to the single detachment an older log names', () => {
     expect(armyRulesRequest(built({ detachment: 'Gladius Task Force' }))).toEqual({
       catalogueId: 'cat',
       detachmentNames: ['Gladius Task Force'],
+      detachmentIds: [],
     })
   })
 
   it('asks for nothing on behalf of a seat with no list yet', () => {
-    expect(armyRulesRequest(null)).toEqual({ catalogueId: '', detachmentNames: [] })
+    expect(armyRulesRequest(null)).toEqual({ catalogueId: '', detachmentNames: [], detachmentIds: [] })
   })
 })
 

@@ -23,7 +23,7 @@ import {
   requiredCount,
   UNBOUNDED,
 } from './definitions'
-import { type EvaluateOptions, type Selection, selectionCountBoundsAt } from './evaluate'
+import { evaluate, type EvaluateOptions, type Selection, selectionCountBoundsAt } from './evaluate'
 import { expand, withChoice } from './expand'
 import { allAt, at, countAt, replaceAt, updateSelection, withCounts, withoutSelectionAt, withPlaceFor, withSpread } from './selection'
 import { modelCountOf, sizeOf } from './unitSize'
@@ -64,10 +64,7 @@ export function withUnitSpread(
   }
 
   const repeating = repeatedCarrierOn(path, index) ?? splitCarrierOf(selection, path, group, index)
-  if (!repeating)
-    return group
-      ? keepingTheSquad(selection, spreadOptions(selection, path, counts, group, index, options), path, index)
-      : withSpread(selection, key, counts)
+  if (!repeating) return group ? spreadAcrossCarriers(selection, path, counts, group, index, options) : withSpread(selection, key, counts)
 
   // A group each model takes more than one pick from, such as a Crisis suit's two weapons, fills a model at a time.
   // Its cap is read as the unit stands, as a War Walker's heavy weapons group rises from one to two.
@@ -122,8 +119,13 @@ function splitCarrierOf(selection: Selection, path: readonly string[], group: De
   return { path: [...modelPath], definition }
 }
 
-/** Expand each spread option so required descendants and their rules survive. */
-function spreadOptions(
+/**
+ * A squad-wide weapon group on a model the squad takes only to carry it stands on one model for each share asked of it,
+ * so four psycannons arm four of a Paladin Squad's Paladins with heavy weapons. The unit's other caps can stop it
+ * sooner, as Death Company Marines take one pistol replacement whatever carries it, so the carriers grow only as far
+ * as the unit raises no error it did not raise before the spread, and only by bodies the squad gives up for them.
+ */
+function spreadAcrossCarriers(
   selection: Selection,
   path: readonly string[],
   counts: Readonly<Record<string, number>>,
@@ -131,22 +133,156 @@ function spreadOptions(
   index: CatalogueIndex,
   options: EvaluateOptions,
 ): Selection {
+  const spread = (carriers?: number) =>
+    keepingTheSquad(selection, spreadOptions(selection, path, counts, group, index, options, carriers), path, index)
+  const holder = at(selection, path.slice(0, -1))
+  const present = holder?.count ?? 1
+  const wanted = carriersAskedFor(selection, path, counts, group, index, options)
+  // Only weapons the group no longer offers take no carrier, as a saved list's retired psycannon does not.
+  const offered = childrenOf(group, index).some((option) => (counts[option.id] ?? 0) > 0)
+  if (wanted !== null && !holder && !offered) return selection
+  if (wanted === null || wanted <= present) return spread()
+  // Judged against the unit before the spread: the spread on the carriers it has can already break the cap more carriers
+  // would break further, as two psycannons where the squad may take one.
+  const broken = errorsOf(selection, index, options)
+  const fewest = spread()
+  const size = modelCountOf(fewest, index)
+  for (let carriers = wanted; carriers > present; carriers--) {
+    const tree = spread(carriers)
+    if (modelCountOf(tree, index) === size && !addsError(broken, errorsOf(tree, index, options))) return tree
+  }
+  return fewest
+}
+
+/**
+ * The errors a unit raises read with the list around it, as a choice's limits are, so a list-wide rule counts too.
+ * Counted, so the same error on another of the list's squads never stands for one this unit raises.
+ */
+function errorsOf(tree: Selection, index: CatalogueIndex, options: EvaluateOptions) {
+  const counted = new Map<string, number>()
+  for (const error of evaluate([...(options.roster ?? []), tree], index, { primaryCatalogueId: options.primaryCatalogueId }).errors) {
+    const key = `${error.entryId} ${error.message}`
+    counted.set(key, (counted.get(key) ?? 0) + 1)
+  }
+  return counted
+}
+
+function addsError(before: ReadonlyMap<string, number>, after: ReadonlyMap<string, number>) {
+  return [...after].some(([key, count]) => count > (before.get(key) ?? 0))
+}
+
+/**
+ * How many models a squad-wide weapon group asks to stand on, where its model is one the squad need not field and
+ * every one of them must carry the group: one for each share asked for, within what the unit may field of that model.
+ * Null for any other carrier, which stays the size it is.
+ */
+function carriersAskedFor(
+  selection: Selection,
+  path: readonly string[],
+  counts: Readonly<Record<string, number>>,
+  group: Definition,
+  index: CatalogueIndex,
+  options: EvaluateOptions,
+): number | null {
+  const carriers = carrierBounds(selection, path, group, index, options)
+  if (!carriers) return null
+  // Only the group's own options count, so a weapon a saved list names that the data has since retired adds no carrier.
+  const offered = new Set(childrenOf(group, index).map((option) => option.id))
+  const asked = Object.entries(counts).reduce((total, [id, count]) => total + (offered.has(id) ? Math.max(0, count) : 0), 0)
+  return Math.min(Math.ceil(asked / carriers.each), carriers.most)
+}
+
+/** What each carrier of such a group holds of it, and how many carriers the unit may field; null for any other carrier. */
+function carrierBounds(selection: Selection, path: readonly string[], group: Definition, index: CatalogueIndex, options: EvaluateOptions) {
+  const modelPath = path.slice(0, -1)
+  const model = index.definitions.get(modelPath.at(-1) ?? '')
+  if (!model || resolve(model, index).type !== 'model' || !isCollectiveGroup(group, index) || requiredCount(group, index) === 0) return null
+  // The model the unit is sized by, or one it must field, is there whatever it carries.
+  if (sizeOf(selection, index).path.join('/') === modelPath.join('/')) return null
+  if (requiredCount(model, index, { ...options, roster: [...(options.roster ?? []), selection] }) > 0) return null
+  const each = maximumCount(group, index)
+  if (!each || each === UNBOUNDED) return null
+  // Read before the carriers stand, since more bodies can lift a cap that counts the unit's models.
+  const most = selectionCountBoundsAt(selection, modelPath, index, options)?.maximum ?? maximumCount(model, index)
+  return { each, most: most === null || most === UNBOUNDED ? modelCountOf(selection, index) : most }
+}
+
+/**
+ * How many of each option such a group reaches, asking the spread for as many as its carriers could hold, and on how
+ * many carriers at most, so a choice offers what the builder will field: four psycannons on a Paladin Squad of ten
+ * with no heavy weapons yet. `built` is the unit each option's reach stands in, so its own limits are read on those
+ * carriers. Null for a group whose carriers stay as they are.
+ */
+export function carriedReach(
+  selection: Selection,
+  path: readonly string[],
+  group: Definition,
+  index: CatalogueIndex,
+  options: EvaluateOptions = {},
+): { carriers: number; most: ReadonlyMap<string, number>; built: ReadonlyMap<string, Selection> } | null {
+  const bounds = carrierBounds(selection, path, group, index, options)
+  if (!bounds || bounds.most < 1) return null
+  const fielded = (tree: Selection, place: readonly string[]) => allAt(tree, place).reduce((total, held) => total + (held.count ?? 1), 0)
+  const most = new Map<string, number>()
+  const built = new Map<string, Selection>()
+  const present = fielded(selection, path.slice(0, -1))
+  let carriers = 0
+  for (const option of childrenOf(group, index)) {
+    const asked = (count: number) => withUnitSpread(selection, path.join('/'), { [option.id]: count }, index, options)
+    // The spread fields what it is asked on the carriers it has, so the most it reaches is the most that raises no error
+    // the first one does not, whichever entry carries the error: one psycannon where the squad may take one. Whether
+    // the first may be taken at all is the choice's own reading. Each count is asked in turn, since a request the spread
+    // cuts back to fewer carriers can field less than a smaller one: three on two carriers of two where four do not fit.
+    const first = asked(1)
+    const allowed = errorsOf(first, index, options)
+    let tree = first
+    let best = fielded(first, [...path, option.id])
+    for (let count = bounds.each * bounds.most; count > best; count--) {
+      const candidate = asked(count)
+      const reached = fielded(candidate, [...path, option.id])
+      if (reached <= best || addsError(allowed, errorsOf(candidate, index, options))) continue
+      tree = candidate
+      best = reached
+    }
+    most.set(option.id, best)
+    const stood = fielded(tree, path.slice(0, -1))
+    // Only a tree that adds carriers reads differently; one that merely swaps what they carry would judge the swap instead.
+    if (stood > present) built.set(option.id, tree)
+    carriers = Math.max(carriers, stood)
+  }
+  return { carriers, most, built }
+}
+
+/** Expand each spread option so required descendants and their rules survive, on `carriers` models where it names how many. */
+function spreadOptions(
+  selection: Selection,
+  path: readonly string[],
+  counts: Readonly<Record<string, number>>,
+  group: Definition,
+  index: CatalogueIndex,
+  options: EvaluateOptions,
+  carriers?: number,
+): Selection {
   const requested = new Set(Object.keys(counts))
   const occupants = childrenOf(group, index)
   const optionsById = byId(occupants)
   const asking = Object.values(counts).some((count) => count > 0)
-  const carrier = asking ? withExpandedCarrier(selection, path, index) : selection
+  const expanded = asking ? withExpandedCarrier(selection, path, index, carriers) : selection
+  const carrier =
+    carriers !== undefined && (at(expanded, path.slice(0, -1))?.count ?? 1) < carriers
+      ? withModelCount(expanded, path.slice(0, -1), carriers, index)
+      : expanded
   if (!selectedCarriers(carrier, path, index)) return selection
   const holder = at(carrier, path.slice(0, -1))
   const holderDefinition = holder && index.definitions.get(holder.id)
   // A shared capacity asked for more than its models can carry, as a saved split outlives
   // the Scions a specialist replaced, holds what they can.
-  const carriers =
+  const carried =
     isCollectiveGroup(group, index) && holderDefinition && resolve(holderDefinition, index).type === 'model' ? (holder.count ?? 1) : null
   const placed = withPlaceFor(carrier, path)
   // A lone model's group, however deep its wargear nests it, gives up what the asked options replace, as a crest swapped
   // for a teleport crest, within the room the built model's modifiers give it.
-  const room = carriers === null && heldByLoneModel(placed, path, index) ? maximumCountAt(placed, path, group, index, options) : null
+  const room = carried === null && heldByLoneModel(placed, path, index) ? maximumCountAt(placed, path, group, index, options) : null
   return updateSelection(placed, path, (held) => {
     const spread = {
       ...held,
@@ -158,7 +294,7 @@ function spreadOptions(
         }),
       ],
     }
-    if (carriers !== null) return withinGroupCapacity(spread, group, carriers, index, requested)
+    if (carried !== null) return withinGroupCapacity(spread, group, carried, index, requested)
     return room === null ? spread : withinGroupCapacity(spread, group, 1, index, requested, room)
   })
 }
@@ -173,7 +309,7 @@ function heldByLoneModel(selection: Selection, path: readonly string[], index: C
   return Boolean(root && resolve(root, index).type === 'model' && (selection.count ?? 1) === 1)
 }
 
-function withExpandedCarrier(selection: Selection, path: readonly string[], index: CatalogueIndex) {
+function withExpandedCarrier(selection: Selection, path: readonly string[], index: CatalogueIndex, models = 1) {
   for (let length = path.length - 1; length > 0; length--) {
     const carrierPath = path.slice(0, length)
     if (at(selection, carrierPath)) break
@@ -181,7 +317,7 @@ function withExpandedCarrier(selection: Selection, path: readonly string[], inde
     const definition = id ? index.definitions.get(id) : undefined
     if (!id || !definition || resolve(definition, index).type !== 'model') continue
     const parent = carrierPath.slice(0, -1)
-    return replaceAt(withPlaceFor(selection, parent), parent, id, [expand(id, definition, index, MAX_DEPTH, 1, new Set(), 1)])
+    return replaceAt(withPlaceFor(selection, parent), parent, id, [expand(id, definition, index, MAX_DEPTH, models, new Set(), 1)])
   }
   return selection
 }
