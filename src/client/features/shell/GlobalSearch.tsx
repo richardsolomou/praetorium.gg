@@ -35,6 +35,12 @@ const searchParts = () => ({
   SearchResults: lazy(() => import('./SearchResults').then((module) => ({ default: module.SearchResults }))),
 })
 
+/** Runs `onShown` once the rest of its Suspense boundary has rendered, since it commits with them. */
+function OnShown({ onShown }: { onShown: () => void }) {
+  useEffect(() => onShown(), [onShown])
+  return null
+}
+
 type GlobalSearchContextValue = {
   open: () => void
   shortcutModifier: string
@@ -49,7 +55,7 @@ export function GlobalSearchProvider({ children }: { children: ReactNode }) {
   const router = useRouter()
   const [open, setOpen] = useState(false)
   const [{ RecentSearches, SearchResults }, setSearchParts] = useState(searchParts)
-  // While the results' code is missing, nothing they would show can be picked.
+  // From a failed download until retried results render, nothing they would show can be picked.
   const [partsFailed, setPartsFailed] = useState(false)
   const [query, setQuery] = useState('')
   const [selectedIndex, setSelectedIndex] = useState(0)
@@ -228,7 +234,6 @@ export function GlobalSearchProvider({ children }: { children: ReactNode }) {
                       size="sm"
                       onClick={() => {
                         setSearchParts(searchParts())
-                        setPartsFailed(false)
                         retry()
                       }}
                     >
@@ -250,6 +255,7 @@ export function GlobalSearchProvider({ children }: { children: ReactNode }) {
                     selectedIndex={Math.min(selectedIndex, results.length - 1)}
                     onSelect={(result) => void go(result)}
                   />
+                  {partsFailed ? <OnShown onShown={() => setPartsFailed(false)} /> : null}
                 </Suspense>
               </ModuleLoadBoundary>
             </div>
