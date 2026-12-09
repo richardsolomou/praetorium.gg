@@ -12,9 +12,11 @@ import { vsFirstPickOf } from '../src/shared/vsDataPicks'
 import { isVsOnlyEntry } from '../src/shared/vsDataPoints'
 import { rosterCombatants } from '../src/shared/rosterCombatants'
 import { combatUnitsFor } from '../src/shared/combatUnits'
-import type { RosterPick } from '../src/core/roster'
+import { buildUnit, type RosterPick } from '../src/core/roster'
 import type { Datasheet } from '../src/contracts/catalogue'
 import type { CombatCarrier } from '../src/core/combatLoadout'
+import { vsSpelledWargear, withImportedVsPicks } from '../src/shared/importedVsPicks'
+import { importVsMaps } from '../src/server/importVsMaps'
 import { sharedSnapshot } from './lib/catalogueSnapshotLoad'
 
 const directory = process.env.CATALOGUE_DIR ?? 'catalogue-data'
@@ -125,6 +127,12 @@ describe.skipIf(!fs.existsSync(path.join(directory, 'definitions')))('a unit onl
       const catalogueId = loaded.factions.find((faction) => faction.name === book)!.id
       return { catalogueId, detachmentIds: [loaded.detachments.get(catalogueId)!.options[0]!.id] }
     }
+    /** A list of `picks` saved, then stored and read back as a row is. */
+    const reopen = (list: ReturnType<typeof listOf>, picks: RosterPick[]) => {
+      const saved = saveRosterSchema.parse({ name: '', ...list, disposition: null, limit: 2000, picks, prep: null, printedDefaults: true })
+      // The read reports an unset `printedDefaults` column as false, as `roster()` parses it.
+      return rosterFromRow({ ...storedRow, ...rosterRow(saved), printedDefaults: saved.printedDefaults === true })
+    }
 
     it.each(Object.entries(vsOnlyLegends))('offers each to a %s list as Legends at its VS Data points', (book, units) => {
       const list = listOf(book)
@@ -164,18 +172,7 @@ describe.skipIf(!fs.existsSync(path.join(directory, 'definitions')))('a unit onl
           })
         })
         const reopened = built.map(({ models, vs, picks }) => {
-          const saved = saveRosterSchema.parse({
-            name: '',
-            ...list,
-            disposition: null,
-            limit: 2000,
-            picks,
-            prep: null,
-            printedDefaults: true,
-          })
-          // The read reports an unset `printedDefaults` column as false, as `roster()` parses it.
-          const row: StoredRoster = { ...storedRow, ...rosterRow(saved), printedDefaults: saved.printedDefaults === true }
-          const roster = rosterFromRow(row)
+          const roster = reopen(list, picks)
           const price = calculateRosterPrice(savedRosterPriceInput(roster), loaded, rules)
           return [
             roster.picks,
@@ -197,6 +194,69 @@ describe.skipIf(!fs.existsSync(path.join(directory, 'definitions')))('a unit onl
         )
       },
       60_000,
+    )
+
+    // A list saved before the builder fielded the Deimos Predator by VS Data holds its catalogue choices and no `vs`, and
+    // reopens as that catalogue pick; enrolling the unit only lets the import's translation read it as a VS pick, so a
+    // swapped turret and sponsons must come through that translation and back out of a stored row unchanged.
+    it(
+      'reads a stored catalogue pick of a hidden datasheet with swapped weapons as a VS pick of the same loadout',
+      { timeout: 60_000 },
+      () => {
+        const list = listOf('Imperium - Adeptus Astartes - Space Marines')
+        const deimos = 'space-marines.deimos-predator'
+        const legacy: RosterPick = {
+          entryId: '569e-478f-3778-555b',
+          choices: {
+            // A Conversion Beam Cannon for the Plasma Destroyer, and 2 Lascannons in the sponsons.
+            '16e4-cf54-8e7b-e1bf/3791-a268-a833-74d0': '9e4-58a3-4c93-fb7',
+            '16e4-cf54-8e7b-e1bf/7038-b6e4-3613-f04b': '698f-e165-4eec-6a80',
+          },
+        }
+        const stored = reopen(list, [legacy]).picks
+        const price = (units: readonly RosterPick[]) =>
+          calculateRosterPrice({ ...list, disposition: null, limit: 2000, units: [...units] }, loaded, rules)
+        const legacyPrice = price(stored)!
+        const [converted] = withImportedVsPicks(
+          stored,
+          list,
+          loaded,
+          (entryId) => buildUnit(entryId, loaded.index),
+          importVsMaps(),
+          legacyPrice,
+          price,
+        )
+        const reopened = reopen(list, converted ? [converted] : []).picks
+        const vsPrice = price(reopened)
+        const spelled = (priced: typeof vsPrice, pick: RosterPick | undefined) =>
+          priced?.units[0] && pick ? vsSpelledWargear(loaded, list.catalogueId, priced.units[0], pick, undefined) : []
+        const rendered = spelled(vsPrice, reopened[0])
+        expect([
+          stored,
+          converted?.choices,
+          converted?.vs,
+          reopened,
+          vsPrice?.builtAsSaved,
+          vsPrice?.units[0]?.points,
+          rendered.filter((piece) => /conversion-beam-cannon|plasma-destroyer/.test(piece)),
+          rendered,
+        ]).toEqual([
+          [legacy],
+          undefined,
+          {
+            models: { [`${deimos}.deimos-predator`]: 1 },
+            options: {
+              [`${deimos}.deimos-predator-plasma-destroyer`]: { [`${deimos}.conversion-beam-cannon`]: 1 },
+              [`${deimos}.deimos-predator-wargear`]: { [`${deimos}.2-lascannon`]: 1 },
+            },
+          },
+          [converted],
+          true,
+          115,
+          ['1x conversion-beam-cannon'],
+          spelled(legacyPrice, stored[0]),
+        ])
+      },
     )
   })
 
