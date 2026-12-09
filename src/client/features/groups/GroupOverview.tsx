@@ -1,5 +1,5 @@
 import { Link } from '@tanstack/react-router'
-import { ArrowRight, Trophy } from 'lucide-react'
+import { ArrowRight } from 'lucide-react'
 import type { ReactNode } from 'react'
 import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/utils'
@@ -17,7 +17,7 @@ import type { groupLeagueQuery, groupStandingsQuery, QueryData } from '../../que
 import { countLabel } from '../../text'
 import type { Battle } from '../battles/battle'
 import { BattleLines, ResultLetter } from '../battles/BattleLines'
-import { leagueOutcome, type Group, type GroupTab } from './group'
+import type { Group, GroupTab } from './group'
 
 type GroupTable = NonNullable<QueryData<typeof groupStandingsQuery>>
 type League = NonNullable<QueryData<typeof groupLeagueQuery>>
@@ -157,10 +157,11 @@ function Form({ outcomes }: { outcomes: readonly BattleOutcome[] }) {
 /** Won, drawn and lost, in the order every results table reads them. */
 const recordLabel = ({ won, drawn, lost }: { won: number; drawn: number; lost: number }) => `${won}–${drawn}–${lost}`
 
-/** The league in one line: a draft taking players, a running league's progress, or a finished one's result, with the way to its tab. */
+/** A league still on in one line: a draft taking players or a running league's progress, with the way to its tab. */
 export function LeagueStatus({ league, now, onShow }: { league: League | null | undefined; now: number; onShow: (tab: GroupTab) => void }) {
   const moment = useMoment()
-  if (!league) return null
+  // A finished league is history, so it has its result on the League tab rather than a line on what's on now.
+  if (!league || league.complete) return null
   const games = league.published ? league.fixtures.filter((fixture) => fixture.status !== 'bye' && fixture.status !== 'void') : []
   const played = games.filter((fixture) => fixture.status === 'finished').length
   const rounds = Math.max(0, ...games.map((fixture) => fixture.round))
@@ -171,11 +172,6 @@ export function LeagueStatus({ league, now, onShow }: { league: League | null | 
   const overdue = games.filter((fixture) => leagueFixtureOverdue(fixture.status, league.deadlines[fixture.round - 1] ?? null, now)).length
   const status = !league.published ? (
     <>Forming · {league.players.length ? `${countLabel(league.players.length, 'player')} joined` : 'nobody has joined yet'}</>
-  ) : league.complete ? (
-    <>
-      <Trophy aria-hidden className="mr-1 inline size-3.5 align-[-0.125em] text-parchment" />
-      {leagueOutcome(league)}
-    </>
   ) : (
     <>
       Round {round} of {rounds} · {played} of {countLabel(games.length, 'game')} played
@@ -198,7 +194,7 @@ export function LeagueStatus({ league, now, onShow }: { league: League | null | 
       <p className="min-w-0 text-sm text-dim">
         <span className="font-semibold text-bone">League</span> · {status}
       </p>
-      <AllLink onClick={() => onShow('league')}>{league.complete ? 'Final table' : league.published ? 'Fixtures' : 'League'}</AllLink>
+      <AllLink onClick={() => onShow('league')}>{league.published ? 'Fixtures' : 'League'}</AllLink>
     </section>
   )
 }

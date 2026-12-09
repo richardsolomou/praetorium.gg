@@ -2,24 +2,14 @@ import { describe, expect, it } from 'vitest'
 import { hiddenListGamePastAt, hiddenListGameOpen, latestHiddenListGameSealedBy } from './group'
 
 const at = Date.parse
-const game = { playsAt: null, revealedAt: null, supersededAt: null, timeZone: 'Asia/Nicosia' }
+const game = { playsAt: null, supersededAt: null, timeZone: 'Asia/Nicosia' }
 
 describe('a group game’s lifetime', () => {
-  it('keeps an undated game open until reveal', () => {
+  it('keeps an undated game open until replaced', () => {
     expect(hiddenListGamePastAt(game)).toBeNull()
   })
 
-  it('uses the scheduled day when lists are revealed early', () => {
-    expect(hiddenListGamePastAt({ ...game, playsAt: at('2026-10-28T17:00:00Z'), revealedAt: at('2026-10-25T16:00:00Z') })).toBe(
-      at('2026-10-28T22:00:00Z'),
-    )
-  })
-
-  it('uses the reveal day without a schedule', () => {
-    expect(hiddenListGamePastAt({ ...game, revealedAt: at('2026-10-28T17:00:00Z') })).toBe(at('2026-10-28T22:00:00Z'))
-  })
-
-  it('ends an unrevealed scheduled game after its day', () => {
+  it('ends a scheduled game after its day', () => {
     expect(hiddenListGamePastAt({ ...game, playsAt: at('2026-10-28T17:00:00Z') })).toBe(at('2026-10-28T22:00:00Z'))
   })
 
@@ -30,7 +20,7 @@ describe('a group game’s lifetime', () => {
   })
 
   it('keeps the earlier day boundary when a replacement arrives later', () => {
-    expect(hiddenListGamePastAt({ ...game, revealedAt: at('2026-10-25T16:00:00Z'), supersededAt: at('2026-10-28T17:00:00Z') })).toBe(
+    expect(hiddenListGamePastAt({ ...game, playsAt: at('2026-10-25T16:00:00Z'), supersededAt: at('2026-10-28T17:00:00Z') })).toBe(
       at('2026-10-25T22:00:00Z'),
     )
   })
@@ -38,8 +28,8 @@ describe('a group game’s lifetime', () => {
   it.each([
     ['2026-03-28T22:10:00Z', '2026-03-29T21:00:00Z'],
     ['2026-10-24T21:10:00Z', '2026-10-25T22:00:00Z'],
-  ])('uses local midnight across daylight saving from %s', (revealedAt, expected) => {
-    expect(hiddenListGamePastAt({ ...game, revealedAt: at(revealedAt) })).toBe(at(expected))
+  ])('uses local midnight across daylight saving from %s', (playsAt, expected) => {
+    expect(hiddenListGamePastAt({ ...game, playsAt: at(playsAt) })).toBe(at(expected))
   })
 
   it('changes classification at the boundary', () => {

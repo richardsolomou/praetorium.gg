@@ -30,14 +30,9 @@ function dayEndsAt(at: number, timeZone: string) {
   return after
 }
 
-export function hiddenListGamePastAt(game: {
-  playsAt: number | null
-  revealedAt: number | null
-  supersededAt: number | null
-  timeZone: string
-}) {
-  const day = game.playsAt ?? game.revealedAt
-  const endsAt = day === null ? null : dayEndsAt(day, game.timeZone)
+/** An undated game has no day to end, so only a newer game makes it past: its players may reveal late and read the lists for days. */
+export function hiddenListGamePastAt(game: { playsAt: number | null; supersededAt: number | null; timeZone: string }) {
+  const endsAt = game.playsAt === null ? null : dayEndsAt(game.playsAt, game.timeZone)
   return game.supersededAt === null ? endsAt : endsAt === null ? game.supersededAt : Math.min(endsAt, game.supersededAt)
 }
 

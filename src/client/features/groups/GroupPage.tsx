@@ -143,8 +143,8 @@ function GroupScreen({
     return round === undefined ? 'Friendly game' : `League · Round ${round}`
   }
   const label = labelWith(table?.games)
-  // A link to a past game opens it on the overview, so the game it names is there to read.
-  const highlightedPast = past.filter((game) => game.token === highlight)
+  // The overview keeps the latest past game, so the lists just played stay at hand, and any past game a link names.
+  const overviewPast = past.filter((game, index) => index === 0 || game.token === highlight)
   // The overview is what's on now, so only it carries what's waiting on the reader and who is in the group.
   const overview = current === 'overview'
   const remove = useMutation({
@@ -249,7 +249,7 @@ function GroupScreen({
             <Tabs value={current} className="flex-col gap-0" onValueChange={(value) => showTab(value as GroupTab)}>
               <PageTabsList data-onboarding="group-tabs" tabs={tabs} />
               <TabsContent value="overview" className="mt-6 space-y-8">
-                <UpNext group={group} open={open} live={live} table={table} viewerId={viewerId} highlight={highlight} label={label} />
+                <UpNext group={group} open={open} live={live} table={table} viewerId={viewerId} label={label} />
                 <LeagueStatus league={league} now={now} onShow={showTab} />
                 {table ? <StandingsSnapshot table={table} viewerId={viewerId} onAll={() => showTab('leaderboard')} /> : null}
                 {table ? (
@@ -263,10 +263,10 @@ function GroupScreen({
                 ) : null}
                 <PastHiddenListGames
                   group={group}
-                  games={highlightedPast}
+                  games={overviewPast}
                   viewerId={viewerId}
                   highlight={highlight}
-                  onAll={past.length > highlightedPast.length ? () => showTab('battles') : undefined}
+                  onAll={past.length > overviewPast.length ? () => showTab('battles') : undefined}
                 />
               </TabsContent>
               <TabsContent value="battles" className="mt-6 space-y-8">
@@ -547,7 +547,6 @@ function UpNext({
   live,
   table,
   viewerId,
-  highlight,
   label,
 }: {
   group: Group
@@ -555,40 +554,27 @@ function UpNext({
   live: Game[]
   table: GroupTable | null | undefined
   viewerId: string | null
-  highlight: string | undefined
   label: (battle: Battle) => string
 }) {
-  // A current game's card lists its own battles, so they aren't repeated beneath it.
+  // A current game lists its own battles, so they aren't repeated beneath it.
   const shown = new Set([...open, ...live].map((game) => game.token))
   const active = (table?.active ?? []).filter((battle) => !shown.has(table?.games[battle.token] ?? ''))
   if (!shown.size && !active.length) return null
   return (
     <section className="space-y-3">
       <SectionHeading title="Up next" />
-      <CurrentGames group={group} open={open} live={live} viewerId={viewerId} highlight={highlight} />
+      <CurrentGames group={group} open={open} live={live} viewerId={viewerId} />
       {active.length ? <BattleShelf name="Your group battles" battles={active} viewerId={viewerId ?? undefined} label={label} /> : null}
     </section>
   )
 }
 
 /** The hidden-list games still on: those taking lists or being played from, then past ones with a battle not yet over. */
-function CurrentGames({
-  group,
-  open,
-  live,
-  viewerId,
-  highlight,
-}: {
-  group: Group
-  open: Game[]
-  live: Game[]
-  viewerId: string | null
-  highlight: string | undefined
-}) {
+function CurrentGames({ group, open, live, viewerId }: { group: Group; open: Game[]; live: Game[]; viewerId: string | null }) {
   return (
     <>
       {open.map((game) => (
-        <GroupHiddenListGame key={game.token} group={group} game={game} viewerId={viewerId} highlighted={game.token === highlight} />
+        <GroupHiddenListGame key={game.token} group={group} game={game} viewerId={viewerId} />
       ))}
       {live.map((game) => (
         <GroupHiddenListGame key={game.token} group={group} game={game} viewerId={viewerId} embedded />
@@ -708,13 +694,12 @@ function GroupNext({
       detail: 'Everyone who joins before it’s published plays every other player once.',
       action: goTo('league', undefined, 'See the league'),
     }
-  } else if (league?.complete && (league.organizer || league.players.some((player) => player.userId === viewerId && !player.withdrawn))) {
+  } else if (league?.complete && league.organizer) {
+    // Players hear the result once, as a notice; only an organizer has something left to do with a finished league.
     next = {
       context: 'League complete',
       title: leagueOutcome(league),
-      detail: league.organizer
-        ? 'Every game is played. Start the next league from its final table to play again with the same players.'
-        : 'Every game is played, so the table is final.',
+      detail: 'Every game is played. Start the next league from its final table to play again with the same players.',
       action: goTo('league', undefined, 'See the final table'),
     }
   } else return null
@@ -757,7 +742,7 @@ function GroupLeaderboard({ table, viewerId }: { table: GroupTable | null | unde
 
 const PAST_GAMES_SHOWN = 5
 
-/** Past game nights, newest first, each one row with its battles, its lists folded beneath it. */
+/** Past game nights, newest first, each a titled block of its battles and lists. */
 function PastHiddenListGames({
   group,
   games: past,
@@ -789,10 +774,10 @@ function PastHiddenListGames({
           ) : undefined
         }
       />
-      <ul className="border-t border-edge">
+      <ul className="space-y-6">
         {shown.map((game) => (
           <li key={game.token}>
-            <GroupHiddenListGame group={group} game={game} viewerId={viewerId} highlighted={game.token === highlight} embedded folded />
+            <GroupHiddenListGame group={group} game={game} viewerId={viewerId} embedded />
           </li>
         ))}
       </ul>
