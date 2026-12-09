@@ -2,7 +2,8 @@ import { countFacets } from '../../../core/facetCounts'
 import type { Facet } from '../../../core/listFilter'
 import { rosterAssessmentValues } from '../../../core/rosterDiscovery'
 
-const SAVED_ROSTER_FACETS = ['faction', 'detachment', 'size', 'legality', 'points'] as const
+/** The filters a saved list is counted under: the chooser's, of which a profile's are a part. */
+export const SAVED_ROSTER_FACETS = ['faction', 'detachment', 'size', 'legality', 'points'] as const
 type SavedRosterFacet = (typeof SAVED_ROSTER_FACETS)[number]
 
 /** A saved list as the roster choosers and a player's profile filter it. */

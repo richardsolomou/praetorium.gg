@@ -22,9 +22,9 @@ import {
 import type { SavedRoster } from './rosterLibrary'
 import { useRosterPages } from './rosterPages'
 import { rosterTitle } from './RosterSummary'
-import { savedRosterCounts, type SavedRosterCountRow } from './savedRosterCounts'
+import { SAVED_ROSTER_FACETS, savedRosterCounts, type SavedRosterCountRow } from './savedRosterCounts'
 
-const FACETS = ['faction', 'detachment', 'size', 'legality', 'points'] as const
+const FACETS = SAVED_ROSTER_FACETS
 type ChoiceSearch = { q?: string; sort?: RosterSort } & Partial<Record<(typeof FACETS)[number], FacetAddress>>
 
 /**

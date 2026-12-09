@@ -5,6 +5,7 @@ import { Copy, ExternalLink, Trophy } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { facetMatches, facetText, periodBounds, withinPeriod } from '../../../core/listFilter'
 import { editionFamilyId, listFamilyId } from '../../../core/catalogueEdition'
+import { groupBy } from '../../../core/collections'
 import { routeSlug } from '../../../core/slug'
 import { ROSTER_SEARCH_MAX_LENGTH } from '../../../core/rosterDiscovery'
 import { PageContent, PageHeader } from '../../components/Page'
@@ -80,18 +81,17 @@ export function WinningListsPage({ search }: { search: WinningSearch }) {
     families.map((faction) => ({ ...faction, id: faction.slug })),
     new Set(families.filter((faction) => favourites.has(faction.id)).map((faction) => faction.slug)),
   )
-  // Faction choices are slugs of any rules version; a list matches through its faction family.
-  const familyOfSlug = new Map(factions.map((faction) => [faction.slug, editionFamilyId(faction.id)]))
-  const filters = winningListFilters(facets, familyOfSlug)
+  // Faction choices are slugs of any rules version; a list carries every slug of its faction family.
+  const slugsOfFamily = groupBy(factions, (faction) => editionFamilyId(faction.id))
+  const filters = winningListFilters(facets, new Set(factions.map((faction) => faction.slug)))
   const read = (lists ?? []).map((list) => {
     const faction = factions.find((entry) => entry.id === list.catalogueId)
     const detachments = list.detachmentIds.flatMap((id) => {
       const name = faction?.detachments.find((entry) => entry.id === id)?.name
       return name ? [{ name, slug: routeSlug(name) }] : []
     })
-    const family = listFamilyId(list)
     const facts: WinningListFacts = {
-      faction: [family],
+      faction: (slugsOfFamily.get(listFamilyId(list)) ?? []).map((entry) => entry.slug),
       detachment: detachments.map((detachment) => detachment.slug),
       unit: list.datasheets.map((datasheet) => datasheet.id),
       disposition: list.disposition ? [list.disposition] : [],
@@ -99,7 +99,7 @@ export function WinningListsPage({ search }: { search: WinningSearch }) {
       players: [tournamentEventSize(list.event.players)],
       legality: [legality(list)],
     }
-    return { list, faction, detachments, family, facts }
+    return { list, faction, detachments, facts }
   })
   const bounds = periodBounds(search, now)
   const query = search.q?.trim().toLocaleLowerCase()
@@ -124,7 +124,7 @@ export function WinningListsPage({ search }: { search: WinningSearch }) {
   const detachmentChoices = [
     ...new Map(
       read
-        .filter(({ family }) => facetMatches(filters.faction, [family]))
+        .filter(({ facts }) => facetMatches(filters.faction, facts.faction))
         .flatMap(({ detachments }) => detachments.map((detachment) => [detachment.slug, detachment.name] as const)),
     ),
   ]
@@ -134,7 +134,7 @@ export function WinningListsPage({ search }: { search: WinningSearch }) {
   const unitChoices = [
     ...new Map(
       read
-        .filter(({ family }) => facetMatches(filters.faction, [family]))
+        .filter(({ facts }) => facetMatches(filters.faction, facts.faction))
         .flatMap(({ list }) => list.datasheets.map((datasheet) => [datasheet.id, datasheet.name] as const)),
     ),
   ]
@@ -164,8 +164,7 @@ export function WinningListsPage({ search }: { search: WinningSearch }) {
     lists && !checking && factionIndex.isSuccess
       ? winningListCounts(
           searched.map(({ facts }) => facts),
-          facets,
-          familyOfSlug,
+          filters,
         )
       : undefined
   const counted = dimensions.map((dimension) => countedDimension(dimension, counts?.[dimension.key as (typeof WINNING_FACETS)[number]]))

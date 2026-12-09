@@ -1,37 +1,26 @@
-import { countFacets, tallyOf } from '../../../core/facetCounts'
+import { countFacets } from '../../../core/facetCounts'
 import { facetMatches, type Facet } from '../../../core/listFilter'
 import { WINNING_FACETS } from './rosterSearch'
 
 type WinningFacet = (typeof WINNING_FACETS)[number]
 type WinningFilters = Partial<Record<WinningFacet, Facet>>
 
-/** What each filter reads of a tournament list: its faction by family, its detachments by slug. */
+/**
+ * What each filter reads of a tournament list. A faction is chosen by the slug of any of its rules versions, and a
+ * list carries every slug of its faction's family, so a choice or exclusion of one version reaches the whole family.
+ */
 export type WinningListFacts = Record<WinningFacet, readonly string[]>
 
-/** The filters as a list reads them: a faction chosen by the slug of any rules version stands for its whole family. */
-export function winningListFilters(facets: WinningFilters, familyOfSlug: ReadonlyMap<string, string>): WinningFilters {
-  const families = (slugs: readonly string[]) => slugs.flatMap((slug) => familyOfSlug.get(slug) ?? [])
-  return facets.faction ? { ...facets, faction: { in: families(facets.faction.in), out: families(facets.faction.out) } } : facets
+/** The filters as lists read them: a faction slug the index does not name is left out, as though never chosen. */
+export function winningListFilters(facets: WinningFilters, slugs: ReadonlySet<string>): WinningFilters {
+  const known = (chosen: readonly string[]) => chosen.filter((slug) => slugs.has(slug))
+  return facets.faction ? { ...facets, faction: { in: known(facets.faction.in), out: known(facets.faction.out) } } : facets
 }
 
 /** Whether a list is inside every filter, as `winningListFilters` reads them. */
 export const winningListMatches = (list: WinningListFacts, filters: WinningFilters) =>
   WINNING_FACETS.every((key) => facetMatches(filters[key], list[key]))
 
-/** How many lists each choice would show beside the other filters, a faction's under the slug it is chosen by. */
-export function winningListCounts(
-  lists: readonly WinningListFacts[],
-  facets: WinningFilters,
-  familyOfSlug: ReadonlyMap<string, string>,
-): Partial<Record<WinningFacet, Record<string, number>>> {
-  const counts = countFacets(lists, {
-    keys: WINNING_FACETS,
-    chosen: winningListFilters(facets, familyOfSlug),
-    valuesOf: (list, key) => list[key],
-  })
-  const byFamily = counts.faction
-  return {
-    ...counts,
-    faction: byFamily && Object.fromEntries([...familyOfSlug].map(([slug, family]) => [slug, tallyOf(byFamily, family)])),
-  }
-}
+/** How many lists each choice would show beside the other filters, as `winningListFilters` reads them. */
+export const winningListCounts = (lists: readonly WinningListFacts[], filters: WinningFilters) =>
+  countFacets(lists, { keys: WINNING_FACETS, chosen: filters, valuesOf: (list, key) => list[key] })
