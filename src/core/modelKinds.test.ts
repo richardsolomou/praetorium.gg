@@ -1109,3 +1109,257 @@ describe('a model that carries two of one weapon', () => {
     expect(heldBy(index, { twin: 1, pulsa: 1 })).toContainEqual({ name: 'Launcha', count: 3 })
   })
 })
+
+describe('a leader who carries the weapon his squad took', () => {
+  // Einhyr Hearthguard: the Hesyr shares his squad's profile and carries whichever ranged weapon the squad took. The data
+  // offers him the plasma gun alone while the squad holds plasma guns, so his is no choice of his; once the squad takes
+  // disintegrators, both are offered to him. His crest is a choice of his own, which keeps him a model apart from his squad.
+  const most = (id: string, value: number): Constraint[] => [{ id: `${id}-max`, type: 'max', value, field: 'selections', scope: 'parent' }]
+  const exactly = (id: string, value: number): Constraint[] => [
+    { id: `${id}-min`, type: 'min', value, field: 'selections', scope: 'parent' },
+    ...most(id, value),
+  ]
+  const squadHolds = (childId: string) => ({
+    type: 'greaterThan' as const,
+    value: 0,
+    field: 'selections',
+    scope: 'hearthguard',
+    childId,
+    shared: true,
+    includeChildSelections: true,
+  })
+  const profile = (id: string) => [{ id: `${id}-profile`, name: 'Einhyr Hearthguard', typeName: 'Unit' }]
+  const launcher = (id: string) => ({ id, name: 'Grenade launcher', type: 'upgrade' as const, constraints: exactly(id, 1) })
+  const index = indexOf({
+    sharedSelectionEntries: [
+      {
+        id: 'hearthguard',
+        name: 'Einhyr Hearthguard',
+        type: 'unit',
+        selectionEntries: [
+          {
+            id: 'hesyr',
+            name: 'Hesyr',
+            type: 'model',
+            profiles: profile('hesyr'),
+            constraints: exactly('hesyr', 1),
+            selectionEntries: [launcher('hesyr-launcher')],
+            selectionEntryGroups: [
+              {
+                id: 'hesyr-crest',
+                name: 'Crest',
+                defaultSelectionEntryId: 'weavefield',
+                constraints: exactly('hesyr-crest', 1),
+                selectionEntries: [
+                  { id: 'weavefield', name: 'Weavefield crest', type: 'upgrade', constraints: most('weavefield', 1) },
+                  { id: 'teleport', name: 'Teleport crest', type: 'upgrade', constraints: most('teleport', 1) },
+                ],
+              },
+              {
+                id: 'hesyr-ranged',
+                name: 'Ranged weapon',
+                defaultSelectionEntryId: 'hesyr-plasma',
+                constraints: exactly('hesyr-ranged', 1),
+                selectionEntries: [
+                  {
+                    id: 'hesyr-plasma',
+                    name: 'Plasma gun',
+                    type: 'upgrade',
+                    hidden: true,
+                    constraints: exactly('hesyr-plasma', 0),
+                    modifiers: [
+                      { type: 'set', field: 'hidden', value: false },
+                      { type: 'set', field: 'hesyr-plasma-min', value: 1, conditions: [squadHolds('trooper-plasma')] },
+                      { type: 'set', field: 'hesyr-plasma-max', value: 1, conditions: [squadHolds('trooper-plasma')] },
+                    ],
+                  },
+                  {
+                    id: 'hesyr-disintegrator',
+                    name: 'Disintegrator',
+                    type: 'upgrade',
+                    hidden: true,
+                    constraints: exactly('hesyr-disintegrator', 0),
+                    modifierGroups: [
+                      {
+                        conditions: [squadHolds('trooper-disintegrator')],
+                        modifiers: [
+                          { type: 'set', field: 'hesyr-disintegrator-min', value: 1 },
+                          { type: 'set', field: 'hesyr-disintegrator-max', value: 1 },
+                          { type: 'set', field: 'hidden', value: false },
+                        ],
+                      },
+                    ],
+                  },
+                ],
+              },
+            ],
+          },
+        ],
+        selectionEntryGroups: [
+          {
+            id: 'troopers',
+            name: '4-9 Hearthguard',
+            defaultSelectionEntryId: 'trooper',
+            constraints: [
+              { id: 'troopers-min', type: 'min', value: 4, field: 'selections', scope: 'parent' },
+              { id: 'troopers-max', type: 'max', value: 9, field: 'selections', scope: 'parent' },
+            ],
+            selectionEntries: [
+              {
+                id: 'trooper',
+                name: 'Einhyr Hearthguard',
+                type: 'model',
+                profiles: profile('trooper'),
+                selectionEntries: [{ ...launcher('trooper-launcher'), collective: true }],
+                selectionEntryGroups: [
+                  {
+                    id: 'trooper-ranged',
+                    name: 'Squad ranged weapon',
+                    defaultSelectionEntryId: 'trooper-plasma',
+                    constraints: exactly('trooper-ranged', 1),
+                    selectionEntries: [
+                      {
+                        id: 'trooper-plasma',
+                        name: 'Plasma gun',
+                        type: 'upgrade',
+                        collective: true,
+                        constraints: most('trooper-plasma', 1),
+                      },
+                      {
+                        id: 'trooper-disintegrator',
+                        name: 'Disintegrator',
+                        type: 'upgrade',
+                        collective: true,
+                        constraints: most('trooper-disintegrator', 1),
+                      },
+                    ],
+                  },
+                ],
+              },
+            ],
+          },
+        ],
+      },
+    ],
+  })
+  const held = (models: number, weapon: 'trooper-plasma' | 'trooper-disintegrator') => {
+    const other = weapon === 'trooper-plasma' ? 'trooper-disintegrator' : 'trooper-plasma'
+    const spreads = { 'troopers/trooper/trooper-ranged': { [weapon]: models - 1, [other]: 0 } }
+    const built = buildUnit('hearthguard', index, models, undefined, { spreads })!
+    const pieces = heldWargear(modelKindsOf('hearthguard', built.selection, index), built.choices, wargearOf(built.selection, index))
+    return Object.fromEntries(pieces.map((piece) => [piece.name, piece.count]))
+  }
+
+  it.each([5, 10])('counts the Hesyr’s plasma gun beside his squad’s at %i models', (models) => {
+    expect(held(models, 'trooper-plasma')).toEqual({ 'Grenade launcher': models, 'Plasma gun': models, 'Weavefield crest': 1 })
+  })
+
+  // Here the squad's row already counts the Hesyr through his own choice, so his weapon must not be added again.
+  it.each([5, 10])('counts the Hesyr’s disintegrator once at %i models', (models) => {
+    expect(held(models, 'trooper-disintegrator')).toEqual({ 'Grenade launcher': models, Disintegrator: models, 'Weavefield crest': 1 })
+  })
+})
+
+// A sergeant's heavy weapon brings the crewman who carries it, drawn with the squad's profile: the option's row counts
+// the launcher, and the crewman standing inside it must not add his as well. A launcher outside any group is a choice of
+// its own, keyed by the launcher itself.
+it.each(['in a group', 'on its own'] as const)('counts a crewman inside a launcher chosen %s through its row alone', (offered) => {
+  const squadProfile = (id: string) => [{ id: `${id}-profile`, name: 'Squad', typeName: 'Unit' }]
+  const one = (id: string) => [
+    { id: `${id}-min`, type: 'min' as const, value: 1, field: 'selections', scope: 'parent' },
+    { id: `${id}-max`, type: 'max' as const, value: 1, field: 'selections', scope: 'parent' },
+  ]
+  const launcher = (constraints: Constraint[]): SelectionEntry => ({
+    id: 'launcher',
+    name: 'Missile launcher',
+    type: 'upgrade',
+    constraints,
+    selectionEntries: [
+      {
+        id: 'crewman',
+        name: 'Crewman',
+        type: 'model',
+        profiles: squadProfile('crewman'),
+        constraints: one('crewman'),
+        selectionEntries: [{ id: 'crew-launcher', name: 'Missile launcher', type: 'upgrade', constraints: one('crew-launcher') }],
+      },
+    ],
+  })
+  const index = indexOf({
+    sharedSelectionEntries: [
+      {
+        id: 'squad',
+        name: 'Squad',
+        type: 'unit',
+        selectionEntries: [
+          {
+            id: 'sergeant',
+            name: 'Sergeant',
+            type: 'model',
+            profiles: squadProfile('sergeant'),
+            constraints: one('sergeant'),
+            ...(offered === 'in a group'
+              ? {
+                  selectionEntryGroups: [
+                    {
+                      id: 'heavy',
+                      name: 'Heavy weapon',
+                      defaultSelectionEntryId: 'launcher',
+                      constraints: one('heavy'),
+                      selectionEntries: [{ id: 'bolter', name: 'Bolter', type: 'upgrade' }, launcher([])],
+                    },
+                  ],
+                }
+              : { selectionEntries: [launcher([{ id: 'launcher-max', type: 'max', value: 1, field: 'selections', scope: 'parent' }])] }),
+          },
+          {
+            id: 'marine',
+            name: 'Marine',
+            type: 'model',
+            profiles: squadProfile('marine'),
+            constraints: [{ id: 'marine-min', type: 'min', value: 4, field: 'selections', scope: 'parent' }],
+            selectionEntryGroups: [
+              {
+                id: 'marine-weapon',
+                name: 'Marine weapon',
+                defaultSelectionEntryId: 'rifle',
+                constraints: one('marine-weapon'),
+                selectionEntries: [
+                  { id: 'rifle', name: 'Rifle', type: 'upgrade' },
+                  { id: 'flamer', name: 'Flamer', type: 'upgrade' },
+                ],
+              },
+            ],
+          },
+        ],
+      },
+    ],
+  })
+  const built = buildUnit('squad', index)!
+  // Nothing takes the optional launcher by default, so the sergeant is handed one with its crewman.
+  const selection =
+    offered === 'in a group'
+      ? built.selection
+      : {
+          ...built.selection,
+          selections: built.selection.selections?.map((model) =>
+            model.id === 'sergeant'
+              ? {
+                  ...model,
+                  selections: [
+                    ...(model.selections ?? []),
+                    {
+                      id: 'launcher',
+                      count: 1,
+                      selections: [{ id: 'crewman', count: 1, selections: [{ id: 'crew-launcher', count: 1 }] }],
+                    },
+                  ],
+                }
+              : model,
+          ),
+        }
+  const kinds = modelKindsOf('squad', selection, index)
+
+  expect(kinds.flatMap((kind) => kind.rows.map((row) => row.name))).toContain('Missile launcher')
+  expect(kinds.flatMap((kind) => kind.fixed.map((piece) => piece.name))).not.toContain('Missile launcher')
+})

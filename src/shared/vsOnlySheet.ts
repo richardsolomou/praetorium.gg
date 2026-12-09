@@ -1,22 +1,26 @@
 import type { AbilityKind, Datasheet } from '../contracts/catalogue'
 import type { RuleSummary } from '../contracts/rules'
 import type { VsAttachment } from '../core/attach'
-import { cachedIn } from '../core/collections'
+import { cachedIn, remember } from '../core/collections'
 import type { CombatCarrier } from '../core/combatLoadout'
 import type { DatasheetRelationship } from '../core/datasheet'
 import { type DatasheetSearchFields, dedupeWeapons } from '../core/datasheetSearch'
 import { normalizedName } from '../core/name'
 import { summaryBlocks, type SummaryInline } from '../core/summaryMarkdown'
-import { vsAbilityId } from '../core/vsDataBuild'
-import type { CoreAbility } from '../core/vsDataConstruction'
-import { vsCarriedAbilities, vsHeldAbilities, type VsRosterUnit, vsUnitWargear } from '../core/vsDataRoster'
+import { loadoutSheet } from '../core/combatLoadouts'
+import { vsAbilityId, type VsBuiltUnit } from '../core/vsDataBuild'
+import type { CoreAbility, Definition } from '../core/vsDataConstruction'
+import { vsCarriedAbilities, vsHeldAbilities, vsOfferedAbilities, type VsRosterUnit, vsUnitWargear } from '../core/vsDataRoster'
 import type { LoadedCatalogue } from './catalogueIndex'
 import { relationshipFor, relationshipsFor } from './catalogueRelationships'
 import type { VsDataInvulnerableSave } from './vsData'
 import { attachmentIndexFor } from './vsBookAttachments'
-import { vsDefinitionsOf } from './vsDataBuild'
+import { vsWeaponLines } from './vsCarrierProfiles'
+import { savedVersionOf, vsDefinitionsOf } from './vsDataBuild'
 import { vsOnlyUnitOf, vsOnlyUnitsIn, vsUnitName } from './vsDataOffers'
-import { unreadableKeyword, vsUnitOf, type VsProfilesIndex } from './vsDataProfiles'
+import { VS_ONLY_ENTRY } from './vsDataPoints'
+import { vsRosterDefinitions } from './vsDataLegality'
+import { unreadableKeyword, vsProfilesIndex, vsUnitOf, type VsProfilesIndex } from './vsDataProfiles'
 
 /** The characteristics a VS Data stat line prints, by the names a datasheet's Unit profile gives them. */
 const UNIT_NAMES = { movement: 'M', toughness: 'T', save: 'Sv', wounds: 'W', leadership: 'Ld', 'objective-control': 'OC' } as const
@@ -95,9 +99,25 @@ export function vsOnlySheet(
   picked: VsRosterUnit | undefined,
 ): Datasheet | null {
   const unit = vsOnlyUnitOf(loaded, catalogueId, entryId)
-  const definitions = vsDefinitionsOf(loaded)
   const lines = vsOnlyLines(loaded, catalogueId, entryId)
-  if (!unit || !definitions || !picked || !lines) return null
+  return unit && picked && lines ? vsUnitSheet(loaded, catalogueId, entryId, unit, picked, lines, false) : null
+}
+
+/**
+ * The sheet `vsOnlySheet` prints for `unit` under `entryId`, on `lines`, which may be none. With `offered`, its abilities
+ * are every one the wargear it is offered brings, as a datasheet's every-weapon view holds them, rather than the pick's.
+ */
+function vsUnitSheet(
+  loaded: LoadedCatalogue,
+  catalogueId: string,
+  entryId: string,
+  unit: Definition<'unit'>,
+  picked: VsRosterUnit,
+  lines: UnitLines,
+  offered: boolean,
+): Datasheet | null {
+  const definitions = vsDefinitionsOf(loaded)
+  if (!definitions) return null
   const unitName = vsUnitName(unit)
   // Who may join it: the catalogue's datasheets naming it as a host, and the units only VS Data defines that its records let.
   const related = relationshipsFor(loaded, catalogueId, entryId, unitName)
@@ -107,7 +127,7 @@ export function vsOnlySheet(
     ...joiners.filter((joiner) => joiner.kind === role).map(({ kind: _kind, ...joiner }) => joiner),
   ]
   const names = loaded.vsRoster?.abilities?.names ?? {}
-  const carried = vsCarriedAbilities(definitions, picked)
+  const carried = offered ? vsOfferedAbilities(definitions, unit.id) : vsCarriedAbilities(definitions, picked)
   const ability = (id: string, kind: AbilityKind): Datasheet['abilities'][number] => ({
     id: vsAbilityId(id),
     name: names[id] ?? id,
@@ -115,7 +135,9 @@ export function vsOnlySheet(
     kind,
     vsDataId: id,
   })
-  const held = [...vsHeldAbilities(definitions, picked)].filter((id) => id !== picked.enhancement)
+  const held = [...new Set([...vsHeldAbilities(definitions, picked), ...(offered ? carried : [])])].filter(
+    (id) => id !== picked.enhancement,
+  )
   // A core ability a record of the unit's own also stands for, as a Ministorum Priest's Support, is read by that record.
   const recorded = new Set(held.map((id) => (names[id] ?? id).toLowerCase()))
   const core = (unit.data.coreAbilities ?? []).flatMap((typed): Datasheet['abilities'] => {
@@ -203,6 +225,55 @@ export function vsOnlySearchFields(loaded: LoadedCatalogue, catalogueId: string,
 
 /** A VS Data unit's stat lines, as the profiles index holds them. */
 type UnitLines = VsProfilesIndex['lines'][string]['unit']
+
+/** The release a VS pick was built in: its saved rules version's where it is kept there, else the list's. */
+export const vsReleaseOf = (loaded: LoadedCatalogue, vs: Pick<VsBuiltUnit, 'rulesVersion'>) =>
+  (vs.rulesVersion && savedVersionOf(loaded, vs.rulesVersion)) || loaded
+
+/** Each release's stat lines read from its records, once per release (`vsLinesOf`). */
+const recordedLines = new WeakMap<object, VsProfilesIndex>()
+
+/**
+ * The stat lines `release` prints: the list's prebuilt index where it is the list's release and the host built one, else
+ * read from that release's records, as `savedVersionOf` swaps only its roster data and a host builds no index for a
+ * release other than the base, with weapon keywords spelled by the list's glossary.
+ */
+function vsLinesOf(loaded: LoadedCatalogue, release: LoadedCatalogue): VsProfilesIndex | undefined {
+  const { vsRoster } = release
+  if ((release === loaded && loaded.vsProfiles) || !vsRoster) return loaded.vsProfiles
+  return remember(recordedLines, vsRoster, () =>
+    vsProfilesIndex(vsRosterDefinitions(vsRoster), {}, null, loaded.keywords ?? [], () => undefined),
+  )
+}
+
+/**
+ * The loadout views of a VS pick no catalogue tree stands for, a unit only VS Data defines or a datasheet only a frozen
+ * entry ID still names, from its VS build alone, read in the release that built it (`vsReleaseOf`), its stat and weapon
+ * lines too (`vsLinesOf`). `selected` is its sheet as `vsOnlySheet` prints it with the weapons its carriers hold, each
+ * holding VS Data's lines for the wargear it is and counted from them (`vsWeaponLines`); `available` holds every weapon
+ * line of the unit and every ability the wargear it is offered brings. `carriers` stand on its stat lines
+ * (`vsOnlyCarriers`). Its unit's lines are read by its VS Data unit, as a `vs:` entry's are, so a frozen entry reads the
+ * same lines. Null where that release has no record of the unit.
+ */
+export function vsOnlyLoadout(loaded: LoadedCatalogue, catalogueId: string, entryId: string, vs: VsBuiltUnit) {
+  const release = vsReleaseOf(loaded, vs)
+  const unit = vsDefinitionsOf(release)?.get('unit', vs.unit.unit)
+  if (!unit) return null
+  const vsEntry = `${VS_ONLY_ENTRY}${unit.id}`
+  const index = vsLinesOf(loaded, release)
+  const lines = vsUnitOf(index, catalogueId, vsEntry) ? index?.lines[unit.id]?.unit : undefined
+  const selected = vsUnitSheet(release, catalogueId, entryId, unit, vs.unit, lines ?? [], false)
+  const available = vsUnitSheet(release, catalogueId, entryId, unit, vs.unit, lines ?? [], true)
+  if (!selected || !available) return null
+  const held = vsWeaponLines(index, catalogueId, vsEntry, vs.carriers)
+  const carriers = held?.carriers ?? vs.carriers
+  const weapons = held?.weapons ?? []
+  return {
+    carriers: lines?.length ? vsOnlyCarriers(lines, carriers) : carriers,
+    selected: loadoutSheet(selected, weapons, carriers),
+    available: { ...available, profiles: [...available.profiles, ...weapons] },
+  }
+}
 
 /** The stat lines a unit only VS Data defines fights on, as `vsOnlySheet` prints them; none for any other pick. */
 export function vsOnlyLines(loaded: LoadedCatalogue, catalogueId: string, entryId: string): UnitLines | undefined {

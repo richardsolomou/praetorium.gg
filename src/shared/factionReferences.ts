@@ -18,6 +18,7 @@ import { exclusiveDetachments } from './rosterDetachments'
 import { isUpgrade, mfmDetachmentFor, mfmSlugs, mfmVersions } from './mfm'
 import { catalogueEditionId } from '../core/catalogueEdition'
 import { vsMfmDetachment } from './vsDataPoints'
+import { vsArmyRules, type VsRuleRef } from './detachmentRecords'
 
 export function isReferenceDetachment(
   loaded: LoadedCatalogue,
@@ -214,14 +215,17 @@ function buildFactions(loaded: LoadedCatalogue, rules: LoadedRules | null | unde
         const without = vsDataWithoutDetachments(loaded.vsRoster, faction.id)
         return {
           ...summary,
-          armyRules: [
-            ...(content?.armyRules.length
-              ? content.armyRules
-              : rules?.factionRules?.get(routeSlug(summary.displayName))
-                ? [rules.factionRules.get(routeSlug(summary.displayName))!]
-                : []),
-            ...(rules?.supplementalArmyRules?.get(rulesId) ?? []),
-          ],
+          armyRules: withArmyRuleIds(
+            [
+              ...(content?.armyRules.length
+                ? content.armyRules
+                : rules?.factionRules?.get(routeSlug(summary.displayName))
+                  ? [rules.factionRules.get(routeSlug(summary.displayName))!]
+                  : []),
+              ...(rules?.supplementalArmyRules?.get(rulesId) ?? []),
+            ],
+            vsArmyRules(loaded, faction.id),
+          ),
           referenceDetachmentIds: referenceDetachments.map((detachment) => detachment.id),
           ...battleSizesFor(loaded),
           ...(without
@@ -266,6 +270,26 @@ function buildFactions(loaded: LoadedCatalogue, rules: LoadedRules | null | unde
         }
       }),
   }
+}
+
+/**
+ * Each army rule with the VS Data record it is (`vsDataId`), where the book's VS Data army rules (`vsArmyRules`) hold one
+ * of its name, so the client reads its summary by id rather than by the faction's slug and the rule's name; a parent
+ * faction's rule, as a chapter's Oath of Moment, is not the chapter's own record of the name.
+ */
+export function withArmyRuleIds<Rule extends { name: string }>(
+  armyRules: readonly Rule[],
+  records: readonly VsRuleRef[],
+): (Rule & { vsDataId?: string })[] {
+  const idOf = (name: string) =>
+    (
+      records.find((record) => joinKey(record.name) === joinKey(name)) ??
+      records.find((record) => record.id.slice(record.id.lastIndexOf('.') + 1) === routeSlug(name))
+    )?.id
+  return armyRules.map((rule) => {
+    const vsDataId = idOf(rule.name)
+    return vsDataId ? { ...rule, vsDataId } : rule
+  })
 }
 
 export type DispositionFaction = {
