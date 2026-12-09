@@ -514,15 +514,28 @@ export async function createSealedEventBattle(
   return { token: identifiers.battleToken }
 }
 
+/** When the service last found a feed's period too large to count, by account, feed and period. */
+const uncounted = new Map<string, number>()
+const UNCOUNTED_MS = 60_000
+
 /**
  * Counts come only from the service, which knows nothing this device has not synced, so offline or with battle work still
  * waiting the answer is null and the bar shows no numbers rather than refuse a value the device's own battles would find.
+ * Whether a feed is too large to count depends on its period alone, so once it is, other filters in that period skip
+ * the walk for a minute.
  */
 export async function battleFeedCounts(args: Parameters<typeof server.battleFeedCounts>[0]): ReturnType<typeof server.battleFeedCounts> {
   if (isOffline()) return null
   const state = await localEngine()?.storage.read()
   if (state?.operations.some((operation) => operation.resource.startsWith('battle:'))) return null
-  return server.battleFeedCounts(args)
+  const { period, from, to } = args.data.filter ?? {}
+  const walk = JSON.stringify([localOwner()?.id ?? null, args.data.feed, period ?? null, from ?? null, to ?? null])
+  if (Date.now() - (uncounted.get(walk) ?? -Infinity) < UNCOUNTED_MS) return null
+  const counts = await server.battleFeedCounts(args)
+  for (const [key, at] of uncounted) if (Date.now() - at >= UNCOUNTED_MS) uncounted.delete(key)
+  if (counts) uncounted.delete(walk)
+  else uncounted.set(walk, Date.now())
+  return counts
 }
 
 export async function myBattles(args: Parameters<typeof server.myBattles>[0]): ReturnType<typeof server.myBattles> {
