@@ -219,6 +219,12 @@ describe('what is waiting', () => {
     expect(markup).not.toContain('Winter Open on')
   })
 
+  it('names the league game with the nearest deadline, whatever order the groups come in', () => {
+    const markup = text(render({ leagueGames: [league('Sam', false), { ...league('Jo', false), deadline: Date.UTC(2026, 0, 2) }] }))
+    expect(markup).toContain('League game against Jo due')
+    expect(markup).not.toContain('League game against Sam to play')
+  })
+
   it('says nothing when nothing is waiting', () => {
     expect(render()).not.toContain('data-home-status')
   })

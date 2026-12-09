@@ -29,7 +29,10 @@ export function homeStatus(
   date: (at: number) => string,
 ): HomeStatusPart[] {
   const overdue = leagueGames.filter((game) => game.overdue)
-  const next = leagueGames.find((game) => !game.overdue)
+  // League games arrive in their groups' activity order, so the nearest deadline is found here; undated ones come last.
+  const next = leagueGames
+    .filter((game) => !game.overdue)
+    .toSorted((one, other) => (one.deadline ?? Number.POSITIVE_INFINITY) - (other.deadline ?? Number.POSITIVE_INFINITY))[0]
   const tournament = tournaments
     .filter((entry): entry is HomeTournament & { playsAt: number } => entry.playsAt !== null)
     .toSorted((one, other) => one.playsAt - other.playsAt)[0]
