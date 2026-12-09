@@ -81,7 +81,32 @@ describe('battle row', () => {
   })
 
   it('names the round a game was ended early in', () => {
-    expect(render({ status: 'finished', round: 2, result: { concededBy: null, reason: 'finished-early' } })).toContain('Ended R2')
+    expect(render({ status: 'finished', round: 2, scores: [30, 20], result: { concededBy: null, reason: 'finished-early' } })).toContain(
+      'Ended R2',
+    )
+  })
+
+  it('calls a game played out Final, and a reported one Score reported', () => {
+    expect(render({ status: 'finished', round: 5, scores: [80, 60], result: { concededBy: null, reason: 'completed' } })).toContain('Final')
+    expect(render({ status: 'finished', round: 5, scores: [80, 60], result: { concededBy: null, reason: 'reported' } })).toContain(
+      'Score reported',
+    )
+  })
+
+  it("leads a player's own finished game with how it went for them", () => {
+    const shelf = (viewerId: string) =>
+      renderToStaticMarkup(
+        createElement(
+          QueryClientProvider,
+          { client: new QueryClient() },
+          createElement(BattleShelf, {
+            battles: [{ ...battle, status: 'finished', scores: [80, 60], result: { concededBy: null, reason: 'completed' } }],
+            viewerId,
+          }),
+        ),
+      ).replaceAll(/<[^>]+>/g, '')
+    expect(shelf('alice')).toContain('Won · Final')
+    expect(shelf('bob')).toContain('Lost · Final')
   })
 
   it('calls a finished game without a winner a draw', () => {

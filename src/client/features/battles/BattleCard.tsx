@@ -1,4 +1,4 @@
-import { useState, type ReactNode, type Ref } from 'react'
+import { useSyncExternalStore, type ReactNode, type Ref } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { Link } from '@tanstack/react-router'
 import { ChevronRight } from 'lucide-react'
@@ -8,7 +8,6 @@ import { factionColour } from '../../../core/factionColours'
 import { battleStage, sideLost, sideWon, viewerStage } from '../../battleStage'
 import { deploymentName, summarySides, type SummarySide } from '../../battleSummary'
 import { formatAgo, useDateFormatting } from '../../dates'
-import { useHydrated } from '../../useClientValue'
 import { deploymentsQuery } from '../../queries'
 import { buttonClass } from '../../components/buttonClass'
 import { FactionMark } from '../../components/FactionMark'
@@ -18,6 +17,37 @@ import type { Battle } from './battle'
 
 /** How long a game in progress goes untouched before its card calls it unfinished rather than live. */
 const UNFINISHED_AFTER = 2 * 60 * 60 * 1_000
+
+/*
+ * One clock for every card on screen, ticking each minute while any is mounted, so a page left open moves "5 minutes
+ * ago" on and turns a quiet game unfinished. Null on the server and while hydrating: the reader's clock isn't known.
+ */
+let clock = Date.now()
+const ticks = new Set<() => void>()
+let ticker: ReturnType<typeof setInterval> | undefined
+function onTick(listener: () => void) {
+  if (!ticker) {
+    clock = Date.now()
+    ticker = setInterval(() => {
+      clock = Date.now()
+      for (const tick of ticks) tick()
+    }, 60_000)
+  }
+  ticks.add(listener)
+  return () => {
+    ticks.delete(listener)
+    if (!ticks.size) {
+      clearInterval(ticker)
+      ticker = undefined
+    }
+  }
+}
+const useMinuteClock = () =>
+  useSyncExternalStore(
+    onTick,
+    () => clock,
+    () => null,
+  )
 
 const MISSION_TINTS = ['text-mission-1', 'text-mission-2', 'text-mission-3', 'text-mission-4', 'text-mission-5', 'text-mission-6']
 
@@ -65,15 +95,14 @@ export function BattleCard({
   ref?: Ref<HTMLElement>
   children?: ReactNode
 }) {
-  const hydrated = useHydrated()
-  const [now] = useState(() => Date.now())
+  const now = useMinuteClock()
   const { date } = useDateFormatting()
   const { data: deployments } = useQuery({ ...deploymentsQuery(), enabled: battle.deploymentId !== null })
   const sides = summarySides(battle)
   const [ours, theirs] = sides[1]?.seats.some(({ player }) => player.id === viewerId) ? [sides[1], sides[0]] : sides
   // Relative time and the unfinished cut-off both need the reader's clock, so the server's frame dates the card plainly.
-  const idle = hydrated && battle.status === 'playing' && now - battle.lastActivity >= UNFINISHED_AFTER
-  const when = hydrated ? formatAgo(battle.lastActivity, now) : date(battle.lastActivity)
+  const idle = now !== null && battle.status === 'playing' && now - battle.lastActivity >= UNFINISHED_AFTER
+  const when = now !== null ? formatAgo(battle.lastActivity, now) : date(battle.lastActivity)
   const [left, right] = [sideColour(ours), sideColour(theirs)]
   const lost = (side?: SummarySide) => side !== undefined && sideLost(battle, side.index)
   const footer = (
@@ -109,7 +138,8 @@ export function BattleCard({
         to="/battles/$token"
         params={{ token: battle.token }}
         data-battle-status={battle.status}
-        className={cn('@container relative block min-w-0 pr-9', lead ? 'px-4 pt-4 pb-3 @lg:px-5' : 'px-3.5 pt-3 pb-2.5')}
+        // The right padding clears the chevron or actions button, so it follows every other padding class here.
+        className={cn('@container relative block min-w-0', lead ? 'pt-4 pb-3 pl-4 @lg:pl-5' : 'pt-3 pb-2.5 pl-3.5', 'pr-9')}
       >
         {/* The seam the two halves meet at, slanted like their washes. */}
         <span
@@ -138,6 +168,12 @@ export function BattleCard({
               </span>
             )}
             <Status battle={battle} viewerId={viewerId} idle={idle} sides={[ours, theirs]} />
+            {lead && battle.status === 'playing' ? (
+              <span className="text-xs text-dim">
+                {battle.phase.charAt(0).toUpperCase()}
+                {battle.phase.slice(1)} phase
+              </span>
+            ) : null}
           </span>
           <Players side={theirs} viewerId={viewerId} lead={lead} mirrored />
         </span>
