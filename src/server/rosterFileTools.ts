@@ -2,7 +2,7 @@ import { rulesVersionLabel } from '../core/catalogueEdition'
 import { LISTFORGE_SIMPLE_LOADOUT_NOTICE } from '../core/listForge'
 import { encodeRosterExchange, ROSTER_EXCHANGE_MAX_CODE_LENGTH } from '../core/rosterExchange'
 import { importRosterSchema, saveRosterSchema } from '../contracts/schemas'
-import { calculateRosterPrice, calculateRosterTotals, savedRosterPriceInput } from '../shared/pricing'
+import { calculateRosterExportPrice, calculateRosterTotals, savedRosterPriceInput } from '../shared/pricing'
 import { exportRosterFile, pricedDispositionNames } from '../shared/rosterFiles'
 import { READ_ONLY_TOOL, refusalsAsErrors, structured, toolError, type AgentTools } from './agentTools'
 import { app } from './app'
@@ -60,7 +60,7 @@ export function registerRosterFileTools(server: AgentTools) {
     {
       title: 'Export a roster as text',
       description:
-        "Writes a roster as the site's text export, the official app's layout that tournament organizers and other list builders read, without saving it or needing an account. Takes the shape save_roster takes, such as import_roster's draft or get_my_roster's roster. text is the export; code is a Praetorium exchange code that carries the exact list into Praetorium, or null when the list is too large for one. omittedUnitCount counts entries the current army data no longer prices, which the text leaves out. omittedSelectionCount counts the saved detachments and options of printed units that the current army data no longer offers, which the text also leaves out. An empty name exports the title Praetorium generates from the army. Fails while the army data is unavailable.",
+        "Writes a roster as the site's readable text export, without saving it or needing an account: each unit's models and what they carry, the wargear the unit holds, which unit each one joins or is embarked in, allied units by their book, Enhancements, upgrades, allegiances, the Warlord and nicknames, beside the list's battle size, Detachments, Force Disposition and rules version. It leaves out notes, preparation, waived rules, optional rules other than a borrowed Force Disposition, and legality errors. import_roster and the site's import read the text back. Takes the shape save_roster takes, such as import_roster's draft or get_my_roster's roster. text is the export; code is a Praetorium exchange code that carries the exact list into Praetorium, or null when the list is too large for one. omittedUnitCount counts entries the current army data no longer prices, which the text leaves out. omittedSelectionCount counts the saved detachments and options of printed units that the current army data no longer offers, which the text also leaves out. An empty name exports the title Praetorium generates from the army. Fails while the army data is unavailable.",
       inputSchema: {
         roster: saveRosterSchema.describe('A complete roster in the shape save_roster takes.'),
       },
@@ -80,13 +80,14 @@ export function registerRosterFileTools(server: AgentTools) {
         // An empty name is the title Praetorium generates from the army, as saving it gives.
         const name = roster.name || calculateRosterTotals(input, loaded ?? null, rules)?.label
         const data = { ...input, name: name ?? '', pointsBudget: roster.pointsBudget }
-        const priced = loaded && calculateRosterPrice(data, loaded, rules)
+        const priced = loaded && calculateRosterExportPrice(data, loaded, rules)
         if (!loaded || !priced || !name) return toolError('unavailable', 'Praetorium army data for this roster is not available just now.')
         const exported = exportRosterFile(
           data,
           loaded,
           { ...priced, disposition: priced.disposition ?? null },
           pricedDispositionNames(priced, rules),
+          rules,
         )
         const code = await encodeRosterExchange({ ...roster, points: priced.points }).catch(() => null)
         return structured({ ...exported, code: code && code.length <= ROSTER_EXCHANGE_MAX_CODE_LENGTH ? code : null })

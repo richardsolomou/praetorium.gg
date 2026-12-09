@@ -90,7 +90,10 @@ export const rosterDraftOf = (
   source: list.source,
 })
 
-type ExportedRoster = Pick<SavedRoster, 'catalogueId' | 'detachmentIds' | 'disposition' | 'limit' | 'pointsBudget' | 'picks'> & {
+type ExportedRoster = Pick<
+  SavedRoster,
+  'catalogueId' | 'detachmentIds' | 'disposition' | 'limit' | 'pointsBudget' | 'picks' | 'optionalRules' | 'borrowedDetachmentId'
+> & {
   waivedRules?: FormatRuleId[]
 }
 
@@ -104,4 +107,7 @@ export const exportInput = (roster: ExportedRoster, name: string): Parameters<ty
   name,
   units: withoutUnitNotes(roster.picks),
   waivedRules: roster.waivedRules,
+  // Without them the export prices the list without its borrowed Force Disposition.
+  optionalRules: roster.optionalRules,
+  borrowedDetachmentId: roster.borrowedDetachmentId,
 })

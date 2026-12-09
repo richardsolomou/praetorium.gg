@@ -55,6 +55,7 @@ import {
   datasheetConstructionFactsIn,
   datasheetIn,
   keywordsIn,
+  modelKindLinesOf,
   modelLinesOf,
   offeredPicksIn,
   removedAbilitiesIn,
@@ -849,7 +850,8 @@ function calculateRoster(
   data: PriceInput,
   loaded: LoadedCatalogue | null,
   rules: LoadedRules | null,
-  mode: 'full' | 'assessment',
+  /** `export` is `full` with each unit's models by kind as a list writes them (`modelKindLinesOf`). */
+  mode: 'full' | 'assessment' | 'export',
   unitCache?: Map<string, BuiltUnit | null>,
 ) {
   if (!loaded) return null
@@ -1473,6 +1475,8 @@ function calculateRoster(
     detachmentError,
     disposition,
     dispositions: [...allowedDispositions, ...borrowedDispositions],
+    /** The Force Dispositions only a valid borrow gives the list. */
+    borrowedDispositions: borrowedDispositions.filter((id) => !allowedDispositions.includes(id)),
     borrowedDetachment: borrowedDetachment?.name ?? null,
     borrowedError,
     /** Whether every unit was built as saved, rather than with something the data no longer offers set aside. */
@@ -1738,6 +1742,17 @@ function calculateRoster(
         }
         return { modelLines: linesOn(datasheetIn(loaded, catalogueId, unit.entryId)) }
       })
+      // Read without the VS pick's allegiance, which the list writes on its own.
+      const kindLines =
+        mode === 'export'
+          ? modelKindLinesOf(
+              unit.vs?.carriers ?? combatCarriers(catalogueTreeOf(unit), loaded.index, options),
+              carriedWargear(unit),
+              unit.size.models,
+              datasheetIn(loaded, catalogueId, unit.entryId),
+              loaded.index.textFacts,
+            )
+          : undefined
       return {
         key: unit.key,
         entryId: unit.entryId,
@@ -1766,6 +1781,7 @@ function calculateRoster(
         ),
         models,
         ...(modelLines ? { modelLines } : {}),
+        ...(kindLines ? { kindLines } : {}),
         ...(wounds === undefined ? {} : { wounds }),
         toggles: unit.toggles,
         // A VS pick's own records, which the builder edits it against on the device.
@@ -1881,6 +1897,14 @@ export function rosterAttachmentErrors(data: PriceInput, loaded: LoadedCatalogue
 
 export function calculateRosterPrice(data: PriceInput, loaded: LoadedCatalogue | null, loadedRules: LoadedRules | null) {
   const result = calculateRoster(data, loaded, loadedRules, 'full')
+  if (!result || result.kind !== 'full') return null
+  const { kind: _, ...price } = result
+  return price
+}
+
+/** A list's full price with each unit's models by kind, as its readable export writes them. */
+export function calculateRosterExportPrice(data: PriceInput, loaded: LoadedCatalogue | null, loadedRules: LoadedRules | null) {
+  const result = calculateRoster(data, loaded, loadedRules, 'export')
   if (!result || result.kind !== 'full') return null
   const { kind: _, ...price } = result
   return price

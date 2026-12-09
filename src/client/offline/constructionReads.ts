@@ -1,7 +1,7 @@
 import type * as server from '../../server/functions'
 import { priceSchema, datasheetSchema, combatLoadoutSchema, detachmentRulesSchema, reminderAbilitiesSchema } from '../../contracts/schemas'
 import { datasheetReminderAbilities } from '../../shared/reminderAbilities'
-import { calculateRosterPrice } from '../../shared/pricing'
+import { calculateRosterExportPrice, calculateRosterPrice } from '../../shared/pricing'
 import { pickerUnitsFor, booksOffering } from '../../shared/pickerUnits'
 import { rosterDatasheetContext } from '../../shared/rosterDatasheetContext'
 import { rosterDatasheet, rosterLoadoutDatasheets } from '../../shared/rosterReads'
@@ -55,7 +55,7 @@ export const constructionReads = {
     return selected ? selectedBattleDetachmentData(selected, detachmentNames, detachmentIds) : null
   },
   exportRoster: ({ catalogue, rules }: Construction, data: Data<typeof server.exportRoster>) => {
-    const priced = calculateRosterPrice(priceSchema.parse(data), catalogue, rules)
+    const priced = calculateRosterExportPrice(priceSchema.parse(data), catalogue, rules)
     if (!priced) throw new Error('Army data is unavailable.')
     return exportRosterFile(
       data,

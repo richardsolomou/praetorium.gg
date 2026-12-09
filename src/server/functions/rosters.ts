@@ -6,7 +6,7 @@ import { app } from '../app'
 import { playedArmiesPage } from '../playedArmiesPage'
 import { requireCatalogue } from '../requireCatalogue'
 import { currentUserId, forSignedIn, requireUserId } from '../playerSession'
-import { calculateRosterPrice } from '../../shared/pricing'
+import { calculateRosterExportPrice, calculateRosterPrice } from '../../shared/pricing'
 import { cachedRosterAssessmentsFor, cachedRosterPrice, cachedRosterTotalsFor, cachedRosterVerdictsFor } from '../rosterPrices'
 import { type RosterPrice, rosterPricesFor } from '../storedRosterPrices'
 import { mutationRpc, rpc } from '../rpc'
@@ -652,7 +652,7 @@ export const exportRoster = createServerFn({ method: 'POST' })
       const instance = app()
       const loaded = await requireCatalogue(data.catalogueId)
       const rules = await instance.rulesFor(data.catalogueId)
-      const priced = calculateRosterPrice(data, loaded, rules)
+      const priced = calculateRosterExportPrice(data, loaded, rules)
       if (!priced) throw new Response('army data is not available', { status: 409 })
       const result = exportRosterFile(
         data,

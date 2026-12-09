@@ -17,6 +17,10 @@ export type TextRoster = {
    * does; BSData's, as NewRecruit's does; else unknown.
    */
   spelling?: 'app' | 'newrecruit'
+  /** The rules version the list was built under, as Praetorium's own text names it in its footer. */
+  ruleset?: string
+  /** The Detachment a King of the Colosseum list borrows its Force Disposition from. */
+  borrowedDetachment?: string
   unread?: string[]
   units: TextRosterUnit[]
 }
@@ -41,6 +45,14 @@ export type TextRosterUnit = {
   note?: string
   /** A lone free-text line read as wargear, which is the player's note instead if nothing in the catalogue answers to it. */
   noteOrWargear?: string
+  /** The book an allied unit comes from, as the list names it. */
+  alliedFaction?: string
+  /** The god or other allegiance the unit swears, where the list states it apart from its wargear. */
+  allegiance?: string
+  /** The entry of the transport the unit starts the battle embarked in. */
+  embarkTarget?: number
+  /** How a unit listed under another joins it. */
+  joinRole?: 'leader' | 'support' | 'joins'
   unread?: string[]
   warlord: boolean
 }

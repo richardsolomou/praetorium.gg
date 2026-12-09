@@ -31,6 +31,35 @@ export function modelLineDrafts(
   /** The `wargearKey`s of what the card says the unit has rather than a model (`unitHeldWargearIn`), which split off no bearer. */
   unitHeld: ReadonlySet<string> = new Set(),
 ): ModelLineDraft[] {
+  const lines = sameCarriers(carriers)
+  return named(lines.length === 1 ? bearersApart(lines[0]!, carriers, wargear, unitHeld, true) : lines, wargear)
+}
+
+/**
+ * A unit's models as a list writes them down: one line per kind of model the data names and what each line carries, never
+ * named for its wargear, so a list read back finds each model by name. A bearer the data marks, as a "Shock Trooper w/
+ * Plasma Gun", carries the piece it is marked for; one the data doesn't, as a Chaos icon's, is a line of its own kind.
+ */
+export function modelKindLines(
+  carriers: readonly CombatCarrier[],
+  wargear: readonly { name: string; count: number }[],
+  unitHeld: ReadonlySet<string> = new Set(),
+): { name: string; models: number; wargear: { name: string; count: number }[] }[] {
+  const lines = sameCarriers(carriers)
+  return (lines.length === 1 ? bearersApart(lines[0]!, carriers, wargear, unitHeld, false) : lines).map((line) => {
+    const mark = markOf(line)
+    const listed =
+      mark && !line.wargear.some((piece) => wargearKey(piece.name) === wargearKey(mark)) ? markedPiece(mark, wargear) : undefined
+    return {
+      name: line.name,
+      models: line.models,
+      wargear: listed ? [...line.wargear, { name: listed.name, count: line.models }] : line.wargear,
+    }
+  })
+}
+
+/** Carriers with the same name and the same wargear each, as one line. */
+function sameCarriers(carriers: readonly CombatCarrier[]): ModelLineDraft[] {
   const drafts: (ModelLineDraft & { key: string })[] = []
   carriers.forEach((carrier, at) => {
     if (carrier.unitWide || carrier.models <= 0) return
@@ -54,8 +83,7 @@ export function modelLineDrafts(
       if (held) held.count += piece.count
     }
   })
-  const lines = drafts.map(({ key: _key, ...draft }) => draft)
-  return named(lines.length === 1 ? bearersApart(lines[0]!, carriers, wargear, unitHeld) : lines, wargear)
+  return drafts.map(({ key: _key, ...draft }) => draft)
 }
 
 /**
@@ -71,6 +99,8 @@ function bearersApart(
   carriers: readonly CombatCarrier[],
   wargear: readonly { name: string; count: number }[],
   unitHeld: ReadonlySet<string>,
+  /** Name the bearers' line for the piece they hold, as a battle tells them apart; else for their kind alone. */
+  marked: boolean,
 ) {
   const carried = new Set(carriers.flatMap((carrier) => carrier.weapons.map((weapon) => wargearKey(weapon.name))))
   const extras = wargear.filter(
@@ -81,13 +111,24 @@ function bearersApart(
   const [extra] = extras as [{ name: string; count: number }]
   const share = (models: number) => only.wargear.map((piece) => ({ name: piece.name, count: (piece.count / only.models) * models }))
   return [
-    { name: `${only.name} w/ ${extra.name}`, models: extra.count, wargear: [...share(extra.count), { ...extra }], carriers: only.carriers },
+    {
+      name: marked ? `${only.name} w/ ${extra.name}` : only.name,
+      models: extra.count,
+      wargear: [...share(extra.count), { ...extra }],
+      carriers: only.carriers,
+    },
     { name: only.name, models: only.models - extra.count, wargear: share(only.models - extra.count), carriers: only.carriers },
   ]
 }
 
 const kindOf = (line: ModelLineDraft) => line.name.split(' w/ ')[0]!
 const markOf = (line: ModelLineDraft) => line.name.split(' w/ ')[1]
+
+/** The unit's piece a data's "w/" mark names, which can shorten it: "w/ data-tether" for an Enhanced data-tether. */
+function markedPiece(mark: string, wargear: readonly { name: string; count: number }[]) {
+  const shortened = wargear.filter((piece) => wargearKey(piece.name).endsWith(`-${wargearKey(mark)}`))
+  return wargear.find((piece) => wargearKey(piece.name) === wargearKey(mark)) ?? (shortened.length === 1 ? shortened[0] : undefined)
+}
 
 /**
  * A line is named by its kind of model, and where the unit holds other lines of that kind, by what it carries
@@ -103,10 +144,7 @@ function named(lines: ModelLineDraft[], wargear: readonly { name: string; count:
     if (mark && kin.filter((other) => markOf(other) && wargearKey(markOf(other)!) === wargearKey(mark)).length === 1) {
       const held = line.wargear.find((piece) => wargearKey(piece.name) === wargearKey(mark))
       if (held) return { ...line, name: shown(held.name) }
-      // The data's mark can shorten the piece it names: "w/ data-tether" for an Enhanced data-tether.
-      const shortened = wargear.filter((piece) => wargearKey(piece.name).endsWith(`-${wargearKey(mark)}`))
-      const listed =
-        wargear.find((piece) => wargearKey(piece.name) === wargearKey(mark)) ?? (shortened.length === 1 ? shortened[0] : undefined)
+      const listed = markedPiece(mark, wargear)
       // A piece the weapons leave out, such as a vox-caster, is still what this model carries.
       return listed
         ? { ...line, name: shown(listed.name), wargear: [...line.wargear, { name: listed.name, count: line.models }] }
