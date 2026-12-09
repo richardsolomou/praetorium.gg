@@ -1,5 +1,11 @@
 # praetorium
 
+## 0.310.22 (2026-12-09)
+
+### Patch Changes
+
+- 19710fe: [reference] Army rules a faction takes from its parent faction, and detachment rules on a datasheet, now show the official app's summary for that exact rule.
+
 ## 0.310.21 (2026-12-09)
 
 ### Patch Changes
