@@ -10,7 +10,7 @@ import { calculateRosterPrice } from '../../shared/pricing'
 import { cachedRosterAssessmentsFor, cachedRosterPrice, cachedRosterTotalsFor, cachedRosterVerdictsFor } from '../rosterPrices'
 import { type RosterPrice, rosterPricesFor } from '../storedRosterPrices'
 import { mutationRpc, rpc } from '../rpc'
-import { exportRosterFile, importPointsMismatch, pricedDispositionNames } from '../../shared/rosterFiles'
+import { importPointsMismatch, pricedRosterExport } from '../../shared/rosterFiles'
 import { importRosterInput } from '../rosterImport'
 import { captureMutation } from '../mutationTelemetry'
 import { captureRosterCreated } from '../rosterTelemetry'
@@ -652,15 +652,8 @@ export const exportRoster = createServerFn({ method: 'POST' })
       const instance = app()
       const loaded = await requireCatalogue(data.catalogueId)
       const rules = await instance.rulesFor(data.catalogueId)
-      const priced = calculateRosterPrice(data, loaded, rules)
-      if (!priced) throw new Response('army data is not available', { status: 409 })
-      const result = exportRosterFile(
-        data,
-        loaded,
-        { ...priced, disposition: priced.disposition ?? null },
-        pricedDispositionNames(priced, rules),
-        rules,
-      )
+      const exported = pricedRosterExport(data, loaded, rules)
+      if (!exported) throw new Response('army data is not available', { status: 409 })
       const userId = await currentUserId()
       if (userId)
         instance.telemetry.posthog.capture({
@@ -672,7 +665,7 @@ export const exportRoster = createServerFn({ method: 'POST' })
             unit_count: data.units.length,
           },
         })
-      return result
+      return exported.file
     }),
   )
 

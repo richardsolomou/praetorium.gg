@@ -9,7 +9,8 @@ import { childrenOf, eachDefinition, isRosterToggle, maximumCount, modelProfileO
 import { detachmentNameVariants } from '../core/detachmentName'
 import { ENHANCEMENT_COST, type Selection } from '../core/evaluate'
 import { fromNewRecruitText } from '../core/newRecruit'
-import { normalizedNameVariants, withoutFactionPrefix } from '../core/name'
+import { matchedPlayName, nonMatchedPlayKind, type NonMatchedPlayKind, normalizedNameVariants, withoutFactionPrefix } from '../core/name'
+import type { OptionalRuleId } from '../core/battleFormat'
 import {
   fromListForgeText,
   fromListForgeShortText,
@@ -39,7 +40,8 @@ import { wargearKey } from '../core/wargearNames'
 import { textNickname, textNote, type TextRoster, type TextRosterUnit } from '../core/textRoster'
 import { nicknamedUnit } from '../core/unitNotes'
 import { battleScribeRosterFile } from './battleScribeRoster'
-import { gwTextGroup, gwTextVersionLines, toGwText, type GwTextRoster } from '../core/gwText'
+import { gwTextGroup, type GwTextRoster } from '../core/gwText'
+import { fromPraetoriumText, isPraetoriumText, type PraetoriumTextRoster, toPraetoriumText } from '../core/praetoriumText'
 import type { UnitGroup } from '../core/unitGroups'
 import {
   allowsPointsBudget,
@@ -54,6 +56,7 @@ import { catalogueFactionName, factionDisplayName, vsFactionOf } from './faction
 import { englishNames, NO_TRANSLATIONS, translationsOf, type CatalogueTranslations } from './catalogueTranslations'
 import { frozenBookNames, frozenNames, NO_IMPORT_NAMES, type ImportNames } from './importNames'
 import { inBook, isVsOnlyEntry } from './vsDataPoints'
+import { nonMatchedPlayKindIn } from './catalogueUnit'
 import {
   appSpellingsOf,
   datasheetName,
@@ -96,8 +99,8 @@ import { keywordsIn } from './catalogue'
 import { fieldManualDetachment, isUpgrade, withoutUpgrade } from './mfm'
 import { rosterDetachments } from './rosterDetachments'
 import { importRosterSchema, type ExportRosterInput, type ImportRosterInput } from '../contracts/schemas'
-import { calculateRosterPrice, rosterAttachmentErrors, unavailablePriceSelections } from './pricing'
-import { holdsNoBsdataBooks, vsDataRefused, vsOnlyUnitsIn, vsUnitName } from './vsDataOffers'
+import { calculateRosterExportPrice, calculateRosterPrice, rosterAttachmentErrors, unavailablePriceSelections } from './pricing'
+import { alliedSource, holdsNoBsdataBooks, vsDataRefused, vsOnlyUnitsIn, vsUnitName } from './vsDataOffers'
 import { isVsUnoffered } from './vsDataPicks'
 import type { LoadedRules } from './rules'
 import type { RosterExchange } from '../core/rosterExchange'
@@ -174,6 +177,12 @@ const MAX_LIST_LINE = 2_000
 
 function readImport(file: string): { parsed: TextRoster; format: RosterTextFormat } | null {
   if (file.split('\n').some((line) => line.length > MAX_LIST_LINE)) return null
+  // Praetorium's own text is read only as it is written: one whose footer it carries but that doesn't read is no list, rather
+  // than one another reader would take apart line by line.
+  if (isPraetoriumText(file)) {
+    const native = fromPraetoriumText(file)
+    return native && { parsed: native, format: 'praetorium' }
+  }
   const praetorium = /Exported with Praetorium\.gg/i.test(file)
   const newRecruit = fromNewRecruitText(file)
   if (newRecruit && (newRecruit.units.length || praetorium)) return { parsed: newRecruit, format: praetorium ? 'praetorium' : 'newrecruit' }
@@ -274,7 +283,10 @@ const unitFaction = (parsed: TextRoster, loaded: LoadedCatalogue, names: ImportN
   return loaded.factions.find((faction) => faction.id === id) ?? null
 }
 
+/** The rules version a list says it was built under: Praetorium's own text in its footer, an earlier export on a line of its own. */
 export function importRosterCatalogueId(file: string) {
+  const parsed = parsedImport(file)?.parsed
+  if (parsed?.ruleset) return parsed.ruleset
   return /^Ruleset: ((?:[a-z0-9-]{1,20}~)?[^\s~]{1,40})$/m.exec(file.replaceAll('\r', ''))?.[1] ?? null
 }
 
@@ -309,6 +321,8 @@ function matchesBookName(stated: string, name: string, translations: CatalogueTr
 const unaccented = (value: string) => normalized(value).normalize('NFD').replace(/\p{M}/gu, '')
 
 export const UNSUPPORTED_ARMY_TEXT = 'it is not a supported army-text export'
+export const DAMAGED_PRAETORIUM_TEXT =
+  'this Praetorium export was edited or lost its indentation; export it again or ask for an exchange code'
 
 /** Hears why each imported pick stays a catalogue pick rather than coming in as a VS pick (`ImportFallback`). */
 export type ImportFallbackListener = (entryId: string, fallback: ImportFallback) => void
@@ -332,7 +346,7 @@ export function importRosterFile(
     catalogueName: null,
     detachmentIds: [],
     units: [],
-    unknown: [{ name: 'the pasted text', reason: UNSUPPORTED_ARMY_TEXT }],
+    unknown: [{ name: 'the pasted text', reason: isPraetoriumText(data.file) ? DAMAGED_PRAETORIUM_TEXT : UNSUPPORTED_ARMY_TEXT }],
     unplaced: [],
     source: null,
     format: null,
@@ -400,6 +414,9 @@ export function importParsedRoster(
     vsMaps,
     officialApp: format === 'roster-file' && parsed.dataVersion !== undefined,
   })
+  // A borrow the list can no longer pay for, or whose battle size offers none, is left out, so the list fields its own.
+  let borrow: { borrowedDetachmentId?: string; optionalRules?: OptionalRuleId[] } =
+    'borrowedDetachmentId' in result ? { borrowedDetachmentId: result.borrowedDetachmentId, optionalRules: result.optionalRules } : {}
   const price = (units: readonly RosterPick[]) =>
     result.catalogueId
       ? calculateRosterPrice(
@@ -408,13 +425,18 @@ export function importParsedRoster(
             detachmentIds: result.detachmentIds,
             disposition: 'disposition' in result ? (result.disposition ?? null) : null,
             limit: 'limit' in result ? (result.limit ?? 2000) : 2000,
+            ...borrow,
             units: [...units],
           },
           loaded,
           rules,
         )
       : null
-  const priced = price(result.units)
+  const offered = price(result.units)
+  const refusedBorrow = 'borrowedDetachmentId' in result ? (offered?.borrowedError ?? null) : null
+  if (refusedBorrow) borrow = {}
+  // A const, so `translating` below narrows it for `withImportedVsPicks`.
+  const priced = refusedBorrow ? price(result.units) : offered
   const built = priced ? asBuilt(result.units, priced, price, keptSizes) : result.units
   // Each pick that stays a catalogue pick is heard once, with why; a listener that fails can't change what is read.
   const heard = (key: number, fallback: ImportFallback) => {
@@ -448,6 +470,10 @@ export function importParsedRoster(
   const pointsCurrent = Boolean(parsed.dataVersion && rules?.appDataBuild && parsed.dataVersion === rules.appDataBuild)
   return {
     ...result,
+    ...('borrowedDetachmentId' in result ? { borrowedDetachmentId: borrow.borrowedDetachmentId, optionalRules: borrow.optionalRules } : {}),
+    ...(refusedBorrow
+      ? { unknown: [...result.unknown, { name: `Force Disposition borrowed from ${parsed.borrowedDetachment}`, reason: refusedBorrow }] }
+      : {}),
     units,
     unplaced:
       loaded && final && result.catalogueId
@@ -858,15 +884,31 @@ function importTextRoster(
   // A list can also name it after its faction, as 40k.app's "Chaos Warhound Titan" is a Chaos army's "Warhound Titan".
   const factionWords = new Set(bookNames(faction).flatMap((name) => normalized(name).split(/[\s-]+/)))
   const spelled = (name: string) => name.replaceAll('defence', 'defense')
+  // Praetorium's own text names the book each unit comes from: an allied unit's, else the list's own (`ally` null). Its units
+  // are looked up in that book alone, so a datasheet of the same name in another book never stands in for one it lacks; any
+  // other list's (`ally` undefined) in every book.
+  const alliedBooks = new Map<string, string[]>()
+  const alliedAs = (id: string) =>
+    remember(alliedBooks, id, () => {
+      const source = alliedSource(loaded, faction.id, id)
+      return source ? [normalized(source), normalized(factionDisplayName(source))] : []
+    })
+  const inBookOf = (ally: string | null | undefined) => (id: string) =>
+    ally === undefined || (ally === null ? !alliedAs(id).length : alliedAs(id).includes(normalized(ally)))
+  const pools = new Map<string | null | undefined, typeof datasheets>()
+  const poolOf = (ally: string | null | undefined) =>
+    remember(pools, ally, () => (ally === undefined ? datasheets : datasheets.filter((datasheet) => inBookOf(ally)(datasheet.id))))
   /**
    * The one offered `vs:` entry a list's name names, with or without its "[Legends]" mark, as a list names a Legends
    * datasheet; else, where the name itself names none, the one its English names name between them. None where the name,
    * or else its English, names several.
    */
-  const offeredVsNamed = (name: string) => {
+  const offeredVsNamed = (name: string, ally?: string | null) => {
     const named = (candidate: string) =>
       offeredVs.flatMap(({ entryId, unit }) =>
-        [unit.name, vsUnitName(unit)].some((own) => spelled(normalized(own)) === spelled(candidate)) ? [entryId] : [],
+        inBookOf(ally)(entryId) && [unit.name, vsUnitName(unit)].some((own) => spelled(normalized(own)) === spelled(candidate))
+          ? [entryId]
+          : [],
       )
     const direct = named(name)
     const found = direct.length ? direct : [...new Set(englishNames(name, translations).flatMap((english) => named(normalized(english))))]
@@ -878,56 +920,77 @@ function importTextRoster(
       const definition = loaded.index.definitions.get(datasheet.id)
       return !definition || !resolve(definition, loaded.index).hidden
     }) ?? matches[0]
-  const datasheetNamed = (name: string): string | undefined => {
+  const datasheetNamed = (name: string, ally?: string | null): string | undefined => {
+    const pool = poolOf(ally)
     const exact =
-      shownFirst(datasheets.filter((datasheet) => spelled(datasheet.name) === spelled(name))) ??
-      datasheets.find((datasheet) => spelled(datasheet.name) === `${spelled(name)} [legends]`)
-    const plural = datasheets.filter((datasheet) => nameVariants(datasheet.name).includes(name))
+      shownFirst(pool.filter((datasheet) => spelled(datasheet.name) === spelled(name))) ??
+      pool.find((datasheet) => spelled(datasheet.name) === `${spelled(name)} [legends]`)
+    const plural = pool.filter((datasheet) => nameVariants(datasheet.name).includes(name))
     // Older official-app data names a squad by its models, as "Witchseekers" for "Witchseeker Squad".
-    const squad = datasheets.filter((datasheet) => nameVariants(datasheet.name.replace(/ (?:squad|sodality)$/, '')).includes(name))
+    const squad = pool.filter((datasheet) => nameVariants(datasheet.name.replace(/ (?:squad|sodality)$/, '')).includes(name))
     const found = exact?.id ?? [plural, squad].find((matches) => matches.length === 1)?.[0]!.id
     const [first, ...rest] = name.split(' ')
-    return found ?? (rest.length && factionWords.has(first!) ? datasheetNamed(rest.join(' ')) : undefined)
+    return found ?? (rest.length && factionWords.has(first!) ? datasheetNamed(rest.join(' '), ally) : undefined)
   }
   // A list exported in another language names its units in it, as the French "Mékadakka de Gros Mek", in the words the
   // official app prints or the community translations give. Entries sharing a catalogue name, as Wolf Guard Headtakers
   // and their Crusade variant, resolve as that name does.
-  let printedDatasheets: Map<string, Set<string>> | undefined
-  const printedDatasheet = (name: string) => {
-    printedDatasheets ??= datasheets
-      .flatMap((datasheet) =>
-        (inBook(appNames.datasheets, faction.id, datasheet.id) ?? []).map((spelling) => [normalized(spelling), datasheet.name] as const),
-      )
-      .reduce((found, [spelling, own]) => found.set(spelling, (found.get(spelling) ?? new Set()).add(own)), new Map<string, Set<string>>())
-    const owns = printedDatasheets.get(name)
-    return owns?.size === 1 ? datasheetNamed([...owns][0]!) : undefined
+  const printedIn = new WeakMap<typeof datasheets, Map<string, Set<string>>>()
+  const printedDatasheet = (name: string, ally?: string | null) => {
+    const pool = poolOf(ally)
+    const owns = remember(printedIn, pool, () =>
+      pool
+        .flatMap((datasheet) =>
+          (inBook(appNames.datasheets, faction.id, datasheet.id) ?? []).map((spelling) => [normalized(spelling), datasheet.name] as const),
+        )
+        .reduce(
+          (found, [spelling, own]) => found.set(spelling, (found.get(spelling) ?? new Set()).add(own)),
+          new Map<string, Set<string>>(),
+        ),
+    ).get(name)
+    return owns?.size === 1 ? datasheetNamed([...owns][0]!, ally) : undefined
   }
-  const namedInAnyLanguage = (name: string) =>
-    datasheetNamed(name) ??
-    printedDatasheet(name) ??
+  const namedInAnyLanguage = (name: string, ally?: string | null) =>
+    datasheetNamed(name, ally) ??
+    printedDatasheet(name, ally) ??
     englishNames(name, translations)
-      .map((english) => datasheetNamed(normalized(english)))
+      .map((english) => datasheetNamed(normalized(english), ally))
       .find(Boolean)
   // BSData splits a datasheet the official app offers a choice for, as the app's "Soul Grinder" with "Daemonic Allegiance:
   // Tzeentch" is the "Tzeentch Soul Grinder"; the line that chose it is then no wargear.
-  const variantNamed = (unit: TextRosterUnit) =>
+  const variantNamed = (unit: TextRosterUnit, ally?: string | null) =>
     unit.selections.flatMap((selection) => {
-      const entryId = datasheetNamed(normalized(`${selection.name.replace(/^(?:Enhancements?|Upgrade):\s*/i, '')} ${unit.name}`))
+      const entryId = datasheetNamed(normalized(`${selection.name.replace(/^(?:Enhancements?|Upgrade):\s*/i, '')} ${unit.name}`), ally)
       return entryId ? [{ entryId, unit: { ...unit, selections: unit.selections.filter((other) => other !== selection) } }] : []
     })
   // Some apps print a "Soul Grinder" with no allegiance at all, so the unit still comes in, as the first god's, for the player to check.
-  const allegiancesOf = (name: string) => CHAOS_GODS.flatMap((god) => datasheetNamed(`${god} ${normalized(name)}`) ?? [])
-  const units = parsed.units.flatMap((listed, sourceIndex): RosterPick[] => {
+  const allegiancesOf = (name: string, ally?: string | null) =>
+    CHAOS_GODS.flatMap((god) => datasheetNamed(`${god} ${normalized(name)}`, ally) ?? [])
+  const native = parsed.native === true
+  // Praetorium's text marks a Legends or Crucible unit, which the catalogue can name without the mark; the datasheet's own
+  // record has to carry that mark for the bare name to read as it.
+  const markedBare = (name: string, ally?: string | null) => {
+    const kind = nonMatchedPlayKind(name)
+    const bare = kind ? namedInAnyLanguage(normalized(matchedPlayName(name)), ally) : undefined
+    return bare && nonMatchedPlayKindIn(loaded, faction.id, bare, matchedPlayName(name)) === kind ? bare : undefined
+  }
+  const units = parsed.units.flatMap((written, sourceIndex): RosterPick[] => {
+    // An allegiance the list states apart is read as the line other lists print it on.
+    const listed = written.allegiance
+      ? { ...written, selections: [...written.selections, { name: written.allegiance, count: 1 }] }
+      : written
+    const ally = native ? (listed.alliedFaction ?? null) : undefined
     const named =
-      namedInAnyLanguage(normalized(listed.name)) ??
+      namedInAnyLanguage(normalized(listed.name), ally) ??
+      (native ? markedBare(listed.name, ally) : undefined) ??
       (parsed.defaultLoadouts
         ? listForgeSimpleBaseNames(listed.name)
             .map((name) => namedInAnyLanguage(normalized(name)))
             .find(Boolean)
         : undefined)
-    const variants = named ? [] : variantNamed(listed)
-    const gods = named || variants.length ? [] : allegiancesOf(listed.name)
-    const offeredEntry = named || variants.length || gods.length ? undefined : offeredVsNamed(normalized(listed.name))
+    const variants = named ? [] : variantNamed(listed, ally)
+    const gods = named || variants.length ? [] : allegiancesOf(listed.name, ally)
+    const offeredEntry = named || variants.length || gods.length ? undefined : offeredVsNamed(normalized(listed.name), ally)
     // A unit reads straight into VS Data where it reads one way: a list spelled in the app's names anywhere, any other
     // through the frozen per-choice map first, as today's reading reads BSData's names before the app's. Only the server
     // holds the map, so a device reads those lists through the catalogue as before.
@@ -1104,12 +1167,25 @@ function importTextRoster(
   }
   // Omitted units shift saved positions, so attachments are resolved after matching.
   const importedNames = new Set([...sourceToImported.keys()].map((source) => normalized(parsed.units[source]!.name)))
+  const sourceOf = (entry: number) => parsed.units.findIndex((unit) => unit.entry === entry)
   for (const [source, imported] of sourceToImported) {
     const unit = parsed.units[source]!
     if (units[imported]?.attachedTo !== undefined) continue
     if (unit.attachedToEntry !== undefined) {
+      // Praetorium's text writes each joiner under its host, so the note can name the unit it joined there.
+      const host = native ? parsed.units[sourceOf(unit.attachedToEntry)] : undefined
       note(unplaced, source, [
-        { name: `Attached to entry ${unit.attachedToEntry}`, reason: 'the attachment does not identify exactly one other matched entry' },
+        host
+          ? {
+              name: `Attached to ${host.name}`,
+              reason: sourceToImported.has(sourceOf(unit.attachedToEntry))
+                ? 'the attachment does not identify exactly one other matched entry'
+                : 'the unit it joins did not import',
+            }
+          : {
+              name: `Attached to entry ${unit.attachedToEntry}`,
+              reason: 'the attachment does not identify exactly one other matched entry',
+            },
       ])
       continue
     }
@@ -1119,8 +1195,30 @@ function importTextRoster(
     ])
   }
 
+  // A unit starts the battle in the transport its list names, where both came in.
+  for (const [source, imported] of sourceToImported) {
+    const unit = parsed.units[source]!
+    if (unit.embarkTarget === undefined) continue
+    const transport = sourceToImported.get(sourceOf(unit.embarkTarget))
+    if (transport !== undefined && transport !== imported) units[imported]!.embarkedIn = transport
+    else
+      note(unplaced, source, [
+        {
+          name: `Embarked in ${parsed.units[sourceOf(unit.embarkTarget)]!.name}`,
+          reason: 'its transport did not import',
+        },
+      ])
+  }
+
   const { limit, pointsBudget } = importedBattleSize(parsed, unknown)
   const disposition = importedDisposition(parsed.disposition, detachments, unknown, translations)
+  // A King of the Colosseum list's borrow comes in where its Detachment does, for pricing to check it can still pay for it.
+  const borrowed = parsed.borrowedDetachment ? detachmentsNamed(parsed.borrowedDetachment, offered, translations, appNames, loaded) : []
+  if (parsed.borrowedDetachment && borrowed.length !== 1)
+    unknown.push({
+      name: `Force Disposition borrowed from ${parsed.borrowedDetachment}`,
+      reason: unmatchedDetachmentReason(parsed.borrowedDetachment, faction.id, importReachOf(loaded), appNames, removed),
+    })
   // An export from older app data can name what a later update renamed or removed, which explains what did not match.
   const current = spellings.dataBuild
   const olderData = parsed.dataVersion && current && parsed.dataVersion < current ? { exported: parsed.dataVersion, current } : null
@@ -1133,6 +1231,7 @@ function importTextRoster(
     disposition,
     limit,
     pointsBudget,
+    ...(borrowed.length === 1 ? { borrowedDetachmentId: borrowed[0]!.id, optionalRules: [BORROWED_DISPOSITION] } : {}),
     units,
     unknown,
     unplaced: [...unplaced].map(([at, choices]) => ({
@@ -1385,6 +1484,9 @@ function detachmentsNamed<T extends { id: string; name: string }>(
 }
 
 const nameVariants = (name: string) => normalizedNameVariants(normalized(name))
+
+/** The optional rule a list plays to borrow another Detachment's Force Disposition. */
+const BORROWED_DISPOSITION: OptionalRuleId = 'kotc-borrowed-disposition'
 const modelLoadout = /\s+w\/\s*(.+)$/i
 // BSData names these models after their units; neither the catalogue nor the cards hold the names the official app prints.
 const APP_MODEL_NAMES = new Map([
@@ -2682,6 +2784,8 @@ function combinedCounts(
 type ExportPrice = {
   points: number
   disposition: string | null
+  borrowedDetachment?: string | null
+  borrowedError?: string | null
   detachments: { id: string; name: string; points: number | null }[]
   units: {
     key: number
@@ -2696,6 +2800,9 @@ type ExportPrice = {
     upgrades: string[]
     wargear: { name: string; count: number }[]
     toggles: readonly UnitToggle[]
+    nonMatchedPlay?: NonMatchedPlayKind
+    /** Its models by kind, as the readable export writes them (`calculateRosterExportPrice`). */
+    kindLines?: readonly { name: string; models: number; wargear: readonly { name: string; count: number }[] }[]
   }[]
 }
 
@@ -2704,6 +2811,20 @@ export const pricedDispositionNames = (
   priced: { disposition?: string | null; dispositions: readonly string[] },
   rules: Pick<LoadedRules, 'dispositions'> | null,
 ) => (priced.disposition ? [priced.disposition] : priced.dispositions).map((id) => rules?.dispositions.get(id) ?? id)
+
+/**
+ * A list priced and written as its export, or null where its army data is unavailable. Only the readable text prices each
+ * unit's models by kind (`calculateRosterExportPrice`), which a Tabletop Simulator file has no use for.
+ */
+export function pricedRosterExport(data: ExportRosterInput, loaded: LoadedCatalogue, rules: LoadedRules | null) {
+  const priced = (data.format === 'ros' ? calculateRosterPrice : calculateRosterExportPrice)(data, loaded, rules)
+  if (!priced) return null
+  const disposition = priced.disposition ?? null
+  return {
+    points: priced.points,
+    file: exportRosterFile(data, loaded, { ...priced, disposition }, pricedDispositionNames(priced, rules), rules),
+  }
+}
 
 export function exportRosterFile(
   data: ExportRosterInput,
@@ -2716,8 +2837,11 @@ export function exportRosterFile(
   return {
     text: file
       ? file.xml
-      : toGwText(readableRoster(data, loaded, priced, dispositionNames, rules?.importNames?.datasheetNames), version) +
-        gwTextVersionLines(loaded.edition, exportRuleset(loaded, data.catalogueId)),
+      : toPraetoriumText(praetoriumTextRoster(data, loaded, priced, dispositionNames, rules?.importNames?.datasheetNames), {
+          version,
+          ruleset: exportRuleset(loaded, data.catalogueId),
+          ...(loaded.edition ? { edition: loaded.edition } : {}),
+        }),
     name: data.name,
     omittedUnitCount: data.units.length - priced.units.length,
     // The Tabletop Simulator file is built from catalogue entries, which a unit only VS Data defines has none of. Its
@@ -2732,6 +2856,98 @@ export function exportRosterFile(
     omittedSelectionCount:
       data.detachmentIds.filter((id) => !loaded.detachments.get(data.catalogueId)?.options.some((option) => option.id === id)).length +
       unavailablePriceSelections(data, loaded).filter((problem) => problem.kind !== 'datasheet').length,
+  }
+}
+
+/**
+ * A priced list as Praetorium's readable text writes it (`toPraetoriumText`), in VS Data's English names: each unit's models
+ * by kind with what they carry, what the unit holds beyond them, and what it joins, rides in and swears to apart.
+ */
+function praetoriumTextRoster(
+  data: ExportRosterInput,
+  loaded: LoadedCatalogue,
+  price: ExportPrice,
+  dispositionNames: readonly string[],
+  frozen: FrozenDatasheetNames | undefined,
+): PraetoriumTextRoster {
+  const places = new Map(price.units.map((unit, at) => [unit.key, at]))
+  const placeOf = (key: number | undefined) => (key === undefined ? undefined : places.get(key))
+  const definitions = vsDefinitionsOf(loaded)
+  const units = price.units.map((priced) => {
+    const pick = data.units[priced.key]
+    const unit = vsNamedUnit(priced, loaded, data.catalogueId, frozen)
+    const shownAs = vsWargearNames(loaded, data.catalogueId, priced.entryId)
+    const shown = (pieces: readonly { name: string; count: number }[]) => pieces.map((piece) => ({ ...piece, name: shownAs(piece.name) }))
+    // A VS pick's allegiance is priced beside its wargear, last; the list writes it on its own.
+    const allegiance = pick?.vs?.allegiance ? (definitions?.get('allegiance', pick.vs.allegiance)?.name ?? undefined) : undefined
+    const held = [...priced.wargear]
+    const sworn = allegiance ? held.findLastIndex((piece) => piece.name === allegiance && piece.count === 1) : -1
+    if (sworn >= 0) held.splice(sworn, 1)
+    // A line carries the unit's own pieces, by the names the unit holds them under.
+    const heldNamed = new Map(held.map((piece) => [wargearKey(piece.name), piece.name]))
+    const lines = priced.kindLines?.map((line) => ({
+      name: line.name,
+      models: line.models,
+      wargear: line.wargear.flatMap((piece) => {
+        const name = heldNamed.get(wargearKey(piece.name))
+        return name ? [{ name, count: piece.count }] : []
+      }),
+    }))
+    // What no line carries, as a unit's Plasmacyte or wargear the carriers count apart from the catalogue's picks, the unit holds.
+    const covered = new Map<string, number>()
+    for (const piece of lines?.flatMap((line) => line.wargear) ?? []) covered.set(piece.name, (covered.get(piece.name) ?? 0) + piece.count)
+    const left = held.flatMap((piece) => {
+      const count = piece.count - (covered.get(piece.name) ?? 0)
+      return count > 0 ? [{ name: piece.name, count }] : []
+    })
+    // The book an import looks the unit up in (`alliedSource`), so it reads back from that book alone.
+    const source = alliedSource(loaded, data.catalogueId, priced.entryId)
+    const joinRole = priced.attachment?.joins?.length ? ('joins' as const) : priced.attachment?.kind
+    return {
+      name: unit.name,
+      ...(pick?.nickname ? { nickname: pick.nickname } : {}),
+      models: priced.size.models,
+      points: priced.points,
+      group: priced.group,
+      warlord: hasWarlordToggle(priced.toggles),
+      attachedTo: placeOf(pick?.attachedTo),
+      ...(joinRole ? { joinRole } : {}),
+      embarkedIn: placeOf(pick?.embarkedIn),
+      ...(source ? { alliedFaction: factionDisplayName(source) } : {}),
+      ...(priced.nonMatchedPlay ? { nonMatchedPlay: priced.nonMatchedPlay } : {}),
+      enhancements: unit.enhancements,
+      upgrades: unit.upgrades,
+      ...(allegiance ? { allegiance } : {}),
+      ...(lines ? { modelLines: lines.map((line) => ({ ...line, wargear: shown(line.wargear) })) } : {}),
+      wargear: shown(left),
+    }
+  })
+  // Only a borrow pricing accepts gives a Force Disposition, so only that one is named, whichever card the list chose.
+  const borrowedFrom =
+    price.borrowedDetachment && !price.borrowedError
+      ? (data.borrowedDetachmentId && vsDetachmentName(loaded, data.borrowedDetachmentId)) || price.borrowedDetachment
+      : undefined
+  return {
+    name: data.name,
+    faction:
+      vsFactionName(loaded, data.catalogueId) ??
+      factionDisplayName(loaded.index.catalogues.get(data.catalogueId)?.name ?? data.catalogueId),
+    size: battleSizeTitle(data.limit),
+    limit: data.limit,
+    ...(data.pointsBudget ? { pointsBudget: data.pointsBudget } : {}),
+    points: price.points,
+    detachments: price.detachments.map((detachment) => ({
+      name: vsDetachmentName(loaded, detachment.id) ?? detachment.name,
+      points: detachment.points,
+    })),
+    disposition: dispositionNames.length
+      ? {
+          chosen: price.disposition ? dispositionNames[0]! : null,
+          offered: dispositionNames,
+          ...(borrowedFrom ? { borrowedFrom } : {}),
+        }
+      : null,
+    units,
   }
 }
 

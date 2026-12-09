@@ -1,5 +1,17 @@
 # praetorium
 
+## 0.313.1 (2026-12-09)
+
+### Patch Changes
+
+- 025033b: [battles] Ophydian Destroyers and Skorpekh Destroyers with Plasmacytes no longer split a Destroyer into a separate Plasmacyte wound row in battle tracking.
+
+## 0.313.0 (2026-12-09)
+
+### Minor Changes
+
+- c1405c3: [rosters] A roster's text export now lists each model with its own wargear, nests attached units under the unit they join, and shows embarked units, allies, upgrades, allegiances and a borrowed Force Disposition, and importing that text back rebuilds all of them.
+
 ## 0.312.0 (2026-12-09)
 
 ### Minor Changes

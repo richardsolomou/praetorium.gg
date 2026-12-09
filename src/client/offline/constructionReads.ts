@@ -1,5 +1,12 @@
 import type * as server from '../../server/functions'
-import { priceSchema, datasheetSchema, combatLoadoutSchema, detachmentRulesSchema, reminderAbilitiesSchema } from '../../contracts/schemas'
+import {
+  priceSchema,
+  exportRosterSchema,
+  datasheetSchema,
+  combatLoadoutSchema,
+  detachmentRulesSchema,
+  reminderAbilitiesSchema,
+} from '../../contracts/schemas'
 import { datasheetReminderAbilities } from '../../shared/reminderAbilities'
 import { calculateRosterPrice } from '../../shared/pricing'
 import { pickerUnitsFor, booksOffering } from '../../shared/pickerUnits'
@@ -7,7 +14,7 @@ import { rosterDatasheetContext } from '../../shared/rosterDatasheetContext'
 import { rosterDatasheet, rosterLoadoutDatasheets } from '../../shared/rosterReads'
 import { datasheetCombatant } from '../../shared/rosterCombatRules'
 import { combatLoadoutSpace } from '../../shared/combatLoadouts'
-import { exportRosterFile, importRosterFile, importRosterExchange, pricedDispositionNames } from '../../shared/rosterFiles'
+import { importRosterFile, importRosterExchange, pricedRosterExport } from '../../shared/rosterFiles'
 import { ROSTER_EXCHANGE_RULES_UNAVAILABLE, type decodeRosterExchange } from '../../core/rosterExchange'
 import { battleDetachmentData, selectedBattleDetachmentData } from '../../shared/battleDetachmentData'
 import { unitBattleDetailsIn } from '../../shared/unitBattleDetails'
@@ -55,15 +62,9 @@ export const constructionReads = {
     return selected ? selectedBattleDetachmentData(selected, detachmentNames, detachmentIds) : null
   },
   exportRoster: ({ catalogue, rules }: Construction, data: Data<typeof server.exportRoster>) => {
-    const priced = calculateRosterPrice(priceSchema.parse(data), catalogue, rules)
-    if (!priced) throw new Error('Army data is unavailable.')
-    return exportRosterFile(
-      data,
-      catalogue,
-      { ...priced, disposition: priced.disposition ?? null },
-      pricedDispositionNames(priced, rules),
-      rules,
-    )
+    const exported = pricedRosterExport(exportRosterSchema.parse(data), catalogue, rules)
+    if (!exported) throw new Error('Army data is unavailable.')
+    return exported.file
   },
   importExchange: (
     { catalogue, rules }: Construction,
