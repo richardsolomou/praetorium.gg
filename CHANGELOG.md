@@ -1,5 +1,11 @@
 # praetorium
 
+## 0.310.31 (2026-12-09)
+
+### Patch Changes
+
+- e6b1ced: [rosters] The Crucible Magos, Cohort Commander and Ironstrider Alpha's power weapon now shows a Weapon Skill of 3+ instead of 3.
+
 ## 0.310.30 (2026-12-09)
 
 ### Patch Changes
