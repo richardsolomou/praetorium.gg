@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { combatSurvivors, validCombatSurvivors } from './combatSurvivors'
 import { vsAbilityId, vsBuiltUnit } from './vsDataBuild'
 import { vsAbilityBearers } from './vsDataRoster'
 import { vsDataDefinitions } from './vsDataConstruction'
@@ -32,6 +33,8 @@ const definitions = vsDataDefinitions({
       }),
       'squad.icon': record('Icon', { unit: 'squad', carrier: 'squad.trooper', choose: { min: 0, max: 1 }, choices: ['icon'] }),
       'pair.swap': record('Swap', { unit: 'pair', choose: { min: 0, max: 1 }, replaces: { rifle: 1 }, choices: ['plasma'] }),
+      'walker.token': record('Token', { unit: 'walker', choose: { min: 0, max: 1 }, choices: ['token'] }),
+      'walker.swap': record('Swap', { unit: 'walker', choose: { min: 0, max: 1 }, replaces: { 'fist-and-gun': 1 }, choices: ['plasma'] }),
     },
     wargear: {
       pistol: record('Pistol', {}),
@@ -90,7 +93,7 @@ describe('a VS pick built by VS Data', () => {
 
   it('keeps what the unit has rather than a model apart from its models', () => {
     const pair = vsBuiltUnit(definitions, 'pair', { models: {}, options: {} })
-    expect(pair.carriers.at(-1)).toMatchObject({ unitWide: true, weapons: [{ name: 'Token', count: 1 }] })
+    expect(pair.carriers.at(-1)).toMatchObject({ unitWide: true, models: 0, weapons: [{ name: 'Token', count: 1 }] })
   })
 
   it('gives each kind of model a row for each choice its options offer', () => {
@@ -123,4 +126,27 @@ describe('wargear an option gives some of a unit’s models', () => {
     expect(
       vsAbilityBearers(definitions, iconned.unit, 'squad.banner').map(({ model, bearers, models }) => [model.id, bearers, models]),
     ).toEqual([['squad.trooper', 1, 9]]))
+})
+
+describe('an option without a carrier on a unit of one kind of model', () => {
+  const walkers = (models: number, options: Record<string, Record<string, number>>) =>
+    vsBuiltUnit(definitions, 'walker', { models: { 'walker.walker': models }, options })
+
+  it('keeps what no model replaces the unit’s where it fields several, as a Plasmacyte for three Destroyers', () => {
+    const unit = walkers(2, { 'walker.token': { token: 1 } })
+    expect(lines(unit)).toEqual(['2 Walker: 2 Fist, 2 Gun', '0 Walker: 1 Token'])
+    expect(unit.carriers[1]).toMatchObject({ unitWide: true })
+  })
+
+  it('gives it to the one model a unit of one fields', () =>
+    expect(lines(walkers(1, { 'walker.token': { token: 1 } }))).toEqual(['1 Walker: 1 Fist, 1 Gun, 1 Token']))
+
+  it('splits the models taking a swap from those keeping what it replaces', () =>
+    expect(lines(walkers(3, { 'walker.swap': { plasma: 1 } }))).toEqual(['2 Walker: 2 Fist, 2 Gun', '1 Walker: 1 Plasma gun']))
+
+  it('fields the unit at full strength without counting what it holds as a model', () => {
+    const { carriers } = walkers(2, { 'walker.token': { token: 1 } })
+    expect(combatSurvivors(carriers, 2)).toEqual(carriers)
+    expect(validCombatSurvivors(carriers, carriers, 2)).toBe(true)
+  })
 })
