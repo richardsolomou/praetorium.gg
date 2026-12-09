@@ -49,6 +49,11 @@ export type ReferenceSources = {
   versionReference?: (editionId: string) => CanonicalCatalogue | null
   catalogue: () => LoadedCatalogue | null
   rules: () => LoadedRules | null
+  /**
+   * The default rules' reference, which holds the pages a record of another rules version can open; needed when the corpus
+   * is built from that version's own reference, which holds none of them.
+   */
+  baseCatalogue?: () => ServingCatalogue | null
   /** Where each file a token names lives upstream; without it, withheld words say only that they are withheld. */
   textLocations?: TextLocations | ScannableTextLocations
   /**
@@ -102,6 +107,7 @@ type CachedCorpus = {
   files: TextLocations
   factions: ReferenceSources['factions']
   summaries: ReferenceSources['summaries']
+  base: ServingCatalogue | null
   corpus: ReferenceCorpus
 }
 const corpora = new WeakMap<ServingCatalogue, CachedCorpus>()
@@ -111,7 +117,8 @@ const isCurrent = (cached: CachedCorpus, sources: ReferenceSources, loaded: Load
   cached.rules === rules &&
   cached.files === (sources.textLocations ?? NO_LOCATIONS) &&
   cached.factions === sources.factions &&
-  cached.summaries === sources.summaries
+  cached.summaries === sources.summaries &&
+  cached.base === (sources.baseCatalogue?.() ?? null)
 
 export const referenceCorpusFor = (sources: ReferenceSources) => completeSteps(referenceCorpusSteps(sources))
 
@@ -186,7 +193,7 @@ function* referenceCorpusSteps(sources: ReferenceSources): Steps<ReferenceCorpus
   // Documents and the revision read every record in full; the corpus keeps the reference it was given.
   const catalogue = compiled ? { ...full, detachments: compiled } : full
   const kept = compiled ? { ...canonical, detachments: compiled } : canonical
-  const pageFor = referencePages(sources.factions ?? [], catalogue)
+  const pageFor = referencePages(sources.factions ?? [], [catalogue, sources.baseCatalogue?.() ?? null])
   const unsorted: ReferenceDocument[] = []
   for (const sheet of catalogue.datasheets) {
     const route = datasheetRoute(sheet)
@@ -237,6 +244,7 @@ function* referenceCorpusSteps(sources: ReferenceSources): Steps<ReferenceCorpus
     files: sources.textLocations ?? NO_LOCATIONS,
     factions: sources.factions,
     summaries: sources.summaries,
+    base: sources.baseCatalogue?.() ?? null,
     corpus,
   })
   return corpus
@@ -708,10 +716,7 @@ export const datasheetRoute = (sheet: CanonicalDatasheet) => sheet.referenceRout
  * The page a record is read on. Reference pages show the base rules only, so a record of another rules version opens the
  * base's page of the same name, or its faction's page where the base has no such record, never an address that 404s.
  */
-function referencePages(
-  factions: readonly (ReferenceFaction & { slug: string })[],
-  catalogue: { datasheets: readonly CanonicalDatasheet[]; detachments: readonly CanonicalDetachment[] },
-) {
+function referencePages(factions: readonly (ReferenceFaction & { slug: string })[], references: readonly (ServingCatalogue | null)[]) {
   const factionPaths = new Map<string, string>()
   const otherVersions = new Set<string>()
   for (const faction of factions) {
@@ -722,12 +727,14 @@ function referencePages(
   }
   const factionPath = (faction: string) => factionPaths.get(faction) ?? `/factions/${faction}`
   const basePages = new Set<string>()
-  for (const sheet of catalogue.datasheets) {
-    const route = datasheetRoute(sheet)
-    if (!otherVersions.has(route.catalogueId)) basePages.add(`${factionPath(route.catalogueId)}/datasheets/${route.slug}`)
+  for (const reference of references) {
+    for (const sheet of reference?.datasheets.filter(isFull) ?? []) {
+      const route = datasheetRoute(sheet)
+      if (!otherVersions.has(route.catalogueId)) basePages.add(`${factionPath(route.catalogueId)}/datasheets/${route.slug}`)
+    }
+    for (const detachment of reference?.detachments.filter(isFull) ?? [])
+      if (!otherVersions.has(detachment.factionSlug)) basePages.add(`${factionPath(detachment.factionSlug)}/detachments/${detachment.slug}`)
   }
-  for (const detachment of catalogue.detachments)
-    if (!otherVersions.has(detachment.factionSlug)) basePages.add(`${factionPath(detachment.factionSlug)}/detachments/${detachment.slug}`)
   return (faction: string, kind: 'datasheets' | 'detachments', slug: string) => {
     const page = `${factionPath(faction)}/${kind}/${slug}`
     return !otherVersions.has(faction) || basePages.has(page) ? page : factionPath(faction)

@@ -659,43 +659,52 @@ it('summarizes a datasheet ability by the VS Data record it carries, with no pri
   ])
 })
 
-it('opens a record of another rules version on the base page of that name, or its faction page where the base lacks it', () => {
-  const source = canonical('one', 'Rule text.')
-  const detachment = (factionSlug: string, slug: string) => ({
-    catalogueId: factionSlug,
-    faction: 'Test Faction',
-    factionSlug,
-    id: slug,
-    slug,
-    name: slug,
-    points: null,
-    dispositions: [],
-    rules: [{ name: 'Rule', description: null }],
-    enhancements: [],
-    upgrades: [],
-    stratagems: [],
-    keywordRules: [],
-    attribution: 'Community data',
-    provenance: { definitions: { revision: 'one', detachmentId: slug }, datacards: { revision: 'one' } },
-  })
-  source.detachments.push(detachment('test', 'kept'), detachment('previous~test', 'kept'), detachment('previous~test', 'dropped'))
-  const edition = { id: 'previous', slug: 'codex-2026-10-13', name: 'Codex', status: 'released' as const }
-  const corpus = referenceCorpusFor({
-    canonicalCatalogue: () => source,
-    catalogue: () => null,
-    rules: () => null,
-    factions: [
-      { id: 'test', slug: 'test', displayName: 'Test Faction', isDefault: true, ...noDetachments },
-      { id: 'previous~test', slug: 'previous~test', displayName: 'Test Faction', edition, isDefault: false, ...noDetachments },
-    ],
-  })!
-  const urls = (id: string) => [corpus.byId.get(id)!.url, corpus.byId.get(id)!.sections[0]?.url]
+it.each([
+  ['the combined reference', false],
+  ["an edition's own reference", true],
+])(
+  'opens a record of another rules version on the base page of that name, or its faction page where the base lacks it, from %s',
+  (_, editionRead) => {
+    const detachment = (factionSlug: string, slug: string) => ({
+      catalogueId: factionSlug,
+      faction: 'Test Faction',
+      factionSlug,
+      id: slug,
+      slug,
+      name: slug,
+      points: null,
+      dispositions: [],
+      rules: [{ name: 'Rule', description: null }],
+      enhancements: [],
+      upgrades: [],
+      stratagems: [],
+      keywordRules: [],
+      attribution: 'Community data',
+      provenance: { definitions: { revision: 'one', detachmentId: slug }, datacards: { revision: 'one' } },
+    })
+    const base = canonical('one', 'Rule text.')
+    base.detachments.push(detachment('test', 'kept'))
+    const source = editionRead ? canonical('one', 'Rule text.') : base
+    source.detachments.push(detachment('previous~test', 'kept'), detachment('previous~test', 'dropped'))
+    const edition = { id: 'previous', slug: 'codex-2026-10-13', name: 'Codex', status: 'released' as const }
+    const corpus = referenceCorpusFor({
+      canonicalCatalogue: () => source,
+      ...(editionRead ? { baseCatalogue: () => base } : {}),
+      catalogue: () => null,
+      rules: () => null,
+      factions: [
+        { id: 'test', slug: 'test', displayName: 'Test Faction', isDefault: true, ...noDetachments },
+        { id: 'previous~test', slug: 'previous~test', displayName: 'Test Faction', edition, isDefault: false, ...noDetachments },
+      ],
+    })!
+    const urls = (id: string) => [corpus.byId.get(id)!.url, corpus.byId.get(id)!.sections[0]?.url]
 
-  expect([urls('detachment:previous~test:kept'), urls('detachment:previous~test:dropped')]).toEqual([
-    ['/factions/test-faction/detachments/kept', '/factions/test-faction/detachments/kept#summary'],
-    ['/factions/test-faction', '/factions/test-faction#summary'],
-  ])
-})
+    expect([urls('detachment:previous~test:kept'), urls('detachment:previous~test:dropped')]).toEqual([
+      ['/factions/test-faction/detachments/kept', '/factions/test-faction/detachments/kept#summary'],
+      ['/factions/test-faction', '/factions/test-faction#summary'],
+    ])
+  },
+)
 
 it('shares one build among concurrent reads of a corpus', async () => {
   const loaded = bookOf({ name: 'Example Army', selectionEntries: [{ id: 'unit', name: 'Test Unit', type: 'unit' }] })

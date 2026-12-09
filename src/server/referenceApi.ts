@@ -84,7 +84,12 @@ export async function activeReferenceCorpus(catalogueId?: string) {
     ])
     if (app().catalogueGeneration !== catalogueGeneration) continue
     const reads = editionReads
-      ? { catalogue: () => editionReads[0], rules: () => editionReads[1], canonicalCatalogue: () => editionReads[2] }
+      ? {
+          catalogue: () => editionReads[0],
+          rules: () => editionReads[1],
+          canonicalCatalogue: () => editionReads[2],
+          baseCatalogue: canonicalCatalogue,
+        }
       : { catalogue, rules, canonicalCatalogue, fullCatalogue: fullCanonicalCatalogue, versionReference }
     return referenceCorpusCooperatively({ ...reads, textLocations, factions, summaries })
   }
