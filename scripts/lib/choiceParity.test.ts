@@ -335,6 +335,7 @@ const vsFixture = vsDataDefinitions({
     unit: {
       'host.commander': record('Commander', { faction: 'host', keywords: [], sizes: [1] }),
       'host.guard': record('Guard', { faction: 'host', keywords: [], sizes: [3] }),
+      'host.rider': record('Rider', { faction: 'host', keywords: [], sizes: [1] }),
       'host.chariot': record('Chariot', {
         faction: 'host',
         keywords: [],
@@ -345,6 +346,7 @@ const vsFixture = vsDataDefinitions({
     model: {
       'host.commander.commander': record('Commander', { unit: 'host.commander', min: 1, max: 1, wargear: { 'host.pistol': 1 } }),
       'host.guard.guard': record('Guard', { unit: 'host.guard', min: 3, max: 3, wargear: { 'host.spear': 1 } }),
+      'host.rider.rider': record('Rider', { unit: 'host.rider', min: 1, max: 1, wargear: {} }),
       'host.chariot.chariot': record('Chariot', { unit: 'host.chariot', min: 1, max: 1, wargear: {} }),
     },
     'roster-option': {
@@ -372,6 +374,21 @@ const vsFixture = vsDataDefinitions({
         replaces: { 'host.spear': 1 },
         choices: ['host.axe'],
       }),
+      'host.rider.mount': record('Mount', {
+        unit: 'host.rider',
+        carrier: 'host.rider.rider',
+        per: 'carrier',
+        choose: { min: 1, max: 1 },
+        choices: ['host.boots', 'host.steed'],
+      }),
+      'host.rider.lance': record('Lance', {
+        unit: 'host.rider',
+        carrier: 'host.rider.rider',
+        per: 'carrier',
+        choose: { min: 0, max: 1 },
+        choices: ['host.lance'],
+        requires: { option: 'host.rider.mount', choices: ['host.steed'] },
+      }),
       'host.chariot.blades': record('Blades', {
         unit: 'host.chariot',
         carrier: 'host.chariot.chariot',
@@ -386,6 +403,7 @@ const vsFixture = vsDataDefinitions({
       'host.lance': record('Lance', {}),
       'host.spear': record('Spear', {}),
       'host.axe': record('Axe', {}),
+      'host.boots': record('Boots', {}),
       'host.blade': record('Blade', {}),
       'host.horn': record('Horn', {}),
     },
@@ -401,6 +419,14 @@ it('takes a closed VS Data option with the choice that opens it', () => {
   // A Front-line Commander's frag lance, which only its Noble Steed opens.
   const { held, steps } = vsTaking('host.commander.lance', 'host.lance')
   expect(legalMost([vsFirstFielding(vsFixture, 'host.commander')], held, steps)).toBe(1)
+})
+
+it('trades a full VS Data option to the choice that opens a closed one', () => {
+  // A rider that must take one mount, fielded on foot, trades its boots for the steed its lance needs.
+  const first = { ...vsFirstFielding(vsFixture, 'host.rider'), options: { 'host.rider.mount': { 'host.boots': 1 } } }
+  expect(vsUnitProblems(vsFixture, first)).toHaveLength(0)
+  const { held, steps } = vsTaking('host.rider.lance', 'host.lance')
+  expect(legalMost([first], held, steps)).toBe(1)
 })
 
 it('takes a uniform VS Data option on all its carriers at once', () => {

@@ -345,8 +345,8 @@ export function vsLegalFieldings(definitions: VsDataDefinitions, fieldings: read
  * build `vsUnitProblems` accepts. A choice is taken once more beside its option's others or in place of one of them, as
  * a Stormraven's 2 hurricane bolters replace its 1, the swap a BSData choice of one makes; a uniform option's choice on
  * all its carriers at once, as 3 Allarus Custodians take castellan axes together or not at all; and a closed option's
- * choice with the choice of another that opens it, as a Front-line Commander's Noble Steed opens its frag lance, which
- * adds none of the piece and so is never a step alone.
+ * choice with the choice of another that opens it, taken beside that option's others or in place of one, as a Front-line
+ * Commander's Noble Steed opens its frag lance, which adds none of the piece and so is never a step alone.
  */
 export function* vsLegalSteps(
   definitions: VsDataDefinitions,
@@ -354,14 +354,20 @@ export function* vsLegalSteps(
   carries: (choice: string) => boolean,
   legal = (next: VsRosterUnit) => !vsUnitProblems(definitions, next).length,
 ): Generator<VsRosterUnit> {
+  // A choice once more, beside the option's others or in place of one of them, as a required one-of-two option holding
+  // the choice that leaves the piece closed trades it for the one that opens it.
+  const another = (held: Record<string, number>, choice: string) => {
+    const more = { ...held, [choice]: (held[choice] ?? 0) + 1 }
+    const traded = Object.entries(held).flatMap(([id, n]) =>
+      id !== choice && n > 0 ? [Object.fromEntries(Object.entries({ ...more, [id]: n - 1 }).filter(([, m]) => m > 0))] : [],
+    )
+    return { more, traded }
+  }
   function* takes(from: VsRosterUnit, option: VsUnitOption) {
     const held = from.options?.[option.id] ?? {}
     for (const choice of option.choices) {
       if (!carries(choice.id)) continue
-      const more = { ...held, [choice.id]: choice.count + 1 }
-      const traded = Object.entries(held).flatMap(([id, n]) =>
-        id !== choice.id && n > 0 ? [Object.fromEntries(Object.entries({ ...more, [id]: n - 1 }).filter(([, m]) => m > 0))] : [],
-      )
+      const { more, traded } = another(held, choice.id)
       const whole = option.uniform && option.bounds.max > choice.count ? [{ [choice.id]: option.bounds.max }] : []
       for (const chosen of [...(choice.count < choice.most ? [more] : []), ...traded, ...whole]) {
         const next = vsWithChoice(definitions, from, option.id, chosen)
@@ -379,10 +385,12 @@ export function* vsLegalSteps(
     for (const other of options) {
       if (other === option || !other.open) continue
       for (const choice of other.choices) {
-        if (choice.count >= choice.most) continue
-        const first = vsWithChoice(definitions, picked, other.id, { ...picked.options?.[other.id], [choice.id]: choice.count + 1 })
-        const opens = vsUnitOptions(definitions, first).find((candidate) => candidate.id === option.id)
-        if (opens?.open) yield* takes(first, opens)
+        const { more, traded } = another(picked.options?.[other.id] ?? {}, choice.id)
+        for (const chosen of [...(choice.count < choice.most ? [more] : []), ...traded]) {
+          const first = vsWithChoice(definitions, picked, other.id, chosen)
+          const opens = vsUnitOptions(definitions, first).find((candidate) => candidate.id === option.id)
+          if (opens?.open) yield* takes(first, opens)
+        }
       }
     }
   }

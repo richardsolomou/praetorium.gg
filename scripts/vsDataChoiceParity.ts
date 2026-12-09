@@ -20,7 +20,8 @@ import keywordRulings from './vsDataKeywordRulings.json' with { type: 'json' }
 import { legacyIdsSchema, legacyOptionsSchema } from '../src/core/legacyIds'
 import type { RosterPick } from '../src/core/roster'
 import { type Definition, definitionAndTarget, targetOf } from '../src/core/catalogue'
-import { weaponPhase } from '../src/core/datasheetStructure'
+import { fieldedCount, fieldedPerStored } from '../src/core/collective'
+import { weaponProfiles } from '../src/core/combatLoadout'
 import type { Selection } from '../src/core/evaluate'
 import { buildRosterPick } from '../src/shared/rosterDatasheetContext'
 import {
@@ -565,7 +566,8 @@ function bsdataReach(unit: Priced, vsKeys: ReadonlySet<string>, allegiances: Rea
   for (const choice of unit.choices.filter((candidate) => !special(candidate))) {
     const total = new Map<string, number>()
     for (const option of choice.options) {
-      if (allegiances.has(same(option.name))) continue
+      // An option the catalogue allows none of offers nothing, though its choice lists it.
+      if (option.max <= 0 || allegiances.has(same(option.name))) continue
       const pieces = (option as { pieceCounts?: { name: string; count: number }[] }).pieceCounts
       const counts = pieces?.length
         ? pieces.map((piece) => ({ ...piece, count: piece.count / Math.max(1, option.count) }))
@@ -683,14 +685,17 @@ type Choice = Priced['choices'][number]
 type ChoiceOption = Choice['options'][number] & { pieceCounts?: { name: string; count: number }[] }
 type CatalogueBuild = { pick: RosterPick; unit: Priced }
 
+/** The pieces a definition's weapon profiles name by `keyOf`, linked ones too, a piece printing two profiles once. */
+const weaponKeys = (definition: Definition, keyOf: (name: string) => string) =>
+  new Set(weaponProfiles(definition, loaded.index).flatMap((profile) => (profile.name ? [keyOf(profile.name)] : [])))
+
 /** The weapon profiles an entry prints, by `keyOf`, its own and those of the entries under it. */
 function profileKeys(id: string, keyOf: (name: string) => string, seen = new Set<string>()): Set<string> {
-  const keys = new Set<string>()
   const definition = loaded.index.definitions.get(id)
-  if (!definition || seen.has(id)) return keys
+  if (!definition || seen.has(id)) return new Set()
   seen.add(id)
+  const keys = weaponKeys(definition, keyOf)
   for (const entry of definitionAndTarget(definition, loaded.index)) {
-    for (const profile of entry.profiles ?? []) if (profile.name && weaponPhase(profile.typeName ?? '')) keys.add(keyOf(profile.name))
     const children = [...(entry.selectionEntries ?? []), ...(entry.entryLinks ?? []), ...(entry.selectionEntryGroups ?? [])]
     for (const child of children) for (const key of profileKeys(child.id, keyOf, seen)) keys.add(key)
   }
@@ -698,31 +703,29 @@ function profileKeys(id: string, keyOf: (name: string) => string, seen = new Set
 }
 
 /**
- * The weapons a catalogue pick holds as profiles of the wargear it takes, by `keyOf`, each as many times as that wargear
- * is taken, as an Inquisitor's Psychic Gifts print Psychic Shock Wave. A piece printing one weapon twice, as a Kroot rifle
- * its ranged and melee profiles, holds it once. Only taken wargear counts: a weapon a model prints as its own profile is
- * no piece the player chooses.
+ * The weapons a catalogue pick holds as profiles of the wargear it takes, by `keyOf`, each as many times as the unit
+ * fields that wargear, as an Inquisitor's Psychic Gifts print Psychic Shock Wave, and one upgrade stored under 3 models
+ * counts 3. A piece printing one weapon twice, as a Kroot rifle its ranged and melee profiles, holds it once. Only taken
+ * wargear counts: a weapon a model prints as its own profile is no piece the player chooses.
  */
 function profileWeapons(catalogueId: string, pick: RosterPick, keyOf: (name: string) => string) {
   const held = new Map<string, number>()
-  const visit = (selection: Selection) => {
-    for (const child of selection.selections ?? []) {
-      const definition = loaded.index.definitions.get(child.id)
-      const own = definition ? definitionAndTarget(definition, loaded.index) : []
-      const taken = child.count ?? 1
-      if (taken > 0 && own.some((entry) => 'type' in entry && entry.type === 'upgrade')) {
-        const keys = new Set(
-          own.flatMap((entry) =>
-            (entry.profiles ?? []).flatMap((profile) => (profile.name && weaponPhase(profile.typeName ?? '') ? [keyOf(profile.name)] : [])),
-          ),
-        )
-        for (const key of keys) held.set(key, (held.get(key) ?? 0) + taken)
-      }
-      visit(child)
+  // As the combat loadout reads a selection: what each stored count fields, scaled by its holders (`fieldedCount`).
+  const walk = (node: Selection, fielded: number, perStored: number) => {
+    const definition = loaded.index.definitions.get(node.id)
+    if (!definition) return
+    const target = targetOf(definition, loaded.index.definitions)
+    if ('type' in target && target.type === 'upgrade')
+      for (const key of weaponKeys(definition, keyOf)) held.set(key, (held.get(key) ?? 0) + fielded)
+    const within = fieldedPerStored(definition, loaded.index, node.count ?? 1, fielded, perStored)
+    for (const child of node.selections ?? []) {
+      const stored = child.count ?? 1
+      if (stored > 0)
+        walk(child, fieldedCount(loaded.index.definitions.get(child.id), definition, loaded.index, stored, fielded, within), within)
     }
   }
   const built = buildRosterPick(loaded, catalogueId, [], pick)?.selection
-  if (built) visit(built)
+  if (built) walk(built, 1, 1)
   return held
 }
 
@@ -749,19 +752,26 @@ function legalReach(unit: {
   const { catalogueId, entryId, unitId, largest, big, vsKeys } = unit
   const allowed = errorsOf(unit.bigPricing)
   // Builds are priced once each, as the searches for each piece meet the same ones.
-  const builds = new Map<string, { build: CatalogueBuild; legal: boolean } | null>()
+  const builds = new Map<string, { build: CatalogueBuild; legal: boolean; sound: boolean } | null>()
   const priced = (pick: RosterPick) => {
     const id = canonical(pick)
     if (builds.has(id)) return builds.get(id)
     const read = pricing(catalogueId, pick)
     const built = read?.units[0]
-    const build = built ? { build: { pick, unit: built }, legal: [...errorsOf(read)].every((error) => allowed.has(error)) } : null
+    const legal = [...errorsOf(read)].every((error) => allowed.has(error))
+    // Sound: no catalogue constraint on the unit's models or wargear broken at all, the largest pick's own included.
+    const sound = legal && !(read?.errors ?? []).some((error) => CONSTRAINT.test(error.message))
+    const build = built ? { build: { pick, unit: built }, legal, sound } : null
     builds.set(id, build)
     return build
   }
   const legalBuild = (pick: RosterPick) => {
     const read = priced(pick)
     return read?.legal ? read.build : null
+  }
+  const soundBuild = (pick: RosterPick) => {
+    const read = priced(pick)
+    return read?.sound ? read.build : null
   }
   // A build read whether or not the catalogue accepts it, as one halfway to a legal one.
   const anyBuild = (pick: RosterPick) => priced(pick)?.build ?? null
@@ -853,27 +863,33 @@ function legalReach(unit: {
       legalMost(vsStarts, vsHeld(key), (picked) => vsLegalSteps(definitions, picked, (choice) => keysOf(choice).has(key))),
     /**
      * The most of the piece a BSData build holds: as wargear, from the largest pick and from each build that opens room
-     * for it the largest pick lacks, or else as a weapon profile of wargear a build takes (`profileWeapons`).
+     * for it the largest pick lacks, or else as a weapon profile of wargear a build takes (`profileWeapons`). `sound`
+     * counts only builds that break none of the catalogue's constraints, the largest pick's own included, as a piece
+     * only VS Data's rows offer is BSData's only where a build the catalogue fully accepts holds it.
      */
-    bsMost: (key: string) => {
+    bsMost: (key: string, sound = false) => {
+      const read = sound ? soundBuild : legalBuild
+      const admitted = (build: CatalogueBuild) => Boolean(read(build.pick))
       const before = roomFor(start, key)
-      const opening = openedBuilds().filter((build) => [...roomFor(build, key)].some((at) => !before.has(at)))
+      const opening = openedBuilds().filter((build) => admitted(build) && [...roomFor(build, key)].some((at) => !before.has(at)))
+      const starts = admitted(start) ? [start, ...opening] : opening
       // One more of the piece, or where none adds one, one more of an option that makes room for another with the
       // piece in it, as a Relic Contemptor's second chainfist opens room for a second combi-bolter, a build the
       // catalogue only accepts with both.
       const held = bsHeld(key)
       function* next(build: CatalogueBuild): Generator<CatalogueBuild> {
-        const direct = [...steps(build, (option) => carries(option, key))]
+        const direct = [...steps(build, (option) => carries(option, key), read)]
         yield* direct
         if (direct.some((step) => held(step) > held(build))) return
         const room = roomLeft(build, key)
         for (const opener of steps(build, (option) => !carries(option, key), anyBuild))
-          if (roomLeft(opener, key) > room) yield* steps(opener, (option) => carries(option, key))
+          if (roomLeft(opener, key) > room) yield* steps(opener, (option) => carries(option, key), read)
       }
-      const most = legalMost([start, ...opening], held, next, buildId)
+      const most = legalMost(starts, held, next, buildId)
       if (most) return most
       const prints = (option: ChoiceOption) => profileKeys(option.id, keyOf).has(key)
-      return legalMost([start, ...openedBuilds()], profileHeld(key), (build) => steps(build, prints), buildId)
+      const profileStarts = [start, ...openedBuilds()].filter(admitted)
+      return legalMost(profileStarts, profileHeld(key), (build) => steps(build, prints, read), buildId)
     },
   }
 }
@@ -982,13 +998,14 @@ for (const { catalogueId, entryId, unitId } of listing.values()) {
     )
     const bs = bsdataReach(big, vs.names, allegianceNames, unitId)
     const legal = legalReach({ catalogueId: faction.id, entryId, unitId, largest, big, bigPricing, vsFieldings, vsKeys: vs.names })
-    // A piece only VS Data's rows offer is BSData's too where a legal build holds it, which its counts then settle.
+    // A piece only VS Data's rows offer is BSData's too where a build the catalogue fully accepts holds it, which its
+    // counts then settle.
     const vsOnly: string[] = []
     for (const key of new Set([...bs.names, ...vs.names])) {
       if (!vs.names.has(key)) differ('wargear', unitId, `only BSData offers ${key}`)
       else if (!bs.names.has(key)) vsOnly.push(key)
     }
-    const bsHolds = new Map(vsOnly.map((key) => [key, legal.bsMost(key)]))
+    const bsHolds = new Map(vsOnly.map((key) => [key, legal.bsMost(key, true)]))
     for (const [key, n] of bsHolds) if (!n) differ('wargear', unitId, `only VS Data offers ${key}`)
     count('wargear counts')
     for (const [key, n] of bs.most) {
