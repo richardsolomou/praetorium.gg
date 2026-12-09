@@ -1,6 +1,6 @@
 import { useQuery } from '@tanstack/react-query'
 import { EllipsisVertical, Heart, Plus, Trophy, type LucideIcon } from 'lucide-react'
-import { Fragment, memo, useId, useMemo, useState } from 'react'
+import { Fragment, memo, useCallback, useId, useMemo, useState } from 'react'
 import { Button } from '@/components/ui/button'
 import { ScrollArea } from '@/components/ui/scroll-area'
 import { Toggle } from '@/components/ui/toggle'
@@ -30,7 +30,7 @@ import { loadoutPicks } from '../../../../core/rosterCopies'
 import type { priceQuery } from '../../../queries'
 import { LoadoutNameDialog } from './LoadoutNameDialog'
 import { LoadoutRow } from './LoadoutRow'
-import { isAttachedUnit, loadoutNoun, type PickerLoadout, pickerRows, shownKind } from './pickerRows'
+import { isAttachedUnit, loadoutNoun, type PickerLoadout, pickerFilterCounts, pickerRows, shownKind } from './pickerRows'
 import { useUnitLoadouts } from './useUnitLoadouts'
 import { PointsChip, pointsOver } from './PointsChip'
 import { DropdownMenuCheckboxItem, DropdownMenuItem, DropdownMenuLabel } from '../../../components/Menu'
@@ -60,6 +60,9 @@ type Props = {
 }
 
 export type PickerFilter = 'fit' | 'limit' | AccountFilter | 'top-four' | NonMatchedPlayKind
+
+const NO_UNITS_BESIDE_FILTERS = 'No unit matches this beside your search and other filters.'
+const widens = (filter: PickerFilter) => filter === 'legends' || filter === 'crucible'
 
 const FILTERS: { id: PickerFilter; label: string; hint: string; icon?: LucideIcon; empty?: string }[] = [
   { id: 'fit', label: 'Points fit', hint: 'Hide anything that would not fit in the points left' },
@@ -170,38 +173,39 @@ export const Picker = memo(function Picker({
     () => (unitsResult.data ?? []).some((unit) => commonInTopFour(topFour, unit.id)),
     [unitsResult.data, topFour],
   )
+  const keepsUnder = useCallback(
+    (on: ReadonlySet<PickerFilter>) => (entryId: string, points: number | null | undefined) => {
+      if (!shownKind(nonMatchedPlay.get(entryId), on)) return false
+      if (on.has('fit') && room !== null && points != null && points > room) return false
+      if (on.has('limit') && limits.has(entryId) && !canAddCopy(entryId, inRoster[entryId] ?? 0, limits)) return false
+      if (on.has('owned') && collection.size && !collection.has(entryId)) return false
+      if (on.has('favourite') && favourites.size && !favourites.has(entryId)) return false
+      if (on.has('top-four') && marksTopFour && !commonInTopFour(topFour, entryId)) return false
+      return true
+    },
+    [room, inRoster, collection, favourites, limits, nonMatchedPlay, topFour, marksTopFour],
+  )
   const rows = useMemo(
+    () => pickerRows({ units: unitsResult.data ?? [], found, loadouts, query, keeps: keepsUnder(active) }),
+    [unitsResult.data, found, loadouts, query, active, keepsUnder],
+  )
+  // Counted only once the book and the account's own lists have loaded, so nothing still loading reads as none.
+  const settled = unitsResult.isSuccess && !(signedIn && (collectionResult.isPending || favouritesLoading || savedLoadouts.isPending))
+  const filterCounts = useMemo(
     () =>
-      pickerRows({
-        units: unitsResult.data ?? [],
-        found,
-        loadouts,
-        query,
-        keeps: (entryId, points) => {
-          if (!shownKind(nonMatchedPlay.get(entryId), active)) return false
-          if (active.has('fit') && room !== null && points != null && points > room) return false
-          if (active.has('limit') && limits.has(entryId) && !canAddCopy(entryId, inRoster[entryId] ?? 0, limits)) return false
-          if (active.has('owned') && collection.size && !collection.has(entryId)) return false
-          if (active.has('favourite') && favourites.size && !favourites.has(entryId)) return false
-          if (active.has('top-four') && marksTopFour && !commonInTopFour(topFour, entryId)) return false
-          return true
-        },
-      }),
-    [
-      unitsResult.data,
-      found,
-      loadouts,
-      query,
-      active,
-      room,
-      inRoster,
-      collection,
-      favourites,
-      limits,
-      nonMatchedPlay,
-      topFour,
-      marksTopFour,
-    ],
+      settled
+        ? pickerFilterCounts({
+            units: unitsResult.data ?? [],
+            found,
+            loadouts,
+            query,
+            filters: FILTERS.map((filter) => filter.id),
+            active,
+            widens,
+            keeps: keepsUnder,
+          })
+        : undefined,
+    [settled, unitsResult.data, found, loadouts, query, active, keepsUnder],
   )
   const shown = rows.units
   const { data: faction } = useQuery({ ...factionQuery(catalogueId), enabled: Boolean(catalogueId) })
@@ -287,7 +291,9 @@ export const Picker = memo(function Picker({
                 (filter.id === 'favourite' && (!enabled || !favourites.size)) ||
                 (filter.id === 'top-four' && !marksTopFour)
                   ? filter.empty
-                  : undefined
+                  : filterCounts?.[filter.id] === 0
+                    ? NO_UNITS_BESIDE_FILTERS
+                    : undefined
               }
             />
           ))}

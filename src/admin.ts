@@ -39,7 +39,12 @@ export type AdminUsersRequest = {
   page: number
   pageSize: number
 }
-export type AdminUserPage = { users: AdminUser[]; total: number }
+export type AdminUserPage = {
+  users: AdminUser[]
+  total: number
+  /** How many players each role holds under the search, whichever roles are chosen. */
+  roles: Record<AdminUser['role'], number>
+}
 
 /** What an administrator did, as counted in analytics. */
 export type AdminAction =
