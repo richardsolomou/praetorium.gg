@@ -28,6 +28,7 @@ import {
   type Period,
   type PeriodFilter,
 } from '../../core/listFilter'
+import { tallyOf } from '../../core/facetCounts'
 import { setListFilterPreferences } from '../functions'
 import { listFilterPreferencesQuery, meQuery } from '../queries'
 import { listFilterPreferencesKey } from '../queries/queryKeys'
@@ -121,6 +122,25 @@ function periodLabel({ period, from, to }: PeriodFilter) {
   if (from && to) return `${from} to ${to}`
   if (from) return `From ${from}`
   return to ? `Until ${to}` : null
+}
+
+/**
+ * A filter whose choices each say how many rows they would leave beside the other filters, a choice leaving none refused
+ * with `refusal`. While the count is unknown no choice says a number, rather than one that may be wrong.
+ */
+export function countedDimension(
+  dimension: FilterDimension,
+  tally: Readonly<Record<string, number>> | undefined,
+  refusal: string,
+): FilterDimension {
+  return {
+    ...dimension,
+    unavailable: tally ? (value) => (tallyOf(tally, value) ? null : refusal) : undefined,
+    groups: dimension.groups.map((group) => ({
+      ...group,
+      items: group.items.map((item) => ({ ...item, detail: tally ? String(tallyOf(tally, item.value)) : undefined })),
+    })),
+  }
 }
 
 /**

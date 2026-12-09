@@ -41,10 +41,10 @@ import {
   battleRatingChangesKey,
   newAchievementsKey,
   battleReplayKey,
+  battleCountsKey,
   battlesKey,
   friendBattlesKey,
   friendshipsKey,
-  groupBattlesKey,
   battleInvitationKey,
   battleDraftKey,
   myDraftsKey,
@@ -57,7 +57,6 @@ import {
   playerSearchKey,
   publicBattlesKey,
   reportKey,
-  sealedEventBattlesKey,
   standingsKey,
 } from './queryKeys'
 
@@ -130,34 +129,19 @@ export const friendBattlesQuery = (filter?: BattleFilter, order?: BattleOrder) =
     battleFilterActive(filter) || order ? undefined : feedPoll,
   )
 
-/** The key of the feed a count reads. */
-function countedFeedKey(feed: BattleCountFeed) {
-  switch (feed.view) {
-    case 'mine':
-      return battlesKey()
-    case 'friends':
-      return friendBattlesKey()
-    case 'public':
-      return publicBattlesKey()
-    case 'player':
-      return playerBattlesKey(feed.userId)
-    case 'group':
-      return groupBattlesKey(feed.token)
-    case 'tournament':
-      return sealedEventBattlesKey(feed.token, feed.eventToken)
-  }
-}
-
 /**
  * How many battles of a feed each filter value would show beside the others, null when the feed is too large to count
- * whole. Under the feed's key, so what refreshes the feed refreshes its counts; the last answer stays while the next loads.
+ * whole. Not under the feed's key: a public feed refreshes on every public battle's signal, and each count rereads up to
+ * 2,000 battles, so counts refresh only on the reader's own battle signal and sync, or on a new filter. The last answer
+ * stays while the next loads.
  */
 export const battleCountsQuery = (feed: BattleCountFeed, filter: BattleFilter) =>
   queryOptions({
-    queryKey: [...countedFeedKey(feed), 'counts', filter],
+    queryKey: battleCountsKey(feed, filter),
     queryFn: () => battleFeedCounts({ data: { feed, filter } }),
     placeholderData: keepPreviousData,
-    staleTime: 30_000,
+    staleTime: 60_000,
+    refetchOnWindowFocus: false,
   })
 
 export type PlayerProfileFilter = {

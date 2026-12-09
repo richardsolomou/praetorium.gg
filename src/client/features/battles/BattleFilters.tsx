@@ -6,7 +6,7 @@ import { BATTLE_FILTER_FACETS, BATTLE_SEARCH_MAX_LENGTH, type BattleFacet, type 
 import type { BattleCountFeed } from '../../../contracts/schemas'
 import { GAME_SIZES, battleSizeOptionLabel } from '../../../core/battle'
 import { facetText } from '../../../core/listFilter'
-import { FilterBar, type FilterDimension } from '../../components/FilterBar'
+import { countedDimension, FilterBar, type FilterDimension } from '../../components/FilterBar'
 import { PlayerAvatar } from '../../components/PlayerAvatar'
 import { type SearchableGroup, ungrouped } from '../../components/SearchableSelect'
 import { useFavouriteFactions } from '../../favouriteFactions'
@@ -19,9 +19,9 @@ import {
   opponentsQuery,
 } from '../../queries'
 import { facetsOf, periodSearch } from '../../searchParams'
+import { useOnline } from '../../offline/reads'
 import { factionFamilies } from '../rosters/factionFamilies'
 import { factionSelectGroups } from '../rosters/builder/factions'
-import { countedDimension } from '../rosters/RosterFilters'
 import { battleFilterOf, type BattleListSearch } from './battleSearch'
 import { DropdownMenuRadioItem } from '../../components/Menu'
 
@@ -112,12 +112,14 @@ export function BattleFilters({
   const { data: friendships } = useQuery({ ...friendshipsQuery(), enabled: view === 'friends' })
   const { favourites } = useFavouriteFactions(signedIn)
   const facets = facetsOf(search, BATTLE_FILTER_FACETS)
+  const online = useOnline()
   const counted = useQuery({
     ...battleCountsQuery(feed, battleFilterOf(search)),
-    enabled: signedIn || (view !== 'mine' && view !== 'friends'),
+    enabled: online && (signedIn || (view !== 'mine' && view !== 'friends')),
   })
-  // The previous filter's counts stay while this one's load, but they could refuse a choice this filter finds: no numbers meanwhile.
-  const counts = counted.isPlaceholderData ? undefined : (counted.data ?? undefined)
+  // The previous filter's counts stay while this one's load, but they could refuse a choice this filter finds: no numbers
+  // meanwhile. Offline the list answers from this device, which can hold battles the service's last count missed.
+  const counts = !online || counted.isPlaceholderData ? undefined : (counted.data ?? undefined)
 
   const factions = index?.factions ?? []
   const families = factionFamilies(factions)

@@ -66,6 +66,23 @@ export const useSavedCopy = (key: readonly unknown[]) =>
 
 export const isOffline = () => typeof window !== 'undefined' && typeof navigator.onLine === 'boolean' && !navigator.onLine
 
+const subscribeOnline = (changed: () => void) => {
+  window.addEventListener('online', changed)
+  window.addEventListener('offline', changed)
+  return () => {
+    window.removeEventListener('online', changed)
+    window.removeEventListener('offline', changed)
+  }
+}
+
+/** Whether the browser says it is online, following each change; true while rendering on the server. */
+export const useOnline = () =>
+  useSyncExternalStore(
+    subscribeOnline,
+    () => navigator.onLine,
+    () => true,
+  )
+
 export async function cachedRead<T>(
   key: readonly unknown[],
   online: () => Promise<T>,

@@ -21,7 +21,7 @@ import { matchupMission } from '../../shared/battleRules'
 import { gameReferencesFor } from '../../shared/gameReferences'
 import type { BattleMissionRules, BattleReadRules } from '../../shared/rules'
 import type { BattleCard, RepositoryPort } from '../productRepository'
-import type { BattleFeedService } from './battleFeedService'
+import type { BattleFeedService, FeedPage } from './battleFeedService'
 
 /** How many of a player's battles a profile folds, how many it lists, and its lists. */
 const PROFILE_BATTLE_LIMIT = 200
@@ -89,7 +89,7 @@ export class ProfileService {
 
   /** The battles a profile lists, a page at a time, without the practice games its record leaves out. */
   private profileFeed(userId: string, viewerId: string | null) {
-    return async (read: { limit: number; before?: BattlesCursor | null; order?: BattleOrder }) => {
+    return async (read: FeedPage) => {
       const { battles, nextCursor } = await this.repository.battlesInProfile(userId, viewerId, read)
       return { battles: battles.filter((history) => !history.players.some(isPracticeSeat)), nextCursor }
     }

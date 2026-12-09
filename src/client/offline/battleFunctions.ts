@@ -48,7 +48,7 @@ import {
   type LocalRoster,
 } from './localRuntime'
 import { battleRules, hasLocalConstruction, loadLocalRules, localConstruction, localRules } from './construction'
-import { cachedRead, cachedPage, filteredPage } from './reads'
+import { cachedRead, cachedPage, filteredPage, isOffline } from './reads'
 import { isFetchNetworkFailure } from '../networkErrors'
 import { battleKey, battlesKey, meKey, opponentsKey, reportKey } from '../queries/queryKeys'
 import { battleFilterActive, matchesBattle, type BattleFilter } from '../../core/battleFilter'
@@ -512,6 +512,17 @@ export async function createSealedEventBattle(
     owner: owner.id,
   })
   return { token: identifiers.battleToken }
+}
+
+/**
+ * Counts come only from the service, which knows nothing this device has not synced, so offline or with battle work still
+ * waiting the answer is null and the bar shows no numbers rather than refuse a value the device's own battles would find.
+ */
+export async function battleFeedCounts(args: Parameters<typeof server.battleFeedCounts>[0]): ReturnType<typeof server.battleFeedCounts> {
+  if (isOffline()) return null
+  const state = await localEngine()?.storage.read()
+  if (state?.operations.some((operation) => operation.resource.startsWith('battle:'))) return null
+  return server.battleFeedCounts(args)
 }
 
 export async function myBattles(args: Parameters<typeof server.myBattles>[0]): ReturnType<typeof server.myBattles> {

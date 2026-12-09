@@ -9,7 +9,7 @@ import type { BattleFaction } from '../../shared/battleSummary'
 import type { Notifier } from '../pushNotifier'
 import type { BattleMissionRules } from '../../shared/rules'
 import type { RepositoryPort } from '../productRepository'
-import type { BattleFeedService } from './battleFeedService'
+import type { BattleFeedService, FeedPage } from './battleFeedService'
 import { foldHistory, mayWatch, mustFindBattle, reportScore } from './battleHistory'
 import type { SealedEventService } from './sealedEventService'
 
@@ -61,7 +61,7 @@ export class SealedEventResultsService {
 
   /** A page of a sealed event's battles, those this reader may watch. */
   private eventFeed(sealedEventToken: string, eventToken: string, viewerId: string | null) {
-    return async (read: { limit: number; before?: BattlesCursor | null; order?: BattleOrder }) => {
+    return async (read: FeedPage) => {
       const found = await this.repository.battlesBySealedEvent(sealedEventToken, eventToken, { ...read, viewerId })
       return { ...found, battles: found.battles.filter((history) => mayWatch(history)) }
     }

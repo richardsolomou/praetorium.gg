@@ -8,7 +8,7 @@ import { SEALED_EVENT_RESULTS_BATTLE_LIMIT } from '../../core/sealedEventResults
 import type { BattlesCursor } from '../../contracts/battles'
 import type { BattleFaction } from '../../shared/battleSummary'
 import type { BattleCard, RepositoryPort } from '../productRepository'
-import type { BattleFeedService } from './battleFeedService'
+import type { BattleFeedService, FeedPage } from './battleFeedService'
 import { isSeated } from './battleHistory'
 import type { GroupService } from './groupService'
 import { swissMatches } from './sealedEventResultsService'
@@ -198,11 +198,7 @@ export class GroupResultsService {
   }
 
   /** A page of the battles played for a group, noting in `gameOf` the hidden-list game each came from. */
-  private async groupFeed(
-    group: Parameters<typeof groupBattlesOf>[0],
-    read: { limit: number; before?: BattlesCursor | null; order?: BattleOrder },
-    gameOf: Map<string, string>,
-  ) {
+  private async groupFeed(group: Parameters<typeof groupBattlesOf>[0], read: FeedPage, gameOf: Map<string, string>) {
     const { battles, nextCursor } = await this.repository.battlesByGroup(group.token, read)
     return { battles: groupBattlesOf(group, battles, gameOf), nextCursor }
   }

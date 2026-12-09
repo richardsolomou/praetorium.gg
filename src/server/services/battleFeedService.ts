@@ -54,8 +54,10 @@ export type FieldedPicks = {
   revision: number
 }
 type ListedArmy = FieldedArmy & { activityAt: number }
+/** Which page of a battle feed to read: up to `limit` battles older than `before`. */
+export type FeedPage = { limit: number; before?: BattlesCursor | null; order?: BattleOrder }
 /** One page of a battle feed, older than `before`. */
-type FeedRead = (page: { limit: number; before?: BattlesCursor | null; order?: BattleOrder }) => Promise<{
+type FeedRead = (page: FeedPage) => Promise<{
   battles: BattleCard[]
   nextCursor: BattlesCursor | null
 }>

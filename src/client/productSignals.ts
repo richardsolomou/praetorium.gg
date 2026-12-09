@@ -67,8 +67,10 @@ const queryFamilies = {
   ],
   groups: ['groups', 'group', 'group-standings', 'group-league', 'battle-groups', 'achievement-news', 'notifications'],
   // Standings and rankings change only when a battle finishes, which the public standings signal reports.
+  // Battle counts follow only the reader's own battle signal and sync, not every public battle: see battleCountsQuery.
   battles: [
     'battles',
+    'battle-counts',
     'public-battles',
     'friend-battles',
     'player-profile',
