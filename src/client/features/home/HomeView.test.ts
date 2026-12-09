@@ -245,7 +245,7 @@ describe('what is waiting', () => {
       String,
     )
     expect(parts.map((part) => part.text)).toEqual(['Winter Open needs your roster', '1 game under way'])
-    expect(parts[0].urgent).toBe(true)
+    expect(parts.map((part) => part.urgent)).toEqual([true, false])
   })
 
   it('names the earliest tournament day, whatever order the entries come in', () => {
