@@ -64,30 +64,30 @@ const layoutLite = {
   },
 }
 
-function stubBattlemaster() {
-  const requests: string[] = []
+/** Battlemaster serving the pinned catalogue; with `layoutsDown`, every layout download fails. */
+function stubBattlemaster(layoutsDown = false) {
   vi.stubGlobal(
     'fetch',
     vi.fn(async (input: URL) => {
-      requests.push(input.pathname)
       if (input.pathname === '/v1.1/public/tts/layouts')
         return Response.json({ catalogKey: 'catalog-key', layouts: [{ id: layoutId, owner: '0123', layoutKey: 'current' }] })
+      if (layoutsDown) return new Response(null, { status: 404 })
       if (input.pathname.startsWith('/v1/public/data/layouts/')) return Response.json(layoutDetail('current'))
       return Response.json(layoutLite)
     }),
   )
-  return requests
 }
 
-const detailRequests = (requests: string[]) => requests.filter((request) => request.startsWith('/v1/public/data/layouts/')).length
-
-it('reuses cached Battlemaster layouts for the pinned catalogue revision', async () => {
-  const requests = stubBattlemaster()
+it('builds from cached Battlemaster layouts once their downloads fail', async () => {
+  stubBattlemaster()
   const cache = path.join(directory, 'cache')
   await fetchBattlemasterInto(battlemaster, path.join(directory, 'first'), cache)
+  stubBattlemaster(true)
   await fetchBattlemasterInto(battlemaster, path.join(directory, 'second'), cache)
 
-  expect(detailRequests(requests)).toBe(1)
+  expect(JSON.parse(fs.readFileSync(path.join(directory, 'second', 'layouts', `${layoutId}.json`), 'utf8')).layout.layoutKey).toBe(
+    'current',
+  )
 })
 
 it('serves the cached layout files unchanged', async () => {
@@ -98,16 +98,6 @@ it('serves the cached layout files unchanged', async () => {
 
   const read = (target: string) => fs.readFileSync(path.join(directory, target, 'layouts', `${layoutId}.lite.json`), 'utf8')
   expect(read('second')).toBe(read('first'))
-})
-
-it('downloads a cached layout again when its layout key no longer matches the catalogue', async () => {
-  const requests = stubBattlemaster()
-  const cache = path.join(directory, 'cache')
-  await fetchBattlemasterInto(battlemaster, path.join(directory, 'first'), cache)
-  fs.writeFileSync(path.join(cache, battlemaster.revision, 'layouts', `${layoutId}.json`), JSON.stringify(layoutDetail('stale')))
-  await fetchBattlemasterInto(battlemaster, path.join(directory, 'second'), cache)
-
-  expect(detailRequests(requests)).toBe(2)
 })
 
 it('replaces a stale cached layout with the downloaded one', async () => {
@@ -146,14 +136,15 @@ it('writes a Combat Patrol layout into its own folder without an objective layou
   expect(fs.readdirSync(path.join(directory, 'target', 'combat-patrol', 'layouts'))).toEqual([`${patrolId}.json`])
 })
 
-const pinnedCopy = (catalogKey: string, detailKey = 'pinned') => {
+const pinnedCopy = (catalogKey: string, detailKey = 'pinned', withLite = true) => {
   const json = (value: unknown) => new TextEncoder().encode(`${JSON.stringify(value)}\n`)
-  return async () =>
-    new Map([
-      ['catalog.json', json({ catalogKey, layouts: [{ id: layoutId, owner: '0123', layoutKey: 'pinned' }] })],
-      [`layouts/${layoutId}.json`, json(layoutDetail(detailKey))],
-      [`layouts/${layoutId}.lite.json`, json(layoutLite)],
-    ])
+  const files = new Map([
+    ['catalog.json', json({ catalogKey, layouts: [{ id: layoutId, owner: '0123', layoutKey: 'pinned' }] })],
+    [`layouts/${layoutId}.json`, json(layoutDetail(detailKey))],
+    [`layouts/${layoutId}.lite.json`, json(layoutLite)],
+  ])
+  if (!withLite) files.delete(`layouts/${layoutId}.lite.json`)
+  return async () => files
 }
 
 function stubMovedBattlemaster() {
@@ -188,6 +179,14 @@ it('refuses a pinned copy whose layout is not the one its catalogue names', asyn
   await expect(
     fetchBattlemasterInto(battlemaster, path.join(directory, 'target'), null, pinnedCopy('catalog-key', 'moved')),
   ).rejects.toThrow(`pinned Battlemaster copy has no matching ${layoutId}`)
+})
+
+it('refuses a pinned Chapter Approved layout without its objective layout', async () => {
+  stubMovedBattlemaster()
+
+  await expect(
+    fetchBattlemasterInto(battlemaster, path.join(directory, 'target'), null, pinnedCopy('catalog-key', 'pinned', false)),
+  ).rejects.toThrow(`pinned Battlemaster copy has no objective layout for ${layoutId}`)
 })
 
 it('refuses an oversized Battlemaster catalogue', async () => {
