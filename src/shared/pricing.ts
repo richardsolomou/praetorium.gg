@@ -55,6 +55,7 @@ import {
   datasheetConstructionFactsIn,
   datasheetIn,
   keywordsIn,
+  modelKindLinesOf,
   modelLinesOf,
   offeredPicksIn,
   removedAbilitiesIn,
@@ -66,7 +67,7 @@ import {
   fieldedWoundsOf,
   woundsOf,
 } from './catalogue'
-import { combatCarriers, defendingCarrier } from '../core/combatLoadout'
+import { type CombatCarrier, combatCarriers, defendingCarrier } from '../core/combatLoadout'
 import { onVsLines, vsCarriersOnBearerLines, vsCharacteristicGrants } from './vsCarrierProfiles'
 import { defendingSheet } from '../core/datasheetStructure'
 import { matchesKeywordSelector } from '../core/keywords'
@@ -849,7 +850,8 @@ function calculateRoster(
   data: PriceInput,
   loaded: LoadedCatalogue | null,
   rules: LoadedRules | null,
-  mode: 'full' | 'assessment',
+  /** `export` is `full` with each unit's models by kind as a list writes them (`modelKindLinesOf`). */
+  mode: 'full' | 'assessment' | 'export',
   unitCache?: Map<string, BuiltUnit | null>,
 ) {
   if (!loaded) return null
@@ -1684,9 +1686,13 @@ function calculateRoster(
         )
       // A VS pick's allegiance is no wargear, but the roster names it beside its wargear as it names a catalogue mark.
       const allegiance = unit.vs?.unit.allegiance && vsDefinitions?.get('allegiance', unit.vs.unit.allegiance)?.name
-      const held = allegiance ? [...carriedWargear(unit), { name: allegiance, count: 1 }] : carriedWargear(unit)
+      const wargear = carriedWargear(unit)
+      const held = allegiance ? [...wargear, { name: allegiance, count: 1 }] : wargear
+      // Read once for this unit, and only where its model lines or its export need it.
+      let read: readonly CombatCarrier[] | undefined
+      const carriersOf = () => (read ??= unit.vs?.carriers ?? combatCarriers(catalogueTreeOf(unit), loaded.index, options))
       const { modelLines, wounds } = remember(builtModelLines, unit.source, () => {
-        const carriers = unit.vs?.carriers ?? combatCarriers(catalogueTreeOf(unit), loaded.index, options)
+        const carriers = carriersOf()
         const linesOn = (sheet: ReturnType<typeof datasheetIn>, fielded = carriers, named = false) =>
           modelLinesOf(fielded, held, unit.size.models, sheet, loaded.index.textFacts, named)
         // A VS pick whose wargear changes a characteristic reads it off its datasheet holding that wargear, as the roster
@@ -1738,6 +1744,17 @@ function calculateRoster(
         }
         return { modelLines: linesOn(datasheetIn(loaded, catalogueId, unit.entryId)) }
       })
+      // Read without the VS pick's allegiance, which the list writes on its own.
+      const kindLines =
+        mode === 'export'
+          ? modelKindLinesOf(
+              carriersOf(),
+              wargear,
+              unit.size.models,
+              datasheetIn(loaded, catalogueId, unit.entryId),
+              loaded.index.textFacts,
+            )
+          : undefined
       return {
         key: unit.key,
         entryId: unit.entryId,
@@ -1766,6 +1783,7 @@ function calculateRoster(
         ),
         models,
         ...(modelLines ? { modelLines } : {}),
+        ...(kindLines ? { kindLines } : {}),
         ...(wounds === undefined ? {} : { wounds }),
         toggles: unit.toggles,
         // A VS pick's own records, which the builder edits it against on the device.
@@ -1881,6 +1899,14 @@ export function rosterAttachmentErrors(data: PriceInput, loaded: LoadedCatalogue
 
 export function calculateRosterPrice(data: PriceInput, loaded: LoadedCatalogue | null, loadedRules: LoadedRules | null) {
   const result = calculateRoster(data, loaded, loadedRules, 'full')
+  if (!result || result.kind !== 'full') return null
+  const { kind: _, ...price } = result
+  return price
+}
+
+/** A list's full price with each unit's models by kind, as its readable export writes them. */
+export function calculateRosterExportPrice(data: PriceInput, loaded: LoadedCatalogue | null, loadedRules: LoadedRules | null) {
+  const result = calculateRoster(data, loaded, loadedRules, 'export')
   if (!result || result.kind !== 'full') return null
   const { kind: _, ...price } = result
   return price

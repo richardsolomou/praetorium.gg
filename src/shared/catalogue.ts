@@ -43,7 +43,7 @@ import { wargearOf } from '../core/wargear'
 import { wargearKey } from '../core/wargearNames'
 import { carrierModelProfiles, type CombatCarrier, combatCarriers, referenceOnlyWeapon } from '../core/combatLoadout'
 import type { ModelLine } from '../core/battle'
-import { modelLineDrafts, unitHeldWargearIn } from '../core/modelLines'
+import { modelKindLines, modelLineDrafts, unitHeldWargearIn } from '../core/modelLines'
 import { grantedOutright, readText, type TextFactsByKey } from '../core/textFacts'
 import { MODEL_LINES_MAX } from '../core/commands'
 import { ruleReferenceMatches, splitWeaponKeywords } from '../core/ruleReference'
@@ -162,6 +162,21 @@ export function modelLinesOf(
     const wounds = mixed ? woundsOf(carrierModelProfiles(carriers[first!]!, profiles).map((at) => profiles[at]!)) : null
     return { ...line, ...(wounds === null ? {} : { wounds }) }
   })
+}
+
+/**
+ * A unit's models by kind as a list writes them down (`modelKindLines`), with what each line carries. Nothing where the
+ * lines would not add up to the unit, which the list then writes as wargear it holds.
+ */
+export function modelKindLinesOf(
+  carriers: readonly CombatCarrier[],
+  wargear: readonly { name: string; count: number }[],
+  models: number,
+  sheet: Datasheet | null,
+  facts?: TextFactsByKey,
+) {
+  const lines = modelKindLines(carriers, wargear, unitHeldWargear(sheet, facts))
+  return lines.length && lines.reduce((total, line) => total + line.models, 0) === models ? lines : undefined
 }
 
 /** The wounds every model a unit fields has on its sheet: null where they differ, or where a model names no profile. */

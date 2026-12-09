@@ -57,7 +57,7 @@ type UnitControls = {
  * leaves the overlay and the count falls back to the authoritative screen. A press the
  * screen worked out on this device already shows leaves it too, or it would count twice.
  */
-function usePendingCasualties(units: readonly UnitState[], send: SendCommand) {
+function usePendingCasualties(units: UnitState[], send: SendCommand) {
   const [presses, setPresses] = useState<{ id: number; command: CasualtyCommand }[]>([])
   const nextId = useRef(0)
   const press: Press = (command) => {
@@ -251,7 +251,7 @@ export function ArmyRoster({ army, side, finished, actionable, pending, blocked 
               {/* Keyed so another unit's datasheet starts from the top. */}
               <DialogBody key={selected?.key} data-army-detail className={selected ? 'p-0' : 'max-[859px]:hidden'}>
                 {selected ? (
-                  <ArmyLoadout army={army} unit={selected} seek={seek?.key === selected.key ? seek : undefined} />
+                  <ArmyLoadout army={{ ...army, units }} unit={selected} seek={seek?.key === selected.key ? seek : undefined} />
                 ) : (
                   <p className="py-8 text-center text-sm text-dim">Select a unit to see its datasheet.</p>
                 )}

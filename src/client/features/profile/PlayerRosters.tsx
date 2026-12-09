@@ -11,9 +11,16 @@ import type { QueryData, factionIndexQuery } from '../../queries'
 import { facetsOf } from '../../searchParams'
 import { PLAYER_ROSTER_FACETS, type PlayerRosterSearch } from './profileSearch'
 import { countLabel, matchesSearch } from '../../text'
-import { RosterSortMenu, ROSTER_POINTS_DIMENSION, rosterDetachmentDimension, rosterFactionDimension } from '../rosters/RosterFilters'
+import {
+  countedDimension,
+  RosterSortMenu,
+  ROSTER_POINTS_DIMENSION,
+  rosterDetachmentDimension,
+  rosterFactionDimension,
+} from '../rosters/RosterFilters'
 import { ROSTER_ROW, ROSTER_ROW_LINK, ROSTER_ROWS, RosterSummary, rosterTitle } from '../rosters/RosterSummary'
 import type { SavedRoster } from '../rosters/rosterLibrary'
+import { savedRosterCounts } from '../rosters/savedRosterCounts'
 
 type IndexedFaction = NonNullable<QueryData<typeof factionIndexQuery>>['factions'][number]
 
@@ -44,8 +51,12 @@ export function PlayerRosters({
 }) {
   const facets = facetsOf(search, PLAYER_ROSTER_FACETS)
   const factionOf = (roster: SavedRoster) => factions.find((faction) => faction.id === roster.catalogueId)
+  const searched = rosters.filter((roster) => {
+    const faction = factionOf(roster)
+    return !search.q || matchesSearch(`${rosterTitle(roster, faction)} ${faction?.displayName ?? ''}`, search.q)
+  })
   const shown = sortRosters(
-    rosters.filter((roster) => {
+    searched.filter((roster) => {
       const faction = factionOf(roster)
       return (
         facetMatches(facets.faction, faction ? [faction.slug] : []) &&
@@ -53,14 +64,23 @@ export function PlayerRosters({
         facetMatches(facets.size, [String(roster.limit)]) &&
         // A list the totals have not priced passes only an exclusion, as everywhere else rosters are narrowed by points.
         (!facets.points ||
-          matchesRosterAssessment({ points: facets.points }, { points: totals.get(roster.id)?.points ?? null, problem: null })) &&
-        (!search.q || matchesSearch(`${rosterTitle(roster, faction)} ${faction?.displayName ?? ''}`, search.q))
+          matchesRosterAssessment({ points: facets.points }, { points: totals.get(roster.id)?.points ?? null, problem: null }))
       )
     }),
     search.sort ?? 'updated-desc',
   )
-  // The choices are what this player has published, each saying how many.
+  // The choices are what this player has published, each saying how many lists it would leave beside the search and
+  // the other filters. The totals arrive with the lists, so a list they leave unpriced counts under no points band.
   const perSize = countBy(rosters, (roster) => roster.limit)
+  const counts = savedRosterCounts(
+    searched.map((roster) => ({
+      faction: factionsLoading ? undefined : (factionOf(roster)?.slug ?? null),
+      detachmentIds: roster.detachmentIds,
+      limit: roster.limit,
+      assessment: { points: totals.get(roster.id)?.points ?? null },
+    })),
+    facets,
+  )
   const dimensions: FilterDimension[] = [
     rosterFactionDimension(rosters, factions, favourites),
     rosterDetachmentDimension(rosters, factions),
@@ -72,12 +92,11 @@ export function PlayerRosters({
         GAME_SIZES.filter((size) => perSize.has(size.limit)).map((size) => ({
           label: battleSizeOptionLabel(size),
           value: String(size.limit),
-          detail: String(perSize.get(size.limit)),
         })),
       ),
     },
     ROSTER_POINTS_DIMENSION,
-  ]
+  ].map((dimension) => countedDimension(dimension, counts[dimension.key as (typeof PLAYER_ROSTER_FACETS)[number]]))
   const { sort } = search
   return (
     <section data-player-rosters className="space-y-4">
