@@ -14,6 +14,7 @@ import { abilityKeysNamed, summaryPlainText } from '../../../shared/ruleSummarie
 import { datasheetAbilitySummary, unitsInBook } from '../../../shared/vsDataAbilities'
 import type { RosterFileDescription } from '../../../shared/battleScribeXml'
 import type { RuleSummary } from '../../../contracts/rules'
+import type { VsDataUnits } from '../../../shared/vsData'
 import { catalogueEditionId } from '../../../core/catalogueEdition'
 import { ruleAbilitySummariesQuery, ruleUnitsQuery } from '../../queries/references'
 import { useCopyText } from '../../useCopyText'
@@ -162,15 +163,97 @@ function describedAbilities(file: Document) {
   )
 }
 
+type Described = ReturnType<typeof describedAbilities>[number]
+
 /**
  * The record each description in the file stands for (`RosterFileDescription`), where the answer names them for exactly
- * the descriptions the file holds, in its order; null for an answer from before it named them, as an offline download
- * keeps, which is read by each description's unit, id and text.
+ * the descriptions the file holds, in its order and under the same units; null for an answer from before it named them,
+ * as an offline download keeps, which is read by each description's unit, id and text.
  */
-function recordsOf(abilities: readonly ReturnType<typeof describedAbilities>[number][], file: Exported | null) {
-  const records: readonly RosterFileDescription[] | undefined = file?.descriptions
+export function recordsOf(abilities: readonly Described[], records: readonly RosterFileDescription[] | undefined) {
   if (!records || records.length !== abilities.length) return null
-  return abilities.every((ability, at) => ability.id === records[at]!.id && ability.name === records[at]!.name) ? records : null
+  const matches = (ability: Described, ref: RosterFileDescription) =>
+    ability.owner === ref.owner && ability.id === ref.id && ability.name === ref.name
+  return abilities.every((ability, at) => matches(ability, records[at]!)) ? records : null
+}
+
+/** What the file's descriptions are read from, each answer as asked for. */
+export type RosterFileSources = {
+  /** The roster's own book, which an answer naming no records reads every description in. */
+  catalogueId: string
+  /** The VS Data units and abilities of a book's rules version, as `unitsInBook` reads them, or null where unanswered. */
+  unitsOf: (book: string) => VsDataUnits | null
+  /** The current rules version's, for an ability a rules version plays that its own release does not publish. */
+  current: VsDataUnits | null | undefined
+  /** The current weapon and core ability summaries, by `kind:id`. */
+  core: Readonly<Record<string, RuleSummary>> | undefined
+  /** The records a description's tokens print, by the release whose text file holds them. */
+  printedOf: (text: string) => readonly { id: string; summary: RuleSummary }[]
+}
+
+/**
+ * The record a BSData id stands for on its own unit, never another unit's: its unit's frozen record, then the alias where
+ * the unit holds it or VS Data shares it with the unit, then the unit's own record of the alias's rule. Where the unit has
+ * none of these, nothing, as a profile two units repeat would otherwise read the other unit's alias.
+ */
+function ownedAlias(units: VsDataUnits, owner: string, id: string) {
+  const frozen = units.aliases[`${owner}/${id}`]
+  if (frozen !== undefined) return units.abilities[frozen]
+  const unit = units.units[owner]
+  if (!unit) return undefined
+  const alias = units.aliases[id] ?? id
+  if (alias.startsWith(`${unit.id}.`) || (unit.shared ?? []).includes(alias)) return units.abilities[alias]
+  return units.abilities[`${unit.id}.${alias.slice(alias.lastIndexOf('.') + 1)}`]
+}
+
+/**
+ * Each description's summary. With records: its VS Data ability in its unit's own book, then its unit's own record by its
+ * id or printed text (`ownedAlias`, `datasheetAbilitySummary` with no id), so a release's own wording stands, then its
+ * core or weapon ability by `kind:id`, then the core ability so named. Without: as a datasheet reads it by name.
+ */
+export function describedSummaries(
+  abilities: readonly Described[],
+  records: readonly RosterFileDescription[] | null,
+  sources: RosterFileSources,
+): (RuleSummary | null)[] {
+  const coreNamed = (name: string) =>
+    abilityKeysNamed(name)
+      .map((key) => sources.core?.[key])
+      .find(Boolean) ?? null
+  return abilities.map((ability, at) => {
+    const printed = sources.printedOf(ability.text)
+    const ref = records?.[at]
+    if (!ref)
+      return (
+        datasheetAbilitySummary(sources.unitsOf(sources.catalogueId), ability.owner, ability.id, printed, ability.name) ??
+        coreNamed(ability.name)
+      )
+    const units = sources.unitsOf(ref.catalogueId)
+    const own = ref.vsDataId ? (units?.abilities[ref.vsDataId] ?? sources.current?.abilities[ref.vsDataId]) : undefined
+    const owned = units ? ownedAlias(units, ref.owner, ref.id) : undefined
+    return (
+      own ??
+      owned ??
+      datasheetAbilitySummary(units, ref.owner, undefined, printed, ref.name) ??
+      (ref.record ? sources.core?.[ref.record] : undefined) ??
+      coreNamed(ref.name)
+    )
+  })
+}
+
+/** Swaps each description in `file` for its summary's plain text, or `—` where it has none; how many had one. */
+export function summariseRosterFile(
+  file: Document,
+  descriptions: readonly RosterFileDescription[] | undefined,
+  sources: RosterFileSources,
+) {
+  const abilities = describedAbilities(file)
+  const summaries = describedSummaries(abilities, recordsOf(abilities, descriptions), sources)
+  for (const [at, ability] of abilities.entries()) {
+    const summary = summaries[at]
+    ability.description.textContent = summary ? summaryPlainText(summary) : '—'
+  }
+  return summaries.filter(Boolean).length
 }
 
 const unique = <T,>(values: readonly T[]) => [...new Set(values)]
@@ -197,7 +280,8 @@ function TabletopExport({
   const parsed = useMemo(() => (file ? new DOMParser().parseFromString(file.text, 'application/xml') : null), [file])
   const abilities = useMemo(() => (parsed ? describedAbilities(parsed) : []), [parsed])
   const catalogueId = parsed?.querySelector('force')?.getAttribute('catalogueId') ?? ''
-  const records = useMemo(() => recordsOf(abilities, file), [abilities, file])
+  const descriptions: readonly RosterFileDescription[] | undefined = file?.descriptions
+  const records = useMemo(() => recordsOf(abilities, descriptions), [abilities, descriptions])
   const printed = useRuleSummaries(abilities.map((ability) => ability.text))
   // Each unit's records are read in its own book's rules version, as an allied unit's are in its own book.
   const catalogues = unique([...(catalogueId ? [catalogueId] : []), ...(records ?? []).map((ref) => ref.catalogueId)])
@@ -220,30 +304,16 @@ function TabletopExport({
     !answers.some((answer) => answer.isPending) &&
     !(unpublished && current.isPending) &&
     !core.isPending
-  // As a datasheet shows them (`datasheetAbilitySummary`), else the core ability so named.
-  const byName = ({ owner, name: ability, id, text }: (typeof abilities)[number], book: string) =>
-    datasheetAbilitySummary(unitsOf(book), owner, id, printed.recordsOf(text), ability) ??
-    abilityKeysNamed(ability)
-      .map((key) => core.data?.[key])
-      .find(Boolean) ??
-    null
-  // By the record the answer names for it, in its unit's own book; else by name, as an answer from before it named them.
-  const summaryOf = (ability: (typeof abilities)[number], at: number): RuleSummary | null => {
-    const ref = records?.[at]
-    if (!ref) return byName(ability, catalogueId)
-    const own = ref.vsDataId && (unitsOf(ref.catalogueId)?.abilities[ref.vsDataId] ?? current.data?.abilities[ref.vsDataId])
-    const typed = ref.record && core.data?.[ref.record]
-    return own || typed || byName({ ...ability, owner: ref.owner }, ref.catalogueId)
-  }
   const download = () => {
     if (!parsed) return
     const described = parsed.cloneNode(true) as Document
-    let summarised = 0
-    for (const [at, ability] of describedAbilities(described).entries()) {
-      const summary = summaryOf(ability, at)
-      if (summary) summarised++
-      ability.description.textContent = summary ? summaryPlainText(summary) : '—'
-    }
+    const summarised = summariseRosterFile(described, descriptions, {
+      catalogueId,
+      unitsOf,
+      current: current.data,
+      core: core.data,
+      printedOf: printed.recordsOf,
+    })
     downloadFile(`${safeFileName(name, 'roster')}.ros`, new XMLSerializer().serializeToString(described), 'application/xml;charset=utf-8')
     posthog.capture('roster_export_downloaded', { format: 'ros', summarised, described: abilities.length })
   }

@@ -1,5 +1,6 @@
 import { currentStratagemId } from '../../../core/legacyStratagemIds'
 import { useQueries, useQuery, useQueryClient } from '@tanstack/react-query'
+import type { ReactNode } from 'react'
 import { Button } from '@/components/ui/button'
 import { attachedUnitList } from '../../../core/attachedUnits'
 import { ATTACHMENT_LABELS } from '../../../core/attachmentRows'
@@ -20,10 +21,18 @@ import {
   unitBattleDetailsQuery,
 } from '../../queries'
 import { ruleAbilitySummariesQuery, ruleUnitsQuery } from '../../queries/references'
-import { DatasheetUnit, datasheetUnit, detachmentRulesOwner } from '../../components/UnitFromVsData'
+import {
+  DatasheetUnit,
+  datasheetUnit,
+  detachmentRulesOwner,
+  type SourcedRule,
+  useSourcedRuleSummaries,
+} from '../../components/UnitFromVsData'
+import { RuleSummarySkeleton, RuleSummaryText } from '../../components/RuleSummaryText'
+import { hasTextTokens } from '../../../core/sourceText'
+import type { RuleSummary } from '../../../contracts/rules'
 import type { priceRoster } from '../../functions'
 import { RuleText, SummaryById, SummaryByName } from '../../components/RuleText'
-import { useRuleSummariesSettled } from '../../ruleSummaries'
 import { ruleProfileSections, weaponShapedProfile } from '../../datasheet'
 import { PRINTED_RULE, RecordSummary, RosterPrintDatasheet } from './RosterPrintDatasheet'
 import { abilityRecordKey, type Datasheet, keywordRecordKey, profileKeywords } from '../../../core/datasheet'
@@ -165,26 +174,52 @@ export function RosterPrintPack({ input, onClose }: { input: RosterPrintInput; o
   // Whether VS Data has a weapon or core ability by `kind:id`, which joins the keywords and core abilities the pack prints.
   const abilities = useQuery(ruleAbilitySummariesQuery())
   const has = (key: string) => Boolean(abilities.data?.[key])
-  const appendix = data ? appendixRules(data, has) : []
-  // Every rule the pack draws by its text, so printing can wait until the device has each one's summary.
-  const printedTexts = (pack: Pack) => [
+  const appendix = data ? appendixRules(data, input.catalogueId, has) : []
+  // The rules the pack prints by their own text with no owner around them, read here as `RuleText` reads them, so what
+  // prints and when printing may start come from the same answers.
+  const shown = usePrintedSummaries([
+    ...(data?.faction.armyRules ?? []).map((rule) => ({ text: rule.description, owner: null, name: rule.name })),
+    ...appendix.flatMap((rule) => ('text' in rule ? [{ text: rule.text, owner: null, name: rule.names[0] }] : [])),
+  ])
+  const armyRuleSummaries = shown.summaries.slice(0, data?.faction.armyRules.length ?? 0)
+  const appendixSummaries = new Map(
+    appendix.filter((rule) => 'text' in rule).map((rule, at) => [rule.key, shown.summaries[armyRuleSummaries.length + at]]),
+  )
+  // Every other rule the pack draws by its text, inside the owner `RuleText` reads it under, so printing waits for each.
+  const drawnRules = (pack: Pack): SourcedRule[] => [
     ...pack.groups.flatMap(({ host, joined }) =>
-      [host, ...joined].flatMap(({ sheets, specials }) => [
-        ...sheets.selected!.abilities.flatMap((ability) =>
-          ability.kind !== 'core' && ability.kind !== 'faction' && ability.description ? [ability.description] : [],
-        ),
-        ...ruleProfileSections(sheets.selected!.profiles).flatMap((section) =>
-          section.profiles.flatMap((profile) => (weaponShapedProfile(profile) ? [] : profile.values.map((value) => value.value))),
-        ),
-        ...specials.flatMap(({ option }) => (option?.description && !option.vsDataId ? [option.description] : [])),
-      ]),
+      [host, ...joined].flatMap(({ catalogueId, sheets, specials }) => {
+        const owner = datasheetUnit(catalogueId, sheets.selected!.id)
+        return [
+          ...sheets.selected!.abilities.flatMap((ability) =>
+            ability.kind !== 'core' && ability.kind !== 'faction' && ability.description
+              ? [{ text: ability.description, owner, name: ability.name, abilityId: ability.id }]
+              : [],
+          ),
+          ...ruleProfileSections(sheets.selected!.profiles).flatMap((section) =>
+            section.profiles.flatMap((profile) =>
+              weaponShapedProfile(profile)
+                ? []
+                : profile.values.map((value) => ({ text: value.value, owner, name: profile.name, abilityId: profile.id })),
+            ),
+          ),
+          ...specials.flatMap(({ name, option }) => {
+            if (!option?.description || option.vsDataId) return []
+            const { detachment } = option
+            return [{ text: option.description, owner: pack.detachments.find((each) => each.id === detachment)?.owner ?? null, name }]
+          }),
+        ]
+      }),
     ),
-    ...pack.faction.armyRules.map((rule) => rule.description),
     ...pack.detachments.flatMap((detachment) =>
-      detachment.rules.flatMap((rule) => (rule.description && !rule.vsDataId ? [rule.description] : [])),
+      detachment.rules.flatMap((rule) =>
+        rule.description && !rule.vsDataId
+          ? [{ text: rule.description, owner: detachment.owner, name: rule.name, abilityId: rule.bsdataId }]
+          : [],
+      ),
     ),
-    ...appendix.flatMap((rule) => ('text' in rule ? [rule.text] : [])),
   ]
+  const drawn = usePrintedSummaries(data ? drawnRules(data) : [])
   // And every rule it prints by VS Data id, in the rules version of the book it is read in.
   const printedRecords = (pack: Pack) => [
     ...pack.groups.flatMap(({ host, joined }) =>
@@ -207,9 +242,8 @@ export function RosterPrintPack({ input, onClose }: { input: RosterPrintInput; o
     ...appendix.flatMap((rule) => ('vsDataId' in rule ? [{ catalogueId: rule.catalogueId, id: rule.vsDataId }] : [])),
   ]
 
-  const textsSettled = useRuleSummariesSettled(data ? printedTexts(data) : [])
   const recordsSettled = useVsRecordsSettled(data ? printedRecords(data) : [])
-  const settled = textsSettled && recordsSettled && !abilities.isPending
+  const settled = shown.settled && drawn.settled && recordsSettled && !abilities.isPending
   usePrintWhenReady(Boolean(data) && settled)
 
   if (!data)
@@ -350,10 +384,10 @@ export function RosterPrintPack({ input, onClose }: { input: RosterPrintInput; o
           <section className="pack-section">
             <h2>Army rules</h2>
             {data.faction.armyRules.length ? (
-              data.faction.armyRules.map((rule) => (
+              data.faction.armyRules.map((rule, at) => (
                 <section className="pack-rule" key={rule.name}>
                   <h3>{rule.name}</h3>
-                  <RuleText text={rule.description} name={rule.name} className={PRINTED_RULE} />
+                  <PrintedSummary summary={armyRuleSummaries[at]} />
                 </section>
               ))
             ) : (
@@ -421,7 +455,7 @@ export function RosterPrintPack({ input, onClose }: { input: RosterPrintInput; o
                 ) : 'vsDataId' in rule ? (
                   <SummaryById catalogueId={rule.catalogueId} id={rule.vsDataId} className={PRINTED_RULE} fallback={NO_DESCRIPTION} />
                 ) : (
-                  <RuleText text={rule.text} name={rule.names[0]} className={PRINTED_RULE} fallback={NO_DESCRIPTION} />
+                  <PrintedSummary summary={appendixSummaries.get(rule.key)} fallback={NO_DESCRIPTION} />
                 )}
               </section>
             ))}
@@ -457,10 +491,36 @@ function printSpecials(unit: Price['units'][number]) {
 
 const NO_DESCRIPTION = <p>No description is available.</p>
 
+/** A summary the pack reads itself, at its size: a skeleton while asked for, `fallback` where there is none. */
+function PrintedSummary({ summary, fallback = null }: { summary: RuleSummary | null | undefined; fallback?: ReactNode }) {
+  if (summary === undefined) return <RuleSummarySkeleton className={PRINTED_RULE} />
+  return summary ? <RuleSummaryText summary={summary} className={PRINTED_RULE} /> : fallback
+}
+
+/** Whether `RuleText` reads a rule's summary, rather than showing only its fallback: its words are tokens, or it has none but a name. */
+const summarised = (rule: SourcedRule) => hasTextTokens(rule.text) || (!rule.text && Boolean(rule.name))
+
 /**
- * A rule the appendix prints once, by the record it is: a VS Data weapon or core ability by `kind:id`, a VS Data ability
- * by its id in the rules version of the book it is read in, else the catalogue's rule by its name and text. `names` are
- * the names it is printed under, as Anti-INFANTRY 4+ and Anti-VEHICLE 2+ are one Anti record.
+ * The summary of each rule as `RuleText` prints it (`useSourcedRuleSummaries`), through to the whole core rule a name
+ * falls back to, and whether every one is answered, so the pack starts printing only once each has arrived. Undefined
+ * while asked for; null where there is none or `RuleText` would read none.
+ */
+export function usePrintedSummaries(rules: readonly SourcedRule[]) {
+  const asked = rules.filter(summarised)
+  const found = useSourcedRuleSummaries(asked)
+  const byRule = new Map(asked.map((rule, at) => [rule, found[at]]))
+  return {
+    summaries: rules.map((rule) => (summarised(rule) ? byRule.get(rule) : null)),
+    settled: found.every((summary) => summary !== undefined),
+  }
+}
+
+/**
+ * A rule the appendix prints once, by the record it is: a VS Data weapon or core ability by `kind:id` in a rules version,
+ * a VS Data ability by its id in the rules version of the book it is read in, else the catalogue's rule by its name and
+ * text. A rule the catalogue prints text for reads that text, so a rules version's own wording stands over the current
+ * release's record of the rule. `names` are the names it is printed under, as Anti-INFANTRY 4+ and Anti-VEHICLE 2+ are
+ * one Anti record.
  */
 type AppendixRule = { key: string; names: string[] } & AppendixSource
 type AppendixSource = { record: string } | { vsDataId: string; catalogueId: string } | { text: string }
@@ -470,7 +530,8 @@ type PackUnit = { catalogueId: string; sheets: { selected?: Datasheet | null } }
 /**
  * Every shared rule the pack's units and cards name, each once by its record: the units' keyword rules, the weapon
  * keywords and core abilities VS Data has a record of, and their faction abilities, then the cards' and detachments'
- * keyword rules. A core or faction ability with neither text nor record is left to its name on the datasheet.
+ * keyword rules, which are the roster's book's (`catalogueId`). A core or faction ability with neither text nor record is
+ * left to its name on the datasheet.
  */
 function appendixRules(
   pack: {
@@ -478,40 +539,49 @@ function appendixRules(
     cards: { keywordRules: readonly { name: string; description: string }[] }
     detachments: readonly { keywordRules: readonly { name: string; description: string }[] }[]
   },
+  catalogueId: string,
   has: (key: string) => boolean,
 ): AppendixRule[] {
   const rules = new Map<string, AppendixRule>()
   const add = (name: string, key: string, source: AppendixSource) => {
     const found = rules.get(key)
-    if (!found) rules.set(key, { key, names: [name], ...source })
-    else if (!found.names.some((named) => named.toLowerCase() === name.toLowerCase())) found.names.push(name)
+    // The rule's own text, met after its record, takes the record's place.
+    if (!found || ('record' in found && 'text' in source)) rules.set(key, { key, names: found?.names ?? [], ...source })
+    const names = rules.get(key)!.names
+    if (!names.some((named) => named.toLowerCase() === name.toLowerCase())) names.push(name)
   }
-  const keyword = ({ name, description }: { name: string; description: string }) => {
+  // A record is one rule within its rules version, as two versions can word one ability differently.
+  const recordKey = (book: string, record: string) => `${catalogueEditionId(book) ?? ''}:${record}`
+  const keyword = (book: string, { name, description }: { name: string; description: string }) => {
     const record = keywordRecordKey(name, has)
-    if (record) add(name, record, { record })
-    else add(name, `text:${name}\0${description}`, { text: description })
+    const key = record ? recordKey(book, record) : `text:${name}\0${description}`
+    add(name, key, record && !description ? { record } : { text: description })
   }
   for (const { host, joined } of pack.groups)
-    for (const { catalogueId, sheets } of [host, ...joined]) {
+    for (const { catalogueId: book, sheets } of [host, ...joined]) {
       const sheet = sheets.selected
       if (!sheet) continue
-      for (const rule of sheet.keywordRules) keyword(rule)
+      for (const rule of sheet.keywordRules) keyword(book, rule)
       const { ranged, melee } = datasheetProfilesByKind(sheet)
       for (const weapon of [...ranged, ...melee]) {
         const printed = weapon.values.find((value) => datasheetCharacteristicKindOf(value) === 'keywords')?.value
-        for (const { key, label } of profileKeywords(printed, has)) if (key) add(label, key, { record: key })
+        for (const { key, label } of profileKeywords(printed, has)) if (key) add(label, recordKey(book, key), { record: key })
       }
       for (const ability of sheet.abilities) {
         if (ability.kind !== 'core' && ability.kind !== 'faction') continue
         const record = abilityRecordKey(ability) ?? (ability.kind === 'core' ? keywordRecordKey(ability.name, has) : null)
-        if (record) add(ability.name, record, { record })
+        if (ability.description) {
+          const key = record ? recordKey(book, record) : `text:${ability.name}\0${ability.description}`
+          add(ability.name, key, { text: ability.description })
+        } else if (record) add(ability.name, recordKey(book, record), { record })
         else if (ability.vsDataId) {
           const vsDataId = ability.vsDataId
-          add(ability.name, `vs:${catalogueEditionId(catalogueId) ?? ''}:${vsDataId}`, { vsDataId, catalogueId })
-        } else if (ability.description) keyword({ name: ability.name, description: ability.description })
+          add(ability.name, `vs:${catalogueEditionId(book) ?? ''}:${vsDataId}`, { vsDataId, catalogueId: book })
+        }
       }
     }
-  for (const rule of [...pack.cards.keywordRules, ...pack.detachments.flatMap((detachment) => detachment.keywordRules)]) keyword(rule)
+  for (const rule of [...pack.cards.keywordRules, ...pack.detachments.flatMap((detachment) => detachment.keywordRules)])
+    keyword(catalogueId, rule)
   return [...rules.values()]
 }
 
