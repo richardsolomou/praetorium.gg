@@ -180,9 +180,14 @@ export function bearerLineReached(catalogue: UnitLine, vs: readonly UnitLine[], 
 
 /**
  * A Unit line with the id of the profile it prints: the catalogue's, or for a bearer's line, that id and what it holds.
- * A value a modifier changed keeps its sources (`modifiers`), as the sheet prints them.
+ * A value a modifier changed keeps its sources (`modifiers`) and what it was before them (`baseValue`), as the sheet prints
+ * them: empty where a modifier alone gives it, as a granted invulnerable save.
  */
-export type ProfileLine = { id: string; name: string; values: readonly { name: string; value: string; modifiers?: readonly string[] }[] }
+export type ProfileLine = {
+  id: string
+  name: string
+  values: readonly { name: string; value: string; baseValue?: string; modifiers?: readonly string[] }[]
+}
 
 /** A change a bearer effect makes to one characteristic of its bearers, by `datasheetCharacteristicKind`. */
 export type BearerChange = { kind: string; set?: number; add?: number }
@@ -208,9 +213,10 @@ function changed(printed: string, kind: string, changes: readonly BearerChange[]
 
 /**
  * Whether a bearers' line prints what its `held` effects make of the line its models print without them: each
- * characteristic an effect changes as that change leaves it, every other as the original prints it, an unmodified one,
- * as an intrinsic invulnerable save, always, and one another piece's modifier gives the others, as the save of a Brute
- * Shield the bearers took their Slabshield in place of, only as printed or not at all.
+ * characteristic an effect changes as that change leaves it, and every other as the original prints it, or, where
+ * another piece's modifier changed it, as it was before (`baseValue`), so an intrinsic 4+ invulnerable save a piece
+ * improves to 3+ is never lost. Only an invulnerable save a modifier alone gives the others, as the save of a Brute Shield
+ * the bearers took their Slabshield in place of, may be left off.
  */
 function bearersPrint(bearers: ProfileLine, original: ProfileLine, held: readonly BearerEffect[]) {
   const changesOf = (name: string) => {
@@ -220,7 +226,9 @@ function bearersPrint(bearers: ProfileLine, original: ProfileLine, held: readonl
   const kept = original.values.every((value) => {
     const own = bearers.values.find((other) => other.name === value.name)
     if (changesOf(value.name).changes.length) return Boolean(own)
-    return value.modifiers?.length ? !own || own.value === value.value : own?.value === value.value
+    if (!value.modifiers?.length) return own?.value === value.value
+    if (!own) return !value.baseValue && datasheetCharacteristicKind(value.name) === 'invulnerable-save'
+    return own.value === value.value || (Boolean(value.baseValue) && own.value === value.baseValue)
   })
   return (
     kept &&

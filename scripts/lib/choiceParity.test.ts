@@ -580,6 +580,18 @@ it('lets a bearers’ line drop a save another piece’s modifier gives the othe
   expect(profileFamiliesAgree(vs, [shielded], held)).toBe(true)
 })
 
+it('flags a bearers’ line that drops an intrinsic invulnerable save a piece improved on the original', () => {
+  // The others' 4+ improved to 3+ by a piece the bearers gave up is still a 4+ of their own.
+  const improved = {
+    ...profileLine('ui', 'Crisis Shas’ui', '4'),
+    values: [...profileLine('ui', '', '4').values, { name: 'InSv', value: '3+', baseValue: '4+', modifiers: ['Iridium Armour'] }],
+  }
+  const vs = [improved, profileLine(`ui|${drone}`, 'Crisis Shas’ui (Shield Drone)', '5')]
+  expect(profileFamiliesAgree(vs, [improved], droneHeld)).toBe(false)
+  const kept = profileLine(`ui|${drone}`, 'Crisis Shas’ui (Shield Drone)', '5', '10"', '3+', '4+')
+  expect(profileFamiliesAgree([improved, kept], [improved], droneHeld)).toBe(true)
+})
+
 // Wolf Guard Headtakers: 3 to 6 Headtakers the size counts, and 0 to 6 Hunting Wolves beside them.
 const headtakers = { min: 3, max: 6, adjust: ['squad', 'headtaker'] }
 const wolves = { min: 0, max: 6, adjust: ['pack', 'wolf'] }

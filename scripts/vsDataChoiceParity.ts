@@ -1101,7 +1101,7 @@ for (const { catalogueId, entryId, unitId } of listing.values()) {
           values: profile.values.map((value) => ({
             name: value.name,
             value: printed(value, profile.name),
-            ...(value.modifiers?.length ? { modifiers: value.modifiers } : {}),
+            ...(value.modifiers?.length ? { modifiers: value.modifiers, baseValue: value.baseValue } : {}),
           })),
         }))
       const statLines = lines.filter((line) => line.unit)
@@ -1261,13 +1261,14 @@ for (const { catalogueId, entryId, unitId } of listing.values()) {
         )
       if (unshown(built.unplaced, statedSaves(catalogueSheet)).length || others(built.lines) !== others(printed.lines)) return false
       if (JSON.stringify(abilityNames(vsSheet).toSorted()) !== JSON.stringify(abilityNames(catalogueSheet).toSorted())) return false
-      // The typed effects on characteristics the build's carried wargear brings its bearers, as a Shield Drone's Wounds or
-      // Shieldvanes' Move and Save, by the ID a bearer's line adds for each: its carried changes, and for any other
-      // characteristic, the bearer-only changes its own readings show.
+      // The typed effects on characteristics the build's carried wargear brings its bearers alone, as a Shield Drone's Wounds
+      // or Shieldvanes' Move and Save, by the ID a bearer's line adds for each: its carried bearer-only changes, and for any
+      // other characteristic, the bearer-only changes its own readings show. A change the whole unit takes is on the
+      // original line already, so it is never made again on the bearers'.
       const effects = new Map(
         [...vsCarriedAbilities(definitions, unit)].flatMap((id) => {
           const facts = vsRecordFactsOf(loaded, `ability:${id}`)
-          const always = facts?.characteristics ?? []
+          const always = (facts?.characteristics ?? []).filter((change) => change.bearerOnly)
           const shown = (facts?.statChanges ?? []).filter(
             (change) => change.scope === 'own' && change.bearerOnly && !always.some((made) => made.kind === change.kind),
           )
