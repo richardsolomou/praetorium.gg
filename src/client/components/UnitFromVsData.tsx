@@ -147,16 +147,25 @@ export function useSourcedRuleSummaries(rules: readonly SourcedRule[]): (RuleSum
  * null where there is none.
  */
 export function useVsDataSummaries(catalogueId: string, ids: readonly (string | undefined)[]) {
-  const read = useVsDataSummaryReads(catalogueId, ids)
+  const wanted = ids.filter((id): id is string => Boolean(id))
+  const edition = catalogueEditionId(catalogueId)
+  const own = useEditionUnits(edition, wanted.length > 0)
+  // A rules version that could not be read is asked of the current one too, as a battle's alert with blank words reads
+  // the summary the current release gives its record (`reminderRuleSummary`).
+  const unpublished = edition !== null && own !== undefined && wanted.some((id) => !own?.abilities[id])
+  const current = useEditionUnits(null, unpublished)
   return (id: string): RuleSummary | null | undefined => {
-    const summary = read(id)
-    return summary === 'failed' ? null : summary
+    if (own === undefined) return undefined
+    const summary = own?.abilities[id]
+    if (summary || !unpublished) return summary ?? null
+    return current === undefined ? undefined : (current?.abilities[id] ?? null)
   }
 }
 
 /**
- * One rule's summary by VS Data id as `useVsDataSummaries` reads it, but `'failed'` where a rules version it needed could
- * not be read, so a caller falls back to another reading only where the record is known to be unpublished.
+ * One rule's summary by VS Data id in the rules version `catalogueId` is of, then in the current one, as
+ * `useVsDataSummaries` reads it, but `'failed'` where a rules version it needed could not be read and nothing else asked:
+ * a caller falls back to another reading only where the record is known to be unpublished.
  */
 export const useVsDataSummaryRead = (catalogueId: string, id: string) => useVsDataSummaryReads(catalogueId, [id])(id)
 
