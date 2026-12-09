@@ -1,13 +1,19 @@
 import { expect, it } from 'vitest'
+import { vsDataDefinitions } from '../../src/core/vsDataConstruction'
+import type { VsRosterUnit } from '../../src/core/vsDataRoster'
+import { vsFirstFielding, vsUnitProblems } from '../../src/core/vsDataUnit'
 import {
   abilitiesAgree,
   bearerLineReached,
   bearerSaveLines,
   bearingOf,
   deadRulings,
+  legalMost,
   optionGrantsAgree,
   parityListing,
   sheetDelta,
+  vsLegalFieldings,
+  vsLegalSteps,
   withBearerSaves,
 } from './choiceParity'
 
@@ -276,4 +282,164 @@ it('reads an option the options map does not place by the choice of its name', (
 
 it('finds no grant for an option no VS Data choice stands for', () => {
   expect(optionGrantsAgree([], [], grants)).toBe(false)
+})
+
+// A build as how many pieces each of its choices holds, with what each choice has room for and what the checker accepts.
+const fieldings = (room: Record<string, number>, accepts: (build: Record<string, number>) => boolean) => ({
+  held: (build: Record<string, number>) => Object.values(build).reduce((total, n) => total + n, 0),
+  steps: (build: Record<string, number>) =>
+    Object.keys(room).flatMap((choice) => {
+      const next = { ...build, [choice]: (build[choice] ?? 0) + 1 }
+      return next[choice]! <= room[choice]! && accepts(next) ? [next] : []
+    }),
+})
+
+it('holds a cap the checker puts across choices whose own rooms allow more', () => {
+  // A Ynnari Reaver squad's Reavers and Champion: room for five and one, two in all.
+  const { held, steps } = fieldings({ reavers: 5, champion: 1 }, (build) => (build.reavers ?? 0) + (build.champion ?? 0) <= 2)
+  expect(legalMost([{}], held, steps)).toBe(2)
+})
+
+it('counts a piece every compatible carrier bears, not the most one choice gives', () => {
+  // Two Battle Sisters' special weapon choices, each with room for one meltagun.
+  const { held, steps } = fieldings({ heavyOrSpecial: 1, special: 1 }, () => true)
+  expect(legalMost([{}], held, steps)).toBe(2)
+})
+
+it('reaches a piece only a start that takes another option first opens', () => {
+  // A thunder hammer the checker accepts only beside a relic shield.
+  const { steps } = fieldings({ hammer: 1 }, (build) => build.shield === 1)
+  expect(legalMost([{}, { shield: 1 }], (build) => build.hammer ?? 0, steps)).toBe(1)
+})
+
+it('takes the step that holds the most where taking a smaller one first would leave no room', () => {
+  // A Kratos's swap of 2 heavy bolters for 2 lascannons and of 4 for 4 lascannons, one of either.
+  const steps = (build: Record<string, number>): Record<string, number>[] => (Object.keys(build).length ? [] : [{ two: 2 }, { four: 4 }])
+  expect(legalMost([{}], (build) => (build.two ?? 0) + (build.four ?? 0), steps)).toBe(4)
+})
+
+it('follows each step that ties, as the first can block what the others allow together', () => {
+  // A sergeant's special weapon the checker refuses beside either trooper's, whose two together hold more.
+  const { held, steps } = fieldings({ sergeant: 1, first: 1, second: 1 }, (build) => !build.sergeant || (!build.first && !build.second))
+  expect(legalMost([{}], held, steps)).toBe(2)
+})
+
+const record = (name: string, data: Record<string, unknown>) => ({ name, data: { formatVersion: 2, ...data } })
+const vsFixture = vsDataDefinitions({
+  release: 'test',
+  rulesVersion: { edition: '11th', update: 'test' },
+  unavailable: [],
+  points: [],
+  definitions: {
+    faction: { host: record('Host', {}) },
+    unit: {
+      'host.commander': record('Commander', { faction: 'host', keywords: [], sizes: [1] }),
+      'host.guard': record('Guard', { faction: 'host', keywords: [], sizes: [3] }),
+      'host.rider': record('Rider', { faction: 'host', keywords: [], sizes: [1] }),
+      'host.chariot': record('Chariot', {
+        faction: 'host',
+        keywords: [],
+        sizes: [1],
+        optionGroups: [{ options: [{ option: 'host.chariot.blades' }], min: 2, max: 2 }],
+      }),
+    },
+    model: {
+      'host.commander.commander': record('Commander', { unit: 'host.commander', min: 1, max: 1, wargear: { 'host.pistol': 1 } }),
+      'host.guard.guard': record('Guard', { unit: 'host.guard', min: 3, max: 3, wargear: { 'host.spear': 1 } }),
+      'host.rider.rider': record('Rider', { unit: 'host.rider', min: 1, max: 1, wargear: {} }),
+      'host.chariot.chariot': record('Chariot', { unit: 'host.chariot', min: 1, max: 1, wargear: {} }),
+    },
+    'roster-option': {
+      'host.commander.mount': record('Mount', {
+        unit: 'host.commander',
+        carrier: 'host.commander.commander',
+        per: 'carrier',
+        choose: { min: 0, max: 1 },
+        choices: ['host.steed'],
+      }),
+      'host.commander.lance': record('Lance', {
+        unit: 'host.commander',
+        carrier: 'host.commander.commander',
+        per: 'carrier',
+        choose: { min: 0, max: 1 },
+        choices: ['host.lance'],
+        requires: { option: 'host.commander.mount', choices: ['host.steed'] },
+      }),
+      'host.guard.axes': record('Axes', {
+        unit: 'host.guard',
+        carrier: 'host.guard.guard',
+        per: 'carrier',
+        choose: { min: 0, max: 1 },
+        uniform: true,
+        replaces: { 'host.spear': 1 },
+        choices: ['host.axe'],
+      }),
+      'host.rider.mount': record('Mount', {
+        unit: 'host.rider',
+        carrier: 'host.rider.rider',
+        per: 'carrier',
+        choose: { min: 1, max: 1 },
+        choices: ['host.boots', 'host.steed'],
+      }),
+      'host.rider.lance': record('Lance', {
+        unit: 'host.rider',
+        carrier: 'host.rider.rider',
+        per: 'carrier',
+        choose: { min: 0, max: 1 },
+        choices: ['host.lance'],
+        requires: { option: 'host.rider.mount', choices: ['host.steed'] },
+      }),
+      'host.chariot.blades': record('Blades', {
+        unit: 'host.chariot',
+        carrier: 'host.chariot.chariot',
+        per: 'carrier',
+        choose: { min: 0, max: 2 },
+        choices: ['host.blade', 'host.horn'],
+      }),
+    },
+    wargear: {
+      'host.pistol': record('Pistol', {}),
+      'host.steed': record('Steed', {}),
+      'host.lance': record('Lance', {}),
+      'host.spear': record('Spear', {}),
+      'host.axe': record('Axe', {}),
+      'host.boots': record('Boots', {}),
+      'host.blade': record('Blade', {}),
+      'host.horn': record('Horn', {}),
+    },
+  },
+})
+// How many of one choice a VS Data build takes, and its legal steps toward more.
+const vsTaking = (option: string, choice: string) => ({
+  held: (picked: VsRosterUnit) => picked.options?.[option]?.[choice] ?? 0,
+  steps: (picked: VsRosterUnit) => vsLegalSteps(vsFixture, picked, (id) => id === choice),
+})
+
+it('takes a closed VS Data option with the choice that opens it', () => {
+  // A Front-line Commander's frag lance, which only its Noble Steed opens.
+  const { held, steps } = vsTaking('host.commander.lance', 'host.lance')
+  expect(legalMost([vsFirstFielding(vsFixture, 'host.commander')], held, steps)).toBe(1)
+})
+
+it('trades a full VS Data option to the choice that opens a closed one', () => {
+  // A rider that must take one mount, fielded on foot, trades its boots for the steed its lance needs.
+  const first = { ...vsFirstFielding(vsFixture, 'host.rider'), options: { 'host.rider.mount': { 'host.boots': 1 } } }
+  expect(vsUnitProblems(vsFixture, first)).toHaveLength(0)
+  const { held, steps } = vsTaking('host.rider.lance', 'host.lance')
+  expect(legalMost([first], held, steps)).toBe(1)
+})
+
+it('takes a uniform VS Data option on all its carriers at once', () => {
+  // 3 Allarus Custodians' castellan axes, which the checker refuses on 1 of them.
+  const { held, steps } = vsTaking('host.guard.axes', 'host.axe')
+  expect(legalMost([vsFirstFielding(vsFixture, 'host.guard')], held, steps)).toBe(3)
+})
+
+it('fills the choices a VS Data unit must take before reading what it reaches', () => {
+  // A Daemonic Charioteer's first fielding takes none of the 2 melee weapons its options must take together.
+  const first = vsFirstFielding(vsFixture, 'host.chariot')
+  expect(vsUnitProblems(vsFixture, first)).not.toHaveLength(0)
+  const legal = vsLegalFieldings(vsFixture, [first])
+  expect(legal.length).toBeGreaterThan(0)
+  for (const picked of legal) expect(vsUnitProblems(vsFixture, picked)).toHaveLength(0)
 })

@@ -1,6 +1,6 @@
 import type { VsDataDefinitions } from '../../src/core/vsDataConstruction'
 import { modelBounds, modelCounts, type VsRosterUnit } from '../../src/core/vsDataRoster'
-import { vsRegrouped, vsResized, vsUnitProblems, vsWithChoice } from '../../src/core/vsDataUnit'
+import { vsRegrouped, vsResized, vsUnitOptions, vsUnitProblems, type VsUnitOption, vsWithChoice } from '../../src/core/vsDataUnit'
 import { withInvulnerableColumn } from '../../src/core/datasheetStructure'
 
 /**
@@ -262,6 +262,138 @@ export function vsPairFielding(
     if (!vsUnitProblems(definitions, both).length) return both
   }
   return null
+}
+
+/** A value as JSON with its objects' keys sorted, so two builds holding the same choices read alike in any order. */
+export const canonical = (value: unknown) =>
+  JSON.stringify(value, (_, held: unknown) =>
+    held && typeof held === 'object' && !Array.isArray(held)
+      ? Object.fromEntries(Object.entries(held).toSorted(([left], [right]) => (left < right ? -1 : left > right ? 1 : 0)))
+      : held,
+  )
+
+/**
+ * The most of one piece of wargear a side's legal fieldings hold, as the player could build them: from each of `starts`,
+ * the build takes the one of its `steps` that holds the most more of the piece (`held`), again and again until none holds
+ * more. The most, not the first, as a Kratos's 4 lascannons come in one swap a cap shares with the swap of 2, which taken
+ * first would leave no room for it. Where several steps tie, the first is always followed and up to `ties` more in all,
+ * as one of them can block what the others allow together; a build reached twice (`id`) is followed once.
+ * `steps` yields only builds the side's own checker accepts, so a cap several choices share, as a Ynnari Reaver squad's
+ * two cluster caltrops across its Reavers and its Champion, holds where each choice's own room would allow more; and
+ * pieces are counted as the build holds them, so two Battle Sisters each bearing a meltagun count two, and one
+ * composition choice holding two mauler chainblades counts both.
+ */
+export function legalMost<Build>(
+  starts: Iterable<Build>,
+  held: (build: Build) => number,
+  steps: (build: Build) => Iterable<Build>,
+  id: (build: Build) => string = canonical,
+  ties = 4,
+) {
+  let most = 0
+  let spare = ties
+  const seen = new Set<string>()
+  const climb = (build: Build, holds: number) => {
+    most = Math.max(most, holds)
+    let best = holds
+    let tied: Build[] = []
+    for (const step of steps(build)) {
+      const n = held(step)
+      if (n > best) {
+        best = n
+        tied = [step]
+      } else if (n === best && n > holds) tied.push(step)
+    }
+    tied.forEach((step, at) => {
+      const key = id(step)
+      if (seen.has(key) || (at > 0 && spare-- <= 0)) return
+      seen.add(key)
+      climb(step, best)
+    })
+  }
+  for (const start of starts) climb(start, held(start))
+  return most
+}
+
+/**
+ * Legal fieldings near `fieldings`: each one `vsUnitProblems` accepts as it is, and for one that only lacks choices
+ * several options must take together, as a Daemonic Charioteer's melee weapons, the fewest steps that fill them, up to
+ * `depth`, each step leaving no other problem.
+ */
+export function vsLegalFieldings(definitions: VsDataDefinitions, fieldings: readonly VsRosterUnit[], depth = 3) {
+  const short = (picked: VsRosterUnit) => vsUnitProblems(definitions, picked).every((problem) => problem.code === 'option-group-count')
+  return fieldings.flatMap((fielding) => {
+    let frontier = [fielding]
+    for (let step = 0; step <= depth && frontier.length; step++) {
+      const legal = frontier.filter((picked) => !vsUnitProblems(definitions, picked).length)
+      if (legal.length) return legal
+      const seen = new Set<string>()
+      frontier = frontier
+        .flatMap((picked) => [...vsLegalSteps(definitions, picked, () => true, short)])
+        .filter((picked) => {
+          const key = canonical(picked)
+          return !seen.has(key) && Boolean(seen.add(key))
+        })
+        .slice(0, 64)
+    }
+    return []
+  })
+}
+
+/**
+ * The VS Data unit's legal steps toward one more of a piece, where `carries` says which wargear choices hold it: each a
+ * build `vsUnitProblems` accepts. A choice is taken once more beside its option's others or in place of one of them, as
+ * a Stormraven's 2 hurricane bolters replace its 1, the swap a BSData choice of one makes; a uniform option's choice on
+ * all its carriers at once, as 3 Allarus Custodians take castellan axes together or not at all; and a closed option's
+ * choice with the choice of another that opens it, taken beside that option's others or in place of one, as a Front-line
+ * Commander's Noble Steed opens its frag lance, which adds none of the piece and so is never a step alone.
+ */
+export function* vsLegalSteps(
+  definitions: VsDataDefinitions,
+  picked: VsRosterUnit,
+  carries: (choice: string) => boolean,
+  legal = (next: VsRosterUnit) => !vsUnitProblems(definitions, next).length,
+): Generator<VsRosterUnit> {
+  // A choice once more, beside the option's others or in place of one of them, as a required one-of-two option holding
+  // the choice that leaves the piece closed trades it for the one that opens it.
+  const another = (held: Record<string, number>, choice: string) => {
+    const more = { ...held, [choice]: (held[choice] ?? 0) + 1 }
+    const traded = Object.entries(held).flatMap(([id, n]) =>
+      id !== choice && n > 0 ? [Object.fromEntries(Object.entries({ ...more, [id]: n - 1 }).filter(([, m]) => m > 0))] : [],
+    )
+    return { more, traded }
+  }
+  function* takes(from: VsRosterUnit, option: VsUnitOption) {
+    const held = from.options?.[option.id] ?? {}
+    for (const choice of option.choices) {
+      if (!carries(choice.id)) continue
+      const { more, traded } = another(held, choice.id)
+      const whole = option.uniform && option.bounds.max > choice.count ? [{ [choice.id]: option.bounds.max }] : []
+      for (const chosen of [...(choice.count < choice.most ? [more] : []), ...traded, ...whole]) {
+        const next = vsWithChoice(definitions, from, option.id, chosen)
+        if (legal(next)) yield next
+      }
+    }
+  }
+  const options = vsUnitOptions(definitions, picked)
+  for (const option of options) {
+    if (!option.choices.some((choice) => carries(choice.id))) continue
+    if (option.open) {
+      yield* takes(picked, option)
+      continue
+    }
+    for (const other of options) {
+      if (other === option || !other.open) continue
+      for (const choice of other.choices) {
+        const { more, traded } = another(picked.options?.[other.id] ?? {}, choice.id)
+        for (const chosen of [...(choice.count < choice.most ? [more] : []), ...traded]) {
+          const first = vsWithChoice(definitions, picked, other.id, chosen)
+          const opens = vsUnitOptions(definitions, first).find((candidate) => candidate.id === option.id)
+          if (opens?.open) yield* takes(first, opens)
+        }
+      }
+    }
+  }
 }
 
 /**
