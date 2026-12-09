@@ -352,12 +352,6 @@ const RULED: {
     why: 'the app (build 995) names the Enhancement Sharp Eyes',
   },
   {
-    check: 'wargear',
-    units: /^thousand-sons\.defiler$/,
-    detail: /^only (BSData offers pyraflux-magma-cutter|VS Data offers pyraflux-magma-cutters)$/,
-    why: 'the card prints the Thousand Sons Defiler’s swap as 2 pyraflux magma cutters',
-  },
-  {
     check: 'sizes',
     units: /^genestealer-cults\.atalan-jackals$/,
     detail: /^BSData 5\/6\/7\/8\/9, VS Data 5\/6\/7\/8\/9\/10$/,
@@ -495,21 +489,9 @@ const RULED: {
     why: 'Slice 2’s ruling: VS Data starts on the app’s (build 995) default, five Terminators each with a storm bolter and power fist where BSData arms two, and six Wolf Scouts where BSData fields twelve',
   },
   {
-    check: 'datasheet',
-    units: /^dark-angels\.(deathwing-knights|deathwing-terminator-squad)$/,
-    detail: /^characteristics or abilities differ with feelnopain4, which no VS build reaches$/,
-    why: "the app (build 995) gives Watcher in the Dark's Feel No Pain only against mortal wounds, once per battle; BSData prints a standing one",
-  },
-  {
-    check: 'datasheet',
+    check: 'wargear',
     units: /^adepta-sororitas\.canoness$/,
-    detail: /^characteristics or abilities differ with feelnopain4, which no VS build reaches$/,
-    why: "the app (build 995) limits the Null Rod's Feel No Pain to mortal wounds and Psychic Attacks; BSData prints one against all damage",
-  },
-  {
-    check: 'wargear counts',
-    units: /^adepta-sororitas\.canoness$/,
-    detail: /^rod-of-office: BSData up to 0, VS Data up to 1 at 1$/,
+    detail: /^only VS Data offers rod-of-office$/,
     why: 'the app (build 995) lets a Canoness with a plasma pistol and a power weapon take a Rod of Office, which BSData does not offer',
   },
   {
