@@ -26,7 +26,7 @@ vi.mock('./useGlobalSearch', () => ({
 // chunk fails with an ordinary error instead. Code that downloads still waits for `arrival`, as a slow download does.
 const chunk = vi.hoisted(() => ({
   state: 'offline' as 'offline' | 'online' | 'broken',
-  arrival: Promise.resolve() as Promise<void>,
+  arrival: Promise.resolve(),
 }))
 vi.mock('./SearchResults', async (importOriginal) => {
   const actual = await importOriginal<typeof import('./SearchResults')>()
