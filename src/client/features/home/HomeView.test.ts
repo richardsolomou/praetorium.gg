@@ -220,18 +220,17 @@ describe('what is waiting', () => {
   })
 
   it('names the league game with the nearest deadline, whatever order the groups come in', () => {
-    const markup = text(
+    // In progress lists every league game, so only the line under the greeting shows which one was picked.
+    const status = text(
       render({
         leagueGames: [
           league('Ash', false),
           { ...league('Sam', false), deadline: Date.UTC(2026, 0, 9) },
           { ...league('Jo', false), deadline: Date.UTC(2026, 0, 2) },
         ],
-      }),
+      }).match(/<p data-home-status[^>]*>.*?<\/p>/s)?.[0] ?? '',
     )
-    expect(markup).toContain('League game against Jo due')
-    expect(markup).not.toContain('League game against Sam')
-    expect(markup).not.toContain('League game against Ash')
+    expect(status.trim()).toBe('League game against Jo due 2 Jan 2026')
   })
 
   it('says nothing when nothing is waiting', () => {
