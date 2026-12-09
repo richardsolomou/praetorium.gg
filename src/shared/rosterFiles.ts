@@ -430,12 +430,11 @@ export function importParsedRoster(
           rules,
         )
       : null
-  let priced = price(result.units)
-  const refusedBorrow = 'borrowedDetachmentId' in result ? (priced?.borrowedError ?? null) : null
-  if (refusedBorrow) {
-    borrow = {}
-    priced = price(result.units)
-  }
+  const offered = price(result.units)
+  const refusedBorrow = 'borrowedDetachmentId' in result ? (offered?.borrowedError ?? null) : null
+  if (refusedBorrow) borrow = {}
+  // A const, so `translating` below narrows it for `withImportedVsPicks`.
+  const priced = refusedBorrow ? price(result.units) : offered
   const built = priced ? asBuilt(result.units, priced, price, keptSizes) : result.units
   // Each pick that stays a catalogue pick is heard once, with why; a listener that fails can't change what is read.
   const heard = (key: number, fallback: ImportFallback) => {
