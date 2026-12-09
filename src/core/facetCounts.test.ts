@@ -18,7 +18,8 @@ const row = (id: string, size: string, tags: string[], legality?: string, base?:
 
 test('a choice asking for any value counts on its own and keeps what its filter rules out', () => {
   const rows = [row('a', '2000', ['gt', 'paint']), row('b', '2000', ['casual'])]
-  expect(countFacets(rows, counting({ tag: { in: ['casual'], out: ['paint'] } })).tag).toEqual({ casual: 1 })
+  // `gt` stays out, as its list carries the excluded `paint`; `paint` itself counts as choosing it would show.
+  expect(countFacets(rows, counting({ tag: { in: ['casual'], out: ['paint'] } })).tag).toEqual({ paint: 1, casual: 1 })
   expect(countFacets(rows, counting({ tag: { in: ['casual'], out: [] } })).tag).toEqual({ gt: 1, paint: 1, casual: 1 })
 })
 
