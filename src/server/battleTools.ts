@@ -191,7 +191,8 @@ export const agentCommandSchema = z.discriminatedUnion('kind', [
     'Command points outside the automatic Command phase gain, such as the one extra CP a round.',
     {
       delta: 'Whole CP to add (positive) or remove (negative).',
-      ability: 'With a gain of 1, one of players[].dueCpGains[].ability, which the report credits it to.',
+      ability:
+        'With a gain of 1, one of players[].dueCpGains[].ability, or of players[].eventCpGains[].ability once its event happened, which the report credits it to.',
       exempt: `true for a gain of 1 to ${MAX_EXEMPT_CP} the rules exempt from the 1 extra CP a battle round, which leaves that allowance (players[].canGainCp) unspent; guided battles only, never with ability.`,
       ...PLAYER_FIELD,
     },

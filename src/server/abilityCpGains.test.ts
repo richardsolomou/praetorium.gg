@@ -2,7 +2,9 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { afterEach, beforeEach, expect, it } from 'vitest'
-import { reduceBattle, type Roster } from '../core/battle'
+import { type Command, eventAbilityCpGains, reduceBattle, type Roster, validate } from '../core/battle'
+import { ALICE, BOB, log, NAMES, PLAYERS } from '../core/battle.fixtures'
+import { battleReport } from '../core/battleReport'
 import { commandSchema } from '../core/commands'
 import { withFrozenCpGains } from '../shared/abilityCpGains'
 import { textFactsOfVsData, vsDataEffectsPath } from '../shared/vsDataEffects'
@@ -26,6 +28,8 @@ const blocks: Record<string, { name: string; cpGain: unknown }> = {
   rolled: { name: 'Rolled Fortune', cpGain: { unresolved: 'the CP needs a roll' } },
   // Held by no typed link: the datasheet prints it, but no alias makes it a record.
   unproven: { name: 'Unproven Gain', cpGain: { timing: { at: 'round-start' } } },
+  // A Detachment rule's gain on an event, which a pick holding its record still freezes no moment for.
+  oath: { name: 'Heroes of Legend', cpGain: { event: 'oath-deed-completed', conditional: true } },
 }
 
 let parent: string
@@ -63,10 +67,11 @@ function compacted() {
   }
 }
 
-it('freezes every typed CP gain a pick holds through its attach-roster, and nothing an unresolved block or unproven holder gives', () => {
+/** A book whose Lord prints every block's profile, and whose Companions Detachment VS Data gives the event gain's rule. */
+function loadedRelease() {
   const definition = (name: string, data: Record<string, unknown>) => ({ name, data: { formatVersion: 2, ...data } })
   const { facts, records } = compacted()
-  const loaded = {
+  return {
     ...bookOf({
       selectionEntries: [
         { id: 'lord', name: 'Lord', type: 'model', profiles: Object.entries(blocks).map(([profile, { name }]) => ability(profile, name)) },
@@ -80,16 +85,23 @@ it('freezes every typed CP gain a pick holds through its attach-roster, and noth
           rulesVersion: { edition: '11th', update: 'test' },
           unavailable: [],
           points: [],
-          definitions: { faction: { host: definition('Host', {}) } },
+          definitions: {
+            faction: { host: definition('Host', {}) },
+            detachment: { 'host.companions': definition('Companions', { faction: 'host', rules: ['host.test.oath'] }) },
+          },
         },
-        { books: { cat: 'host' }, detachments: {}, units: {}, enhancements: {} },
+        { books: { cat: 'host' }, detachments: { companions: 'host.companions' }, units: {}, enhancements: {} },
         null,
         () => undefined,
       ),
       facts,
-      abilities: { records, names: {} },
+      abilities: { records, names: { 'host.test.oath': 'Heroes of Legend' } },
     },
   }
+}
+
+it('freezes every typed CP gain a pick holds through its attach-roster, and nothing an unresolved block or unproven holder gives', () => {
+  const loaded = loadedRelease()
   const fielded: Roster = {
     name: 'Host',
     text: 'Lord\nWarrior',
@@ -121,4 +133,47 @@ it('freezes every typed CP gain a pick holds through its attach-roster, and noth
     { ability: 'Volley Command', timing: { moment: 'phase-end', phase: 'shooting', turn: 'opponent-turn' } },
   ])
   expect(warrior?.cpGains).toBeUndefined()
+})
+
+it('freezes a Detachment rule’s CP gain on an event by its ID, which its side claims by name within the round’s 1 CP', () => {
+  const fielded: Roster = {
+    name: 'Companions',
+    text: 'Warrior',
+    built: {
+      catalogueId: 'cat',
+      revision: 'rev',
+      limit: 2000,
+      detachment: 'Companions',
+      disposition: null,
+      detachmentIds: ['companions'],
+      picks: [{ entryId: 'warrior' }],
+      printedDefaults: true,
+      units: [{ key: '0-warrior', entryId: 'warrior', name: 'Warrior', points: 100, models: 1 }],
+    },
+  }
+  // Stored and read back as the log keeps it.
+  const attach = commandSchema.parse(
+    JSON.parse(JSON.stringify({ kind: 'attach-roster', roster: withFrozenCpGains(fielded, loadedRelease()) })),
+  )
+  const claim: Command = { kind: 'adjust-cp', delta: 1, ability: 'Heroes of Legend' }
+  const battle = (...after: [string, Command][]) =>
+    log(
+      [ALICE, attach],
+      [BOB, { kind: 'attach-roster', roster: { name: 'Marines', text: 'Marines' } }],
+      [ALICE, { kind: 'begin-battle', firstPlayerId: ALICE }],
+      ...after,
+    )
+  const before = reduceBattle(PLAYERS, battle())
+  const claimed = reduceBattle(PLAYERS, battle([ALICE, claim]))
+
+  expect([eventAbilityCpGains(before, 0), eventAbilityCpGains(before, 1)]).toEqual([
+    [{ ability: 'Heroes of Legend', conditional: true }],
+    [],
+  ])
+  expect([validate(before, ALICE, claim), validate(before, BOB, claim)]).toEqual([null, 'that ability gains no command point now'])
+  expect([claimed.players[0]!.cp - before.players[0]!.cp, validate(claimed, ALICE, claim)]).toEqual([
+    1,
+    'a side can gain at most 1 additional command point per battle round',
+  ])
+  expect(battleReport(NAMES, battle([ALICE, claim])).at(-1)?.text).toBe('Alice gains 1 CP from Heroes of Legend')
 })
