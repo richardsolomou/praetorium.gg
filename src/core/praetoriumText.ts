@@ -235,10 +235,26 @@ const SECTION_HEADINGS = new Set(Object.values(SECTIONS))
 const number = (value: string) => Number(value.replaceAll(',', ''))
 const DP = /\s\((\d+) DP\)$/
 
+/** A written list split at each `, ` outside brackets, since a name can hold one, as "Pulsa Rokkit (Once per battle, per unit)". */
+function splitList(line: string) {
+  const parts: string[] = []
+  let depth = 0
+  let from = 0
+  for (let at = 0; at < line.length; at++) {
+    if (line[at] === '(') depth++
+    else if (line[at] === ')') {
+      if (depth > 0) depth--
+    } else if (depth === 0 && line.startsWith(', ', at)) {
+      parts.push(line.slice(from, at))
+      from = at + 2
+    }
+  }
+  return [...parts, line.slice(from)]
+}
+
 /** The pieces of a written list, each counted where it says so and otherwise taking `each`. */
 const readPieces = (line: string, each: number) =>
-  line
-    .split(', ')
+  splitList(line)
     .map((piece) => piece.trim())
     .filter(Boolean)
     .map((piece) => {

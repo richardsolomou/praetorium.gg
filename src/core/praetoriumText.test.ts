@@ -260,6 +260,45 @@ describe('Praetorium text', () => {
     expect(fromPraetoriumText(text)!.units[0]!.selections).toEqual([{ name: 'Gauss blaster', count: 5 }])
   })
 
+  it('keeps a comma inside a wargear name’s brackets as part of the name', () => {
+    const rokkit = 'Pulsa Rokkit (Once per battle, per unit)'
+    const text = toPraetoriumText(
+      roster({
+        faction: 'Orks',
+        units: [
+          unit({
+            name: 'Tankbustas',
+            models: 5,
+            points: 100,
+            modelLines: [
+              {
+                name: 'Tankbusta',
+                models: 5,
+                wargear: [
+                  { name: 'Rokkit launcha', count: 5 },
+                  { name: rokkit, count: 1 },
+                ],
+              },
+            ],
+            wargear: [
+              { name: rokkit, count: 1 },
+              { name: 'Bomb squig', count: 1 },
+            ],
+          }),
+        ],
+      }),
+      META,
+    )
+    expect(text).toContain(`  5× Tankbusta — Rokkit launcha, 1× ${rokkit}\n  Unit: ${rokkit}, Bomb squig`)
+    expect(fromPraetoriumText(text)!.units[0]!.selections).toEqual([
+      { name: 'Tankbusta', count: 5 },
+      { name: 'Rokkit launcha', count: 5, model: 'Tankbusta' },
+      { name: rokkit, count: 1, model: 'Tankbusta' },
+      { name: rokkit, count: 1 },
+      { name: 'Bomb squig', count: 1 },
+    ])
+  })
+
   it('keeps upgrades apart from enhancements and the allegiance apart from wargear', () => {
     const text = toPraetoriumText(
       roster({
