@@ -73,8 +73,8 @@ export function vsBuiltUnit(definitions: VsDataDefinitions, unitId: string, pick
   const unitWide = leaves(definitions, unit?.data.wargear ?? {})
   for (const option of definitions.optionsOf(unitId)) {
     const lost = leaves(definitions, option.data.replaces ?? {})
-    // One kind of model is not one model: Plasmacyte for three Destroyers is the unit's, not a fourth line's.
-    const only = lines.length === 1 && lines[0]!.models === 1 ? lines[0]!.model : undefined
+    // One kind of model is not one model: Plasmacyte belongs to the unit, not a split-off Destroyer.
+    const only = models.length === 1 && lines.length === 1 && lines[0]!.models === 1 ? lines[0]!.model : undefined
     const carrier = option.data.carrier ?? only ?? lines.find((line) => lost.size > 0 && holds(line.each, lost))?.model
     for (const [choice, n] of Object.entries(pick.options[option.id] ?? {})) {
       if (!(n > 0)) continue

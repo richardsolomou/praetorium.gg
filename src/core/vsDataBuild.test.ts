@@ -33,6 +33,7 @@ const definitions = vsDataDefinitions({
       }),
       'squad.icon': record('Icon', { unit: 'squad', carrier: 'squad.trooper', choose: { min: 0, max: 1 }, choices: ['icon'] }),
       'pair.swap': record('Swap', { unit: 'pair', choose: { min: 0, max: 1 }, replaces: { rifle: 1 }, choices: ['plasma'] }),
+      'pair.charm': record('Charm', { unit: 'pair', choose: { min: 0, max: 1 }, choices: ['charm'] }),
       'walker.token': record('Token', { unit: 'walker', choose: { min: 0, max: 1 }, choices: ['token'] }),
       'walker.swap': record('Swap', { unit: 'walker', choose: { min: 0, max: 1 }, replaces: { 'fist-and-gun': 1 }, choices: ['plasma'] }),
     },
@@ -43,6 +44,7 @@ const definitions = vsDataDefinitions({
       plasma: record('Plasma gun', {}),
       icon: record('Icon', { rules: ['squad.banner'] }),
       token: record('Token', {}),
+      charm: record('Charm', {}),
       'fist-and-gun': record('Fist and gun', { includes: { fist: 1, gun: 1 } }),
       fist: record('Fist', {}),
       gun: record('Gun', {}),
@@ -94,6 +96,11 @@ describe('a VS pick built by VS Data', () => {
   it('keeps what the unit has rather than a model apart from its models', () => {
     const pair = vsBuiltUnit(definitions, 'pair', { models: {}, options: {} })
     expect(pair.carriers.at(-1)).toMatchObject({ unitWide: true, models: 0, weapons: [{ name: 'Token', count: 1 }] })
+  })
+
+  it('keeps an option without a carrier the unit’s where it fields one model of several kinds', () => {
+    const pair = vsBuiltUnit(definitions, 'pair', { models: { 'pair.gunner': 0 }, options: { 'pair.charm': { charm: 1 } } })
+    expect(lines(pair)).toEqual(['1 Leader: 1 Pistol', '0 Pair: 1 Token, 1 Charm'])
   })
 
   it('gives each kind of model a row for each choice its options offer', () => {
