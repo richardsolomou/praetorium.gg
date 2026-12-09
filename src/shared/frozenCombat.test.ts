@@ -5,6 +5,7 @@ import { bookOf, categories } from '../server/catalogue.fixtures'
 import { preferenceBook } from '../server/combatPreferences.fixtures'
 import { FreezeRefused, frozenCombatants, frozenCombatIn } from './frozenCombat'
 import { rosterCombatants } from './rosterCombatants'
+import { vsRosterData } from './vsDataLegality'
 
 const roster = {
   catalogueId: 'cat',
@@ -136,3 +137,71 @@ it('keeps the leader’s copy of an aura once the nearby copy falls, and the nea
     steadyAim(frozenCombatants(frozen!, auraList.picks, [0], [1])),
   ]).toEqual([steadyAim(leading), steadyAim(beside)])
 })
+
+// Two datasheets print one shared profile, which VS Data froze as its own record on one of them alone; the other's is
+// only the profile's alias, which every book shares.
+const houndsBook = () => {
+  const stats = (id: string, name: string) => ({
+    id: `${id}-stats`,
+    name,
+    typeName: 'Unit',
+    characteristics: Object.entries({ T: '4', Sv: '3+', W: '2' }).map(([characteristic, $text]) => ({ name: characteristic, $text })),
+  })
+  const hounds = {
+    id: 'hounds',
+    name: 'Hunting Hounds',
+    typeName: 'Abilities',
+    characteristics: [
+      {
+        name: 'Description',
+        $text: 'While a friendly unit is within 6" of this model, each time a model in that unit makes an attack, re-roll a Hit roll of 1.',
+      },
+    ],
+  }
+  const book = bookOf({
+    selectionEntries: [
+      { id: 'squad', name: 'Squad', type: 'model', profiles: [stats('squad', 'Squad')] },
+      {
+        id: 'scouts',
+        name: 'Scouts',
+        type: 'model',
+        categoryLinks: categories('Character'),
+        profiles: [stats('scouts', 'Scouts'), hounds],
+      },
+      { id: 'guard', name: 'Guard', type: 'model', categoryLinks: categories('Character'), profiles: [stats('guard', 'Guard'), hounds] },
+    ],
+  })
+  const vsRoster = vsRosterData(
+    { release: 'test', rulesVersion: { edition: '11th', update: 'test' }, unavailable: [], points: [], definitions: {} },
+    { books: {}, detachments: {}, units: {}, enhancements: {} },
+    null,
+    () => undefined,
+  )
+  return {
+    ...book,
+    vsRoster: {
+      ...vsRoster,
+      abilities: {
+        records: { byId: { hounds: 'ability:host.global.hounds' }, bySheet: { 'scouts/hounds': 'ability:host.scouts.hounds' } },
+        names: {},
+      },
+    },
+  }
+}
+const houndsList = { catalogueId: 'cat', detachmentIds: [], picks: [{ entryId: 'squad' }, { entryId: 'scouts' }, { entryId: 'guard' }] }
+const houndsSummary = (combatants: readonly (Read | undefined)[] | null | undefined) =>
+  combatants?.[0]?.rules.filter((rule) => rule.name === 'Hunting Hounds').map((rule) => rule.summaryVsDataId ?? null)
+
+it.each([
+  { inactivePicks: [], summary: null },
+  { inactivePicks: [1], summary: null },
+  { inactivePicks: [2], summary: 'host.scouts.hounds' },
+])(
+  'shows the shared ability of the unit still bringing it, never its alias, with $inactivePicks gone',
+  ({ inactivePicks, summary }: { inactivePicks: number[]; summary: string | null }) => {
+    const book = houndsBook()
+    const frozen = logged(frozenCombatIn(book, null, houndsList))
+    expect(houndsSummary(frozenCombatants(frozen!, houndsList.picks, [0], inactivePicks))).toEqual([summary])
+    expect(houndsSummary(rosterCombatants(book, null, { ...houndsList, pickIndices: [0], inactivePicks }))).toEqual([summary])
+  },
+)

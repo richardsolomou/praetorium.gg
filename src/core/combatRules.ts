@@ -55,6 +55,11 @@ export type CombatRule = {
   /** The VS Data rule whose summary a rule without words of its own shows, as a Detachment's aura no card prints. */
   vsDataId?: string
   /**
+   * The VS Data record an ability's summary shows, where the datasheet holding this copy holds it or VS Data froze it for
+   * its profile there. Display alone: unlike `vsDataId`, no key of combat (`combatRuleKey`, `activeKey`) reads it.
+   */
+  summaryVsDataId?: string
+  /**
    * The other units of the list that bring the rule, set only for a battle's frozen projection
    * (`src/shared/frozenCombat.ts`), which leaves it out once none of them stands, as a live read leaves their units out.
    */
