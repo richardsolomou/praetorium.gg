@@ -38,7 +38,7 @@ import { wargearOf } from '../core/wargear'
 import { wargearKey } from '../core/wargearNames'
 import { textNickname, textNote, type TextRoster, type TextRosterUnit } from '../core/textRoster'
 import { nicknamedUnit } from '../core/unitNotes'
-import { battleScribeRoster } from './battleScribeRoster'
+import { battleScribeRosterFile } from './battleScribeRoster'
 import { gwTextGroup, gwTextVersionLines, toGwText, type GwTextRoster } from '../core/gwText'
 import type { UnitGroup } from '../core/unitGroups'
 import {
@@ -2682,17 +2682,21 @@ export function exportRosterFile(
   dispositionNames: string[],
   rules: LoadedRules | null = null,
 ) {
+  const file = data.format === 'ros' ? battleScribeRosterFile(data, loaded, rules, priced) : null
   return {
-    text:
-      data.format === 'ros'
-        ? battleScribeRoster(data, loaded, rules, priced)
-        : toGwText(readableRoster(data, loaded, priced, dispositionNames, rules?.importNames?.datasheetNames), version) +
-          gwTextVersionLines(loaded.edition, exportRuleset(loaded, data.catalogueId)),
+    text: file
+      ? file.xml
+      : toGwText(readableRoster(data, loaded, priced, dispositionNames, rules?.importNames?.datasheetNames), version) +
+        gwTextVersionLines(loaded.edition, exportRuleset(loaded, data.catalogueId)),
     name: data.name,
     omittedUnitCount: data.units.length - priced.units.length,
-    // The Tabletop Simulator file is built from catalogue entries, which a unit only VS Data defines has none of.
-    ...(data.format === 'ros'
-      ? { leftOutOfFile: priced.units.filter((unit) => isVsOnlyEntry(unit.entryId)).map((unit) => unit.name) }
+    // The Tabletop Simulator file is built from catalogue entries, which a unit only VS Data defines has none of. Its
+    // descriptions are tokens, each with the record the browser swaps it for (`RosterFileDescription`), in file order.
+    ...(file
+      ? {
+          leftOutOfFile: priced.units.filter((unit) => isVsOnlyEntry(unit.entryId)).map((unit) => unit.name),
+          descriptions: file.descriptions,
+        }
       : {}),
     /** Saved detachments and options of printed units the current data no longer offers, which the text leaves out. */
     omittedSelectionCount:

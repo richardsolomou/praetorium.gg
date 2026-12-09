@@ -23,9 +23,31 @@ export function rosterXml(roster: { name: string; catalogueId: string; catalogue
   ].join('\n')
 }
 
+/**
+ * The record a description in the file stands for, in the order the file writes descriptions: the book the unit is in,
+ * whose rules version its records are read in, the entry it is written under, and the ability's own id, name, VS Data
+ * ability (`vsDataId`) and core or weapon ability (`kind:id`). A reader swaps each description for its summary by these,
+ * so an ability two units both print reads each unit's own record.
+ */
+export type RosterFileDescription = {
+  catalogueId: string
+  owner: string
+  id: string
+  name: string
+  vsDataId?: string
+  record?: string
+}
+
+const isShared = (ability: RosterAbility) => ability.kind === 'core' || ability.kind === 'faction'
+
+/** A unit's abilities in the order `abilitiesXml` writes their descriptions: its own profiles, then its shared rules. */
+export const describedOrder = (abilities: readonly RosterAbility[]) => [
+  ...abilities.filter((ability) => !isShared(ability)),
+  ...abilities.filter(isShared),
+]
+
 /** A unit's own abilities as profiles, and its core and faction abilities as rules, which readers print once for the army. */
 export function abilitiesXml(abilities: readonly RosterAbility[]) {
-  const isShared = (ability: RosterAbility) => ability.kind === 'core' || ability.kind === 'faction'
   const shared = abilities.filter(isShared)
   return {
     profiles: abilities
