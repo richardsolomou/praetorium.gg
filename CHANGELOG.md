@@ -1,5 +1,11 @@
 # praetorium
 
+## 0.310.30 (2026-12-09)
+
+### Patch Changes
+
+- e5746c8: [rosters] Comparing a variant with its base now names every added, removed or changed unit as the current rules data names it, including units that have no older datasheet.
+
 ## 0.310.29 (2026-12-09)
 
 ### Patch Changes
