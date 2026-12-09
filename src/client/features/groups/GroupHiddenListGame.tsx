@@ -1,6 +1,5 @@
 import { useInfiniteQuery, useMutation, useQuery } from '@tanstack/react-query'
-import { Link } from '@tanstack/react-router'
-import { ChevronRight, EllipsisVertical, Eye, FileLock2, LogOut, Pencil, Swords, Trash2, UserPlus } from 'lucide-react'
+import { EllipsisVertical, Eye, FileLock2, LogOut, Pencil, Swords, Trash2, UserPlus } from 'lucide-react'
 import { posthog } from 'posthog-js'
 import { useEffect, useState } from 'react'
 import { Button } from '@/components/ui/button'
@@ -35,15 +34,11 @@ import { TeamDispositionPanel } from '../sealedEvents/SealedEventTeamDisposition
 import { TeamWarlordPanel } from '../sealedEvents/SealedEventTeamWarlord'
 import { eventName, namesPhrase, useSealedEventRefresh } from '../sealedEvents/sealedEvent'
 import { latestHiddenListGameSealedBy } from '../../../core/group'
-import { sideLost, viewerStage } from '../../battleStage'
-import { summarySides } from '../../battleSummary'
-import type { Battle } from '../battles/battle'
 import { memberNameOf, useGroupRefresh, type Group } from './group'
-import { StatusChip } from '../battles/BattleLines'
+import { BattleLines } from '../battles/BattleLines'
 import { useStartBattle } from '../battles/useStartBattle'
 import { warmLocalRules } from '../../offline/construction'
 import { DropdownMenuItem } from '../../components/Menu'
-import { nameColour } from '../../playerName'
 import { SealingPlayer } from './SealingPlayer'
 
 type Game = Group['games'][number]
@@ -328,14 +323,10 @@ export function GroupHiddenListGame({
     </ul>
   )
   const gameBattles = battles.length ? (
-    <div className="border-t border-edge">
-      {embedded ? null : <p className="eyebrow px-4 pt-3 pb-1 text-dim">Battles</p>}
-      <ul aria-label={`Battles of ${gameName}`} className="divide-y divide-edge">
-        {battles.map((battle) => (
-          <BattleResult key={battle.token} battle={battle} viewerId={viewerId} />
-        ))}
-      </ul>
-    </div>
+    <section aria-label={`Battles of ${gameName}`} className="border-t border-edge px-4 py-3">
+      {embedded ? null : <p className="eyebrow pb-2 text-dim">Battles</p>}
+      <BattleLines battles={battles} viewerId={viewerId ?? undefined} />
+    </section>
   ) : null
 
   return (
@@ -511,56 +502,6 @@ export function GroupHiddenListGame({
   )
 }
 
-/** One battle of a hidden-list game as a row, the names on a line of their own on a phone: how it stands, who met whom, and the score, opening the battle. */
-function BattleResult({ battle, viewerId }: { battle: Battle; viewerId: string | null }) {
-  const seat = viewerId ? battle.playerIds.indexOf(viewerId) : -1
-  const sides = summarySides(battle)
-  const stage = viewerStage(battle, viewerId)
-  const label = sides.map((side) => side.players.join(' and ')).join(' versus ')
-  return (
-    <li>
-      <Link
-        to="/battles/$token"
-        params={{ token: battle.token }}
-        aria-label={`${seat === -1 ? 'Watch' : 'Open'} ${label}`}
-        className="group flex min-h-13 min-w-0 flex-wrap items-center gap-x-3 gap-y-1.5 px-4 py-2 transition-colors hover:bg-raised"
-      >
-        <span data-battle-status={battle.status} className="w-20 shrink-0 max-sm:mr-auto">
-          <StatusChip name={stage.name} className={stage.tint} />
-        </span>
-        <span className="min-w-0 flex-1 text-sm wrap-break-word max-sm:order-last max-sm:basis-full">
-          {sides.map((side, at) => (
-            <span key={side.index} className={sideLost(battle, side.index) ? 'font-medium text-faint' : 'font-semibold'}>
-              {at ? <span className="px-1.5 font-normal text-faint">vs</span> : null}
-              {side.seats.map(({ player }, index) => (
-                <span key={player.id || player.name}>
-                  {index ? <span className="font-normal text-faint"> &amp; </span> : null}
-                  <span style={player.id && !sideLost(battle, side.index) ? nameColour(player) : undefined}>{player.name}</span>
-                  {player.id === viewerId ? <span className="ml-1.5 text-xs font-medium text-parchment">You</span> : null}
-                </span>
-              ))}
-            </span>
-          ))}
-        </span>
-        {battle.status === 'setup' ? null : (
-          <span className="figure shrink-0 text-xl leading-none">
-            {sides.map((side, at) => (
-              <span key={side.index}>
-                {at ? <span className="px-1 text-faint">–</span> : null}
-                <span className={`${at ? 'text-side-b' : 'text-side-a'} ${sideLost(battle, side.index) ? 'opacity-50' : ''}`}>
-                  {side.score}
-                </span>
-              </span>
-            ))}
-          </span>
-        )}
-        <ChevronRight aria-hidden className="size-4 shrink-0 text-faint group-hover:text-bone" />
-      </Link>
-    </li>
-  )
-}
-
-/** Whether two players have already met in this game, in either order. */
 function playedIn(game: Game) {
   const played = new Set(game.played.map((pair) => pair.join('|')))
   return (one: string, other: string) => played.has([one, other].toSorted().join('|'))

@@ -45,17 +45,3 @@ export function BattleLines({
     </ul>
   )
 }
-
-/** Where a game stands, or how it went for the viewer, as a word in its colour rather than a mark to decode. */
-export function StatusChip({ name, className }: { name: string; className: string }) {
-  return (
-    <span
-      className={cn(
-        'block rounded-sm border border-current/50 px-1 text-center text-2xs leading-5 font-semibold whitespace-nowrap',
-        className,
-      )}
-    >
-      {name}
-    </span>
-  )
-}
