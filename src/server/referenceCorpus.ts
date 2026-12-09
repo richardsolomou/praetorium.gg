@@ -749,13 +749,14 @@ function datasheetDocument(files: CorpusFiles, sheet: CanonicalDatasheet, factio
           ),
         ),
       ),
+      // An ability with no printed text that VS Data summarizes, as a VS pick's wargear rule, says only its summary.
       ...sheet.abilities.map((ability, at) =>
         section(
           files,
           url,
           `ability-${ability.id}`,
           ability.name,
-          [ability.source, ability.description ?? 'Description unavailable.'],
+          [ability.source, ability.description ?? (summaries.abilities[at] ? null : 'Description unavailable.')],
           ability.id,
           summaries.abilities[at],
         ),
