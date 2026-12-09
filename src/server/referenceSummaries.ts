@@ -175,10 +175,13 @@ export function detachmentSummaries(finder: RuleSummaryFinder, detachment: Canon
 
 /**
  * A datasheet's abilities and keyword rules, each with the summary its page shows: an ability VS Data keys (`vsDataId`,
- * which the catalogue prints no text for) by that id in the sheet's rules version, a retired id by the record replacing
- * it, else by the rule its text prints or its owner's record of its name.
+ * which a reference sheet sets wherever VS Data links the ability) by that id in the sheet's rules version, a retired id
+ * by the record replacing it, else by the rule its text prints or its owner's record of its name.
  */
-export function datasheetSummaries(finder: RuleSummaryFinder, sheet: CanonicalDatasheet) {
+export function datasheetSummaries(
+  finder: RuleSummaryFinder,
+  sheet: Pick<CanonicalDatasheet, 'catalogueId' | 'id' | 'abilities' | 'keywordRules'>,
+) {
   const owner = datasheetOwner(sheet)
   return {
     abilities: sheet.abilities.map(
