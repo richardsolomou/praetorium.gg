@@ -220,9 +220,18 @@ describe('what is waiting', () => {
   })
 
   it('names the league game with the nearest deadline, whatever order the groups come in', () => {
-    const markup = text(render({ leagueGames: [league('Sam', false), { ...league('Jo', false), deadline: Date.UTC(2026, 0, 2) }] }))
+    const markup = text(
+      render({
+        leagueGames: [
+          league('Ash', false),
+          { ...league('Sam', false), deadline: Date.UTC(2026, 0, 9) },
+          { ...league('Jo', false), deadline: Date.UTC(2026, 0, 2) },
+        ],
+      }),
+    )
     expect(markup).toContain('League game against Jo due')
-    expect(markup).not.toContain('League game against Sam to play')
+    expect(markup).not.toContain('League game against Sam')
+    expect(markup).not.toContain('League game against Ash')
   })
 
   it('says nothing when nothing is waiting', () => {
