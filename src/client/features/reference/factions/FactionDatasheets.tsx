@@ -19,7 +19,14 @@ import { usableDatasheets } from '../../../../core/collection'
 import { sameSet, toggled } from '../../../../core/collections'
 import { collectionCountsAsQuery, collectionQuery, factionDatasheetsQuery, meQuery } from '../../../queries'
 import { ACCOUNT_FILTERS, type AccountFilter, FilterChip } from '../../../components/FilterChip'
-import { DATASHEET_SOURCES, filterDatasheets, keywordOptions, sourceOf } from './datasheetFilters'
+import {
+  DATASHEET_SOURCES,
+  datasheetChoiceCounts,
+  filterDatasheets,
+  keywordOptions,
+  NO_DATASHEETS_BESIDE_FILTERS,
+  sourceOf,
+} from './datasheetFilters'
 import { useSettled } from '../../../useSettled'
 import { DEFAULT_HIDDEN_SOURCES, keepHiddenDatasheetSources, useHiddenDatasheetSources } from '../../../datasheetSources'
 import { FactionMark } from '../../../components/FactionMark'
@@ -40,7 +47,11 @@ export function FactionDatasheets() {
   const faction = useReferenceFaction()
   const [query, setQuery] = useState('')
   const settledQuery = useSettled(query.trim())
-  const { data: found = [], isPending } = useQuery({
+  const {
+    data: found = [],
+    isPending,
+    isPlaceholderData,
+  } = useQuery({
     ...factionDatasheetsQuery(faction?.id ?? '', settledQuery),
     placeholderData: keepPreviousData,
   })
@@ -48,9 +59,9 @@ export function FactionDatasheets() {
   const { data: all = [] } = useQuery(factionDatasheetsQuery(faction?.id ?? '', ''))
   const { data: me } = useQuery(meQuery())
   const signedIn = Boolean(me)
-  const { favourites } = useFavouriteDatasheets(signedIn)
-  const { data: owned } = useQuery({ ...collectionQuery(), enabled: signedIn })
-  const { data: countsAs } = useQuery({ ...collectionCountsAsQuery(), enabled: signedIn })
+  const { favourites, loading: favouritesLoading } = useFavouriteDatasheets(signedIn)
+  const { data: owned, isPending: ownedPending } = useQuery({ ...collectionQuery(), enabled: signedIn })
+  const { data: countsAs, isPending: countsAsPending } = useQuery({ ...collectionCountsAsQuery(), enabled: signedIn })
   // The server never loads the collection, and the offline cache can restore it before this page hydrates.
   const hydrated = useHydrated()
   const collection = useMemo(
@@ -63,6 +74,17 @@ export function FactionDatasheets() {
   const sources = DATASHEET_SOURCES.filter((source) => source.id === 'matched' || all.some((unit) => sourceOf(unit) === source.id))
   const keywordChoices = useMemo(() => keywordOptions(all), [all])
   const accountSets = useMemo(() => ({ favourite: favourites, owned: collection }), [favourites, collection])
+  // The previous search's datasheets stand in while the next loads, so they say nothing about what a filter would leave;
+  // nor does a collection still loading, or one whose counts-as links have yet to arrive.
+  const accountLoading = signedIn && (!hydrated || ownedPending || countsAsPending || favouritesLoading)
+  const counts = useMemo(
+    () =>
+      isPending || isPlaceholderData || accountLoading
+        ? undefined
+        : datasheetChoiceCounts(found, { hidden, keywords, only: [...account].map((filter) => accountSets[filter]) }, accountSets),
+    [isPending, isPlaceholderData, accountLoading, found, hidden, keywords, account, accountSets],
+  )
+  const leavesNone = (count: number | undefined) => (count === 0 ? NO_DATASHEETS_BESIDE_FILTERS : undefined)
   // Every row mounts or redraws when the list changes, so it renders behind the tap or keystroke instead of before its paint.
   const units = useDeferredValue(
     useMemo(
@@ -101,7 +123,7 @@ export function FactionDatasheets() {
                   icon={filter.icon}
                   pressed={account.has(filter.id)}
                   onToggle={() => setAccount(toggled(account, filter.id))}
-                  unavailable={accountSets[filter.id].size ? undefined : filter.empty}
+                  unavailable={accountSets[filter.id].size ? leavesNone(counts?.account[filter.id]) : filter.empty}
                 />
               ))
             : null}
@@ -113,10 +135,13 @@ export function FactionDatasheets() {
                   hint={source.hint}
                   pressed={!hidden.has(source.id)}
                   onToggle={() => keepHiddenDatasheetSources(toggled(hidden, source.id))}
+                  unavailable={leavesNone(counts?.sources[source.id])}
                 />
               ))
             : null}
-          {keywordChoices.length ? <KeywordFilter choices={keywordChoices} chosen={keywords} onChange={setKeywords} /> : null}
+          {keywordChoices.length ? (
+            <KeywordFilter choices={keywordChoices} counts={counts?.keywords} chosen={keywords} onChange={setKeywords} />
+          ) : null}
           {filtered ? (
             <Button variant="ghost" size="sm" className="h-7 px-1.5 text-xs text-dim" onClick={clearFilters}>
               Clear filters
@@ -204,13 +229,19 @@ const FactionDatasheetRow = memo(function FactionDatasheetRow({
 
 type KeywordChoice = ReturnType<typeof keywordOptions>[number]
 
-/** A datasheet must carry every keyword chosen here; typing narrows a long faction's list of them. */
+/**
+ * A datasheet must carry every keyword chosen here; typing narrows a long faction's list of them. Each keyword says how
+ * many datasheets it would leave beside the search and other filters, and one leaving none cannot be added, though a
+ * chosen one can always be taken off. While that is unknown no keyword says a number.
+ */
 function KeywordFilter({
   choices,
+  counts,
   chosen,
   onChange,
 }: {
   choices: KeywordChoice[]
+  counts: ReadonlyMap<string, number> | undefined
   chosen: ReadonlySet<string>
   onChange: (keywords: ReadonlySet<string>) => void
 }) {
@@ -236,12 +267,21 @@ function KeywordFilter({
         <ComboboxInput placeholder="Find a keyword" showTrigger={false} />
         <ComboboxEmpty className="text-dim">No keywords match.</ComboboxEmpty>
         <ComboboxList>
-          {(choice: KeywordChoice) => (
-            <ComboboxItem key={choice.keyword} value={choice} aria-label={choice.keyword} className="data-highlighted:bg-edge">
-              <span className="min-w-0 flex-1 truncate">{choice.keyword}</span>
-              <span className="readout text-2xs text-faint">{choice.count}</span>
-            </ComboboxItem>
-          )}
+          {(choice: KeywordChoice) => {
+            const left = counts ? (counts.get(choice.keyword) ?? 0) : undefined
+            return (
+              <ComboboxItem
+                key={choice.keyword}
+                value={choice}
+                aria-label={choice.keyword}
+                disabled={left === 0 && !chosen.has(choice.keyword)}
+                className="data-highlighted:bg-edge"
+              >
+                <span className="min-w-0 flex-1 truncate">{choice.keyword}</span>
+                {left === undefined ? null : <span className="readout text-2xs text-faint">{left}</span>}
+              </ComboboxItem>
+            )
+          }}
         </ComboboxList>
       </ComboboxContent>
     </Combobox>

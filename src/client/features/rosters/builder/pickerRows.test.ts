@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { type PickerLoadout, pickerRows, shownKind } from './pickerRows'
+import { type PickerLoadout, pickerFilterCounts, pickerRows, shownKind } from './pickerRows'
 
 const immortals = { id: 'immortals', name: 'Immortals', points: 70 }
 const warriors = { id: 'warriors', name: 'Necron Warriors', points: 90 }
@@ -73,6 +73,40 @@ describe('pickerRows', () => {
 
   it('searches unavailable loadouts by name', () => {
     expect(rows({ found: [], query: 'tesla' }).unavailable).toEqual([])
+  })
+})
+
+describe('pickerFilterCounts', () => {
+  const big = (_: string, points: number | null | undefined) => points != null && points >= 140
+
+  it('counts a datasheet a filter would hide when one of its loadouts passes it', () => {
+    const counts = pickerFilterCounts({
+      units: book,
+      found: book,
+      loadouts,
+      query: '',
+      filters: ['big'],
+      active: new Set<string>(),
+      widens: () => false,
+      keeps: (active) => (entryId, points) => !active.has('big') || big(entryId, points),
+    })
+    expect(counts).toEqual({ big: 2 })
+  })
+
+  it('counts only what a filter that shows more would bring, and leaves out filters already on', () => {
+    const stalker = { id: 'stalker', name: 'Tomb Stalker', points: 130 }
+    const offered = [...book, stalker]
+    const counts = pickerFilterCounts({
+      units: offered,
+      found: offered,
+      loadouts: [],
+      query: '',
+      filters: ['legends', 'big'],
+      active: new Set(['big']),
+      widens: (filter) => filter === 'legends',
+      keeps: (active) => (entryId) => entryId !== stalker.id || active.has('legends'),
+    })
+    expect(counts).toEqual({ legends: 1 })
   })
 })
 
