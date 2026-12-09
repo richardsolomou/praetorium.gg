@@ -91,12 +91,11 @@ describe.skipIf(!fs.existsSync(directory))('a VS Data ability by its aliases', (
   })
 
   // A reference sheet keys each ability VS Data links by its record, so the summary an agent or search reads by that id is
-  // the page's: for an ability the catalogue prints no text for, the only way to it, and for a printed one, the same
-  // summary its words find, a shared profile's included, which both read as the book's own unit's record.
+  // the page's: for a printed one, the same summary its words find; for one the catalogue prints no text for, the only way
+  // to it.
   it('keys reference datasheet abilities by the VS Data records their summaries are', () => {
     const finder = ruleSummaryFinder(summaries)
-    let unprinted = 0
-    let printed = 0
+    let compared = 0
     for (const faction of catalogue.factions) {
       for (const entryId of datasheetsOf(catalogue.index, faction.id)) {
         if (!isReferenceDatasheet(catalogue, faction.id, entryId)) continue
@@ -110,18 +109,35 @@ describe.skipIf(!fs.existsSync(directory))('a VS Data ability by its aliases', (
           if (!ability.vsDataId || ability.kind === 'core') return
           if (!ability.description) {
             expect(found[at], `${sheet.name}: ${ability.name}`).not.toBeNull()
-            unprinted++
-          } else if (hasTextTokens(ability.description)) {
-            const byWords = finder.rule(ability.description, { name: ability.name, id: ability.id, owner: datasheetOwner(keyed) })
-            if (byWords) expect(found[at], `${sheet.name}: ${ability.name}`).toEqual(byWords)
-            printed++
+            return
           }
+          if (!hasTextTokens(ability.description)) return
+          const byWords = finder.rule(ability.description, { name: ability.name, id: ability.id, owner: datasheetOwner(keyed) })
+          if (!byWords) return
+          expect(found[at], `${sheet.name}: ${ability.name}`).toEqual(byWords)
+          compared++
         })
-        if (unprinted && printed >= 200) break
+        if (compared >= 200) break
       }
-      if (unprinted && printed >= 200) break
+      if (compared >= 200) break
     }
-    expect(unprinted).toBeGreaterThan(0)
-    expect(printed).toBeGreaterThan(0)
+    expect(compared).toBeGreaterThanOrEqual(200)
   }, 120_000)
+
+  // Titanicus Traitoris's Reaver Titan shares the Imperial Reaver Titan's profile, whose VS Data record is the Imperial
+  // unit's: the sheet keys it by its own Chaos Reaver Titan's record, the one its words find.
+  it('keys a shared profile on a chaos Titan by its own unit’s record', () => {
+    const finder = ruleSummaryFinder(summaries)
+    const book = '880c-c7e-4a43-a0c1'
+    const sheet = describeDatasheetAbilities(catalogue, book, datasheetIn(catalogue, book, 'f1e5-9e28-9096-27be'), rules, {
+      reference: true,
+    })!
+    const keyed = { ...sheet, catalogueId: book }
+    const at = sheet.abilities.findIndex((ability) => ability.name === 'Striding Colossus')
+    const ability = sheet.abilities[at]!
+    expect(ability.vsDataId).toBe('chaos-titan-legions.chaos-reaver-titan.striding-colossus')
+    const byWords = finder.rule(ability.description, { name: ability.name, id: ability.id, owner: datasheetOwner(keyed) })
+    expect(byWords).not.toBeNull()
+    expect(datasheetSummaries(finder, keyed).abilities[at]).toEqual(byWords)
+  })
 })
