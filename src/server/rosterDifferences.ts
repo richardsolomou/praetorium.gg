@@ -1,5 +1,6 @@
 import { type NamedRosterDifferences, type RosterUnitChange, rosterDifferences } from '../core/rosterDifferences'
 import { byId } from '../core/collections'
+import { datasheetName } from '../shared/vsDataNames'
 import { app } from './app'
 
 type Compared = Parameters<typeof rosterDifferences>[0] & { id: string; name: string; baseRosterId: string | null }
@@ -22,16 +23,17 @@ export async function variantDifferences(userId: string, rosters: readonly Compa
 async function named(base: Compared, variant: Compared): Promise<NamedRosterDifferences> {
   const { added, removed, changed, ...rest } = rosterDifferences(base, variant)
   const [before, after] = await Promise.all([app().catalogueFor(base.catalogueId), app().catalogueFor(variant.catalogueId)])
-  const name = (loaded: typeof before) => (unit: RosterUnitChange) => ({
-    name: loaded?.index.definitions.get(unit.entryId)?.name ?? unit.entryId,
+  // VS Data names a datasheet as players see it elsewhere, and is the only name a `vs:` unit has.
+  const name = (loaded: typeof before, list: Compared) => (unit: RosterUnitChange) => ({
+    name: (loaded && datasheetName(loaded, unit.catalogueId ?? list.catalogueId, unit.entryId)) ?? unit.entryId,
     count: unit.count,
   })
   return {
     ...rest,
     baseId: base.id,
     baseName: base.name,
-    added: added.map(name(after)),
-    removed: removed.map(name(before)),
-    changed: changed.map(name(after)),
+    added: added.map(name(after, variant)),
+    removed: removed.map(name(before, base)),
+    changed: changed.map(name(after, variant)),
   }
 }

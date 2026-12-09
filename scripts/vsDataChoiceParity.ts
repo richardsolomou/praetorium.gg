@@ -1328,8 +1328,8 @@ const NATIVE_FILE = path.join(import.meta.dirname, '../src/shared/vsNativeUnits.
 const bookOf = (catalogueId: string) => ids.books[catalogueId.slice(catalogueId.indexOf('~') + 1)]
 const matchedPlay = new Set(loaded.factions.flatMap((faction) => unitIdsIn(loaded, faction.id).flatMap((id) => mapped.get(id) ?? [])))
 // The Legends and Crucible units the picker offers a list by a catalogue datasheet in the current rules version: listed for
-// a book and let into its lists (`isOfferedToLists`). A Legends datasheet the catalogue hides is compared below, but a list
-// can't add it, so it never becomes a VS pick here; nor can an unoffered one, which `vsUnofferedUnits.json` parks.
+// a book and let into its lists (`isOfferedToLists`). An unoffered one, which `vsUnofferedUnits.json` parks, never becomes a
+// VS pick; a Legends datasheet the catalogue hides becomes one only for the lists already saved with it (`savedOnly`).
 const offeredOutsideMatchedPlay = new Set(
   version.base
     ? loaded.factions.flatMap((faction) =>
@@ -1361,20 +1361,27 @@ const listing = parityListing(
     })
   }),
 )
-// A Legends datasheet the catalogue hides is compared too, in its own faction's book, as VS Data offers it there.
+// A Legends datasheet the catalogue hides is compared too, in its own faction's book, as VS Data offers it there, or else
+// in a chapter's whose parent faction owns it, as an Ultramarines list holds the Space Marines' Chaplain Cassius. The
+// picker never offers one (`book-datasheets.json` leaves it out), but a list saved with it still reads it, so one that
+// agrees is built as a VS pick there (`savedOnly`), unless `vsUnofferedUnits.json` parks it.
 const listedEntries = new Set([...listing.values()].map(({ entryId }) => entryId))
-for (const faction of loaded.factions) {
-  const book = bookOf(faction.id)
-  if (!book) continue
-  for (const entryId of datasheetsOf(loaded.index, faction.id)) {
-    const unit = inBook(mapped, faction.id, entryId)
-    const data = unit ? definitions.get('unit', unit)!.data : undefined
-    if (unit && !listedEntries.has(entryId) && data?.legends && data.faction === book) {
-      listing.set(`${entryId}|${unit}`, { catalogueId: faction.id, entryId, unitId: unit })
-      listedEntries.add(entryId)
+const savedOnly = new Set<string>()
+for (const chapter of [false, true])
+  for (const faction of loaded.factions) {
+    const book = bookOf(faction.id)
+    const owner = book && (chapter ? definitions.get('faction', book)?.data.parent : book)
+    if (!owner) continue
+    for (const entryId of datasheetsOf(loaded.index, faction.id)) {
+      const unit = inBook(mapped, faction.id, entryId)
+      const data = unit ? definitions.get('unit', unit)!.data : undefined
+      if (unit && !listedEntries.has(entryId) && data?.legends && data.faction === owner) {
+        listing.set(`${entryId}|${unit}`, { catalogueId: faction.id, entryId, unitId: unit })
+        listedEntries.add(entryId)
+        if (version.base && isOfferedToLists(loaded, faction.id, entryId)) savedOnly.add(unit)
+      }
     }
   }
-}
 
 // The defenders every attacker is measured against, as the simulator fields them: big guns saturate against Intercessors,
 // so a vehicle tells their loadouts apart.
@@ -2093,10 +2100,11 @@ for (const ruling of dead) console.log(`unused ruling: ${ruling}`)
 if (values.write && version.base && dead.length) throw new Error(`${dead.length} rulings settle no difference; remove them first`)
 
 // The datasheets the builder fields by VS Data: every one compared that differs only where VS Data follows the app and is
-// either a matched-play one or, in the current rules version, a Legends or Crucible one the picker offers.
+// either a matched-play one or, in the current rules version, a Legends or Crucible one the picker offers or a hidden
+// Legends one a saved list holds. Enrolling a unit only builds it as a VS pick; the picker still offers what it offered.
 if (values.write) {
   const offered = (unit: string) =>
-    (matchedPlay.has(unit) && !definitions.get('unit', unit)!.data.legends) || offeredOutsideMatchedPlay.has(unit)
+    (matchedPlay.has(unit) && !definitions.get('unit', unit)!.data.legends) || offeredOutsideMatchedPlay.has(unit) || savedOnly.has(unit)
   const native = [...compared].filter((unit) => !differing.has(unit) && offered(unit) && !HELD_BACK.has(unit)).toSorted()
   for (const [unit, why] of HELD_BACK) console.log(`held back ${unit}: ${why}`)
   const written = JSON.parse(fs.readFileSync(NATIVE_FILE, 'utf8')) as Record<string, string[]>

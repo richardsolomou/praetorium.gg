@@ -12,6 +12,7 @@ import type { CanonicalDatasheet, CanonicalDetachment } from '../contracts/catal
 import type { ServedRuleSummary } from '../contracts/reference'
 import type { VsDataUnits } from '../shared/vsData'
 import { catalogueEditionId } from '../core/catalogueEdition'
+import { keywordRecordKey } from '../core/datasheet'
 import { remember } from '../core/collections'
 import { canonicalDetachmentName } from '../core/detachmentName'
 import { hasTextTokens } from '../core/sourceText'
@@ -85,25 +86,19 @@ export function ruleSummaryFinder(
     if (!summaries || !tokens.length) return []
     return recordsPrinting(tokens, new Map(tokens.map((token) => [token.file, summariesIn(token.file)])))
   }
-  /** `useKeywordSummary`: the weapon or core ability of a name. */
+  const abilitiesHeld = () => (abilities ??= summaries?.abilities() ?? {})
+  /** `useKeywordSummary`: the weapon or core ability a keyword's name reads as one record, as "Anti-Infantry 4+" is Anti. */
   const keyword = (name: string) => {
-    abilities ??= summaries?.abilities() ?? {}
-    return (
-      abilityKeysNamed(name)
-        .map((key) => abilities![key])
-        .find(Boolean) ?? null
-    )
+    const held = abilitiesHeld()
+    const key = keywordRecordKey(name, (candidate) => Boolean(held[candidate]))
+    return key ? (held[key] ?? null) : null
   }
   /** `useAbilitySummary` by name: the weapon or core ability, else the whole core rule of that name. */
   const named = (name: string) => {
+    const held = abilitiesHeld()
     coreRules ??= summaries?.coreRules() ?? {}
-    return (
-      keyword(name) ??
-      abilityKeysNamed(name)
-        .map((key) => coreRules![key])
-        .find(Boolean) ??
-      null
-    )
+    const keys = abilityKeysNamed(name)
+    return keys.map((key) => held[key]).find(Boolean) ?? keys.map((key) => coreRules![key]).find(Boolean) ?? null
   }
   /** `useSourcedRuleSummaries`: the record its id is, one its words print, or its owner's record of its name. */
   const owned = (text: string, name: string | undefined, id: string | undefined, owner: SummaryOwner | undefined) =>
@@ -180,10 +175,13 @@ export function detachmentSummaries(finder: RuleSummaryFinder, detachment: Canon
 
 /**
  * A datasheet's abilities and keyword rules, each with the summary its page shows: an ability VS Data keys (`vsDataId`,
- * which the catalogue prints no text for) by that id in the sheet's rules version, a retired id by the record replacing
- * it, else by the rule its text prints or its owner's record of its name.
+ * which a reference sheet sets wherever VS Data links the ability) by that id in the sheet's rules version, a retired id
+ * by the record replacing it, else by the rule its text prints or its owner's record of its name.
  */
-export function datasheetSummaries(finder: RuleSummaryFinder, sheet: CanonicalDatasheet) {
+export function datasheetSummaries(
+  finder: RuleSummaryFinder,
+  sheet: Pick<CanonicalDatasheet, 'catalogueId' | 'id' | 'abilities' | 'keywordRules'>,
+) {
   const owner = datasheetOwner(sheet)
   return {
     abilities: sheet.abilities.map(
