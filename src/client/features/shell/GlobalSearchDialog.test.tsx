@@ -2,7 +2,7 @@
 import { createMemoryHistory, createRootRoute, createRouter, RouterProvider } from '@tanstack/react-router'
 import { act } from 'react'
 import { createRoot } from 'react-dom/client'
-import { expect, it, vi } from 'vitest'
+import { afterEach, expect, it, vi } from 'vitest'
 import { GlobalSearch, GlobalSearchProvider } from './GlobalSearch'
 
 ;(globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true
@@ -38,13 +38,23 @@ vi.mock('./SearchResults', async (importOriginal) => {
 })
 
 /**
- * Lets every pending import arrive, or fail, and React render the outcome. Twice, because results that arrive render
- * recent searches, whose code starts loading only then.
+ * Lets the dialog open on its timers, every pending import arrive or fail, and React render the outcome. The clock is
+ * fake, so nothing waits on real time. Three rounds, because each render can start the next step: the opened dialog
+ * asks for the results' code, and results that arrive ask for recent searches' code.
  */
-async function importsSettled() {
-  await act(() => vi.dynamicImportSettled())
-  await act(() => vi.dynamicImportSettled())
+async function settle() {
+  for (let round = 0; round < 3; round++) {
+    await act(() => vi.runAllTimersAsync())
+    await act(() => vi.dynamicImportSettled())
+  }
 }
+
+const roots: ReturnType<typeof createRoot>[] = []
+afterEach(async () => {
+  for (const root of roots.splice(0)) await act(async () => root.unmount())
+  document.body.replaceChildren()
+  vi.useRealTimers()
+})
 
 /** The home page under a router, with search's button, and search opened from it. */
 async function openSearch() {
@@ -58,18 +68,21 @@ async function openSearch() {
   })
   const router = createRouter({ routeTree: rootRoute, history: createMemoryHistory({ initialEntries: ['/'] }) })
   await router.load()
+  vi.useFakeTimers()
   const container = document.createElement('div')
   document.body.append(container)
   const root = createRoot(container)
+  roots.push(root)
   await act(async () => root.render(<RouterProvider router={router} />))
+  await settle()
   await act(async () => document.querySelector<HTMLButtonElement>('button[aria-label="Search Praetorium"]')!.click())
-  await importsSettled()
-  return { container, root }
+  await settle()
+  return container
 }
 
 it('keeps search open with a retry when its results fail to load, and shows them once they do', async () => {
   chunk.state = 'offline'
-  const { container, root } = await openSearch()
+  const container = await openSearch()
   expect(document.body.textContent).toContain('Search could not load')
   expect(container.querySelector('h1')?.textContent).toBe('Home')
 
@@ -80,22 +93,21 @@ it('keeps search open with a retry when its results fail to load, and shows them
     input.dispatchEvent(new Event('input', { bubbles: true }))
   })
   await act(async () => input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true })))
+  await settle()
   expect(document.body.textContent).toContain('Search could not load')
   expect(input.isConnected).toBe(true)
 
   chunk.state = 'online'
   const retry = [...document.querySelectorAll('button')].find((button) => button.textContent === 'Retry')!
   await act(async () => retry.click())
-  await importsSettled()
+  await settle()
   expect(document.querySelector('[aria-label="Search results"]')).not.toBeNull()
   expect(document.body.textContent).not.toContain('Search could not load')
-  await act(async () => root.unmount())
 })
 
 it('leaves any other failure of the results to the page around search', async () => {
   chunk.state = 'broken'
-  const { root } = await openSearch()
+  await openSearch()
   expect(document.body.textContent).toContain('Something went wrong')
   expect(document.body.textContent).not.toContain('Search could not load')
-  await act(async () => root.unmount())
 })
