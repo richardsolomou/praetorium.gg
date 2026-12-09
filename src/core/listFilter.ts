@@ -112,24 +112,14 @@ export const LIST_FILTER_SCOPES = [
 ] as const
 export type ListFilterScope = (typeof LIST_FILTER_SCOPES)[number]
 
-export const MAX_SAVED_VIEWS = 12
-export const SAVED_VIEW_NAME_MAX_LENGTH = 40
 const MAX_FILTERS_ADDRESSED = 32
 export const LIST_PREFERENCES_MAX_LENGTH = 64_000
 
-/** Which filters a player keeps in a list's bar, null for the list's own choice, and the views they saved for it. */
+/**
+ * Which filters a player keeps in a list's bar, null for the list's own choice. Rows, devices and older clients can still
+ * carry the saved views the bar once offered; reading drops them.
+ */
 export const listPreferencesSchema = z.object({
   pinned: z.array(z.string().max(64)).max(MAX_FILTERS_ADDRESSED).nullable().default(null),
-  views: z
-    .array(
-      z.object({
-        name: z.string().min(1).max(SAVED_VIEW_NAME_MAX_LENGTH),
-        address: z
-          .record(z.string().max(64), z.union([z.string().max(2_400), z.number()]))
-          .refine((address) => Object.keys(address).length <= MAX_FILTERS_ADDRESSED),
-      }),
-    )
-    .max(MAX_SAVED_VIEWS)
-    .default([]),
 })
 export type ListPreferences = z.infer<typeof listPreferencesSchema>

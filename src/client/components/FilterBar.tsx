@@ -1,4 +1,4 @@
-import { Ban, Bookmark, Check, ChevronDown, ListFilter, Minus, SlidersHorizontal, Trash2, X } from 'lucide-react'
+import { Ban, Check, ChevronDown, ListFilter, Minus, SlidersHorizontal, X } from 'lucide-react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useCallback, useEffect, useId, useRef, useState, type ReactNode } from 'react'
 import { toast } from 'sonner'
@@ -21,11 +21,8 @@ import { cn } from '@/lib/utils'
 import {
   facetActive,
   listPreferencesSchema,
-  MAX_SAVED_VIEWS,
   PERIODS,
-  SAVED_VIEW_NAME_MAX_LENGTH,
   type Facet,
-  type FacetAddress,
   type ListFilterScope,
   type ListPreferences,
   type Period,
@@ -65,7 +62,7 @@ const SEARCH_SETTLE_MS = 250
 const PERIOD_LABEL: Record<Period, string> = { '7d': 'Last 7 days', '30d': 'Last 30 days', '90d': 'Last 90 days', '1y': 'Last year' }
 
 /**
- * What this player keeps in the bar and the views they saved, per list.
+ * What this player keeps in the bar, per list.
  *
  * Browser storage is what renders, so a visitor and an offline page work the same. A signed-in player's account is the
  * authority over it: its copy replaces this device's, and a list the account has never heard of takes this device's.
@@ -73,7 +70,7 @@ const PERIOD_LABEL: Record<Period, string> = { '7d': 'Last 7 days', '30d': 'Last
 function usePreferences(scope: ListFilterScope) {
   const key = filterPreferencesKey(scope)
   const stored = useStoredValue(key)
-  const preferences: ListPreferences = parseStored(listPreferencesSchema, stored) ?? { pinned: null, views: [] }
+  const preferences: ListPreferences = parseStored(listPreferencesSchema, stored) ?? { pinned: null }
   const queryClient = useQueryClient()
   const { data: me } = useQuery(meQuery())
   const { data: account } = useQuery({ ...listFilterPreferencesQuery(), enabled: Boolean(me) })
@@ -104,7 +101,7 @@ function usePreferences(scope: ListFilterScope) {
       return
     }
     const device = parseStored(listPreferencesSchema, stored)
-    if (uploaded.current || !device || (!device.pinned && !device.views.length)) return
+    if (uploaded.current || !device?.pinned) return
     uploaded.current = true
     keep(device)
   }, [signedIn, account, kept, stored, key, keep])
@@ -127,7 +124,7 @@ function periodLabel({ period, from, to }: PeriodFilter) {
 }
 
 /**
- * The search, filters, saved views and sort every battle and roster list narrows by.
+ * The search, filters and sort every battle and roster list narrows by.
  *
  * Inline rather than in a dialog, so what is narrowing the list stays on screen beside it. A phone keeps only the filters
  * in use inline and gathers the rest in a sheet, so the list itself starts on the first screen. Excluded values use the
@@ -144,8 +141,7 @@ export function FilterBar({
   value,
   onChange,
   period,
-  address,
-  onApply,
+  onClear,
   sort,
   summary,
 }: {
@@ -157,21 +153,21 @@ export function FilterBar({
   placeholder: string
   maxQueryLength: number
   dimensions: FilterDimension[]
+  /** Every facet the list applies, which Clear filters empties. */
   value: Record<string, Facet | undefined>
   onChange: (key: string, facet: Facet | undefined) => void
   period?: { label: string; value: PeriodFilter; onChange: (next: PeriodFilter) => void }
-  /** The filters as the address holds them, which a saved view keeps and gives back to `onApply`. */
-  address: Record<string, FacetAddress | undefined>
-  onApply: (address: Record<string, FacetAddress>) => void
+  /** Empties the search, the filters and the period; anything else the list keeps, such as its sort, stays. */
+  onClear: () => void
   sort?: ReactNode
   summary?: ReactNode
 }) {
   const [preferences, save] = usePreferences(scope)
   const periodActive = Boolean(period && periodLabel(period.value))
-  const filled = Object.fromEntries(Object.entries(address).filter((entry): entry is [string, FacetAddress] => Boolean(entry[1])))
-  const active = Object.keys(filled).length > 0
+  // Every facet the list applies counts, even one this view offers no pill for, such as a shared link's result on Public.
+  const active = Boolean(query) || periodActive || Object.values(value).some(facetActive)
   const isPinned = (dimension: FilterDimension) => preferences.pinned?.includes(dimension.key) ?? Boolean(dimension.pinned)
-  // A filter in use always shows, or a saved view or shared link could narrow the list with nothing on screen to say so.
+  // A filter in use always shows, or a shared link could narrow the list with nothing on screen to say so.
   const shown = dimensions.filter(
     (dimension) => facetActive(value[dimension.key]) || (isPinned(dimension) && optionsOf(dimension.groups).length),
   )
@@ -196,19 +192,7 @@ export function FilterBar({
           label={`Search ${label.toLowerCase()}s`}
           maxLength={maxQueryLength}
         />
-        <SavedViews
-          views={preferences.views}
-          canSave={active}
-          onApply={onApply}
-          onSave={(name) =>
-            save({
-              ...preferences,
-              views: [...preferences.views.filter((view) => view.name !== name), { name, address: filled }].slice(-MAX_SAVED_VIEWS),
-            })
-          }
-          onDelete={(name) => save({ ...preferences, views: preferences.views.filter((view) => view.name !== name) })}
-        />
-        <FilterSheet dimensions={pinnable} value={value} onChange={onChange} period={period} inUse={inUse} onClear={() => onApply({})} />
+        <FilterSheet dimensions={pinnable} value={value} onChange={onChange} period={period} inUse={inUse} onClear={onClear} />
         <DropdownMenu>
           <DropdownMenuTrigger render={<Button variant="outline" className="max-sm:hidden" aria-label="Customise filters" />}>
             <SlidersHorizontal />
@@ -251,7 +235,7 @@ export function FilterBar({
         ))}
         {period && (periodPinned || periodActive) ? <PeriodPill {...period} /> : null}
         {active ? (
-          <Button variant="ghost" size="sm" onClick={() => onApply({})}>
+          <Button variant="ghost" size="sm" onClick={onClear}>
             Clear filters
           </Button>
         ) : null}
@@ -301,7 +285,7 @@ function SettledSearch({
 
 const pillClass = (on: boolean) =>
   cn(
-    'inline-flex h-8 max-w-64 items-center gap-1.5 border px-2.5 text-xs font-semibold transition-colors',
+    'inline-flex h-8 max-w-[min(20rem,calc(100vw-4rem))] items-center gap-1.5 border px-2.5 text-xs font-semibold transition-colors',
     on ? 'border-parchment/60 bg-parchment/12 text-bone' : 'border-runner text-dim hover:border-runner-hi hover:text-bone',
   )
 
@@ -327,14 +311,14 @@ function FacetPill({
         <PopoverTrigger
           render={<button type="button" aria-label={name} className={cn(pillClass(on), on ? 'rounded-l-lg border-r-0' : 'rounded-lg')} />}
         >
-          <span className={on ? 'text-dim' : undefined}>{dimension.label}</span>
+          <span className={cn('shrink-0 whitespace-nowrap', on && 'text-dim')}>{dimension.label}</span>
           {first !== null ? (
             <span className={cn('truncate', facet?.in[0] === undefined && 'text-discarded line-through')}>
               {labelOf(first)}
               <MoreChosen facet={facet!} count={count} />
             </span>
           ) : (
-            <ChevronDown className="size-3.5" aria-hidden />
+            <ChevronDown className="size-3.5 shrink-0" aria-hidden />
           )}
         </PopoverTrigger>
         <PopoverContent
@@ -668,8 +652,8 @@ function PeriodPill({ label, value, onChange }: { label: string; value: PeriodFi
             />
           }
         >
-          <span className={chosen ? 'text-dim' : undefined}>{label}</span>
-          {chosen ? <span className="truncate">{chosen}</span> : <ChevronDown className="size-3.5" aria-hidden />}
+          <span className={cn('shrink-0 whitespace-nowrap', chosen && 'text-dim')}>{label}</span>
+          {chosen ? <span className="truncate">{chosen}</span> : <ChevronDown className="size-3.5 shrink-0" aria-hidden />}
         </PopoverTrigger>
         <PopoverContent align="start" className="w-64 max-w-[calc(100vw-1.5rem)]">
           <PeriodChoices label={label} value={value} onChange={onChange} />
@@ -730,79 +714,5 @@ function PeriodChoices({ label, value, onChange }: { label: string; value: Perio
         </div>
       </div>
     </>
-  )
-}
-
-function SavedViews({
-  views,
-  canSave,
-  onApply,
-  onSave,
-  onDelete,
-}: {
-  views: ListPreferences['views']
-  canSave: boolean
-  onApply: (address: Record<string, FacetAddress>) => void
-  onSave: (name: string) => void
-  onDelete: (name: string) => void
-}) {
-  const [name, setName] = useState('')
-  const trimmed = name.trim()
-  return (
-    <Popover>
-      <PopoverTrigger render={<Button variant="outline" aria-label="Saved views" />}>
-        <Bookmark />
-        <span className="max-sm:sr-only">Views</span>
-        {views.length ? <span className="chip readout">{views.length}</span> : null}
-      </PopoverTrigger>
-      <PopoverContent align="end" className="w-72 max-w-[calc(100vw-1.5rem)]">
-        {views.length ? (
-          <ul className="grid grid-cols-1 gap-px">
-            {views.map((view) => (
-              <li key={view.name} className="flex items-stretch rounded-md hover:bg-raised">
-                <button
-                  type="button"
-                  onClick={() => onApply(view.address)}
-                  className="min-h-9 min-w-0 flex-1 truncate px-1.5 text-left text-sm"
-                >
-                  {view.name}
-                </button>
-                <button
-                  type="button"
-                  aria-label={`Delete ${view.name}`}
-                  onClick={() => onDelete(view.name)}
-                  className="flex w-9 shrink-0 items-center justify-center text-faint hover:text-bone"
-                >
-                  <Trash2 className="size-3.5" aria-hidden />
-                </button>
-              </li>
-            ))}
-          </ul>
-        ) : (
-          <p className="px-1 text-xs text-dim">Save the filters you use often, and come back to them in one press.</p>
-        )}
-        <form
-          className="flex gap-2 border-t border-edge pt-2"
-          onSubmit={(event) => {
-            event.preventDefault()
-            if (!trimmed || !canSave) return
-            onSave(trimmed)
-            setName('')
-          }}
-        >
-          <Input
-            value={name}
-            onChange={(event) => setName(event.target.value)}
-            maxLength={SAVED_VIEW_NAME_MAX_LENGTH}
-            placeholder={canSave ? 'Name this view' : 'Choose some filters first'}
-            aria-label="View name"
-            disabled={!canSave}
-          />
-          <Button type="submit" variant="outline" disabled={!canSave || !trimmed}>
-            Save
-          </Button>
-        </form>
-      </PopoverContent>
-    </Popover>
   )
 }

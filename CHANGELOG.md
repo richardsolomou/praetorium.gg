@@ -1,5 +1,18 @@
 # praetorium
 
+## 0.311.6 (2026-12-09)
+
+### Patch Changes
+
+- e390ff3: [app] A filter's name stays on one line when you choose a long value, such as a named battle size, and more of the value shows before it is cut short.
+- e390ff3: [app] The **Views** button is gone from the filter bars; **Customise** still keeps which filters show for each tab.
+
+## 0.311.5 (2026-12-09)
+
+### Patch Changes
+
+- 8699782: [rosters] Neophyte Hybrids saved or imported with a cult icon or Neophyte Leader wargear now keep it when they build from the current datasheet.
+
 ## 0.311.4 (2026-12-09)
 
 ### Patch Changes

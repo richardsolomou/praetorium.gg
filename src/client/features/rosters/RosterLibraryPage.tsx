@@ -1037,16 +1037,15 @@ function RosterLibraryFilters({
       placeholder="Search your rosters…"
       maxQueryLength={ROSTER_SEARCH_MAX_LENGTH}
       dimensions={dimensions}
-      value={facets}
+      // The open tag is the strip's, not a filter's, so it neither shows Clear filters nor goes when they are cleared.
+      value={{ ...facets, tag: undefined }}
       onChange={(key, facet) => onChange({ ...search, [key]: facetText(facet) })}
       period={{
         label: 'Updated',
         value: periodSearch(search),
         onChange: (next) => onChange({ ...search, period: undefined, from: undefined, to: undefined, ...next }),
       }}
-      // The open tag is the strip's, not a filter's: saved views never keep it, and clearing or applying one keeps it.
-      address={{ ...search, tag: undefined }}
-      onApply={(next) => onChange({ ...next, tag: search.tag })}
+      onClear={() => onChange({ tag: search.tag })}
       sort={sort}
     />
   )

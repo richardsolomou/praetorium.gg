@@ -377,6 +377,11 @@ type Reader = (
   most?: number,
 ) => Record<string, Counts> | null
 type Option = Pick<UnitChoice['options'][number], 'id' | 'name' | 'count' | 'min' | 'max' | 'default' | 'profile'>
+const file = path.join(import.meta.dirname, '../catalogue/legacy-ids/options.json')
+const frozen = fs.existsSync(file) ? legacyOptionsSchema.parse(JSON.parse(fs.readFileSync(file, 'utf8'))).units : {}
+const withdrawn = z
+  .object({ format: z.literal('praetorium.legacy-options-withdrawn.v1'), units: z.record(z.string(), z.array(z.string())) })
+  .parse(JSON.parse(fs.readFileSync(path.join(import.meta.dirname, '../catalogue/legacy-ids/options-withdrawn.json'), 'utf8'))).units
 const out: Record<string, UnitOptions> = {}
 const uncovered: string[] = []
 const debug: string[] = []
@@ -480,6 +485,10 @@ for (const entry of composition.editions.filter((candidate) => candidate.base)) 
     /** Keys a group read whole reads (`result.slots`, `result.sets`), so in neither `choices` nor `unmatched`. */
     const readWhole = new Set<string>()
     const seen = new Set<string>()
+    // A withdrawn key the frozen map holds unmatched stays so whatever this run derives, so it is read for nothing: taking
+    // it more often than VS Data allows would otherwise refuse its whole group and change how the group's held keys read,
+    // as Neophyte Hybrids' second webber does. One withdrawn yet held mapped, as the Incubi's shrine token, is still read.
+    const heldUnmatched = new Set((withdrawn[mapKey] ?? []).filter((key) => frozen[mapKey]?.unmatched.includes(key)))
     /** Whether a group the squad divides holds all it can on `from`, so taking one more gives one up. */
     const full = (from: CatalogueUnit, choice: UnitChoice) =>
       choice.room > 1 && choice.options.reduce((sum, { count }) => sum + count, 0) >= groupRoom(from, choice)
@@ -986,14 +995,29 @@ for (const entry of composition.editions.filter((candidate) => candidate.base)) 
               debug.push(`${unitId}\t${choice.name}: ${option.name}\t${JSON.stringify(Object.fromEntries(delta))}`)
           }
         }
+        for (const key of found.keys())
+          if (heldUnmatched.has(key)) {
+            found.delete(key)
+            unmatched.add(key)
+          }
         const bad = choice.room > 1 ? refused(choice, found, made, state, from) : new Set<string>()
+        // A slot or set reading that would read a withdrawn key held unmatched is refused too, so it never maps that key back.
+        const withoutHeld = <T>(read: T[] | string | undefined, optionsOf: (read: T[]) => string[]) =>
+          Array.isArray(read) && optionsOf(read).some((optionId) => heldUnmatched.has(`${choice.key}|${optionId}`))
+            ? 'it reads a withdrawn key held unmatched'
+            : read
         // A group refused key by key is read slot by slot where it can be, every key of it then read by its slots alone.
-        const slots = bad.size && atFirstSize && !composing ? slotsOf(choice, readings, owner, made, state, from) : undefined
+        const slots = withoutHeld(
+          bad.size && atFirstSize && !composing ? slotsOf(choice, readings, owner, made, state, from) : undefined,
+          slottedOptions,
+        )
         // Otherwise set by set, at the top of the unit only, where a set's selections are the group's alone.
-        const sets =
+        const sets = withoutHeld(
           bad.size && atFirstSize && !composing && !beneath && !Array.isArray(slots)
             ? setsOf(choice, owner, made, state, from, found)
-            : undefined
+            : undefined,
+          setOptions,
+        )
         if (Array.isArray(sets)) {
           ;(result.sets ??= {})[choice.key] = sets
           tally.sets++
@@ -1122,11 +1146,6 @@ if (process.env.OPTIONS_DEBUG) fs.writeFileSync(process.env.OPTIONS_DEBUG, debug
 // Frozen like the other maps: `writeAllowlisted` takes only reviewed fills and never changes a held value. A key a reviewed
 // change withdrew stays unmatched, and a datasheet `units.json` moves to a unit this run cannot read derives as one whose
 // picks don't translate.
-const file = path.join(import.meta.dirname, '../catalogue/legacy-ids/options.json')
-const frozen = fs.existsSync(file) ? legacyOptionsSchema.parse(JSON.parse(fs.readFileSync(file, 'utf8'))).units : {}
-const withdrawn = z
-  .object({ format: z.literal('praetorium.legacy-options-withdrawn.v1'), units: z.record(z.string(), z.array(z.string())) })
-  .parse(JSON.parse(fs.readFileSync(path.join(import.meta.dirname, '../catalogue/legacy-ids/options-withdrawn.json'), 'utf8'))).units
 for (const [entryId, held] of Object.entries(frozen)) {
   const unit = unitsMap[entryId]
   const found = out[entryId]

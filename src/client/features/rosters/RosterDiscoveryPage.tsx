@@ -464,8 +464,7 @@ export function RosterDiscoveryPage({ view, search: address }: { view: RosterAud
                 }
               : undefined
           }
-          address={filtersAddress}
-          onApply={(next) => choose(next)}
+          onClear={() => choose({})}
           sort={
             discover ? (
               <DiscoverSortMenu trending={trending} onChange={(ranked) => choose(search, ranked)} />
