@@ -9,6 +9,7 @@ import {
   bearingOf,
   deadRulings,
   legalMost,
+  onlyKeywordsAdded,
   optionalModelGroups,
   optionGrantsAgree,
   parityListing,
@@ -267,6 +268,16 @@ it('flags a ruling no difference matched', () => {
 it('keeps a ruling a difference of each named unit matched', () => {
   const rulings = [{ units: new Set(['a', 'b']), why: 'w' }]
   expect(deadRulings(rulings, new Map([[0, new Set(['a', 'b'])]]))).toEqual([])
+})
+
+it('settles a keywords difference only where VS Data adds exactly the ruled keyword', () => {
+  expect(onlyKeywordsAdded('BSData monster,vehicle, VS Data frame,monster,vehicle', ['frame'])).toBe(true)
+  // VS Data also drops one, or adds another.
+  expect(onlyKeywordsAdded('BSData monster,vehicle, VS Data frame,vehicle', ['frame'])).toBe(false)
+  expect(onlyKeywordsAdded('BSData vehicle, VS Data fly,frame,vehicle', ['frame'])).toBe(false)
+  // FRAME on both sides, with another difference.
+  expect(onlyKeywordsAdded('BSData frame,vehicle, VS Data frame,fly,vehicle', ['frame'])).toBe(false)
+  expect(onlyKeywordsAdded('BSData keywords change with X', ['frame'])).toBe(false)
 })
 
 // Whether a VS Data choice's build has the catalogue option's keywords.

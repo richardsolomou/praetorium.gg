@@ -78,6 +78,7 @@ import {
   bearingOf,
   canonical,
   legalMost,
+  onlyKeywordsAdded,
   optionalModelGroups,
   profileFamiliesAgree,
   sheetDelta,
@@ -246,7 +247,8 @@ function distance(one: string, other: string) {
 const RULED: {
   check: string
   units: RegExp | ReadonlySet<string>
-  detail: RegExp
+  /** The detail each difference states, or a test of it where a pattern can't say it, as one keyword added and nothing else. */
+  detail: RegExp | ((detail: string) => boolean)
   /** For a datasheet ruling, what each item of the sheets' differences (`sheetDelta`) must be, so it settles no other. */
   delta?: RegExp
   why: string
@@ -541,7 +543,138 @@ const RULED: {
     delta: /^only VS Data has ability Destabilising Quakes$/,
     why: 'the app lists Destabilising Quakes as a datasheet ability, as VS Data does, where BSData nests it under wargear',
   },
+  {
+    check: 'simulator',
+    units: new Set([
+      'space-marines.assault-squad-with-jump-packs',
+      'space-marines.chaplain-venerable-dreadnought',
+      'space-marines.command-squad',
+      'space-marines.company-veterans-on-bikes',
+      'space-marines.land-raider-prometheus',
+      'space-marines.land-speeder-storm',
+      'space-marines.land-speeder-tornado',
+      'space-marines.librarian-on-bike',
+      'space-marines.mortis-dreadnought',
+      'space-marines.vindicator-laser-destroyer',
+    ]),
+    detail: /^(?!.*\bnone\b)/,
+    why: 'the Space Marines Faction Pack gives these Legends datasheets their starting equipment, which VS Data starts them on, so their damage differs from BSData’s default loadout',
+  },
+  {
+    check: 'simulator',
+    units: new Set([
+      'orks.grot-mega-tank',
+      'orks.kill-tank',
+      'space-marines.centurion-assault-squad',
+      'space-marines.predator-annihilator',
+      'space-marines.predator-destructor',
+      'space-marines.tarantula-sentry-battery',
+      'space-marines.terrax-pattern-termite',
+    ]),
+    detail: /^(?!.*\bnone\b)/,
+    why: 'the app (build 995) gives these Legends datasheets their starting equipment, which VS Data starts them on, so their damage differs from BSData’s default loadout',
+  },
+  {
+    check: 'simulator',
+    units: new Set([
+      'space-wolves.wolf-guard-pack-leader',
+      'space-wolves.wolf-guard-pack-leader-in-terminator-armour',
+      'space-wolves.wolf-guard-pack-leader-with-jump-pack',
+    ]),
+    detail: /^(?!.*\bnone\b)/,
+    why: 'the Space Wolves Faction Pack gives each Wolf Guard Pack Leader its starting equipment, which VS Data starts it on, so its damage differs from BSData’s default loadout',
+  },
+  {
+    check: 'simulator',
+    units: new Set([
+      'aeldari-2.wasp-assault-walker',
+      'aeldari-2.wraithseer',
+      'astra-militarum.malcador-annihilator',
+      'astra-militarum.malcador-infernus',
+      'chaos-space-marines.chaos-lord-on-steed-of-slaanesh',
+      'dark-angels.deathwing-strikemaster',
+      'imperial-agents.veteran-bike-squad',
+      'tau-empire.xv9-hazard-battlesuits',
+      'unaligned-forces.bastion',
+    ]),
+    detail: /^(?!.*\bnone\b)/,
+    why: 'each book’s Faction Pack gives these Legends datasheets their starting equipment, which VS Data starts them on, so their damage differs from BSData’s default loadout',
+  },
+  {
+    check: 'simulator',
+    units: new Set(['chaos-daemons.giant-chaos-spawn', 'chaos-daemons.spined-chaos-beast']),
+    // Strength tells only against a Land Raider's Toughness, and only these melee profiles differ.
+    detail: /^BSData ranged 0\.00, melee \d+\.\d{2}, VS Data ranged 0\.00, melee \d+\.\d{2} against a Land Raider$/,
+    why: 'the Chaos Daemons Faction Pack prints a lower melee Strength for the Giant Chaos Spawn and the Spined Chaos Beast than BSData, which VS Data follows',
+  },
+  {
+    check: 'keywords',
+    units: new Set([
+      'chaos-space-marines.blood-slaughterer',
+      'chaos-space-marines.chaos-deimos-predator',
+      'chaos-space-marines.dreadclaw-drop-pod',
+      'chaos-space-marines.greater-brass-scorpion',
+      'chaos-space-marines.kharybdis-assault-claw',
+      'orks.mekboy-workshop',
+      'space-marines.cerberus',
+      'space-marines.deathstorm-drop-pod',
+      'space-marines.deimos-predator',
+      'space-marines.dreadnought-drop-pod',
+      'space-marines.falchion',
+      'space-marines.fellblade',
+      'space-marines.hunter',
+      'space-marines.kratos',
+      'space-marines.land-raider-achilles',
+      'space-marines.land-raider-excelsior',
+      'space-marines.land-raider-helios',
+      'space-marines.land-raider-prometheus',
+      'space-marines.land-raider-proteus',
+      'space-marines.rapier-carrier',
+      'space-marines.relic-razorback',
+      'space-marines.rhino-primaris',
+      'space-marines.sicaran-arcus',
+      'space-marines.sicaran-omega',
+      'space-marines.sicaran-punisher',
+      'space-marines.sicaran-venator',
+      'space-marines.spartan',
+      'space-marines.stalker',
+      'space-marines.terminus-ultra',
+      'space-marines.terrax-pattern-termite',
+      'space-marines.thunderfire-cannon',
+      'space-marines.typhon',
+      'space-marines.vindicator',
+      'space-marines.vindicator-laser-destroyer',
+      'space-marines.whirlwind',
+      'space-marines.whirlwind-scorpius',
+    ]),
+    // FRAME and nothing else: a datasheet that also differs on another keyword, or has FRAME on both sides, stays a difference.
+    detail: (detail) => onlyKeywordsAdded(detail, ['frame']),
+    why: 'the Core Rules (p. 62), the Faction Packs and the app (build 995) give these vehicles FRAME, which VS Data prints and BSData leaves off',
+  },
+  {
+    check: 'enhancements',
+    units: new Set(['space-marines.attack-bike-squad', 'space-marines.bike-squad', 'space-marines.company-veterans-on-bikes']),
+    detail: /^Stormlance Task Force: only VS Data superchargedengines$/,
+    why: 'the app (build 995) lets ADEPTUS ASTARTES MOUNTED units take Supercharged Engines, which VS Data offers these Legends bikes and BSData does not',
+  },
 ]
+/**
+ * Datasheets whose VS Data first fielding is another build than the catalogue's default, by VS Data unit ID, with the VS
+ * build that matches it: the simulator fields both sides on that one build, so its damage compares their profiles, not
+ * where each starts. A Death Korps Grenadier Squad starts on nine with a Heavy Weapons Team where BSData fields ten
+ * bodies, and a Techmarine on Bike's required wargear choice prints no default, so VS Data starts it on one servo arm.
+ */
+const SIMULATED_AS = new Map<string, (first: VsRosterUnit) => VsRosterUnit>([
+  // A Grenadier Sergeant and nine Grenadiers.
+  ['astra-militarum.death-korps-grenadier-squad', (first) => vsResized(definitions, first, 10)],
+  [
+    'space-marines.techmarine-on-bike',
+    (first) =>
+      vsWithChoice(definitions, first, 'space-marines.techmarine-on-bike.techmarine-on-bike-wargear', {
+        'space-marines.techmarine-on-bike.flamer-and-plasma-cutter-and-2-servo-arm': 1,
+      }),
+  ],
+])
 /**
  * Datasheets every check passes that a VS Data release still over-admits in a way the parity can't see, by VS Data unit
  * ID, so the builder keeps adding them as the catalogue builds them until a release with the fix is pinned.
@@ -558,7 +691,7 @@ const differ = (check: string, unit: string, detail: string, delta?: readonly st
   const rulings = RULED.flatMap((row, at) =>
     row.check === check &&
     (row.units instanceof RegExp ? row.units.test(name) || row.units.test(unit) : row.units.has(unit)) &&
-    row.detail.test(detail) &&
+    (row.detail instanceof RegExp ? row.detail.test(detail) : row.detail(detail)) &&
     (!row.delta || Boolean(delta?.length && delta.every((item) => row.delta!.test(item))))
       ? [at]
       : [],
@@ -1543,7 +1676,8 @@ for (const { catalogueId, entryId, unitId } of listing.values()) {
             .join(', ')
         : 'none'
     const bsAttacks = attacksOf({ entryId })
-    const vsAttacks = attacksOf({ entryId, vs: { models: {}, options: {}, ...firstPick } })
+    const { unit: _simulated, ...simulated } = SIMULATED_AS.get(unitId)?.({ unit: unitId, ...firstPick }) ?? { unit: unitId, ...firstPick }
+    const vsAttacks = attacksOf({ entryId, vs: { models: {}, options: {}, ...simulated } })
     for (const { name, target, keywords } of targets) {
       const bsDamage = damage(bsAttacks(keywords), target)
       const vsDamage = damage(vsAttacks(keywords), target)
@@ -1651,7 +1785,12 @@ if (values.json) {
 
 // A ruling only a full comparison can find unused; the current rules version's are settled against its app build, so
 // writing it refuses to trust one that no longer settles anything.
-const dead = only ? [] : deadRulings(RULED, ruledUnits)
+const dead = only
+  ? []
+  : [
+      ...deadRulings(RULED, ruledUnits),
+      ...[...SIMULATED_AS.keys()].filter((unit) => !compared.has(unit)).map((unit) => `simulated as another build: ${unit}`),
+    ]
 for (const ruling of dead) console.log(`unused ruling: ${ruling}`)
 if (values.write && version.base && dead.length) throw new Error(`${dead.length} rulings settle no difference; remove them first`)
 

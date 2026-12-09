@@ -345,6 +345,22 @@ export function deadRulings(
 }
 
 /**
+ * Whether a keywords difference ("BSData a,b, VS Data a,b,c") is VS Data adding exactly `added` to BSData's keywords and
+ * nothing else, so a ruling for one keyword the app prints settles no difference where either side also lacks another.
+ */
+export function onlyKeywordsAdded(detail: string, added: readonly string[]) {
+  const [, bsdata, vs] = /^BSData (\S*), VS Data (\S*)$/.exec(detail) ?? []
+  if (bsdata === undefined || vs === undefined) return false
+  const bs = new Set(bsdata.split(',').filter(Boolean))
+  const own = new Set(vs.split(',').filter(Boolean))
+  return (
+    [...bs].every((keyword) => own.has(keyword)) &&
+    own.size === bs.size + added.length &&
+    added.every((keyword) => own.has(keyword) && !bs.has(keyword))
+  )
+}
+
+/**
  * Whether VS Data grants the keywords a catalogue option gives, given the VS Data choices the options map files the
  * option under (`mapped`), those of its name (`named`), and whether one choice's build has the option's keywords. The
  * map's choices stand for the option whenever it names any, so a same-named choice cannot hide a mapped one that lacks
