@@ -4937,11 +4937,11 @@ describe("Praetorium's readable text", () => {
         shelf,
         null,
       )!.file
-      expect(text).toContain('Ours (10 pts)\n  + Agent [Support, Allied: Book 2] (30 pts)\n')
+      expect(text).toContain('Ours (10 pts)\n  + Agent [Allied: Book 2] (30 pts)\n')
       expect(importRosterFile({ file: text }, shelf).units).toMatchObject([{ entryId: 'ours' }, { entryId: 'allied-agent', attachedTo: 0 }])
 
       const misfiled = importRosterFile(
-        { file: text.replace('+ Agent [Support, Allied: Book 2] (30 pts)', '+ Ours [Support, Allied: Book 2] (10 pts)') },
+        { file: text.replace('+ Agent [Allied: Book 2] (30 pts)', '+ Ours [Allied: Book 2] (10 pts)') },
         shelf,
       )
       expect(misfiled.units.map((unit) => unit.entryId)).toEqual(['ours'])

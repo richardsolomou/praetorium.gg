@@ -134,7 +134,6 @@ const builtModelKinds = new WeakMap<BuiltUnit, ModelKind[]>()
 // By the attachment index it was read against, as one built unit can stand in lists of different books.
 const builtAttachments = new WeakMap<CatalogueIndex, WeakMap<BuiltUnit, ReturnType<typeof attachmentPartyOf>>>()
 const builtModelLines = new WeakMap<BuiltUnit, { modelLines: ModelLine[] | undefined; wounds?: number | null }>()
-const builtCarriers = new WeakMap<BuiltUnit, readonly CombatCarrier[]>()
 
 /**
  * A list as the catalogue reads it: every pick expanded, grouped by the book it
@@ -1689,12 +1688,11 @@ function calculateRoster(
       const allegiance = unit.vs?.unit.allegiance && vsDefinitions?.get('allegiance', unit.vs.unit.allegiance)?.name
       const wargear = carriedWargear(unit)
       const held = allegiance ? [...wargear, { name: allegiance, count: 1 }] : wargear
-      const carriers = remember(
-        builtCarriers,
-        unit.source,
-        () => unit.vs?.carriers ?? combatCarriers(catalogueTreeOf(unit), loaded.index, options),
-      )
+      // Read once for this unit, and only where its model lines or its export need it.
+      let read: readonly CombatCarrier[] | undefined
+      const carriersOf = () => (read ??= unit.vs?.carriers ?? combatCarriers(catalogueTreeOf(unit), loaded.index, options))
       const { modelLines, wounds } = remember(builtModelLines, unit.source, () => {
+        const carriers = carriersOf()
         const linesOn = (sheet: ReturnType<typeof datasheetIn>, fielded = carriers, named = false) =>
           modelLinesOf(fielded, held, unit.size.models, sheet, loaded.index.textFacts, named)
         // A VS pick whose wargear changes a characteristic reads it off its datasheet holding that wargear, as the roster
@@ -1749,7 +1747,13 @@ function calculateRoster(
       // Read without the VS pick's allegiance, which the list writes on its own.
       const kindLines =
         mode === 'export'
-          ? modelKindLinesOf(carriers, wargear, unit.size.models, datasheetIn(loaded, catalogueId, unit.entryId), loaded.index.textFacts)
+          ? modelKindLinesOf(
+              carriersOf(),
+              wargear,
+              unit.size.models,
+              datasheetIn(loaded, catalogueId, unit.entryId),
+              loaded.index.textFacts,
+            )
           : undefined
       return {
         key: unit.key,

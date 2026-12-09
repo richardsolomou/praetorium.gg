@@ -78,7 +78,8 @@ describe('Praetorium text', () => {
         'BATTLELINE',
         'Immortals (5 models, 70 pts)',
         '  5× Immortal — Gauss blaster',
-        '  + Overlord [Leader, Warlord] (85 pts) · Enhancement: Sempiternal Weave — Voidscythe',
+        '  + Overlord [Leader, Warlord] (85 pts) · Enhancement: Sempiternal Weave',
+        '    Voidscythe',
         '',
         'Praetorium.gg · v1.2.3 · Codex 2026 · Preview · Ruleset: v42~necrons',
         '',
@@ -144,7 +145,7 @@ describe('Praetorium text', () => {
           unit({ name: 'Cryptothralls', models: 2, points: 60, attachedTo: 1, joinRole: 'joins' }),
           unit({ name: 'Technomancer', group: 'character', points: 80, attachedTo: 2, joinRole: 'leader' }),
           unit({ name: 'Necron Warriors', group: 'battleline', models: 10, points: 90 }),
-          unit({ name: 'Plasmancer', group: 'character', points: 55, attachedTo: 2, joinRole: 'leader' }),
+          unit({ name: 'Plasmancer', group: 'character', points: 55, attachedTo: 2 }),
         ],
       }),
       META,
@@ -155,7 +156,7 @@ describe('Praetorium text', () => {
         'Necron Warriors (10 models, 90 pts)',
         '  + Technomancer [Leader] (80 pts)',
         '    + Cryptothralls [Joins] (2 models, 60 pts)',
-        '  + Plasmancer [Leader] (55 pts)',
+        '  + Plasmancer (55 pts)',
       ].join('\n'),
     )
     const units = fromPraetoriumText(text)!.units
@@ -181,7 +182,6 @@ describe('Praetorium text', () => {
       META,
     )
     expect(text).toContain('Intercessor Squad (5 models, 80 pts) — embarked in Rhino #2')
-    // A joiner of one model that starts embarked keeps its wargear off the line naming its transport.
     expect(text).toContain('  + Captain [Leader] (80 pts) — embarked in Rhino #2')
     expect(text).toContain('DEDICATED TRANSPORTS\nRhino #1 (75 pts)\n\nRhino #2 (75 pts)')
     const units = fromPraetoriumText(text)!.units

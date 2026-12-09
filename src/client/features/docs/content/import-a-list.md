@@ -36,7 +36,7 @@ A list leaves the tab when a points or datasheet update means it no longer impor
 
 ## What you can import
 
-- **Praetorium** text exports, exchange codes and QR links. Text from earlier versions of Praetorium still imports. So does one player's list copied from a sealed event, but not a file holding several players' lists: copy just the one you want.
+- **Praetorium** text exports, exchange codes and QR links. Text from earlier versions of Praetorium still imports.
 - **New Recruit** text exports, including WTC-style and Markdown, and share links
 - **ListForge** share links and Simple, Short, Detailed and WTC text. Simple Text imports with default loadouts. Use Short Text, Detailed Text or WTC Text to import your selected loadouts.
 - **BattleBase** text exports

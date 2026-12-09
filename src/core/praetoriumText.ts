@@ -181,7 +181,7 @@ const footer = (meta: { version: string; ruleset: string; edition?: Pick<Catalog
 function unitLines(unit: PraetoriumTextUnit, at: number, depth: number, labelOf: (at: number) => string, sectionAlly: string | undefined) {
   const kind = unit.nonMatchedPlay ?? nonMatchedPlayKind(unit.name)
   const tags = [
-    ...(depth > 0 ? [ROLE_TAGS[unit.joinRole ?? 'support']] : []),
+    ...(depth > 0 && unit.joinRole ? [ROLE_TAGS[unit.joinRole]] : []),
     ...(unit.warlord ? ['Warlord'] : []),
     ...(kind === 'legends' ? ['Legends'] : kind === 'crucible' ? ['Crucible'] : []),
     ...(depth > 0 && unit.alliedFaction && unit.alliedFaction !== sectionAlly ? [`${ALLIED}${oneLine(unit.alliedFaction)}`] : []),
@@ -208,8 +208,6 @@ function unitLines(unit: PraetoriumTextUnit, at: number, depth: number, labelOf:
   if (!modelLines) return [header + embark, ...unitWide.map((piece) => `${indent}• ${piece.count}× ${piece.name}`)]
   if (unit.models === 1 && modelLines.length <= 1) {
     const gear = pieces(modelLines[0]?.wargear ?? [], 1)
-    // A joiner of one model shows its wargear on its own line, unless that line already says where it starts the battle.
-    if (depth > 0 && !unitLine.length && !embark) return [gear ? `${header} — ${gear}` : header]
     return [header + embark, ...(gear ? [`${indent}${gear}`] : []), ...unitLine]
   }
   const bullet = modelLines.length > 1 ? '• ' : ''
@@ -227,7 +225,7 @@ const TITLE = /^(.+) — (\d[\d,]*) \/ (\d[\d,]*) pts(?: \(budget: (\d[\d,]*) pt
 const FOOTER = /^Praetorium\.gg · v(\S+?)(?: · (.+?))? · Ruleset: (\S+)$/
 const UNIT =
   /^(?<name>.+?)(?: #(?<number>\d+))?(?: "(?<nickname>(?:[^"\\]|\\.)*)")?(?: \[(?<tags>[^\]]*)\])? \((?:(?<models>\d+) models, )?(?<points>\d[\d,]*) pts\)(?<rest>.*)$/
-const COUNTED = /^(\d+)[×x] (.+)$/
+const COUNTED = /^(\d+)× (.+)$/
 const SECTION_HEADINGS = new Set(Object.values(SECTIONS))
 const number = (value: string) => Number(value.replaceAll(',', ''))
 const DP = /\s\((\d+) DP\)$/
@@ -356,8 +354,8 @@ function readUnit(
   ally: string | undefined,
 ): { unit: TextRosterUnit; embark?: { name: string; number?: number } } | null {
   const tags = groups.tags === undefined ? [] : groups.tags.split(', ')
-  // A joiner's tags open with how it joins, which only its place under its host decides; no other tag is Praetorium's.
-  if (host && !ROLES.has(tags.shift() ?? '')) return null
+  // A joiner's tags can open with how it joins, which only its place under its host decides; no other tag is Praetorium's.
+  if (host && ROLES.has(tags[0] ?? '')) tags.shift()
   if (tags.some((tag) => !MARKS.has(tag) && !tag.startsWith(ALLIED))) return null
   const allied = tags.find((tag) => tag.startsWith(ALLIED))?.slice(ALLIED.length)
   const name = groups.name!.trim()
@@ -384,16 +382,16 @@ function readUnit(
   for (const segment of rest.split(' · ').slice(1)) {
     const [label, ...value] = segment.split(': ')
     const stated = value.join(': ').trim()
-    if (!stated) (unit.unread ??= []).push(segment)
-    else if (label === 'Enhancement') unit.selections.push({ name: `Enhancement: ${stated}`, count: 1 })
+    if (!stated) return null
+    if (label === 'Enhancement') unit.selections.push({ name: `Enhancement: ${stated}`, count: 1 })
     else if (label === 'Upgrade') unit.selections.push({ name: `Upgrade: ${stated}`, count: 1 })
     else if (label === 'Allegiance') unit.allegiance = stated
-    else (unit.unread ??= []).push(segment)
+    else return null
   }
   const embarked = tail.match(/^embarked in (.+?)(?: #(\d+))?$/)
   if (embarked) return { unit, embark: { name: embarked[1]!.trim(), ...(embarked[2] ? { number: Number(embarked[2]) } : {}) } }
-  if (tail) unit.selections.push(...readPieces(tail, 1))
-  return { unit }
+  // The header's tail only ever says where the unit starts the battle.
+  return tail ? null : { unit }
 }
 
 /**

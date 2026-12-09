@@ -9,7 +9,7 @@ import { childrenOf, eachDefinition, isRosterToggle, maximumCount, modelProfileO
 import { detachmentNameVariants } from '../core/detachmentName'
 import { ENHANCEMENT_COST, type Selection } from '../core/evaluate'
 import { fromNewRecruitText } from '../core/newRecruit'
-import { isNonMatchedPlayName, matchedPlayName, type NonMatchedPlayKind, normalizedNameVariants, withoutFactionPrefix } from '../core/name'
+import { matchedPlayName, nonMatchedPlayKind, type NonMatchedPlayKind, normalizedNameVariants, withoutFactionPrefix } from '../core/name'
 import type { OptionalRuleId } from '../core/battleFormat'
 import {
   fromListForgeText,
@@ -56,6 +56,7 @@ import { catalogueFactionName, factionDisplayName, vsFactionOf } from './faction
 import { englishNames, NO_TRANSLATIONS, translationsOf, type CatalogueTranslations } from './catalogueTranslations'
 import { frozenBookNames, frozenNames, NO_IMPORT_NAMES, type ImportNames } from './importNames'
 import { inBook, isVsOnlyEntry } from './vsDataPoints'
+import { nonMatchedPlayKindIn } from './catalogueUnit'
 import {
   appSpellingsOf,
   datasheetName,
@@ -965,6 +966,13 @@ function importTextRoster(
   const allegiancesOf = (name: string, ally?: string | null) =>
     CHAOS_GODS.flatMap((god) => datasheetNamed(`${god} ${normalized(name)}`, ally) ?? [])
   const native = parsed.ruleset !== undefined
+  // Praetorium's text marks a Legends or Crucible unit, which the catalogue can name without the mark; the datasheet's own
+  // record has to carry that mark for the bare name to read as it.
+  const markedBare = (name: string, ally?: string | null) => {
+    const kind = nonMatchedPlayKind(name)
+    const bare = kind ? namedInAnyLanguage(normalized(matchedPlayName(name)), ally) : undefined
+    return bare && nonMatchedPlayKindIn(loaded, faction.id, bare, matchedPlayName(name)) === kind ? bare : undefined
+  }
   const units = parsed.units.flatMap((written, sourceIndex): RosterPick[] => {
     // An allegiance the list states apart is read as the line other lists print it on.
     const listed = written.allegiance
@@ -973,8 +981,7 @@ function importTextRoster(
     const ally = native ? (listed.alliedFaction ?? null) : undefined
     const named =
       namedInAnyLanguage(normalized(listed.name), ally) ??
-      // Praetorium's text marks a Legends or Crucible unit, which a later rules version can bring back to matched play.
-      (native && isNonMatchedPlayName(listed.name) ? namedInAnyLanguage(normalized(matchedPlayName(listed.name)), ally) : undefined) ??
+      (native ? markedBare(listed.name, ally) : undefined) ??
       (parsed.defaultLoadouts
         ? listForgeSimpleBaseNames(listed.name)
             .map((name) => namedInAnyLanguage(normalized(name)))
@@ -1196,7 +1203,7 @@ function importTextRoster(
     else
       note(unplaced, source, [
         {
-          name: `Embarked in ${parsed.units[sourceOf(unit.embarkTarget)]?.name ?? 'its transport'}`,
+          name: `Embarked in ${parsed.units[sourceOf(unit.embarkTarget)]!.name}`,
           reason: 'its transport did not import',
         },
       ])

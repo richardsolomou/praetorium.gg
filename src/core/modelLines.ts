@@ -45,7 +45,7 @@ export function modelLineDrafts(
 export function modelKindLines(
   carriers: readonly CombatCarrier[],
   wargear: readonly { name: string; count: number }[],
-  unitHeld: ReadonlySet<string> = new Set(),
+  unitHeld: ReadonlySet<string>,
 ): { name: string; models: number; wargear: { name: string; count: number }[] }[] {
   const lines = sameCarriers(carriers)
   return (lines.length === 1 ? bearersApart(lines[0]!, carriers, wargear, unitHeld, false) : lines).map((line) => {

@@ -231,7 +231,7 @@ test('a saved mixed-equipment pack agrees with export and the fielded army', asy
   const dialog = page.getByRole('dialog', { name: 'Export roster' })
   const exported = await dialog.locator('pre').innerText()
   // Each kind of model is one line with what it carries.
-  expect(exported).toMatch(/3× Plague Marine — [^\n]*Boltgun|Plague Marine — [^\n]*3× Boltgun/)
+  expect(exported).toMatch(/3× Plague Marine — [^\n]*Boltgun/)
   expect(exported).toMatch(/Plague Champion — [^\n]*Plasma gun/)
   expect(exported).toMatch(/Plague Marine — [^\n]*Plague spewer/)
   await dialog.getByRole('button', { name: 'Close', exact: true }).click()
