@@ -1,5 +1,11 @@
 import { byId } from '../core/collections'
-import { discoverCounts, type DiscoverCountsFilter, type DiscoverRow } from '../core/discoverCounts'
+import {
+  discoverCounts,
+  type DiscoverCounts,
+  type DiscoverCountsFilter,
+  type DiscoverRow,
+  type RosterViewCountsFilter,
+} from '../core/discoverCounts'
 import { matchesPlayedArmy } from '../core/playedArmies'
 import { ROSTER_DISCOVERY_MAX_PAGE_SIZE, type RosterDiscoveryCursor, spendsItsPoints } from '../core/rosterDiscovery'
 import { againstFamilies } from '../core/rosterDiscoveryScope'
@@ -183,4 +189,8 @@ export async function discoverCountsFor(filter: DiscoverCountsFilter, viewerId: 
   const rows = [...community.filter((row) => row.inRange && row.ownerId !== viewerId), ...played.rows, ...tournamentRows(indexed)]
   const read = filter.against ? { ...filter, against: againstFamilies(filter.against, factions) } : filter
   return discoverCounts(rows, read, indexed, now)
+}
+
+export async function rosterViewCountsFor(_filter: RosterViewCountsFilter, _viewerId: string | null): Promise<DiscoverCounts | null> {
+  return null
 }

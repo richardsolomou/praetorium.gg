@@ -1,19 +1,20 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
-import { discoverCountsSchema } from '../core/discoverCounts'
+import { discoverCountsSchema, rosterViewCountsSchema } from '../core/discoverCounts'
 
-const mocks = vi.hoisted(() => ({ pages: vi.fn(), stored: vi.fn(), community: vi.fn() }))
+const mocks = vi.hoisted(() => ({ pages: vi.fn(), stored: vi.fn(), community: vi.fn(), priced: vi.fn(), friends: vi.fn(), named: vi.fn() }))
 vi.mock('./app', () => ({
   app: () => ({
     factionIndexFor: async () => ({ factions: [] }),
     battleFactionsFor: async () => [],
     service: {
-      rosterService: { discoverRosters: mocks.community },
+      rosterService: { discoverRosters: mocks.community, ownerIdsNamed: mocks.named },
       battleFeedService: { playedArmyPages: mocks.pages },
+      socialService: { friendships: mocks.friends },
     },
     winningLists: { lists: () => ({ lists: [] }) },
   }),
 }))
-vi.mock('./armySummaries', () => ({ armySummariesFor: async () => [], storedPlayedSummaries: mocks.stored }))
+vi.mock('./armySummaries', () => ({ armySummariesFor: mocks.priced, storedPlayedSummaries: mocks.stored }))
 
 const army = {
   catalogueId: 'necrons',
@@ -45,6 +46,9 @@ beforeEach(() => {
   })
   mocks.stored.mockReset().mockResolvedValue([summary])
   mocks.community.mockReset().mockResolvedValue({ rosters: [], nextCursor: null })
+  mocks.priced.mockReset().mockImplementation(async (lists: readonly unknown[]) => lists.map(() => summary))
+  mocks.friends.mockReset().mockResolvedValue({ friends: [{ id: 'friend' }], incoming: [], outgoing: [] })
+  mocks.named.mockReset().mockResolvedValue([])
 })
 afterEach(() => vi.useRealTimers())
 
@@ -88,4 +92,61 @@ it('answers no counts when the response leaves after the Played read’s minute,
   vi.advanceTimersByTime(61_000)
   finish({ rosters: [], nextCursor: null })
   expect(await answer).toBeNull()
+})
+
+/** A public roster of `owner`'s, 1,000 points short of its 2,000-point limit unless it says otherwise. */
+const roster = (owner: string, name = `${owner}'s list`, points = 1000) => ({
+  owner: { id: owner, name: owner },
+  summary: { name, catalogueId: 'necrons', detachmentIds: [], limit: 2000, disposition: null },
+  priceable: { id: `${owner}-${name}`, catalogueId: 'necrons' },
+  points,
+})
+
+function publicRosters(...rosters: ReturnType<typeof roster>[]) {
+  mocks.community.mockResolvedValue({ rosters, nextCursor: null })
+  mocks.priced.mockImplementation(async (lists: readonly { priceable: { id: string } }[]) =>
+    lists.map(({ priceable }) => ({ ...summary, points: rosters.find((each) => each.priceable.id === priceable.id)!.points })),
+  )
+}
+
+async function viewCounts(filter: unknown, viewerId: string | null = 'viewer') {
+  const { rosterViewCountsFor } = await import('./discoverIndex')
+  return rosterViewCountsFor(rosterViewCountsSchema.parse(filter), viewerId)
+}
+
+it("counts only the viewer's accepted friends' public rosters on Friends", async () => {
+  publicRosters(roster('friend'), roster('stranger'), roster('viewer'))
+  const answer = await viewCounts({ view: 'friends' })
+  expect({ owner: answer?.owner, faction: answer?.faction }).toEqual({ owner: { friend: 1 }, faction: { necrons: 1 } })
+  expect(await viewCounts({ view: 'friends' }, null)).toBeNull()
+})
+
+it("counts every public roster but the viewer's own on Public, those that do not spend their points included", async () => {
+  publicRosters(roster('friend', 'Full', 1990), roster('stranger', 'Half', 1000), roster('viewer'))
+  expect((await viewCounts({ view: 'public' }))?.size).toEqual({ '2000': 2 })
+})
+
+it('finds rosters by a search as the Public tab does, an owner the account search names included', async () => {
+  publicRosters(roster('player-1', 'Alpha'), roster('carol', 'Beta'), roster('dave', 'Zed strike'))
+  mocks.named.mockResolvedValue(['player-1'])
+  expect((await viewCounts({ view: 'public', q: 'zed' }))?.size).toEqual({ '2000': 2 })
+})
+
+it('gives Public no counts while a roster in it is still unpriced, rather than counting it under none', async () => {
+  publicRosters(roster('friend'), roster('stranger'))
+  mocks.priced.mockImplementation(async (lists: readonly unknown[]) => lists.map((_, index) => (index ? summary : null)))
+  expect(await viewCounts({ view: 'public' })).toBeNull()
+})
+
+it('counts Played armies of battles the viewer did not sit in, beside the other filters', async () => {
+  expect((await viewCounts({ view: 'played', result: { in: ['lost'], out: [] } }, 'carol'))?.size).toEqual({})
+  expect((await viewCounts({ view: 'played' }, 'carol'))?.result).toEqual({ won: 1 })
+  expect((await viewCounts({ view: 'played' }, 'alice'))?.result).toEqual({})
+})
+
+it('leaves Played choices that need an army the summaries job has not reached uncounted, rather than nought', async () => {
+  mocks.stored.mockResolvedValue([undefined])
+  const { faction, points, legality, unit } = (await viewCounts({ view: 'played' }))!
+  expect({ faction, points, legality, unit }).toEqual({ faction: { necrons: 1 }, points: undefined, legality: undefined, unit: undefined })
+  expect((await viewCounts({ view: 'played', points: { in: ['2000-plus'], out: [] } }))?.faction).toBeUndefined()
 })

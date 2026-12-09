@@ -2,7 +2,7 @@ import { z } from 'zod'
 import { listFamilyId } from './catalogueEdition'
 import { countFacets } from './facetCounts'
 import { facetActive, facetMatches, facetSchema, periodBounds, periodFields, withinPeriod, type Facet } from './listFilter'
-import { ROSTER_POINTS_BANDS, rosterDiscoveryFilterSchema } from './rosterDiscovery'
+import { playedArmyFilterSchema, ROSTER_POINTS_BANDS, rosterDiscoveryFilterSchema } from './rosterDiscovery'
 import { rulesVersionStatus, takesDetachments } from './rosterDiscoveryScope'
 import { unitValues, type FieldedUnit } from './fieldedUnits'
 
@@ -18,6 +18,13 @@ export const discoverCountsSchema = rosterDiscoveryFilterSchema.extend({
   ...periodFields,
 })
 export type DiscoverCountsFilter = z.output<typeof discoverCountsSchema>
+
+/** What the Friends, Public and Played tabs count under: the filter each tab's own feed reads. */
+export const rosterViewCountsSchema = z.discriminatedUnion('view', [
+  rosterDiscoveryFilterSchema.extend({ view: z.enum(['friends', 'public']) }),
+  playedArmyFilterSchema.extend({ view: z.literal('played') }),
+])
+export type RosterViewCountsFilter = z.output<typeof rosterViewCountsSchema>
 
 export const DISCOVER_COUNT_FACETS = [
   'source',
