@@ -1,5 +1,11 @@
 # praetorium
 
+## 0.310.18 (2026-12-09)
+
+### Patch Changes
+
+- 60290d1: [rosters] Several Space Marine, Dark Angels, Space Wolves and T'au units gain their missing wargear options and weapon profiles, Crucible upgrades show the abilities they grant, and Captain on Bike [Legends] takes at most one relic shield.
+
 ## 0.310.17 (2026-12-09)
 
 ### Patch Changes
