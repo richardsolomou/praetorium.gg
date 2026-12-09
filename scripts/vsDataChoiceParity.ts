@@ -1780,19 +1780,23 @@ for (const { catalogueId, entryId, unitId } of listing.values()) {
     const { unit: _simulated, ...simulated } = override?.({ unit: unitId, ...firstPick }) ?? { unit: unitId, ...firstPick }
     const vsPick = { entryId, vs: { models: {}, options: {}, ...simulated } }
     // An override naming an option VS Data no longer holds falls back to the catalogue's build, which agrees with itself,
-    // so it counts as used only where the roster fields it by VS Data and VS Data's checker accepts it.
-    if (override)
-      overrideFaults.set(unitId, [
-        ...(overrideFaults.get(unitId) ?? []),
-        ...(buildRosterPick(loaded, faction.id, [], vsPick)?.vs ? [] : ['the roster builds it from BSData']),
-        ...vsUnitProblems(definitions, { unit: unitId, ...simulated }).map((problem) => problem.message),
-      ])
-    const vsAttacks = attacksOf(vsPick)
-    for (const { name, target, keywords } of targets) {
-      const bsDamage = damage(bsAttacks(keywords), target)
-      const vsDamage = damage(vsAttacks(keywords), target)
-      if (bsDamage !== vsDamage) differ('simulator', unitId, `BSData ${bsDamage}, VS Data ${vsDamage} against ${name}`)
-    }
+    // so it counts as used only where the roster fields it by VS Data and VS Data's checker accepts it. A faulted one
+    // fails the simulator check outright: comparing damage would match BSData against itself and pass it.
+    const faults = override
+      ? [
+          ...(buildRosterPick(loaded, faction.id, [], vsPick)?.vs ? [] : ['the roster builds it from BSData']),
+          ...vsUnitProblems(definitions, { unit: unitId, ...simulated }).map((problem) => problem.message),
+        ]
+      : []
+    if (override) overrideFaults.set(unitId, [...(overrideFaults.get(unitId) ?? []), ...faults])
+    if (faults.length) differ('simulator', unitId, `VS Data can't field the build it is simulated as: ${[...new Set(faults)].join('; ')}`)
+    const vsAttacks = faults.length ? undefined : attacksOf(vsPick)
+    if (vsAttacks)
+      for (const { name, target, keywords } of targets) {
+        const bsDamage = damage(bsAttacks(keywords), target)
+        const vsDamage = damage(vsAttacks(keywords), target)
+        if (bsDamage !== vsDamage) differ('simulator', unitId, `BSData ${bsDamage}, VS Data ${vsDamage} against ${name}`)
+      }
 
     count('warlord')
     const roster = { faction: book, detachments: [] as string[] }
