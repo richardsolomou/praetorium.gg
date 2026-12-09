@@ -9,11 +9,12 @@ import {
   vsRosterDefinitions,
   vsRuleCombatOf,
   type CheckedUnit,
+  vsDataCheck,
 } from './vsDataLegality'
 import { factsKey } from '../core/textFacts'
 import { textToken } from '../core/sourceText'
 import { textFactsOfVsData } from './vsDataEffects'
-import { checkVsRoster, keywordsOf, type VsRoster } from '../core/vsDataRoster'
+import { checkVsRoster, keywordsOf, vsUnitAllowance, type VsRoster } from '../core/vsDataRoster'
 
 const record = (name: string, data: Record<string, unknown>) => ({ name, data: { formatVersion: 2, ...data } })
 const data = vsRosterData(
@@ -88,6 +89,11 @@ const data = vsRosterData(
         'other.envoy': record('Envoy', { faction: 'other', keywords: ['INFANTRY'], sizes: [1] }),
         'other.warden': record('Warden', { faction: 'other', keywords: ['INFANTRY'], sizes: [1] }),
         'host.seer': record('Seer', { faction: 'host', keywords: ['INFANTRY'], sizes: [1] }),
+        // The army's own Crucible datasheets, which share no keyword; the Hermit also has a copy limit of its own.
+        'host.champion': record('Champion', { faction: 'host', keywords: ['INFANTRY'], sizes: [1], crucible: true }),
+        'host.duelist': record('Duelist', { faction: 'host', keywords: ['MOUNTED'], sizes: [1], crucible: true }),
+        'host.hermit': record('Hermit', { faction: 'host', keywords: ['INFANTRY'], sizes: [1], crucible: true, perRoster: 1 }),
+        'host.zealot': record('Zealot', { faction: 'host', keywords: ['BEASTS'], sizes: [1], crucible: true }),
         'other.scout': record('Scout', { faction: 'other', keywords: ['INFANTRY'], sizes: [1] }),
       },
       'roster-option': {
@@ -183,6 +189,10 @@ const data = vsRosterData(
       'bs-scout': 'other.scout',
       'bs-warden': 'other.warden',
       'bs-seer': 'host.seer',
+      'bs-champion': 'host.champion',
+      'bs-duelist': 'host.duelist',
+      'bs-hermit': 'host.hermit',
+      'bs-zealot': 'host.zealot',
     },
     enhancements: {
       'host.guard/bs-crown': 'host.guard.crown',
@@ -204,6 +214,10 @@ const data = vsRosterData(
       'bs-scout': 'Scout',
       'bs-warden': 'Warden',
       'bs-seer': 'Seer',
+      'bs-champion': 'Champion [Crucible]',
+      'bs-duelist': 'Duelist [Crucible]',
+      'bs-hermit': 'Hermit [Crucible]',
+      'bs-zealot': 'Zealot [Crucible]',
     })[id],
 )
 const unit = (over: Partial<CheckedUnit> & Pick<CheckedUnit, 'entryId'>): CheckedUnit => ({
@@ -303,6 +317,41 @@ describe('vsDataErrors', () => {
     expect(errors([unit({ entryId: 'bs-envoy', name: 'Envoy [Crucible]' })])).toEqual([
       { entryId: 'bs-envoy', entryName: 'Envoy [Crucible]', message: 'cannot be taken by this army' },
     ])
+  })
+
+  describe('Crucible units', () => {
+    const crucible = (...entryIds: string[]) => entryIds.map((entryId) => unit({ entryId }))
+    const cap = (entryId: string) => ({
+      entryId,
+      entryName: entryId,
+      message: 'a roster holds at most 3 Crucible units across all datasheets',
+    })
+
+    it('takes three from different Crucible datasheets', () => {
+      expect(errors(crucible('bs-champion', 'bs-duelist', 'bs-hermit'))).toEqual([])
+    })
+
+    it('refuses a fourth, whether from another Crucible datasheet or one already taken', () => {
+      expect(errors(crucible('bs-champion', 'bs-duelist', 'bs-hermit', 'bs-zealot'))).toEqual([cap('bs-zealot')])
+      expect(errors(crucible('bs-champion', 'bs-duelist', 'bs-zealot', 'bs-champion'))).toEqual([cap('bs-champion')])
+    })
+
+    it('counts only Crucible units towards the cap', () => {
+      expect(errors([...crucible('bs-champion', 'bs-duelist', 'bs-hermit'), unit({ entryId: 'bs-seer' })])).toEqual([])
+    })
+
+    it('keeps a Crucible datasheet’s own copy limit apart from the cap', () => {
+      expect(errors(crucible('bs-hermit', 'bs-hermit', 'bs-champion'))).toEqual([
+        { entryId: 'bs-hermit', entryName: 'bs-hermit', message: 'is limited to 1 per roster' },
+      ])
+    })
+
+    it('offers no further Crucible unit once three are taken', () => {
+      const list = { catalogueId: 'bs-host', detachmentIds: ['bs-guard'], limit: 1000 }
+      const checked = vsDataCheck(data, list, crucible('bs-champion', 'bs-duelist', 'bs-hermit'))!
+      expect(vsUnitAllowance(checked.definitions, checked.roster, 'host.zealot').limit).toBe(0)
+      expect(vsUnitAllowance(checked.definitions, checked.roster, 'host.seer').limit).toBeNull()
+    })
   })
 
   it('leaves a list with another faction’s Detachment to the catalogue', () => {
