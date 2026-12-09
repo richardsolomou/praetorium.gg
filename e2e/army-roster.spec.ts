@@ -23,6 +23,43 @@ test('model and wound controls fit inside an attached unit on a narrow phone', a
   await expectInsideHorizontalBounds(list, controls)
 })
 
+test("a destroyed leader's abilities leave the datasheet of the unit it led, and come back with it", async ({ page }) => {
+  await signUp(page, uniqueName('Fallen leader'))
+  const roster = await seededRoster(page, { faction: 'Necrons', detachment: 'Awakened Dynasty', name: 'Reanimated Wraiths' })
+  await addUnit(page, 'Canoptek Wraiths')
+  await addUnit(page, 'Technomancer')
+  await waitForRosterSave(page, () => attach(page, 'Technomancer', 'Canoptek Wraiths'))
+  await practiceBattle(page, roster)
+  await startBattle(page)
+  await playerPanel(page, 0)
+    .getByRole('button', { name: `Units: ${roster}` })
+    .click()
+
+  const army = page.locator('[data-army-roster]')
+  const list = army.locator('[data-army-list]')
+  const wraiths = list.locator('[data-unit="Canoptek Wraiths"]')
+  const inspect = wraiths.getByRole('button', { name: 'Canoptek Wraiths', exact: true })
+  // The row's middle is its wound counters, which take their own clicks; its name, top left, opens the datasheet.
+  await inspect.click({ position: { x: 8, y: 8 } })
+  const loadout = army.locator('[data-army-loadout]')
+  // Rites of Reanimation gives the unit a Technomancer leads Feel No Pain 5+; Canoptek Wraiths have none of their own.
+  const feelNoPain = loadout.getByRole('button', { name: 'Feel No Pain 5+', exact: true })
+  await expect(loadout.locator('[data-slot="unit-profile"]')).toBeVisible()
+  await expect(feelNoPain.first()).toBeVisible()
+
+  await list.locator('[data-unit="Technomancer"]').getByRole('button', { name: 'Mark Technomancer destroyed' }).click()
+  await expect(list.locator('[data-unit="Technomancer"]')).toBeHidden()
+  // The Wraiths stand and stay open, so what changes is only what the Technomancer gave them.
+  await expect(inspect).toHaveAttribute('aria-pressed', 'true')
+  await expect(loadout.locator('[data-slot="unit-profile"]')).toBeVisible()
+  await expect(feelNoPain).toHaveCount(0)
+
+  await army.getByRole('button', { name: 'Toggle Destroyed' }).click()
+  await list.locator('[data-unit="Technomancer"]').getByRole('button', { name: 'Bring Technomancer back' }).click()
+  await expect(loadout.locator('[data-slot="unit-profile"]')).toBeVisible()
+  await expect(feelNoPain.first()).toBeVisible()
+})
+
 /** A Death Guard list of Plague Marines and a Foetid Bloat-drone, started in a practice battle. */
 async function guardBattle(page: Page, label: string, name: string) {
   const player = uniqueName(label)
