@@ -1,5 +1,11 @@
 # praetorium
 
+## 0.311.5 (2026-12-09)
+
+### Patch Changes
+
+- 8699782: [rosters] Neophyte Hybrids saved or imported with a cult icon or Neophyte Leader wargear now keep it when they build from the current datasheet.
+
 ## 0.311.4 (2026-12-09)
 
 ### Patch Changes
