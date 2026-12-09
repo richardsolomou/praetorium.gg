@@ -23,16 +23,24 @@ vi.mock('./useGlobalSearch', () => ({
 }))
 
 // The results chunk fails to download, as it does when the connection drops, until the connection comes back. A broken
-// chunk fails with an ordinary error instead.
-const chunk = vi.hoisted(() => ({ state: 'offline' as 'offline' | 'online' | 'broken' }))
+// chunk fails with an ordinary error instead. Code that downloads still waits for `arrival`, as a slow download does.
+const chunk = vi.hoisted(() => ({
+  state: 'offline' as 'offline' | 'online' | 'broken',
+  arrival: Promise.resolve() as Promise<void>,
+}))
 vi.mock('./SearchResults', async (importOriginal) => {
   const actual = await importOriginal<typeof import('./SearchResults')>()
+  const { createElement, use } = await import('react')
+  const Arriving = (props: Parameters<typeof actual.SearchResults>[0]) => {
+    use(chunk.arrival)
+    return createElement(actual.SearchResults, props)
+  }
   return {
     get SearchResults() {
       if (chunk.state === 'offline')
         throw new TypeError('Failed to fetch dynamically imported module: https://praetorium.gg/assets/SearchResults.js')
       if (chunk.state === 'broken') throw new Error('SearchResults broke')
-      return actual.SearchResults
+      return Arriving
     },
   }
 })
@@ -53,6 +61,7 @@ const roots: ReturnType<typeof createRoot>[] = []
 afterEach(async () => {
   for (const root of roots.splice(0)) await act(async () => root.unmount())
   document.body.replaceChildren()
+  chunk.arrival = Promise.resolve()
   vi.useRealTimers()
 })
 
@@ -97,9 +106,18 @@ it('keeps search open with a retry when its results fail to load, and shows them
   expect(document.body.textContent).toContain('Search could not load')
   expect(input.isConnected).toBe(true)
 
+  // The connection is back but slow: until the results arrive, Enter still has nothing to open.
+  let arrive!: () => void
+  chunk.arrival = new Promise((resolve) => (arrive = resolve))
   chunk.state = 'online'
   const retry = [...document.querySelectorAll('button')].find((button) => button.textContent === 'Retry')!
   await act(async () => retry.click())
+  await settle()
+  await act(async () => input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true })))
+  await settle()
+  expect(input.isConnected).toBe(true)
+
+  await act(async () => arrive())
   await settle()
   expect(document.querySelector('[aria-label="Search results"]')).not.toBeNull()
   expect(document.body.textContent).not.toContain('Search could not load')
