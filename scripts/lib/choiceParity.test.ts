@@ -592,6 +592,20 @@ it('flags a bearers’ line that drops an intrinsic invulnerable save a piece im
   expect(profileFamiliesAgree([improved, kept], [improved], droneHeld)).toBe(true)
 })
 
+it('flags a bearers’ line that loses a change the whole unit takes', () => {
+  // A unit-wide 12" Move is the bearers' too: only an invulnerable save falls back to the value beneath it.
+  const moved = {
+    ...profileLine('ui', 'Crisis Shas’ui', '4'),
+    values: profileLine('ui', '', '4').values.map((value) =>
+      value.name === 'M' ? { name: 'M', value: '12"', baseValue: '10"', modifiers: ['Unit-wide'] } : value,
+    ),
+  }
+  const slower = profileLine(`ui|${drone}`, 'Crisis Shas’ui (Shield Drone)', '5')
+  expect(profileFamiliesAgree([moved, slower], [moved], droneHeld)).toBe(false)
+  const kept = profileLine(`ui|${drone}`, 'Crisis Shas’ui (Shield Drone)', '5', '12"')
+  expect(profileFamiliesAgree([moved, kept], [moved], droneHeld)).toBe(true)
+})
+
 // Wolf Guard Headtakers: 3 to 6 Headtakers the size counts, and 0 to 6 Hunting Wolves beside them.
 const headtakers = { min: 3, max: 6, adjust: ['squad', 'headtaker'] }
 const wolves = { min: 0, max: 6, adjust: ['pack', 'wolf'] }

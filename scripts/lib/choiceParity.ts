@@ -213,9 +213,9 @@ function changed(printed: string, kind: string, changes: readonly BearerChange[]
 
 /**
  * Whether a bearers' line prints what its `held` effects make of the line its models print without them: each
- * characteristic an effect changes as that change leaves it, and every other as the original prints it, or, where
- * another piece's modifier changed it, as it was before (`baseValue`), so an intrinsic 4+ invulnerable save a piece
- * improves to 3+ is never lost. Only an invulnerable save a modifier alone gives the others, as the save of a Brute Shield
+ * characteristic an effect changes as that change leaves it, and every other as the original prints it, or, for an
+ * invulnerable save another piece's modifier changed, as it was before (`baseValue`), so an intrinsic 4+ a piece
+ * improves to 3+ is never lost. A change the whole unit takes, as a Move made 12", stays on the bearers' line too. Only an invulnerable save a modifier alone gives the others, as the save of a Brute Shield
  * the bearers took their Slabshield in place of, may be left off.
  */
 function bearersPrint(bearers: ProfileLine, original: ProfileLine, held: readonly BearerEffect[]) {
@@ -227,8 +227,9 @@ function bearersPrint(bearers: ProfileLine, original: ProfileLine, held: readonl
     const own = bearers.values.find((other) => other.name === value.name)
     if (changesOf(value.name).changes.length) return Boolean(own)
     if (!value.modifiers?.length) return own?.value === value.value
-    if (!own) return !value.baseValue && datasheetCharacteristicKind(value.name) === 'invulnerable-save'
-    return own.value === value.value || (Boolean(value.baseValue) && own.value === value.baseValue)
+    const invulnerable = datasheetCharacteristicKind(value.name) === 'invulnerable-save'
+    if (!own) return invulnerable && !value.baseValue
+    return own.value === value.value || (invulnerable && Boolean(value.baseValue) && own.value === value.baseValue)
   })
   return (
     kept &&
