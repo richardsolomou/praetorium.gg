@@ -55,12 +55,12 @@ import {
   customPointsBudget,
   GAME_SIZES,
   isGameSize,
-  type KindLine,
   pointsBudgetError,
   type Roster,
   ROSTER_NAME_MAX_LENGTH,
 } from '../core/battle'
-import { KIND_LINE_PIECES_MAX, MODEL_LINES_MAX } from '../core/commands'
+import { kindLinesSchema } from '../core/commands'
+import type { SealedTextFacts } from '../core/rosterSnapshot'
 import { catalogueFactionName, factionDisplayName, vsFactionOf } from './factionNames'
 import { englishNames, NO_TRANSLATIONS, translationsOf, type CatalogueTranslations } from './catalogueTranslations'
 import { frozenBookNames, frozenNames, NO_IMPORT_NAMES, type ImportNames } from './importNames'
@@ -2971,47 +2971,33 @@ const borrowedDetachmentName = (loaded: LoadedCatalogue, data: { borrowedDetachm
     : undefined
 
 /**
- * A list frozen for sealing (`frozenRoster`) with what its readable copy writes (`sealedRosterText`) and a battle never
- * reads, as the readable export writes it: each unit's join role, book, allegiance and models by kind, and the Detachment
- * a valid borrow takes its Force Disposition from. Every unit names its book, its army's own as null, which tells it from
- * a list sealed before (`withAlliedBooks`).
+ * What a list frozen for sealing (`frozenRoster`) keeps for its readable copy (`sealedRosterText`), as the readable export
+ * writes it: each unit's join role, book, allegiance and models by kind, and the Detachment a valid borrow takes its Force
+ * Disposition from. Every unit names its book, its army's own as null, which tells it from a list sealed before
+ * (`withAlliedBooks`).
  */
-export function withSealedTextFacts(
-  snapshot: Roster,
+export function sealedTextFacts(
   saved: { catalogueId: string; picks: readonly { vs?: { allegiance?: string } }[]; borrowedDetachmentId?: string | null },
   price: ReadablePrice,
   loaded: LoadedCatalogue,
-): Roster {
-  const built = snapshot.built
-  if (!built) return snapshot
+): SealedTextFacts {
   const borrowed = borrowedDetachmentName(loaded, saved, price)
-  return {
-    ...snapshot,
-    built: {
-      ...built,
-      ...(borrowed ? { borrowedDetachment: borrowed } : {}),
-      // The snapshot freezes a unit for each priced one, in its order (`frozenUnits`).
-      units: built.units.map((unit, at) => {
-        const priced = price.units[at]
-        if (!priced) return unit
-        const facts = readableUnitFacts(loaded, saved.catalogueId, priced, saved.picks[priced.key])
-        return {
-          ...unit,
-          ...(unit.attachedTo !== undefined && facts.joinRole ? { joinRole: facts.joinRole } : {}),
-          alliedFaction: facts.alliedFaction,
-          ...(facts.allegiance ? { allegiance: facts.allegiance } : {}),
-          ...frozenKindLines(facts.modelLines),
-        }
-      }),
-    },
-  }
+  const units = price.units.map((priced) => {
+    const facts = readableUnitFacts(loaded, saved.catalogueId, priced, saved.picks[priced.key])
+    // Lines a battle command can't hold leave the unit's copy to write its wargear whole.
+    const kindLines = kindLinesSchema.safeParse(facts.modelLines)
+    return [
+      priced.key,
+      {
+        ...(facts.joinRole ? { joinRole: facts.joinRole } : {}),
+        alliedFaction: facts.alliedFaction,
+        ...(facts.allegiance ? { allegiance: facts.allegiance } : {}),
+        ...(kindLines.success ? { kindLines: kindLines.data } : {}),
+      },
+    ] as const
+  })
+  return { ...(borrowed ? { borrowedDetachment: borrowed } : {}), units: new Map(units) }
 }
-
-/** Lines of a unit's models by kind that fit a battle command; none where they don't, so its copy writes its wargear whole. */
-const frozenKindLines = (lines: readonly KindLine[] | undefined): { kindLines?: KindLine[] } =>
-  lines?.length && lines.length <= MODEL_LINES_MAX && lines.every((line) => line.models >= 1 && line.wargear.length <= KIND_LINE_PIECES_MAX)
-    ? { kindLines: [...lines] }
-    : {}
 
 /** Whether a sealed list's units name no book, as a list sealed before books were frozen; one with no units names none either. */
 export const sealedWithoutBooks = (roster: Roster) => roster.built?.units.some((unit) => unit.alliedFaction === undefined) ?? false

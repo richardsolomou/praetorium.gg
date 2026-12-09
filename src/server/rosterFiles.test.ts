@@ -20,7 +20,7 @@ import {
   pricedRosterExport,
   DAMAGED_PRAETORIUM_TEXT,
   withAlliedBooks,
-  withSealedTextFacts,
+  sealedTextFacts,
 } from '../shared/rosterFiles'
 import type { Roster } from '../core/battle'
 import { parseRosterSnapshot } from '../core/commands'
@@ -5022,6 +5022,8 @@ describe('a sealed list copied as readable text', () => {
     catalogueId: string
     detachmentIds: string[]
     disposition: string | null
+    optionalRules?: 'kotc-borrowed-disposition'[]
+    borrowedDetachmentId?: string
     limit: number
     name: string
     units: RosterPick[]
@@ -5030,7 +5032,7 @@ describe('a sealed list copied as readable text', () => {
   const sealedFrom = (list: SealedList, shelf: LoadedCatalogue) => {
     const saved = { ...list, id: 'list', picks: list.units, waivedRules: [] }
     const price = calculateRosterExportPrice(saved, shelf, null)!
-    return parseRosterSnapshot(JSON.stringify(withSealedTextFacts(rosterSnapshot(saved, price, []), saved, price, shelf)))
+    return parseRosterSnapshot(JSON.stringify(rosterSnapshot(saved, price, [], sealedTextFacts(saved, price, shelf))))
   }
   // The reference data names no Force Disposition, so the copy names each by its ID, as an export without rules does.
   const copyOf = (roster: Roster, army: string) => sealedRosterText(roster, army, () => undefined, 'test')
@@ -5065,6 +5067,38 @@ describe('a sealed list copied as readable text', () => {
     )
   })
 
+  it('keeps the Detachment a valid borrow takes its Force Disposition from', () => {
+    const detachment = (name: string) => ({ faction: 'necrons', name, dp: 1, enhancements: [], enhancementIds: {} })
+    const kotc: LoadedCatalogue = {
+      ...loaded,
+      vsPoints: {
+        books: {},
+        factions: {},
+        units: {},
+        detachments: { pantheon: detachment('Pantheon of Woe'), skyshroud: detachment('Skyshroud Spearhead') },
+      },
+    }
+    const sealed = sealedFrom(
+      {
+        catalogueId: 'necrons',
+        detachmentIds: ['pantheon'],
+        disposition: 'disruption',
+        optionalRules: ['kotc-borrowed-disposition'],
+        borrowedDetachmentId: 'skyshroud',
+        limit: 600,
+        name: 'Borrowing',
+        units: [{ entryId: 'immortals', models: 5 }],
+      },
+      kotc,
+    )
+    expect(sealed.built?.borrowedDetachment).toBe('Skyshroud Spearhead')
+    expect(importRosterFile({ file: copyOf(sealed, 'Necrons') }, kotc)).toMatchObject({
+      disposition: 'disruption',
+      borrowedDetachmentId: 'skyshroud',
+      optionalRules: ['kotc-borrowed-disposition'],
+    })
+  })
+
   describe('with an allied book', () => {
     const shelf = shelfOf(
       {
@@ -5094,7 +5128,21 @@ describe('a sealed list copied as readable text', () => {
     it('reads each unit back from the book it was sealed from, which the current rules leave alone', () => {
       expect(copyOf(sealed, 'Test catalogue')).toContain('\n\nALLIED UNITS · Book 2\nAgent (30 pts)\n')
       expect(copiedIds(sealed)).toEqual(['ours', 'own-agent', 'allied-agent'])
-      expect(withAlliedBooks(sealed, shelf)).toBe(sealed)
+    })
+
+    it('keeps the book a unit was sealed from where the current rules lend it from none', () => {
+      // The rules now print the borrowed Agent in the army's own book.
+      const moved = shelfOf(
+        {
+          selectionEntries: [
+            { id: 'ours', name: 'Ours', type: 'unit', costs: costOf(10) },
+            { id: 'allied-agent', name: 'Agent', type: 'unit', costs: costOf(30) },
+          ],
+          catalogueLinks: [{ targetId: 'cat-1', importRootEntries: true }],
+        },
+        { selectionEntries: [{ id: 'own-agent', name: 'Agent', type: 'unit', costs: costOf(20) }] },
+      )
+      expect(copyOf(withAlliedBooks(sealed, moved), 'Test catalogue')).toContain('\n\nALLIED UNITS · Book 2\nAgent (30 pts)\n')
     })
 
     it('reads an allied unit of a list sealed before books were frozen from the book the current rules give it', () => {

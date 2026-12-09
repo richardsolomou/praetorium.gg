@@ -233,6 +233,96 @@ describe('sealedEvent roster bundle', () => {
     )
   })
 
+  describe('sealed before its units named whom they joined or rode in', () => {
+    const base = { catalogueId: 'necrons', revision: 'r', limit: 2_000, detachment: null, disposition: null }
+    const copied = (built: NonNullable<Roster['built']>) => {
+      const text = sealedRosterText({ name: 'Old Guard', text: '', built }, 'Necrons', dispositionName, '1.0.0')
+      return { text, units: fromPraetoriumText(text)?.units ?? [] }
+    }
+    const entryOf = (units: ReturnType<typeof copied>['units'], name: string, models?: number) =>
+      units.find((unit) => unit.name === name && (models === undefined || unit.models === models))?.entry
+
+    it('reads each from its frozen picks, past one that could not be built and a name two units share', () => {
+      const { text, units } = copied({
+        ...base,
+        picks: [
+          { entryId: 'overlord', attachedTo: 3 },
+          { entryId: 'immortals' },
+          { entryId: 'retired' },
+          { entryId: 'immortals' },
+          { entryId: 'ark' },
+          { entryId: 'warriors', embarkedIn: 4 },
+        ],
+        units: [
+          {
+            key: '0-overlord',
+            entryId: 'overlord',
+            name: 'Overlord',
+            points: 85,
+            models: 1,
+            group: 'character',
+            joined: [{ label: 'Leading', name: 'Immortals' }],
+          },
+          { key: '1-immortals', entryId: 'immortals', name: 'Immortals', points: 70, models: 5, group: 'battleline' },
+          {
+            key: '2-immortals',
+            entryId: 'immortals',
+            name: 'Immortals',
+            points: 140,
+            models: 10,
+            group: 'battleline',
+            joined: [{ label: 'Leader', name: 'Overlord' }],
+          },
+          { key: '3-ark', entryId: 'ark', name: 'Ghost Ark', points: 115, models: 1, group: 'transport' },
+          { key: '4-warriors', entryId: 'warriors', name: 'Necron Warriors', points: 90, models: 10, group: 'battleline' },
+        ],
+      })
+      expect(text).toContain('Immortals (10 models, 140 pts)\n  + Overlord [Leader] (85 pts)\n')
+      expect(text).toContain('Necron Warriors (10 models, 90 pts) — embarked in Ghost Ark\n')
+      expect(units).toEqual(
+        expect.arrayContaining([
+          expect.objectContaining({ name: 'Overlord', attachedToEntry: entryOf(units, 'Immortals', 10) }),
+          expect.objectContaining({ name: 'Necron Warriors', embarkTarget: entryOf(units, 'Ghost Ark') }),
+        ]),
+      )
+    })
+
+    const joinedOnly = (hosts: number) => ({
+      ...base,
+      units: [
+        {
+          key: 'u0',
+          name: 'Overlord',
+          points: 85,
+          models: 1,
+          group: 'character' as const,
+          joined: [{ label: 'Leading', name: 'Immortals' }],
+        },
+        ...Array.from({ length: hosts }, (_, at) => ({
+          key: `u${at + 1}`,
+          name: 'Immortals',
+          points: 70,
+          models: 5,
+          group: 'battleline' as const,
+        })),
+      ],
+    })
+
+    it('reads whom a character leads from its words where no other unit shares its host’s name', () => {
+      const { text, units } = copied(joinedOnly(1))
+      expect(text).toContain('Immortals (5 models, 70 pts)\n  + Overlord [Leader] (85 pts)\n')
+      expect(units).toEqual(
+        expect.arrayContaining([expect.objectContaining({ name: 'Overlord', attachedToEntry: entryOf(units, 'Immortals') })]),
+      )
+    })
+
+    it('leaves a character standing alone where its words could name either of two units', () => {
+      const { text, units } = copied(joinedOnly(2))
+      expect(text).not.toContain('+ Overlord')
+      expect(units.find((unit) => unit.name === 'Overlord')?.attachedToEntry).toBeUndefined()
+    })
+  })
+
   it('names a Force Disposition by its ID until the reference data names it', () => {
     expect(sealedRosterText(sealed, 'Chaos Space Marines', () => undefined, '1.0.0')).toContain(
       '\nForce Disposition: recon · Borrowed detachment: Pactbound Zealots\n',

@@ -18,7 +18,7 @@ import { withVsDataSaves } from '../shared/vsDataSaves'
 import { servedVsDataUnits, vsDataUnitsOf } from './servedVsData'
 import type { VsDataSummaries } from './vsDataSummaries'
 import { calculateRosterExportPrice, calculateRosterPrice, savedRosterPriceInput } from '../shared/pricing'
-import { sealedWithoutBooks, withAlliedBooks, withSealedTextFacts } from '../shared/rosterFiles'
+import { sealedTextFacts, sealedWithoutBooks, withAlliedBooks } from '../shared/rosterFiles'
 import { factionDisplayName } from '../shared/factionNames'
 import { vsDataDetachmentErrors } from '../shared/vsDataLegality'
 
@@ -100,10 +100,11 @@ async function frozenRoster(
     },
     priced,
     details,
+    // A sealed list keeps what its readable copy writes, which no battle reads.
+    options.sealing ? sealedTextFacts(saved, priced, catalogue) : undefined,
   )
-  // A sealed list is shown as sealed, so it takes its freeze only when a battle fields it (`freezeFieldedRoster`); it keeps
-  // what its readable copy writes instead.
-  return options.sealing ? withSealedTextFacts(snapshot, saved, priced, catalogue) : withFrozenCombat(snapshot, catalogue, rules)
+  // A sealed list is shown as sealed, so it takes its freeze only when a battle fields it (`freezeFieldedRoster`).
+  return options.sealing ? snapshot : withFrozenCombat(snapshot, catalogue, rules)
 }
 
 /**

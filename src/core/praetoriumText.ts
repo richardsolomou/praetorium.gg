@@ -1,5 +1,5 @@
 import { attachedHost } from './attachedUnits'
-import type { JoinRole } from './battle'
+import type { JoinRole, KindLine } from './battle'
 import { type CatalogueEdition, editionLabel } from './catalogueEdition'
 import { groupBy } from './collections'
 import { matchedPlayName, nonMatchedPlayKind, type NonMatchedPlayKind } from './name'
@@ -8,7 +8,6 @@ import type { UnitGroup } from './unitGroups'
 import { wargearKey } from './wargearNames'
 
 type Piece = { name: string; count: number }
-type KindLine = { name: string; models: number; wargear: Piece[] }
 
 /**
  * A unit's pieces as a readable list writes them: its sworn allegiance apart, which its wargear lists last; each line of
@@ -18,7 +17,7 @@ type KindLine = { name: string; models: number; wargear: Piece[] }
 export function readableWargear(
   wargear: readonly Piece[],
   allegiance: string | undefined,
-  kindLines: readonly { name: string; models: number; wargear: readonly Piece[] }[] | undefined,
+  kindLines: readonly KindLine[] | undefined,
 ): { modelLines?: KindLine[]; wargear: Piece[] } {
   const held = [...wargear]
   const sworn = allegiance ? held.findLastIndex((piece) => piece.name === allegiance && piece.count === 1) : -1

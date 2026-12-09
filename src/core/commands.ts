@@ -45,13 +45,24 @@ export const reportedVp = z.number().int().min(0).max(999)
 const name = z.string().min(1).max(ROSTER_NAME_MAX_LENGTH)
 export const MODEL_LINES_MAX = 20
 /** The pieces one line of a unit's models by kind can carry. */
-export const KIND_LINE_PIECES_MAX = 50
+const KIND_LINE_PIECES_MAX = 50
 const modelLine = z
   .number()
   .int()
   .min(0)
   .max(MODEL_LINES_MAX - 1)
   .optional()
+/** A unit's models by kind as a sealed list freezes them (`SubmittedUnit.kindLines`). */
+export const kindLinesSchema = z
+  .array(
+    z.object({
+      name: name,
+      models: z.number().int().min(1).max(100),
+      wargear: z.array(z.object({ name: name, count: z.number().int().min(1).max(100) })).max(KIND_LINE_PIECES_MAX),
+    }),
+  )
+  .min(1)
+  .max(MODEL_LINES_MAX)
 export { id as idSchema, name as nameSchema, rosterLimit as rosterLimitSchema, ruleId as ruleIdSchema }
 export const detachmentIdSchema = z.string().min(1).max(128)
 const vsId = z.string().min(1).max(256)
@@ -410,17 +421,7 @@ export const commandSchema: z.ZodType<Command> = z.discriminatedUnion('kind', [
                 joinRole: z.enum(JOIN_ROLES).optional(),
                 alliedFaction: name.nullable().optional(),
                 allegiance: name.optional(),
-                kindLines: z
-                  .array(
-                    z.object({
-                      name: name,
-                      models: z.number().int().min(1).max(100),
-                      wargear: z.array(z.object({ name: name, count: z.number().int().min(1).max(100) })).max(KIND_LINE_PIECES_MAX),
-                    }),
-                  )
-                  .min(1)
-                  .max(MODEL_LINES_MAX)
-                  .optional(),
+                kindLines: kindLinesSchema.optional(),
                 formationOptions: z.array(z.enum(UNIT_FORMATIONS)).max(4).optional(),
                 prebattleRules: z
                   .array(z.enum(['infiltrators', 'scouts']))

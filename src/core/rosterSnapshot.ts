@@ -5,6 +5,8 @@ import {
   customPointsBudget,
   type FormatRuleId,
   type GrantPick,
+  type JoinRole,
+  type KindLine,
   type ModelLine,
   pointsBudgetOf,
   type Roster,
@@ -85,7 +87,16 @@ type UnitDetails = readonly {
   transportCapacity?: PrintedTransport
 }[]
 
-export function rosterSnapshot(saved: SavedRoster, priced: PricedRoster, details: UnitDetails): Roster {
+/** What a sealed list keeps for its readable copy (`sealedRosterText`), which a battle never reads. */
+export type SealedTextFacts = {
+  /** The Detachment a valid borrow takes its Force Disposition from. */
+  borrowedDetachment?: string
+  /** Each unit's, by the position of the pick it was priced from; every unit names its book, its army's own as null. */
+  units: ReadonlyMap<number, { joinRole?: JoinRole; alliedFaction: string | null; allegiance?: string; kindLines?: readonly KindLine[] }>
+}
+
+/** A list as a battle fields it; one frozen for sealing also keeps what its readable copy writes (`SealedTextFacts`). */
+export function rosterSnapshot(saved: SavedRoster, priced: PricedRoster, details: UnitDetails, sealed?: SealedTextFacts): Roster {
   const pointsBudget = customPointsBudget(saved.limit, saved.pointsBudget)
   return {
     // A list nobody named is fielded under the label it had when it was fielded. The
@@ -125,7 +136,8 @@ export function rosterSnapshot(saved: SavedRoster, priced: PricedRoster, details
       waivedRules: [...saved.waivedRules],
       picks: saved.picks.map((pick) => ({ ...pick })),
       printedDefaults: true,
-      units: frozenUnits(saved.picks, priced.units, details),
+      ...(sealed?.borrowedDetachment ? { borrowedDetachment: sealed.borrowedDetachment } : {}),
+      units: frozenUnits(saved.picks, priced.units, details, sealed?.units),
     },
   }
 }
@@ -152,7 +164,12 @@ export function frozenReminders(reminders: readonly RosterReminder[], units: rea
  * The builder reads its own list through this too, so the embarks it offers are
  * judged on the army setup will be handed.
  */
-export function frozenUnits(picks: readonly RosterPick[], units: PricedRoster['units'], details: UnitDetails): SubmittedUnit[] {
+export function frozenUnits(
+  picks: readonly RosterPick[],
+  units: PricedRoster['units'],
+  details: UnitDetails,
+  sealed?: SealedTextFacts['units'],
+): SubmittedUnit[] {
   const keyedPicks = picks.map((pick, key) => ({ ...pick, key }))
   // Both spaces of the same army: what each pick was priced into, under the player's name for it, and what the
   // snapshot calls it. A pick the catalogue could not build has neither.
@@ -180,6 +197,7 @@ export function frozenUnits(picks: readonly RosterPick[], units: PricedRoster['u
     const detail = detailsByEntry.get(unit.entryId)
     const wounds = unit.wounds === undefined ? detail?.wounds : unit.wounds
     const { nickname, note } = picks[unit.key] ?? {}
+    const facts = sealed?.get(unit.key)
     return {
       key: `${index}-${unit.entryId}`,
       entryId: unit.entryId,
@@ -214,6 +232,14 @@ export function frozenUnits(picks: readonly RosterPick[], units: PricedRoster['u
       ...(unit.embarkedSpace ? { embarkedSpace: unit.embarkedSpace } : {}),
       ...(unit.transport ? { transport: true } : {}),
       ...(transportsByPick.has(unit.key) ? { startsEmbarkedIn: transportsByPick.get(unit.key) } : {}),
+      ...(facts && {
+        ...(facts.joinRole && hostsByPick.has(unit.key) ? { joinRole: facts.joinRole } : {}),
+        alliedFaction: facts.alliedFaction,
+        ...(facts.allegiance ? { allegiance: facts.allegiance } : {}),
+        ...(facts.kindLines
+          ? { kindLines: facts.kindLines.map((line) => ({ ...line, wargear: line.wargear.map((piece) => ({ ...piece })) })) }
+          : {}),
+      }),
     }
   })
 }
