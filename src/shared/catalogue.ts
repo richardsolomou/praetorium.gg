@@ -3297,6 +3297,14 @@ function vsAbilityRecordOf(loaded: LoadedCatalogue, catalogueId: string, entryId
 }
 
 /**
+ * The VS Data ability id, without its `ability:` kind, a profile on the datasheet stands for (`vsAbilityRecordOf`), the
+ * book's own unit's record where the profile's is shared: the id a reference page and an agent's summary read it by.
+ */
+export function vsDataAbilityIdOf(loaded: LoadedCatalogue, catalogueId: string, entryId: string, profileId: string) {
+  return vsAbilityRecordOf(loaded, catalogueId, entryId, profileId)?.record.slice('ability:'.length)
+}
+
+/**
  * The sheet's abilities, each once: first by name, text, the models it reaches and the condition it holds under, then,
  * but for core rules, those of one kind and name by the VS Data ability each stands for (`recordOf`), whose one summary
  * the sheet shows however the catalogue words it. VS Data links some differently named rules to one record, as an earlier rules version's Judiciar's Leader and Support,

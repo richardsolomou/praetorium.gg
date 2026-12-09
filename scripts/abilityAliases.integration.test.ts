@@ -1,7 +1,11 @@
 import fs from 'node:fs'
 import { beforeAll, describe, expect, it } from 'vitest'
-import { vsDataSummariesSteps } from '../src/server/vsDataSummaries'
+import { hasTextTokens } from '../src/core/sourceText'
+import { datasheetOwner, datasheetSummaries, ruleSummaryFinder } from '../src/server/referenceSummaries'
+import { type VsDataSummaries, vsDataSummariesSteps } from '../src/server/vsDataSummaries'
 import { datasheetIn } from '../src/shared/catalogue'
+import { datasheetsOf, isReferenceDatasheet } from '../src/shared/catalogueIndex'
+import { describeDatasheetAbilities } from '../src/shared/datasheetDescriptions'
 import { completeSteps } from '../src/shared/steps'
 import type { VsDataUnits } from '../src/shared/vsData'
 import { abilitySummaryIn, datasheetAbilitySummary } from '../src/shared/vsDataAbilities'
@@ -11,13 +15,18 @@ const directory = process.env.CATALOGUE_DIR ?? 'catalogue-data'
 
 /** A rule only BSData prints finds its VS Data summary however VS Data names it, through the aliases VS Data gives it. */
 describe.skipIf(!fs.existsSync(directory))('a VS Data ability by its aliases', () => {
+  let summaries: VsDataSummaries
   let units: VsDataUnits
   let catalogue: ReturnType<typeof sharedSnapshot>['catalogue']
+  let rules: ReturnType<typeof sharedSnapshot>['rules']
 
   // This suite runs isolated, so its worker loads the catalogue itself: a load inside a test can exceed the 30s test timeout.
   beforeAll(() => {
-    units = completeSteps(vsDataSummariesSteps(directory, []))!.unitsIn(null)
-    catalogue = sharedSnapshot(directory).catalogue
+    summaries = completeSteps(vsDataSummariesSteps(directory, []))!
+    units = summaries.unitsIn(null)
+    const snapshot = sharedSnapshot(directory)
+    catalogue = snapshot.catalogue
+    rules = snapshot.rules
   }, 180_000)
 
   it('finds a detachment upgrade VS Data names with its "(Upgrade)" suffix', () =>
@@ -80,4 +89,39 @@ describe.skipIf(!fs.existsSync(directory))('a VS Data ability by its aliases', (
     expect(abilitySummaryIn(units, sheet.id, profile.name, profile.id)).toEqual(summary)
     expect(datasheetAbilitySummary(units, sheet.id, profile.id, [], profile.name)).toEqual(summary)
   })
+
+  // A reference sheet keys each ability VS Data links by its record, so the summary an agent or search reads by that id is
+  // the page's: for an ability the catalogue prints no text for, the only way to it, and for a printed one, the same
+  // summary its words find, a shared profile's included, which both read as the book's own unit's record.
+  it('keys reference datasheet abilities by the VS Data records their summaries are', () => {
+    const finder = ruleSummaryFinder(summaries)
+    let unprinted = 0
+    let printed = 0
+    for (const faction of catalogue.factions) {
+      for (const entryId of datasheetsOf(catalogue.index, faction.id)) {
+        if (!isReferenceDatasheet(catalogue, faction.id, entryId)) continue
+        const sheet = describeDatasheetAbilities(catalogue, faction.id, datasheetIn(catalogue, faction.id, entryId), rules, {
+          reference: true,
+        })
+        if (!sheet) continue
+        const keyed = { ...sheet, catalogueId: faction.id }
+        const found = datasheetSummaries(finder, keyed).abilities
+        sheet.abilities.forEach((ability, at) => {
+          if (!ability.vsDataId || ability.kind === 'core') return
+          if (!ability.description) {
+            expect(found[at], `${sheet.name}: ${ability.name}`).not.toBeNull()
+            unprinted++
+          } else if (hasTextTokens(ability.description)) {
+            const byWords = finder.rule(ability.description, { name: ability.name, id: ability.id, owner: datasheetOwner(keyed) })
+            if (byWords) expect(found[at], `${sheet.name}: ${ability.name}`).toEqual(byWords)
+            printed++
+          }
+        })
+        if (unprinted && printed >= 200) break
+      }
+      if (unprinted && printed >= 200) break
+    }
+    expect(unprinted).toBeGreaterThan(0)
+    expect(printed).toBeGreaterThan(0)
+  }, 120_000)
 })
