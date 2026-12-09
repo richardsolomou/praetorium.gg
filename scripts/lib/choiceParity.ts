@@ -345,6 +345,19 @@ export function deadRulings(
 }
 
 /**
+ * The simulator overrides a comparison leaves unused, by VS Data unit ID: each it never reached, and each it reached whose
+ * build the roster fields from BSData or VS Data's checker refuses, as one naming a retired option, where both sides would
+ * simulate the catalogue's build and agree. `faults` holds, by unit, what kept each reached override from its VS build.
+ */
+export function deadOverrides(units: Iterable<string>, faults: ReadonlyMap<string, readonly string[]>) {
+  return [...units].flatMap((unit) => {
+    const found = faults.get(unit)
+    if (!found) return [`simulated as another build: ${unit}`]
+    return found.length ? [`simulated as another build: ${unit}, which VS Data doesn't field: ${[...new Set(found)].join('; ')}`] : []
+  })
+}
+
+/**
  * Whether a keywords difference ("BSData a,b, VS Data a,b,c") is VS Data adding exactly `added` to BSData's keywords and
  * nothing else, so a ruling for one keyword the app prints settles no difference where either side also lacks another.
  */

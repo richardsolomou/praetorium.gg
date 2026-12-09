@@ -36,7 +36,7 @@ import {
 } from '../src/core/unitChoices'
 import { type Per, vsDataConstructionSchema, vsDataDefinitions } from '../src/core/vsDataConstruction'
 import { carried, modelCounts, type VsRosterUnit, vsCarriedAbilities, vsHeldAbilities, vsLinkedAbilities } from '../src/core/vsDataRoster'
-import { vsFirstFielding, vsResized, vsUnitOptions, vsWithChoice } from '../src/core/vsDataUnit'
+import { vsFirstFielding, vsResized, vsUnitOptions, vsUnitProblems, vsWithChoice } from '../src/core/vsDataUnit'
 import { readCatalogueComposition } from '../src/server/catalogueComposition'
 import { catalogueEditionLoaders } from '../src/server/catalogueEditions'
 import { editionCatalogueId } from '../src/core/catalogueEdition'
@@ -70,6 +70,7 @@ import type { ChoiceParityResult } from './lib/progress'
 import {
   abilitiesAgree,
   bearerSaveLines,
+  deadOverrides,
   deadRulings,
   optionGrantsAgree,
   parityListing,
@@ -240,6 +241,15 @@ function distance(one: string, other: string) {
 }
 
 /**
+ * A ruling's units and detail test for differences reviewed one by one: each unit, by VS Data unit ID, with the exact
+ * details its review settled, so a difference that moves on any target, or a new one, stays a difference.
+ */
+const reviewed = (details: Readonly<Record<string, readonly string[]>>) => ({
+  units: new Set(Object.keys(details)),
+  detail: (detail: string, unit: string) => details[unit]?.includes(detail) ?? false,
+})
+
+/**
  * Differences settled against the rules version's app build, where VS Data's reading stands: a check, the datasheets by
  * name (any book's) or VS Data unit ID (one book's), and the detail each difference states. Add a row only for a ruling the VS Data gaps work recorded
  * (the K1 and K2 settlements of the VS Data gaps).
@@ -247,8 +257,11 @@ function distance(one: string, other: string) {
 const RULED: {
   check: string
   units: RegExp | ReadonlySet<string>
-  /** The detail each difference states, or a test of it where a pattern can't say it, as one keyword added and nothing else. */
-  detail: RegExp | ((detail: string) => boolean)
+  /**
+   * The detail each difference states, or a test of it and the VS Data unit ID it is of where a pattern can't say it, as
+   * one keyword added and nothing else, or the exact damage reviewed for each unit (`reviewed`).
+   */
+  detail: RegExp | ((detail: string, unit: string) => boolean)
   /** For a datasheet ruling, what each item of the sheets' differences (`sheetDelta`) must be, so it settles no other. */
   delta?: RegExp
   why: string
@@ -545,66 +558,151 @@ const RULED: {
   },
   {
     check: 'simulator',
-    units: new Set([
-      'space-marines.assault-squad-with-jump-packs',
-      'space-marines.chaplain-venerable-dreadnought',
-      'space-marines.command-squad',
-      'space-marines.company-veterans-on-bikes',
-      'space-marines.land-raider-prometheus',
-      'space-marines.land-speeder-storm',
-      'space-marines.land-speeder-tornado',
-      'space-marines.librarian-on-bike',
-      'space-marines.mortis-dreadnought',
-      'space-marines.vindicator-laser-destroyer',
-    ]),
-    detail: /^(?!.*\bnone\b)/,
+    ...reviewed({
+      'space-marines.assault-squad-with-jump-packs': [
+        'BSData ranged 1.59, melee 3.55, VS Data ranged 0.37, melee 2.22 against Intercessors',
+        'BSData ranged 0.65, melee 1.26, VS Data ranged 0.09, melee 0.74 against a Land Raider',
+      ],
+      'space-marines.chaplain-venerable-dreadnought': [
+        'BSData ranged 1.75, melee 0.74, VS Data ranged 1.48, melee 3.70 against Intercessors',
+        'BSData ranged 0.39, melee 0.09, VS Data ranged 0.70, melee 2.50 against a Land Raider',
+      ],
+      'space-marines.command-squad': [
+        'BSData ranged 0.52, melee 2.20, VS Data ranged 0.52, melee 2.60 against Intercessors',
+        'BSData ranged 0.13, melee 0.65, VS Data ranged 0.13, melee 0.76 against a Land Raider',
+      ],
+      'space-marines.company-veterans-on-bikes': [
+        'BSData ranged 0.64, melee 0.44, VS Data ranged 0.49, melee 0.89 against Intercessors',
+        'BSData ranged 0.17, melee 0.15, VS Data ranged 0.14, melee 0.30 against a Land Raider',
+      ],
+      'space-marines.land-raider-prometheus': [
+        'BSData ranged 8.00, melee 0.67, VS Data ranged 6.98, melee 0.67 against Intercessors',
+        'BSData ranged 3.33, melee 0.17, VS Data ranged 2.04, melee 0.17 against a Land Raider',
+      ],
+      'space-marines.land-speeder-storm': [
+        'BSData ranged 1.64, melee 0.00, VS Data ranged 1.64, melee 0.22 against Intercessors',
+        'BSData ranged 0.40, melee 0.00, VS Data ranged 0.40, melee 0.06 against a Land Raider',
+      ],
+      'space-marines.land-speeder-tornado': [
+        'BSData ranged 2.94, melee 0.22, VS Data ranged 2.58, melee 0.22 against Intercessors',
+        'BSData ranged 1.96, melee 0.06, VS Data ranged 0.94, melee 0.06 against a Land Raider',
+      ],
+      'space-marines.librarian-on-bike': [
+        'BSData ranged 1.19, melee 1.43, VS Data ranged 0.25, melee 1.43 against Intercessors',
+        'BSData ranged 0.33, melee 0.30, VS Data ranged 0.07, melee 0.30 against a Land Raider',
+      ],
+      'space-marines.mortis-dreadnought': [
+        'BSData ranged 2.67, melee 0.74, VS Data ranged 3.74, melee 0.74 against Intercessors',
+        'BSData ranged 1.33, melee 0.09, VS Data ranged 1.02, melee 0.09 against a Land Raider',
+      ],
+      'space-marines.vindicator-laser-destroyer': [
+        'BSData ranged 3.33, melee 0.33, VS Data ranged 3.48, melee 0.33 against Intercessors',
+        'BSData ranged 7.01, melee 0.04, VS Data ranged 7.04, melee 0.04 against a Land Raider',
+      ],
+    }),
     why: 'the Space Marines Faction Pack gives these Legends datasheets their starting equipment, which VS Data starts them on, so their damage differs from BSData’s default loadout',
   },
   {
     check: 'simulator',
-    units: new Set([
-      'orks.grot-mega-tank',
-      'orks.kill-tank',
-      'space-marines.centurion-assault-squad',
-      'space-marines.predator-annihilator',
-      'space-marines.predator-destructor',
-      'space-marines.tarantula-sentry-battery',
-      'space-marines.terrax-pattern-termite',
-    ]),
-    detail: /^(?!.*\bnone\b)/,
+    ...reviewed({
+      'orks.grot-mega-tank': [
+        'BSData ranged 2.17, melee 0.33, VS Data ranged 2.83, melee 0.33 against Intercessors',
+        'BSData ranged 0.31, melee 0.08, VS Data ranged 0.48, melee 0.08 against a Land Raider',
+      ],
+      'orks.kill-tank': [
+        'BSData ranged 1.74, melee 4.72, VS Data ranged 1.90, melee 4.72 against Intercessors',
+        'BSData ranged 2.86, melee 1.33, VS Data ranged 2.88, melee 1.33 against a Land Raider',
+      ],
+      'space-marines.centurion-assault-squad': [
+        'BSData ranged 3.72, melee 7.41, VS Data ranged 4.47, melee 7.41 against Intercessors',
+        'BSData ranged 0.87, melee 7.36, VS Data ranged 1.07, melee 7.36 against a Land Raider',
+      ],
+      'space-marines.predator-annihilator': [
+        'BSData ranged 1.08, melee 0.33, VS Data ranged 2.93, melee 0.33 against Intercessors',
+        'BSData ranged 2.11, melee 0.04, VS Data ranged 4.47, melee 0.04 against a Land Raider',
+      ],
+      'space-marines.predator-destructor': [
+        'BSData ranged 2.37, melee 0.33, VS Data ranged 4.59, melee 0.33 against Intercessors',
+        'BSData ranged 0.89, melee 0.04, VS Data ranged 3.11, melee 0.04 against a Land Raider',
+      ],
+      'space-marines.tarantula-sentry-battery': [
+        'BSData ranged 0.00, melee 0.00, VS Data ranged 1.25, melee 0.00 against Intercessors',
+        'BSData ranged 0.00, melee 0.00, VS Data ranged 0.28, melee 0.00 against a Land Raider',
+      ],
+      'space-marines.terrax-pattern-termite': [
+        'BSData ranged 4.36, melee 3.33, VS Data ranged 3.70, melee 3.33 against Intercessors',
+        'BSData ranged 3.11, melee 4.95, VS Data ranged 2.96, melee 4.95 against a Land Raider',
+      ],
+    }),
     why: 'the app (build 995) gives these Legends datasheets their starting equipment, which VS Data starts them on, so their damage differs from BSData’s default loadout',
   },
   {
     check: 'simulator',
-    units: new Set([
-      'space-wolves.wolf-guard-pack-leader',
-      'space-wolves.wolf-guard-pack-leader-in-terminator-armour',
-      'space-wolves.wolf-guard-pack-leader-with-jump-pack',
-    ]),
-    detail: /^(?!.*\bnone\b)/,
+    ...reviewed({
+      'space-wolves.wolf-guard-pack-leader': [
+        'BSData ranged 0.07, melee 0.17, VS Data ranged 0.15, melee 0.17 against Intercessors',
+        'BSData ranged 0.02, melee 0.04, VS Data ranged 0.04, melee 0.04 against a Land Raider',
+      ],
+      'space-wolves.wolf-guard-pack-leader-in-terminator-armour': [
+        'BSData ranged 0.59, melee 0.00, VS Data ranged 0.15, melee 0.89 against Intercessors',
+        'BSData ranged 0.13, melee 0.00, VS Data ranged 0.04, melee 0.22 against a Land Raider',
+      ],
+      'space-wolves.wolf-guard-pack-leader-with-jump-pack': [
+        'BSData ranged 0.07, melee 0.22, VS Data ranged 0.07, melee 0.44 against Intercessors',
+        'BSData ranged 0.02, melee 0.06, VS Data ranged 0.02, melee 0.15 against a Land Raider',
+      ],
+    }),
     why: 'the Space Wolves Faction Pack gives each Wolf Guard Pack Leader its starting equipment, which VS Data starts it on, so its damage differs from BSData’s default loadout',
   },
   {
     check: 'simulator',
-    units: new Set([
-      'aeldari-2.wasp-assault-walker',
-      'aeldari-2.wraithseer',
-      'astra-militarum.malcador-annihilator',
-      'astra-militarum.malcador-infernus',
-      'chaos-space-marines.chaos-lord-on-steed-of-slaanesh',
-      'dark-angels.deathwing-strikemaster',
-      'imperial-agents.veteran-bike-squad',
-      'tau-empire.xv9-hazard-battlesuits',
-      'unaligned-forces.bastion',
-    ]),
-    detail: /^(?!.*\bnone\b)/,
+    ...reviewed({
+      'aeldari-2.wasp-assault-walker': [
+        'BSData ranged 1.67, melee 0.33, VS Data ranged 2.10, melee 0.33 against Intercessors',
+        'BSData ranged 0.28, melee 0.06, VS Data ranged 0.39, melee 0.06 against a Land Raider',
+      ],
+      'aeldari-2.wraithseer': [
+        'BSData ranged 1.49, melee 2.22, VS Data ranged 0.88, melee 2.22 against Intercessors',
+        'BSData ranged 1.22, melee 1.00, VS Data ranged 0.19, melee 1.00 against a Land Raider',
+      ],
+      'astra-militarum.malcador-annihilator': [
+        'BSData ranged 6.35, melee 0.67, VS Data ranged 6.82, melee 0.67 against Intercessors',
+        'BSData ranged 6.68, melee 0.17, VS Data ranged 6.48, melee 0.17 against a Land Raider',
+      ],
+      'astra-militarum.malcador-infernus': [
+        'BSData ranged 6.07, melee 0.67, VS Data ranged 4.62, melee 0.67 against Intercessors',
+        'BSData ranged 1.53, melee 0.17, VS Data ranged 1.17, melee 0.17 against a Land Raider',
+      ],
+      'chaos-space-marines.chaos-lord-on-steed-of-slaanesh': [
+        'BSData ranged 0.37, melee 0.74, VS Data ranged 0.09, melee 0.74 against Intercessors',
+        'BSData ranged 0.14, melee 0.21, VS Data ranged 0.02, melee 0.21 against a Land Raider',
+      ],
+      'dark-angels.deathwing-strikemaster': [
+        'BSData ranged 0.26, melee 0.00, VS Data ranged 0.26, melee 3.33 against Intercessors',
+        'BSData ranged 0.05, melee 0.00, VS Data ranged 0.05, melee 0.69 against a Land Raider',
+      ],
+      'imperial-agents.veteran-bike-squad': [
+        'BSData ranged 0.74, melee 0.44, VS Data ranged 0.74, melee 0.67 against Intercessors',
+        'BSData ranged 0.20, melee 0.11, VS Data ranged 0.20, melee 0.17 against a Land Raider',
+      ],
+      'tau-empire.xv9-hazard-battlesuits': [
+        'BSData ranged 1.21, melee 0.17, VS Data ranged 1.11, melee 0.17 against Intercessors',
+        'BSData ranged 0.97, melee 0.03, VS Data ranged 0.59, melee 0.03 against a Land Raider',
+      ],
+      'unaligned-forces.bastion': [
+        'BSData ranged 0.00, melee 0.00, VS Data ranged 3.96, melee 0.00 against Intercessors',
+        'BSData ranged 0.00, melee 0.00, VS Data ranged 0.89, melee 0.00 against a Land Raider',
+      ],
+    }),
     why: 'each book’s Faction Pack gives these Legends datasheets their starting equipment, which VS Data starts them on, so their damage differs from BSData’s default loadout',
   },
   {
     check: 'simulator',
-    units: new Set(['chaos-daemons.giant-chaos-spawn', 'chaos-daemons.spined-chaos-beast']),
     // Strength tells only against a Land Raider's Toughness, and only these melee profiles differ.
-    detail: /^BSData ranged 0\.00, melee \d+\.\d{2}, VS Data ranged 0\.00, melee \d+\.\d{2} against a Land Raider$/,
+    ...reviewed({
+      'chaos-daemons.giant-chaos-spawn': ['BSData ranged 0.00, melee 2.11, VS Data ranged 0.00, melee 1.41 against a Land Raider'],
+      'chaos-daemons.spined-chaos-beast': ['BSData ranged 0.00, melee 4.00, VS Data ranged 0.00, melee 3.00 against a Land Raider'],
+    }),
     why: 'the Chaos Daemons Faction Pack prints a lower melee Strength for the Giant Chaos Spawn and the Spined Chaos Beast than BSData, which VS Data follows',
   },
   {
@@ -685,13 +783,15 @@ const RULED_SUFFIX = ' (ruled for VS Data)'
 const differences = new Map<string, Map<string, string[]>>()
 /** The units whose differences each ruling matched, by its place in `RULED`. */
 const ruledUnits = new Map<number, Set<string>>()
+/** What kept each simulator override (`SIMULATED_AS`) the comparison reached from fielding its VS build, by VS Data unit ID. */
+const overrideFaults = new Map<string, string[]>()
 /** Each check's differences, by VS Data unit ID; one a ruling settles is filed apart. */
 const differ = (check: string, unit: string, detail: string, delta?: readonly string[]) => {
   const name = definitions.get('unit', unit)?.name ?? unit
   const rulings = RULED.flatMap((row, at) =>
     row.check === check &&
     (row.units instanceof RegExp ? row.units.test(name) || row.units.test(unit) : row.units.has(unit)) &&
-    (row.detail instanceof RegExp ? row.detail.test(detail) : row.detail(detail)) &&
+    (row.detail instanceof RegExp ? row.detail.test(detail) : row.detail(detail, unit)) &&
     (!row.delta || Boolean(delta?.length && delta.every((item) => row.delta!.test(item))))
       ? [at]
       : [],
@@ -1676,8 +1776,18 @@ for (const { catalogueId, entryId, unitId } of listing.values()) {
             .join(', ')
         : 'none'
     const bsAttacks = attacksOf({ entryId })
-    const { unit: _simulated, ...simulated } = SIMULATED_AS.get(unitId)?.({ unit: unitId, ...firstPick }) ?? { unit: unitId, ...firstPick }
-    const vsAttacks = attacksOf({ entryId, vs: { models: {}, options: {}, ...simulated } })
+    const override = SIMULATED_AS.get(unitId)
+    const { unit: _simulated, ...simulated } = override?.({ unit: unitId, ...firstPick }) ?? { unit: unitId, ...firstPick }
+    const vsPick = { entryId, vs: { models: {}, options: {}, ...simulated } }
+    // An override naming an option VS Data no longer holds falls back to the catalogue's build, which agrees with itself,
+    // so it counts as used only where the roster fields it by VS Data and VS Data's checker accepts it.
+    if (override)
+      overrideFaults.set(unitId, [
+        ...(overrideFaults.get(unitId) ?? []),
+        ...(buildRosterPick(loaded, faction.id, [], vsPick)?.vs ? [] : ['the roster builds it from BSData']),
+        ...vsUnitProblems(definitions, { unit: unitId, ...simulated }).map((problem) => problem.message),
+      ])
+    const vsAttacks = attacksOf(vsPick)
     for (const { name, target, keywords } of targets) {
       const bsDamage = damage(bsAttacks(keywords), target)
       const vsDamage = damage(vsAttacks(keywords), target)
@@ -1783,14 +1893,11 @@ if (values.json) {
   fs.writeFileSync(values.json, `${JSON.stringify(result)}\n`)
 }
 
-// A ruling only a full comparison can find unused; the current rules version's are settled against its app build, so
-// writing it refuses to trust one that no longer settles anything.
+// A ruling only a full comparison can find unused, apart from an override it reached that fields no VS build; the current
+// rules version's are settled against its app build, so writing it refuses to trust one that no longer settles anything.
 const dead = only
-  ? []
-  : [
-      ...deadRulings(RULED, ruledUnits),
-      ...[...SIMULATED_AS.keys()].filter((unit) => !compared.has(unit)).map((unit) => `simulated as another build: ${unit}`),
-    ]
+  ? deadOverrides(overrideFaults.keys(), overrideFaults)
+  : [...deadRulings(RULED, ruledUnits), ...deadOverrides(SIMULATED_AS.keys(), overrideFaults)]
 for (const ruling of dead) console.log(`unused ruling: ${ruling}`)
 if (values.write && version.base && dead.length) throw new Error(`${dead.length} rulings settle no difference; remove them first`)
 
