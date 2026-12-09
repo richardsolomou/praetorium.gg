@@ -5,7 +5,7 @@ import { describe, expect, it } from 'vitest'
 import type { UnitState } from '../../../core/battle'
 import type { Army } from '../../sides'
 import { loadoutDatasheetsQuery, setupPriceQuery } from '../../queries'
-import { ArmyLoadout, standingWargear, standingWargearCounts } from './ArmyLoadout'
+import { ArmyLoadout, standingLoadoutPicks, standingWargear, standingWargearCounts } from './ArmyLoadout'
 import { datasheetFixture } from '../../../core/datasheet.fixtures'
 import { normalisePicks } from '../rosters/rosterPicks'
 
@@ -169,5 +169,46 @@ describe('a unit card in a battle with casualties', () => {
       ],
     } as UnitState
     expect(standingWargearCounts(vanguard)).toEqual([{ name: 'Radium carbine', count: 1 }])
+  })
+})
+
+describe('the picks a battle datasheet is read with', () => {
+  const fielded = (entryId: string, destroyed = false) => ({ entryId, destroyed })
+  const priced = (...entryIds: [number, string][]) => entryIds.map(([key, entryId]) => ({ key, entryId }))
+  const joined = (picks: readonly { attachedTo?: number }[]) => picks.map((pick) => pick.attachedTo)
+
+  it('cuts a destroyed member from its attached unit at both ends and keeps the others joined', () => {
+    // Warriors led by a Cryptek and a Noble, and Wraiths led by a Technomancer.
+    const picks = [
+      { entryId: 'warriors' },
+      { entryId: 'cryptek', attachedTo: 0 },
+      { entryId: 'noble', attachedTo: 0 },
+      { entryId: 'wraiths' },
+      { entryId: 'technomancer', attachedTo: 3 },
+    ]
+    // The Wraiths and their Technomancer wait in deep strike.
+    const units = picks.map(({ entryId }, at) => ({ ...fielded(entryId), formation: at < 3 ? 'battlefield' : 'deep-strike' }))
+    const kept = priced([0, 'warriors'], [1, 'cryptek'], [2, 'noble'], [3, 'wraiths'], [4, 'technomancer'])
+    const fallen = (...at: number[]) => units.map((member, index) => ({ ...member, destroyed: at.includes(index) }))
+
+    // A unit off the table has not fallen, so it stays joined.
+    expect(joined(standingLoadoutPicks(picks, units, kept))).toEqual([undefined, 0, 0, undefined, 3])
+    expect(joined(standingLoadoutPicks(picks, fallen(4), kept))).toEqual([undefined, 0, 0, undefined, undefined])
+    expect(joined(standingLoadoutPicks(picks, fallen(1), kept))).toEqual([undefined, undefined, 0, undefined, 3])
+    expect(joined(standingLoadoutPicks(picks, fallen(0), kept))).toEqual([undefined, undefined, undefined, undefined, 3])
+  })
+
+  it('finds the pick a destroyed unit came from past a pick the price skipped, among copies of one datasheet', () => {
+    // The second pick priced to nothing, so the battle's second Wraiths unit is the list's third pick.
+    const picks = [{ entryId: 'wraiths' }, { entryId: 'retired' }, { entryId: 'wraiths' }, { entryId: 'technomancer', attachedTo: 2 }]
+    const kept = priced([0, 'wraiths'], [2, 'wraiths'], [3, 'technomancer'])
+
+    const first = [fielded('wraiths', true), fielded('wraiths'), fielded('technomancer')]
+    expect(joined(standingLoadoutPicks(picks, first, kept))).toEqual([undefined, undefined, undefined, 2])
+    const second = [fielded('wraiths'), fielded('wraiths', true), fielded('technomancer')]
+    expect(joined(standingLoadoutPicks(picks, second, kept))).toEqual([undefined, undefined, undefined, undefined])
+    // A unit whose datasheet is not the one priced at its place is left standing rather than guessed at.
+    const unpriced = [fielded('wraiths'), fielded('immortals', true), fielded('technomancer')]
+    expect(joined(standingLoadoutPicks(picks, unpriced, kept))).toEqual([undefined, undefined, undefined, 2])
   })
 })
