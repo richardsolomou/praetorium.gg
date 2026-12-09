@@ -190,7 +190,9 @@ export const Picker = memo(function Picker({
     [unitsResult.data, found, loadouts, query, active, keepsUnder],
   )
   // Counted only once the book and the account's own lists have loaded, so nothing still loading reads as none.
-  const settled = unitsResult.isSuccess && !(signedIn && (collectionResult.isPending || favouritesLoading || savedLoadouts.isPending))
+  const settled =
+    unitsResult.isSuccess &&
+    !(signedIn && (collectionResult.isPending || countsAsResult.isPending || favouritesLoading || savedLoadouts.isPending))
   const filterCounts = useMemo(
     () =>
       settled

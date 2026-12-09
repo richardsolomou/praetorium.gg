@@ -59,9 +59,9 @@ export function FactionDatasheets() {
   const { data: all = [] } = useQuery(factionDatasheetsQuery(faction?.id ?? '', ''))
   const { data: me } = useQuery(meQuery())
   const signedIn = Boolean(me)
-  const { favourites } = useFavouriteDatasheets(signedIn)
-  const { data: owned } = useQuery({ ...collectionQuery(), enabled: signedIn })
-  const { data: countsAs } = useQuery({ ...collectionCountsAsQuery(), enabled: signedIn })
+  const { favourites, loading: favouritesLoading } = useFavouriteDatasheets(signedIn)
+  const { data: owned, isPending: ownedPending } = useQuery({ ...collectionQuery(), enabled: signedIn })
+  const { data: countsAs, isPending: countsAsPending } = useQuery({ ...collectionCountsAsQuery(), enabled: signedIn })
   // The server never loads the collection, and the offline cache can restore it before this page hydrates.
   const hydrated = useHydrated()
   const collection = useMemo(
@@ -74,13 +74,15 @@ export function FactionDatasheets() {
   const sources = DATASHEET_SOURCES.filter((source) => source.id === 'matched' || all.some((unit) => sourceOf(unit) === source.id))
   const keywordChoices = useMemo(() => keywordOptions(all), [all])
   const accountSets = useMemo(() => ({ favourite: favourites, owned: collection }), [favourites, collection])
-  // The previous search's datasheets stand in while the next loads, so they say nothing about what a filter would leave.
+  // The previous search's datasheets stand in while the next loads, so they say nothing about what a filter would leave;
+  // nor does a collection still loading, or one whose counts-as links have yet to arrive.
+  const accountLoading = signedIn && (!hydrated || ownedPending || countsAsPending || favouritesLoading)
   const counts = useMemo(
     () =>
-      isPending || isPlaceholderData
+      isPending || isPlaceholderData || accountLoading
         ? undefined
         : datasheetChoiceCounts(found, { hidden, keywords, only: [...account].map((filter) => accountSets[filter]) }, accountSets),
-    [isPending, isPlaceholderData, found, hidden, keywords, account, accountSets],
+    [isPending, isPlaceholderData, accountLoading, found, hidden, keywords, account, accountSets],
   )
   const leavesNone = (count: number | undefined) => (count === 0 ? NO_DATASHEETS_BESIDE_FILTERS : undefined)
   // Every row mounts or redraws when the list changes, so it renders behind the tap or keystroke instead of before its paint.
