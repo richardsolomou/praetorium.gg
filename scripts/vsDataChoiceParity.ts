@@ -541,6 +541,12 @@ const RULED: {
     why: 'the app lists Destabilising Quakes as a datasheet ability, as VS Data does, where BSData nests it under wargear',
   },
   {
+    check: 'datasheet',
+    units: new Set(['deathwatch.deathwatch-veterans']),
+    detail: /^characteristics or abilities differ with Watch Sergeant \(Storm shield\):[^,]*, which no VS build reaches$/,
+    why: 'the app lets only Deathwatch Veterans take a storm shield, as VS Data does, where BSData also offers one to the Watch Sergeant',
+  },
+  {
     check: 'simulator',
     ...reviewed({
       'space-marines.assault-squad-with-jump-packs': [
@@ -1103,7 +1109,8 @@ function vsReach(fieldings: readonly VsRosterUnit[]) {
     const held = new Set([...carried(definitions, unit)].flatMap(([id, n]) => (n > 0 ? [...keysOf(id).keys()] : [])))
     for (const key of held) reach.names.add(key)
     for (const option of vsUnitOptions(definitions, unit))
-      for (const choice of option.choices)
+      // A choice capped at none at this size offers nothing, as bsdataReach skips an option whose max is 0
+      for (const choice of option.choices.filter((candidate) => candidate.most > 0))
         for (const [key, k] of keysOf(choice.id))
           if (held.has(key)) reach.names.add(key)
           else offer(reach, key, k * choice.most)

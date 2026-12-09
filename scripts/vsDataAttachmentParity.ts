@@ -79,7 +79,8 @@ const printedTransports = new Set<string>()
 
 for (const catalogue of index.catalogues.values()) {
   const own = datasheetsOf(index, catalogue.id)
-  const sheets = [...own, ...(index.alliedDatasheets.get(catalogue.id)?.keys() ?? [])]
+  // A sheet both own and allied counts once, so it never lands in retiredHosts twice
+  const sheets = [...new Set([...own, ...(index.alliedDatasheets.get(catalogue.id)?.keys() ?? [])])]
   const units = sheets.map((id) => {
     const selection = defaultSelection(id, index, { primaryCatalogueId: catalogue.id })
     const sheet = datasheetIn(loaded, catalogue.id, id)
