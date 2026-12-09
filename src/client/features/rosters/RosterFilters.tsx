@@ -203,3 +203,18 @@ export function rosterDetachmentDimension(
     ),
   }
 }
+
+/**
+ * A filter whose choices each say how many lists they would leave beside the other filters, a choice leaving none
+ * refused. While the count is unknown no choice says a number, rather than one that may be wrong.
+ */
+export function countedDimension(dimension: FilterDimension, tally: Readonly<Record<string, number>> | undefined): FilterDimension {
+  return {
+    ...dimension,
+    unavailable: tally ? (value) => (tally[value] ? null : 'No lists match this beside your other filters.') : undefined,
+    groups: dimension.groups.map((group) => ({
+      ...group,
+      items: group.items.map((item) => ({ ...item, detail: tally ? String(tally[item.value] ?? 0) : undefined })),
+    })),
+  }
+}

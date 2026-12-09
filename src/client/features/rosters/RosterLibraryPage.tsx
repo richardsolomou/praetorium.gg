@@ -38,6 +38,7 @@ import { RosterImport } from './RosterImport'
 import { RosterSetupDialog, type RosterSetup } from './RosterSetupDialog'
 import { rosterSetupOf } from './rosterDraft'
 import {
+  countedDimension,
   RosterGroupMenu,
   RosterSortMenu,
   ROSTER_ASSESSMENT_DIMENSIONS,
@@ -50,12 +51,17 @@ import { ungrouped } from '../../components/SearchableSelect'
 import { facetsOf, periodSearch } from '../../searchParams'
 import { useHydrated } from '../../useClientValue'
 import { facetActive, facetMatches, facetText, periodBounds, withinPeriod, type Facet } from '../../../core/listFilter'
-import { matchesRosterAssessment, rosterAssessmentFilterActive, ROSTER_SEARCH_MAX_LENGTH } from '../../../core/rosterDiscovery'
+import {
+  matchesRosterAssessment,
+  rosterAssessmentFilterActive,
+  rosterAssessmentValues,
+  ROSTER_SEARCH_MAX_LENGTH,
+} from '../../../core/rosterDiscovery'
 import { ROSTER_VISIBILITIES } from '../../../core/savedRoster'
 import { VISIBILITY_NAME } from './visibility'
 import { GAME_SIZES, battleSizeOptionLabel, pointsLabel } from '../../../core/battle'
 import { countBy, toggled } from '../../../core/collections'
-import { sameTagName, tagKey } from '../../../core/rosterTags'
+import { tagKey } from '../../../core/rosterTags'
 import { matchesSearch } from '../../text'
 import { RosterRow, rosterMenus } from './RosterRow'
 import { RosterLoanDialog } from './RosterLoanDialog'
@@ -93,6 +99,7 @@ import { errorMessage } from '../../queryClient'
 import { Problem } from '../../components/Problem'
 import { countLabel } from '../../text'
 import { LIBRARY_FACETS, type RosterLibrarySearch, UNTAGGED } from './rosterSearch'
+import { libraryCounts, type LibraryCounts } from './libraryCounts'
 
 const UPDATE_GROUPS = ungrouped([
   { label: 'Older rules', value: 'older' },
@@ -225,6 +232,13 @@ export function RosterLibraryPage({
   const olderRules = (roster: SavedRoster) => Boolean(currentRulesFor(roster.catalogueId, available?.factions ?? []))
   const factionOf = (roster: SavedRoster) => available?.factions.find((faction) => faction.id === roster.catalogueId)
   const bounds = periodBounds(periodSearch(search), now)
+  const searched = (roster: SavedRoster) => {
+    const faction = factionOf(roster)
+    return (
+      withinPeriod(roster.updatedAt, bounds) &&
+      (!search.q || matchesSearch(`${rosterTitle(roster, faction)} ${faction?.displayName ?? ''}`, search.q))
+    )
+  }
   const candidates = sortRosters(
     saved.filter((roster) => {
       const faction = factionOf(roster)
@@ -238,8 +252,7 @@ export function RosterLibraryPage({
         facetMatches(facets.updates, [...(olderRules(roster) ? ['older'] : []), ...(changedIds.has(roster.id) ? ['changed'] : [])]) &&
         facetMatches(facets.state, [...(roster.locked ? ['locked'] : []), ...(roster.baseRosterId ? ['variant'] : [])]) &&
         facetMatches(facets.played, playedFacts(roster)) &&
-        withinPeriod(roster.updatedAt, bounds) &&
-        (!search.q || matchesSearch(`${rosterTitle(roster, faction)} ${faction?.displayName ?? ''}`, search.q))
+        searched(roster)
       )
     }),
     selectedSort,
@@ -277,15 +290,6 @@ export function RosterLibraryPage({
   /** What the counts count: every list while nothing narrows them, or every list a search or filter matched, archived or not. */
   const counted = filtering ? shown : saved.filter((roster) => !roster.archived)
   const listCount = new Set(counted.map((roster) => roster.baseRosterId ?? roster.id)).size
-  /** The unarchived lists a tag chip opens, each counted once with its variants, whatever the other filters. */
-  const tagScopeCount = (scope: TagScope) => {
-    const within = (roster: SavedRoster) => {
-      const names = tagActions.namesOf(roster)
-      if (scope.kind === 'all') return true
-      return scope.kind === 'untagged' ? !names.length : names.some((name) => sameTagName(name, scope.name))
-    }
-    return new Set(saved.filter((roster) => !roster.archived && within(roster)).map((roster) => roster.baseRosterId ?? roster.id)).size
-  }
   const tagFacet = facets.tag
   const openTag = tagFacet?.in.length === 1 && !tagFacet.out.length && !tagFacet.all ? tagFacet.in[0] : undefined
   // A chip is open only for the one tag, or Untagged, the address names; a link naming several opens none.
@@ -348,6 +352,51 @@ export function RosterLibraryPage({
         ],
       ])
     : pages.byId
+  // What each filter choice and tag chip would show, over every list the search and period keep, archived ones too. A
+  // fact still loading leaves its counts unknown rather than nought, and none are counted until the library is in.
+  const countsReady = (me ? hydrated && savedResult.isSuccess && !tagActions.pending : !device?.pending) && Boolean(!search.q || available)
+  const assessmentFacts = (roster: SavedRoster) => {
+    const entry = guest
+      ? guestRow.pending || guestRow.failed
+        ? undefined
+        : guestRow
+      : (assessed.byId.get(roster.id) ?? pages.byId.get(roster.id))
+    return entry ? rosterAssessmentValues({ points: entry.points ?? null, problem: entry.problem ?? null }) : undefined
+  }
+  const counts = countsReady
+    ? libraryCounts(
+        saved.filter(searched).map((roster) => {
+          const faction = factionOf(roster)
+          const assessment = assessmentFacts(roster)
+          return {
+            id: roster.id,
+            baseRosterId: roster.baseRosterId,
+            facts: {
+              tag: tagActions.filterValuesOf(roster),
+              limit: [String(roster.limit)],
+              faction: available ? (faction ? [faction.slug] : []) : undefined,
+              detachment: roster.detachmentIds,
+              visibility: [roster.visibility],
+              disposition: roster.disposition ? [roster.disposition] : [],
+              legality: assessment?.legality,
+              points: assessment?.points,
+              updates:
+                available && (!me || changedResult.isSuccess)
+                  ? [...(olderRules(roster) ? ['older'] : []), ...(changedIds.has(roster.id) ? ['changed'] : [])]
+                  : undefined,
+              state: [...(roster.locked ? ['locked'] : []), ...(roster.baseRosterId ? ['variant'] : [])],
+              played: !me || playsResult.isSuccess ? playedFacts(roster) : undefined,
+            },
+          }
+        }),
+        facets,
+      )
+    : undefined
+  const tagCount = (scope: TagScope) => {
+    if (scope.kind === 'all') return counts?.tags.all
+    const byTag = counts?.tags.byTag
+    return byTag && (byTag[scope.kind === 'untagged' ? UNTAGGED : tagKey(scope.name)] ?? 0)
+  }
   const changedLists = changedIds.size
   const olderLists = available ? saved.filter(olderRules).length : 0
   const olderNotice = Boolean(olderLists) && !facetUses(facets.updates, 'older')
@@ -581,6 +630,7 @@ export function RosterLibraryPage({
         <RosterLibraryFilters
           search={search}
           facets={facets}
+          counts={counts?.filters}
           rosters={saved}
           factions={available?.factions ?? []}
           favourites={favourites}
@@ -673,7 +723,7 @@ export function RosterLibraryPage({
               <TagStrip
                 names={tagActions.names}
                 open={tagScope}
-                count={tagScopeCount}
+                count={tagCount}
                 onNew={() => setNamingTag(true)}
                 onManage={() => setManagingTags(true)}
               />
@@ -974,6 +1024,7 @@ function RosterLibrarySkeleton({ rows }: { rows: number }) {
 function RosterLibraryFilters({
   search,
   facets,
+  counts,
   rosters,
   factions,
   favourites,
@@ -982,6 +1033,8 @@ function RosterLibraryFilters({
 }: {
   search: RosterLibrarySearch
   facets: Partial<Record<(typeof LIBRARY_FACETS)[number], Facet>>
+  /** What each choice would leave beside the other filters, or nothing while the library is loading. */
+  counts: LibraryCounts['filters'] | undefined
   rosters: readonly SavedRoster[]
   factions: readonly FilterableFaction[]
   favourites: ReadonlySet<string>
@@ -991,12 +1044,8 @@ function RosterLibraryFilters({
   // Read only in the browser, like the page's lists, so a chosen disposition is named the same way the server drew it.
   const { data: loaded } = useQuery(gameReferencesQuery())
   const references = useHydrated() ? loaded : undefined
-  const tally = <T,>(values: T[]) => countBy(values, (value) => value)
-  const countOf = (counts: ReadonlyMap<unknown, number>, value: unknown) => String(counts.get(value) ?? 0)
-  // Everything here is in the browser already, so the choices are what the library holds and each can say how many.
-  const perSize = tally(rosters.map((roster) => roster.limit))
-  const perSharing = tally(rosters.map((roster) => roster.visibility))
-  const perDisposition = tally(rosters.flatMap((roster) => roster.disposition ?? []))
+  // The choices are what the library holds, and each says how many lists it would leave beside the other filters.
+  const held = new Set(rosters.flatMap((roster) => roster.disposition ?? []))
   const dimensions: FilterDimension[] = [
     rosterFactionDimension(rosters, factions, favourites),
     rosterDetachmentDimension(rosters, factions),
@@ -1004,15 +1053,13 @@ function RosterLibraryFilters({
       key: 'limit',
       label: 'Battle size',
       pinned: true,
-      groups: ungrouped(
-        GAME_SIZES.map((size) => ({ label: battleSizeOptionLabel(size), value: String(size.limit), detail: countOf(perSize, size.limit) })),
-      ),
+      groups: ungrouped(GAME_SIZES.map((size) => ({ label: battleSizeOptionLabel(size), value: String(size.limit) }))),
     },
     {
       key: 'visibility',
       label: 'Sharing',
       pinned: true,
-      groups: ungrouped(ROSTER_VISIBILITIES.map((value) => ({ label: VISIBILITY_NAME[value], value, detail: countOf(perSharing, value) }))),
+      groups: ungrouped(ROSTER_VISIBILITIES.map((value) => ({ label: VISIBILITY_NAME[value], value }))),
     },
     { key: 'updates', label: 'Rules and data', groups: UPDATE_GROUPS, pinned: true },
     {
@@ -1020,14 +1067,14 @@ function RosterLibraryFilters({
       label: 'Disposition',
       groups: ungrouped(
         (references?.dispositions ?? [])
-          .filter((disposition) => perDisposition.has(disposition.id))
-          .map((disposition) => ({ label: disposition.name, value: disposition.id, detail: countOf(perDisposition, disposition.id) })),
+          .filter((disposition) => held.has(disposition.id))
+          .map((disposition) => ({ label: disposition.name, value: disposition.id })),
       ),
     },
     { key: 'played', label: 'Played', groups: PLAYED_GROUPS, pinned: true },
     { key: 'state', label: 'Status', groups: STATE_GROUPS },
     ...ROSTER_ASSESSMENT_DIMENSIONS,
-  ]
+  ].map((dimension) => countedDimension(dimension, counts?.[dimension.key as (typeof LIBRARY_FACETS)[number]]))
   return (
     <FilterBar
       scope="rosters:mine"
