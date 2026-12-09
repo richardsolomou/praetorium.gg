@@ -187,7 +187,7 @@ function unitLines(unit: PraetoriumTextUnit, at: number, depth: number, labelOf:
     ...(unit.warlord ? ['Warlord'] : []),
     ...(kind === 'legends' ? ['Legends'] : kind === 'crucible' ? ['Crucible'] : []),
     ...(depth > 0 && unit.alliedFaction && unit.alliedFaction !== sectionAlly ? [`${ALLIED}${oneLine(unit.alliedFaction)}`] : []),
-    ...(depth > 0 && sectionAlly && !unit.alliedFaction ? [OWN_BOOK] : []),
+    ...(sectionAlly && !unit.alliedFaction ? [OWN_BOOK] : []),
   ]
   const meta = [
     ...unit.enhancements.map((name) => `Enhancement: ${oneLine(name)}`),
