@@ -1,5 +1,11 @@
 # praetorium
 
+## 0.310.28 (2026-12-09)
+
+### Patch Changes
+
+- 3f306b7: [reference] Angron's Overwhelming Wrath (Aura), Be'lakor's Wreathed in Shadows and Pall of Despair, and Magnus the Red's Time Flux now show their descriptions on the datasheet and in the list editor.
+
 ## 0.310.27 (2026-12-09)
 
 ### Patch Changes
