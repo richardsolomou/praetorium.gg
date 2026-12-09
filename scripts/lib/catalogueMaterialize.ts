@@ -13,6 +13,7 @@ import {
 } from '../../src/server/catalogueSources'
 import { fetchBattlemasterInto, fetchInto, fetchReleaseInto, type PinnedBattlemasterCopy } from '../../src/server/sync'
 import { catalogueBaseUrl, fetchSnapshotFiles } from '../../src/server/catalogueSnapshot'
+import { catalogueR2Client } from '../../src/server/r2Client'
 import { loadCatalogueCredentials } from './catalogueCredentials'
 import { applyPatches } from './cataloguePatches'
 import { type CatalogueComposition, readCatalogueComposition } from '../../src/server/catalogueComposition'
@@ -30,6 +31,8 @@ type MaterializeOptions = {
   report?: (message: string) => void
   composition?: CatalogueComposition | null
   retainedDirectory?: string
+  /** Where a pin Battlemaster no longer serves is read from; the published catalogue release by default. */
+  pinnedBattlemaster?: PinnedBattlemasterCopy
 }
 
 function selectIcons(directory: string, source: CatalogueSourceConfig['icons']) {
@@ -58,7 +61,13 @@ const pinnedBattlemasterCopy: PinnedBattlemasterCopy = async (liveRevision) => {
     `Battlemaster now serves catalogue ${liveRevision}, not the pin; reading the pinned layouts from the published catalogue release`,
   )
   loadCatalogueCredentials(root)
-  return fetchSnapshotFiles(catalogueBaseUrl(), 'battlemaster')
+  const base = catalogueBaseUrl()
+  // The store's own missing-key error suggests --without-stored-editions, which can't help here.
+  if (base.startsWith('r2://') && !catalogueR2Client())
+    throw new Error(
+      `Battlemaster no longer serves the pinned catalogue: reading its published copy needs the catalogue store's read key (R2_ACCOUNT_ID, R2_ACCESS_KEY_ID and R2_SECRET_ACCESS_KEY), or move battlemaster.revision to ${liveRevision}`,
+    )
+  return fetchSnapshotFiles(base, 'battlemaster')
 }
 
 /** Each pinned VS Data release, verified, as one file named for the rules version it describes. */
@@ -116,7 +125,8 @@ export async function materializeCatalogue(directory: string, sources = catalogu
       const source = sources[name]
       if (!source) throw new Error(`${name} is not configured`)
       const target = path.join(staged, name)
-      if (name === 'battlemaster') await fetchBattlemasterInto(sources.battlemaster, target, undefined, pinnedBattlemasterCopy)
+      if (name === 'battlemaster')
+        await fetchBattlemasterInto(sources.battlemaster, target, undefined, options.pinnedBattlemaster ?? pinnedBattlemasterCopy)
       else if (name === 'summaries') await materializeSummaries(sources.summaries!, target, options.composition, options.report)
       else {
         const repository = source as Exclude<typeof source, CatalogueSourceConfig['battlemaster'] | CatalogueSourceConfig['summaries']>

@@ -625,7 +625,9 @@ export async function fetchSnapshotFiles(baseUrl: string, prefix: string, pointe
   if (!response.ok) throw new Error(`catalogue manifest answered ${response.status}`)
   const manifest = readManifest(await boundedBytes(response, MAX_MANIFEST_BYTES, 'catalogue manifest is too large'), pointer)
   if (manifest.format !== FORMAT || !manifest.files) throw new Error('catalogue object manifest is invalid')
-  assertCatalogueSnapshotAllowed(pointer, manifestSources(manifest), configuredCatalogueRevocations())
+  // Only the source read here: a source this build disables elsewhere in the snapshot is no reason to refuse it.
+  const read = manifestSources(manifest).filter((name) => name === prefix)
+  assertCatalogueSnapshotAllowed(pointer, read, configuredCatalogueRevocations())
   const wanted = Object.entries(manifest.files).filter(([name]) => name.startsWith(`${prefix}/`))
   if (!wanted.length) throw new Error(`catalogue snapshot has no ${prefix} files`)
   if (wanted.some(([, objectHash]) => !isSha256(objectHash))) throw new Error('catalogue object hash is invalid')
