@@ -7,6 +7,7 @@ import type { Battle } from '../battles/battle'
 import type { HomeGroup, HomeTournament } from './HomeGroups'
 import type { HomeRecordData } from './HomeRecord'
 import { type HomeData, HomeView } from './HomeView'
+import { homeStatus } from './homeStatus'
 
 vi.mock('@tanstack/react-router', () => ({
   Link: ({ children, 'aria-label': label }: PropsWithChildren<{ 'aria-label'?: string }>) =>
@@ -231,6 +232,34 @@ describe('what is waiting', () => {
       }).match(/<p data-home-status[^>]*>.*?<\/p>/s)?.[0] ?? '',
     )
     expect(status.trim()).toBe('League game against Jo due 2 Jan 2026')
+  })
+
+  it('puts an event that needs a roster before games under way', () => {
+    const parts = homeStatus(
+      {
+        games: [{} as Battle],
+        leagueGames: [],
+        rostersDue: [{ token: 't', tournament: { name: 'Winter Open' }, group: null }],
+        tournaments: [],
+      },
+      String,
+    )
+    expect(parts.map((part) => part.text)).toEqual(['Winter Open needs your roster', '1 game under way'])
+    expect(parts[0].urgent).toBe(true)
+  })
+
+  it('names the earliest tournament day, whatever order the entries come in', () => {
+    const entry = (name: string, playsAt: number | null) => ({
+      token: name,
+      name,
+      playsAt,
+      status: { label: 'Accepted', tint: 'text-bone' },
+    })
+    const parts = homeStatus(
+      { games: [], leagueGames: [], rostersDue: [], tournaments: [entry('Undated', null), entry('Late Cup', 20), entry('Early Cup', 10)] },
+      String,
+    )
+    expect(parts).toEqual([{ text: 'Early Cup on 10', urgent: false }])
   })
 
   it('says nothing when nothing is waiting', () => {
