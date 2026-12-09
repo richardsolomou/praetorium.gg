@@ -54,7 +54,7 @@ export function useBattleChoices({
   entryId,
   detachmentIds,
   picks,
-  choicePicks = picks,
+  choicePicks,
   pickIndex,
   fielded,
 }: {
@@ -69,7 +69,7 @@ export function useBattleChoices({
    * The picks a unit's choices are kept against: its attachments as fielded, so a pick made for an attached unit reads,
    * and is replaced, under the same key after one of its parts falls and when that part comes back.
    */
-  choicePicks?: readonly RosterPick[]
+  choicePicks: readonly RosterPick[]
   pickIndex: number | null
   fielded: Fielded
 }) {

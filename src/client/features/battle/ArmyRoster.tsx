@@ -57,7 +57,7 @@ type UnitControls = {
  * leaves the overlay and the count falls back to the authoritative screen. A press the
  * screen worked out on this device already shows leaves it too, or it would count twice.
  */
-function usePendingCasualties(units: readonly UnitState[], send: SendCommand) {
+function usePendingCasualties(units: UnitState[], send: SendCommand) {
   const [presses, setPresses] = useState<{ id: number; command: CasualtyCommand }[]>([])
   const nextId = useRef(0)
   const press: Press = (command) => {

@@ -108,7 +108,7 @@ export function Loadout({
   loading = false,
   detachmentIds,
   picks,
-  choicePicks = picks,
+  choicePicks,
   pickIndex,
   onChoose,
   onSpread,
@@ -138,7 +138,6 @@ export function Loadout({
   const { data: faction } = useQuery({ ...factionQuery(catalogueId), enabled: Boolean(catalogueId) })
   const ruleOwners = useMemo(() => detachmentRuleOwners(catalogueId, faction), [catalogueId, faction])
   const settledPicks = useSettled(picks)
-  const settledChoicePicks = useSettled(choicePicks)
 
   // A pane that swapped units keeps nothing from the last one; one that only had a
   // count changed keeps what it was showing, so the profiles do not blink.
@@ -188,7 +187,7 @@ export function Loadout({
     entryId: unit?.entryId,
     detachmentIds: detachments,
     picks: settledPicks,
-    choicePicks: settledChoicePicks,
+    choicePicks: choicePicks ?? settledPicks,
     pickIndex,
     fielded,
   })
