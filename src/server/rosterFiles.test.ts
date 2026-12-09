@@ -3486,13 +3486,14 @@ ${footer}`
 })
 
 describe('a unit only VS Data defines that the picker offers beside BSData books', () => {
-  // Immortals and an Overlord are catalogue datasheets VS Data reads; the Lord has no datasheet, so the picker offers it
-  // as `vs:test.lord`. Both Leaders lead Immortals.
+  // Immortals and an Overlord are catalogue datasheets VS Data reads; the Lord and the Warden have no datasheet, so the
+  // picker offers them as `vs:test.lord` and `vs:test.warden`. Both Leaders lead Immortals.
   const record = (name: string, data: Record<string, unknown>) => ({ name, data: { formatVersion: 2, ...data } })
   const units: Record<string, [id: string, name: string, keywords: string[]]> = {
     immortals: ['test.immortals', 'Immortals', ['INFANTRY']],
     overlord: ['test.overlord', 'Overlord', ['INFANTRY', 'CHARACTER']],
     lord: ['test.lord', 'Lord', ['INFANTRY', 'CHARACTER']],
+    warden: ['test.warden', 'Warden', ['INFANTRY', 'CHARACTER']],
   }
   const vsRoster = {
     ...vsRosterData(
@@ -3607,6 +3608,28 @@ Exported with App Version: v2.8.1 (1), Data Version: v995`
       },
       { units: [], unknownLord: true, unplaced: [] },
     ])
+  })
+
+  it('reads as unknown a name whose translations name two units only VS Data defines', () => {
+    const file = `Seigneurs (60 Points)
+
+Necrons
+Awakened Dynasty (1 Detachment Points)
+Strike Force (2,000 Points)
+
+CHARACTERS
+
+Seigneur (60 Points)
+  • 1x Seigneur
+
+Exported with App Version: v2.8.1 (1), Data Version: v995`
+    // A list builder's translation that gives the Lord and the Warden one name says neither.
+    const translations = new Map([
+      ['Lord', ['Seigneur']],
+      ['Warden', ['Seigneur']],
+    ])
+    const imported = importRosterFile({ file }, necrons, undefined, null, translations, undefined, emptyMaps)
+    expect([imported.units, imported.unknown.some((entry) => entry.name === 'Seigneur')]).toEqual([[], true])
   })
 
   it('attaches the Leader VS Data alone defines in its group, and says why the Leader after it stays unattached', () => {

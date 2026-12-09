@@ -859,18 +859,19 @@ function importTextRoster(
   const factionWords = new Set(bookNames(faction).flatMap((name) => normalized(name).split(/[\s-]+/)))
   const spelled = (name: string) => name.replaceAll('defence', 'defense')
   /**
-   * The one offered `vs:` entry a list's name, or its English, names, with or without its "[Legends]" mark, as a list
-   * names a Legends datasheet; none where it names none or several.
+   * The one offered `vs:` entry a list's name names, with or without its "[Legends]" mark, as a list names a Legends
+   * datasheet; else, where the name itself names none, the one its English names name between them. None where the name,
+   * or else its English, names several.
    */
-  const offeredVsNamed = (name: string) =>
-    [name, ...englishNames(name, translations).map(normalized)]
-      .map((candidate) => {
-        const found = offeredVs.filter(({ unit }) =>
-          [unit.name, vsUnitName(unit)].some((own) => spelled(normalized(own)) === spelled(candidate)),
-        )
-        return found.length === 1 ? found[0]!.entryId : undefined
-      })
-      .find(Boolean)
+  const offeredVsNamed = (name: string) => {
+    const named = (candidate: string) =>
+      offeredVs.flatMap(({ entryId, unit }) =>
+        [unit.name, vsUnitName(unit)].some((own) => spelled(normalized(own)) === spelled(candidate)) ? [entryId] : [],
+      )
+    const direct = named(name)
+    const found = direct.length ? direct : [...new Set(englishNames(name, translations).flatMap((english) => named(normalized(english))))]
+    return found.length === 1 ? found[0] : undefined
+  }
   // A retired datasheet can keep the current one's name, hidden until it moves to Legends, as the 200-point Marneus Calgar does.
   const shownFirst = (matches: typeof datasheets) =>
     matches.find((datasheet) => {
