@@ -337,13 +337,21 @@ describe('vsDataErrors', () => {
     })
 
     it('counts only Crucible units towards the cap', () => {
-      expect(errors([...crucible('bs-champion', 'bs-duelist', 'bs-hermit'), unit({ entryId: 'bs-seer' })])).toEqual([])
+      // The Seer needs the Vigil Detachment, so the list takes it to field one legal non-Crucible unit.
+      expect(errors([...crucible('bs-champion', 'bs-duelist', 'bs-hermit'), unit({ entryId: 'bs-seer' })], ['bs-vigil'])).toEqual([])
     })
 
     it('keeps a Crucible datasheet’s own copy limit apart from the cap', () => {
       expect(errors(crucible('bs-hermit', 'bs-hermit', 'bs-champion'))).toEqual([
         { entryId: 'bs-hermit', entryName: 'bs-hermit', message: 'is limited to 1 per roster' },
       ])
+    })
+
+    it('allows each Crucible datasheet as many copies in all as the cap leaves, its own held copies included', () => {
+      const list = { catalogueId: 'bs-host', detachmentIds: ['bs-guard'], limit: 1000 }
+      const checked = vsDataCheck(data, list, crucible('bs-champion', 'bs-duelist'))!
+      expect(vsUnitAllowance(checked.definitions, checked.roster, 'host.champion').limit).toBe(2)
+      expect(vsUnitAllowance(checked.definitions, checked.roster, 'host.zealot').limit).toBe(1)
     })
 
     it('offers no further Crucible unit once three are taken', () => {

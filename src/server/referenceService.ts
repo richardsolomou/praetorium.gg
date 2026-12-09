@@ -16,6 +16,7 @@ import { dispositionMatchups, gameReferencesFor, matchupMission } from '../share
 import { detachmentsOffering, type DispositionFaction } from '../shared/factionReferences'
 import { offeredDetachments } from '../shared/vsDataOffers'
 import { isOfferedToLists } from '../shared/vsDataPicks'
+import { CRUCIBLE_UNITS_PER_ROSTER } from '../core/vsDataRoster'
 import { terrainMatchupIds } from '../contracts/terrainReference'
 import { datasheetRoute, referenceDocument, type ReferenceCorpus, versionRecords } from './referenceCorpus'
 import type { LoadedRules } from '../shared/rules'
@@ -98,6 +99,8 @@ export function referenceUnits(
     detachments: selectedDetachment
       ? null
       : factionDetachments(corpus, loaded, foundFaction.id, currentCatalogueIds).map(detachmentOverview),
+    // Each unit's limit is read against an empty list, so the cap the Crucible datasheets share is stated once beside them.
+    crucibleUnitLimit: offered.some((unit) => unit.nonMatchedPlay === 'crucible') ? CRUCIBLE_UNITS_PER_ROSTER : null,
     units,
     revisions: corpus.catalogue.revisions,
   }

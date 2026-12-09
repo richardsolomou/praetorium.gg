@@ -134,6 +134,10 @@ export const unitSummarySchema = z.object({
   alliedFaction: z.string().nullable(),
   points: z.number().nullable(),
   limit: z.number().int().nonnegative().nullable(),
+  nonMatchedPlay: z
+    .enum(['legends', 'crucible'])
+    .optional()
+    .describe('Set on a Legends or Crucible datasheet, listed only when nonMatchedPlay is asked for.'),
   keywords: z.array(z.string()),
   composition: z.array(z.string()),
   costs: z.array(

@@ -171,10 +171,16 @@ export function referenceOpenApi(request: Request) {
             nonMatchedPlay: { type: 'boolean' },
             query: nullable({ type: 'string' }),
             detachment: nullable(schemaRef('Detachment')),
+            crucibleUnitLimit: nullable({
+              type: 'integer',
+              minimum: 0,
+              description:
+                'How many Crucible units a list holds in all, across every Crucible datasheet; null when no Crucible datasheet is listed.',
+            }),
             units: { type: 'array', items: schemaRef('UnitSummary') },
             revisions: schemaRef('Revisions'),
           },
-          ['faction', 'battleSize', 'nonMatchedPlay', 'query', 'detachment', 'units', 'revisions'],
+          ['faction', 'battleSize', 'nonMatchedPlay', 'query', 'detachment', 'crucibleUnitLimit', 'units', 'revisions'],
         ),
         ReferenceRecord: objectSchema(
           {
