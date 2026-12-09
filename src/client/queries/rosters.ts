@@ -30,7 +30,7 @@ import {
   topFourUnitLists,
   winningList,
   winningLists,
-  rosterDiscoveryCounts,
+  rosterViewCounts,
   discoverCounts,
   factionDatasheets,
   homeRosters,
@@ -57,7 +57,7 @@ import { battleFeedQuery } from './battles'
 import { referenceStaleTime, requirePage, SSR_STALE_TIME } from './shared'
 import { ROSTER_LIBRARY_BATCH_SIZE } from '../../core/rosterLibrary'
 import { byId, chunks } from '../../core/collections'
-import type { DiscoverCountsFilter } from '../../core/discoverCounts'
+import type { DiscoverCountsFilter, RosterViewCountsFilter } from '../../core/discoverCounts'
 import {
   collectionCountsKey,
   collectionKey,
@@ -89,13 +89,12 @@ export const playedArmiesQuery = (filter: PlayedArmyFilter, includeEngagement?: 
     discoverPlayedArmies({ data: { ...filter, before, includeEngagement } }),
   )
 
-/** How many lists each filter choice of a discovery tab finds, over the whole tab; filters never change it, so it is read once per tab. */
-export const rosterDiscoveryCountsQuery = (view: RosterAudience | 'played') =>
-  queryOptions({
-    queryKey: ['roster-discovery-counts', view],
-    queryFn: () => rosterDiscoveryCounts({ data: { view } }),
-    staleTime: SSR_STALE_TIME,
-  })
+/**
+ * How many lists the Friends, Public or Played tab holds under each filter choice beside the other filters. Unlike
+ * Discover's, the last answer never stands in while the next loads, so a count from other filters never refuses a choice.
+ */
+export const rosterViewCountsQuery = (filter: RosterViewCountsFilter) =>
+  queryOptions({ queryKey: ['roster-view-counts', filter], queryFn: () => rosterViewCounts({ data: filter }), staleTime: 30_000 })
 
 /** How many lists Discover holds under each filter choice beside the other filters; the last answer stays while the next loads. */
 export const discoverCountsQuery = (filter: DiscoverCountsFilter) =>

@@ -1,7 +1,16 @@
 import { z } from 'zod'
 import { listFamilyId } from './catalogueEdition'
 import { countFacets } from './facetCounts'
-import { facetActive, facetMatches, facetSchema, periodBounds, periodFields, withinPeriod, type Facet } from './listFilter'
+import {
+  facetActive,
+  facetMatches,
+  facetSchema,
+  periodBounds,
+  periodFields,
+  withinPeriod,
+  type Facet,
+  type PeriodFilter,
+} from './listFilter'
 import { playedArmyFilterSchema, ROSTER_POINTS_BANDS, rosterDiscoveryFilterSchema } from './rosterDiscovery'
 import { rulesVersionStatus, takesDetachments } from './rosterDiscoveryScope'
 import { unitValues, type FieldedUnit } from './fieldedUnits'
@@ -132,6 +141,12 @@ function fits(
   return facet === 'detachment' ? takesDetachments(chosen, row, factions) : facetMatches(chosen, values)
 }
 
+/** The lists a search and period keep, as every feed reads them before its filters. */
+function searched<Row extends DiscoverRow>(rows: readonly Row[], filter: PeriodFilter & { q?: string }, now: number) {
+  const bounds = periodBounds(filter, now)
+  return rows.filter((row) => (row.playedAt === undefined || withinPeriod(row.playedAt, bounds)) && (!filter.q || row.matches(filter.q)))
+}
+
 /**
  * How many lists each value of each filter would leave, beside every other filter in use. A value of a filter asking for
  * any of its choices counts on its own; one asking for all of them counts with those already chosen.
@@ -142,15 +157,48 @@ export function discoverCounts(
   factions: ReadonlyMap<string, IndexedFaction>,
   now: number,
 ): DiscoverCounts {
-  const bounds = periodBounds(filter, now)
-  const searched = rows.filter(
-    (row) => (row.playedAt === undefined || withinPeriod(row.playedAt, bounds)) && (!filter.q || row.matches(filter.q)),
-  )
   // Every fact a Discover row holds is known, so every filter gets a count.
-  return countFacets(searched, {
+  return countFacets(searched(rows, filter, now), {
     keys: DISCOVER_COUNT_FACETS,
     chosen: filter,
     valuesOf: (row, facet) => valuesOf(row, facet, factions, filter.unit),
     fits: (row, facet, chosen, values) => fits(row, facet, chosen, values, factions),
+  })
+}
+
+const VIEW_FACETS = ['faction', 'detachment', 'unit', 'rules', 'size', 'disposition', 'legality', 'points'] as const
+
+/** The filters each of the Friends, Public and Played tabs counts, as Discover counts them, with a friend's lists by whose they are. */
+const ROSTER_VIEW_COUNT_FACETS = {
+  public: VIEW_FACETS,
+  friends: [...VIEW_FACETS, 'owner'],
+  played: [...VIEW_FACETS, 'result', 'against'],
+} as const
+type ViewFacet = (typeof ROSTER_VIEW_COUNT_FACETS)[RosterViewCountsFilter['view']][number]
+export type RosterViewCounts = Partial<Record<ViewFacet, Record<string, number>>>
+
+/**
+ * How many lists each value of each filter of a Friends, Public or Played tab would leave beside its other filters, as
+ * `discoverCounts` counts. Unlike Discover, a tab's own feed prices a battle's army the summaries job has not reached
+ * when a filter needs it, so that army's price, legality and units are not known yet rather than none: a filter reading
+ * them has no count, and while one is in use neither has any other.
+ */
+export function rosterViewCounts(
+  rows: readonly (DiscoverRow & { ownerId?: string })[],
+  filter: RosterViewCountsFilter,
+  factions: ReadonlyMap<string, IndexedFaction>,
+  now: number,
+): RosterViewCounts {
+  const keys: readonly ViewFacet[] = ROSTER_VIEW_COUNT_FACETS[filter.view]
+  return countFacets(searched(rows, filter, now), {
+    keys,
+    chosen: filter,
+    valuesOf: (row, facet) => {
+      if (facet === 'owner') return row.ownerId ? [row.ownerId] : []
+      // A battle's army is stored with no points only until the summaries job reaches it (`readPlayed`).
+      if (row.source === 'played' && row.points === null && PRICED_FACETS.has(facet)) return undefined
+      return valuesOf(row, facet, factions, filter.unit)
+    },
+    fits: (row, facet, chosen, values) => (facet === 'detachment' ? takesDetachments(chosen, row, factions) : facetMatches(chosen, values)),
   })
 }

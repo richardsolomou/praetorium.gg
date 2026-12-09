@@ -24,8 +24,8 @@ import { variantDifferences } from '../rosterDifferences'
 import { variantGroupComparison } from '../variantComparison'
 import type { RosterService } from '../services/rosterService'
 import { discoverRosterPage } from '../rosterDiscoveryPage'
-import { discoverCountsFor } from '../discoverIndex'
-import { discoverCountsSchema } from '../../core/discoverCounts'
+import { discoverCountsFor, rosterViewCountsFor } from '../discoverIndex'
+import { discoverCountsSchema, rosterViewCountsSchema } from '../../core/discoverCounts'
 import { saveOwnedRoster } from '../saveOwnedRoster'
 import { rosterActions } from '../rosterActions'
 import { currentCatalogueFamilyId, currentEntryId } from '../../core/retiredCatalogueIds'
@@ -209,7 +209,8 @@ export const playerRosters = createServerFn({ method: 'GET' })
 
 /**
  * How many lists a discovery tab holds under each value of its filters, over the whole tab, so a choice can say it finds
- * none before it is chosen. Null when the tab is too large to count whole.
+ * none before it is chosen. Null when the tab is too large to count whole. Only a page from before `rosterViewCounts`
+ * still asks, while a deploy rolls out or back.
  */
 export const rosterDiscoveryCounts = createServerFn({ method: 'GET' })
   .validator(discoveryCountsSchema)
@@ -237,6 +238,14 @@ export const rosterDiscoveryCounts = createServerFn({ method: 'GET' })
       )
     }),
   )
+
+/**
+ * How many lists the Friends, Public or Played tab holds under each value of its filters beside the others in use, or null
+ * while it cannot count them all.
+ */
+export const rosterViewCounts = createServerFn({ method: 'GET' })
+  .validator(rosterViewCountsSchema)
+  .handler(({ data }) => rpc(async () => rosterViewCountsFor(data, await currentUserId())))
 
 /** How many lists Discover holds under each value of its filters beside the others in use, or null while it is too large to count. */
 export const discoverCounts = createServerFn({ method: 'GET' })
