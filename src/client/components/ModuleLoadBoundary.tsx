@@ -6,6 +6,8 @@ type Props = {
   children: ReactNode
   /** What shows in place of `children`; `retry` renders them again. */
   renderFallback: (retry: () => void) => ReactNode
+  /** Runs when the code fails, so the rest of the page can stop offering what the fallback hides. */
+  onFailure?: () => void
 }
 
 type State = { failure: { error: unknown } | null }
@@ -23,8 +25,9 @@ export class ModuleLoadBoundary extends Component<Props, State> {
   }
 
   componentDidCatch(error: unknown) {
-    if (isModuleLoadFailure(error))
-      posthog.captureException(error, { operation: 'lazy_part', failure_kind: 'module_load', $exception_fingerprint: 'lazy-part-load' })
+    if (!isModuleLoadFailure(error)) return
+    posthog.captureException(error, { operation: 'lazy_part', failure_kind: 'module_load', $exception_fingerprint: 'lazy-part-load' })
+    this.props.onFailure?.()
   }
 
   render() {

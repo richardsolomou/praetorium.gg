@@ -49,6 +49,8 @@ export function GlobalSearchProvider({ children }: { children: ReactNode }) {
   const router = useRouter()
   const [open, setOpen] = useState(false)
   const [{ RecentSearches, SearchResults }, setSearchParts] = useState(searchParts)
+  // While the results' code is missing, nothing they would show can be picked.
+  const [partsFailed, setPartsFailed] = useState(false)
   const [query, setQuery] = useState('')
   const [selectedIndex, setSelectedIndex] = useState(0)
   const listId = useId()
@@ -167,7 +169,9 @@ export function GlobalSearchProvider({ children }: { children: ReactNode }) {
                 aria-expanded={open}
                 aria-controls={listId}
                 aria-autocomplete="list"
-                aria-activedescendant={results.length ? `${listId}-${Math.min(selectedIndex, results.length - 1)}` : undefined}
+                aria-activedescendant={
+                  results.length && !partsFailed ? `${listId}-${Math.min(selectedIndex, results.length - 1)}` : undefined
+                }
                 value={query}
                 maxLength={80}
                 onChange={(event) => {
@@ -180,7 +184,7 @@ export function GlobalSearchProvider({ children }: { children: ReactNode }) {
                   }
                 }}
                 onKeyDown={(event) => {
-                  if (event.nativeEvent.isComposing || !results.length) return
+                  if (event.nativeEvent.isComposing || !results.length || partsFailed) return
                   const current = Math.min(selectedIndex, results.length - 1)
                   if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
                     event.preventDefault()
@@ -202,7 +206,7 @@ export function GlobalSearchProvider({ children }: { children: ReactNode }) {
             </div>
             <div className="flex min-h-0 flex-col p-1 sm:h-[min(60vh,30rem)]">
               {trimmed.length >= SEARCH_MIN_LENGTH && isFetching ? <output className="sr-only">Searching</output> : null}
-              {trimmed.length >= SEARCH_MIN_LENGTH && trimmed === settled && !isFetching && !results.length ? (
+              {trimmed.length >= SEARCH_MIN_LENGTH && trimmed === settled && !isFetching && !results.length && !partsFailed ? (
                 isError ? (
                   <p className="flex items-center justify-center gap-3 py-10 text-sm text-dim">
                     Search unavailable.
@@ -215,6 +219,7 @@ export function GlobalSearchProvider({ children }: { children: ReactNode }) {
                 )
               ) : null}
               <ModuleLoadBoundary
+                onFailure={() => setPartsFailed(true)}
                 renderFallback={(retry) => (
                   <p className="flex items-center justify-center gap-3 py-10 text-sm text-dim">
                     <span>Search could not load. Check your connection.</span>
@@ -223,6 +228,7 @@ export function GlobalSearchProvider({ children }: { children: ReactNode }) {
                       size="sm"
                       onClick={() => {
                         setSearchParts(searchParts())
+                        setPartsFailed(false)
                         retry()
                       }}
                     >
