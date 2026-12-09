@@ -48,7 +48,11 @@ it('prints VS Data’s summary of an ability a VS pick holds by its VS Data id a
     keywordRules: [],
   } satisfies Datasheet
   const shown = renderToStaticMarkup(
-    createElement(QueryClientProvider, { client }, createElement(RosterPrintDatasheet, { sheet, catalogueId: 'cat' })),
+    createElement(
+      QueryClientProvider,
+      { client },
+      createElement(RosterPrintDatasheet, { sheet, catalogueId: 'cat', summaryOf: () => null }),
+    ),
   )
   expect(shown).toContain('It strafes as it moves.')
 })

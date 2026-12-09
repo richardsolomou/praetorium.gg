@@ -31,10 +31,10 @@ const unit = (entryId: string) =>
   '<characteristics><characteristic name="Description"></characteristic></characteristics></profile></profiles></selection>'
 
 /** The descriptions of a downloaded file made from units of these entries, with these records, by unit. */
-function downloaded(entries: string[], descriptions: RosterFileDescription[] | undefined) {
+function downloaded(entries: string[], descriptions: RosterFileDescription[] | undefined, from = sources) {
   const xml = `<roster><forces><force catalogueId="necrons"><selections>${entries.map(unit).join('')}</selections></force></forces></roster>`
   const file = new new Window().DOMParser().parseFromString(xml, 'application/xml') as unknown as Document
-  summariseRosterFile(file, descriptions, sources)
+  summariseRosterFile(file, descriptions, from)
   return [...file.querySelectorAll('force > selections > selection')].map((selection) => [
     selection.getAttribute('entryId'),
     selection.querySelector('characteristic')?.textContent,
@@ -53,4 +53,14 @@ it('leaves a unit with no record of its own without the summary another unit’s
 it('reads records naming other units than the file’s as an answer that named none', () => {
   // Swapped records match the file's IDs and names but not its units, so the file is read by name as before.
   expect(downloaded(['alpha', 'beta'], [record('beta'), record('alpha')])).toEqual(downloaded(['alpha', 'beta'], undefined))
+})
+
+it('reads only exact records where the unit’s book is unanswered, never the first unit a description’s text names', () => {
+  // The text prints a string another unit's record holds; with no units to say whose it is, it is no answer for this one.
+  const unanswered: RosterFileSources = {
+    ...sources,
+    unitsOf: () => null,
+    printedOf: () => [{ id: 'ability:host.alpha.protocols', summary: summary('Alpha reanimates.') }],
+  }
+  expect(downloaded(['beta'], [record('beta')], unanswered)).toEqual([['beta', '—']])
 })

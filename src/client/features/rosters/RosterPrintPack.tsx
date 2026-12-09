@@ -1,6 +1,5 @@
 import { currentStratagemId } from '../../../core/legacyStratagemIds'
 import { useQueries, useQuery, useQueryClient } from '@tanstack/react-query'
-import type { ReactNode } from 'react'
 import { Button } from '@/components/ui/button'
 import { attachedUnitList } from '../../../core/attachedUnits'
 import { ATTACHMENT_LABELS } from '../../../core/attachmentRows'
@@ -28,13 +27,18 @@ import {
   type SourcedRule,
   useSourcedRuleSummaries,
 } from '../../components/UnitFromVsData'
-import { RuleSummarySkeleton, RuleSummaryText } from '../../components/RuleSummaryText'
 import { hasTextTokens } from '../../../core/sourceText'
-import type { RuleSummary } from '../../../contracts/rules'
 import type { priceRoster } from '../../functions'
-import { RuleText, SummaryById, SummaryByName } from '../../components/RuleText'
-import { ruleProfileSections, weaponShapedProfile } from '../../datasheet'
-import { PRINTED_RULE, RecordSummary, RosterPrintDatasheet } from './RosterPrintDatasheet'
+import { SummaryById, SummaryByName } from '../../components/RuleText'
+import {
+  datasheetPrintedRules,
+  PRINTED_RULE,
+  PrintedSummary,
+  type PrintedSummaryOf,
+  printedRuleKey,
+  RecordSummary,
+  RosterPrintDatasheet,
+} from './RosterPrintDatasheet'
 import { abilityRecordKey, type Datasheet, keywordRecordKey, profileKeywords } from '../../../core/datasheet'
 import { datasheetCharacteristicKindOf, datasheetProfilesByKind } from '../../../core/datasheetStructure'
 import type { LoadoutChoice } from './builder/loadoutModel'
@@ -185,38 +189,19 @@ export function RosterPrintPack({ input, onClose }: { input: RosterPrintInput; o
   const appendixSummaries = new Map(
     appendix.filter((rule) => 'text' in rule).map((rule, at) => [rule.key, shown.summaries[armyRuleSummaries.length + at]]),
   )
-  // Every other rule the pack draws by its text, inside the owner `RuleText` reads it under, so printing waits for each.
+  // Every other rule the pack draws by its text, under the owner it is read in. Each renders the summary read here
+  // (`drawn.summaryOf`), not one asked for on its own, so the pack prints only once the very answers it shows are in.
   const drawnRules = (pack: Pack): SourcedRule[] => [
     ...pack.groups.flatMap(({ host, joined }) =>
-      [host, ...joined].flatMap(({ catalogueId, sheets, specials }) => {
-        const owner = datasheetUnit(catalogueId, sheets.selected!.id)
-        return [
-          ...sheets.selected!.abilities.flatMap((ability) =>
-            ability.kind !== 'core' && ability.kind !== 'faction' && ability.description
-              ? [{ text: ability.description, owner, name: ability.name, abilityId: ability.id }]
-              : [],
-          ),
-          ...ruleProfileSections(sheets.selected!.profiles).flatMap((section) =>
-            section.profiles.flatMap((profile) =>
-              weaponShapedProfile(profile)
-                ? []
-                : profile.values.map((value) => ({ text: value.value, owner, name: profile.name, abilityId: profile.id })),
-            ),
-          ),
-          ...specials.flatMap(({ name, option }) => {
-            if (!option?.description || option.vsDataId) return []
-            const { detachment } = option
-            return [{ text: option.description, owner: pack.detachments.find((each) => each.id === detachment)?.owner ?? null, name }]
-          }),
-        ]
-      }),
+      [host, ...joined].flatMap(({ catalogueId, sheets, specials }) => [
+        ...datasheetPrintedRules(catalogueId, sheets.selected!),
+        ...specials.flatMap(({ name, option }) =>
+          option?.description && !option.vsDataId ? [specialRule(pack, name, option.description, option.detachment)] : [],
+        ),
+      ]),
     ),
     ...pack.detachments.flatMap((detachment) =>
-      detachment.rules.flatMap((rule) =>
-        rule.description && !rule.vsDataId
-          ? [{ text: rule.description, owner: detachment.owner, name: rule.name, abilityId: rule.bsdataId }]
-          : [],
-      ),
+      detachment.rules.flatMap((rule) => (rule.description && !rule.vsDataId ? [detachmentRule(detachment, rule, rule.description)] : [])),
     ),
   ]
   const drawn = usePrintedSummaries(data ? drawnRules(data) : [])
@@ -357,7 +342,7 @@ export function RosterPrintPack({ input, onClose }: { input: RosterPrintInput; o
                     <span>Note</span> {input.picks[unit.key]?.note}
                   </p>
                 ) : null}
-                <UnitPrintDatasheet catalogueId={unit.catalogueId} sheet={unit.sheets.selected!} />
+                <UnitPrintDatasheet catalogueId={unit.catalogueId} sheet={unit.sheets.selected!} summaryOf={drawn.summaryOf} />
                 {unit.specials.map(({ name, label, option }) => (
                   <section key={`${label}:${name}`} className="pack-rule" data-print-special={name}>
                     <h3>
@@ -369,7 +354,7 @@ export function RosterPrintPack({ input, onClose }: { input: RosterPrintInput; o
                       {option?.vsDataId ? (
                         <SummaryById catalogueId={input.catalogueId} id={option.vsDataId} className={PRINTED_RULE} />
                       ) : option?.description ? (
-                        <RuleText text={option.description} name={name} className={PRINTED_RULE} />
+                        <PrintedSummary summary={drawn.summaryOf(specialRule(data, name, option.description, option.detachment))} />
                       ) : (
                         <SummaryByName name={name} className={PRINTED_RULE} />
                       )}
@@ -409,7 +394,7 @@ export function RosterPrintPack({ input, onClose }: { input: RosterPrintInput; o
                             fallback={<p>No description is available.</p>}
                           />
                         ) : rule.description ? (
-                          <RuleText text={rule.description} name={rule.name} abilityId={rule.bsdataId} className={PRINTED_RULE} />
+                          <PrintedSummary summary={drawn.summaryOf(detachmentRule(detachment, rule, rule.description))} />
                         ) : (
                           <p>No description is available.</p>
                         )}
@@ -491,12 +476,6 @@ function printSpecials(unit: Price['units'][number]) {
 
 const NO_DESCRIPTION = <p>No description is available.</p>
 
-/** A summary the pack reads itself, at its size: a skeleton while asked for, `fallback` where there is none. */
-function PrintedSummary({ summary, fallback = null }: { summary: RuleSummary | null | undefined; fallback?: ReactNode }) {
-  if (summary === undefined) return <RuleSummarySkeleton className={PRINTED_RULE} />
-  return summary ? <RuleSummaryText summary={summary} className={PRINTED_RULE} /> : fallback
-}
-
 /** Whether `RuleText` reads a rule's summary, rather than showing only its fallback: its words are tokens, or it has none but a name. */
 const summarised = (rule: SourcedRule) => hasTextTokens(rule.text) || (!rule.text && Boolean(rule.name))
 
@@ -509,11 +488,29 @@ export function usePrintedSummaries(rules: readonly SourcedRule[]) {
   const asked = rules.filter(summarised)
   const found = useSourcedRuleSummaries(asked)
   const byRule = new Map(asked.map((rule, at) => [rule, found[at]]))
-  return {
-    summaries: rules.map((rule) => (summarised(rule) ? byRule.get(rule) : null)),
-    settled: found.every((summary) => summary !== undefined),
-  }
+  const summaries = rules.map((rule) => (summarised(rule) ? byRule.get(rule) : null))
+  const byKey = new Map(rules.map((rule, at) => [printedRuleKey(rule), summaries[at]]))
+  const summaryOf: PrintedSummaryOf = (rule) => (summarised(rule) ? byKey.get(printedRuleKey(rule)) : null)
+  return { summaries, summaryOf, settled: found.every((summary) => summary !== undefined) }
 }
+
+/** A detachment special as the pack reads it by its text: under the detachment that offers it, as `RuleText` reads it. */
+function specialRule(
+  pack: { detachments: readonly { id: string; owner: string }[] },
+  name: string,
+  text: string,
+  detachment: string | undefined,
+): SourcedRule {
+  return { text, owner: pack.detachments.find((each) => each.id === detachment)?.owner ?? null, name }
+}
+
+/** A detachment rule as the pack reads it by its text, under its detachment and by its BSData id. */
+const detachmentRule = (detachment: { owner: string }, rule: { name: string; bsdataId?: string }, text: string): SourcedRule => ({
+  text,
+  owner: detachment.owner,
+  name: rule.name,
+  abilityId: rule.bsdataId,
+})
 
 /**
  * A rule the appendix prints once, by the record it is: a VS Data weapon or core ability by `kind:id` in a rules version,
@@ -602,11 +599,11 @@ function useVsRecordsSettled(records: readonly { catalogueId: string; id: string
 }
 
 /** A unit's printed datasheet, its abilities finding their summaries through the unit where their text alone does not. */
-function UnitPrintDatasheet({ catalogueId, sheet }: { catalogueId: string; sheet: Parameters<typeof RosterPrintDatasheet>[0]['sheet'] }) {
-  const unitKey = datasheetUnit(catalogueId, sheet.id)
+function UnitPrintDatasheet(props: Parameters<typeof RosterPrintDatasheet>[0]) {
+  const unitKey = datasheetUnit(props.catalogueId, props.sheet.id)
   return (
     <DatasheetUnit.Provider value={unitKey}>
-      <RosterPrintDatasheet sheet={sheet} catalogueId={catalogueId} />
+      <RosterPrintDatasheet {...props} />
     </DatasheetUnit.Provider>
   )
 }

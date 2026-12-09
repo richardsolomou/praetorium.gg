@@ -209,7 +209,8 @@ function ownedAlias(units: VsDataUnits, owner: string, id: string) {
 /**
  * Each description's summary. With records: its VS Data ability in its unit's own book, then its unit's own record by its
  * id or printed text (`ownedAlias`, `datasheetAbilitySummary` with no id), so a release's own wording stands, then its
- * core or weapon ability by `kind:id`, then the core ability so named. Without: as a datasheet reads it by name.
+ * core or weapon ability by `kind:id`, then the core ability so named. Where its book's units are unanswered, only the
+ * exact records: its VS Data id, its `kind:id`, the core ability of its name. Without records: as a datasheet reads it.
  */
 export function describedSummaries(
   abilities: readonly Described[],
@@ -230,14 +231,11 @@ export function describedSummaries(
       )
     const units = sources.unitsOf(ref.catalogueId)
     const own = ref.vsDataId ? (units?.abilities[ref.vsDataId] ?? sources.current?.abilities[ref.vsDataId]) : undefined
-    const owned = units ? ownedAlias(units, ref.owner, ref.id) : undefined
-    return (
-      own ??
-      owned ??
-      datasheetAbilitySummary(units, ref.owner, undefined, printed, ref.name) ??
-      (ref.record ? sources.core?.[ref.record] : undefined) ??
-      coreNamed(ref.name)
-    )
+    // With no units to say whose a printed record is, the text's first one could be another unit's, so only exact records read.
+    const owned = units
+      ? (ownedAlias(units, ref.owner, ref.id) ?? datasheetAbilitySummary(units, ref.owner, undefined, printed, ref.name))
+      : undefined
+    return own ?? owned ?? (ref.record ? sources.core?.[ref.record] : undefined) ?? coreNamed(ref.name)
   })
 }
 
