@@ -1,5 +1,11 @@
 # praetorium
 
+## 0.310.17 (2026-12-09)
+
+### Patch Changes
+
+- ede2b3c: [battles] Detachment rule alerts in a battle now show the rule's summary on your phone and watch, even for rules whose cards print no words, and only for the Detachment your army actually takes.
+
 ## 0.310.16 (2026-12-09)
 
 ### Patch Changes
