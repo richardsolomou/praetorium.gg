@@ -1,5 +1,11 @@
 # praetorium
 
+## 0.310.24 (2026-12-09)
+
+### Patch Changes
+
+- 5b7b012: [rosters] Opening a winning list or saved roster with a transport no longer sometimes shows an error page.
+
 ## 0.310.23 (2026-12-09)
 
 ### Patch Changes
