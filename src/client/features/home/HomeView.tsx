@@ -129,7 +129,7 @@ export function HomeView({
         />
         {notifications}
         <div className="mx-auto w-full max-w-6xl space-y-8 px-5 py-6 sm:px-6 sm:py-8">
-          {/* The game being played leads the page across both columns; the player's standing is in the band above it. */}
+          {/* The game being played leads the page across both columns; the player's standing is in the band above it, or under it on a phone. */}
           <HomeInProgress
             games={going}
             staleGames={stale}
@@ -140,6 +140,8 @@ export function HomeView({
             changedRosters={changedRosters.size}
             friendRequests={friendRequests}
           />
+          {/* A phone keeps the game being played above the fold, so the record waits under it there rather than in the band. */}
+          {stats ? <div className="sm:hidden">{stats}</div> : null}
           <Columns
             lead={
               battled ? null : (
@@ -235,7 +237,7 @@ function AllMyBattles() {
 
 /**
  * The signed-in band: the player's avatar and greeting, sized like a page title, a line naming what is waiting for them,
- * the two ways to start something, and their record under it. Their most-played army's colour runs along its top edge,
+ * the two ways to start something, and their record under it on a wider screen. Their most-played army's colour runs along its top edge,
  * as a faction's does on the pages that belong to it.
  */
 function Welcome({
@@ -296,7 +298,7 @@ function Welcome({
             {newBattle}
           </div>
         </div>
-        {record ? <div className="mt-5">{record}</div> : null}
+        {record ? <div className="mt-5 max-sm:hidden">{record}</div> : null}
       </div>
     </section>
   )
