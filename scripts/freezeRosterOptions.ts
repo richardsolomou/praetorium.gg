@@ -1001,13 +1001,23 @@ for (const entry of composition.editions.filter((candidate) => candidate.base)) 
             unmatched.add(key)
           }
         const bad = choice.room > 1 ? refused(choice, found, made, state, from) : new Set<string>()
+        // A slot or set reading that would read a withdrawn key held unmatched is refused too, so it never maps that key back.
+        const withoutHeld = <T>(read: T[] | string | undefined, optionsOf: (read: T[]) => string[]) =>
+          Array.isArray(read) && optionsOf(read).some((optionId) => heldUnmatched.has(`${choice.key}|${optionId}`))
+            ? 'it reads a withdrawn key held unmatched'
+            : read
         // A group refused key by key is read slot by slot where it can be, every key of it then read by its slots alone.
-        const slots = bad.size && atFirstSize && !composing ? slotsOf(choice, readings, owner, made, state, from) : undefined
+        const slots = withoutHeld(
+          bad.size && atFirstSize && !composing ? slotsOf(choice, readings, owner, made, state, from) : undefined,
+          slottedOptions,
+        )
         // Otherwise set by set, at the top of the unit only, where a set's selections are the group's alone.
-        const sets =
+        const sets = withoutHeld(
           bad.size && atFirstSize && !composing && !beneath && !Array.isArray(slots)
             ? setsOf(choice, owner, made, state, from, found)
-            : undefined
+            : undefined,
+          setOptions,
+        )
         if (Array.isArray(sets)) {
           ;(result.sets ??= {})[choice.key] = sets
           tally.sets++
