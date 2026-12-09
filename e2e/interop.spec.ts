@@ -183,8 +183,8 @@ test('official and New Recruit rosters keep their units, choices and attachments
     '· Enhancement: Mark of the Nekrosor',
     /3× Lokhust Heavy Destroyer — [^\n]*Gauss destructor/,
     /6× Lokhust Destroyer — [^\n]*Gauss cannon/,
-    '• 4× Skorpekh Destroyer — Skorpekh hyperphase weapons',
-    '• 2× Skorpekh Destroyer — Skorpekh hyperphase weapons, Plasmacyte',
+    // The Plasmacytes have no carrier model, so they stay on the unit instead of splitting the models.
+    /6× Skorpekh Destroyer — Skorpekh hyperphase weapons\n\s+Unit: 2× Plasmacyte/,
   ])
     await expect(necrons.locator('pre')).toContainText(line)
   await necrons.getByRole('button', { name: 'Close', exact: true }).click()
