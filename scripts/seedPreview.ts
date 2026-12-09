@@ -459,12 +459,7 @@ async function readBack(repository: ProductRepository, product: ProductOperator,
     await repository.playerDefaults(userId)
     await repository.rosterTags(userId)
     await repository.sealedEntrySources(userId)
-    await repository.setListFilterPreferences(
-      userId,
-      'battles:mine',
-      { pinned: null, views: [{ name: 'Finished games', address: { status: 'finished' } }] },
-      Date.now(),
-    )
+    await repository.setListFilterPreferences(userId, 'battles:mine', { pinned: ['status'] }, Date.now())
     await repository.listFilterPreferences(userId)
     await repository.battleChoices(userId, 'roster:preview-astra-militarum-combined-arms')
     await repository.pushEnabled(userId)

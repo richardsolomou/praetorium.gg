@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto'
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 import { encodeSimulatorState } from '../contracts/simulatorState'
-import { syncReceipts } from '../db/schema'
+import { listFilterPreferences, syncReceipts } from '../db/schema'
 import { freshDatabase } from '../db/testDatabase'
 import type { App } from './app'
 import { AccountRepository } from './accountRepository'
@@ -108,11 +108,25 @@ describe.skipIf(!process.env.DATABASE_URL)('player preferences', () => {
 
   it('starts rosters public, keeps a chosen default and forgets it with the account', async () => {
     const userId = randomUUID()
-    const views = { pinned: ['status'], views: [{ name: 'Done', address: { status: 'finished' } }] }
-    await operator.setListFilterPreferences(userId, 'battles:mine', views, Date.now())
-    await operator.setListFilterPreferences(userId, 'battles:mine', { ...views, pinned: null }, Date.now())
-    expect(await operator.listFilterPreferences(userId)).toEqual({ 'battles:mine': { ...views, pinned: null } })
-    await expect(operator.setListFilterPreferences(userId, 'unknown' as 'battles:mine', views, Date.now())).rejects.toThrow()
+    const pinned = { pinned: ['status'] }
+    await operator.setListFilterPreferences(userId, 'battles:mine', pinned, Date.now())
+    await operator.setListFilterPreferences(userId, 'battles:mine', { pinned: null }, Date.now())
+    // Rows an older version stored, and writes an older client still sends, carry the saved views the bar no longer offers.
+    const kept = { pinned: ['status'], views: [{ name: 'Done', address: { status: 'finished' } }] }
+    await fresh.database.insert(listFilterPreferences).values({
+      id: `${userId}:rosters:mine`,
+      userId,
+      scope: 'rosters:mine',
+      preferences: JSON.stringify(kept),
+      at: BigInt(Date.now()),
+    })
+    await operator.setListFilterPreferences(userId, 'battles:friends', kept, Date.now())
+    expect(await operator.listFilterPreferences(userId)).toEqual({
+      'battles:mine': { pinned: null },
+      'battles:friends': { pinned: ['status'] },
+      'rosters:mine': { pinned: ['status'] },
+    })
+    await expect(operator.setListFilterPreferences(userId, 'unknown' as 'battles:mine', pinned, Date.now())).rejects.toThrow()
     expect(await operator.playerDefaults(userId)).toEqual({ rosterVisibility: 'public', battleSize: 2000 })
     await operator.setPlayerDefaults(userId, { rosterVisibility: 'private', battleSize: 1000 }, Date.now())
     expect(await operator.playerDefaults(userId)).toEqual({ rosterVisibility: 'private', battleSize: 1000 })

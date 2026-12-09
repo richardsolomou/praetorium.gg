@@ -78,7 +78,7 @@ export function PlayerRosters({
     },
     ROSTER_POINTS_DIMENSION,
   ]
-  const { sort, ...address } = search
+  const { sort } = search
   return (
     <section data-player-rosters className="space-y-4">
       {rosters.length > 1 ? (
@@ -92,8 +92,7 @@ export function PlayerRosters({
           dimensions={dimensions}
           value={facets}
           onChange={(key, facet) => onChange({ ...search, [key]: facetText(facet) })}
-          address={address}
-          onApply={(next) => onChange({ ...next, sort })}
+          onClear={() => onChange({ sort })}
           sort={<RosterSortMenu value={sort ?? 'updated-desc'} onChange={(next) => onChange({ ...search, sort: next })} />}
           summary={countLabel(shown.length, 'roster')}
         />

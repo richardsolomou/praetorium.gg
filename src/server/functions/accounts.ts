@@ -71,7 +71,7 @@ export const updateOnboardingProgress = createServerFn({ method: 'POST' })
   .validator(onboardingUpdateSchema)
   .handler(({ data }) => signedInAction(productActions.updateOnboardingProgress, data))
 
-/** The filters a player keeps in each list's bar and the views they saved, on every device they sign in on. */
+/** The filters a player keeps in each list's bar, on every device they sign in on. */
 export const listFilterPreferences = createServerFn({ method: 'GET' }).handler(() =>
   rpc(() => forSignedIn({}, (id) => app().repository.listFilterPreferences(id))),
 )
