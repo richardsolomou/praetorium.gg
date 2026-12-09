@@ -3,14 +3,14 @@ import { sealedEventRosterFixture } from './sealedEventRoster.fixtures'
 import { app } from './app'
 import { ability, bookOf, points, shelfOf } from './catalogue.fixtures'
 import { rosterUseError, rosterUseProblem } from '../core/rosterLegality'
-import { rosterForUse, fieldedSealedList, freezeFieldedLater, withCurrentAlliedBooks } from './rosterUsage'
+import { rosterForUse, fieldedSealedList, freezeFieldedLater } from './rosterUsage'
 import { builtRoster } from '../core/battle.fixtures'
 import type { Command, Roster } from '../core/battle'
 import { parseRosterSnapshot } from '../core/commands'
 import { sealedRosterText } from '../core/sealedEventRosterBundle'
 import { importRosterFile } from '../shared/rosterFiles'
 import type { RepositoryPort } from './productRepository'
-import { SealedEventService } from './services/sealedEventService'
+import { PraetoriumService } from './service'
 import { preferenceBook } from './combatPreferences.fixtures'
 import { vsRosterData } from '../shared/vsDataLegality'
 
@@ -434,16 +434,13 @@ describe('a sealed list copied as readable text', () => {
     const sealedRosters = vi
       .fn()
       .mockResolvedValue({ revealedAt: 1, rosters: [{ userId: 'ada', snapshot: JSON.stringify(legacy), submittedAt: null }] })
-    const service = new SealedEventService(
+    // Through the app's service, which looks up an older seal's books itself.
+    const service = new PraetoriumService(
       { sealedRosters } as Partial<RepositoryPort> as RepositoryPort,
       () => 1,
-      { notify: vi.fn() },
-      undefined,
-      undefined,
-      undefined,
-      withCurrentAlliedBooks,
+      () => 0,
     )
-    const [revealed] = await service.revealedSealedEventRosters('tournament')
+    const [revealed] = await service.sealedEventService.revealedSealedEventRosters('tournament')
     expect(copied(revealed!.roster!).map((unit) => unit.entryId)).toContain('allied-agent')
   })
 })
