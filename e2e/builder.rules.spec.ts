@@ -481,8 +481,7 @@ test('a squad keeps the weapons it was given while a specialist is armed', async
 })
 
 /**
- * Free swaps live in the rules source rather than the community catalogue, so a card
- * names the weapon a swap brings rather than the catalogue's own selection. Card and
+ * A free swap names the weapons it brings on the roster card as in the loadout: card and
  * loadout answer the same question and have to agree.
  */
 test('a free swap shows on the roster card as well as the loadout', async ({ page }) => {
@@ -499,28 +498,31 @@ test('a free swap shows on the roster card as well as the loadout', async ({ pag
 
   // A kill team joins at its smallest, one veteran of each kind.
   const card = page.locator('[data-unit="Decimus Kill Team"]')
-  await expect(card).toContainText('Heavy thunder hammer')
-  await expect(card).toContainText('Power weapon')
-  await expect(card).not.toContainText('Astartes shield')
+  await expect(card).toContainText('Heavy Thunder Hammer')
+  await expect(card).toContainText('Power Weapon')
+  await expect(card).not.toContainText('Storm Shield')
 
+  // The kill team builds from VS Data, which swaps the hammer veteran's whole loadout at once.
   const loadout = page.locator('aside[aria-label="Loadout"]')
-  const swap = 'Power weapon and Astartes shield'
-  await expect(loadout.getByLabel(`${swap} count`)).toHaveText('0')
-  await loadout.getByRole('button', { name: `More ${swap}` }).click()
-  await expect(loadout.getByLabel(`${swap} count`)).toHaveText('1')
+  const hammer = 'Bolt Pistol and Heavy Thunder Hammer'
+  const shield = 'Power Weapon and Storm Shield'
+  await loadout.getByRole('combobox', { name: `Change ${hammer}`, exact: true }).click()
+  await page.getByRole('option', { name: shield, exact: true }).click()
+  await expect(loadout.getByRole('combobox', { name: `Change ${shield}`, exact: true })).toBeVisible()
   await expect(page.locator('[data-roster-builder]')).toHaveAttribute('data-saving', 'false')
 
   // The hammer was the only one, so it goes: the shield and a second power weapon
   // are what that veteran holds now.
-  await expect(card).toContainText('Astartes shield')
-  await expect(card).toContainText('2x Power weapon')
-  await expect(card).not.toContainText('Heavy thunder hammer')
+  await expect(card).toContainText('Storm Shield')
+  await expect(card).toContainText('2x Power Weapon')
+  await expect(card).not.toContainText('Heavy Thunder Hammer')
   await screenshot(page, 'decimus-swap-on-card.png', { fullPage: true })
 
-  await loadout.getByRole('button', { name: 'More Heavy thunder hammer' }).click()
-  await expect(loadout.getByLabel(`${swap} count`)).toHaveText('0')
-  await expect(card).toContainText('Heavy thunder hammer')
-  await expect(card).not.toContainText('Astartes shield')
+  await loadout.getByRole('combobox', { name: `Change ${shield}`, exact: true }).click()
+  await page.getByRole('option', { name: hammer, exact: true }).click()
+  await expect(loadout.getByRole('combobox', { name: `Change ${hammer}`, exact: true })).toBeVisible()
+  await expect(card).toContainText('Heavy Thunder Hammer')
+  await expect(card).not.toContainText('Storm Shield')
 })
 
 test('detachment combinations follow the 11th edition allowance', async ({ page }) => {

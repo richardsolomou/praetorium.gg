@@ -378,12 +378,16 @@ test('a tank is armed but not crowned', async ({ page }) => {
     .getByRole('button', { name: /^Captain/ })
     .click()
   await expect(page.getByRole('button', { name: 'Remove Captain Warlord' })).toBeVisible()
-  const melee = loadout.getByRole('group', { name: 'Captain Melee Weapon' })
-  await expect(melee.getByRole('button', { name: 'Select Master-crafted power weapon', exact: true })).toHaveAttribute(
-    'aria-pressed',
-    'true',
-  )
-  await expect(melee.getByRole('button', { name: 'Select Power fist', exact: true })).toHaveAttribute('aria-pressed', 'false')
+  // The Captain builds from VS Data: its melee weapon is a slot holding the master-crafted power weapon, whose
+  // dropdown offers the power fist in its place.
+  const melee = loadout.getByRole('combobox', { name: 'Change Master-crafted Power Weapon', exact: true })
+  await expect(melee).toContainText('Master-crafted Power Weapon')
+  await melee.click()
+  await expect(page.getByRole('option', { name: 'Master-crafted Power Weapon', exact: true })).toHaveAttribute('aria-selected', 'true')
+  await expect(page.getByRole('option', { name: 'Power Fist', exact: true })).toHaveAttribute('aria-selected', 'false')
+  await page.keyboard.press('Escape')
+  await expect(page.getByRole('option', { name: 'Power Fist', exact: true })).toHaveCount(0)
+  await expect(melee).toContainText('Master-crafted Power Weapon')
 
   // A selected multi-weapon option is not repeated in the equipped summary.
   await add(page, 'Impulsor')
