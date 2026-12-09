@@ -7,7 +7,8 @@ import { type ScoringDraft, scoringMoment } from '../core/scoringDraft'
 import type { RepositoryPort } from './productRepository'
 import { PraetoriumService } from './service'
 
-const NAMES: Record<string, string> = { [ALICE]: 'Alice', [BOB]: 'Bob', [CAROL]: 'Carol' }
+const DAN = 'dan'
+const NAMES: Record<string, string> = { [ALICE]: 'Alice', [BOB]: 'Bob', [CAROL]: 'Carol', [DAN]: 'Dan' }
 const configure = (limit: number | null, places: [number, number]): Command => ({
   kind: 'configure-battle',
   limit,
@@ -25,7 +26,8 @@ const configure = (limit: number | null, places: [number, number]): Command => (
  * `battle_invite`, `stop_battle_invite`, `seat_battle_player` and `save_scoring_draft` procedures do: a join that
  * fills the last place with every army chosen lists the battle and retires its link (`settleDraft`).
  * `seats` join Alice before the test starts. `friends` are Alice's accepted friends; `asked` has a request from her
- * nobody answered yet. An account missing from `NAMES` has since been deleted.
+ * nobody answered yet. `deleteAccount` drops an account and its friendships but, like `delete_user_data`, leaves it
+ * in another battle's invitations.
  */
 function aliceDraft({
   setup = [[ALICE, configure(2000, [1, 1])]] as Parameters<typeof log>,
@@ -46,23 +48,26 @@ function aliceDraft({
   const seated = (userId: string) => players.some((player) => player.id === userId)
   const ours = (battleId: string) => battleId === battle.id
   let draft = stillFilling(state())
+  const deleted = new Set<string>()
   const repository = {
     battleByToken: async (token: string) => (token === battle.token ? history() : undefined),
     battleHistoryByToken: async (token: string) => (token === battle.token ? history() : undefined),
     battleHistoryByInvite: async (invite: string) => (invite === link?.invite ? history() : undefined),
     battleTokenByGuestInvite: async (invite: string) => (invite === 'guest-link' ? battle.token : null),
     relationships: async (userId: string) =>
-      (userId === ALICE ? [...friends, ...asked] : []).map((id) => ({
-        requesterId: ALICE,
-        addresseeId: id,
-        acceptedAt: asked.includes(id) ? null : 1,
-        otherId: id,
-        otherName: NAMES[id] ?? 'Friend',
-        otherImage: null,
-        otherColour: null,
-      })),
+      (userId === ALICE ? [...friends, ...asked] : [])
+        .filter((id) => !deleted.has(id))
+        .map((id) => ({
+          requesterId: ALICE,
+          addresseeId: id,
+          acceptedAt: asked.includes(id) ? null : 1,
+          otherId: id,
+          otherName: NAMES[id]!,
+          otherImage: null,
+          otherColour: null,
+        })),
     namesByIds: async (ids: readonly string[]) =>
-      new Map(ids.flatMap((id) => (NAMES[id] ? [[id, { id, name: NAMES[id], image: null }]] : []))),
+      new Map(ids.flatMap((id) => (deleted.has(id) ? [] : [[id, { id, name: NAMES[id]!, image: null }]]))),
     battleInvite: async (battleId: string, by: string, invite: string, inviteeId?: string) => {
       if (!ours(battleId) || !seated(by)) return null
       link = { invite: link?.invite ?? invite, invitedIds: [...new Set([...(link?.invitedIds ?? []), ...(inviteeId ? [inviteeId] : [])])] }
@@ -114,7 +119,7 @@ function aliceDraft({
     () => 0,
     { notify: (sent: readonly unknown[]) => void notices.push(...sent) },
   )
-  return { service, notices, token: battle.token, moment: () => scoringMoment(state()) }
+  return { service, notices, token: battle.token, moment: () => scoringMoment(state()), deleteAccount: (id: string) => deleted.add(id) }
 }
 
 /** Alice and Bob's battle, begun with Alice's turn. */
@@ -216,11 +221,12 @@ it('names a seat its creator plays by the army it brings, never by the account b
 })
 
 it('sends a friend the battle’s link and lists them as invited until they join', async () => {
-  const { service, notices, token } = aliceDraft({ friends: [BOB, 'deleted'] })
+  const { service, notices, token, deleteAccount } = aliceDraft({ friends: [BOB, DAN] })
   const { invite } = await service.inviteToBattle(token, ALICE, BOB)
   expect(notices).toEqual([{ kind: 'battle-created', actorId: ALICE, recipientIds: [BOB], battleToken: token, sealedEvent: false, invite }])
   // The link a friend gets is the battle's one link, not a second one, and an account deleted since leaves the list.
-  expect((await service.inviteToBattle(token, ALICE, 'deleted')).invite).toBe(invite)
+  expect((await service.inviteToBattle(token, ALICE, DAN)).invite).toBe(invite)
+  deleteAccount(DAN)
   expect((await service.shareBattle(token, ALICE)).invite).toBe(invite)
   expect(await service.battleDraft(token, ALICE)).toEqual({ draft: true, invite: { invite, invited: [{ id: BOB, name: 'Bob' }] } })
   // Only a seated player sees the link and who it went to.
