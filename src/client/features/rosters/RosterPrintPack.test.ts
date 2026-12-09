@@ -15,8 +15,7 @@ import {
   ruleUnitsQuery,
   textHomesQuery,
 } from '../../queries/references'
-import { usePrintedSummaries } from './RosterPrintPack'
-import { datasheetPrintedRules, RosterPrintDatasheet } from './RosterPrintDatasheet'
+import { RosterPrintPack, type RosterPrintInput, usePrintedSummaries } from './RosterPrintPack'
 
 // Summaries link to the core rules they name.
 vi.mock('@tanstack/react-router', () => ({
@@ -47,18 +46,9 @@ it('waits for the whole core rule a rule with no text of its own falls back to b
   expect({ before, after: render() }).toEqual({ before: '<p>waiting: asked</p>', after: '<p>ready: Cover improves the save.</p>' })
 })
 
-function PrintedSheet({ sheet }: { sheet: Datasheet }) {
-  const printed = usePrintedSummaries(datasheetPrintedRules('cat', sheet))
-  return createElement(
-    'div',
-    { 'data-settled': printed.settled },
-    createElement(RosterPrintDatasheet, { sheet, catalogueId: 'cat', summaryOf: printed.summaryOf }),
-  )
-}
-
-it('prints a datasheet’s abilities from the answers the pack waited for, not ones each asks for on its own', () => {
-  // Two abilities' texts name a file a data update replaced: the pack asks where both strings live now in one question,
-  // where each ability on its own would ask for its string alone, which has no answer yet.
+it('enables printing only with every datasheet ability the pack shows read from the answers it waited for', () => {
+  // Two abilities' texts name a file a data update replaced. The pack asks where both strings live now in one question;
+  // an ability asking on its own would ask for its string alone, which has no answer, and print a placeholder.
   const [first, second] = ['1111111111111111', '2222222222222222']
   const ability = (name: string, hash: string) => ({
     id: name,
@@ -66,21 +56,6 @@ it('prints a datasheet’s abilities from the answers the pack waited for, not o
     description: textToken({ file: 'aaaaaaaa', transform: 'prose', hash }),
     kind: 'datasheet' as const,
   })
-  const client = new QueryClient()
-  client.setQueryData(ruleAbilitySummariesQuery().queryKey, {})
-  client.setQueryData(ruleUnitsQuery(null).queryKey, { units: {}, abilities: {}, aliases: {} } satisfies VsDataUnits)
-  client.setQueryData(ruleSummariesQuery('aaaaaaaa').queryKey, {
-    records: {},
-    texts: {},
-    entries: {},
-    replaced: true,
-  } satisfies RuleSummaries)
-  client.setQueryData(textHomesQuery([first, second]).queryKey, { [first]: 'bbbbbbbb', [second]: 'bbbbbbbb' })
-  client.setQueryData(ruleSummariesQuery('bbbbbbbb').queryKey, {
-    records: { 'core-ability:first': summaryOf('First rule.'), 'core-ability:second': summaryOf('Second rule.') },
-    texts: { [first]: ['core-ability:first'], [second]: ['core-ability:second'] },
-    entries: {},
-  } satisfies RuleSummaries)
   const sheet = {
     id: 'sheet',
     slug: '',
@@ -101,10 +76,59 @@ it('prints a datasheet’s abilities from the answers the pack waited for, not o
     supporters: [],
     keywordRules: [],
   } satisfies Datasheet
-  const shown = renderToStaticMarkup(createElement(QueryClientProvider, { client }, createElement(PrintedSheet, { sheet })))
+  const input: RosterPrintInput = {
+    name: 'List',
+    url: null,
+    draft: false,
+    catalogueId: 'cat',
+    detachmentIds: [],
+    limit: 1000,
+    pointsBudget: null,
+    picks: [{ entryId: 'sheet' }],
+    price: {
+      revision: 'revision',
+      points: 100,
+      detachments: [],
+      errors: [],
+      unhandled: [],
+      units: [{ key: 0, size: { models: 1 } }],
+    } as unknown as RosterPrintInput['price'],
+    waivedRules: [],
+    optionalRules: [],
+    borrowedDetachmentId: null,
+  }
+  const unit = { key: 0, name: 'Sheet', size: { models: 1 }, points: 100, toggles: [], wargear: [], catalogueId: 'cat' }
+  const pack = {
+    faction: { displayName: 'Army', armyRules: [], detachments: [] },
+    detachments: [],
+    cards: { core: [], stratagems: [], written: [], keywordRules: [] },
+    groups: [{ host: { ...unit, sheets: { selected: sheet }, specials: [] }, joined: [], transport: undefined }],
+  }
+  const client = new QueryClient()
+  // The pack as its query assembles it, so the test renders the screen's own rule collection and print gate.
+  client.setQueryData(['roster-print-pack', input], pack)
+  client.setQueryData(ruleAbilitySummariesQuery().queryKey, {})
+  client.setQueryData(ruleUnitsQuery(null).queryKey, { units: {}, abilities: {}, aliases: {} } satisfies VsDataUnits)
+  client.setQueryData(ruleSummariesQuery('aaaaaaaa').queryKey, {
+    records: {},
+    texts: {},
+    entries: {},
+    replaced: true,
+  } satisfies RuleSummaries)
+  client.setQueryData(textHomesQuery([first, second]).queryKey, { [first]: 'bbbbbbbb', [second]: 'bbbbbbbb' })
+  client.setQueryData(ruleSummariesQuery('bbbbbbbb').queryKey, {
+    records: { 'core-ability:first': summaryOf('First rule.'), 'core-ability:second': summaryOf('Second rule.') },
+    texts: { [first]: ['core-ability:first'], [second]: ['core-ability:second'] },
+    entries: {},
+  } satisfies RuleSummaries)
+  const shown = renderToStaticMarkup(
+    createElement(QueryClientProvider, { client }, createElement(RosterPrintPack, { input, onClose: () => {} })),
+  )
+  const print = /<button[^>]*>Print battle reference pack<\/button>/.exec(shown)?.[0] ?? ''
   expect({
-    settled: shown.includes('data-settled="true"'),
+    // The button's class names say `disabled:` too, so only the attribute counts.
+    printable: print !== '' && !print.includes(' disabled=""'),
     loading: shown.includes('data-rule-summary-loading'),
     printed: ['First rule.', 'Second rule.'].filter((text) => shown.includes(text)),
-  }).toEqual({ settled: true, loading: false, printed: ['First rule.', 'Second rule.'] })
+  }).toEqual({ printable: true, loading: false, printed: ['First rule.', 'Second rule.'] })
 })

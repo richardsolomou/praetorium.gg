@@ -1,6 +1,7 @@
 import { useQueries, useQuery } from '@tanstack/react-query'
 import { MISSION_SUMMARIES, RULE_SUMMARIES, type RuleSummaries, type RuleSummary } from '../contracts/rules'
 import { TEXT_HOMES_MAX } from '../contracts/schemas'
+import { chunks } from '../core/collections'
 import { keywordRecordKey, type ProfileKeyword, profileKeywords } from '../core/datasheet'
 import { abilityKeysNamed, recordsPrinting, tokensAtHome, wholeRuleTokens } from '../shared/ruleSummaries'
 import { ruleAbilitySummariesQuery, ruleCoreSummaryQuery, ruleSummariesQuery, textHomesQuery } from './queries/references'
@@ -17,20 +18,22 @@ export function useRuleSummaries(texts: readonly string[]) {
   const own = unique(tokens.map((token) => token.file))
   const ownAnswers = useQueries({ queries: own.map(ruleSummariesQuery) })
   const ofFile = new Map<string, RuleSummaries | undefined>(own.map((file, at) => [file, ownAnswers[at]?.data]))
-  const hashes = unique(tokens.filter((token) => ofFile.get(token.file)?.replaced).map((token) => token.hash))
-    .toSorted()
-    .slice(0, TEXT_HOMES_MAX)
-  const homes = useQuery({ ...textHomesQuery(hashes), enabled: hashes.length > 0 })
-  const homeFiles = unique(tokensAtHome(tokens, ofFile, homes.data).map((token) => token.file)).filter((file) => !ofFile.has(file))
+  const hashes = unique(tokens.filter((token) => ofFile.get(token.file)?.replaced).map((token) => token.hash)).toSorted()
+  // The server answers so many hashes at a time, so a whole roster's are asked in batches and read as one answer.
+  const batches = useQueries({ queries: chunks(hashes, TEXT_HOMES_MAX).map((batch) => textHomesQuery(batch)) })
+  const homes = batches.some((batch) => batch.data)
+    ? Object.fromEntries(batches.flatMap((batch) => Object.entries(batch.data ?? {})))
+    : undefined
+  const homeFiles = unique(tokensAtHome(tokens, ofFile, homes).map((token) => token.file)).filter((file) => !ofFile.has(file))
   const homeAnswers = useQueries({ queries: homeFiles.map(ruleSummariesQuery) })
   for (const [at, file] of homeFiles.entries()) ofFile.set(file, homeAnswers[at]?.data)
   const pending =
     ownAnswers.some((answer) => answer.isPending) ||
-    (hashes.length > 0 && homes.isPending) ||
+    batches.some((batch) => batch.isPending) ||
     homeAnswers.some((answer) => answer.isPending)
   const recordsOf = (text: string) => {
     const named = wholeRuleTokens(text)
-    return named.length ? recordsPrinting(tokensAtHome(named, ofFile, homes.data), ofFile) : []
+    return named.length ? recordsPrinting(tokensAtHome(named, ofFile, homes), ofFile) : []
   }
   return { pending, recordsOf, summaryOf: (text: string): RuleSummary | null => recordsOf(text)[0]?.summary ?? null }
 }
