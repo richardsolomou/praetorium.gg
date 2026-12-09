@@ -209,13 +209,18 @@ export function rosterDetachmentDimension(
 export const NO_MATCHES_BESIDE_FILTERS = 'No lists match this beside your other filters.'
 
 /**
- * A filter whose choices each say how many lists they would leave beside the other filters, a choice leaving none
- * refused. While the count is unknown no choice says a number, rather than one that may be wrong.
+ * A filter whose choices each say how many lists (or other rows, `refusal` saying which) they would leave beside the
+ * other filters, a choice leaving none refused. While the count is unknown no choice says a number, rather than one
+ * that may be wrong.
  */
-export function countedDimension(dimension: FilterDimension, tally: Readonly<Record<string, number>> | undefined): FilterDimension {
+export function countedDimension(
+  dimension: FilterDimension,
+  tally: Readonly<Record<string, number>> | undefined,
+  refusal = NO_MATCHES_BESIDE_FILTERS,
+): FilterDimension {
   return {
     ...dimension,
-    unavailable: tally ? (value) => (tallyOf(tally, value) ? null : NO_MATCHES_BESIDE_FILTERS) : undefined,
+    unavailable: tally ? (value) => (tallyOf(tally, value) ? null : refusal) : undefined,
     groups: dimension.groups.map((group) => ({
       ...group,
       items: group.items.map((item) => ({ ...item, detail: tally ? String(tallyOf(tally, item.value)) : undefined })),

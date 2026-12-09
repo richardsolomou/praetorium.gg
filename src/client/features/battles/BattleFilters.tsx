@@ -3,17 +3,26 @@ import { ArrowDownUp } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuRadioGroup, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { BATTLE_FILTER_FACETS, BATTLE_SEARCH_MAX_LENGTH, type BattleFacet, type BattleOrder } from '../../../core/battleFilter'
+import type { BattleCountFeed } from '../../../contracts/schemas'
 import { GAME_SIZES, battleSizeOptionLabel } from '../../../core/battle'
 import { facetText } from '../../../core/listFilter'
 import { FilterBar, type FilterDimension } from '../../components/FilterBar'
 import { PlayerAvatar } from '../../components/PlayerAvatar'
 import { type SearchableGroup, ungrouped } from '../../components/SearchableSelect'
 import { useFavouriteFactions } from '../../favouriteFactions'
-import { deploymentsQuery, factionIndexQuery, friendshipsQuery, gameReferencesQuery, opponentsQuery } from '../../queries'
+import {
+  battleCountsQuery,
+  deploymentsQuery,
+  factionIndexQuery,
+  friendshipsQuery,
+  gameReferencesQuery,
+  opponentsQuery,
+} from '../../queries'
 import { facetsOf, periodSearch } from '../../searchParams'
 import { factionFamilies } from '../rosters/factionFamilies'
 import { factionSelectGroups } from '../rosters/builder/factions'
-import type { BattleListSearch, BattlesView } from './battleSearch'
+import { countedDimension } from '../rosters/RosterFilters'
+import { battleFilterOf, type BattleListSearch } from './battleSearch'
 import { DropdownMenuRadioItem } from '../../components/Menu'
 
 const STATUS = ungrouped([
@@ -62,16 +71,12 @@ function BattleOrderMenu({ order, onOrder }: { order?: BattleOrder; onOrder: (or
   )
 }
 
-/**
- * Which list the bar narrows: one of the battles page's feeds, or the battles of one player, group or tournament.
- * The battles page's own and a profile's are read from a seat, so they offer a result and name the other side the opponent.
- */
-export type BattleFilterView = BattlesView | 'player' | 'group' | 'tournament'
+const NO_BATTLES_BESIDE_FILTERS = 'No battles match this beside your other filters.'
 
 type Person = { id: string; name: string; image: string | null }
 
 export function BattleFilters({
-  view,
+  feed,
   search,
   onChange,
   order,
@@ -80,7 +85,12 @@ export function BattleFilters({
   updating,
   people: listed,
 }: {
-  view: BattleFilterView
+  /**
+   * Which list the bar narrows and counts: one of the battles page's feeds, or the battles of one player, group or
+   * tournament. The battles page's own and a profile's are read from a seat, so they offer a result and name the other
+   * side the opponent.
+   */
+  feed: BattleCountFeed
   search: BattleListSearch
   onChange: (next: BattleListSearch) => void
   order?: BattleOrder
@@ -91,6 +101,7 @@ export function BattleFilters({
   /** Who the player choice offers, where the view is not one whose people the bar reads itself. */
   people?: readonly Person[]
 }) {
+  const { view } = feed
   const mine = view === 'mine'
   const seated = mine || view === 'player'
   const organised = view === 'group' || view === 'tournament'
@@ -101,6 +112,12 @@ export function BattleFilters({
   const { data: friendships } = useQuery({ ...friendshipsQuery(), enabled: view === 'friends' })
   const { favourites } = useFavouriteFactions(signedIn)
   const facets = facetsOf(search, BATTLE_FILTER_FACETS)
+  const counted = useQuery({
+    ...battleCountsQuery(feed, battleFilterOf(search)),
+    enabled: signedIn || (view !== 'mine' && view !== 'friends'),
+  })
+  // The previous filter's counts stay while this one's load, but they could refuse a choice this filter finds: no numbers meanwhile.
+  const counts = counted.isPlaceholderData ? undefined : (counted.data ?? undefined)
 
   const factions = index?.factions ?? []
   const families = factionFamilies(factions)
@@ -165,7 +182,9 @@ export function BattleFilters({
       onQuery={(next) => onChange({ ...search, q: next.trim() || undefined })}
       placeholder="Search players, armies, missions…"
       maxQueryLength={BATTLE_SEARCH_MAX_LENGTH}
-      dimensions={dimensions}
+      dimensions={dimensions.map((dimension) =>
+        countedDimension(dimension, counts?.[dimension.key as BattleFacet], NO_BATTLES_BESIDE_FILTERS),
+      )}
       value={facets}
       onChange={(key, facet) => onChange({ ...search, [key as BattleFacet]: facetText(facet) })}
       period={{

@@ -107,7 +107,7 @@ export function BattlesPage({ view: asked, search, order }: { view: BattlesView;
         <SavedCopyNotice queryKey={feedQuery.queryKey} onRetry={() => void feed.refetch()} />
         {battles.length || filtered ? (
           <BattleFilters
-            view={view}
+            feed={{ view }}
             search={search}
             onChange={choose}
             order={order}

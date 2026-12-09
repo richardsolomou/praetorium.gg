@@ -93,6 +93,6 @@ test('a detachment counts on the side that fielded the chosen army', () => {
 })
 
 test('a seated viewer counts their own side as their army and the other as the opponent', () => {
-  const { faction, against, result } = counts({}, 'cy')
-  expect({ faction, against, result }).toEqual({ faction: { necrons: 1, tau: 1 }, against: { orks: 1 }, result: { lost: 1 } })
+  const { faction: army, against, result } = counts({}, 'cy')
+  expect({ army, against, result }).toEqual({ army: { necrons: 1, tau: 1 }, against: { orks: 1 }, result: { lost: 1 } })
 })

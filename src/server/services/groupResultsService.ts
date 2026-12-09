@@ -181,22 +181,30 @@ export class GroupResultsService {
     const group = await this.groupService.group(token, viewerId)
     if (!group || hiddenFromViewer(group, viewerId)) return { battles: [], nextCursor: null, games: {} }
     const gameOf = new Map<string, string>()
-    const found = await this.battleFeedService.filteredFeed(
-      async (read) => {
-        const { battles, nextCursor } = await this.repository.battlesByGroup(token, read)
-        return { battles: groupBattlesOf(group, battles, gameOf), nextCursor }
-      },
-      page,
-      viewerId,
-      null,
-      factions,
-    )
+    const found = await this.battleFeedService.filteredFeed((read) => this.groupFeed(group, read, gameOf), page, viewerId, null, factions)
     return {
       ...found,
       games: Object.fromEntries(
         found.battles.flatMap((battle) => (gameOf.has(battle.token) ? [[battle.token, gameOf.get(battle.token)!]] : [])),
       ),
     }
+  }
+
+  /** How many of a group's battles each filter value would show; null to a reader the group hides them from, or past one count's walk. */
+  async groupBattleCounts(token: string, viewerId: string | null, filter: BattleFilter, factions: readonly BattleFaction[] = []) {
+    const group = await this.groupService.group(token, viewerId)
+    if (!group || hiddenFromViewer(group, viewerId)) return null
+    return this.battleFeedService.feedCounts((read) => this.groupFeed(group, read, new Map()), filter, viewerId, null, factions)
+  }
+
+  /** A page of the battles played for a group, noting in `gameOf` the hidden-list game each came from. */
+  private async groupFeed(
+    group: Parameters<typeof groupBattlesOf>[0],
+    read: { limit: number; before?: BattlesCursor | null; order?: BattleOrder },
+    gameOf: Map<string, string>,
+  ) {
+    const { battles, nextCursor } = await this.repository.battlesByGroup(group.token, read)
+    return { battles: groupBattlesOf(group, battles, gameOf), nextCursor }
   }
 
   /**

@@ -1,5 +1,5 @@
 import { byId, chunks } from '../../core/collections'
-import { battleFilterActive, matchesBattle, type BattleFilter, type BattleOrder } from '../../core/battleFilter'
+import { battleFacetCounts, battleFilterActive, matchesBattle, type BattleFilter, type BattleOrder } from '../../core/battleFilter'
 import { periodBounds } from '../../core/listFilter'
 import { playedArmies, playedCopy, type PlayedArmy } from '../../core/playedArmies'
 import { battleDigest } from '../../core/battleDigest'
@@ -22,6 +22,12 @@ const PLAYED_ARMY_BATTLES = 12
 /** How far one filtered read walks a feed: enough to fill a page for most filters without tying up the product database. */
 const FILTER_SCAN_BATTLES = 50
 const FILTER_SCAN_PAGES = 6
+/**
+ * How far a feed's filter counts walk it, in the feed's largest pages: every battle a feed holds in its period, up to
+ * this many, since a count that missed some battles could refuse a choice that finds one.
+ */
+const COUNT_SCAN_BATTLES = 500
+const COUNT_SCAN_PAGES = 4
 /** How long one walk of the played armies serves every reader's counts; they move only as battles finish. */
 const PLAYED_COUNTS_HOLD_MS = 60_000
 /** The public battles the Played walk reads at once, in the feed's largest pages. */
@@ -48,6 +54,11 @@ export type FieldedPicks = {
   revision: number
 }
 type ListedArmy = FieldedArmy & { activityAt: number }
+/** One page of a battle feed, older than `before`. */
+type FeedRead = (page: { limit: number; before?: BattlesCursor | null; order?: BattleOrder }) => Promise<{
+  battles: BattleCard[]
+  nextCursor: BattlesCursor | null
+}>
 
 /** What each seat of a battle fielded, by `<battle token>:<player ID>`, from `state`, the fold of its log. */
 function fieldedIn(history: BattleHistory & { revision: number }, state: ReturnType<typeof foldHistory>) {
@@ -142,10 +153,7 @@ export class BattleFeedService {
    * `perspective` is whose seat a result or "their army" is read from, which on a profile is its player's rather than the reader's.
    */
   async filteredFeed(
-    read: (page: { limit: number; before?: BattlesCursor | null; order?: BattleOrder }) => Promise<{
-      battles: BattleCard[]
-      nextCursor: BattlesCursor | null
-    }>,
+    read: FeedRead,
     page: { limit?: number; before?: BattlesCursor | null; filter?: BattleFilter; order?: BattleOrder } | undefined,
     viewerId: string | null,
     rules?: BattleMissionRules | null,
@@ -176,6 +184,55 @@ export class BattleFeedService {
       cursor = nextCursor
     }
     return { battles: kept, nextCursor: cursor ?? null }
+  }
+
+  /**
+   * How many battles of a feed each filter value would show beside the rest of `filter`, read from `perspective`'s seat
+   * as `filteredFeed` reads them, over every battle the feed holds in the filter's period. Null when the feed holds more
+   * than one count walks, so no choice is refused on a count that missed battles.
+   */
+  async feedCounts(
+    read: FeedRead,
+    filter: BattleFilter,
+    viewerId: string | null,
+    rules?: BattleMissionRules | null,
+    factions: readonly BattleFaction[] = [],
+    perspective: string | null = viewerId,
+  ) {
+    const now = this.clock()
+    const bounds = periodBounds(filter, now)
+    const factionsById = byId(factions)
+    const battles: { battle: ReturnType<typeof battleSummary>; at: number }[] = []
+    let cursor: BattlesCursor | undefined = bounds.to === undefined ? undefined : { at: bounds.to, id: '' }
+    for (let walked = 0; walked < COUNT_SCAN_PAGES; walked++) {
+      const { battles: page, nextCursor } = await read({ limit: COUNT_SCAN_BATTLES, before: cursor })
+      for (const history of page)
+        battles.push({ battle: battleSummary(history, history.digest, viewerId, rules, factionsById), at: history.at })
+      if (!nextCursor || (bounds.from !== undefined && nextCursor.at < bounds.from))
+        return battleFacetCounts(battles, filter, perspective, now)
+      cursor = nextCursor
+    }
+    return null
+  }
+
+  /** `feedCounts` of a user's own battles. */
+  battleCounts(userId: string, filter: BattleFilter, rules?: BattleMissionRules | null, factions?: readonly BattleFaction[]) {
+    return this.feedCounts((read) => this.repository.battlesByUser(userId, read), filter, userId, rules, factions)
+  }
+
+  /** `feedCounts` of the battles anyone may watch, less the reader's own, as `publicBattles` lists them. */
+  publicBattleCounts(
+    viewerId: string | null,
+    filter: BattleFilter,
+    rules?: BattleMissionRules | null,
+    factions?: readonly BattleFaction[],
+  ) {
+    return this.feedCounts((read) => this.repository.publicBattles({ ...read, viewerId }), filter, viewerId, rules, factions)
+  }
+
+  /** `feedCounts` of the battles a user's friends are in and they are not. */
+  friendBattleCounts(userId: string, filter: BattleFilter, rules?: BattleMissionRules | null, factions?: readonly BattleFaction[]) {
+    return this.feedCounts((read) => this.repository.battlesByFriends(userId, read), filter, userId, rules, factions)
   }
 
   /**

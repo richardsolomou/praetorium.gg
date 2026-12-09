@@ -7,6 +7,7 @@ import {
   type QueryClient,
 } from '@tanstack/react-query'
 import {
+  battleFeedCounts,
   battleRatingChanges,
   battleReport,
   friendBattles,
@@ -30,6 +31,7 @@ import {
 } from '../functions'
 import { PLAYER_SEARCH_MAX_LENGTH, PLAYER_SEARCH_MIN_LENGTH } from '../../core/playerSearch'
 import type { BattlesCursor } from '../../contracts/battles'
+import type { BattleCountFeed } from '../../contracts/schemas'
 import { requirePage, SSR_STALE_TIME } from './shared'
 import { liveProductRefresh } from '../liveProductRefresh'
 import { uniqueBy } from '../../core/collections'
@@ -42,6 +44,7 @@ import {
   battlesKey,
   friendBattlesKey,
   friendshipsKey,
+  groupBattlesKey,
   battleInvitationKey,
   battleDraftKey,
   myDraftsKey,
@@ -54,6 +57,7 @@ import {
   playerSearchKey,
   publicBattlesKey,
   reportKey,
+  sealedEventBattlesKey,
   standingsKey,
 } from './queryKeys'
 
@@ -125,6 +129,36 @@ export const friendBattlesQuery = (filter?: BattleFilter, order?: BattleOrder) =
     (before) => friendBattles({ data: { before, filter, order } }),
     battleFilterActive(filter) || order ? undefined : feedPoll,
   )
+
+/** The key of the feed a count reads. */
+function countedFeedKey(feed: BattleCountFeed) {
+  switch (feed.view) {
+    case 'mine':
+      return battlesKey()
+    case 'friends':
+      return friendBattlesKey()
+    case 'public':
+      return publicBattlesKey()
+    case 'player':
+      return playerBattlesKey(feed.userId)
+    case 'group':
+      return groupBattlesKey(feed.token)
+    case 'tournament':
+      return sealedEventBattlesKey(feed.token, feed.eventToken)
+  }
+}
+
+/**
+ * How many battles of a feed each filter value would show beside the others, null when the feed is too large to count
+ * whole. Under the feed's key, so what refreshes the feed refreshes its counts; the last answer stays while the next loads.
+ */
+export const battleCountsQuery = (feed: BattleCountFeed, filter: BattleFilter) =>
+  queryOptions({
+    queryKey: [...countedFeedKey(feed), 'counts', filter],
+    queryFn: () => battleFeedCounts({ data: { feed, filter } }),
+    placeholderData: keepPreviousData,
+    staleTime: 30_000,
+  })
 
 export type PlayerProfileFilter = {
   faction?: string

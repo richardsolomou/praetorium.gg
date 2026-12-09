@@ -72,18 +72,27 @@ export class ProfileService {
     rules?: BattleMissionRules | null,
     factions: readonly BattleFaction[] = [],
   ) {
-    const found = await this.battleFeedService.filteredFeed(
-      async (read) => {
-        const { battles, nextCursor } = await this.repository.battlesInProfile(userId, viewerId, read)
-        return { battles: battles.filter((history) => !history.players.some(isPracticeSeat)), nextCursor }
-      },
-      page,
-      viewerId,
-      rules,
-      factions,
-      userId,
-    )
+    const found = await this.battleFeedService.filteredFeed(this.profileFeed(userId, viewerId), page, viewerId, rules, factions, userId)
     return { ...found, battles: await this.battleFeedService.withRatingChanges(found.battles) }
+  }
+
+  /** How many of the battles a profile lists each filter value would show, read from the player's seat; null past one count's walk. */
+  playerBattleCounts(
+    userId: string,
+    viewerId: string | null,
+    filter: BattleFilter,
+    rules?: BattleMissionRules | null,
+    factions: readonly BattleFaction[] = [],
+  ) {
+    return this.battleFeedService.feedCounts(this.profileFeed(userId, viewerId), filter, viewerId, rules, factions, userId)
+  }
+
+  /** The battles a profile lists, a page at a time, without the practice games its record leaves out. */
+  private profileFeed(userId: string, viewerId: string | null) {
+    return async (read: { limit: number; before?: BattlesCursor | null; order?: BattleOrder }) => {
+      const { battles, nextCursor } = await this.repository.battlesInProfile(userId, viewerId, read)
+      return { battles: battles.filter((history) => !history.players.some(isPracticeSeat)), nextCursor }
+    }
   }
 
   /** Datasheets in the player's own armies across their recent battles, with how many battles each appeared in, except armies they have archived. */
