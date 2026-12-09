@@ -696,6 +696,9 @@ const choiceBound = (definitions: VsDataDefinitions, unit: string): ReadonlySet<
     () => new Set([...vsUnitWargear(definitions, unit)].flatMap((id) => definitions.get('wargear', id)?.data.rules ?? [])),
   )
 
+/** The abilities every piece of wargear a unit is offered brings, whether or not a pick of it carries the piece. */
+export const vsOfferedAbilities = (definitions: VsDataDefinitions, unit: string): ReadonlySet<string> => choiceBound(definitions, unit)
+
 /**
  * The models of a picked unit that bear wargear bringing `ability`, each with how many of its models bear it: those
  * fielded with it that the options they carry leave it to, and the carriers of the options it takes. An option that

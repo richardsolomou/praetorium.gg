@@ -423,3 +423,61 @@ it("reads an allied unit's battle choices with its list's book, as the simulator
   )
   expect([markup.includes('aria-label="In battle"'), markup.includes('Battle Stances')]).toEqual([true, true])
 })
+
+describe('a pick no catalogue datasheet stands for', () => {
+  const unit: LoadoutUnit = {
+    entryId: 'vs:armiger',
+    name: 'Armiger',
+    points: 140,
+    size: { min: 1, max: 1, models: 1, resizable: false },
+    toggles: [],
+    models: [],
+    choices: [],
+  }
+  const picks = [{ entryId: unit.entryId, catalogueId: 'ally-book' }]
+  const markup = (queryClient: QueryClient) =>
+    renderToStaticMarkup(
+      createElement(
+        QueryClientProvider,
+        { client: queryClient },
+        createElement(Loadout, {
+          catalogueId: 'ally-book',
+          listCatalogueId: 'list-book',
+          unit,
+          detachmentIds: [],
+          picks,
+          pickIndex: 0,
+          onChoose: () => undefined,
+          onSpread: () => undefined,
+          unavailable: createElement('p', null, 'No loadout read'),
+        }),
+      ),
+    )
+
+  it('asks for its loadout rather than standing in for it before any answer', () => {
+    const shown = markup(new QueryClient())
+    expect([shown.includes('aria-label="Loading loadout"'), shown.includes('No loadout read')]).toEqual([true, false])
+  })
+
+  it('shows the loadout read from its VS build, with its own book and its list’s', () => {
+    const queryClient = new QueryClient()
+    const sheet = datasheetFixture({
+      id: unit.entryId,
+      slug: '',
+      name: unit.name,
+      points: null,
+      profiles: [{ id: 'cannon', name: 'Test Cannon', type: 'Ranged Weapons', count: 1, values: [{ name: 'A', value: '2' }] }],
+    })
+    const sheets: NonNullable<Awaited<ReturnType<typeof loadoutDatasheets>>> = {
+      selected: { ...sheet, detachments: [], attribution: null },
+      available: { ...sheet, detachments: [], attribution: null },
+      carriers: [],
+      datacardJoin: 'missing',
+    }
+    queryClient.setQueryData(
+      loadoutDatasheetsQuery('ally-book', unit.entryId, [], picks, 0, undefined, false, 'list-book').queryKey,
+      sheets,
+    )
+    expect(markup(queryClient)).toContain('aria-label="Test Cannon"')
+  })
+})
