@@ -811,6 +811,13 @@ function rosterCombatRules(
   const aliases = loaded.vsRoster?.abilities?.records
   const recordOf = (ability: Pick<(typeof sheet.abilities)[number], 'id' | 'vsDataId'>, entryId = selectedPick.entryId) =>
     ability.vsDataId ? `ability:${ability.vsDataId}` : aliases && vsDataRecordOfBsdata(aliases, ability.id, entryId)
+  // The record an ability's summary is read by: the one its datasheet holds, or the one VS Data froze for its profile on
+  // that datasheet. A profile's alias alone is shared across books, as an Imperial Titan's profile a chaos book's Titan
+  // prints, so it is left to the summary's own reading under the unit's owner (`combatRuleLookup`).
+  const summaryOf = (ability: Pick<(typeof sheet.abilities)[number], 'id' | 'vsDataId'>, entryId: string) => {
+    const record = ability.vsDataId ? `ability:${ability.vsDataId}` : aliases?.bySheet[`${entryId}/${ability.id}`]
+    return record?.startsWith('ability:') ? { summaryVsDataId: record.slice('ability:'.length) } : {}
+  }
   // The Detachments the list buys, which `foughtCombatant` reads it under alone.
   const options = loaded.detachments.get(data.catalogueId)?.options.filter((option) => data.detachmentIds.includes(option.id)) ?? []
   // A datasheet's copy of an army rule holds only in a list of the Army Faction its record names, as a War Dog's Harbingers
@@ -844,6 +851,7 @@ function rosterCombatRules(
         source: sheet.name,
         description: ability.description ?? '',
         scope: 'unit',
+        ...summaryOf(ability, selectedPick.entryId),
         ...(ability.kind === 'upgrade' && ability.source ? { appliedAs: [ability.source] } : {}),
         ...(ability.kind === 'wargear' ? { heldBy: heldById(ability) } : {}),
         // Projection applies a Feel No Pain as a core ability, and one limited to models with a keyword, or to the leader, to those models alone.
@@ -879,6 +887,7 @@ function rosterCombatRules(
           source: source!.name,
           description: ability.description ?? '',
           scope: 'nearby',
+          ...summaryOf(ability, data.picks[unit.pickIndex]!.entryId),
           ...(ability.kind === 'upgrade' && ability.source ? { appliedAs: [ability.source] } : {}),
           ...(sourcePicks ? { sourcePicks: [unit.pickIndex] } : {}),
         },

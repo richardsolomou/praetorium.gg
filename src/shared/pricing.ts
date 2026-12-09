@@ -28,7 +28,7 @@ import {
 } from '../core/evaluate'
 import { type ModelKind, modelKindsOf, modelRowSources, choiceOptionWargear, ownChoiceOptionWargear } from '../core/modelKinds'
 import { type LabelUnit, rosterLabel } from '../core/rosterLabel'
-import { buildUnit, type BuiltUnit, catalogueTreeOf, resolveUnitChoice } from '../core/roster'
+import { buildUnit, type BuiltUnit, catalogueTreeOf, fieldsSavedChoice, resolveUnitChoice } from '../core/roster'
 import { countedEnhancements } from '../core/vsDataRoster'
 import { type UnavailableSelection, unavailableRosterSelections } from '../core/rosterSelections'
 import { isRosterToggle } from '../core/definitions'
@@ -664,10 +664,18 @@ function selectionProblems(data: PriceInput, picked: ReturnType<typeof rosterFor
     return [{ pickIndex, entryId: pick.entryId, kind: 'vs' as const, ...(vs ? { vs } : {}) }]
   })
   const found = [
-    ...unavailableRosterSelections(saved, picked, (key, choiceKey, optionId) => {
-      const unit = byKey.get(key)
-      return unit?.selection && unit.size.options?.length ? resolveUnitChoice(unit.selection, choiceKey, optionId, loaded.index) : null
-    }),
+    ...unavailableRosterSelections(
+      saved,
+      picked,
+      (key, choiceKey, optionId) => {
+        const unit = byKey.get(key)
+        return unit?.selection && unit.size.options?.length ? resolveUnitChoice(unit.selection, choiceKey, optionId, loaded.index) : null
+      },
+      (key, choiceKey, optionId) => {
+        const selection = byKey.get(key)?.selection
+        return Boolean(selection && fieldsSavedChoice(selection, choiceKey, optionId, loaded.index))
+      },
+    ),
     ...lost,
   ]
   // Each Enhancement or Upgrade built without because the list doesn't buy it is its own problem, beside any other.
