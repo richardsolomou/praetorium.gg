@@ -1,5 +1,13 @@
 # praetorium
 
+## 0.310.20 (2026-12-09)
+
+### Patch Changes
+
+- 43b1f18: [battles] A battle offers the stratagems of every detachment an army bought, including one it borrowed from another faction, such as a Titan Legion's Agents of the Imperium detachment.
+- f202cbf: [rosters] A list now flags a fourth Crucible unit, and the picker stops offering one, since a list holds at most three across all Crucible datasheets.
+- 63c3813: [rosters] The list builder now shows the loadout of a unit with no datasheet of its own, such as a newly added or retired one, with the weapons it carries and every weapon it can take.
+
 ## 0.310.19 (2026-12-09)
 
 ### Patch Changes
