@@ -599,8 +599,11 @@ function assemble(loaded: LoadedCatalogue, catalogueId: string, entryId: string,
   const details = datacardOf(loaded, catalogueId, entryId)?.details ?? null
   const attachment = datasheetAttachmentOf(loaded, catalogueId, entryId, root)
   const relationships = relationshipsFor(loaded, catalogueId, root.id, name)
+  // Resolved here, while the book and rules version are known, so the client reads the unit's VS Data by its own id.
+  const vsUnitId = vsUnitIdOf(loaded, catalogueId, entryId)
   return {
     id: root.id,
+    ...(vsUnitId ? { vsUnitId } : {}),
     slug: datasheetSlug(loaded, catalogueId, root.id),
     referenceRoute: referenceDatasheetRoute(loaded, name, { catalogueId, entryId }),
     name,
@@ -619,9 +622,7 @@ function assemble(loaded: LoadedCatalogue, catalogueId: string, entryId: string,
       : catalogueOptions.map(({ name: optionName, options }) => `**${optionName}:** ${options}.`),
     ...(details?.wargearGroups?.length ? { wargearGroups: details.wargearGroups } : {}),
     // A Legends datasheet takes its own Legends unit's base alone, as it does its stat lines (`readsVsUnit`).
-    baseSize: readsVsUnit(name, vsDefinitionsOf(loaded)?.get('unit', vsUnitIdOf(loaded, catalogueId, entryId) ?? ''))
-      ? baseSizeOf(loaded, entryId)
-      : null,
+    baseSize: readsVsUnit(name, vsDefinitionsOf(loaded)?.get('unit', vsUnitId ?? '')) ? baseSizeOf(loaded, entryId) : null,
     transport: details?.transport ?? null,
     ...transportCapacityOf(loaded, catalogueId, entryId, details),
     costs: details?.points ?? [],

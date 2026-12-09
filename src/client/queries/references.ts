@@ -126,10 +126,22 @@ export const datasheetHomeQuery = (catalogueId: string, slug: string) =>
     queryKey: ['datasheet-home', catalogueId, slug],
     queryFn: () => datasheetHome({ data: { catalogueId, slug } }),
   })
-export const detachmentRulesQuery = (catalogueId: string, detachmentNames: readonly string[]) =>
+/**
+ * The Stratagems of the Detachments an army bought, by the names it was fielded with; a battle army also sends its list's
+ * stored selections (`built.detachmentIds`), which pick each one's VS Data record. The print pack names them alone.
+ */
+export const detachmentRulesQuery = (catalogueId: string, detachmentNames: readonly string[], detachmentIds: readonly string[] = []) =>
   queryOptions({
-    queryKey: ['detachment-rules', catalogueId, detachmentNames],
-    queryFn: ({ signal }) => detachmentRules({ data: { catalogueId, detachmentNames: [...detachmentNames] }, signal }),
+    queryKey: ['detachment-rules', catalogueId, detachmentNames, ...(detachmentIds.length ? [detachmentIds] : [])],
+    queryFn: ({ signal }) =>
+      detachmentRules({
+        data: {
+          catalogueId,
+          detachmentNames: [...detachmentNames],
+          ...(detachmentIds.length ? { detachmentIds: [...detachmentIds] } : {}),
+        },
+        signal,
+      }),
     enabled: Boolean(catalogueId && detachmentNames.length),
     staleTime: Infinity,
   })

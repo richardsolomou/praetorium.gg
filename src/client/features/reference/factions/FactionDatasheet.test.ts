@@ -234,6 +234,94 @@ it('keeps the passenger limit beside a Transport ability card VS Data has no sum
   expect(shown).toContain('Carries 6 HOST INFANTRY models.')
 })
 
+it('reads a datasheet’s VS Data unit by its own id where the answer keys it under another entry', () => {
+  const client = new QueryClient()
+  client.setQueryData(ruleUnitsQuery(null).queryKey, {
+    units: {
+      'aa11-bb22': {
+        id: 'host.gunship',
+        sizes: [1],
+        models: [],
+        options: [],
+        transport: { loads: [[{ limit: 6, count: 'models', selectors: ['HOST INFANTRY'] }]] },
+      },
+    },
+    abilities: {},
+    aliases: {},
+  } satisfies VsDataUnits)
+  const shown = renderToStaticMarkup(
+    createElement(
+      QueryClientProvider,
+      { client },
+      createElement(
+        DatasheetUnit.Provider,
+        { value: datasheetUnit('cat', 'gunship') },
+        createElement(TransportReference, {
+          transport: null,
+          profiles: [],
+          abilities: [],
+          catalogueId: 'cat',
+          entryId: 'gunship',
+          vsUnitId: 'host.gunship',
+        }),
+      ),
+    ),
+  ).replaceAll(/<[^>]+>/g, '')
+  expect(shown).toContain('Carries 6 HOST INFANTRY models.')
+})
+
+it('shows VS Data’s summary of an ability the catalogue prints no text for, by its VS Data id', () => {
+  const client = new QueryClient()
+  client.setQueryData(ruleUnitsQuery(null).queryKey, {
+    units: {},
+    abilities: { 'host.gunship.strafing-run': { blocks: [{ paragraph: [{ text: 'It strafes as it moves.' }] }], questions: [] } },
+    aliases: {},
+  } satisfies VsDataUnits)
+  const abilities = [
+    { id: 'vs-strafing', kind: 'datasheet' as const, name: 'Strafing Run', description: null, vsDataId: 'host.gunship.strafing-run' },
+  ]
+  const shown = renderToStaticMarkup(
+    createElement(QueryClientProvider, { client }, createElement(Abilities, { abilities, rules: [], catalogueId: 'cat' })),
+  )
+  expect(shown).toContain('It strafes as it moves.')
+})
+
+it('leaves the typed capacity to a Transport card that shows VS Data’s summary', () => {
+  const client = new QueryClient()
+  client.setQueryData(ruleUnitsQuery(null).queryKey, {
+    units: {
+      gunship: {
+        id: 'host.gunship',
+        sizes: [1],
+        models: [],
+        options: [],
+        transport: { loads: [[{ limit: 6, count: 'models', selectors: ['HOST INFANTRY'] }]] },
+      },
+    },
+    abilities: { 'host.gunship.transport': { blocks: [{ paragraph: [{ text: 'It carries 6 HOST INFANTRY models.' }] }], questions: [] } },
+    aliases: {},
+  } satisfies VsDataUnits)
+  const abilities = [
+    { id: 'transport', kind: 'datasheet' as const, name: 'Transport', description: null, vsDataId: 'host.gunship.transport' },
+  ]
+  const shown = renderToStaticMarkup(
+    createElement(
+      QueryClientProvider,
+      { client },
+      createElement(
+        DatasheetUnit.Provider,
+        { value: datasheetUnit('cat', 'gunship') },
+        createElement(Abilities, { abilities, rules: [], catalogueId: 'cat' }),
+        createElement(TransportReference, { transport: 'Transport', profiles: [], abilities, catalogueId: 'cat', entryId: 'gunship' }),
+      ),
+    ),
+  ).replaceAll(/<[^>]+>/g, '')
+  expect({ card: shown.includes('It carries 6 HOST INFANTRY models.'), typed: shown.includes('Carries 6 HOST INFANTRY models.') }).toEqual({
+    card: true,
+    typed: false,
+  })
+})
+
 it('shows which attacks and model an invulnerable save is for, and its condition', () => {
   const saves: VsDataInvulnerableSave[] = [
     {

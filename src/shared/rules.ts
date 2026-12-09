@@ -16,6 +16,11 @@ export type LoadedRules = {
   factionParents: Map<string, string>
   /** Faction slug then detachment slug, so a chosen detachment maps straight to its six. */
   byDetachment: Map<string, Map<string, Stratagem[]>>
+  /**
+   * The Detachment Stratagems the rules version's VS Data releases type that `byDetachment` files under no Detachment, by
+   * VS Data ID, as its own release types each, then the base's: a Detachment's record can list one, and a battle plays it.
+   */
+  unfiledStratagems?: ReadonlyMap<string, Stratagem>
   /** Display metadata for each detachment, with construction numbers from Game Datacards. */
   detachmentReferences: Map<string, Map<string, DetachmentReference>>
   detachmentDetails: Map<string, Map<string, DetachmentRulesDetail>>

@@ -99,13 +99,19 @@ export function vsListOf(loaded: LoadedCatalogue, catalogueId: string, detachmen
 export type VsTree = 'priced' | 'loadout'
 
 /**
+ * The list a pick is built in: its book and Detachments, which its Army Faction, Enhancements and Warlord are read by,
+ * and the book the pick's own entry ID is mapped in (`unitCatalogueId`), an allied pick's own, else the list's.
+ */
+type PickList = { catalogueId: string; detachmentIds: readonly string[]; unitCatalogueId?: string }
+
+/**
  * One pick built the way its roster builds it: a VS pick by VS Data's definitions beside the catalogue's tree of it
  * (`buildVsUnit`), any other pick, and a VS pick of a datasheet VS Data does not define here, by the catalogue alone.
  */
 export function buildPick(
   loaded: LoadedCatalogue,
   held: RosterPick,
-  list: { catalogueId: string; detachmentIds: readonly string[] },
+  list: PickList,
   context: ChoiceOptions,
   tree: VsTree,
 ): BuiltUnit | null {
@@ -129,7 +135,7 @@ export function buildPick(
     })
   const plain = offeredOnly(build(pick.models), bought, loaded.vsRoster)
   // BSData can size a unit by ranges whose sum spans sizes VS Data never fields, as 1-2 Nobz and 9-18 Boyz reach 15.
-  const sizes = vsSizesOf(loaded, list.catalogueId, pick.entryId)
+  const sizes = vsSizesOf(loaded, list.unitCatalogueId ?? list.catalogueId, pick.entryId)
   if (!plain || !sizes || plain.size.options || plain.size.min > sizes[0]! || plain.size.max < sizes.at(-1)!) return plain
   const wanted = plain.size.models
   const nearest = sizes.reduce((best, size) => (Math.abs(size - wanted) < Math.abs(best - wanted) ? size : best))
@@ -180,14 +186,15 @@ export function savedVersionOf(loaded: LoadedCatalogue, rulesVersion: string): L
 function builtVsPick(
   loaded: LoadedCatalogue,
   held: RosterPick,
-  list: { catalogueId: string; detachmentIds: readonly string[] },
+  list: PickList,
   context: ChoiceOptions,
   tree: VsTree,
   bought: BoughtEnhancements | null = null,
 ): BuiltUnit | null | undefined {
   // The pick's catalogue choices and spreads are read in this release, through its own maps.
   const pick = withBoughtChoices(bought, loaded.vsRoster, held)
-  const unit = pick.vs && vsUnitIdOf(loaded, list.catalogueId, pick.entryId)
+  const book = list.unitCatalogueId ?? list.catalogueId
+  const unit = pick.vs && vsUnitIdOf(loaded, book, pick.entryId)
   const definitions = unit ? vsDefinitionsOf(loaded) : null
   const found = pick.vs && definitions && unit ? vsPickIn(definitions, unit, pick.vs) : undefined
   // The release that builds the pick reads its Enhancement, and the list's bought Detachments through its own map.
@@ -203,8 +210,8 @@ function builtVsPick(
     // the abilities, characteristics and keywords read from it are the loadout's, not the default's. A translated pick's
     // own catalogue choices arm it instead, as a spread only adds a choice and would leave the wargear it replaces selected.
     const own = Object.keys(pick.choices ?? {}).length > 0 || Object.keys(pick.spreads ?? {}).length > 0
-    const shell = vsShellIn(loaded, list.catalogueId, pick.entryId)
-    const groups = vsGroupsIn(loaded, list.catalogueId, pick.entryId)
+    const shell = vsShellIn(loaded, book, pick.entryId)
+    const groups = vsGroupsIn(loaded, book, pick.entryId)
     const loadout =
       own || tree === 'priced'
         ? null
@@ -238,7 +245,7 @@ function builtVsPick(
     const repicked =
       tree === 'loadout' &&
       !own &&
-      vsPartlyUnmatched(loaded, list.catalogueId, pick.entryId) &&
+      vsPartlyUnmatched(loaded, book, pick.entryId) &&
       (loadout?.unmapped ?? vsShellUnmapped(shell, vs.options)).length > 0
     const selection =
       repicked && built.selection ? vsCarriedOnly(built.selection, loaded.index, definitions, built.vs.unit) : built.selection

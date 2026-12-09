@@ -520,6 +520,7 @@ function described(
     'unit-size': named(problem.message.replace(/^.*? fields/, 'fields')),
     'roster-limit': named(problem.message.replace(/^.*? is limited/, 'is limited')),
     'unit-limit': named(problem.message),
+    'crucible-limit': problem.message,
     'enhancement-detachment': named(problem.message),
     'enhancement-exclusive': named(problem.message.replace(/^.*? takes only/, 'takes only')),
     'enhancement-keywords': named(problem.message.replace(/^.*? cannot take/, 'cannot take')),

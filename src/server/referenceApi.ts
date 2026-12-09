@@ -260,6 +260,9 @@ export const referenceUnitsResponse = rateLimited(async (request: Request, catal
     `# ${data.faction.name} roster planning`,
     data.detachment ? `Detachment: ${data.detachment.name}` : null,
     data.battleSize ? `Battle size: ${data.battleSize} points` : null,
+    data.crucibleUnitLimit === null
+      ? null
+      : `A list holds at most ${data.crucibleUnitLimit} Crucible units across all Crucible datasheets.`,
     ...(data.detachments ?? []).map(
       (option) =>
         `- Detachment ${option.name}: ${option.points ?? '?'} DP · ${option.dispositions.join(', ') || 'no Force disposition'} · rules ${option.rules.join(', ') || 'none'} · enhancements ${option.enhancements.map((enhancement) => `${enhancement.name} (${enhancement.points ?? '?'} pts)`).join(', ') || 'none'}`,

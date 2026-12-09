@@ -20,6 +20,7 @@ import {
   unitsSchema,
   updateSealedEventSchema,
 } from '../contracts/schemas'
+import { currentBattleDetachmentIds } from '../core/retiredCatalogueIds'
 
 describe('replay batch input', () => {
   it('accepts a full batch', () => {
@@ -289,6 +290,25 @@ describe('a roster sent with retired Marine codex ids', () => {
     expect(detachmentRulesSchema.parse({ catalogueId: retired.catalogueId, detachmentNames: ['Gladius Task Force'] }).catalogueId).toBe(
       current.catalogueId,
     )
+  })
+
+  it.each([
+    ['a retired plain book and Detachment', retired, current],
+    // Qualified by its rules version, the IDs are that version's own, which no retired map moves.
+    [
+      'a rules version’s own book and Detachment',
+      { catalogueId: `earlier~${retired.catalogueId}`, detachmentIds: retired.detachmentIds },
+      { catalogueId: `earlier~${retired.catalogueId}`, detachmentIds: retired.detachmentIds },
+    ],
+  ])("reads %s in a battle army's Stratagem request as MCP and the freezer read them", (_, sent, read) => {
+    expect(currentBattleDetachmentIds(sent)).toEqual(read)
+    expect(
+      detachmentRulesSchema.parse({
+        catalogueId: sent.catalogueId,
+        detachmentNames: ['Gladius Task Force'],
+        detachmentIds: sent.detachmentIds,
+      }),
+    ).toEqual({ ...read, detachmentNames: ['Gladius Task Force'] })
   })
 
   it("names a battle army's current faction", () => {
