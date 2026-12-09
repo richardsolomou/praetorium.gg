@@ -48,7 +48,7 @@ import {
   type LocalRoster,
 } from './localRuntime'
 import { battleRules, hasLocalConstruction, loadLocalRules, localConstruction, localRules } from './construction'
-import { cachedRead, cachedPage, filteredPage, isOffline } from './reads'
+import { cachedRead, cachedPage, filteredPage } from './reads'
 import { isFetchNetworkFailure } from '../networkErrors'
 import { battleKey, battlesKey, meKey, opponentsKey, reportKey } from '../queries/queryKeys'
 import { battleFilterActive, matchesBattle, type BattleFilter } from '../../core/battleFilter'
@@ -519,13 +519,12 @@ const uncounted = new Map<string, number>()
 const UNCOUNTED_MS = 60_000
 
 /**
- * Counts come only from the service, which knows nothing this device has not synced, so offline or with battle work still
- * waiting the answer is null and the bar shows no numbers rather than refuse a value the device's own battles would find.
+ * Counts come only from the service, which knows nothing this device has not synced, so with battle work still waiting
+ * the answer is null and the bar shows no numbers rather than refuse a value the device's own battles would find.
  * Whether a feed is too large to count depends on its period alone, so once it is, other filters in that period skip
  * the walk for a minute.
  */
 export async function battleFeedCounts(args: Parameters<typeof server.battleFeedCounts>[0]): ReturnType<typeof server.battleFeedCounts> {
-  if (isOffline()) return null
   if (holdsBattleWork(await localEngine()?.storage.read())) return null
   const { period, from, to } = args.data.filter ?? {}
   const walk = JSON.stringify([localOwner()?.id ?? null, args.data.feed, period ?? null, from ?? null, to ?? null])
