@@ -536,9 +536,9 @@ const RULED: {
   {
     check: 'datasheet',
     units: new Set(['leagues-of-votann.cthonian-earthshakers']),
-    detail: /^characteristics or abilities differ with the default loadout$/,
-    delta: /^only VS Data has ability Destabilising Quakes$/,
-    why: 'the app lists Destabilising Quakes as a datasheet ability, as VS Data does, where BSData nests it under wargear',
+    detail: /^characteristics or abilities differ with the default loadout(, Tremor shells)?$/,
+    delta: /^only VS Data has ability (Destabilising Quakes|Geomantic Hunters)$/,
+    why: 'the app lists Destabilising Quakes and Geomantic Hunters as datasheet abilities, as VS Data does, where BSData nests them under the Tremor shells and Breacher ordnance wargear',
   },
   {
     check: 'datasheet',
@@ -1572,8 +1572,9 @@ for (const { catalogueId, entryId, unitId } of listing.values()) {
       return { lines: lines.map((line) => (line.unit ? placed.lines[statLines.indexOf(line)]! : line)), unplaced: placed.unplaced }
     }
     // A save no line takes stays in the sheet's key as a line of its own, so the sheets differ where it goes unshown. One
-    // the catalogue sheet states through an ability of its source's name giving that same save (`shown`, by
-    // `statedSaves`), as it gives a storm shield's 4+ where no line prints it, is not lost.
+    // the catalogue sheet states through an ability of its source's name, as BSData or VS Data spells it on the unit,
+    // giving that same save (`shown`, by `statedSaves`), as it gives a storm shield's 4+ where no line prints it, is not
+    // lost: a Decimus Kill Team's Astartes shield ability gives the save of VS Data's storm shield.
     const characteristicsOf = (
       sheet: Sheet,
       bearing?: Bearing,
@@ -1592,7 +1593,7 @@ for (const { catalogueId, entryId, unitId } of listing.values()) {
     const statedSaves = (sheet: Sheet) =>
       sheet.abilities.flatMap((ability) => {
         const value = ability.description && invulnerableSaveOf(ability.description, loaded.index.textFacts)
-        return value ? [`${same(ability.name)} ${value}`] : []
+        return value ? [...new Set([`${same(ability.name)} ${value}`, `${same(vsSpelling(ability.name, vs.names, unitId))} ${value}`])] : []
       })
     const sheetOf = (pick: RosterPick, bearing?: Bearing, shown?: readonly string[]) => {
       const sheet = playerSheet(pick)
