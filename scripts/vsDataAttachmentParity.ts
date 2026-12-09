@@ -79,8 +79,7 @@ const printedTransports = new Set<string>()
 
 for (const catalogue of index.catalogues.values()) {
   const own = datasheetsOf(index, catalogue.id)
-  // A sheet both own and allied counts once, so it never lands in retiredHosts twice
-  const sheets = [...new Set([...own, ...(index.alliedDatasheets.get(catalogue.id)?.keys() ?? [])])]
+  const sheets = [...own, ...(index.alliedDatasheets.get(catalogue.id)?.keys() ?? [])]
   const units = sheets.map((id) => {
     const selection = defaultSelection(id, index, { primaryCatalogueId: catalogue.id })
     const sheet = datasheetIn(loaded, catalogue.id, id)
@@ -97,11 +96,14 @@ for (const catalogue of index.catalogues.values()) {
   // A retired datasheet the catalogue still holds hidden, which VS Data names no host and no picker offers, is no host a
   // list can take, so every pair it would make is left out rather than counted as one VS Data adds or drops.
   let offered: Set<string> | undefined
+  // An allied datasheet is both one of the book's own and one of its allies', so it is recorded as retired once.
+  const retired = new Set<string>()
   const hosts = units.filter((host) => {
     const definition = index.definitions.get(host.id)!
     if (!(definition.hidden || targetOf(definition, index.definitions).hidden) || vsHosts.has(normalizedName(host.name))) return true
     if ((offered ??= offeredIn(catalogue.id)).has(host.id)) return true
-    retiredHosts[catalogue.name] = [...(retiredHosts[catalogue.name] ?? []), host.name]
+    if (!retired.has(host.id)) retiredHosts[catalogue.name] = [...(retiredHosts[catalogue.name] ?? []), host.name]
+    retired.add(host.id)
     return false
   })
   const hostKeywords = new Map(hosts.map((unit) => [unit.name, unit.keywords]))

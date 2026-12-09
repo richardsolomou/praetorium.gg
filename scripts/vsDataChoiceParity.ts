@@ -543,7 +543,8 @@ const RULED: {
   {
     check: 'datasheet',
     units: new Set(['deathwatch.deathwatch-veterans']),
-    detail: /^characteristics or abilities differ with Watch Sergeant \(Storm shield\):[^,]*, which no VS build reaches$/,
+    detail:
+      /^characteristics or abilities differ with Watch Sergeant \(Storm shield\):6"\/5\/3\+\/2\/6\+\/2\/4\+\/32mm, which no VS build reaches$/,
     why: 'the app lets only Deathwatch Veterans take a storm shield, as VS Data does, where BSData also offers one to the Watch Sergeant',
   },
   {
