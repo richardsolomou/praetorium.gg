@@ -212,13 +212,16 @@ export function FactionPage({ catalogueId }: { catalogueId: string }) {
   )
 }
 
-/** A faction's army rules, each read as the faction's own: the VS Data record its faction holds of the name. */
+/**
+ * A faction's army rules, each read by the VS Data record it is (`vsDataId`), as a chapter plays its parent faction's;
+ * a rule an older answer names no record for is read as the faction's own, the record its faction holds of the name.
+ */
 export function FactionAbilities({
   faction,
   rules,
 }: {
   faction: { id: string; displayName: string }
-  rules: readonly { name: string; description: string }[]
+  rules: readonly { name: string; description: string; vsDataId?: string }[]
 }) {
   const owner = factionRulesOwner(faction.id, routeSlug(faction.displayName))
   return (
@@ -232,7 +235,7 @@ export function FactionAbilities({
                 <DisclosureChevron />
                 <h3 className="min-w-0 flex-1 text-base">{rule.name}</h3>
               </summary>
-              <RuleText text={rule.description} name={rule.name} className="px-2 pb-3" />
+              <RuleText text={rule.description} name={rule.name} vsDataId={rule.vsDataId} catalogueId={faction.id} className="px-2 pb-3" />
             </details>
           ))}
         </div>

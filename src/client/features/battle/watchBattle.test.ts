@@ -92,6 +92,23 @@ describe('watch battle snapshot', () => {
     })
   })
 
+  // A Detachment rule only VS Data lists is fielded with blank words; one any card prints has words of its own.
+  it.each([
+    ['blank', ''],
+    ['its own', 'Its words.'],
+  ])('describes an alert frozen with its VS Data record by that record’s summary, its words %s', (_words, description) => {
+    const recorded = { ...personalReminder('detachment:guard/oath:army'), description, vsDataId: 'host.guard.oath' }
+    const prompts = [{ reminders: [recorded], moment: 'Now', context: { round: 1, activePlayerId: ALICE, phase: 'command' as const } }]
+    expect(project(screen(), prompts, undefined, () => 'By its record.')?.reminders[0]?.description).toBe('By its record.')
+  })
+
+  // The phone's dialog shows a recorded alert it finds no summary for by its name alone, so the watch does too.
+  it('shows an alert frozen with its VS Data record by its name alone where that record has no summary, whatever its words', () => {
+    const recorded = { ...personalReminder('detachment:guard/oath:army'), description: 'Its words.', vsDataId: 'host.guard.oath' }
+    const prompts = [{ reminders: [recorded], moment: 'Now', context: { round: 1, activePlayerId: ALICE, phase: 'command' as const } }]
+    expect(project(screen(), prompts, undefined, () => null)?.reminders[0]).toMatchObject({ title: recorded.ability, description: '' })
+  })
+
   it('passes the live address through the shell contract', () => {
     expect(parseWatchBattle(project(screen()))?.liveUrl).toBe('https://praetorium.test/api/watch/battles/battle')
   })

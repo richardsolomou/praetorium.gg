@@ -1,4 +1,4 @@
-import { rosterLoadoutDatasheets, rosterDatasheet } from '../../shared/rosterReads'
+import { rosterLoadoutDatasheets, rosterDatasheet, savedPickRead } from '../../shared/rosterReads'
 import { z } from 'zod'
 import { rosterDatasheetLoadedProperties } from '../../shared/rosterTelemetry'
 import { createServerFn } from '@tanstack/react-start'
@@ -226,20 +226,10 @@ export const savedRosterLoadoutDatasheets = createServerFn({ method: 'GET' })
       const startedAt = performance.now()
       const userId = await currentUserId()
       const roster = await app().service.rosterService.sharedRoster(data.id, userId)
-      const pick = roster?.picks[data.pickIndex]
+      const read = roster && savedPickRead(roster, data.pickIndex)
       const loaded = await app().catalogueFor(roster?.catalogueId ?? '')
-      if (!roster || !pick || !loaded) return null
-      const result = rosterLoadoutDatasheets(
-        loaded,
-        {
-          catalogueId: roster.catalogueId,
-          entryId: pick.entryId,
-          detachmentIds: roster.detachmentIds,
-          picks: roster.picks,
-          pickIndex: data.pickIndex,
-        },
-        await app().rulesFor(roster.catalogueId),
-      )
+      if (!roster || !read || !loaded) return null
+      const result = rosterLoadoutDatasheets(loaded, read, await app().rulesFor(roster.catalogueId))
       if (userId)
         app().telemetry.posthog.capture({
           distinctId: userId,
@@ -288,7 +278,8 @@ export const datasheetHome = createServerFn({ method: 'GET' })
   .handler(({ data }) => snapshotRpc(() => referenceDatasheetHome(data.catalogueId, data.slug)))
 
 /**
- * The stratagems a detachment brings, and the words printed on them.
+ * The stratagems a detachment brings, and the words printed on them: each bought Detachment's VS Data record's, which
+ * `selectedBattleDetachmentData` reads by the list's stored selections where the request carries them.
  *
  * Only what is actually per army. The mission cards are the instance's and travel
  * with the game references instead: asked for here, a 2v1 fetched the whole deck
@@ -302,7 +293,7 @@ export const detachmentRules = createServerFn({ method: 'GET' })
   .handler(({ data }) =>
     snapshotRpc(async () => {
       const selected = await app().battleDetachmentDataFor(data.catalogueId)
-      return selected ? selectedBattleDetachmentData(selected, data.detachmentNames) : null
+      return selected ? selectedBattleDetachmentData(selected, data.detachmentNames, data.detachmentIds) : null
     }),
   )
 

@@ -3,8 +3,10 @@ import { buildIndex, type Catalogue, type CatalogueFile, type CatalogueIndex } f
 import { evaluate, type Selection } from './evaluate'
 import { defaultSelection, withChoice } from './expand'
 import { buildUnit } from './roster'
-import { withSpread } from './selection'
+import { allAt, withSpread } from './selection'
+import { unitChoices } from './unitChoices'
 import { modelCountOf } from './unitSize'
+import { withUnitSpread } from './unitSpread'
 import { wargearOf } from './wargear'
 
 const PTS = 'cost-pts'
@@ -1623,5 +1625,187 @@ describe('a spread into a group with room for one', () => {
     const built = buildUnit('champion', indexOf(champion), undefined, undefined, { spreads: { crest: { teleport: 1 } } })!
     const crest = built.selection.selections?.find((held) => held.id === 'crest')
     expect(crest?.selections?.map((held) => held.id)).toEqual(['teleport'])
+  })
+})
+
+describe('a squad-wide weapon group on a model the squad takes only to carry it', () => {
+  // A Paladin Squad's shape: up to two Paladins with a heavy weapon, four at ten models, each carrying one of the
+  // weapons, which the data stores as squad totals. `guarded` adds a cap elsewhere: that many psycannons in the squad;
+  // `perCarrier` caps the psycannon at one a model; `regulars` is how many plain Paladins the squad must keep; `slots`
+  // is how many heavy weapons each carries.
+  const paladins = ({ guarded = 0, perCarrier = false, regulars = 0, slots = 1 } = {}) =>
+    indexOf({
+      sharedSelectionEntries: [
+        {
+          id: 'paladins',
+          name: 'Paladin Squad',
+          type: 'unit',
+          selectionEntryGroups: [
+            {
+              id: 'squad',
+              name: 'Paladins',
+              defaultSelectionEntryId: 'paladin',
+              constraints: [
+                { id: 'squad-min', type: 'min', value: 5, field: 'selections', scope: 'parent' },
+                { id: 'squad-max', type: 'max', value: 10, field: 'selections', scope: 'parent' },
+              ],
+              selectionEntries: [
+                {
+                  id: 'paladin',
+                  name: 'Paladin',
+                  type: 'model',
+                  constraints: regulars ? [{ id: 'paladin-min', type: 'min', value: regulars, field: 'selections', scope: 'parent' }] : [],
+                },
+                {
+                  id: 'gunner',
+                  name: 'Paladin with Heavy Weapon',
+                  type: 'model',
+                  constraints: [{ id: 'gunner-max', type: 'max', value: 2, field: 'selections', scope: 'parent' }],
+                  modifiers: [
+                    {
+                      type: 'set',
+                      field: 'gunner-max',
+                      value: 4,
+                      conditions: [
+                        { type: 'atLeast', value: 10, field: 'selections', scope: 'unit', childId: 'model', includeChildSelections: true },
+                      ],
+                    },
+                    ...(guarded
+                      ? [
+                          {
+                            type: 'add' as const,
+                            field: 'error',
+                            value: `Max ${guarded} psycannon in squad`,
+                            conditions: [
+                              {
+                                type: 'greaterThan' as const,
+                                value: guarded,
+                                field: 'selections',
+                                scope: 'unit',
+                                childId: 'psycannon',
+                                includeChildSelections: true,
+                              },
+                            ],
+                          },
+                        ]
+                      : []),
+                  ],
+                  selectionEntryGroups: [
+                    {
+                      id: 'heavy',
+                      name: 'Heavy Weapon',
+                      constraints: [
+                        ...mandatory('heavy-min'),
+                        { id: 'heavy-max', type: 'max', value: slots, field: 'selections', scope: 'parent' },
+                      ],
+                      selectionEntries: [
+                        { id: 'incinerator', name: 'Incinerator', type: 'upgrade', collective: true },
+                        {
+                          id: 'psycannon',
+                          name: 'Psycannon',
+                          type: 'upgrade',
+                          collective: true,
+                          constraints: perCarrier
+                            ? [{ id: 'psycannon-max', type: 'max', value: 1, field: 'selections', scope: 'parent' }]
+                            : [],
+                        },
+                        { id: 'psilencer', name: 'Psilencer', type: 'upgrade', collective: true },
+                      ],
+                    },
+                  ],
+                },
+              ],
+            },
+          ],
+        },
+      ],
+    })
+  const HEAVY = 'squad/gunner/heavy'
+  const built = (index: CatalogueIndex, models: number, counts: Record<string, number>) =>
+    buildUnit('paladins', index, models, undefined, { spreads: { [HEAVY]: counts } })!
+  const held = (unit: ReturnType<typeof built>) =>
+    Object.fromEntries(unit.choices.find((choice) => choice.key === HEAVY)!.options.map((option) => [option.id, option.count]))
+  const carriers = (tree: Selection) => allAt(tree, ['squad', 'gunner']).reduce((total, model) => total + (model.count ?? 1), 0)
+  const gunners = (unit: ReturnType<typeof built>) =>
+    unit.choices.find((choice) => choice.key === 'squad')!.options.find((option) => option.id === 'gunner')!.count
+
+  it('stands each weapon asked for on a model of its own, keeping the squad its size', () => {
+    const index = paladins()
+    const unit = built(index, 10, { incinerator: 0, psycannon: 4, psilencer: 0 })
+    expect([gunners(unit), held(unit), modelCountOf(unit.selection, index)]).toEqual([
+      4,
+      { incinerator: 0, psycannon: 4, psilencer: 0 },
+      10,
+    ])
+    expect(evaluate([unit.selection], index).errors).toEqual([])
+  })
+
+  it('divides the models between the weapons asked for', () => {
+    const index = paladins()
+    const unit = built(index, 10, { incinerator: 1, psycannon: 2, psilencer: 1 })
+    expect([gunners(unit), held(unit)]).toEqual([4, { incinerator: 1, psycannon: 2, psilencer: 1 }])
+    expect(evaluate([unit.selection], index).errors).toEqual([])
+  })
+
+  it('fields no more than the squad may take of the model', () => {
+    const index = paladins()
+    expect(held(built(index, 10, { psycannon: 5 })).psycannon).toBe(4)
+    expect(held(built(index, 5, { psilencer: 3 })).psilencer).toBe(2)
+  })
+
+  it('offers the models the squad can still take, before it has any', () => {
+    const choice = buildUnit('paladins', paladins(), 10)!.choices.find((candidate) => candidate.key === HEAVY)!
+    expect([choice.room, choice.options.map((option) => option.max)]).toEqual([4, [4, 4, 4]])
+  })
+
+  it('stops where another cap of the unit would break', () => {
+    const index = paladins({ guarded: 1 })
+    const unit = built(index, 10, { psycannon: 2 })
+    expect([gunners(unit), held(unit).psycannon]).toEqual([1, 1])
+    const choice = buildUnit('paladins', index, 10)!.choices.find((candidate) => candidate.key === HEAVY)!
+    expect(choice.options.find((option) => option.id === 'psycannon')?.max).toBe(1)
+  })
+
+  it('judges more carriers against the unit before the spread, not against the carriers it already has', () => {
+    const index = paladins({ guarded: 1 })
+    // Two psycannons on the two standing carriers already break the cap; four would only break it further.
+    const armed = built(index, 10, { incinerator: 2 }).selection
+    const spread = withUnitSpread(armed, HEAVY, { incinerator: 0, psycannon: 4, psilencer: 0 }, index)
+    expect(carriers(spread)).toBe(2)
+    // The cap stands on the carrier, not the psycannon, and the choice still offers only what it allows.
+    const choice = unitChoices('paladins', armed, index).find((candidate) => candidate.key === HEAVY)!
+    expect(choice.options.find((option) => option.id === 'psycannon')?.max).toBe(1)
+    expect(evaluate([withUnitSpread(armed, HEAVY, { incinerator: 1, psycannon: 1, psilencer: 0 }, index)], index).errors).toEqual([])
+  })
+
+  it('tells a broken cap of this squad from the same one broken by another squad in the list', () => {
+    const index = paladins({ guarded: 1 })
+    const other = withUnitSpread(built(index, 10, { incinerator: 2 }).selection, HEAVY, { incinerator: 0, psycannon: 2 }, index)
+    expect(evaluate([other], index).errors).not.toEqual([])
+    const squad = buildUnit('paladins', index, 10)!.selection
+    expect(carriers(withUnitSpread(squad, HEAVY, { psycannon: 4 }, index, { roster: [other] }))).toBe(1)
+  })
+
+  it('offers the most a cap elsewhere allows, though asking for more falls back to fewer carriers', () => {
+    // Two heavy weapons a carrier and three psycannons in the squad: four carriers' worth breaks the cap, and so do two
+    // carriers full, but three fit on two.
+    const choice = buildUnit('paladins', paladins({ guarded: 3, slots: 2 }), 10)!.choices.find((candidate) => candidate.key === HEAVY)!
+    expect(choice.options.find((option) => option.id === 'psycannon')?.max).toBe(3)
+  })
+
+  it('reads a per-model cap on the carriers the option would stand on', () => {
+    const choice = buildUnit('paladins', paladins({ perCarrier: true }), 10)!.choices.find((candidate) => candidate.key === HEAVY)!
+    expect(choice.options.find((option) => option.id === 'psycannon')?.max).toBe(4)
+  })
+
+  it('adds no carrier the squad has no body to give up for', () => {
+    const index = paladins({ regulars: 4 })
+    const unit = built(index, 5, { psilencer: 2 })
+    expect([gunners(unit), modelCountOf(unit.selection, index)]).toEqual([1, 5])
+  })
+
+  it('counts no carrier for a weapon the group no longer offers', () => {
+    expect(gunners(built(paladins(), 10, { psycannon: 1, retired: 3 }))).toBe(1)
+    expect(gunners(built(paladins(), 10, { retired: 3 }))).toBe(0)
   })
 })

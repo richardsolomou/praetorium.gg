@@ -10,12 +10,13 @@ import { kotcTerrain } from './kotcTerrain'
 import { combatPatrolTerrain } from './combatPatrolTerrain'
 import { readVsDataRelease } from './vsDataSummaries'
 import { vsDataMissions } from './vsDataMissions'
-import { vsDataStratagems } from './vsDataStratagems'
+import { unfiledStratagems, vsDataStratagems } from './vsDataStratagems'
 import { vsDataIndex } from '../shared/vsData'
 import { importNamesOf } from '../shared/importNames'
 import { legacyImportIds } from './legacyNames'
 import { vsDataRuleDocuments } from '../shared/ruleDocuments'
 import { formerRuleIds } from '../core/legacyRuleIds'
+import { currentStratagemId } from '../core/legacyStratagemIds'
 import { catalogueDirectory } from './catalogueIndex'
 import { type LoadedCatalogue } from '../shared/catalogueIndex'
 import { missingArmyRulesFromCatalogueSteps } from './catalogueArmyRules'
@@ -191,6 +192,14 @@ export function* loadRulesSteps(
     factionKeys: factions.factionKeys,
     factionParents: factions.factionParents,
     byDetachment: factions.byDetachment,
+    unfiledStratagems: unfiledStratagems(
+      releases.map((release) => release.stratagems),
+      new Set(
+        [...factions.byDetachment.values()].flatMap((detachments) =>
+          [...detachments.values()].flatMap((stratagems) => stratagems.map((stratagem) => currentStratagemId(stratagem.key))),
+        ),
+      ),
+    ),
     detachmentReferences: factions.detachmentReferences,
     detachmentDetails: factions.detachmentDetails,
     factionNames: factions.factionNames,

@@ -7,7 +7,7 @@ import { groupedReminders, type RosterReminder } from '../../../core/reminders'
 import type { ReminderDismissalScope } from './reminderDismissals'
 import { RuleText } from '../../components/RuleText'
 import { DatasheetUnit } from '../../components/UnitFromVsData'
-import type { ReminderSummarySource } from './reminderSummaries'
+import { useReminderSummaries, type ReminderSummarySource } from './reminderSummaries'
 import { RuleSummarySkeleton, RuleSummaryText } from '../../components/RuleSummaryText'
 import { useMissionSummary } from '../../ruleSummaries'
 import { MISSION_ACTION_REMINDER_PREFIX } from '../../missionActionReminders'
@@ -73,6 +73,7 @@ export function ReminderDialog({
 
 /** An ability's alert, described by its rule's summary as the datasheet of the unit it alerts for shows it. */
 function ReminderRule({ reminder, source }: { reminder: RosterReminder; source: ReminderSummarySource }) {
+  if (source.vsDataId) return <RecordedRule reminder={reminder} source={source} />
   return (
     <DatasheetUnit.Provider value={source.owner}>
       <RuleText
@@ -85,6 +86,16 @@ function ReminderRule({ reminder, source }: { reminder: RosterReminder; source: 
       />
     </DatasheetUnit.Provider>
   )
+}
+
+/**
+ * A Detachment rule's alert a battle froze with its VS Data record, described by that record's summary as the watch
+ * describes it (`reminderRuleSummary`), its words blank or not; where none is found it shows by its name alone.
+ */
+function RecordedRule({ reminder, source }: { reminder: RosterReminder; source: ReminderSummarySource }) {
+  const [summary] = useReminderSummaries([{ reminder, source }])
+  if (summary === undefined) return <RuleSummarySkeleton className="mt-2" />
+  return summary ? <RuleSummaryText summary={summary} className="mt-2 text-xs" /> : null
 }
 
 /** A mission action's alert, described by its VS Data action ID: that action's summary, formatted. */

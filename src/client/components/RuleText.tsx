@@ -6,7 +6,7 @@ import type { RuleLinks } from '../ruleLinks'
 import { Keyword, type KeywordRule } from './Keyword'
 import { RuleMarkup } from './RuleMarkup'
 import { RuleSummarySkeleton, RuleSummaryText } from './RuleSummaryText'
-import { DatasheetUnit, useSourcedRuleSummaries, useUnitAbilitySummary, useVsDataSummaries } from './UnitFromVsData'
+import { DatasheetUnit, ownerCatalogueId, useSourcedRuleSummaries, useUnitAbilitySummary, useVsDataSummaryRead } from './UnitFromVsData'
 import { hasTextTokens } from '../../core/sourceText'
 
 const noRules: KeywordRule[] = []
@@ -92,17 +92,35 @@ const noLinks: RuleLinks = new Map()
 /**
  * A rule as a reader sees it. Praetorium never shows a source's own wording: a rule the source prints, which
  * the text names by token, shows its VS Data summary or nothing at all. `authored` marks words the app writes itself.
+ * A rule that names its VS Data record (`vsDataId`) shows that record's summary first, and its words only where the rules
+ * version has none, as an older saved answer's record may not be published.
  */
 export function RuleText({
-  text,
-  rules = noRules,
-  className,
-  authored = false,
-  name,
-  abilityId,
-  anyOwner,
-  fallback = null,
-}: {
+  vsDataId,
+  catalogueId,
+  ...rule
+}: RuleTextProps & {
+  /** The VS Data record the rule is, read before its words or its name. */
+  vsDataId?: string
+  /** The catalogue whose rules version `vsDataId` is read in; else the `DatasheetUnit` owner's around it. */
+  catalogueId?: string
+}) {
+  const owner = useContext(DatasheetUnit)
+  const recordCatalogue = catalogueId ?? (owner ? ownerCatalogueId(owner) : undefined)
+  if (vsDataId && recordCatalogue)
+    return (
+      <SummaryById
+        catalogueId={recordCatalogue}
+        id={vsDataId}
+        className={rule.className}
+        fallback={rule.fallback ?? null}
+        unpublished={<WordedRule {...rule} fallback={rule.fallback ?? null} />}
+      />
+    )
+  return <WordedRule {...rule} fallback={rule.fallback ?? null} />
+}
+
+type RuleTextProps = {
   text: string
   rules?: KeywordRule[]
   className?: string
@@ -115,7 +133,10 @@ export function RuleText({
   name?: string
   /** The ability's BSData profile id, which VS Data may alias it by. */
   abilityId?: string
-}) {
+}
+
+/** A rule by its words: the record its tokens print, its owner's of its name, or the app's own Markdown. */
+function WordedRule({ text, rules = noRules, className, authored = false, name, abilityId, anyOwner, fallback }: RuleTextProps) {
   // A rule with no text of its own, such as a core ability a faction lists, is VS Data's rule of its name.
   if (hasTextTokens(text) || (!text && name))
     return <SummarizedRule text={text} className={className} name={name} abilityId={abilityId} anyOwner={anyOwner} fallback={fallback} />
@@ -128,15 +149,27 @@ export function SummaryById({
   id,
   className,
   fallback = null,
+  unpublished,
+  abilities,
 }: {
   catalogueId: string
   id: string
   className?: string
+  /** What shows where it has no summary, as where its rules version could not be read. */
   fallback?: ReactNode
+  /**
+   * What shows where its rules version, and the current one, were read and publish no such record, as the words an older
+   * answer names it by: never where the read failed, as the record may be there. `fallback` where not given.
+   */
+  unpublished?: ReactNode
+  /** Whether the abilities it names open their own summaries, which one shown in a tooltip does not. */
+  abilities?: boolean
 }) {
-  const summary = useVsDataSummaries(catalogueId, [id])(id)
-  if (summary === undefined) return <RuleSummarySkeleton className={className} />
-  return summary ? <RuleSummaryText summary={summary} className={className} /> : fallback
+  const read = useVsDataSummaryRead(catalogueId, id)
+  if (read === undefined) return <RuleSummarySkeleton className={className} />
+  if (read === 'failed') return fallback
+  if (read) return <RuleSummaryText summary={read} className={className} abilities={abilities} />
+  return unpublished === undefined ? fallback : unpublished
 }
 
 /** A rule the catalogue prints no text for, by its owner's VS Data record of its exact name inside `DatasheetUnit`. */

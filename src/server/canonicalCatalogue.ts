@@ -39,7 +39,7 @@ import { costConditions } from '../core/datasheet'
 import { vsDetachmentRecord, type VsDetachmentRecord } from '../shared/detachmentRecords'
 
 export const CANONICAL_CATALOGUE_FORMAT = 'praetorium.canonical-catalogue.v1' as const
-export const CANONICAL_CATALOGUE_COMPILER_VERSION = 64 as const
+export const CANONICAL_CATALOGUE_COMPILER_VERSION = 65 as const
 
 const characteristicSchema = z.object({
   name: z.string(),
@@ -86,6 +86,8 @@ const canonicalDatasheetSchema = z.object({
   faction: z.string(),
   attribution: z.string().nullable(),
   id: z.string(),
+  /** The VS Data unit the sheet is (`Datasheet.vsUnitId`), which the reference page reads VS Data by. */
+  vsUnitId: z.string().optional(),
   slug: z.string(),
   referenceRoute: z.object({ catalogueId: z.string(), slug: z.string() }).nullable(),
   name: z.string(),
@@ -110,7 +112,7 @@ const canonicalDatasheetSchema = z.object({
       source: z.string().optional(),
       description: z.string().nullable(),
       kind: z.enum(['core', 'faction', 'datasheet', 'rule', 'upgrade', 'wargear']),
-      // The VS Data ability a sheet holds that the catalogue prints no text for, whose summary agents read by it.
+      // The VS Data ability a sheet holds that the catalogue prints no text for, whose summary agents and the page read by it.
       vsDataId: z.string().optional(),
       models: z.string().optional(),
       condition: z.string().optional(),
@@ -254,6 +256,7 @@ const canonicalCatalogueSchema = z.object({
     z.literal(61),
     z.literal(62),
     z.literal(63),
+    z.literal(64),
     z.literal(CANONICAL_CATALOGUE_COMPILER_VERSION),
   ]),
   revisions: z.record(z.string(), z.string()),
