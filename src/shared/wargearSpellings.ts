@@ -95,6 +95,16 @@ export const UNIT_SPELLINGS: Record<string, Record<string, string>> = {
   // VS Data and the app give the hammer Veteran's swap a storm shield. BSData calls it an Astartes shield, which a Command
   // Squad, a Proteus Kill Team and a Veteran Bike Squad hold in VS Data as an Astartes shield.
   'deathwatch.decimus-kill-team': { 'astartes-shield': 'storm-shield' },
+  // The app (build 995) prints these Death Guard characters' claws as "lighting" claws, which VS Data keeps.
+  'death-guard.death-guard-chaos-lord': { 'twin-lightning-claws': 'twin-lighting-claws' },
+  'death-guard.death-guard-chaos-lord-in-terminator-armour': { 'twin-lightning-claws': 'twin-lighting-claws' },
+  'death-guard.death-guard-sorcerer-in-terminator-armour': { 'twin-lightning-claws': 'twin-lighting-claws' },
+  // The Grotesques' liquifier swap takes a singular monstrous weapon on the app's card.
+  'drukhari.grotesques': { 'monstrous-weapons': 'monstrous-weapon' },
+  // The card spells the fists both singular and plural; VS Data keeps the singular.
+  'blood-angels.furioso-dreadnought': { 'twin-furioso-fists': 'twin-furioso-fist' },
+  // The app (build 995) and the Game Datacards card name one launcher per model.
+  'space-marines.centurion-assault-squad': { 'centurion-assault-launchers': 'centurion-assault-launcher' },
 }
 
 /** VS Data's reviewed spellings of a BSData `wargearKey`, `unit`'s own first. */

@@ -739,6 +739,184 @@ const RULED: {
     detail: /^Stormlance Task Force: only VS Data superchargedengines$/,
     why: 'the app (build 995) lets ADEPTUS ASTARTES MOUNTED units take Supercharged Engines, which VS Data offers these Legends bikes and BSData does not',
   },
+  // Wave L2 of the Legends parity (#2007): each row settles only the exact differences its review read off the app's
+  // (build 995) cards, so a difference that moves, or a new one, stays a difference.
+  {
+    check: 'keywords',
+    ...reviewed({
+      'adepta-sororitas.repressor': [
+        'BSData adeptasororitas,dedicatedtransport,frame,imperium,repressor,smoke,sororitasrhino,transport,vehicle, VS Data adeptasororitas,dedicatedtransport,frame,imperium,repressor,smoke,transport,vehicle',
+      ],
+      'adeptus-mechanicus.terrax-pattern-termite': [
+        'BSData dedicatedtransport,frame,imperium,terraxpatterntermite,transport,vehicle, VS Data adeptusmechanicus,dedicatedtransport,imperium,terraxpatterntermite,transport,vehicle',
+      ],
+      'aeldari-2.firestorm': ['BSData aeldari,asuryani,firestorm,fly,vehicle, VS Data aeldari,firestorm,fly,vehicle'],
+      'astra-militarum.arkurian-stormhammer': [
+        'BSData arkurianstormhammer,astramilitarum,frame,imperium,titanic,vehicle, VS Data arkurianstormhammer,astramilitarum,frame,imperium,smoke,titanic,vehicle',
+      ],
+      'astra-militarum.dominus-armoured-siege-bombard': [
+        'BSData astramilitarum,dominusarmouredsiegebombard,frame,smoke,titanic,vehicle, VS Data astramilitarum,dominusarmouredsiegebombard,frame,imperium,smoke,titanic,vehicle',
+      ],
+      'astra-militarum.valdor': [
+        'BSData astramilitarum,frame,smoke,titanic,valdor,vehicle, VS Data astramilitarum,frame,imperium,smoke,titanic,valdor,vehicle',
+      ],
+      'astra-militarum.vendetta-gunship': [
+        'BSData fly,imperium,transport,vehicle,vendettagunship, VS Data astramilitarum,fly,imperium,transport,vehicle,vendettagunship',
+      ],
+      'astra-militarum.ciaphas-cain': [
+        'BSData astramilitarum,character,ciaphascain,commissar,epichero,imperium,infantry,officer, VS Data astramilitarum,character,commissar,epichero,imperium,infantry,officer',
+      ],
+      'astra-militarum.malcador-infernus': [
+        'BSData astramilitarum,frame,imperium,malcador,smoke,squadron,vehicle, VS Data astramilitarum,frame,imperium,smoke,squadron,vehicle',
+      ],
+      'astra-militarum.medusa-carriage-battery': [
+        'BSData artillery,astramilitarum,grenades,imperium,infantry,medusacarriagebattery,regiment,vehicle, VS Data artillery,astramilitarum,grenades,imperium,infantry,medusacarriagebattery,regiment',
+      ],
+    }),
+    why: 'the app (build 995) prints these keyword rows: the Repressor without SORORITAS RHINO, the Adeptus Mechanicus Termite with its faction keyword and without FRAME, the Firestorm under AELDARI alone, the Stormhammer with SMOKE, the Dominus and Valdor with IMPERIUM, the Vendetta with ASTRA MILITARUM, Ciaphas Cain and the Malcador Infernus without BSData’s extra name keywords, and the Medusa battery without VEHICLE',
+  },
+  {
+    check: 'keywords',
+    ...reviewed({
+      'chaos-space-marines.chaos-thunderhawk': [
+        'BSData aircraft,chaos,deathguard,fly,nurgle,thunderhawk,titanic,transport,vehicle, VS Data aircraft,chaos,deathguard,fly,thunderhawk,titanic,transport,vehicle',
+        'BSData aircraft,chaos,fly,thousandsons,thunderhawk,titanic,transport,tzeentch,vehicle, VS Data aircraft,chaos,fly,thousandsons,thunderhawk,titanic,transport,vehicle',
+        'BSData aircraft,chaos,fly,khorne,thunderhawk,titanic,transport,vehicle,worldeaters, VS Data aircraft,chaos,fly,thunderhawk,titanic,transport,vehicle,worldeaters',
+      ],
+      'chaos-space-marines.hell-blade': [
+        'BSData aircraft,chaos,deathguard,fly,hellblade,nurgle,vehicle, VS Data aircraft,chaos,fly,hellblade,hereticastartes,vehicle',
+        'BSData aircraft,chaos,fly,hellblade,thousandsons,tzeentch,vehicle, VS Data aircraft,chaos,fly,hellblade,hereticastartes,vehicle',
+        'BSData aircraft,chaos,fly,hellblade,khorne,vehicle,worldeaters, VS Data aircraft,chaos,fly,hellblade,hereticastartes,vehicle',
+      ],
+      'chaos-space-marines.hell-talon': [
+        'BSData aircraft,chaos,deathguard,fly,helltalon,nurgle,vehicle, VS Data aircraft,chaos,fly,helltalon,hereticastartes,vehicle',
+        'BSData aircraft,chaos,fly,helltalon,thousandsons,tzeentch,vehicle, VS Data aircraft,chaos,fly,helltalon,hereticastartes,vehicle',
+        'BSData aircraft,chaos,fly,helltalon,khorne,vehicle,worldeaters, VS Data aircraft,chaos,fly,helltalon,hereticastartes,vehicle',
+      ],
+      'chaos-space-marines.sorcerer-on-steed-of-slaanesh': [
+        'BSData chaos,character,grenades,hereticastartes,mounted,psyker,slaanesh,sorcerer,steedofslaanesh, VS Data chaos,character,grenades,hereticastartes,mounted,slaanesh,sorcerer,steedofslaanesh',
+      ],
+    }),
+    why: 'the app (build 995) gives the Chaos Thunderhawk the Legion’s faction keyword in place of HERETIC ASTARTES without the god mark BSData adds, prints the Hell Blade and Hell Talon as HERETIC ASTARTES sheets, whose Legion copies its Unit Options leave out, and prints no PSYKER in the Sorcerer on Steed of Slaanesh’s keyword row',
+  },
+  {
+    check: 'keywords',
+    ...reviewed({
+      'drukhari.beastmaster': [
+        'BSData aeldari,beast,beastmaster,character,drukhari,fly,mounted, VS Data aeldari,beastmaster,beasts,character,drukhari,fly,mounted',
+      ],
+      'necrons.canoptek-acanthrites': ['BSData acanthrites,beast,canoptek,fly,necrons, VS Data acanthrites,beasts,canoptek,fly,necrons'],
+      'chaos-space-marines.renegade-ogryn-beast-handler': [
+        'BSData beast,chaos,damned,hereticastartes,renegadeogrynbeasthandler, VS Data beasts,chaos,damned,hereticastartes,renegadeogrynbeasthandler',
+      ],
+      'orks.warboss-on-warbike': [
+        'BSData character,explosives,mounted,orks,speedfreeks,warboss, VS Data character,explosives,mounted,orks,speedfreeks',
+      ],
+      'space-marines.hammerfall-bunker': [
+        'BSData adeptusastartes,fortification,frame,hammerfallbunker,imperium, VS Data adeptusastartes,fortification,frame,hammerfallbunker,imperium,vehicle',
+      ],
+      'space-marines.scout-bike-squad': [
+        'BSData adeptusastartes,grenades,imperium,mounted,scoutbikesquad,smoke, VS Data adeptusastartes,explosives,imperium,mounted,scoutbikesquad,smoke',
+      ],
+      'space-marines.sicaran': [
+        'BSData adeptusastartes,imperium,sicaranbattletank,smoke,vehicle, VS Data adeptusastartes,frame,imperium,smoke,vehicle',
+      ],
+      'space-marines.venerable-dreadnought': [
+        'BSData adeptusastartes,dreadnought,imperium,smoke,vehicle,venerable,walker, VS Data adeptusastartes,dreadnought,imperium,smoke,vehicle,walker',
+      ],
+    }),
+    why: 'the app (build 995) spells BEASTS in the plural on the Beastmaster, the Acanthrites and the Beast Handler, gives the Warboss on Warbike no WARBOSS, the Hammerfall Bunker VEHICLE, the Scout Bike Squad EXPLOSIVES in place of GRENADES, the Sicaran FRAME in place of SICARAN BATTLE TANK, and the Venerable Dreadnought no VENERABLE, as the Game Datacards cards print them too',
+  },
+  {
+    check: 'keywords',
+    ...reviewed({
+      'blood-angels.death-company-marines-with-boltguns-and-jump-packs': [
+        'BSData adeptusastartes,bloodangels,deathcompany,deathcompanymarineswithboltgunsandjumppacks,grenades,imperium,infantry, VS Data adeptusastartes,bloodangels,deathcompany,deathcompanymarineswithboltgunsandjumppacks,fly,grenades,imperium,infantry,jumppack',
+      ],
+      'space-marines.centurion-assault-squad': [
+        'BSData adeptusastartes,centurion,centurionassaultsquad,explosives,imperium,infantry, VS Data adeptusastartes,centurion,centurionassaultsquad,imperium,infantry',
+        'BSData keywords change with Centurion Bolters, Centurion Assault Launchers',
+      ],
+    }),
+    why: 'the app (build 995) gives the jump-pack Death Company FLY and JUMP PACK, and the Centurion Assault Squad no EXPLOSIVES on its keyword row or from its launcher, as the Game Datacards card prints it',
+  },
+  {
+    check: 'keywords',
+    ...reviewed({
+      'blood-angels.furioso-dreadnought': [
+        'BSData adeptusastartes,bloodangels,dreadnought,furiosodreadnought,imperium,smoke,vehicle,walker, VS Data adeptusastartes,bloodangels,dreadnought,furiosodreadnought,imperium,vehicle,walker',
+      ],
+    }),
+    // The card conflicts with itself: its Magna-grapple option takes SMOKE away, which only a sheet that has it could lose.
+    why: 'the Furioso Dreadnought’s keyword row in the app (build 995) has no SMOKE, which VS Data follows, though the card’s Magna-grapple option still removes SMOKE; the card’s conflict stands until the app settles it',
+  },
+  {
+    check: 'sizes',
+    ...reviewed({
+      'astra-militarum.death-korps-grenadier-squad': ['BSData 10, VS Data 9/10'],
+      'chaos-space-marines.renegade-ogryn-beast-handler': ['BSData 4/5/6/7, VS Data 4'],
+      'space-marines.bike-squad': ['BSData 3/4/5/6, VS Data 3/4/5/6/7'],
+    }),
+    why: 'the app (build 995) fields the Grenadier Squad as 9 models with its Heavy Weapons Team or 10 without, the Beast Handler as 1 Pack Master and 3 Hounds where BSData allows 4 to 7 models, and the Bike Squad as up to 5 Bikers, a Sergeant and an optional Attack Bike',
+  },
+  {
+    check: 'wargear',
+    ...reviewed({
+      'astra-militarum.death-korps-grenadier-squad': ['only BSData offers heavy-flamer'],
+    }),
+    why: 'VS Data gives the Heavy Weapons Team’s heavy flamer at 9 models, where the team is fielded, and reach is read at the largest size, 10, which leaves it out',
+  },
+  {
+    check: 'wargear',
+    ...reviewed({
+      'blood-angels.death-company-marines-with-boltguns-and-jump-packs': [
+        'only VS Data offers hand-flamer',
+        'only VS Data offers inferno-pistol',
+        'only VS Data offers plasma-pistol',
+        'only VS Data offers power-fist',
+        'only VS Data offers power-weapon',
+      ],
+      'space-marines.assault-squad': ['only VS Data offers close-combat-weapon'],
+      'space-marines.assault-squad-with-jump-packs': ['only VS Data offers close-combat-weapon'],
+      'space-marines.command-squad': ['only VS Data offers twin-lightning-claws'],
+      'space-marines.land-raider-achilles': [
+        'only BSData offers heavy-bolter',
+        'only BSData offers twin-heavy-bolter',
+        'only BSData offers multi-melta',
+        'only BSData offers twin-heavy-flamer',
+      ],
+      'space-marines.land-speeder-storm': ['only VS Data offers close-combat-weapon'],
+      'space-marines.chaplain-venerable-dreadnought': ['only BSData offers armoured-feet'],
+      'space-marines.tarantula-sentry-battery': ['only VS Data offers armoured-hull'],
+      'space-marines.terrax-pattern-termite': ['only BSData offers storm-bolter', 'only VS Data offers combi-weapon'],
+      'space-wolves.wolf-guard-battle-leader-on-thunderwolf': ['only VS Data offers storm-shield'],
+      'space-wolves.wolf-lord-on-thunderwolf': ['only VS Data offers relic-shield'],
+    }),
+    why: 'VS Data takes the wargear the app (build 995) prints: the jump-pack Death Company’s pistol and melee swaps; the Assault Squads’ close combat weapons in their special-weapon bundles; the Command Squad Veterans’ twin lightning claws; the Achilles’ paired twin volkite culverins or twin multi-meltas without BSData’s other heavy weapons; the Land Speeder Storm’s close combat weapon; the Chaplain Venerable Dreadnought’s Armoured Feet as a profile no option or loadout names; the Tarantula’s Armoured Hull; the Termite’s two combi-weapons; and the Thunderwolf riders’ shield and close combat weapon bundles',
+  },
+  {
+    check: 'wargear counts',
+    ...reviewed({
+      'space-marines.assault-squad': ['eviscerator: BSData up to 1, VS Data up to 2 at 10'],
+      'space-marines.assault-squad-with-jump-packs': ['eviscerator: BSData up to 1, VS Data up to 2 at 10'],
+      'space-marines.terrax-pattern-termite': ['twin-volkite-charger: BSData up to 1, VS Data up to 2 at 1'],
+    }),
+    why: 'the app (build 995) gives the Assault Squads one eviscerator per 5 models and swaps the Termite’s two combi-weapons for two twin volkite chargers',
+  },
+  {
+    check: 'datasheet',
+    units: new Set(['space-marines.centurion-assault-squad']),
+    detail: /^characteristics or abilities differ with the default loadout, Twin Meltagun, Twin Meltagun$/,
+    delta: /^only BSData has ability (Centurion Assault Launchers|Explosives)$/,
+    why: 'BSData prints the assault launcher’s ability and EXPLOSIVES on builds that carry Centurion bolters, as the default and the twin meltagun swaps do; the app (build 995) gives neither to a squad without the launcher',
+  },
+  {
+    check: 'datasheet',
+    units: new Set(['space-marines.company-veterans-on-bikes']),
+    detail: /^characteristics or abilities differ with the default loadout, Power fist, Power weapon, Thunder hammer$/,
+    delta: /^only BSData has ability Storm Shield$/,
+    why: 'BSData prints the Storm Shield ability on every build; VS Data links it to the storm shield, so it shows only on a build where a Veteran Biker carries one',
+  },
 ]
 /**
  * Datasheets whose VS Data first fielding is another build than the catalogue's default, by VS Data unit ID, with the VS
