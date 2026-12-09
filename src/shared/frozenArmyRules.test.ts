@@ -1,4 +1,4 @@
-import { expect, it } from 'vitest'
+import { describe, expect, it } from 'vitest'
 import { frozenArmyRulesSchema } from '../core/commands'
 import { type BattleDetachmentData, selectedBattleDetachmentData } from './battleDetachmentData'
 import { fieldedArmyVersion, frozenArmyRules, frozenDetachmentRules } from './frozenArmyRules'
@@ -116,4 +116,17 @@ it('freezes an army fielded on a retired rules version, on that version', () => 
 
 it('refuses to guess at an army on a rules version the snapshot does not know', () => {
   expect(fieldedArmyVersion({ catalogueId: 'gone~470a-6daa-9014-12df' }, 1_790_941_627_279, EDITIONS)).toEqual({ kind: 'unknown' })
+})
+
+describe('an army on a plain book ID, once a new base replaced the version it named', () => {
+  const replaced = { edition: 'retired', until: 1_796_810_400_000 }
+  const plain = (catalogueId: string, fieldedAt: number) => fieldedArmyVersion({ catalogueId }, fieldedAt, EDITIONS, replaced)
+
+  it('freezes one fielded before the new base on the version it replaced', () => {
+    expect(plain('5108-f98-63c2-53cb', replaced.until - 1)).toEqual({ kind: 'retired', catalogueId: 'retired~5108-f98-63c2-53cb' })
+  })
+
+  it('leaves one fielded on the new base unfrozen', () => {
+    expect(plain('5108-f98-63c2-53cb', replaced.until)).toEqual({ kind: 'current' })
+  })
 })

@@ -35,6 +35,12 @@ const editionStatus = new Map(
   composition.editions.map(({ edition }) => [edition.id, edition.status === 'retired' && !edition.default ? 'retired' : 'served'] as const),
 )
 const defaultEdition = composition.editions.find(({ edition }) => edition.default)?.edition.id ?? 'current'
+// The version the base replaced: retired as the base was released, so an army on a plain book ID before then played it.
+const baseReleased = composition.editions.find((entry) => entry.base)?.edition.releases[0]?.at
+const replacedEdition = composition.editions.find(
+  ({ edition }) => edition.status === 'retired' && baseReleased !== undefined && edition.releases.at(-1)?.at === baseReleased,
+)?.edition
+const replaced = replacedEdition && { edition: replacedEdition.id, until: baseReleased! }
 type Counts = { frozen: number; plainFrozen: number; alreadyFrozen: number; unresolved: number; current: number }
 const byEdition = new Map<string, Counts>()
 const count = (edition: string, key: keyof Counts) => {
@@ -64,7 +70,7 @@ for (const { id } of await database.select({ id: battles.id }).from(battles)) {
     if (!parsed.success || parsed.data.kind !== 'attach-roster') continue
     const { built, frozenRules } = parsed.data.roster
     if (!built) continue
-    const version = fieldedArmyVersion(built, at, editionStatus)
+    const version = fieldedArmyVersion(built, at, editionStatus, replaced)
     if (version.kind !== 'retired') {
       const named = catalogueEditionId(built.catalogueId) ?? defaultEdition
       count(named, version.kind === 'current' ? 'current' : 'unresolved')

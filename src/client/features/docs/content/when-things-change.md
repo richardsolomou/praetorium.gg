@@ -5,7 +5,7 @@ Points, datasheets and the app itself change often. Your rosters, battles and ev
 - An update never deletes a roster or quietly removes a unit from it, and never swaps one unit or option for another.
 - If an update renames a unit, option or detachment, your roster moves to the new name for you.
 - If something leaves the game with no replacement, it stays in your roster and the list check marks it as no longer legal, so you decide what to do with it.
-- A roster stays on the rules version you built it for until a new MFM version replaces it. When MFM 1.7 replaced MFM 1.6 on 9 December 2026, rosters on MFM 1.6 moved to MFM 1.7 and now use its points. A codex roster saved on MFM 1.6, for Space Marines, Dark Angels, Blood Angels, Salamanders or Adeptus Custodes, stays on that archived version until you convert it: see [Rules versions](/docs/change-setup#rules-versions).
+- A roster always uses the latest rules version. When a new MFM version arrives, every roster moves to it and uses its points, as rosters moved from MFM 1.6 to MFM 1.7 on 9 December 2026. See [Rules versions](/docs/change-setup#rules-versions).
 
 ## Battles and events
 

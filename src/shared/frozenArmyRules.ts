@@ -1,5 +1,5 @@
 import type { Stratagem } from '../core/battle'
-import { catalogueEditionId } from '../core/catalogueEdition'
+import { catalogueEditionId, editionCatalogueId } from '../core/catalogueEdition'
 import type { FrozenArmyRules } from '../core/commands'
 import { currentStratagemId } from '../core/legacyStratagemIds'
 import { historyList } from '../core/historyIds'
@@ -63,6 +63,9 @@ export function frozenDetachmentRules(frozen: FrozenArmyRules) {
   }
 }
 
+/** The rules version a new base replaced, which a plain book ID meant until `until`, when the base was released. */
+export type ReplacedRulesVersion = { edition: string; until: number }
+
 /**
  * How the freeze treats an army, read as its battle reads it: a plain book ID is dated by when the battle took it and by
  * the Detachments and picks it was built with. `retired` names the catalogue to freeze it from; `unknown` is a rules
@@ -72,6 +75,7 @@ export function fieldedArmyVersion(
   built: { catalogueId: string; detachmentIds?: readonly string[]; picks?: readonly RosterPick[] },
   fieldedAt: number | undefined,
   editions: ReadonlyMap<string, 'retired' | 'served'>,
+  replaced?: ReplacedRulesVersion,
 ): { kind: 'retired'; catalogueId: string } | { kind: 'current' } | { kind: 'unknown' } {
   const { catalogueId } = historyList({
     catalogueId: built.catalogueId,
@@ -79,6 +83,10 @@ export function fieldedArmyVersion(
     ...(built.picks ? { picks: built.picks } : {}),
   })
   const edition = catalogueEditionId(catalogueId)
+  // A plain book ID names whichever version was the base then, so an army fielded before the base changed played the
+  // version it replaced. That version's data holds every book, advertised or not, so the freeze reads it there.
+  if (!edition && replaced && editions.get(replaced.edition) === 'retired' && fieldedAt !== undefined && fieldedAt < replaced.until)
+    return { kind: 'retired', catalogueId: editionCatalogueId(replaced.edition, catalogueId) }
   if (!edition) return { kind: 'current' }
   const status = editions.get(edition)
   return status === 'retired' ? { kind: 'retired', catalogueId } : status === 'served' ? { kind: 'current' } : { kind: 'unknown' }
