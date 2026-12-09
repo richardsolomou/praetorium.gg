@@ -11,7 +11,9 @@ import {
   type CatalogueSourceConfig,
   type SnapshotSourceName,
 } from '../../src/server/catalogueSources'
-import { fetchBattlemasterInto, fetchInto, fetchReleaseInto } from '../../src/server/sync'
+import { fetchBattlemasterInto, fetchInto, fetchReleaseInto, type PinnedBattlemasterCopy } from '../../src/server/sync'
+import { catalogueBaseUrl, fetchSnapshotFiles } from '../../src/server/catalogueSnapshot'
+import { loadCatalogueCredentials } from './catalogueCredentials'
 import { applyPatches } from './cataloguePatches'
 import { type CatalogueComposition, readCatalogueComposition } from '../../src/server/catalogueComposition'
 import { checkVsDataRelease, compactVsDataRelease, writeVsDataConstruction } from '../../src/server/vsDataRelease'
@@ -45,6 +47,18 @@ function selectIcons(directory: string, source: CatalogueSourceConfig['icons']) 
   }
   fs.rmSync(path.join(directory, 'icons'), { recursive: true })
   fs.renameSync(selected, path.join(directory, 'icons'))
+}
+
+/**
+ * Battlemaster's files from the published release `catalogue.json` locks, for a pin Battlemaster no longer serves.
+ * `fetchBattlemasterInto` refuses them unless they are the pinned revision, so a pin newer than the release fails.
+ */
+const pinnedBattlemasterCopy: PinnedBattlemasterCopy = async (liveRevision) => {
+  console.warn(
+    `Battlemaster now serves catalogue ${liveRevision}, not the pin; reading the pinned layouts from the published catalogue release`,
+  )
+  loadCatalogueCredentials(root)
+  return fetchSnapshotFiles(catalogueBaseUrl(), 'battlemaster')
 }
 
 /** Each pinned VS Data release, verified, as one file named for the rules version it describes. */
@@ -102,7 +116,7 @@ export async function materializeCatalogue(directory: string, sources = catalogu
       const source = sources[name]
       if (!source) throw new Error(`${name} is not configured`)
       const target = path.join(staged, name)
-      if (name === 'battlemaster') await fetchBattlemasterInto(sources.battlemaster, target)
+      if (name === 'battlemaster') await fetchBattlemasterInto(sources.battlemaster, target, undefined, pinnedBattlemasterCopy)
       else if (name === 'summaries') await materializeSummaries(sources.summaries!, target, options.composition, options.report)
       else {
         const repository = source as Exclude<typeof source, CatalogueSourceConfig['battlemaster'] | CatalogueSourceConfig['summaries']>

@@ -32,7 +32,7 @@ import {
   type ExtractedFile,
 } from './catalogueArchive'
 import { PRIVATE_CATALOGUE_BASE, fetchCatalogueObject } from './catalogueStore'
-import { byteLimit } from './boundedBody'
+import { boundedBytes, byteLimit } from './boundedBody'
 import { replaceDirectory } from './replaceDirectory'
 import { replaceFile, replaceFileSync } from './replaceFile'
 import { isSafeRelativePath } from './relativePath'
@@ -613,6 +613,36 @@ export async function fetchSnapshot(
   }
   report('catalogue snapshot is ready')
   return true
+}
+
+/**
+ * The files under `prefix` in the snapshot `pointer` names, keyed by their path under it, each checked against
+ * the manifest's hash. Reads only those objects, not the whole snapshot.
+ */
+export async function fetchSnapshotFiles(baseUrl: string, prefix: string, pointer = catalogueLock.pointer) {
+  if (!pointer.objects) throw new Error('catalogue snapshot is not published as objects')
+  const response = await fetchCatalogueObject(`${baseUrl}/manifests/${pointer.id}.json`)
+  if (!response.ok) throw new Error(`catalogue manifest answered ${response.status}`)
+  const manifest = readManifest(await boundedBytes(response, MAX_MANIFEST_BYTES, 'catalogue manifest is too large'), pointer)
+  if (manifest.format !== FORMAT || !manifest.files) throw new Error('catalogue object manifest is invalid')
+  assertCatalogueSnapshotAllowed(pointer, manifestSources(manifest), configuredCatalogueRevocations())
+  const wanted = Object.entries(manifest.files).filter(([name]) => name.startsWith(`${prefix}/`))
+  if (!wanted.length) throw new Error(`catalogue snapshot has no ${prefix} files`)
+  if (wanted.some(([, objectHash]) => !isSha256(objectHash))) throw new Error('catalogue object hash is invalid')
+  const work = fs.mkdtempSync(path.join(os.tmpdir(), 'catalogue-files-'))
+  try {
+    const files = new Map<string, Uint8Array>()
+    await forEachConcurrently(wanted, 8, async ([name, objectHash]) => {
+      const object = await fetchCatalogueObject(`${baseUrl}/objects/${objectHash}.gz`)
+      if (!object.ok) throw new Error(`catalogue object answered ${object.status}`)
+      const file = path.join(work, randomUUID())
+      await downloadCatalogueObject(object, file, objectHash)
+      files.set(name.slice(prefix.length + 1), new Uint8Array(fs.readFileSync(file)))
+    })
+    return files
+  } finally {
+    fs.rmSync(work, { recursive: true, force: true })
+  }
 }
 
 export async function fetchPinnedSnapshot(directory: string, baseUrl: string, report: (message: string) => void = () => {}) {

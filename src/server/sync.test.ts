@@ -146,6 +146,42 @@ it('writes a Combat Patrol layout into its own folder without an objective layou
   expect(fs.readdirSync(path.join(directory, 'target', 'combat-patrol', 'layouts'))).toEqual([`${patrolId}.json`])
 })
 
+const pinnedCopy = (catalogKey: string) => {
+  const json = (value: unknown) => new TextEncoder().encode(`${JSON.stringify(value)}\n`)
+  return async () =>
+    new Map([
+      ['catalog.json', json({ catalogKey, layouts: [{ id: layoutId, owner: '0123', layoutKey: 'pinned' }] })],
+      [`layouts/${layoutId}.json`, json(layoutDetail('pinned'))],
+      [`layouts/${layoutId}.lite.json`, json(layoutLite)],
+    ])
+}
+
+function stubMovedBattlemaster() {
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async (input: URL) => {
+      if (input.pathname === '/v1.1/public/tts/layouts')
+        return Response.json({ catalogKey: 'moved-key', layouts: [{ id: layoutId, owner: '0123', layoutKey: 'moved' }] })
+      throw new Error(`requested ${input.pathname}`)
+    }),
+  )
+}
+
+it('builds the pin from its pinned copy once Battlemaster serves another catalogue', async () => {
+  stubMovedBattlemaster()
+  await fetchBattlemasterInto(battlemaster, path.join(directory, 'target'), null, pinnedCopy('catalog-key'))
+
+  expect(JSON.parse(fs.readFileSync(path.join(directory, 'target', 'layouts', `${layoutId}.json`), 'utf8')).layout.layoutKey).toBe('pinned')
+})
+
+it('refuses a pinned copy that is not the pinned revision', async () => {
+  stubMovedBattlemaster()
+
+  await expect(fetchBattlemasterInto(battlemaster, path.join(directory, 'target'), null, pinnedCopy('older-key'))).rejects.toThrow(
+    'pinned Battlemaster copy does not match the pinned revision',
+  )
+})
+
 it('refuses an oversized Battlemaster catalogue', async () => {
   vi.stubGlobal(
     'fetch',
