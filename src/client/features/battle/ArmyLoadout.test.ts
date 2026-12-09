@@ -257,7 +257,7 @@ describe('the picks a battle datasheet is read with', () => {
       army: {},
       lineUp: 'wraiths,technomancer',
       units: { '0:Routines': ['Strike Routine'] },
-    })
+    } as never)
 
     const markup = renderToStaticMarkup(
       createElement(
