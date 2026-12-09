@@ -43,7 +43,6 @@ export function combatSurvivors(carriers: readonly CombatCarrier[], models: numb
   const unitWide = carriers.filter((carrier) => carrier.unitWide)
   if (unitWide.some(armed)) return null
   const fielded = carriers.filter((carrier) => !carrier.unitWide)
-  if (!fielded.length) return null
   const loadouts = fielded.map((carrier) =>
     carrier.weapons.map((weapon) => ({ ...weapon, count: weapon.count / carrier.models })).toSorted((a, b) => a.name.localeCompare(b.name)),
   )
