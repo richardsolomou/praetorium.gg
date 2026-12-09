@@ -1,5 +1,5 @@
 import { currentStratagemId } from '../../../core/legacyStratagemIds'
-import { useQuery, useQueryClient } from '@tanstack/react-query'
+import { useQueries, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Button } from '@/components/ui/button'
 import { attachedUnitList } from '../../../core/attachedUnits'
 import { ATTACHMENT_LABELS } from '../../../core/attachmentRows'
@@ -23,10 +23,11 @@ import { ruleAbilitySummariesQuery, ruleUnitsQuery } from '../../queries/referen
 import { DatasheetUnit, datasheetUnit, detachmentRulesOwner } from '../../components/UnitFromVsData'
 import type { priceRoster } from '../../functions'
 import { RuleText, SummaryById, SummaryByName } from '../../components/RuleText'
-import { useVsDataSummaries } from '../../components/UnitFromVsData'
 import { useRuleSummariesSettled } from '../../ruleSummaries'
 import { ruleProfileSections, weaponShapedProfile } from '../../datasheet'
-import { PRINTED_RULE, RosterPrintDatasheet } from './RosterPrintDatasheet'
+import { PRINTED_RULE, RecordSummary, RosterPrintDatasheet } from './RosterPrintDatasheet'
+import { abilityRecordKey, type Datasheet, keywordRecordKey, profileKeywords } from '../../../core/datasheet'
+import { datasheetCharacteristicKindOf, datasheetProfilesByKind } from '../../../core/datasheetStructure'
 import type { LoadoutChoice } from './builder/loadoutModel'
 import { normalisePicks } from './rosterPicks'
 import { countLabel } from '../../text'
@@ -63,8 +64,10 @@ export function RosterPrintPack({ input, onClose }: { input: RosterPrintInput; o
       const picks = normalisePicks(input.picks)
       const faction = await client.query({ ...factionQuery(input.catalogueId), staleTime: 0 })
       if (!faction) throw new Error('The army reference is unavailable.')
-      // An ability only BSData prints finds its summary through its unit, so the pack waits for the units as for summaries.
-      await client.query(ruleUnitsQuery(catalogueEditionId(input.catalogueId)))
+      // An ability only BSData prints finds its summary through its unit, so the pack waits for the units as for summaries,
+      // in the rules version of each book the list takes units from, as an allied unit's are read in its own.
+      const books = new Set([input.catalogueId, ...input.picks.flatMap((pick) => (pick.catalogueId ? [pick.catalogueId] : []))])
+      for (const edition of new Set([...books].map(catalogueEditionId))) await client.query(ruleUnitsQuery(edition))
       const selected = input.detachmentIds.map((id) => faction.detachments.find((detachment) => detachment.id === id))
       if (selected.some((detachment) => !detachment)) throw new Error('A selected detachment reference is unavailable.')
       const detachments = []
@@ -107,7 +110,8 @@ export function RosterPrintPack({ input, onClose }: { input: RosterPrintInput; o
               staleTime: 0,
             })
             if (!sheets?.selected || !sheets.available) throw new Error(`The reference for ${unit.name} is unavailable.`)
-            return { ...unit, attachedTo: pick?.attachedTo, sheets, specials: printSpecials(unit) }
+            const catalogueId = pick?.catalogueId ?? input.catalogueId
+            return { ...unit, catalogueId, attachedTo: pick?.attachedTo, sheets, specials: printSpecials(unit) }
           }),
         )
         units.push(...batch)
@@ -158,27 +162,11 @@ export function RosterPrintPack({ input, onClose }: { input: RosterPrintInput; o
   })
 
   type Pack = NonNullable<typeof data>
-  const referencedRulesOf = (pack: Pack) => {
-    return [
-      ...new Map(
-        [
-          ...pack.groups.flatMap(({ host, joined }) =>
-            [host, ...joined].flatMap((unit) => [
-              ...unit.sheets.selected!.keywordRules,
-              ...unit.sheets.selected!.abilities.flatMap((ability) =>
-                (ability.kind === 'core' || ability.kind === 'faction') && ability.description
-                  ? [{ name: ability.name, description: ability.description }]
-                  : [],
-              ),
-            ]),
-          ),
-          ...pack.cards.keywordRules,
-          ...pack.detachments.flatMap((detachment) => detachment.keywordRules),
-        ].map((rule) => [`${rule.name}\0${rule.description}`, rule]),
-      ).values(),
-    ]
-  }
-  // Every rule the pack draws, so printing can wait until the device has each one's summary.
+  // Whether VS Data has a weapon or core ability by `kind:id`, which joins the keywords and core abilities the pack prints.
+  const abilities = useQuery(ruleAbilitySummariesQuery())
+  const has = (key: string) => Boolean(abilities.data?.[key])
+  const appendix = data ? appendixRules(data, has) : []
+  // Every rule the pack draws by its text, so printing can wait until the device has each one's summary.
   const printedTexts = (pack: Pack) => [
     ...pack.groups.flatMap(({ host, joined }) =>
       [host, ...joined].flatMap(({ sheets, specials }) => [
@@ -195,26 +183,33 @@ export function RosterPrintPack({ input, onClose }: { input: RosterPrintInput; o
     ...pack.detachments.flatMap((detachment) =>
       detachment.rules.flatMap((rule) => (rule.description && !rule.vsDataId ? [rule.description] : [])),
     ),
-    ...referencedRulesOf(pack).map((rule) => rule.description),
+    ...appendix.flatMap((rule) => ('text' in rule ? [rule.text] : [])),
   ]
-  // And every card it prints by VS Data id.
-  const printedIds = (pack: Pack) => [
+  // And every rule it prints by VS Data id, in the rules version of the book it is read in.
+  const printedRecords = (pack: Pack) => [
     ...pack.groups.flatMap(({ host, joined }) =>
-      [host, ...joined].flatMap(({ specials }) => specials.flatMap(({ option }) => (option?.vsDataId ? [option.vsDataId] : []))),
+      [host, ...joined].flatMap(({ catalogueId, sheets, specials }) => [
+        ...sheets.selected!.abilities.flatMap((ability) =>
+          ability.kind !== 'core' && ability.kind !== 'faction' && !ability.description && ability.vsDataId
+            ? [{ catalogueId, id: ability.vsDataId }]
+            : [],
+        ),
+        ...specials.flatMap(({ option }) => (option?.vsDataId ? [{ catalogueId: input.catalogueId, id: option.vsDataId }] : [])),
+      ]),
     ),
-    ...pack.detachments.flatMap((detachment) => detachment.rules.flatMap((rule) => (rule.vsDataId ? [rule.vsDataId] : []))),
-    ...[...pack.cards.core, ...pack.cards.stratagems].map((stratagem) => currentStratagemId(stratagem.key)),
+    ...pack.detachments.flatMap((detachment) =>
+      detachment.rules.flatMap((rule) => (rule.vsDataId ? [{ catalogueId: input.catalogueId, id: rule.vsDataId }] : [])),
+    ),
+    ...[...pack.cards.core, ...pack.cards.stratagems].map((stratagem) => ({
+      catalogueId: input.catalogueId,
+      id: currentStratagemId(stratagem.key),
+    })),
+    ...appendix.flatMap((rule) => ('vsDataId' in rule ? [{ catalogueId: rule.catalogueId, id: rule.vsDataId }] : [])),
   ]
 
-  // A rule with no text of its own prints VS Data's ability of its name, so the pack waits for those too.
-  const named = Boolean(data && [...data.faction.armyRules, ...referencedRulesOf(data)].some((rule) => !rule.description))
-  const abilities = useQuery({ ...ruleAbilitySummariesQuery(), enabled: named })
-  const ids = data ? printedIds(data) : []
-  const summaryOf = useVsDataSummaries(input.catalogueId, ids)
-  const settled =
-    useRuleSummariesSettled(data ? printedTexts(data) : []) &&
-    !(named && abilities.isPending) &&
-    ids.every((id) => summaryOf(id) !== undefined)
+  const textsSettled = useRuleSummariesSettled(data ? printedTexts(data) : [])
+  const recordsSettled = useVsRecordsSettled(data ? printedRecords(data) : [])
+  const settled = textsSettled && recordsSettled && !abilities.isPending
   usePrintWhenReady(Boolean(data) && settled)
 
   if (!data)
@@ -237,7 +232,6 @@ export function RosterPrintPack({ input, onClose }: { input: RosterPrintInput; o
     )
 
   const stratagems = [...data.cards.core, ...data.cards.stratagems]
-  const referencedRules = referencedRulesOf(data)
   const budget = pointsBudgetOf(input)
   const warnings = [
     ...(input.draft ? ['Unsaved draft on this device.'] : []),
@@ -329,7 +323,7 @@ export function RosterPrintPack({ input, onClose }: { input: RosterPrintInput; o
                     <span>Note</span> {input.picks[unit.key]?.note}
                   </p>
                 ) : null}
-                <UnitPrintDatasheet catalogueId={input.catalogueId} sheet={unit.sheets.selected!} />
+                <UnitPrintDatasheet catalogueId={unit.catalogueId} sheet={unit.sheets.selected!} />
                 {unit.specials.map(({ name, label, option }) => (
                   <section key={`${label}:${name}`} className="pack-rule" data-print-special={name}>
                     <h3>
@@ -419,10 +413,16 @@ export function RosterPrintPack({ input, onClose }: { input: RosterPrintInput; o
           </section>
           <section className="pack-section">
             <h2>Abilities and weapon rules</h2>
-            {referencedRules.map((rule) => (
-              <section className="pack-rule" key={`${rule.name}\0${rule.description}`}>
-                <h3>{rule.name}</h3>
-                <RuleText text={rule.description} name={rule.name} className={PRINTED_RULE} />
+            {appendix.map((rule) => (
+              <section className="pack-rule" key={rule.key}>
+                <h3>{rule.names.join(', ')}</h3>
+                {'record' in rule ? (
+                  <RecordSummary record={rule.record} fallback={NO_DESCRIPTION} />
+                ) : 'vsDataId' in rule ? (
+                  <SummaryById catalogueId={rule.catalogueId} id={rule.vsDataId} className={PRINTED_RULE} fallback={NO_DESCRIPTION} />
+                ) : (
+                  <RuleText text={rule.text} name={rule.names[0]} className={PRINTED_RULE} fallback={NO_DESCRIPTION} />
+                )}
               </section>
             ))}
           </section>
@@ -434,15 +434,101 @@ export function RosterPrintPack({ input, onClose }: { input: RosterPrintInput; o
   )
 }
 
+/**
+ * Each Enhancement and upgrade the unit takes with the option it took, which holds its VS Data record. The priced names
+ * drop an upgrade's mark, so an option is joined by its own name, then by its slug, and each option to one name only.
+ */
 function printSpecials(unit: Price['units'][number]) {
   const choices: readonly LoadoutChoice[] = unit.choices
   const selected = (kind: 'enhancement' | 'upgrade', label: string, names: readonly string[]) => {
     const options = choices
       .filter((choice) => choice.kind === kind)
       .flatMap((choice) => choice.options.filter((option) => option.count > 0))
-    return names.map((name) => ({ name, label, option: options.find((option) => routeSlug(option.name) === routeSlug(name)) }))
+    const taken = new Set<(typeof options)[number]>()
+    return names.map((name) => {
+      const open = options.filter((candidate) => !taken.has(candidate))
+      const option = open.find((each) => each.name === name) ?? open.find((each) => routeSlug(each.name) === routeSlug(name))
+      if (option) taken.add(option)
+      return { name, label, option }
+    })
   }
   return [...selected('enhancement', 'Enhancement', unit.enhancements), ...selected('upgrade', 'Upgrade', unit.upgrades)]
+}
+
+const NO_DESCRIPTION = <p>No description is available.</p>
+
+/**
+ * A rule the appendix prints once, by the record it is: a VS Data weapon or core ability by `kind:id`, a VS Data ability
+ * by its id in the rules version of the book it is read in, else the catalogue's rule by its name and text. `names` are
+ * the names it is printed under, as Anti-INFANTRY 4+ and Anti-VEHICLE 2+ are one Anti record.
+ */
+type AppendixRule = { key: string; names: string[] } & AppendixSource
+type AppendixSource = { record: string } | { vsDataId: string; catalogueId: string } | { text: string }
+
+type PackUnit = { catalogueId: string; sheets: { selected?: Datasheet | null } }
+
+/**
+ * Every shared rule the pack's units and cards name, each once by its record: the units' keyword rules, the weapon
+ * keywords and core abilities VS Data has a record of, and their faction abilities, then the cards' and detachments'
+ * keyword rules. A core or faction ability with neither text nor record is left to its name on the datasheet.
+ */
+function appendixRules(
+  pack: {
+    groups: readonly { host: PackUnit; joined: readonly PackUnit[] }[]
+    cards: { keywordRules: readonly { name: string; description: string }[] }
+    detachments: readonly { keywordRules: readonly { name: string; description: string }[] }[]
+  },
+  has: (key: string) => boolean,
+): AppendixRule[] {
+  const rules = new Map<string, AppendixRule>()
+  const add = (name: string, key: string, source: AppendixSource) => {
+    const found = rules.get(key)
+    if (!found) rules.set(key, { key, names: [name], ...source })
+    else if (!found.names.some((named) => named.toLowerCase() === name.toLowerCase())) found.names.push(name)
+  }
+  const keyword = ({ name, description }: { name: string; description: string }) => {
+    const record = keywordRecordKey(name, has)
+    if (record) add(name, record, { record })
+    else add(name, `text:${name}\0${description}`, { text: description })
+  }
+  for (const { host, joined } of pack.groups)
+    for (const { catalogueId, sheets } of [host, ...joined]) {
+      const sheet = sheets.selected
+      if (!sheet) continue
+      for (const rule of sheet.keywordRules) keyword(rule)
+      const { ranged, melee } = datasheetProfilesByKind(sheet)
+      for (const weapon of [...ranged, ...melee]) {
+        const printed = weapon.values.find((value) => datasheetCharacteristicKindOf(value) === 'keywords')?.value
+        for (const { key, label } of profileKeywords(printed, has)) if (key) add(label, key, { record: key })
+      }
+      for (const ability of sheet.abilities) {
+        if (ability.kind !== 'core' && ability.kind !== 'faction') continue
+        const record = abilityRecordKey(ability) ?? (ability.kind === 'core' ? keywordRecordKey(ability.name, has) : null)
+        if (record) add(ability.name, record, { record })
+        else if (ability.vsDataId) {
+          const vsDataId = ability.vsDataId
+          add(ability.name, `vs:${catalogueEditionId(catalogueId) ?? ''}:${vsDataId}`, { vsDataId, catalogueId })
+        } else if (ability.description) keyword({ name: ability.name, description: ability.description })
+      }
+    }
+  for (const rule of [...pack.cards.keywordRules, ...pack.detachments.flatMap((detachment) => detachment.keywordRules)]) keyword(rule)
+  return [...rules.values()]
+}
+
+/**
+ * Whether VS Data has answered for each rule printed by id: in the rules version of its book, and in the current one
+ * where its own release does not publish it, as `SummaryById` reads it.
+ */
+function useVsRecordsSettled(records: readonly { catalogueId: string; id: string }[]) {
+  const editions = [...new Set(records.map((record) => catalogueEditionId(record.catalogueId)))]
+  const answers = useQueries({ queries: editions.map((edition) => ruleUnitsQuery(edition)) })
+  const asked = answers.some((answer) => answer.isPending)
+  const unpublished = records.some((record) => {
+    const edition = catalogueEditionId(record.catalogueId)
+    return edition !== null && !answers[editions.indexOf(edition)]?.data?.abilities[record.id]
+  })
+  const current = useQuery({ ...ruleUnitsQuery(null), enabled: unpublished && !asked })
+  return !asked && !(unpublished && current.isPending)
 }
 
 /** A unit's printed datasheet, its abilities finding their summaries through the unit where their text alone does not. */
@@ -450,7 +536,7 @@ function UnitPrintDatasheet({ catalogueId, sheet }: { catalogueId: string; sheet
   const unitKey = datasheetUnit(catalogueId, sheet.id)
   return (
     <DatasheetUnit.Provider value={unitKey}>
-      <RosterPrintDatasheet sheet={sheet} />
+      <RosterPrintDatasheet sheet={sheet} catalogueId={catalogueId} />
     </DatasheetUnit.Provider>
   )
 }

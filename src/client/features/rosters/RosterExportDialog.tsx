@@ -1,4 +1,4 @@
-import { useQuery } from '@tanstack/react-query'
+import { useQueries, useQuery } from '@tanstack/react-query'
 import { Check, Copy, Download, ExternalLink, LoaderCircle } from 'lucide-react'
 import { posthog } from 'posthog-js'
 import { type ReactNode, useMemo, useState } from 'react'
@@ -12,6 +12,8 @@ import { Problem } from '../../components/Problem'
 import { useRuleSummaries } from '../../ruleSummaries'
 import { abilityKeysNamed, summaryPlainText } from '../../../shared/ruleSummaries'
 import { datasheetAbilitySummary, unitsInBook } from '../../../shared/vsDataAbilities'
+import type { RosterFileDescription } from '../../../shared/battleScribeXml'
+import type { RuleSummary } from '../../../contracts/rules'
 import { catalogueEditionId } from '../../../core/catalogueEdition'
 import { ruleAbilitySummariesQuery, ruleUnitsQuery } from '../../queries/references'
 import { useCopyText } from '../../useCopyText'
@@ -161,6 +163,19 @@ function describedAbilities(file: Document) {
 }
 
 /**
+ * The record each description in the file stands for (`RosterFileDescription`), where the answer names them for exactly
+ * the descriptions the file holds, in its order; null for an answer from before it named them, as an offline download
+ * keeps, which is read by each description's unit, id and text.
+ */
+function recordsOf(abilities: readonly ReturnType<typeof describedAbilities>[number][], file: Exported | null) {
+  const records: readonly RosterFileDescription[] | undefined = file?.descriptions
+  if (!records || records.length !== abilities.length) return null
+  return abilities.every((ability, at) => ability.id === records[at]!.id && ability.name === records[at]!.name) ? records : null
+}
+
+const unique = <T,>(values: readonly T[]) => [...new Set(values)]
+
+/**
  * The file arrives with each ability's text as tokens, swapped here for its VS Data summary, so it never carries a
  * source's own wording.
  */
@@ -182,24 +197,50 @@ function TabletopExport({
   const parsed = useMemo(() => (file ? new DOMParser().parseFromString(file.text, 'application/xml') : null), [file])
   const abilities = useMemo(() => (parsed ? describedAbilities(parsed) : []), [parsed])
   const catalogueId = parsed?.querySelector('force')?.getAttribute('catalogueId') ?? ''
+  const records = useMemo(() => recordsOf(abilities, file), [abilities, file])
   const printed = useRuleSummaries(abilities.map((ability) => ability.text))
-  const units = useQuery({ ...ruleUnitsQuery(catalogueEditionId(catalogueId)), enabled: Boolean(catalogueId) })
-  const bookUnits = useMemo(() => (units.data ? unitsInBook(units.data, catalogueId) : null), [units.data, catalogueId])
+  // Each unit's records are read in its own book's rules version, as an allied unit's are in its own book.
+  const catalogues = unique([...(catalogueId ? [catalogueId] : []), ...(records ?? []).map((ref) => ref.catalogueId)])
+  const editions = unique(catalogues.map(catalogueEditionId))
+  const answers = useQueries({ queries: editions.map((edition) => ruleUnitsQuery(edition)) })
+  const unitsOf = (book: string) => {
+    const data = book ? answers[editions.indexOf(catalogueEditionId(book))]?.data : undefined
+    return data ? unitsInBook(data, book) : null
+  }
+  // A rules version plays a VS Data ability its own release does not publish as the current release does.
+  const unpublished = (records ?? []).some(
+    (ref) =>
+      ref.vsDataId !== undefined && catalogueEditionId(ref.catalogueId) !== null && !unitsOf(ref.catalogueId)?.abilities[ref.vsDataId],
+  )
+  const current = useQuery({ ...ruleUnitsQuery(null), enabled: unpublished && !answers.some((answer) => answer.isPending) })
   const core = useQuery(ruleAbilitySummariesQuery())
-  const ready = Boolean(parsed) && !printed.pending && !(catalogueId && units.isPending) && !core.isPending
+  const ready =
+    Boolean(parsed) &&
+    !printed.pending &&
+    !answers.some((answer) => answer.isPending) &&
+    !(unpublished && current.isPending) &&
+    !core.isPending
   // As a datasheet shows them (`datasheetAbilitySummary`), else the core ability so named.
-  const summaryOf = ({ owner, name: ability, id, text }: (typeof abilities)[number]) =>
-    datasheetAbilitySummary(bookUnits, owner, id, printed.recordsOf(text), ability) ??
+  const byName = ({ owner, name: ability, id, text }: (typeof abilities)[number], book: string) =>
+    datasheetAbilitySummary(unitsOf(book), owner, id, printed.recordsOf(text), ability) ??
     abilityKeysNamed(ability)
       .map((key) => core.data?.[key])
       .find(Boolean) ??
     null
+  // By the record the answer names for it, in its unit's own book; else by name, as an answer from before it named them.
+  const summaryOf = (ability: (typeof abilities)[number], at: number): RuleSummary | null => {
+    const ref = records?.[at]
+    if (!ref) return byName(ability, catalogueId)
+    const own = ref.vsDataId && (unitsOf(ref.catalogueId)?.abilities[ref.vsDataId] ?? current.data?.abilities[ref.vsDataId])
+    const typed = ref.record && core.data?.[ref.record]
+    return own || typed || byName({ ...ability, owner: ref.owner }, ref.catalogueId)
+  }
   const download = () => {
     if (!parsed) return
     const described = parsed.cloneNode(true) as Document
     let summarised = 0
-    for (const ability of describedAbilities(described)) {
-      const summary = summaryOf(ability)
+    for (const [at, ability] of describedAbilities(described).entries()) {
+      const summary = summaryOf(ability, at)
       if (summary) summarised++
       ability.description.textContent = summary ? summaryPlainText(summary) : '—'
     }
