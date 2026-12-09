@@ -1,7 +1,10 @@
 import { describe, expect, it, vi } from 'vitest'
 import type { Roster } from '../../core/battle'
 import type { RepositoryPort } from '../productRepository'
+import { app } from '../app'
 import { PraetoriumService } from '../service'
+
+vi.mock('../app', () => ({ app: vi.fn() }))
 import { SealedEventService } from './sealedEventService'
 
 const sealed: Roster = {
@@ -62,8 +65,11 @@ describe('revealed sealed event rosters through the app’s service', () => {
     expect(entry?.roster?.built?.units.map((unit) => unit.alliedFaction)).toEqual(['Agents of the Imperium'])
   })
 
-  it('reveals the list as sealed where nothing looks its books up', async () => {
+  it('looks up the current books of a list sealed before they were frozen, and keeps it as sealed where its rules are gone', async () => {
+    const catalogueFor = vi.fn(async () => null)
+    vi.mocked(app).mockReturnValue({ catalogueFor } as never)
     const [entry] = await revealed()
+    expect(catalogueFor).toHaveBeenCalledWith('cat')
     expect(entry?.roster?.built?.units.map((unit) => unit.name)).toEqual(['Captain'])
   })
 })

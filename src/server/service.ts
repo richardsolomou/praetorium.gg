@@ -58,6 +58,8 @@ import { type BattleMissionRules, type BattleReadRules, type LoadedRules } from 
 import type { Mission } from '../shared/rulesCards'
 import { type Notifier, silentNotifier } from './pushNotifier'
 import { SealedEventService } from './services/sealedEventService'
+// Calls `app()` only when a revealed list lacks its books, so this import cycle stays a reference until then.
+import { withCurrentAlliedBooks } from './rosterUsage'
 import { SealedEventResultsService } from './services/sealedEventResultsService'
 import { GroupService } from './services/groupService'
 import { GroupResultsService } from './services/groupResultsService'
@@ -159,8 +161,8 @@ export class PraetoriumService {
     freezeFielded: (roster: Roster) => Promise<Roster> = async (roster) => roster,
     /** Freezes, off the click, an army a battle fielded without a freeze (`freezeFieldedLater` through `combatFreezeQueue`). */
     private readonly freezeLater: (battleId: string, rosterSeq?: number) => void = () => {},
-    /** A sealed list with its units' books, where it was sealed before they were frozen (`withCurrentAlliedBooks`). */
-    alliedBooks: (roster: Roster) => Promise<Roster> = async (roster) => roster,
+    /** A sealed list with its units' books, where it was sealed before they were frozen. */
+    alliedBooks: (roster: Roster) => Promise<Roster> = withCurrentAlliedBooks,
   ) {
     const standingsRefresh = new StandingsRefresh(repository, battleFactions)
     this.sealedEventService = new SealedEventService(

@@ -63,7 +63,7 @@ import { type VsDataSummaries, vsDataSummariesSteps } from './vsDataSummaries'
 import { textLocationsIn } from './publishedTextFiles'
 import type { ScannableTextLocations } from './referenceCorpus'
 import { catalogueEditionId } from '../core/catalogueEdition'
-import { freezeFieldedLater, freezeFieldedRoster, unheldRulesVersion, withCurrentAlliedBooks } from './rosterUsage'
+import { freezeFieldedLater, freezeFieldedRoster, unheldRulesVersion } from './rosterUsage'
 import { combatFreezeQueue, sweepPendingFreezes } from './combatFreezeQueue'
 import { reportRuntimeMetrics } from './runtimeMetrics'
 import type { BattleFaction } from '../shared/battleSummary'
@@ -578,7 +578,6 @@ export function app(): App {
         unheldRulesVersion,
         freezeFieldedRoster,
         freezeLater,
-        withCurrentAlliedBooks,
       ),
       auth,
       email,
