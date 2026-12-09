@@ -40,7 +40,14 @@ import { wargearKey } from '../core/wargearNames'
 import { textNickname, textNote, type TextRoster, type TextRosterUnit } from '../core/textRoster'
 import { nicknamedUnit } from '../core/unitNotes'
 import { battleScribeRosterFile } from './battleScribeRoster'
-import { fromPraetoriumText, isPraetoriumText, type PraetoriumTextRoster, sectionOf, toPraetoriumText } from '../core/praetoriumText'
+import {
+  fromPraetoriumText,
+  isPraetoriumText,
+  type PraetoriumTextRoster,
+  readableWargear,
+  sectionOf,
+  toPraetoriumText,
+} from '../core/praetoriumText'
 import type { UnitGroup } from '../core/unitGroups'
 import {
   allowsPointsBudget,
@@ -48,9 +55,12 @@ import {
   customPointsBudget,
   GAME_SIZES,
   isGameSize,
+  type KindLine,
   pointsBudgetError,
+  type Roster,
   ROSTER_NAME_MAX_LENGTH,
 } from '../core/battle'
+import { KIND_LINE_PIECES_MAX, MODEL_LINES_MAX } from '../core/commands'
 import { catalogueFactionName, factionDisplayName, vsFactionOf } from './factionNames'
 import { englishNames, NO_TRANSLATIONS, translationsOf, type CatalogueTranslations } from './catalogueTranslations'
 import { frozenBookNames, frozenNames, NO_IMPORT_NAMES, type ImportNames } from './importNames'
@@ -2871,37 +2881,12 @@ function praetoriumTextRoster(
 ): PraetoriumTextRoster {
   const places = new Map(price.units.map((unit, at) => [unit.key, at]))
   const placeOf = (key: number | undefined) => (key === undefined ? undefined : places.get(key))
-  const definitions = vsDefinitionsOf(loaded)
   const units = price.units.map((priced) => {
     const pick = data.units[priced.key]
     const unit = vsNamedUnit(priced, loaded, data.catalogueId, frozen)
     const shownAs = vsWargearNames(loaded, data.catalogueId, priced.entryId)
     const shown = (pieces: readonly { name: string; count: number }[]) => pieces.map((piece) => ({ ...piece, name: shownAs(piece.name) }))
-    // A VS pick's allegiance is priced beside its wargear, last; the list writes it on its own.
-    const allegiance = pick?.vs?.allegiance ? (definitions?.get('allegiance', pick.vs.allegiance)?.name ?? undefined) : undefined
-    const held = [...priced.wargear]
-    const sworn = allegiance ? held.findLastIndex((piece) => piece.name === allegiance && piece.count === 1) : -1
-    if (sworn >= 0) held.splice(sworn, 1)
-    // A line carries the unit's own pieces, by the names the unit holds them under.
-    const heldNamed = new Map(held.map((piece) => [wargearKey(piece.name), piece.name]))
-    const lines = priced.kindLines?.map((line) => ({
-      name: line.name,
-      models: line.models,
-      wargear: line.wargear.flatMap((piece) => {
-        const name = heldNamed.get(wargearKey(piece.name))
-        return name ? [{ name, count: piece.count }] : []
-      }),
-    }))
-    // What no line carries, as a unit's Plasmacyte or wargear the carriers count apart from the catalogue's picks, the unit holds.
-    const covered = new Map<string, number>()
-    for (const piece of lines?.flatMap((line) => line.wargear) ?? []) covered.set(piece.name, (covered.get(piece.name) ?? 0) + piece.count)
-    const left = held.flatMap((piece) => {
-      const count = piece.count - (covered.get(piece.name) ?? 0)
-      return count > 0 ? [{ name: piece.name, count }] : []
-    })
-    // The book an import looks the unit up in (`alliedSource`), so it reads back from that book alone.
-    const source = alliedSource(loaded, data.catalogueId, priced.entryId)
-    const joinRole = priced.attachment?.joins?.length ? ('joins' as const) : priced.attachment?.kind
+    const { joinRole, alliedFaction, allegiance, modelLines, wargear } = readableUnitFacts(loaded, data.catalogueId, priced, pick)
     return {
       name: unit.name,
       ...(pick?.nickname ? { nickname: pick.nickname } : {}),
@@ -2912,20 +2897,16 @@ function praetoriumTextRoster(
       attachedTo: placeOf(pick?.attachedTo),
       ...(joinRole ? { joinRole } : {}),
       embarkedIn: placeOf(pick?.embarkedIn),
-      ...(source ? { alliedFaction: factionDisplayName(source) } : {}),
+      ...(alliedFaction ? { alliedFaction } : {}),
       ...(priced.nonMatchedPlay ? { nonMatchedPlay: priced.nonMatchedPlay } : {}),
       enhancements: unit.enhancements,
       upgrades: unit.upgrades,
       ...(allegiance ? { allegiance } : {}),
-      ...(lines ? { modelLines: lines.map((line) => ({ ...line, wargear: shown(line.wargear) })) } : {}),
-      wargear: shown(left),
+      ...(modelLines ? { modelLines: modelLines.map((line) => ({ ...line, wargear: shown(line.wargear) })) } : {}),
+      wargear: shown(wargear),
     }
   })
-  // Only a borrow pricing accepts gives a Force Disposition, so only that one is named, whichever card the list chose.
-  const borrowedFrom =
-    price.borrowedDetachment && !price.borrowedError
-      ? (data.borrowedDetachmentId && vsDetachmentName(loaded, data.borrowedDetachmentId)) || price.borrowedDetachment
-      : undefined
+  const borrowedFrom = borrowedDetachmentName(loaded, data, price)
   return {
     name: data.name,
     faction:
@@ -2948,6 +2929,106 @@ function praetoriumTextRoster(
       : null,
     units,
   }
+}
+
+type ReadablePrice = {
+  borrowedDetachment?: string | null
+  borrowedError?: string | null
+  units: readonly Pick<ExportPrice['units'][number], 'key' | 'entryId' | 'attachment' | 'wargear' | 'kindLines'>[]
+}
+
+/** The book an allied datasheet is borrowed from (`alliedSource`), as players name it, or null for one of the army's own. */
+const alliedBookOf = (loaded: LoadedCatalogue, catalogueId: string, entryId: string) => {
+  const source = alliedSource(loaded, catalogueId, entryId)
+  return source ? factionDisplayName(source) : null
+}
+
+/**
+ * What a readable list writes of a priced unit beyond its card, under the names its price holds each piece by: how it
+ * joins, the book an import looks it up in, which it reads back from alone, the allegiance a VS pick swears, and its
+ * models by kind apart from what the unit holds (`readableWargear`).
+ */
+function readableUnitFacts(
+  loaded: LoadedCatalogue,
+  catalogueId: string,
+  priced: ReadablePrice['units'][number],
+  pick: { vs?: { allegiance?: string } } | undefined,
+) {
+  // A VS pick's allegiance is priced beside its wargear, last; the list writes it on its own.
+  const allegiance = pick?.vs?.allegiance ? (vsDefinitionsOf(loaded)?.get('allegiance', pick.vs.allegiance)?.name ?? undefined) : undefined
+  return {
+    joinRole: priced.attachment?.joins?.length ? ('joins' as const) : priced.attachment?.kind,
+    alliedFaction: alliedBookOf(loaded, catalogueId, priced.entryId),
+    allegiance,
+    ...readableWargear(priced.wargear, allegiance, priced.kindLines),
+  }
+}
+
+/** The Detachment a borrow takes its Force Disposition from; only one pricing accepts gives one, so only that one is named. */
+const borrowedDetachmentName = (loaded: LoadedCatalogue, data: { borrowedDetachmentId?: string | null }, price: ReadablePrice) =>
+  price.borrowedDetachment && !price.borrowedError
+    ? (data.borrowedDetachmentId && vsDetachmentName(loaded, data.borrowedDetachmentId)) || price.borrowedDetachment
+    : undefined
+
+/**
+ * A list frozen for sealing (`frozenRoster`) with what its readable copy writes (`sealedRosterText`) and a battle never
+ * reads, as the readable export writes it: each unit's join role, book, allegiance and models by kind, and the Detachment
+ * a valid borrow takes its Force Disposition from. Every unit names its book, its army's own as null, which tells it from
+ * a list sealed before (`withAlliedBooks`).
+ */
+export function withSealedTextFacts(
+  snapshot: Roster,
+  saved: { catalogueId: string; picks: readonly { vs?: { allegiance?: string } }[]; borrowedDetachmentId?: string | null },
+  price: ReadablePrice,
+  loaded: LoadedCatalogue,
+): Roster {
+  const built = snapshot.built
+  if (!built) return snapshot
+  const borrowed = borrowedDetachmentName(loaded, saved, price)
+  return {
+    ...snapshot,
+    built: {
+      ...built,
+      ...(borrowed ? { borrowedDetachment: borrowed } : {}),
+      // The snapshot freezes a unit for each priced one, in its order (`frozenUnits`).
+      units: built.units.map((unit, at) => {
+        const priced = price.units[at]
+        if (!priced) return unit
+        const facts = readableUnitFacts(loaded, saved.catalogueId, priced, saved.picks[priced.key])
+        return {
+          ...unit,
+          ...(unit.attachedTo !== undefined && facts.joinRole ? { joinRole: facts.joinRole } : {}),
+          alliedFaction: facts.alliedFaction,
+          ...(facts.allegiance ? { allegiance: facts.allegiance } : {}),
+          ...frozenKindLines(facts.modelLines),
+        }
+      }),
+    },
+  }
+}
+
+/** Lines of a unit's models by kind that fit a battle command; none where they don't, so its copy writes its wargear whole. */
+const frozenKindLines = (lines: readonly KindLine[] | undefined): { kindLines?: KindLine[] } =>
+  lines?.length && lines.length <= MODEL_LINES_MAX && lines.every((line) => line.models >= 1 && line.wargear.length <= KIND_LINE_PIECES_MAX)
+    ? { kindLines: [...lines] }
+    : {}
+
+/** Whether a sealed list's units name no book, as a list sealed before books were frozen; one with no units names none either. */
+export const sealedWithoutBooks = (roster: Roster) => roster.built?.units.some((unit) => unit.alliedFaction === undefined) ?? false
+
+/**
+ * A list sealed before books were frozen, with each unit's book as these rules name it, so its readable copy writes an
+ * allied unit under its book, the one book an import then reads it from, as it did when the copy named none.
+ */
+export function withAlliedBooks(roster: Roster, loaded: LoadedCatalogue): Roster {
+  const built = roster.built
+  if (!built || !sealedWithoutBooks(roster)) return roster
+  const units = built.units.map((unit) =>
+    unit.alliedFaction !== undefined || !unit.entryId
+      ? unit
+      : { ...unit, alliedFaction: alliedBookOf(loaded, built.catalogueId, unit.entryId) },
+  )
+  return { ...roster, built: { ...built, units } }
 }
 
 /** A priced unit by the English names VS Data gives its datasheet, Enhancements and wargear, the catalogue's where it gives none. */

@@ -1,6 +1,6 @@
 import { joiningKind } from './attachmentRows'
 import { type BuiltRoster, battleSizeTitle, builtDetachments, pointsSpent, type Roster, type SubmittedUnit } from './battle'
-import { type PraetoriumTextRoster, type PraetoriumTextUnit, toPraetoriumText } from './praetoriumText'
+import { type PraetoriumTextRoster, type PraetoriumTextUnit, readableWargear, toPraetoriumText } from './praetoriumText'
 
 export const SEALED_COPIES_NOTICE = 'Sealed copies as revealed; later edits to players’ saved rosters are not included.'
 
@@ -60,9 +60,8 @@ function sealedTextRoster(
     const at = key === undefined ? -1 : keys.indexOf(key)
     return at === -1 ? undefined : at
   }
-  const offered = (built.disposition ? [built.disposition] : (built.dispositions ?? []))
-    .map(dispositionName)
-    .filter((named) => named !== undefined)
+  // A card the reference data doesn't name yet, as before it loads, is written by its ID, as an export writes one.
+  const offered = (built.disposition ? [built.disposition] : (built.dispositions ?? [])).map((id) => dispositionName(id) ?? id)
   return {
     name,
     faction,
@@ -88,18 +87,7 @@ function sealedTextUnit(unit: SubmittedUnit, placeOf: (key: string | undefined) 
   const joinRole =
     unit.joinRole ??
     (attachedTo === undefined ? undefined : unit.joined?.map((row) => joiningKind(row.label)).find((kind) => kind !== undefined))
-  // The allegiance is frozen beside the wargear too, last, and is written on its own.
-  const held = [...(unit.wargear ?? [])]
-  const sworn = unit.allegiance ? held.findLastIndex((piece) => piece.name === unit.allegiance && piece.count === 1) : -1
-  if (sworn >= 0) held.splice(sworn, 1)
-  // What no line of its models carries the unit holds as a whole; the lines name each piece as the wargear holds it.
-  const carried = new Map<string, number>()
-  for (const piece of unit.kindLines?.flatMap((line) => line.wargear) ?? [])
-    carried.set(piece.name, (carried.get(piece.name) ?? 0) + piece.count)
-  const unitWide = held.flatMap((piece) => {
-    const count = piece.count - (carried.get(piece.name) ?? 0)
-    return count > 0 ? [{ name: piece.name, count }] : []
-  })
+  const { modelLines, wargear } = readableWargear(unit.wargear ?? [], unit.allegiance, unit.kindLines)
   const embarkedIn = placeOf(unit.startsEmbarkedIn)
   return {
     name: unit.name,
@@ -116,7 +104,7 @@ function sealedTextUnit(unit: SubmittedUnit, placeOf: (key: string | undefined) 
     enhancements: unit.enhancements ?? [],
     upgrades: unit.upgrades ?? [],
     ...(unit.allegiance ? { allegiance: unit.allegiance } : {}),
-    ...(unit.kindLines ? { modelLines: unit.kindLines } : {}),
-    wargear: unitWide,
+    ...(modelLines ? { modelLines } : {}),
+    wargear,
   }
 }

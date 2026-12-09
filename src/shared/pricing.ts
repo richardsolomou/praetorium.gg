@@ -1792,8 +1792,6 @@ function calculateRoster(
         ...(fixedEnhancements.length ? { fixedEnhancements } : {}),
         upgrades,
         wargear: held,
-        // Named apart too, so a list frozen from this price writes it on its own as the readable export does.
-        ...(allegiance ? { allegiance } : {}),
         // A unit with no catalogue entry to shelve it by, as one only VS Data defines or any VS pick once the catalogue is
         // gone, is shelved as the picker shelves it (`vsShelfOf`), read in the release that built it.
         group:

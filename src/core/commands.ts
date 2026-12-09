@@ -408,7 +408,7 @@ export const commandSchema: z.ZodType<Command> = z.discriminatedUnion('kind', [
                   .optional(),
                 attachedTo: id.optional(),
                 joinRole: z.enum(JOIN_ROLES).optional(),
-                alliedFaction: name.optional(),
+                alliedFaction: name.nullable().optional(),
                 allegiance: name.optional(),
                 kindLines: z
                   .array(

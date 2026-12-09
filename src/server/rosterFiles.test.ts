@@ -19,7 +19,13 @@ import {
   importReachOf,
   pricedRosterExport,
   DAMAGED_PRAETORIUM_TEXT,
+  withAlliedBooks,
+  withSealedTextFacts,
 } from '../shared/rosterFiles'
+import type { Roster } from '../core/battle'
+import { parseRosterSnapshot } from '../core/commands'
+import { rosterSnapshot } from '../core/rosterSnapshot'
+import { sealedRosterText } from '../core/sealedEventRosterBundle'
 import type { LoadedCatalogue } from '../shared/catalogueIndex'
 import type { ImportFallback, ImportVsMaps } from '../shared/importedVsPicks'
 import type { LoadedRules } from '../shared/rules'
@@ -5008,5 +5014,97 @@ describe("Praetorium's readable text", () => {
     expect(text).toContain('Tomb Blades (3 models, 70 pts)\n  3× Tomb Blade — Twin gauss blaster\n')
     expect(text).toContain('Tomb Blades (3 models, 85 pts)\n  3× Tomb Blade — Particle beamer\n')
     expect(importRosterFile({ file: text }, tiered).units).toMatchObject(units)
+  })
+})
+
+describe('a sealed list copied as readable text', () => {
+  type SealedList = {
+    catalogueId: string
+    detachmentIds: string[]
+    disposition: string | null
+    limit: number
+    name: string
+    units: RosterPick[]
+  }
+  /** A list sealed as an event seals one (`frozenRoster`): priced as an export, frozen, and read back through the stored command's schema. */
+  const sealedFrom = (list: SealedList, shelf: LoadedCatalogue) => {
+    const saved = { ...list, id: 'list', picks: list.units, waivedRules: [] }
+    const price = calculateRosterExportPrice(saved, shelf, null)!
+    return parseRosterSnapshot(JSON.stringify(withSealedTextFacts(rosterSnapshot(saved, price, []), saved, price, shelf)))
+  }
+  // The reference data names no Force Disposition, so the copy names each by its ID, as an export without rules does.
+  const copyOf = (roster: Roster, army: string) => sealedRosterText(roster, army, () => undefined, 'test')
+
+  it('reads back into the picks the list was sealed with: loadouts, joins and transports', () => {
+    const list: SealedList = {
+      catalogueId: 'necrons',
+      detachmentIds: ['pantheon', 'skyshroud'],
+      disposition: 'disruption',
+      limit: 2000,
+      name: 'Sealed',
+      units: [
+        { entryId: 'lord', choices: { enhancements: 'relic' }, attachedTo: 1 },
+        { entryId: 'immortals', models: 6 },
+        { entryId: 'tomb-blades', models: 4 },
+        { entryId: 'battle-tank' },
+        { entryId: 'immortals', models: 5, embarkedIn: 3 },
+      ],
+    }
+    const copied = importRosterFile({ file: copyOf(sealedFrom(list, loaded), 'Necrons') }, loaded)
+    expect(copied).toMatchObject({ format: 'praetorium', detachmentIds: ['pantheon', 'skyshroud'], disposition: 'disruption', unknown: [] })
+    // The copy reads back as the list's own readable export does.
+    expect(copied.units).toEqual(importRosterFile({ file: pricedRosterExport(list, loaded, null)!.file.text }, loaded).units)
+    const squad = copied.units.findIndex((unit) => unit.entryId === 'immortals' && unit.models === 6)
+    const tank = copied.units.findIndex((unit) => unit.entryId === 'battle-tank')
+    expect(copied.units).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ entryId: 'lord', choices: { enhancements: 'relic' }, attachedTo: squad }),
+        expect.objectContaining({ entryId: 'immortals', models: 5, embarkedIn: tank }),
+        expect.objectContaining({ entryId: 'tomb-blades', models: 4, spreads: { 'model/weapon': { blaster: 4, beamer: 0 } } }),
+      ]),
+    )
+  })
+
+  describe('with an allied book', () => {
+    const shelf = shelfOf(
+      {
+        selectionEntries: [{ id: 'ours', name: 'Ours', type: 'unit', costs: costOf(10) }],
+        catalogueLinks: [
+          { targetId: 'cat-1', importRootEntries: true },
+          { targetId: 'cat-2', importRootEntries: true },
+        ],
+      },
+      { selectionEntries: [{ id: 'own-agent', name: 'Agent', type: 'unit', costs: costOf(20) }] },
+      { selectionEntries: [{ id: 'allied-agent', name: 'Agent', type: 'unit', costs: costOf(30) }] },
+    )
+    const sealed = sealedFrom(
+      {
+        catalogueId: 'cat',
+        detachmentIds: [],
+        disposition: null,
+        limit: 2000,
+        name: 'Two agents',
+        units: [{ entryId: 'allied-agent' }, { entryId: 'ours' }, { entryId: 'own-agent' }],
+      },
+      shelf,
+    )
+    const copiedIds = (roster: Roster) =>
+      importRosterFile({ file: copyOf(roster, 'Test catalogue') }, shelf).units.map((unit) => unit.entryId)
+
+    it('reads each unit back from the book it was sealed from, which the current rules leave alone', () => {
+      expect(copyOf(sealed, 'Test catalogue')).toContain('\n\nALLIED UNITS · Book 2\nAgent (30 pts)\n')
+      expect(copiedIds(sealed)).toEqual(['ours', 'own-agent', 'allied-agent'])
+      expect(withAlliedBooks(sealed, shelf)).toBe(sealed)
+    })
+
+    it('reads an allied unit of a list sealed before books were frozen from the book the current rules give it', () => {
+      const legacy: Roster = {
+        ...sealed,
+        built: { ...sealed.built!, units: sealed.built!.units.map(({ alliedFaction: _book, ...unit }) => unit) },
+      }
+      // Read as written, the allied Agent would come back as the army's own.
+      expect(copiedIds(legacy)).not.toContain('allied-agent')
+      expect(copiedIds(withAlliedBooks(legacy, shelf))).toEqual(['ours', 'own-agent', 'allied-agent'])
+    })
   })
 })

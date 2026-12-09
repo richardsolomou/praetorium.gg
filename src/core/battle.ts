@@ -264,7 +264,10 @@ export type BuiltRoster = {
   printedDefaults?: true
   /** The 1 CP its Detachments' rules gain each time an event happens, by VS Data's `cpGain`; absent from older logs. */
   eventCpGains?: FrozenEventCpGain[]
-  /** The Detachment a valid King of the Colosseum borrow takes its Force Disposition from; absent where none, and from older snapshots. */
+  /**
+   * The Detachment a valid King of the Colosseum borrow takes its Force Disposition from, as a readable list names it.
+   * Frozen with a sealed list only; absent where it borrows none, elsewhere, and from lists sealed before.
+   */
   borrowedDetachment?: string
   /**
    * The units as submitted, fixed at the moment the list was attached.
@@ -317,7 +320,10 @@ export type SubmittedUnit = {
   enhancements?: string[]
   upgrades?: string[]
   joined?: { label: string; name: string }[]
-  /** How it joins the unit `attachedTo` names, as a readable list tags it; absent from older snapshots, which say it in `joined`. */
+  /**
+   * How it joins the unit `attachedTo` names, as a readable list tags it. Frozen with a sealed list only; absent elsewhere
+   * and from lists sealed before, which say it in `joined`.
+   */
   joinRole?: JoinRole
   /**
    * The unit this character joined, by key.
@@ -347,9 +353,13 @@ export type SubmittedUnit = {
   transportCapacity?: PrintedTransport
   /** The datasheet's keywords, which a transport's rule names to say who may ride; absent from older logs. */
   keywords?: string[]
-  /** The book an allied unit is borrowed from, as players name it; absent for the army's own units and from older snapshots. */
-  alliedFaction?: string
-  /** A VS pick's sworn allegiance, which `wargear` also lists last; absent where it swears none and from older snapshots. */
+  /**
+   * The book an allied unit is borrowed from, as players name it, or null for one of the army's own. Frozen with a sealed
+   * list only; absent elsewhere and from lists sealed before, which take their books from the current rules when read
+   * (`withAlliedBooks`).
+   */
+  alliedFaction?: string | null
+  /** A VS pick's sworn allegiance, which `wargear` also lists last. Frozen with a sealed list only; absent where it swears none, elsewhere, and from lists sealed before. */
   allegiance?: string
   /**
    * Its models by kind as a readable list writes them, never named for their wargear as `modelLines` are, each line with

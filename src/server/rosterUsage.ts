@@ -18,7 +18,7 @@ import { withVsDataSaves } from '../shared/vsDataSaves'
 import { servedVsDataUnits, vsDataUnitsOf } from './servedVsData'
 import type { VsDataSummaries } from './vsDataSummaries'
 import { calculateRosterExportPrice, calculateRosterPrice, savedRosterPriceInput } from '../shared/pricing'
-import { alliedSource } from '../shared/vsDataOffers'
+import { sealedWithoutBooks, withAlliedBooks, withSealedTextFacts } from '../shared/rosterFiles'
 import { factionDisplayName } from '../shared/factionNames'
 import { vsDataDetachmentErrors } from '../shared/vsDataLegality'
 
@@ -77,7 +77,7 @@ async function frozenRoster(
   const catalogue = await requireCatalogue(saved.catalogueId)
   const rules = await app().rulesFor(saved.catalogueId)
   if (!rules) throw new Response('army rules data is not available', { status: 409 })
-  // A sealed list is copied out as readable text, so it freezes its units' models by kind as an export prices them.
+  // A sealed list is copied out as readable text, so it is priced as an export prices it, with its units' models by kind.
   const priced = (options.sealing ? calculateRosterExportPrice : calculateRosterPrice)(savedRosterPriceInput(saved), catalogue, rules)
   if (!priced) throw new Response('army data is not available', { status: 409 })
   // An army known by its faction alone has no units to answer what asks for them, as a Warlord or two Infantry units do;
@@ -90,11 +90,7 @@ async function frozenRoster(
     catalogue,
     saved.catalogueId,
     saved.picks.map((pick) => pick.entryId),
-  ).map((detail) => {
-    // The book an allied unit is borrowed from, as the readable export names it (`alliedSource`).
-    const source = alliedSource(catalogue, saved.catalogueId, detail.entryId)
-    return source ? { ...detail, alliedFaction: factionDisplayName(source) } : detail
-  })
+  )
   const faction = options.factionOnly ? catalogue.factions.find((entry) => entry.id === saved.catalogueId) : undefined
   const snapshot = rosterSnapshot(
     {
@@ -105,8 +101,9 @@ async function frozenRoster(
     priced,
     details,
   )
-  // A sealed list is shown as sealed, so it takes its freeze only when a battle fields it (`freezeFieldedRoster`).
-  return options.sealing ? snapshot : withFrozenCombat(snapshot, catalogue, rules)
+  // A sealed list is shown as sealed, so it takes its freeze only when a battle fields it (`freezeFieldedRoster`); it keeps
+  // what its readable copy writes instead.
+  return options.sealing ? withSealedTextFacts(snapshot, saved, priced, catalogue) : withFrozenCombat(snapshot, catalogue, rules)
 }
 
 /**
@@ -213,6 +210,16 @@ export async function freezeFieldedRoster(roster: Roster): Promise<Roster> {
   if (!catalogueId) return roster
   const [catalogue, rules] = await Promise.all([app().catalogueFor(catalogueId), app().rulesFor(catalogueId)])
   return catalogue ? withFrozenCombat(roster, catalogue, rules) : roster
+}
+
+/**
+ * A revealed sealed list with each unit's book as the current rules name it where it was sealed before books were frozen
+ * (`withAlliedBooks`), so its readable copy still reads its allied units back; a list whose rules are gone keeps none.
+ */
+export async function withCurrentAlliedBooks(roster: Roster): Promise<Roster> {
+  if (!roster.built || !sealedWithoutBooks(roster)) return roster
+  const catalogue = await app().catalogueFor(roster.built.catalogueId)
+  return catalogue ? withAlliedBooks(roster, catalogue) : roster
 }
 
 /** Whether a list's catalogue ID names a rules version the snapshot no longer holds. */

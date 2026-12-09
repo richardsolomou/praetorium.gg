@@ -2,140 +2,95 @@ import { describe, expect, it } from 'vitest'
 import type { Roster } from './battle'
 import { parseRosterSnapshot } from './commands'
 import { fromPraetoriumText } from './praetoriumText'
-import { rosterSnapshot } from './rosterSnapshot'
 import { sealedEventRosterBundle, sealedRosterText, SEALED_COPIES_NOTICE } from './sealedEventRosterBundle'
 
-type PricedUnit = Parameters<typeof rosterSnapshot>[1]['units'][number]
+const plasmaPistol = { name: 'Plasma pistol', count: 1 }
 
-const priced = (unit: Partial<PricedUnit> & Pick<PricedUnit, 'key' | 'entryId' | 'name' | 'points' | 'group'>): PricedUnit => ({
-  keywords: [],
-  toggles: [],
-  size: { models: 1, resizable: false },
-  attachment: null,
-  wargear: [],
-  enhancements: [],
-  upgrades: [],
-  formationOptions: [],
-  prebattleRules: [],
-  ...unit,
-})
-
-/** A list sealed as an event seals one: frozen from its price, then read back through the stored command's schema. */
+/** A list as an event seals one, with what its readable copy writes, read back through the stored command's schema. */
 const sealed: Roster = parseRosterSnapshot(
-  JSON.stringify(
-    rosterSnapshot(
-      {
-        id: 'list',
-        name: 'Blood Tithe',
-        catalogueId: 'chaos-space-marines',
-        detachmentIds: ['veterans'],
-        disposition: 'recon',
-        limit: 2_000,
-        pointsBudget: 1_750,
-        waivedRules: [],
-        picks: [
-          { entryId: 'lord', attachedTo: 1 },
-          { entryId: 'legionaries', embarkedIn: 4 },
-          { entryId: 'firebrand', attachedTo: 0 },
-          { entryId: 'rhino' },
-          { entryId: 'rhino', nickname: 'Second Wind' },
-          { entryId: 'bloodletters' },
-          { entryId: 'prince' },
-        ],
-      },
-      {
-        points: 920,
-        revision: 'r',
-        edition: { id: 'codex-2026', name: 'Codex 2026', status: 'released' },
-        label: 'Blood Tithe',
-        detachment: 'Veterans of the Long War',
-        detachments: [{ name: 'Veterans of the Long War', points: 2 }],
-        detachmentPointBudget: 3,
-        disposition: 'recon',
-        dispositions: ['recon', 'take'],
-        borrowedDetachment: 'Pactbound Zealots',
-        borrowedError: null,
-        units: [
-          priced({
-            key: 0,
-            entryId: 'lord',
-            name: 'Chaos Lord',
-            points: 90,
-            group: 'character',
-            toggles: [{ name: 'Warlord', selected: true }],
-            attachment: { kind: 'leader', targets: ['Legionaries'] },
-            enhancements: ['Talisman of Burning Blood'],
-            wargear: [
-              { name: 'Plasma pistol', count: 1 },
-              { name: 'Power fist', count: 1 },
-            ],
-            kindLines: [
-              {
-                name: 'Chaos Lord',
-                models: 1,
-                wargear: [
-                  { name: 'plasma pistol', count: 1 },
-                  { name: 'Power fist', count: 1 },
-                ],
-              },
-            ],
-          }),
-          priced({
-            key: 1,
-            entryId: 'legionaries',
-            name: 'Legionaries',
-            points: 180,
-            group: 'battleline',
-            size: { models: 10, resizable: true },
-            upgrades: ['Mark of Khorne'],
-            wargear: [
-              { name: 'Plasma pistol', count: 1 },
-              { name: 'Boltgun', count: 9 },
-              { name: 'Balefire tome', count: 1 },
-            ],
-            kindLines: [
-              { name: 'Aspiring Champion', models: 1, wargear: [{ name: 'Plasma pistol', count: 1 }] },
-              { name: 'Legionary', models: 9, wargear: [{ name: 'Boltgun', count: 9 }] },
-            ],
-          }),
-          priced({
-            key: 2,
-            entryId: 'firebrand',
-            name: 'Cultist Firebrand',
-            points: 50,
-            group: 'character',
-            attachment: { kind: 'leader', targets: [], joins: [{ targets: ['Chaos Lord'] }] },
-          }),
-          priced({ key: 3, entryId: 'rhino', name: 'Chaos Rhino', points: 75, group: 'transport', transport: true }),
-          priced({ key: 4, entryId: 'rhino', name: 'Chaos Rhino', points: 75, group: 'transport', transport: true }),
-          priced({
-            key: 5,
-            entryId: 'bloodletters',
-            name: 'Bloodletters',
-            points: 110,
-            group: 'infantry',
-            size: { models: 10, resizable: true },
-            wargear: [{ name: 'Hellblade', count: 10 }],
-            kindLines: [{ name: 'Bloodletter', models: 10, wargear: [{ name: 'Hellblade', count: 10 }] }],
-          }),
-          priced({
-            key: 6,
-            entryId: 'prince',
-            name: 'Daemon Prince',
-            points: 340,
-            group: 'monster',
-            allegiance: 'Khorne',
-            wargear: [
-              { name: 'Hellforged weapons', count: 1 },
-              { name: 'Khorne', count: 1 },
-            ],
-            kindLines: [{ name: 'Daemon Prince', models: 1, wargear: [{ name: 'Hellforged weapons', count: 1 }] }],
-          }),
-        ],
-      },
-      [{ entryId: 'bloodletters', alliedFaction: 'Chaos Daemons' }],
-    ),
-  ),
+  JSON.stringify({
+    name: 'Blood Tithe',
+    text: '',
+    built: {
+      catalogueId: 'chaos-space-marines',
+      edition: { id: 'codex-2026', name: 'Codex 2026', status: 'released' },
+      revision: 'r',
+      limit: 2_000,
+      pointsBudget: 1_750,
+      detachment: 'Veterans of the Long War',
+      detachments: [{ name: 'Veterans of the Long War', points: 2 }],
+      disposition: 'recon',
+      dispositions: ['recon', 'take'],
+      borrowedDetachment: 'Pactbound Zealots',
+      units: [
+        {
+          key: '0-lord',
+          name: 'Chaos Lord',
+          points: 90,
+          models: 1,
+          group: 'character',
+          warlord: true,
+          attachedTo: '1-legionaries',
+          joinRole: 'leader',
+          alliedFaction: null,
+          enhancements: ['Talisman of Burning Blood'],
+          wargear: [plasmaPistol, { name: 'Power fist', count: 1 }],
+          kindLines: [{ name: 'Chaos Lord', models: 1, wargear: [plasmaPistol, { name: 'Power fist', count: 1 }] }],
+        },
+        {
+          key: '1-legionaries',
+          name: 'Legionaries',
+          points: 180,
+          models: 10,
+          group: 'battleline',
+          alliedFaction: null,
+          upgrades: ['Mark of Khorne'],
+          wargear: [plasmaPistol, { name: 'Boltgun', count: 9 }, { name: 'Balefire tome', count: 1 }],
+          kindLines: [
+            { name: 'Aspiring Champion', models: 1, wargear: [plasmaPistol] },
+            { name: 'Legionary', models: 9, wargear: [{ name: 'Boltgun', count: 9 }] },
+          ],
+          startsEmbarkedIn: '4-rhino',
+        },
+        {
+          key: '2-firebrand',
+          name: 'Cultist Firebrand',
+          points: 50,
+          models: 1,
+          group: 'character',
+          attachedTo: '0-lord',
+          joinRole: 'joins',
+          alliedFaction: null,
+        },
+        { key: '3-rhino', name: 'Chaos Rhino', points: 75, models: 1, group: 'transport', alliedFaction: null },
+        { key: '4-rhino', name: 'Chaos Rhino', nickname: 'Second Wind', points: 75, models: 1, group: 'transport', alliedFaction: null },
+        {
+          key: '5-bloodletters',
+          name: 'Bloodletters',
+          points: 110,
+          models: 10,
+          group: 'infantry',
+          alliedFaction: 'Chaos Daemons',
+          wargear: [{ name: 'Hellblade', count: 10 }],
+          kindLines: [{ name: 'Bloodletter', models: 10, wargear: [{ name: 'Hellblade', count: 10 }] }],
+        },
+        {
+          key: '6-prince',
+          name: 'Daemon Prince',
+          points: 340,
+          models: 1,
+          group: 'monster',
+          alliedFaction: null,
+          allegiance: 'Khorne',
+          wargear: [
+            { name: 'Hellforged weapons', count: 1 },
+            { name: 'Khorne', count: 1 },
+          ],
+          kindLines: [{ name: 'Daemon Prince', models: 1, wargear: [{ name: 'Hellforged weapons', count: 1 }] }],
+        },
+      ],
+    },
+  }),
 )
 
 /** A list sealed before the readable text, with its relations only in words and its wargear whole. */
@@ -275,6 +230,12 @@ describe('sealedEvent roster bundle', () => {
         'Praetorium.gg · v1.0.0 · Codex 2026 · Ruleset: space-marines',
         '',
       ].join('\n'),
+    )
+  })
+
+  it('names a Force Disposition by its ID until the reference data names it', () => {
+    expect(sealedRosterText(sealed, 'Chaos Space Marines', () => undefined, '1.0.0')).toContain(
+      '\nForce Disposition: recon · Borrowed detachment: Pactbound Zealots\n',
     )
   })
 
