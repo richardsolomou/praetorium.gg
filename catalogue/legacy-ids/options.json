@@ -24669,6 +24669,14 @@
         "2f7c-b8fd-bf9d-568d/c209-6fe1-2c1b-173a/d94a-a685-548c-7e9c/e7fd-52f2-bad0-27c8|57eb-8686-28ce-4ad7": {
           "options": {}
         },
+        "2f7c-b8fd-bf9d-568d/c209-6fe1-2c1b-173a/d94a-a685-548c-7e9c/e7fd-52f2-bad0-27c8|b6c8-d3d5-2c80-f42c": {
+          "options": {
+            "aeldari.corsair-voidscarred.corsair-voidscarred-loadout": {
+              "aeldari.corsair-voidscarred.blaster": 1,
+              "aeldari.corsair-voidscarred.shredder": -1
+            }
+          }
+        },
         "2f7c-b8fd-bf9d-568d/c209-6fe1-2c1b-173a/e36e-6206-3f00-804e/624b-9b9b-ae70-bfff|e4e7-a36f-2ac9-32b6": {
           "options": {}
         },
@@ -24686,17 +24694,22 @@
             }
           }
         },
+        "2f7c-b8fd-bf9d-568d/c209-6fe1-2c1b-173a|d94a-a685-548c-7e9c": {
+          "options": {
+            "aeldari.corsair-voidscarred.corsair-voidscarred-loadout": {
+              "aeldari.corsair-voidscarred.shredder": 1
+            }
+          }
+        },
         "2f7c-b8fd-bf9d-568d/c209-6fe1-2c1b-173a|f61d-c4c6-aee-4c2f": {
           "options": {}
         }
       },
       "unit": "aeldari.corsair-voidscarred",
       "unmatched": [
-        "2f7c-b8fd-bf9d-568d/c209-6fe1-2c1b-173a/d94a-a685-548c-7e9c/e7fd-52f2-bad0-27c8|b6c8-d3d5-2c80-f42c",
         "2f7c-b8fd-bf9d-568d/c209-6fe1-2c1b-173a/e36e-6206-3f00-804e/624b-9b9b-ae70-bfff|7c58-50ca-bfa0-d5ce",
         "2f7c-b8fd-bf9d-568d/c209-6fe1-2c1b-173a|a05c-764f-33dc-4402",
         "2f7c-b8fd-bf9d-568d/c209-6fe1-2c1b-173a|acb0-cb13-a7d2-30d",
-        "2f7c-b8fd-bf9d-568d/c209-6fe1-2c1b-173a|d94a-a685-548c-7e9c",
         "2f7c-b8fd-bf9d-568d/c209-6fe1-2c1b-173a|e36e-6206-3f00-804e",
         "2f7c-b8fd-bf9d-568d|3920-61e6-3027-289b",
         "2f7c-b8fd-bf9d-568d|6381-31b9-f563-e7f2",
@@ -51538,6 +51551,14 @@
         "2f7c-b8fd-bf9d-568d/c209-6fe1-2c1b-173a/d94a-a685-548c-7e9c/e7fd-52f2-bad0-27c8|57eb-8686-28ce-4ad7": {
           "options": {}
         },
+        "2f7c-b8fd-bf9d-568d/c209-6fe1-2c1b-173a/d94a-a685-548c-7e9c/e7fd-52f2-bad0-27c8|b6c8-d3d5-2c80-f42c": {
+          "options": {
+            "aeldari.corsair-voidscarred.corsair-voidscarred-loadout": {
+              "aeldari.corsair-voidscarred.blaster": 1,
+              "aeldari.corsair-voidscarred.shredder": -1
+            }
+          }
+        },
         "2f7c-b8fd-bf9d-568d/c209-6fe1-2c1b-173a/e36e-6206-3f00-804e/624b-9b9b-ae70-bfff|e4e7-a36f-2ac9-32b6": {
           "options": {}
         },
@@ -51555,17 +51576,22 @@
             }
           }
         },
+        "2f7c-b8fd-bf9d-568d/c209-6fe1-2c1b-173a|d94a-a685-548c-7e9c": {
+          "options": {
+            "aeldari.corsair-voidscarred.corsair-voidscarred-loadout": {
+              "aeldari.corsair-voidscarred.shredder": 1
+            }
+          }
+        },
         "2f7c-b8fd-bf9d-568d/c209-6fe1-2c1b-173a|f61d-c4c6-aee-4c2f": {
           "options": {}
         }
       },
       "unit": "aeldari.corsair-voidscarred",
       "unmatched": [
-        "2f7c-b8fd-bf9d-568d/c209-6fe1-2c1b-173a/d94a-a685-548c-7e9c/e7fd-52f2-bad0-27c8|b6c8-d3d5-2c80-f42c",
         "2f7c-b8fd-bf9d-568d/c209-6fe1-2c1b-173a/e36e-6206-3f00-804e/624b-9b9b-ae70-bfff|7c58-50ca-bfa0-d5ce",
         "2f7c-b8fd-bf9d-568d/c209-6fe1-2c1b-173a|a05c-764f-33dc-4402",
         "2f7c-b8fd-bf9d-568d/c209-6fe1-2c1b-173a|acb0-cb13-a7d2-30d",
-        "2f7c-b8fd-bf9d-568d/c209-6fe1-2c1b-173a|d94a-a685-548c-7e9c",
         "2f7c-b8fd-bf9d-568d/c209-6fe1-2c1b-173a|e36e-6206-3f00-804e",
         "2f7c-b8fd-bf9d-568d|3920-61e6-3027-289b",
         "2f7c-b8fd-bf9d-568d|6381-31b9-f563-e7f2",
