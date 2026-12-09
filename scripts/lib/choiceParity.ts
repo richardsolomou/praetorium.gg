@@ -1,7 +1,7 @@
 import type { VsDataDefinitions } from '../../src/core/vsDataConstruction'
 import { modelBounds, modelCounts, type VsRosterUnit } from '../../src/core/vsDataRoster'
 import { vsRegrouped, vsResized, vsUnitOptions, vsUnitProblems, type VsUnitOption, vsWithChoice } from '../../src/core/vsDataUnit'
-import { withInvulnerableColumn } from '../../src/core/datasheetStructure'
+import { datasheetCharacteristicKind, withInvulnerableColumn } from '../../src/core/datasheetStructure'
 
 /**
  * A datasheet a catalogue lists: its catalogue, entry, the VS Data unit it is in that book, whether that unit is the
@@ -178,30 +178,78 @@ export function bearerLineReached(catalogue: UnitLine, vs: readonly UnitLine[], 
   })
 }
 
-/** A Unit line with the id of the profile it prints: the catalogue's, or for a bearer's line, that id and what it holds. */
-export type ProfileLine = UnitLine & { id: string }
+/**
+ * A Unit line with the id of the profile it prints: the catalogue's, or for a bearer's line, that id and what it holds.
+ * A value a modifier changed keeps its sources (`modifiers`), as the sheet prints them.
+ */
+export type ProfileLine = { id: string; name: string; values: readonly { name: string; value: string; modifiers?: readonly string[] }[] }
+
+/** A change a bearer effect makes to one characteristic of its bearers, by `datasheetCharacteristicKind`. */
+export type BearerChange = { kind: string; set?: number; add?: number }
+/** A typed bearer effect a build's held wargear brings: its name, and what it changes on its bearers. */
+export type BearerEffect = { name: string; changes: readonly BearerChange[] }
 
 /** A line's model and the equipment its name qualifies it by ("Tomb Blade (Shieldvanes)", "Navis Armsman w/ heavy shotgun"). */
 const qualified = (name: string) => {
   const found = qualifiedName(name)
   return found ? { base: found.base, borne: found.borne as string | null } : { base: plainName(name), borne: null }
 }
-const valuesOf = (line: UnitLine) => line.values.map((value) => `${value.name}=${value.value}`).join('/')
-const lineKey = (line: UnitLine) => `${plainName(line.name)}:${valuesOf(line)}`
+const valuesOf = (line: ProfileLine) => line.values.map((value) => `${value.name}=${value.value}`).join('/')
+const lineKey = (line: ProfileLine) => `${plainName(line.name)}:${valuesOf(line)}`
+
+/** A characteristic as `changes` leave it: the number in `printed` set or added to, else one written as its kind prints. */
+function changed(printed: string, kind: string, changes: readonly BearerChange[]) {
+  const found = printed.match(/\d+/)
+  let value = found ? Number(found[0]) : 0
+  for (const change of changes) value = change.set ?? value + (change.add ?? 0)
+  if (found) return printed.replace(/\d+/, String(value))
+  return kind === 'movement' ? `${value}"` : ['save', 'invulnerable-save', 'leadership'].includes(kind) ? `${value}+` : String(value)
+}
+
+/**
+ * Whether a bearers' line prints what its `held` effects make of the line its models print without them: each
+ * characteristic an effect changes as that change leaves it, every other as the original prints it, an unmodified one,
+ * as an intrinsic invulnerable save, always, and one another piece's modifier gives the others, as the save of a Brute
+ * Shield the bearers took their Slabshield in place of, only as printed or not at all.
+ */
+function bearersPrint(bearers: ProfileLine, original: ProfileLine, held: readonly BearerEffect[]) {
+  const changesOf = (name: string) => {
+    const kind = datasheetCharacteristicKind(name)
+    return { kind, changes: held.flatMap((effect) => effect.changes.filter((change) => change.kind === kind)) }
+  }
+  const kept = original.values.every((value) => {
+    const own = bearers.values.find((other) => other.name === value.name)
+    if (changesOf(value.name).changes.length) return Boolean(own)
+    return value.modifiers?.length ? !own || own.value === value.value : own?.value === value.value
+  })
+  return (
+    kept &&
+    bearers.values.every((value) => {
+      const { kind, changes } = changesOf(value.name)
+      const before = original.values.find((other) => other.name === value.name)
+      return changes.length ? value.value === changed(before?.value ?? '', kind, changes) : Boolean(before)
+    })
+  )
+}
 
 /**
  * Whether a VS build's Unit lines agree with a catalogue pick's by profile family, where one of the build's bearer effects
  * splits a catalogue line in two. The sheet keeps a line's catalogue profile ID for its models without the effect and
  * prints its bearers on a line of their own (`vsBearerLineId`, the ID and the effect), as 1 of 2 Shas'ui taking a Shield
  * Drone shows 4 and 5 Wounds where the catalogue prints the one 5 Wounds line, and 1 Tomb Blade's Shieldvanes an 8" 3+
- * line beside the unmodified 12" 4+ one. `effects` holds, by the ID a bearer line adds, the name of each typed bearer
- * effect the build's held wargear brings.
+ * line beside the unmodified 12" 4+ one. `effects` holds, by the ID a bearer line adds, each typed bearer effect the
+ * build's held wargear brings.
  *
  * Each catalogue line must be printed, every characteristic alike, by a line of its family: the original or a sibling.
  * Their names may differ only by an equipment qualifier naming the held effect of the line that prints it. A family's
- * other lines are allowed only where a sibling of a held effect splits it; every other family must match line for line.
+ * other lines are allowed only where a sibling of a held effect splits it, and every sibling must print what its effects
+ * make of the original (`bearersPrint`); every other family must match line for line.
  */
-export function profileFamiliesAgree(vs: readonly ProfileLine[], catalogue: readonly ProfileLine[], effects: ReadonlyMap<string, string>) {
+export function profileFamiliesAgree(
+  vs: readonly ProfileLine[],
+  catalogue: readonly ProfileLine[],
+  effects: ReadonlyMap<string, BearerEffect>,
+) {
   const rootOf = (id: string) => id.split('|')[0]!
   const heldOf = (line: ProfileLine) => line.id.split('|').slice(1)
   const families = new Set([...vs, ...catalogue].map((line) => rootOf(line.id)))
@@ -214,16 +262,28 @@ export function profileFamiliesAgree(vs: readonly ProfileLine[], catalogue: read
     const accounted = vsLines.every((line) => heldOf(line).every((held) => effects.has(held)))
     if (!split || !accounted || !printed.length)
       return JSON.stringify(vsLines.map(lineKey).toSorted()) === JSON.stringify(printed.map(lineKey).toSorted())
+    const original = vsLines.find((line) => line.id === root)
+    const siblingsHold =
+      original !== undefined &&
+      vsLines.every(
+        (line) =>
+          line === original ||
+          bearersPrint(
+            line,
+            original,
+            heldOf(line).map((held) => effects.get(held)!),
+          ),
+      )
     // Two names that differ name the same model, and each qualifier names an effect the printing line holds.
     const named = (line: ProfileLine, other: ProfileLine) => {
       if (plainName(line.name) === plainName(other.name)) return true
-      const held = new Set(heldOf(line).map((id) => plainName(effects.get(id)!)))
+      const held = new Set(heldOf(line).map((id) => plainName(effects.get(id)!.name)))
       const holds = (borne: string | null) => borne === null || held.has(borne)
       const one = qualified(line.name)
       const two = qualified(other.name)
       return one.base === two.base && holds(one.borne) && holds(two.borne)
     }
-    return printed.every((line) => vsLines.some((other) => valuesOf(other) === valuesOf(line) && named(other, line)))
+    return siblingsHold && printed.every((line) => vsLines.some((other) => valuesOf(other) === valuesOf(line) && named(other, line)))
   })
 }
 

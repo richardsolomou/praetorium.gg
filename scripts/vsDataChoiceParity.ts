@@ -1098,7 +1098,11 @@ for (const { catalogueId, entryId, unitId } of listing.values()) {
           id: profile.id,
           unit: profile.type === 'Unit',
           name: profile.name,
-          values: profile.values.map((value) => ({ name: value.name, value: printed(value, profile.name) })),
+          values: profile.values.map((value) => ({
+            name: value.name,
+            value: printed(value, profile.name),
+            ...(value.modifiers?.length ? { modifiers: value.modifiers } : {}),
+          })),
         }))
       const statLines = lines.filter((line) => line.unit)
       const placed = bearing ? withBearerSaves(statLines, sheet.bearerSaves ?? [], bearing) : { lines: statLines, unplaced: [] }
@@ -1257,15 +1261,18 @@ for (const { catalogueId, entryId, unitId } of listing.values()) {
         )
       if (unshown(built.unplaced, statedSaves(catalogueSheet)).length || others(built.lines) !== others(printed.lines)) return false
       if (JSON.stringify(abilityNames(vsSheet).toSorted()) !== JSON.stringify(abilityNames(catalogueSheet).toSorted())) return false
-      // The typed effects on characteristics the build's carried wargear brings, as a Shield Drone's Wounds or Shieldvanes'
-      // Move and Save on their own bearers, by the ID a bearer's line adds for each.
+      // The typed effects on characteristics the build's carried wargear brings its bearers, as a Shield Drone's Wounds or
+      // Shieldvanes' Move and Save, by the ID a bearer's line adds for each: its carried changes, and for any other
+      // characteristic, the bearer-only changes its own readings show.
       const effects = new Map(
         [...vsCarriedAbilities(definitions, unit)].flatMap((id) => {
           const facts = vsRecordFactsOf(loaded, `ability:${id}`)
-          const typed =
-            Boolean(facts?.characteristics?.length) ||
-            Boolean(facts?.statChanges?.some((change) => change.scope === 'own' && change.bearerOnly))
-          return typed ? [[vsAbilityId(id), loaded.vsRoster?.abilities?.names[id] ?? id] as const] : []
+          const always = facts?.characteristics ?? []
+          const shown = (facts?.statChanges ?? []).filter(
+            (change) => change.scope === 'own' && change.bearerOnly && !always.some((made) => made.kind === change.kind),
+          )
+          const changes = [...always, ...shown].map(({ kind, set, add }) => ({ kind, set, add }))
+          return changes.length ? [[vsAbilityId(id), { name: loaded.vsRoster?.abilities?.names[id] ?? id, changes }] as const] : []
         }),
       )
       return profileFamiliesAgree(
