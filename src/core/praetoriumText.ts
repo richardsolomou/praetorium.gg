@@ -1,10 +1,12 @@
+import { attachedHost } from './attachedUnits'
 import { type CatalogueEdition, editionLabel } from './catalogueEdition'
+import { groupBy } from './collections'
 import { matchedPlayName, nonMatchedPlayKind, type NonMatchedPlayKind } from './name'
 import { textNickname, type TextRoster, type TextRosterUnit } from './textRoster'
 import type { UnitGroup } from './unitGroups'
 
 type Piece = { name: string; count: number }
-type JoinRole = NonNullable<TextRosterUnit['joinRole']>
+type JoinRole = 'leader' | 'support' | 'joins'
 
 export type PraetoriumTextUnit = {
   /** The datasheet's name; a Legends or Crucible mark on it is written as a tag instead. */
@@ -42,7 +44,7 @@ export type PraetoriumTextRoster = {
   detachments: readonly { name: string; points: number | null }[]
   /**
    * The Force Disposition the list chose, or none and the ones it keeps open; `borrowedFrom` names the Detachment a valid
-   * King of the Colosseum borrow takes one from. Null where the list offers none.
+   * King of the Colosseum borrow takes one from, whichever card the list chose. Null where the list offers none.
    */
   disposition: { chosen: string | null; offered: readonly string[]; borrowedFrom?: string } | null
   units: readonly PraetoriumTextUnit[]
@@ -60,13 +62,20 @@ const sectionOf = (group: UnitGroup): Section =>
   group === 'epic-hero' || group === 'character' ? 'character' : group === 'battleline' || group === 'transport' ? group : 'other'
 
 const ROLE_TAGS: Record<JoinRole, string> = { leader: 'Leader', support: 'Support', joins: 'Joins' }
+const ROLES = new Set(Object.values(ROLE_TAGS))
+const MARKS = new Set(['Warlord', 'Legends', 'Crucible'])
+const ALLIED = 'Allied: '
+const BORROWED = ' · Borrowed detachment: '
 const MARK = 'Praetorium.gg · v'
 const RULESET = /^(?:[a-z0-9-]{1,20}~)?[^\s~]{1,40}$/
 
 const points = (value: number) => value.toLocaleString('en-GB')
 const oneLine = (value: string) => value.replace(/\s+/g, ' ').trim()
-/** A nickname written between double quotes, which it can then never hold itself. */
-const quotable = (nickname: string | undefined) => (nickname ? textNickname(nickname.replace(/["“”]/g, "'")) : undefined)
+/** A nickname between double quotes, its own quotes and backslashes escaped so it reads back as written. */
+const quoted = (nickname: string | undefined) => {
+  const named = nickname && textNickname(nickname.replace(/\p{Cc}/gu, ' '))
+  return named ? ` "${named.replace(/["\\]/g, '\\$&')}"` : ''
+}
 const counted = (piece: Piece, each: number) => (piece.count === each ? piece.name : `${piece.count}× ${piece.name}`)
 const pieces = (held: readonly Piece[], each: number) =>
   held
@@ -98,55 +107,38 @@ export function toPraetoriumText(
   const disposition = dispositionLine(roster.disposition)
   if (disposition) lines.push(disposition)
 
-  // A joiner is written under the unit it joins, whatever its own section; one whose host the list leaves out stands alone.
-  const hostOf = (at: number) => {
-    const host = units[at]!.attachedTo
-    return host !== undefined && host !== at && units[host] ? host : undefined
-  }
-  const joinersOf = new Map<number, number[]>()
-  units.forEach((_, at) => {
-    const host = hostOf(at)
-    if (host !== undefined) joinersOf.set(host, [...(joinersOf.get(host) ?? []), at])
-  })
-  // A chain that loops back on itself has no top, so each of its units stands alone.
-  const reachesTop = (at: number) => {
-    const seen = new Set<number>()
-    for (let current: number | undefined = at; current !== undefined; current = hostOf(current)) {
-      if (seen.has(current)) return false
-      seen.add(current)
-    }
-    return true
-  }
-  const tops = units.flatMap((_, at) => (hostOf(at) === undefined || !reachesTop(at) ? [at] : []))
-  const topSet = new Set(tops)
-  const bySection = new Map<string, number[]>()
-  for (const at of tops) {
-    const unit = units[at]!
-    const heading = unit.alliedFaction ? `${ALLIED_SECTION}${oneLine(unit.alliedFaction)}` : SECTIONS[sectionOf(unit.group)]
-    bySection.set(heading, [...(bySection.get(heading) ?? []), at])
-  }
+  // A joiner is written under the unit it joins, whatever its own section; one whose host the list leaves out, or whose
+  // chain loops back on itself, stands alone.
+  const keyed = units.map((unit, at) => ({ key: at, attachedTo: unit.attachedTo }))
+  const joiners = keyed.filter((unit) => attachedHost(keyed, unit) !== unit)
+  const joinersOf = groupBy(joiners, (joiner) => joiner.attachedTo)
+  const bySection = groupBy(
+    keyed.flatMap((unit) => (joiners.includes(unit) ? [] : [unit.key])),
+    (at) => (units[at]!.alliedFaction ? `${ALLIED_SECTION}${oneLine(units[at]!.alliedFaction)}` : SECTIONS[sectionOf(units[at]!.group)]),
+  )
   const headings = [
     ...Object.values(SECTIONS).filter((heading) => bySection.has(heading)),
     ...[...bySection.keys()].filter((heading) => heading.startsWith(ALLIED_SECTION)),
   ]
 
-  // Each top unit, then its joiners beneath it in list order, as far down as they chain.
+  // Each unit standing alone, then the units joining it beneath, as far down as they chain.
   const rendered: { at: number; depth: number; heading: string; ally: string | undefined }[] = []
   const walk = (at: number, depth: number, heading: string, ally: string | undefined) => {
     rendered.push({ at, depth, heading, ally })
-    for (const joiner of joinersOf.get(at) ?? []) if (!topSet.has(joiner)) walk(joiner, depth + 1, heading, ally)
+    for (const joiner of joinersOf.get(at) ?? []) walk(joiner.key, depth + 1, heading, ally)
   }
   for (const heading of headings) for (const at of bySection.get(heading)!) walk(at, 0, heading, units[at]!.alliedFaction)
 
   // Copies of a datasheet one of them carries others in are numbered once across the list, in the order written.
-  const displayName = (unit: PraetoriumTextUnit) => oneLine(matchedPlayName(unit.name))
-  const targets = new Set(units.flatMap((unit) => (unit.embarkedIn !== undefined && units[unit.embarkedIn] ? [unit.embarkedIn] : [])))
+  const nameOf = (at: number) => oneLine(matchedPlayName(units[at]!.name))
+  const targets = new Set(units.map((unit) => unit.embarkedIn))
   const numbers = new Map<number, number>()
-  const copies = new Map<string, number[]>()
-  for (const { at } of rendered) copies.set(displayName(units[at]!), [...(copies.get(displayName(units[at]!)) ?? []), at])
-  for (const same of copies.values())
+  for (const same of groupBy(
+    rendered.map(({ at }) => at),
+    nameOf,
+  ).values())
     if (same.length > 1 && same.some((at) => targets.has(at))) same.forEach((at, index) => numbers.set(at, index + 1))
-  const labelOf = (at: number) => `${displayName(units[at]!)}${numbers.has(at) ? ` #${numbers.get(at)}` : ''}`
+  const labelOf = (at: number) => `${nameOf(at)}${numbers.has(at) ? ` #${numbers.get(at)}` : ''}`
 
   let written: string | undefined
   for (const { at, depth, heading, ally } of rendered) {
@@ -155,7 +147,7 @@ export function toPraetoriumText(
       if (heading !== written) lines.push(heading)
       written = heading
     }
-    lines.push(...unitLines(units[at]!, depth, labelOf, at, numbers, ally))
+    lines.push(...unitLines(units[at]!, at, depth, labelOf, ally))
   }
 
   lines.push('', footer(meta))
@@ -170,53 +162,45 @@ function detachmentLine(detachments: PraetoriumTextRoster['detachments']) {
   return `Detachments${total}: ${detachments.map((detachment) => `${oneLine(detachment.name)}${dp(detachment.points)}`).join(' · ')}`
 }
 
+/** The card the list chose, its only one, or the ones it keeps open; a valid borrow is named apart from whichever it is. */
 function dispositionLine(disposition: PraetoriumTextRoster['disposition']) {
   if (!disposition) return null
-  const borrowed = disposition.borrowedFrom ? oneLine(disposition.borrowedFrom) : undefined
-  if (disposition.chosen) return `Force Disposition: ${oneLine(disposition.chosen)}${borrowed ? ` (borrowed from ${borrowed})` : ''}`
   const offered = [...new Set(disposition.offered.map(oneLine))]
-  if (!offered.length) return null
-  if (offered.length === 1) return `Force Disposition: ${offered[0]}${borrowed ? ` (borrowed from ${borrowed})` : ''}`
-  const choices = `${offered.slice(0, -1).join(', ')} or ${offered.at(-1)}`
-  return `Force Disposition: Undecided (${choices}${borrowed ? `; borrowed from ${borrowed}` : ''})`
+  const stated = disposition.chosen
+    ? oneLine(disposition.chosen)
+    : offered.length > 1
+      ? `Undecided (${offered.slice(0, -1).join(', ')} or ${offered.at(-1)})`
+      : offered[0]
+  if (!stated) return null
+  return `Force Disposition: ${stated}${disposition.borrowedFrom ? `${BORROWED}${oneLine(disposition.borrowedFrom)}` : ''}`
 }
 
 const footer = (meta: { version: string; ruleset: string; edition?: Pick<CatalogueEdition, 'name' | 'status'> }) =>
   `${MARK}${meta.version}${meta.edition ? ` · ${editionLabel(meta.edition)}` : ''} · Ruleset: ${meta.ruleset}`
 
-function unitLines(
-  unit: PraetoriumTextUnit,
-  depth: number,
-  labelOf: (at: number) => string,
-  at: number,
-  numbers: ReadonlyMap<number, number>,
-  sectionAlly: string | undefined,
-) {
+function unitLines(unit: PraetoriumTextUnit, at: number, depth: number, labelOf: (at: number) => string, sectionAlly: string | undefined) {
   const kind = unit.nonMatchedPlay ?? nonMatchedPlayKind(unit.name)
   const tags = [
     ...(depth > 0 ? [ROLE_TAGS[unit.joinRole ?? 'support']] : []),
     ...(unit.warlord ? ['Warlord'] : []),
     ...(kind === 'legends' ? ['Legends'] : kind === 'crucible' ? ['Crucible'] : []),
-    ...(depth > 0 && unit.alliedFaction && unit.alliedFaction !== sectionAlly ? [`Allied: ${oneLine(unit.alliedFaction)}`] : []),
+    ...(depth > 0 && unit.alliedFaction && unit.alliedFaction !== sectionAlly ? [`${ALLIED}${oneLine(unit.alliedFaction)}`] : []),
   ]
-  const nickname = quotable(unit.nickname)
   const meta = [
     ...unit.enhancements.map((name) => `Enhancement: ${oneLine(name)}`),
     ...unit.upgrades.map((name) => `Upgrade: ${oneLine(name)}`),
     ...(unit.allegiance ? [`Allegiance: ${oneLine(unit.allegiance)}`] : []),
   ]
-  const embarked = unit.embarkedIn !== undefined && unit.embarkedIn !== at ? unit.embarkedIn : undefined
   const head = [
-    oneLine(matchedPlayName(unit.name)),
-    numbers.has(at) ? ` #${numbers.get(at)}` : '',
-    nickname ? ` "${nickname}"` : '',
+    labelOf(at),
+    quoted(unit.nickname),
     tags.length ? ` [${tags.join(', ')}]` : '',
     ` (${unit.models > 1 ? `${unit.models} models, ` : ''}${points(unit.points)} pts)`,
     ...meta.map((segment) => ` · ${segment}`),
   ].join('')
   const indent = '  '.repeat(depth + 1)
   const header = `${depth > 0 ? `${'  '.repeat(depth)}+ ` : ''}${head}`
-  const embark = embarked !== undefined ? ` — embarked in ${labelOf(embarked)}` : ''
+  const embark = unit.embarkedIn !== undefined && unit.embarkedIn !== at ? ` — embarked in ${labelOf(unit.embarkedIn)}` : ''
   const unitWide = unit.wargear.filter((piece) => piece.count > 0)
   const unitLine = unitWide.length ? [`${indent}Unit: ${pieces(unitWide, 1)}`] : []
   const { modelLines } = unit
@@ -242,9 +226,9 @@ function unitLines(
 const TITLE = /^(.+) — (\d[\d,]*) \/ (\d[\d,]*) pts(?: \(budget: (\d[\d,]*) pts\))?$/
 const FOOTER = /^Praetorium\.gg · v(\S+?)(?: · (.+?))? · Ruleset: (\S+)$/
 const UNIT =
-  /^(?<name>.+?)(?: #(?<number>\d+))?(?: "(?<nickname>[^"]*)")?(?: \[(?<tags>[^\]]*)\])? \((?:(?<models>\d+) models, )?(?<points>\d[\d,]*) pts\)(?<rest>.*)$/
+  /^(?<name>.+?)(?: #(?<number>\d+))?(?: "(?<nickname>(?:[^"\\]|\\.)*)")?(?: \[(?<tags>[^\]]*)\])? \((?:(?<models>\d+) models, )?(?<points>\d[\d,]*) pts\)(?<rest>.*)$/
 const COUNTED = /^(\d+)[×x] (.+)$/
-const SECTION_HEADINGS = new Map(Object.entries(SECTIONS).map(([section, heading]) => [heading, section]))
+const SECTION_HEADINGS = new Set(Object.values(SECTIONS))
 const number = (value: string) => Number(value.replaceAll(',', ''))
 const DP = /\s\((\d+) DP\)$/
 
@@ -261,7 +245,8 @@ const readPieces = (line: string, each: number) =>
 
 /**
  * Praetorium's own readable text read back into army text. Null for any other text, and for one that carries Praetorium's
- * footer but whose header, footer or units don't read as Praetorium writes them, so an import never reads it another way.
+ * footer but whose header, footer, units or indentation don't read as Praetorium writes them, so an import never reads it
+ * another way.
  */
 export function fromPraetoriumText(text: string): TextRoster | null {
   if (!isPraetoriumText(text)) return null
@@ -291,39 +276,40 @@ export function fromPraetoriumText(text: string): TextRoster | null {
   const numbers = new Map<TextRosterUnit, number>()
   const embarks: { unit: TextRosterUnit; name: string; number?: number }[] = []
   const unread: string[] = []
+  let section = false
   let ally: string | undefined
+  // The unit standing alone and each unit joining down to the one last written, which the lines beneath belong to.
   let chain: TextRosterUnit[] = []
+  let bodyLines = 0
   for (const raw of lines.slice(end, footerAt)) {
     const line = raw.trim()
     if (!line) continue
+    const indent = raw.search(/\S/)
     if (SECTION_HEADINGS.has(line) || line.startsWith(ALLIED_SECTION)) {
+      if (indent !== 0) return null
       ally = line.startsWith(ALLIED_SECTION) ? line.slice(ALLIED_SECTION.length).trim() || undefined : undefined
+      section = true
       chain = []
       continue
     }
     const joining = line.startsWith('+ ')
     const read = (joining ? line.slice(2) : line).match(UNIT)
-    if (joining && !read) return null
+    // A unit stands at the margin and a joiner two spaces deeper than the unit it joins, so text whose indentation was
+    // lost or changed is no list, rather than one whose units join the wrong ones.
+    const depth = indent / 2
     if (read) {
-      // A joiner's depth is its indent, which a paste can lose; it then joins the unit last written at the top.
-      const depth = joining ? Math.min(Math.max(1, Math.floor(raw.search(/\S/) / 2)), chain.length) : 0
-      if (joining && !chain.length) return null
-      const host = joining ? chain[depth - 1]! : undefined
-      const unit = readUnit(read.groups!, units.length + 1, host, ally ?? chain[0]?.alliedFaction, joining)
+      if (!section || (joining ? !Number.isInteger(depth) || depth < 1 || depth > chain.length : indent !== 0)) return null
+      const unit = readUnit(read.groups!, units.length + 1, joining ? chain[depth - 1] : undefined, ally)
       if (!unit) return null
       if (read.groups!.number) numbers.set(unit.unit, Number(read.groups!.number))
       if (unit.embark) embarks.push({ unit: unit.unit, ...unit.embark })
       units.push(unit.unit)
-      if (!joining) {
-        unit.unit.alliedFaction = ally
-        if (!ally) delete unit.unit.alliedFaction
-      }
-      chain = [...chain.slice(0, depth), unit.unit]
+      chain = [...chain.slice(0, joining ? depth : 0), unit.unit]
+      bodyLines = 0
       continue
     }
-    const unit = chain.at(-1)
-    if (!unit) return null
-    readBody(unit, line)
+    // Any other line is the last unit's, one step deeper than its header.
+    if (joining || !chain.length || indent !== 2 * chain.length || !readBody(chain.at(-1)!, line, bodyLines++ === 0)) return null
   }
 
   for (const embark of embarks) {
@@ -358,46 +344,37 @@ function readDetachments(line: string): string[] | null {
 }
 
 function readDisposition(line: string): { name: string | null; borrowed?: string } | null {
-  const stated = line.match(/^Force Disposition: (.+)$/)?.[1]
-  if (!stated) return null
-  const undecided = stated.match(/^Undecided \((.+?)(?:; borrowed from (.+))?\)$/)
-  if (undecided) return { name: null, ...(undecided[2] ? { borrowed: undecided[2].trim() } : {}) }
-  const borrowed = stated.match(/^(.+?) \(borrowed from (.+)\)$/)
-  return borrowed ? { name: borrowed[1]!.trim(), borrowed: borrowed[2]!.trim() } : { name: stated.trim() }
+  const read = line.match(/^Force Disposition: (.+?)(?: · Borrowed detachment: (.+))?$/)
+  if (!read) return null
+  return { name: /^Undecided \(.+\)$/.test(read[1]!) ? null : read[1]!.trim(), ...(read[2] ? { borrowed: read[2].trim() } : {}) }
 }
-
-const roleOf = (tag: string): JoinRole | undefined =>
-  (Object.entries(ROLE_TAGS) as [JoinRole, string][]).find(([, name]) => name === tag)?.[0]
 
 function readUnit(
   groups: Record<string, string | undefined>,
   entry: number,
   host: TextRosterUnit | undefined,
-  sectionAlly: string | undefined,
-  joining: boolean,
+  ally: string | undefined,
 ): { unit: TextRosterUnit; embark?: { name: string; number?: number } } | null {
-  const tags = groups.tags ? groups.tags.split(', ').map((tag) => tag.trim()) : []
-  const allied = tags.find((tag) => tag.startsWith('Allied: '))?.slice('Allied: '.length)
-  const legends = tags.includes('Legends')
-  const crucible = tags.includes('Crucible')
-  const role = joining ? tags.map(roleOf).find(Boolean) : undefined
+  const tags = groups.tags === undefined ? [] : groups.tags.split(', ')
+  // A joiner's tags open with how it joins, which only its place under its host decides; no other tag is Praetorium's.
+  if (host && !ROLES.has(tags.shift() ?? '')) return null
+  if (tags.some((tag) => !MARKS.has(tag) && !tag.startsWith(ALLIED))) return null
+  const allied = tags.find((tag) => tag.startsWith(ALLIED))?.slice(ALLIED.length)
   const name = groups.name!.trim()
-  const models = groups.models ? Number(groups.models) : 1
-  const nickname = groups.nickname === undefined ? undefined : textNickname(groups.nickname)
-  const alliedFaction = allied ?? (joining ? sectionAlly : undefined)
+  const nickname = groups.nickname === undefined ? undefined : textNickname(groups.nickname.replace(/\\(.)/g, '$1'))
+  const alliedFaction = allied ?? ally
   const unit: TextRosterUnit = {
     // The mark is the datasheet's own name for a Legends or Crucible unit, which an import matches first.
-    name: legends ? `${name} [Legends]` : crucible ? `${name} [Crucible]` : name,
+    name: tags.includes('Legends') ? `${name} [Legends]` : tags.includes('Crucible') ? `${name} [Crucible]` : name,
     selections: [],
     leading: null,
-    models,
+    models: groups.models ? Number(groups.models) : 1,
     points: number(groups.points!),
     entry,
     ...(host ? { attachedToEntry: host.entry! } : {}),
     ...(nickname ? { nickname } : {}),
     warlord: tags.includes('Warlord'),
     ...(alliedFaction ? { alliedFaction } : {}),
-    ...(role ? { joinRole: role } : {}),
   }
   let rest = groups.rest ?? ''
   if (rest && !rest.startsWith(' · ') && !rest.startsWith(' — ')) return null
@@ -419,30 +396,29 @@ function readUnit(
   return { unit }
 }
 
-/** A line under a unit's header: its one model's wargear, a line of its models, or what the unit holds as a whole. */
-function readBody(unit: TextRosterUnit, line: string) {
+/**
+ * A line under a unit's header as Praetorium writes one: a line of its models, bulleted where it has several, what the unit
+ * holds as a whole, or its one model's wargear right beneath the header. False for any other line.
+ */
+function readBody(unit: TextRosterUnit, line: string, first: boolean) {
   const unitWide = line.match(/^Unit: (.+)$/)
   if (unitWide) {
     unit.selections.push(...readPieces(unitWide[1]!, 1))
-    return
+    return true
   }
   const bulleted = line.startsWith('• ')
-  const body = bulleted ? line.slice(2) : line
-  const modelLine = body.match(COUNTED)
   // A single model's wargear can open with a count of its own, as "2× Lightning claw".
   if (unit.models === 1 && !bulleted) {
-    unit.selections.push(...readPieces(body, 1))
-    return
+    if (first) unit.selections.push(...readPieces(line, 1))
+    return first
   }
-  if (!modelLine) {
-    ;(unit.unread ??= []).push(line)
-    return
-  }
-  const models = Number(modelLine[1])
-  const [kind, gear] = modelLine[2]!.split(' — ', 2) as [string, string | undefined]
+  const row = (bulleted ? line.slice(2) : line).match(COUNTED)
+  if (!row) return false
+  const models = Number(row[1])
+  const [kind, gear] = row[2]!.split(' — ', 2) as [string, string | undefined]
   // A line with no wargear beside it is the official app's way of counting models, or a piece counted in all where
   // the unit's models can't be told apart: the import reads which it is.
   unit.selections.push({ name: kind.trim(), count: models })
-  if (gear === undefined) return
-  for (const piece of readPieces(gear, models)) unit.selections.push({ ...piece, model: kind.trim() })
+  if (gear !== undefined) for (const piece of readPieces(gear, models)) unit.selections.push({ ...piece, model: kind.trim() })
+  return true
 }

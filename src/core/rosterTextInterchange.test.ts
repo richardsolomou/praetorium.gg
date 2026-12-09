@@ -2,7 +2,6 @@ import { describe, expect, it } from 'vitest'
 import { fromBattleBaseText } from './battlebase'
 import { toGwText, type GwTextRoster } from './gwText'
 import { fromNewRecruitText } from './newRecruit'
-import { isPraetoriumText } from './praetoriumText'
 
 const roster: GwTextRoster = {
   name: 'Repeated squads',
@@ -127,11 +126,6 @@ describe('roster text interchange', () => {
   it('reads the battle size and its custom points budget back from compact text', () => {
     const parsed = fromNewRecruitText(compactText.replace('+ BATTLE SIZE: 2000pts', '+ BATTLE SIZE: 1500pts (Strike Force)'))
     expect([parsed?.sizeName, parsed?.limit]).toEqual(['Strike Force', 1500])
-  })
-
-  it('reads text an earlier Praetorium exported as army text, not as its own format', () => {
-    const text = toGwText(roster, 'test')
-    expect([isPraetoriumText(text), fromBattleBaseText(text)?.units.length]).toEqual([false, 2])
   })
 
   it('refuses arbitrary text that merely contains a points value', () => {

@@ -17,6 +17,7 @@ import {
   assumeWarlord,
   groupHosts,
   importReachOf,
+  pricedRosterExport,
 } from '../shared/rosterFiles'
 import type { LoadedCatalogue } from '../shared/catalogueIndex'
 import type { ImportFallback, ImportVsMaps } from '../shared/importedVsPicks'
@@ -4861,7 +4862,7 @@ describe("Praetorium's readable text", () => {
       {
         file: native(
           'Immortals (5 models, 100 pts)',
-          'Necrons · Strike Force\nDetachment: Pantheon of Woe\nForce Disposition: Reconnaissance (borrowed from Skyshroud Spearhead)',
+          'Necrons · Strike Force\nDetachment: Pantheon of Woe\nForce Disposition: Reconnaissance · Borrowed detachment: Skyshroud Spearhead',
         ),
       },
       loaded,
@@ -4873,7 +4874,37 @@ describe("Praetorium's readable text", () => {
     })
   })
 
-  it('reads each allied unit from the book its section names where two books share a datasheet name', () => {
+  it('writes and reads back a borrowed detachment while the list keeps its own Force Disposition', () => {
+    const detachment = (name: string) => ({ faction: 'necrons', name, dp: 1, enhancements: [], enhancementIds: {} })
+    const kotc: LoadedCatalogue = {
+      ...loaded,
+      vsPoints: {
+        books: {},
+        factions: {},
+        units: {},
+        detachments: { pantheon: detachment('Pantheon of Woe'), skyshroud: detachment('Skyshroud Spearhead') },
+      },
+    }
+    const data = {
+      catalogueId: 'necrons',
+      detachmentIds: ['pantheon'],
+      disposition: 'disruption',
+      optionalRules: ['kotc-borrowed-disposition' as const],
+      borrowedDetachmentId: 'skyshroud',
+      limit: 600,
+      name: 'Borrowing',
+      units: [{ entryId: 'immortals', models: 5 }],
+    }
+    const { text } = pricedRosterExport(data, kotc, null)!.file
+    expect(text).toContain('\nForce Disposition: disruption · Borrowed detachment: Skyshroud Spearhead\n')
+    expect(importRosterFile({ file: text }, kotc)).toMatchObject({
+      disposition: 'disruption',
+      borrowedDetachmentId: 'skyshroud',
+      optionalRules: ['kotc-borrowed-disposition'],
+    })
+  })
+
+  describe('with an allied book', () => {
     const shelf = shelfOf(
       {
         selectionEntries: [{ id: 'ours', name: 'Ours', type: 'unit', costs: costOf(10) }],
@@ -4893,9 +4924,62 @@ describe("Praetorium's readable text", () => {
       name: 'Two agents',
       units: [{ entryId: 'allied-agent' }, { entryId: 'ours' }, { entryId: 'own-agent' }],
     }
-    const priced = calculateRosterExportPrice(data, shelf, null)!
-    const { text } = exportRosterFile(data, shelf, { ...priced, disposition: priced.disposition ?? null }, [])
-    expect(text).toContain('\n\nALLIED UNITS · Book 2\nAgent (30 pts)\n')
-    expect(importRosterFile({ file: text }, shelf).units.map((unit) => unit.entryId)).toEqual(['ours', 'own-agent', 'allied-agent'])
+
+    it('reads each allied unit from the book its section names where two books share a datasheet name', () => {
+      const { text } = pricedRosterExport(data, shelf, null)!.file
+      expect(text).toContain('\n\nALLIED UNITS · Book 2\nAgent (30 pts)\n')
+      expect(importRosterFile({ file: text }, shelf).units.map((unit) => unit.entryId)).toEqual(['ours', 'own-agent', 'allied-agent'])
+    })
+
+    it('reads an allied joiner from its own book only, not from the book of the unit it joins', () => {
+      const { text } = pricedRosterExport(
+        { ...data, units: [{ entryId: 'ours' }, { entryId: 'allied-agent', attachedTo: 0 }] },
+        shelf,
+        null,
+      )!.file
+      expect(text).toContain('Ours (10 pts)\n  + Agent [Support, Allied: Book 2] (30 pts)\n')
+      expect(importRosterFile({ file: text }, shelf).units).toMatchObject([{ entryId: 'ours' }, { entryId: 'allied-agent', attachedTo: 0 }])
+
+      const misfiled = importRosterFile(
+        { file: text.replace('+ Agent [Support, Allied: Book 2] (30 pts)', '+ Ours [Support, Allied: Book 2] (10 pts)') },
+        shelf,
+      )
+      expect(misfiled.units.map((unit) => unit.entryId)).toEqual(['ours'])
+      expect(misfiled.unknown.map((unit) => unit.name)).toEqual(['Ours (entry 2)'])
+    })
+  })
+
+  it('writes two differently equipped copies of a progressively priced unit apart and reads each back', () => {
+    const tiered: LoadedCatalogue = {
+      ...loaded,
+      mfm: new Map([
+        [
+          'necrons',
+          {
+            slug: 'necrons',
+            version: '1.0',
+            units: [
+              {
+                name: 'Tomb Blades',
+                pricing: [
+                  { range: '[1,1]', costs: [{ models: 3, points: 70 }] },
+                  { range: '[2,)', costs: [{ models: 3, points: 85 }] },
+                ],
+              },
+            ],
+          },
+        ],
+      ]),
+    }
+    const spreads = (blaster: number, beamer: number) => ({ 'model/weapon': { blaster, beamer } })
+    const units = [
+      { entryId: 'tomb-blades', models: 3, spreads: spreads(3, 0) },
+      { entryId: 'tomb-blades', models: 3, spreads: spreads(0, 3) },
+    ]
+    const data = { catalogueId: 'necrons', detachmentIds: [], disposition: null, limit: 2000, name: 'Tiers', units }
+    const { text } = pricedRosterExport(data, tiered, null)!.file
+    expect(text).toContain('Tomb Blades (3 models, 70 pts)\n  3× Tomb Blade — Twin gauss blaster\n')
+    expect(text).toContain('Tomb Blades (3 models, 85 pts)\n  3× Tomb Blade — Particle beamer\n')
+    expect(importRosterFile({ file: text }, tiered).units).toMatchObject(units)
   })
 })

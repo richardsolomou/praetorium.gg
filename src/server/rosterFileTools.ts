@@ -2,8 +2,8 @@ import { rulesVersionLabel } from '../core/catalogueEdition'
 import { LISTFORGE_SIMPLE_LOADOUT_NOTICE } from '../core/listForge'
 import { encodeRosterExchange, ROSTER_EXCHANGE_MAX_CODE_LENGTH } from '../core/rosterExchange'
 import { importRosterSchema, saveRosterSchema } from '../contracts/schemas'
-import { calculateRosterExportPrice, calculateRosterTotals, savedRosterPriceInput } from '../shared/pricing'
-import { exportRosterFile, pricedDispositionNames } from '../shared/rosterFiles'
+import { calculateRosterTotals, savedRosterPriceInput } from '../shared/pricing'
+import { pricedRosterExport } from '../shared/rosterFiles'
 import { READ_ONLY_TOOL, refusalsAsErrors, structured, toolError, type AgentTools } from './agentTools'
 import { app } from './app'
 import { importedRosterDraft, importRosterInput } from './rosterImport'
@@ -80,17 +80,10 @@ export function registerRosterFileTools(server: AgentTools) {
         // An empty name is the title Praetorium generates from the army, as saving it gives.
         const name = roster.name || calculateRosterTotals(input, loaded ?? null, rules)?.label
         const data = { ...input, name: name ?? '', pointsBudget: roster.pointsBudget }
-        const priced = loaded && calculateRosterExportPrice(data, loaded, rules)
-        if (!loaded || !priced || !name) return toolError('unavailable', 'Praetorium army data for this roster is not available just now.')
-        const exported = exportRosterFile(
-          data,
-          loaded,
-          { ...priced, disposition: priced.disposition ?? null },
-          pricedDispositionNames(priced, rules),
-          rules,
-        )
-        const code = await encodeRosterExchange({ ...roster, points: priced.points }).catch(() => null)
-        return structured({ ...exported, code: code && code.length <= ROSTER_EXCHANGE_MAX_CODE_LENGTH ? code : null })
+        const exported = loaded && pricedRosterExport(data, loaded, rules)
+        if (!exported || !name) return toolError('unavailable', 'Praetorium army data for this roster is not available just now.')
+        const code = await encodeRosterExchange({ ...roster, points: exported.points }).catch(() => null)
+        return structured({ ...exported.file, code: code && code.length <= ROSTER_EXCHANGE_MAX_CODE_LENGTH ? code : null })
       }),
   )
 }

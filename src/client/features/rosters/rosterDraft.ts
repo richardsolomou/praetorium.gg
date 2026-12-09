@@ -2,6 +2,7 @@ import type { FormatRuleId, OptionalRuleId, Secondary, Stratagem } from '../../.
 import type { RosterPick } from '../../../core/roster'
 import type { RosterSource, RosterVisibility } from '../../../core/savedRoster'
 import { withoutUnitNotes } from '../../../core/unitNotes'
+import { savedRosterPriceInput } from '../../../shared/pricing'
 import type { exportRoster, saveRoster } from '../../functions'
 import { annotatedPicks } from './rosterPicks'
 import type { RosterSetup } from './RosterSetupDialog'
@@ -97,17 +98,9 @@ type ExportedRoster = Pick<
   waivedRules?: FormatRuleId[]
 }
 
-/** What "Export" sends, whether the builder or the library asks. */
+/** What "Export" sends, whether the builder or the library asks: the list as it is priced, with its name and budget. */
 export const exportInput = (roster: ExportedRoster, name: string): Parameters<typeof exportRoster>[0]['data'] => ({
-  catalogueId: roster.catalogueId,
-  detachmentIds: roster.detachmentIds,
-  disposition: roster.disposition,
-  limit: roster.limit,
-  pointsBudget: roster.pointsBudget,
+  ...savedRosterPriceInput({ ...roster, picks: withoutUnitNotes(roster.picks) }),
   name,
-  units: withoutUnitNotes(roster.picks),
-  waivedRules: roster.waivedRules,
-  // Without them the export prices the list without its borrowed Force Disposition.
-  optionalRules: roster.optionalRules,
-  borrowedDetachmentId: roster.borrowedDetachmentId,
+  pointsBudget: roster.pointsBudget,
 })

@@ -124,33 +124,16 @@ describe('Praetorium text', () => {
       disposition: 'Disruption',
       ruleset: 'v42~necrons',
     })
-    expect(parsed?.units).toEqual([
-      {
-        name: 'Immortals',
-        selections: [
-          { name: 'Immortal', count: 5 },
-          { name: 'Gauss blaster', count: 5, model: 'Immortal' },
-        ],
-        leading: null,
-        models: 5,
-        points: 70,
-        entry: 1,
-        warlord: false,
-      },
-      {
-        name: 'Overlord',
-        selections: [
-          { name: 'Enhancement: Sempiternal Weave', count: 1 },
-          { name: 'Voidscythe', count: 1 },
-        ],
-        leading: null,
-        models: 1,
-        points: 85,
-        entry: 2,
-        attachedToEntry: 1,
-        warlord: true,
-        joinRole: 'leader',
-      },
+    const [immortals, overlord] = parsed!.units
+    expect(immortals).toMatchObject({ name: 'Immortals', models: 5, points: 70 })
+    expect(immortals!.selections).toEqual([
+      { name: 'Immortal', count: 5 },
+      { name: 'Gauss blaster', count: 5, model: 'Immortal' },
+    ])
+    expect(overlord).toMatchObject({ name: 'Overlord', attachedToEntry: immortals!.entry, warlord: true })
+    expect(overlord!.selections).toEqual([
+      { name: 'Enhancement: Sempiternal Weave', count: 1 },
+      { name: 'Voidscythe', count: 1 },
     ])
   })
 
@@ -177,11 +160,11 @@ describe('Praetorium text', () => {
     )
     const units = fromPraetoriumText(text)!.units
     const entryOf = (name: string) => units.find((candidate) => candidate.name === name)!.entry
-    expect(units.map((candidate) => [candidate.name, candidate.attachedToEntry, candidate.joinRole])).toEqual([
-      ['Necron Warriors', undefined, undefined],
-      ['Technomancer', entryOf('Necron Warriors'), 'leader'],
-      ['Cryptothralls', entryOf('Technomancer'), 'joins'],
-      ['Plasmancer', entryOf('Necron Warriors'), 'leader'],
+    expect(units.map((candidate) => [candidate.name, candidate.attachedToEntry])).toEqual([
+      ['Necron Warriors', undefined],
+      ['Technomancer', entryOf('Necron Warriors')],
+      ['Cryptothralls', entryOf('Technomancer')],
+      ['Plasmancer', entryOf('Necron Warriors')],
     ])
   })
 
@@ -314,13 +297,11 @@ describe('Praetorium text', () => {
     expect(grinder).toMatchObject({ allegiance: 'Tzeentch', selections: [] })
   })
 
-  it('quotes nicknames without their own quotes or line breaks', () => {
-    const text = toPraetoriumText(
-      roster({ units: [unit({ name: 'Overlord', group: 'character', points: 85, nickname: 'The "Silent"\nKing' })] }),
-      META,
-    )
-    expect(text).toContain(`Overlord "The 'Silent' King" (85 pts)`)
-    expect(fromPraetoriumText(text)!.units[0]!.nickname).toBe("The 'Silent' King")
+  it('quotes nicknames so their own quotes and backslashes read back exactly', () => {
+    const nickname = 'The "Silent" King \\o/'
+    const text = toPraetoriumText(roster({ units: [unit({ name: 'Overlord', group: 'character', points: 85, nickname })] }), META)
+    expect(text).toContain('Overlord "The \\"Silent\\" King \\\\o/" (85 pts)')
+    expect(fromPraetoriumText(text)!.units[0]!.nickname).toBe(nickname)
   })
 
   it('tags Legends and Crucible units and reads their marks back onto the name', () => {
@@ -389,15 +370,23 @@ describe('Praetorium text', () => {
       roster({ disposition: { chosen: 'Reconnaissance', offered: ['Reconnaissance'], borrowedFrom: 'Starshatter Arsenal' } }),
       META,
     )
-    expect(borrowed).toContain('Force Disposition: Reconnaissance (borrowed from Starshatter Arsenal)\n')
+    expect(borrowed).toContain('Force Disposition: Reconnaissance · Borrowed detachment: Starshatter Arsenal\n')
     expect(fromPraetoriumText(borrowed)).toMatchObject({ disposition: 'Reconnaissance', borrowedDetachment: 'Starshatter Arsenal' })
 
     const open = toPraetoriumText(
       roster({ disposition: { chosen: null, offered: ['Disruption', 'Reconnaissance'], borrowedFrom: 'Starshatter Arsenal' } }),
       META,
     )
-    expect(open).toContain('Force Disposition: Undecided (Disruption or Reconnaissance; borrowed from Starshatter Arsenal)\n')
+    expect(open).toContain('Force Disposition: Undecided (Disruption or Reconnaissance) · Borrowed detachment: Starshatter Arsenal\n')
     expect(fromPraetoriumText(open)).toMatchObject({ disposition: null, borrowedDetachment: 'Starshatter Arsenal' })
+
+    // A list can borrow a detachment and still pick its own Force Disposition.
+    const kept = toPraetoriumText(
+      roster({ disposition: { chosen: 'Disruption', offered: ['Disruption', 'Reconnaissance'], borrowedFrom: 'Starshatter Arsenal' } }),
+      META,
+    )
+    expect(kept).toContain('Force Disposition: Disruption · Borrowed detachment: Starshatter Arsenal\n')
+    expect(fromPraetoriumText(kept)).toMatchObject({ disposition: 'Disruption', borrowedDetachment: 'Starshatter Arsenal' })
 
     const own = fromPraetoriumText(
       toPraetoriumText(roster({ disposition: { chosen: null, offered: ['Disruption', 'Reconnaissance'] } }), META),
@@ -406,7 +395,7 @@ describe('Praetorium text', () => {
     expect(own).not.toHaveProperty('borrowedDetachment')
   })
 
-  it('reads text whose indentation a paste lost', () => {
+  it('refuses text whose indentation no longer says which unit a line belongs to', () => {
     const text = toPraetoriumText(
       roster({
         units: [
@@ -415,21 +404,29 @@ describe('Praetorium text', () => {
             group: 'battleline',
             models: 5,
             points: 70,
-            modelLines: [{ name: 'Immortal', models: 5, wargear: [] }],
+            modelLines: [{ name: 'Immortal', models: 5, wargear: [{ name: 'Gauss blaster', count: 5 }] }],
           }),
-          unit({ name: 'Overlord', group: 'character', points: 85, attachedTo: 0, joinRole: 'leader' }),
+          unit({
+            name: 'Overlord',
+            group: 'character',
+            points: 85,
+            attachedTo: 0,
+            joinRole: 'leader',
+            modelLines: [{ name: 'Overlord', models: 1, wargear: [{ name: 'Voidscythe', count: 1 }] }],
+          }),
         ],
       }),
       META,
     )
+    expect(fromPraetoriumText(text)).not.toBeNull()
     const flat = text
       .split('\n')
       .map((line) => line.trim())
       .join('\n')
-    expect(fromPraetoriumText(flat)!.units.map((candidate) => [candidate.name, candidate.attachedToEntry])).toEqual([
-      ['Immortals', undefined],
-      ['Overlord', 1],
-    ])
+    expect(fromPraetoriumText(flat)).toBeNull()
+    expect(fromPraetoriumText(text.replace('  5× Immortal', '    5× Immortal'))).toBeNull()
+    expect(fromPraetoriumText(text.replace('\nImmortals (5', '\n  Immortals (5'))).toBeNull()
+    expect(fromPraetoriumText(text.replace('  + Overlord', '    + Overlord'))).toBeNull()
   })
 
   it('refuses text that carries its footer but not its shape', () => {

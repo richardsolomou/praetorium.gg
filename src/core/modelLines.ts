@@ -1,3 +1,4 @@
+import { groupBy } from './collections'
 import type { CombatCarrier } from './combatLoadout'
 import { wargearKey } from './wargearNames'
 
@@ -39,6 +40,7 @@ export function modelLineDrafts(
  * A unit's models as a list writes them down: one line per kind of model the data names and what each line carries, never
  * named for its wargear, so a list read back finds each model by name. A bearer the data marks, as a "Shock Trooper w/
  * Plasma Gun", carries the piece it is marked for; one the data doesn't, as a Chaos icon's, is a line of its own kind.
+ * Each piece a model takes counts, so a hull and a sponson heavy bolter are two heavy bolters on one line.
  */
 export function modelKindLines(
   carriers: readonly CombatCarrier[],
@@ -50,10 +52,14 @@ export function modelKindLines(
     const mark = markOf(line)
     const listed =
       mark && !line.wargear.some((piece) => wargearKey(piece.name) === wargearKey(mark)) ? markedPiece(mark, wargear) : undefined
+    const held = listed ? [...line.wargear, { name: listed.name, count: line.models }] : line.wargear
     return {
       name: line.name,
       models: line.models,
-      wargear: listed ? [...line.wargear, { name: listed.name, count: line.models }] : line.wargear,
+      wargear: [...groupBy(held, (piece) => wargearKey(piece.name)).values()].map((same) => ({
+        name: same[0]!.name,
+        count: same.reduce((total, piece) => total + piece.count, 0),
+      })),
     }
   })
 }

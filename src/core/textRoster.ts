@@ -51,8 +51,6 @@ export type TextRosterUnit = {
   allegiance?: string
   /** The entry of the transport the unit starts the battle embarked in. */
   embarkTarget?: number
-  /** How a unit listed under another joins it. */
-  joinRole?: 'leader' | 'support' | 'joins'
   unread?: string[]
   warlord: boolean
 }

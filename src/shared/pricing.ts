@@ -67,7 +67,7 @@ import {
   fieldedWoundsOf,
   woundsOf,
 } from './catalogue'
-import { combatCarriers, defendingCarrier } from '../core/combatLoadout'
+import { type CombatCarrier, combatCarriers, defendingCarrier } from '../core/combatLoadout'
 import { onVsLines, vsCarriersOnBearerLines, vsCharacteristicGrants } from './vsCarrierProfiles'
 import { defendingSheet } from '../core/datasheetStructure'
 import { matchesKeywordSelector } from '../core/keywords'
@@ -134,6 +134,7 @@ const builtModelKinds = new WeakMap<BuiltUnit, ModelKind[]>()
 // By the attachment index it was read against, as one built unit can stand in lists of different books.
 const builtAttachments = new WeakMap<CatalogueIndex, WeakMap<BuiltUnit, ReturnType<typeof attachmentPartyOf>>>()
 const builtModelLines = new WeakMap<BuiltUnit, { modelLines: ModelLine[] | undefined; wounds?: number | null }>()
+const builtCarriers = new WeakMap<BuiltUnit, readonly CombatCarrier[]>()
 
 /**
  * A list as the catalogue reads it: every pick expanded, grouped by the book it
@@ -1475,8 +1476,6 @@ function calculateRoster(
     detachmentError,
     disposition,
     dispositions: [...allowedDispositions, ...borrowedDispositions],
-    /** The Force Dispositions only a valid borrow gives the list. */
-    borrowedDispositions: borrowedDispositions.filter((id) => !allowedDispositions.includes(id)),
     borrowedDetachment: borrowedDetachment?.name ?? null,
     borrowedError,
     /** Whether every unit was built as saved, rather than with something the data no longer offers set aside. */
@@ -1688,9 +1687,14 @@ function calculateRoster(
         )
       // A VS pick's allegiance is no wargear, but the roster names it beside its wargear as it names a catalogue mark.
       const allegiance = unit.vs?.unit.allegiance && vsDefinitions?.get('allegiance', unit.vs.unit.allegiance)?.name
-      const held = allegiance ? [...carriedWargear(unit), { name: allegiance, count: 1 }] : carriedWargear(unit)
+      const wargear = carriedWargear(unit)
+      const held = allegiance ? [...wargear, { name: allegiance, count: 1 }] : wargear
+      const carriers = remember(
+        builtCarriers,
+        unit.source,
+        () => unit.vs?.carriers ?? combatCarriers(catalogueTreeOf(unit), loaded.index, options),
+      )
       const { modelLines, wounds } = remember(builtModelLines, unit.source, () => {
-        const carriers = unit.vs?.carriers ?? combatCarriers(catalogueTreeOf(unit), loaded.index, options)
         const linesOn = (sheet: ReturnType<typeof datasheetIn>, fielded = carriers, named = false) =>
           modelLinesOf(fielded, held, unit.size.models, sheet, loaded.index.textFacts, named)
         // A VS pick whose wargear changes a characteristic reads it off its datasheet holding that wargear, as the roster
@@ -1745,13 +1749,7 @@ function calculateRoster(
       // Read without the VS pick's allegiance, which the list writes on its own.
       const kindLines =
         mode === 'export'
-          ? modelKindLinesOf(
-              unit.vs?.carriers ?? combatCarriers(catalogueTreeOf(unit), loaded.index, options),
-              carriedWargear(unit),
-              unit.size.models,
-              datasheetIn(loaded, catalogueId, unit.entryId),
-              loaded.index.textFacts,
-            )
+          ? modelKindLinesOf(carriers, wargear, unit.size.models, datasheetIn(loaded, catalogueId, unit.entryId), loaded.index.textFacts)
           : undefined
       return {
         key: unit.key,

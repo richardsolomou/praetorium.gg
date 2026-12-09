@@ -111,7 +111,7 @@ test('unit upgrades stay separate from character enhancements', async ({ page })
 
   await chooseRosterAction(page, 'Export')
   const exportDialog = page.getByRole('dialog', { name: 'Export roster' })
-  await expect(exportDialog).toContainText('Enhancement: Deepening Madness')
+  await expect(exportDialog).toContainText('· Upgrade: Deepening Madness')
   await shot(exportDialog, 'deepening-madness-export.png')
   await exportDialog.getByRole('button', { name: 'Close' }).click()
 
