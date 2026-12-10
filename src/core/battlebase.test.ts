@@ -676,7 +676,18 @@ Exported with Praetorium.gg vtest
     expect(joined?.units[3]?.selections).toMatchObject([{ name: 'Upgrade: Sigil: Eternal Dynasty', count: 1 }])
   })
 
-  it('leaves a copy written before it, which names its rules version, to the readers of that layout', () => {
+  it('leaves the copies Praetorium wrote before it, with the same footer, to the readers of their layouts', () => {
     expect(isPraetoriumFamilyText(`${copy}Ruleset: chaos-space-marines\n`)).toBe(false)
+    expect(isPraetoriumFamilyText(copy.replaceAll('  • ', '    • '))).toBe(false)
+    expect(isPraetoriumFamilyText(`+++\n+ FACTION KEYWORD: Chaos Space Marines\n+++\n\nExported with Praetorium.gg v1.0.0\n`)).toBe(false)
+  })
+
+  it('reads a copy saved with Windows line endings, or titled like a setup line', () => {
+    expect(fromBattleBaseText(copy.replaceAll('\n', '\r\n'))).toMatchObject({ borrowedDetachment: 'Pactbound Zealots', native: true })
+    expect(fromBattleBaseText(copy.replace('Blood Tithe', 'Codex: Borrowed detachment: Blood Tithe'))).toMatchObject({
+      name: 'Codex: Borrowed detachment: Blood Tithe',
+      borrowedDetachment: 'Pactbound Zealots',
+      native: true,
+    })
   })
 })

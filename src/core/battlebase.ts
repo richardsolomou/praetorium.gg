@@ -27,11 +27,23 @@ const game = /^Warhammer 40,?000$/i
 const appVersion = /\bv\d+(?:\.\d+)+\s+\(\d+\)/
 
 /**
- * Whether a text is Praetorium's own export in the official app's layout: its footer names the release and, unlike the
- * copies written before it, no rules version on a line after it, so an import reads it with the current rules.
+ * Whether a text is Praetorium's own export in the official app's layout, which an import reads with the current rules.
+ * Earlier Praetorium copies end in the same footer: the official app's layout with four-space bullets, a compact layout
+ * under "+" lines and Warmind's, none naming a rules version, then from October 2026 each with one after the footer.
  */
-export const isPraetoriumFamilyText = (text: string) =>
-  /^Exported with Praetorium\.gg v\S+[ \t]*$/m.test(text) && !/^(?:Ruleset|Codex):/m.test(text)
+export function isPraetoriumFamilyText(text: string) {
+  const lines = text.replaceAll('\r', '').split('\n')
+  const footer = lines.findLastIndex((line) => /^Exported with Praetorium\.gg v\S+[ \t]*$/.test(line))
+  const title = lines.find((line) => line.trim()) ?? ''
+  return (
+    footer >= 0 &&
+    /^[^+].* \(\d[\d,]* Points\)$/.test(title) &&
+    !lines.slice(footer + 1).some((line) => /^(?:Ruleset|Codex):/.test(line)) &&
+    !lines.some((line) => /^ {4}•/.test(line))
+  )
+}
+/** The headings Praetorium writes its units under; the army's setup is everything above the first. */
+const OWN_SECTION = /^(?:CHARACTERS|BATTLELINE|DEDICATED TRANSPORTS|OTHER DATASHEETS|ALLIED UNITS)$/
 
 // The battle size Praetorium writes for a list with a custom budget, as "Strike Force (2,000 Points, budget 1,750)".
 const budgeted = /^(\s*)(.+?) \((\d[\d,]*) Points, budget (\d[\d,]*)\)$/
@@ -74,11 +86,13 @@ export function fromBattleBaseText(input: string, { setupOptional = false } = {}
   const own = isPraetoriumFamilyText(input)
   let budget: number | undefined
   let borrowedDetachment: string | undefined
-  const raw = input
-    .replaceAll('\r', '')
-    .split('\n')
-    .flatMap((printed) => {
-      if (!own) return [printed]
+  const printedLines = input.replaceAll('\r', '').split('\n')
+  const printedTitleAt = printedLines.findIndex((line) => line.trim())
+  const printedUnitsAt = printedLines.findIndex((line) => OWN_SECTION.test(line.trim()))
+  const raw = printedLines
+    .flatMap((printed, at) => {
+      // Only the army's setup, under the title, holds the borrowed detachment and the budget.
+      if (!own || at <= printedTitleAt || (printedUnitsAt >= 0 && at >= printedUnitsAt)) return [printed]
       const borrowed = printed.match(/^\s*Borrowed detachment:\s*(.+?)\s*$/)
       if (borrowed && borrowedDetachment === undefined) {
         borrowedDetachment = borrowed[1]!
