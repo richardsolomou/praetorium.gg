@@ -253,7 +253,7 @@ function buildFactions(loaded: LoadedCatalogue, rules: LoadedRules | null | unde
           detachments: detachments.map((detachment) => {
             // A Detachment shows its counts where VS Data has its record, or, on an older rules version, where it has a card.
             const record = currentDetachmentRecord(loaded, detachment.id)
-            const card = record === undefined ? detachmentNamed(rules?.detachmentReferences?.get(rulesId), detachment.name) : undefined
+            const card = detachmentNamed(rules?.detachmentReferences?.get(rulesId), detachment.name)
             const detail = detachmentNamed(rules?.detachmentDetails?.get(rulesId), detachment.name)
             const forced = detachmentCatalogueDetail(loaded, faction.id, detachment.id, [])?.forcedEnhancements ?? []
             const points = vsMfmDetachment(loaded.vsPoints, detachment.id)?.dp ?? null
@@ -279,16 +279,15 @@ function buildFactions(loaded: LoadedCatalogue, rules: LoadedRules | null | unde
               disposition: detachment.disposition,
               exclusiveWith: exclusive.get(detachment.id) ?? [],
               dispositions: dispositions.map((id) => ({ id, name: rules?.dispositions?.get(id) ?? id })),
-              reference:
-                record || card
-                  ? {
-                      points,
-                      enhancements: new Set([...listed.enhancements, ...forced].map((entry) => enhancementKey(entry.name))).size,
-                      upgrades: listed.upgrades.length,
-                      stratagems: listed.stratagems.length,
-                      dispositions: dispositions.map((disposition) => rules?.dispositions?.get(disposition) ?? disposition),
-                    }
-                  : null,
+              reference: (record === undefined ? card : record)
+                ? {
+                    points,
+                    enhancements: new Set([...listed.enhancements, ...forced].map((entry) => enhancementKey(entry.name))).size,
+                    upgrades: listed.upgrades.length,
+                    stratagems: listed.stratagems.length,
+                    dispositions: dispositions.map((disposition) => rules?.dispositions?.get(disposition) ?? disposition),
+                  }
+                : null,
             }
           }),
         }
@@ -351,10 +350,7 @@ export function detachmentsOffering(factions: readonly DispositionFaction[], dis
     .toSorted((a, b) => a.displayName.localeCompare(b.displayName))
 }
 
-/**
- * A Detachment's force dispositions: its VS Data record's on the current rules version, its card's on an older one,
- * else BSData's one.
- */
+/** A Detachment's force dispositions: its VS Data record's on the current rules version where it gives them, else its card's, else BSData's one. */
 export function detachmentDispositions(
   loaded: LoadedCatalogue,
   card: { dispositions: readonly string[] } | undefined,
@@ -363,7 +359,7 @@ export function detachmentDispositions(
   const record = currentDetachmentRecord(loaded, option.id)
   const given = record?.data.dispositions
   if (given) return given.map((id) => id.slice(id.lastIndexOf('.') + 1))
-  return record === undefined && card ? [...card.dispositions] : option.disposition ? [option.disposition] : []
+  return card ? [...card.dispositions] : option.disposition ? [option.disposition] : []
 }
 
 export function detachmentNamed<T>(detachments: ReadonlyMap<string, T> | undefined, name: string): T | undefined {
