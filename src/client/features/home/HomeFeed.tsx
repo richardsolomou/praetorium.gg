@@ -8,8 +8,8 @@ import { BattleShelf } from '../battles/BattleShelf'
 import { SectionHeading } from '../../components/SectionHeading'
 import { BattleLines } from '../battles/BattleLines'
 
-/** How many one-line games a signed-in summary shows: lines are short enough to show more than cards. */
-export const LINES_SHOWN = 4
+/** How many games each of a signed-in summary's shelves shows, as full cards. */
+export const LINES_SHOWN = 3
 
 /**
  * Friends' and public games with each battle named once.
@@ -38,7 +38,7 @@ export function FriendTables({ battles }: { battles: readonly Battle[] }) {
     return (
       <section data-battle-shelf="Friends' games">
         <SectionHeading title="Friends' games" />
-        <BattleLines battles={battles} />
+        <BattleLines battles={battles} full />
         <AllGames view="friends">All friends' games</AllGames>
       </section>
     )
@@ -71,7 +71,7 @@ export function PublicTables({ battles, signedIn }: { battles: readonly Battle[]
       {signedIn ? (
         <section data-battle-shelf="Public games">
           <SectionHeading title="Public games" />
-          <BattleLines battles={battles} />
+          <BattleLines battles={battles} full />
         </section>
       ) : (
         <BattleShelf title="Public games" battles={battles} />

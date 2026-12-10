@@ -158,7 +158,7 @@ export function HomeView({
                 {played.length ? (
                   <section data-battle-shelf="Recent results">
                     <SectionHeading title="Recent results" />
-                    <BattleLines battles={played} viewerId={me.id} />
+                    <BattleLines battles={played} viewerId={me.id} full />
                     <AllMyBattles />
                   </section>
                 ) : null}

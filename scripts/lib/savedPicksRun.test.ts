@@ -5,6 +5,7 @@ it('reads the translations of a translator run', () => {
   const vs = { models: { 'space-marines.intercessor': 10 }, options: {} }
   const run = {
     copiedAt: '2026-11-30T00:00:00.000Z',
+    rulesVersion: 'mfm-1-6',
     live: [],
     disputed: [],
     translations: { format: 'praetorium.saved-picks.v1', picks: { '0123456789abcdef': vs } },

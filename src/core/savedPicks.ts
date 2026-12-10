@@ -27,6 +27,12 @@ export const savedPicksPinSchema = z.strictObject({
    * in that copy, so a translation attaches only to a record saved before it and unchanged since.
    */
   copiedAt: z.iso.datetime(),
+  /**
+   * The rules version the copy's lists on a plain book ID keyed their picks in: the base when the translator ran. A plain
+   * ID names whichever version is the base now, so once a new base releases, a reader keys such a list in this one, as
+   * the conversion keeps a retired version's translations.
+   */
+  rulesVersion: z.string().min(1),
 })
 
 const sameMeaning = (left: VsPick, right: VsPick) => JSON.stringify(sortedKeys(left)) === JSON.stringify(sortedKeys(right))

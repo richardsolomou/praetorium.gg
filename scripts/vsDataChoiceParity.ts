@@ -375,12 +375,6 @@ const RULED: {
     why: 'the app (build 995) names the Enhancement Sharp Eyes',
   },
   {
-    check: 'sizes',
-    units: /^genestealer-cults\.atalan-jackals$/,
-    detail: /^BSData 5\/6\/7\/8\/9, VS Data 5\/6\/7\/8\/9\/10$/,
-    why: 'the app (build 995) fields 4 to 8 Jackals and 1 or 2 Wolfquads, the second only with 8 Jackals: 5 to 10 models',
-  },
-  {
     check: 'wargear counts',
     units: /^genestealer-cults\.atalan-jackals$/,
     detail: /^(mining-laser|atalan-incinerator):/,

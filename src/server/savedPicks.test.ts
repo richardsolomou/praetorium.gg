@@ -30,12 +30,20 @@ vi.mock('../shared/savedPicks.pin.json', async () => {
   const { hash } = await import('node:crypto')
   const { savedPickKey } = await import('../core/savedPicks')
   const key = savedPickKey({ rulesVersion: 'codex', catalogueId: fixture.catalogueId, detachmentIds: [] }, fixture.pick)
-  const replaced = savedPickKey({ rulesVersion: 'codex', catalogueId: 'cat', detachmentIds: [] }, fixture.replacement)
+  // A plain book ID keys in the base the translator ran on, which a newer base has since replaced.
+  const replaced = savedPickKey({ rulesVersion: 'older', catalogueId: 'cat', detachmentIds: [] }, fixture.replacement)
   fixture.text = JSON.stringify({ format: 'praetorium.saved-picks.v1', picks: { [key]: fixture.vs, [replaced]: fixture.vs } })
-  return { default: { format: 'praetorium.saved-picks-pin.v1', sha256: hash('sha256', fixture.text), copiedAt: fixture.copiedAt } }
+  return {
+    default: {
+      format: 'praetorium.saved-picks-pin.v1',
+      sha256: hash('sha256', fixture.text),
+      copiedAt: fixture.copiedAt,
+      rulesVersion: 'older',
+    },
+  }
 })
 vi.mock('./app', () => ({ app: vi.fn() }))
-// A plain book ID reads on the base rules version, which these tests name `codex`.
+// A plain book ID reads on the base rules version, which these tests name `codex`, while its translations key in `older`.
 vi.mock('./catalogueComposition', async (original) => ({
   ...(await original<typeof import('./catalogueComposition')>()),
   readCatalogueComposition: () => ({ editions: [{ base: true, edition: { id: 'codex' } }] }),
@@ -135,7 +143,7 @@ describe('served saved records', () => {
     expect(servedLoadout({ catalogueId: fixture.catalogueId, pick: fixture.pick, createdAt: before }).pick.translatedVs).toEqual(fixture.vs)
   })
 
-  it('give a loadout holding a retired ID the translation of the current ID it reads as', () => {
+  it('give a loadout on a plain book ID, holding a retired ID, the translation of the current ID it reads as', () => {
     // An old client can still save a retired datasheet ID under a current book, and translations key the current one.
     expect(servedLoadout({ catalogueId: 'cat', pick: fixture.retired, createdAt: before }).pick).toEqual({
       ...fixture.retired,
