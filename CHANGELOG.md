@@ -1,5 +1,11 @@
 # praetorium
 
+## 0.321.2 (2026-12-10)
+
+### Patch Changes
+
+- faca7da: [rosters] A rule's options in a datasheet's In battle row now read as what they do where the rules only number them, such as Sustained Hits 1 and Lethal Hits for Channelled Force, and keep words like "re-roll" the rule's name doesn't already say.
+
 ## 0.321.1 (2026-12-10)
 
 ### Patch Changes
