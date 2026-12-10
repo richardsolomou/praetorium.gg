@@ -85,7 +85,6 @@ import { boughtDetachmentIds, isDetachmentWrapperLimit, rosterDetachments } from
 import { boughtEnhancements, unboughtEnhancementNeeds, withBoughtChoices } from './boughtEnhancements'
 import {
   choiceOptionsForPricing,
-  listDetachmentPrices,
   mfmOptionAdjustment,
   optionPoints,
   mfmUnitFor,
@@ -379,8 +378,9 @@ function unitPointsOf(
   const charged = new Map<number, { pick: VsChargedPick; copy: number; points: number }>()
   let adjustment = 0
   const copies = new Map<string, number>()
+  // Enhancement prices are VS Data's alone: one its Detachment leaves out keeps the catalogue's price.
   const detachments = rosterDetachments(loaded, data.catalogueId, data.detachmentIds).chosen.flatMap(
-    (option) => listDetachmentPrices(loaded, option) ?? [],
+    (option) => vsMfmDetachment(loaded.vsPoints, option.id) ?? [],
   )
   for (const unit of picked) {
     const catalogueId = unitCatalogueId(data, unit)
@@ -912,7 +912,7 @@ function calculateRoster(
     const detail = detailFor(option)
     return { option, detail, ...describedEnhancements(loaded, data.catalogueId, option, detail) }
   })
-  const mfmDetachments = chosen.flatMap((option) => listDetachmentPrices(loaded, option) ?? [])
+  const mfmDetachments = chosen.flatMap((option) => vsMfmDetachment(loaded.vsPoints, option.id) ?? [])
   // Where a Detachment's rules are read: one VS Data names rules for, and holds facts for every one of, reads each rule's
   // facts by its ID (`vsRules`), so a missing or unread card leaves them known; any other reads its card's text. This
   // holds for the units they keep out of the Strategic Reserves cap and the units they let the player pick as the battle

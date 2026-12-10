@@ -9,7 +9,7 @@ import { datacardOf } from './datasheetJoin'
 import { ownChoiceOptionWargear } from '../core/modelKinds'
 import type { Selection } from '../core/evaluate'
 import type { ChoiceOptions, UnitChoice } from '../core/unitChoices'
-import { inBook, vsMfmDetachment, vsMfmUnit } from './vsDataPoints'
+import { inBook, type vsMfmDetachment, vsMfmUnit } from './vsDataPoints'
 import { type VsRosterData, vsRosterDefinitions } from './vsDataLegality'
 import type { Definition, VsDataDefinitions } from '../core/vsDataConstruction'
 import { priceVsUnit } from '../core/vsDataRoster'
@@ -40,9 +40,6 @@ export const mfmUnitFor = (
 /** Whether VS Data prices this datasheet, rather than its card or catalogue. */
 export const vsDataPriced = (loaded: LoadedCatalogue, catalogueId: string, entryId: string) =>
   Boolean(inBook(loaded.vsPoints?.units, catalogueId, entryId))
-
-/** A chosen Detachment's points and Enhancement prices as a list reads them: VS Data's alone, none where it prices none. */
-export const listDetachmentPrices = (loaded: LoadedCatalogue, option: { id: string }) => vsMfmDetachment(loaded.vsPoints, option.id)
 
 function modelsIn(row: string, count: number) {
   if (/^\d+$/.test(row)) return Number(row) === count
@@ -116,7 +113,7 @@ function computeUnitPointAdjustment(
   return !evaluated.unhandled.length && cataloguePrice !== undefined ? price - cataloguePrice : 0
 }
 
-type MfmDetachment = NonNullable<ReturnType<typeof listDetachmentPrices>>
+type MfmDetachment = NonNullable<ReturnType<typeof vsMfmDetachment>>
 
 /** A malformed catalogue choice must not make the whole roster impossible to price. */
 export const choiceOptionsForPricing = (choice: { options?: UnitChoice['options'] }) => choice.options ?? []
