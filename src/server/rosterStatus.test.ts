@@ -4,8 +4,7 @@ import { catalogueChanges, changesTouching } from '../core/catalogueChanges'
 import { bookOf, points } from './catalogue.fixtures'
 import { calculateRosterAssessment, calculateRosterPrice, savedRosterPriceInput } from '../shared/pricing'
 import type { LoadedRules } from '../shared/rules'
-import { historySince, type CatalogueHistoryEntry } from '../core/catalogueHistory'
-import { noticeHistoryFrom, rosterChangeWithoutPricing, rosterStatus, rosterVerdict } from './rosterStatus'
+import { rosterChangeWithoutPricing, rosterStatus, rosterVerdict } from './rosterStatus'
 
 const rulesWithout = {
   factionKeys: new Map(),
@@ -46,14 +45,6 @@ const repricedSquad = {
     { datasheets: [{ catalogueId: 'cat', faction: 'Test', id: 'squad', name: 'Squad', points: 80, costs: [] }], detachments: [] },
   ),
 }
-
-const squadPriced = (recordedAt: number, from: number, to: number) => ({
-  recordedAt,
-  changes: catalogueChanges(
-    { datasheets: [{ catalogueId: 'cat', faction: 'Test', id: 'squad', name: 'Squad', points: from, costs: [] }], detachments: [] },
-    { datasheets: [{ catalogueId: 'cat', faction: 'Test', id: 'squad', name: 'Squad', points: to, costs: [] }], detachments: [] },
-  ),
-})
 
 describe('the verdict on a saved list', () => {
   it.each([
@@ -147,6 +138,13 @@ describe('the verdict on a saved list', () => {
 })
 
 describe('the library row for a saved list', () => {
+  const squadPriced = (recordedAt: number, from: number, to: number) => ({
+    recordedAt,
+    changes: catalogueChanges(
+      { datasheets: [{ catalogueId: 'cat', faction: 'Test', id: 'squad', name: 'Squad', points: from, costs: [] }], detachments: [] },
+      { datasheets: [{ catalogueId: 'cat', faction: 'Test', id: 'squad', name: 'Squad', points: to, costs: [] }], detachments: [] },
+    ),
+  })
   const row = (sets: Parameters<typeof rosterStatus>[2]) => {
     const roster = { ...saved(['squad']), id: 'list' }
     return rosterStatus(roster, judged(roster), sets)
@@ -318,31 +316,5 @@ describe('changes that do not need roster pricing', () => {
 
   it('ignores updates from before the roster was saved', () => {
     expect(rosterChangeWithoutPricing({ ...saved(['squad']), updatedAt: 300 }, [repricedSquad])).toBe('unchanged')
-  })
-})
-
-describe('the data update notice once the player clears it', () => {
-  const noticed = (clearedAt: number | null, sets: ReturnType<typeof squadPriced>[], updatedAt = 100) => {
-    const roster = { ...saved(['squad']), id: 'list', updatedAt }
-    const history: CatalogueHistoryEntry[] = sets.map((set) => ({ ...set, from: 'earlier', revisions: {} }))
-    return rosterStatus(roster, judged(roster), historySince(history, noticeHistoryFrom([updatedAt], clearedAt), 50)).changes
-  }
-
-  it('stays clear until a later update reaches the list, then counts only that update', () => {
-    // Counted from the save, the second update undoes the first and the list reads unchanged; counted from the clear, it changed.
-    const updates = [squadPriced(200, 70, 80), squadPriced(300, 80, 70)]
-    expect({
-      cleared: noticed(200, updates.slice(0, 1)),
-      later: noticed(200, updates),
-      uncleared: noticed(null, updates),
-      clearedBoth: noticed(300, updates),
-    }).toEqual({ cleared: 0, later: 1, uncleared: 0, clearedBoth: 0 })
-  })
-
-  it('keeps a list saved after the clear on its own save', () => {
-    expect({
-      before: noticed(200, [squadPriced(300, 70, 80)], 400),
-      after: noticed(200, [squadPriced(500, 70, 80)], 400),
-    }).toEqual({ before: 0, after: 1 })
   })
 })

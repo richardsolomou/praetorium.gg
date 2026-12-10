@@ -6,7 +6,18 @@ import {
   type RosterDiscoveryFilter,
 } from '../../core/rosterDiscovery'
 import type { RosterSort } from '../../core/rosterSort'
-import { discoverRosters, importRoster, playedArmyDraft, playerRosters, rosterAccess, rostersLentToMe } from './rosters'
+import {
+  clearRosterUpdates,
+  discoverRosters,
+  importRoster,
+  playedArmyDraft,
+  playerRosters,
+  rosterAccess,
+  rostersLentToMe,
+  savedRosterChangedIds,
+} from './rosters'
+import { catalogueChanges } from '../../core/catalogueChanges'
+import type { CatalogueHistoryEntry } from '../../core/catalogueHistory'
 import { playedCopy } from '../../core/playedArmies'
 
 const mocks = vi.hoisted(() => ({
@@ -21,6 +32,9 @@ const mocks = vi.hoisted(() => ({
   publicRosters: vi.fn(),
   capture: vi.fn(),
   importInput: vi.fn(),
+  savedRosters: vi.fn(),
+  history: [] as CatalogueHistoryEntry[],
+  seenAt: null as number | null,
   viewerId: null as string | null,
 }))
 vi.mock('@tanstack/react-start', () => {
@@ -35,7 +49,15 @@ vi.mock('../app', () => ({
     // No prices revision, so nothing is stored and every list is priced.
     pricesRevision: () => null,
     catalogue: () => null,
-    repository: { rosterPrices: async () => [] },
+    catalogueHistoryFor: async () => mocks.history,
+    repository: {
+      rosterPrices: async () => [],
+      rosterUpdatesSeenAt: async () => mocks.seenAt,
+      // As the stored mark does: it never moves back.
+      clearRosterUpdates: async (_userId: string, at: number) => {
+        mocks.seenAt = Math.max(mocks.seenAt ?? at, at)
+      },
+    },
     telemetry: { posthog: { capture: mocks.capture } },
     service: {
       battleFeedService: { playedArmy: mocks.playedArmy },
@@ -44,12 +66,14 @@ vi.mock('../app', () => ({
         rostersLentTo: mocks.lent,
         rosterAccess: mocks.access,
         publicRosters: mocks.publicRosters,
+        savedRosters: mocks.savedRosters,
       },
     },
   }),
 }))
 vi.mock('../playerSession', () => ({
   currentUserId: async () => mocks.viewerId,
+  requireUserId: async () => mocks.viewerId,
   forSignedIn: async (signedOut: unknown, work: (userId: string) => unknown) => (mocks.viewerId ? work(mocks.viewerId) : signedOut),
 }))
 vi.mock('../rosterPrices', () => ({ cachedRosterAssessmentsFor: mocks.assessments, cachedRosterTotalsFor: mocks.totals }))
@@ -300,5 +324,51 @@ describe('an imported list', () => {
     expect(await sent(1995, null)).toMatchObject({ points_mismatch: false })
     expect(await sent(null, 1005)).toMatchObject({ points_mismatch: false })
     expect(await sent(Infinity, 1005)).toMatchObject({ points_mismatch: false })
+  })
+})
+
+describe('the data update notice', () => {
+  const squadPriced = (recordedAt: number, from: number, to: number): CatalogueHistoryEntry => ({
+    from: 'earlier',
+    revisions: {},
+    recordedAt,
+    changes: catalogueChanges(
+      { datasheets: [{ catalogueId: 'cat', faction: 'Test', id: 'squad', name: 'Squad', points: from, costs: [] }], detachments: [] },
+      { datasheets: [{ catalogueId: 'cat', faction: 'Test', id: 'squad', name: 'Squad', points: to, costs: [] }], detachments: [] },
+    ),
+  })
+  const list = (id: string, updatedAt: number) => ({
+    id,
+    catalogueId: 'cat',
+    detachmentIds: [],
+    limit: 1_000,
+    picks: [{ entryId: 'squad' }],
+    updatedAt,
+    waivedRules: [],
+  })
+  const changed = savedRosterChangedIds as unknown as () => Promise<string[]>
+  const clear = clearRosterUpdates as unknown as (input: { data: { countedAt: number } }) => Promise<null>
+
+  it('clears only the updates its count was read against, and comes back for the next one', async () => {
+    mocks.viewerId = 'player'
+    mocks.seenAt = null
+    mocks.savedRosters.mockResolvedValue([list('saved-early', 100), list('saved-late', 500)])
+    // Counted from the save, the second update undoes the first, so the list reads unchanged until a clear splits them.
+    mocks.history = [squadPriced(200, 70, 80), squadPriced(300, 80, 70)]
+    const uncleared = await changed()
+    await clear({ data: { countedAt: 250 } })
+    const afterFirst = await changed()
+    await clear({ data: { countedAt: 350 } })
+    const afterBoth = await changed()
+    mocks.history = [...mocks.history, squadPriced(400, 70, 75)]
+    const nextUpdate = await changed()
+
+    expect({ uncleared, afterFirst, afterBoth, nextUpdate, seenAt: mocks.seenAt }).toEqual({
+      uncleared: [],
+      afterFirst: ['saved-early'],
+      afterBoth: [],
+      nextUpdate: ['saved-early'],
+      seenAt: 300,
+    })
   })
 })
