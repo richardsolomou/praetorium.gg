@@ -1,12 +1,45 @@
 import { attachedHost } from './attachedUnits'
+import type { JoinRole, KindLine } from './battle'
 import { type CatalogueEdition, editionLabel } from './catalogueEdition'
 import { groupBy } from './collections'
 import { matchedPlayName, nonMatchedPlayKind, type NonMatchedPlayKind } from './name'
 import { textNickname, type TextRoster, type TextRosterUnit } from './textRoster'
 import type { UnitGroup } from './unitGroups'
+import { wargearKey } from './wargearNames'
 
 type Piece = { name: string; count: number }
-type JoinRole = 'leader' | 'support' | 'joins'
+
+/**
+ * A unit's pieces as a readable list writes them: its sworn allegiance apart, which its wargear lists last; each line of
+ * its models by kind with only the pieces the unit holds, under the names it holds them by; and what no line carries, as
+ * a unit's Plasmacyte or wargear the carriers count apart from the catalogue's picks, left to the unit as a whole.
+ */
+export function readableWargear(
+  wargear: readonly Piece[],
+  allegiance: string | undefined,
+  kindLines: readonly (Omit<KindLine, 'wargear'> & { wargear: readonly Piece[] })[] | undefined,
+): { modelLines?: KindLine[]; wargear: Piece[] } {
+  const held = [...wargear]
+  const sworn = allegiance ? held.findLastIndex((piece) => piece.name === allegiance && piece.count === 1) : -1
+  if (sworn >= 0) held.splice(sworn, 1)
+  const heldNamed = new Map(held.map((piece) => [wargearKey(piece.name), piece.name]))
+  const modelLines = kindLines?.map((line) => ({
+    name: line.name,
+    models: line.models,
+    wargear: line.wargear.flatMap((piece) => {
+      const name = heldNamed.get(wargearKey(piece.name))
+      return name && piece.count > 0 ? [{ name, count: piece.count }] : []
+    }),
+  }))
+  const carried = new Map<string, number>()
+  for (const piece of modelLines?.flatMap((line) => line.wargear) ?? [])
+    carried.set(piece.name, (carried.get(piece.name) ?? 0) + piece.count)
+  const unitWide = held.flatMap((piece) => {
+    const count = piece.count - (carried.get(piece.name) ?? 0)
+    return count > 0 ? [{ name: piece.name, count }] : []
+  })
+  return { ...(modelLines ? { modelLines } : {}), wargear: unitWide }
+}
 
 export type PraetoriumTextUnit = {
   /** The datasheet's name; a Legends or Crucible mark on it is written as a tag instead. */
@@ -58,7 +91,8 @@ const SECTIONS: Record<Section, string> = {
   other: 'OTHER DATASHEETS',
 }
 const ALLIED_SECTION = 'ALLIED UNITS · '
-const sectionOf = (group: UnitGroup): Section =>
+/** The section of a readable list a unit of this group is written under. */
+export const sectionOf = (group: UnitGroup): Section =>
   group === 'epic-hero' || group === 'character' ? 'character' : group === 'battleline' || group === 'transport' ? group : 'other'
 
 const ROLE_TAGS: Record<JoinRole, string> = { leader: 'Leader', support: 'Support', joins: 'Joins' }

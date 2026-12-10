@@ -6,6 +6,7 @@ import {
   type Command,
   DETACHMENTS_MAX,
   FORMAT_RULE_IDS,
+  JOIN_ROLES,
   NOTE_MAX_LENGTH,
   PHASES,
   POINTS_BUDGET_MAX,
@@ -43,12 +44,25 @@ export const clockLimitMinutes = z.number().int().min(5).max(300)
 export const reportedVp = z.number().int().min(0).max(999)
 const name = z.string().min(1).max(ROSTER_NAME_MAX_LENGTH)
 export const MODEL_LINES_MAX = 20
+/** The pieces one line of a unit's models by kind can carry. */
+const KIND_LINE_PIECES_MAX = 50
 const modelLine = z
   .number()
   .int()
   .min(0)
   .max(MODEL_LINES_MAX - 1)
   .optional()
+/** A unit's models by kind as a sealed list freezes them (`SubmittedUnit.kindLines`). */
+export const kindLinesSchema = z
+  .array(
+    z.object({
+      name: name,
+      models: z.number().int().min(1).max(100),
+      wargear: z.array(z.object({ name: name, count: z.number().int().min(1).max(100) })).max(KIND_LINE_PIECES_MAX),
+    }),
+  )
+  .min(1)
+  .max(MODEL_LINES_MAX)
 export { id as idSchema, name as nameSchema, rosterLimit as rosterLimitSchema, ruleId as ruleIdSchema }
 export const detachmentIdSchema = z.string().min(1).max(128)
 const vsId = z.string().min(1).max(256)
@@ -358,6 +372,7 @@ export const commandSchema: z.ZodType<Command> = z.discriminatedUnion('kind', [
             .array(z.object({ ability: name, event: z.enum(CP_GAIN_EVENTS), conditional: z.literal(true).optional() }))
             .max(EVENT_CP_GAINS_MAX)
             .optional(),
+          borrowedDetachment: z.string().max(ROSTER_NAME_MAX_LENGTH).optional(),
           units: z
             .array(
               z.object({
@@ -403,6 +418,10 @@ export const commandSchema: z.ZodType<Command> = z.discriminatedUnion('kind', [
                   .max(20)
                   .optional(),
                 attachedTo: id.optional(),
+                joinRole: z.enum(JOIN_ROLES).optional(),
+                alliedFaction: name.nullable().optional(),
+                allegiance: name.optional(),
+                kindLines: kindLinesSchema.optional(),
                 formationOptions: z.array(z.enum(UNIT_FORMATIONS)).max(4).optional(),
                 prebattleRules: z
                   .array(z.enum(['infiltrators', 'scouts']))
