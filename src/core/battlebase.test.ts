@@ -642,6 +642,40 @@ Exported with Praetorium.gg v1.0.0
     })
   })
 
+  it('joins each unit a host names as its Leader or Support, and keeps a colon in an upgrade', () => {
+    const joined = fromBattleBaseText(`Escort (300 Points)
+
+Necrons
+No detachment
+Strike Force (2,000 Points)
+
+CHARACTERS
+
+Overlord (85 Points)
+
+Cryptek (70 Points)
+
+Plasmancer (55 Points)
+  • Supporting: Immortals
+
+OTHER DATASHEETS
+
+Immortals (100 Points)
+  • Leader: Overlord
+  • Support: Cryptek
+  • Sigil: Eternal Dynasty
+
+Exported with Praetorium.gg vtest
+`)
+    expect(joined?.units.map((unit) => [unit.name, unit.attachedToEntry, unit.leader ?? null])).toEqual([
+      ['Overlord', 4, null],
+      ['Cryptek', 4, null],
+      ['Plasmancer', 4, null],
+      ['Immortals', undefined, null],
+    ])
+    expect(joined?.units[3]?.selections).toMatchObject([{ name: 'Upgrade: Sigil: Eternal Dynasty', count: 1 }])
+  })
+
   it('leaves a copy written before it, which names its rules version, to the readers of that layout', () => {
     expect(isPraetoriumFamilyText(`${copy}Ruleset: chaos-space-marines\n`)).toBe(false)
   })

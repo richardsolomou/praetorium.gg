@@ -273,7 +273,9 @@ export function fromBattleBaseText(input: string, { setupOptional = false } = {}
       continue
     }
     const numeric = name.match(/^(Models|Roster entry|Attached to entry):\s*(\d+)$/i)
-    const label = picked[1] ? null : name.match(labelled)
+    const written = picked[1] ? null : name.match(labelled)
+    // Praetorium labels only enhancements and its own relations, so another colon is part of an upgrade's name.
+    const label = own && written && !/^Enhancements?$/i.test(written[1]!) && !OWN_LABELS.test(written[1]!) ? null : written
     if (numeric) {
       const field = { models: 'models', 'roster entry': 'entry', 'attached to entry': 'attachedToEntry' } as const
       current[field[numeric[1]!.toLowerCase() as keyof typeof field]] = Number(numeric[2])
