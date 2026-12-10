@@ -94,33 +94,30 @@ describe('canonical catalogue', () => {
 
     expect(compileCanonicalCatalogue(loaded, revisions).datasheets[0]?.attribution).toBe('Community codex preview')
   })
-  it('prints MFM copy tiers and attributes their points to the pinned source', () => {
+  it('prints VS Data copy tiers and attributes their points to VS Data', () => {
     const loaded = catalogue()
-    loaded.mfm = new Map([
-      [
-        'test-catalogue',
-        {
-          slug: 'test-catalogue',
-          version: '1.5',
-          units: [
-            {
-              name: 'Squad',
-              pricing: [
-                { range: '[1,2]', label: 'Your 1st To 2nd Units Cost', costs: [{ models: 1, points: 90 }] },
-                { range: '[3,)', costs: [{ models: 1, points: 105 }] },
-              ],
-            },
+    loaded.vsPoints = {
+      books: {},
+      factions: {},
+      units: {
+        squad: {
+          faction: 'test',
+          tiers: [
+            { copies: { from: 1, to: 2 }, costs: [{ models: 1, points: 90 }] },
+            { copies: { from: 3 }, costs: [{ models: 1, points: 105 }] },
           ],
+          wargear: [],
         },
-      ],
-    ])
-    const sheet = compileCanonicalCatalogue(loaded, { ...revisions, points: 'mfm-1.5' }).datasheets[0]
+      },
+      detachments: {},
+    }
+    const sheet = compileCanonicalCatalogue(loaded, revisions).datasheets[0]
     expect({ costs: sheet?.costs, provenance: sheet?.provenance.fields.costs }).toEqual({
       costs: [
         { models: '1', cost: '90', keyword: null, faction: null, detachment: null, copies: 'Your 1st To 2nd Units Cost' },
         { models: '1', cost: '105', keyword: null, faction: null, detachment: null, copies: 'Your 3rd + Unit Costs' },
       ],
-      provenance: { sources: ['points'], strategy: 'single-source' },
+      provenance: { sources: ['summaries'], strategy: 'single-source' },
     })
   })
   it('counts the models of a datasheet VS Data defines as its unit fields them', () => {
