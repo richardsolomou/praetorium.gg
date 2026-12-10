@@ -22,7 +22,8 @@ export function variantUnitName(
   // Missing data says nothing about whether the unit is still current.
   if (!loaded) return UNNAMED_UNIT
   const frozen = rules?.importNames?.datasheetNames
-  if (!frozen?.size) return datasheetName(loaded, catalogueId, entryId) ?? RETIRED_DATASHEET_NAME
+  if (!frozen?.size)
+    return datasheetName(loaded, catalogueId, entryId) ?? vsUnitName(loaded, catalogueId, entryId) ?? RETIRED_DATASHEET_NAME
   return (
     vsFrozenDatasheetName(loaded, catalogueId, entryId, frozen) ??
     storedNames(frozen, loaded, entryId)?.at(-1) ??

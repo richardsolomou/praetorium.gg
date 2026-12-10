@@ -70,12 +70,21 @@ it('names a datasheet by VS Data where it names that one alone, else as BSData l
 })
 
 it('names a datasheet from the catalogue where the rules carry no frozen names, as a download from an earlier release', async () => {
-  const definitions = new Map([['dead-beef-0005', { id: 'dead-beef-0005', name: 'Fixture Scouts' }]])
-  const withBook = { ...loaded, index: { ...loaded.index, definitions } } as never
+  // Two differently named catalogue datasheets share the Intercessor Squad's VS Data name; a third reading as it, with no
+  // catalogue datasheet of its own, keeps that shared name rather than reading as retired.
+  const definitions = new Map([
+    ['dead-beef-0005', { id: 'dead-beef-0005', name: 'Fixture Scouts' }],
+    ['dead-beef-0007', { id: 'dead-beef-0007', name: 'Fixture Assault Intercessors' }],
+    [intercessorSquad.entryId, { id: intercessorSquad.entryId, name: 'Intercessor Squad' }],
+  ])
+  const units = { ...loaded.vsRoster!.units, 'dead-beef-0006': intercessorSquad.unit, 'dead-beef-0007': intercessorSquad.unit }
+  const withBook = { ...loaded, vsRoster: { ...loaded.vsRoster!, units }, index: { ...loaded.index, definitions } } as never
   vi.mocked(app).mockReturnValue({
     catalogueFor: async () => withBook,
     rulesFor: async () => ({ importNames: { datasheetNames: new Map() } }),
   } as never)
-  const differences = (await variantDifferences('alice', compared([{ entryId: 'dead-beef-0005' }]))).get('variant')
-  expect(differences?.removed).toEqual([{ name: 'Fixture Scouts', count: 1 }])
+  const differences = (await variantDifferences('alice', compared([{ entryId: 'dead-beef-0005' }, { entryId: 'dead-beef-0006' }]))).get(
+    'variant',
+  )
+  expect(differences?.removed.map(({ name }) => name).sort()).toEqual(['Fixture Scouts', 'Intercessor Squad'])
 })
