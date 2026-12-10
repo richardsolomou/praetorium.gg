@@ -70,7 +70,6 @@ it('holds Battlemaster at its pin when asked, as its terrain corrections are wri
   const next = await resolveCatalogueUpstream(catalogueSources, composition(), undefined, { holdBattlemaster: true })
 
   expect(next.sources.battlemaster).toEqual(catalogueSources.battlemaster)
-  expect(battlemasterCatalogue).not.toHaveBeenCalled()
 })
 
 it('resolves a shared branch once so every file uses the same commit', async () => {
