@@ -46,7 +46,7 @@ import { detachmentKeywordsIn, unmetKeywordsAt, withoutUnmet } from './fieldedKe
 import { describeDatasheetAbilities } from './datasheetDescriptions'
 import { detachmentEnhancementNames } from './catalogueDescriptions'
 import { buildRosterPick, leadsInList, placedUnits, rosterDatasheetContext } from './rosterDatasheetContext'
-import { vsOwnSelections, vsPickKeywords, vsPickModelKeywords } from './vsDataBuild'
+import { vsOwnSelections, vsPickKeywords, vsPickModelKeywords, vsUnitIdOf } from './vsDataBuild'
 import { vsOnlyCarriers, vsOnlyEntryNamed, vsOnlyJoiners, vsOnlyLines, vsOnlySaves, vsOnlySheet } from './vsOnlySheet'
 import { withSaves } from './vsDataSaves'
 import { vsFirstPickOf } from './vsDataPicks'
@@ -854,6 +854,39 @@ function rosterCombatRules(
     const record = builtByVs && !ability.vsDataId ? recordOf(ability) : undefined
     return record?.startsWith('ability:') ? vsAbilityId(record.slice('ability:'.length)) : ability.id
   }
+  /**
+   * Drops the switch a datasheet profile offers when VS Data defines the unit but holds no record for the profile, and
+   * the abilities only such profiles grant: the rule is retired, as Lion El'Jonson's The Watchers since MFM 1.7, which
+   * the catalogue still prints. A profile that offers no switch stays, as a Knight's printed invulnerable save, which
+   * VS Data states as a characteristic rather than an ability record.
+   */
+  const withoutRetiredSwitches = () => {
+    if (!aliases || !vsUnitIdOf(loaded, selectedPick.catalogueId ?? data.catalogueId, selectedPick.entryId)) return
+    const retired = new Set(
+      sheet.abilities
+        .filter(
+          (ability) =>
+            ability.kind === 'datasheet' &&
+            !recordOf(ability) &&
+            candidates.some((rule) => rule.id === `unit:${ability.id}` && combatRuleChoices(rule).length > 0),
+        )
+        .map((ability) => ability.id),
+    )
+    if (!retired.size) return
+    // A granted ability's ID lists the IDs of the rules granting it, then the JSON of how, where it is qualified
+    // (`grantedAbilitiesInAttachedUnit`). A VS Data source's ID holds a colon too, so it never matches a retired one.
+    const grantedOnlyByRetired = (id: string) =>
+      id.startsWith('unit:granted:') &&
+      id
+        .slice('unit:granted:'.length)
+        .split(':[')[0]!
+        .split(':')
+        .every((source) => retired.has(source))
+    const kept = candidates.filter(
+      (rule) => !(rule.id.startsWith('unit:') && retired.has(rule.id.slice('unit:'.length))) && !grantedOnlyByRetired(rule.id),
+    )
+    candidates.splice(0, candidates.length, ...kept)
+  }
   for (const ability of [...sheet.abilities, ...(sheet.enhancements ?? [])]) {
     if (heldOutsideArmyFaction(ability)) continue
     // A VS pick's carriers hold the abilities their wargear brings by this id, so an effect only its bearer gains reaches them alone.
@@ -888,6 +921,7 @@ function rosterCombatRules(
       vsFacts,
     )
   }
+  withoutRetiredSwitches()
   for (const { unit, vs, source } of others) {
     if (source) supportKeywords.push(source.keywords)
     const leads = attached.includes(unit.pickIndex)
