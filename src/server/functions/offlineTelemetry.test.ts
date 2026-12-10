@@ -28,7 +28,8 @@ vi.mock('../app', () => ({
           mocks.capture(message.distinctId, message.event, message.properties),
       },
     },
-    catalogueFor: async () => null,
+    // A rules version the snapshot still holds, though retired, as one is until its battles' armies are frozen.
+    catalogueFor: async (catalogueId: string) => (catalogueId.startsWith('held~') ? { edition: { status: 'retired' } } : null),
     rulesFor: async () => null,
     catalogueSnapshot: () => ({ forRequest: async () => ({ catalogue: null, rules: null }) }),
   }),
@@ -135,25 +136,28 @@ it.each([{ owner: 'another-account' }, {}])('rejects unauthorized sync before to
   expect([mocks.syncRoster.mock.calls, mocks.capture.mock.calls]).toEqual([[], []])
 })
 
-it('keeps an offline edit on a rules version the snapshot no longer holds for review', async () => {
-  const data = input()
-  data.roster.catalogueId = 'retired~cat'
-  let state = emptyLocalState('actor')
-  const engine = new SyncEngine(
-    { read: async () => state, change: async (update) => (state = update(state)) },
-    async () => (await invoke({ data })) as { outcome: 'refused'; message: string },
-    () => {},
-  )
-  await engine.enqueue({
-    id: data.operationId,
-    kind: 'saveRoster',
-    resource: 'roster:private-roster',
-    input: {},
-    createdAt: 1,
-    status: 'pending',
-  })
-  await engine.sync()
-  expect(state.operations.map(({ status, message }) => ({ status, message }))).toEqual([
-    { status: 'refused', message: RETIRED_RULES_VERSION },
-  ])
-})
+it.each(['retired~cat', 'held~cat'])(
+  'keeps an offline edit on a retired rules version, held or not, for review (%s)',
+  async (catalogueId) => {
+    const data = input()
+    data.roster.catalogueId = catalogueId
+    let state = emptyLocalState('actor')
+    const engine = new SyncEngine(
+      { read: async () => state, change: async (update) => (state = update(state)) },
+      async () => (await invoke({ data })) as { outcome: 'refused'; message: string },
+      () => {},
+    )
+    await engine.enqueue({
+      id: data.operationId,
+      kind: 'saveRoster',
+      resource: 'roster:private-roster',
+      input: {},
+      createdAt: 1,
+      status: 'pending',
+    })
+    await engine.sync()
+    expect(state.operations.map(({ status, message }) => ({ status, message }))).toEqual([
+      { status: 'refused', message: RETIRED_RULES_VERSION },
+    ])
+  },
+)

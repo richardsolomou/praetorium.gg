@@ -62,8 +62,7 @@ import { catalogueEditionLoaders, ON_DEMAND_VERSIONS } from './catalogueEditions
 import { type VsDataSummaries, vsDataSummariesSteps } from './vsDataSummaries'
 import { textLocationsIn } from './publishedTextFiles'
 import type { ScannableTextLocations } from './referenceCorpus'
-import { catalogueEditionId } from '../core/catalogueEdition'
-import { freezeFieldedLater, freezeFieldedRoster, unheldRulesVersion } from './rosterUsage'
+import { freezeFieldedLater, freezeFieldedRoster, retiredRulesVersion, unheldRulesVersion } from './rosterUsage'
 import { combatFreezeQueue, sweepPendingFreezes } from './combatFreezeQueue'
 import { reportRuntimeMetrics } from './runtimeMetrics'
 import type { BattleFaction } from '../shared/battleSummary'
@@ -571,10 +570,7 @@ export function app(): App {
         randomInt,
         notifier,
         () => instance.battleFactionsFor(),
-        async (catalogueId) => {
-          const catalogue = await instance.catalogueFor(catalogueId)
-          return catalogue ? catalogue.edition?.status === 'retired' : Boolean(catalogueEditionId(catalogueId))
-        },
+        retiredRulesVersion,
         unheldRulesVersion,
         freezeFieldedRoster,
         freezeLater,
