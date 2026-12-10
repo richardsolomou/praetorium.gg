@@ -40,7 +40,7 @@ export function GroupBattles({
     <div className="space-y-4">
       {battles.length || filtered || order ? (
         <BattleFilters
-          view="group"
+          feed={{ view: 'group', token: group.token }}
           search={search}
           onChange={(next) => onChange(next, order)}
           order={order}

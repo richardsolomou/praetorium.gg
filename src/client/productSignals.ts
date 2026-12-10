@@ -40,7 +40,7 @@ const queryFamilies = {
     'achievement-news',
   ],
   favourites: ['favourite-factions', 'favourite-detachments', 'favourite-datasheets', 'achievement-news'],
-  friends: ['friendships', 'friend-battles', 'opponents', 'player-profile', 'player-search', 'achievement-news'],
+  friends: ['friendships', 'friend-battles', 'battle-counts', 'opponents', 'player-profile', 'player-search', 'achievement-news'],
   invites: ['friend-invite'],
   onboarding: ['onboarding'],
   settings: [
@@ -67,8 +67,10 @@ const queryFamilies = {
   ],
   groups: ['groups', 'group', 'group-standings', 'group-league', 'battle-groups', 'achievement-news', 'notifications'],
   // Standings and rankings change only when a battle finishes, which the public standings signal reports.
+  // Battle counts follow the reader's own signals, not every public battle's: see battleCountsQuery.
   battles: [
     'battles',
+    'battle-counts',
     'public-battles',
     'friend-battles',
     'player-profile',

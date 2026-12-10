@@ -9,7 +9,7 @@ import type { BattleFaction } from '../../shared/battleSummary'
 import type { Notifier } from '../pushNotifier'
 import type { BattleMissionRules } from '../../shared/rules'
 import type { RepositoryPort } from '../productRepository'
-import type { BattleFeedService } from './battleFeedService'
+import type { BattleFeedService, FeedPage } from './battleFeedService'
 import { foldHistory, mayWatch, mustFindBattle, reportScore } from './battleHistory'
 import type { SealedEventService } from './sealedEventService'
 
@@ -31,16 +31,7 @@ export class SealedEventResultsService {
     viewerId: string | null = null,
   ) {
     if (battleFilterActive(page.filter))
-      return this.battleFeedService.filteredFeed(
-        async (read) => {
-          const found = await this.repository.battlesBySealedEvent(sealedEventToken, eventToken, { ...read, viewerId })
-          return { ...found, battles: found.battles.filter((history) => mayWatch(history)) }
-        },
-        page,
-        viewerId,
-        rules,
-        factions,
-      )
+      return this.battleFeedService.filteredFeed(this.eventFeed(sealedEventToken, eventToken, viewerId), page, viewerId, rules, factions)
     const { battles: histories, nextCursor } = await this.repository.battlesBySealedEvent(sealedEventToken, eventToken, {
       ...page,
       viewerId,
@@ -53,6 +44,26 @@ export class SealedEventResultsService {
         factions,
       ),
       nextCursor,
+    }
+  }
+
+  /** How many of a sealed event's battles this reader may watch each filter value would show; null past one count's walk. */
+  sealedEventBattleCounts(
+    sealedEventToken: string,
+    eventToken: string,
+    filter: BattleFilter,
+    rules?: BattleMissionRules | null,
+    factions?: readonly BattleFaction[],
+    viewerId: string | null = null,
+  ) {
+    return this.battleFeedService.feedCounts(this.eventFeed(sealedEventToken, eventToken, viewerId), filter, viewerId, rules, factions)
+  }
+
+  /** A page of a sealed event's battles, those this reader may watch. */
+  private eventFeed(sealedEventToken: string, eventToken: string, viewerId: string | null) {
+    return async (read: FeedPage) => {
+      const found = await this.repository.battlesBySealedEvent(sealedEventToken, eventToken, { ...read, viewerId })
+      return { ...found, battles: found.battles.filter((history) => mayWatch(history)) }
     }
   }
 
