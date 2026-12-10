@@ -1,18 +1,15 @@
-import { joinKey, plainQuotes } from '../core/text'
+import { joinKey } from '../core/text'
 import { cachedIn } from '../core/collections'
 import { evaluate } from '../core/evaluate'
-import { nameOf } from '../core/catalogue'
-import { isNonMatchedPlayName, matchedPlayName, normalizedName, normalizedNameVariants } from '../core/name'
-import { routeSlug } from '../core/slug'
+import { normalizedNameVariants } from '../core/name'
 import { buildUnit, catalogueTreeOf } from '../core/roster'
 import { isResizable } from '../core/unitSize'
 import type { LoadedCatalogue } from './catalogueIndex'
 import { datacardOf } from './datasheetJoin'
-import { factionDisplayName } from './factionNames'
 import { ownChoiceOptionWargear } from '../core/modelKinds'
 import type { Selection } from '../core/evaluate'
 import type { ChoiceOptions, UnitChoice } from '../core/unitChoices'
-import { inBook, vsMfmUnit } from './vsDataPoints'
+import { inBook, type vsMfmDetachment, vsMfmUnit } from './vsDataPoints'
 import { type VsRosterData, vsRosterDefinitions } from './vsDataLegality'
 import type { Definition, VsDataDefinitions } from '../core/vsDataConstruction'
 import { priceVsUnit } from '../core/vsDataRoster'
@@ -20,26 +17,15 @@ import { pointsAt, unitWargearItems } from '../core/vsDataPoints'
 import { rosterDetachments } from './rosterDetachments'
 import { isWargearEntry, wargearOf } from '../core/wargear'
 import { sameWargear, wargearKey } from '../core/wargearNames'
-import {
-  type mfmDetachmentFor,
-  mfmEnhancementPoints,
-  mfmWargearRow,
-  withoutUpgrade,
-  mfmPrice,
-  mfmSlugs,
-  type MfmUnit,
-  mfmWargearOptionPoints,
-} from './mfm'
+import { mfmEnhancementPoints, mfmWargearRow, withoutUpgrade, mfmPrice, type MfmUnit, mfmWargearOptionPoints } from './mfm'
 
 const cache = new WeakMap<LoadedCatalogue, Map<string, number>>()
-
-const comparable = (name: string) => normalizedName(plainQuotes(name.replaceAll('armour', 'armor')))
 
 const mfmUnits = new WeakMap<LoadedCatalogue, Map<string, MfmUnit | null>>()
 
 /**
- * The price rows a datasheet is priced from in a list of `primaryCatalogueId` with `detachments`: VS Data's for a
- * datasheet it defines, else the field manual row its name matches, or null when none or several disagreeing rows do.
+ * The price rows a datasheet is priced from in a list of `primaryCatalogueId` with `detachments`: VS Data's, in the field
+ * manual's shape (`vsMfmUnit`), or null for a datasheet VS Data does not price, which keeps its card's or catalogue's points.
  */
 export const mfmUnitFor = (
   loaded: LoadedCatalogue,
@@ -47,43 +33,13 @@ export const mfmUnitFor = (
   entryId: string,
   detachments: readonly string[] = [],
 ): MfmUnit | null =>
-  cachedIn(
-    mfmUnits,
-    loaded,
-    `${primaryCatalogueId}:${entryId}:${detachments.join(',')}`,
-    () => vsMfmUnit(loaded.vsPoints, primaryCatalogueId, entryId, detachments) ?? findMfmUnit(loaded, primaryCatalogueId, entryId),
+  cachedIn(mfmUnits, loaded, `${primaryCatalogueId}:${entryId}:${detachments.join(',')}`, () =>
+    vsMfmUnit(loaded.vsPoints, primaryCatalogueId, entryId, detachments),
   )
 
-/** Whether VS Data prices this datasheet, rather than the field manual. */
+/** Whether VS Data prices this datasheet, rather than its card or catalogue. */
 export const vsDataPriced = (loaded: LoadedCatalogue, catalogueId: string, entryId: string) =>
   Boolean(inBook(loaded.vsPoints?.units, catalogueId, entryId))
-
-function findMfmUnit(loaded: LoadedCatalogue, primaryCatalogueId: string, entryId: string): MfmUnit | null {
-  const book = loaded.index.catalogues.get(primaryCatalogueId)
-  const entry = loaded.index.definitions.get(entryId)
-  if (!book || !entry) return null
-  const factionSlug = routeSlug(factionDisplayName(book.name))
-  const name = nameOf(entry, loaded.index.definitions)
-  // The field manual names a Legends unit without the suffix and flags it instead.
-  const names = normalizedNameVariants(comparable(matchedPlayName(name)))
-  for (const slug of mfmSlugs(book.name)) {
-    const faction = loaded.mfm?.get(slug)
-    const matched =
-      faction?.units.filter(
-        (unit) =>
-          Boolean(unit.legends) === isNonMatchedPlayName(name) &&
-          names.includes(comparable(unit.name)) &&
-          (!unit.groupTitle || slug !== 'space-marines' || ['space-marines', factionSlug].includes(routeSlug(unit.groupTitle))),
-      ) ?? []
-    if (!matched.length) continue
-    return matched.every(
-      (unit) => JSON.stringify([unit.pricing, unit.wargear]) === JSON.stringify([matched[0]!.pricing, matched[0]!.wargear]),
-    )
-      ? matched[0]!
-      : null
-  }
-  return null
-}
 
 function modelsIn(row: string, count: number) {
   if (/^\d+$/.test(row)) return Number(row) === count
@@ -157,7 +113,7 @@ function computeUnitPointAdjustment(
   return !evaluated.unhandled.length && cataloguePrice !== undefined ? price - cataloguePrice : 0
 }
 
-type MfmDetachment = NonNullable<ReturnType<typeof mfmDetachmentFor>>
+type MfmDetachment = NonNullable<ReturnType<typeof vsMfmDetachment>>
 
 /** A malformed catalogue choice must not make the whole roster impossible to price. */
 export const choiceOptionsForPricing = (choice: { options?: UnitChoice['options'] }) => choice.options ?? []
@@ -186,7 +142,7 @@ type PricedPick = { choices: readonly UnitChoice[]; selection?: Selection; size:
 /**
  * A datasheet's price as VS Data gives it, for a datasheet VS Data prices: the cost row for its size and copy in the
  * list, every priced item it carries, by default or by choice, and the Enhancements and upgrades it takes. Null for a
- * datasheet or size VS Data does not price, which the field manual's adjustments price instead.
+ * datasheet or size VS Data does not price, which keeps its card's or catalogue's points (`unitPointAdjustment`).
  *
  * The current rules version prices it by VS Data's one calculation (`currentVsUnitPoints`). An earlier one, and the
  * conversion of lists saved in one, read its VS Data prices in the field manual's shape until its lists convert, as
@@ -234,7 +190,7 @@ export function vsDataUnitPrice(
  * Detachment lists by name, else at its catalogue option's (null); an item option at what its priced pieces add to the
  * charge (`vsItemOptionPoints`); any other option at its `marginal` charge, which `calculateRoster` gives as what
  * choosing it moves the charge by where its choice sets the unit's size, and as nothing else. Any other pick, its
- * total moved by `mfmOptionAdjustment`, shows the field manual's shape by name (`mfmOptionPoints`). Null where nothing
+ * total moved by `mfmOptionAdjustment`, shows VS Data's prices in the field manual's shape by name (`mfmOptionPoints`). Null where nothing
  * prices it, so the catalogue's price stands.
  */
 export function optionPoints(
@@ -279,7 +235,7 @@ function currentVsPick(loaded: LoadedCatalogue, catalogueId: string, entryId: st
   const definitions = vsRosterDefinitions(data)
   const id = inBook(data.units, catalogueId, entryId)
   const unit = id ? definitions.get('unit', id) : undefined
-  // The points index leaves out a datasheet VS Data cannot price by its size alone, which the field manual prices.
+  // The points index leaves out a datasheet VS Data cannot price by its size alone, which keeps its card's or catalogue's points.
   return unit && inBook(loaded.vsPoints?.units, catalogueId, entryId) ? { data, definitions, unit } : null
 }
 
@@ -416,7 +372,7 @@ function indexedVsUnitPoints(
   return base + items + specials.reduce((total, special) => total + special.points, 0)
 }
 
-/** What the field manual's option prices add to or take off a built unit's catalogue ones. */
+/** What VS Data's option prices, in the field manual's shape, add to or take off a built unit's catalogue ones. */
 export function mfmOptionAdjustment(
   index: LoadedCatalogue['index'],
   unit: { choices: readonly UnitChoice[]; selection?: Selection },

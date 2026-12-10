@@ -219,6 +219,7 @@ export function Abilities({
                   grantSource={ability.source}
                   highlightNote={false}
                   summaryKey={abilityRecordKey(ability)}
+                  record={ability.vsDataId && catalogueId ? { catalogueId, id: ability.vsDataId } : undefined}
                 />
               </span>
             ))}
