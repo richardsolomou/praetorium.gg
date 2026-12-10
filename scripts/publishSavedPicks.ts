@@ -8,7 +8,7 @@ import { SAVED_PICKS_RUN, savedPicksRunSchema } from './lib/savedPicksRun'
 /**
  * Publishes one translator run (`scripts/translateSavedPicks.ts`) in place of the published translations: its own
  * copy's keys go to the players' private bucket as `saved-picks/<sha256>.json`, and `src/shared/savedPicks.pin.json`
- * pins them with the run's `copiedAt`. A run that would change what a published key means, or leave out a published key
+ * pins them with the run's `copiedAt` and the base rules version its plain book IDs keyed their picks in. A run that would change what a published key means, or leave out a published key
  * a live record still holds, stops before anything is written (`nextSavedPicks`). Needs the private bucket's
  * credentials (`R2_*`).
  *
@@ -35,7 +35,7 @@ if (!(await objects.head(savedPicksKey(digest))))
   await objects.put(savedPicksKey(digest), new TextEncoder().encode(text), { 'Content-Type': 'application/json' })
 fs.writeFileSync(
   pinFile,
-  `${JSON.stringify(savedPicksPinSchema.parse({ format: 'praetorium.saved-picks-pin.v1', sha256: digest, copiedAt: run.copiedAt }), null, 2)}\n`,
+  `${JSON.stringify(savedPicksPinSchema.parse({ format: 'praetorium.saved-picks-pin.v1', sha256: digest, copiedAt: run.copiedAt, rulesVersion: run.rulesVersion }), null, 2)}\n`,
 )
 const kept = Object.keys(run.translations.picks).filter((key) => published.picks[key]).length
 console.log(
