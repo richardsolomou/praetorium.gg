@@ -1,5 +1,11 @@
 # praetorium
 
+## 0.321.8 (2026-12-10)
+
+### Patch Changes
+
+- cd69528: [rosters] Filtering Discover, trending lists or the public rosters agent tool by faction or rules version finds a Space Marines, Dark Angels, Blood Angels, Salamanders or Adeptus Custodes list moved to MFM 1.7 again, and its counts include it.
+
 ## 0.321.7 (2026-12-10)
 
 ### Patch Changes
