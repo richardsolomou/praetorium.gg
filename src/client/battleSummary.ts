@@ -22,7 +22,7 @@ type BattleSummary = {
   detachments: readonly string[][]
   /** Each seat's primary mission by name; a feed answer cached before it was added has none. */
   missions?: readonly (string | null)[]
-  /** Each seat's force disposition by name; a feed answer cached before it was added has none. */
+  /** Each seat's force disposition by id; a feed answer cached before it was added has none. */
   dispositions?: readonly (string | null)[]
   scores: readonly number[]
   sides: readonly number[]
@@ -42,7 +42,7 @@ export type SummarySide = {
     detachments: string[]
     /** The primary mission this seat plays, which differs between the two sides of a matchup. */
     mission: string | null
-    /** The force disposition this seat's side plays. */
+    /** The id of the force disposition this seat's side plays. */
     disposition: string | null
     /** How far this battle moved the player's leaderboard rating; null when it did not count or the list does not say. */
     ratingChange: number | null

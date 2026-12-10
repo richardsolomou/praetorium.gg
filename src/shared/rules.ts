@@ -58,7 +58,7 @@ export type LoadedRules = {
 }
 /** A battle's missions, and the twists and primaries that change which primary a side plays where a caller has them. */
 export type BattleMissionRules = Pick<LoadedRules, 'missions' | 'fixedSecondaryCaps'> &
-  Partial<Pick<LoadedRules, 'missionTwists' | 'primaries' | 'dispositions'>>
+  Partial<Pick<LoadedRules, 'missionTwists' | 'primaries'>>
 export type BattleReadRules = Pick<
   LoadedRules,
   'missions' | 'fixedSecondaryCaps' | 'primaries' | 'secondaries' | 'missionTwists' | 'dispositions' | 'dispositionDetails' | 'deployments'

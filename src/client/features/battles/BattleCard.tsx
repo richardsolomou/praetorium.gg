@@ -9,9 +9,9 @@ import { deploymentName, summarySides, type SummarySide } from '../../battleSumm
 import { formatAgo, useDateFormatting } from '../../dates'
 import { deploymentsQuery } from '../../queries'
 import { FactionMark } from '../../components/FactionMark'
-import { dispositionTag } from '../../components/rosterSetup'
 import { PlayerAvatar } from '../../components/PlayerAvatar'
 import { RatingChange } from '../../components/RatingChange'
+import { DispositionChip, useDispositionNames } from '../battle/setup/chrome'
 import type { Battle } from './battle'
 
 /** How long a game in progress goes untouched before its card calls it unfinished rather than live. */
@@ -294,6 +294,7 @@ function Side({
   className: string
 }) {
   const seats = side?.seats ?? []
+  const dispositionNamed = useDispositionNames()
   // Only a side facing the other across the score mirrors; stacked, as on a phone, both read from the left.
   const frame = cn('flex min-w-0 flex-col gap-0.5', mirrored && '@md:items-end @md:text-right', className)
   const line = cn('flex min-w-0 max-w-full items-center gap-1.5', mirrored && '@md:flex-row-reverse')
@@ -309,7 +310,7 @@ function Side({
         <span className="text-xs text-faint">Waiting for an opponent</span>
       </span>
     )
-  const disposition = seats.find((seat) => seat.disposition)?.disposition
+  const disposition = dispositionNamed(seats.find((seat) => seat.disposition)?.disposition)
   // Teammates who brought the same army and detachments read as one line, not the same line twice.
   const armies = [
     ...new Map(
@@ -335,10 +336,8 @@ function Side({
           <span className="truncate">{text}</span>
         </span>
       ))}
-      {disposition && !compact ? (
-        // The disposition's own tag, in the colour it wears wherever it is chosen.
-        <span className={cn(dispositionTag(disposition), 'mt-0.5 w-fit')}>{disposition}</span>
-      ) : null}
+      {/* The disposition's own tag, in the colour it wears wherever it is chosen. */}
+      {compact ? null : <DispositionChip disposition={disposition} className="mt-0.5 w-fit" />}
     </span>
   )
 }
