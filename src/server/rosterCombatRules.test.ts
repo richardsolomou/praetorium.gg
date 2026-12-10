@@ -197,6 +197,38 @@ describe('an enhancement from a shared list', () => {
     ).toEqual(['Keen Eye']))
 })
 
+describe("a unit's own Feel No Pain", () => {
+  const text = 'Each time a model in this unit would lose a wound, roll one D6.'
+  const combat = {
+    readings: [{ choices: [{ effects: [{ role: 'defender', attacks: ['ranged', 'melee'], feelNoPain: 5 }] }], default: 0 }],
+    trees: [[{ reading: 0 }]],
+    contexts: { 'own.many.known': 0, 'own.one.known': 0 },
+  }
+  const ruleNamed = (name: string) =>
+    rosterCombatant(
+      bookWithFacts(
+        {
+          sharedRules: [{ id: 'fnp', name: 'Feel No Pain', description: text }],
+          selectionEntries: [
+            {
+              id: 'brute',
+              name: 'Brute',
+              type: 'model',
+              infoGroups: [{ id: 'core', name: 'Core', infoLinks: [{ id: 'fnp-link', targetId: 'fnp', type: 'rule', name }] }],
+            },
+          ],
+        },
+        { [text]: { combat } },
+      ),
+      null,
+      { catalogueId: 'cat', detachmentIds: [], picks: [{ entryId: 'brute' }], pickIndex: 0 },
+    )?.rules.find((rule) => rule.name === name)
+
+  // The simulator applies it however the book cases or brackets its name, so it offers no switch for it as well.
+  it('counts it as projected whatever case or brackets its name prints', () =>
+    expect([ruleNamed('Feel No Pain 5+')?.included, ruleNamed('[FEEL NO PAIN 5+]')?.included]).toEqual([true, true]))
+})
+
 describe('a Feel No Pain a rule gives models only under one of its options', () => {
   const text = 'Pick Shield Wall: **^^Officer^^** models in this unit have the Feel No Pain 4+ ability'
   const combat = {
