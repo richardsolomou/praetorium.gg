@@ -80,7 +80,8 @@ export const rosterCards = (
               index,
               key: pick.key,
               attachedTo: pick.attachedTo,
-              attaches: unit.attachment?.kind,
+              // The place it takes in the unit it joins, which orders it among that unit's members.
+              attaches: unit.joinRole === 'leader' ? 'leader' : unit.joinRole ? 'support' : unit.attachment?.kind,
               name: unit.name,
               group: unit.group,
               warlord: hasWarlordToggle(unit.toggles),

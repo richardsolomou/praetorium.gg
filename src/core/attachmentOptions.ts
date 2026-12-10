@@ -1,4 +1,12 @@
-import { type Attachment, type AttachmentParty, type AttachmentRefusal, attachmentRefusals, beforeHostChoices } from './attach'
+import {
+  type Attachment,
+  type AttachmentParty,
+  type AttachmentRefusal,
+  attachmentRefusals,
+  beforeHostChoices,
+  type HostRole,
+  roleOn,
+} from './attach'
 
 type AttachmentPick = { key: number; attachedTo?: number }
 type Units = readonly (AttachmentParty | undefined)[]
@@ -28,7 +36,7 @@ function joinReason(
   if (refusals.some((refusal) => refusal.rule === 'host')) return undefined
   return pick.attachedTo !== undefined
     ? 'Already attached; detach before choosing another bodyguard.'
-    : optionReason(refusals[0], joiner.attachment.kind, host.name)
+    : optionReason(refusals[0], roleOn(joiner.attachment, host), host.name)
 }
 
 /** Each unit the one at `index` could join, with why it cannot now; a unit it may never join is left out. */
@@ -49,7 +57,7 @@ export function attachmentOptions(
   })
 }
 
-function optionReason(refusal: AttachmentRefusal<AttachmentParty> | undefined, kind: Attachment['kind'], hostName: string) {
+function optionReason(refusal: AttachmentRefusal<AttachmentParty> | undefined, kind: HostRole, hostName: string) {
   switch (refusal?.rule) {
     case 'leaderless':
       return 'Requires an attached Leader.'

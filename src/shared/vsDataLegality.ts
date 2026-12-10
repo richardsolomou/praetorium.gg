@@ -45,7 +45,12 @@ export type VsRosterData = {
  * The ability record each BSData profile is (`vsDataRecordOfBsdata`), so a reader holding a profile knows which VS Data
  * ability it stands for, and each ability's English name by VS Data id, which a rule read by its record is shown by.
  */
-export type VsAbilityLinks = { records: BsdataRecords; names: Readonly<Record<string, string>> }
+export type VsAbilityLinks = {
+  records: BsdataRecords
+  names: Readonly<Record<string, string>>
+  /** The `shared.*` abilities VS Data publishes once for several units, by each VS unit it names, as Strategic Commander. */
+  shared?: Readonly<Record<string, readonly string[]>>
+}
 
 /** The loaded rules version's definitions, with the keywords each ability takes away and gives by its VS Data facts. */
 export const vsRosterDefinitions = (data: VsRosterData): VsDataDefinitions =>
