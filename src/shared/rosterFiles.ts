@@ -112,7 +112,8 @@ const reaches = new WeakMap<LoadedCatalogue, ImportReach<DetachmentOption>>()
 
 /**
  * What import reasons and faction inference read of a loaded rules version: the datasheets each book reaches, every entry
- * beneath them, and the catalogue's own names, which they read only where the rules carry no frozen names.
+ * beneath them, and names for where the rules carry no frozen names: an entry's from its definition, a book's from the
+ * loaded books (`bookNameIn`).
  */
 export const importReachOf = (loaded: LoadedCatalogue): ImportReach<DetachmentOption> =>
   remember(reaches, loaded, () => ({
