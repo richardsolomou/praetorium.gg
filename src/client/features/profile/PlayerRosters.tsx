@@ -18,7 +18,7 @@ import {
   rosterDetachmentDimension,
   rosterFactionDimension,
 } from '../rosters/RosterFilters'
-import { ROSTER_ROW, ROSTER_ROW_LINK, ROSTER_ROWS, RosterSummary, rosterTitle } from '../rosters/RosterSummary'
+import { ROSTER_ROW, rosterCardStyle, ROSTER_ROW_LINK, ROSTER_ROWS, RosterSummary, rosterTitle } from '../rosters/RosterSummary'
 import type { SavedRoster } from '../rosters/rosterLibrary'
 import { savedRosterCounts } from '../rosters/savedRosterCounts'
 
@@ -121,7 +121,7 @@ export function PlayerRosters({
       {shown.length ? (
         <div className={ROSTER_ROWS}>
           {shown.map((roster) => (
-            <article key={roster.id} data-roster={roster.name} className={ROSTER_ROW}>
+            <article key={roster.id} data-roster={roster.name} className={ROSTER_ROW} style={rosterCardStyle(factionOf(roster))}>
               <Link to="/rosters/$id" params={{ id: roster.id }} className={ROSTER_ROW_LINK}>
                 <RosterSummary
                   // Every list here is public, so saying so on each row tells the reader nothing.
