@@ -1,5 +1,17 @@
 # praetorium
 
+## 0.321.0 (2026-12-10)
+
+### Minor Changes
+
+- 24375ce: [rosters] A unit's datasheet now offers a switch for a rule that only holds while its condition is met, such as being within range of a friendly model, so you can see the characteristics and weapons it gives in the builder and in a battle.
+
+### Patch Changes
+
+- 2800234: [rosters] Searching Discover, trending lists or the public rosters agent tool by army name finds a Space Marines, Dark Angels, Blood Angels, Salamanders or Adeptus Custodes list moved to MFM 1.7 again, and the agent tool names its army.
+- 7f2b654: [reference] Favourite factions and Detachments you saved on an earlier rules version show as favourites again.
+- 7f2b654: [simulator] Recent simulations you ran on an earlier rules version show their factions and open on the current rules.
+
 ## 0.320.9 (2026-12-10)
 
 ### Patch Changes
