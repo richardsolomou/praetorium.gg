@@ -55,12 +55,13 @@ const directoryBase = composition.editions.find(({ base }) => base)?.edition.id 
 // A base the snapshot doesn't hold reads as older than the one replaced, so a checkout ahead of the snapshot would misdate.
 if (checkoutBase !== directoryBase)
   throw new Error(`The checkout's base is ${checkoutBase ?? 'unnamed'}, the catalogue directory's ${directoryBase ?? 'unnamed'}`)
-// A branch's first-parent line skips the pins main deployed after it forked, so run only on a commit main holds.
-try {
-  execFileSync('git', ['-C', root, 'merge-base', '--is-ancestor', 'HEAD', 'origin/main'], { stdio: 'ignore' })
-} catch {
-  throw new Error('Run the freeze from a commit on origin/main: fetch it, then check out the deployed commit')
-}
+// A branch's first-parent line skips the pins main merged in, so run only on a commit of main's own first-parent line.
+const gitLines = (...args: string[]) =>
+  execFileSync('git', ['-C', root, ...args], { encoding: 'utf8', maxBuffer: 64 << 20 })
+    .split('\n')
+    .filter(Boolean)
+if (!gitLines('rev-list', '--first-parent', 'origin/main').includes(gitLines('rev-parse', 'HEAD')[0] ?? ''))
+  throw new Error("Run the freeze from a commit on origin/main's first-parent line: fetch it, then check out the deployed commit")
 // A live catalogue's history holds the revisions it served before this one; an unchanged refresh records none.
 const history = loadCatalogueHistory(path.resolve(directory)) ?? []
 const served = servedRevisionsIn(
