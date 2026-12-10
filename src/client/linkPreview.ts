@@ -4,7 +4,7 @@ import type { Datasheet } from '../contracts/catalogue'
 import type { RosterVisibility } from '../core/savedRoster'
 import type { ServiceRecord } from '../core/serviceRecord'
 import { playerColour, sideColour } from '../core/playerColours'
-import { clipped } from '../core/text'
+import { clipped, placingLabel } from '../core/text'
 import { datasheetDescription, datasheetPoints } from './datasheetSummary'
 import { recordSummary } from './features/profile/recordSummary'
 import type { Rankings } from './features/profile/PlayerRankings'
@@ -189,6 +189,37 @@ export function rosterPreview(
   }
 }
 
+/**
+ * A tournament list as its placing and event, then its army, points and record. Its detachments are the names its
+ * faction gives the IDs it carries; one the faction no longer has is left out rather than shown as an ID.
+ */
+export function winningListPreview(
+  list: {
+    placing: number
+    record: string
+    points: number
+    limit: number
+    detachmentIds: readonly string[]
+    event: { name: string }
+  },
+  faction: { displayName: string; detachments: readonly { id: string; name: string }[] } | null,
+  mark: PreviewFaction | null = null,
+): LinkPreview {
+  const name = clip(`${placingLabel(list.placing)} · ${list.event.name}`)
+  const points = `${list.points} / ${list.limit} points`
+  const detachments =
+    list.detachmentIds
+      .flatMap((id) => faction?.detachments.find((detachment) => detachment.id === id)?.name ?? [])
+      .map(clip)
+      .join(' & ') || null
+  const factionName = faction?.displayName ?? null
+  return {
+    title: name,
+    description: [factionName, detachments, points, list.record].filter(Boolean).join(' · '),
+    card: { kind: 'roster', name, faction: factionName, detachments, points, spent: { points: list.points, limit: list.limit }, mark },
+  }
+}
+
 /** A datasheet as its name, faction and unconditional points. */
 export function datasheetPreview(
   sheet: Pick<Datasheet, 'name' | 'points' | 'costs' | 'baseSize'>,
@@ -290,3 +321,41 @@ export const dataUpdatesPreview = (faction: string, mark: PreviewFaction | null 
     `Every ${faction} points, datasheet and detachment change in the Warhammer 40,000 army data, newest first.`,
     mark,
   )
+
+const ROSTER_LIBRARY_PAGES = {
+  discover: {
+    name: 'Discover',
+    title: 'Discover Warhammer 40,000 army lists',
+    description: 'Browse community rosters, armies from finished Praetorium battles, and tournament lists in one place.',
+  },
+  'tournament-lists': {
+    name: 'Tournament lists',
+    title: 'Warhammer 40,000 tournament lists',
+    description: 'Browse published Warhammer 40,000 tournament lists by placing, event, and faction, and import one as your own roster.',
+  },
+  played: {
+    name: 'Played lists',
+    title: 'Played Warhammer 40,000 army lists',
+    description:
+      'Browse Warhammer 40,000 armies from finished public battles, filter them by faction, detachment and rules version, and copy one to edit.',
+  },
+  public: {
+    name: 'Public lists',
+    title: 'Public Warhammer 40,000 army lists',
+    description:
+      'Browse Warhammer 40,000 army lists other players published, filter them by faction, detachment and rules version, and duplicate one to edit.',
+  },
+} as const
+const rosterBuilderPage = {
+  name: 'Army builder',
+  title: 'Warhammer 40,000 army builder',
+  description:
+    'Build free Warhammer 40,000 army lists, check points and legality, compare variants, and share, print or export your saved rosters.',
+}
+
+/** A view of the army lists page; any view without words of its own, such as the player's own lists, reads as the builder. */
+export function rosterLibraryPreview(view: string | undefined): LinkPreview & { view: keyof typeof ROSTER_LIBRARY_PAGES | null } {
+  const known = view && Object.hasOwn(ROSTER_LIBRARY_PAGES, view) ? (view as keyof typeof ROSTER_LIBRARY_PAGES) : null
+  const page = known ? ROSTER_LIBRARY_PAGES[known] : rosterBuilderPage
+  return { ...referencePage('Army lists', page.name, page.title, page.description), view: known }
+}
