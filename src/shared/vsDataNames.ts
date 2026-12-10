@@ -78,7 +78,7 @@ function sharedNames(loaded: LoadedCatalogue, given?: FrozenDatasheetNames) {
 }
 
 /** A datasheet's VS Data unit name, where VS Data defines one. */
-function vsUnitName(loaded: LoadedCatalogue, catalogueId: string, entryId: string) {
+export function vsUnitName(loaded: LoadedCatalogue, catalogueId: string, entryId: string) {
   const id = inBook(loaded.vsRoster?.units, catalogueId, entryId)
   return id ? vsDefinitionsOf(loaded)?.get('unit', id)?.name : undefined
 }
