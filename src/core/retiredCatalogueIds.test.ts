@@ -152,6 +152,15 @@ describe('retired catalogue ids', () => {
     },
   )
 
+  it('moves an allied pick on MFM 1.6 with its roster, whether or not the fold names its book', () => {
+    const roster = {
+      catalogueId: 'mfm-1-6~1f19-6509-d906-ca10',
+      detachmentIds: [],
+      picks: [{ entryId: 'allied-unit', models: 1, catalogueId: 'mfm-1-6~allied-book' }],
+    }
+    expect([currentRosterIds, historyList].map((read) => read(roster).picks?.[0]?.catalogueId)).toEqual(['allied-book', 'allied-book'])
+  })
+
   it('moves an index Custodes roster on MFM 1.5 to the current codex', () => {
     expect(currentRosterIds({ catalogueId: 'marine-points-1013~1f19-6509-d906-ca10', detachmentIds: [] }).catalogueId).toBe(
       '1f19-6509-d906-ca10',
