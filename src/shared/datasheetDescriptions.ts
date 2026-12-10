@@ -83,8 +83,10 @@ export function describeDatasheetAbilitiesWithContributions(
   const upgradeNames = detachmentUpgradeNames(loaded, catalogueId, loadedRules)
   const referenceAbilities = options.reference ? detachmentAbilitiesIn(loaded, catalogueId, sheet.id) : null
   const sourceAbilities = referenceAbilities?.abilities ?? sheet.abilities
+  // A faction ability VS Data gives the unit by its record (`vsReleasedAbilities`), as Strategic Commander, is its own.
   const visibleAbilities = sourceAbilities.filter(
-    (ability) => ability.kind !== 'faction' || !factionAbilityNames || factionAbilityNames.has(routeSlug(ability.name)),
+    (ability) =>
+      ability.kind !== 'faction' || !factionAbilityNames || Boolean(ability.vsDataId) || factionAbilityNames.has(routeSlug(ability.name)),
   )
   const filteredFactionAbility = visibleAbilities.length !== sourceAbilities.length
   // An army rule is printed on the datasheet by name alone. Its own faction's card is

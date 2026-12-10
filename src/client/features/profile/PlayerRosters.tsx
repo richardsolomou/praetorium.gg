@@ -7,6 +7,7 @@ import { sortRosters } from '../../../core/rosterSort'
 import { countedDimension, FilterBar, type FilterDimension } from '../../components/FilterBar'
 import { NoFilterMatches } from '../../components/NoFilterMatches'
 import { ungrouped } from '../../components/SearchableSelect'
+import { useListFactions } from '../../listFactions'
 import type { QueryData, factionIndexQuery } from '../../queries'
 import { facetsOf } from '../../searchParams'
 import { PLAYER_ROSTER_FACETS, type PlayerRosterSearch } from './profileSearch'
@@ -50,7 +51,11 @@ export function PlayerRosters({
   onChange: (next: PlayerRosterSearch) => void
 }) {
   const facets = facetsOf(search, PLAYER_ROSTER_FACETS)
-  const factionOf = (roster: SavedRoster) => factions.find((faction) => faction.id === roster.catalogueId)
+  const listFactions = useListFactions(
+    { factions },
+    rosters.map((roster) => roster.catalogueId),
+  )
+  const factionOf = (roster: SavedRoster) => listFactions.factionOf(roster.catalogueId)
   const searched = rosters.filter((roster) => {
     const faction = factionOf(roster)
     return !search.q || matchesSearch(`${rosterTitle(roster, faction)} ${faction?.displayName ?? ''}`, search.q)
@@ -82,7 +87,11 @@ export function PlayerRosters({
     facets,
   )
   const dimensions: FilterDimension[] = [
-    rosterFactionDimension(rosters, factions, favourites),
+    rosterFactionDimension(
+      rosters.map((roster) => ({ catalogueId: factionOf(roster)?.id ?? roster.catalogueId })),
+      factions,
+      favourites,
+    ),
     rosterDetachmentDimension(rosters, factions),
     {
       key: 'size',
@@ -129,7 +138,7 @@ export function PlayerRosters({
                   faction={factionOf(roster)}
                   points={totals.get(roster.id)?.points}
                   label={totals.get(roster.id)?.label}
-                  factionLoading={factionsLoading}
+                  factionLoading={factionsLoading || listFactions.pending(roster.catalogueId)}
                   showLock={false}
                 />
               </Link>
