@@ -120,7 +120,7 @@ const verdicts = (reads: ReturnType<typeof withVsData>, detachmentIds: string[])
       { catalogueId: 'cat', detachmentIds, disposition: null, limit: 2000, units: [{ entryId: 'veteran' }] },
       from,
       null,
-    )!.errors.flatMap((error) => (error.message.includes(' needs the ') ? [`${error.entryName}: ${error.message}`] : [])),
+    )!.errors.flatMap((error) => (error.message.startsWith('needs the ') ? [`${error.entryName}: ${error.message}`] : [])),
   }))
 
 it('locks a unit behind the Detachment VS Data allies it under, in the picker and the list check alike', () => {
