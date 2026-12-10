@@ -1,5 +1,23 @@
 # praetorium
 
+## 0.320.6 (2026-12-10)
+
+### Patch Changes
+
+- 723baf8: [reference] Search finds a datasheet by what its Leader, Support or Damaged ability does wherever VS Data gives its unit that ability, even when its sheet shows it only as a core rule.
+
+## 0.320.5 (2026-12-10)
+
+### Patch Changes
+
+- ab7a210: [rosters] A Space Marines, Dark Angels, Blood Angels, Salamanders or Adeptus Custodes list moved to MFM 1.7 shows its army, emblem and Detachment again on your rosters, the home page and wherever you choose a list.
+
+## 0.320.4 (2026-12-10)
+
+### Patch Changes
+
+- 160a09b: [rosters] A unit whose Enhancement or ability lets it support a unit takes a Support place there, so its list card and print pack say Support, and its list errors name the Support place it takes.
+
 ## 0.320.3 (2026-12-10)
 
 ### Patch Changes
