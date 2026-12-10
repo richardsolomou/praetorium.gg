@@ -315,17 +315,26 @@ describe('the options a bought Detachment rule offers by its VS Data record', ()
     coreDetails: [],
   } as Partial<LoadedRules> as LoadedRules
   // The Detachment's rule, which holds no words of its own: its card shows VS Data's summary.
-  const cartelOf = (armyFaction?: string, ambitiousRecord?: ReturnType<typeof textFactsOfVsData>) => {
+  // `onSheet` is the record the profile is on the Warrior's own datasheet, where its id names another elsewhere.
+  const cartelOf = (
+    armyFaction?: string,
+    ambitiousRecord?: ReturnType<typeof textFactsOfVsData>,
+    onSheet?: ReturnType<typeof textFactsOfVsData>,
+  ) => {
     const loaded = {
       ...cartelBook,
       vsRoster: {
         ...vsRoster,
         facts: {
           'ability:host.cartel.agenda': agenda(armyFaction),
-          ...(ambitiousRecord ? { 'ability:host.warrior.ambitious': ambitiousRecord } : {}),
+          ...(ambitiousRecord ? { 'ability:host.global.ambitious': ambitiousRecord } : {}),
+          ...(onSheet ? { 'ability:host.warrior.ambitious': onSheet } : {}),
         },
         abilities: {
-          records: { byId: ambitiousRecord ? { ambitious: 'ability:host.warrior.ambitious' } : {}, bySheet: {} },
+          records: {
+            byId: ambitiousRecord ? { ambitious: 'ability:host.global.ambitious' } : {},
+            bySheet: onSheet ? { 'warrior/ambitious': 'ability:host.warrior.ambitious' } : {},
+          },
           names: { 'host.cartel.agenda': 'Agenda' },
         },
       },
@@ -357,4 +366,11 @@ describe('the options a bought Detachment rule offers by its VS Data record', ()
     expect(
       cartelOf(undefined, textFactsOfVsData({ options: { allowances: [{ options: 'Contracts', extra: 2 }] } })).battleChoiceAllowances,
     ).toEqual([{ options: 'Contracts', extra: 2, rules: ['Agenda'] }]))
+
+  it('reads the record the ability is on its own datasheet over the one its id names', () => {
+    const allowing = (extra: number) => textFactsOfVsData({ options: { allowances: [{ options: 'Contracts', extra }] } })
+    expect(cartelOf(undefined, allowing(2), allowing(3)).battleChoiceAllowances).toEqual([
+      { options: 'Contracts', extra: 3, rules: ['Agenda'] },
+    ])
+  })
 })
