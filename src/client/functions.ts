@@ -116,6 +116,7 @@ export const homeRosters = rosters('homeRosters')
 export const rosterChanges = rosters('rosterChanges')
 export const rosterConversion = rosters('rosterConversion')
 export const savedRosterChangedIds = rosters('savedRosterChangedIds')
+export const clearRosterUpdates = rosters('clearRosterUpdates')
 export const savedRosterPlays = rosters('savedRosterPlays')
 
 export const openBattle = battles('openBattle')

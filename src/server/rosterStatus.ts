@@ -69,6 +69,15 @@ export function rosterStatus(roster: { id: string; updatedAt: number }, verdict:
   return { id: roster.id, problem: verdict.problem, changes: changesTouching(verdict.contents, roster.updatedAt, sets).length }
 }
 
+/**
+ * A list as its data update notice reads it: changed only by updates after its last save and after the newest update its
+ * player cleared from the notice, so a cleared update stays quiet until a newer one reaches the list. Pricing still
+ * reads the list as stored.
+ */
+export function sinceCleared<T extends { updatedAt: number }>(roster: T, clearedAt: number | null): T {
+  return clearedAt === null || clearedAt <= roster.updatedAt ? roster : { ...roster, updatedAt: clearedAt }
+}
+
 /** Only a selected option needs pricing to decide whether its recorded change reaches a list. */
 export function rosterChangeWithoutPricing(
   roster: Parameters<typeof rosterVerdict>[0] & { updatedAt: number },

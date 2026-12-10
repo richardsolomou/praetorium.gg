@@ -96,6 +96,14 @@ export function withAccounts<B extends RepositoryBase>(Base: B) {
       return this.accounts.usesApp(userId, opening)
     }
 
+    rosterUpdatesSeenAt(userId: string) {
+      return this.accounts.rosterUpdatesSeenAt(userId)
+    }
+
+    clearRosterUpdates(userId: string, at: number) {
+      return this.accounts.clearRosterUpdates(userId, at)
+    }
+
     githubSponsorship(userId: string) {
       return this.accounts.githubSponsorship(userId)
     }

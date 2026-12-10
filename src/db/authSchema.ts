@@ -22,6 +22,11 @@ export const user = pgTable(
     lastSeenAt: date('lastSeenAt'),
     /** When the player last opened the mobile app, to the day; Home stops offering the app while this is recent. */
     lastNativeAppAt: date('lastNativeAppAt'),
+    /**
+     * When the newest data update the player cleared from their lists' notice was recorded; the notice counts only updates
+     * after it and after each list's own save. Null until they first clear it.
+     */
+    rosterUpdatesSeenAt: date('rosterUpdatesSeenAt'),
     /** The `PLAYER_COLOURS` key the player chose for their name and side; null takes the one picked from their id. */
     colour: text('colour'),
   },

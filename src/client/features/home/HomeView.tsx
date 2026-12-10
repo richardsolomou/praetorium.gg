@@ -21,6 +21,7 @@ import { type HomeForm, HomeRecord, type HomeRecordData } from './HomeRecord'
 import { battleOutcome } from '../../../core/standings'
 import { HomeRivals, type Rival } from './HomeRivals'
 import { type HomeRoster, HomeRosters } from './HomeRosters'
+import { RosterUpdatesNotice } from '../rosters/RosterUpdatesNotice'
 import { HomeInProgress, type LeagueGameDue, type RosterDue } from './HomeInProgress'
 
 /** What the page draws, with nothing left to fetch. */
@@ -35,8 +36,8 @@ export type HomeData = {
   rosterCount: number
   rostersDue: readonly RosterDue[]
   friendRequests: number
-  /** The ids of saved lists a data update changed since they were saved. */
-  changedRosters: ReadonlySet<string>
+  /** How many saved lists a data update changed since they were saved, leaving out the updates the player cleared. */
+  changedRosters: number
   /** Absent until it has been folded, which happens after the page is drawn; null when it could not be. */
   record?: HomeRecordData | null
   /** The players this one has faced, most often first, from the same fold as `record`. */
@@ -107,7 +108,7 @@ export function HomeView({
     const battled = onboarding?.completedTasks.includes('battle') ?? false
     const opponents = <HomeRivals userId={me.id} rivals={rivals} />
     // Whether HomeInProgress has anything to show, so an empty lead doesn't open a gap above the results.
-    const inProgress = going.length + rostersDue.length + leagueGames.length + stale + changedRosters.size + friendRequests > 0
+    const inProgress = going.length + rostersDue.length + leagueGames.length + stale + friendRequests > 0
     const stats = battled && record !== null ? <HomeRecord userId={me.id} data={record} form={homeForm(finished, me.id)} /> : null
     return (
       <main className="w-full">
@@ -119,6 +120,11 @@ export function HomeView({
           stats={stats}
         />
         {notifications}
+        {changedRosters ? (
+          <section className="mx-auto max-w-6xl px-5 pt-6 sm:px-6" aria-label="Data updates">
+            <RosterUpdatesNotice count={changedRosters} />
+          </section>
+        ) : null}
         <div className="mx-auto w-full max-w-6xl space-y-8 px-5 py-6 sm:px-6 sm:py-8">
           {/* The player's standing sits in the band above; their games in progress lead the column here. */}
           <Columns
@@ -133,7 +139,6 @@ export function HomeView({
                       onDelete={onDelete}
                       rostersDue={rostersDue}
                       leagueGames={leagueGames}
-                      changedRosters={changedRosters.size}
                       friendRequests={friendRequests}
                     />
                   ) : null}
@@ -146,7 +151,7 @@ export function HomeView({
             aside={
               <>
                 {/* The lists keep one place whatever else the page holds; an empty shelf would only repeat Get started's first step. */}
-                {battled || rosterCount > 0 ? <HomeRosters rosters={rosters} count={rosterCount} changed={changedRosters} /> : null}
+                {battled || rosterCount > 0 ? <HomeRosters rosters={rosters} count={rosterCount} /> : null}
                 <HomeGroups groups={groups} tournaments={tournaments} />
                 {/* A phone reads the side column before the results, so the opponents wait below them there. */}
                 <div className="max-lg:hidden">{opponents}</div>

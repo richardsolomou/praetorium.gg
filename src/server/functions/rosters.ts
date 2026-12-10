@@ -37,7 +37,7 @@ import { ROSTER_NAME_MAX_LENGTH } from '../../core/battle'
 import { rosterPlayHistory, type RosterPlayHistory } from '../../core/rosterPlays'
 import { playedBattle } from '../standingsRefresh'
 import { reportServerFailure } from '../serverTelemetry'
-import { rosterChangeWithoutPricing, rosterStatus, rosterVerdict } from '../rosterStatus'
+import { rosterChangeWithoutPricing, rosterStatus, rosterVerdict, sinceCleared } from '../rosterStatus'
 import { recordRosterEngagement } from '../trendingRosters'
 import {
   copyRosterSchema,
@@ -358,30 +358,39 @@ export const savedRosterPlays = createServerFn({ method: 'GET' }).handler(() =>
   ),
 )
 
+/** The player's lists a data update changed since their last save, leaving out the updates the player cleared from the notice. */
 export const savedRosterChangedIds = createServerFn({ method: 'GET' }).handler(() =>
   rpc(() =>
     forSignedIn([], async (id): Promise<string[]> => {
       const instance = app()
       const history = (await instance.catalogueHistoryFor()) ?? []
       if (!history.length) return []
-      const saved = await instance.service.rosterService.savedRosters(id)
+      const [saved, clearedAt] = await Promise.all([
+        instance.service.rosterService.savedRosters(id),
+        instance.repository.rosterUpdatesSeenAt(id),
+      ])
       if (!saved.length) return []
-      const sets = historySince(history, Math.min(...saved.map((roster) => roster.updatedAt)), CHANGE_SETS_READ)
+      const noticed = saved.map((roster) => sinceCleared(roster, clearedAt))
+      const sets = historySince(history, Math.min(...noticed.map((roster) => roster.updatedAt)), CHANGE_SETS_READ)
       if (!sets.length) return []
       const latestChangeAt = sets.at(-1)!.recordedAt
       const changed: string[] = []
-      for (const batch of chunks(saved, CHANGED_COUNT_BATCH_SIZE)) {
-        const uncertain: typeof batch = []
-        for (const roster of batch) {
-          if (roster.updatedAt >= latestChangeAt) continue
-          const result = rosterChangeWithoutPricing(roster, sets)
-          if (result === 'changed') changed.push(roster.id)
-          else if (result === 'needs-price') uncertain.push(roster)
+      for (const batch of chunks(
+        saved.map((_, at) => at),
+        CHANGED_COUNT_BATCH_SIZE,
+      )) {
+        const uncertain: number[] = []
+        for (const at of batch) {
+          if (noticed[at]!.updatedAt >= latestChangeAt) continue
+          const result = rosterChangeWithoutPricing(noticed[at]!, sets)
+          if (result === 'changed') changed.push(saved[at]!.id)
+          else if (result === 'needs-price') uncertain.push(at)
         }
         if (uncertain.length) {
-          const verdicts = await cachedRosterVerdictsFor(uncertain)
+          // Priced as stored, since the stored price is keyed on the list's own save.
+          const verdicts = await cachedRosterVerdictsFor(uncertain.map((at) => saved[at]!))
           changed.push(
-            ...uncertain.filter((roster, at) => rosterStatus(roster, verdicts[at]!, sets).changes > 0).map((roster) => roster.id),
+            ...uncertain.filter((at, index) => rosterStatus(noticed[at]!, verdicts[index]!, sets).changes > 0).map((at) => saved[at]!.id),
           )
         }
         await yieldToEventLoop()
@@ -389,6 +398,20 @@ export const savedRosterChangedIds = createServerFn({ method: 'GET' }).handler((
       return changed
     }),
   ),
+)
+
+/**
+ * Clears the data update notice for every one of the player's lists at once, up to the newest recorded update, without
+ * touching a list. It comes back only when a later update changes one of them.
+ */
+export const clearRosterUpdates = createServerFn({ method: 'POST' }).handler(() =>
+  mutationRpc(async () => {
+    const userId = await requireUserId()
+    const instance = app()
+    const newest = (await instance.catalogueHistoryFor())?.at(-1)?.recordedAt
+    if (newest !== undefined) await instance.repository.clearRosterUpdates(userId, newest)
+    return null
+  }),
 )
 
 /** The recorded data updates since a list was saved that reached something it holds. */

@@ -115,7 +115,7 @@ export function Home() {
         rosterCount={homeRosters?.count ?? 0}
         rostersDue={rostersDue}
         friendRequests={friendships?.incoming.length ?? 0}
-        changedRosters={new Set(changedRosters)}
+        changedRosters={changedRosters.length}
         record={
           profile.isError
             ? null
