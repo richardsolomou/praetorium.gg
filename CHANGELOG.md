@@ -1,5 +1,18 @@
 # praetorium
 
+## 0.320.9 (2026-12-10)
+
+### Patch Changes
+
+- 86dc546: [rosters] Roster and battle cards have a fainter army-coloured edge that brightens on hover instead of the whole card lighting up.
+- 05715d7: [reference] Rules search finds an ability by what its summary says, and opens it at that ability.
+
+## 0.320.8 (2026-12-10)
+
+### Patch Changes
+
+- 5b861d5: [reference] Faction pages now list every army rule the current rules give a faction, such as the Space Marines' Librarius and Transhuman Strategist, including those its printed cards left out.
+
 ## 0.320.7 (2026-12-10)
 
 ### Patch Changes

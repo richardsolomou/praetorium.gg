@@ -1,4 +1,6 @@
+import { hash } from 'node:crypto'
 import { afterEach, expect, it, vi } from 'vitest'
+import { GLOBAL_SEARCH_INDEX_VERSION } from './globalSearch'
 import { PRAETORIUM_GUIDE } from './referenceGuide'
 import { fixedWindowRateLimit } from './rateLimit'
 
@@ -109,6 +111,18 @@ it('serves bounded JSON search with snapshot caching', async () => {
     body: { query: 'battlefield', results: [{ id: document.id }] },
   })
   expect((await referenceSearchResponse(new Request(request, { headers: { 'If-None-Match': etag! } }))).status).toBe(304)
+})
+
+it('answers a search cached before its ranking changed anew, though the catalogue did not change', async () => {
+  const url = 'https://praetorium.gg/api/reference/v1/search?q=battlefield'
+  // The validator a search answered with before its ranking had a version of its own: the same corpus revision and query.
+  const key = `search:${GLOBAL_SEARCH_INDEX_VERSION}:${JSON.stringify(parseReferenceSearch(new URL(url)))}`
+  const cached = `"${hash('sha256', `${corpus.revision}\0${key}\0json`)}"`
+  const response = await referenceSearchResponse(new Request(url, { headers: { 'If-None-Match': cached } }))
+  const etag = response.headers.get('etag')
+
+  expect({ status: response.status, changed: etag !== cached }).toEqual({ status: 200, changed: true })
+  expect((await referenceSearchResponse(new Request(url, { headers: { 'If-None-Match': etag! } }))).status).toBe(304)
 })
 
 it('serves the same document as source-attributed Markdown', async () => {

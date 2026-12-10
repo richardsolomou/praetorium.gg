@@ -16,6 +16,10 @@ import { searchReference as searchCatalogue, type GlobalSearchIndex } from '../c
 export const REFERENCE_QUERY_MAX_LENGTH = 120
 export const REFERENCE_RESULT_MAX = 25
 export const REFERENCE_FILTER_MAX_LENGTH = 160
+/** Moves with how reference search ranks, so a cached answer revalidates when the ranking changes but the data does not. */
+export const REFERENCE_RANKING_VERSION = 'section-summary-phrases-1'
+/** The fewest words a query needs before a section's summary may match it, which is a phrase rather than a term. */
+const SUMMARY_PHRASE_MIN_WORDS = 3
 const EXCERPT_MAX_LENGTH = 320
 /** An excerpt cut from inside a section carries an ellipsis at each end. */
 export const REFERENCE_EXCERPT_MAX_LENGTH = EXCERPT_MAX_LENGTH + 2
@@ -38,6 +42,12 @@ type IndexedSection = {
   headingWords: string[]
   text: string
   textWords: string[]
+  /**
+   * What the section's VS Data summary says, by its record's id. It ranks a section only where it holds a whole query of
+   * SUMMARY_PHRASE_MIN_WORDS words or more: a rule's name or a word or two appear in thousands of summaries, and would
+   * crowd out the rules they name.
+   */
+  summary: string
   searchableWords: string[]
 }
 
@@ -55,8 +65,9 @@ const indices = new WeakMap<ReferenceDocument[], IndexedDocument[]>()
 type RankedReferenceResult = ReferenceSearchResult & { score: number }
 
 /**
- * `catalogue` adds the datasheets and detachments whose abilities and cards do what was asked, by their VS Data summaries,
- * which only the server's index holds.
+ * Sections rank by their own VS Data summaries as by their text. `catalogue` adds the datasheets and detachments that the
+ * server's index finds by what one of their abilities or cards does when the corpus does not match them, such as a core
+ * ability the sheet shows only as a chip, with no section of its own.
  */
 export function searchReference(
   corpus: ReferenceCorpus,
@@ -75,8 +86,8 @@ const EFFECT_REASONS = new Set(['ability', 'detachment rule', 'enhancement', 'up
 const documentsByUrl = new WeakMap<ReferenceDocument[], Map<string, ReferenceDocument>>()
 
 /**
- * Records found by what the summary of one of their abilities or cards says rather than by their own words, each pointing
- * at that ability's section, which carries the same summary. Ranked below every other match.
+ * Records the catalogue index finds by what one of their abilities or cards does but the corpus did not return, each
+ * pointing at that ability's section. Ranked below every match the corpus made, its section summaries included.
  */
 function rankEffectPart(
   corpus: ReferenceCorpus,
@@ -231,6 +242,7 @@ export function indexFor(corpus: ReferenceCorpus) {
           const headingWords = words(heading)
           const text = normalize(section.text)
           const textWords = words(text)
+          const summary = normalize(section.ruleSummary?.text ?? '')
           return {
             section,
             id: sectionId,
@@ -239,6 +251,7 @@ export function indexFor(corpus: ReferenceCorpus) {
             headingWords,
             text,
             textWords,
+            summary,
             searchableWords: [...idWords, ...sectionIdWords, ...titleWords, ...headingWords, ...textWords],
           }
         }),
@@ -250,8 +263,9 @@ export function indexFor(corpus: ReferenceCorpus) {
 
 function bestSection(document: IndexedDocument, query: string, tokens: readonly string[]) {
   const candidates = document.sections.flatMap((indexed) => {
-    const { section, id, idWords, heading, headingWords, text, textWords, searchableWords } = indexed
-    if (!tokens.every((token) => searchableWords.some((candidate) => wordMatches(candidate, token)))) return []
+    const { section, id, idWords, heading, headingWords, text, textWords, summary, searchableWords } = indexed
+    const summarised = tokens.length >= SUMMARY_PHRASE_MIN_WORDS && summary.includes(query)
+    if (!summarised && !tokens.every((token) => searchableWords.some((candidate) => wordMatches(candidate, token)))) return []
     let score = 0
     if (document.id === query) score += 30_000 + (section.url === document.document.url ? 5_000 : 0)
     if (id === query) score += 25_000
@@ -261,7 +275,7 @@ function bestSection(document: IndexedDocument, query: string, tokens: readonly 
     if (heading === query) score += 10_000
     else if (heading.startsWith(query)) score += 6_000
     else if (heading.includes(query)) score += 4_000
-    if (text.includes(query)) score += 2_000
+    if (text.includes(query) || summarised) score += 2_000
     for (const token of tokens) {
       if (document.idWords.some((word) => word === token)) score += 1_200
       if (idWords.some((word) => word === token)) score += 1_000
