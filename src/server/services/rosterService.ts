@@ -13,7 +13,7 @@ import { servedLoadout, servedRoster, storedWithTranslations, withKeptTranslatio
 import { detachmentIds } from '../../core/savedRoster'
 import { LOCKED_ROSTER_MESSAGE } from '../../core/rosterLock'
 import { RETIRED_RULES_VERSION } from '../../core/catalogueEdition'
-import { currentFavouriteDetachment, currentFavouriteFaction } from '../preferenceIds'
+import { favouriteDetachmentFamily, favouriteFactionFamily, type ServedFactionId } from '../preferenceIds'
 import type { RosterAudience, RosterDiscoveryQuery } from '../../core/rosterDiscovery'
 import { UNIT_LOADOUTS_MAX, type UnitLoadout } from '../../core/unitLoadouts'
 
@@ -387,10 +387,10 @@ export class RosterService {
     await this.repository.setCollectionModels({ userId, entryId, models, now: this.clock() })
   }
 
-  /** Each favourite on the faction it names today, whatever rules version's ID it was saved under (`preferenceIds`). */
-  async favouriteFactions(userId: string) {
+  /** Each favourite under the ID `served` gives its faction today, whatever rules version's ID saved it (`preferenceIds`). */
+  async favouriteFactions(userId: string, served: ServedFactionId = (family) => family) {
     const rows = await this.repository.favouriteFactionsByUser(userId)
-    return [...new Set(rows.map((row) => currentFavouriteFaction(row.catalogueId)))]
+    return [...new Set(rows.map((row) => served(favouriteFactionFamily(row.catalogueId))))]
   }
 
   async setFavouriteFaction(userId: string, catalogueId: string, favourite: boolean) {
@@ -430,9 +430,12 @@ export class RosterService {
     else await this.repository.removeFavouriteDatasheet(userId, entryId)
   }
 
-  async favouriteDetachments(userId: string) {
+  async favouriteDetachments(userId: string, served: ServedFactionId = (family) => family) {
     const rows = await this.repository.favouriteDetachmentsByUser(userId)
-    const read = rows.map(({ catalogueId, detachmentId }) => currentFavouriteDetachment(catalogueId, detachmentId))
+    const read = rows.map((row) => {
+      const { catalogueId, detachmentId } = favouriteDetachmentFamily(row.catalogueId, row.detachmentId)
+      return { catalogueId: served(catalogueId), detachmentId }
+    })
     return [...new Map(read.map((entry) => [JSON.stringify([entry.catalogueId, entry.detachmentId]), entry])).values()]
   }
 

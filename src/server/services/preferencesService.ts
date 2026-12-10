@@ -4,7 +4,7 @@ import type { RecentMatchup } from '../../core/recentMatchups'
 import { ABILITY_REMINDERS_FULL, type AbilityReminder } from '../../core/reminders'
 import type { PushPlatform } from '../../core/notificationConfig'
 import { simulatorPairing } from '../../contracts/simulatorState'
-import { currentMatchup } from '../preferenceIds'
+import { currentMatchup, type ServedFactionId } from '../preferenceIds'
 import { describeNotices } from '../pushNotifier'
 import type { RepositoryPort } from '../productRepository'
 
@@ -41,9 +41,9 @@ export class PreferencesService {
   }
 
   /** The standalone simulator pairings this player reopened most recently, newest first. */
-  async recentMatchups(userId: string): Promise<RecentMatchup[]> {
+  async recentMatchups(userId: string, served?: ServedFactionId): Promise<RecentMatchup[]> {
     const read = (await this.repository.recentMatchupsByUser(userId)).map(({ shared, attacker, defender }) => ({
-      shared: currentMatchup(shared),
+      shared: currentMatchup(shared, served),
       attacker,
       defender,
     }))

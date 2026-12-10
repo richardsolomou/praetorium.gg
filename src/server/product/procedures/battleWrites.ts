@@ -22,7 +22,7 @@ import {
 } from '../../../core/rosterTags'
 import { matchupPairingSchema, RECENT_MATCHUP_LIMIT, recentMatchupSchema } from '../../../core/recentMatchups'
 import { simulatorPairing } from '../../../contracts/simulatorState'
-import { currentFavouriteDetachment, currentFavouriteFaction, currentMatchup } from '../../preferenceIds'
+import { favouriteDetachmentFamily, favouriteFactionFamily, pairingFamily } from '../../preferenceIds'
 import { onboardingTaskIds, tourTaskIds } from '../../../core/onboarding'
 import { alliedSealedEventRosterLimit } from '../../../core/sealedEvent'
 import { swissResultLocked } from '../../../core/swiss'
@@ -698,9 +698,10 @@ export async function addFavouriteFactionIn(ctx: Context, args: unknown[]) {
 
 export async function removeFavouriteFactionIn(ctx: Context, args: unknown[]) {
   const [userId, catalogueId] = z.tuple([textArg, textArg]).parse(args)
-  // Every row the player sees as this favourite (`currentFavouriteFaction`), one saved under an earlier ID included.
+  // Every row the player sees as this favourite: those on its faction family (`preferenceIds`), whatever ID saved them.
+  const family = favouriteFactionFamily(catalogueId)
   const rows = (await ctx.db.favouriteFactions.userId.filter(userId)).filter(
-    (row) => row.catalogueId === catalogueId || currentFavouriteFaction(row.catalogueId) === catalogueId,
+    (row) => row.catalogueId === catalogueId || favouriteFactionFamily(row.catalogueId) === family,
   )
   for (const row of rows) await ctx.db.favouriteFactions.key.delete(row.key)
   if (rows.length) await touchProduct(ctx, userId, 'favourites')
@@ -740,10 +741,12 @@ export async function rememberMatchupIn(ctx: Context, args: unknown[]) {
 export async function forgetMatchupIn(ctx: Context, args: unknown[]) {
   const [userId, pairing] = z.tuple([idInput, matchupPairingSchema]).parse(args)
   const key = JSON.stringify([userId, pairing])
-  // Every row the player sees as this pairing (`currentMatchup`), one saved under earlier IDs included.
-  const rows = (await ctx.db.recentMatchups.userId.filter(userId)).filter(
-    (row) => row.key === key || simulatorPairing(currentMatchup(row.shared)) === pairing,
-  )
+  // Every row the player sees as this pairing: those on its sides' faction families, whatever IDs saved them.
+  const family = pairingFamily(pairing)
+  const rows = (await ctx.db.recentMatchups.userId.filter(userId)).filter((row) => {
+    const stored = simulatorPairing(row.shared)
+    return row.key === key || (stored !== null && pairingFamily(stored) === family)
+  })
   for (const row of rows) await ctx.db.recentMatchups.key.delete(row.key)
   const removed = rows.length > 0
   if (removed) await touchProduct(ctx, userId, 'simulator')
@@ -761,9 +764,10 @@ export async function addFavouriteDetachmentIn(ctx: Context, args: unknown[]) {
 
 export async function removeFavouriteDetachmentIn(ctx: Context, args: unknown[]) {
   const [userId, catalogueId, detachmentId] = z.tuple([textArg, textArg, textArg]).parse(args)
+  const removed = favouriteDetachmentFamily(catalogueId, detachmentId)
   const rows = (await ctx.db.favouriteDetachments.userId.filter(userId)).filter((row) => {
-    const read = currentFavouriteDetachment(row.catalogueId, row.detachmentId)
-    return read.catalogueId === catalogueId && read.detachmentId === detachmentId
+    const read = favouriteDetachmentFamily(row.catalogueId, row.detachmentId)
+    return read.catalogueId === removed.catalogueId && read.detachmentId === removed.detachmentId
   })
   for (const row of rows) await ctx.db.favouriteDetachments.key.delete(row.key)
   if (rows.length) await touchProduct(ctx, userId, 'favourites')
