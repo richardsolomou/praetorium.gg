@@ -39,6 +39,20 @@ function ofRecord(key: string | null | undefined, summary: RuleSummary | null | 
   return { ...summary, record: { kind: key.slice(0, at), id: key.slice(at + 1) } }
 }
 
+/** A rules version's units with each ability's summary naming the record it is, so a lookup through them names it too. */
+type UnitsWithRecords = Omit<VsDataUnits, 'abilities'> & { abilities: Record<string, RecordSummary> }
+const unitsWithRecords = new WeakMap<VsDataUnits, UnitsWithRecords>()
+
+/** `units` with each ability named as the record `recordsIn` keys it under, an aliased id's active one; kept while `units` is. */
+const withRecords = (summaries: VsDataSummaries, edition: string | null) => {
+  const units = summaries.unitsIn(edition)
+  return remember(unitsWithRecords, units, () => {
+    const records = summaries.recordsIn(edition)?.abilities
+    const abilities = Object.entries(units.abilities).map(([id, summary]) => [id, ofRecord(records?.[id], summary) ?? summary] as const)
+    return { ...units, abilities: Object.fromEntries(abilities) }
+  })
+}
+
 export const datasheetOwner = (sheet: Pick<CanonicalDatasheet, 'catalogueId' | 'id'>): SummaryOwner => ({
   catalogueId: sheet.catalogueId,
   subject: sheet.id,
@@ -68,7 +82,7 @@ export function ruleSummaryFinder(
   // Each book's view of its rules version's units (`unitsInBook`), and each file's summaries, kept for the corpus that reads
   // every book and faction file in turn, more than the summaries keep recently used. Each is kept under the rules version
   // it was read from, so it goes once that version is forgotten.
-  const books = new WeakMap<object, Map<string, VsDataUnits>>()
+  const books = new WeakMap<object, Map<string, UnitsWithRecords>>()
   const files = new WeakMap<object, Map<string, RuleSummaries>>()
   const within = <T>(cache: WeakMap<object, Map<string, T>>, holder: object | null, key: string, compute: () => T) =>
     holder
@@ -81,7 +95,9 @@ export function ruleSummaryFinder(
   const unitsOf = (owner: SummaryOwner | undefined) => {
     if (!summaries || !owner) return null
     const edition = catalogueEditionId(owner.catalogueId)
-    return within(books, summaries.holderOf(edition), owner.catalogueId, () => unitsInBook(summaries.unitsIn(edition), owner.catalogueId))
+    return within(books, summaries.holderOf(edition), owner.catalogueId, () =>
+      unitsInBook(withRecords(summaries, edition), owner.catalogueId),
+    )
   }
   const summariesIn = (file: string) =>
     summaries
@@ -134,16 +150,16 @@ export function ruleSummaryFinder(
      * former id an active record is aliased under is that record, as on the page. With `followRetired`, a retired record's
      * id, which no active record holds, reads the one record replacing it in that version (`summariesByKey`), as a stored
      * key does: only a datasheet ability VS Data keys asks this, since a detachment card or Stratagem keeps its own name
-     * and would serve its successor's rules under it. A summary found by an id names the record it is, an aliased id's
-     * active one; one read through a retired id names none, as no lookup by key says which record replaced it.
+     * and would serve its successor's rules under it. A summary found by an id names the record it is (`withRecords`); one
+     * read through a retired id names none, as no lookup by key says which record replaced it.
      */
     byId: (catalogueId: string, id: string, { followRetired = false }: { followRetired?: boolean } = {}): RecordSummary | null => {
       const edition = catalogueEditionId(catalogueId)
       const key = `ability:${id}`
       const inVersion = (version: string | null) => {
         if (!summaries) return null
-        const own = summaries.unitsIn(version).abilities[id]
-        if (own) return ofRecord(summaries.recordsIn(version)?.abilities[id], own)
+        const own = withRecords(summaries, version).abilities[id]
+        if (own) return own
         return followRetired ? (summaries.summariesByKey(version, [key])[key] ?? null) : null
       }
       return inVersion(edition) ?? (edition === null ? null : inVersion(null))
