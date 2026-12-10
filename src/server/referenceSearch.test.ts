@@ -264,6 +264,11 @@ describe('a section found by what its VS Data summary says', () => {
       section: { id: 'ability-rites-of-battle', ruleSummary: { text: expect.stringContaining('0CP') } },
     })
   })
+
+  // A word or two appears in thousands of summaries, and matching them crowded core rules off the first page.
+  it.each(['stratagem', 'battle round'])('does not find it by a word or two only its summary says: %s', (query) => {
+    expect(searchReference(withSummary, { query }).results.map((result) => result.id)).not.toContain('datasheet:marines:captain')
+  })
 })
 
 describe('a record found by what its ability says', () => {
