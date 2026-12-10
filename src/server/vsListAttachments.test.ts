@@ -191,8 +191,11 @@ describe("a VS-only unit's attachments, as a list checks them", () => {
     // The Chronomancer leads by its record, but Murdermind's fact names the Destroyers' Support role, so a second Support
     // unit is refused there, in the Support unit's words.
     const destroyers = [picked('host.destroyers'), picked('host.chronomancer', 0, 'host.cursed-legion.murdermind')]
-    const input = { catalogueId: 'cat', detachmentIds: ['cursed-legion'], disposition: null, waivedRules: ['warlord'], limit: 2000 }
-    const priced = calculateRosterExportPrice({ ...input, units: destroyers }, loaded, null)!
+    const priced = calculateRosterExportPrice(
+      { catalogueId: 'cat', detachmentIds: ['cursed-legion'], disposition: null, waivedRules: ['warlord'], limit: 2000, units: destroyers },
+      loaded,
+      null,
+    )!
     expect([
       problems([...destroyers, picked('host.apothecary', 0)], ['cursed-legion']),
       priced.units[1]?.joinRole,
