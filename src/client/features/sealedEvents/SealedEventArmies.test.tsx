@@ -166,7 +166,7 @@ it('copies one revealed list, starting the clipboard write during the tap while 
 
   await settle(() => server.reads[0]!.answer())
   const text = await clipboardText()
-  expect(text).toMatch(/^Iron Tide \(80 Points\)\n\nSpace Marines\nGladius Task Force/)
+  expect(text).toMatch(/^Iron Tide — 80 \/ 1,000 pts\nSpace Marines · .+\nDetachment: Gladius Task Force\n/)
   expect(text).not.toMatch(/=====|Autumn Open|Bo’s Host/)
   expect(page.adaButton().getAttribute('aria-label')).toBe('Copied Ada’s list')
   expect(capture).toHaveBeenCalledWith('roster_export_copied', copied)
@@ -186,7 +186,7 @@ it('copies the replacement once the list is sealed again, under its own faction,
   page.tapCopyAda()
   await settle(() => server.reads[1]!.answer())
   const text = await clipboardText()
-  expect(text).toMatch(/^Iron Tide Reforged \(80 Points\)\n\nNecrons\n/)
+  expect(text).toMatch(/^Iron Tide Reforged — 80 \/ 1,000 pts\nNecrons · /)
   expect(text).not.toMatch(/Space Marines/)
   page.unmount()
 })
@@ -229,7 +229,7 @@ it('in the app, reads the list afresh on the tap and starts the clipboard write 
   expect(copyRosters.disabled).toBe(true)
 
   await settle(() => server.reads[0]!.answer())
-  expect(await clipboardText()).toMatch(/^Iron Tide Reforged \(80 Points\)\n/)
+  expect(await clipboardText()).toMatch(/^Iron Tide Reforged — 80 \/ 1,000 pts\n/)
   expect(boButton.disabled).toBe(false)
   expect(copyRosters.disabled).toBe(false)
   expect(capture).toHaveBeenCalledWith('roster_export_copied', copied)

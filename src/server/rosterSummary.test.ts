@@ -1,7 +1,7 @@
 import { expect, it, vi } from 'vitest'
 import { vsRosterData } from '../shared/vsDataLegality'
 import { app } from './app'
-import { bookOf } from './catalogue.fixtures'
+import { bookOf, categories, points } from './catalogue.fixtures'
 import { rosterSummary } from './rosterTools'
 
 vi.mock('./app', () => ({ app: vi.fn() }))
@@ -135,4 +135,26 @@ it('names no free item whose shared limit the unit has reached', async () => {
   vi.mocked(app).mockReturnValue({ catalogueFor: async () => legionaries, rulesFor: async () => null } as never)
   const roster = legionariesWith({ 'host.legionaries.champion-wargear': { 'host.icon': 1 } })
   expect((await rosterSummary(roster))?.freeWargearLeftOut).toEqual([])
+})
+
+it('names each unit by the section a readable list writes it under', async () => {
+  const heroes = bookOf({
+    selectionEntries: [
+      { id: 'hero', name: 'Hero', type: 'unit', costs: points(100), categoryLinks: categories('Epic Hero', 'Character') },
+      { id: 'tank', name: 'Tank', type: 'unit', costs: points(150), categoryLinks: categories('Vehicle') },
+    ],
+  })
+  vi.mocked(app).mockReturnValue({ catalogueFor: async () => heroes, rulesFor: async () => null } as never)
+  const summary = await rosterSummary({
+    name: 'Army',
+    catalogueId: 'cat',
+    detachmentIds: [],
+    disposition: null,
+    limit: 2000,
+    picks: [{ entryId: 'hero' }, { entryId: 'tank' }],
+  })
+  expect(summary?.units.map((unit) => [unit.name, unit.group])).toEqual([
+    ['Hero', 'character'],
+    ['Tank', 'other'],
+  ])
 })

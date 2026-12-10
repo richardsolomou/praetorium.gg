@@ -53,3 +53,35 @@ export function pickerRows<U extends { id: string; points: number | null }>({ un
     unavailable,
   }
 }
+
+/** What the picker lists, counted: its datasheets, and the loadouts it lists apart. */
+const listed = (rows: ReturnType<typeof pickerRows>) => rows.units.length + rows.unavailable.length
+
+/**
+ * What turning each filter that is off on would do to the picker's list, as `pickerRows` would list it beside the filters
+ * already on, so a datasheet a loadout keeps counts too. A filter that hides counts what it leaves; one that shows more,
+ * such as Legends, counts only what it brings.
+ */
+export function pickerFilterCounts<U extends { id: string; points: number | null }, F extends string>({
+  filters,
+  active,
+  widens,
+  keeps,
+  ...options
+}: Omit<Options<U>, 'keeps'> & {
+  filters: readonly F[]
+  active: ReadonlySet<F>
+  widens: (filter: F) => boolean
+  /** The picker's filters with these ones on. */
+  keeps: (active: ReadonlySet<F>) => Options<U>['keeps']
+}): Partial<Record<F, number>> {
+  const now = listed(pickerRows({ ...options, keeps: keeps(active) }))
+  return Object.fromEntries(
+    filters
+      .filter((filter) => !active.has(filter))
+      .map((filter) => {
+        const turnedOn = listed(pickerRows({ ...options, keeps: keeps(new Set([...active, filter])) }))
+        return [filter, widens(filter) ? turnedOn - now : turnedOn]
+      }),
+  ) as Partial<Record<F, number>>
+}

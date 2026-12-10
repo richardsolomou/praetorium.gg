@@ -124,7 +124,7 @@ it('names a plain catalogue for the base rules version and a named one for its o
   const own = { ...retired('earlier').edition, status: 'retired' as const, releases: [{ at: 1, status: 'retired' as const }] }
   expect([baseRulesVersionIn(root), loadedEditionIn(root), loadedEditionIn(root, own)]).toEqual([
     'mfm-1-7',
-    { servedEdition: { id: 'mfm-1-7', name: 'MFM 1.7', slug: 'mfm-1-7' } },
+    { servedEdition: { id: 'mfm-1-7', name: 'MFM 1.7' } },
     { edition: own },
   ])
 })

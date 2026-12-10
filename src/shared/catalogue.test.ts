@@ -17,6 +17,7 @@ import { ability, bookOf, bookWithFacts, shelfOf } from '../server/catalogue.fix
 import { MODEL_LINES_MAX } from '../core/commands'
 import { battleSizeSelection } from '../core/evaluate'
 import { buildUnit } from '../core/roster'
+import { vsRosterData } from './vsDataLegality'
 
 const unitProfile = (name: string, wounds: string) => ({ id: name, name, type: 'Unit', values: [{ name: 'W', value: wounds }] })
 const rifle = { id: 'rifle', name: 'Rifle', type: 'Ranged Weapons', values: [{ name: 'A', value: '2' }] }
@@ -710,4 +711,124 @@ describe('an ability profile a datasheet links hidden', () => {
     })
     expect(datasheetIn(book, 'cat', 'weirdboy')?.abilities.map((shown) => shown.name)).toEqual(['Waaagh! Energy'])
   })
+})
+
+describe('the weapon abilities a Detachment gives the units of its list', () => {
+  const assault = 'Vehicles in this army gain Assault on their guns.'
+  const lance = 'Vehicles in this army gain Lance on their claws.'
+  const precision = 'Vehicles in this army gain Precision on their guns.'
+  const cover = 'Vehicles in this army gain Ignores Cover on their guns.'
+  const toVehicles = (weaponAbility: string, attacks: string) => ({
+    weaponAbilities: [{ ability: weaponAbility, attacks: [attacks], to: 'army', keywords: ['VEHICLE'] }],
+  })
+  const walker = {
+    id: 'walker',
+    name: 'Walker',
+    type: 'unit' as const,
+    categoryLinks: [{ id: 'walker-vehicle', targetId: 'vehicle', name: 'Vehicle' }],
+    profiles: [
+      {
+        id: 'walker-gun',
+        name: 'Gun',
+        typeName: 'Ranged Weapons',
+        characteristics: [
+          { name: 'A', $text: '2' },
+          { name: 'Keywords', $text: 'Heavy' },
+        ],
+      },
+      { id: 'walker-claw', name: 'Claw', typeName: 'Melee Weapons', characteristics: [{ name: 'A', $text: '3' }] },
+    ],
+  }
+  const book = bookWithFacts(
+    {
+      categoryEntries: [{ id: 'vehicle', name: 'Vehicle' }],
+      sharedRules: [
+        { id: 'assault-rule', name: 'Assault Creed', description: assault },
+        { id: 'precision-rule', name: 'Precision Creed', description: precision },
+        { id: 'cover-rule', name: 'Cover Creed', description: cover, hidden: true },
+      ],
+      sharedSelectionEntries: [
+        {
+          id: 'detachment',
+          name: 'Detachment',
+          type: 'upgrade',
+          selectionEntryGroups: [
+            {
+              id: 'detachments',
+              name: 'Detachment',
+              selectionEntries: [
+                // VS Data defines this one, so the book's words for it give nothing.
+                {
+                  id: 'rite',
+                  name: 'Rite Host',
+                  type: 'upgrade',
+                  infoLinks: [{ id: 'rite-assault-link', name: 'Assault Creed', type: 'rule', targetId: 'assault-rule' }],
+                },
+                {
+                  id: 'creed',
+                  name: 'Creed Host',
+                  type: 'upgrade',
+                  infoLinks: [
+                    { id: 'assault-link', name: 'Assault Creed', type: 'rule', targetId: 'assault-rule' },
+                    { id: 'precision-link', name: 'Precision Creed', type: 'rule', targetId: 'precision-rule', hidden: true },
+                    { id: 'cover-link', name: 'Cover Creed', type: 'rule', targetId: 'cover-rule' },
+                  ],
+                  rules: [{ id: 'lance-rule', name: 'Lance Creed', description: lance }],
+                },
+              ],
+            },
+          ],
+        },
+      ],
+      selectionEntries: [walker],
+    },
+    {
+      [assault]: toVehicles('ASSAULT', 'ranged'),
+      [lance]: toVehicles('LANCE', 'melee'),
+      [precision]: toVehicles('PRECISION', 'ranged'),
+      [cover]: toVehicles('IGNORES COVER', 'ranged'),
+    },
+  )
+  const vsRoster = vsRosterData(
+    {
+      release: 'test',
+      rulesVersion: { edition: '11th', update: 'test' },
+      unavailable: [],
+      points: [],
+      definitions: {
+        faction: { host: { name: 'Host', data: { formatVersion: 2 } } },
+        detachment: { 'host.rite': { name: 'Rite Host', data: { formatVersion: 2, faction: 'host', rules: ['host.rite.vow'] } } },
+      },
+    },
+    { books: { cat: 'host' }, detachments: { rite: 'host.rite' }, units: {}, enhancements: {} },
+    null,
+    () => undefined,
+  )
+  const loaded = {
+    ...book,
+    vsRoster: {
+      ...vsRoster,
+      facts: {
+        'ability:host.rite.vow': {
+          weaponGrants: [
+            { keyword: 'Lethal Hits', recipients: 'VEHICLE', profileTypes: ['Ranged Weapons'] },
+            { keyword: 'Sustained Hits 1', recipients: 'VEHICLE', profileTypes: ['Melee Weapons'] },
+          ],
+        },
+      },
+      abilities: { records: { byId: {}, bySheet: {} }, names: { 'host.rite.vow': 'Vow' } },
+    },
+  } as typeof book
+  // Each of the walker's weapons with its characteristics, and the rules that changed them in brackets.
+  const weaponsOf = (detachmentId: string) =>
+    datasheetIn(loaded, 'cat', 'walker', { selections: [{ id: detachmentId }, { id: 'walker' }], unitSelectionIndex: 1 })?.profiles.map(
+      ({ name, values }) =>
+        `${name}: ${values.map(({ value, modifiers }) => (modifiers?.length ? `${value} (${modifiers.join(', ')})` : value)).join(', ')}`,
+    )
+
+  it('gives each weapon type of a unit holding its keywords what VS Data says its rule gives, not what the book says', () =>
+    expect(weaponsOf('rite')).toEqual(['Gun: 2, Heavy, Lethal Hits (Vow)', 'Claw: 3, Sustained Hits 1 (Vow)']))
+
+  it('reads a Detachment VS Data does not define by the rules the book shows it', () =>
+    expect(weaponsOf('creed')).toEqual(['Gun: 2, Heavy, Assault (Assault Creed)', 'Claw: 3, Lance (Lance Creed)']))
 })

@@ -99,8 +99,8 @@ const { history } = vi.hoisted(() => ({
   },
 }))
 const factions = [
-  { id: 'test', displayName: 'Test', isDefault: true },
-  { id: 'old~test', displayName: 'Test', isDefault: false, edition: { id: 'old', slug: 'old-rules', name: 'Old', status: 'retired' } },
+  { id: 'test', slug: 'test', displayName: 'Test', isDefault: true },
+  { id: 'old~test', slug: 'old~test', displayName: 'Test', isDefault: false, edition: { id: 'old', name: 'Old', status: 'retired' } },
 ]
 const canonical = {
   datasheets: [{ catalogueId: 'test-catalogue', id: 'unit', referenceRoute: { catalogueId: 'test', slug: 'unit' } }],
@@ -120,6 +120,7 @@ afterEach(() => {
   corpus.revision = 'snapshot-one'
   corpus.catalogue.revisions.definitions = 'revision'
   history.entries = []
+  corpus.documents[0]!.id = 'datasheet:test:unit'
   corpus.documents[0]!.url = '/factions/test/datasheets/unit'
   corpus.documents[1]!.url = '/factions/test/detachments/detachment'
 })
@@ -151,30 +152,28 @@ it('lists canonical reference pages in the snapshot sitemap', async () => {
   )
 })
 
-it('lists versioned faction and datasheet index destinations without their aliases', async () => {
-  corpus.documents[0]!.url = '/factions/test/rules/mfm-1-6/datasheets/unit'
-  corpus.documents[1]!.url = '/factions/test/rules/mfm-1-6/detachments/detachment'
-
+it('lists faction and datasheet index destinations without their aliases', async () => {
   expect([...(await sitemap()).matchAll(/<loc>([^<]*\/factions\/test[^<]*)<\/loc>/g)].map((match) => match[1])).toEqual([
-    'https://praetorium.gg/factions/test/rules/mfm-1-6',
-    'https://praetorium.gg/factions/test/rules/mfm-1-6/datasheets',
-    'https://praetorium.gg/factions/test/rules/mfm-1-6/datasheets/unit',
-    'https://praetorium.gg/factions/test/rules/mfm-1-6/detachments/detachment',
+    'https://praetorium.gg/factions/test',
+    'https://praetorium.gg/factions/test/datasheets',
+    'https://praetorium.gg/factions/test/datasheets/unit',
+    'https://praetorium.gg/factions/test/detachments/detachment',
   ])
 })
 
-it('leaves other rules versions out, since their pages name the current copy as canonical', async () => {
-  corpus.documents[0]!.url = '/factions/test/rules/old-rules/datasheets/unit'
+it('leaves out records of other rules versions, which open the base pages', async () => {
+  corpus.documents[0]!.id = 'datasheet:old~test:retired-unit'
+  // The corpus sends a record the base lacks to its faction's page, which has no datasheet index below it to derive.
+  corpus.documents[0]!.url = '/factions/test'
 
-  expect(await sitemap()).not.toContain('old-rules')
+  expect(await sitemap()).not.toContain('<loc>https://praetorium.gg/datasheets</loc>')
 })
 
-it('keeps historical lastmod dates on versioned reference destinations', async () => {
-  corpus.documents[0]!.url = '/factions/test/rules/mfm-1-6/datasheets/unit'
+it('keeps historical lastmod dates on reference destinations', async () => {
   history.entries = [factionUpdate('a', Date.UTC(2026, 8, 2))]
 
   expect(await sitemap()).toContain(
-    '<loc>https://praetorium.gg/factions/test/rules/mfm-1-6/datasheets/unit</loc><lastmod>2026-09-02T00:00:00.000Z</lastmod>',
+    '<loc>https://praetorium.gg/factions/test/datasheets/unit</loc><lastmod>2026-09-02T00:00:00.000Z</lastmod>',
   )
 })
 

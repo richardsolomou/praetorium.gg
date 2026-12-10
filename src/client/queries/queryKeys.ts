@@ -1,4 +1,5 @@
-import type { PriceInput } from '../../contracts/schemas'
+import type { BattleCountFeed, PriceInput } from '../../contracts/schemas'
+import type { BattleFilter } from '../../core/battleFilter'
 import type { PlayerProfileFilter } from './battles'
 
 export const meKey = () => ['me']
@@ -82,6 +83,7 @@ export const battlebaseAccountKey = () => ['battlebase-account']
 export const bcpAccountKey = () => ['bcp-account']
 export const publicBattlesKey = () => ['public-battles']
 export const friendBattlesKey = () => ['friend-battles']
+export const battleCountsKey = (feed: BattleCountFeed, filter: BattleFilter) => ['battle-counts', feed, filter]
 export const battleKey = (token: string) => ['battle', token]
 export const battleRatingChangesKey = (token: string) => ['battle-rating-changes', token]
 export const battleInvitationKey = (invite: string) => ['battle-invitation', invite]

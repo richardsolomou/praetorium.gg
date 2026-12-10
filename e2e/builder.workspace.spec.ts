@@ -160,7 +160,7 @@ test('the roster header fits its facts on a desktop, fades whichever end it hide
   )
   await expect(page.getByRole('link', { name: /^Awakened Dynasty/ })).toHaveAttribute(
     'href',
-    '/factions/necrons/rules/mfm-1-7/detachments/awakened-dynasty',
+    '/factions/necrons/detachments/awakened-dynasty',
   )
 })
 

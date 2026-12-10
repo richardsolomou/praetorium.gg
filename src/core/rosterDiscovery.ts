@@ -150,6 +150,22 @@ export type DiscoveryGroup = {
 }
 
 /**
+ * Whether a discovery search finds a roster: by its name, or as a list of an owner, faction or detachment the search
+ * names, whose names the product database does not hold, so its reader looks them up first (`namedArmyIds`).
+ */
+export function discoverySearch(query: Pick<RosterDiscoveryQuery, 'q' | 'namedOwnerIds' | 'namedCatalogueIds' | 'namedDetachmentIds'>) {
+  const namedOwners = new Set(query.namedOwnerIds)
+  const namedCatalogues = new Set(query.namedCatalogueIds)
+  const namedDetachments = new Set(query.namedDetachmentIds)
+  return (roster: { ownerId: string; catalogueId: string; detachmentIds: readonly string[]; name: string }) =>
+    !query.q ||
+    namedOwners.has(roster.ownerId) ||
+    namedCatalogues.has(roster.catalogueId) ||
+    roster.detachmentIds.some((detachment) => namedDetachments.has(detachment)) ||
+    matchesSearch(roster.name, query.q)
+}
+
+/**
  * One page of discoverable rosters in the requested order.
  *
  * Choosing Public is the owner's consent to be listed; unlisted rosters are links their
@@ -172,13 +188,7 @@ export function discoveryPage<
   const catalogues = query.catalogueIds && new Set(query.catalogueIds)
   const detachments = query.detachmentIds && new Set(query.detachmentIds)
   const excludedDetachments = new Set(query.excludedDetachmentIds)
-  const namedOwners = new Set(query.namedOwnerIds)
-  const namedCatalogues = new Set(query.namedCatalogueIds)
-  const namedDetachments = new Set(query.namedDetachmentIds)
-  const named = (row: T) =>
-    namedOwners.has(row.userId) ||
-    namedCatalogues.has(row.catalogueId) ||
-    detachmentIds(row.detachmentId).some((saved) => namedDetachments.has(saved))
+  const found = discoverySearch(query)
   const order = compareRosters(query.sort)
   const { before } = query
   const after = before && { id: before.id, name: before.name, limit: before.limit, createdAt: before.createdAt, updatedAt: before.at }
@@ -208,7 +218,11 @@ export function discoveryPage<
     if (!facetMatches(query.sizes, [String(row.limit)])) continue
     if (!facetMatches(query.dispositions, row.disposition ? [row.disposition] : [])) continue
     if (!facetMatches(query.owners, [row.userId])) continue
-    if (query.q && !named(row) && !matchesSearch(row.name, query.q)) continue
+    if (
+      query.q &&
+      !found({ ownerId: row.userId, catalogueId: row.catalogueId, detachmentIds: detachmentIds(row.detachmentId), name: row.name })
+    )
+      continue
     total += 1
     // A cursor from a build that paged only by update time carries no name, so its own roster is matched by ID.
     if (after && (row.id === after.id || order(row, after) <= 0)) continue

@@ -8,15 +8,14 @@ import { ConfirmDialog } from '../components/ConfirmDialog'
 import { Problem } from '../components/Problem'
 import { meQuery } from '../queries/account'
 import { localEngine, localOwner, restoreLocalWork, syncLocalWork } from './localRuntime'
+import { localWorkQuery } from './reads'
 import { LOCAL_STATE_EVENT } from './localStorage'
-import type { LocalState } from '../../contracts/localState'
 import { saveRoster } from '../functions'
 import type { LocalRoster } from './localRuntime'
 import { discardLocalResource } from './syncEngine'
 import { invalidateSyncedQueries } from '../productSignals'
 import { downloadFile } from '../downloadFile'
 import { errorMessage } from '../queryClient'
-import { localWorkKey } from '../queries/queryKeys'
 import { countLabel } from '../text'
 
 /** Opens the sync dialog; a `'sign-out'` detail asks before signing out with local changes. */
@@ -25,12 +24,7 @@ export const OPEN_SYNC_EVENT = 'praetorium-open-sync'
 export function SyncStatus() {
   const client = useQueryClient()
   const { data: me } = useQuery(meQuery())
-  const { data: state } = useQuery<LocalState | null>({
-    queryKey: localWorkKey(),
-    queryFn: async () => (await localEngine()?.storage.read()) ?? null,
-    enabled: Boolean(me),
-    staleTime: Infinity,
-  })
+  const { data: state } = useQuery({ ...localWorkQuery(), enabled: Boolean(me) })
   const [online, setOnline] = useState(true)
   const [signingOut, setSigningOut] = useState(false)
   const [pendingOwner, setPendingOwner] = useState<string | null>(null)

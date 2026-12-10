@@ -29,7 +29,7 @@ export type LoadedCatalogue = VsLoaded & {
    * The base rules version a catalogue loaded without its own `edition` serves, which its plain book IDs read as: its
    * factions are named for it rather than for the field manual its points source was scraped from.
    */
-  servedEdition?: Pick<CatalogueEdition, 'id' | 'name' | 'slug'>
+  servedEdition?: Pick<CatalogueEdition, 'id' | 'name'>
   /** Game Datacards, read once here and handed to the rules loader. */
   datacards: LoadedDatacards
   /** The catalogue's own texts as the server read them from its files; a device's catalogue has none. */

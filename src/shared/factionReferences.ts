@@ -104,11 +104,7 @@ function factionSummary(loaded: LoadedCatalogue, rules: LoadedRules | null | und
   // predate; the source's own version names it only where no rules version is recorded.
   const served = loaded.edition ? undefined : loaded.servedEdition
   const version = points?.attribution ? null : (points?.version ?? (versions.size === 1 ? versions.values().next().value : null))
-  const rulesRelease = served
-    ? { rulesName: served.name, rulesSlug: served.slug ?? served.id }
-    : version
-      ? { rulesName: `MFM ${version}`, rulesSlug: `mfm-${routeSlug(version)}` }
-      : {}
+  const rulesName = served ? served.name : version ? `MFM ${version}` : null
   const detachments = offeredDetachments(loaded, faction.id)
   const referenceDetachments = detachments.filter((detachment) => isReferenceDetachment(loaded, rules, faction, detachment))
   const datasheets = listedDatasheets(loaded, faction.id, { factionCards: true, nonMatchedPlay: true }).filter(({ id }) =>
@@ -119,7 +115,7 @@ function factionSummary(loaded: LoadedCatalogue, rules: LoadedRules | null | und
       id: faction.id,
       slug: loaded.edition ? faction.id : slugId,
       edition: loaded.edition ?? null,
-      ...rulesRelease,
+      ...(rulesName ? { rulesName } : {}),
       baseCatalogueId: catalogueEditionId(faction.id) ? faction.id.split('~')[1]! : faction.id,
       isDefault: loaded.edition ? loaded.edition.default : true,
       name: faction.name,

@@ -104,10 +104,9 @@ test('an administrator finds and manages a player', async ({ baseURL, browser, p
   await expect(table.getByRole('columnheader').nth(5)).toHaveText('Friends')
   await expect(row.getByRole('cell').nth(5)).toHaveText('1')
   await page.getByRole('button', { name: 'Role', exact: true }).click()
-  await page.getByRole('menuitemcheckbox', { name: 'Administrator', exact: true }).click()
-  await expect(table.getByText('No players match this search.')).toBeVisible()
+  // No administrator matches the search, so the role is greyed rather than emptying the table.
+  await expect(page.getByRole('menuitemcheckbox', { name: /^Administrator/ })).toBeDisabled()
   await page.keyboard.press('Escape')
-  await page.getByRole('button', { name: 'Reset' }).click()
   await expect(playerButton).toBeVisible()
   await expect(page.getByText('1 player', { exact: true })).toBeVisible()
   await page.getByLabel('Search users').fill('')

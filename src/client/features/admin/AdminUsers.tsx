@@ -44,6 +44,8 @@ export function AdminUsers({
     }),
   )
   const users = usersResult.data?.users ?? NO_USERS
+  // The previous search's counts stand in while the next loads, so they never refuse a role.
+  const roleCounts = usersResult.isPlaceholderData ? undefined : usersResult.data?.roles
   const held = useQuery(heldCollectionPhotosQuery())
   // Held rather than looked up, so a new search or page does not close the player being worked on.
   const [opened, setOpened] = useState<AdminUser>()
@@ -76,6 +78,7 @@ export function AdminUsers({
               search={search.q ?? ''}
               onSearch={(value) => onSearch({ q: value || undefined, page: undefined })}
               roles={roles}
+              roleCounts={roleCounts}
               onRoles={(value) => onSearch({ role: value.join(',') || undefined, page: undefined })}
               sorting={sorting}
               onSorting={([value]) =>

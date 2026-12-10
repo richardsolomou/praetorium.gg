@@ -120,7 +120,7 @@ export const baseEditionIn = (directory: string) => readCatalogueComposition(dir
 export function loadedEditionIn(directory: string, edition?: CatalogueEdition): Pick<LoadedCatalogue, 'edition' | 'servedEdition'> {
   if (edition) return { edition }
   const base = baseEditionIn(directory)
-  return base ? { servedEdition: { id: base.id, name: base.name, ...(base.slug ? { slug: base.slug } : {}) } } : {}
+  return base ? { servedEdition: { id: base.id, name: base.name } } : {}
 }
 
 /**

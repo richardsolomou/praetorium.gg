@@ -393,6 +393,15 @@ export const battlesFeedSchema = battlesPageSchema.extend({
 export const playerBattlesSchema = battlesFeedSchema.extend({ userId: id })
 export const groupBattlesSchema = battlesFeedSchema.extend({ token })
 export const sealedEventBattlesSchema = battlesFeedSchema.extend({ token, eventToken: token })
+/** The battle feed a filter's counts read: one of the battles page's three, or a player's, group's or tournament's battles. */
+export const battleCountFeedSchema = z.discriminatedUnion('view', [
+  z.object({ view: z.enum(['mine', 'friends', 'public']) }),
+  z.object({ view: z.literal('player'), userId: id }),
+  z.object({ view: z.literal('group'), token }),
+  z.object({ view: z.literal('tournament'), token, eventToken: token }),
+])
+export type BattleCountFeed = z.infer<typeof battleCountFeedSchema>
+export const battleCountsSchema = z.object({ feed: battleCountFeedSchema, filter: battleFilterSchema.optional() })
 export const playerDefaultsSchema = z
   .object({ rosterVisibility: z.enum(ROSTER_VISIBILITIES), battleSize: z.number().int() })
   .refine(isPlayerDefaults, 'choose a supported battle size')
