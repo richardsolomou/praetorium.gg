@@ -1,5 +1,12 @@
 # praetorium
 
+## 0.321.5 (2026-12-10)
+
+### Patch Changes
+
+- c7f1578: [rosters] Offline, a list that names the current rules version prints its battle reference pack.
+- c7f1578: [rosters] Offline, a list whose Detachment another army's book publishes shows its Detachment rules and prints its battle reference pack.
+
 ## 0.321.4 (2026-12-10)
 
 ### Patch Changes
