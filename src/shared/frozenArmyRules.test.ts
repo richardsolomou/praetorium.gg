@@ -106,39 +106,53 @@ const EDITIONS = new Map([
 ] as const)
 
 it('leaves an army fielded on the current rules version under its version’s own ID unfrozen', () => {
-  expect(fieldedArmyVersion({ catalogueId: 'mfm-1-6~1f19-6509-d906-ca10', revision: 'r' }, 1_792_067_002_000, EDITIONS)).toEqual({
+  expect(fieldedArmyVersion({ catalogueId: 'mfm-1-6~1f19-6509-d906-ca10', revision: 'r' }, EDITIONS)).toEqual({
     kind: 'current',
   })
 })
 
 it('freezes an army fielded on a retired rules version, on that version', () => {
-  expect(fieldedArmyVersion({ catalogueId: 'retired~470a-6daa-9014-12df', revision: 'r' }, 1_790_941_627_279, EDITIONS)).toEqual({
+  expect(fieldedArmyVersion({ catalogueId: 'retired~470a-6daa-9014-12df', revision: 'r' }, EDITIONS)).toEqual({
     kind: 'retired',
     catalogueId: 'retired~470a-6daa-9014-12df',
   })
 })
 
 it('refuses to guess at an army on a rules version the snapshot does not know', () => {
-  expect(fieldedArmyVersion({ catalogueId: 'gone~470a-6daa-9014-12df', revision: 'r' }, 1_790_941_627_279, EDITIONS)).toEqual({
+  expect(fieldedArmyVersion({ catalogueId: 'gone~470a-6daa-9014-12df', revision: 'r' }, EDITIONS)).toEqual({
     kind: 'unknown',
   })
 })
 
 describe('an army on a plain book ID, once a new base replaced the version it named', () => {
-  const replaced = { edition: 'retired', until: 1_796_810_400_000, revisions: new Set(['old-base']) }
-  const plain = (fieldedAt: number, revision: string) =>
-    fieldedArmyVersion({ catalogueId: '5108-f98-63c2-53cb', revision }, fieldedAt, EDITIONS, replaced)
+  const replaced = { edition: 'retired', until: 1_796_810_400_000, revisions: new Set(['recorded']) }
+  const served = new Map([
+    ['old-pin', 'retired'],
+    ['new-pin', 'mfm-1-6'],
+    ['dropped-pin', 'gone'],
+  ])
+  const plain = (revision: string) => fieldedArmyVersion({ catalogueId: '5108-f98-63c2-53cb', revision }, EDITIONS, replaced, served)
 
-  it('freezes one fielded before the new base on the version it replaced', () => {
-    expect(plain(replaced.until - 1, 'unrecorded')).toEqual({ kind: 'retired', catalogueId: 'retired~5108-f98-63c2-53cb' })
+  // An old server fielding during the deploy, on a pin no server-timed army recorded before the release (only an offline one).
+  it('freezes one on a pin of the replaced version on that version', () => {
+    expect(plain('old-pin')).toEqual({ kind: 'retired', catalogueId: 'retired~5108-f98-63c2-53cb' })
   })
 
-  it('freezes one priced on the replaced version later, by an old server or as a list sealed before', () => {
-    expect(plain(replaced.until, 'old-base')).toEqual({ kind: 'retired', catalogueId: 'retired~5108-f98-63c2-53cb' })
+  it('freezes one on a revision no pin records that a server recorded before the release', () => {
+    expect(plain('recorded')).toEqual({ kind: 'retired', catalogueId: 'retired~5108-f98-63c2-53cb' })
   })
 
-  it('leaves one priced on the new base unfrozen', () => {
-    expect(plain(replaced.until, 'new-base')).toEqual({ kind: 'current' })
+  it('freezes one on the pin of a base the snapshot no longer holds on the replaced version, which it has read as since', () => {
+    expect(plain('dropped-pin')).toEqual({ kind: 'retired', catalogueId: 'retired~5108-f98-63c2-53cb' })
+  })
+
+  // Dated by revision alone, so a device clock that reads before the release can't move it.
+  it('leaves one on a pin of the new base unfrozen', () => {
+    expect(plain('new-pin')).toEqual({ kind: 'current' })
+  })
+
+  it('refuses one on a revision nothing places', () => {
+    expect(plain('live')).toEqual({ kind: 'unknown' })
   })
 })
 
