@@ -34,7 +34,7 @@ describe.skipIf(!fs.existsSync(path.join(directory, 'definitions')))('wargear ch
       models: 5,
       spreads: { '50fb-8de8-f1cf-86b3/45fa-9a7-8352-362e/b0bb-4681-d665-438d': { 'f831-6dfb-6b1b-8112': 4 } },
     }
-    expect(priced(catalogueId, pick).points).toBe(210)
+    expect(priced(catalogueId, pick).points).toBe(230)
   })
 
   describe('a Terminator Squad with a cyclone missile launcher', () => {

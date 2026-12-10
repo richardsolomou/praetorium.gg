@@ -1,5 +1,61 @@
 # praetorium
 
+## 0.320.0 (2026-12-10)
+
+### Minor Changes
+
+- ecc2658: [rosters] MFM 1.7 replaces MFM 1.6 as the rules version every saved list uses, with its points and rules, while played battles keep the rules they were played with.
+
+### Patch Changes
+
+- 1f29499: [simulator] Weapons that ignore cover no longer take cover away from a unit with Stealth, as MFM 1.7 rules.
+
+## 0.319.6 (2026-12-10)
+
+### Patch Changes
+
+- f476069: [rosters] Exported and copied lists are now laid out like the official app's, and still import back with every join, transport, ally and enhancement.
+
+## 0.319.5 (2026-12-10)
+
+### Patch Changes
+
+- 85156e1: [app] The Apps links beside your games sit on the page without a panel or a hide button, with the ChatGPT and Claude buttons black like the store badges.
+- 2889a48: [events] Your events on Home show three lines, like your rosters and opponents beside them.
+- ab3fcd8: [battles] Your record, win rate, rating, leaderboard place, form and most-played army now sit in a compact strip in the welcome band at the top of Home.
+- 85156e1: [rosters] Your three latest rosters on Home show as small cards like the ones in your roster library.
+- 43aee15: [rosters] Roster and battle cards have a slightly softer army-coloured edge.
+
+## 0.319.4 (2026-12-10)
+
+### Patch Changes
+
+- 3f33a1c: [reference] Space Marines and their chapters are listed under their own Space Marines heading, on the Factions page and in every faction picker, with each heading's factions in A to Z order.
+
+## 0.319.3 (2026-12-10)
+
+### Patch Changes
+
+- 2a68a58: [rosters] A shared tournament list link now previews its placing, tournament, army and points, and the army list views preview their own card instead of the site's.
+
+## 0.319.2 (2026-12-10)
+
+### Patch Changes
+
+- c3944ad: [battles] Battle cards show each side's force disposition and the battlefield as soon as they appear, instead of shifting when those load a moment later.
+
+## 0.319.1 (2026-12-10)
+
+### Patch Changes
+
+- 464affb: [rosters] Roster lists show each roster as a card edged in its faction's colour, a roster's variants sit inside its card, and on phones a long roster name wraps under its faction mark and points instead of squeezing into a narrow column.
+
+## 0.319.0 (2026-12-10)
+
+### Minor Changes
+
+- 432a1ab: [reference] Datasheets and the army builder's loadout pane now have a Model photos button that searches for pictures of the unit's models in a new tab.
+
 ## 0.318.4 (2026-12-10)
 
 ### Patch Changes

@@ -121,7 +121,8 @@ for (const signedIn of [false, true]) {
     await expect(prompt(page)).toContainText('Paste your army')
     await dialog.getByRole('button', { name: 'Import pasted roster' }).click()
     await expect(prompt(page)).toContainText('Check what matched')
-    await dialog.getByRole('button', { name: signedIn ? 'Import roster' : 'Open imported draft', exact: true }).click()
+    // The export predates MFM 1.7's Chronomancer price, which the review asks to check, so an account imports it anyway.
+    await dialog.getByRole('button', { name: signedIn ? 'Import anyway' : 'Open imported draft', exact: true }).click()
     await expect(page.locator('[data-unit]')).toHaveCount(7)
     await expect(prompt(page)).toContainText('Your imported army')
     await prompt(page).getByRole('button', { name: 'Finish tour' }).click()

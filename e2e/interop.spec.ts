@@ -18,11 +18,8 @@ import {
   openLibraryShare,
   openImport,
 } from './account'
+import { carries, joined } from './exportText'
 import { screenshot } from './screenshots'
-
-/** A joiner written beneath the unit it joins, after that unit's own lines. */
-const joined = (host: string, joiner: string, tags: string) =>
-  new RegExp(`${host} \\([^)]*\\)[^\\n]*\\n(?: {2}[^+\\n][^\\n]*\\n)* {2}\\+ ${joiner} \\[${tags}`)
 
 test('the roster paste field recognizes a batch of New Recruit links', async ({ page }) => {
   await signUp(page, 'Batch importer')
@@ -67,9 +64,9 @@ test('a list can be copied as Praetorium text', async ({ browser }) => {
   await expect(dialog).toContainText('Necrons roster')
   await expect(dialog).toContainText('Awakened Dynasty')
   await expect(dialog).toContainText('Immortals')
-  await expect(text).toContainText(/10× Immortal — [^\n]*Tesla carbine/)
-  await expect(text).toContainText(joined('Immortals', 'Overlord', 'Leader'))
-  await expect(text).toContainText(/\nPraetorium\.gg · v\d+\.\d+\.\d+ · (?:.+ · )?Ruleset: \S+\s*$/)
+  await expect(text).toContainText(carries('10x Immortal', 'Tesla carbine'))
+  await expect(text).toContainText(joined('Immortals', 'Overlord', 'Leading'))
+  await expect(text).toContainText(/\nExported with Praetorium\.gg v\d+\.\d+\.\d+\s*$/)
   await expect.poll(() => dialog.evaluate((element) => element.scrollHeight - element.clientHeight)).toBe(0)
   await expect.poll(() => body.evaluate((element) => element.scrollHeight - element.clientHeight)).toBeGreaterThan(0)
   await expect(dialog.getByRole('button', { name: 'Copy text' })).toBeInViewport()
@@ -77,7 +74,7 @@ test('a list can be copied as Praetorium text', async ({ browser }) => {
   await dialog.getByRole('button', { name: 'Copy text' }).click()
   await expect(dialog.getByRole('button', { name: 'Copied' })).toBeVisible()
   const readable = await page.evaluate(() => navigator.clipboard.readText())
-  expect(readable).toMatch(/Immortals \(10 models, [\d,]+ pts\)/)
+  expect(readable).toMatch(/\nImmortals \([\d,]+ Points\)\n/)
   await screenshot(dialog, 'gw-text-export-phone.png')
   await page.setViewportSize({ width: 1440, height: 500 })
   await expect.poll(() => dialog.evaluate((element) => element.scrollHeight - element.clientHeight)).toBe(0)
@@ -106,24 +103,37 @@ test('a list can be copied as Praetorium text', async ({ browser }) => {
   await expect(page.locator('[data-unit="Immortals"]')).toHaveCount(1)
   await chooseRosterAction(page, 'Export')
   const saved = page.getByRole('dialog', { name: 'Export roster' })
-  await expect(saved.locator('pre')).toContainText(/Immortals \(10 models, [\d,]+ pts\)/)
-  await expect(saved.locator('pre')).toContainText(/10× Immortal — [^\n]*Tesla carbine/)
-  await expect(saved.locator('pre')).toContainText(joined('Immortals', 'Overlord', 'Leader'))
+  await expect(saved.locator('pre')).toContainText(/\nImmortals \([\d,]+ Points\)\n/)
+  await expect(saved.locator('pre')).toContainText(carries('10x Immortal', 'Tesla carbine'))
+  await expect(saved.locator('pre')).toContainText(joined('Immortals', 'Overlord', 'Leading'))
 })
 
-/** Pastes a roster into review, saves every matched entry and reloads the saved roster. */
-async function importReviewed(page: Page, text: string, entries: number, points?: string) {
+/**
+ * Pastes a roster into review, saves every matched entry and reloads the saved roster. `points` gives the Praetorium
+ * total, and the export's own where the current rules price the list differently; `repriced` names a unit whose own
+ * price moved, which the review lists for checking before the list imports anyway.
+ */
+async function importReviewed(
+  page: Page,
+  text: string,
+  entries: number,
+  points?: { current: string; reported?: string; repriced?: string },
+) {
   const review = await openImport(page)
   await review.getByLabel('Roster text').fill(text)
   await review.getByRole('button', { name: 'Import pasted roster', exact: true }).click()
   await expect(review).toContainText(`${entries} of ${entries} matched entries`)
   if (points) {
-    await expect(review.locator('[data-import-figure="reported"]')).toHaveCount(0)
-    await expect(review.locator('[data-import-figure="current"]')).toHaveText(points)
-    await expect(review.getByRole('img', { name: 'Everything matched', exact: true })).toBeVisible()
+    await expect(review.locator('[data-import-figure="current"]')).toHaveText(points.current)
+    if (points.reported) await expect(review.locator('[data-import-figure="reported"]')).toHaveText(points.reported)
+    else {
+      await expect(review.locator('[data-import-figure="reported"]')).toHaveCount(0)
+      await expect(review.getByRole('img', { name: 'Everything matched', exact: true })).toBeVisible()
+    }
   }
-  await expect(review.getByRole('alert')).toHaveCount(0)
-  await review.getByRole('button', { name: 'Import roster', exact: true }).click()
+  if (points?.repriced) await expect(review.getByRole('alert')).toContainText(points.repriced)
+  else await expect(review.getByRole('alert')).toHaveCount(0)
+  await review.getByRole('button', { name: points?.repriced ? 'Import anyway' : 'Import roster', exact: true }).click()
   await page.waitForURL(/\/rosters\/[^/]+$/)
   await expect(page.locator('[data-roster-builder]')).toHaveAttribute('data-saving', 'false')
   await page.reload()
@@ -159,42 +169,49 @@ Exported with BattleBase, Data Version: v20260812`)
 test('official and New Recruit rosters keep their units, choices and attachments after import and reload', async ({ page }) => {
   await arrangeByRole(page)
   await signUp(page, 'Importer')
-  const custodes = await importReviewed(page, custodesOfficial, 10)
+  const custodes = await importReviewed(page, custodesOfficial, 10, { current: '2000 points' })
   for (const line of [
-    'First test — 2,000 / 2,000 pts',
+    'First test (2,000 Points)',
     // The export writes VS Data's spelling of the wargear, whatever the imported list spelled.
-    '2× Adrathic Combi-destructor',
+    '2x Adrathic Combi-destructor',
     'Auric Exemplar',
     'Flawless Bladework',
     'Memento Moritoi',
     'Augury Uplink',
-    joined('Custodian Guard Sodality', 'Shield.Captain', 'Leader'),
+    // The list has two Sodalities, so the join names the one it leads by its place among them.
+    joined('Custodian Guard Sodality \\(1\\)', 'Shield.Captain', 'Leading'),
+    /\nBATTLELINE\n\nCustodian Guard Sodality \([^)]*\)\n {2}• Leader: Shield.Captain\n/,
   ])
     await expect(custodes.locator('pre')).toContainText(line)
 
-  const necrons = await importReviewed(page, necronsOfficial, 7, '1000 points')
+  // MFM 1.7 cut the Chronomancer by 10 points since this export.
+  const necrons = await importReviewed(page, necronsOfficial, 7, {
+    current: '990 points',
+    reported: '1000 points',
+    repriced: 'Chronomancer',
+  })
   for (const line of [
-    'CL 1K - Nekrosor & Chronomancer — 1,000 / 1,000 pts',
+    'CL 1K - Nekrosor & Chronomancer (990 Points)',
     'Force Disposition: Purge the Foe',
-    joined('Lokhust Heavy Destroyers', 'Chronomancer', 'Support, Warlord'),
-    joined('Lokhust Destroyers', 'Lokhust Lord', 'Leader'),
-    joined('Skorpekh Destroyers', 'Skorpekh Lord', 'Leader'),
-    '· Enhancement: Murdermind',
-    '· Enhancement: Mark of the Nekrosor',
-    /3× Lokhust Heavy Destroyer — [^\n]*Gauss destructor/,
-    /6× Lokhust Destroyer — [^\n]*Gauss cannon/,
+    joined('Lokhust Heavy Destroyers', 'Chronomancer', 'Supporting'),
+    joined('Lokhust Destroyers', 'Lokhust Lord', 'Leading'),
+    joined('Skorpekh Destroyers', 'Skorpekh Lord', 'Leading'),
+    '• Enhancement: Murdermind',
+    '• Enhancement: Mark of the Nekrosor',
+    carries('3x Lokhust Heavy Destroyer', 'Gauss destructor'),
+    carries('6x Lokhust Destroyer', 'Gauss cannon'),
     // Plasmacytes are unit-wide wargear, not carried by two of the Destroyers.
-    '6× Skorpekh Destroyer — Skorpekh hyperphase weapons',
-    'Unit: 2× Plasmacyte',
+    carries('6x Skorpekh Destroyer', 'Skorpekh hyperphase weapons'),
+    '\n  • 2x Plasmacyte\n',
   ])
     await expect(necrons.locator('pre')).toContainText(line)
   await necrons.getByRole('button', { name: 'Close', exact: true }).click()
   await expect(page.locator('[data-unit="Chronomancer"]')).toContainText('Supporting')
   await expect(page.locator('[data-unit="Chronomancer"]')).toContainText('Lokhust Heavy Destroyers')
 
-  const templars = await importReviewed(page, blackTemplarsNewRecruit, 16, '2000 points')
+  const templars = await importReviewed(page, blackTemplarsNewRecruit, 16, { current: '2015 points', reported: '2000 points' })
   for (const line of [
-    'Test — 2,000 / 2,000 pts',
+    'Test (2,015 Points)',
     'Black Templars',
     "Marshal's Household",
     'Assault Brethren',
@@ -225,9 +242,11 @@ test('a visitor imports the reported Salamanders detachments and keeps them afte
   await review.getByLabel('Roster text').fill(salamandersOfficial)
   await review.getByRole('button', { name: 'Import pasted roster', exact: true }).click()
   await expect(review).toContainText('12 of 12 matched entries')
-  await expect(review.locator('[data-import-figure="reported"]')).toHaveCount(0)
-  await expect(review.locator('[data-import-figure="current"]')).toHaveText('1435 points')
-  await expect(review.getByRole('alert')).toHaveCount(0)
+  // MFM 1.7 repriced the Rhino and the Redemptor Dreadnought since this export, so the review names both.
+  await expect(review.locator('[data-import-figure="reported"]')).toHaveText('1435 points')
+  await expect(review.locator('[data-import-figure="current"]')).toHaveText('1450 points')
+  await expect(review.getByRole('alert')).toContainText('Rhino')
+  await expect(review.getByRole('alert')).toContainText('Redemptor Dreadnought')
   await screenshot(review, 'salamanders-import-review-desktop.png')
   await page.setViewportSize({ width: 390, height: 700 })
   await screenshot(review, 'salamanders-import-review-phone.png')
@@ -247,7 +266,7 @@ test('a visitor imports the reported Salamanders detachments and keeps them afte
   }
   await chooseRosterAction(page, 'Export')
   const exported = page.getByRole('dialog', { name: 'Export roster' })
-  for (const line of ['Dudes — 1,435 / 2,000 pts', 'Salamanders', 'Deathwatch Support', "Forgefather's Seekers", 'Detachments (3 DP): '])
+  for (const line of ['Dudes (1,450 Points)', 'Salamanders', 'Deathwatch Support', "Forgefather's Seekers", 'Strike Force (2,000 Points)'])
     await expect(exported.locator('pre')).toContainText(line)
   await screenshot(exported, 'salamanders-import-export-phone.png')
 })
@@ -320,7 +339,7 @@ for (const count of [0, 1]) {
     await expect(page.locator('[data-roster]')).toHaveCount(1)
     await (await openLibraryShare(page, 'Saved entries')).getByRole('button', { name: /^Export\b/ }).click()
     const exported = page.getByRole('dialog', { name: 'Export roster' })
-    expect((await exported.locator('pre').innerText()).match(/Immortals \(5 models, /g) ?? []).toHaveLength(count)
+    expect((await exported.locator('pre').innerText()).match(/\nImmortals \(\d+ Points\)\n/g) ?? []).toHaveLength(count)
     if (count === 1) {
       await page.evaluate(() => {
         Object.defineProperty(navigator.clipboard, 'writeText', { value: () => Promise.reject(new Error('clipboard denied')) })

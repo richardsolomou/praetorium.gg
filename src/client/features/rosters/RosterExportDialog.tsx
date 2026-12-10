@@ -128,8 +128,8 @@ function TextExport({ exported, omitted, formatChoice }: { exported: Exported; o
         {problem ? <Problem>{problem}</Problem> : null}
         <p className="text-xs text-dim">
           Includes each model's loadout, unit-wide gear, attachments, embarked units, allies, enhancements, upgrades, allegiances, Warlord,
-          custom unit names, setup and rules version. Unit notes, preparation, rule waivers, optional rules other than a borrowed Force
-          Disposition, and list problems are left out.
+          custom unit names and setup. It names no rules version, so it imports onto the current rules. Unit notes, preparation, rule
+          waivers, optional rules other than a borrowed Force Disposition, and list problems are left out.
         </p>
       </DialogBody>
       <DialogFooter>

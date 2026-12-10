@@ -27,13 +27,13 @@
         "id": "mfm-1-7",
         "slug": "mfm-1-7",
         "name": "MFM 1.7",
-        "description": "The current Munitorum Field Manual 1.7 rules, released on 9 Dec 2026, including the Space Marines and Adeptus Custodes codexes.",
+        "description": "The current Munitorum Field Manual 1.7 rules, released on 10 Dec 2026, including the Space Marines and Adeptus Custodes codexes.",
         "status": "released",
         "default": true,
         "catalogueIds": ["2261-79a5-19d9-1668", "470a-6daa-9014-12df", "4ef9-15ce-e3e6-36de", "e0af-67df-9d63-8fb7", "1f19-6509-d906-ca10"],
         "releases": [
           {
-            "at": 1796810400000,
+            "at": 1796905800000,
             "status": "released"
           }
         ]

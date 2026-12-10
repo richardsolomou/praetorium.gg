@@ -10,13 +10,13 @@ A code carries units, custom names, model counts, equipment, attachments, units 
 
 ## Exporting a list
 
-Open a roster's menu and choose **Export**, then **Copy text** or, in the browser, **Download text**. The text is easy to read and to send to an organiser, and Praetorium imports it back. Faction, units, detachments, enhancements and wargear are named as the official app names them.
+Open a roster's menu and choose **Export**, then **Copy text** or, in the browser, **Download text**. The text is laid out as the official app writes a list, so it's easy to read and to send to an organiser, and Praetorium imports it back. Faction, units, detachments, enhancements and wargear are named as the official app names them.
 
 ![The Export roster dialog showing the roster as text, with Download text and Copy text.](screenshot:import-a-roster-export-text 'Copy text')
 
-The units sit under the app's section headings, such as **CHARACTERS** and **BATTLELINE**, with allies under their own book's heading. Each line of models shows what those models carry, and a `Unit:` line shows gear the unit holds as a whole. A unit joining another is written beneath it, and a unit that starts embarked names its transport. Copies of a transport are numbered, as `Rhino #2`, so you can tell which one it is.
+The units sit under the app's section headings, such as **CHARACTERS** and **BATTLELINE**, with allies under **ALLIED UNITS**. Each unit has a bullet per piece of wargear, under a line for each kind of model. What the official app doesn't write gets a bullet of its own, such as `Warlord`, `Leading: Intercessor Squad`, `Embarked in: Rhino` or `Allied from: Imperial Agents`. When several units share a name, the one meant is numbered by its place among them, as `Rhino (2)`.
 
-The text includes custom unit names, each model's loadout, unit-wide gear, attachments, embarked units, allies, enhancements, upgrades, allegiances, the Warlord, Legends and Crucible units, setup, a borrowed Force Disposition and the rules version. Unit notes, preparation, rule waivers, other optional rules and list problems are left out.
+The text includes custom unit names, each model's loadout, unit-wide gear, attachments, embarked units, allies, enhancements, upgrades, allegiances, the Warlord, Legends and Crucible units, setup, a borrowed Force Disposition and a custom points budget. Unit notes, preparation, rule waivers, other optional rules and list problems are left out.
 
 ## Tabletop Simulator
 
@@ -26,7 +26,7 @@ If the roster has units, detachments or options the current data no longer offer
 
 ## Rules versions
 
-Exchange codes and Praetorium's own text export keep the rules version they were made with. Text from other apps imports onto the current rules.
+Exchange codes keep the rules version they were made with, as does older Praetorium text that ends with a `Ruleset:` line. Other text, Praetorium's text export included, imports onto the current rules.
 
 ## Visitors and accounts
 

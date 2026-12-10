@@ -1250,7 +1250,7 @@ const NECRON_UNITS = { Immortals: '821d-665-499f-e895', 'Lokhust Destroyers': 'd
 
 /**
  * A legal 1,000-point Necrons list that spends most of its points, as Discover asks of a community roster before it shows
- * it: 915 points and no Immortals, so a test can add a squad of them, as one row, and stay inside 90% to 110% of its limit.
+ * it: 935 points and no Immortals, so a test can add a squad of them, as one row, and stay inside 90% to 110% of its limit.
  */
 export async function discoverableRoster(page: Page, name: string) {
   const warriors = { entryId: '5c25-2188-d5fe-ef0d', models: 20 }
@@ -1266,7 +1266,7 @@ export async function discoverableRoster(page: Page, name: string) {
       warriors,
       doomsdayArk,
       doomsdayArk,
-      { entryId: NECRON_UNITS['Lokhust Destroyers'] },
+      { entryId: NECRON_UNITS['Lokhust Destroyers'], models: 3 },
     ],
   })
 }

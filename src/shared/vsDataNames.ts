@@ -157,14 +157,6 @@ export function appSpellingsOf(loaded: LoadedCatalogue, catalogueId: string, ent
   return found
 }
 
-/** The ruleset an export names: the list's VS Data faction where it is that book alone, under its rules version where that is not the base one; else the book's ID. */
-export function exportRuleset(loaded: LoadedCatalogue, catalogueId: string) {
-  const faction = soleVsFaction(loaded, catalogueId)
-  if (!faction) return catalogueId
-  const edition = editionOf(catalogueId)
-  return edition ? `${edition}~${faction}` : faction
-}
-
 /** The stored book IDs a ruleset can name: itself, then each book the frozen map files under it as a VS Data faction. */
 export function rulesetCatalogueIds(ruleset: string) {
   const edition = editionOf(ruleset)

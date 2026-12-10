@@ -18,7 +18,6 @@ import {
   groupHosts,
   importReachOf,
   pricedRosterExport,
-  DAMAGED_PRAETORIUM_TEXT,
   withAlliedBooks,
   sealedTextFacts,
 } from '../shared/rosterFiles'
@@ -1083,16 +1082,7 @@ Exported with New Recruit v36.49, Data Version: v2`
 })
 
 describe('roster export', () => {
-  it('retains released base rules on import even after another codex becomes the default', () => {
-    const exported = exportRosterFile(
-      { catalogueId: 'necrons', detachmentIds: [], disposition: null, limit: 2000, name: 'Released army', units: [] },
-      loaded,
-      { points: 0, disposition: null, detachments: [], units: [] },
-      [],
-    )
-    expect(importRosterCatalogueId(exported.text)).toBe('necrons')
-  })
-  it('keeps the selected codex identity in exported text for import after promotion', () => {
+  it('names no rules version, so an import reads the list on the current rules', () => {
     const exported = exportRosterFile(
       { catalogueId: 'codex~necrons', detachmentIds: [], disposition: null, limit: 2000, name: 'Preview army', units: [] },
       {
@@ -1109,9 +1099,8 @@ describe('roster export', () => {
       { points: 0, disposition: null, detachments: [], units: [] },
       [],
     )
-    expect(importRosterCatalogueId(exported.text)).toBe('codex~necrons')
-    expect(exported.text).toContain('\nPraetorium.gg · v')
-    expect(exported.text).toContain(' · Necrons codex · Preview · Ruleset: codex~necrons\n')
+    expect(exported.text).toMatch(/\n\nExported with Praetorium\.gg v\S+\n$/)
+    expect(importRosterCatalogueId(exported.text)).toBeNull()
   })
 
   it('includes upgrades and both sides of an attachment', () => {
@@ -1163,10 +1152,10 @@ describe('roster export', () => {
       ['Purge the Foe', 'Reconnaissance'],
     )
 
-    expect(exported.text).toContain('Force Disposition: Undecided (Purge the Foe or Reconnaissance)')
-    // The Leader is written beneath the unit it leads, and an upgrade under its own label.
+    expect(exported.text).toContain('\nForce Dispositions: Purge the Foe, Reconnaissance\n')
+    expect(exported.text).toContain('CHARACTERS\n\nLokhust Lord (100 Points)\n  • Leading: Immortals\n  • Enhancement: Murdermind\n')
     expect(exported.text).toContain(
-      'OTHER DATASHEETS\nImmortals (5 models, 200 pts) · Upgrade: Deepening Madness\n  + Lokhust Lord [Leader] (100 pts) · Enhancement: Murdermind\n',
+      'OTHER DATASHEETS\n\nImmortals (200 Points)\n  • Leader: Lokhust Lord\n  • Deepening Madness\n  • 5 models\n',
     )
   })
 })
@@ -2448,10 +2437,59 @@ describe('Praetorium roster import', () => {
       source: 'praetorium',
       name: 'Shared force',
       catalogueId: 'necrons',
-      // The Leader is written beneath the unit it leads, so it comes back after it, still leading it.
-      units: [{ entryId: 'immortals' }, { entryId: 'lord', choices: { enhancements: 'relic' }, attachedTo: 0 }],
+      // The Leader is written among the characters, above the unit it leads, and comes back still leading it.
+      units: [{ entryId: 'lord', choices: { enhancements: 'relic' }, attachedTo: 1 }, { entryId: 'immortals' }],
       unknown: [],
     })
+  })
+})
+
+describe("Praetorium's copy in the official app's layout", () => {
+  const copy = (units: string) =>
+    `Twin hulls (600 Points)\n\nNecrons\nNo detachment\nStrike Force (2,000 Points)\n\n${units}\nExported with Praetorium.gg vtest\n`
+
+  it('joins and embarks the numbered one of same-named units, from either side of a join', () => {
+    const imported = importRosterFile(
+      {
+        file: copy(
+          [
+            'CHARACTERS\n\nLokhust Lord (70 Points)\n  • Leading: Immortals (2)\n',
+            'OTHER DATASHEETS\n\nImmortals (100 Points)\n  • Embarked in: Battle Tank (2)\n',
+            'Immortals (100 Points)\n',
+            'Lokhust Lord (70 Points)\n',
+            'Immortals (100 Points)\n  • Leader: Lokhust Lord (2)\n',
+            'Battle Tank (150 Points)\n',
+            'Battle Tank (150 Points)\n',
+          ].join('\n'),
+        ),
+      },
+      loaded,
+    )
+    expect(imported).toMatchObject({ source: 'praetorium', unknown: [] })
+    expect(imported.units.map((unit) => [unit.entryId, unit.attachedTo, unit.embarkedIn])).toEqual([
+      ['lord', 2, undefined],
+      ['immortals', undefined, 6],
+      ['immortals', undefined, undefined],
+      ['lord', 4, undefined],
+      ['immortals', undefined, undefined],
+      ['battle-tank', undefined, undefined],
+      ['battle-tank', undefined, undefined],
+    ])
+  })
+
+  it('counts a model once where its line lists a piece named as the model', () => {
+    const team = (rail: string) =>
+      importRosterFile(
+        { file: copy(`OTHER DATASHEETS\n\nPathfinder Team (90 Points)\n  • 8x Pathfinders w/ pulse carbine\n${rail}`) },
+        loaded,
+      ).units
+    const single = '  • 1x Pathfinders w/ rail rifle\n'
+    expect(team(`${single}     ◦ 1x Pathfinders w/ rail rifle\n`)).toEqual(team(single))
+  })
+
+  it('reads its custom budget against the battle size', () => {
+    const budgeted = copy('OTHER DATASHEETS\n\nImmortals (100 Points)\n').replace('(2,000 Points)', '(2,000 Points, budget 1,750)')
+    expect(importRosterFile({ file: budgeted }, loaded)).toMatchObject({ limit: 2000, pointsBudget: 1750, unknown: [] })
   })
 })
 
@@ -2616,8 +2654,10 @@ describe('custom unit names in text', () => {
     expect(importRosterFile({ file: older }, loaded).units.map((unit) => unit.nickname)).toEqual(['Alpha', 'Bravo'])
   })
 
-  it('writes each custom name in quotes beside its datasheet', () => {
-    expect(exported.text).toContain('Immortals "Alpha" (5 models, 200 pts)\n\nImmortals "Bravo" (5 models, 200 pts)\n')
+  it('writes each custom name on its own line under its datasheet', () => {
+    expect(exported.text).toContain(
+      'Immortals (200 Points)\n  • Custom name: Alpha\n  • 5 models\n\nImmortals (200 Points)\n  • Custom name: Bravo\n  • 5 models\n',
+    )
   })
 
   it('reports nothing unread for the custom name lines', () => {
@@ -2963,11 +3003,11 @@ describe('readable roster export', () => {
     return exportRosterFile(input, loaded, { ...price, disposition: price.disposition ?? null }, ['Disruption'])
   }
   it('names a unit the data makes Warlord though its pick saves no crown', () => {
-    expect(exportOf({ units: [{ entryId: 'phaeron' }] }).text).toMatch(/\[Warlord\] \(\d+ pts\)/)
+    expect(exportOf({ units: [{ entryId: 'phaeron' }] }).text).toMatch(/\nPhaeron \(\d+ Points\)\n  • Warlord\n/)
   })
   it('writes a unit embarked in its transport and reads it back into it', () => {
     const embarked = exportOf({ units: [{ entryId: 'battle-tank' }, { entryId: 'immortals', models: 5, embarkedIn: 0 }] })
-    expect(embarked.text).toMatch(/Immortals \(5 models, \d+ pts\) — embarked in Battle Tank\n/)
+    expect(embarked.text).toMatch(/\nImmortals \(\d+ Points\)\n  • Embarked in: Battle Tank\n/)
     expect(importRosterFile({ file: embarked.text }, loaded).units).toMatchObject([
       { entryId: 'battle-tank' },
       { entryId: 'immortals', embarkedIn: 0 },
@@ -3011,38 +3051,13 @@ describe('readable roster export', () => {
       pointsBudget: 1500,
       unknown: [],
       unplaced: [],
-      // Each Leader is written beneath the unit it leads, so it comes back after it.
       units: [
+        { entryId: 'lord', models: 1, choices: { enhancements: 'relic' }, attachedTo: 1 },
         { entryId: 'immortals', models: 6 },
-        { entryId: 'lord', models: 1, choices: { enhancements: 'relic' }, attachedTo: 0 },
         { entryId: 'tempestor', toggles: { 'scion-warlord': 1 } },
         { entryId: 'tomb-blades', models: 4, spreads: { 'model/weapon': { blaster: 4, beamer: 0 } } },
       ],
     })
-  })
-
-  it('reads the rules version from the footer', () => {
-    expect(exported.text).toMatch(/\nPraetorium\.gg · v\S+ · Ruleset: necrons\n$/)
-    expect(importRosterCatalogueId(exported.text)).toBe('necrons')
-  })
-
-  it('refuses text that carries the footer but not the layout, rather than reading it another way', () => {
-    const edited = exported.text.replace(/^Round trip — /, 'Round trip: ')
-    expect(importRosterFile({ file: edited }, loaded)).toMatchObject({ format: null, units: [] })
-    expect(importRosterCatalogueId(edited)).toBeNull()
-  })
-
-  it('keeps the rules version in readable text', () => {
-    const preview = exportRosterFile(
-      { ...data, catalogueId: 'codex~necrons' },
-      {
-        ...loaded,
-        edition: { id: 'codex', name: 'Necrons codex', status: 'preview', default: false, catalogueIds: ['necrons'], releases: [] },
-      },
-      { ...priced, disposition: priced.disposition ?? null },
-      ['Disruption'],
-    )
-    expect(importRosterCatalogueId(preview.text)).toBe('codex~necrons')
   })
 })
 
@@ -3079,7 +3094,7 @@ describe('a readable export of an Enhancement VS Data names', () => {
     const { text } = exportRosterFile(data, filed, { ...priced, disposition: priced.disposition ?? null }, [])
     const named = text.split('\n').filter((line) => line.includes('Enhancement:'))
     expect(named).toHaveLength(1)
-    expect(named[0]).toMatch(/ · Enhancement: Demanding Leadership$/)
+    expect(named[0]).toBe('  • Enhancement: Demanding Leadership')
   })
 })
 
@@ -3880,6 +3895,33 @@ describe('a squad whose models are named for their loadouts', () => {
       { name: 'Power fist', count: 3 },
       { name: 'Reaper autocannon', count: 1 },
     ])
+  })
+
+  it('fields a model from a piece scoped to it where the list prints no model lines', () => {
+    const imported = importParsedRoster(
+      {
+        name: 'Iron Warriors',
+        faction: 'Chaos Space Marines',
+        detachment: null,
+        disposition: null,
+        limit: 2000,
+        units: [
+          {
+            name: 'Chaos Terminator Squad',
+            selections: [{ name: 'Paired accursed weapons', count: 1, model: 'Paired accursed weapons' }],
+            leading: null,
+            models: 5,
+            warlord: false,
+          },
+        ],
+      },
+      'newrecruit',
+      chaos,
+    )
+    const pick = imported.units[0]!
+    const built = buildUnit(pick.entryId, chaos.index, pick.models, pick.choices, { spreads: pick.spreads })!
+    expect(imported.unplaced).toEqual([])
+    expect(wargearOf(built.selection, chaos.index)).toContainEqual({ name: 'Paired accursed weapons', count: 1 })
   })
 })
 
@@ -4839,13 +4881,13 @@ Tomb Blades (5) – 4 Particle beamers`,
   })
 })
 
-describe("Praetorium's readable text", () => {
-  const native = (units: string, header = 'Necrons · Strike Force\nNo detachment') =>
-    `Native — 200 / 2,000 pts\n${header}\n\nOTHER DATASHEETS\n${units}\n\nPraetorium.gg · vtest · Ruleset: necrons\n`
+describe("Praetorium's list text", () => {
+  const native = (units: string, header = 'No detachment') =>
+    `Native (200 Points)\n\nNecrons\n${header}\nStrike Force (2,000 Points)\n\nOTHER DATASHEETS\n\n${units}\n\nExported with Praetorium.gg vtest\n`
 
   it('says which transport an embarked unit lost when its transport did not import', () => {
     const imported = importRosterFile(
-      { file: native('Unknown Ark (100 pts)\n\nImmortals (5 models, 100 pts) — embarked in Unknown Ark') },
+      { file: native('Unknown Ark (100 Points)\n\nImmortals (100 Points)\n  • Embarked in: Unknown Ark\n  • 5 models') },
       loaded,
     )
     expect(imported.units).toMatchObject([{ entryId: 'immortals' }])
@@ -4856,13 +4898,11 @@ describe("Praetorium's readable text", () => {
     })
   })
 
-  it('says an edited export is damaged rather than unsupported', () => {
-    const damaged = native('Immortals (5 models, 100 pts)').replace('Native — 200', 'Native 200')
-    expect(importRosterFile({ file: damaged }, loaded).unknown).toEqual([{ name: 'the pasted text', reason: DAMAGED_PRAETORIUM_TEXT }])
-  })
-
   it('names the unit a joiner joined when that unit did not import', () => {
-    const imported = importRosterFile({ file: native('Unknown Ark (100 pts)\n  + Lokhust Lord [Leader] (100 pts)') }, loaded)
+    const imported = importRosterFile(
+      { file: native('Unknown Ark (100 Points)\n\nLokhust Lord (100 Points)\n  • Leading: Unknown Ark') },
+      loaded,
+    )
     expect(imported.unplaced.find((row) => row.unit === 'Lokhust Lord')?.choices).toContainEqual({
       name: 'Attached to Unknown Ark',
       reason: 'the unit it joins did not import',
@@ -4873,8 +4913,8 @@ describe("Praetorium's readable text", () => {
     const imported = importRosterFile(
       {
         file: native(
-          'Immortals (5 models, 100 pts)',
-          'Necrons · Strike Force\nDetachment: Pantheon of Woe\nForce Disposition: Reconnaissance · Borrowed detachment: Skyshroud Spearhead',
+          'Immortals (100 Points)\n  • 5 models',
+          'Pantheon of Woe\nForce Disposition: Reconnaissance\nBorrowed detachment: Skyshroud Spearhead',
         ),
       },
       loaded,
@@ -4908,7 +4948,7 @@ describe("Praetorium's readable text", () => {
       units: [{ entryId: 'immortals', models: 5 }],
     }
     const { text } = pricedRosterExport(data, kotc, null)!.file
-    expect(text).toContain('\nForce Disposition: disruption · Borrowed detachment: Skyshroud Spearhead\n')
+    expect(text).toContain('\nForce Disposition: disruption\nBorrowed detachment: Skyshroud Spearhead\n')
     expect(importRosterFile({ file: text }, kotc)).toMatchObject({
       disposition: 'disruption',
       borrowedDetachmentId: 'skyshroud',
@@ -4937,9 +4977,9 @@ describe("Praetorium's readable text", () => {
       units: [{ entryId: 'allied-agent' }, { entryId: 'ours' }, { entryId: 'own-agent' }],
     }
 
-    it('reads each allied unit from the book its section names where two books share a datasheet name', () => {
+    it('reads each allied unit from the book it names where two books share a datasheet name', () => {
       const { text } = pricedRosterExport(data, shelf, null)!.file
-      expect(text).toContain('\n\nALLIED UNITS · Book 2\nAgent (30 pts)\n')
+      expect(text).toContain('\n\nALLIED UNITS\n\nAgent (30 Points)\n  • Allied from: Book 2\n')
       expect(importRosterFile({ file: text }, shelf).units.map((unit) => unit.entryId)).toEqual(['ours', 'own-agent', 'allied-agent'])
     })
 
@@ -4949,13 +4989,10 @@ describe("Praetorium's readable text", () => {
         shelf,
         null,
       )!.file
-      expect(text).toContain('Ours (10 pts)\n  + Agent [Allied: Book 2] (30 pts)\n')
+      expect(text).toMatch(/\n\nALLIED UNITS\n\nAgent \(30 Points\)\n  • \w+: Ours\n  • Allied from: Book 2\n/)
       expect(importRosterFile({ file: text }, shelf).units).toMatchObject([{ entryId: 'ours' }, { entryId: 'allied-agent', attachedTo: 0 }])
 
-      const misfiled = importRosterFile(
-        { file: text.replace('+ Agent [Allied: Book 2] (30 pts)', '+ Ours [Allied: Book 2] (10 pts)') },
-        shelf,
-      )
+      const misfiled = importRosterFile({ file: text.replace('\nAgent (30 Points)\n', '\nOurs (10 Points)\n') }, shelf)
       expect(misfiled.units.map((unit) => unit.entryId)).toEqual(['ours'])
       expect(misfiled.unknown.map((unit) => unit.name)).toEqual(['Ours (entry 2)'])
     })
@@ -4966,19 +5003,13 @@ describe("Praetorium's readable text", () => {
         shelf,
         null,
       )!.file
-      expect(text).toContain('\n\nALLIED UNITS · Book 2\nAgent (30 pts)\n  + Agent [Own book] (20 pts)\n')
+      // Both units are named Agent, so each names the other by its place among them.
+      expect(text).toMatch(/\nOTHER DATASHEETS\n\nAgent \(20 Points\)\n  • \w+: Agent \(2\)\n/)
+      expect(text).toContain('\n\nALLIED UNITS\n\nAgent (30 Points)\n')
       expect(importRosterFile({ file: text }, shelf).units).toMatchObject([
+        { entryId: 'own-agent', attachedTo: 1 },
         { entryId: 'allied-agent' },
-        { entryId: 'own-agent', attachedTo: 0 },
       ])
-    })
-
-    it('still reads each unit from its own book once the rules version is removed from the footer', () => {
-      const { text } = pricedRosterExport(data, shelf, null)!.file
-      const current = text.replace(/ · Ruleset: \S+$/m, '')
-      expect(current).not.toContain('Ruleset:')
-      expect(importRosterCatalogueId(current)).toBeNull()
-      expect(importRosterFile({ file: current }, shelf).units.map((unit) => unit.entryId)).toEqual(['ours', 'own-agent', 'allied-agent'])
     })
   })
 
@@ -5011,8 +5042,8 @@ describe("Praetorium's readable text", () => {
     ]
     const data = { catalogueId: 'necrons', detachmentIds: [], disposition: null, limit: 2000, name: 'Tiers', units }
     const { text } = pricedRosterExport(data, tiered, null)!.file
-    expect(text).toContain('Tomb Blades (3 models, 70 pts)\n  3× Tomb Blade — Twin gauss blaster\n')
-    expect(text).toContain('Tomb Blades (3 models, 85 pts)\n  3× Tomb Blade — Particle beamer\n')
+    expect(text).toContain('Tomb Blades (70 Points)\n  • 3x Tomb Blade\n     ◦ 3x Twin gauss blaster\n')
+    expect(text).toContain('Tomb Blades (85 Points)\n  • 3x Tomb Blade\n     ◦ 3x Particle beamer\n')
     expect(importRosterFile({ file: text }, tiered).units).toMatchObject(units)
   })
 })
@@ -5126,7 +5157,7 @@ describe('a sealed list copied as readable text', () => {
       importRosterFile({ file: copyOf(roster, 'Test catalogue') }, shelf).units.map((unit) => unit.entryId)
 
     it('reads each unit back from the book it was sealed from, which the current rules leave alone', () => {
-      expect(copyOf(sealed, 'Test catalogue')).toContain('\n\nALLIED UNITS · Book 2\nAgent (30 pts)\n')
+      expect(copyOf(sealed, 'Test catalogue')).toContain('\n\nALLIED UNITS\n\nAgent (30 Points)\n  • Allied from: Book 2\n')
       expect(copiedIds(sealed)).toEqual(['ours', 'own-agent', 'allied-agent'])
     })
 
@@ -5142,7 +5173,9 @@ describe('a sealed list copied as readable text', () => {
         },
         { selectionEntries: [{ id: 'own-agent', name: 'Agent', type: 'unit', costs: costOf(20) }] },
       )
-      expect(copyOf(withAlliedBooks(sealed, moved), 'Test catalogue')).toContain('\n\nALLIED UNITS · Book 2\nAgent (30 pts)\n')
+      expect(copyOf(withAlliedBooks(sealed, moved), 'Test catalogue')).toContain(
+        '\n\nALLIED UNITS\n\nAgent (30 Points)\n  • Allied from: Book 2\n',
+      )
     })
   })
 })

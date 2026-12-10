@@ -16,6 +16,7 @@ import {
   playerPanel,
 } from './account'
 import { attach } from './builder.harness'
+import { carries } from './exportText'
 import { NATIVE_BRIDGE_SCRIPT, parseNativeActionRequest } from '../mobile/src/nativeActions'
 import { lastPathSegment } from './storage'
 import { PREVIEW_PLAYER_NAME } from '../scripts/lib/previewPeople'
@@ -125,7 +126,7 @@ test('a full saved army prints selected equipment, both detachments and every pa
   await expect(pack.locator('[data-rule-summary]').first()).toBeVisible()
   const immortals = pack.locator('[data-print-datasheet="Immortals"]')
   await expect(immortals).toContainText('10× Gauss blaster')
-  expect(exported).toMatch(/10× Immortal — [^\n]*Gauss blaster/)
+  expect(exported).toMatch(carries('10x Immortal', 'Gauss blaster'))
   await page.setViewportSize(PHONE)
   await expect(page.getByRole('button', { name: 'Print battle reference pack', exact: true })).toBeVisible()
   await screenshot(page, 'print-pack-phone.png')
@@ -231,9 +232,9 @@ test('a saved mixed-equipment pack agrees with export and the fielded army', asy
   const dialog = page.getByRole('dialog', { name: 'Export roster' })
   const exported = await dialog.locator('pre').innerText()
   // Each kind of model is one line with what it carries.
-  expect(exported).toMatch(/3× Plague Marine — [^\n]*Boltgun/)
-  expect(exported).toMatch(/Plague Champion — [^\n]*Plasma gun/)
-  expect(exported).toMatch(/Plague Marine — [^\n]*Plague spewer/)
+  expect(exported).toMatch(carries('3x Plague Marine', 'Boltgun'))
+  expect(exported).toMatch(carries('\\d+x Plague Champion', 'Plasma gun'))
+  expect(exported).toMatch(carries('\\d+x Plague Marine', 'Plague spewer'))
   await dialog.getByRole('button', { name: 'Close', exact: true }).click()
   await page.addInitScript(() => {
     window.print = () => {

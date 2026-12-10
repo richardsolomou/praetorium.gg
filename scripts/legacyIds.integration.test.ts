@@ -129,8 +129,9 @@ describe.skipIf(!process.env.CI && !fs.existsSync(path.join(source, 'summaries')
       })
 
       it('leave only the known keys no datasheet of their rules version is named for', { timeout: 300_000 }, () => {
-        // The 85 profile keys only rules versions before MFM 1.6 named.
-        expect(ruled().unnamed).toHaveLength(85)
+        // In each of MFM 1.7 and MFM 1.6: the 85 profile keys only rules versions before MFM 1.6 named, and the key of
+        // the VS-only Captain on Bike [Legends], which no BSData datasheet is.
+        expect(ruled().unnamed).toHaveLength(172)
       })
     })
   },

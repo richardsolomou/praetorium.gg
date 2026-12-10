@@ -38,6 +38,7 @@ import { DatasheetAddMenu } from './DatasheetAddMenu'
 import { AddToRoster } from '../../rosters/ReferenceRosterActions'
 import { DatasheetPhotos } from './DatasheetPhotos'
 import { SimulateDatasheet } from '../../simulator/SimulateDatasheet'
+import { ModelPhotosLink } from '../../../components/ModelPhotosLink'
 import { Keyword, KEYWORD_TAG_CLASS, KeywordList, type KeywordRule, UnitKeywords } from '../../../components/Keyword'
 import { ProfileRules } from '../../rosters/ProfileRules'
 import { RuleText, SummaryById } from '../../../components/RuleText'
@@ -92,6 +93,7 @@ export function FactionDatasheet() {
               <AddToRoster faction={faction} entryId={sheet.id} name={sheet.name} />
               <DatasheetAddMenu entryId={sheet.id} name={sheet.name} />
               <SimulateDatasheet catalogueId={faction.id} entryId={sheet.id} />
+              <ModelPhotosLink name={sheet.name} />
               <Button
                 variant="ghost"
                 size="sm"
