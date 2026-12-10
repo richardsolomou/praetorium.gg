@@ -19,17 +19,17 @@ describe('withVsCoreValues', () => {
       { ability: 'scouts', inches: 8 },
       { ability: 'deadly-demise', mortalWounds: 'D6+2' },
     ]
-    expect(names(withVsCoreValues([core('Feel No Pain'), core('Scouts 6"'), core('Deadly Demise D6')], typed))).toEqual([
-      'Feel No Pain 5+',
-      'Scouts 8"',
-      'Deadly Demise D6+2',
-    ])
+    const valued = withVsCoreValues([core('Feel No Pain'), core('Scouts 6"'), core('Deadly Demise D6')], typed)
+    expect(names(valued)).toEqual(['Feel No Pain 5+', 'Scouts 8"', 'Deadly Demise D6+2'])
+    // The simulator reads a Feel No Pain roll by the typed ability its row holds, not by its name.
+    expect(valued.map((ability) => ability.core)).toEqual(typed)
   })
 
-  it('adds a Feel No Pain VS Data gives the whole unit where the sheet prints none, as the simulator reads its roll by name', () => {
-    expect(names(withVsCoreValues([core('Deep Strike')], [{ ability: 'deep-strike' }, { ability: 'feel-no-pain', threshold: 5 }]))).toEqual(
-      ['Deep Strike', 'Feel No Pain 5+'],
-    )
+  it('adds a Feel No Pain VS Data gives the whole unit where the sheet prints none, with its typed roll', () => {
+    const typed: CoreAbility[] = [{ ability: 'deep-strike' }, { ability: 'feel-no-pain', threshold: 5 }]
+    const valued = withVsCoreValues([core('Deep Strike')], typed)
+    expect(names(valued)).toEqual(['Deep Strike', 'Feel No Pain 5+'])
+    expect(valued.at(-1)?.core).toEqual(typed[1])
   })
 
   it("adds no Feel No Pain the unit's selections take away", () => {
