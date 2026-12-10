@@ -1,5 +1,24 @@
 # praetorium
 
+## 0.320.7 (2026-12-10)
+
+### Patch Changes
+
+- d1d2b05: [reference] Datasheets now show the abilities the latest rules update renames, replaces or adds, such as Tactical Leader in place of Grand Strategist and Strategic Commander on the characters that gain it.
+- d6e727d: [rosters] A variant's comparison with its base now names a unit that is no longer available instead of showing a code.
+
+## 0.320.6 (2026-12-10)
+
+### Patch Changes
+
+- 723baf8: [reference] Search finds a datasheet by what its Leader, Support or Damaged ability does wherever VS Data gives its unit that ability, even when its sheet shows it only as a core rule.
+
+## 0.320.5 (2026-12-10)
+
+### Patch Changes
+
+- ab7a210: [rosters] A Space Marines, Dark Angels, Blood Angels, Salamanders or Adeptus Custodes list moved to MFM 1.7 shows its army, emblem and Detachment again on your rosters, the home page and wherever you choose a list.
+
 ## 0.320.4 (2026-12-10)
 
 ### Patch Changes

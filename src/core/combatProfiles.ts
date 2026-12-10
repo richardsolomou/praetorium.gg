@@ -20,6 +20,21 @@ export function highestToughness(sheet: Datasheet) {
 }
 
 /**
+ * The roll a core ability row gives against every attack as a Feel No Pain: VS Data's typed one where the row holds it
+ * (`core`), else the one its name prints, as on a sheet VS Data could not read or one a battle froze before rows held it;
+ * null for any other row.
+ */
+export function feelNoPainRoll(ability: Pick<Datasheet['abilities'][number], 'kind' | 'name' | 'core'>): number | null {
+  if (ability.kind !== 'core') return null
+  if (ability.core)
+    return ability.core.ability === 'feel-no-pain' && ability.core.threshold >= 2 && ability.core.threshold <= 6
+      ? ability.core.threshold
+      : null
+  const match = /^feel\s+no\s+pain\s+([2-6])\+$/.exec(normalized(ability.name))
+  return match ? Number(match[1]) : null
+}
+
+/**
  * The target as allocation groups (05.03) in datasheet order, with a label for each so a player can reorder them.
  * Carriers say how many models each profile has; they are only consulted when the profiles' defences differ.
  * Models holding different `splitKeywords` are separate groups, each listing the ones it holds.
@@ -33,11 +48,9 @@ export function combatTarget(
 ): { target: CombatInput['target'] | null; labels: string[]; keywords: string[][]; error: string | null } {
   const refuse = (error: string) => ({ target: null, labels: [], keywords: [], error })
   const profiles = datasheetProfilesByKind(defendingSheet(sheet)).unit
-  const feelNoPain = sheet.abilities.flatMap((ability) => {
-    if (ability.kind !== 'core' || ability.models || (ability.source && startingModels !== 1)) return []
-    const match = /^feel\s+no\s+pain\s+([2-6])\+$/.exec(normalized(ability.name))
-    return match ? [Number(match[1])] : []
-  })
+  const feelNoPain = sheet.abilities.flatMap((ability) =>
+    ability.models || (ability.source && startingModels !== 1) ? [] : (feelNoPainRoll(ability) ?? []),
+  )
   if (
     profiles.some((profile) => {
       const invulnerable = value(profile, 'invulnerable-save')

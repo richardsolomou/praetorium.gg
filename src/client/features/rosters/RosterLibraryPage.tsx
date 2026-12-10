@@ -87,6 +87,7 @@ import {
   savedRosterSummariesQuery,
   type QueryData,
 } from '../../queries'
+import { useListFactions } from '../../listFactions'
 import { LentRosterList } from './LentRosters'
 import { RosterViews } from './RosterViews'
 import { useDispositionNames } from '../battle/setup/chrome'
@@ -173,6 +174,10 @@ export function RosterLibraryPage({
   const account = useAccountPrompt()
   const saved = me ? ((hydrated ? savedResult.data : undefined) ?? []) : guest ? [guestRosterSummary(guest)] : []
   const available = hydrated ? availableResult.data : undefined
+  const listFactions = useListFactions(
+    available,
+    saved.map((roster) => roster.catalogueId),
+  )
   const navigate = useNavigate()
   const { favourites } = useFavouriteFactions(Boolean(me))
   const tagOwner = me?.id
@@ -231,7 +236,7 @@ export function RosterLibraryPage({
     return [entry.plays ? 'played' : 'unplayed']
   }
   const olderRules = (roster: SavedRoster) => Boolean(currentRulesFor(roster.catalogueId, available?.factions ?? []))
-  const factionOf = (roster: SavedRoster) => available?.factions.find((faction) => faction.id === roster.catalogueId)
+  const factionOf = (roster: SavedRoster) => listFactions.factionOf(roster.catalogueId)
   const bounds = periodBounds(periodSearch(search), now)
   const searched = (roster: SavedRoster) => {
     const faction = factionOf(roster)
@@ -275,7 +280,7 @@ export function RosterLibraryPage({
   )
   const libraryPending =
     (me ? !hydrated || savedResult.isPending || tagActions.pending : Boolean(device?.pending)) ||
-    (needsFactions && (!hydrated || availableResult.isPending)) ||
+    (needsFactions && (!hydrated || availableResult.isPending || saved.some((roster) => listFactions.pending(roster.catalogueId)))) ||
     (needsChanged && changedResult.isPending) ||
     (needsPlays && playsResult.isPending) ||
     (needsAssessment && (guest ? guestRow.pending : assessed.results.some((result) => result.isPending)))
@@ -520,11 +525,11 @@ export function RosterLibraryPage({
         key={roster.id}
         roster={roster}
         layout={layout}
-        faction={available?.factions.find((entry) => entry.id === roster.catalogueId)}
+        faction={factionOf(roster)}
         points={pageById.get(roster.id)?.points}
         label={pageById.get(roster.id)?.label}
         dispositionName={nameDisposition(roster.disposition)?.name}
-        factionLoading={availableResult.isPending}
+        factionLoading={availableResult.isPending || listFactions.pending(roster.catalogueId)}
         pointsLoading={guest ? guestRow.pending : pages.pending(index)}
         problem={pageById.get(roster.id)?.problem ?? null}
         differences={pageById.get(roster.id)?.differences}
@@ -560,7 +565,7 @@ export function RosterLibraryPage({
           'hover:[--card-fill:var(--color-void)]',
           detachingFrom === head.roster.id && 'outline-2 -outline-offset-2 outline-parchment',
         )}
-        style={rosterCardStyle(available?.factions.find((entry) => entry.id === head.roster.catalogueId))}
+        style={rosterCardStyle(factionOf(head.roster))}
       >
         {row(head, 'base')}
         {/*
@@ -641,6 +646,7 @@ export function RosterLibraryPage({
           counts={counts?.filters}
           rosters={saved}
           factions={available?.factions ?? []}
+          factionOf={factionOf}
           favourites={favourites}
           onChange={(next) => void navigate({ to: '/rosters', search: next, replace: true, resetScroll: false })}
           sort={
@@ -973,14 +979,7 @@ export function RosterLibraryPage({
         <RosterShareDialog
           open
           onClose={() => setSharingId(null)}
-          {...libraryShare(
-            sharing,
-            rosterTitle(
-              sharing,
-              available?.factions.find((entry) => entry.id === sharing.catalogueId),
-              pageById.get(sharing.id)?.label,
-            ),
-          )}
+          {...libraryShare(sharing, rosterTitle(sharing, factionOf(sharing), pageById.get(sharing.id)?.label))}
         />
       ) : null}
       {lendingId ? <RosterLoanDialog rosterId={lendingId} open onClose={() => setLendingId(null)} /> : null}
@@ -1031,6 +1030,7 @@ function RosterLibraryFilters({
   counts,
   rosters,
   factions,
+  factionOf,
   favourites,
   onChange,
   sort,
@@ -1041,6 +1041,8 @@ function RosterLibraryFilters({
   counts: LibraryCounts['filters'] | undefined
   rosters: readonly SavedRoster[]
   factions: readonly FilterableFaction[]
+  /** The faction each list is filed under, which a list on a book the index leaves out reads from the server. */
+  factionOf: (roster: SavedRoster) => FilterableFaction | undefined
   favourites: ReadonlySet<string>
   onChange: (next: RosterLibrarySearch) => void
   sort: ReactNode
@@ -1051,7 +1053,11 @@ function RosterLibraryFilters({
   // The choices are what the library holds, and each says how many lists it would leave beside the other filters.
   const held = new Set(rosters.flatMap((roster) => roster.disposition ?? []))
   const dimensions: FilterDimension[] = [
-    rosterFactionDimension(rosters, factions, favourites),
+    rosterFactionDimension(
+      rosters.map((roster) => ({ catalogueId: factionOf(roster)?.id ?? roster.catalogueId })),
+      factions,
+      favourites,
+    ),
     rosterDetachmentDimension(rosters, factions),
     {
       key: 'limit',

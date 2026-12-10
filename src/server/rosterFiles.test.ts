@@ -5016,24 +5016,21 @@ describe("Praetorium's list text", () => {
   it('writes two differently equipped copies of a progressively priced unit apart and reads each back', () => {
     const tiered: LoadedCatalogue = {
       ...loaded,
-      mfm: new Map([
-        [
-          'necrons',
-          {
-            slug: 'necrons',
-            version: '1.0',
-            units: [
-              {
-                name: 'Tomb Blades',
-                pricing: [
-                  { range: '[1,1]', costs: [{ models: 3, points: 70 }] },
-                  { range: '[2,)', costs: [{ models: 3, points: 85 }] },
-                ],
-              },
+      vsPoints: {
+        books: {},
+        factions: {},
+        units: {
+          'tomb-blades': {
+            faction: 'necrons',
+            tiers: [
+              { copies: { from: 1, to: 1 }, costs: [{ models: 3, points: 70 }] },
+              { copies: { from: 2 }, costs: [{ models: 3, points: 85 }] },
             ],
+            wargear: [],
           },
-        ],
-      ]),
+        },
+        detachments: {},
+      },
     }
     const spreads = (blaster: number, beamer: number) => ({ 'model/weapon': { blaster, beamer } })
     const units = [
