@@ -306,7 +306,7 @@ it('counts each Enhancement and Upgrade a Detachment page lists once, as its VS 
   expect(factionsFor(loaded, rules).factions[0]?.detachments[0]?.reference).toMatchObject({ enhancements: 1, upgrades: 2, stratagems: 0 })
 })
 
-it('gives a Detachment a page by its VS Data record, never by a card alone', () => {
+it("reads a chapter's army rules and Detachment pages from its VS Data records, never from a card alone", () => {
   const record = (name: string, data: Record<string, unknown>) => ({ name, data: { formatVersion: 2, ...data } })
   const option = (id: string, name: string) => ({ id, name, type: 'upgrade' as const })
   const book = bookOf({
@@ -338,7 +338,10 @@ it('gives a Detachment a page by its VS Data record, never by a card alone', () 
       unavailable: [],
       points: [],
       definitions: {
-        faction: { deathwatch: record('Deathwatch', {}), 'space-marines': record('Space Marines', {}) },
+        faction: {
+          deathwatch: record('Deathwatch', { parent: 'space-marines' }),
+          'space-marines': record('Space Marines', { armyRules: ['space-marines.librarius'] }),
+        },
         detachment: {
           'deathwatch.black-spear': record('Black Spear Task Force', { faction: 'deathwatch', dispositions: ['force.hunt'] }),
           'space-marines.gladius': record('Gladius Task Force', { faction: 'space-marines', dispositions: ['force.battle'] }),
@@ -378,10 +381,13 @@ it('gives a Detachment a page by its VS Data record, never by a card alone', () 
 
   const listed = factionsFor(loaded, rules).factions[0]!
   expect({
+    armyRules: listed.armyRules,
     pages: listed.referenceDetachmentIds,
     gladius: isReferenceDetachment(loaded, rules, faction, { id: 'gladius', name: 'Gladius Task Force' }),
     dispositions: Object.fromEntries(listed.detachments.map((detachment) => [detachment.name, detachment.reference?.dispositions ?? null])),
   }).toEqual({
+    // The chapter plays its parent's Librarius, which no card prints; with no ability names loaded, it is named by its id.
+    armyRules: [{ name: 'space-marines.librarius', description: '', vsDataId: 'space-marines.librarius' }],
     pages: ['black-spear'],
     gladius: false,
     dispositions: { 'Black Spear Task Force': ['hunt'], 'Gladius Task Force': ['battle'], 'Crusade Task Force': null },
