@@ -1,5 +1,11 @@
 # praetorium
 
+## 0.320.8 (2026-12-10)
+
+### Patch Changes
+
+- 5b861d5: [reference] Faction pages now list every army rule the current rules give a faction, such as the Space Marines' Librarius and Transhuman Strategist, including those its printed cards left out.
+
 ## 0.320.7 (2026-12-10)
 
 ### Patch Changes
