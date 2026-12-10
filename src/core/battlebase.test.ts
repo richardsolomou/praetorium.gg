@@ -684,6 +684,7 @@ Exported with Praetorium.gg vtest
 
   it('reads a copy saved with Windows line endings, or titled like a setup line', () => {
     expect(fromBattleBaseText(copy.replaceAll('\n', '\r\n'))).toMatchObject({ borrowedDetachment: 'Pactbound Zealots', native: true })
+    expect(isPraetoriumFamilyText(copy.replace('Blood Tithe', '+ Blood Tithe'))).toBe(true)
     expect(fromBattleBaseText(copy.replace('Blood Tithe', 'Codex: Borrowed detachment: Blood Tithe'))).toMatchObject({
       name: 'Codex: Borrowed detachment: Blood Tithe',
       borrowedDetachment: 'Pactbound Zealots',

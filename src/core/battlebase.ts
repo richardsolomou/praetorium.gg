@@ -34,10 +34,11 @@ const appVersion = /\bv\d+(?:\.\d+)+\s+\(\d+\)/
 export function isPraetoriumFamilyText(text: string) {
   const lines = text.replaceAll('\r', '').split('\n')
   const footer = lines.findLastIndex((line) => /^Exported with Praetorium\.gg v\S+[ \t]*$/.test(line))
-  const title = lines.find((line) => line.trim()) ?? ''
+  const title = lines.find((line) => line.trim())?.trim() ?? ''
   return (
     footer >= 0 &&
-    /^[^+].* \(\d[\d,]* Points\)$/.test(title) &&
+    // A compact layout's title is its "+++" rule, which names no points.
+    /^.* \(\d[\d,]* Points\)$/.test(title) &&
     !lines.slice(footer + 1).some((line) => /^(?:Ruleset|Codex):/.test(line)) &&
     !lines.some((line) => /^ {4}•/.test(line))
   )
