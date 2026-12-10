@@ -1,6 +1,7 @@
 import { useQuery } from '@tanstack/react-query'
 import { useCallback, useMemo } from 'react'
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
+import { cn } from '@/lib/utils'
 import {
   type BattleChoice,
   battleChoiceActive,
@@ -25,6 +26,7 @@ import { pressedClass } from '../../../components/pressedClass'
 import { useStableValue } from '../../../useStableValue'
 import { useBattleChoicePicks } from './battleChoicePicks'
 import { unitPicksOf, withUnitPicks } from '../../../../core/battleChoicePicks'
+import type { DetachmentRule } from './useDetachmentRules'
 
 function useCombatantDatasheet({
   enabled,
@@ -71,12 +73,12 @@ export function useBattleChoices({
   catalogueId: string
   entryId: string | undefined
   detachmentIds: readonly string[]
-  /** The picks the datasheet is read with, so a rule from a unit no longer attached leaves the choices. */
-  picks: readonly RosterPick[]
   /**
-   * The picks a unit's choices are kept against: its attachments as fielded, so a pick made for an attached unit reads,
-   * and is replaced, under the same key after one of its parts falls and when that part comes back.
+   * The picks the datasheet is read with, so a rule from a unit no longer attached leaves the choices, and whose Attached
+   * units share a pick: one made on any member is the whole unit's, and a Leader whose unit falls stands alone with its own.
    */
+  picks: readonly RosterPick[]
+  /** The picks as fielded, whose line-up a unit's choices are kept for, so a fallen unit leaves them standing. */
   choicePicks: readonly RosterPick[]
   pickIndex: number | null
   fielded: Fielded
@@ -87,7 +89,7 @@ export function useBattleChoices({
   const choices = useMemo(() => (enabled && data ? battleChoices(data.rules, data.battleChoiceAllowances) : []), [enabled, data])
   const lineUp = choicePicks.map((pick) => pick.entryId).join(',')
   const units = stored.picks.lineUp === lineUp ? stored.picks.units : {}
-  const unitPick = (choice: BattleChoice) => (pickIndex === null ? undefined : unitPicksOf(units, choicePicks, pickIndex, choice.rule.name))
+  const unitPick = (choice: BattleChoice) => (pickIndex === null ? undefined : unitPicksOf(units, picks, pickIndex, choice.rule.name))
   const pickOf = (choice: BattleChoice) => {
     // Only the units a player selected for a rule such as Noospheric Transference have the army's pick.
     const saved =
@@ -124,7 +126,7 @@ export function useBattleChoices({
       const army = { ...stored.picks.army }
       let unitPicks = units
       const forUnit = (values: string[]) => {
-        if (pickIndex !== null) unitPicks = withUnitPicks(unitPicks, choicePicks, pickIndex, rule, values)
+        if (pickIndex !== null) unitPicks = withUnitPicks(unitPicks, picks, pickIndex, rule, values)
       }
       // Past the limit, the newest pick replaces the oldest, as a new Order replaces the last.
       const kept = options.slice(-choice.limit)
@@ -299,6 +301,69 @@ export function BattleChoices({ choices, chosen, onChoose, rules, owners }: Prop
             </div>
           )
         })}
+    </section>
+  )
+}
+
+/** The rule names of a list's Detachment rules that are one switch for the whole army, which its datasheets leave to it. */
+export const armySwitchNames = (rules: readonly DetachmentRule[]) =>
+  new Set(rules.flatMap(({ armySwitch }) => (armySwitch ? [armySwitch.name] : [])))
+
+/**
+ * A list's switches for the whole army, as Cold Fervour, once above its units rather than on each datasheet: its pick is
+ * the army's, which every unit holding the rule reads (`useBattleChoices`).
+ */
+export function ArmySwitches({
+  scope,
+  rules,
+  catalogueId,
+  className,
+}: {
+  scope: string
+  rules: readonly DetachmentRule[]
+  /** The book whose records the rules' summaries are read from. */
+  catalogueId: string
+  className?: string
+}) {
+  const stored = useBattleChoicePicks(scope)
+  const switches = uniqueBy(
+    rules.flatMap(({ armySwitch, vsDataId, description }): BattleChoice[] =>
+      armySwitch
+        ? [
+            {
+              rule: {
+                id: `army-switch:${armySwitch.name}`,
+                name: armySwitch.name,
+                source: '',
+                description: description ?? '',
+                scope: 'detachment',
+                ...(vsDataId ? { vsDataId } : {}),
+              },
+              options: [{ label: 'Active', effects: [] }],
+              armyWide: true,
+              limit: 1,
+            },
+          ]
+        : [],
+    ),
+    (choice) => choice.rule.name,
+  )
+  if (!switches.length) return null
+  return (
+    <section aria-label="Army switches" className={cn('flex min-w-0 flex-wrap items-center gap-1.5', className)}>
+      <span className="eyebrow">Army</span>
+      <Switches
+        switches={switches}
+        chosen={stored.picks.army}
+        onChoose={(rule, options) => {
+          const army = { ...stored.picks.army }
+          if (options.length) army[rule] = [...options]
+          else delete army[rule]
+          stored.save({ ...stored.picks, army })
+        }}
+        rules={[]}
+        owners={{ abilities: [], catalogueId }}
+      />
     </section>
   )
 }
