@@ -315,13 +315,19 @@ describe('the options a bought Detachment rule offers by its VS Data record', ()
     coreDetails: [],
   } as Partial<LoadedRules> as LoadedRules
   // The Detachment's rule, which holds no words of its own: its card shows VS Data's summary.
-  const cartelOf = (armyFaction?: string) => {
+  const cartelOf = (armyFaction?: string, ambitiousRecord?: ReturnType<typeof textFactsOfVsData>) => {
     const loaded = {
       ...cartelBook,
       vsRoster: {
         ...vsRoster,
-        facts: { 'ability:host.cartel.agenda': agenda(armyFaction) },
-        abilities: { records: { byId: {}, bySheet: {} }, names: { 'host.cartel.agenda': 'Agenda' } },
+        facts: {
+          'ability:host.cartel.agenda': agenda(armyFaction),
+          ...(ambitiousRecord ? { 'ability:host.warrior.ambitious': ambitiousRecord } : {}),
+        },
+        abilities: {
+          records: { byId: ambitiousRecord ? { ambitious: 'ability:host.warrior.ambitious' } : {}, bySheet: {} },
+          names: { 'host.cartel.agenda': 'Agenda' },
+        },
       },
     } as typeof cartelBook
     return datasheetCombatant(loaded, rules, {
@@ -346,4 +352,9 @@ describe('the options a bought Detachment rule offers by its VS Data record', ()
 
   it('offers nothing from a rule held under another Army Faction', () =>
     expect(cartelOf('Other Host').battleChoiceAllowances).toEqual([{ options: 'Contracts', extra: 1, rules: [] }]))
+
+  it("reads a unit ability's allowance from its own VS Data record over its words", () =>
+    expect(
+      cartelOf(undefined, textFactsOfVsData({ options: { allowances: [{ options: 'Contracts', extra: 2 }] } })).battleChoiceAllowances,
+    ).toEqual([{ options: 'Contracts', extra: 2, rules: ['Agenda'] }]))
 })
