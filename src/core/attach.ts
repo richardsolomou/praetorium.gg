@@ -46,7 +46,15 @@ export type Attachment = {
    * book's own share a name.
    */
   hostUnits?: Readonly<Record<string, readonly string[]>>
+  /**
+   * Hosts it joins in a role a rule it holds names (VS Data's `role`), whatever its own role or joins, as Murdermind lets
+   * its bearer support Destroyers. `roleOn` reads each host's role from these first.
+   */
+  roles?: { kind: Attachment['kind']; targets: string[] }[]
 }
+
+/** The place a unit takes in the unit it joins: a Leader's, a Support unit's, or one joined as part of it. */
+export type HostRole = Attachment['kind'] | 'joins'
 
 /** Keywords a unit holds every one of, and none of `excluded`. */
 export type KeywordSet = { keywords: string[]; excluded?: string[] }
@@ -360,16 +368,13 @@ export function attachmentOf(definition: Definition, index: CatalogueIndex, sele
   const associated = attachmentFromAssociations(definition, ownOf(selection, index), index)
   const claims = 'holds' in selection ? (selection.claims?.() ?? []) : upgradeClaimsOf(selection, index)
   const upgrades = claims.filter(({ claim }) => claim.replaces || claim.bearerKeywords)
-  // A claim that only adds hosts gives them in the bearer's own role where it is a VS pick's selected Enhancement's
-  // (Kaptin's Hat, Murdermind), since no catalogue association gives them once the catalogue is gone; any role the rule
-  // names is not applied yet (#2700). Any other held rule's, as a unit ability adding hosts its record allows only in
-  // some armies (a Master of Executions' Legionaries), and a catalogue tree's, stay as they were.
-  const added =
-    'holds' in selection
-      ? claims
-          .filter(({ claim, enhancement }) => enhancement && !claim.replaces && !claim.bearerKeywords)
-          .flatMap(({ claim }) => claim.names)
-      : []
+  // A claim that only adds hosts gives them where it names their role (VS Data's `role`), whatever rule holds it, as the
+  // catalogue's associations flatten them under the bearer's own role, and where it is a VS pick's selected Enhancement's
+  // (Kaptin's Hat), since no catalogue association gives them once the catalogue is gone. Any other held rule's, as a unit
+  // ability adding hosts its record allows only in some armies (a Master of Executions' Legionaries), stays as it was.
+  const added = claims
+    .filter(({ claim, enhancement }) => !claim.replaces && !claim.bearerKeywords && (claim.kind || (enhancement && 'holds' in selection)))
+    .map(({ claim }) => claim)
   const settled = (merged: Attachment | null) =>
     withAddedHosts(upgrades.length ? withUpgradeClaims(merged, upgrades) : merged, added, merged)
   if (!associated) return settled(remember(caches.merged, definition, () => withVsData(attachment, vsData, hosts, index)))
@@ -389,18 +394,28 @@ export function attachmentOf(definition: Definition, index: CatalogueIndex, sele
 }
 
 /**
- * The attachment with the hosts an Enhancement adds in its own role, each once; a unit that joins none takes the Leader
- * role. A host its record names only in some armies keeps that condition (a Detachment, a shared Mark, the unit's own
- * wargear), so it is not added unconditionally: read against the record's conditions, `before`, as well as those left
- * once a replacing rule has cleared them.
+ * The attachment with the hosts held claims add, each once: in the role a claim names, else in the unit's own, a unit that
+ * joins none taking the role its first claim names, or the Leader role. A host taken in another role than the unit's own,
+ * or by a unit that joins units as part of them, is one of its `roles`. A host its record names only in some armies keeps
+ * that condition (a Detachment, a shared Mark, the unit's own wargear), so it is not added unconditionally: read against
+ * the record's conditions, `before`, as well as those left once a replacing rule has cleared them.
  */
-function withAddedHosts(read: Attachment | null, added: readonly string[], before: Attachment | null): Attachment | null {
+function withAddedHosts(read: Attachment | null, added: readonly AttachmentClaim[], before: Attachment | null): Attachment | null {
   const conditioned = new Set(
     [...(before?.conditional ?? []), ...(read?.conditional ?? [])].flatMap((condition) => condition.targets ?? []).map(normalizedName),
   )
-  const plain = added.filter((name) => !conditioned.has(normalizedName(name)))
-  if (!plain.length) return read
-  return { ...(read ?? { kind: 'leader' }), targets: uniqueNormalizedNames([...(read?.targets ?? []), ...plain]) }
+  const base = read ?? { kind: added.find((claim) => claim.kind)?.kind ?? 'leader', targets: [] }
+  const plain = (claim: AttachmentClaim) => claim.names.filter((name) => !conditioned.has(normalizedName(name)))
+  // A claim that names its role keeps it apart from `targets`, even its unit's own role: `inArmy` reads `targets` to
+  // settle a conditional unit's role in the army, which a held rule's hosts must not change.
+  const targets = added.filter((claim) => !claim.kind).flatMap(plain)
+  const roles = added.flatMap((claim) => (!claim.kind || !plain(claim).length ? [] : [{ kind: claim.kind, targets: plain(claim) }]))
+  if (!targets.length && !roles.length) return read
+  return {
+    ...base,
+    targets: uniqueNormalizedNames([...base.targets, ...targets]),
+    ...(roles.length ? { roles: [...(base.roles ?? []), ...roles] } : {}),
+  }
 }
 
 /**
@@ -883,6 +898,7 @@ export function admitsHost(attachment: Attachment, hostName: string, hostKeyword
     !excluded.some((keyword) => held.has(heldKeyword(keyword)))
   return (
     named(attachment.targets) ||
+    (attachment.roles ?? []).some((role) => named(role.targets)) ||
     (attachment.keywords ?? []).some((phrase) => phrase.split(' ').every((word) => held.has(word))) ||
     (attachment.holding ?? []).some((set) => holds(set.keywords, set.excluded)) ||
     (attachment.joins ?? []).some((join) => join.anyHost || named(join.targets) || holds(join.keywords)) ||
@@ -896,6 +912,20 @@ export function admitsHost(attachment: Attachment, hostName: string, hostKeyword
 }
 
 const heldKeyword = (keyword: string) => withoutFactionPrefix(normalizedName(keyword))
+
+/**
+ * The place `attachment` takes in `host`: the role a rule it holds names for that host (`roles`), else one joined as part
+ * of it where it joins units, else its own. Legality, its refusals, the list's card and its frozen rows all read this one
+ * decision, so a unit that leads one host and supports another takes the right place in each.
+ */
+export function roleOn(attachment: Attachment, host: Pick<AttachmentParty, 'name' | 'keywords' | 'vsUnit'>): HostRole {
+  const hostUnits = attachment.hostUnits ? { hostUnits: attachment.hostUnits } : {}
+  const typed = attachment.roles?.find((role) => admitsHost({ ...role, ...hostUnits }, host.name, host.keywords, host.vsUnit))
+  return typed?.kind ?? (attachment.joins ? 'joins' : attachment.kind)
+}
+
+/** The place a list's unit takes in its host, where it is attached to one (`roleOn`). */
+const roleOfParty = (party: AttachmentParty, host: AttachmentParty) => party.attachment && roleOn(party.attachment, host)
 
 /**
  * The attachment as judged against a host not yet in the list, which may still take the keyword a settled condition asks
@@ -1043,13 +1073,13 @@ function joinRefusals<T extends AttachmentParty>(
   )
   if (!fitting.length) return [{ rule: 'host' }]
   // "Led by a CRYPTEK model" is met by whatever attached character holds the keywords, a Cryptek being a Support unit.
-  const attached = companions.filter((other) => other.attachment && !other.attachment.joins)
+  const attached = companions.filter((other) => (roleOfParty(other, host) ?? 'joins') !== 'joins')
   const led = fitting.filter(
     (join) => !join.ledBy || attached.some((leader) => join.ledBy!.every((keyword) => holdsKeyword(leader, keyword))),
   )
   if (!led.length) return [{ rule: 'leaderless' }]
   // Only a unit already joined shuts another out, either's exclusive keywords held by the other, so a clash is said once.
-  const joined = occupants.filter((other) => other !== joiner && other.attachment?.joins)
+  const joined = occupants.filter((other) => other !== joiner && roleOfParty(other, host) === 'joins')
   const excludes = (exclusive: readonly string[] | undefined, other: AttachmentParty) =>
     Boolean(other.keywords && exclusive?.some((keyword) => holdsKeyword(other, keyword)))
   const clashOf = (join: AttachmentJoin) =>
@@ -1073,36 +1103,40 @@ export function attachmentRefusals<T extends AttachmentParty>(
   companions: readonly AttachmentParty[] = occupants,
 ): AttachmentRefusal<T>[] {
   const { attachment } = joiner
-  // A unit that joins another as part of it takes no place among its leader and support units.
-  if (attachment.joins)
+  // A unit that joins another as part of it takes no place among its leader and support units, unless a rule it holds
+  // names its role there, which keeps that role's limit.
+  const role = roleOn(attachment, host)
+  if (role === 'joins')
     return [
-      ...joinRefusals<T>(attachment.joins, joiner, host, occupants, companions),
+      ...joinRefusals<T>(attachment.joins!, joiner, host, occupants, companions),
       ...(joiner.unattachable ? [{ rule: 'unattachable' as const }] : []),
     ]
   const refusals: AttachmentRefusal<T>[] = []
   if (!admitsHost(attachment, host.name, host.keywords, host.vsUnit)) refusals.push({ rule: 'host' })
   if (
     attachment.requiresLeader &&
-    !companions.some((other) => other.attachment?.kind === 'leader' && admitsHost(other.attachment, host.name, host.keywords, host.vsUnit))
+    !companions.some(
+      (other) => roleOfParty(other, host) === 'leader' && admitsHost(other.attachment!, host.name, host.keywords, host.vsUnit),
+    )
   ) {
     refusals.push({ rule: 'leaderless' })
   }
   if (joiner.unattachable) refusals.push({ rule: 'unattachable' })
   const limits = host.attachmentLimits ?? { leader: 1, support: 1, categories: {} }
-  const same = occupants.filter((other) => other.attachment?.kind === attachment.kind && !other.attachment.joins)
+  const same = occupants.filter((other) => roleOfParty(other, host) === role)
   // A raise counts everything attached, as a Warlock Conclave the official app lists after both the Leaders it makes room for.
   const named = new Set([joiner, ...occupants, ...companions].flatMap((party) => party.attachmentCategories ?? []))
   const raised = (limits.raises ?? []).filter(
-    (raise) => raise.kind === attachment.kind && raise.maximum > limits[attachment.kind] && raise.when.every((key) => named.has(key)),
+    (raise) => raise.kind === role && raise.maximum > limits[role] && raise.when.every((key) => named.has(key)),
   )
   // A second leader that may lead beside the first, or that the first may lead beside, makes room for both.
-  const partner = attachment.kind === 'leader' && same.length === 1 ? same[0]! : undefined
+  const partner = role === 'leader' && same.length === 1 ? same[0]! : undefined
   const beside =
     partner !== undefined &&
     limits.leader < 2 &&
     !sameText(partner.name, joiner.name) &&
     (leadsBeside(attachment, host, partner) || leadsBeside(partner.attachment, host, joiner))
-  const allowed = Math.max(limits[attachment.kind], ...raised.map((raise) => raise.maximum), beside ? 2 : 0)
+  const allowed = Math.max(limits[role], ...raised.map((raise) => raise.maximum), beside ? 2 : 0)
   // A datasheet that raises the limit says two of the same Leader still cannot share a unit, which the data does not record.
   const twin = raised.length || limits.distinct ? same.find((other) => sameText(other.name, joiner.name)) : undefined
   if (twin) return [...refusals, { rule: 'full', limit: 1, holder: twin }]
@@ -1112,7 +1146,7 @@ export function attachmentRefusals<T extends AttachmentParty>(
     return limit && occupants.filter((other) => other.attachmentCategories?.includes(category)).length >= limit.maximum ? [limit] : []
   })[0]
   if (fullCategory) refusals.push({ rule: 'category', ...fullCategory })
-  const attached = occupants.filter((other) => !other.attachment?.joins)
+  const attached = occupants.filter((other) => roleOfParty(other, host) !== 'joins')
   const fullKeywords = (limits.keywordLimits ?? []).find(
     ({ keywords, maximum }) =>
       keywords.every((keyword) => holdsKeyword(joiner, keyword) && joiner.keywords) &&
@@ -1203,7 +1237,7 @@ export function listAttachmentErrors(
     const already = occupants.get(unit.attachedTo) ?? []
     const companions = parties.filter((_, at) => at !== position && units[at]!.attachedTo === unit.attachedTo)
     const refusals = attachmentRefusals(joiner, host, already, companions)
-    for (const refusal of refusals) error(errorMessage(refusal, attachment, host.name, index))
+    for (const refusal of refusals) error(errorMessage(refusal, roleOn(attachment, host), host.name, index))
     if (refusals.some((refusal) => refusal.rule === 'full' || refusal.rule === 'category' || refusal.rule === 'exclusive')) return
     occupants.set(unit.attachedTo, [...already, joiner])
   })
@@ -1211,20 +1245,22 @@ export function listAttachmentErrors(
 }
 
 /**
- * The role a list's unit takes in its army, as the list's check reads it (`listAttachmentErrors`): its datasheet's, or the
- * other where the army swaps it, as Cato Sicarius supports Victrix Honour Guard beside Marneus Calgar; none where it joins
- * another unit as part of it, or attaches to none. A unit whose keywords are not given is not refused a role for them.
+ * The place a list's unit takes in `host` in its army, as the list's check reads it (`listAttachmentErrors`, `roleOn`): its
+ * datasheet's role, or the other where the army swaps it, as Cato Sicarius supports Victrix Honour Guard beside Marneus
+ * Calgar, or where a rule it holds names its role there; none where it attaches to none. A unit whose keywords are not
+ * given is not refused a role for them.
  */
 export function attachmentRoleInArmy(
   entryId: string,
   index: CatalogueIndex,
   selection: Selection | OwnSelections | undefined,
   army: ReadonlySet<string>,
+  host: Pick<AttachmentParty, 'name' | 'keywords' | 'vsUnit'>,
   keywords?: readonly string[],
-): Attachment['kind'] | null {
+): HostRole | null {
   const definition = index.definitions.get(entryId) ?? { id: entryId }
   const read = inArmy(attachmentOf(definition, index, selection), army, keywords, carriedNamesOf(selection, index))
-  return read && !read.joins ? read.kind : null
+  return read && roleOn(read, host)
 }
 
 /** A unit holding a host's place, named as its datasheet is, or as the list names a unit no datasheet stands for. */
@@ -1233,15 +1269,17 @@ const holderName = (holder: { definition?: Definition; name: string }, index: Ca
 
 function errorMessage(
   refusal: AttachmentRefusal<{ definition?: Definition; name: string }>,
-  { kind, joins }: Attachment,
+  role: HostRole,
   hostName: string,
   index: CatalogueIndex,
 ): string {
   switch (refusal.rule) {
     case 'host':
-      return joins ? `cannot join ${hostName}` : `cannot be attached to ${hostName}`
+      return role === 'joins' ? `cannot join ${hostName}` : `cannot be attached to ${hostName}`
     case 'leaderless':
-      return joins ? `cannot join ${hostName} without the character it needs` : `cannot support ${hostName} without an attached Leader`
+      return role === 'joins'
+        ? `cannot join ${hostName} without the character it needs`
+        : `cannot support ${hostName} without an attached Leader`
     case 'exclusive':
       return `cannot join ${hostName}, which ${holderName(refusal.holder, index)} has already joined`
     case 'unattachable':
@@ -1250,7 +1288,7 @@ function errorMessage(
       return `cannot be attached to ${hostName}, which already has ${refusal.maximum} ${refusal.name}`
     case 'full': {
       const other = holderName(refusal.holder, index)
-      if (kind === 'leader') {
+      if (role === 'leader') {
         return refusal.limit === 1
           ? `cannot lead ${hostName}, which is already led by ${other}`
           : `cannot lead ${hostName}, which already has ${refusal.limit} Leaders`

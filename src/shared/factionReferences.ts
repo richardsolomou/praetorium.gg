@@ -15,10 +15,20 @@ import { frozenBookNames } from './importNames'
 import { type LoadedRules, rulesFaction } from './rules'
 import { joinKey } from '../core/text'
 import { exclusiveDetachments } from './rosterDetachments'
-import { isUpgrade, mfmDetachmentFor, mfmSlugs, mfmVersions } from './mfm'
+import { enhancementKey, mfmSlugs, mfmVersions } from './mfm'
 import { catalogueEditionId } from '../core/catalogueEdition'
 import { vsMfmDetachment } from './vsDataPoints'
-import { vsArmyRules, type VsRuleRef } from './detachmentRecords'
+import { vsArmyRules, vsDetachmentRecord, type VsRuleRef, withVsDetachmentRecord } from './detachmentRecords'
+
+/**
+ * A Detachment's VS Data record where the current rules version's VS Data says what the Detachment is: null where it has
+ * none, and undefined on an older rules version or a snapshot without VS Data, which read the Game Datacards cards.
+ */
+function currentDetachmentRecord(loaded: LoadedCatalogue, optionId: string) {
+  if ((loaded.edition && !loaded.edition.default) || !loaded.vsRoster) return undefined
+  const vsDataId = loaded.vsRoster.detachments[optionId]
+  return (vsDataId && vsRosterDefinitions(loaded.vsRoster).get('detachment', vsDataId)) || null
+}
 
 export function isReferenceDetachment(
   loaded: LoadedCatalogue,
@@ -26,6 +36,11 @@ export function isReferenceDetachment(
   faction: { id: string; name: string },
   detachment: { id: string; name: string },
 ) {
+  // A Detachment's page is its VS Data record's, under the book that plays the record's faction: a chapter repeating its
+  // parent's Detachment links to the parent's page.
+  const record = currentDetachmentRecord(loaded, detachment.id)
+  if (record !== undefined)
+    return record !== null && record.data.faction === loaded.vsRoster!.books[faction.id.slice(faction.id.indexOf('~') + 1)]
   const displayName = factionDisplayName(faction.name, rules?.factionNames)
   const slugId = routeSlug(displayName)
   const content = loaded.factionContents.get(slugId)
@@ -236,13 +251,24 @@ function buildFactions(loaded: LoadedCatalogue, rules: LoadedRules | null | unde
             ? { withoutDetachments: { dispositions: without.map((id) => ({ id, name: rules?.dispositions?.get(id) ?? id })) } }
             : {}),
           detachments: detachments.map((detachment) => {
-            const reference = detachmentNamed(rules?.detachmentReferences?.get(rulesId), detachment.name)
+            // A Detachment shows its counts where VS Data has its record, or, on an older rules version, where it has a card.
+            const record = currentDetachmentRecord(loaded, detachment.id)
+            const card = detachmentNamed(rules?.detachmentReferences?.get(rulesId), detachment.name)
             const detail = detachmentNamed(rules?.detachmentDetails?.get(rulesId), detachment.name)
             const forced = detachmentCatalogueDetail(loaded, faction.id, detachment.id, [])?.forcedEnhancements ?? []
             const points = vsMfmDetachment(loaded.vsPoints, detachment.id)?.dp ?? null
-            const mfmEnhancements = mfmDetachmentFor(loaded, faction.id, detachment)?.enhancements ?? []
+            // Counted as the Detachment's page lists them: its VS Data record's rows, each with the card that prints it.
+            const listed = withVsDetachmentRecord(
+              {
+                rules: [],
+                enhancements: detail?.enhancements ?? [],
+                upgrades: detail?.upgrades ?? [],
+                stratagems: detail?.stratagems ?? [],
+              },
+              vsDetachmentRecord(loaded, rules ?? null, detachment.id),
+            )
             const vsDataId = loaded.vsRoster?.detachments[detachment.id]
-            const dispositions = detachmentDispositions(loaded, reference, detachment)
+            const dispositions = detachmentDispositions(loaded, card, detachment)
             return {
               id: detachment.id,
               ...(vsDataId ? { vsDataId } : {}),
@@ -253,19 +279,12 @@ function buildFactions(loaded: LoadedCatalogue, rules: LoadedRules | null | unde
               disposition: detachment.disposition,
               exclusiveWith: exclusive.get(detachment.id) ?? [],
               dispositions: dispositions.map((id) => ({ id, name: rules?.dispositions?.get(id) ?? id })),
-              reference: reference
+              reference: (record === undefined ? card : record)
                 ? {
-                    ...reference,
                     points,
-                    enhancements: new Set([
-                      ...(detail?.enhancements.map((enhancement) => enhancement.name) ?? []),
-                      ...mfmEnhancements.filter((entry) => !isUpgrade(entry.name)).map((entry) => entry.name),
-                      ...forced.map((entry) => entry.name),
-                    ]).size,
-                    upgrades: new Set([
-                      ...(detail?.upgrades.map((upgrade) => upgrade.name) ?? []),
-                      ...mfmEnhancements.filter((entry) => isUpgrade(entry.name)).map((entry) => entry.name),
-                    ]).size,
+                    enhancements: new Set([...listed.enhancements, ...forced].map((entry) => enhancementKey(entry.name))).size,
+                    upgrades: listed.upgrades.length,
+                    stratagems: listed.stratagems.length,
                     dispositions: dispositions.map((disposition) => rules?.dispositions?.get(disposition) ?? disposition),
                   }
                 : null,
@@ -334,13 +353,13 @@ export function detachmentsOffering(factions: readonly DispositionFaction[], dis
 /** A Detachment's force dispositions: its VS Data record's on the current rules version where it gives them, else its card's, else BSData's one. */
 export function detachmentDispositions(
   loaded: LoadedCatalogue,
-  reference: { dispositions: readonly string[] } | undefined,
+  card: { dispositions: readonly string[] } | undefined,
   option: { id: string; disposition: string | null },
 ): string[] {
-  const vsDataId = loaded.edition && !loaded.edition.default ? undefined : loaded.vsRoster?.detachments[option.id]
-  const given = vsDataId ? vsRosterDefinitions(loaded.vsRoster!).get('detachment', vsDataId)?.data.dispositions : undefined
+  const record = currentDetachmentRecord(loaded, option.id)
+  const given = record?.data.dispositions
   if (given) return given.map((id) => id.slice(id.lastIndexOf('.') + 1))
-  return reference ? [...reference.dispositions] : option.disposition ? [option.disposition] : []
+  return card ? [...card.dispositions] : option.disposition ? [option.disposition] : []
 }
 
 export function detachmentNamed<T>(detachments: ReadonlyMap<string, T> | undefined, name: string): T | undefined {
