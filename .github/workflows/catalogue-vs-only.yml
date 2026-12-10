@@ -76,6 +76,14 @@ jobs:
           pnpm catalogue:snapshot verify
           pnpm exec tsx scripts/checkVsOnlySnapshot.ts "$CATALOGUE_SNAPSHOT_FILE" "$CATALOGUE_SNAPSHOT_POINTER_FILE"
           unzip -p "$CATALOGUE_SNAPSHOT_FILE" manifest.json > build/vs-only/manifest.json
+      # Report only, for the cutover: each staged file the pinned snapshot holds otherwise or not at all.
+      - name: Compare with the pinned snapshot
+        run: |
+          set -euo pipefail
+          unzip -p build/pinned/snapshot.zip manifest.json > build/pinned/manifest.json
+          jq -r --slurpfile pinned build/pinned/manifest.json \
+            '.files | to_entries[] | select($pinned[0].files[.key] != .value) | "- \(.key): \(if $pinned[0].files[.key] then "differs" else "not pinned" end)"' \
+            build/vs-only/manifest.json | tee -a "$GITHUB_STEP_SUMMARY"
       # The manifest and pointer only, under a name catalogue-publish.yml never reads; the archive stays on the runner.
       - uses: actions/upload-artifact@v7
         with:
