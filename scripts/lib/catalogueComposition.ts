@@ -72,7 +72,8 @@ export async function composeCatalogue(
     }
     for (const { edition, base, snapshot, sources: replacements, overlays } of composition.editions) {
       if (base) {
-        validateCatalogueImports(path.join(directory, 'definitions'), edition.catalogueIds)
+        // A build without definitions, such as the VS-only one, has no books to check.
+        if (!disabled.has('definitions')) validateCatalogueImports(path.join(directory, 'definitions'), edition.catalogueIds)
         editionRevisionsById[edition.id] = { ...rootRevisions }
         continue
       }
@@ -121,7 +122,7 @@ export async function composeCatalogue(
       editionRevisionsById[edition.id] = editionRevisions
       fs.rmSync(path.join(target, '.git'), { recursive: true })
     }
-    if (composition.editions.length) {
+    if (composition.editions.length && !disabled.has('definitions')) {
       rootRevisions.definitions = revisionOf({
         base: rootRevisions.definitions,
         editions: composition.editions,

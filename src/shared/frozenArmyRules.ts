@@ -64,18 +64,25 @@ export function frozenDetachmentRules(frozen: FrozenArmyRules) {
 }
 
 /**
- * The rules version a new base replaced, which a plain book ID meant before `until`, the base's release, and on any of
- * the catalogue `revisions` it was served on, however late the army was fielded.
+ * The rules version a new base replaced, retired at `until`, the base's release, and the catalogue `revisions` a server
+ * recorded before then, each of which a server of that version or an earlier base priced.
  */
 export type ReplacedRulesVersion = { edition: string; until: number; revisions: ReadonlySet<string> }
+
+/**
+ * By catalogue revision, the base whose server stamped it on the armies it fielded, which is what their plain book IDs
+ * named: `null` for one from before rules versions were named. A pin's revision hashes the composition, so no two bases
+ * share one.
+ */
+export type ServedRevisions = ReadonlyMap<string, string | null>
 
 type ComposedEdition = { base?: boolean; edition: { id: string; status: string; releases: readonly { at: number; status: string }[] } }
 
 /**
  * The rules version the composition's base replaced, retired as the base was first released, and the catalogue revisions
  * it was served on: every one an army (`attached`, each command's time and body) or a sealed list (`sealed`, each
- * submission time and stored snapshot) recorded before that release. No server of the new base produces one, while an old
- * server still running through the deploy, and a list sealed then and fielded later, record one of them.
+ * submission time and stored snapshot) recorded before that release. No server of the new base produces one. The freeze
+ * reads them only for a revision no pin places (`ServedRevisions`), as a live refresh would give.
  */
 export function replacedRulesVersion(
   editions: readonly ComposedEdition[],
@@ -102,15 +109,15 @@ export function replacedRulesVersion(
 }
 
 /**
- * How the freeze treats an army, read as its battle reads it: a plain book ID is dated by when the battle took it and by
- * the Detachments and picks it was built with. `retired` names the catalogue to freeze it from; `unknown` is a rules
- * version the snapshot has no record of, which the freeze refuses rather than mistakes for the current one.
+ * How the freeze treats an army, read as its battle reads it: a plain book ID is dated by the catalogue revision it was
+ * priced on and by the Detachments and picks it was built with. `retired` names the catalogue to freeze it from; `unknown`
+ * is a rules version, or a revision, the freeze has no record of, which it refuses rather than mistakes for another.
  */
 export function fieldedArmyVersion(
   built: { catalogueId: string; revision: string; detachmentIds?: readonly string[]; picks?: readonly RosterPick[] },
-  fieldedAt: number | undefined,
   editions: ReadonlyMap<string, 'retired' | 'served'>,
   replaced?: ReplacedRulesVersion,
+  served: ServedRevisions = new Map(),
 ): { kind: 'retired'; catalogueId: string } | { kind: 'current' } | { kind: 'unknown' } {
   const { catalogueId } = historyList({
     catalogueId: built.catalogueId,
@@ -118,17 +125,25 @@ export function fieldedArmyVersion(
     ...(built.picks ? { picks: built.picks } : {}),
   })
   const edition = catalogueEditionId(catalogueId)
-  // A plain book ID names whichever version was the base then, so an army fielded before the base changed played the
-  // version it replaced, as does one priced on that version's catalogue later, by an old server during the deploy or as a
-  // list sealed before it. That version's data holds every book, advertised or not, so the freeze reads it there.
-  if (
-    !edition &&
-    replaced &&
-    editions.get(replaced.edition) === 'retired' &&
-    ((fieldedAt !== undefined && fieldedAt < replaced.until) || replaced.revisions.has(built.revision))
-  )
-    return { kind: 'retired', catalogueId: editionCatalogueId(replaced.edition, catalogueId) }
-  if (!edition) return { kind: 'current' }
+  if (!edition) {
+    if (!replaced) return { kind: 'current' }
+    // A plain book ID names whichever version was the base when the army was priced, which its catalogue revision records
+    // whenever it was fielded: by an old server during the deploy, or as a list sealed earlier. Never by the command's time,
+    // which an offline device's clock sets. A revision no pin and no server-timed record places is refused, since a
+    // wrong freeze lasts.
+    const base = served.has(built.revision)
+      ? served.get(built.revision)
+      : replaced.revisions.has(built.revision)
+        ? replaced.edition
+        : undefined
+    if (base === undefined) return { kind: 'unknown' }
+    // A base the snapshot no longer holds came before the replaced version, which its armies have read as since. That
+    // version's data holds every book, advertised or not, so the freeze reads it there.
+    const version = base !== null && editions.has(base) ? base : replaced.edition
+    return editions.get(version) === 'retired'
+      ? { kind: 'retired', catalogueId: editionCatalogueId(version, catalogueId) }
+      : { kind: 'current' }
+  }
   const status = editions.get(edition)
   return status === 'retired' ? { kind: 'retired', catalogueId } : status === 'served' ? { kind: 'current' } : { kind: 'unknown' }
 }
