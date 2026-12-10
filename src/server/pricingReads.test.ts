@@ -93,7 +93,10 @@ describe("a list's total and fallback name", () => {
     const input = { ...list([ally, { entryId: 'brotherhood' }, ally], []), catalogueId: 'cat-1' }
 
     expect(calculateRosterTotals(input, loaded, null)).toEqual({ points: 295, label: 'Grey Knights 1K - Brotherhood' })
-    expect(calculateRosterPrice(input, loaded, null)?.points).toBe(295)
+    const price = calculateRosterPrice(input, loaded, null)
+    expect(price?.points).toBe(295)
+    // The builder says the allies were not checked, as the synced catalogue cannot say which an army may take.
+    expect(price?.unhandled).toContain('allied-force eligibility is not present in the synced catalogue data')
   })
 
   it('totals a list of VS picks at the price the builder shows', () => {
@@ -122,6 +125,54 @@ describe("a list's total and fallback name", () => {
   it('has no total while a saved datasheet is missing from the catalogue', () => {
     const input = list([{ entryId: 'ctan' }, { entryId: 'retired' }])
     expect(calculateRosterTotals(input, necrons(), null)).toBeNull()
+  })
+})
+
+describe('what a priced unit tells the builder and the battle', () => {
+  const keyword = (unit: string, id: string, name: string) => ({ id: `${unit}-${id}`, targetId: id, name, primary: false })
+  const book = () =>
+    bookOf({
+      categoryEntries: [
+        { id: 'infantry', name: 'Infantry' },
+        { id: 'vehicle', name: 'Vehicle' },
+        { id: 'transport', name: 'Transport' },
+      ],
+      selectionEntries: [
+        {
+          id: 'boyz',
+          name: 'Boyz',
+          type: 'unit',
+          categoryLinks: [keyword('boyz', 'infantry', 'Infantry')],
+          selectionEntries: [
+            {
+              id: 'boy',
+              name: 'Boy',
+              type: 'model',
+              costs: points(8),
+              constraints: [
+                { id: 'boy-min', type: 'min', value: 10, field: 'selections', scope: 'parent' },
+                { id: 'boy-max', type: 'max', value: 20, field: 'selections', scope: 'parent' },
+              ],
+            },
+          ],
+        },
+        {
+          id: 'trukk',
+          name: 'Trukk',
+          type: 'unit',
+          costs: points(65),
+          categoryLinks: [keyword('trukk', 'vehicle', 'Vehicle'), keyword('trukk', 'transport', 'Transport')],
+        },
+      ],
+    })
+
+  // The builder offers a size only to a unit it can resize, and a battle lets only a transport carry units.
+  it('lets a squad be resized and a transport carry units, and neither the other', () => {
+    const units = calculateRosterPrice(list([{ entryId: 'boyz' }, { entryId: 'trukk' }], []), book(), null)?.units
+    expect(units?.map(({ name, size, transport }) => ({ name, resizable: size.resizable, transport: transport ?? false }))).toEqual([
+      { name: 'Boyz', resizable: true, transport: false },
+      { name: 'Trukk', resizable: false, transport: true },
+    ])
   })
 })
 
