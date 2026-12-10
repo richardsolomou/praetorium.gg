@@ -1,5 +1,11 @@
 # praetorium
 
+## 0.319.0 (2026-12-10)
+
+### Minor Changes
+
+- 432a1ab: [reference] Datasheets and the army builder's loadout pane now have a Model photos button that searches for pictures of the unit's models in a new tab.
+
 ## 0.318.4 (2026-12-10)
 
 ### Patch Changes
