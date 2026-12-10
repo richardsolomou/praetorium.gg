@@ -83,8 +83,8 @@ export function historyFaction<T>(
 /**
  * A stored player preference (a favourite faction or Detachment, a remembered simulator side) on the faction it names
  * today: read by the history reader, then on its family, books of its picks included. These name a faction rather than a
- * rules version, and every surface that matches them serves the default rules alone (reference pages, the simulator's
- * units), so one saved under any other version's ID, retired or folded, reads as the faction the app serves now.
+ * rules version, so one saved under a retired, folded or earlier default version's ID reads as the faction the app serves
+ * now; the server keeps one saved on a version it still serves beside the default (`preferenceIds`).
  */
 export function currentFactionIds<T extends RosterIds>(stored: T): T {
   const read = historyList(stored)

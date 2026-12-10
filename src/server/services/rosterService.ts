@@ -388,9 +388,9 @@ export class RosterService {
   }
 
   /** Each favourite under the ID `served` gives its faction today, whatever rules version's ID saved it (`preferenceIds`). */
-  async favouriteFactions(userId: string, served: ServedFactionId = (family) => family) {
+  async favouriteFactions(userId: string, served: ServedFactionId = favouriteFactionFamily) {
     const rows = await this.repository.favouriteFactionsByUser(userId)
-    return [...new Set(rows.map((row) => served(favouriteFactionFamily(row.catalogueId))))]
+    return [...new Set(rows.map((row) => served(row.catalogueId)))]
   }
 
   async setFavouriteFaction(userId: string, catalogueId: string, favourite: boolean) {
@@ -430,12 +430,12 @@ export class RosterService {
     else await this.repository.removeFavouriteDatasheet(userId, entryId)
   }
 
-  async favouriteDetachments(userId: string, served: ServedFactionId = (family) => family) {
+  async favouriteDetachments(userId: string, served: ServedFactionId = favouriteFactionFamily) {
     const rows = await this.repository.favouriteDetachmentsByUser(userId)
-    const read = rows.map((row) => {
-      const { catalogueId, detachmentId } = favouriteDetachmentFamily(row.catalogueId, row.detachmentId)
-      return { catalogueId: served(catalogueId), detachmentId }
-    })
+    const read = rows.map((row) => ({
+      catalogueId: served(row.catalogueId),
+      detachmentId: favouriteDetachmentFamily(row.catalogueId, row.detachmentId).detachmentId,
+    }))
     return [...new Map(read.map((entry) => [JSON.stringify([entry.catalogueId, entry.detachmentId]), entry])).values()]
   }
 

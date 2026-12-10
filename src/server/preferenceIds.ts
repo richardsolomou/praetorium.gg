@@ -1,5 +1,5 @@
 import { decodeSimulatorState, encodeSimulatorState, type SimulatorSide } from '../contracts/simulatorState'
-import { editionFamilyId } from '../core/catalogueEdition'
+import { catalogueEditionId, editionFamilyId } from '../core/catalogueEdition'
 import { currentFactionIds } from '../core/historyIds'
 
 /**
@@ -10,16 +10,30 @@ import { currentFactionIds } from '../core/historyIds'
  * comes back once removed: removing one removes every stored row on the same family.
  */
 
-/** Maps a faction family to the ID the faction index advertises for its default rules, or keeps it. */
-export type ServedFactionId = (family: string) => string
+/** Reads a stored faction ID as the ID players are served for it. */
+export type ServedFactionId = (stored: string) => string
 
-/** The advertised ID of each family the index's default rules serve. */
-export function servedFactionIds(factions: readonly { id: string; isDefault?: boolean }[]): ServedFactionId {
+/** A stored faction ID on its faction family, for a reader without the faction index. */
+export const favouriteFactionFamily: ServedFactionId = (catalogueId) => currentFactionIds({ catalogueId, detachmentIds: [] }).catalogueId
+
+/**
+ * The faction index's ID for each stored one: an ID on a rules version the index serves beside the default (a preview)
+ * stays, since that version's page is where it was saved; any other reads as its family, under the ID the index
+ * advertises for that family's default rules when it has one.
+ */
+export function servedFactionIds(
+  factions: readonly { id: string; isDefault?: boolean; edition?: { status: string } | null }[],
+): ServedFactionId {
   const byFamily = new Map(factions.filter((faction) => faction.isDefault).map((faction) => [editionFamilyId(faction.id), faction.id]))
-  return (family) => byFamily.get(family) ?? family
+  const kept = new Set(
+    factions.filter((faction) => !faction.isDefault && faction.edition && faction.edition.status !== 'retired').map(({ id }) => id),
+  )
+  return (stored) => {
+    if (kept.has(stored)) return stored
+    const family = favouriteFactionFamily(stored)
+    return byFamily.get(family) ?? family
+  }
 }
-
-export const favouriteFactionFamily = (catalogueId: string) => currentFactionIds({ catalogueId, detachmentIds: [] }).catalogueId
 
 export function favouriteDetachmentFamily(catalogueId: string, detachmentId: string) {
   const read = currentFactionIds({ catalogueId, detachmentIds: [detachmentId] })
@@ -31,7 +45,7 @@ export function favouriteDetachmentFamily(catalogueId: string, detachmentId: str
  * rules version's IDs opens on the units the simulator serves. A roster's side keeps what its roster reads, which the
  * simulator matches against that roster.
  */
-export function currentMatchup(shared: string, served: ServedFactionId = (family) => family) {
+export function currentMatchup(shared: string, served: ServedFactionId = favouriteFactionFamily) {
   const state = decodeSimulatorState(shared)
   if (!state) return shared
   const sides = state.sides.map((side) => (side && !side.roster ? currentSide(side, served) : side)) as typeof state.sides
@@ -39,6 +53,8 @@ export function currentMatchup(shared: string, served: ServedFactionId = (family
 }
 
 function currentSide(side: SimulatorSide, served: ServedFactionId): SimulatorSide {
+  // A side on a version the index serves under its own ID reads as saved: the history reader maps no edition-qualified IDs.
+  if (catalogueEditionId(side.catalogueId) && served(side.catalogueId) === side.catalogueId) return side
   const { attached, detachmentIds } = side
   const read = currentFactionIds({
     catalogueId: side.catalogueId,
