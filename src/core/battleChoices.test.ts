@@ -4,6 +4,8 @@ import {
   battleChoiceActive,
   battleChoices,
   battleChoiceSheet,
+  battleChipLabels,
+  battleOptionAttacks,
   savedBattleChoice,
   type StatedAllowance,
 } from './battleChoices'
@@ -178,6 +180,46 @@ describe('rules a player chooses between during the battle', () => {
         { ...blessings, reading: { ...blessings.reading!, optionSummaries: { 'Warp Blades': 'Melee weapons get **[LETHAL HITS]**.' } } },
       ])[0]!.options.find((option) => option.label === 'Warp Blades')!.summary,
     ).toBe('Melee weapons get **[LETHAL HITS]**.'))
+
+  it('names an option VS Data numbers by what it does, keeping its number as the pick’s saved name', () => {
+    const numbered = (option: string, effects: CombatRuleEffect[]) => ({ label: option, option, effects })
+    const choices = battleChoices([
+      rule('', {
+        name: 'Bladeguard',
+        reading: {
+          ...blessings.reading!,
+          compiled: {
+            choices: [
+              numbered('Option 1', [{ role: 'attacker', phases: ['melee'], options: { hitModifier: 1 } }]),
+              numbered('Option 2', [{ role: 'defender', phases: ['melee'], options: { hitModifier: -1 } }]),
+            ],
+            defaultChoice: 0,
+          },
+        },
+      }),
+    ])
+    expect(choices[0]!.options.map(({ label, name }) => [label, name])).toEqual([
+      ['Option 1', '+1 to Hit'],
+      ['Option 2', '−1 to be Hit'],
+    ])
+  })
+
+  it('drops the closing words every option shares only while the rule’s name says them', () => {
+    const chips = (name: string, ...labels: string[]) => [
+      ...battleChipLabels(
+        name,
+        labels.map((label) => ({ label, effects: [] })),
+      ).values(),
+    ]
+    expect(chips('Doctrina Imperatives', 'Protector Imperative', 'Conqueror Imperative')).toEqual(['Protector', 'Conqueror'])
+    expect(chips('At All Costs', 'Eliminate At All Costs', 'Acquire At All Costs')).toEqual(['Eliminate', 'Acquire'])
+    expect(chips('Targeting Array', 'Hit re-roll', 'Wound re-roll')).toEqual(['Hit re-roll', 'Wound re-roll'])
+  })
+
+  it('says when a named option holds for melee or ranged attacks alone, as attacks against the unit in melee', () => {
+    expect(battleOptionAttacks([{ role: 'defender', phases: ['melee'], options: { hitModifier: -1 } }])).toBe('Melee attacks only')
+    expect(battleOptionAttacks([{ role: 'attacker', phases: ['ranged', 'melee'], options: { hitReroll: 'ones' } }])).toBeUndefined()
+  })
 
   it('keeps the small words of a shouted option name lowercase', () =>
     expect(
