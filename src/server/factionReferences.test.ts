@@ -308,7 +308,7 @@ it('counts each Enhancement and Upgrade a Detachment page lists once, as its VS 
 
 it('gives a Detachment a page by its VS Data record, not by its card', () => {
   const record = (name: string, data: Record<string, unknown>) => ({ name, data: { formatVersion: 2, ...data } })
-  const option = (id: string, name: string) => ({ id, name, type: 'upgrade' })
+  const option = (id: string, name: string) => ({ id, name, type: 'upgrade' as const })
   const book = bookOf({
     name: 'Deathwatch',
     selectionEntries: [{ id: 'unit', name: 'Unit', type: 'unit' }],
