@@ -40,7 +40,7 @@ export const readLiveRevisionSources = (revision: string) =>
  * The pinned Battlemaster files kept in `cache` from the previous live revision, else the published release's copy;
  * `fetchBattlemasterInto` checks them against the pin either way.
  */
-const cachedPinnedBattlemaster =
+export const cachedPinnedBattlemaster =
   (cache: string): PinnedBattlemasterCopy =>
   async (liveRevision) => {
     if (!fs.existsSync(path.join(cache, 'catalog.json'))) return pinnedBattlemasterCopy(liveRevision)
