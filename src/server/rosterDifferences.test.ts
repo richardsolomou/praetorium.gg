@@ -49,3 +49,33 @@ it('names a unit only as a unit where the list has no catalogue, since that says
   const differences = (await variantDifferences('alice', compared([{ entryId: intercessorSquad.entryId }]))).get('variant')
   expect(differences?.removed).toEqual([{ name: UNNAMED_UNIT, count: 1 }])
 })
+
+it('names a datasheet by VS Data where it names that one alone, else as BSData last named each one sharing its name', async () => {
+  // Two datasheets read as the fixture's one Intercessor Squad; another reads as the Reivers alone, whatever BSData called it.
+  const units = { ...loaded.vsRoster!.units, 'dead-beef-0003': intercessorSquad.unit, 'dead-beef-0004': reivers }
+  const datasheetNames = new Map([
+    [intercessorSquad.entryId, ['Intercessor Squad']],
+    ['dead-beef-0003', ['Old Name', 'Fixture Assault Intercessors']],
+    ['dead-beef-0004', ['Old Reivers']],
+  ])
+  const shared = { ...loaded, vsRoster: { ...loaded.vsRoster!, units } }
+  vi.mocked(app).mockReturnValue({ catalogueFor: async () => shared, rulesFor: async () => ({ importNames: { datasheetNames } }) } as never)
+  const picks = [{ entryId: intercessorSquad.entryId }, { entryId: 'dead-beef-0003' }, { entryId: 'dead-beef-0004' }]
+  const differences = (await variantDifferences('alice', compared(picks))).get('variant')
+  expect(differences?.removed.map(({ name }) => name).sort()).toEqual([
+    'Fixture Assault Intercessors',
+    'Fixture Reivers',
+    'Intercessor Squad',
+  ])
+})
+
+it('names a datasheet from the catalogue where the rules carry no frozen names, as a download from an earlier release', async () => {
+  const definitions = new Map([['dead-beef-0005', { id: 'dead-beef-0005', name: 'Fixture Scouts' }]])
+  const withBook = { ...loaded, index: { ...loaded.index, definitions } } as never
+  vi.mocked(app).mockReturnValue({
+    catalogueFor: async () => withBook,
+    rulesFor: async () => ({ importNames: { datasheetNames: new Map() } }),
+  } as never)
+  const differences = (await variantDifferences('alice', compared([{ entryId: 'dead-beef-0005' }]))).get('variant')
+  expect(differences?.removed).toEqual([{ name: 'Fixture Scouts', count: 1 }])
+})
