@@ -1,5 +1,11 @@
 # praetorium
 
+## 0.319.2 (2026-12-10)
+
+### Patch Changes
+
+- c3944ad: [battles] Battle cards show each side's force disposition and the battlefield as soon as they appear, instead of shifting when those load a moment later.
+
 ## 0.319.1 (2026-12-10)
 
 ### Patch Changes
