@@ -1,5 +1,11 @@
 # praetorium
 
+## 0.319.4 (2026-12-10)
+
+### Patch Changes
+
+- 3f33a1c: [reference] Space Marines and their chapters are listed under their own Space Marines heading, on the Factions page and in every faction picker, with each heading's factions in A to Z order.
+
 ## 0.319.3 (2026-12-10)
 
 ### Patch Changes
