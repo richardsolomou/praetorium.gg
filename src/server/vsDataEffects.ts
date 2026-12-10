@@ -139,7 +139,10 @@ export function vsDataTextFacts(
         Object.fromEntries(Object.entries(map).filter(([, key]) => kept(key)))
       // A datasheet's profile filed as a core keyword rule, as a Damaged bracket, stays, since it stands for the unit's own record of it.
       const bySheet = only(records.bySheet, (key) => ability(key) || Boolean(key?.startsWith('core-ability:')))
-      return { records: { byId: only(records.byId, ability), bySheet }, names: release.names?.abilities ?? {} }
+      const shared = Object.fromEntries(
+        Object.entries(release.units).flatMap(([unit, held]) => (held.shared?.length ? [[unit, held.shared]] : [])),
+      )
+      return { records: { byId: only(records.byId, ability), bySheet }, names: release.names?.abilities ?? {}, shared }
     },
     printed: (key) => (WHOLE_STRING.has(key.slice(0, key.indexOf(':'))) ? (printed.get(key.slice(key.indexOf(':') + 1)) ?? []) : []),
     get: (key) => {

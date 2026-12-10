@@ -13,6 +13,7 @@ import { rosterDatasheetContext, rosterDatasheetSelections } from './rosterDatas
 import { boughtDetachmentIds } from './rosterDetachments'
 import { vsDataRecordOfBsdata } from './vsData'
 import { vsDefinitionsOf } from './vsDataBuild'
+import { inBook } from './vsDataPoints'
 
 type GainRoster = { catalogueId: string; detachmentIds: readonly string[]; picks: readonly RosterPick[] }
 
@@ -23,8 +24,9 @@ export type PickCpGains = { gains: FrozenCpGain[]; warlordArmyRules: string[]; w
  * Each pick's typed CP gains, by its place in the list: the `cpGain` of every VS Data record a pick holds. A pick holds a
  * record when its datasheet, as the list fields it, shows a rule or profile VS Data aliases to that record, or shows an
  * ability by its VS Data ID, as one a bought Detachment rule gives it outright by the record its grant links; a pick only
- * VS Data defines holds the abilities VS Data's links give it (`vsHeldAbilities`). Words never decide it, and a pick no
- * typed link proves holds nothing. Each record freezes once a pick.
+ * VS Data defines holds the abilities VS Data's links give it (`vsHeldAbilities`). Either holds a `shared.*` record VS
+ * Data names its unit in, as Strategic Commander is one record for every unit with it. Words never decide it, and a pick
+ * no typed link proves holds nothing. Each record freezes once a pick.
  */
 export const pickCpGains = (loaded: LoadedCatalogue, roster: GainRoster): Map<number, PickCpGains> => readCpGains(loaded, roster).found
 
@@ -59,6 +61,10 @@ function readCpGains(loaded: LoadedCatalogue, roster: GainRoster) {
         if (record) held.push({ record, name: ability.name, kind: ability.kind })
       }
     }
+    const vsUnit = unit.vs?.unit.unit ?? inBook(loaded.vsRoster?.units, pick.catalogueId ?? data.catalogueId, pick.entryId)
+    // A shared record is an army rule each unit it names prints as its own faction ability, as Strategic Commander.
+    for (const id of (vsUnit && links.shared?.[vsUnit]) || [])
+      held.push({ record: `ability:${id}`, name: links.names[id] ?? id, kind: 'faction' })
     const seen = new Set<string>()
     const gains: FrozenCpGain[] = []
     const warlordArmyRules: string[] = []
