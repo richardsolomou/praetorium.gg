@@ -181,7 +181,7 @@ describe('global datasheet search', () => {
           costs: points(100),
           profiles: [
             ability('grand-strategist', 'Grand Strategist', fixtureToken('Printed words of Grand Strategist.')),
-            ability('stealth', 'Stealth', fixtureToken('Printed words of Stealth.')),
+            ability('lethal-hits', 'Lethal Hits', fixtureToken('Printed words of Lethal Hits.')),
           ],
         },
       ],
@@ -192,30 +192,43 @@ describe('global datasheet search', () => {
         aliases: { 'grand-strategist': 'necrons.strategist.grand-strategist' },
       },
       {},
-      { 'core-ability:stealth': summary('Subtract 1 from the Hit roll of each ranged attack that targets this unit.') },
+      // A weapon ability is no core ability a unit could lack the VS Data type of.
+      { 'weapon-ability:lethal-hits': summary('A Critical Hit automatically wounds the target.') },
     )
     const index = compiledGlobalSearchIndex(catalogue, null, summaries)
     expect(index.datasheets[0]?.fields.abilityDescriptions).toBeUndefined()
-    for (const query of ['gain 1cp command phase', 'subtract 1 from the hit roll'])
+    for (const query of ['gain 1cp command phase', 'critical hit automatically wounds'])
       expect(
         (await searchEverything(query, { catalogue: null, catalogueIndex: index, rules: null, own: async () => null })).filter(
           (result) => result.group === 'Datasheets',
         ),
       ).toEqual([])
   })
-  it('finds a datasheet by what a core ability VS Data types for its unit does, where it prints that ability as its own', async () => {
-    const leader = (id: string, name: string) => ({
+  it('finds a datasheet by what a core ability VS Data types for its unit does, or one it prints that VS Data does not type yet', async () => {
+    const unit = (id: string, name: string, profiles: ReturnType<typeof ability>[]) => ({
       id,
       name,
       type: 'model' as const,
       costs: points(60),
-      profiles: [ability(`${id}-leader`, 'Leader', fixtureToken(`Printed words of the ${name} Leader.`))],
+      profiles,
     })
-    // The Lord prints Leader too, but its VS Data unit types no Leader.
-    const catalogue = withVsData(shelfOf({ name: 'Necrons', selectionEntries: [leader('overlord', 'Overlord'), leader('lord', 'Lord')] }), {
-      overlord: { id: 'necrons.overlord', name: 'Overlord', coreAbilities: [{ ability: 'leader' }, { ability: 'deep-strike' }] },
-      lord: { id: 'necrons.lord', name: 'Lord', coreAbilities: [] },
-    })
+    // The Overlord's BSData sheet prints no Leader, but VS Data types one; the Lord prints Leader, which VS Data does not
+    // type for it yet (vs-data#274).
+    const catalogue = withVsData(
+      shelfOf({
+        name: 'Necrons',
+        selectionEntries: [
+          unit('overlord', 'Overlord', [ability('overlord-presence', 'Imperious Presence', fixtureToken('Printed words of Presence.'))]),
+          unit('lord', 'Lord', [ability('lord-leader', 'Leader', fixtureToken('Printed words of the Lord Leader.'))]),
+          unit('cryptek', 'Cryptek', [ability('cryptek-arcana', 'Arcana', fixtureToken('Printed words of Arcana.'))]),
+        ],
+      }),
+      {
+        overlord: { id: 'necrons.overlord', name: 'Overlord', coreAbilities: [{ ability: 'leader' }] },
+        lord: { id: 'necrons.lord', name: 'Lord', coreAbilities: [] },
+        cryptek: { id: 'necrons.cryptek', name: 'Cryptek', coreAbilities: [{ ability: 'deep-strike' }] },
+      },
+    )
     const summaries = releaseOf(
       {},
       {},
@@ -229,7 +242,8 @@ describe('global datasheet search', () => {
       (await searchEverything(query, { catalogue: null, catalogueIndex: index, rules: null, own: async () => null }))
         .filter((result) => result.group === 'Datasheets')
         .map(({ label, matchReasons }) => ({ label, matchReasons }))
-    expect(await datasheets('bodyguard unit to attach')).toEqual([
+    expect((await datasheets('bodyguard unit to attach')).toSorted((a, b) => a.label.localeCompare(b.label))).toEqual([
+      { label: 'Lord', matchReasons: [{ kind: 'ability', value: 'Leader' }] },
       { label: 'Overlord', matchReasons: [{ kind: 'ability', value: 'Leader' }] },
     ])
     // A core ability it shows as a core rule's chip says nothing of the unit.
