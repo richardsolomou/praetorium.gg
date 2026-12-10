@@ -38,14 +38,14 @@ export function VirtualRosterRows<T>({
     return () => cancelAnimationFrame(frame)
   }, [restoreIndex, onRestored, virtualizer])
   const content = (
-    <div ref={container} className="w-full border-y border-edge" style={{ paddingBlockStart: before, paddingBlockEnd: after }}>
+    <div ref={container} className="w-full" style={{ paddingBlockStart: before, paddingBlockEnd: after }}>
       {items.map((item) => (
         <div
           key={item.key}
           data-index={item.index}
           data-roster-row={item.key}
           ref={virtualizer.measureElement}
-          className={cn('border-edge', item.index && 'border-t')}
+          className={cn(item.index && 'pt-2')}
         >
           {children(rows[item.index]!)}
         </div>

@@ -34,6 +34,7 @@ import { useNewRoster } from './newRoster'
 import { RosterImport } from './RosterImport'
 import {
   ROSTER_ROW,
+  rosterCardStyle,
   ROSTER_ROW_ACTIONS,
   ROSTER_ROW_FOOT,
   ROSTER_ROW_LINK,
@@ -330,7 +331,7 @@ export function WinningListCard({
   const roster = { ...list, pointsBudget: null, waivedRules: [], updatedAt: Date.parse(list.event.date) }
   const title = rosterTitle(roster, faction)
   return (
-    <article data-winning-list={title} className={ROSTER_ROW}>
+    <article data-winning-list={title} className={ROSTER_ROW} style={rosterCardStyle(faction)}>
       {/* Opening a list imports it on the server, so passing a pointer or a finger over cards must not ask for each. */}
       <Link
         to="/rosters/winning/$listId"

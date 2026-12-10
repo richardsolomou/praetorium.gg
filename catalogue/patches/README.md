@@ -10,7 +10,6 @@
 ## Provenance
 
 - `insane-bravery-phase`: [core rules 15.04](https://github.com/game-datacards/datasources/blob/9c0762c8311db122c0faa9a3a09ef891c3c2d782/11th/gdc/core/core_rules.json); mirrored in `src/core/stratagemCorrections.ts`.
-- `new-orders-battle`: [Event Companion v1.2](https://assets.warhammer-community.com/eng_wh40k_event_companion-pl87i44rzn-a7ieny8i9x.pdf), p. 2; mirrored in `stratagemCorrections.ts`.
 - `crucible-tacticus-leaders-exclude-characters`: printed Leader ability, core rules 02.05.01.
 - `canis-rex-embarked-hekhtur-not-infantry`: [GDC Imperial Knights](https://github.com/game-datacards/datasources/blob/ebcd0cbedb197fd8246b7cff580fde3625c6f3f1/11th/gdc/imperialknights.json).
 - `terrain-labels`, `terrain-areas`: diagrams linked from [GDC layouts](https://github.com/game-datacards/datasources/blob/9c0762c8311db122c0faa9a3a09ef891c3c2d782/11th/gdc/layouts/layouts.json) and 40kdc `link_group`.

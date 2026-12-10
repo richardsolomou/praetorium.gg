@@ -9,12 +9,12 @@ import { playerColour, sideColour } from '../../../core/playerColours'
 import { battleStage, sideLost, sideWon, viewerStage } from '../../battleStage'
 import { deploymentName, summarySides, type SummarySide } from '../../battleSummary'
 import { formatAgo, useDateFormatting } from '../../dates'
-import { deploymentsQuery } from '../../queries'
+import { deploymentsQuery, gameReferencesQuery } from '../../queries'
 import { FactionMark } from '../../components/FactionMark'
 import { PlayerAvatar } from '../../components/PlayerAvatar'
 import { RatingChange } from '../../components/RatingChange'
 import { dispositionTag } from '../../components/rosterSetup'
-import { useDispositionNames } from '../battle/setup/chrome'
+import { dispositionIn } from '../battle/setup/chrome'
 import type { Battle } from './battle'
 
 /** How long a game in progress goes untouched before its card calls it unfinished rather than live. */
@@ -119,11 +119,15 @@ export function BattleCard({
   children?: ReactNode
 }) {
   const { idle, when } = useBattleWhen(battle)
-  const { data: deployments } = useQuery({ ...deploymentsQuery(), enabled: battle.deploymentId !== null })
+  // The feed names the battlefield itself; only a battle read without the rules, or cached before it did, looks it up.
+  const { data: deployments } = useQuery({
+    ...deploymentsQuery(),
+    enabled: battle.deploymentId !== null && battle.battlefield === undefined,
+  })
   const [ours, theirs] = readerSides(battle, viewerId)
   const lost = (side?: SummarySide) => side !== undefined && sideLost(battle, side.index)
   const size = battle.settings.manual ? 'Manual tracking' : battle.settings.limit ? pointsLabel(battle.settings.limit) : null
-  const battlefield = deploymentName(battle.deploymentId, deployments)
+  const battlefield = battle.battlefield !== undefined ? battle.battlefield : deploymentName(battle.deploymentId, deployments)
   return (
     <article
       ref={ref}
@@ -317,7 +321,10 @@ function Side({
   className: string
 }) {
   const seats = side?.seats ?? []
-  const dispositionNamed = useDispositionNames()
+  const disposed = seats.find((seat) => seat.disposition)
+  // As with the battlefield, the feed names the disposition, so a card lays out once; the game references are only for
+  // a battle that came without its name.
+  const { data: references } = useQuery({ ...gameReferencesQuery(), enabled: disposed?.dispositionName === undefined && !!disposed })
   // Only a side facing the other across the score mirrors; stacked, as on a phone, both read from the left.
   const frame = cn('flex min-w-0 flex-col gap-0.5', mirrored && '@md:items-end @md:text-right', className)
   const line = cn('flex min-w-0 max-w-full items-center gap-1.5', mirrored && '@md:flex-row-reverse')
@@ -333,7 +340,12 @@ function Side({
         <span className="text-xs text-faint">Waiting for an opponent</span>
       </span>
     )
-  const disposition = dispositionNamed(seats.find((seat) => seat.disposition)?.disposition)
+  const disposition =
+    disposed?.disposition && disposed.dispositionName !== undefined
+      ? disposed.dispositionName
+        ? { id: disposed.disposition, name: disposed.dispositionName }
+        : null
+      : dispositionIn(references, disposed?.disposition)
   // Teammates who brought the same army and detachments read as one line, not the same line twice.
   const armies = [
     ...new Map(

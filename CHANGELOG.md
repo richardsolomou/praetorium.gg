@@ -1,5 +1,29 @@
 # praetorium
 
+## 0.319.3 (2026-12-10)
+
+### Patch Changes
+
+- 2a68a58: [rosters] A shared tournament list link now previews its placing, tournament, army and points, and the army list views preview their own card instead of the site's.
+
+## 0.319.2 (2026-12-10)
+
+### Patch Changes
+
+- c3944ad: [battles] Battle cards show each side's force disposition and the battlefield as soon as they appear, instead of shifting when those load a moment later.
+
+## 0.319.1 (2026-12-10)
+
+### Patch Changes
+
+- 464affb: [rosters] Roster lists show each roster as a card edged in its faction's colour, a roster's variants sit inside its card, and on phones a long roster name wraps under its faction mark and points instead of squeezing into a narrow column.
+
+## 0.319.0 (2026-12-10)
+
+### Minor Changes
+
+- 432a1ab: [reference] Datasheets and the army builder's loadout pane now have a Model photos button that searches for pictures of the unit's models in a new tab.
+
 ## 0.318.4 (2026-12-10)
 
 ### Patch Changes
