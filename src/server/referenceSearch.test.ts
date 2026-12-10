@@ -4,6 +4,7 @@ import type { CanonicalCatalogue } from '../contracts/catalogue'
 import type { ReferenceDocument } from '../contracts/reference'
 import type { RuleSummary } from '../contracts/rules'
 import type { VsDataUnits } from '../shared/vsData'
+import { vsRosterData } from '../shared/vsDataLegality'
 import type { ReferenceCorpus } from './referenceCorpus'
 import { finishReferenceSearch, rankReferencePart, searchReference } from './referenceSearch'
 import { fixtureToken, points, shelfOf } from './catalogue.fixtures'
@@ -289,11 +290,25 @@ describe("a record found by its ability's VS Data summary", () => {
       },
     ],
   })
-  const loaded = shelfOf(
+  const shelf = shelfOf(
     { name: 'Space Marines', selectionEntries: [sergeant('sergeant', 'oath-marines')] },
     { name: 'Dark Angels', selectionEntries: [sergeant('sergeant-angels', 'oath-angels')] },
   )
-  // Each book's same-named ability is its own unit's record; the second book's unit by its `<book>/<datasheet>` key.
+  // Each book's same-named ability is keyed to its own unit's VS Data record.
+  const vsRoster = vsRosterData(
+    {
+      release: 'test',
+      rulesVersion: { edition: '11th', update: 'test' },
+      unavailable: [],
+      points: [],
+      definitions: {},
+    },
+    { books: {}, detachments: {}, units: {}, enhancements: {} },
+    null,
+    () => undefined,
+  )
+  const byId = { 'oath-marines': 'ability:marines-sergeant.battle-oath', 'oath-angels': 'ability:angels-sergeant.battle-oath' }
+  const loaded = { ...shelf, vsRoster: { ...vsRoster, abilities: { records: { byId, bySheet: {} }, names: {} } } }
   const summaries = {
     holderOf: () => null,
     editionOfFile: () => null,
@@ -302,6 +317,7 @@ describe("a record found by its ability's VS Data summary", () => {
       abilities: { 'marines-sergeant.battle-oath': oath.hits, 'angels-sergeant.battle-oath': oath.wounds },
       aliases: {},
     }),
+    summariesByKey: () => ({}),
     abilities: () => ({}),
     coreRules: () => ({}),
     summariesIn: () => ({ records: {}, texts: {}, entries: {} }),
