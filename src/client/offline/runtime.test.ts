@@ -119,7 +119,11 @@ it('reports missing saved data rather than hanging on a network request', async 
     'unavailable in the saved download',
   )
 })
-it('reads the current rules version’s units for a list that names that version', async () => {
+it('reads the current rules version’s units for a list that names that version, and no newer version’s', async () => {
+  const edition = (id: string, current: boolean) => ({ id: `${id}~necrons`, edition: { id, default: current } })
+  mocks.parts.set(asset('units-core'), [
+    { key: ['faction-index'], data: { factions: [edition('current', true), edition('older', false)] } },
+  ])
   mocks.parts.set(asset('units-current'), [{ key: ['rule-units', null], data: 'current units' }])
   mocks.parts.set(asset('units-older'), [{ key: ['rule-units', 'older'], data: 'older units' }])
   const held = download('units')
@@ -130,16 +134,18 @@ it('reads the current rules version’s units for a list that names that version
         ...held.download,
         reference: {
           ...held.download.reference,
+          core: asset('units-core'),
           parts: { 'rule-units:current': asset('units-current'), 'rule-units:older': asset('units-older') },
         },
-        construction: { ...held.download.construction, editions: { older: asset('older') } },
       },
     },
   })
-  const online = () => Promise.reject(new Error('Network unavailable'))
-  expect(await Promise.all([referenceRead(['rule-units', 'current'], online), referenceRead(['rule-units', 'older'], online)])).toEqual([
+  const read = (version: string) =>
+    referenceRead(['rule-units', version], () => Promise.reject(new Error('Network unavailable'))).catch((error: Error) => error.message)
+  expect(await Promise.all(['current', 'older', 'newer'].map(read))).toEqual([
     'current units',
     'older units',
+    'This reference is unavailable in the saved download. Connect and refresh the reference.',
   ])
 })
 it('loads an uncached reference from the service while connected', async () => {
