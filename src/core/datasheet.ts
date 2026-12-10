@@ -1,6 +1,7 @@
 import type { NonMatchedPlayKind } from './name'
 import type { PrintedTransport } from './transport'
 import type { ReminderSuggestion } from './reminders'
+import type { CoreAbility } from './vsDataConstruction'
 import { splitWeaponKeywords } from './ruleReference'
 export type AbilityKind = 'core' | 'faction' | 'datasheet' | 'rule' | 'upgrade' | 'wargear'
 
@@ -57,6 +58,12 @@ export type Datasheet = {
     grantRecord?: string
     /** What its text suggests for a reminder, recorded where the text is a token. */
     reminder?: ReminderSuggestion
+    /**
+     * VS Data's typed core ability the row stands for, which the whole unit holds, as a Feel No Pain and its roll
+     * (`withVsCoreValues`). Combat reads the value from it, and from the name only on a row without it, as on a sheet VS
+     * Data could not read, or one a battle froze before rows held it.
+     */
+    core?: CoreAbility
   }[]
   /** For a VS pick, VS Data's own stat lines its models defend on in place of the Unit profiles, which the sheet still shows. */
   defence?: Datasheet['profiles']
