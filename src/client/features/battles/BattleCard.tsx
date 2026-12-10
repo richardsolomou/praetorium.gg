@@ -72,10 +72,15 @@ export function useBattleWhen(battle: Battle) {
   }
 }
 
-/** A side's rim on its card: its first army's faction colour, softened into the card's edge, or the plain edge without one. */
+/**
+ * A side's rim on its card: its first army's faction colour, softened into the card's edge, or the plain edge without one.
+ * Hovering lifts it as it lifts a roster card's: 20 more points of the colour, or of the hovered-border grey.
+ */
 function rim(side?: SummarySide) {
   const faction = side?.seats.find((seat) => seat.faction)?.faction
-  return faction ? `color-mix(in oklab, ${factionColour(faction.slug, faction.displayName)} 45%, var(--color-edge))` : 'var(--color-edge)'
+  return faction
+    ? `color-mix(in oklab, ${factionColour(faction.slug, faction.displayName)} calc(25% + var(--rim-lift)), var(--color-edge))`
+    : 'color-mix(in oklab, var(--color-runner-hi) var(--rim-lift), var(--color-edge))'
 }
 
 /** The battle's sides with the reader's first, so a game they sat in always reads from their side. */
@@ -133,7 +138,7 @@ export function BattleCard({
       ref={ref}
       data-gate={battle.status === 'playing' ? 'current' : battle.status === 'setup' ? 'pending' : undefined}
       // The border is the two armies' colours meeting in the edge between them; the fill under it keeps the hover.
-      className="group relative min-w-0 overflow-hidden rounded-lg border border-transparent [--card-fill:var(--color-void)] transition-colors hover:[--card-fill:var(--color-raised)]"
+      className="group relative min-w-0 overflow-hidden rounded-lg border border-transparent [--card-fill:var(--color-void)] transition-[--card-fill,--rim-lift] hover:[--card-fill:var(--color-panel)] hover:[--rim-lift:20%]"
       style={{
         background: [
           'linear-gradient(var(--card-fill), var(--card-fill)) padding-box',
