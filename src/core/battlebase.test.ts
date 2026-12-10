@@ -680,6 +680,9 @@ Exported with Praetorium.gg vtest
     expect(isPraetoriumFamilyText(`${copy}Ruleset: chaos-space-marines\n`)).toBe(false)
     expect(isPraetoriumFamilyText(copy.replaceAll('  • ', '    • '))).toBe(false)
     expect(isPraetoriumFamilyText(`+++\n+ FACTION KEYWORD: Chaos Space Marines\n+++\n\nExported with Praetorium.gg v1.0.0\n`)).toBe(false)
+    expect(isPraetoriumFamilyText(`Lord (150 Points)\n${'─'.repeat(30)}\nFaction: Necrons\n\nExported with Praetorium.gg v1.0.0\n`)).toBe(
+      false,
+    )
   })
 
   it('reads a copy saved with Windows line endings, or titled like a setup line', () => {
