@@ -1193,6 +1193,24 @@ describe('the characteristics a VS pick’s wargear changes', () => {
         unitSelectionIndex: 0,
       })?.profiles.find((profile) => profile.type === 'Unit')?.values,
     ).toEqual([{ name: 'W', value: '6', baseValue: '5', modifiers: ['Relic shield'] }]))
+
+  // An Impulsor's loadout printed its Orbital Comms Array twice: the catalogue's tagged profile and VS Data's plain rule.
+  it('offers no VS Data copy of a wargear rule the catalogue prints under a tag for the same record', () => {
+    const tagged = bookWith({
+      selectionEntries: [{ id: 'aura-entry', name: 'Relic Shield', type: 'upgrade', profiles: [ability('aura', 'Relic Shield [Aura]')] }],
+    })
+    tagged.vsRoster.abilities.records.byId = { ...tagged.vsRoster.abilities.records.byId, aura: `ability:${shield}` }
+    expect(
+      datasheetIn(tagged, 'cat', 'captain', {
+        selections: [{ id: 'captain' }] as never,
+        unitSelectionIndex: 0,
+        vsAtSelection: { 0: { unit: 'host.captain', models: {}, options: {} } },
+        everyWargearAbility: true,
+      })
+        ?.abilities.filter((shown) => shown.kind === 'wargear')
+        .map(({ name }) => name),
+    ).toEqual(['Relic Shield [Aura]'])
+  })
 })
 
 describe('the weapon and characteristic changes VS Data shows for a VS pick', () => {
