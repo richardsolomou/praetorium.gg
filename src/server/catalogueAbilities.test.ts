@@ -1866,7 +1866,7 @@ describe('the weapon and characteristic changes VS Data shows for a VS pick', ()
 
   // The simulator applies the Lion Helm's save from the rule's combat reading, so the sheet it fields carries none.
   it('leaves the save a leader brings the unit it leads off the sheet the simulator fields', () => {
-    const context = { ...rosterDatasheetContext(loaded, { ...led, pickIndex: 0 }), forCombat: true as const }
+    const context = { ...rosterDatasheetContext(loaded, { ...led, pickIndex: 0 })!, forCombat: true as const }
     expect(datasheetIn(loaded, 'cat', 'guard', context)?.profiles[0]?.values.map((value) => value.name)).toEqual(['T'])
   })
 
