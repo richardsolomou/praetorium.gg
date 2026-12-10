@@ -1039,6 +1039,7 @@ export function ListBuilder({
                     onCombat={(pickIndex) => openCombat(pickIndex, false)}
                     showReference={Boolean(inspectedEntryId)}
                     referenceRoute={referenceRoute}
+                    unitName={preview?.name ?? frozenSelected?.name ?? selectedUnit?.name}
                     extra={
                       building && !preview && selected !== null ? (
                         <CompactLoadoutToggle compact={compactLoadout} setCompact={setCompactLoadout} />
