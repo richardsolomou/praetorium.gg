@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest'
+import type { Command } from '../core/battle'
+import { builtRoster } from '../core/battle.fixtures'
 import { frozenArmyRulesSchema } from '../core/commands'
 import { type BattleDetachmentData, selectedBattleDetachmentData } from './battleDetachmentData'
-import { fieldedArmyVersion, frozenArmyRules, frozenDetachmentRules } from './frozenArmyRules'
+import { fieldedArmyVersion, frozenArmyRules, frozenDetachmentRules, replacedRulesVersion } from './frozenArmyRules'
 
 type Arguments = Parameters<typeof frozenArmyRules>
 const faction = {
@@ -137,5 +139,37 @@ describe('an army on a plain book ID, once a new base replaced the version it na
 
   it('leaves one priced on the new base unfrozen', () => {
     expect(plain(replaced.until, 'new-base')).toEqual({ kind: 'current' })
+  })
+})
+
+describe('the rules version a new base replaced', () => {
+  const release = (at: number, status: 'preview' | 'released' | 'retired') => ({ at, status })
+  const editions = [
+    { base: true, edition: { id: 'new', status: 'released', releases: [release(50, 'preview'), release(100, 'released')] } },
+    { edition: { id: 'older', status: 'retired', releases: [release(1, 'released'), release(10, 'retired')] } },
+    { edition: { id: 'old', status: 'retired', releases: [release(10, 'released'), release(100, 'retired')] } },
+  ]
+  const army = (revision: string) => {
+    const command = builtRoster('Army', ['Plague Marines']) as Extract<Command, { kind: 'attach-roster' }>
+    return { ...command, roster: { ...command.roster, built: { ...command.roster.built!, revision } } }
+  }
+  const attached = (at: number, revision: string) => ({ at, body: JSON.stringify(army(revision)) })
+  const sealed = (at: number, revision: string) => ({ at, snapshot: JSON.stringify(army(revision).roster) })
+
+  // A base promoted from a preview replaced the version retired at its release, not at its preview.
+  it('is the one retired as the base was released, served on every revision recorded before then', () => {
+    expect(
+      replacedRulesVersion(
+        editions,
+        [attached(99, 'fielded'), attached(100, 'new-base'), { at: 1, body: JSON.stringify({ kind: 'advance' }) }],
+        [sealed(99, 'sealed'), sealed(100, 'sealed-late'), { at: 1, snapshot: null }],
+      ),
+    ).toEqual({ edition: 'old', until: 100, revisions: new Set(['fielded', 'sealed']) })
+  })
+
+  it('is none while the base has no release', () => {
+    expect(
+      replacedRulesVersion([{ ...editions[0]!, edition: { ...editions[0]!.edition, releases: [release(50, 'preview')] } }], [], []),
+    ).toBeUndefined()
   })
 })

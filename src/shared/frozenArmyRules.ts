@@ -1,6 +1,6 @@
 import type { Stratagem } from '../core/battle'
 import { catalogueEditionId, editionCatalogueId } from '../core/catalogueEdition'
-import type { FrozenArmyRules } from '../core/commands'
+import { commandSchema, type FrozenArmyRules, rosterSnapshotOrNull } from '../core/commands'
 import { currentStratagemId } from '../core/legacyStratagemIds'
 import { historyList } from '../core/historyIds'
 import type { RosterPick } from '../core/roster'
@@ -68,6 +68,35 @@ export function frozenDetachmentRules(frozen: FrozenArmyRules) {
  * the catalogue `revisions` it was served on, however late the army was fielded.
  */
 export type ReplacedRulesVersion = { edition: string; until: number; revisions: ReadonlySet<string> }
+
+type ComposedEdition = { base?: boolean; edition: { id: string; status: string; releases: readonly { at: number; status: string }[] } }
+
+/**
+ * The rules version the composition's base replaced, retired as the base was first released, and the catalogue revisions
+ * it was served on: every one an army (`attached`, each command's time and body) or a sealed list (`sealed`, each
+ * submission time and stored snapshot) recorded before that release. No server of the new base produces one, while an old
+ * server still running through the deploy, and a list sealed then and fielded later, record one of them.
+ */
+export function replacedRulesVersion(
+  editions: readonly ComposedEdition[],
+  attached: readonly { at: number; body: string }[],
+  sealed: readonly { at: number; snapshot: string | null }[],
+): ReplacedRulesVersion | undefined {
+  const until = editions.find((entry) => entry.base)?.edition.releases.find(({ status }) => status === 'released')?.at
+  const replaced = editions.find(({ edition }) => edition.status === 'retired' && edition.releases.at(-1)?.at === until)?.edition
+  if (until === undefined || !replaced) return undefined
+  const revisions = new Set<string>()
+  for (const { at, body } of attached) {
+    const parsed = at < until ? commandSchema.safeParse(JSON.parse(body)) : null
+    if (parsed?.success && parsed.data.kind === 'attach-roster' && parsed.data.roster.built)
+      revisions.add(parsed.data.roster.built.revision)
+  }
+  for (const { at, snapshot } of sealed) {
+    const revision = at < until ? rosterSnapshotOrNull(snapshot)?.built?.revision : undefined
+    if (revision) revisions.add(revision)
+  }
+  return { edition: replaced.id, until, revisions }
+}
 
 /**
  * How the freeze treats an army, read as its battle reads it: a plain book ID is dated by when the battle took it and by

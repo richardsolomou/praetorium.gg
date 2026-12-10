@@ -3,7 +3,7 @@ import { z } from 'zod'
 import { builtDetachments } from '../src/core/battle'
 import { catalogueEditionId } from '../src/core/catalogueEdition'
 import { currentBattleDetachmentIds } from '../src/core/retiredCatalogueIds'
-import { commandSchema, frozenArmyRulesSchema, rosterSnapshotOrNull } from '../src/core/commands'
+import { commandSchema, frozenArmyRulesSchema } from '../src/core/commands'
 import { readCatalogueComposition } from '../src/server/catalogueComposition'
 import { catalogueEditionLoaders } from '../src/server/catalogueEditions'
 import { vsDataSummariesSteps } from '../src/server/vsDataSummaries'
@@ -11,10 +11,11 @@ import { callProduct } from '../src/server/product/dispatch'
 import { battleDetachmentData, selectedBattleDetachmentData } from '../src/shared/battleDetachmentData'
 import { fieldedArmyVersion, frozenArmyRules } from '../src/shared/frozenArmyRules'
 import { completeSteps } from '../src/shared/steps'
+import { replacedRulesVersionIn } from './lib/battleFreeze'
 import { loadSnapshot } from './lib/catalogueSnapshotLoad'
-import { and, eq, like, lt } from 'drizzle-orm'
+import { eq } from 'drizzle-orm'
 import { connect, databaseUrl } from '../src/db/database'
-import { battles, commands, sealedEventEntries } from '../src/db/schema'
+import { battles, commands } from '../src/db/schema'
 
 /**
  * Freezes onto every army a battle fielded on a retired rules version what the battle reads of that version, so it
@@ -35,41 +36,8 @@ const editionStatus = new Map(
   composition.editions.map(({ edition }) => [edition.id, edition.status === 'retired' && !edition.default ? 'retired' : 'served'] as const),
 )
 const defaultEdition = composition.editions.find(({ edition }) => edition.default)?.edition.id ?? 'current'
-// The version the base replaced: retired as the base was released, so an army on a plain book ID before then played it.
-const baseReleased = composition.editions.find((entry) => entry.base)?.edition.releases.find(({ status }) => status === 'released')?.at
-const replacedEdition = composition.editions.find(
-  ({ edition }) => edition.status === 'retired' && baseReleased !== undefined && edition.releases.at(-1)?.at === baseReleased,
-)?.edition
-/**
- * The catalogue revisions the replaced version was served on: every one an army or a sealed list recorded before the new
- * base's release, which no server of the new base produces. An old server still running through the deploy, and a list
- * sealed then and fielded later, record one of them.
- */
-async function replacedRevisions(until: number) {
-  const revisions = new Set<string>()
-  const attached = await database
-    .select({ body: commands.body })
-    .from(commands)
-    .where(and(lt(commands.at, BigInt(until)), like(commands.body, '%"attach-roster"%')))
-  for (const { body } of attached) {
-    const parsed = commandSchema.safeParse(JSON.parse(body))
-    if (parsed.success && parsed.data.kind === 'attach-roster' && parsed.data.roster.built) revisions.add(parsed.data.roster.built.revision)
-  }
-  const sealed = await database
-    .select({ snapshot: sealedEventEntries.rosterSnapshot })
-    .from(sealedEventEntries)
-    .where(lt(sealedEventEntries.submittedAt, BigInt(until)))
-  for (const { snapshot } of sealed) {
-    const revision = rosterSnapshotOrNull(snapshot)?.built?.revision
-    if (revision) revisions.add(revision)
-  }
-  return revisions
-}
-const replaced = replacedEdition && {
-  edition: replacedEdition.id,
-  until: baseReleased!,
-  revisions: await replacedRevisions(baseReleased!),
-}
+// The version the base replaced, which an army on a plain book ID played if fielded before the base, or priced on it.
+const replaced = await replacedRulesVersionIn(database, composition.editions)
 type Counts = { frozen: number; plainFrozen: number; alreadyFrozen: number; unresolved: number; current: number }
 const byEdition = new Map<string, Counts>()
 const count = (edition: string, key: keyof Counts) => {
