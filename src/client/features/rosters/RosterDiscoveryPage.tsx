@@ -40,6 +40,7 @@ import {
   trendingRostersQuery,
   unitsQuery,
 } from '../../queries'
+import { useListFactions } from '../../listFactions'
 import { errorMessage } from '../../queryClient'
 import { showsOptionalDatasheet, useHiddenDatasheetSources } from '../../datasheetSources'
 import { factionSelectGroups } from './builder/factions'
@@ -357,6 +358,10 @@ export function RosterDiscoveryPage({ view, search: address }: { view: RosterAud
     placeholderData: keepPreviousData,
   })
   const shown = result.data?.pages.flatMap((page) => page.rosters) ?? []
+  const shownFactions = useListFactions(
+    indexResult.data,
+    shown.map((entry) => entry.roster.catalogueId),
+  )
   const total = result.data?.pages[0]?.total ?? null
   const listed = played ? 'played armies' : view === 'friends' ? "friends' public rosters" : 'public rosters'
 
@@ -557,7 +562,7 @@ export function RosterDiscoveryPage({ view, search: address }: { view: RosterAud
                         <DiscoveredRoster
                           key={entry.roster.id}
                           entry={entry}
-                          faction={factions.find((faction) => faction.id === entry.roster.catalogueId)}
+                          faction={shownFactions.factionOf(entry.roster.catalogueId)}
                           duplicating={duplicate.isPending && duplicate.variables?.roster.id === entry.roster.id}
                           onDuplicate={another ?? (() => duplicate.mutate(entry))}
                           disabled={duplicate.isPending}
@@ -685,7 +690,6 @@ function DiscoverResults({
     mutationFn: async (list: WinningList) =>
       openWinningImport(navigate, list, (await winningList({ data: { id: list.id } })).text, { ...search, view: 'discover' }),
   })
-  const factionById = new Map(factions.map((faction) => [faction.id, faction]))
   const communityPages = sources.community ? (community.data?.pages ?? []) : []
   const battlePages = sources.played ? (battles.data?.pages ?? []) : []
   const tournamentPages = sources.tournament ? (tournament.data?.pages ?? []) : []
@@ -731,6 +735,10 @@ function DiscoverResults({
     ? rankedRows
     : [...rankedRows, ...rows.filter((row) => row.at > before).sort((left, right) => right.at - left.at)]
   const merged = uniqueBy(visible, (row) => row.key)
+  const rowFactions = useListFactions(
+    { factions },
+    merged.map((row) => (row.source === 'community' ? row.entry.roster : row.source === 'played' ? row.army : row.list).catalogueId),
+  )
   const pending = rankFirst
     ? ranked.isPending
     : (sources.community && community.isPending) || (sources.played && battles.isPending) || (sources.tournament && tournament.isPending)
@@ -806,7 +814,7 @@ function DiscoverResults({
                 return (
                   <DiscoveredRoster
                     entry={row.entry}
-                    faction={factionById.get(row.entry.roster.catalogueId)}
+                    faction={rowFactions.factionOf(row.entry.roster.catalogueId)}
                     duplicating={duplicating?.roster.id === row.entry.roster.id}
                     disabled={duplicating !== null}
                     onDuplicate={() => onDuplicate(row.entry)}
@@ -819,7 +827,7 @@ function DiscoverResults({
                 return (
                   <PlayedArmyRow
                     army={row.army}
-                    faction={factionById.get(row.army.catalogueId)}
+                    faction={rowFactions.factionOf(row.army.catalogueId)}
                     copying={copying}
                     onCopy={() => onCopy(row.army)}
                     onOpen={() => open({ source: 'played', id: row.army.battle, playerId: row.army.player.id })}
@@ -831,7 +839,7 @@ function DiscoverResults({
                 return (
                   <WinningListCard
                     list={row.list}
-                    faction={factionById.get(row.list.catalogueId)}
+                    faction={rowFactions.factionOf(row.list.catalogueId)}
                     dispositionName={row.list.disposition ? dispositionName(row.list.disposition) : undefined}
                     opening={importing.isPending && importing.variables.id === row.list.id}
                     disabled={importing.isPending}
@@ -885,6 +893,10 @@ function PlayedArmies({
   onCopy: (army: PlayedArmy) => void
 }) {
   const armies = result.data?.pages.flatMap((page) => page.armies) ?? []
+  const armyFactions = useListFactions(
+    { factions },
+    armies.map((army) => army.catalogueId),
+  )
   return (
     <section>
       <SectionHeading title="Played armies" className="mb-1" />
@@ -917,7 +929,7 @@ function PlayedArmies({
                 <PlayedArmyRow
                   key={`${army.battle}:${army.player.id}`}
                   army={army}
-                  faction={factions.find((faction) => faction.id === army.catalogueId)}
+                  faction={armyFactions.factionOf(army.catalogueId)}
                   copying={copying}
                   onCopy={() => onCopy(army)}
                 />

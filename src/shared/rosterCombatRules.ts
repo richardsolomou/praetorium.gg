@@ -3,6 +3,7 @@ import { vsArmyRules, vsDetachmentRecord, vsDetachmentStratagems } from './detac
 import { alliedSource, armyFactionKey, outsideArmyFaction, vsArmyFactionKeywords, vsOnlyUnitOf, vsUnitName } from './vsDataOffers'
 import { foughtList, type FoughtList } from './rosterDetachments'
 import { attachmentErrors } from '../core/attach'
+import { feelNoPainRoll } from '../core/combatProfiles'
 import { uniqueBy } from '../core/collections'
 import { matchesKeywordSelector } from '../core/keywords'
 import { attachedUnit, attachmentHost } from '../core/attachedUnits'
@@ -854,9 +855,10 @@ function rosterCombatRules(
         ...summaryOf(ability, selectedPick.entryId),
         ...(ability.kind === 'upgrade' && ability.source ? { appliedAs: [ability.source] } : {}),
         ...(ability.kind === 'wargear' ? { heldBy: heldById(ability) } : {}),
-        // Projection applies a Feel No Pain as a core ability, and one limited to models with a keyword, or to the leader, to those models alone.
+        // Projection applies a Feel No Pain as a core ability, by its typed roll or its name (`feelNoPainRoll`), and one limited
+        // to models with a keyword, or to the leader, to those models alone.
         included:
-          (ability.kind === 'core' && /^Feel No Pain [2-6]\+$/.test(ability.name)) ||
+          feelNoPainRoll(ability) !== null ||
           grants.some(
             (grant) =>
               !('condition' in grant && grant.condition) &&
