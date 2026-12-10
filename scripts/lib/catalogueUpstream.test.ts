@@ -81,11 +81,16 @@ it('resolves a shared branch once so every file uses the same commit', async () 
 })
 
 it('does not query historical source branches', async () => {
-  await resolveCatalogueUpstream(catalogueSources, composition())
+  vi.mocked(execFileSync).mockImplementation((_command, args) => {
+    if ((args as string[]).some((arg) => arg.includes('approved/retired'))) throw new Error('historical branch queried')
+    return `${latest}\t${(args as string[]).at(-1)}`
+  })
+  const before = composition()
+  const historical = structuredClone(before.editions[2])
 
-  expect(vi.mocked(execFileSync).mock.calls.some(([, args]) => (args as string[]).some((arg) => arg.includes('approved/retired')))).toBe(
-    false,
-  )
+  const next = await resolveCatalogueUpstream(catalogueSources, before)
+
+  expect(next.composition!.editions[2]).toEqual(historical)
 })
 
 it('rejects branch names returned instead of commit identities', async () => {
