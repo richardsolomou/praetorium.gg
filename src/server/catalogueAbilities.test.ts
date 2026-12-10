@@ -1199,7 +1199,8 @@ describe('the characteristics a VS pick’s wargear changes', () => {
     const tagged = bookWith({
       selectionEntries: [{ id: 'aura-entry', name: 'Relic Shield', type: 'upgrade', profiles: [ability('aura', 'Relic Shield [Aura]')] }],
     })
-    tagged.vsRoster.abilities.records.byId = { ...tagged.vsRoster.abilities.records.byId, aura: `ability:${shield}` }
+    const { records } = tagged.vsRoster.abilities
+    records.byId = { ...records.byId, aura: `ability:${shield}` } as typeof records.byId
     expect(
       datasheetIn(tagged, 'cat', 'captain', {
         selections: [{ id: 'captain' }] as never,
