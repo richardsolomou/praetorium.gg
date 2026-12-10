@@ -4,6 +4,7 @@ import { Link } from '@tanstack/react-router'
 import { ChevronRight } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { pointsLabel } from '../../../core/battle'
+import { battleColours, type SideColour } from '../../../core/playerColours'
 import { battleStage, sideLost, sideWon, viewerStage } from '../../battleStage'
 import { deploymentName, summarySides, type SummarySide } from '../../battleSummary'
 import { formatAgo, useDateFormatting } from '../../dates'
@@ -84,8 +85,10 @@ export function readerSides(battle: Battle, viewerId?: string) {
  *
  * `children` sits beside the link, for the actions menu a list puts on its own battles; without it the card shows a
  * chevron. `lead` is the home page's game waiting on the reader: the same card with the phase it stands in. `compact` is
- * the short form for lists that only point at battles: no detachments, dispositions or footer, and when it was played under
- * the status.
+ * the short form for lists that only point at battles: no footer, and when it was played under the status.
+ *
+ * Each player's name reads in their own colour, picked as the battle page picks it, so a game wears the same colours on
+ * its card as when it is open.
  */
 export function BattleCard({
   battle,
@@ -101,7 +104,7 @@ export function BattleCard({
   /** What the battle was played for, leading the footer, where a list holds battles of more than one kind. */
   label?: string
   lead?: boolean
-  /** The short form for lists that only point at a battle: players and factions, the score, and when it was played. */
+  /** The short form for lists that only point at a battle: the sides, the score, and when it was played. */
   compact?: boolean
   ref?: Ref<HTMLElement>
   children?: ReactNode
@@ -110,14 +113,9 @@ export function BattleCard({
   const { data: deployments } = useQuery({ ...deploymentsQuery(), enabled: battle.deploymentId !== null })
   const [ours, theirs] = readerSides(battle, viewerId)
   const lost = (side?: SummarySide) => side !== undefined && sideLost(battle, side.index)
-  const footer = (
-    [
-      ['label', label],
-      ['when', when],
-      ['size', battle.settings.manual ? 'Manual tracking' : battle.settings.limit ? pointsLabel(battle.settings.limit) : null],
-      ['battlefield', deploymentName(battle.deploymentId, deployments)],
-    ] satisfies [string, ReactNode][]
-  ).filter(([, item]) => Boolean(item))
+  const colours = battleColours([ours, theirs].flatMap((side) => side?.seats.map(({ player }) => ({ ...player, side: side.index })) ?? []))
+  const size = battle.settings.manual ? 'Manual tracking' : battle.settings.limit ? pointsLabel(battle.settings.limit) : null
+  const battlefield = deploymentName(battle.deploymentId, deployments)
   return (
     <article
       ref={ref}
@@ -143,7 +141,7 @@ export function BattleCard({
             "@md:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] @md:items-start @md:gap-y-0 @md:[grid-template-areas:'a_mid_b'] @lg:gap-x-3",
           )}
         >
-          <Side side={ours} viewerId={viewerId} compact={compact} className="[grid-area:a]" />
+          <Side side={ours} viewerId={viewerId} colours={colours?.players} compact={compact} className="[grid-area:a]" />
           <span
             className={cn(
               'contents @md:flex @md:flex-col @md:items-center @md:gap-0.5 @md:self-center @md:[grid-area:mid]',
@@ -187,14 +185,25 @@ export function BattleCard({
               ) : null}
             </span>
           </span>
-          <Side side={theirs} viewerId={viewerId} compact={compact} mirrored className="[grid-area:b]" />
+          <Side side={theirs} viewerId={viewerId} colours={colours?.players} compact={compact} mirrored className="[grid-area:b]" />
         </span>
         {compact ? null : (
-          // Spread across the card, so each fact stands on its own rather than running together.
-          <span className="relative z-[2] mt-2 flex flex-wrap justify-between gap-x-4 border-t border-edge pt-1.5 pr-8 text-2xs text-faint">
-            {footer.map(([key, item]) => (
-              <span key={key}>{item}</span>
-            ))}
+          /*
+           * Spread across the card in the sides' own columns, so the size sits under the score. Only the right column
+           * clears the chevron or actions button, so the middle stays centred on the card. Narrow, the facts wrap as they fit.
+           */
+          <span className="relative z-[2] mt-2 flex flex-wrap gap-x-4 border-t border-edge pt-1.5 pr-8 text-2xs text-faint @md:grid @md:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] @md:gap-x-3 @md:pr-0">
+            <span className="min-w-0 truncate">
+              {label ? (
+                <>
+                  {label}
+                  <span className="px-1 text-runner-hi">·</span>
+                </>
+              ) : null}
+              {when}
+            </span>
+            {size ? <span className="text-center whitespace-nowrap">{size}</span> : <span className="hidden @md:block" />}
+            {battlefield ? <span className="min-w-0 truncate @md:pr-8 @md:text-right">{battlefield}</span> : null}
           </span>
         )}
         {/* After the content, so a lookup for a side's mark finds the small one beside its army first. */}
@@ -283,12 +292,15 @@ export function Status({
 function Side({
   side,
   viewerId,
+  colours,
   compact,
   mirrored = false,
   className,
 }: {
   side?: SummarySide
   viewerId?: string
+  /** Each seated player's colour, as the battle page paints it; none while a side is still open. */
+  colours?: ReadonlyMap<string, SideColour>
   compact: boolean
   mirrored?: boolean
   className: string
@@ -315,7 +327,7 @@ function Side({
   const armies = [
     ...new Map(
       seats.map(({ army, faction, detachments }) => {
-        const text = [faction?.displayName ?? army ?? 'List not attached', ...(compact ? [] : detachments)].join(' · ')
+        const text = [faction?.displayName ?? army ?? 'List not attached', ...detachments].join(' · ')
         return [text, { text, faction, listed: Boolean(faction || army) }]
       }),
     ).values(),
@@ -325,7 +337,9 @@ function Side({
       {seats.map(({ player: { id, name: playerName, image }, ratingChange }) => (
         <span key={id || playerName} className={line}>
           <PlayerAvatar name={playerName} image={image} className={avatar} />
-          <span className={name}>{playerName}</span>
+          <span className={name} style={{ color: colours?.get(id)?.text }}>
+            {playerName}
+          </span>
           {ratingChange !== null ? <RatingChange change={ratingChange} /> : null}
           {viewerId && id === viewerId ? <span className="shrink-0 text-3xs tracking-[0.1em] text-faint uppercase">You</span> : null}
         </span>
@@ -337,7 +351,7 @@ function Side({
         </span>
       ))}
       {/* The disposition's own tag, in the colour it wears wherever it is chosen. */}
-      {compact ? null : <DispositionChip disposition={disposition} className="mt-0.5 w-fit" />}
+      <DispositionChip disposition={disposition} className={cn('w-fit', compact ? 'mt-px' : 'mt-0.5')} />
     </span>
   )
 }
