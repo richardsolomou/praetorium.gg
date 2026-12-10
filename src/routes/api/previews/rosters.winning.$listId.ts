@@ -16,7 +16,8 @@ export const Route = createFileRoute('/api/previews/rosters/winning/$listId')({
           // The store checks the ID's shape before it reads anything.
           const found = await instance.winningLists.list(params.listId)
           if (!found) return null
-          const faction = (await instance.factionIndexFor())?.factions.find((one) => one.id === found.list.catalogueId) ?? null
+          // As the page reads it, so a book only an older rules version has still names its faction.
+          const faction = await instance.factionFor(found.list.catalogueId)
           const mark = faction ? (await previewFactions())(faction) : null
           return { card: winningListPreview(found.list, faction, mark).card, maxAge: WINNING_LIST_SECONDS }
         }),
