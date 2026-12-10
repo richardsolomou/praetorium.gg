@@ -1,20 +1,12 @@
-import { X } from 'lucide-react'
 import { Link } from '@tanstack/react-router'
-import { useState } from 'react'
 import { posthog } from 'posthog-js'
-import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/utils'
 import { SectionHeading } from '../../components/SectionHeading'
-import { ConfirmDialog } from '../../components/ConfirmDialog'
 import { APP_STORE, CHATGPT_DIRECTORY, CLAUDE_DIRECTORY, GOOGLE_PLAY } from '../../projectLinks'
-import { useStoredValue, writeStoredValue } from '../../storedValue'
-import { DISMISSED_KEY } from './appsBand'
 import appStoreBadge from './app-store-badge.svg?no-inline'
 import chatgptLogo from './chatgpt-logo.svg?no-inline'
 import claudeLogo from './claude-logo.svg?no-inline'
 import googlePlayBadge from './google-play-badge.png?no-inline'
-
-const useDismissed = () => useStoredValue(DISMISSED_KEY) === 'true'
 
 /*
  * The stores' own badges, unaltered: Apple's from its marketing tools, Google's with only its transparent margin
@@ -70,7 +62,7 @@ export const ASSISTANTS = {
   claude: { href: CLAUDE_DIRECTORY, verb: 'Add to', name: 'Claude', logo: claudeLogo, destination: 'claude' },
 }
 
-/** Shaped like the store badges: neither OpenAI nor Anthropic publishes a badge of its own. */
+/** Shaped and coloured like the store badges, black with a grey rim: neither OpenAI nor Anthropic publishes a badge of its own. */
 export function AssistantButton({
   assistant: { href, verb, name, logo, destination },
   className,
@@ -86,7 +78,7 @@ export function AssistantButton({
       target="_blank"
       onClick={() => posthog.capture('app_link_opened', { destination })}
       className={cn(
-        'inline-flex h-10 items-center gap-2 rounded-[7px] border border-runner bg-panel pr-3 pl-2 transition-colors hover:border-runner-hi',
+        'inline-flex h-10 items-center gap-2 rounded-[7px] border border-runner-hi bg-black pr-3 pl-2 text-white transition-colors hover:border-bone',
         className,
       )}
     >
@@ -112,40 +104,16 @@ function AssistantButtons({ tiled = false }: { tiled?: boolean }) {
 }
 
 /**
- * The app and the assistants as a panel at the head of a player's side column, where it is in view beside their games
- * on a wide screen and straight after them on a phone. It hides the way the band does, store half included.
+ * The app and the assistants under a heading at the head of a player's side column, where they are in view beside
+ * their games on a wide screen and straight after them on a phone. They sit on the page itself, with no panel or way
+ * to hide them, small enough not to need one.
  */
 export function AppCard({ stores }: { stores: boolean }) {
-  const dismissed = useDismissed()
-  const [confirming, setConfirming] = useState(false)
-  if (dismissed) return null
   return (
     <section data-home-apps aria-label="Apps">
-      <SectionHeading
-        title="Apps"
-        action={
-          <span className="flex items-center gap-1">
-            <Link to="/apps" className="text-sm text-info hover:text-parchment">
-              All apps
-            </Link>
-            <Button size="icon-sm" variant="ghost" aria-label="Hide apps" onClick={() => setConfirming(true)}>
-              <X aria-hidden />
-            </Button>
-          </span>
-        }
-      />
-      {/* Nothing on the page brings the panel back, so hiding it is asked once more. */}
-      <ConfirmDialog
-        open={confirming}
-        title="Hide apps?"
-        description="The app and assistant links won't show on Home on this device again."
-        cancel="Keep them"
-        confirm="Hide apps"
-        onClose={() => setConfirming(false)}
-        onConfirm={() => writeStoredValue(DISMISSED_KEY, 'true')}
-      />
-      {/* Two columns as wide as their widest item, centred so the margins match; each button lines up under the badge above it. */}
-      <div className="part grid grid-cols-[repeat(2,max-content)] items-center justify-center gap-2.5 p-4">
+      <SectionHeading title="Apps" />
+      {/* Two columns as wide as their widest item; each button lines up under the badge above it. */}
+      <div className="grid grid-cols-[repeat(2,max-content)] items-center gap-2">
         {stores ? <StoreBadges tiled /> : null}
         <AssistantButtons tiled />
       </div>
@@ -172,14 +140,9 @@ export function AppBand() {
 }
 
 /** The credit lines for the marks in the band, kept at the page's foot; each store's goes wherever its badge does. */
-export function HomeAppCredits({ dismissable, stores = true, className }: { dismissable: boolean; stores?: boolean; className?: string }) {
-  const dismissed = useDismissed()
-  if (dismissable && dismissed) return null
+export function HomeAppCredits({ stores = true, className }: { stores?: boolean; className?: string }) {
   return (
-    <p
-      data-home-apps={dismissable || undefined}
-      className={cn('mx-auto max-w-6xl px-5 pt-4 pb-6 text-2xs leading-snug text-faint sm:px-6', className)}
-    >
+    <p className={cn('mx-auto max-w-6xl px-5 pt-4 pb-6 text-2xs leading-snug text-faint sm:px-6', className)}>
       {stores ? (
         <span data-store-link data-app-band>
           Apple and the Apple logo are trademarks of Apple Inc., registered in the U.S. and other countries. App Store is a service mark of
