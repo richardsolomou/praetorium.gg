@@ -27,6 +27,7 @@ import {
   baseRulesVersionIn,
   frozenNameIn,
   isCurrentRulesVersion,
+  legacyUnitIds,
   loadedEditionIn,
   vsPointsIn,
   vsProfilesIn,
@@ -34,6 +35,7 @@ import {
 } from './vsDataPoints'
 import { vsCurrentOf } from '../shared/vsCurrent'
 import { baseSizesByEntry } from '../shared/vsDataBaseSizes'
+import { idsIn } from '../shared/vsDataPoints'
 import { readSharedJson } from './sharedJson'
 import { type DefinitionTexts, type LoadedCatalogue, catalogueFromIndex } from '../shared/catalogueIndex'
 import type { VsRosterData } from '../shared/vsDataLegality'
@@ -140,7 +142,10 @@ export function* loadCatalogueSteps(
     ...catalogueFromIndex(index, selected, datacards, vsRoster),
     definitions: texts,
     keywords: Object.values(release?.keywords ?? {}),
-    ...(release?.units ? { baseSizes: baseSizesByEntry({ units: release.units, entries: release.entries }) } : {}),
+    // Each datasheet's base is its VS Data unit's, joined as its stat lines are, by the frozen units map too.
+    ...(release?.units
+      ? { baseSizes: baseSizesByEntry({ units: release.units, entries: release.entries }, idsIn(legacyUnitIds, edition?.id ?? null)) }
+      : {}),
     ...(policy ? { datacardExcludedCatalogueIds: datacardExclusions(policy.datacardExcludedCatalogueIds, edition) } : {}),
     ...loadedEditionIn(snapshotDirectory, edition),
   }

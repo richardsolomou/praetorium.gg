@@ -209,7 +209,7 @@ const printedWeaponKey = (name: string) =>
  * weapons on these to the Slaanesh lines (one Infernal cannon, one Hellforged strike and sweep), where the catalogue
  * prints the god's own by the unit's god choice. Held until upstream ties per-god wargear to that choice (Slice 1).
  */
-const HELD_UNITS = new Set(['chaos-daemons.daemonic-charioteer', 'chaos-daemons.immortal-champion'])
+export const HELD_UNITS = new Set(['chaos-daemons.daemonic-charioteer', 'chaos-daemons.immortal-champion'])
 
 /**
  * Whether a datasheet of this name may read a VS Data unit's records: a Legends datasheet only its own Legends unit's,

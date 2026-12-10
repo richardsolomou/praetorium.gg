@@ -4,7 +4,8 @@
  * to its VS Data stat line (`vsStatLinesOf`) or kept on the catalogue's, and each characteristic VS Data prints otherwise
  * is listed; and the units it may lead or support are compared with its VS Data `attachment` record, leaving out Warhammer
  * Legends and Crucible datasheets and targets. Writes `data-dev/vs-data-profile-parity.json` with datasheet and profile
- * names, and prints counts.
+ * names, and prints counts. Its `fallbacks` list every book's datasheet, profile, base size and transport that still
+ * reads the catalogue's in place of VS Data's, each with the reason, so the gaps upstream closes can be checked off.
  *
  *   pnpm exec tsx scripts/vsDataProfileParity.ts [catalogue directory] [--version <id>]... [--list]
  */
@@ -24,6 +25,9 @@ import { legacyIdsSchema } from '../src/core/legacyIds'
 import { matchedPlayName, nonMatchedPlayKind } from '../src/core/name'
 import { vsDataConstructionSchema, vsDataDefinitions } from '../src/core/vsDataConstruction'
 import { idsIn, inBook } from '../src/shared/vsDataPoints'
+import { HELD_UNITS, readsVsUnit } from '../src/shared/vsDataProfiles'
+import { baseSizeOf } from '../src/shared/vsDataBaseSizes'
+import { vsTransport } from '../src/core/transport'
 
 const { values, positionals } = parseArgs({
   allowPositionals: true,
@@ -53,6 +57,8 @@ for (const entry of composition.editions) {
   const differences: Difference[] = []
   const byCharacteristic: Record<string, number> = {}
   const seen = new Set<string>()
+  /** What still reads the catalogue's, by book: a datasheet, one of its profiles, its base size or its transport capacity. */
+  const fallbacks: { book: string; datasheet: string; vsUnit: string | null; profile?: string; type?: string; reason: string }[] = []
   // Attachment pairs: who each datasheet may join, as the catalogue reads it and as VS Data's attachment records say.
   const construction = vsDataDefinitions(
     vsDataConstructionSchema.parse(
@@ -71,13 +77,35 @@ for (const entry of composition.editions) {
   const attachmentDifferences: { datasheet: string; catalogueOnly: string[]; vsDataOnly: string[] }[] = []
   for (const catalogue of loaded.index.catalogues.values())
     for (const entryId of datasheetsOf(loaded.index, catalogue.id)) {
-      if (seen.has(entryId)) continue
+      // Counts and attachments are per datasheet; fallbacks per book, as a book can join a datasheet to its own unit.
+      const first = !seen.has(entryId)
       seen.add(entryId)
       const sheet = datasheetIn(catalogueOnly, catalogue.id, entryId)
       if (!sheet) continue
-      counts.datasheets++
+      if (first) counts.datasheets++
       const vsUnit = inBook(vsUnitOf, catalogue.id, entryId)
-      if (vsUnit && !construction.unavailable.has(vsUnit) && !nonMatchedPlayKind(sheet.name)) {
+      const fallback = (reason: string, profile?: { name: string; type: string }) =>
+        fallbacks.push({
+          book: catalogue.name,
+          datasheet: sheet.name,
+          vsUnit: vsUnit ?? null,
+          ...(profile ? { profile: profile.name, type: profile.type } : {}),
+          reason,
+        })
+      const unitRecord = vsUnit ? construction.get('unit', vsUnit) : undefined
+      // As the datasheet reads it: a Legends datasheet takes only its own Legends unit's base.
+      if (!unitRecord) fallback('no base size: no VS Data unit')
+      else if (!readsVsUnit(sheet.name, unitRecord)) fallback('no base size: a Legends datasheet reads no current unit')
+      else if (baseSizeOf(loaded, entryId) === null) fallback('no base size: VS Data gives its unit none')
+      if (unitRecord?.data.keywords?.includes('TRANSPORT')) {
+        const capacity = construction.get('transport-profile', vsUnit!)?.data.capacity
+        const named = ({ wargear, model }: { wargear?: string; model?: string }) =>
+          wargear ? construction.get('wargear', wargear)?.name : construction.get('model', model!)?.name
+        if (!capacity) fallback('transport capacity: VS Data has no transport profile, the printed rule stands')
+        else if (!vsTransport(capacity, named))
+          fallback('transport capacity: VS Data records a gap or more than two loads, the printed rule stands')
+      }
+      if (first && vsUnit && !construction.unavailable.has(vsUnit) && !nonMatchedPlayKind(sheet.name)) {
         const claimed = referenceAttachmentOf(loaded.index.definitions.get(entryId)!, loaded.index)
         const record = attachmentsOf.get(vsUnit)
         const named = (id: string) => construction.get('unit', id)?.name ?? id
@@ -122,20 +150,40 @@ for (const entry of composition.editions) {
       // A datasheet whose lines stand only where they agree with it reads as unjoined where they do not.
       const disagreeing = inBook(loaded.vsProfiles.agreeing, catalogue.id, entryId) && lines.every((line) => !line)
       if (!inBook(loaded.vsProfiles.units, catalogue.id, entryId) || disagreeing) {
-        unjoined.add(sheet.name)
+        if (first) unjoined.add(sheet.name)
+        fallback(
+          !vsUnit
+            ? 'datasheet: no VS Data unit'
+            : construction.unavailable.has(vsUnit)
+              ? 'datasheet: VS Data marks its unit unavailable'
+              : HELD_UNITS.has(vsUnit)
+                ? 'datasheet: VS Data collapses its per-god weapons to one allegiance'
+                : unitRecord && !readsVsUnit(sheet.name, unitRecord)
+                  ? 'datasheet: a Legends datasheet reads no current unit'
+                  : 'datasheet: VS Data prints no lines for its unit',
+        )
         continue
       }
-      counts.joined++
+      if (first) counts.joined++
+      const unwired = construction.weaponProfilesOf(vsUnit ?? '').some((record) => !record.data.wargear)
+      const unplaced = construction.unitProfilesOf(vsUnit ?? '').some((record) => record.data.gaps?.some((gap) => gap.field === 'models'))
       for (const [at, profile] of sheet.profiles.entries()) {
         const kind = datasheetProfileKind(profile.type)
         if (kind !== 'unit' && kind !== 'ranged-weapon' && kind !== 'melee-weapon') continue
         const weapon = kind !== 'unit'
-        counts[weapon ? 'weaponProfiles' : 'unitProfiles']++
+        if (first) counts[weapon ? 'weaponProfiles' : 'unitProfiles']++
         const line = lines[at]
         if (!line) {
-          unmatched.push({ datasheet: sheet.name, profile: profile.name, type: profile.type })
+          if (first) unmatched.push({ datasheet: sheet.name, profile: profile.name, type: profile.type })
+          fallback(
+            weapon
+              ? `weapon: no single VS Data line in its phase by its name${unwired ? '; its unit has weapon profiles VS Data ties to no wargear' : ''}`
+              : `unit: no single VS Data line for its models${unplaced ? '; its unit has a line VS Data names no models for' : ''}`,
+            profile,
+          )
           continue
         }
+        if (!first) continue
         counts[weapon ? 'weaponMatched' : 'unitMatched']++
         let same = true
         for (const value of profile.values) {
@@ -165,11 +213,17 @@ for (const entry of composition.editions) {
     byCharacteristic,
     unjoined: [...unjoined].toSorted(),
     unmatched,
+    fallbacks,
     differences,
     attachments,
     attachmentDifferences,
   }
   console.log(`${entry.edition.id}:`, JSON.stringify(counts), JSON.stringify(byCharacteristic), JSON.stringify(attachments))
+  const reasons = Object.groupBy(fallbacks, (row) => row.reason.slice(0, row.reason.indexOf(':')))
+  console.log(
+    `${entry.edition.id} fallbacks:`,
+    JSON.stringify(Object.fromEntries(Object.entries(reasons).map(([kind, rows]) => [kind, rows!.length]))),
+  )
   if (values.list) for (const difference of differences) console.log('  ', Object.values(difference).join(' | '))
 }
 
