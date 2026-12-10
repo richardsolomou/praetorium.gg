@@ -1,5 +1,11 @@
 # praetorium
 
+## 0.319.3 (2026-12-10)
+
+### Patch Changes
+
+- 2a68a58: [rosters] A shared tournament list link now previews its placing, tournament, army and points, and the army list views preview their own card instead of the site's.
+
 ## 0.319.2 (2026-12-10)
 
 ### Patch Changes
