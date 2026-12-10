@@ -215,23 +215,23 @@ const only = (value: string) => ({ in: [value], out: [] })
 
 describe('roster discovery scope', () => {
   it('leaves out an excluded faction and keeps the rest', () => {
-    expect(discoveryScope({ faction: { in: [], out: ['necrons'] } }, factions)?.catalogueIds).not.toContain('necrons')
+    expect(discoveryScope({ faction: { in: [], out: ['necrons'] } }, indexed)?.catalogueIds).not.toContain('necrons')
   })
 
   it('asks for every rules version of a faction', () => {
-    expect(discoveryScope({ faction: only('necrons') }, factions)?.catalogueIds).toEqual(['necrons', 'legacy~necrons', 'preview~necrons'])
+    expect(discoveryScope({ faction: only('necrons') }, indexed)?.catalogueIds).toEqual(['necrons', 'legacy~necrons', 'preview~necrons'])
   })
 
   it('asks for archived rules versions only', () => {
-    expect(discoveryScope({ rules: only('archived') }, factions)?.catalogueIds).toEqual(['legacy~necrons'])
+    expect(discoveryScope({ rules: only('archived') }, indexed)?.catalogueIds).toEqual(['legacy~necrons'])
   })
 
   it('asks for no book when no faction is chosen', () => {
-    expect(discoveryScope({}, factions)).toEqual({ catalogueIds: null, detachmentIds: null, excludedDetachmentIds: [] })
+    expect(discoveryScope({}, indexed)).toEqual({ catalogueIds: null, detachmentIds: null, excludedDetachmentIds: [] })
   })
 
   it('finds nothing for a faction without a rules version in that state', () => {
-    expect(discoveryScope({ faction: only(ultramarines.current), rules: only('preview') }, factions)).toBeNull()
+    expect(discoveryScope({ faction: only(ultramarines.current), rules: only('preview') }, indexed)).toBeNull()
   })
 
   it('places a roster on an archived rules version outside the current filter', () => {

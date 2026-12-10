@@ -1,6 +1,7 @@
 import { createServerFn } from '@tanstack/react-start'
 import { z } from 'zod'
 import { app } from '../app'
+import { listedFactions } from '../listFactions'
 import { rpc } from '../rpc'
 import { WINNING_LIST_GONE } from '../winningLists'
 import { tournamentDiscoverySchema } from '../../core/tournamentDiscovery'
@@ -16,9 +17,9 @@ export const discoverTournamentLists = createServerFn({ method: 'GET' })
   .handler(({ data }) =>
     rpc(async () => {
       const instance = app()
-      const factions = (await instance.factionIndexFor())?.factions ?? []
+      const indexed = await listedFactions((await instance.factionIndexFor())?.factions ?? [])
       const { lists, checking } = instance.winningLists.lists()
-      const page = tournamentDiscoveryPage(lists ?? [], factions, data)
+      const page = tournamentDiscoveryPage(lists ?? [], indexed, data)
       return { ...page, lists: await withRosterEngagement(page.lists, ({ id }) => ({ source: 'tournament', id })), checking }
     }),
   )
