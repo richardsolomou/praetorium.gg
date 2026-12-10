@@ -1,10 +1,15 @@
+import { execFileSync } from 'node:child_process'
 import { randomUUID } from 'node:crypto'
+import fs from 'node:fs'
+import os from 'node:os'
+import path from 'node:path'
 import { afterAll, beforeAll, expect, it } from 'vitest'
 import type { Command } from '../../src/core/battle'
 import { builtRoster } from '../../src/core/battle.fixtures'
 import { commands, sealedEventEntries } from '../../src/db/schema'
 import { freshDatabase } from '../../src/db/testDatabase'
-import { replacedRulesVersionIn } from './battleFreeze'
+import { catalogueRevision } from '../../src/server/catalogueIndex'
+import { replacedRulesVersionIn, servedRevisionsIn } from './battleFreeze'
 
 let fresh: Awaited<ReturnType<typeof freshDatabase>>
 beforeAll(async () => {
@@ -63,4 +68,34 @@ it('reads the revisions the replaced version was served on from recorded armies 
     until: 100,
     revisions: new Set(['fielded', 'sealed']),
   })
+})
+
+// Each pin is the base its pinning commit's composition names: a later commit that only moves the base serves the old pin.
+it('reads the base each pin on the main line served', () => {
+  const repository = fs.mkdtempSync(path.join(os.tmpdir(), 'served-revisions-'))
+  const git = (...args: string[]) => execFileSync('git', ['-C', repository, '-c', 'user.name=t', '-c', 'user.email=t@t', ...args])
+  const commit = (lock: Record<string, string>, base?: string) => {
+    fs.writeFileSync(path.join(repository, 'catalogue.json'), JSON.stringify({ revisions: lock }))
+    fs.mkdirSync(path.join(repository, 'catalogue'), { recursive: true })
+    if (base)
+      fs.writeFileSync(
+        path.join(repository, 'catalogue/composition.json'),
+        JSON.stringify({ editions: [{ base: true, edition: { id: base } }] }),
+      )
+    git('add', '-A')
+    git('commit', '-q', '-m', 'pin')
+  }
+  git('init', '-q')
+  commit({ definitions: 'unnamed' })
+  commit({ definitions: 'old' }, 'old')
+  commit({ definitions: 'old' }, 'new')
+  commit({ definitions: 'new' }, 'new')
+  expect(servedRevisionsIn(repository)).toEqual(
+    new Map([
+      [catalogueRevision({ definitions: 'new' }), 'new'],
+      [catalogueRevision({ definitions: 'old' }), 'old'],
+      [catalogueRevision({ definitions: 'unnamed' }), null],
+    ]),
+  )
+  fs.rmSync(repository, { recursive: true })
 })
