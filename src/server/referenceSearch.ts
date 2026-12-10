@@ -16,6 +16,8 @@ import { searchReference as searchCatalogue, type GlobalSearchIndex } from '../c
 export const REFERENCE_QUERY_MAX_LENGTH = 120
 export const REFERENCE_RESULT_MAX = 25
 export const REFERENCE_FILTER_MAX_LENGTH = 160
+/** Moves with how reference search ranks, so a cached answer revalidates when the ranking changes but the data does not. */
+export const REFERENCE_RANKING_VERSION = 'section-summaries-1'
 const EXCERPT_MAX_LENGTH = 320
 /** An excerpt cut from inside a section carries an ellipsis at each end. */
 export const REFERENCE_EXCERPT_MAX_LENGTH = EXCERPT_MAX_LENGTH + 2
@@ -58,8 +60,9 @@ const indices = new WeakMap<ReferenceDocument[], IndexedDocument[]>()
 type RankedReferenceResult = ReferenceSearchResult & { score: number }
 
 /**
- * `catalogue` adds the datasheets and detachments whose abilities and cards do what was asked, by their VS Data summaries,
- * which only the server's index holds.
+ * Sections rank by their own VS Data summaries as by their text. `catalogue` adds the datasheets and detachments that the
+ * server's index finds by what one of their abilities or cards does when the corpus does not match them, such as a core
+ * ability the sheet shows only as a chip, with no section of its own.
  */
 export function searchReference(
   corpus: ReferenceCorpus,
@@ -78,8 +81,8 @@ const EFFECT_REASONS = new Set(['ability', 'detachment rule', 'enhancement', 'up
 const documentsByUrl = new WeakMap<ReferenceDocument[], Map<string, ReferenceDocument>>()
 
 /**
- * Records found by what the summary of one of their abilities or cards says rather than by their own words, each pointing
- * at that ability's section, which carries the same summary. Ranked below every other match.
+ * Records the catalogue index finds by what one of their abilities or cards does but the corpus did not return, each
+ * pointing at that ability's section. Ranked below every match the corpus made, its section summaries included.
  */
 function rankEffectPart(
   corpus: ReferenceCorpus,
