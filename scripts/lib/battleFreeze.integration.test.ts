@@ -85,17 +85,20 @@ it('reads the base each pin on the main line served', () => {
     git('add', '-A')
     git('commit', '-q', '-m', 'pin')
   }
-  git('init', '-q')
-  commit({ definitions: 'unnamed' })
-  commit({ definitions: 'old' }, 'old')
-  commit({ definitions: 'old' }, 'new')
-  commit({ definitions: 'new' }, 'new')
-  expect(servedRevisionsIn(repository)).toEqual(
-    new Map([
-      [catalogueRevision({ definitions: 'new' }), 'new'],
-      [catalogueRevision({ definitions: 'old' }), 'old'],
-      [catalogueRevision({ definitions: 'unnamed' }), null],
-    ]),
-  )
-  fs.rmSync(repository, { recursive: true })
+  try {
+    git('init', '-q')
+    commit({ definitions: 'unnamed' })
+    commit({ definitions: 'old' }, 'old')
+    commit({ definitions: 'old' }, 'new')
+    commit({ definitions: 'new' }, 'new')
+    expect(servedRevisionsIn(repository)).toEqual(
+      new Map([
+        [catalogueRevision({ definitions: 'new' }), 'new'],
+        [catalogueRevision({ definitions: 'old' }), 'old'],
+        [catalogueRevision({ definitions: 'unnamed' }), null],
+      ]),
+    )
+  } finally {
+    fs.rmSync(repository, { recursive: true })
+  }
 })

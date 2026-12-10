@@ -1,3 +1,4 @@
+import { execFileSync } from 'node:child_process'
 import fs from 'node:fs'
 import path from 'node:path'
 import { z } from 'zod'
@@ -52,6 +53,12 @@ const directoryBase = composition.editions.find(({ base }) => base)?.edition.id 
 // A base the snapshot doesn't hold reads as older than the one replaced, so a checkout ahead of the snapshot would misdate.
 if (checkoutBase !== directoryBase)
   throw new Error(`The checkout's base is ${checkoutBase ?? 'unnamed'}, the catalogue directory's ${directoryBase ?? 'unnamed'}`)
+// A branch's first-parent line skips the pins main deployed after it forked, so run only on a commit main holds.
+try {
+  execFileSync('git', ['-C', root, 'merge-base', '--is-ancestor', 'HEAD', 'origin/main'], { stdio: 'ignore' })
+} catch {
+  throw new Error('Run the freeze from a commit on origin/main: fetch it, then check out the deployed commit')
+}
 const served = servedRevisionsIn(root)
 type Counts = { frozen: number; plainFrozen: number; alreadyFrozen: number; unresolved: number; current: number }
 const byEdition = new Map<string, Counts>()
