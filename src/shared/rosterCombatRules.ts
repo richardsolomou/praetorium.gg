@@ -783,18 +783,13 @@ function rosterCombatRules(
    * `holder` is the datasheet rule or profile the description is, which identical words on another datasheet may not read
    * alike; `vsFacts` are the facts of a VS Data ability the catalogue prints no text for, read in place of its words.
    */
-  const add = (
-    rule: CombatRule,
-    judge: Pick<CombatRuleJudge, 'origin' | 'attached'> & { keywords?: readonly string[] },
-    holder?: Holder,
-    vsFacts?: TextFacts,
-  ) => {
+  const add = (rule: CombatRule, judge: Pick<CombatRuleJudge, 'origin' | 'attached'>, holder?: Holder, vsFacts?: TextFacts) => {
     // Another unit's ability, an army or Detachment rule and a Stratagem ask of the unit, which an Attached unit is whole
     // with all its members' keywords: a Plasmancer leading Immortals is in a NECRONS BATTLELINE unit, so Illuminor Szeras's
     // aura reaches him as it does them. What only some models have stays theirs (`partialKeywords`), so an effect for every
     // model with a keyword still reads this member's own.
     const whole = judge.origin === 'support' || judge.origin === 'listed'
-    const keywords = judge.keywords ?? (whole ? unitKeywords : sheet.keywords)
+    const keywords = whole ? unitKeywords : sheet.keywords
     const partialKeywords = [
       ...(sheet.modelKeywords ?? []).flatMap((group) => group.keywords),
       ...keywords.filter((keyword) => !sheet.keywords.includes(keyword)),
