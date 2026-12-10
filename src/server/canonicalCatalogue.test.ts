@@ -15,7 +15,6 @@ import {
   loadEditionCanonicalCatalogue,
   readCanonicalCatalogue,
   referenceCatalogue,
-  withVsDetachmentRecord,
 } from './canonicalCatalogue'
 import { DATACARDS_ATTRIBUTION, type DatasheetDetails } from '../shared/datacards'
 import { loadoutItemsIn } from '../core/loadoutItems'
@@ -817,97 +816,4 @@ describe('a datasheet’s loadout from VS Data', () => {
     const printed = 'Every model is equipped with: rifle;\nplasma gun.'
     expect(loadoutOf(printing(printed))).toBe(printed)
   })
-})
-
-// The agents' Detachment reads which rules, Enhancements and Stratagems it has, and their names, from VS Data's record,
-// keeping each card's text, points and type where a card prints it, and a card the record does not list.
-it('reads a Detachment’s rules, Enhancements and Stratagems from its VS Data record, keeping what its cards print', () => {
-  const detail = {
-    rules: [
-      { name: 'Combat Doctrines', description: 'card words', vsDataId: 'sm.gladius.combat-doctrines' },
-      { name: 'Corsairs and Travelling Players', description: 'card words' },
-    ],
-    enhancements: [{ name: "A'rgath, the King of Blades", points: 25, description: 'card words', vsDataId: 'sm.gladius.argath' }],
-    upgrades: [{ name: 'Assassins’ Eye', points: 10, description: null }],
-    stratagems: [
-      {
-        id: 'sm.gladius.armour-of-contempt',
-        name: 'Armour of Contempt',
-        cp: 1,
-        type: 'Battle Tactic',
-        phases: ['shooting'],
-        turn: 'opponent-turn',
-        description: 'card words',
-      },
-    ],
-  }
-  const record = {
-    optionId: 'gladius',
-    vsDataId: 'sm.gladius',
-    name: 'Gladius Task Force',
-    rules: [
-      { id: 'sm.gladius.combat-doctrines', name: 'Combat Doctrines' },
-      { id: 'sm.gladius.shadow-legion', name: 'Shadow Legion' },
-    ],
-    enhancements: [
-      { id: 'sm.gladius.argath', name: 'A’rgath, The King of Blades' },
-      { id: 'sm.gladius.assassins-eye', name: 'Assassins’ Eye (Upgrade)' },
-    ],
-    stratagems: [
-      {
-        id: 'sm.gladius.armour-of-contempt',
-        name: 'Armour of Contempt',
-        cp: 1,
-        phases: ['shooting' as const],
-        turn: 'opponent-turn' as const,
-      },
-      { id: 'sm.gladius.honour-the-chapter', name: 'Honour the Chapter', cp: 1, phases: ['fight' as const], turn: 'your-turn' as const },
-    ],
-  }
-  const read = withVsDetachmentRecord(detail, record)
-  expect({
-    rules: read.rules.map((rule) => [rule.name, rule.vsDataId ?? null, rule.description]),
-    enhancements: read.enhancements.map((enhancement) => [enhancement.name, enhancement.points]),
-    upgrades: read.upgrades.map((upgrade) => upgrade.name),
-    stratagems: read.stratagems.map((stratagem) => [stratagem.id, stratagem.type, stratagem.description]),
-  }).toEqual({
-    rules: [
-      ['Combat Doctrines', 'sm.gladius.combat-doctrines', 'card words'],
-      ['Shadow Legion', 'sm.gladius.shadow-legion', null],
-      ['Corsairs and Travelling Players', null, 'card words'],
-    ],
-    // VS Data's spelling differs from the card's only by case and apostrophe, so the card's stays.
-    enhancements: [["A'rgath, the King of Blades", 25]],
-    upgrades: ['Assassins’ Eye'],
-    stratagems: [
-      ['sm.gladius.armour-of-contempt', 'Battle Tactic', 'card words'],
-      ['sm.gladius.honour-the-chapter', null, null],
-    ],
-  })
-})
-
-// Until the display names settle (P12b), a name VS Data spells in other letter case or apostrophes only, as "KEYWORDS" or
-// "THE STAR CHILDREN’S BLESSINGS", keeps the card's.
-it('keeps a card’s name where VS Data’s differs only by letter case or apostrophes', () => {
-  const detail = {
-    rules: [
-      { name: 'Keywords', description: 'card words', vsDataId: 'sm.gladius.keywords' },
-      { name: "The Star Children's Blessings", description: 'card words', vsDataId: 'sm.gladius.blessings' },
-    ],
-    enhancements: [],
-    upgrades: [],
-    stratagems: [],
-  }
-  const record = {
-    optionId: 'gladius',
-    vsDataId: 'sm.gladius',
-    name: 'Gladius Task Force',
-    rules: [
-      { id: 'sm.gladius.keywords', name: 'KEYWORDS' },
-      { id: 'sm.gladius.blessings', name: 'THE STAR CHILDREN’S BLESSINGS' },
-    ],
-    enhancements: [],
-    stratagems: [],
-  }
-  expect(withVsDetachmentRecord(detail, record).rules.map((rule) => rule.name)).toEqual(['Keywords', "The Star Children's Blessings"])
 })

@@ -422,7 +422,7 @@ it('shows an enhancement VS Data prices under another name once, by its VS Data 
   ])
 })
 
-it('prices an Enhancement a VS Data-priced Detachment leaves out at the field manual’s points, before the card’s', () => {
+it('shows no points for an Enhancement VS Data does not price, never the field manual’s or the card’s', () => {
   const loaded = bookOf({
     sharedSelectionEntries: [
       {
@@ -474,7 +474,7 @@ it('prices an Enhancement a VS Data-priced Detachment leaves out at the field ma
     dispositions: new Map(),
   } as Partial<LoadedRules> as LoadedRules
 
-  expect(detachmentReference(loaded, rules, 'cat', 'black-spear-task-force')?.enhancements[0]?.points).toBe(20)
+  expect(detachmentReference(loaded, rules, 'cat', 'black-spear-task-force')?.enhancements[0]?.points).toBeNull()
 })
 
 it("suggests an empty alert for a rule held under another Army Faction, so the editor doesn't read the card's words", () => {
@@ -563,4 +563,98 @@ it("suggests an empty alert for a rule held under another Army Faction, so the e
     { timings: [] },
     { timings: [] },
   ])
+})
+
+it("lists a Detachment's rows by its VS Data record: a rule no card prints, and an Upgrade no option offers at its record's points", () => {
+  const record = (name: string, data: Record<string, unknown>) => ({ name, data: { formatVersion: 2, ...data } })
+  const book = bookOf({
+    sharedSelectionEntries: [
+      {
+        id: 'wrapper',
+        name: 'Detachment',
+        type: 'upgrade',
+        selectionEntryGroups: [
+          { id: 'choices', name: 'Detachment', selectionEntries: [{ id: 'shield', name: 'Shield Host', type: 'upgrade' }] },
+        ],
+      },
+    ],
+  })
+  const vsRoster = vsRosterData(
+    {
+      release: 'test',
+      rulesVersion: { edition: '11th', update: 'test' },
+      unavailable: [],
+      points: [
+        {
+          id: 'test',
+          factions: [
+            {
+              id: 'host',
+              detachments: [{ id: 'host.shield', dp: 2, enhancements: [{ id: 'host.shield.aegis', upgrade: true, points: 10 }] }],
+              units: [],
+            },
+          ],
+        },
+      ],
+      definitions: {
+        faction: { host: record('Host', {}) },
+        detachment: {
+          'host.shield': record('Shield Host', {
+            faction: 'host',
+            rules: ['host.shield.ward', 'host.shield.vigil'],
+            enhancements: ['host.shield.aegis'],
+          }),
+        },
+        enhancement: {
+          'host.shield.aegis': record('Aegis (Upgrade)', { detachment: 'host.shield', type: 'upgrade', eligibility: { anyOf: [] } }),
+        },
+      },
+    },
+    { books: { cat: 'host' }, detachments: { shield: 'host.shield' }, units: {}, enhancements: {} },
+    null,
+    () => undefined,
+  )
+  // The card prints Ward only; VS Data's record also lists Vigil and the Aegis Upgrade, which no catalogue option offers.
+  const card = {
+    id: 'shield-host',
+    name: 'Shield Host',
+    points: null,
+    dispositions: [],
+    rules: [{ name: 'Ward', description: 'card words', vsDataId: 'host.shield.ward' }],
+    enhancements: [],
+    upgrades: [],
+    stratagems: [],
+  }
+  const rules = {
+    attribution: 'Community data',
+    factionKeys: new Map(),
+    detachmentReferences: new Map(),
+    detachmentDetails: new Map([['test-catalogue', new Map([['shield-host', card]])]]),
+    dispositions: new Map(),
+  } as Partial<LoadedRules> as LoadedRules
+  const reference = detachmentReference(
+    {
+      ...book,
+      vsRoster: {
+        ...vsRoster,
+        abilities: { records: { byId: {}, bySheet: {} }, names: { 'host.shield.ward': 'Ward', 'host.shield.vigil': 'Vigil' } },
+      },
+    },
+    rules,
+    'cat',
+    'shield-host',
+  )
+
+  expect({
+    rules: reference?.rules.map((rule) => [rule.name, rule.vsDataId ?? null]),
+    enhancements: reference?.enhancements,
+    upgrades: reference?.upgrades.map((upgrade) => [upgrade.name, upgrade.points, upgrade.vsDataId ?? null]),
+  }).toEqual({
+    rules: [
+      ['Ward', 'host.shield.ward'],
+      ['Vigil', 'host.shield.vigil'],
+    ],
+    enhancements: [],
+    upgrades: [['Aegis', 10, 'host.shield.aegis']],
+  })
 })

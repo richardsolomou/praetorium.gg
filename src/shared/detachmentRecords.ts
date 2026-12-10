@@ -1,3 +1,4 @@
+import type { CanonicalDetachment } from '../contracts/catalogue'
 import type { DetachmentRulesDetail } from '../contracts/factions'
 import type { Stratagem } from '../core/battle'
 import { currentStratagemId } from '../core/legacyStratagemIds'
@@ -20,7 +21,8 @@ export type VsDetachmentRecord = {
   /** VS Data's name for it, which the catalogue's may spell differently until the rename aliases land (P12b). */
   name: string
   rules: VsRuleRef[]
-  enhancements: VsRuleRef[]
+  /** Each with `upgrade` where its record types it an Upgrade, which a unit takes rather than a Character. */
+  enhancements: (VsRuleRef & { upgrade?: true })[]
   stratagems: VsStratagemRef[]
 }
 
@@ -44,10 +46,14 @@ export function vsDetachmentRecord(
     vsDataId,
     name: record.name,
     rules: (record.data.rules ?? []).map((id) => ({ id, name: nameOf(loaded, id) })),
-    enhancements: (record.data.enhancements ?? []).map((id) => ({
-      id,
-      name: definitions?.get('enhancement', id)?.name ?? nameOf(loaded, id),
-    })),
+    enhancements: (record.data.enhancements ?? []).map((id) => {
+      const enhancement = definitions?.get('enhancement', id)
+      return {
+        id,
+        name: enhancement?.name ?? nameOf(loaded, id),
+        ...(enhancement?.data.type === 'upgrade' ? { upgrade: true as const } : {}),
+      }
+    }),
     stratagems: (record.data.stratagems ?? []).map((id) => {
       const stratagem = typed(id)
       return {
@@ -175,4 +181,70 @@ export function vsDetachmentStratagems(
       vsDataId: stratagem.id,
     }
   })
+}
+
+type DetachmentLists = Pick<CanonicalDetachment, 'rules' | 'enhancements' | 'upgrades' | 'stratagems'>
+/** A rule's name as matched across sources: its apostrophes, spacing and case, and an "(Upgrade)" or "(Aura)" mark, aside. */
+const nameKey = (name: string) =>
+  name
+    .normalize('NFKD')
+    .toLowerCase()
+    .replace(/\s*\((?:upgrade|aura)\)\s*$/, '')
+    .replaceAll(/[’']/g, "'")
+    .replaceAll(/[^a-z0-9']+/g, ' ')
+    .trim()
+
+/**
+ * A Detachment's rules, Enhancements and Stratagems by its VS Data record (`vsDetachmentRecord`): which it has, and their ids
+ * and names, with each card's text, points and type where a card prints it. The reference page, its counts on the faction
+ * page and the agents' catalogue all list a Detachment's rows through this one join. A card the record does not list
+ * stays, so nothing a player read before goes until VS Data's record says so. An Enhancement the record types an Upgrade,
+ * or a card prints as one, is an Upgrade, under the card's name where one prints it.
+ */
+export function withVsDetachmentRecord<T extends DetachmentLists>(detail: T, record: VsDetachmentRecord | null): T {
+  if (!record) return detail
+  // Until the display names settle (P12b), a name VS Data spells in other letter case or apostrophes only, as "KEYWORDS" or
+  // "THE STAR CHILDREN’S BLESSINGS", keeps the card's.
+  const spelling = (name: string) => name.toLowerCase().replaceAll('’', "'")
+  const named = (card: { name: string } | undefined, ref: { name: string }) =>
+    card && spelling(card.name) === spelling(ref.name) ? card.name : ref.name
+  const claimed = new Set<object>()
+  const claim = <Card extends { name: string; vsDataId?: string }>(cards: readonly Card[], ref: { id: string; name: string }) => {
+    const card = cards.find((candidate) =>
+      claimed.has(candidate) ? false : candidate.vsDataId ? candidate.vsDataId === ref.id : nameKey(candidate.name) === nameKey(ref.name),
+    )
+    if (card) claimed.add(card)
+    return card
+  }
+  const unclaimed = <Card extends object>(cards: readonly Card[]) => cards.filter((card) => !claimed.has(card))
+  const rules = record.rules.map((ref) => {
+    const card = claim(detail.rules, ref)
+    return card ? { ...card, name: named(card, ref), vsDataId: ref.id } : { name: ref.name, description: null, vsDataId: ref.id }
+  })
+  const upgrades = record.enhancements.flatMap((ref) => {
+    const card = claim(detail.upgrades, ref)
+    if (card) return [{ ...card, vsDataId: ref.id }]
+    return ref.upgrade ? [{ name: ref.name.replace(/\s*\(upgrade\)$/i, ''), points: null, description: null, vsDataId: ref.id }] : []
+  })
+  const enhancements = record.enhancements.flatMap((ref) => {
+    if (upgrades.some((row) => row.vsDataId === ref.id)) return []
+    const card = claim(detail.enhancements, ref)
+    return [
+      card ? { ...card, name: named(card, ref), vsDataId: ref.id } : { name: ref.name, points: null, description: null, vsDataId: ref.id },
+    ]
+  })
+  const stratagems = record.stratagems.map((ref) => {
+    const card = detail.stratagems.find((candidate) => candidate.id === ref.id)
+    if (card) claimed.add(card)
+    return card
+      ? { ...card, name: named(card, ref) }
+      : { id: ref.id, name: ref.name, cp: ref.cp ?? null, type: null, phases: ref.phases ?? [], turn: ref.turn ?? null, description: null }
+  })
+  return {
+    ...detail,
+    rules: [...rules, ...unclaimed(detail.rules)],
+    enhancements: [...enhancements, ...unclaimed(detail.enhancements)].toSorted((left, right) => left.name.localeCompare(right.name)),
+    upgrades: [...upgrades, ...unclaimed(detail.upgrades)],
+    stratagems: [...stratagems, ...unclaimed(detail.stratagems)],
+  }
 }

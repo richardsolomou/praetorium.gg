@@ -211,6 +211,68 @@ describe('joining catalogue detachments to their rules reference', () => {
   })
 })
 
+it('counts each Enhancement and Upgrade a Detachment page lists once, though VS Data prices it under another name', () => {
+  const loaded = bookOf({
+    name: 'Deathwatch',
+    sharedSelectionEntries: [
+      {
+        id: 'wrapper',
+        name: 'Detachment',
+        type: 'upgrade',
+        selectionEntryGroups: [
+          {
+            id: 'choices',
+            name: 'Detachment',
+            selectionEntries: [{ id: 'black-spear', name: 'Black Spear Task Force', type: 'upgrade' }],
+          },
+        ],
+      },
+    ],
+  })
+  const thief = 'deathwatch.black-spear-task-force.the-thief-of-secrets'
+  const eye = 'deathwatch.black-spear-task-force.assassins-eye'
+  loaded.vsPoints = {
+    books: {},
+    factions: {},
+    units: {},
+    detachments: {
+      'black-spear': {
+        faction: 'deathwatch',
+        name: 'Black Spear Task Force',
+        dp: 1,
+        enhancements: [
+          { name: 'Thief of Secrets', points: 10, id: thief },
+          { name: 'Assassins’ Eye (Upgrade)', points: 5, id: eye },
+        ],
+      },
+    },
+  }
+  const detail = {
+    id: 'black-spear-task-force',
+    name: 'Black Spear Task Force',
+    points: 1,
+    dispositions: [],
+    rules: [],
+    enhancements: [{ name: 'The Thief of Secrets', points: 15, description: null, eligibility: null, vsDataId: thief }],
+    upgrades: [{ name: 'Assassins’ Eye', points: 5, description: null, vsDataId: eye }],
+    stratagems: [],
+  }
+  const rules = {
+    factionKeys: new Map([['deathwatch', 'deathwatch']]),
+    factionNames: new Map(),
+    factionIcons: new Map(),
+    factionRules: new Map(),
+    supplementalArmyRules: new Map(),
+    detachmentReferences: new Map([
+      ['deathwatch', new Map([['black-spear-task-force', { enhancements: 1, upgrades: 1, stratagems: 0, points: 1, dispositions: [] }]])],
+    ]),
+    detachmentDetails: new Map([['deathwatch', new Map([['black-spear-task-force', detail]])]]),
+    dispositions: new Map(),
+  } as Partial<LoadedRules> as LoadedRules
+
+  expect(factionsFor(loaded, rules).factions[0]?.detachments[0]?.reference).toMatchObject({ enhancements: 1, upgrades: 1, stratagems: 0 })
+})
+
 describe('detachments offering a force disposition', () => {
   const detachment = (id: string, dispositions: string[], reference: { points: number | null } | null = { points: 2 }) => ({
     id,
