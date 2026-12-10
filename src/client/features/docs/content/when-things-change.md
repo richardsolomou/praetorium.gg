@@ -1,11 +1,11 @@
-Points, datasheets and the app itself change often. Your rosters, battles and events don't change with them, and links you've shared keep working.
+Points, datasheets and the app itself change often. Your rosters follow the latest rules, your battles and events stay as they were, and links you've shared keep working.
 
 ## Your rosters
 
 - An update never deletes a roster or quietly removes a unit from it, and never swaps one unit or option for another.
 - If an update renames a unit, option or detachment, your roster moves to the new name for you.
 - If something leaves the game with no replacement, it stays in your roster and the list check marks it as no longer legal, so you decide what to do with it.
-- A roster stays on the rules version you built it for. When an old version is retired, its rosters move to the current rules, as rosters on versions before MFM 1.6 moved to MFM 1.6.
+- A roster always uses the latest rules version. When a new MFM version arrives, every roster moves to it and uses its points, as rosters moved from MFM 1.6 to MFM 1.7 on 9 December 2026. See [Rules versions](/docs/change-setup#rules-versions).
 
 ## Battles and events
 

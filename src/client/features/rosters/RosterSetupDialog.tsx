@@ -1,6 +1,7 @@
 import { useMutation, useQuery } from '@tanstack/react-query'
 import { reviewRosterSetup, verifySetupReview, type RosterSetupReview as SetupReview } from './rosterSetupReview'
 import { SetupConsequences } from './SetupConsequences'
+import { rulesVersionChoices } from './rulesVersionChoices'
 import { type RosterDraft, rosterSetupOf } from './rosterDraft'
 import { errorMessage } from '../../queryClient'
 import { RulesVersionLabel } from '../../components/RulesVersionLabel'
@@ -41,7 +42,6 @@ import { OptionalRulesDialog } from './OptionalRulesDialog'
 import { dispositionsFor, dispositionTag } from '../../components/rosterSetup'
 import { type CatalogueEdition, rulesVersionLabel } from '../../../core/catalogueEdition'
 import { currentCatalogueFamilyId } from '../../../core/retiredCatalogueIds'
-import { onFoldedEdition } from '../../../core/editionMigrations'
 import { Problem } from '../../components/Problem'
 import { ChoiceMark, DetachmentsField, detachmentChoice, FactionField } from './ArmyChoiceFields'
 
@@ -211,15 +211,7 @@ export function RosterSetupDialog({
       limit: draft.limit,
     })
   const factionChanged = currentCatalogueFamilyId(value.catalogueId) !== currentCatalogueFamilyId(draft.catalogueId)
-  const editions = factionOptions
-    .filter(
-      (entry) =>
-        currentCatalogueFamilyId(entry.id) === currentCatalogueFamilyId(draft.catalogueId) &&
-        // A roster saved on a folded version reads on the version it folded into, so it is never a destination.
-        !onFoldedEdition(entry.id) &&
-        (mode !== 'create' || entry.edition?.status !== 'retired' || entry.id === draft.catalogueId),
-    )
-    .toSorted((left, right) => Number(Boolean(right.isDefault)) - Number(Boolean(left.isDefault)))
+  const editions = rulesVersionChoices(factionOptions, draft.catalogueId, sourceCatalogueId, value.catalogueId)
 
   const toggleDetachment = (id: string) => {
     advanceOnboarding('roster', 'roster-detachment', 'roster-create')

@@ -712,8 +712,8 @@ test('the simulator leads with one outcome and reveals its controls', async ({ p
   await chooseCatalogueUnit(page, 'Defender', 'Dark Angels', "Lion El'Jonson")
   const summary = page.getByLabel('Results summary')
   const combined = page.getByRole('region', { name: 'Combined estimate' })
-  await expect(combined).toContainText('8.1%')
-  await expect(combined).toContainText('6.96')
+  await expect(combined).toContainText('17.3%')
+  await expect(combined).toContainText('9.20')
   await expect(page.getByRole('region', { name: 'Shooting estimate' })).toBeHidden()
   await expect(page.locator('[data-manual-modifiers]')).toHaveAttribute('open')
   await expect(page.getByRole('tab', { name: 'All', exact: true })).toHaveAttribute('aria-selected', 'true')
@@ -780,7 +780,7 @@ test('the simulator leads with one outcome and reveals its controls', async ({ p
   })
   await openCombatBreakdown(page)
   await summary.locator('details > summary').click()
-  await expect(combined).toContainText('8.1%')
+  await expect(combined).toContainText('17.3%')
   await atWidths(page, [1440, 390], async (width) => {
     await noOverflow(page)
     await page.locator('[data-combat-buffs] > summary').scrollIntoViewIfNeeded()
@@ -815,7 +815,7 @@ test('folded rules keep saved selections through reload', async ({ page }) => {
   await page.goto('/simulator')
   await chooseCatalogueUnit(page, 'Attacker', 'Necrons', "C'tan Shard of the Void Dragon")
   await chooseCatalogueUnit(page, 'Defender', 'Dark Angels', "Lion El'Jonson")
-  await expect(page.getByRole('region', { name: 'Combined estimate' })).toContainText('8.1%')
+  await expect(page.getByRole('region', { name: 'Combined estimate' })).toContainText('17.3%')
   const defender = page.getByRole('region', { name: 'Defender buffs', exact: true })
   const rules = page.locator('[data-combat-buffs]')
   const shield = defender.getByRole('switch', { name: "Defender The Emperor's Shield", exact: true })
@@ -840,7 +840,7 @@ test('folded rules keep saved selections through reload', async ({ page }) => {
   await shield.click()
   await watchers.click()
   await rules.locator('summary').click()
-  await expect(page.getByRole('region', { name: 'Combined estimate' })).toContainText('8.1%')
+  await expect(page.getByRole('region', { name: 'Combined estimate' })).toContainText('17.3%')
 })
 
 test('Deathwing Knights optimize against Mortarion', async ({ page }) => {
@@ -870,7 +870,7 @@ test('the headline retains results when weapon phases are empty', async ({ page 
   await chooseCatalogueUnit(page, 'Attacker', 'Necrons', "C'tan Shard of the Void Dragon")
   await chooseCatalogueUnit(page, 'Defender', 'Dark Angels', "Lion El'Jonson")
   const headline = page.getByRole('region', { name: 'Combined estimate' })
-  await expect(headline).toContainText('8.1%')
+  await expect(headline).toContainText('17.3%')
   const togglePhase = async (phase: 'Shooting' | 'Melee') => {
     for (const toggle of await page
       .getByRole('region', { name: `${phase} results` })
@@ -890,7 +890,7 @@ test('the headline retains results when weapon phases are empty', async ({ page 
     await closeCombatBreakdown(page)
   }
   await togglePhase('Shooting')
-  await expect(headline).toContainText('2.3%')
+  await expect(headline).toContainText('6.0%')
   await matchesPhase('Melee')
   await atWidths(page, [1440, 390], async (width) => {
     await page.getByRole('region', { name: 'Shooting results' }).scrollIntoViewIfNeeded()
@@ -901,7 +901,7 @@ test('the headline retains results when weapon phases are empty', async ({ page 
   await expect(headline.locator('.readout').nth(1)).toHaveText('0.00')
   await expect(headline.locator('.readout').nth(2)).toHaveText('0.00')
   await togglePhase('Shooting')
-  await expect(headline).toContainText('0.26%')
+  await expect(headline).toContainText('0.54%')
   await matchesPhase('Shooting')
   await chooseCatalogueUnit(page, 'Attacker', 'Tyranids', 'Hormagaunts')
   await expect(page.getByRole('region', { name: 'Shooting results' })).toContainText('No shooting weapons equipped')
@@ -1265,9 +1265,9 @@ test('imported leaders retain their faction mark and compact loadout control', a
     .first()
     .click()
   const captain = attacker.locator('[data-combat-member]').nth(1)
-  await expect(captain.locator('[data-faction-mark="mfm-1-6~e0af-67df-9d63-8fb7"]')).toBeVisible()
+  await expect(captain.locator('[data-faction-mark="mfm-1-7~e0af-67df-9d63-8fb7"]')).toBeVisible()
   await expect(
-    attacker.getByRole('combobox', { name: 'Attacker unit', exact: true }).locator('[data-faction-mark="mfm-1-6~470a-6daa-9014-12df"]'),
+    attacker.getByRole('combobox', { name: 'Attacker unit', exact: true }).locator('[data-faction-mark="mfm-1-7~470a-6daa-9014-12df"]'),
   ).toBeVisible()
   const loadout = captain.getByRole('button', { name: /loadout$/ })
   await expect(loadout).toHaveText('')

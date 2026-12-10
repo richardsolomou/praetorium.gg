@@ -1003,7 +1003,7 @@ test('a player can enter through the roster library and browse the product', asy
   await expect(page.getByText('Gladius Task Force', { exact: true })).toHaveCount(0)
   await screenshot(page, 'dark-angels-faction-content.png', { fullPage: true })
   await darkAngelsDatasheets.click()
-  await expect(page.locator('main > header [data-faction-mark="mfm-1-6~470a-6daa-9014-12df"]')).toBeVisible()
+  await expect(page.locator('main > header [data-faction-mark="mfm-1-7~470a-6daa-9014-12df"]')).toBeVisible()
   await expect(page.getByText('Epic heroes', { exact: true }).locator('..')).toContainText(/Epic heroes\s*\d+/)
   await expect(page.getByText('Infantry', { exact: true }).locator('..')).toContainText(/Infantry\s*\d+/)
   await expect(page.getByText('Vehicles', { exact: true }).locator('..')).toContainText(/Vehicles\s*\d+/)

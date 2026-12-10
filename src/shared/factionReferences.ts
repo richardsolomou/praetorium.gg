@@ -100,7 +100,11 @@ function factionSummary(loaded: LoadedCatalogue, rules: LoadedRules | null | und
     .map((slug) => loaded.mfm?.get(slug))
     .find(Boolean)
   const versions = mfmVersions(loaded.mfm)
+  // A plain book reads as the rules version the snapshot serves it on, whose field manual the pinned points source can
+  // predate; the source's own version names it only where no rules version is recorded.
+  const served = loaded.edition ? undefined : loaded.servedEdition
   const version = points?.attribution ? null : (points?.version ?? (versions.size === 1 ? versions.values().next().value : null))
+  const rulesName = served ? served.name : version ? `MFM ${version}` : null
   const detachments = offeredDetachments(loaded, faction.id)
   const referenceDetachments = detachments.filter((detachment) => isReferenceDetachment(loaded, rules, faction, detachment))
   const datasheets = listedDatasheets(loaded, faction.id, { factionCards: true, nonMatchedPlay: true }).filter(({ id }) =>
@@ -111,7 +115,7 @@ function factionSummary(loaded: LoadedCatalogue, rules: LoadedRules | null | und
       id: faction.id,
       slug: loaded.edition ? faction.id : slugId,
       edition: loaded.edition ?? null,
-      ...(version ? { rulesName: `MFM ${version}` } : {}),
+      ...(rulesName ? { rulesName } : {}),
       baseCatalogueId: catalogueEditionId(faction.id) ? faction.id.split('~')[1]! : faction.id,
       isDefault: loaded.edition ? loaded.edition.default : true,
       name: faction.name,

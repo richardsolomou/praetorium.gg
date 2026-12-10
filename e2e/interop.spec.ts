@@ -108,19 +108,32 @@ test('a list can be copied as Praetorium text', async ({ browser }) => {
   await expect(saved.locator('pre')).toContainText(joined('Immortals', 'Overlord', 'Leading'))
 })
 
-/** Pastes a roster into review, saves every matched entry and reloads the saved roster. */
-async function importReviewed(page: Page, text: string, entries: number, points?: string) {
+/**
+ * Pastes a roster into review, saves every matched entry and reloads the saved roster. `points` gives the Praetorium
+ * total, and the export's own where the current rules price the list differently; `repriced` names a unit whose own
+ * price moved, which the review lists for checking before the list imports anyway.
+ */
+async function importReviewed(
+  page: Page,
+  text: string,
+  entries: number,
+  points?: { current: string; reported?: string; repriced?: string },
+) {
   const review = await openImport(page)
   await review.getByLabel('Roster text').fill(text)
   await review.getByRole('button', { name: 'Import pasted roster', exact: true }).click()
   await expect(review).toContainText(`${entries} of ${entries} matched entries`)
   if (points) {
-    await expect(review.locator('[data-import-figure="reported"]')).toHaveCount(0)
-    await expect(review.locator('[data-import-figure="current"]')).toHaveText(points)
-    await expect(review.getByRole('img', { name: 'Everything matched', exact: true })).toBeVisible()
+    await expect(review.locator('[data-import-figure="current"]')).toHaveText(points.current)
+    if (points.reported) await expect(review.locator('[data-import-figure="reported"]')).toHaveText(points.reported)
+    else {
+      await expect(review.locator('[data-import-figure="reported"]')).toHaveCount(0)
+      await expect(review.getByRole('img', { name: 'Everything matched', exact: true })).toBeVisible()
+    }
   }
-  await expect(review.getByRole('alert')).toHaveCount(0)
-  await review.getByRole('button', { name: 'Import roster', exact: true }).click()
+  if (points?.repriced) await expect(review.getByRole('alert')).toContainText(points.repriced)
+  else await expect(review.getByRole('alert')).toHaveCount(0)
+  await review.getByRole('button', { name: points?.repriced ? 'Import anyway' : 'Import roster', exact: true }).click()
   await page.waitForURL(/\/rosters\/[^/]+$/)
   await expect(page.locator('[data-roster-builder]')).toHaveAttribute('data-saving', 'false')
   await page.reload()
@@ -156,7 +169,7 @@ Exported with BattleBase, Data Version: v20260812`)
 test('official and New Recruit rosters keep their units, choices and attachments after import and reload', async ({ page }) => {
   await arrangeByRole(page)
   await signUp(page, 'Importer')
-  const custodes = await importReviewed(page, custodesOfficial, 10)
+  const custodes = await importReviewed(page, custodesOfficial, 10, { current: '2000 points' })
   for (const line of [
     'First test (2,000 Points)',
     // The export writes VS Data's spelling of the wargear, whatever the imported list spelled.
@@ -171,9 +184,14 @@ test('official and New Recruit rosters keep their units, choices and attachments
   ])
     await expect(custodes.locator('pre')).toContainText(line)
 
-  const necrons = await importReviewed(page, necronsOfficial, 7, '1000 points')
+  // MFM 1.7 cut the Chronomancer by 10 points since this export.
+  const necrons = await importReviewed(page, necronsOfficial, 7, {
+    current: '990 points',
+    reported: '1000 points',
+    repriced: 'Chronomancer',
+  })
   for (const line of [
-    'CL 1K - Nekrosor & Chronomancer (1,000 Points)',
+    'CL 1K - Nekrosor & Chronomancer (990 Points)',
     'Force Disposition: Purge the Foe',
     joined('Lokhust Heavy Destroyers', 'Chronomancer', 'Supporting'),
     joined('Lokhust Destroyers', 'Lokhust Lord', 'Leading'),
@@ -191,9 +209,9 @@ test('official and New Recruit rosters keep their units, choices and attachments
   await expect(page.locator('[data-unit="Chronomancer"]')).toContainText('Supporting')
   await expect(page.locator('[data-unit="Chronomancer"]')).toContainText('Lokhust Heavy Destroyers')
 
-  const templars = await importReviewed(page, blackTemplarsNewRecruit, 16, '2000 points')
+  const templars = await importReviewed(page, blackTemplarsNewRecruit, 16, { current: '2015 points', reported: '2000 points' })
   for (const line of [
-    'Test (2,000 Points)',
+    'Test (2,015 Points)',
     'Black Templars',
     "Marshal's Household",
     'Assault Brethren',
@@ -224,9 +242,11 @@ test('a visitor imports the reported Salamanders detachments and keeps them afte
   await review.getByLabel('Roster text').fill(salamandersOfficial)
   await review.getByRole('button', { name: 'Import pasted roster', exact: true }).click()
   await expect(review).toContainText('12 of 12 matched entries')
-  await expect(review.locator('[data-import-figure="reported"]')).toHaveCount(0)
-  await expect(review.locator('[data-import-figure="current"]')).toHaveText('1435 points')
-  await expect(review.getByRole('alert')).toHaveCount(0)
+  // MFM 1.7 repriced the Rhino and the Redemptor Dreadnought since this export, so the review names both.
+  await expect(review.locator('[data-import-figure="reported"]')).toHaveText('1435 points')
+  await expect(review.locator('[data-import-figure="current"]')).toHaveText('1450 points')
+  await expect(review.getByRole('alert')).toContainText('Rhino')
+  await expect(review.getByRole('alert')).toContainText('Redemptor Dreadnought')
   await screenshot(review, 'salamanders-import-review-desktop.png')
   await page.setViewportSize({ width: 390, height: 700 })
   await screenshot(review, 'salamanders-import-review-phone.png')
@@ -246,7 +266,7 @@ test('a visitor imports the reported Salamanders detachments and keeps them afte
   }
   await chooseRosterAction(page, 'Export')
   const exported = page.getByRole('dialog', { name: 'Export roster' })
-  for (const line of ['Dudes (1,435 Points)', 'Salamanders', 'Deathwatch Support', "Forgefather's Seekers", 'Strike Force (2,000 Points)'])
+  for (const line of ['Dudes (1,450 Points)', 'Salamanders', 'Deathwatch Support', "Forgefather's Seekers", 'Strike Force (2,000 Points)'])
     await expect(exported.locator('pre')).toContainText(line)
   await screenshot(exported, 'salamanders-import-export-phone.png')
 })

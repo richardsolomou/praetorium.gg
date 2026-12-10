@@ -6,9 +6,11 @@ import rawEnhancements from '../../catalogue/legacy-ids/enhancements.json' with 
 import rawOptions from '../../catalogue/legacy-ids/options.json' with { type: 'json' }
 import rawShared from '../../catalogue/legacy-ids/options-shared.json' with { type: 'json' }
 import rawUnits from '../../catalogue/legacy-ids/units.json' with { type: 'json' }
+import type { CatalogueEdition } from '../core/catalogueEdition'
 import { remember } from '../core/collections'
 import { legacyIdsSchema, legacyOptionsSchema, legacySharedOptionsSchema } from '../core/legacyIds'
 import { type VsDataConstruction, vsDataConstructionSchema, vsDataDefinitions } from '../core/vsDataConstruction'
+import type { LoadedCatalogue } from '../shared/catalogueIndex'
 import { idsIn, type VsDataIds, type VsPointsIndex, vsPointsIndex } from '../shared/vsDataPoints'
 import { frozenNameOf } from '../shared/frozenNames'
 import { vsRosterData } from '../shared/vsDataLegality'
@@ -106,8 +108,20 @@ export function frozenNameIn(rulesVersion: string | undefined): EntryName {
 }
 
 /** The ID of the base rules version of the snapshot `directory` is. */
-export const baseRulesVersionIn = (directory: string) =>
-  readCatalogueComposition(directory)?.editions.find((entry) => entry.base)?.edition.id
+export const baseRulesVersionIn = (directory: string) => baseEditionIn(directory)?.id
+
+/** The base rules version of the snapshot `directory` is, which its plain book IDs read as. */
+export const baseEditionIn = (directory: string) => readCatalogueComposition(directory)?.editions.find((entry) => entry.base)?.edition
+
+/**
+ * The rules version a catalogue loaded from the snapshot `directory` is named for: its own `edition`, else the base one
+ * its plain book IDs read as, where the snapshot names one.
+ */
+export function loadedEditionIn(directory: string, edition?: CatalogueEdition): Pick<LoadedCatalogue, 'edition' | 'servedEdition'> {
+  if (edition) return { edition }
+  const base = baseEditionIn(directory)
+  return base ? { servedEdition: { id: base.id, name: base.name } } : {}
+}
 
 /**
  * A rules version's own construction file, or with `folded` the one of the release VS Data folded it into, read from the

@@ -35,7 +35,7 @@ function snapshot(records: Parameters<typeof vsDataReleaseFiles>[0], identity: P
     ['datacards/11th/gdc/necrons.json', JSON.stringify({ id: 'necrons', stratagems: [stratagem] })],
   ])
   const unpacked = path.join(directory, 'release')
-  writeFiles(unpacked, vsDataReleaseFiles(records, undefined, identity))
+  writeFiles(unpacked, vsDataReleaseFiles(records, base[0]!.edition.name, identity))
   const edition = checkVsDataRelease(
     unpacked,
     base.map((entry) => entry.edition),

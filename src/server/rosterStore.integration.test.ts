@@ -649,6 +649,33 @@ describe.skipIf(!process.env.DATABASE_URL)('roster store', () => {
     expect(await store.collectionByUser(userId)).toEqual([])
   })
 
+  it('moves a saved loadout off a retired rules version only while it stores what the conversion read', async () => {
+    const store = new ProductOperator(fresh.database)
+    const userId = randomUUID()
+    const [kept, moved] = [randomUUID(), randomUUID()]
+    const loadout = { name: 'Plasma squad', catalogueId: 'retired~cat', pick: { entryId: 'squad', models: 10 } }
+    await store.saveUnitLoadout(kept, userId, loadout, 1)
+    await store.saveUnitLoadout(moved, userId, loadout, 1)
+    const row = (loadoutId: string, pick: string) => ({
+      loadoutId,
+      userId,
+      read: { catalogueId: 'retired~cat', pick, joined: null },
+      catalogueId: 'cat',
+      pick: '{"entryId":"squad","models":10,"rulesVersion":"retired"}',
+      joined: null,
+    })
+    const batch = JSON.stringify([row(kept, '{"entryId":"saved-since"}'), row(moved, JSON.stringify(loadout.pick))])
+    const send = () => callProduct(fresh.database, () => {}, 'convert_retired_loadouts', [batch])
+    expect({ first: await send(), again: await send(), stored: await store.unitLoadoutsByUser(userId) }).toEqual({
+      first: { converted: 1, skipped: 1 },
+      again: { converted: 0, skipped: 2 },
+      stored: expect.arrayContaining([
+        { id: kept, ...loadout, createdAt: 1 },
+        { id: moved, ...loadout, catalogueId: 'cat', pick: { ...loadout.pick, rulesVersion: 'retired' }, createdAt: 1 },
+      ]),
+    })
+  })
+
   it('keeps saved loadouts to their owner and removes them with the account', async () => {
     const store = new ProductOperator(fresh.database)
     const userId = randomUUID()

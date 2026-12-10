@@ -3,7 +3,7 @@
  * reaches only legal loadouts: the first fielding at every size, each choice taken alone, and each choice the frozen
  * options map gives a saved list's choice. Counts and unit names only.
  *
- *   pnpm exec tsx scripts/vsDataUnitParity.ts [--version mfm-1-6] [--list]
+ *   pnpm exec tsx scripts/vsDataUnitParity.ts [--version mfm-1-7] [--list]
  */
 import fs from 'node:fs'
 import path from 'node:path'
@@ -15,7 +15,7 @@ import { modelBounds, type VsRosterUnit } from '../src/core/vsDataRoster'
 import { vsFirstFielding, vsResized, vsUnitOptions, vsUnitProblems, vsWithChoice } from '../src/core/vsDataUnit'
 import { catalogueDataDirectory } from './lib/catalogueFiles'
 
-const { values } = parseArgs({ options: { version: { type: 'string', default: 'mfm-1-6' }, list: { type: 'boolean', default: false } } })
+const { values } = parseArgs({ options: { version: { type: 'string', default: 'mfm-1-7' }, list: { type: 'boolean', default: false } } })
 const file = path.join(catalogueDataDirectory(), 'summaries', `${values.version}.construction.json`)
 const definitions = vsDataDefinitions(vsDataConstructionSchema.parse(JSON.parse(fs.readFileSync(file, 'utf8'))))
 const map = legacyOptionsSchema.parse(rawOptions)

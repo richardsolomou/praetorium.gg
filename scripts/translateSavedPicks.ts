@@ -194,7 +194,13 @@ fs.writeFileSync(
   { mode: 0o600 },
 )
 // One output, written only once it reads whole, so the translations are always dated by the copy they came from.
-const run = savedPicksRunSchema.parse({ copiedAt, live: [...live].toSorted(byId), disputed: [...disputed].toSorted(byId), translations })
+const run = savedPicksRunSchema.parse({
+  copiedAt,
+  rulesVersion: base.edition.id,
+  live: [...live].toSorted(byId),
+  disputed: [...disputed].toSorted(byId),
+  translations,
+})
 fs.writeFileSync(SAVED_PICKS_RUN, `${JSON.stringify(run)}\n`, { mode: 0o600 })
 console.log(Object.fromEntries(Object.entries(tally).toSorted(([a], [b]) => byId(a, b))))
 console.log(Object.fromEntries(Object.entries(byKind).toSorted(([a], [b]) => byId(a, b))))

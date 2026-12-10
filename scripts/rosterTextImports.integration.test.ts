@@ -62,18 +62,18 @@ describe.skipIf(!fs.existsSync(source))('genuine exports from other army builder
       3,
       '16 of 16',
       5,
-      '2000 for 2000',
+      '2015 for 2000',
     ],
-    ['listForgeDetailed', listForgeDetailed, 'listforge', 'Xenos - Drukhari', 2, '6 of 6', 2, '510 for 510'],
-    ['listForgeWtc', listForgeWtc, 'listforge-wtc', 'Xenos - Drukhari', 2, '6 of 6', 2, '510 for 510'],
-    ['listForgeAllies', listForgeAllies, 'listforge', 'Imperium - Grey Knights', 1, '2 of 2', 0, '285 for 285'],
+    ['listForgeDetailed', listForgeDetailed, 'listforge', 'Xenos - Drukhari', 2, '6 of 6', 2, '480 for 510'],
+    ['listForgeWtc', listForgeWtc, 'listforge-wtc', 'Xenos - Drukhari', 2, '6 of 6', 2, '480 for 510'],
+    ['listForgeAllies', listForgeAllies, 'listforge', 'Imperium - Grey Knights', 1, '2 of 2', 0, '275 for 285'],
     ['listForgePiranhas', listForgePiranhas, 'listforge', "Xenos - T'au Empire", 2, '1 of 1', 0, '65 for 65'],
-    ['listForgeWtcKeyword', listForgeWtcKeyword, 'listforge-wtc', 'Chaos - Chaos Daemons', 1, '2 of 2', 0, '685 for 685'],
-    ['warmind', warmind, 'warmind', 'Xenos - Drukhari', 2, '6 of 6', 2, '510 for 510'],
+    ['listForgeWtcKeyword', listForgeWtcKeyword, 'listforge-wtc', 'Chaos - Chaos Daemons', 1, '2 of 2', 0, '675 for 685'],
+    ['warmind', warmind, 'warmind', 'Xenos - Drukhari', 2, '6 of 6', 2, '480 for 510'],
     // Warmind's ListForge and tournament texts do not say who leads whom.
-    ['warmindListForge', warmindListForge, 'listforge', 'Xenos - Drukhari', 2, '4 of 4', 0, '350 for 350'],
-    ['warmindWtc', warmindWtc, 'wtc', 'Xenos - Drukhari', 2, '4 of 4', 0, '350 for 350'],
-    ['warmindOfficial', warmindOfficial, 'roster-file', 'Xenos - Drukhari', 2, '4 of 4', 1, '350 for 350'],
+    ['warmindListForge', warmindListForge, 'listforge', 'Xenos - Drukhari', 2, '4 of 4', 0, '340 for 350'],
+    ['warmindWtc', warmindWtc, 'wtc', 'Xenos - Drukhari', 2, '4 of 4', 0, '340 for 350'],
+    ['warmindOfficial', warmindOfficial, 'roster-file', 'Xenos - Drukhari', 2, '4 of 4', 1, '340 for 350'],
   ] as const)(
     'imports %s with every unit, detachment and attachment',
     (_name, file, format, faction, detachments, units, attached, points) => {
@@ -128,7 +128,7 @@ Killa Kans: 3x Killa Kan (130 pts)
       units: '10 of 10',
       attached: 2,
       mismatches: [],
-      points: '885 for 885',
+      points: '890 for 885',
     })
   })
 
@@ -256,7 +256,8 @@ Warboss - Warlord (100 pts)
   })
 
   it('gives each of two characters the enhancement of that name from a different detachment', () => {
-    const file = `List (2000 points)\n\nDrukhari\nExhibition of Slaughter and Spectacle of Spite (3 Detachment Points)\nPurge the Foe\nStrike Force (2000 points)\n\nCHARACTERS\n\nSuccubus (70 points)\n  • Warlord\n  • 1x Archite glaive and agoniser\n  • Enhancement: Periapt of Torments\n\nSuccubus (75 points)\n  • 1x Archite glaive and agoniser\n  • Enhancement: Periapt of Torments\n`
+    // MFM 1.7 files Towering Arrogance under both Kabalite Cartel and Kabalite Agonysts.
+    const file = `List (2000 points)\n\nDrukhari\nKabalite Cartel and Kabalite Agonysts (3 Detachment Points)\nPurge the Foe\nStrike Force (2000 points)\n\nCHARACTERS\n\nArchon (110 points)\n  • Warlord\n  • 1x Huskblade\n  • 1x Soul Trap\n  • Enhancement: Towering Arrogance\n\nArchon (110 points)\n  • 1x Huskblade\n  • 1x Soul Trap\n  • Enhancement: Towering Arrogance\n`
     expect(priced(file)?.errors).toEqual([])
   })
 
@@ -819,14 +820,14 @@ Exported with App Version: v2.8.1 (1), Data Version: v${dataVersion}`
 ◦ 1x Storm Bolter`
 
   it('reports a Terminator Squad that came in with fewer chainfists than the list prints', () => {
-    expect(onServer(appExport('Assault Brethren', terminators(390), rules!.appDataBuild!)).unplaced).toEqual([
+    expect(onServer(appExport('Assault Brethren', terminators(455), rules!.appDataBuild!)).unplaced).toEqual([
       { unit: 'Terminator Squad', choices: [{ name: '10x Chainfist', reason: 'it came in as 8x Chainfist, 2x Power Fist' }] },
     ])
   })
 
   it('reports a unit that came in at other points than an export from the current app data prints', () => {
     const notes = imported(appExport('Assault Brethren', terminators(400), rules!.appDataBuild!)).unplaced
-    expect(notes.flatMap((unit) => unit.choices)).toContainEqual({ name: '400 points', reason: 'it came in at 390 points' })
+    expect(notes.flatMap((unit) => unit.choices)).toContainEqual({ name: '400 points', reason: 'it came in at 455 points' })
   })
 
   it("checks a datasheet's copies by their total, whichever copy the print charges the third-copy cost to", () => {
@@ -1310,7 +1311,7 @@ Exported from 40k.app, view the full list here:`
   it.each([
     [
       'a model the card spells differently',
-      `Wardens (115 Points)
+      `Wardens (135 Points)
 
 Space Marines
 Ultramarines
@@ -1320,7 +1321,7 @@ Strike Force (2,000 Points)
 
 OTHER DATASHEETS
 
-Wardens of Ultramar (115 Points)
+Wardens of Ultramar (135 Points)
   • 1x Veteran Sergeant Metaurus
      ◦ 1x Heavy Bolt Pistol
      ◦ 1x Master-crafted Power Weapon
@@ -1366,7 +1367,7 @@ Exported with App Version: v2.8.1 (1), Data Version: v995`,
 
   // Only the card's composition names the leaders, and only another faction's card names the detachment.
   it('reads the models and detachments a French export names as the cards print them', () => {
-    const file = `Loups (565 Points)
+    const file = `Loups (585 Points)
 
 Space Marines
 Space Wolves
@@ -1390,7 +1391,7 @@ Preneurs de Têtes Gardes Loups (85 Points)
      ◦ 3x Paire d'Armes Énergétiques de Maître
      ◦ 3x Pistolet Bolter Lourd
 
-Terminators Gardes Loups (365 Points)
+Terminators Gardes Loups (385 Points)
   • 1x Chef de Meute Terminator Garde Loup
      ◦ 1x Arme Énergétique de Maître
      ◦ 1x Bolter Tempête
@@ -1400,7 +1401,7 @@ Terminators Gardes Loups (365 Points)
 
 Exported with App Version: v2.8.1 (1), Data Version: v995`
     const { detachments, mismatches, points } = summary(file)
-    expect({ detachments, mismatches, points }).toEqual({ detachments: 2, mismatches: [], points: '565 for 565' })
+    expect({ detachments, mismatches, points }).toEqual({ detachments: 2, mismatches: [], points: '585 for 585' })
   })
 
   it.each([
@@ -1544,10 +1545,10 @@ Exported with App Version: v2.8.0 (2), Data Version: v981`).mismatches,
   })
 
   it.each([
-    ['the reported Custodes', custodesFortyKApp, 'Imperium - Adeptus Custodes', 2, '4 of 4', 1, '980 for 980'],
-    ['Space Wolves with allies', spaceWolvesFortyKApp, 'Imperium - Adeptus Astartes - Space Wolves', 3, '12 of 12', 2, '2565 for 2565'],
-    ['grouped Space Wolves', spaceWolvesFortyKAppGrouped, 'Imperium - Adeptus Astartes - Space Wolves', 3, '12 of 12', 2, '2565 for 2565'],
-    ['Agents of the Imperium', agentsFortyKApp, 'Imperium - Agents of the Imperium', 1, '11 of 11', 2, '3155 for 3155'],
+    ['the reported Custodes', custodesFortyKApp, 'Imperium - Adeptus Custodes', 2, '4 of 4', 1, '935 for 980'],
+    ['Space Wolves with allies', spaceWolvesFortyKApp, 'Imperium - Adeptus Astartes - Space Wolves', 3, '12 of 12', 2, '2580 for 2565'],
+    ['grouped Space Wolves', spaceWolvesFortyKAppGrouped, 'Imperium - Adeptus Astartes - Space Wolves', 3, '12 of 12', 2, '2580 for 2565'],
+    ['Agents of the Imperium', agentsFortyKApp, 'Imperium - Agents of the Imperium', 1, '11 of 11', 2, '3125 for 3155'],
     [
       'Space Marines as Markdown',
       spaceMarinesFortyKAppMarkdown,
@@ -1660,15 +1661,37 @@ Exported with App Version: v2.8.0 (2), Data Version: v981`).mismatches,
     expect(imported(file).units.map((unit) => unit.models)).toEqual([1])
   })
 
-  it('imports the reported official-app Space Wolves roster without mismatches', () => {
+  /**
+   * A unit an export from the current app data prints at `printed` points and that came in at `ours`, as reported: the
+   * app printed MFM 1.6's points under data version v995, which MFM 1.7's points are joined to too.
+   */
+  const repriced = (unit: string, printed: number, ours: number) => ({
+    unit,
+    choices: [{ name: `${printed} points`, reason: `it came in at ${ours} points` }],
+  })
+
+  it('imports the reported official-app Space Wolves roster with no mismatch but the points MFM 1.7 changed', () => {
     expect(summary(spaceWolvesOfficial)).toEqual({
       format: 'roster-file',
       faction: 'Imperium - Adeptus Astartes - Space Wolves',
       detachments: 3,
       units: '15 of 15',
       attached: 3,
-      mismatches: [],
-      points: '2000 for 2000',
+      mismatches: [
+        repriced('Logan Grimnar', 150, 170),
+        repriced('Wolf Guard Terminators', 200, 220),
+        repriced('Chaplain on Bike', 95, 115),
+        repriced('Outrider Squad', 80, 90),
+        repriced('Captain on Bike', 125, 135),
+        repriced('Wulfen with Storm Shields', 250, 275),
+        repriced('Impulsor (entry 7)', 70, 90),
+        repriced('Impulsor (entry 8)', 70, 90),
+        repriced('Eradicator Squad with melta rifles (entry 9)', 100, 110),
+        repriced('Eradicator Squad with melta rifles (entry 10)', 100, 110),
+        repriced('Thunderwolf Cavalry (entry 14)', 260, 300),
+        repriced('Thunderwolf Cavalry (entry 15)', 260, 300),
+      ],
+      points: '2245 for 2000',
     })
   })
 
@@ -1681,7 +1704,7 @@ Exported with App Version: v2.8.0 (2), Data Version: v981`).mismatches,
       units: '12 of 12',
       attached: 3,
       mismatches: [],
-      points: '2000 for 2000',
+      points: '1965 for 2000',
     })
   })
 
@@ -1704,8 +1727,8 @@ Exported with App Version: v2.8.0 (2), Data Version: v981`).mismatches,
       detachments: 1,
       units: '7 of 7',
       attached: 3,
-      mismatches: [],
-      points: '1000 for 1000',
+      mismatches: [repriced('Chronomancer', 85, 75)],
+      points: '990 for 1000',
     })
   })
 
@@ -1716,8 +1739,8 @@ Exported with App Version: v2.8.0 (2), Data Version: v981`).mismatches,
       detachments: 2,
       units: '12 of 12',
       attached: 4,
-      mismatches: [],
-      points: '1435 for 1435',
+      mismatches: [repriced('Rhino', 70, 75), repriced('Redemptor Dreadnought', 170, 180)],
+      points: '1450 for 1435',
     })
   })
 
@@ -1732,7 +1755,7 @@ Exported with App Version: v2.8.0 (2), Data Version: v981`).mismatches,
       units: '11 of 11',
       attached: 2,
       mismatches: [],
-      points: '1990 for 1990',
+      points: '2095 for 1990',
     })
   })
 
@@ -1744,7 +1767,7 @@ Exported with App Version: v2.8.0 (2), Data Version: v981`).mismatches,
       units: '18 of 18',
       attached: 4,
       mismatches: [],
-      points: '2000 for null',
+      points: '2140 for null',
     })
   })
 
@@ -1756,7 +1779,7 @@ Exported with App Version: v2.8.0 (2), Data Version: v981`).mismatches,
       units: '7 of 7',
       attached: 1,
       mismatches: [],
-      points: '995 for 995',
+      points: '950 for 995',
     })
   })
 
@@ -1782,15 +1805,19 @@ Exported with App Version: v2.8.0 (2), Data Version: v981`).mismatches,
     ])
   })
 
-  it('imports the reported German official-app Krieg roster without mismatches', () => {
+  it('imports the reported German official-app Krieg roster with no mismatch but the points MFM 1.7 changed', () => {
     expect(summary(kriegGermanOfficial)).toEqual({
       format: 'roster-file',
       faction: 'Imperium - Astra Militarum',
       detachments: 1,
       units: '20 of 20',
       attached: 2,
-      mismatches: [],
-      points: '1995 for 1995',
+      mismatches: [
+        repriced('Death Korps of Krieg (entry 4)', 135, 130),
+        repriced('Death Korps of Krieg (entry 7)', 70, 65),
+        repriced('Death Korps of Krieg (entry 8)', 70, 65),
+      ],
+      points: '1980 for 1995',
     })
   })
 
@@ -1802,7 +1829,7 @@ Exported with App Version: v2.8.0 (2), Data Version: v981`).mismatches,
       units: '11 of 11',
       attached: 3,
       mismatches: [],
-      points: '1000 for 1000',
+      points: '1015 for 1000',
     })
   })
 

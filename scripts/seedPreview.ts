@@ -205,7 +205,6 @@ const PREVIEW_OPPONENT_ROSTERS: readonly PreviewRoster[] = [
       { entryId: 'bb17-5e67-f80d-1479' },
       { entryId: 'b6ef-5582-5c2c-c917' },
       { entryId: '2022-800a-5f81-59c3' },
-      { entryId: 'cbe1-73ce-de38-219e' },
     ],
   },
   {
@@ -252,7 +251,6 @@ const PREVIEW_OPPONENT_ROSTERS: readonly PreviewRoster[] = [
       { entryId: 'e213-0676-347e-9292' },
       { entryId: '891d-f175-70de-994e' },
       { entryId: 'f867-cbc9-d166-18eb' },
-      { entryId: 'ca7d-c77a-28e2-7b6b' },
       { entryId: '6afa-65ac-21df-090d' },
     ],
   },

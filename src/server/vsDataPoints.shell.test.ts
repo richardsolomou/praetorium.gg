@@ -15,10 +15,10 @@ function snapshot(options: Record<string, { unit: string; carrier: string; choic
   fs.mkdirSync(path.join(root, 'summaries'))
   const option = (data: (typeof options)[string]) => ({ name: 'Option', data: { formatVersion: 2, choose: { min: 0, max: 1 }, ...data } })
   fs.writeFileSync(
-    path.join(root, 'summaries', 'mfm-1-6.construction.json'),
+    path.join(root, 'summaries', 'mfm-1-7.construction.json'),
     JSON.stringify({
-      release: 'mfm-1-6',
-      rulesVersion: { edition: '11th', update: 'mfm-1-6' },
+      release: 'mfm-1-7',
+      rulesVersion: { edition: '11th', update: 'mfm-1-7' },
       unavailable: [],
       definitions: { 'roster-option': Object.fromEntries(Object.entries(options).map(([id, data]) => [id, option(data)])) },
       points: [],

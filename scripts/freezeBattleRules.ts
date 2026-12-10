@@ -11,6 +11,7 @@ import { callProduct } from '../src/server/product/dispatch'
 import { battleDetachmentData, selectedBattleDetachmentData } from '../src/shared/battleDetachmentData'
 import { fieldedArmyVersion, frozenArmyRules } from '../src/shared/frozenArmyRules'
 import { completeSteps } from '../src/shared/steps'
+import { replacedRulesVersionIn } from './lib/battleFreeze'
 import { loadSnapshot } from './lib/catalogueSnapshotLoad'
 import { eq } from 'drizzle-orm'
 import { connect, databaseUrl } from '../src/db/database'
@@ -35,6 +36,8 @@ const editionStatus = new Map(
   composition.editions.map(({ edition }) => [edition.id, edition.status === 'retired' && !edition.default ? 'retired' : 'served'] as const),
 )
 const defaultEdition = composition.editions.find(({ edition }) => edition.default)?.edition.id ?? 'current'
+// The version the base replaced, which an army on a plain book ID played if fielded before the base, or priced on it.
+const replaced = await replacedRulesVersionIn(database, composition.editions)
 type Counts = { frozen: number; plainFrozen: number; alreadyFrozen: number; unresolved: number; current: number }
 const byEdition = new Map<string, Counts>()
 const count = (edition: string, key: keyof Counts) => {
@@ -64,7 +67,7 @@ for (const { id } of await database.select({ id: battles.id }).from(battles)) {
     if (!parsed.success || parsed.data.kind !== 'attach-roster') continue
     const { built, frozenRules } = parsed.data.roster
     if (!built) continue
-    const version = fieldedArmyVersion(built, at, editionStatus)
+    const version = fieldedArmyVersion(built, at, editionStatus, replaced)
     if (version.kind !== 'retired') {
       const named = catalogueEditionId(built.catalogueId) ?? defaultEdition
       count(named, version.kind === 'current' ? 'current' : 'unresolved')
