@@ -48,7 +48,7 @@ export function vsDataProfileParity({
   loaded: LoadedCatalogue & { vsProfiles: VsProfilesIndex }
   runtime: LoadedCatalogue
   construction: VsDataDefinitions
-  vsUnitOf: Parameters<typeof inBook>[0]
+  vsUnitOf: ReadonlyMap<string, string>
 }) {
   const catalogueOnly = { ...loaded, vsProfiles: undefined }
   const counts = { datasheets: 0, joined: 0, unitProfiles: 0, unitMatched: 0, weaponProfiles: 0, weaponMatched: 0, same: 0, different: 0 }

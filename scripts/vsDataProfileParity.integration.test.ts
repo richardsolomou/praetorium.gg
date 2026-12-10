@@ -22,7 +22,8 @@ describe.skipIf(!fs.existsSync(path.join(directory, 'definitions')))('the VS Dat
   })
 
   it('names a characteristic a matched VS Data line leaves out', () => {
-    // VS Data prints the Crucible Hyperscientist's line without its movement, so the datasheet keeps the catalogue's.
+    // VS Data prints the Crucible Hyperscientist's line without its movement, so the datasheet keeps the catalogue's. Once
+    // a release prints it, the list is right to drop the row: take another left-out characteristic from the script's list.
     expect(fallbacksOf(sharedSnapshot(directory).catalogue)).toContainEqual(
       expect.objectContaining({
         book: 'Xenos - Necrons',
