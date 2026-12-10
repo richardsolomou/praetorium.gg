@@ -44,10 +44,14 @@ export type VsRosterData = {
 /**
  * The ability record each BSData profile is (`vsDataRecordOfBsdata`), so a reader holding a profile knows which VS Data
  * ability it stands for, and each ability's English name by VS Data id, which a rule read by its record is shown by.
+ * `successors` are the abilities the release retires another into, whose name a datasheet shows in place of the retired
+ * one's, and `unitRules` the shared rules it gives each unit by VS Data id, as Strategic Commander (`vsReleasedAbilities`).
  */
 export type VsAbilityLinks = {
   records: BsdataRecords
   names: Readonly<Record<string, string>>
+  successors?: readonly string[]
+  unitRules?: Readonly<Record<string, readonly string[]>>
   /** The `shared.*` abilities VS Data publishes once for several units, by each VS unit it names, as Strategic Commander. */
   shared?: Readonly<Record<string, readonly string[]>>
 }
@@ -100,6 +104,18 @@ export function vsHeldRuleFactsOf(loaded: { vsRoster?: VsRosterData }, holder: s
   const key = records && vsDataRecordOfBsdata(records, holder, sheet)
   return key ? loaded.vsRoster?.facts?.[key] : undefined
 }
+
+/**
+ * The facts of the VS Data record an ability row is: by its VS Data id, else by the record its catalogue profile is on the
+ * datasheet `sheet` (`vsHeldRuleFactsOf`), never by its words. Undefined where it is no record VS Data has read, which
+ * leaves the row to its words' facts.
+ */
+export const abilityRecordFacts = (
+  loaded: { vsRoster?: VsRosterData },
+  ability: { id: string; vsDataId?: string },
+  sheet: string,
+): TextFacts | undefined =>
+  ability.vsDataId ? vsRecordFactsOf(loaded, `ability:${ability.vsDataId}`) : vsHeldRuleFactsOf(loaded, ability.id, sheet)
 
 /**
  * The combat of a rule the rules know by its VS Data record (`key`), as a Detachment card or an Enhancement option, read

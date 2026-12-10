@@ -988,6 +988,65 @@ describe('the Enhancements a datasheet VS Data defines lists', () => {
     ]))
 })
 
+describe('the abilities a rules version’s VS Data release replaces or adds', () => {
+  const record = (name: string, data: Record<string, unknown>) => ({ name, data: { formatVersion: 2, ...data } })
+  const successor = 'host.lord.tactical-leader'
+  const commander = 'shared.strategic-commander'
+  const own = 'host.overlord.tactical-leader'
+  const kept = 'host.overlord.my-will-be-done'
+  const book = {
+    ...bookOf({
+      selectionEntries: [
+        { id: 'lord', name: 'Lord', type: 'unit', profiles: [ability('grand', 'Grand Strategist')] },
+        { id: 'overlord', name: 'Overlord', type: 'unit', profiles: [ability('will', 'My Will Be Done')] },
+      ],
+    }),
+    vsRoster: {
+      ...vsRosterData(
+        {
+          release: 'test',
+          rulesVersion: { edition: '11th', update: 'test' },
+          unavailable: [],
+          points: [],
+          definitions: {
+            faction: { host: record('Host', {}) },
+            unit: {
+              'host.lord': record('Lord', { faction: 'host', keywords: ['CHARACTER'], sizes: [1] }),
+              'host.overlord': record('Overlord', { faction: 'host', keywords: ['CHARACTER'], sizes: [1], abilities: [own] }),
+            },
+          },
+        },
+        { books: { cat: 'host' }, detachments: {}, units: { lord: 'host.lord', overlord: 'host.overlord' }, enhancements: {} },
+        null,
+        () => 'Lord',
+      ),
+      // BSData's Grand Strategist is aliased on the record the release retires into Tactical Leader. The Overlord's own
+      // Tactical Leader stands beside My Will Be Done, which the release keeps for an upgrade.
+      abilities: {
+        records: { byId: { grand: `ability:${successor}`, will: `ability:${kept}` }, bySheet: {} },
+        names: { [successor]: 'Tactical Leader', [commander]: 'Strategic Commander', [own]: 'Tactical Leader', [kept]: 'My Will Be Done' },
+        successors: [successor],
+        unitRules: { 'host.lord': [commander] },
+      },
+    },
+  }
+
+  const rows = (entryId = 'lord') =>
+    datasheetIn(book, 'cat', entryId)?.abilities.map(({ id, name, kind, vsDataId }) => ({ id, name, kind, vsDataId }))
+
+  it('shows a replaced ability under its successor’s name, read by its record', () =>
+    expect(rows()).toContainEqual({ id: 'grand', name: 'Tactical Leader', kind: 'datasheet', vsDataId: successor }))
+
+  it('adds a shared rule the release gives the unit as a faction ability', () =>
+    expect(rows()).toContainEqual({ id: `vs:${commander}`, name: 'Strategic Commander', kind: 'faction', vsDataId: commander }))
+
+  it('adds the unit’s own record of a successor rule beside the ability the release keeps', () =>
+    expect(rows('overlord')).toEqual([
+      { id: 'will', name: 'My Will Be Done', kind: 'datasheet', vsDataId: undefined },
+      { id: `vs:${own}`, name: 'Tactical Leader', kind: 'datasheet', vsDataId: own },
+    ]))
+})
+
 describe('the characteristics a VS pick’s wargear changes', () => {
   const record = (name: string, data: Record<string, unknown>) => ({ name, data: { formatVersion: 2, ...data } })
   const shield = 'host.captain.relic-shield'
