@@ -124,6 +124,17 @@ it('refuses to guess at an army on a rules version the snapshot does not know', 
   })
 })
 
+it('freezes an army on a retired version the code already folds, on that version, while the snapshot still holds it', () => {
+  const editions = new Map([
+    ['mfm-1-6', 'retired'],
+    ['mfm-1-7', 'served'],
+  ] as const)
+  expect(fieldedArmyVersion({ catalogueId: 'mfm-1-6~470a-6daa-9014-12df', revision: 'r' }, 1_796_810_400_001, editions)).toEqual({
+    kind: 'retired',
+    catalogueId: 'mfm-1-6~470a-6daa-9014-12df',
+  })
+})
+
 describe('an army on a plain book ID, once a new base replaced the version it named', () => {
   const replaced = { edition: 'retired', until: 1_796_810_400_000, revisions: new Set(['old-base']) }
   const plain = (fieldedAt: number, revision: string) =>

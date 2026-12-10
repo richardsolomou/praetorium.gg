@@ -1,5 +1,5 @@
 import type { Stratagem } from '../core/battle'
-import { catalogueEditionId, editionCatalogueId } from '../core/catalogueEdition'
+import { catalogueEditionId, editionCatalogueId, editionFamilyId } from '../core/catalogueEdition'
 import { commandSchema, type FrozenArmyRules, rosterSnapshotOrNull } from '../core/commands'
 import { currentStratagemId } from '../core/legacyStratagemIds'
 import { historyList } from '../core/historyIds'
@@ -109,11 +109,15 @@ export function fieldedArmyVersion(
   editions: ReadonlyMap<string, 'retired' | 'served'>,
   replaced?: ReplacedRulesVersion,
 ): { kind: 'retired'; catalogueId: string } | { kind: 'current' } | { kind: 'unknown' } {
-  const { catalogueId } = historyList({
+  const read = historyList({
     catalogueId: built.catalogueId,
     detachmentIds: built.detachmentIds ?? [],
     ...(built.picks ? { picks: built.picks } : {}),
-  })
+  }).catalogueId
+  // A freeze run after the code folds a version still runs on a snapshot that retires it: the army stays on its own version.
+  const own = catalogueEditionId(built.catalogueId)
+  const catalogueId =
+    own && editions.get(own) === 'retired' && !catalogueEditionId(read) ? editionCatalogueId(own, editionFamilyId(read)) : read
   const edition = catalogueEditionId(catalogueId)
   // A plain book ID names whichever version was the base then, so an army fielded before the base changed played the
   // version it replaced, as does one priced on that version's catalogue later, by an old server during the deploy or as a

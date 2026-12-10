@@ -1,4 +1,5 @@
 import path from 'node:path'
+import { parseArgs } from 'node:util'
 import { z } from 'zod'
 import { builtDetachments } from '../src/core/battle'
 import { catalogueEditionId } from '../src/core/catalogueEdition'
@@ -23,10 +24,17 @@ import { battles, commands } from '../src/db/schema'
  * an army already frozen is left alone, so it can run again. Prints counts per rules version only, and exits non-zero
  * while any army is on a rules version the snapshot doesn't know or lacks its catalogue.
  *
- *   DATABASE_URL=… pnpm exec tsx scripts/freezeBattleRules.ts <catalogue directory>
+ * Each `--retired-revision` adds a catalogue revision the replaced version was served on that no army or sealed list
+ * recorded before the new base's release: one an old server first served after it, while the deploy ran. Without it, an
+ * army fielded on that revision on a plain book ID reads as the new base and stays unfrozen.
+ *
+ *   DATABASE_URL=… pnpm exec tsx scripts/freezeBattleRules.ts [--retired-revision <revision>]… <catalogue directory>
  */
-const [directory] = process.argv.slice(2)
-if (process.argv.length !== 3 || !directory) throw new Error('Usage: DATABASE_URL=… freezeBattleRules.ts <catalogue directory>')
+const { values, positionals } = parseArgs({ options: { 'retired-revision': { type: 'string', multiple: true } }, allowPositionals: true })
+const [directory] = positionals
+if (positionals.length !== 1 || !directory)
+  throw new Error('Usage: DATABASE_URL=… freezeBattleRules.ts [--retired-revision <revision>]… <catalogue directory>')
+const lateRevisions = values['retired-revision'] ?? []
 const database = connect(databaseUrl())
 
 const composition = readCatalogueComposition(path.resolve(directory))
@@ -37,7 +45,8 @@ const editionStatus = new Map(
 )
 const defaultEdition = composition.editions.find(({ edition }) => edition.default)?.edition.id ?? 'current'
 // The version the base replaced, which an army on a plain book ID played if fielded before the base, or priced on it.
-const replaced = await replacedRulesVersionIn(database, composition.editions)
+const recorded = await replacedRulesVersionIn(database, composition.editions)
+if (lateRevisions.length && !recorded) throw new Error('--retired-revision needs a base that replaced a retired version')
 type Counts = { frozen: number; plainFrozen: number; alreadyFrozen: number; unresolved: number; current: number }
 const byEdition = new Map<string, Counts>()
 const count = (edition: string, key: keyof Counts) => {
@@ -48,6 +57,10 @@ const count = (edition: string, key: keyof Counts) => {
 const totals = { battles: 0, stratagems: 0, summarized: 0 }
 // The loaders alone, not the app, whose start sends reminders and notices from whatever database it is pointed at.
 const snapshot = loadSnapshot(path.resolve(directory))
+// The snapshot's own revision is the new base's, so naming it would freeze every army on a plain book ID.
+if (lateRevisions.includes(snapshot.catalogue.index.revision))
+  throw new Error(`--retired-revision ${snapshot.catalogue.index.revision} is the revision this snapshot serves`)
+const replaced = recorded && { ...recorded, revisions: new Set([...recorded.revisions, ...lateRevisions]) }
 const editions = catalogueEditionLoaders(
   path.resolve(directory),
   () => snapshot.catalogue,
