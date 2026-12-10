@@ -217,8 +217,8 @@ export function RosterSetupDialog({
         currentCatalogueFamilyId(entry.id) === currentCatalogueFamilyId(draft.catalogueId) &&
         // A roster saved on a folded version reads on the version it folded into, so it is never a destination.
         !onFoldedEdition(entry.id) &&
-        // Lists always move to the latest rules, so a retired version is never a destination, only the list's own.
-        (entry.edition?.status !== 'retired' || entry.id === draft.catalogueId),
+        // Lists always move to the latest rules, so a retired version is never a destination, only the one the list is saved on.
+        (entry.edition?.status !== 'retired' || entry.id === (sourceCatalogueId ?? value.catalogueId)),
     )
     .toSorted((left, right) => Number(Boolean(right.isDefault)) - Number(Boolean(left.isDefault)))
 

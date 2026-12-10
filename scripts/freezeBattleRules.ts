@@ -1,4 +1,5 @@
 import path from 'node:path'
+import { parseArgs } from 'node:util'
 import { z } from 'zod'
 import { builtDetachments } from '../src/core/battle'
 import { catalogueEditionId } from '../src/core/catalogueEdition'
@@ -20,12 +21,17 @@ import { battles, commands } from '../src/db/schema'
  * Freezes onto every army a battle fielded on a retired rules version what the battle reads of that version, so it
  * opens as played once the version's catalogue is gone. Run it on the last snapshot that still holds those versions;
  * an army already frozen is left alone, so it can run again. Prints counts per rules version only, and exits non-zero
- * while any army is on a rules version the snapshot doesn't know or lacks its catalogue.
+ * while any army is on a rules version the snapshot doesn't know or lacks its catalogue. Once a new base replaced a
+ * version, `--base-live-at` takes when the deploy that serves it finished (milliseconds since the epoch): an army on a
+ * plain book ID fielded before then, on any catalogue but this snapshot's, played the version it replaced. Run it on the
+ * snapshot that deploy serves, before another catalogue is published.
  *
- *   DATABASE_URL=… pnpm exec tsx scripts/freezeBattleRules.ts <catalogue directory>
+ *   DATABASE_URL=… pnpm exec tsx scripts/freezeBattleRules.ts <catalogue directory> [--base-live-at <ms>]
  */
-const [directory] = process.argv.slice(2)
-if (process.argv.length !== 3 || !directory) throw new Error('Usage: DATABASE_URL=… freezeBattleRules.ts <catalogue directory>')
+const usage = 'Usage: DATABASE_URL=… freezeBattleRules.ts <catalogue directory> [--base-live-at <ms>]'
+const { values, positionals } = parseArgs({ allowPositionals: true, options: { 'base-live-at': { type: 'string' } } })
+const [directory] = positionals
+if (positionals.length !== 1 || !directory) throw new Error(usage)
 const database = connect(databaseUrl())
 
 const composition = readCatalogueComposition(path.resolve(directory))
@@ -36,11 +42,14 @@ const editionStatus = new Map(
 )
 const defaultEdition = composition.editions.find(({ edition }) => edition.default)?.edition.id ?? 'current'
 // The version the base replaced: retired as the base was released, so an army on a plain book ID before then played it.
-const baseReleased = composition.editions.find((entry) => entry.base)?.edition.releases[0]?.at
+const baseReleased = composition.editions.find((entry) => entry.base)?.edition.releases.find(({ status }) => status === 'released')?.at
 const replacedEdition = composition.editions.find(
   ({ edition }) => edition.status === 'retired' && baseReleased !== undefined && edition.releases.at(-1)?.at === baseReleased,
 )?.edition
-const replaced = replacedEdition && { edition: replacedEdition.id, until: baseReleased! }
+const baseLiveAt = values['base-live-at'] === undefined ? undefined : Number(values['base-live-at'])
+// The release time is set at merge, before the deploy serves the new base, so only the deploy's end bounds the old one.
+if (replacedEdition && !(baseLiveAt !== undefined && Number.isSafeInteger(baseLiveAt) && baseLiveAt >= baseReleased!))
+  throw new Error(`${usage}: ${replacedEdition.id} was replaced, so pass when the deploy serving the new base finished`)
 type Counts = { frozen: number; plainFrozen: number; alreadyFrozen: number; unresolved: number; current: number }
 const byEdition = new Map<string, Counts>()
 const count = (edition: string, key: keyof Counts) => {
@@ -70,6 +79,12 @@ for (const { id } of await database.select({ id: battles.id }).from(battles)) {
     if (!parsed.success || parsed.data.kind !== 'attach-roster') continue
     const { built, frozenRules } = parsed.data.roster
     if (!built) continue
+    // The new base's revision as this snapshot's servers price the book, which an army they fielded records.
+    const replaced = replacedEdition && {
+      edition: replacedEdition.id,
+      until: baseLiveAt!,
+      revision: (await editions.forRequest(built.catalogueId)).catalogue?.index.revision ?? '',
+    }
     const version = fieldedArmyVersion(built, at, editionStatus, replaced)
     if (version.kind !== 'retired') {
       const named = catalogueEditionId(built.catalogueId) ?? defaultEdition

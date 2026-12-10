@@ -63,8 +63,11 @@ export function frozenDetachmentRules(frozen: FrozenArmyRules) {
   }
 }
 
-/** The rules version a new base replaced, which a plain book ID meant until `until`, when the base was released. */
-export type ReplacedRulesVersion = { edition: string; until: number }
+/**
+ * The rules version a new base replaced, which a plain book ID meant until `until`, once the deploy serving the new base
+ * finished, on any catalogue but the new base's `revision`.
+ */
+export type ReplacedRulesVersion = { edition: string; until: number; revision: string }
 
 /**
  * How the freeze treats an army, read as its battle reads it: a plain book ID is dated by when the battle took it and by
@@ -72,7 +75,7 @@ export type ReplacedRulesVersion = { edition: string; until: number }
  * version the snapshot has no record of, which the freeze refuses rather than mistakes for the current one.
  */
 export function fieldedArmyVersion(
-  built: { catalogueId: string; detachmentIds?: readonly string[]; picks?: readonly RosterPick[] },
+  built: { catalogueId: string; revision?: string; detachmentIds?: readonly string[]; picks?: readonly RosterPick[] },
   fieldedAt: number | undefined,
   editions: ReadonlyMap<string, 'retired' | 'served'>,
   replaced?: ReplacedRulesVersion,
@@ -84,8 +87,17 @@ export function fieldedArmyVersion(
   })
   const edition = catalogueEditionId(catalogueId)
   // A plain book ID names whichever version was the base then, so an army fielded before the base changed played the
-  // version it replaced. That version's data holds every book, advertised or not, so the freeze reads it there.
-  if (!edition && replaced && editions.get(replaced.edition) === 'retired' && fieldedAt !== undefined && fieldedAt < replaced.until)
+  // version it replaced. The army's catalogue revision tells the two apart while old and new servers overlap, and an
+  // offline army synced since was priced on the new base, whenever its device recorded it. That version's data holds
+  // every book, advertised or not, so the freeze reads it there.
+  if (
+    !edition &&
+    replaced &&
+    editions.get(replaced.edition) === 'retired' &&
+    fieldedAt !== undefined &&
+    fieldedAt < replaced.until &&
+    built.revision !== replaced.revision
+  )
     return { kind: 'retired', catalogueId: editionCatalogueId(replaced.edition, catalogueId) }
   if (!edition) return { kind: 'current' }
   const status = editions.get(edition)

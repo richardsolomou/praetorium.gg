@@ -461,10 +461,14 @@ describe('combat', () => {
     expect(attackSequence(scenario, rolls(3, 4, 2)).killed).toBe(1)
   })
   it('keeps the cover of a Stealth target against a weapon that ignores cover', () => {
-    const scenario = input()
-    Object.assign(scenario.options, { cover: true, stealth: true })
-    scenario.weapons[0]!.ignoresCover = true
-    expect(attackSequence(scenario, rolls(3, 4, 2)).killed).toBe(0)
+    const meanDamage = (options: { stealth?: boolean }, ignoresCover: boolean) => {
+      const scenario = input()
+      Object.assign(scenario.options, { cover: true, ...options })
+      scenario.weapons[0]!.ignoresCover = ignoresCover
+      return calculateCombat(scenario).meanDamage
+    }
+    expect(meanDamage({ stealth: true }, true)).toBe(meanDamage({}, false))
+    expect(meanDamage({}, true)).toBeGreaterThan(meanDamage({ stealth: true }, true))
   })
   it('a torrent hit cannot trigger lethal or sustained hits', () => {
     const scenario = input()

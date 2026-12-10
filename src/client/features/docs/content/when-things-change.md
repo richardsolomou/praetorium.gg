@@ -1,4 +1,4 @@
-Points, datasheets and the app itself change often. Your rosters, battles and events don't change with them, and links you've shared keep working.
+Points, datasheets and the app itself change often. Your rosters follow the latest rules, your battles and events stay as they were, and links you've shared keep working.
 
 ## Your rosters
 
