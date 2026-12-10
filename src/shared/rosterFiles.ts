@@ -1,6 +1,6 @@
 import { countBy, groupBy, remember } from '../core/collections'
 import { version } from '../../package.json'
-import { admitsHost, referenceAttachmentOf, type Attachment, vsDecidesHost } from '../core/attach'
+import { admitsHost, referenceAttachmentOf, type Attachment, type HostRole, vsDecidesHost } from '../core/attach'
 import { vsDecidesUnitHost } from './vsAttachmentView'
 import { attachmentRows } from '../core/attachmentRows'
 import { fromBattleBaseText, isPraetoriumFamilyText } from '../core/battlebase'
@@ -2801,6 +2801,8 @@ type ExportPrice = {
     points: number
     group: UnitGroup
     attachment: Attachment | null
+    /** The place it takes in the unit it joins (`roleOn`), where it joins one. */
+    joinRole?: HostRole
     enhancements: string[]
     upgrades: string[]
     wargear: { name: string; count: number }[]
@@ -2924,7 +2926,7 @@ function listTextRoster(
 type ReadablePrice = {
   borrowedDetachment?: string | null
   borrowedError?: string | null
-  units: readonly Pick<ExportPrice['units'][number], 'key' | 'entryId' | 'attachment' | 'wargear' | 'kindLines'>[]
+  units: readonly Pick<ExportPrice['units'][number], 'key' | 'entryId' | 'attachment' | 'joinRole' | 'wargear' | 'kindLines'>[]
 }
 
 /** The book an allied datasheet is borrowed from (`alliedSource`), as players name it, or null for one of the army's own. */
@@ -2947,7 +2949,8 @@ function readableUnitFacts(
   // A VS pick's allegiance is priced beside its wargear, last; the list writes it on its own.
   const allegiance = pick?.vs?.allegiance ? (vsDefinitionsOf(loaded)?.get('allegiance', pick.vs.allegiance)?.name ?? undefined) : undefined
   return {
-    joinRole: priced.attachment?.joins?.length ? ('joins' as const) : priced.attachment?.kind,
+    // The place it takes in the unit it joins (`roleOn`), else the one it takes in none.
+    joinRole: priced.joinRole ?? (priced.attachment?.joins?.length ? ('joins' as const) : priced.attachment?.kind),
     alliedFaction: alliedBookOf(loaded, catalogueId, priced.entryId),
     allegiance,
     ...readableWargear(priced.wargear, allegiance, priced.kindLines),

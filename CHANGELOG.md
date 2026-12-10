@@ -1,5 +1,25 @@
 # praetorium
 
+## 0.320.3 (2026-12-10)
+
+### Patch Changes
+
+- 8963d32: [battles] A unit's datasheet in a battle played on an archived rules version shows its army's Detachment rules again.
+
+## 0.320.2 (2026-12-10)
+
+### Patch Changes
+
+- 44fb0e9: [reference] A faction page counts each Detachment's Enhancements and Upgrades once, as many as the Detachment's own page lists.
+- 44fb0e9: [reference] Detachment pages now list every rule and Upgrade the current rules give a Detachment, including those its printed cards left out.
+
+## 0.320.1 (2026-12-10)
+
+### Patch Changes
+
+- 047e369: [battles] A unit that gains a command point ability from its Detachment, such as Nekrosor Ammentar's Strategic Commander in the Cursed Legion, now offers that command point during the battle.
+- 047e369: [battles] A Warlord with Strategic Commander as its own faction ability, such as Imotekh the Stormlord, now offers its command point as each battle round begins.
+
 ## 0.320.0 (2026-12-10)
 
 ### Minor Changes
