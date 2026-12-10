@@ -2,7 +2,7 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { isCurrentRulesVersion, vsCurrentIn, vsPointsIn } from './vsDataPoints'
+import { baseRulesVersionIn, isCurrentRulesVersion, loadedEditionIn, vsCurrentIn, vsPointsIn } from './vsDataPoints'
 
 let root: string
 const construction = (release: string) => ({
@@ -117,6 +117,16 @@ it('takes the base rules version as current whether a list names it or not, and 
     isCurrentRulesVersion(root, named('mfm-1-7')),
     isCurrentRulesVersion(root, named('earlier')),
   ]).toEqual([true, true, false])
+})
+
+// A catalogue on plain book IDs is named for the base rules version they read as, not for the source its points came from.
+it('names a plain catalogue for the base rules version and a named one for its own', () => {
+  const own = { ...retired('earlier').edition, status: 'retired' as const, releases: [{ at: 1, status: 'retired' as const }] }
+  expect([baseRulesVersionIn(root), loadedEditionIn(root), loadedEditionIn(root, own)]).toEqual([
+    'mfm-1-7',
+    { servedEdition: { id: 'mfm-1-7', name: 'MFM 1.7', slug: 'mfm-1-7' } },
+    { edition: own },
+  ])
 })
 
 describe('a base rules version still in preview', () => {

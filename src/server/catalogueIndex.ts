@@ -24,10 +24,10 @@ import { remember } from '../core/collections'
 import { catalogueSections } from './catalogueSections'
 import { loadMfmSteps } from './mfm'
 import {
-  baseEditionIn,
   baseRulesVersionIn,
   frozenNameIn,
   isCurrentRulesVersion,
+  loadedEditionIn,
   vsPointsIn,
   vsProfilesIn,
   vsRosterDefinitionsIn,
@@ -142,7 +142,7 @@ export function* loadCatalogueSteps(
     keywords: Object.values(release?.keywords ?? {}),
     ...(release?.units ? { baseSizes: baseSizesByEntry({ units: release.units, entries: release.entries }) } : {}),
     ...(policy ? { datacardExcludedCatalogueIds: datacardExclusions(policy.datacardExcludedCatalogueIds, edition) } : {}),
-    ...(edition ? { edition } : servedEditionIn(snapshotDirectory)),
+    ...loadedEditionIn(snapshotDirectory, edition),
   }
   // What every rule does is read from VS Data's effect blocks, where the snapshot keeps them; a text joining no record
   // VS Data has read takes no part in anything the rules read. A text's holders are those of the texts shown once the
@@ -212,12 +212,6 @@ export function* loadCatalogueSteps(
     // The current rules read a pick saved in an earlier rules version there, by that version's own release.
     ...(edition ? {} : { vsRosterIn: savedVersionsIn(snapshotDirectory) }),
   }
-}
-
-/** The base rules version a catalogue without its own edition serves, where the snapshot names one. */
-function servedEditionIn(directory: string): Pick<LoadedCatalogue, 'servedEdition'> {
-  const base = baseEditionIn(directory)
-  return base ? { servedEdition: { id: base.id, name: base.name, ...(base.slug ? { slug: base.slug } : {}) } } : {}
 }
 
 /** Each rules version's roster definitions and points from the snapshot's releases, read once when first asked for. */
