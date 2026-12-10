@@ -306,6 +306,84 @@ it('counts each Enhancement and Upgrade a Detachment page lists once, as its VS 
   expect(factionsFor(loaded, rules).factions[0]?.detachments[0]?.reference).toMatchObject({ enhancements: 1, upgrades: 2, stratagems: 0 })
 })
 
+it('gives a Detachment a page by its VS Data record, not by its card', () => {
+  const record = (name: string, data: Record<string, unknown>) => ({ name, data: { formatVersion: 2, ...data } })
+  const option = (id: string, name: string) => ({ id, name, type: 'upgrade' })
+  const book = bookOf({
+    name: 'Deathwatch',
+    selectionEntries: [{ id: 'unit', name: 'Unit', type: 'unit' }],
+    sharedSelectionEntries: [
+      {
+        id: 'wrapper',
+        name: 'Detachment',
+        type: 'upgrade',
+        selectionEntryGroups: [
+          {
+            id: 'choices',
+            name: 'Detachment',
+            selectionEntries: [option('black-spear', 'Black Spear Task Force'), option('gladius', 'Gladius Task Force')],
+          },
+        ],
+      },
+    ],
+  })
+  const vsRoster = vsRosterData(
+    {
+      release: 'test',
+      rulesVersion: { edition: '11th', update: 'test' },
+      unavailable: [],
+      points: [],
+      definitions: {
+        faction: { deathwatch: record('Deathwatch', {}), 'space-marines': record('Space Marines', {}) },
+        detachment: {
+          'deathwatch.black-spear': record('Black Spear Task Force', { faction: 'deathwatch', dispositions: ['force.hunt'] }),
+          'space-marines.gladius': record('Gladius Task Force', { faction: 'space-marines', dispositions: ['force.battle'] }),
+        },
+      },
+    },
+    {
+      books: { cat: 'deathwatch' },
+      detachments: { 'black-spear': 'deathwatch.black-spear', gladius: 'space-marines.gladius' },
+      units: {},
+      enhancements: {},
+    },
+    null,
+    () => undefined,
+  )
+  const loaded = { ...book, vsRoster }
+  const faction = loaded.factions[0]!
+  // Only the Space Marines' Gladius Task Force has a card here, filed under Deathwatch, with another disposition.
+  const rules = {
+    factionKeys: new Map([['deathwatch', 'deathwatch']]),
+    factionNames: new Map(),
+    factionIcons: new Map(),
+    factionRules: new Map(),
+    supplementalArmyRules: new Map(),
+    detachmentDetails: new Map(),
+    dispositions: new Map(),
+    detachmentReferences: new Map([
+      [
+        'deathwatch',
+        new Map([['gladius-task-force', { enhancements: 0, upgrades: 0, stratagems: 0, points: 1, dispositions: ['purge'] }]]),
+      ],
+    ]),
+  } as Partial<LoadedRules> as LoadedRules
+
+  const listed = factionsFor(loaded, rules).factions[0]!
+  expect({
+    pages: listed.referenceDetachmentIds,
+    gladius: isReferenceDetachment(loaded, rules, faction, { id: 'gladius', name: 'Gladius Task Force' }),
+    dispositions: listed.detachments.map((detachment) => [detachment.name, detachment.reference?.dispositions]),
+  }).toEqual({
+    pages: ['black-spear'],
+    gladius: false,
+    dispositions: [
+      ['Black Spear Task Force', ['hunt']],
+      ['Gladius Task Force', ['battle']],
+    ],
+  })
+})
+
 describe('detachments offering a force disposition', () => {
   const detachment = (id: string, dispositions: string[], reference: { points: number | null } | null = { points: 2 }) => ({
     id,
