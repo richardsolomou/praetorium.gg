@@ -69,7 +69,8 @@ export function BattleShelf({
                     <Button
                       variant="ghost"
                       size="icon-sm"
-                      className="absolute top-1.5 right-1 z-[3] size-7 opacity-60 group-hover:opacity-100"
+                      // In the footer's corner, beside what the battle was played at.
+                      className="absolute right-1 bottom-0.5 z-[3] size-7 opacity-60 group-hover:opacity-100"
                       aria-label={`Actions for ${battle.players.join(' versus ')}`}
                     />
                   }

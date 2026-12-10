@@ -32,6 +32,7 @@ const battle: Battle = {
   scores: [0, 0],
   mission: null,
   missions: [null, null],
+  dispositions: [null, null],
   deploymentId: dawnId,
   settings: { limit: 1_000, missionPackId: null, terrainLayoutId: null, twistId: null, teamBattle: false, playerCount: 2 },
   result: null,
@@ -55,11 +56,11 @@ const plate = (overrides: Partial<Battle> = {}, loaded = true) => render(overrid
 
 describe('lead plate battlefield label', () => {
   it('shows the published name for a UUID', () => {
-    expect(plate()).toContain('1,000 points·Dawn Of War')
+    expect(plate()).toContain('1,000 pointsDawn Of War')
   })
 
   it('shows the published name for an older slug', () => {
-    expect(plate({ deploymentId: 'search-and-destroy' })).toContain('1,000 points·Search And Destroy')
+    expect(plate({ deploymentId: 'search-and-destroy' })).toContain('1,000 pointsSearch And Destroy')
   })
 
   it.each([

@@ -106,6 +106,8 @@ export function HomeView({
     // A player who only builds lists has no record to show, and a strip of dashes would say they are losing.
     const battled = onboarding?.completedTasks.includes('battle') ?? false
     const opponents = <HomeRivals userId={me.id} rivals={rivals} />
+    // Whether HomeInProgress has anything to show, so an empty lead doesn't open a gap above the results.
+    const inProgress = going.length + rostersDue.length + leagueGames.length + stale + changedRosters.size + friendRequests > 0
     const stats = battled && record !== null ? <HomeRecord userId={me.id} data={record} form={homeForm(finished, me.id)} /> : null
     return (
       <main className="w-full">
@@ -117,23 +119,29 @@ export function HomeView({
         />
         {notifications}
         <div className="mx-auto w-full max-w-6xl space-y-8 px-5 py-6 sm:px-6 sm:py-8">
-          {/* The game being played leads the page across both columns, with the player's standing under it. */}
-          <HomeInProgress
-            games={going}
-            staleGames={stale}
-            viewerId={me.id}
-            onDelete={onDelete}
-            rostersDue={rostersDue}
-            leagueGames={leagueGames}
-            changedRosters={changedRosters.size}
-            friendRequests={friendRequests}
-          />
+          {/* The player's standing heads the page; their games in progress lead the column under it. */}
           {stats}
           <Columns
             lead={
-              battled ? null : (
-                <HomeGetStarted hasRoster={rosterCount > 0} inGroup={groups.some((group) => !group.pending)} newBattle={firstGame} />
-              )
+              inProgress || !battled ? (
+                <>
+                  {inProgress ? (
+                    <HomeInProgress
+                      games={going}
+                      staleGames={stale}
+                      viewerId={me.id}
+                      onDelete={onDelete}
+                      rostersDue={rostersDue}
+                      leagueGames={leagueGames}
+                      changedRosters={changedRosters.size}
+                      friendRequests={friendRequests}
+                    />
+                  ) : null}
+                  {battled ? null : (
+                    <HomeGetStarted hasRoster={rosterCount > 0} inGroup={groups.some((group) => !group.pending)} newBattle={firstGame} />
+                  )}
+                </>
+              ) : null
             }
             aside={
               <>
