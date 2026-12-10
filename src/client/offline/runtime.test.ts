@@ -119,6 +119,29 @@ it('reports missing saved data rather than hanging on a network request', async 
     'unavailable in the saved download',
   )
 })
+it('reads the current rules version’s units for a list that names that version', async () => {
+  mocks.parts.set(asset('units-current'), [{ key: ['rule-units', null], data: 'current units' }])
+  mocks.parts.set(asset('units-older'), [{ key: ['rule-units', 'older'], data: 'older units' }])
+  const held = download('units')
+  vi.stubGlobal('window', {
+    PraetoriumOffline: {
+      ...held,
+      download: {
+        ...held.download,
+        reference: {
+          ...held.download.reference,
+          parts: { 'rule-units:current': asset('units-current'), 'rule-units:older': asset('units-older') },
+        },
+        construction: { ...held.download.construction, editions: { older: asset('older') } },
+      },
+    },
+  })
+  const online = () => Promise.reject(new Error('Network unavailable'))
+  expect(await Promise.all([referenceRead(['rule-units', 'current'], online), referenceRead(['rule-units', 'older'], online)])).toEqual([
+    'current units',
+    'older units',
+  ])
+})
 it('loads an uncached reference from the service while connected', async () => {
   vi.stubGlobal('navigator', { onLine: true })
   expect(await referenceRead(['detachment-rules', 'necrons', ['Uncached combination']], () => Promise.resolve('Live rules'))).toBe(
