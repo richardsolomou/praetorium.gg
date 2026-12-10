@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react'
+import { factionColour } from '../../../core/factionColours'
 import { battleSizeLabel, pointsBudgetOf } from '../../../core/battle'
 import { rosterLabel } from '../../../core/rosterLabel'
 import { useDateFormatting } from '../../dates'
@@ -30,9 +31,27 @@ type RosterCardFacts = Pick<
 export type RosterSummaryFaction = FactionPresentation & { edition?: CatalogueEdition | null; detachments: { id: string; name: string }[] }
 export type RosterProblem = 'over-limit' | 'not-legal'
 
-/** Someone else's rosters, listed as the library lists the player's own: hairline rows, with a line of who made it and what to do under the summary. */
-export const ROSTER_ROWS = 'divide-y divide-edge border-y border-edge'
-export const ROSTER_ROW = 'px-1 py-1.5 hover:bg-raised'
+/** Someone else's rosters, listed as the library lists the player's own: cards a little apart, with a line of who made it and what to do under the summary. */
+export const ROSTER_ROWS = 'grid gap-2'
+/**
+ * A roster card's frame: its border is drawn by `rosterCardStyle`, so the fill is a variable the hover and selection change
+ * without covering the border.
+ */
+export const ROSTER_CARD =
+  'rounded-lg border border-transparent [--card-fill:var(--color-void)] hover:[--card-fill:var(--color-raised)] data-selected:[--card-fill:var(--color-raised)]'
+/** A roster card's border, in its faction's colour at the left fading to the plain edge, as a battle card's is in its armies'. */
+export function rosterCardStyle(faction?: { slug: string; displayName: string }) {
+  const rim = faction
+    ? `color-mix(in oklab, ${factionColour(faction.slug, faction.displayName)} 55%, var(--color-edge))`
+    : 'var(--color-edge)'
+  return {
+    background: [
+      'linear-gradient(var(--card-fill), var(--card-fill)) padding-box',
+      `linear-gradient(105deg, ${rim}, var(--color-edge) 50%) border-box`,
+    ].join(', '),
+  }
+}
+export const ROSTER_ROW = `relative overflow-hidden px-1 py-1.5 ${ROSTER_CARD}`
 export const ROSTER_ROW_LINK = 'flex min-w-0 p-1'
 /** Starts where the summary's lines do: at the faction mark's edge on a phone, under the name beyond. */
 export const ROSTER_ROW_FOOT = 'flex flex-wrap items-center gap-x-3 gap-y-1 pr-1 pb-1 pl-1 text-xs text-dim sm:pl-13'
@@ -112,28 +131,46 @@ export function RosterSummary({
   const waivers = rosterWaivers(roster, useBattleSizes(null, faction?.edition?.id))
 
   return (
-    // A phone puts only the name beside the mark and the total, whose legality and visibility move to the details line, so
-    // the lines under them use the card's whole width from the mark's edge, as its foot does; a wider screen keeps the mark
-    // and the total in columns of their own.
+    // A phone runs the name around the mark and the total, whose legality and visibility move to the details line, so
+    // the lines under them use the card's whole width, as its foot does; a wider screen keeps the mark and the total in
+    // columns of their own.
     <span className={SUMMARY_GRID}>
-      <span className={`${SUMMARY_MARK} ${differences ? 'sm:row-span-4' : 'sm:row-span-3'}`}>
-        {faction ? (
-          <FactionMark faction={faction} className="size-7 sm:size-9" />
-        ) : factionLoading ? (
-          <Skeleton className="size-7 sm:size-8" />
-        ) : null}
+      {/* The faction's emblem, faint behind the total; the card it sits on is positioned and clips it. */}
+      {faction ? (
+        <span aria-hidden className="pointer-events-none absolute top-1/2 right-24 -translate-y-1/2 opacity-[0.05]">
+          <FactionMark faction={faction} edition={null} className="size-24" />
+        </span>
+      ) : null}
+      <span className={cn(SUMMARY_MARK, 'hidden sm:flex', differences ? 'sm:row-span-4' : 'sm:row-span-3')}>
+        {faction ? <FactionMark faction={faction} className="size-9" /> : factionLoading ? <Skeleton className="size-8" /> : null}
       </span>
-      <span className={SUMMARY_TITLE}>{rosterTitle(roster, faction, label)}</span>
-      <RosterStanding
-        roster={roster}
-        points={points}
-        pointsLoading={pointsLoading}
-        problem={problem}
-        visibilityInDetails
-        showVisibility={!showLegality}
-        legal={showLegality && points != null && !problem}
-        className={`col-start-3 row-start-1 sm:self-center ${differences ? 'sm:row-span-4' : 'sm:row-span-3'}`}
-      />
+      {/*
+       * On a phone the name flows around the total floated at its right and the mark set at its start, so a long name takes
+       * the card's width below them; a wider screen dissolves this box so the total and the name take their grid columns.
+       */}
+      <span className={SUMMARY_HEAD}>
+        {/*
+         * The name comes first, as a reader of the row hears it, so what it wraps around is an empty float as wide as a
+         * phone's total, which the total itself then covers.
+         */}
+        <span aria-hidden className="float-right ml-2 h-6 w-24 sm:hidden" />
+        {faction ? (
+          <FactionMark faction={faction} className="mr-2 inline-block size-6 align-[-0.3rem] sm:hidden" />
+        ) : factionLoading ? (
+          <Skeleton className="mr-2 inline-block size-6 align-middle sm:hidden" />
+        ) : null}
+        <span className={SUMMARY_TITLE}>{rosterTitle(roster, faction, label)}</span>
+        <RosterStanding
+          roster={roster}
+          points={points}
+          pointsLoading={pointsLoading}
+          problem={problem}
+          visibilityInDetails
+          showVisibility={!showLegality}
+          legal={showLegality && points != null && !problem}
+          className={`absolute top-0 right-0 font-normal sm:static sm:col-start-3 sm:row-start-1 sm:self-center ${differences ? 'sm:row-span-4' : 'sm:row-span-3'}`}
+        />
+      </span>
       <span data-slot="roster-chips" className={SUMMARY_CHIPS}>
         {faction || detachments.length ? (
           <span className="min-w-0">{[faction?.displayName, ...detachments].filter(Boolean).join(' · ')}</span>
@@ -169,7 +206,9 @@ export function RosterSummary({
 
 const SUMMARY_GRID = 'grid min-w-0 flex-1 grid-cols-[auto_minmax(0,1fr)_auto] items-start gap-x-3 gap-y-1 text-left'
 const SUMMARY_MARK = 'flex size-7 items-center justify-center sm:size-9 sm:self-center'
-const SUMMARY_TITLE = 'min-w-0 self-center text-base leading-tight font-bold break-words text-bone sm:truncate'
+const SUMMARY_HEAD =
+  'relative col-span-3 col-start-1 row-start-1 block min-w-0 text-base leading-tight font-bold break-words text-bone sm:contents'
+const SUMMARY_TITLE = 'sm:col-start-2 sm:row-start-1 sm:min-w-0 sm:self-center sm:truncate'
 const SUMMARY_CHIPS =
   'col-span-3 col-start-1 flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 text-xs text-dim sm:col-span-1 sm:col-start-2'
 const SUMMARY_DETAILS = 'col-span-3 col-start-1 block text-2xs text-faint sm:col-span-1 sm:col-start-2'
@@ -194,7 +233,7 @@ export function RosterSummarySkeleton() {
       <span className={`${SUMMARY_MARK} sm:row-span-3`}>
         <Skeleton className="size-7 sm:size-9" />
       </span>
-      <span className={SUMMARY_TITLE}>
+      <span className="min-w-0 self-center text-base leading-tight font-bold">
         <SkeletonText>A list name</SkeletonText>
       </span>
       <span className="col-start-3 row-start-1 ml-auto shrink-0 text-right sm:row-span-3 sm:min-w-28 sm:self-center">

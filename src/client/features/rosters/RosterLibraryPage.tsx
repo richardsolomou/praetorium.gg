@@ -68,7 +68,7 @@ import { RosterLoanDialog } from './RosterLoanDialog'
 import { SavedRosterGradesDialog } from './RosterGradesDialog'
 import { useNewBattle } from '../battles/NewBattle'
 import { type RosterShareChoices, RosterShareDialog } from './RosterShareDialog'
-import { rosterTitle } from './RosterSummary'
+import { ROSTER_CARD, rosterCardStyle, rosterTitle } from './RosterSummary'
 import { RosterSelectionToolbar } from './RosterSelectionToolbar'
 import { type SavedRoster, useRosterActions } from './rosterLibrary'
 import { keepRosterGrouping, keepRosterSort, keptRosterGrouping, keptRosterSort } from './rosterSort'
@@ -553,14 +553,21 @@ export function RosterLibraryPage({
       <div
         key={head.roster.id}
         data-roster-group={head.roster.id}
-        className={cn(detachingFrom === head.roster.id && 'outline-2 -outline-offset-2 outline-parchment')}
+        className={cn(
+          'relative overflow-hidden',
+          ROSTER_CARD,
+          // Its rows light up under the pointer one at a time, so the card around them stays still.
+          'hover:[--card-fill:var(--color-void)]',
+          detachingFrom === head.roster.id && 'outline-2 -outline-offset-2 outline-parchment',
+        )}
+        style={rosterCardStyle(available?.factions.find((entry) => entry.id === head.roster.catalogueId))}
       >
         {row(head, 'base')}
         {/*
          * Its variants sit under the base as a leader sits under its squad in the editor, the line dropping from the middle
          * of the base's faction mark: the row's and link's padding and half the mark, less half the line.
          */}
-        <div className={cn(NESTED_ROWS, 'ml-[calc(1.375rem-0.5px)] sm:ml-[calc(1.625rem-0.5px)]')}>
+        <div className={cn(NESTED_ROWS, 'pb-1 ml-[calc(1.375rem-0.5px)] sm:ml-[calc(1.625rem-0.5px)]')}>
           {numbered.map((variant) => row(variant, 'variant'))}
         </div>
         {detachingFrom === head.roster.id ? (
@@ -746,7 +753,7 @@ export function RosterLibraryPage({
                   }
                 />
               ) : libraryPending ? (
-                <div className="divide-y divide-edge border-y border-edge">
+                <div className="grid gap-2">
                   <output className="sr-only">Loading your rosters…</output>
                   <RosterLibrarySkeleton rows={unfiltered ? rows : DEFAULT_ROSTER_ROWS} />
                 </div>
@@ -769,7 +776,7 @@ export function RosterLibraryPage({
                             </CollapsibleTrigger>
                           </h3>
                           <CollapsibleContent>
-                            <rosterMenus.List render={<div className="divide-y divide-edge border-y border-edge" />}>
+                            <rosterMenus.List render={<div className="grid gap-2" />}>
                               {groups.filter((card) => runOf.get(card.head.roster) === group.key).map(renderCard)}
                             </rosterMenus.List>
                           </CollapsibleContent>
@@ -777,9 +784,7 @@ export function RosterLibraryPage({
                       ))}
                     </div>
                   ) : (
-                    <rosterMenus.List render={<div className="divide-y divide-edge border-y border-edge" />}>
-                      {groups.map(renderCard)}
-                    </rosterMenus.List>
+                    <rosterMenus.List render={<div className="grid gap-2" />}>{groups.map(renderCard)}</rosterMenus.List>
                   )}
                   {pageResults.some((result) => result.isError) || guestRow.failed ? (
                     <Button
@@ -851,9 +856,7 @@ export function RosterLibraryPage({
               <span className="readout font-sans text-sm font-semibold text-faint">{archived.length}</span>
             </CollapsibleTrigger>
             <CollapsibleContent>
-              <rosterMenus.List render={<div className="mt-2 divide-y divide-edge border-y border-edge" />}>
-                {archivedGroups.map(renderCard)}
-              </rosterMenus.List>
+              <rosterMenus.List render={<div className="mt-2 grid gap-2" />}>{archivedGroups.map(renderCard)}</rosterMenus.List>
             </CollapsibleContent>
           </Collapsible>
         ) : null}
@@ -1006,7 +1009,7 @@ export function RosterLibraryPage({
 /** Rows the height of a loaded roster's, enough to reach past most desktop screens so the rows arriving do not push the footer away. */
 function RosterLibrarySkeleton({ rows }: { rows: number }) {
   return Array.from({ length: rows }, (_, index) => (
-    <div key={index} className="flex min-h-[5.25rem] items-center gap-3 px-2 py-3" aria-hidden>
+    <div key={index} className={`flex min-h-[5.25rem] items-center gap-3 px-2 py-3 ${ROSTER_CARD}`} style={rosterCardStyle()} aria-hidden>
       <Skeleton className="size-9" />
       <div className="min-w-0 flex-1 space-y-2">
         <Skeleton className="h-4 w-1/3" />

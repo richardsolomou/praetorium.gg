@@ -10,11 +10,11 @@ import type { SavedRoster } from './rosterLibrary'
 import { useRosterPages } from './rosterPages'
 import { sortRosters, type RosterSort } from '../../../core/rosterSort'
 import { type RosterRowLayout, rosterRowFrame } from './RosterRow'
-import { type RosterProblem, RosterSummary, RosterVariantSummary, rosterTitle } from './RosterSummary'
+import { ROSTER_CARD, type RosterProblem, RosterSummary, RosterVariantSummary, rosterCardStyle, rosterTitle } from './RosterSummary'
 
 /**
  * Saved lists to choose one of, drawn the way the library draws them: each base on a
- * hairline row with its variants and what they change, and each list's points and legality,
+ * card with its variants and what they change, and each list's points and legality,
  * because two variants of one list are otherwise easy to mistake for each other.
  */
 export function RosterChoices({
@@ -64,9 +64,11 @@ export function RosterChoices({
         data-variant={layout === 'variant' || undefined}
         disabled={disabled}
         onClick={() => onSelect(roster, summary.problem)}
-        className={`flex w-full items-center gap-2 p-2 text-left disabled:cursor-wait disabled:opacity-70 ${rosterRowFrame[layout]} ${
-          selected ? 'bg-parchment/5' : ''
+        data-selected={selected || undefined}
+        className={`relative flex w-full items-center gap-2 p-2 text-left disabled:cursor-wait disabled:opacity-70 ${rosterRowFrame[layout]} ${
+          layout === 'card' ? `overflow-hidden ${ROSTER_CARD}` : `hover:bg-raised ${selected ? 'bg-parchment/5' : ''}`
         }`}
+        style={layout === 'card' ? rosterCardStyle(faction) : undefined}
       >
         <span className="flex min-w-0 flex-1 items-center gap-2 p-1">
           {layout === 'variant' ? (
@@ -81,10 +83,15 @@ export function RosterChoices({
   }
 
   return (
-    <div className="divide-y divide-edge border-y border-edge">
+    <div className="grid gap-2">
       {variantCards(shown).map(({ head, variants }) =>
         variants.length ? (
-          <div key={head.roster.id} data-roster-group>
+          <div
+            key={head.roster.id}
+            data-roster-group
+            className={`relative overflow-hidden ${ROSTER_CARD} hover:[--card-fill:var(--color-void)]`}
+            style={rosterCardStyle(available?.factions.find((entry) => entry.id === head.roster.catalogueId))}
+          >
             {choice(head, 'base', head.roster.visibility)}
             {variants.map((variant) => choice(variant, 'variant', head.roster.visibility))}
           </div>
@@ -95,7 +102,7 @@ export function RosterChoices({
       {shown.length < rosters.length ? (
         <Button
           variant="outline"
-          className="my-3"
+          className="my-1"
           disabled={pages.results.some((result) => !result.isSuccess)}
           onClick={() => setShownCount((count) => count + ROSTER_LIBRARY_BATCH_SIZE)}
         >
