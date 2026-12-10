@@ -9,6 +9,7 @@ import { deploymentName, summarySides, type SummarySide } from '../../battleSumm
 import { formatAgo, useDateFormatting } from '../../dates'
 import { deploymentsQuery } from '../../queries'
 import { FactionMark } from '../../components/FactionMark'
+import { dispositionTag } from '../../components/rosterSetup'
 import { PlayerAvatar } from '../../components/PlayerAvatar'
 import { RatingChange } from '../../components/RatingChange'
 import type { Battle } from './battle'
@@ -46,15 +47,6 @@ const useMinuteClock = () =>
     () => clock,
     () => null,
   )
-
-const TINTS = ['text-mission-1', 'text-mission-2', 'text-mission-3', 'text-mission-4', 'text-mission-5', 'text-mission-6']
-
-/** A force disposition's hue, from its name, so the same disposition reads the same on every card. */
-function dispositionTint(name: string) {
-  let hash = 0
-  for (const char of name) hash = (hash * 31 + char.charCodeAt(0)) >>> 0
-  return TINTS[hash % TINTS.length]
-}
 
 /**
  * When a battle was last played, relative to the reader's clock, and whether a game in progress has gone quiet long
@@ -286,7 +278,7 @@ export function Status({
 
 /**
  * One side of a card: its players behind their avatars, with the rating the game moved and which is the reader, then
- * each army behind its faction's mark with its detachments, and the force disposition the side plays in its hue.
+ * each army behind its faction's mark with its detachments, and the force disposition the side plays as its tag.
  */
 function Side({
   side,
@@ -344,7 +336,8 @@ function Side({
         </span>
       ))}
       {disposition && !compact ? (
-        <span className={cn('text-3xs font-semibold tracking-label uppercase', dispositionTint(disposition))}>{disposition}</span>
+        // The disposition's own tag, in the colour it wears wherever it is chosen.
+        <span className={cn(dispositionTag(disposition), 'mt-0.5 w-fit')}>{disposition}</span>
       ) : null}
     </span>
   )
