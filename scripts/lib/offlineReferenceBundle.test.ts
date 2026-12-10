@@ -1,11 +1,14 @@
 import { gunzipSync } from 'node:zlib'
 import { expect, it } from 'vitest'
-import { constructionFilesForEdition, encodeOfflinePart, sharedEdition } from './offlineReferenceBundle'
+import { constructionFilesForEdition, encodeOfflinePart, sharedEdition, unofferedFactionQueries } from './offlineReferenceBundle'
 import type { CatalogueFile } from '../../src/core/catalogue'
 import { catalogueEditionSchema } from '../../src/core/catalogueEdition'
 import { decodeReferencePart, isConstructionData } from '../../src/contracts/offlineReference'
 import { constructionSource, loadConstructionData } from '../../src/client/offline/constructionSource'
 import { packRuntimeData } from '../../src/contracts/runtimeData'
+import { bookOf } from '../../src/server/catalogue.fixtures'
+import { detachmentReference } from '../../src/shared/detachmentReference'
+import type { LoadedRules } from '../../src/shared/rules'
 
 const edition = catalogueEditionSchema.parse({
   id: 'preview',
@@ -28,6 +31,63 @@ it('includes the selected army, transitive imports and system without unrelated 
 
 it('keeps the complete base construction catalogue', () => {
   expect(constructionFilesForEdition(files)).toEqual(files)
+})
+
+it('holds the Detachment details of a faction no offered faction carries under its plain ID, as the service answers them', () => {
+  const loaded = bookOf({
+    sharedSelectionEntries: [
+      {
+        id: 'wrapper',
+        name: 'Detachment',
+        type: 'upgrade',
+        selectionEntryGroups: [
+          {
+            id: 'choices',
+            name: 'Detachment',
+            selectionEntries: [{ id: 'armoured-infantry', name: 'Armoured Infantry', type: 'upgrade', rules: [] }],
+          },
+        ],
+      },
+    ],
+  })
+  const detail = {
+    id: 'armoured-infantry',
+    name: 'Armoured Infantry',
+    points: 2,
+    dispositions: [],
+    rules: [{ name: 'Squadron Command', description: 'Card command.' }],
+    enhancements: [],
+    upgrades: [],
+    stratagems: [],
+  }
+  const rules = {
+    attribution: 'Community data',
+    factionKeys: new Map(),
+    detachmentReferences: new Map([
+      ['test-catalogue', new Map([['armoured-infantry', { enhancements: 0, upgrades: 0, stratagems: 0, points: 2, dispositions: [] }]])],
+    ]),
+    detachmentDetails: new Map([['test-catalogue', new Map([['armoured-infantry', detail]])]]),
+    dispositions: new Map(),
+  } as Partial<LoadedRules> as LoadedRules
+  // A Detachment another faction's reference page publishes is held under the list's faction too.
+  const routed = { slug: 'armoured-infantry', referenceRoute: { catalogueId: 'another-faction' } }
+  const factions = [
+    { id: 'current~cat', detachments: [routed] },
+    { id: 'cat', detachments: [routed, { slug: 'unreleased' }] },
+  ]
+  const queries = unofferedFactionQueries(
+    factions,
+    new Set(['current~cat']),
+    { catalogueFor: () => loaded, rulesFor: () => rules },
+    (faction) => faction.id,
+  )
+  // What the service answers for `detachment-detail/cat/armoured-infantry`.
+  const answered = detachmentReference(loaded, rules, 'cat', 'armoured-infantry')
+  expect(answered).toBeTruthy()
+  expect(queries).toEqual([
+    { key: ['faction', 'cat'], data: 'cat' },
+    { key: ['detachment-detail', 'cat', 'armoured-infantry'], data: answered },
+  ])
 })
 
 it('refuses a version whose transitive import is missing', () => {

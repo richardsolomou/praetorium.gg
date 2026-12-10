@@ -69,7 +69,7 @@ const vsProfiles = {
   ...vsProfilesIndex(vsRosterDefinitions(vsRoster), {}, null, [], () => undefined),
   transports: vsTransportsIndex(vsRosterDefinitions(vsRoster), {}, null),
 }
-const online = { ...bookOf({}), vsRoster, vs: vsCurrentOf(vsRoster, 'mfm-1-6'), vsProfiles } as unknown as LoadedCatalogue
+const online = { ...bookOf({}), vsRoster, vs: vsCurrentOf(vsRoster, 'mfm-1-7'), vsProfiles } as unknown as LoadedCatalogue
 // The same data as a device downloads and builds it for an offline battle (`localConstruction`).
 const empty = { factions: new Map(), detachmentRules: new Map(), enhancements: new Map(), armyRules: new Map() }
 const offline = buildConstruction(
@@ -83,7 +83,7 @@ const offline = buildConstruction(
     vsRoster: packRuntimeData(vsRoster),
     vsProfiles: packRuntimeData(vsProfiles),
   } as never,
-  { editions: [{ base: true, version: 1, revision: 'test', edition: { id: 'mfm-1-6', name: 'MFM 1.6', status: 'released' } }] } as never,
+  { editions: [{ base: true, version: 1, revision: 'test', edition: { id: 'mfm-1-7', name: 'MFM 1.7', status: 'released' } }] } as never,
 ).catalogue
 
 /** The Squiggoth as a battle freezes it from a list fielding it, as `frozenRoster` and the device's attach do. */

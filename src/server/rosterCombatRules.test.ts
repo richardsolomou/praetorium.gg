@@ -421,3 +421,68 @@ describe('the options a bought Detachment rule offers by its VS Data record', ()
     ])
   })
 })
+
+describe('a switch from a profile VS Data no longer holds for the unit', () => {
+  const record = (name: string, data: Record<string, unknown>) => ({ name, data: { formatVersion: 2, ...data } })
+  // As Lion El'Jonson's The Watchers, which the catalogue still prints after VS Data's unit stopped holding it.
+  const watch = 'Each time this model would lose a wound from a Psychic Attack or a mortal wound, roll one D6: on a 4+, it is not lost.'
+  const ward = 'Each time this model would lose a wound from a Psychic Attack or a mortal wound, roll one D6: on a 5+, it is not lost.'
+  const combat = (roll: number) => ({
+    readings: [
+      {
+        choices: [
+          {
+            conditions: [{ kind: 'stated', label: 'Watched' }],
+            effects: [{ role: 'defender', attacks: ['ranged', 'melee'], psychicFeelNoPain: roll, mortalFeelNoPain: roll }],
+          },
+        ],
+        default: 0,
+      },
+    ],
+    trees: [[{ reading: 0 }]],
+    contexts: { 'own.many.known': 0, 'own.one.known': 0 },
+  })
+  const wardenBook = bookWithFacts(
+    {
+      selectionEntries: [
+        {
+          id: 'warden',
+          name: 'Warden',
+          type: 'model',
+          categoryLinks: categories('Faction: Host', 'Infantry'),
+          profiles: [profile('Watch', watch), profile('Ward', ward)],
+        },
+      ],
+    },
+    { [watch]: { combat: combat(4) }, [ward]: { combat: combat(5) } },
+  )
+  const vsRoster = vsRosterData(
+    {
+      release: 'test',
+      rulesVersion: { edition: '11th', update: 'test' },
+      unavailable: [],
+      points: [],
+      definitions: {
+        faction: { host: record('Host', {}) },
+        unit: { 'host.warden': record('Warden', { faction: 'host', keywords: ['INFANTRY', 'HOST'], sizes: [1] }) },
+        model: { 'host.warden.warden': record('Warden', { unit: 'host.warden', min: 1, max: 1, wargear: {} }) },
+      },
+    },
+    { books: { cat: 'host' }, detachments: {}, units: { warden: 'host.warden' }, enhancements: {} },
+    null,
+    () => 'Warden',
+  )
+  // Ward is the record VS Data holds for the Warden; Watch is no record at all.
+  const recorded = {
+    ...wardenBook,
+    vsRoster: { ...vsRoster, abilities: { records: { byId: {}, bySheet: { 'warden/Ward': 'ability:host.warden.ward' } }, names: {} } },
+  } as typeof wardenBook
+  const switches = (loaded: typeof wardenBook) =>
+    rosterCombatant(loaded, null, { catalogueId: 'cat', detachmentIds: [], picks: [{ entryId: 'warden' }], pickIndex: 0 })
+      ?.rules.filter((rule) => combatRuleAppliesTo(rule, 'defender') && combatRuleChoices(rule).length)
+      .map((rule) => rule.name)
+
+  it('offers none for a unit VS Data defines', () => expect(switches(recorded)).toEqual(['Ward']))
+
+  it('keeps every switch of a unit VS Data does not define', () => expect(switches(wardenBook)).toEqual(['Watch', 'Ward']))
+})

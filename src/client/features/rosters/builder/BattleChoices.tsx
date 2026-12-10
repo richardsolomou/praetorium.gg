@@ -6,6 +6,8 @@ import {
   battleChoiceActive,
   battleChoices,
   battleChoiceSheet,
+  battleChipLabels,
+  battleOptionAttacks,
   savedBattleChoice,
   togetherLabel,
 } from '../../../../core/battleChoices'
@@ -149,13 +151,6 @@ type Props = {
   owners: CombatRuleOwners
 }
 
-// Options that share a closing word, as every Doctrina Imperative does, read without it.
-function shortLabels(options: readonly { label: string }[]) {
-  const last = options.map(({ label }) => label.split(' ').at(-1))
-  const shared = options.length > 1 && last.every((word) => word === last[0]) && options.every(({ label }) => label.includes(' '))
-  return new Map(options.map(({ label }) => [label, shared ? label.split(' ').slice(0, -1).join(' ') : label]))
-}
-
 function RuleName({
   rule,
   rules,
@@ -264,7 +259,7 @@ export function BattleChoices({ choices, chosen, onChoose, rules, owners }: Prop
       {choices
         .filter((choice) => !isSwitch(choice))
         .map(({ rule, options, together, limit }) => {
-          const short = shortLabels(options)
+          const short = battleChipLabels(rule.name, options)
           return (
             <div key={rule.name} className="flex min-w-0 flex-wrap items-center gap-1">
               <RuleName rule={rule} rules={rules} owners={owners} className="eyebrow mr-0.5 text-left" />
@@ -281,19 +276,20 @@ export function BattleChoices({ choices, chosen, onChoose, rules, owners }: Prop
                   className="flex-wrap"
                   aria-label={rule.name}
                 >
-                  {options.map(({ label, summary }) => {
-                    const chip = <ToggleGroupItem value={label} aria-label={label} className={smallChip} />
+                  {options.map(({ label, name, summary, effects }) => {
+                    const chip = <ToggleGroupItem value={label} aria-label={name ?? label} className={smallChip} />
                     // Hover reads the option's own summary, where a press picks it; a touch screen reads the rule from its name.
                     return summary ? (
                       <Tooltip key={label}>
                         <TooltipTrigger render={chip}>{short.get(label)}</TooltipTrigger>
                         <TooltipCard
-                          title={label}
+                          title={name ?? label}
+                          note={name ? battleOptionAttacks(effects) : undefined}
                           body={<RuleSummaryText summary={{ blocks: summaryBlocks(summary), questions: [] }} className="mt-0 text-xs" />}
                         />
                       </Tooltip>
                     ) : (
-                      <ToggleGroupItem key={label} value={label} aria-label={label} className={smallChip}>
+                      <ToggleGroupItem key={label} value={label} aria-label={name ?? label} className={smallChip}>
                         {short.get(label)}
                       </ToggleGroupItem>
                     )

@@ -223,7 +223,7 @@ it('keeps the wargear that tells apart models of one name on different sizes', (
       },
     ],
   })
-  const loaded = { ...book, vsRoster, vs: vsCurrentOf(vsRoster, 'mfm-1-6') } as unknown as LoadedCatalogue
+  const loaded = { ...book, vsRoster, vs: vsCurrentOf(vsRoster, 'mfm-1-7') } as unknown as LoadedCatalogue
   const models = Object.fromEntries((Object.keys(kinds) as (keyof typeof kinds)[]).map((kind) => [modelId(kind), kinds[kind].count]))
   const list = {
     catalogueId: 'cat',
@@ -345,7 +345,7 @@ function neurogaunts(fixed: boolean) {
       },
     ],
   })
-  const loaded = { ...book, vsRoster, vs: vsCurrentOf(vsRoster, 'mfm-1-6') } as unknown as LoadedCatalogue
+  const loaded = { ...book, vsRoster, vs: vsCurrentOf(vsRoster, 'mfm-1-7') } as unknown as LoadedCatalogue
   const list = {
     catalogueId: 'cat',
     detachmentIds: [] as string[],
@@ -426,7 +426,7 @@ it('never counts a VS Data pick from the catalogue’s models', () => {
       },
     ],
   })
-  const loaded = { ...book, vsRoster, vs: vsCurrentOf(vsRoster, 'mfm-1-6') } as unknown as LoadedCatalogue
+  const loaded = { ...book, vsRoster, vs: vsCurrentOf(vsRoster, 'mfm-1-7') } as unknown as LoadedCatalogue
   const list = {
     catalogueId: 'cat',
     detachmentIds: [] as string[],

@@ -6,7 +6,6 @@ import { normalizedNameVariants } from '../core/name'
 import { factionDisplayName } from './factionNames'
 import type { LoadedCatalogue } from './catalogueIndex'
 import { grantedWargear } from './heldWargear'
-import { vsMfmDetachment } from './vsDataPoints'
 const costSchema = z.object({ models: z.number().int().positive(), points: z.number().int().nonnegative(), addon: z.boolean().optional() })
 const tierSchema = z.object({
   range: z.string(),
@@ -78,29 +77,10 @@ export const withoutUpgrade = (name: string) => name.replace(UPGRADE_MARK, '')
 /** Sources disagree on which printed qualifiers an enhancement's name carries, so names are joined without them. */
 export const enhancementKey = (name: string) => joinKey(name.replace(/\s*\((?:aura|upgrade|upgarde|one per army|psychic)\)/gi, ''))
 
-type FieldManualDetachment = z.infer<typeof detachmentSchema>
-type DetachmentPrices = {
-  enhancements?: readonly { name: string; points: number }[]
-  /** The field manual's Detachment of that name, which prices an Enhancement VS Data's leaves out. */
-  fieldManual?: FieldManualDetachment
-}
-
 /** A Detachment's price for the Enhancement `name`, or null where none or several of its own name it. */
-function ownEnhancementPoints(detachment: DetachmentPrices, name: string) {
+export function mfmEnhancementPoints(detachment: { enhancements?: readonly { name: string; points: number }[] }, name: string) {
   const matched = detachment.enhancements?.filter((enhancement) => enhancementKey(enhancement.name) === enhancementKey(name)) ?? []
   return matched.length === 1 ? matched[0]!.points : null
-}
-
-/** Whether a Detachment prices the Enhancement `name` from the field manual, for one VS Data's Detachment leaves out. */
-export const fieldManualPricesEnhancement = (detachment: DetachmentPrices, name: string) =>
-  Boolean(detachment.fieldManual) &&
-  !detachment.enhancements?.some((enhancement) => enhancementKey(enhancement.name) === enhancementKey(name)) &&
-  ownEnhancementPoints(detachment.fieldManual!, name) !== null
-
-export function mfmEnhancementPoints(detachment: DetachmentPrices, name: string) {
-  return fieldManualPricesEnhancement(detachment, name)
-    ? ownEnhancementPoints(detachment.fieldManual!, name)
-    : ownEnhancementPoints(detachment, name)
 }
 export function mfmWargearRow(unit: MfmUnit | null, name: string) {
   const keys = new Set(normalizedNameVariants(name).map(joinKey))
@@ -124,17 +104,6 @@ export function mfmWargearOptionPoints(
   const item = grantedWargear(name)
   return item ? mfmWargearPoints(unit, item) : null
 }
-/**
- * A Detachment's points and Enhancement prices: VS Data's for a Detachment it records, read by the option ID lists
- * store, so a Detachment named differently in VS Data's records and the catalogue still finds them, with the field
- * manual's beside them for an Enhancement VS Data's leaves out, else the field manual's by name.
- */
-export function mfmDetachmentFor(loaded: LoadedCatalogue, catalogueId: string, option: { id: string; name: string }) {
-  const vsData = vsMfmDetachment(loaded.vsPoints, option.id)
-  const fieldManual = fieldManualDetachment(loaded, catalogueId, option.name)
-  return vsData ? { ...vsData, ...(fieldManual ? { fieldManual } : {}) } : fieldManual
-}
-
 /** A Detachment as the field manual prints it, by name, whose spellings imports also read. */
 export function fieldManualDetachment(loaded: LoadedCatalogue, catalogueId: string, name: string) {
   const faction = loaded.index.catalogues.get(catalogueId)

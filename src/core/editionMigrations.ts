@@ -40,10 +40,15 @@ export function migratedEditionId(catalogueId: string) {
 export const onFoldedEdition = (catalogueId: string) => Boolean(migrationOf(catalogueId))
 
 /**
- * A pick on a folded rules version: its allied book follows the roster. Its options keep their IDs, since a retirement
- * converts its saved lists (`scripts/convertRetiredRosters.ts`) before its fold.
+ * A pick on a folded rules version: its allied book follows the roster, also a book the fold does not name, since the
+ * list stored it under the roster's version (`picksForCatalogueEdition`). Its options keep their IDs, since a
+ * retirement converts its saved lists (`scripts/convertRetiredRosters.ts`) before its fold.
  */
 export function migratedEditionPick<T extends RosterPick>(pick: T, catalogueId: string): T {
-  if (!migrationOf(catalogueId) || !pick.catalogueId) return pick
-  return { ...pick, catalogueId: migratedEditionId(pick.catalogueId) }
+  const migration = migrationOf(catalogueId)
+  if (!migration || !pick.catalogueId) return pick
+  if (!migration.from.includes(catalogueEditionId(pick.catalogueId) ?? ''))
+    return { ...pick, catalogueId: migratedEditionId(pick.catalogueId) }
+  const book = editionFamilyId(pick.catalogueId)
+  return { ...pick, catalogueId: migration.to ? editionCatalogueId(migration.to, book) : book }
 }

@@ -20,7 +20,7 @@ describe.skipIf(!fs.existsSync(path.join(directory, 'definitions')))('a saved ro
 
   beforeAll(() => {
     ;({ catalogue: loaded, rules } = loadSnapshot(directory))
-    const file = path.join(directory, 'summaries', 'mfm-1-6.construction.json')
+    const file = path.join(directory, 'summaries', 'mfm-1-7.construction.json')
     definitions = vsDataDefinitions(vsDataConstructionSchema.parse(JSON.parse(fs.readFileSync(file, 'utf8'))))
   })
 

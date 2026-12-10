@@ -1,5 +1,48 @@
 # praetorium
 
+## 0.321.5 (2026-12-10)
+
+### Patch Changes
+
+- c7f1578: [rosters] Offline, a list that names the current rules version prints its battle reference pack.
+- c7f1578: [rosters] Offline, a list whose Detachment another army's book publishes shows its Detachment rules and prints its battle reference pack.
+
+## 0.321.4 (2026-12-10)
+
+### Patch Changes
+
+- f6d8ff4: [battles] Battles played on MFM 1.6 keep their Stratagems; their armies now read on MFM 1.7, so a unit opens its MFM 1.7 datasheet and the army's summary shows MFM 1.7 points.
+
+## 0.321.3 (2026-12-10)
+
+### Patch Changes
+
+- 80f81c6: [simulator] Lion El'Jonson no longer offers The Watchers, a rule the current rules version retired.
+
+## 0.321.2 (2026-12-10)
+
+### Patch Changes
+
+- faca7da: [rosters] A rule's options in a datasheet's In battle row now read as what they do where the rules only number them, such as Sustained Hits 1 and Lethal Hits for Channelled Force, and keep words like "re-roll" the rule's name doesn't already say.
+
+## 0.321.1 (2026-12-10)
+
+### Patch Changes
+
+- cb4acc0: [rosters] Offline, older lists of some armies show their Detachment rules and print their battle reference pack.
+
+## 0.321.0 (2026-12-10)
+
+### Minor Changes
+
+- 24375ce: [rosters] A unit's datasheet now offers a switch for a rule that only holds while its condition is met, such as being within range of a friendly model, so you can see the characteristics and weapons it gives in the builder and in a battle.
+
+### Patch Changes
+
+- 2800234: [rosters] Searching Discover, trending lists or the public rosters agent tool by army name finds a Space Marines, Dark Angels, Blood Angels, Salamanders or Adeptus Custodes list moved to MFM 1.7 again, and the agent tool names its army.
+- 7f2b654: [reference] Favourite factions and Detachments you saved on an earlier rules version show as favourites again.
+- 7f2b654: [simulator] Recent simulations you ran on an earlier rules version show their factions and open on the current rules.
+
 ## 0.320.9 (2026-12-10)
 
 ### Patch Changes
