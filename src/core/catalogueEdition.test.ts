@@ -1,12 +1,6 @@
 import { expect, it } from 'vitest'
-import {
-  catalogueEditionSchema,
-  editionCatalogueFiles,
-  picksForCatalogueEdition,
-  editionLabel,
-  rulesVersionLabel,
-} from './catalogueEdition'
-import type { CatalogueFile } from './catalogue'
+import { catalogueEditionSchema, picksForCatalogueEdition, editionLabel, rulesVersionLabel } from './catalogueEdition'
+import { type CatalogueFile, editionCatalogueFiles } from './catalogue'
 
 const preview = {
   id: 'custodes-codex',

@@ -5,6 +5,7 @@ import { rosterTelemetryProperties } from './rosterTelemetry'
 
 const loaded = bookOf({
   name: 'Death Guard',
+  selectionEntries: [{ id: 'plague-marines', name: 'Plague Marines', type: 'unit' }],
   sharedSelectionEntries: [
     {
       id: 'wrapper',
@@ -108,6 +109,17 @@ describe('roster telemetry properties', () => {
       detachment_count: 0,
       detachment_rules_covered: false,
       limit: 2_000,
+    })
+  })
+
+  it('names the faction from the rules version books once the catalogue holds no BSData books', () => {
+    const vsOnly = {
+      ...loaded,
+      index: { ...loaded.index, catalogues: new Map() },
+      factions: [{ id: 'cat', name: 'Chaos - Death Guard', references: [] }],
+    }
+    expect(rosterTelemetryProperties({ catalogueId: 'cat', detachmentIds: [], limit: 1_000 }, vsOnly, rules)).toMatchObject({
+      faction: 'death-guard',
     })
   })
 
