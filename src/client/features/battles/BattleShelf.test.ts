@@ -32,6 +32,7 @@ const battle: Battle = {
   scores: [0, 0],
   mission: null,
   missions: [null, null],
+  dispositions: [null, null],
   deploymentId: dawnId,
   settings: { limit: 1_000, missionPackId: null, terrainLayoutId: null, twistId: null, teamBattle: false, playerCount: 2 },
   result: null,
