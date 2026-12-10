@@ -18,11 +18,8 @@ import {
   openLibraryShare,
   openImport,
 } from './account'
+import { carries, joined } from './exportText'
 import { screenshot } from './screenshots'
-
-/** A joiner written beneath the unit it joins, after that unit's own lines. */
-const joined = (host: string, joiner: string, tags: string) =>
-  new RegExp(`${host} \\([^)]*\\)[^\\n]*\\n(?: {2}[^+\\n][^\\n]*\\n)* {2}\\+ ${joiner} \\[${tags}`)
 
 test('the roster paste field recognizes a batch of New Recruit links', async ({ page }) => {
   await signUp(page, 'Batch importer')
@@ -67,9 +64,9 @@ test('a list can be copied as Praetorium text', async ({ browser }) => {
   await expect(dialog).toContainText('Necrons roster')
   await expect(dialog).toContainText('Awakened Dynasty')
   await expect(dialog).toContainText('Immortals')
-  await expect(text).toContainText(/10× Immortal — [^\n]*Tesla carbine/)
-  await expect(text).toContainText(joined('Immortals', 'Overlord', 'Leader'))
-  await expect(text).toContainText(/\nPraetorium\.gg · v\d+\.\d+\.\d+ · (?:.+ · )?Ruleset: \S+\s*$/)
+  await expect(text).toContainText(carries('10x Immortal', 'Tesla carbine'))
+  await expect(text).toContainText(joined('Immortals', 'Overlord', 'Leading'))
+  await expect(text).toContainText(/\nExported with Praetorium\.gg v\d+\.\d+\.\d+\s*$/)
   await expect.poll(() => dialog.evaluate((element) => element.scrollHeight - element.clientHeight)).toBe(0)
   await expect.poll(() => body.evaluate((element) => element.scrollHeight - element.clientHeight)).toBeGreaterThan(0)
   await expect(dialog.getByRole('button', { name: 'Copy text' })).toBeInViewport()
@@ -77,7 +74,7 @@ test('a list can be copied as Praetorium text', async ({ browser }) => {
   await dialog.getByRole('button', { name: 'Copy text' }).click()
   await expect(dialog.getByRole('button', { name: 'Copied' })).toBeVisible()
   const readable = await page.evaluate(() => navigator.clipboard.readText())
-  expect(readable).toMatch(/Immortals \(10 models, [\d,]+ pts\)/)
+  expect(readable).toMatch(/\nImmortals \([\d,]+ Points\)\n/)
   await screenshot(dialog, 'gw-text-export-phone.png')
   await page.setViewportSize({ width: 1440, height: 500 })
   await expect.poll(() => dialog.evaluate((element) => element.scrollHeight - element.clientHeight)).toBe(0)
@@ -106,9 +103,9 @@ test('a list can be copied as Praetorium text', async ({ browser }) => {
   await expect(page.locator('[data-unit="Immortals"]')).toHaveCount(1)
   await chooseRosterAction(page, 'Export')
   const saved = page.getByRole('dialog', { name: 'Export roster' })
-  await expect(saved.locator('pre')).toContainText(/Immortals \(10 models, [\d,]+ pts\)/)
-  await expect(saved.locator('pre')).toContainText(/10× Immortal — [^\n]*Tesla carbine/)
-  await expect(saved.locator('pre')).toContainText(joined('Immortals', 'Overlord', 'Leader'))
+  await expect(saved.locator('pre')).toContainText(/\nImmortals \([\d,]+ Points\)\n/)
+  await expect(saved.locator('pre')).toContainText(carries('10x Immortal', 'Tesla carbine'))
+  await expect(saved.locator('pre')).toContainText(joined('Immortals', 'Overlord', 'Leading'))
 })
 
 /** Pastes a roster into review, saves every matched entry and reloads the saved roster. */
@@ -161,31 +158,31 @@ test('official and New Recruit rosters keep their units, choices and attachments
   await signUp(page, 'Importer')
   const custodes = await importReviewed(page, custodesOfficial, 10)
   for (const line of [
-    'First test — 2,000 / 2,000 pts',
+    'First test (2,000 Points)',
     // The export writes VS Data's spelling of the wargear, whatever the imported list spelled.
-    '2× Adrathic Combi-destructor',
+    '2x Adrathic Combi-destructor',
     'Auric Exemplar',
     'Flawless Bladework',
     'Memento Moritoi',
     'Augury Uplink',
-    joined('Custodian Guard Sodality', 'Shield.Captain', 'Leader'),
+    joined('Custodian Guard Sodality', 'Shield.Captain', 'Leading'),
   ])
     await expect(custodes.locator('pre')).toContainText(line)
 
   const necrons = await importReviewed(page, necronsOfficial, 7, '1000 points')
   for (const line of [
-    'CL 1K - Nekrosor & Chronomancer — 1,000 / 1,000 pts',
+    'CL 1K - Nekrosor & Chronomancer (1,000 Points)',
     'Force Disposition: Purge the Foe',
-    joined('Lokhust Heavy Destroyers', 'Chronomancer', 'Support, Warlord'),
-    joined('Lokhust Destroyers', 'Lokhust Lord', 'Leader'),
-    joined('Skorpekh Destroyers', 'Skorpekh Lord', 'Leader'),
-    '· Enhancement: Murdermind',
-    '· Enhancement: Mark of the Nekrosor',
-    /3× Lokhust Heavy Destroyer — [^\n]*Gauss destructor/,
-    /6× Lokhust Destroyer — [^\n]*Gauss cannon/,
+    joined('Lokhust Heavy Destroyers', 'Chronomancer', 'Supporting'),
+    joined('Lokhust Destroyers', 'Lokhust Lord', 'Leading'),
+    joined('Skorpekh Destroyers', 'Skorpekh Lord', 'Leading'),
+    '• Enhancement: Murdermind',
+    '• Enhancement: Mark of the Nekrosor',
+    carries('3x Lokhust Heavy Destroyer', 'Gauss destructor'),
+    carries('6x Lokhust Destroyer', 'Gauss cannon'),
     // Plasmacytes are unit-wide wargear, not carried by two of the Destroyers.
-    '6× Skorpekh Destroyer — Skorpekh hyperphase weapons',
-    'Unit: 2× Plasmacyte',
+    carries('6x Skorpekh Destroyer', 'Skorpekh hyperphase weapons'),
+    '\n  • 2x Plasmacyte\n',
   ])
     await expect(necrons.locator('pre')).toContainText(line)
   await necrons.getByRole('button', { name: 'Close', exact: true }).click()
@@ -194,7 +191,7 @@ test('official and New Recruit rosters keep their units, choices and attachments
 
   const templars = await importReviewed(page, blackTemplarsNewRecruit, 16, '2000 points')
   for (const line of [
-    'Test — 2,000 / 2,000 pts',
+    'Test (2,000 Points)',
     'Black Templars',
     "Marshal's Household",
     'Assault Brethren',

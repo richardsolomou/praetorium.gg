@@ -40,14 +40,7 @@ import { wargearKey } from '../core/wargearNames'
 import { textNickname, textNote, type TextRoster, type TextRosterUnit } from '../core/textRoster'
 import { nicknamedUnit } from '../core/unitNotes'
 import { battleScribeRosterFile } from './battleScribeRoster'
-import {
-  fromPraetoriumText,
-  isPraetoriumText,
-  type PraetoriumTextRoster,
-  readableWargear,
-  sectionOf,
-  toPraetoriumText,
-} from '../core/praetoriumText'
+import { type ListTextRoster, readableWargear, sectionOf, toListText } from '../core/listText'
 import type { UnitGroup } from '../core/unitGroups'
 import {
   allowsPointsBudget,
@@ -69,7 +62,6 @@ import { nonMatchedPlayKindIn } from './catalogueUnit'
 import {
   appSpellingsOf,
   datasheetName,
-  exportRuleset,
   type FrozenDatasheetNames,
   vsDatasheetName,
   vsDetachmentName,
@@ -186,12 +178,6 @@ const MAX_LIST_LINE = 2_000
 
 function readImport(file: string): { parsed: TextRoster; format: RosterTextFormat } | null {
   if (file.split('\n').some((line) => line.length > MAX_LIST_LINE)) return null
-  // Praetorium's own text is read only as it is written: one whose footer it carries but that doesn't read is no list, rather
-  // than one another reader would take apart line by line.
-  if (isPraetoriumText(file)) {
-    const native = fromPraetoriumText(file)
-    return native && { parsed: native, format: 'praetorium' }
-  }
   // Praetorium's copy in the official app's layout is read by that layout's reader alone: New Recruit's would take its
   // army block and find no units under it.
   if (isPraetoriumFamilyText(file)) {
@@ -298,10 +284,8 @@ const unitFaction = (parsed: TextRoster, loaded: LoadedCatalogue, names: ImportN
   return loaded.factions.find((faction) => faction.id === id) ?? null
 }
 
-/** The rules version a list says it was built under: Praetorium's own text in its footer, an earlier export on a line of its own. */
+/** The rules version an earlier Praetorium export says a list was built under, on a line of its own. */
 export function importRosterCatalogueId(file: string) {
-  const parsed = parsedImport(file)?.parsed
-  if (parsed?.ruleset) return parsed.ruleset
   return /^Ruleset: ((?:[a-z0-9-]{1,20}~)?[^\s~]{1,40})$/m.exec(file.replaceAll('\r', ''))?.[1] ?? null
 }
 
@@ -336,8 +320,6 @@ function matchesBookName(stated: string, name: string, translations: CatalogueTr
 const unaccented = (value: string) => normalized(value).normalize('NFD').replace(/\p{M}/gu, '')
 
 export const UNSUPPORTED_ARMY_TEXT = 'it is not a supported army-text export'
-export const DAMAGED_PRAETORIUM_TEXT =
-  'this Praetorium export was edited or lost its indentation; export it again or ask for an exchange code'
 
 /** Hears why each imported pick stays a catalogue pick rather than coming in as a VS pick (`ImportFallback`). */
 export type ImportFallbackListener = (entryId: string, fallback: ImportFallback) => void
@@ -361,7 +343,7 @@ export function importRosterFile(
     catalogueName: null,
     detachmentIds: [],
     units: [],
-    unknown: [{ name: 'the pasted text', reason: isPraetoriumText(data.file) ? DAMAGED_PRAETORIUM_TEXT : UNSUPPORTED_ARMY_TEXT }],
+    unknown: [{ name: 'the pasted text', reason: UNSUPPORTED_ARMY_TEXT }],
     unplaced: [],
     source: null,
     format: null,
@@ -2850,13 +2832,7 @@ export function exportRosterFile(
 ) {
   const file = data.format === 'ros' ? battleScribeRosterFile(data, loaded, rules, priced) : null
   return {
-    text: file
-      ? file.xml
-      : toPraetoriumText(praetoriumTextRoster(data, loaded, priced, dispositionNames, rules?.importNames?.datasheetNames), {
-          version,
-          ruleset: exportRuleset(loaded, data.catalogueId),
-          ...(loaded.edition ? { edition: loaded.edition } : {}),
-        }),
+    text: file ? file.xml : toListText(listTextRoster(data, loaded, priced, dispositionNames, rules?.importNames?.datasheetNames), version),
     name: data.name,
     omittedUnitCount: data.units.length - priced.units.length,
     // The Tabletop Simulator file is built from catalogue entries, which a unit only VS Data defines has none of. Its
@@ -2875,16 +2851,16 @@ export function exportRosterFile(
 }
 
 /**
- * A priced list as Praetorium's readable text writes it (`toPraetoriumText`), in VS Data's English names: each unit's models
+ * A priced list as its readable text writes it (`toListText`), in VS Data's English names: each unit's models
  * by kind with what they carry, what the unit holds beyond them, and what it joins, rides in and swears to apart.
  */
-function praetoriumTextRoster(
+function listTextRoster(
   data: ExportRosterInput,
   loaded: LoadedCatalogue,
   price: ExportPrice,
   dispositionNames: readonly string[],
   frozen: FrozenDatasheetNames | undefined,
-): PraetoriumTextRoster {
+): ListTextRoster {
   const places = new Map(price.units.map((unit, at) => [unit.key, at]))
   const placeOf = (key: number | undefined) => (key === undefined ? undefined : places.get(key))
   const units = price.units.map((priced) => {
