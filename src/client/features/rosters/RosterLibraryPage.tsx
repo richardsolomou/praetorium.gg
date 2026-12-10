@@ -77,7 +77,7 @@ import { RosterLoanDialog } from './RosterLoanDialog'
 import { SavedRosterGradesDialog } from './RosterGradesDialog'
 import { useNewBattle } from '../battles/NewBattle'
 import { type RosterShareChoices, RosterShareDialog } from './RosterShareDialog'
-import { ROSTER_CARD, rosterCardStyle, rosterTitle } from './RosterSummary'
+import { ROSTER_CARD_STILL, rosterCardStyle, rosterTitle } from './RosterSummary'
 import { RosterSelectionToolbar } from './RosterSelectionToolbar'
 import { type SavedRoster, useRosterActions } from './rosterLibrary'
 import { keepRosterGrouping, keepRosterSort, keptRosterGrouping, keptRosterSort } from './rosterSort'
@@ -570,9 +570,8 @@ export function RosterLibraryPage({
         data-roster-group={head.roster.id}
         className={cn(
           'relative overflow-hidden',
-          ROSTER_CARD,
           // Its rows light up under the pointer one at a time, so the card around them stays still.
-          'hover:[--card-fill:var(--color-void)]',
+          ROSTER_CARD_STILL,
           detachingFrom === head.roster.id && 'outline-2 -outline-offset-2 outline-parchment',
         )}
         style={rosterCardStyle(factionOf(head.roster))}
@@ -1016,7 +1015,12 @@ export function RosterLibraryPage({
 /** Rows the height of a loaded roster's, enough to reach past most desktop screens so the rows arriving do not push the footer away. */
 function RosterLibrarySkeleton({ rows }: { rows: number }) {
   return Array.from({ length: rows }, (_, index) => (
-    <div key={index} className={`flex min-h-[5.25rem] items-center gap-3 px-2 py-3 ${ROSTER_CARD}`} style={rosterCardStyle()} aria-hidden>
+    <div
+      key={index}
+      className={`flex min-h-[5.25rem] items-center gap-3 px-2 py-3 ${ROSTER_CARD_STILL}`}
+      style={rosterCardStyle()}
+      aria-hidden
+    >
       <Skeleton className="size-9" />
       <div className="min-w-0 flex-1 space-y-2">
         <Skeleton className="h-4 w-1/3" />

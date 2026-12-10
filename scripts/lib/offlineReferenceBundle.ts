@@ -109,6 +109,29 @@ export function sharedEdition(source: OfflineConstructionSource, base: OfflineCo
   }
 }
 
+/**
+ * What a download holds for a battle faction no offered faction carries (not in `offered`), as a plain ID the current
+ * rules version offers under its own: the service answers it, so the download holds its answer too, with its Detachments'
+ * details, which a list saved on that plain ID opens by it. A Detachment the service has no details for has none here.
+ */
+export function unofferedFactionQueries<F extends { id: string; detachments: readonly { slug: string }[] }>(
+  factions: readonly F[],
+  offered: ReadonlySet<string>,
+  answer: { faction: (faction: F) => unknown; detachment: (faction: F, slug: string) => unknown },
+): ReferenceQuery[] {
+  return factions.flatMap((faction) =>
+    offered.has(faction.id)
+      ? []
+      : [
+          { key: ['faction', faction.id], data: answer.faction(faction) },
+          ...faction.detachments.flatMap(({ slug }) => {
+            const data = answer.detachment(faction, slug)
+            return data ? [{ key: ['detachment-detail', faction.id, slug], data }] : []
+          }),
+        ],
+  )
+}
+
 export async function writeReferenceBundle(outDir: string, directory: string, runtime?: CatalogueRuntime) {
   const { catalogue, rules } = loadSnapshotWithRules(directory)
   const versions = catalogueEditionLoaders(
@@ -187,11 +210,15 @@ export async function writeReferenceBundle(outDir: string, directory: string, ru
         )
     }
   }
-  // A battle's army may name its book by an ID no offered faction carries, as a plain ID the current rules version
-  // offers under its own; the service answers it, so the download holds its answer too.
-  for (const faction of versions.battleFactions())
-    if (!queued.has(faction.id))
-      put(['faction', faction.id], { ...faction, icon: rules.factionIcons.get(routeSlug(faction.displayName)) ?? null })
+  for (const { key, data } of unofferedFactionQueries(versions.battleFactions(), queued, {
+    faction: (faction) => ({ ...faction, icon: rules.factionIcons.get(routeSlug(faction.displayName)) ?? null }),
+    detachment: (faction, slug) => {
+      const selectedCatalogue = versions.catalogueFor(faction.id)
+      const selectedRules = versions.rulesFor(faction.id)
+      return selectedCatalogue && selectedRules ? detachmentReference(selectedCatalogue, selectedRules, faction.id, slug) : null
+    },
+  }))
+    put(key, data)
   const textFiles = textSourceFiles(directory, readCatalogueComposition(directory))
   const summaries = completeSteps(vsDataSummariesSteps(directory, canonical.ruleDocuments))
   put(['rule-summary-credits'], summaries?.attributions() ?? [])

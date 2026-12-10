@@ -35,6 +35,16 @@ export const detachmentRule = (detachmentId: string, rule: DetachmentRuleCard) =
   ...(rule.vsDataId ? { vsDataId: rule.vsDataId } : {}),
 })
 
+/**
+ * The details of one of a list's detachments, by its id among its faction's: read by the list's own book ID, which the
+ * service and an offline download both answer, as the builder, a battle and the print pack all read it.
+ */
+export const listDetachmentQuery = (
+  catalogueId: string,
+  detachments: readonly { id: string; slug: string }[] | undefined,
+  detachmentId: string,
+) => detachmentDetailQuery(catalogueId, detachments?.find((detachment) => detachment.id === detachmentId)?.slug ?? '')
+
 /** The rules of a list's detachments, as the datasheet's ability summary names them. */
 export function useDetachmentRules(
   catalogueId: string,
@@ -42,9 +52,7 @@ export function useDetachmentRules(
   detachmentIds: readonly string[],
 ) {
   return useQueries({
-    queries: detachmentIds.map((id) =>
-      detachmentDetailQuery(catalogueId, detachments?.find((detachment) => detachment.id === id)?.slug ?? ''),
-    ),
+    queries: detachmentIds.map((id) => listDetachmentQuery(catalogueId, detachments, id)),
     combine: useCallback(
       (details: { data?: { rules: DetachmentRuleCard[] } | null }[]) =>
         detachmentIds.flatMap((id, at) => details[at]?.data?.rules.map((rule) => detachmentRule(id, rule)) ?? []),
