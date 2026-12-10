@@ -26,6 +26,18 @@ const labelled = /^([^:]+):\s*(.+)$/
 const game = /^Warhammer 40,?000$/i
 const appVersion = /\bv\d+(?:\.\d+)+\s+\(\d+\)/
 
+/**
+ * Whether a text is Praetorium's own export in the official app's layout: its footer names the release and, unlike the
+ * copies written before it, no rules version on a line after it, so an import reads it with the current rules.
+ */
+export const isPraetoriumFamilyText = (text: string) =>
+  /^Exported with Praetorium\.gg v\S+[ \t]*$/m.test(text) && !/^(?:Ruleset|Codex):/m.test(text)
+
+// The battle size Praetorium writes for a list with a custom budget, as "Strike Force (2,000 Points, budget 1,750)".
+const budgeted = /^(\s*)(.+?) \((\d[\d,]*) Points, budget (\d[\d,]*)\)$/
+const occurrence = /^(.+?) \((\d+)\)$/
+const OWN_LABELS = /^(?:Leading|Supporting|Joining|Leader|Support|Embarked in|Allied from|Allegiance)$/i
+
 function price(line: string) {
   const match = line.match(pricePattern)
   return match
@@ -57,9 +69,26 @@ export function fromBattleBaseText(input: string, { setupOptional = false } = {}
   // the Warlord. The piece goes under the model as a "◦", so it never carries the deeper pieces printed after it.
   const joinedAfterBullet = /^(\s*)(•\s*\d+x?\s.*?\S)\s{2,}(?:•|\*(?=\s*\d+x?\s+\S))\s*(.+)$/
   const joinedAfterStar = /^(\s*)(•\s*\d+x?\s.*?\S)\s{2,}[•*](?=\s*\d+x?\s+\S)\s*(.+)$/
+  // Praetorium's own copy states what the app's layout can't: a custom budget beside the battle size, a borrowed Force
+  // Disposition under the detachments, and a unit's joins, transport, book and allegiance on bullets of its own.
+  const own = isPraetoriumFamilyText(input)
+  let budget: number | undefined
+  let borrowedDetachment: string | undefined
   const raw = input
     .replaceAll('\r', '')
     .split('\n')
+    .flatMap((printed) => {
+      if (!own) return [printed]
+      const borrowed = printed.match(/^\s*Borrowed detachment:\s*(.+?)\s*$/)
+      if (borrowed && borrowedDetachment === undefined) {
+        borrowedDetachment = borrowed[1]!
+        return []
+      }
+      const sized = printed.match(budgeted)
+      if (!sized || budget !== undefined) return [printed]
+      budget = Number(sized[4]!.replaceAll(',', ''))
+      return [`${sized[1]}${sized[2]} (${sized[3]} Points)`]
+    })
     .flatMap((printed) => {
       const bulleted = strayBullet(printed)
       const line = bulleted.replace(starred, '$1• ')
@@ -173,6 +202,10 @@ export function fromBattleBaseText(input: string, { setupOptional = false } = {}
   const groups: TextRosterUnit[][] = []
   const labels = new Map<TextRosterUnit, { label: string; selection: TextRosterUnit['selections'][number] }[]>()
   const bare: { unit: TextRosterUnit; selection: TextRosterUnit['selections'][number] }[] = []
+  // Praetorium's own relations, each naming the unit it points at, numbered where several share its name.
+  const joins = new Map<TextRosterUnit, string>()
+  const hosted = new Map<TextRosterUnit, string[]>()
+  const embarks = new Map<TextRosterUnit, string>()
   let group: TextRosterUnit[] | null = null
   let current: TextRosterUnit | null = null
   const nesting = modelNesting(raw)
@@ -245,14 +278,28 @@ export function fromBattleBaseText(input: string, { setupOptional = false } = {}
       const field = { models: 'models', 'roster entry': 'entry', 'attached to entry': 'attachedToEntry' } as const
       current[field[numeric[1]!.toLowerCase() as keyof typeof field]] = Number(numeric[2])
     } else if (/^(?:Custom name|Nickname):/i.test(name)) current.nickname = textNickname(name.replace(/^(?:Custom name|Nickname):\s*/i, ''))
-    else if (/^Warlord$/i.test(name)) current.warlord = true
+    else if (own && label && OWN_LABELS.test(label[1]!)) {
+      const value = label[2]!.trim()
+      const field = label[1]!.toLowerCase()
+      if (field === 'embarked in') embarks.set(current, value)
+      else if (field === 'allied from') current.alliedFaction = value
+      else if (field === 'allegiance') current.allegiance = value
+      else if (field === 'leader' || field === 'support') hosted.set(current, [...(hosted.get(current) ?? []), value])
+      else joins.set(current, value)
+    } else if (/^Warlord$/i.test(name)) current.warlord = true
     else if (/^(?:Leading|Supporting):/i.test(name)) current.leading = name.replace(/^(?:Leading|Supporting):\s*/i, '').trim()
     else if (/^(?:Leader|Support):/i.test(name)) current.leader = name.replace(/^(?:Leader|Support):\s*/i, '').trim()
     else {
-      const chosen = { name: label ? label[2]! : name, count: Number(picked[1] ?? 1), ...(model ? { model } : {}) }
+      // Praetorium counts every piece and states the Warlord, so its uncounted, unlabelled lines are the unit's upgrades.
+      const upgrade = own && !label && !picked[1]
+      const chosen = {
+        name: label ? label[2]! : upgrade ? `Upgrade: ${name}` : name,
+        count: Number(picked[1] ?? 1),
+        ...(model ? { model } : {}),
+      }
       current.selections.push(chosen)
       if (label) labels.set(current, [...(labels.get(current) ?? []), { label: label[1]!, selection: chosen }])
-      else if (!picked[1]) bare.push({ unit: current, selection: chosen })
+      else if (!picked[1] && !upgrade) bare.push({ unit: current, selection: chosen })
     }
   }
 
@@ -276,6 +323,7 @@ export function fromBattleBaseText(input: string, { setupOptional = false } = {}
     warlord.unit.selections.splice(warlord.unit.selections.indexOf(warlord.selection), 1)
     warlord.unit.warlord = true
   }
+  if (own) resolveOwnRelations(units, joins, hosted, embarks)
   attachGroups(units, groups.filter((members) => members.length > 1).map(bodyguardLast))
 
   // The footer names the app's data version last, in the export's language: "Data Version: v995", "versión de los datos v925".
@@ -287,10 +335,55 @@ export function fromBattleBaseText(input: string, { setupOptional = false } = {}
     faction,
     detachment: detachment && detachment !== 'No detachment' ? detachment : null,
     disposition: dispositionLine?.match(labelled)?.[2] ?? dispositionLine ?? null,
-    limit: size?.points ?? null,
+    // A custom budget stands in for the battle size's points, which the import reads it against.
+    limit: budget ?? size?.points ?? null,
     ...(size?.name ? { sizeName: size.name } : {}),
+    // Its allied units name their book, so the rest are read from the army's own.
+    ...(own ? { native: true } : {}),
+    ...(borrowedDetachment ? { borrowedDetachment } : {}),
     units,
     ...(unread.length ? { unread } : {}),
     ...(headless ? { name: 'Imported list', faction: 'Unnamed faction', detachment: null, disposition: null } : {}),
+  }
+}
+
+/**
+ * Points each of Praetorium's relations at the unit it names: a name alone where only one unit has it, else the name
+ * numbered by its place among them, as "Rhino (2)". A join that names no one unit is left for the import to pair by name
+ * and report; a transport that names none is reported.
+ */
+function resolveOwnRelations(
+  units: readonly TextRosterUnit[],
+  joins: ReadonlyMap<TextRosterUnit, string>,
+  hosted: ReadonlyMap<TextRosterUnit, readonly string[]>,
+  embarks: ReadonlyMap<TextRosterUnit, string>,
+) {
+  for (const [at, unit] of units.entries()) unit.entry = at + 1
+  const named = (written: string) => {
+    const same = units.filter((unit) => unit.name === written)
+    if (same.length === 1) return same[0]
+    const numbered = written.match(occurrence)
+    return numbered && !same.length ? units.filter((unit) => unit.name === numbered[1])[Number(numbered[2]) - 1] : undefined
+  }
+  for (const [unit, written] of joins) {
+    const host = named(written)
+    if (host && host !== unit) unit.attachedToEntry = host.entry
+    else unit.leading = written
+  }
+  // A host names the units joining it too, which places a joiner whose own line is missing or names no one unit.
+  for (const [host, joiners] of hosted)
+    for (const written of joiners) {
+      const joiner = named(written)
+      if (joiner && joiner !== host) {
+        if (joiner.attachedToEntry === undefined) {
+          joiner.attachedToEntry = host.entry
+          joiner.leading = null
+        }
+      } else host.leader ??= written
+    }
+  for (const [unit, written] of embarks) {
+    const transport = named(written)
+    if (transport && transport !== unit) unit.embarkTarget = transport.entry
+    else (unit.unread ??= []).push(`Embarked in: ${written}`)
   }
 }

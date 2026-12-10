@@ -2455,6 +2455,45 @@ describe('Praetorium roster import', () => {
   })
 })
 
+describe("Praetorium's copy in the official app's layout", () => {
+  const copy = (units: string) =>
+    `Twin hulls (600 Points)\n\nNecrons\nNo detachment\nStrike Force (2,000 Points)\n\n${units}\nExported with Praetorium.gg vtest\n`
+
+  it('joins and embarks the numbered one of same-named units, from either side of a join', () => {
+    const imported = importRosterFile(
+      {
+        file: copy(
+          [
+            'CHARACTERS\n\nLokhust Lord (70 Points)\n  • Leading: Immortals (2)\n',
+            'OTHER DATASHEETS\n\nImmortals (100 Points)\n  • Embarked in: Battle Tank (2)\n',
+            'Immortals (100 Points)\n',
+            'Lokhust Lord (70 Points)\n',
+            'Immortals (100 Points)\n  • Leader: Lokhust Lord (2)\n',
+            'Battle Tank (150 Points)\n',
+            'Battle Tank (150 Points)\n',
+          ].join('\n'),
+        ),
+      },
+      loaded,
+    )
+    expect(imported).toMatchObject({ source: 'praetorium', unknown: [] })
+    expect(imported.units.map((unit) => [unit.entryId, unit.attachedTo, unit.embarkedIn])).toEqual([
+      ['lord', 2, undefined],
+      ['immortals', undefined, 6],
+      ['immortals', undefined, undefined],
+      ['lord', 4, undefined],
+      ['immortals', undefined, undefined],
+      ['battle-tank', undefined, undefined],
+      ['battle-tank', undefined, undefined],
+    ])
+  })
+
+  it('reads its custom budget against the battle size', () => {
+    const budgeted = copy('OTHER DATASHEETS\n\nImmortals (100 Points)\n').replace('(2,000 Points)', '(2,000 Points, budget 1,750)')
+    expect(importRosterFile({ file: budgeted }, loaded)).toMatchObject({ limit: 2000, pointsBudget: 1750, unknown: [] })
+  })
+})
+
 describe('NewRecruit roster import', () => {
   it('matches a compound loadout by its uniquely exported weapon', () => {
     const imported = importRosterFile(

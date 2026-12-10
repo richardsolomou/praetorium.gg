@@ -3,7 +3,7 @@ import { version } from '../../package.json'
 import { admitsHost, referenceAttachmentOf, type Attachment, vsDecidesHost } from '../core/attach'
 import { vsDecidesUnitHost } from './vsAttachmentView'
 import { attachmentRows } from '../core/attachmentRows'
-import { fromBattleBaseText } from '../core/battlebase'
+import { fromBattleBaseText, isPraetoriumFamilyText } from '../core/battlebase'
 import { type Definition, type Modifier, nameOf, resolve } from '../core/catalogue'
 import { childrenOf, eachDefinition, isRosterToggle, maximumCount, modelProfileOf } from '../core/definitions'
 import { detachmentNameVariants } from '../core/detachmentName'
@@ -191,6 +191,12 @@ function readImport(file: string): { parsed: TextRoster; format: RosterTextForma
   if (isPraetoriumText(file)) {
     const native = fromPraetoriumText(file)
     return native && { parsed: native, format: 'praetorium' }
+  }
+  // Praetorium's copy in the official app's layout is read by that layout's reader alone: New Recruit's would take its
+  // army block and find no units under it.
+  if (isPraetoriumFamilyText(file)) {
+    const own = fromBattleBaseText(file)
+    return own && { parsed: own, format: 'praetorium' }
   }
   const praetorium = /Exported with Praetorium\.gg/i.test(file)
   const newRecruit = fromNewRecruitText(file)

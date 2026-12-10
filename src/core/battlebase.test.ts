@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { fromBattleBaseText } from './battlebase'
+import { fromBattleBaseText, isPraetoriumFamilyText } from './battlebase'
 import { warmindOfficial } from './rosterText.fixtures'
 import { kriegGermanOfficial } from './rosterText.krieg.fixture'
 import { necronsOfficial } from './rosterText.necrons.fixture'
@@ -581,5 +581,68 @@ TOTAL ARMY POINTS: 600pts`
         limit: 2000,
       })
     })
+  })
+})
+
+describe("Praetorium's copy in the official app's layout", () => {
+  const copy = `Blood Tithe (920 Points)
+
+Chaos Space Marines
+Veterans of the Long War (2 Detachment Points)
+Force Disposition: Reconnaissance
+Borrowed detachment: Pactbound Zealots
+Strike Force (2,000 Points, budget 1,750)
+
+CHARACTERS
+
+Chaos Lord (90 Points)
+  • Leading: Legionaries
+  • Enhancement: Talisman of Burning Blood
+  • 1x Plasma pistol
+
+Cultist Firebrand (50 Points)
+  • Joining: Chaos Lord
+
+BATTLELINE
+
+Legionaries (180 Points)
+  • Leader: Chaos Lord
+  • Mark of Khorne
+  • 9x Legionary
+     ◦ 9x Boltgun
+
+OTHER DATASHEETS
+
+Daemon Prince (340 Points)
+  • Allegiance: Khorne
+
+ALLIED UNITS
+
+Bloodletters (110 Points)
+  • Allied from: Chaos Daemons
+
+Exported with Praetorium.gg v1.0.0
+`
+
+  it('reads the facts the official app has no line for', () => {
+    expect(fromBattleBaseText(copy)).toMatchObject({
+      detachment: 'Veterans of the Long War',
+      disposition: 'Reconnaissance',
+      borrowedDetachment: 'Pactbound Zealots',
+      limit: 1750,
+      sizeName: 'Strike Force',
+      native: true,
+      units: [
+        { name: 'Chaos Lord', attachedToEntry: 3, selections: [{ name: 'Enhancements: Talisman of Burning Blood' }, {}] },
+        { name: 'Cultist Firebrand', attachedToEntry: 1 },
+        { name: 'Legionaries', selections: [{ name: 'Upgrade: Mark of Khorne', count: 1 }, {}, {}] },
+        { name: 'Daemon Prince', allegiance: 'Khorne' },
+        { name: 'Bloodletters', alliedFaction: 'Chaos Daemons' },
+      ],
+    })
+  })
+
+  it('leaves a copy written before it, which names its rules version, to the readers of that layout', () => {
+    expect(isPraetoriumFamilyText(`${copy}Ruleset: chaos-space-marines\n`)).toBe(false)
   })
 })
