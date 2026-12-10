@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { fromBattleBaseText } from './battlebase'
+import { fromBattleBaseText, isPraetoriumFamilyText } from './battlebase'
 import { warmindOfficial } from './rosterText.fixtures'
 import { kriegGermanOfficial } from './rosterText.krieg.fixture'
 import { necronsOfficial } from './rosterText.necrons.fixture'
@@ -580,6 +580,168 @@ TOTAL ARMY POINTS: 600pts`
         disposition: 'Purge the Foe',
         limit: 2000,
       })
+    })
+  })
+})
+
+describe("Praetorium's copy in the official app's layout", () => {
+  const copy = `Blood Tithe (920 Points)
+
+Chaos Space Marines
+Veterans of the Long War (2 Detachment Points)
+Force Disposition: Reconnaissance
+Borrowed detachment: Pactbound Zealots
+Strike Force (2,000 Points, budget 1,750)
+
+CHARACTERS
+
+Chaos Lord (90 Points)
+  • Leading: Legionaries
+  • Enhancement: Talisman of Burning Blood
+  • 1x Plasma pistol
+
+Cultist Firebrand (50 Points)
+  • Joining: Chaos Lord
+
+BATTLELINE
+
+Legionaries (180 Points)
+  • Leader: Chaos Lord
+  • Mark of Khorne
+  • 9x Legionary
+     ◦ 9x Boltgun
+
+OTHER DATASHEETS
+
+Daemon Prince (340 Points)
+  • Allegiance: Khorne
+
+ALLIED UNITS
+
+Bloodletters (110 Points)
+  • Allied from: Chaos Daemons
+
+Exported with Praetorium.gg v1.0.0
+`
+
+  it('reads the facts the official app has no line for', () => {
+    expect(fromBattleBaseText(copy)).toMatchObject({
+      detachment: 'Veterans of the Long War',
+      disposition: 'Reconnaissance',
+      borrowedDetachment: 'Pactbound Zealots',
+      limit: 1750,
+      sizeName: 'Strike Force',
+      native: true,
+      units: [
+        { name: 'Chaos Lord', attachedToEntry: 3, selections: [{ name: 'Enhancements: Talisman of Burning Blood' }, {}] },
+        { name: 'Cultist Firebrand', attachedToEntry: 1 },
+        { name: 'Legionaries', selections: [{ name: 'Upgrade: Mark of Khorne', count: 1 }, {}, {}] },
+        { name: 'Daemon Prince', allegiance: 'Khorne' },
+        { name: 'Bloodletters', alliedFaction: 'Chaos Daemons' },
+      ],
+    })
+  })
+
+  it('joins each unit a host names as its Leader or Support, and keeps a colon in an upgrade', () => {
+    const joined = fromBattleBaseText(`Escort (300 Points)
+
+Necrons
+No detachment
+Strike Force (2,000 Points)
+
+CHARACTERS
+
+Overlord (85 Points)
+
+Cryptek (70 Points)
+
+Plasmancer (55 Points)
+  • Supporting: Immortals
+
+OTHER DATASHEETS
+
+Immortals (100 Points)
+  • Leader: Overlord
+  • Support: Cryptek
+  • Sigil: Eternal Dynasty
+
+Exported with Praetorium.gg vtest
+`)
+    expect(joined?.units.map((unit) => [unit.name, unit.attachedToEntry, unit.leader ?? null])).toEqual([
+      ['Overlord', 4, null],
+      ['Cryptek', 4, null],
+      ['Plasmancer', 4, null],
+      ['Immortals', undefined, null],
+    ])
+    expect(joined?.units[3]?.selections).toMatchObject([{ name: 'Upgrade: Sigil: Eternal Dynasty', count: 1 }])
+  })
+
+  it('leaves the copies Praetorium wrote before it, with the same footer, to the readers of their layouts', () => {
+    expect(isPraetoriumFamilyText(`${copy}Ruleset: chaos-space-marines\n`)).toBe(false)
+    expect(isPraetoriumFamilyText(copy.replaceAll('  • ', '    • '))).toBe(false)
+    expect(isPraetoriumFamilyText(`+++\n+ FACTION KEYWORD: Chaos Space Marines\n+++\n\nExported with Praetorium.gg v1.0.0\n`)).toBe(false)
+    expect(isPraetoriumFamilyText(`Lord (150 Points)\n${'─'.repeat(30)}\nFaction: Necrons\n\nExported with Praetorium.gg v1.0.0\n`)).toBe(
+      false,
+    )
+  })
+
+  it("keeps an earlier copy's numbered entries when its bullets were pasted de-indented", () => {
+    const earlier = fromBattleBaseText(`Escort (285 Points)
+
+Necrons
+No detachment
+Strike Force (2,000 Points)
+
+CHARACTERS
+
+Overlord (85 Points)
+  • Leading: Immortals
+  • Roster entry: 3
+  • Attached to entry: 2
+
+BATTLELINE
+
+Immortals (100 Points)
+  • Roster entry: 1
+
+Immortals (100 Points)
+  • Roster entry: 2
+
+Exported with Praetorium.gg v0.200.0
+`)
+    const [leader, , second] = earlier?.units ?? []
+    expect(earlier?.units.find((unit) => unit.entry === leader?.attachedToEntry)).toBe(second)
+  })
+
+  it('reads a copy saved with Windows line endings, or titled like a setup line or a rule', () => {
+    expect(fromBattleBaseText(copy.replaceAll('\n', '\r\n'))).toMatchObject({ borrowedDetachment: 'Pactbound Zealots', native: true })
+    expect(isPraetoriumFamilyText(copy.replace('Blood Tithe', '+ Blood Tithe'))).toBe(true)
+    expect(isPraetoriumFamilyText(copy.replace('Blood Tithe', '─ Blood Tithe'))).toBe(true)
+    expect(fromBattleBaseText(copy.replace('Blood Tithe', 'Codex: Borrowed detachment: Blood Tithe'))).toMatchObject({
+      name: 'Codex: Borrowed detachment: Blood Tithe',
+      borrowedDetachment: 'Pactbound Zealots',
+      native: true,
+    })
+  })
+
+  it('keeps the setup of a list with no units, though its Detachments outnumber its other priced lines', () => {
+    const empty = `Waiting room (0 Points)
+
+World Eaters
+Berzerker Warband (2 Detachment Points)
+Brazen Engines (1 Detachment Point)
+Butchers of Khorne (1 Detachment Point)
+Force Disposition: Purge the Foe
+Incursion (1,000 Points)
+
+Exported with Praetorium.gg vtest
+`
+    expect(fromBattleBaseText(empty)).toMatchObject({
+      faction: 'World Eaters',
+      detachment: 'Berzerker Warband, Brazen Engines, Butchers of Khorne',
+      disposition: 'Purge the Foe',
+      limit: 1000,
+      units: [],
     })
   })
 })
