@@ -92,9 +92,19 @@ export const playedArmiesQuery = (filter: PlayedArmyFilter, includeEngagement?: 
 /**
  * How many lists the Friends, Public or Played tab holds under each filter choice beside the other filters. Unlike
  * Discover's, the last answer never stands in while the next loads, so a count from other filters never refuses a choice.
+ * A product signal can refetch while the server still holds the read from before the change, so an open tab also reads
+ * again once that minute is over: a value the change made available is never left greyed out.
  */
 export const rosterViewCountsQuery = (filter: RosterViewCountsFilter) =>
-  queryOptions({ queryKey: ['roster-view-counts', filter], queryFn: () => rosterViewCounts({ data: filter }), staleTime: 30_000 })
+  queryOptions({
+    queryKey: ['roster-view-counts', filter],
+    queryFn: () => rosterViewCounts({ data: filter }),
+    staleTime: 30_000,
+    refetchInterval: VIEW_COUNTS_HOLD_MS,
+  })
+
+/** As long as the server holds the public-roster and played-army reads the counts come from. */
+const VIEW_COUNTS_HOLD_MS = 60_000
 
 /** How many lists Discover holds under each filter choice beside the other filters; the last answer stays while the next loads. */
 export const discoverCountsQuery = (filter: DiscoverCountsFilter) =>
