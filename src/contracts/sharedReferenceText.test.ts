@@ -1,17 +1,16 @@
 import { expect, it } from 'vitest'
 import { restoreReferenceText, shareReferenceText } from './sharedReferenceText'
-import { textToken } from '../core/sourceText'
+// A source token, as a download saved before VS Data's words replaced them holds one.
+const token = `⟦aaaaaaaa:prose:${'c'.repeat(16)}⟧`
 
-it('shares repeated source tokens while retaining their distinct upstream file identities', () => {
-  const current = textToken({ file: 'bbbbbbbb', transform: 'prose', hash: 'c'.repeat(16) })
-  const retained = textToken({ file: 'aaaaaaaa', transform: 'prose', hash: 'c'.repeat(16) })
-  const value = { current, previous: [retained, retained, retained] }
-  const shared = shareReferenceText(value)
+it('leaves a short repeated string in place, a source token too', () => {
+  const value = { current: token, previous: [token, token, token] }
+  expect(shareReferenceText(value)).toEqual({ value, texts: [] })
+})
 
-  expect({ restored: restoreReferenceText(shared.value, shared.texts), texts: shared.texts }).toEqual({
-    restored: value,
-    texts: [retained],
-  })
+it('restores a download saved when short source tokens were shared too', () => {
+  const saved = { current: token, previous: [{ $praetoriumText: 0 }, { $praetoriumText: 0 }] }
+  expect(restoreReferenceText(saved, [token])).toEqual({ current: token, previous: [token, token] })
 })
 
 it('shares repeated rules prose while retaining edition-specific points and names', () => {
