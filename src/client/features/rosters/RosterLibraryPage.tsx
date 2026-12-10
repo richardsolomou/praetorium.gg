@@ -652,7 +652,7 @@ export function RosterLibraryPage({
         {holdChangedNotice ? (
           <Skeleton className="h-13 rounded-lg max-sm:h-26.5" aria-hidden />
         ) : me && noticesKnown ? (
-          <RosterUpdatesNotice count={changedLists} />
+          <RosterUpdatesNotice count={changedLists} linked={!facets.updates?.in.includes('changed')} />
         ) : null}
         {importError ? <Problem>{importError}</Problem> : null}
         <RosterLibraryFilters

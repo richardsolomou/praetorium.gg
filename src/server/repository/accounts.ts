@@ -100,8 +100,10 @@ export function withAccounts<B extends RepositoryBase>(Base: B) {
       return this.accounts.rosterUpdatesSeenAt(userId)
     }
 
-    clearRosterUpdates(userId: string, at: number) {
-      return this.accounts.clearRosterUpdates(userId, at)
+    async clearRosterUpdates(userId: string, at: number) {
+      await this.accounts.clearRosterUpdates(userId, at)
+      // The mark lives in the auth database, so no product write signals the player's other open devices.
+      await this.product.signalPlayer(userId, 'rosters')
     }
 
     githubSponsorship(userId: string) {

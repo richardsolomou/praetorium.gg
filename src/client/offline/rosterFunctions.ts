@@ -793,7 +793,7 @@ export async function rosterChanges(args: Parameters<typeof server.rosterChanges
 }
 export const rosterConversion = (args: Parameters<typeof server.rosterConversion>[0]) =>
   cachedRead(rosterConversionKey(args.data.id), () => server.rosterConversion(args))
-export const savedRosterChangedIds = () => cachedRead(savedRosterChangedIdsKey(), () => server.savedRosterChangedIds())
-/** Needs a connection: the notice it clears is the server's to keep. */
-export const clearRosterUpdates = () => server.clearRosterUpdates()
+// The query writes the answer itself, so an answer read before Got it can't land after the clear and bring the notice back.
+export const savedRosterChangedIds = () =>
+  cachedRead(savedRosterChangedIdsKey(), () => server.savedRosterChangedIds(), { updateCache: false })
 export const savedRosterPlays = () => cachedRead(savedRosterPlaysKey(), () => server.savedRosterPlays())

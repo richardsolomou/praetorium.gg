@@ -4,7 +4,8 @@ import { catalogueChanges, changesTouching } from '../core/catalogueChanges'
 import { bookOf, points } from './catalogue.fixtures'
 import { calculateRosterAssessment, calculateRosterPrice, savedRosterPriceInput } from '../shared/pricing'
 import type { LoadedRules } from '../shared/rules'
-import { rosterChangeWithoutPricing, rosterStatus, rosterVerdict, sinceCleared } from './rosterStatus'
+import { historySince, type CatalogueHistoryEntry } from '../core/catalogueHistory'
+import { noticeHistoryFrom, rosterChangeWithoutPricing, rosterStatus, rosterVerdict } from './rosterStatus'
 
 const rulesWithout = {
   factionKeys: new Map(),
@@ -321,9 +322,10 @@ describe('changes that do not need roster pricing', () => {
 })
 
 describe('the data update notice once the player clears it', () => {
-  const noticed = (clearedAt: number | null, sets: Parameters<typeof rosterStatus>[2], updatedAt = 100) => {
+  const noticed = (clearedAt: number | null, sets: ReturnType<typeof squadPriced>[], updatedAt = 100) => {
     const roster = { ...saved(['squad']), id: 'list', updatedAt }
-    return rosterStatus(sinceCleared(roster, clearedAt), judged(roster), sets).changes
+    const history: CatalogueHistoryEntry[] = sets.map((set) => ({ ...set, from: 'earlier', revisions: {} }))
+    return rosterStatus(roster, judged(roster), historySince(history, noticeHistoryFrom([updatedAt], clearedAt), 50)).changes
   }
 
   it('stays clear until a later update reaches the list, then counts only that update', () => {

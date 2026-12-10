@@ -1,7 +1,7 @@
 import { z } from 'zod'
 import type { AppDatabase } from '../../db/database'
 import { callProduct } from '../product/dispatch'
-import type { Signals } from '../product/runtime'
+import type { ProductScope, Signals } from '../product/runtime'
 import type { SharedCache } from '../sharedCache'
 import { withServerSpan } from '../serverTelemetry'
 import { offlineContext, SYNC_PRODUCT_ACTIONS } from '../offlineContext'
@@ -37,6 +37,17 @@ export class ProductClient {
           publish(signals)
         }
       : publish
+  }
+
+  /** Tells a player's live clients to read a scope again after a write the product store does not hold. */
+  async signalPlayer(userId: string, scope: ProductScope) {
+    await this.publish({
+      users: new Map([[userId, new Set([scope])]]),
+      public: new Set(),
+      admin: false,
+      battles: new Map(),
+      seqs: new Map(),
+    })
   }
 
   /** `shared: false` reads past the shared answer cache, for background work that must see every commit. */

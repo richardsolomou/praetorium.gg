@@ -70,12 +70,12 @@ export function rosterStatus(roster: { id: string; updatedAt: number }, verdict:
 }
 
 /**
- * A list as its data update notice reads it: changed only by updates after its last save and after the newest update its
- * player cleared from the notice, so a cleared update stays quiet until a newer one reaches the list. Pricing still
- * reads the list as stored.
+ * Where the data update notice starts reading history for a player's lists: after the earliest save, and after the
+ * newest update the player cleared, so a cleared update stays quiet until a newer one reaches a list. Each list still
+ * reads only the updates after its own save, so the lists themselves are compared and priced as stored.
  */
-export function sinceCleared<T extends { updatedAt: number }>(roster: T, clearedAt: number | null): T {
-  return clearedAt === null || clearedAt <= roster.updatedAt ? roster : { ...roster, updatedAt: clearedAt }
+export function noticeHistoryFrom(savedAts: readonly number[], clearedAt: number | null) {
+  return Math.max(clearedAt ?? -Infinity, Math.min(...savedAts))
 }
 
 /** Only a selected option needs pricing to decide whether its recorded change reaches a list. */

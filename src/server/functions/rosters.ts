@@ -37,7 +37,7 @@ import { ROSTER_NAME_MAX_LENGTH } from '../../core/battle'
 import { rosterPlayHistory, type RosterPlayHistory } from '../../core/rosterPlays'
 import { playedBattle } from '../standingsRefresh'
 import { reportServerFailure } from '../serverTelemetry'
-import { rosterChangeWithoutPricing, rosterStatus, rosterVerdict, sinceCleared } from '../rosterStatus'
+import { noticeHistoryFrom, rosterChangeWithoutPricing, rosterStatus, rosterVerdict } from '../rosterStatus'
 import { recordRosterEngagement } from '../trendingRosters'
 import {
   copyRosterSchema,
@@ -48,6 +48,7 @@ import {
   rosterComparisonSchema,
   rosterDiscoverySchema,
   rosterIdsSchema,
+  clearRosterUpdatesSchema,
   rosterArchiveSchema,
   rosterSplitSchema,
   rosterBatchSchema,
@@ -372,7 +373,10 @@ export const savedRosterChangedIds = createServerFn({ method: 'GET' }).handler((
       if (!saved.length) return []
       const sets = historySince(
         history,
-        Math.max(clearedAt ?? -Infinity, Math.min(...saved.map((roster) => roster.updatedAt))),
+        noticeHistoryFrom(
+          saved.map((roster) => roster.updatedAt),
+          clearedAt,
+        ),
         CHANGE_SETS_READ,
       )
       if (!sets.length) return []
@@ -381,19 +385,15 @@ export const savedRosterChangedIds = createServerFn({ method: 'GET' }).handler((
       for (const batch of chunks(saved, CHANGED_COUNT_BATCH_SIZE)) {
         const uncertain: typeof batch = []
         for (const roster of batch) {
-          const noticed = sinceCleared(roster, clearedAt)
-          if (noticed.updatedAt >= latestChangeAt) continue
-          const result = rosterChangeWithoutPricing(noticed, sets)
+          if (roster.updatedAt >= latestChangeAt) continue
+          const result = rosterChangeWithoutPricing(roster, sets)
           if (result === 'changed') changed.push(roster.id)
           else if (result === 'needs-price') uncertain.push(roster)
         }
         if (uncertain.length) {
-          // Priced as stored, since the stored price is keyed on the list's own save.
           const verdicts = await cachedRosterVerdictsFor(uncertain)
           changed.push(
-            ...uncertain
-              .filter((roster, at) => rosterStatus(sinceCleared(roster, clearedAt), verdicts[at]!, sets).changes > 0)
-              .map((roster) => roster.id),
+            ...uncertain.filter((roster, at) => rosterStatus(roster, verdicts[at]!, sets).changes > 0).map((roster) => roster.id),
           )
         }
         await yieldToEventLoop()
@@ -404,18 +404,22 @@ export const savedRosterChangedIds = createServerFn({ method: 'GET' }).handler((
 )
 
 /**
- * Clears the data update notice for every one of the player's lists at once, up to the newest recorded update, without
- * touching a list. It comes back only when a later update changes one of them.
+ * Clears the data update notice for every one of the player's lists at once, without touching a list. It clears only
+ * the updates recorded by the time the player's count was read, so one recorded while the notice sat open still shows;
+ * the player's other devices are told to read the count again.
  */
-export const clearRosterUpdates = createServerFn({ method: 'POST' }).handler(() =>
-  mutationRpc(async () => {
-    const userId = await requireUserId()
-    const instance = app()
-    const newest = (await instance.catalogueHistoryFor())?.at(-1)?.recordedAt
-    if (newest !== undefined) await instance.repository.clearRosterUpdates(userId, newest)
-    return null
-  }),
-)
+export const clearRosterUpdates = createServerFn({ method: 'POST' })
+  .validator(clearRosterUpdatesSchema)
+  .handler(({ data }) =>
+    mutationRpc(async () => {
+      const userId = await requireUserId()
+      const instance = app()
+      const seen = (await instance.catalogueHistoryFor())?.findLast((set) => set.recordedAt <= data.countedAt)?.recordedAt
+      if (seen === undefined) return null
+      await instance.repository.clearRosterUpdates(userId, seen)
+      return null
+    }),
+  )
 
 /** The recorded data updates since a list was saved that reached something it holds. */
 async function changesSinceSaved(
