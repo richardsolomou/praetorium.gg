@@ -1,9 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import { datasheetFixture } from '../core/datasheet.fixtures'
 import type { CombatantSnapshot } from '../core/combatMatchup'
-import { factsKey } from '../core/textFacts'
+import { factsKey, type TextFacts } from '../core/textFacts'
 import { ADVANCE_AND_CHARGE } from '../core/unitReach'
-import type { PriceInput } from '../contracts/schemas'
 import { bookWithFacts, categories, fixtureToken } from '../server/catalogue.fixtures'
 import type { LoadedCatalogue } from './catalogueIndex'
 import { measureRosterUnits, unitTotal } from './rosterGradeMeasures'
@@ -111,7 +110,7 @@ describe("a unit's movement by its abilities' VS Data records", () => {
   )
   // A fixed Advance is read from the words alone, as the catalogue index keeps it beside VS Data's facts.
   const key = factsKey(fixtureToken(swift))
-  const textFacts = new Map(worded.index.textFacts)
+  const textFacts = new Map<string, TextFacts>(worded.index.textFacts ?? [])
   textFacts.set(key, { ...textFacts.get(key), fixedAdvance: { inches: 6, of: 'unit' } })
   const vsRoster = vsRosterData(
     { release: 'test', rulesVersion: { edition: '11th', update: 'test' }, unavailable: [], points: [], definitions: {} },
@@ -133,7 +132,7 @@ describe("a unit's movement by its abilities' VS Data records", () => {
     const [unit] = await measureRosterUnits({
       loaded,
       rules: null,
-      data: { catalogueId: 'cat', detachmentIds: [], disposition: null, limit: 2000, units: [{ entryId: 'runner' }] } as PriceInput,
+      data: { catalogueId: 'cat', detachmentIds: [], disposition: null, limit: 2000, units: [{ entryId: 'runner' }] },
       references: { targets: {}, attackers: [] },
       calculate: async () => [],
     })
