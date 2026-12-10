@@ -64,7 +64,7 @@ function compacted(
   const { entries } = JSON.parse(fs.readFileSync(file, 'utf8')) as { entries: Record<string, string[]> }
   return {
     facts: Object.fromEntries(Object.entries(effects).map(([key, held]) => [key, textFactsOfVsData(held)])),
-    records: bsdataRecordsIn(entries, null),
+    records: bsdataRecordsIn({ entries }, null),
   }
 }
 
