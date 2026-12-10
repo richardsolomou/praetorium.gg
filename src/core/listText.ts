@@ -119,11 +119,7 @@ export function toListText(roster: ListTextRoster, version: string): string {
   const { units } = roster
   const budget = roster.pointsBudget !== undefined && roster.pointsBudget !== roster.limit ? `, budget ${points(roster.pointsBudget)}` : ''
   const lines = [`${oneLine(roster.name)} (${points(roster.points)} Points)`, '', oneLine(roster.faction)]
-  lines.push(
-    ...(roster.detachments.length
-      ? roster.detachments.map(({ name, points: dp }) => `${oneLine(name)}${dp === null ? '' : ` (${countLabel(dp, 'Detachment Point')})`}`)
-      : ['No detachment']),
-  )
+  lines.push(...detachmentLines(roster.detachments))
   const disposition = dispositionLine(roster.disposition)
   if (disposition) lines.push(disposition)
   if (roster.disposition?.borrowedFrom) lines.push(`Borrowed detachment: ${oneLine(roster.disposition.borrowedFrom)}`)
@@ -158,6 +154,16 @@ export function toListText(roster: ListTextRoster, version: string): string {
 
   lines.push('', `Exported with Praetorium.gg v${version}`)
   return `${lines.join('\n')}\n`
+}
+
+/**
+ * Each Detachment on a line with its price, as the app writes them. The reader takes every priced line as a Detachment
+ * but only one unpriced line, so where any has no price they share one line, as "Pantheon of Woe, Skyshroud Spearhead".
+ */
+function detachmentLines(detachments: ListTextRoster['detachments']) {
+  if (!detachments.length) return ['No detachment']
+  if (detachments.some(({ points: dp }) => dp === null)) return [detachments.map(({ name }) => oneLine(name)).join(', ')]
+  return detachments.map(({ name, points: dp }) => `${oneLine(name)} (${countLabel(dp!, 'Detachment Point')})`)
 }
 
 /** The card the list chose, its only one, or the ones it keeps open for each battle to choose from. */
@@ -196,12 +202,14 @@ function unitLines(
   ]
   const unitWide = unit.wargear.filter((piece) => piece.count > 0)
   const modelLines = unit.modelLines ?? []
-  // One model's wargear is the unit's own; a unit whose models can't be told apart says how many it fields.
-  const single = unit.models === 1 && modelLines.length <= 1
+  // One model's wargear is the unit's own, unless it carries two of a piece, which a reader would count as two models; a
+  // unit whose models can't be told apart says how many it fields.
+  const single =
+    unit.models === 1 && modelLines.length <= 1 && [...(modelLines[0]?.wargear ?? []), ...unit.wargear].every((piece) => piece.count <= 1)
   const gear = single
     ? [...(modelLines[0]?.wargear ?? []), ...unitWide].filter((piece) => piece.count > 0).map((piece) => bullet(counted(piece)))
     : [
-        ...(modelLines.length ? [] : [bullet(`${unit.models} models`)]),
+        ...(modelLines.length ? [] : [bullet(countLabel(unit.models, 'model'))]),
         ...unitWide.map((piece) => bullet(counted(piece))),
         ...modelLines.flatMap((line) => [
           bullet(`${line.models}x ${oneLine(line.name)}`),

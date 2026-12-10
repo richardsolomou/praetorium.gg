@@ -244,7 +244,7 @@ test('a visitor imports the reported Salamanders detachments and keeps them afte
   }
   await chooseRosterAction(page, 'Export')
   const exported = page.getByRole('dialog', { name: 'Export roster' })
-  for (const line of ['Dudes — 1,435 / 2,000 pts', 'Salamanders', 'Deathwatch Support', "Forgefather's Seekers", 'Detachments (3 DP): '])
+  for (const line of ['Dudes (1,435 Points)', 'Salamanders', 'Deathwatch Support', "Forgefather's Seekers", 'Strike Force (2,000 Points)'])
     await expect(exported.locator('pre')).toContainText(line)
   await screenshot(exported, 'salamanders-import-export-phone.png')
 })
@@ -317,7 +317,7 @@ for (const count of [0, 1]) {
     await expect(page.locator('[data-roster]')).toHaveCount(1)
     await (await openLibraryShare(page, 'Saved entries')).getByRole('button', { name: /^Export\b/ }).click()
     const exported = page.getByRole('dialog', { name: 'Export roster' })
-    expect((await exported.locator('pre').innerText()).match(/Immortals \(5 models, /g) ?? []).toHaveLength(count)
+    expect((await exported.locator('pre').innerText()).match(/\nImmortals \(\d+ Points\)\n/g) ?? []).toHaveLength(count)
     if (count === 1) {
       await page.evaluate(() => {
         Object.defineProperty(navigator.clipboard, 'writeText', { value: () => Promise.reject(new Error('clipboard denied')) })
