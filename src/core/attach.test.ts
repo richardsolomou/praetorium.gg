@@ -1575,6 +1575,7 @@ describe('the hosts a VS Data rule a unit holds adds, with no catalogue associat
         { id: 'destroyers', name: 'Lokhust Destroyers', type: 'unit' },
         { id: 'overlord', name: 'Overlord', type: 'model' },
         { id: 'servitors', name: 'Servitors', type: 'unit' },
+        { id: 'plasmancer', name: 'Plasmancer', type: 'model' },
         // A Support unit that joins only a unit with a Leader, by its catalogue text, as VS Data names no such need.
         {
           id: 'warden',
@@ -1592,6 +1593,15 @@ describe('the hosts a VS Data rule a unit holds adds, with no catalogue associat
       // A unit that joins Necron Warriors as part of them, outside the Leader and Support places.
       servitors: { targets: [], named: [], joins: [{ targets: ['Necron Warriors'] }] },
       technomancer: { kind: 'support' as const, targets: ['Necron Warriors'], named: ['Necron Warriors'] },
+      // A unit with hosts only under conditions: it supports Lokhust Destroyers beside an Overlord, else leads Necron Warriors.
+      plasmancer: {
+        targets: [],
+        conditional: [
+          { kind: 'support' as const, targets: ['Lokhust Destroyers'], requires: [['overlord']] },
+          { kind: 'leader' as const, targets: ['Necron Warriors'], excludes: ['overlord'] },
+        ],
+        named: ['Lokhust Destroyers', 'Necron Warriors'],
+      },
       'lokhust-lord': { kind: 'leader' as const, targets: ['Lokhust Destroyers'], named: ['Lokhust Destroyers'] },
       // A Warboss that leads Boyz anywhere and Flash Gitz only in one Detachment, to which an Enhancement adds Flash Gitz too.
       'det-warboss': {
@@ -1664,6 +1674,16 @@ describe('the hosts a VS Data rule a unit holds adds, with no catalogue associat
       [],
       'cannot support Necron Warriors without an attached Leader',
     ])
+  })
+
+  it('keeps the role a conditional unit takes in its army, though a held rule names other hosts in its default role', () => {
+    // The Plasmancer's first condition makes it Support by default; a held `supports` rule for Boyz must not stop it
+    // leading Necron Warriors in an army without an Overlord, as its record lets it.
+    const held = holding('plasmancer', [{ kind: 'support', claim: { names: ['Boyz'], kind: 'support' } }])
+    expect([
+      errors([{ entryId: 'warriors' }, { entryId: 'plasmancer', attachedTo: 0 }], [undefined, held]),
+      errors([{ entryId: 'boyz' }, { entryId: 'plasmancer', attachedTo: 0 }], [undefined, held]),
+    ]).toEqual([[], []])
   })
 
   it('keeps the one-Leader limit for a joining unit holding a rule that makes it Leader of the unit', () => {

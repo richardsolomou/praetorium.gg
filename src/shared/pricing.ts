@@ -1514,14 +1514,16 @@ function calculateRoster(
       const vsUnit = loaded.vs?.saved.unit(data.catalogueId, unit.entryId)
       const attachment = { ...built, attachment: inArmy(built.attachment, army, unitKeywords, carried), ...(vsUnit ? { vsUnit } : {}) }
       const hostPick = pickedByKey.get(host)
-      // The place it takes in the unit it joins, which its card, its frozen row and its abilities all read (`roleOn`), the
-      // host named and keyworded as the list's check reads it.
+      // The place it takes in the unit it joins, which its card, its frozen row and its abilities all read (`roleOn`): the
+      // unit it is attached to, named and keyworded as the list's check reads it, not the bodyguard at the end of a chain.
+      const joined = data.units[unit.key]?.attachedTo
+      const joinedPick = joined === undefined || joined === unit.key ? undefined : pickedByKey.get(joined)
       const joinRole =
-        hostPick && host !== unit.key && attachment.attachment
+        joinedPick && attachment.attachment
           ? roleOn(attachment.attachment, {
-              name: loaded.index.definitions.get(hostPick.entryId)?.name ?? hostPick.name,
-              keywords: unitKeywordsOf(hostPick),
-              vsUnit: loaded.vs?.saved.unit(data.catalogueId, hostPick.entryId),
+              name: loaded.index.definitions.get(joinedPick.entryId)?.name ?? joinedPick.name,
+              keywords: unitKeywordsOf(joinedPick),
+              vsUnit: loaded.vs?.saved.unit(data.catalogueId, joinedPick.entryId),
             })
           : undefined
       const hostSelectionIndex = hostPick ? placeOf(hostPick) : undefined

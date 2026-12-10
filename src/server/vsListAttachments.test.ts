@@ -203,6 +203,17 @@ describe("a VS-only unit's attachments, as a list checks them", () => {
     ]).toEqual([['cannot support Lokhust Destroyers, which is already supported by Chronomancer'], 'support', 'support'])
   })
 
+  it('gives a unit the role it takes in the unit it is attached to, not in the bodyguard at the end of a chain', () => {
+    // The Chronomancer leads Warriors by its record; Murdermind's Support role names only the Destroyers at the chain's end.
+    const chain = [picked('host.destroyers'), picked('host.warriors', 0), picked('host.chronomancer', 1, 'host.cursed-legion.murdermind')]
+    const priced = calculateRosterExportPrice(
+      { catalogueId: 'cat', detachmentIds: ['cursed-legion'], disposition: null, waivedRules: ['warlord'], limit: 2000, units: chain },
+      loaded,
+      null,
+    )!
+    expect(priced.units[2]?.joinRole).toBe('leader')
+  })
+
   it('lets a keyword Leader join a unit only where the list gives it that keyword, and not elsewhere', () => {
     // Scions are BATTLELINE, which the Inquisitor leads, only in Bridgehead with a Prime as the Warlord.
     const prime = { ...picked('host.prime'), vs: { models: { 'host.prime.model': 1 }, options: {}, warlord: 'host.prime.model' } }

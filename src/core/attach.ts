@@ -405,10 +405,11 @@ function withAddedHosts(read: Attachment | null, added: readonly AttachmentClaim
     [...(before?.conditional ?? []), ...(read?.conditional ?? [])].flatMap((condition) => condition.targets ?? []).map(normalizedName),
   )
   const base = read ?? { kind: added.find((claim) => claim.kind)?.kind ?? 'leader', targets: [] }
-  const own = (claim: AttachmentClaim) => !claim.kind || (claim.kind === base.kind && !base.joins)
   const plain = (claim: AttachmentClaim) => claim.names.filter((name) => !conditioned.has(normalizedName(name)))
-  const targets = added.filter(own).flatMap(plain)
-  const roles = added.flatMap((claim) => (own(claim) || !plain(claim).length ? [] : [{ kind: claim.kind!, targets: plain(claim) }]))
+  // A claim that names its role keeps it apart from `targets`, even its unit's own role: `inArmy` reads `targets` to
+  // settle a conditional unit's role in the army, which a held rule's hosts must not change.
+  const targets = added.filter((claim) => !claim.kind).flatMap(plain)
+  const roles = added.flatMap((claim) => (!claim.kind || !plain(claim).length ? [] : [{ kind: claim.kind, targets: plain(claim) }]))
   if (!targets.length && !roles.length) return read
   return {
     ...base,

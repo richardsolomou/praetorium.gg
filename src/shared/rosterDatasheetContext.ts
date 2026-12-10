@@ -105,9 +105,10 @@ export function leadsInList(
   pickIndex: number,
 ): boolean {
   const pick = data.picks[pickIndex]
-  const hostIndex = attachmentHost(data.picks, pickIndex)
-  const hostPick = data.picks[hostIndex]
-  if (!pick || !hostPick || !attachedUnit(data.picks, pickIndex).length || hostIndex === pickIndex) return false
+  // The unit it is attached to, as the list's check reads its role there, not the bodyguard at the end of a chain.
+  const hostIndex = pick?.attachedTo
+  const hostPick = hostIndex === undefined ? undefined : data.picks[hostIndex]
+  if (!pick || hostIndex === undefined || !hostPick || !attachedUnit(data.picks, pickIndex).length || hostIndex === pickIndex) return false
   const definitions = roster.vsRoster ? vsDefinitionsOf(loaded) : null
   // A catalogue pick's as pricing fields them: without those its list doesn't meet the conditions of, and with those the
   // list's Detachments give it. The conditions are the list's, by its own book.
