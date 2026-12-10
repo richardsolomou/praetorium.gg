@@ -282,6 +282,8 @@ export function AbilitySummary({
           <div className="mt-2 flex flex-wrap gap-1">
             {found.map((ability) => {
               const note = ability.source ? `Added by ${ability.source}` : undefined
+              // A faction ability VS Data gives the unit by its record, as Strategic Commander, prints no text of its own.
+              const record = ability.vsDataId && catalogueId ? { catalogueId, id: ability.vsDataId } : undefined
               return (
                 <span key={ability.id} className="inline-flex items-center gap-0.5">
                   <Keyword
@@ -297,6 +299,7 @@ export function AbilitySummary({
                     grantSource={ability.source}
                     highlightNote={false}
                     summaryKey={abilityRecordKey(ability)}
+                    record={record}
                   />
                   {reminders ? (
                     <ReminderButton
@@ -309,6 +312,7 @@ export function AbilitySummary({
                           note={note}
                           condition={ability.condition}
                           summaryKey={abilityRecordKey(ability)}
+                          record={record}
                         />
                       }
                     />

@@ -9,6 +9,10 @@ import { productActions, signedInAction } from '../productActions'
 import { mutationRpc, rpc } from '../rpc'
 import { combatCalculationPool } from '../combatCalculationPool'
 import { calculateRosterGrades } from '../rosterGrades'
+import { servedFactionIds } from '../preferenceIds'
+
+/** Favourites and remembered pairings under the IDs the faction index advertises (`servedFactionIds`). */
+const servedFactions = async () => servedFactionIds((await app().factionsFor())?.factions ?? [])
 
 export const combatantDatasheets = createServerFn({ method: 'POST' })
   .validator(rosterCombatantsSchema)
@@ -36,7 +40,7 @@ export const calculateCombatBatch = createServerFn({ method: 'POST' })
 
 /** Empty for a guest, whose matchups stay on their device. */
 export const recentMatchups = createServerFn({ method: 'GET' }).handler(() =>
-  rpc(() => forSignedIn([], (id) => app().service.preferencesService.recentMatchups(id))),
+  rpc(() => forSignedIn([], async (id) => app().service.preferencesService.recentMatchups(id, await servedFactions()))),
 )
 
 export const rememberMatchup = createServerFn({ method: 'POST' })

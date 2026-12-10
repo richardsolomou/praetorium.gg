@@ -11,7 +11,15 @@ import type { SavedRoster } from './rosterLibrary'
 import { useRosterPages } from './rosterPages'
 import { sortRosters, type RosterSort } from '../../../core/rosterSort'
 import { type RosterRowLayout, rosterRowFrame } from './RosterRow'
-import { ROSTER_CARD, type RosterProblem, RosterSummary, RosterVariantSummary, rosterCardStyle, rosterTitle } from './RosterSummary'
+import {
+  ROSTER_CARD,
+  ROSTER_CARD_STILL,
+  type RosterProblem,
+  RosterSummary,
+  RosterVariantSummary,
+  rosterCardStyle,
+  rosterTitle,
+} from './RosterSummary'
 
 /**
  * Saved lists to choose one of, drawn the way the library draws them: each base on a
@@ -94,7 +102,7 @@ export function RosterChoices({
           <div
             key={head.roster.id}
             data-roster-group
-            className={`relative overflow-hidden ${ROSTER_CARD} hover:[--card-fill:var(--color-void)]`}
+            className={`relative overflow-hidden ${ROSTER_CARD_STILL}`}
             style={rosterCardStyle(factions.factionOf(head.roster.catalogueId))}
           >
             {choice(head, 'base', head.roster.visibility)}

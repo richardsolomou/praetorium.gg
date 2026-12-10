@@ -1,5 +1,67 @@
 # praetorium
 
+## 0.321.3 (2026-12-10)
+
+### Patch Changes
+
+- 80f81c6: [simulator] Lion El'Jonson no longer offers The Watchers, a rule the current rules version retired.
+
+## 0.321.2 (2026-12-10)
+
+### Patch Changes
+
+- faca7da: [rosters] A rule's options in a datasheet's In battle row now read as what they do where the rules only number them, such as Sustained Hits 1 and Lethal Hits for Channelled Force, and keep words like "re-roll" the rule's name doesn't already say.
+
+## 0.321.1 (2026-12-10)
+
+### Patch Changes
+
+- cb4acc0: [rosters] Offline, older lists of some armies show their Detachment rules and print their battle reference pack.
+
+## 0.321.0 (2026-12-10)
+
+### Minor Changes
+
+- 24375ce: [rosters] A unit's datasheet now offers a switch for a rule that only holds while its condition is met, such as being within range of a friendly model, so you can see the characteristics and weapons it gives in the builder and in a battle.
+
+### Patch Changes
+
+- 2800234: [rosters] Searching Discover, trending lists or the public rosters agent tool by army name finds a Space Marines, Dark Angels, Blood Angels, Salamanders or Adeptus Custodes list moved to MFM 1.7 again, and the agent tool names its army.
+- 7f2b654: [reference] Favourite factions and Detachments you saved on an earlier rules version show as favourites again.
+- 7f2b654: [simulator] Recent simulations you ran on an earlier rules version show their factions and open on the current rules.
+
+## 0.320.9 (2026-12-10)
+
+### Patch Changes
+
+- 86dc546: [rosters] Roster and battle cards have a fainter army-coloured edge that brightens on hover instead of the whole card lighting up.
+- 05715d7: [reference] Rules search finds an ability by what its summary says, and opens it at that ability.
+
+## 0.320.8 (2026-12-10)
+
+### Patch Changes
+
+- 5b861d5: [reference] Faction pages now list every army rule the current rules give a faction, such as the Space Marines' Librarius and Transhuman Strategist, including those its printed cards left out.
+
+## 0.320.7 (2026-12-10)
+
+### Patch Changes
+
+- d1d2b05: [reference] Datasheets now show the abilities the latest rules update renames, replaces or adds, such as Tactical Leader in place of Grand Strategist and Strategic Commander on the characters that gain it.
+- d6e727d: [rosters] A variant's comparison with its base now names a unit that is no longer available instead of showing a code.
+
+## 0.320.6 (2026-12-10)
+
+### Patch Changes
+
+- 723baf8: [reference] Search finds a datasheet by what its Leader, Support or Damaged ability does wherever VS Data gives its unit that ability, even when its sheet shows it only as a core rule.
+
+## 0.320.5 (2026-12-10)
+
+### Patch Changes
+
+- ab7a210: [rosters] A Space Marines, Dark Angels, Blood Angels, Salamanders or Adeptus Custodes list moved to MFM 1.7 shows its army, emblem and Detachment again on your rosters, the home page and wherever you choose a list.
+
 ## 0.320.4 (2026-12-10)
 
 ### Patch Changes

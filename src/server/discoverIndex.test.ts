@@ -6,6 +6,7 @@ vi.mock('./app', () => ({
   app: () => ({
     factionIndexFor: async () => ({ factions: [] }),
     battleFactionsFor: async () => [],
+    factionFor: async () => null,
     service: {
       rosterService: { discoverRosters: mocks.community, ownerIdsNamed: mocks.named },
       battleFeedService: { playedArmyPages: mocks.pages },

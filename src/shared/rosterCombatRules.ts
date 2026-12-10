@@ -3,6 +3,7 @@ import { vsArmyRules, vsDetachmentRecord, vsDetachmentStratagems } from './detac
 import { alliedSource, armyFactionKey, outsideArmyFaction, vsArmyFactionKeywords, vsOnlyUnitOf, vsUnitName } from './vsDataOffers'
 import { foughtList, type FoughtList } from './rosterDetachments'
 import { attachmentErrors } from '../core/attach'
+import { feelNoPainRoll } from '../core/combatProfiles'
 import { uniqueBy } from '../core/collections'
 import { matchesKeywordSelector } from '../core/keywords'
 import { attachedUnit, attachmentHost } from '../core/attachedUnits'
@@ -10,7 +11,7 @@ import { hasTextTokens } from '../core/sourceText'
 import { readText, type TextFacts } from '../core/textFacts'
 import { recoveryIn, type CombatRecovery } from '../core/combatRecovery'
 import { heldRecordCombat } from './vsDataEffects'
-import { vsHeldRuleFactsOf, vsRecordFactsOf, type VsRuleKey } from './vsDataLegality'
+import { abilityRecordFacts, vsHeldRuleFactsOf, vsRecordFactsOf, type VsRuleKey } from './vsDataLegality'
 import { actsOutsideCombat, recordedPhases, UNREAD_COMBAT, withUnreadPlacements } from './vsDataEffects'
 import { COMBAT_PHASES } from '../core/combat'
 import { titleCaseAbility } from './catalogueAbilityGrants'
@@ -45,7 +46,7 @@ import { detachmentKeywordsIn, unmetKeywordsAt, withoutUnmet } from './fieldedKe
 import { describeDatasheetAbilities } from './datasheetDescriptions'
 import { detachmentEnhancementNames } from './catalogueDescriptions'
 import { buildRosterPick, leadsInList, placedUnits, rosterDatasheetContext } from './rosterDatasheetContext'
-import { vsOwnSelections, vsPickKeywords, vsPickModelKeywords } from './vsDataBuild'
+import { vsOwnSelections, vsPickKeywords, vsPickModelKeywords, vsUnitIdOf } from './vsDataBuild'
 import { vsOnlyCarriers, vsOnlyEntryNamed, vsOnlyJoiners, vsOnlyLines, vsOnlySaves, vsOnlySheet } from './vsOnlySheet'
 import { withSaves } from './vsDataSaves'
 import { vsFirstPickOf } from './vsDataPicks'
@@ -118,8 +119,9 @@ export function readableCombatant<T extends { rules: CombatRule[]; companions: {
 
 /**
  * What a combatant's abilities and enhancements, and those of the units leading it, allow the battle choices of its rules,
- * as a second Order, each matched to the rules it widens by name: read from the facts recorded for their tokens, so a
- * device holding no words answers as the server does. A rule the list's VS Data records bring, as a Detachment's or the
+ * as a second Order, each matched to the rules it widens by name: read from each ability's own VS Data record where it is
+ * one (`abilityRecordFacts`), else from the facts recorded for its words' tokens, so a device holding no words answers as
+ * the server does. A rule the list's VS Data records bring, as a Detachment's or the
  * army's, holds no words, so the options it offers are its record's (`options.offered`), read by its ID.
  */
 function battleChoiceAllowancesFor(
@@ -128,7 +130,11 @@ function battleChoiceAllowancesFor(
 ): BattleChoiceAllowance[] {
   const facts = loaded.index.textFacts
   const stated = [combatant.selected, ...combatant.companions.map((member) => member.selected)].flatMap((sheet) =>
-    [...sheet.abilities, ...(sheet.enhancements ?? [])].flatMap(({ description }) => (description ? allowancesIn(description, facts) : [])),
+    [...sheet.abilities, ...(sheet.enhancements ?? [])].flatMap((ability) => {
+      const recorded = abilityRecordFacts(loaded, ability, sheet.id)
+      if (recorded) return recorded.battleChoiceAllowances ?? []
+      return ability.description ? allowancesIn(ability.description, facts) : []
+    }),
   )
   const offered = combatant.rules.map((rule) => ({
     name: rule.name,
@@ -838,6 +844,39 @@ function rosterCombatRules(
     const record = builtByVs && !ability.vsDataId ? recordOf(ability) : undefined
     return record?.startsWith('ability:') ? vsAbilityId(record.slice('ability:'.length)) : ability.id
   }
+  /**
+   * Drops the switch a datasheet profile offers when VS Data defines the unit but holds no record for the profile, and
+   * the abilities only such profiles grant: the rule is retired, as Lion El'Jonson's The Watchers since MFM 1.7, which
+   * the catalogue still prints. A profile that offers no switch stays, as a Knight's printed invulnerable save, which
+   * VS Data states as a characteristic rather than an ability record.
+   */
+  const withoutRetiredSwitches = () => {
+    if (!aliases || !vsUnitIdOf(loaded, selectedPick.catalogueId ?? data.catalogueId, selectedPick.entryId)) return
+    const retired = new Set(
+      sheet.abilities
+        .filter(
+          (ability) =>
+            ability.kind === 'datasheet' &&
+            !recordOf(ability) &&
+            candidates.some((rule) => rule.id === `unit:${ability.id}` && combatRuleChoices(rule).length > 0),
+        )
+        .map((ability) => ability.id),
+    )
+    if (!retired.size) return
+    // A granted ability's ID lists the IDs of the rules granting it, then the JSON of how, where it is qualified
+    // (`grantedAbilitiesInAttachedUnit`). A VS Data source's ID holds a colon too, so it never matches a retired one.
+    const grantedOnlyByRetired = (id: string) =>
+      id.startsWith('unit:granted:') &&
+      id
+        .slice('unit:granted:'.length)
+        .split(':[')[0]!
+        .split(':')
+        .every((source) => retired.has(source))
+    const kept = candidates.filter(
+      (rule) => !(rule.id.startsWith('unit:') && retired.has(rule.id.slice('unit:'.length))) && !grantedOnlyByRetired(rule.id),
+    )
+    candidates.splice(0, candidates.length, ...kept)
+  }
   for (const ability of [...sheet.abilities, ...(sheet.enhancements ?? [])]) {
     if (heldOutsideArmyFaction(ability)) continue
     // A VS pick's carriers hold the abilities their wargear brings by this id, so an effect only its bearer gains reaches them alone.
@@ -854,9 +893,10 @@ function rosterCombatRules(
         ...summaryOf(ability, selectedPick.entryId),
         ...(ability.kind === 'upgrade' && ability.source ? { appliedAs: [ability.source] } : {}),
         ...(ability.kind === 'wargear' ? { heldBy: heldById(ability) } : {}),
-        // Projection applies a Feel No Pain as a core ability, and one limited to models with a keyword, or to the leader, to those models alone.
+        // Projection applies a Feel No Pain as a core ability, by its typed roll or its name (`feelNoPainRoll`), and one limited
+        // to models with a keyword, or to the leader, to those models alone.
         included:
-          (ability.kind === 'core' && /^Feel No Pain [2-6]\+$/.test(ability.name)) ||
+          feelNoPainRoll(ability) !== null ||
           grants.some(
             (grant) =>
               !('condition' in grant && grant.condition) &&
@@ -871,6 +911,7 @@ function rosterCombatRules(
       vsFacts,
     )
   }
+  withoutRetiredSwitches()
   for (const { unit, vs, source } of others) {
     if (source) supportKeywords.push(source.keywords)
     const leads = attached.includes(unit.pickIndex)

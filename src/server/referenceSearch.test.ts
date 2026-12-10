@@ -3,7 +3,7 @@ import { ruleSummaryFinder, servedRuleSummary } from './referenceSummaries'
 import type { CanonicalCatalogue } from '../contracts/catalogue'
 import type { ReferenceDocument } from '../contracts/reference'
 import type { RuleSummary } from '../contracts/rules'
-import type { VsDataUnits } from '../shared/vsData'
+import { vsRosterData } from '../shared/vsDataLegality'
 import type { ReferenceCorpus } from './referenceCorpus'
 import { finishReferenceSearch, rankReferencePart, searchReference } from './referenceSearch'
 import { fixtureToken, points, shelfOf } from './catalogue.fixtures'
@@ -232,6 +232,45 @@ it('scores a repeated normalized term once', () => {
   )
 })
 
+describe('a section found by what its VS Data summary says', () => {
+  const summarised: ReferenceDocument = {
+    id: 'datasheet:marines:captain',
+    kind: 'datasheet',
+    title: 'Captain',
+    faction: 'Space Marines',
+    url: '/factions/space-marines/datasheets/captain',
+    sections: [
+      { id: 'summary', title: 'Summary', text: 'Captain.', url: '/factions/space-marines/datasheets/captain' },
+      {
+        id: 'ability-rites-of-battle',
+        title: 'Rites of Battle',
+        text: 'Rites of Battle.',
+        url: '/factions/space-marines/datasheets/captain#ability-rites-of-battle',
+        ruleSummary: { text: 'Once per battle round, one Stratagem used on this unit costs **0CP**.' },
+      },
+    ],
+    revisions: { definitions: 'definitions-revision' },
+    attribution: ['Catalogue source'],
+  }
+  const withSummary: ReferenceCorpus = {
+    ...corpus,
+    documents: [...documents, summarised],
+    byId: new Map([...documents, summarised].map((document) => [document.id, document])),
+  }
+
+  it('finds it without the catalogue index, at the section the summary belongs to', () => {
+    expect(searchReference(withSummary, { query: 'stratagem used on this unit costs 0cp' }).results[0]).toMatchObject({
+      id: 'datasheet:marines:captain',
+      section: { id: 'ability-rites-of-battle', ruleSummary: { text: expect.stringContaining('0CP') } },
+    })
+  })
+
+  // A word or two appears in thousands of summaries, and matching them crowded core rules off the first page.
+  it.each(['stratagem', 'battle round'])('does not find it by a word or two only its summary says: %s', (query) => {
+    expect(searchReference(withSummary, { query }).results.map((result) => result.id)).not.toContain('datasheet:marines:captain')
+  })
+})
+
 describe('a record found by what its ability says', () => {
   const index = {
     factions: [],
@@ -269,7 +308,6 @@ describe('a record found by what its ability says', () => {
 })
 
 describe("a record found by its ability's VS Data summary", () => {
-  const unit = (id: string) => ({ id }) as VsDataUnits['units'][string]
   const summary = (text: string): RuleSummary => ({ blocks: [{ paragraph: [{ text }] }], questions: [] })
   const oath = {
     wounds: summary('Re-roll wound rolls against the chosen target.'),
@@ -289,19 +327,34 @@ describe("a record found by its ability's VS Data summary", () => {
       },
     ],
   })
-  const loaded = shelfOf(
+  const shelf = shelfOf(
     { name: 'Space Marines', selectionEntries: [sergeant('sergeant', 'oath-marines')] },
     { name: 'Dark Angels', selectionEntries: [sergeant('sergeant-angels', 'oath-angels')] },
   )
-  // Each book's same-named ability is its own unit's record; the second book's unit by its `<book>/<datasheet>` key.
+  // Each book's same-named ability is keyed to its own unit's VS Data record.
+  const vsRoster = vsRosterData(
+    {
+      release: 'test',
+      rulesVersion: { edition: '11th', update: 'test' },
+      unavailable: [],
+      points: [],
+      definitions: {},
+    },
+    { books: {}, detachments: {}, units: {}, enhancements: {} },
+    null,
+    () => undefined,
+  )
+  const byId = { 'oath-marines': 'ability:marines-sergeant.battle-oath', 'oath-angels': 'ability:angels-sergeant.battle-oath' }
+  const loaded = { ...shelf, vsRoster: { ...vsRoster, abilities: { records: { byId, bySheet: {} }, names: {} } } }
   const summaries = {
     holderOf: () => null,
     editionOfFile: () => null,
     unitsIn: () => ({
-      units: { sergeant: unit('marines-sergeant'), 'cat-1/sergeant-angels': unit('angels-sergeant') },
+      units: {},
       abilities: { 'marines-sergeant.battle-oath': oath.hits, 'angels-sergeant.battle-oath': oath.wounds },
       aliases: {},
     }),
+    summariesByKey: () => ({}),
     abilities: () => ({}),
     coreRules: () => ({}),
     summariesIn: () => ({ records: {}, texts: {}, entries: {} }),

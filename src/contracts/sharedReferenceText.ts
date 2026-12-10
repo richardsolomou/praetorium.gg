@@ -1,5 +1,3 @@
-import { hasTextTokens } from '../core/sourceText'
-
 const REFERENCE = '$praetoriumText'
 const MAX_TEXTS = 100_000
 const MAX_LENGTH = 100_000_000
@@ -8,11 +6,16 @@ function isReferenceTexts(texts: unknown): texts is string[] {
   return Array.isArray(texts) && texts.length <= MAX_TEXTS && texts.every((text) => typeof text === 'string')
 }
 
+/**
+ * Stores each long string a value repeats once, in `texts`, and puts its index where it was. Only strings of 120 characters
+ * or more are shared, which a reference that holds VS Data's words repeats. A download saved earlier also shared
+ * repeated source tokens of any length, and `restoreReferenceText` restores those as it restores any other shared text.
+ */
 export function shareReferenceText(value: unknown) {
   const counts = new Map<string, number>()
   const visit = (item: unknown, depth = 0): void => {
     if (depth > 64) throw new Error('Reference data is too deeply nested')
-    if (typeof item === 'string' && (item.length >= 120 || hasTextTokens(item))) {
+    if (typeof item === 'string' && item.length >= 120) {
       counts.set(item, (counts.get(item) ?? 0) + 1)
       if (counts.size > MAX_TEXTS) throw new Error('Reference has too many texts')
     } else if (item && typeof item === 'object') {

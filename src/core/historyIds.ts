@@ -79,3 +79,22 @@ export function historyFaction<T>(
     (frozenBook(book) ? factionsById.get(historyFamilyId(book)) : undefined)
   )
 }
+
+/**
+ * A stored player preference (a favourite faction or Detachment, a remembered simulator side) on the faction it names
+ * today: read by the history reader, then on its family, books of its picks included. These name a faction rather than a
+ * rules version, so one saved under a retired, folded or earlier default version's ID reads as the faction the app serves
+ * now; the server keeps one saved on a version it still serves beside the default (`preferenceIds`).
+ */
+export function currentFactionIds<T extends RosterIds>(stored: T): T {
+  const read = historyList(stored)
+  const family = (catalogueId: string) => editionFamilyId(withCurrentFamily(catalogueId))
+  const onFamily = <P extends { catalogueId?: string }>(pick: P): P =>
+    pick.catalogueId ? { ...pick, catalogueId: family(pick.catalogueId) } : pick
+  return {
+    ...read,
+    catalogueId: family(read.catalogueId),
+    ...(read.picks ? { picks: read.picks.map(onFamily) } : {}),
+    ...(read.units ? { units: read.units.map(onFamily) } : {}),
+  }
+}

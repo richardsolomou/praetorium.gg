@@ -2216,7 +2216,9 @@ describe('catalogue-backed deployment rules', () => {
     })
   })
 
-  it('uses MFM enhancement points in the option, roster, assessment, and saved total', () => {
+  // The Detachment's own Enhancement prices, as VS Data files them, beside a field manual price lists no longer read:
+  // an Enhancement VS Data leaves out keeps the catalogue's 20.
+  const flyboyzPriced = (vsData: number | null, fieldManual: number | null) => {
     const loaded = detachmentBook({
       id: 'warboss',
       name: 'Warboss',
@@ -2231,37 +2233,58 @@ describe('catalogue-backed deployment rules', () => {
         },
       ],
     })
-    loaded.mfm = new Map([
-      [
-        'orks',
-        {
-          slug: 'orks',
-          version: '1.5',
-          units: [],
-          detachments: [{ name: 'Flyboyz', dp: 2, enhancements: [{ name: 'Master of Manoeuvre', points: 15 }] }],
+    loaded.vsPoints = {
+      books: {},
+      factions: {},
+      units: {},
+      detachments: {
+        flyboyz: {
+          faction: 'orks',
+          name: 'Flyboyz',
+          dp: 2,
+          enhancements: vsData === null ? [] : [{ name: 'Master of Manoeuvre', points: vsData, id: 'orks.flyboyz.master' }],
         },
-      ],
-    ])
-    const saved = {
+      },
+    }
+    if (fieldManual !== null)
+      loaded.mfm = new Map([
+        [
+          'orks',
+          {
+            slug: 'orks',
+            version: '1.6',
+            units: [],
+            detachments: [{ name: 'Flyboyz', dp: 2, enhancements: [{ name: 'Master of Manoeuvre', points: fieldManual }] }],
+          },
+        ],
+      ])
+    const input = savedRosterPriceInput({
       catalogueId: 'cat',
       detachmentIds: ['flyboyz'],
       disposition: null,
       limit: 2_000,
       picks: [{ entryId: 'warboss', choices: { enhancements: 'master' } }],
-    }
-    const input = savedRosterPriceInput(saved)
+    })
     const priced = calculateRosterPrice(
       input,
       loaded,
       flyboyzRules([{ name: 'Master of Manoeuvre', points: 20, description: 'Test', eligibility: { anyOf: [[]], excluded: [] } }]),
     )
-    expect({
+    return {
       option: priced?.units[0]?.choices.find((choice) => choice.name === 'Enhancements')?.options[0]?.points,
       unit: priced?.units[0]?.points,
       roster: priced?.points,
       assessment: calculateRosterAssessment(input, loaded, null)?.points,
       savedTotal: calculateRosterTotals(input, loaded, null)?.points,
-    }).toEqual({ option: 15, unit: 90, roster: 90, assessment: 90, savedTotal: 90 })
+    }
+  }
+
+  it('uses VS Data enhancement points in the option, roster, assessment, and saved total', () => {
+    expect(flyboyzPriced(15, null)).toEqual({ option: 15, unit: 90, roster: 90, assessment: 90, savedTotal: 90 })
+  })
+
+  it('keeps the catalogue price of an Enhancement VS Data leaves out, though the field manual prices it', () => {
+    expect(flyboyzPriced(null, 15)).toEqual({ option: 20, unit: 95, roster: 95, assessment: 95, savedTotal: 95 })
   })
 })
 

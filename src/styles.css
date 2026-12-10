@@ -1259,6 +1259,21 @@ html:active-view-transition-type(page) {
   }
 }
 
+/*
+ * A roster or battle card draws its border and fill as gradients from these two, so the hover changes them rather than
+ * the background. Typed, so the card's transition can animate them; an untyped variable would jump.
+ */
+@property --card-fill {
+  syntax: '<color>';
+  inherits: false;
+  initial-value: transparent;
+}
+@property --rim-lift {
+  syntax: '<percentage>';
+  inherits: false;
+  initial-value: 0%;
+}
+
 /**
  * No bar at all, for a list that is scrolled by what is around it.
  *

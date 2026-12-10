@@ -738,13 +738,14 @@ test('the simulator leads with one outcome and reveals its controls', async ({ p
       }
     }
   })
+  // The Emperor's Shield is the Lion's one defender switch: MFM 1.7 retired The Watchers. It ends on, as the numbers below assume.
   const shield = defender.getByRole('switch', { name: "Defender The Emperor's Shield", exact: true })
   await expect(shield).toBeChecked()
   await shield.click()
   await expect(shield).toBeVisible()
   await shield.click()
   await expect(shield).toBeChecked()
-  await expect(shield).toHaveCount(1)
+  await expect(defender.getByRole('switch')).toHaveCount(1)
   await openCombatBreakdown(page)
   await expect(page.getByRole('region', { name: 'Shooting estimate' })).toContainText('alone')
   await expect(summary).toContainText('what survives shooting')

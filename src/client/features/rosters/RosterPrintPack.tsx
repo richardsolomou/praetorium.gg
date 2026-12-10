@@ -11,14 +11,7 @@ import { stratagemTiming } from '../../../core/reminders'
 import { nicknamedUnit } from '../../../core/unitNotes'
 import type { FormatRuleId, OptionalRuleId } from '../../../core/battle'
 import { enforces, fieldedUnits, pickedOptionalRules, pointsBudgetOf, startingEmbarks, waivedFormatRules } from '../../../core/battle'
-import {
-  factionQuery,
-  detachmentDetailQuery,
-  detachmentRulesQuery,
-  loadoutDatasheetsQuery,
-  priceQuery,
-  unitBattleDetailsQuery,
-} from '../../queries'
+import { factionQuery, detachmentRulesQuery, loadoutDatasheetsQuery, priceQuery, unitBattleDetailsQuery } from '../../queries'
 import { ruleAbilitySummariesQuery, ruleUnitsQuery } from '../../queries/references'
 import {
   DatasheetUnit,
@@ -45,6 +38,7 @@ import type { LoadoutChoice } from './builder/loadoutModel'
 import { normalisePicks } from './rosterPicks'
 import { countLabel } from '../../text'
 import { usePrintWhenReady } from './usePrintWhenReady'
+import { listDetachmentQuery } from './builder/useDetachmentRules'
 import { chunks } from '../../../core/collections'
 import { hasWarlordToggle } from '../../../core/unitChoices'
 import { factionDisposition } from '../../components/rosterSetup'
@@ -86,7 +80,11 @@ export function RosterPrintPack({ input, onClose }: { input: RosterPrintInput; o
       const detachments = []
       for (const detachment of selected) {
         signal.throwIfAborted()
-        const detail = await client.query({ ...detachmentDetailQuery(input.catalogueId, detachment!.slug), staleTime: 0 })
+        // The same read as the builder's, so the pack prints the Detachment the list shows, offline too.
+        const detail = await client.query({
+          ...listDetachmentQuery(input.catalogueId, faction.detachments, detachment!.id),
+          staleTime: 0,
+        })
         if (!detail) throw new Error('A selected detachment reference is unavailable.')
         detachments.push({
           ...detail,
@@ -219,6 +217,9 @@ export function RosterPrintPack({ input, onClose }: { input: RosterPrintInput; o
     ),
     ...pack.detachments.flatMap((detachment) =>
       detachment.rules.flatMap((rule) => (rule.vsDataId ? [{ catalogueId: input.catalogueId, id: rule.vsDataId }] : [])),
+    ),
+    ...pack.faction.armyRules.flatMap((rule) =>
+      !rule.description && rule.vsDataId ? [{ catalogueId: input.catalogueId, id: rule.vsDataId }] : [],
     ),
     ...[...pack.cards.core, ...pack.cards.stratagems].map((stratagem) => ({
       catalogueId: input.catalogueId,
@@ -372,7 +373,17 @@ export function RosterPrintPack({ input, onClose }: { input: RosterPrintInput; o
               data.faction.armyRules.map((rule, at) => (
                 <section className="pack-rule" key={rule.name}>
                   <h3>{rule.name}</h3>
-                  <PrintedSummary summary={armyRuleSummaries[at]} />
+                  {/* A rule only its VS Data record lists, as Librarius is for every chapter, has no words to read. */}
+                  {!rule.description && rule.vsDataId ? (
+                    <SummaryById
+                      catalogueId={input.catalogueId}
+                      id={rule.vsDataId}
+                      className={PRINTED_RULE}
+                      fallback={<p>No description is available.</p>}
+                    />
+                  ) : (
+                    <PrintedSummary summary={armyRuleSummaries[at]} />
+                  )}
                 </section>
               ))
             ) : (
