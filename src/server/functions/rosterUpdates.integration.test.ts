@@ -59,18 +59,16 @@ describe.skipIf(!process.env.DATABASE_URL)('the data update notice', () => {
     fresh = await freshDatabase()
     state.accounts = new AccountRepository(fresh.database)
     const now = new Date()
-    await fresh.database
-      .insert(user)
-      .values(
-        ['player', 'other'].map((id) => ({
-          id,
-          name: id,
-          email: `${id}@example.com`,
-          emailVerified: true,
-          createdAt: now,
-          updatedAt: now,
-        })),
-      )
+    await fresh.database.insert(user).values(
+      ['player', 'other'].map((id) => ({
+        id,
+        name: id,
+        email: `${id}@example.com`,
+        emailVerified: true,
+        createdAt: now,
+        updatedAt: now,
+      })),
+    )
   })
   afterAll(() => fresh?.close())
 

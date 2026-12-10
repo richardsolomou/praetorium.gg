@@ -59,8 +59,10 @@ export function RosterUpdatesNotice({ ids, linked = true }: { ids: readonly stri
         <Button
           size="sm"
           variant="ghost"
-          disabled={clear.isPending}
+          // Not `disabled`: a disabled button drops focus, and the notice stays when the server answers lists it did not show.
+          aria-disabled={clear.isPending || undefined}
           onClick={() => {
+            if (clear.isPending) return
             returnFocusTo.current = notice.current?.contains(document.activeElement) ? notice.current.closest('main') : null
             clear.mutate(ids)
           }}
