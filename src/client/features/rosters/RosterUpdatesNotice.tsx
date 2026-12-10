@@ -27,7 +27,10 @@ export function RosterUpdatesNotice({ ids, linked = true }: { ids: readonly stri
       // The notice leaves with the focused button, so focus moves to the page rather than falling to the document.
       const page = returnFocusTo.current
       returnFocusTo.current = null
-      if (page && !left.length) {
+      // Only when focus left with the notice or is still in it: a player who tabbed on while it waited keeps their place.
+      const active = document.activeElement
+      const fellOut = !active || active === document.body || Boolean(notice.current?.contains(active))
+      if (page && !left.length && fellOut) {
         page.tabIndex = -1
         page.focus({ preventScroll: true })
       }
