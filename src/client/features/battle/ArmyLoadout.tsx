@@ -1,8 +1,8 @@
 import { useQuery } from '@tanstack/react-query'
-import { useEffect, useRef } from 'react'
+import { useEffect, useMemo, useRef } from 'react'
 import type { UnitState } from '../../../core/battle'
 import type { Army } from '../../sides'
-import { factionQuery, setupPriceQuery } from '../../queries'
+import { setupPriceQuery } from '../../queries'
 import { Loadout } from '../rosters/builder/Loadout'
 import { normalisePicks } from '../rosters/rosterPicks'
 import { DatasheetPanel } from '../rosters/builder/DatasheetPanel'
@@ -13,6 +13,8 @@ import { RetiredRulesVersion } from '../../offline/offlineRefusal'
 import { isVsOnlyEntry } from '../../../shared/vsDataPoints'
 import type { StandingWargear } from '../rosters/builder/LoadoutControls'
 import { sameWargear } from '../../../core/wargearNames'
+import { frozenRulesBook } from '../../../shared/frozenArmyRules'
+import { useArmyFaction } from './sideRules'
 import { standingAttachments } from '../../../core/attachedUnits'
 import type { RosterPick } from '../../../core/roster'
 
@@ -31,9 +33,13 @@ export function ArmyLoadout({ army, unit, seek }: { army: Army; unit: UnitState;
   const standing = standingLoadoutPicks(picks, army.units, priced?.units ?? [])
   const matches = selected?.entryId === unit.entryId
   const catalogueId = selected ? (picks[selected.key]?.catalogueId ?? built.catalogueId) : built.catalogueId
-  const { data: faction } = useQuery(factionQuery(built.catalogueId))
-  const detachmentRules = useDetachmentRules(built.catalogueId, faction?.detachments, detachmentIds)
-  const ruleOwners = detachmentRuleOwners(built.catalogueId, faction)
+  const frozen = Boolean(army.roster!.frozenRules)
+  const faction = useArmyFaction(army.roster)
+  // A frozen army's Detachments are the ones it froze, read on the base rules version, so their rules never wait on the
+  // version it was fielded on, which leaves the snapshot.
+  const rulesBook = frozen ? frozenRulesBook(built.catalogueId) : built.catalogueId
+  const detachmentRules = useDetachmentRules(rulesBook, faction?.detachments, detachmentIds)
+  const ruleOwners = useMemo(() => detachmentRuleOwners(rulesBook, faction), [rulesBook, faction])
   const pane = useRef<HTMLDivElement>(null)
   const vsOnly = Boolean(unit.entryId && isVsOnlyEntry(unit.entryId))
   const failed = Boolean(error) && !(error instanceof RetiredRulesVersion)
@@ -74,6 +80,7 @@ export function ArmyLoadout({ army, unit, seek }: { army: Army; unit: UnitState;
             embedded
             showOptions={false}
             fielded={fielded}
+            {...(frozen ? { detachmentRuleOwners: ruleOwners } : {})}
             // The list's key, so a pick reads the same here, on its roster page and in the builder.
             battleChoices={army.rosterId ? `roster:${army.rosterId}` : `battle:${army.playerId}:${army.roster!.fieldedAt}`}
             standing={standingWargear(unit, seek?.line)}

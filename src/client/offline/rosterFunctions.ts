@@ -27,7 +27,7 @@ import {
 import { calculateRosterPrice, savedRosterPriceInput } from '../../shared/pricing'
 import { rosterLoadoutDatasheets, savedPickRead } from '../../shared/rosterReads'
 import { rosterFaction } from '../../shared/rosterFaction'
-import { datasheetName } from '../../shared/vsDataNames'
+import { variantUnitName } from '../../shared/variantNames'
 import { listUnitCount } from '../../core/attachedUnits'
 import { rosterUseProblem } from '../../core/rosterLegality'
 import { loadSavedQuery, referenceData } from './runtime'
@@ -70,13 +70,13 @@ function accessFor(roster: LocalRoster, state?: LocalState) {
   const before = base ? currentRosterIds(base) : undefined
   const after = currentRosterIds(roster)
   const raw = before ? rosterDifferences(before, after) : null
-  const catalogue = raw ? builtConstruction(roster.catalogueId)?.catalogue : undefined
-  // Named as the server names them: VS Data first, the only name a `vs:` unit has; a removed unit by its base's book and,
-  // where it is already built, the base's rules version.
-  const named = (changes: NonNullable<typeof raw>['added'], list: { catalogueId: string }, loaded = catalogue) =>
+  const built = raw ? builtConstruction(roster.catalogueId) : null
+  // Named as the server names them (`variantUnitName`); a removed unit by its base's book and, where it is already built,
+  // the base's rules version.
+  const named = (changes: NonNullable<typeof raw>['added'], list: { catalogueId: string }, read = built) =>
     changes.map((unit) => ({
       count: unit.count,
-      name: (loaded && datasheetName(loaded, unit.catalogueId ?? list.catalogueId, unit.entryId)) ?? unit.entryId,
+      name: variantUnitName(read?.catalogue, read?.rules, unit.catalogueId ?? list.catalogueId, unit.entryId),
     }))
   const differences =
     raw && base && before
@@ -85,7 +85,7 @@ function accessFor(roster: LocalRoster, state?: LocalState) {
           baseId: base.id,
           baseName: base.name,
           added: named(raw.added, after),
-          removed: named(raw.removed, before, builtConstruction(before.catalogueId)?.catalogue ?? catalogue),
+          removed: named(raw.removed, before, builtConstruction(before.catalogueId) ?? built),
           changed: named(raw.changed, after),
         }
       : (cached?.differences ?? null)

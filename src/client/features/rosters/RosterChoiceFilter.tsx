@@ -6,6 +6,7 @@ import { type FacetAddress, facetMatches, facetText } from '../../../core/listFi
 import { matchesRosterAssessment, rosterAssessmentFilterActive, ROSTER_SEARCH_MAX_LENGTH } from '../../../core/rosterDiscovery'
 import { compareRosters, type RosterSort } from '../../../core/rosterSort'
 import { useFavouriteFactions } from '../../favouriteFactions'
+import { useListFactions } from '../../listFactions'
 import { countedDimension, FilterBar, type FilterDimension } from '../../components/FilterBar'
 import { ungrouped } from '../../components/SearchableSelect'
 import { factionIndexQuery } from '../../queries'
@@ -37,9 +38,14 @@ export function useRosterChoiceFilter({ rosters, lent }: { rosters: readonly Sav
   const { data: index } = useQuery(factionIndexQuery())
   const { favourites } = useFavouriteFactions()
   const factions = index?.factions ?? []
+  const all = [...rosters, ...lent.map(({ summary }) => summary)]
+  const listFactions = useListFactions(
+    index,
+    all.map((roster) => roster.catalogueId),
+  )
   const facets = facetsOf(search, FACETS)
   const needsAssessment = rosterAssessmentFilterActive(facets)
-  const factionOf = (roster: SavedRoster) => factions.find((faction) => faction.id === roster.catalogueId)
+  const factionOf = (roster: SavedRoster) => listFactions.factionOf(roster.catalogueId)
   const searched = (roster: SavedRoster) => {
     const faction = factionOf(roster)
     return !search.q || matchesSearch(`${rosterTitle(roster, faction)} ${faction?.displayName ?? ''}`, search.q)
@@ -64,7 +70,6 @@ export function useRosterChoiceFilter({ rosters, lent }: { rosters: readonly Sav
     .filter(({ summary, points, problem }) => matches(summary) && assess({ points, problem }))
     .toSorted((left, right) => compareRosters(sort)(left.summary, right.summary))
 
-  const all = [...rosters, ...lent.map(({ summary }) => summary)]
   const perSize = countBy(all, (roster) => roster.limit)
   // Each choice says how many lists it would leave beside the search and the other filters. Your own lists are priced
   // only while legality or points is chosen, and then only those the other filters keep: until a list a count could
@@ -83,7 +88,11 @@ export function useRosterChoiceFilter({ rosters, lent }: { rosters: readonly Sav
     facets,
   )
   const dimensions: FilterDimension[] = [
-    rosterFactionDimension(all, factions, favourites),
+    rosterFactionDimension(
+      all.map((roster) => ({ catalogueId: factionOf(roster)?.id ?? roster.catalogueId })),
+      factions,
+      favourites,
+    ),
     rosterDetachmentDimension(all, factions),
     {
       key: 'size',
