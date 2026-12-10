@@ -41,8 +41,13 @@ export function isPraetoriumFamilyText(text: string) {
     /^.* \(\d[\d,]* Points\)$/.test(title) &&
     !lines.slice(footer + 1).some((line) => /^(?:Ruleset|Codex):/.test(line)) &&
     // Warmind's layout titles a list by its bare name, which can itself end in points, so its rule, a line of "─" alone,
-    // tells it apart; a list name that merely starts with one is still this layout's.
-    !lines.some((line) => /^ {4}•/.test(line) || /^─{3,}$/.test(line.trim()))
+    // tells it apart; a list name that merely starts with one is still this layout's. The earlier copy numbered its units
+    // on "Roster entry" and "Attached to entry" bullets, which this layout never writes; pasted with its bullets
+    // de-indented, it still goes to the reader that keeps those numbers rather than renumbering units by their place.
+    !lines.some(
+      (line) =>
+        /^ {4}•/.test(line) || /^─{3,}$/.test(line.trim()) || /^\s*(?:[•*]\s*)?(?:Roster entry|Attached to entry):\s*\d+\s*$/i.test(line),
+    )
   )
 }
 /** The headings Praetorium writes its units under; the army's setup is everything above the first. */
