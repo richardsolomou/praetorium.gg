@@ -1725,7 +1725,10 @@ function textRosterPick(
     const enhancement = /^(?:Enhancements?|Upgrade):/i.test(selection.name)
     const label = selection.name.replace(/^(?:Enhancements?|Upgrade):\s*(.+)$/i, (_, name: string) => upgradeName(name)).trim()
     const name = nameFor(label, enhancement)
-    stated.set(name, (stated.get(name) ?? 0) + selection.count)
+    // A piece named as the model line it sits under, as a Chaos Terminator's "Paired accursed weapons", is that model's
+    // own wargear, which its line already counts: counted again, it would read as one more model of that kind.
+    const ownLine = Boolean(selection.model) && normalized(label) === normalized(selection.model!)
+    if (!ownLine) stated.set(name, (stated.get(name) ?? 0) + selection.count)
     if (!selection.model) statedLines.set(name, (statedLines.get(name) ?? 0) + selection.count)
     if (!labels.has(name)) labels.set(name, label)
     // A model's lines are kept under the name its line resolved to where that is one model's, so they scope it:
