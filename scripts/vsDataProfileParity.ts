@@ -219,11 +219,12 @@ for (const entry of composition.editions) {
     attachmentDifferences,
   }
   console.log(`${entry.edition.id}:`, JSON.stringify(counts), JSON.stringify(byCharacteristic), JSON.stringify(attachments))
-  const reasons = Object.groupBy(fallbacks, (row) => row.reason.slice(0, row.reason.indexOf(':')))
-  console.log(
-    `${entry.edition.id} fallbacks:`,
-    JSON.stringify(Object.fromEntries(Object.entries(reasons).map(([kind, rows]) => [kind, rows!.length]))),
-  )
+  const reasons: Record<string, number> = {}
+  for (const row of fallbacks) {
+    const kind = row.reason.slice(0, row.reason.indexOf(':'))
+    reasons[kind] = (reasons[kind] ?? 0) + 1
+  }
+  console.log(`${entry.edition.id} fallbacks:`, JSON.stringify(reasons))
   if (values.list) for (const difference of differences) console.log('  ', Object.values(difference).join(' | '))
 }
 
