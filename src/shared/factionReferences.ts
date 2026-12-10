@@ -234,7 +234,7 @@ function buildFactions(loaded: LoadedCatalogue, rules: LoadedRules | null | unde
         const without = vsDataWithoutDetachments(loaded.vsRoster, faction.id)
         return {
           ...summary,
-          armyRules: withArmyRuleIds(
+          armyRules: withVsArmyRules(
             [
               ...(content?.armyRules.length
                 ? content.armyRules
@@ -296,23 +296,36 @@ function buildFactions(loaded: LoadedCatalogue, rules: LoadedRules | null | unde
 }
 
 /**
- * Each army rule with the VS Data record it is (`vsDataId`), where the book's VS Data army rules (`vsArmyRules`) hold one
- * of its name, so the client reads its summary by id rather than by the faction's slug and the rule's name; a parent
- * faction's rule, as a chapter's Oath of Moment, is not the chapter's own record of the name.
+ * A book's army rules as its VS Data records list them (`vsArmyRules`), a parent faction's among them, each with the card
+ * that prints it lending its name and words; then the cards no record lists. A card is its record by name, by the slug
+ * of the record's ID, or by its name without a trailing qualifier, as "War Cry (Once per battle, per army)" is War Cry.
+ * A rule only its record lists has no words here, so the client reads its VS Data summary by `vsDataId`.
  */
-export function withArmyRuleIds<Rule extends { name: string }>(
-  armyRules: readonly Rule[],
+export function withVsArmyRules<Rule extends { name: string; description: string }>(
+  cards: readonly Rule[],
   records: readonly VsRuleRef[],
-): (Rule & { vsDataId?: string })[] {
-  const idOf = (name: string) =>
-    (
-      records.find((record) => joinKey(record.name) === joinKey(name)) ??
-      records.find((record) => record.id.slice(record.id.lastIndexOf('.') + 1) === routeSlug(name))
-    )?.id
-  return armyRules.map((rule) => {
-    const vsDataId = idOf(rule.name)
-    return vsDataId ? { ...rule, vsDataId } : rule
-  })
+): ((Rule & { vsDataId?: string }) | { name: string; description: string; vsDataId: string })[] {
+  const unqualified = (name: string) => joinKey(name.replace(/\s*\([^)]*\)\s*$/, ''))
+  const joins: ((card: Rule, record: VsRuleRef) => boolean)[] = [
+    (card, record) => joinKey(record.name) === joinKey(card.name),
+    (card, record) => record.id.slice(record.id.lastIndexOf('.') + 1) === routeSlug(card.name),
+    (card, record) => unqualified(record.name) === unqualified(card.name),
+  ]
+  const cardOf = new Map<string, Rule>()
+  for (const join of joins)
+    for (const card of cards) {
+      if ([...cardOf.values()].includes(card)) continue
+      const record = records.find((candidate) => !cardOf.has(candidate.id) && join(card, candidate))
+      if (record) cardOf.set(record.id, card)
+    }
+  const claimed = new Set(cardOf.values())
+  return [
+    ...records.map((record) => {
+      const card = cardOf.get(record.id)
+      return card ? { ...card, vsDataId: record.id } : { name: record.name, description: '', vsDataId: record.id }
+    }),
+    ...cards.filter((card) => !claimed.has(card)),
+  ]
 }
 
 export type DispositionFaction = {

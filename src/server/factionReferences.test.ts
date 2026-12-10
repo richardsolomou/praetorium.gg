@@ -306,7 +306,7 @@ it('counts each Enhancement and Upgrade a Detachment page lists once, as its VS 
   expect(factionsFor(loaded, rules).factions[0]?.detachments[0]?.reference).toMatchObject({ enhancements: 1, upgrades: 2, stratagems: 0 })
 })
 
-it('gives a Detachment a page by its VS Data record, not by its card', () => {
+it('gives a Detachment a page by its VS Data record, never by a card alone', () => {
   const record = (name: string, data: Record<string, unknown>) => ({ name, data: { formatVersion: 2, ...data } })
   const option = (id: string, name: string) => ({ id, name, type: 'upgrade' as const })
   const book = bookOf({
@@ -321,7 +321,11 @@ it('gives a Detachment a page by its VS Data record, not by its card', () => {
           {
             id: 'choices',
             name: 'Detachment',
-            selectionEntries: [option('black-spear', 'Black Spear Task Force'), option('gladius', 'Gladius Task Force')],
+            selectionEntries: [
+              option('black-spear', 'Black Spear Task Force'),
+              option('gladius', 'Gladius Task Force'),
+              option('crusade', 'Crusade Task Force'),
+            ],
           },
         ],
       },
@@ -352,7 +356,7 @@ it('gives a Detachment a page by its VS Data record, not by its card', () => {
   )
   const loaded = { ...book, vsRoster }
   const faction = loaded.factions[0]!
-  // Only the Space Marines' Gladius Task Force has a card here, filed under Deathwatch, with another disposition.
+  // Only Gladius Task Force, a Space Marines record, and Crusade Task Force, which VS Data has no record of, have cards here.
   const rules = {
     factionKeys: new Map([['deathwatch', 'deathwatch']]),
     factionNames: new Map(),
@@ -364,7 +368,10 @@ it('gives a Detachment a page by its VS Data record, not by its card', () => {
     detachmentReferences: new Map([
       [
         'deathwatch',
-        new Map([['gladius-task-force', { enhancements: 0, upgrades: 0, stratagems: 0, points: 1, dispositions: ['purge'] }]]),
+        new Map([
+          ['gladius-task-force', { enhancements: 0, upgrades: 0, stratagems: 0, points: 1, dispositions: ['purge'] }],
+          ['crusade-task-force', { enhancements: 0, upgrades: 0, stratagems: 0, points: 1, dispositions: ['purge'] }],
+        ]),
       ],
     ]),
   } as Partial<LoadedRules> as LoadedRules
@@ -373,14 +380,11 @@ it('gives a Detachment a page by its VS Data record, not by its card', () => {
   expect({
     pages: listed.referenceDetachmentIds,
     gladius: isReferenceDetachment(loaded, rules, faction, { id: 'gladius', name: 'Gladius Task Force' }),
-    dispositions: listed.detachments.map((detachment) => [detachment.name, detachment.reference?.dispositions]),
+    dispositions: Object.fromEntries(listed.detachments.map((detachment) => [detachment.name, detachment.reference?.dispositions ?? null])),
   }).toEqual({
     pages: ['black-spear'],
     gladius: false,
-    dispositions: [
-      ['Black Spear Task Force', ['hunt']],
-      ['Gladius Task Force', ['battle']],
-    ],
+    dispositions: { 'Black Spear Task Force': ['hunt'], 'Gladius Task Force': ['battle'], 'Crusade Task Force': null },
   })
 })
 
