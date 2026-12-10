@@ -1703,13 +1703,18 @@ function textRosterPick(
     appSpelled(label, enhancement) ??
     normalized(printedAs(label)[0]?.[0] ?? vsSpelled(label) ?? label)
   const unitEnhancements = new Map<string, number>()
+  const countedLines = new Set(
+    unit.selections.flatMap((selection) => (!selection.model && selection.count > 0 ? [normalized(selection.name)] : [])),
+  )
   for (const selection of unit.selections) {
     const enhancement = /^(?:Enhancements?|Upgrade):/i.test(selection.name)
     const label = selection.name.replace(/^(?:Enhancements?|Upgrade):\s*(.+)$/i, (_, name: string) => upgradeName(name)).trim()
     const name = nameFor(label, enhancement)
     // A piece named as the model line it sits under, as a Chaos Terminator's "Paired accursed weapons", is that model's
-    // own wargear, which its line already counts: counted again, it would read as one more model of that kind.
-    const ownLine = Boolean(selection.model) && normalized(label) === normalized(selection.model!)
+    // own wargear, which its line already counts: counted again, it would read as one more model of that kind. A list
+    // that scopes pieces to models without printing the model lines, as Battlebase's, has no such line, so its piece counts.
+    const ownLine =
+      Boolean(selection.model) && normalized(label) === normalized(selection.model!) && countedLines.has(normalized(selection.model!))
     if (!ownLine) stated.set(name, (stated.get(name) ?? 0) + selection.count)
     if (!selection.model) statedLines.set(name, (statedLines.get(name) ?? 0) + selection.count)
     if (!labels.has(name)) labels.set(name, label)

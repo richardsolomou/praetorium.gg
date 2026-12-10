@@ -3896,6 +3896,33 @@ describe('a squad whose models are named for their loadouts', () => {
       { name: 'Reaper autocannon', count: 1 },
     ])
   })
+
+  it('fields a model from a piece scoped to it where the list prints no model lines', () => {
+    const imported = importParsedRoster(
+      {
+        name: 'Iron Warriors',
+        faction: 'Chaos Space Marines',
+        detachment: null,
+        disposition: null,
+        limit: 2000,
+        units: [
+          {
+            name: 'Chaos Terminator Squad',
+            selections: [{ name: 'Paired accursed weapons', count: 1, model: 'Paired accursed weapons' }],
+            leading: null,
+            models: 5,
+            warlord: false,
+          },
+        ],
+      },
+      'newrecruit',
+      chaos,
+    )
+    const pick = imported.units[0]!
+    const built = buildUnit(pick.entryId, chaos.index, pick.models, pick.choices, { spreads: pick.spreads })!
+    expect(imported.unplaced).toEqual([])
+    expect(wargearOf(built.selection, chaos.index)).toContainEqual({ name: 'Paired accursed weapons', count: 1 })
+  })
 })
 
 describe('names a list joins or splits differently from the catalogue', () => {
