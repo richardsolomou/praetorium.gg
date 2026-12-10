@@ -1,5 +1,15 @@
 # praetorium
 
+## 0.320.0 (2026-12-10)
+
+### Minor Changes
+
+- ecc2658: [rosters] MFM 1.7 replaces MFM 1.6 as the rules version every saved list uses, with its points and rules, while played battles keep the rules they were played with.
+
+### Patch Changes
+
+- 1f29499: [simulator] Weapons that ignore cover no longer take cover away from a unit with Stealth, as MFM 1.7 rules.
+
 ## 0.319.6 (2026-12-10)
 
 ### Patch Changes
