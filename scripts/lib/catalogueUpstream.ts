@@ -59,15 +59,19 @@ export async function resolveCatalogueUpstream(
     heads.set(key, head)
     return { ...source, revision: revision(label, source.revision, head) }
   }
+  // Battlemaster's terrain corrections (catalogue/patches/battlemaster) are written against one catalogue and refused
+  // against any other, so following it fails every refresh: the pin moves only with corrections rewritten for the new one.
+  const terrain = (await battlemasterCatalogue(sources.battlemaster)).revision
+  if (terrain !== sources.battlemaster.revision)
+    report(
+      `battlemaster: held at ${sources.battlemaster.revision}; upstream serves ${terrain}, which needs its terrain corrections rewritten`,
+    )
   const nextSources = catalogueSourcesSchema.parse({
     ...Object.fromEntries([...names, 'icons' as const].map((name) => [name, resolve(sources[name], name)])),
     ...(sources.translations ? { translations: resolve(sources.translations, 'translations') } : {}),
     // A release is pinned by its archive and moves only when a new release is chosen.
     ...(sources.summaries ? { summaries: sources.summaries } : {}),
-    battlemaster: {
-      ...sources.battlemaster,
-      revision: revision('battlemaster', sources.battlemaster.revision, (await battlemasterCatalogue(sources.battlemaster)).revision),
-    },
+    battlemaster: sources.battlemaster,
   })
   const nextComposition = composition
     ? catalogueCompositionSchema.parse({
