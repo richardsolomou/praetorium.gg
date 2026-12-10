@@ -1262,7 +1262,9 @@ function walk(loaded: LoadedCatalogue, catalogueId: string, entryId: string, con
  * shows that successor's name, keyed by it (`vsDataId`): BSData's Grand Strategist on Imotekh, aliased on its retired
  * record, and Overlord's My Will Be Done, already joined to the new record, both read as Tactical Leader. Each shared
  * rule the release gives the datasheet's unit that no ability stands for is added as a faction ability, as Strategic
- * Commander. Each rules version reads only its own release, so a retired one keeps the errata its battles were played
+ * Commander, and so is each of the unit's own records of a rule it retires others into that none stands for: Tactical
+ * Leader on the Overlord with Translocation Shroud, whose My Will Be Done VS Data keeps for an upgrade, so it stays as
+ * printed. Each rules version reads only its own release, so a retired one keeps the errata its battles were played
  * with, as its ability joins (`bsdataRecordsIn`) do.
  */
 function vsReleasedAbilities(
@@ -1286,13 +1288,24 @@ function vsReleasedAbilities(
   })
   const unit = inBook(roster.units, catalogueId, entryId)
   const named = new Set(renamed.map((ability) => abilityKey(ability.name)))
-  const added = (unit ? (links.unitRules?.[unit] ?? []) : []).flatMap((id): Datasheet['abilities'] => {
+  const addable = (id: string) => {
     const name = links.names[id]
-    return name && !stood.has(id) && !named.has(abilityKey(name)) && !removed(name)
-      ? [{ id: vsAbilityId(id), name, description: null, kind: 'faction', vsDataId: id }]
+    return name && !stood.has(id) && !named.has(abilityKey(name)) && !removed(name) ? name : null
+  }
+  // Only a successor's name marks an own record as one the release added: the others no ability joins are mostly
+  // printed under other words, as a Transport or Damaged rule.
+  const successorNames = new Set([...successors].map((id) => abilityKey(links.names[id] ?? '')))
+  const own = (unit ? (vsDefinitionsOf(loaded)?.get('unit', unit)?.data.abilities ?? []) : []).flatMap((id): Datasheet['abilities'] => {
+    const name = addable(id)
+    return name && successorNames.has(abilityKey(name))
+      ? [{ id: vsAbilityId(id), name, description: null, kind: 'datasheet', vsDataId: id }]
       : []
   })
-  return [...renamed, ...added]
+  const shared = (unit ? (links.unitRules?.[unit] ?? []) : []).flatMap((id): Datasheet['abilities'] => {
+    const name = addable(id)
+    return name ? [{ id: vsAbilityId(id), name, description: null, kind: 'faction', vsDataId: id }] : []
+  })
+  return [...renamed, ...own, ...shared]
 }
 
 /** The rule of each weapon keyword a VS Data stat line prints that none of the catalogue's linked rules explains. */
