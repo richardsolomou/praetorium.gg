@@ -5,7 +5,7 @@ import { ChevronRight } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { pointsLabel } from '../../../core/battle'
 import { factionColour } from '../../../core/factionColours'
-import { battleColours, type SideColour } from '../../../core/playerColours'
+import { playerColour, sideColour } from '../../../core/playerColours'
 import { battleStage, sideLost, sideWon, viewerStage } from '../../battleStage'
 import { deploymentName, summarySides, type SummarySide } from '../../battleSummary'
 import { formatAgo, useDateFormatting } from '../../dates'
@@ -95,8 +95,9 @@ export function readerSides(battle: Battle, viewerId?: string) {
  * chevron. `lead` is the home page's game waiting on the reader: the same card with the phase it stands in. `compact` is
  * the short form for lists that only point at battles: no footer, and when it was played under the status.
  *
- * Each player's name reads in their own colour, picked as the battle page picks it, so a game wears the same colours on
- * its card as when it is open.
+ * Each player's name reads in their own colour, the one they chose or the one picked from their id, so a player looks the
+ * same on every card. The battle page moves a colour that clashes with another player's; a card doesn't, so a list never
+ * shows one player in two colours.
  */
 export function BattleCard({
   battle,
@@ -121,7 +122,6 @@ export function BattleCard({
   const { data: deployments } = useQuery({ ...deploymentsQuery(), enabled: battle.deploymentId !== null })
   const [ours, theirs] = readerSides(battle, viewerId)
   const lost = (side?: SummarySide) => side !== undefined && sideLost(battle, side.index)
-  const colours = battleColours([ours, theirs].flatMap((side) => side?.seats.map(({ player }) => ({ ...player, side: side.index })) ?? []))
   const size = battle.settings.manual ? 'Manual tracking' : battle.settings.limit ? pointsLabel(battle.settings.limit) : null
   const battlefield = deploymentName(battle.deploymentId, deployments)
   return (
@@ -156,7 +156,7 @@ export function BattleCard({
             "@md:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] @md:items-start @md:gap-y-0 @md:[grid-template-areas:'a_mid_b'] @lg:gap-x-3",
           )}
         >
-          <Side side={ours} viewerId={viewerId} colours={colours?.players} className="[grid-area:a]" />
+          <Side side={ours} viewerId={viewerId} className="[grid-area:a]" />
           <span
             className={cn(
               'contents @md:flex @md:flex-col @md:items-center @md:gap-0.5 @md:self-center @md:[grid-area:mid]',
@@ -200,7 +200,7 @@ export function BattleCard({
               ) : null}
             </span>
           </span>
-          <Side side={theirs} viewerId={viewerId} colours={colours?.players} mirrored className="[grid-area:b]" />
+          <Side side={theirs} viewerId={viewerId} mirrored className="[grid-area:b]" />
         </span>
         {compact ? null : (
           /*
@@ -302,19 +302,17 @@ export function Status({
 
 /**
  * One side of a card: its players behind their avatars, with the rating the game moved and which is the reader, then
- * each army behind its faction's mark with its detachments, and the side's force disposition: at the end of the last army's line when narrow, on its own line from @md.
+ * each army behind its faction's mark with its detachments, and the side's force disposition: at the end of the last
+ * army's line when narrow, on its own line from @md.
  */
 function Side({
   side,
   viewerId,
-  colours,
   mirrored = false,
   className,
 }: {
   side?: SummarySide
   viewerId?: string
-  /** Each seated player's colour, as the battle page paints it; none while a side is still open. */
-  colours?: ReadonlyMap<string, SideColour>
   mirrored?: boolean
   className: string
 }) {
@@ -347,10 +345,10 @@ function Side({
   ]
   return (
     <span className={frame}>
-      {seats.map(({ player: { id, name: playerName, image }, ratingChange }) => (
+      {seats.map(({ player: { id, name: playerName, image, colour }, ratingChange }) => (
         <span key={id || playerName} className={line}>
           <PlayerAvatar name={playerName} image={image} className={avatar} />
-          <span className={name} style={{ color: colours?.get(id)?.text }}>
+          <span className={name} style={id ? { color: sideColour(playerColour({ id, colour })).text } : undefined}>
             {playerName}
           </span>
           {ratingChange !== null ? <RatingChange change={ratingChange} /> : null}
